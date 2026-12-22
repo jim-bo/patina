@@ -925,6 +925,9 @@ struct State {
     /// Review mode, while the person works through a workflow's cases
     /// ([`crate::review_mode`]).
     review_mode: Option<crate::review_mode::ReviewMode>,
+    /// Every slide of the open case on one screen, over the slide
+    /// ([`crate::case_view`]); only in review mode.
+    case_view: Option<crate::case_view::CaseView>,
     /// The right-hand panel's width last frame, so messages keep clear of
     /// the decision sheet.
     side_width: f32,
@@ -2660,6 +2663,21 @@ impl crate::notes::NotesHost for State {
     fn add_annotation(&mut self, args: &serde_json::Value) -> Result<String, String> {
         let v = crate::objects::add(self, args)?;
         Ok(v["id"].as_str().unwrap_or_default().to_owned())
+    }
+
+    fn agent_views(&self) -> Result<Option<serde_json::Value>, String> {
+        let Some((p, server)) = self
+            .project
+            .as_ref()
+            .and_then(|p| Some((p, p.server.as_ref()?)))
+        else {
+            return Ok(None);
+        };
+        let Some(open) = &p.open else { return Ok(None) };
+        server
+            .slide_views(&p.id, &open.slide, crate::notes::LOOKED_CELLS)
+            .map(Some)
+            .map_err(|e| e.to_string())
     }
 
     fn request_notes_file(&mut self, kind: &'static str) {
@@ -4510,6 +4528,7 @@ impl ViewerApp {
                 review: None,
                 review_note: ReviewNote::default(),
                 review_mode: None,
+                case_view: None,
                 side_width: 0.0,
                 overview_screen: None,
                 sheet_epoch: 0,
@@ -5501,6 +5520,11 @@ impl ViewerApp {
             .as_ref()
             .and_then(|p| Some((p.id.clone(), p.open.as_ref()?.slide.clone())));
         let auto = st.prefs.review_auto_advance();
+        let notes = st
+            .slide
+            .as_ref()
+            .map(|s| crate::review_mode::AgentNotes::of(&s.notes.set))
+            .unwrap_or_default();
         egui::Panel::top("case-bar")
             .frame(
                 egui::Frame::side_top_panel(ui.style())
@@ -5512,10 +5536,38 @@ impl ViewerApp {
                     m,
                     open.as_ref().map(|(p, s)| (p.as_str(), s.as_str())),
                     auto,
+                    st.case_view.is_some(),
+                    &notes,
                     &mut self.pending,
                 );
             });
         crate::review_mode::summary_window(ui.ctx(), m, &mut self.pending);
+    }
+
+    /// The open case's slides side by side, in place of the slide.
+    fn case_view(&mut self, ui: &mut egui::Ui) {
+        let st = &mut self.state;
+        let (Some(v), Some(m), Some(p)) = (&mut st.case_view, &mut st.review_mode, &mut st.project)
+        else {
+            return;
+        };
+        let loading = v.poll(ui.ctx(), p);
+        let mut shown = Vec::new();
+        if let Some(e) = m.entry(&v.project, &v.case) {
+            egui::CentralPanel::default().show(ui, |ui| {
+                shown = crate::case_view::show(ui, v, e, p, &mut self.pending);
+            });
+        }
+        let project = &v.project;
+        m.seen
+            .extend(shown.into_iter().map(|s| (project.clone(), s)));
+        if loading {
+            self.idle_frames = 0;
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(50));
+        } else {
+            self.idle_frames = self.idle_frames.saturating_add(1);
+        }
     }
 
     fn adjust_section(&mut self, ui: &mut egui::Ui) {
@@ -5797,6 +5849,40 @@ impl ViewerApp {
         }
     }
 
+    /// The case's other slides nobody has marked to black out, by name,
+    /// when the open `slide` has something to black out.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn same_glass(
+        &self,
+        slide: &patina_core::Slide,
+        sheet: &patina_core::review_sheet::Sheet,
+    ) -> Vec<String> {
+        use patina_core::review_sheet::{Answer, redacted_marks, related_unredacted};
+        let Some(p) = &self.state.project else {
+            return Vec::new();
+        };
+        // Marks answered redact; drawn Redact regions are known only for
+        // the slide that is open.
+        let here = sheet.items.iter().any(|i| i.answer == Some(Answer::Redact))
+            || self.state.slide.as_ref().is_some_and(|s| {
+                let redact = Some(patina_core::review::REDACT_CLASS);
+                s.annotations
+                    .all()
+                    .iter()
+                    .any(|a| a.class.as_deref() == redact)
+            });
+        related_unredacted(slide, &p.slides, |s| {
+            if s.id == slide.id {
+                here
+            } else {
+                !redacted_marks(s).is_empty()
+            }
+        })
+        .into_iter()
+        .map(|s| s.name.clone())
+        .collect()
+    }
+
     /// The PHI decision sheet ([`patina_core::review_sheet`]): sections in
     /// working order, each with its question, guidance and items; then the
     /// outcome, a note and sign-off. Returns the command a button asked
@@ -5853,6 +5939,28 @@ impl ViewerApp {
                     ui.weak(format!("{}, {}", a.describe(), short_time(&a.at)));
                 }
                 ui.weak("A suggestion only: it answers nothing below.");
+                // A server records where agents looked; a library doesn't.
+                if self.state.project.as_ref().is_some_and(|p| p.is_remote()) {
+                    let mut on = self
+                        .state
+                        .slide
+                        .as_ref()
+                        .is_some_and(|s| s.notes.show_trail);
+                    let steps: Vec<String> = crate::notes::LOOKED_STEPS
+                        .iter()
+                        .map(|s| s.2.to_owned())
+                        .collect();
+                    if ui
+                        .checkbox(&mut on, "Show where agents looked")
+                        .on_hover_text(format!(
+                            "Shades every part of the slide an agent has seen, darkest where it zoomed in most ({}). No shade: nobody looked.",
+                            steps.join("; ")
+                        ))
+                        .changed()
+                    {
+                        run = Some(("notes.trail", serde_json::json!({ "on": on })));
+                    }
+                }
             });
             ui.add_space(4.0);
         }
@@ -5922,6 +6030,8 @@ impl ViewerApp {
                 }
             });
         }
+        // A copy with something blacked out waits for a second person.
+        let blackouts = patina_core::review_sheet::copy_blackouts(slide);
         // A second checker's verdict, or the controls to give one.
         let second = patina_core::review_sheet::second_check_of(slide);
         if let Some((v, by, at, note)) = second {
@@ -5955,7 +6065,11 @@ impl ViewerApp {
             egui::Frame::group(ui.style()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.strong("Second check");
-                ui.weak("Look over the answers below. Confirm them, or send the slide back to its reviewer with a note saying what to change.");
+                ui.weak(if blackouts > 0 {
+                    "Look at every blacked-out area and around it, up close, in each channel with its contrast stretched, then over the rest of the image. Confirm that no writing is left, or send it back with a note saying what to change."
+                } else {
+                    "Look over the answers below. Confirm them, or send the slide back to its reviewer with a note saying what to change."
+                });
                 let id = ui.scope_id().with(("second-check-note", &slide.id));
                 let mut note: String = ui.data_mut(|d| d.get_temp(id).unwrap_or_default());
                 let l = ui.label("Note for the reviewer");
@@ -6203,6 +6317,18 @@ impl ViewerApp {
             ui.strong("Outcome so far:");
             ui.label(&o.summary);
         });
+        // The same glass can be in another image of the case.
+        let related = self.same_glass(slide, sheet);
+        if !related.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                ui.colored_label(WARNING, "Check this case's other images");
+            });
+            ui.label(format!(
+                "Something here is to be blacked out. An image of the same slide can show the same writing: {}.",
+                related.join(", ")
+            ));
+        }
         if sheet.signed_off.is_some() {
             // Signed off: nothing more to decide here (a second checker
             // uses the box above). What is left is the shared copy.
@@ -6214,6 +6340,16 @@ impl ViewerApp {
                 ui.add_space(6.0);
                 ui.colored_label(SUCCESS, "This is a de-identified copy");
                 ui.weak("Made from a signed-off slide's answers and checked again; it says nothing about the original.");
+                if patina_core::review_sheet::blackouts_unchecked(slide) {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                        ui.colored_label(WARNING, "Needs a second check before it is shared");
+                    });
+                    ui.label(format!(
+                        "{blackouts} area{} blacked out. Someone other than the person who made the copy looks at it and confirms it.",
+                        if blackouts == 1 { " is" } else { "s are" }
+                    ));
+                }
             } else if !sent_back
                 // A server slide's address here is the server's; only a
                 // library slide's says where the file is.
@@ -7276,7 +7412,7 @@ impl ViewerApp {
             &opts,
         );
         if !st.hidden.contains(&Layer::Notes)
-            && (!s.notes.set.notes.is_empty() || s.notes.focus.is_some())
+            && (!s.notes.set.notes.is_empty() || s.notes.focus.is_some() || s.notes.show_trail)
         {
             let to_screen = |p: [f64; 2]| {
                 let q = vp.slide_to_screen(Vec2::new(p[0], p[1]), screen);
@@ -9900,6 +10036,8 @@ impl eframe::App for ViewerApp {
                     .collect();
                 crate::workflows_ui::work_page(ui, local, &servers, &mut self.pending);
                 self.idle_frames = self.idle_frames.saturating_add(1);
+            } else if self.state.case_view_open() {
+                self.case_view(ui);
             } else if self.state.project_browser_visible() {
                 let st = &mut self.state;
                 if let Some(p) = &mut st.project {

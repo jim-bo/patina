@@ -323,6 +323,12 @@ impl OmeTiffSlide {
         &self.associated
     }
 
+    /// For a plain pyramid (no OME-XML): the IFD offsets of levels 1 and
+    /// up. `None` for OME-TIFF, whose levels are SubIFDs.
+    pub fn chain_level_ifds(&self) -> Option<&[u64]> {
+        self.chain_levels.as_deref()
+    }
+
     pub fn is_tiled_rgb(&self) -> bool {
         self.rgb && self.level0_tiled
     }

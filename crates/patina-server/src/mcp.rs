@@ -1137,7 +1137,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "phi_certificate",
         title: "PHI certificate",
-        description: "A project's PHI certificate: every slide with its case, the file's fingerprint (size and SHA-256 of its start) as checked, when and under which rules it was checked, how many findings, its PHI status, who signed it off and when, any second check and any de-identified copy; and whether the set is complete (every slide signed off and every slide needing a copy has one). format csv adds the rows as CSV text; verify true fingerprints every file again and marks those changed since their check (file_changed), which makes the set incomplete until they are checked and signed off again. Read only; each call is in the audit log.",
+        description: "A project's PHI certificate: every slide with its case, the file's fingerprint (size and SHA-256 of its start) as checked, when and under which rules it was checked, how many findings, its PHI status, who signed it off and when, any second check and any de-identified copy, the agent's triage tier with who and when, how many suggested answers the person's answers match (suggestions_accepted) or differ from (suggestions_overruled), and whether it was signed off with its whole case (case_approval); and whether the set is complete (every slide signed off and every slide needing a copy has one). format csv adds the rows as CSV text; verify true fingerprints every file again and marks those changed since their check (file_changed), which makes the set incomplete until they are checked and signed off again. Read only; each call is in the audit log.",
         schema: || {
             props(
                 json!({

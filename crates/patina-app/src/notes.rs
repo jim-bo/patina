@@ -34,7 +34,63 @@ pub struct Notes {
     pub trail: Vec<[f64; 4]>,
     /// Draw the trail on the slide.
     pub show_trail: bool,
+    /// On a server, everywhere agents have looked, by the finest zoom:
+    /// drawn with the trail.
+    pub looked: Option<Looked>,
     pub ui: PanelUi,
+}
+
+/// Where agents have looked on a server's slide.
+pub struct Looked {
+    image: egui::ColorImage,
+    texture: Option<egui::TextureHandle>,
+    /// The slide area the image covers, in level-0 pixels.
+    size: [f64; 2],
+}
+
+/// Cells along the slide's long edge in [`Looked`].
+pub const LOOKED_CELLS: usize = 256;
+
+/// How finely a cell was seen: (at most this many µm per pixel, how strong
+/// the shade is, in words). Writing can be read from about 4 µm per pixel.
+pub const LOOKED_STEPS: [(f64, f32, &str); 3] = [
+    (4.0, 0.55, "4 µm per pixel or finer"),
+    (16.0, 0.38, "4 to 16"),
+    (f64::INFINITY, 0.22, "coarser"),
+];
+
+impl Looked {
+    /// From the server's `views?grid=` reply. Where the slide's pixel size
+    /// is not known, 0.5 µm is assumed. `None` when nobody has looked.
+    pub fn from_views(v: &Value) -> Option<Self> {
+        let g = &v["grid"];
+        let (cols, rows) = (g["cols"].as_u64()? as usize, g["rows"].as_u64()? as usize);
+        let cells = g["downsample"].as_array()?;
+        let (w, h) = (
+            v["slide"]["width"].as_f64()?,
+            v["slide"]["height"].as_f64()?,
+        );
+        if cells.len() != cols * rows || cells.iter().all(Value::is_null) {
+            return None;
+        }
+        let um = v["scan_um_per_px"].as_f64().unwrap_or(0.5);
+        let shade = |c: &Value| {
+            let Some(ds) = c.as_f64() else {
+                return egui::Color32::TRANSPARENT;
+            };
+            let strength = LOOKED_STEPS
+                .iter()
+                .find(|s| ds * um <= s.0 * 1.001)
+                .map_or(0.0, |s| s.1);
+            AI.gamma_multiply(strength)
+        };
+        let cell = (w.max(h) / LOOKED_CELLS as f64).max(1.0);
+        Some(Self {
+            image: egui::ColorImage::new([cols, rows], cells.iter().map(shade).collect()),
+            texture: None,
+            size: [cols as f64 * cell, rows as f64 * cell],
+        })
+    }
 }
 
 /// The most regions a trail keeps.
@@ -92,6 +148,11 @@ pub trait NotesHost: Viewer {
     fn set_follow(&mut self, on: bool);
     /// Add an annotation as `objects.add` does; its id.
     fn add_annotation(&mut self, args: &Value) -> Result<String, String>;
+    /// Everywhere agents have looked on the open slide, when it is on a
+    /// server, which keeps that ([`Looked::from_views`]).
+    fn agent_views(&self) -> Result<Option<Value>, String> {
+        Ok(None)
+    }
     /// Open a file dialog for `kind`: "export-notes" or "import-notes".
     fn request_notes_file(&mut self, kind: &'static str);
 }
@@ -775,9 +836,21 @@ pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<V
             Ok(json!({ "on": on }))
         }
         "trail" => {
+            let on = args["on"]
+                .as_bool()
+                .unwrap_or(!h.notes_ref().ok_or("no slide open")?.show_trail);
+            // Read again each time it is turned on: agents may have looked
+            // since.
+            let views = if on { h.agent_views()? } else { None };
             let n = h.notes_slot().ok_or("no slide open")?;
-            n.show_trail = args["on"].as_bool().unwrap_or(!n.show_trail);
-            Ok(json!({ "on": n.show_trail, "regions": n.trail.len() }))
+            n.show_trail = on;
+            n.looked = views.as_ref().and_then(Looked::from_views);
+            let mut out = json!({ "on": on, "regions": n.trail.len() });
+            if let Some(v) = views {
+                out["views"] = v["total"].clone();
+                out["coverage"] = v["coverage"].clone();
+            }
+            Ok(out)
         }
         "panel" => {
             let on = match args["open"].as_bool() {
@@ -1019,7 +1092,7 @@ impl Extension for NotesCommands {
             json!({"on": {"type": "boolean", "description": "Default: toggle."}}),
             &[],
             true,
-            "Show or hide where the agent has looked on this slide while taking notes.",
+            "Show or hide where agents have looked on this slide: outlines of where one looked while taking notes, and on a server a shade over every region agents have seen, stronger the finer the zoom. Off until asked for. On a server it returns the number of views and the coverage at each zoom.",
         );
         add(
             "notes.panel",
@@ -1455,6 +1528,20 @@ pub fn paint(
     let rect_of =
         |r: [f64; 4]| egui::Rect::from_two_pos(to_screen([r[0], r[1]]), to_screen([r[2], r[3]]));
     let clip = painter.clip_rect();
+    if n.show_trail
+        && let Some(l) = &mut n.looked
+    {
+        let t = l.texture.get_or_insert_with(|| {
+            painter.ctx().load_texture(
+                "agent-looked",
+                l.image.clone(),
+                egui::TextureOptions::NEAREST,
+            )
+        });
+        let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        let at = rect_of([0.0, 0.0, l.size[0], l.size[1]]);
+        painter.image(t.id(), at, uv, egui::Color32::WHITE);
+    }
     if n.show_trail {
         let last = n.trail.len();
         for (i, r) in n.trail.iter().enumerate() {

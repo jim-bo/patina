@@ -189,6 +189,12 @@ impl Workflow {
         if self.second_check == 0 {
             return None;
         }
+        self.other_checker(case, assignee)
+    }
+
+    /// Someone other than `assignee` to look at `case`, whether or not the
+    /// workflow samples it: a blacked-out copy always needs one.
+    fn other_checker(&self, case: &str, assignee: Option<&str>) -> Option<String> {
         let pool: Vec<&String> = if self.second_checkers.is_empty() {
             &self.reviewers
         } else {
@@ -331,12 +337,14 @@ pub fn slide_stage(slide: &Slide) -> Stage {
 }
 
 /// The slide's stage in `wf`: a signed-off slide the workflow samples
-/// waits for its second check until someone confirms it.
+/// waits for its second check until someone confirms it. So does every
+/// de-identified copy with something blacked out, whatever `wf` samples.
 pub fn stage_in(wf: &Workflow, slide: &Slide) -> Stage {
     let s = slide_stage(slide);
     if s == Stage::SignedOff
-        && wf.samples(&slide.id)
-        && review::pair(slide, review_sheet::KEY_SECOND) != Some("confirmed")
+        && (review_sheet::blackouts_unchecked(slide)
+            || wf.samples(&slide.id)
+                && review::pair(slide, review_sheet::KEY_SECOND) != Some("confirmed"))
     {
         return Stage::SecondCheck;
     }
@@ -368,13 +376,37 @@ pub fn is_copy(slide: &Slide) -> bool {
     review::pair(slide, KEY_COPY_PROFILE).is_some()
 }
 
-/// The ids of the de-identified copies the slides' originals name.
-fn copies(slides: &[Slide]) -> std::collections::HashSet<&str> {
+/// The ids of the de-identified copies the slides' originals name, each
+/// with its original's case.
+fn copies(slides: &[Slide]) -> HashMap<&str, String> {
     slides
         .iter()
-        .filter_map(|s| review::pair(s, review_sheet::KEY_COPY_SLIDE))
-        .filter(|c| !c.is_empty())
+        .filter_map(|s| Some((review::pair(s, review_sheet::KEY_COPY_SLIDE)?, case_of(s))))
+        .filter(|(c, _)| !c.is_empty())
         .collect()
+}
+
+/// The case a slide is reviewed in. A de-identified copy is what a case's
+/// review produced, not more work, so it has none. Unless something is
+/// blacked out in it: then a second person looks at it, in its original's
+/// case.
+fn review_case(slide: &Slide, copies: &HashMap<&str, String>) -> Option<String> {
+    match copies.get(slide.id.as_str()) {
+        Some(case) => (review_sheet::copy_blackouts(slide) > 0).then(|| case.clone()),
+        None => (!is_copy(slide)).then(|| case_of(slide)),
+    }
+}
+
+/// The slides a PHI review shows in `case`, as [`case_rows`] lists them.
+pub fn review_slides(mut slides: Vec<Slide>, case: &str) -> Vec<Slide> {
+    let copies = copies(&slides);
+    let keep: Vec<bool> = slides
+        .iter()
+        .map(|s| review_case(s, &copies).as_deref() == Some(case))
+        .collect();
+    let mut keep = keep.into_iter();
+    slides.retain(|_| keep.next() == Some(true));
+    slides
 }
 
 /// One slide of a case, as the lists show it.
@@ -454,12 +486,13 @@ pub fn case_rows(
     let copies = copies(slides);
     let mut by_case: BTreeMap<String, Vec<&Slide>> = BTreeMap::new();
     for s in slides {
-        // A de-identified copy is what a case's review produced, not more
-        // work: it stays out of every run's cases and totals.
-        if copies.contains(s.id.as_str()) || is_copy(s) {
+        let Some(c) = review_case(s, &copies) else {
+            continue;
+        };
+        // Only a PHI review has a second person look at a copy.
+        if template.is_some() && copies.contains_key(s.id.as_str()) {
             continue;
         }
-        let c = case_of(s);
         if wf.covers(&c) {
             by_case.entry(c).or_default().push(s);
         }
@@ -539,7 +572,11 @@ pub fn case_rows(
                     .is_none()
                     .then(|| crate::phi_triage::case_bucket(list.iter().copied()))
                     .flatten(),
-                second_checker: wf.second_checker(&case, assignee.as_deref()),
+                second_checker: if list.iter().any(|s| review_sheet::blackouts_unchecked(s)) {
+                    wf.other_checker(&case, assignee.as_deref())
+                } else {
+                    wf.second_checker(&case, assignee.as_deref())
+                },
                 assignee,
                 findings: slides.iter().map(|s| s.findings).sum(),
                 total: slides.len(),
@@ -711,6 +748,56 @@ pub struct MyWork {
     /// person, one per slide and step ([`crate::workflow::my_tasks`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<crate::workflow::TaskItem>,
+    /// Slides with agent findings to review or questions to answer
+    /// ([`notes_items`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<NotesItem>,
+}
+
+impl MyWork {
+    /// Nothing to show.
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty() && self.tasks.is_empty() && self.notes.is_empty()
+    }
+}
+
+/// A slide whose agent notes wait for the person: findings to review or
+/// questions to answer (Phase 15).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct NotesItem {
+    pub project: String,
+    pub project_name: String,
+    pub slide: String,
+    pub slide_name: String,
+    /// The slide's case, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub case: Option<String>,
+    pub notes: crate::notes::Tally,
+}
+
+/// `slides` whose agent notes wait for a person. With `login`, only those
+/// whose agents acted for that account (a server); without, all (the
+/// person at a desktop, where agents act as "agent").
+pub fn notes_items(
+    login: Option<&str>,
+    project: &str,
+    project_name: &str,
+    slides: &[Slide],
+) -> Vec<NotesItem> {
+    slides
+        .iter()
+        .filter(|s| s.notes.to_review())
+        .filter(|s| login.is_none_or(|l| s.notes.users.iter().any(|u| u == l)))
+        .map(|s| NotesItem {
+            project: project.to_owned(),
+            project_name: project_name.to_owned(),
+            slide: s.id.clone(),
+            slide_name: s.name.clone(),
+            case: s.value(CASE_KEY).map(str::to_owned),
+            notes: s.notes.clone(),
+        })
+        .collect()
 }
 
 /// The cases of `rows` assigned to `login`, as work items.
@@ -810,6 +897,7 @@ pub fn my_work(login: &str, mut items: Vec<WorkItem>) -> MyWork {
         counts,
         items,
         tasks: Vec::new(),
+        notes: Vec::new(),
     }
 }
 
@@ -1161,6 +1249,7 @@ mod tests {
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!(rows[0].total, 2);
         assert_eq!(summary(&rows).done, 2);
+        assert_eq!(review_slides(slides.clone(), "C1").len(), 2);
         // A copy whose original is gone is still a copy.
         let rows = case_rows(&wf, &[signed("2", None), copy], &[], None);
         assert_eq!(summary(&rows).slides, 1);
@@ -1168,6 +1257,67 @@ mod tests {
         let items = local_items("ann", "p", "P", &slides);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].case.total, 2);
+    }
+
+    /// A copy with something blacked out is the exception: someone else
+    /// looks at it, in its original's case, even when the run samples none.
+    #[test]
+    fn a_blacked_out_copy_waits_for_someone_else() {
+        let original = slide(
+            "1",
+            Some("C1"),
+            &[
+                checked(),
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "contains_phi"),
+                (review::SOURCE, review_sheet::KEY_COPY_SLIDE, "9"),
+            ],
+        );
+        let copy = |more: &[(&str, &str, &str)]| {
+            let mut pairs = vec![
+                checked(),
+                (review::SOURCE, KEY_COPY_PROFILE, "default"),
+                (review::SOURCE, review_sheet::KEY_COPY_BLACKOUTS, "2"),
+            ];
+            pairs.extend_from_slice(more);
+            slide("9", None, &pairs)
+        };
+        let signed = (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified");
+        let mut wf = Workflow {
+            id: "w".into(),
+            reviewers: vec!["ann".into(), "bob".into()],
+            ..Workflow::phi("p")
+        };
+        wf.second_check = 0;
+        let to = [Assignment {
+            case: "C1".into(),
+            assignee: "ann".into(),
+            assigned_by: String::new(),
+            assigned_at: String::new(),
+        }];
+        let rows = |c: Slide| case_rows(&wf, &[original.clone(), c], &to, None);
+
+        let r = rows(copy(&[signed]));
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert_eq!((r[0].total, r[0].done), (2, 1));
+        // Approving the case goes by the same slides.
+        let all = vec![original.clone(), copy(&[signed])];
+        assert_eq!(review_slides(all, "C1").len(), 2);
+        assert_eq!(r[0].second_checker.as_deref(), Some("bob"));
+        let bob = my_items("bob", &wf, "P", r);
+        assert_eq!(bob.len(), 1);
+        assert_eq!(bob[0].role, Role::SecondCheck);
+        assert_eq!(bob[0].case.next.as_ref().unwrap().id, "9");
+
+        let confirmed = (review::SOURCE, review_sheet::KEY_SECOND, "confirmed");
+        let r = rows(copy(&[signed, confirmed]));
+        assert_eq!(r[0].stage, Stage::SignedOff);
+        assert_eq!(r[0].second_checker, None);
+
+        // Sent back: its maker's again.
+        let back = (review::SOURCE, review_sheet::KEY_SECOND, "sent_back");
+        let r = rows(copy(&[back]));
+        assert_eq!(r[0].stage, Stage::SentBack);
+        assert_eq!(r[0].next.as_ref().unwrap().id, "9");
     }
 
     #[test]
@@ -1182,5 +1332,29 @@ mod tests {
         w.due = None;
         w.kind = "qc".into();
         assert!(w.normalise().is_err());
+    }
+    #[test]
+    fn slides_with_agent_findings_are_work_for_the_person_they_were_for() {
+        use crate::notes::Tally;
+        let mut a = slide("s1", Some("A"), &[]);
+        a.notes = Tally {
+            notes: 3,
+            findings: 2,
+            proposed: 1,
+            users: vec!["jim".into()],
+            ..Default::default()
+        };
+        let mut done = slide("s2", None, &[]);
+        done.notes = Tally {
+            notes: 1,
+            findings: 1,
+            ..Default::default()
+        };
+        let slides = [a, done, slide("s3", None, &[])];
+        let all = notes_items(None, "p", "Nodes", &slides);
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].case.as_deref(), Some("A"));
+        assert_eq!(notes_items(Some("jim"), "p", "Nodes", &slides).len(), 1);
+        assert!(notes_items(Some("ann"), "p", "Nodes", &slides).is_empty());
     }
 }

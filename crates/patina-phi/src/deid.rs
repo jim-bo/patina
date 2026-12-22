@@ -3,8 +3,15 @@
 //!
 //! - **Pyramid tiles are copied byte for byte**, except tiles a redaction
 //!   region touches, which are decoded, blacked out and encoded again.
+//! - **A blackout is solid zeros in every channel and every zoom level**,
+//!   widened by [`MARGIN`] pixels of each level (a zoom level blends
+//!   neighbours, so a tight box would leave a faint edge of the writing).
+//!   In JPEG tiles it is widened to whole 16 x 16 blocks (the largest unit
+//!   JPEG encodes together), so nothing of the writing rings into the
+//!   pixels beside it.
 //! - **Associated images** (label, macro, thumbnail) are left out unless
-//!   the reviewer answered `keep`. `crop` leaves the image out too, until
+//!   the reviewer answered `keep`, and always when anything is blacked
+//!   out: they are small pictures of the same glass. `crop` leaves the image out too, until
 //!   cropping is built, and the result says so.
 //! - **Metadata is rebuilt from an allowlist**: image layout, compression,
 //!   resolution and colour tags. The Aperio description keeps its header
@@ -14,14 +21,19 @@
 //!   answered `strip` never comes across.
 //! - **Verified before it is offered**: the PHI check runs on the copy and
 //!   must find nothing in its metadata the reviewer did not keep, and no
-//!   label or macro image they did not keep; every copied tile is compared
-//!   with the original's bytes; the original's size and modification time
-//!   are checked unchanged. A copy that fails is deleted.
+//!   label or macro image they did not keep; every tile of every image
+//!   written is compared with the original's, and every blacked-out area
+//!   is read back and must be empty; the original's size and modification
+//!   time are checked unchanged. A copy that fails is deleted.
 //!
-//! Supported: pyramidal TIFF and Aperio SVS (classic or BigTIFF, either
+//! An OME-Zarr folder is copied as OME-Zarr ([`crate::deid_zarr`]).
+//!
+//! Otherwise supported: pyramidal TIFF and Aperio SVS (classic or BigTIFF, either
 //! byte order) and OME-TIFF without associated images. The copy is always
-//! a little-endian BigTIFF. NDPI, MRXS, DICOM and the rest are refused
-//! with the reason.
+//! a little-endian BigTIFF; tiles whose stored samples depend on the
+//! file's byte order are encoded again, losslessly, when the original is
+//! big-endian. NDPI, MRXS, DICOM, TIFFs of several same-size pages without
+//! OME-XML, and the rest are refused with the reason.
 
 use std::collections::BTreeMap;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
@@ -87,6 +99,12 @@ const JPEG_TABLES: u16 = 347;
 const ICC: u16 = 34675;
 const NDPI_MARKER: u16 = 65420;
 
+/// How far a blackout reaches past the drawn box, in pixels of each level.
+pub const MARGIN: u64 = 3;
+
+/// The namespace of the annotation that records a copy's blackouts.
+pub const BLACKOUT_NAMESPACE: &str = "patina.bio/Blackout";
+
 /// What making a copy did.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CopyReport {
@@ -109,6 +127,11 @@ pub struct CopyReport {
     /// Things worth saying, such as "the macro was dropped: cropping is not
     /// built yet".
     pub notes: Vec<String>,
+    /// Regions blacked out. A copy with any needs a second person's look.
+    pub blackouts: usize,
+    /// Other slides of the same case with nothing blacked out, by name:
+    /// an image of the same glass can show the same writing.
+    pub related: Vec<String>,
     /// The PHI check of the copy.
     pub check: Option<Report>,
 }
@@ -256,6 +279,54 @@ fn scrub_ome(xml: &str) -> String {
     s
 }
 
+/// The plan's regions as whole level-0 pixels `[x, y, width, height]`,
+/// for the record a copy carries of what was blacked out.
+pub(crate) fn boxes(plan: &CopyPlan) -> Vec<[u64; 4]> {
+    plan.redact
+        .iter()
+        .map(|b| {
+            let (x, y) = (b[0].floor().max(0.0) as u64, b[1].floor().max(0.0) as u64);
+            let (r, d) = (b[2].ceil().max(0.0) as u64, b[3].ceil().max(0.0) as u64);
+            [x, y, r.saturating_sub(x), d.saturating_sub(y)]
+        })
+        .collect()
+}
+
+/// `xml` with a record of the blackouts as an OME `XMLAnnotation`: that
+/// pixels were zeroed, and where, never what was there. Unchanged when the
+/// plan blacks nothing out.
+fn blackout_record(xml: &str, plan: &CopyPlan) -> R<String> {
+    if plan.redact.is_empty() {
+        return Ok(xml.to_owned());
+    }
+    let mut note = format!(
+        "<XMLAnnotation ID=\"Annotation:Blackout\" Namespace=\"{BLACKOUT_NAMESPACE}\">\
+         <Value><Blackout Fill=\"zero\" Margin=\"{MARGIN}\">"
+    );
+    for [x, y, w, h] in boxes(plan) {
+        note.push_str(&format!(
+            "<Box X=\"{x}\" Y=\"{y}\" Width=\"{w}\" Height=\"{h}\"/>"
+        ));
+    }
+    note.push_str("</Blackout></Value></XMLAnnotation>");
+    // The schema allows one StructuredAnnotations, after the images and
+    // before any ROI.
+    let (at, note) = if let Some(at) = xml.find("</StructuredAnnotations>") {
+        (at, note)
+    } else {
+        let place = regex::Regex::new(r"<ROI\b|</OME\s*>").expect("OME record regex");
+        let at = place
+            .find(xml)
+            .ok_or("the blackouts could not be recorded in the copy's OME-XML")?
+            .start();
+        (
+            at,
+            format!("<StructuredAnnotations>{note}</StructuredAnnotations>"),
+        )
+    };
+    Ok(format!("{}{note}{}", &xml[..at], &xml[at..]))
+}
+
 /// The pixel size in an Aperio description (`|MPP = 0.2520|`).
 fn aperio_mpp(desc: &str) -> Option<f64> {
     if !desc.trim_start().starts_with("Aperio") {
@@ -289,7 +360,7 @@ fn is_binary(s: &str) -> bool {
 }
 
 /// Escaped for XML, less any character XML 1.0 does not allow.
-fn xml_attr(s: &str) -> String {
+pub(crate) fn xml_attr(s: &str) -> String {
     s.chars()
         .filter(|&c| {
             matches!(c, '\t' | '\n' | '\r')
@@ -421,7 +492,7 @@ fn flagged_in_original(
 }
 
 /// Black out `rect` (chunk pixels, `[x0, y0, x1, y1)`) in a decoded chunk.
-fn blank(buf: &mut [u8], row_bytes: usize, px_bytes: usize, rect: [u64; 4]) {
+pub(crate) fn blank(buf: &mut [u8], row_bytes: usize, px_bytes: usize, rect: [u64; 4]) {
     for y in rect[1]..rect[3] {
         let row = y as usize * row_bytes;
         let a = row + rect[0] as usize * px_bytes;
@@ -432,31 +503,248 @@ fn blank(buf: &mut [u8], row_bytes: usize, px_bytes: usize, rect: [u64; 4]) {
     }
 }
 
-/// Encode a blacked-out chunk again in the image's own compression.
-fn encode(img: &Image, raw: &[u8], w: u64, h: u64) -> R<Vec<u8>> {
-    if img.predictor != 1 {
-        return Err(format!(
-            "redacting tiles stored with predictor {} is not built yet",
-            img.predictor
-        ));
+/// How one pyramid level is cut into chunks, and the size of the slide it
+/// shows: what placing a blackout needs, for TIFF and Zarr alike.
+pub(crate) struct Grid {
+    pub width: u64,
+    pub height: u64,
+    pub chunk_width: u64,
+    pub chunk_height: u64,
+    /// Rows this chunk holds (a last strip may be short).
+    pub rows: u64,
+    /// Pixels a side that the codec encodes together.
+    pub block: u64,
+    /// Level-0 width and height, whose pixels regions are in.
+    pub base: (u64, u64),
+}
+
+impl Grid {
+    fn tiff(img: &Image, base: &Image, cy: u64) -> Self {
+        Self {
+            width: img.width,
+            height: img.height,
+            chunk_width: img.chunk_width,
+            chunk_height: img.chunk_height,
+            rows: img.rows_in_chunk(cy),
+            block: if img.compression == 7 { 16 } else { 1 },
+            base: (base.width, base.height),
+        }
+    }
+
+    fn scale(&self) -> (f64, f64) {
+        (
+            self.base.0 as f64 / self.width as f64,
+            self.base.1 as f64 / self.height as f64,
+        )
+    }
+
+    /// The parts of chunk (`cx`, `cy`) to black out, in chunk pixels: each
+    /// region scaled to this level, widened by [`MARGIN`] and to whole
+    /// blocks. A region that reaches the image's right or bottom edge runs
+    /// on over the chunk's padding, which often repeats the edge pixels.
+    pub fn hits(&self, redact: &[[f64; 4]], cx: u64, cy: u64) -> Vec<[u64; 4]> {
+        let (sx, sy) = self.scale();
+        let (x0, y0) = (cx * self.chunk_width, cy * self.chunk_height);
+        let block = self.block;
+        // One axis: from `lo..hi` in level-0 pixels to the chunk's pixels.
+        let span = |lo: f64, hi: f64, scale: f64, size: u64, at: u64, len: u64| {
+            // Off the image altogether.
+            if hi <= 0.0 || lo >= size as f64 * scale {
+                return None;
+            }
+            let a = ((lo / scale).floor().max(0.0) as u64).saturating_sub(MARGIN);
+            let b = (hi / scale).ceil() as u64 + MARGIN;
+            let b = if b >= size { u64::MAX } else { b };
+            let a = a.saturating_sub(at) / block * block;
+            let b = b
+                .saturating_sub(at)
+                .min(len)
+                .next_multiple_of(block)
+                .min(len);
+            (a < b).then_some((a, b))
+        };
+        redact
+            .iter()
+            .filter_map(|r| {
+                let (l, rr) = span(r[0], r[2], sx, self.width, x0, self.chunk_width)?;
+                let (t, b) = span(r[1], r[3], sy, self.height, y0, self.rows)?;
+                Some([l, t, rr, b])
+            })
+            .collect()
+    }
+
+    /// The pixels of a chunk (`px` bytes each) outside `hits` are as they
+    /// were, or in JPEG close to it.
+    pub fn same_outside(
+        &self,
+        a: &[u8],
+        b: &[u8],
+        px: usize,
+        hits: &[[u64; 4]],
+        jpeg: bool,
+    ) -> R<()> {
+        if a.len() != b.len() {
+            return Err("has a different size".into());
+        }
+        let row_bytes = self.chunk_width as usize * px;
+        let (mut off, mut n) = (0u64, 0u64);
+        let rows = a.chunks_exact(row_bytes).zip(b.chunks_exact(row_bytes));
+        for (y, (ra, rb)) in rows.enumerate() {
+            for (x, (qa, qb)) in ra.chunks_exact(px).zip(rb.chunks_exact(px)).enumerate() {
+                let (x, y) = (x as u64, y as u64);
+                if hits
+                    .iter()
+                    .any(|h| x >= h[0] && x < h[2] && y >= h[1] && y < h[3])
+                {
+                    continue;
+                }
+                if jpeg {
+                    let d = qa.iter().zip(qb).map(|(p, q)| u64::from(p.abs_diff(*q)));
+                    off += d.sum::<u64>();
+                    n += px as u64;
+                } else if qa != qb {
+                    return Err("differs outside the blacked-out area".into());
+                }
+            }
+        }
+        // Encoding a JPEG again moves pixels a little; a wrong colour space
+        // or a shifted tile moves them a lot.
+        if n > 0 && off as f64 / n as f64 > 8.0 {
+            return Err("differs outside the blacked-out area".into());
+        }
+        Ok(())
+    }
+
+    /// Every pixel of a chunk that lies in a drawn region is black, to
+    /// `most`. Worked out from each pixel's own place on the slide, not
+    /// from the boxes that were written, so that a mistake there shows here.
+    pub fn empty_inside(
+        &self,
+        px: &[u8],
+        n: usize,
+        redact: &[[f64; 4]],
+        cx: u64,
+        cy: u64,
+        most: u8,
+    ) -> R<()> {
+        let (sx, sy) = self.scale();
+        for (y, row) in px.chunks_exact(self.chunk_width as usize * n).enumerate() {
+            let gy = cy * self.chunk_height + y as u64;
+            let (t, b) = (gy as f64 * sy, (gy + 1) as f64 * sy);
+            for r in redact.iter().filter(|r| b > r[1] && t < r[3]) {
+                for (x, p) in row.chunks_exact(n).enumerate() {
+                    let gx = cx * self.chunk_width + x as u64;
+                    let (l, rr) = (gx as f64 * sx, (gx + 1) as f64 * sx);
+                    if rr > r[0] && l < r[2] && p.iter().any(|&v| v > most) {
+                        return Err("has a blacked-out area that is not empty".into());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// TIFF predictor 2 on little-endian samples: each sample less the one a
+/// pixel before it.
+fn horizontal(buf: &mut [u8], spp: usize, size: usize, row_bytes: usize) {
+    for row in buf.chunks_exact_mut(row_bytes) {
+        for i in (spp..row.len() / size).rev() {
+            // Borrow byte by byte, so one loop serves every sample size.
+            let mut borrow = 0i16;
+            for b in 0..size {
+                let d =
+                    i16::from(row[i * size + b]) - i16::from(row[(i - spp) * size + b]) - borrow;
+                borrow = i16::from(d < 0);
+                row[i * size + b] = d.rem_euclid(256) as u8;
+            }
+        }
+    }
+}
+
+/// TIFF predictor 3 on little-endian floats: each row's bytes in planes,
+/// most significant first, then byte differences.
+fn floating(buf: &mut [u8], spp: usize, size: usize, row_bytes: usize) {
+    let mut tmp = vec![0u8; row_bytes];
+    for row in buf.chunks_exact_mut(row_bytes) {
+        let n = row.len() / size;
+        for i in 0..n {
+            for b in 0..size {
+                tmp[b * n + i] = row[i * size + (size - 1 - b)];
+            }
+        }
+        for i in (spp..tmp.len()).rev() {
+            tmp[i] = tmp[i].wrapping_sub(tmp[i - spp]);
+        }
+        row.copy_from_slice(&tmp);
+    }
+}
+
+/// The chroma subsampling of a JPEG stream: the first component's sampling
+/// factors in its frame header.
+fn jpeg_sampling(j: &[u8]) -> Option<(u8, u8)> {
+    let mut i = 2;
+    while i + 12 <= j.len() && j[i] == 0xFF {
+        let len = usize::from(u16::from_be_bytes([j[i + 2], j[i + 3]]));
+        if matches!(j[i + 1], 0xC0..=0xC2) {
+            return Some((j[i + 11] >> 4, j[i + 11] & 15));
+        }
+        i += 2 + len;
+    }
+    None
+}
+
+/// Encode a decoded chunk (little-endian samples) again in the image's own
+/// compression and predictor. `was` is the chunk as stored: a JPEG keeps
+/// its chroma subsampling, which libtiff insists is the same in every tile.
+fn encode(img: &Image, raw: &[u8], was: &[u8], w: u64, h: u64) -> R<Vec<u8>> {
+    let spp = img.chunk_samples();
+    let row_bytes = img.chunk_row_bytes();
+    let mut buf = std::borrow::Cow::Borrowed(raw);
+    if img.compression != 7 {
+        match img.predictor {
+            1 => {}
+            2 if img.sample.bytes() <= 4 => {
+                horizontal(buf.to_mut(), spp, img.sample.bytes(), row_bytes);
+            }
+            3 => floating(buf.to_mut(), spp, img.sample.bytes(), row_bytes),
+            p => {
+                return Err(format!(
+                    "blacking out tiles stored with predictor {p} is not built yet"
+                ));
+            }
+        }
     }
     match img.compression {
-        1 => Ok(raw.to_vec()),
+        1 => Ok(buf.into_owned()),
         5 => weezl::encode::Encoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
-            .encode(raw)
+            .encode(&buf)
             .map_err(e),
         8 | 32946 => {
             let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-            z.write_all(raw).map_err(e)?;
+            z.write_all(&buf).map_err(e)?;
             z.finish().map_err(e)
         }
-        7 if img.sample == SampleKind::U8 && matches!(img.samples_per_pixel, 1 | 3) => {
+        50000 => zstd::bulk::compress(&buf, 3).map_err(e),
+        7 if img.sample == SampleKind::U8 && matches!(spp, 1 | 3) => {
             let mut out = Vec::new();
             let mut enc = jpeg_encoder::Encoder::new(&mut out, 90);
-            enc.set_sampling_factor(jpeg_encoder::SamplingFactor::F_1_1);
+            use jpeg_encoder::SamplingFactor as F;
+            enc.set_sampling_factor(match jpeg_sampling(was) {
+                _ if spp == 1 => F::F_1_1,
+                Some((1, 1)) => F::F_1_1,
+                Some((2, 1)) => F::F_2_1,
+                Some((1, 2)) => F::F_1_2,
+                Some((2, 2)) => F::F_2_2,
+                other => {
+                    return Err(format!(
+                        "blacking out JPEG tiles with sampling {other:?} is not built yet"
+                    ));
+                }
+            });
             // Photometric RGB stores R, G, B as they are: no colour
             // conversion, which "Ycbcr" input means to the encoder.
-            let ct = match (img.samples_per_pixel, img.photometric) {
+            let ct = match (spp, img.photometric) {
                 (1, _) => jpeg_encoder::ColorType::Luma,
                 (_, 2) => jpeg_encoder::ColorType::Ycbcr,
                 _ => jpeg_encoder::ColorType::Rgb,
@@ -465,9 +753,32 @@ fn encode(img: &Image, raw: &[u8], w: u64, h: u64) -> R<Vec<u8>> {
             Ok(out)
         }
         c => Err(format!(
-            "redacting tiles stored with compression {c} is not built yet"
+            "blacking out tiles stored with compression {c}{} is not built yet",
+            if matches!(c, 33003 | 33005 | 34712) {
+                " (JPEG 2000)"
+            } else {
+                ""
+            }
         )),
     }
+}
+
+/// True when a chunk's stored bytes mean something else in a little-endian
+/// file: samples of more than one byte from a big-endian file, unless the
+/// codec has an order of its own (JPEG 2000; the floating-point predictor).
+fn order_matters(tiff: &Tiff, img: &Image) -> bool {
+    !tiff.little_endian()
+        && img.sample.bytes() > 1
+        && img.predictor != 3
+        && !matches!(img.compression, 7 | 33003 | 33005 | 34712)
+}
+
+/// One image written: its IFD in the original and in the copy, and whether
+/// the plan's blackouts apply to it.
+struct Pair {
+    src: u64,
+    dst: u64,
+    redact: bool,
 }
 
 struct Writer {
@@ -549,24 +860,64 @@ pub fn copy(src: &Path, dst: &Path, plan: &CopyPlan, rules: &crate::rules::Rules
     if src.canonicalize().ok() == dst.canonicalize().ok() && dst.exists() {
         return Err("the copy cannot overwrite the original".into());
     }
+    if crate::deid_zarr::is_zarr(src) {
+        return copy_zarr(src, dst, plan, rules);
+    }
     let before = std::fs::metadata(src).map_err(e)?;
-    let result = write_copy(src, dst, plan, rules).and_then(|mut r| {
-        verify(src, dst, plan, rules, &mut r)?;
+    let result = write_copy(src, dst, plan, rules).and_then(|(mut r, pairs)| {
+        verify_check(src, dst, plan, rules, &mut r)?;
+        verify_pixels(src, dst, plan, &pairs)?;
         Ok(r)
     });
     let after = std::fs::metadata(src).map_err(e)?;
     let unchanged = before.len() == after.len() && before.modified().ok() == after.modified().ok();
-    match result {
-        Ok(r) if unchanged => Ok(r),
-        Ok(_) => {
-            let _ = std::fs::remove_file(dst);
-            Err("the original changed while the copy was made; try again".into())
+    finish(result, unchanged, || {
+        let _ = std::fs::remove_file(dst);
+    })
+}
+
+const CHANGED: &str = "the original changed while the copy was made; try again";
+
+/// The report of a good copy; a bad one is deleted with `remove`.
+fn finish(result: R<CopyReport>, unchanged: bool, remove: impl FnOnce()) -> R<CopyReport> {
+    let result = result.and_then(|r| {
+        if unchanged {
+            Ok(r)
+        } else {
+            Err(CHANGED.into())
         }
-        Err(err) => {
-            let _ = std::fs::remove_file(dst);
-            Err(err)
-        }
+    });
+    if result.is_err() {
+        remove();
     }
+    result
+}
+
+/// [`copy`] for an OME-Zarr folder, written as a new OME-Zarr folder.
+fn copy_zarr(
+    src: &Path,
+    dst: &Path,
+    plan: &CopyPlan,
+    rules: &crate::rules::Rules,
+) -> R<CopyReport> {
+    // A failed copy's folder is deleted, so it must be this copy's own.
+    if dst.exists() {
+        return Err("there is already something where the copy would go".into());
+    }
+    let state = || {
+        let f = crate::fingerprint(src);
+        (f.size, f.head_sha256, f.attrs_sha256)
+    };
+    let before = state();
+    let flagged = flagged_in_original(src, rules);
+    let result = crate::deid_zarr::write(src, dst, plan, &flagged).and_then(|(mut r, files)| {
+        verify_check(src, dst, plan, rules, &mut r)?;
+        crate::deid_zarr::verify(src, dst, plan, &files)?;
+        Ok(r)
+    });
+    finish(result, before == state(), || {
+        let _ = std::fs::remove_dir_all(dst);
+    })
 }
 
 fn write_copy(
@@ -574,7 +925,7 @@ fn write_copy(
     dst: &Path,
     plan: &CopyPlan,
     rules: &crate::rules::Rules,
-) -> R<CopyReport> {
+) -> R<(CopyReport, Vec<Pair>)> {
     let ext = src
         .extension()
         .and_then(|x| x.to_str())
@@ -599,6 +950,26 @@ fn write_copy(
         .collect();
     let first_desc = tiff.description(ifds[0]).map_err(e)?.unwrap_or_default();
     let ome = first_desc.contains("<OME");
+    let blackout = !plan.redact.is_empty();
+    let base = tiff.image(ifds[0]).map_err(e)?;
+    if ome && blackout {
+        // A box is drawn on the image the reviewer saw. Any other image in
+        // the file shows some other field, unseen, at some other scale.
+        let doc = roxmltree::Document::parse(&first_desc).map_err(e)?;
+        let images = doc.descendants().filter(|n| n.has_tag_name("Image"));
+        let mut same = true;
+        for &off in &ifds {
+            let i = tiff.image(off).map_err(e)?;
+            same &= (i.width, i.height) == (base.width, base.height);
+        }
+        if images.count() > 1 || !same {
+            return Err(
+                "this OME-TIFF holds more than one image, and the boxes were drawn on only one of them; blacking out part of such a file is not built yet"
+                    .into(),
+            );
+        }
+    }
+    let chain: Vec<u64> = slide.chain_level_ifds().unwrap_or_default().to_vec();
     let mut report = CopyReport {
         path: dst.display().to_string(),
         profile: PROFILE.into(),
@@ -615,8 +986,25 @@ fn write_copy(
             name,
             off,
         };
+        if i > 0 && !ome {
+            let page = tiff.image(off).map_err(e)?;
+            if (page.width, page.height) == (base.width, base.height) {
+                // Channels, most likely: one would be read as the slide and
+                // the rest lost or taken for zoom levels.
+                return Err(
+                    "this TIFF has several pages of the same size and no OME-XML to say what they are (channels, perhaps), so a copy could lose some; convert it to OME-TIFF first"
+                        .into(),
+                );
+            }
+        }
         if let Some(kind) = assoc.get(&off) {
-            let kept = plan.keep_images.contains(kind);
+            let mut kept = plan.keep_images.contains(kind);
+            if kept && blackout {
+                kept = false;
+                report.notes.push(format!(
+                    "The {kind} image was left out although it was answered keep: it can show what was blacked out."
+                ));
+            }
             if ome && !kept {
                 return Err(format!(
                     "this OME-TIFF holds a {kind} image; leaving it out of an OME-TIFF is not built yet"
@@ -636,14 +1024,14 @@ fn write_copy(
             }
             continue;
         }
-        if i > 0 && !ome && !tiff.image(off).map_err(e)?.tiled {
-            // An untiled extra image the reader does not offer: leave out.
+        if i > 0 && !ome && !chain.contains(&off) {
+            // An extra image the reader does not show: leave out.
             report.images_dropped.push(name);
             continue;
         }
         levels.push(src_of(name));
     }
-    let base = tiff.image(ifds[0]).map_err(e)?;
+    let mut pairs = Vec::new();
 
     let file = std::fs::File::create(dst).map_err(e)?;
     let mut w = Writer {
@@ -674,6 +1062,7 @@ fn write_copy(
                     &base,
                     plan,
                     &mut report,
+                    &mut pairs,
                     IfdOpts {
                         subs: None,
                         desc: Desc::Drop,
@@ -691,6 +1080,7 @@ fn write_copy(
                 &base,
                 plan,
                 &mut report,
+                &mut pairs,
                 IfdOpts {
                     subs: Some(&subs),
                     desc: Desc::Source,
@@ -716,7 +1106,7 @@ fn write_copy(
             images.push((kind.clone(), tiff.image(x.off).map_err(e)?, None));
         }
         let original = vendor_metadata(src, plan, rules, &mut report);
-        let xml = ome_xml(&images, &original);
+        let xml = blackout_record(&ome_xml(&images, &original), plan)?;
         let mut subs = Vec::new();
         for l in levels.iter().skip(1) {
             let (at, _) = write_ifd(
@@ -726,6 +1116,7 @@ fn write_copy(
                 &base,
                 plan,
                 &mut report,
+                &mut pairs,
                 IfdOpts {
                     subs: None,
                     desc: Desc::Drop,
@@ -744,6 +1135,7 @@ fn write_copy(
             &base,
             plan,
             &mut report,
+            &mut pairs,
             IfdOpts {
                 subs: Some(&subs),
                 desc: Desc::Set(xml),
@@ -763,6 +1155,7 @@ fn write_copy(
                 &base,
                 plan,
                 &mut report,
+                &mut pairs,
                 IfdOpts {
                     subs: None,
                     desc: Desc::Drop,
@@ -798,7 +1191,7 @@ fn write_copy(
     report.fields_dropped = dropped;
     report.fields_dropped.sort();
     report.fields_dropped.dedup();
-    Ok(report)
+    Ok((report, pairs))
 }
 
 /// What to do with an IFD's description.
@@ -831,6 +1224,7 @@ fn write_ifd(
     base: &Image,
     plan: &CopyPlan,
     report: &mut CopyReport,
+    pairs: &mut Vec<Pair>,
     o: IfdOpts,
 ) -> R<(u64, u64)> {
     let subs = o.subs;
@@ -914,7 +1308,7 @@ fn write_ifd(
                 &aperio(&at, t, plan, &mut report.fields_dropped),
             ));
         } else if t.contains("<OME") {
-            entries.push(ascii(DESCRIPTION, &scrub_ome(t)));
+            entries.push(ascii(DESCRIPTION, &blackout_record(&scrub_ome(t), plan)?));
             report.notes.push(
                 "OME-XML kept without people, dates, serial numbers, descriptions and annotations."
                     .into(),
@@ -926,8 +1320,8 @@ fn write_ifd(
         }
     }
     // The chunks: copied, or redacted and encoded again.
-    let ds = base.width as f64 / img.width as f64;
-    let dsy = base.height as f64 / img.height as f64;
+    let swap = order_matters(tiff, &img);
+    let redact: &[[f64; 4]] = if o.redact { &plan.redact } else { &[] };
     let (across, down) = (img.chunks_across(), img.chunks_down());
     let planes = if img.planar_config == 2 {
         u64::from(img.samples_per_pixel)
@@ -942,41 +1336,27 @@ fn write_ifd(
             for cx in 0..across {
                 let i = img.chunk_index(cx, cy, plane as u16);
                 let (off, len) = (img.offsets[i], img.byte_counts[i]);
-                let (x0, y0) = (cx * img.chunk_width, cy * img.chunk_height);
                 let rows = img.rows_in_chunk(cy);
-                let hits: Vec<[u64; 4]> = plan
-                    .redact
-                    .iter()
-                    .filter(|_| o.redact)
-                    .filter_map(|r| {
-                        let (l, t, rr, b) = (r[0] / ds, r[1] / dsy, r[2] / ds, r[3] / dsy);
-                        let a = [
-                            (l.floor().max(x0 as f64) as u64).saturating_sub(x0),
-                            (t.floor().max(y0 as f64) as u64).saturating_sub(y0),
-                            (rr.ceil().min((x0 + img.chunk_width) as f64).max(0.0) as u64)
-                                .saturating_sub(x0),
-                            (b.ceil().min((y0 + rows) as f64).max(0.0) as u64).saturating_sub(y0),
-                        ];
-                        (a[0] < a[2] && a[1] < a[3]).then_some(a)
-                    })
-                    .collect();
-                let bytes = if hits.is_empty() || len == 0 {
+                let hits = Grid::tiff(&img, base, cy).hits(redact, cx, cy);
+                // A chunk never written (length 0) reads as zeros already.
+                let bytes = if len == 0 {
                     report.tiles_copied += 1;
-                    if len == 0 {
-                        Vec::new()
-                    } else {
-                        tiff.read_at(off, len as usize).map_err(e)?
-                    }
+                    Vec::new()
+                } else if hits.is_empty() && !swap {
+                    report.tiles_copied += 1;
+                    tiff.read_at(off, len as usize).map_err(e)?
                 } else {
-                    if planes > 1 {
-                        return Err("redacting planar images is not built yet".into());
-                    }
-                    let mut raw = tiff.read_chunk(&img, cx, cy, 0).map_err(e)?;
+                    let mut raw = tiff.read_chunk(&img, cx, cy, plane as u16).map_err(e)?;
                     for h in &hits {
                         blank(&mut raw, img.chunk_row_bytes(), px_bytes, *h);
                     }
-                    report.tiles_redacted += 1;
-                    encode(&img, &raw, img.chunk_width, rows)?
+                    if hits.is_empty() {
+                        report.tiles_copied += 1;
+                    } else {
+                        report.tiles_redacted += 1;
+                    }
+                    let was = tiff.read_at(off, len as usize).map_err(e)?;
+                    encode(&img, &raw, &was, img.chunk_width, rows)?
                 };
                 let at = w.write(&bytes)?;
                 offsets.push(if bytes.is_empty() { 0 } else { at });
@@ -984,13 +1364,13 @@ fn write_ifd(
             }
         }
     }
-    let (o, c) = if img.tiled {
+    let (at_tag, count_tag) = if img.tiled {
         (TILE_OFFSETS, TILE_COUNTS)
     } else {
         (STRIP_OFFSETS, STRIP_COUNTS)
     };
-    entries.push(u64s(o, &offsets));
-    entries.push(u64s(c, &counts));
+    entries.push(u64s(at_tag, &offsets));
+    entries.push(u64s(count_tag, &counts));
     if let Some(subs) = subs.filter(|s| !s.is_empty()) {
         let mut en = u64s(SUB_IFDS, subs);
         en.typ = 18;
@@ -1001,12 +1381,86 @@ fn write_ifd(
             .iter()
             .all(|en| en.data.len() as u64 == en.count * type_size(en.typ) as u64)
     );
-    w.ifd(entries)
+    let (at, next) = w.ifd(entries)?;
+    pairs.push(Pair {
+        src: s.off,
+        dst: at,
+        redact: o.redact,
+    });
+    Ok((at, next))
 }
 
-/// Check the copy: the PHI check finds nothing the reviewer did not keep,
-/// and every tile that was not redacted matches the original's bytes.
-fn verify(
+/// Read the copy back and compare it with the original, image by image:
+/// tiles no blackout touches must be the same (the same bytes, or the same
+/// pixels where the byte order changed), blacked-out areas must be empty,
+/// and what surrounds them in a touched tile must be unchanged, or close
+/// to it in JPEG.
+fn verify_pixels(src: &Path, dst: &Path, plan: &CopyPlan, pairs: &[Pair]) -> R<()> {
+    let a = Tiff::open(src).map_err(e)?;
+    let b = Tiff::open(dst).map_err(e)?;
+    let base = a.image(a.first_ifd()).map_err(e)?;
+    // Every image reachable in the copy is one that was meant to be there.
+    let mut found = Vec::new();
+    for off in b.ifd_offsets().map_err(e)? {
+        found.push(off);
+        found.extend(b.image(off).map_err(e)?.sub_ifds);
+    }
+    let mut meant: Vec<u64> = pairs.iter().map(|p| p.dst).collect();
+    found.sort_unstable();
+    meant.sort_unstable();
+    if found != meant {
+        return Err("the copy does not hold the images it should".into());
+    }
+    for p in pairs {
+        let ia = a.image(p.src).map_err(e)?;
+        let ib = b.image(p.dst).map_err(e)?;
+        if (ia.width, ia.height, ia.offsets.len()) != (ib.width, ib.height, ib.offsets.len()) {
+            return Err("an image in the copy has a different size".into());
+        }
+        let redact: &[[f64; 4]] = if p.redact { &plan.redact } else { &[] };
+        let swap = order_matters(&a, &ia);
+        let planes = if ia.planar_config == 2 {
+            ia.samples_per_pixel
+        } else {
+            1
+        };
+        for plane in 0..planes {
+            for cy in 0..ia.chunks_down() {
+                for cx in 0..ia.chunks_across() {
+                    let i = ia.chunk_index(cx, cy, plane);
+                    let grid = Grid::tiff(&ia, &base, cy);
+                    let hits = grid.hits(redact, cx, cy);
+                    let (la, lb) = (ia.byte_counts[i], ib.byte_counts[i]);
+                    if la == 0 && lb == 0 {
+                        continue;
+                    }
+                    if hits.is_empty() && !swap {
+                        if la != lb
+                            || a.read_at(ia.offsets[i], la as usize).map_err(e)?
+                                != b.read_at(ib.offsets[i], lb as usize).map_err(e)?
+                        {
+                            return Err(format!("tile {i} differs in the copy"));
+                        }
+                        continue;
+                    }
+                    let pa = a.read_chunk(&ia, cx, cy, plane).map_err(e)?;
+                    let pb = b.read_chunk(&ib, cx, cy, plane).map_err(e)?;
+                    let px = ia.chunk_samples() * ia.sample.bytes();
+                    let jpeg = ia.compression == 7;
+                    grid.same_outside(&pa, &pb, px, &hits, jpeg)
+                        .and_then(|()| {
+                            grid.empty_inside(&pb, px, redact, cx, cy, if jpeg { 2 } else { 0 })
+                        })
+                        .map_err(|why| format!("tile {i} of the copy {why}"))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The PHI check finds nothing in the copy that the reviewer did not keep.
+fn verify_check(
     src: &Path,
     dst: &Path,
     plan: &CopyPlan,
@@ -1059,34 +1513,13 @@ fn verify(
             left.join(", ")
         ));
     }
-    // Tiles: compare every copied chunk with the original's, in order.
-    if plan.redact.is_empty() {
-        let a = Tiff::open(src).map_err(e)?;
-        let b = Tiff::open(dst).map_err(e)?;
-        let bo = b.ifd_offsets().map_err(e)?;
-        let base = b.image(bo[0]).map_err(e)?;
-        let orig = a.image(a.first_ifd()).map_err(e)?;
-        if base.offsets.len() != orig.offsets.len() {
-            return Err("the copy's full-resolution image has a different tile count".into());
-        }
-        for (i, (&o, &n)) in orig.byte_counts.iter().zip(&base.byte_counts).enumerate() {
-            if o != n {
-                return Err(format!("tile {i} differs in size in the copy"));
-            }
-            if o > 0
-                && a.read_at(orig.offsets[i], o as usize).map_err(e)?
-                    != b.read_at(base.offsets[i], n as usize).map_err(e)?
-            {
-                return Err(format!("tile {i} differs in the copy"));
-            }
-        }
-    }
     report.check = Some(check);
     Ok(())
 }
 
-/// A new name for a copy: `deid-` and 12 letters, always `.ome.tif`. It
-/// says nothing about the original.
+/// A new name for a copy: `deid-` and 12 letters, then `.ome.zarr` for an
+/// OME-Zarr folder and `.ome.tif` for the rest. It says nothing else about
+/// the original.
 pub fn new_name(src: &Path) -> String {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
@@ -1107,7 +1540,12 @@ pub fn new_name(src: &Path) -> String {
         .take(12)
         .map(|b| char::from(b'a' + b % 26))
         .collect();
-    format!("deid-{id}.ome.tif")
+    let ext = if crate::deid_zarr::is_zarr(src) {
+        "zarr"
+    } else {
+        "tif"
+    };
+    format!("deid-{id}.ome.{ext}")
 }
 
 /// Where a copy goes: `dir/<new name>`, creating `dir`.
@@ -1174,7 +1612,7 @@ pub async fn make_copy(
         )));
     }
     let src = PathBuf::from(&s.uri);
-    if !src.is_file() {
+    if !src.is_file() && !crate::deid_zarr::is_zarr(&src) {
         return Err(PatinaError::Unsupported(format!(
             "{} is not a file on this computer, so it cannot be copied here",
             s.name
@@ -1182,7 +1620,9 @@ pub async fn make_copy(
     }
     let dst = destination(out_dir, &src).map_err(|e| PatinaError::Io(std::io::Error::other(e)))?;
     let rules = crate::rules::Rules::default_rules();
-    let report = copy(&src, &dst, &plan, &rules).map_err(PatinaError::Unsupported)?;
+    let mut report = copy(&src, &dst, &plan, &rules).map_err(PatinaError::Unsupported)?;
+    report.blackouts = plan.redact.len();
+    report.related = related(store, project, &s).await?;
     let name = dst
         .file_name()
         .and_then(|n| n.to_str())
@@ -1210,12 +1650,17 @@ pub async fn make_copy(
             .await?;
     }
     let now = patina_core::time::now_rfc3339().unwrap_or_default();
+    let blackouts = match report.blackouts {
+        0 => String::new(),
+        n => n.to_string(),
+    };
     store
         .set_metadata(
             project,
             one,
             patina_core::review::SOURCE,
             &[
+                (sheet::KEY_COPY_BLACKOUTS.into(), blackouts),
                 (sheet::KEY_OUTCOME.into(), "deidentified".into()),
                 (patina_core::review::KEY_BY.into(), by.into()),
                 (patina_core::review::KEY_AT.into(), now),
@@ -1244,6 +1689,28 @@ pub async fn make_copy(
         name,
         report,
     })
+}
+
+/// The names of the case's other slides that have nothing to black out,
+/// when `slide` has.
+async fn related(
+    store: &dyn patina_core::project::ProjectStore,
+    project: &patina_core::project::ProjectId,
+    slide: &patina_core::project::Slide,
+) -> patina_core::Result<Vec<String>> {
+    use patina_core::review_sheet::related_unredacted;
+    let all = store
+        .query_slides(project, &patina_core::project::SlideQuery::default())
+        .await?;
+    // By case first, so only that case's annotations are read.
+    let mut out = Vec::new();
+    for s in related_unredacted(slide, &all, |s| s.id == slide.id) {
+        let features = store.load_annotations(project, &s.id).await?.features;
+        if patina_core::review::slide_redactions(s, &features).is_empty() {
+            out.push(s.name.clone());
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -1464,6 +1931,353 @@ mod tests {
             let d = t.description(t.first_ifd()).unwrap().unwrap();
             assert!(!d.contains("01/02/26"), "{d}");
         }
+    }
+
+    /// The value of the "writing" in [`multiplex`], as an 8-bit sample.
+    const INK: u8 = 200;
+    /// Where it is, in level-0 pixels.
+    const INK_BOX: [f64; 4] = [100.0, 60.0, 180.0, 90.0];
+
+    /// A 3-channel OME-TIFF of 300 x 300 pixels with a 150 x 150 level,
+    /// one page per channel, or one page of 3 separate planes.
+    fn multiplex(path: &Path, compression: u16, predictor: u16, float: bool, planar: bool) {
+        let mut w = Writer {
+            out: BufWriter::new(std::fs::File::create(path).unwrap()),
+            pos: 0,
+        };
+        for b in [&b"II"[..], &[43, 0, 8, 0, 0, 0]] {
+            w.write(b).unwrap();
+        }
+        let mut ptr = w.write(&0u64.to_le_bytes()).unwrap();
+        let (kind, bytes) = if float {
+            (SampleKind::F32, 4)
+        } else {
+            (SampleKind::U16, 2)
+        };
+        let spp: u16 = if planar { 3 } else { 1 };
+        let page = |w: &mut Writer, size: u64, first: bool, subs: &[u64]| {
+            let img = Image {
+                ifd_offset: 0,
+                width: size,
+                height: size,
+                samples_per_pixel: spp,
+                sample: kind,
+                compression,
+                photometric: 1,
+                predictor,
+                planar_config: if planar { 2 } else { 1 },
+                chunk_width: 128,
+                chunk_height: 128,
+                tiled: true,
+                offsets: vec![],
+                byte_counts: vec![],
+                jpeg_tables: None,
+                sub_ifds: vec![],
+            };
+            let f = 300 / size;
+            let (mut offs, mut counts) = (vec![], vec![]);
+            for _ in 0..spp {
+                for cy in 0..size.div_ceil(128) {
+                    for cx in 0..size.div_ceil(128) {
+                        let mut raw = Vec::new();
+                        for y in 0..128 {
+                            for x in 0..128 {
+                                let (gx, gy) =
+                                    (((cx * 128 + x) * f) as f64, ((cy * 128 + y) * f) as f64);
+                                let ink = (INK_BOX[0]..INK_BOX[2]).contains(&gx)
+                                    && (INK_BOX[1]..INK_BOX[3]).contains(&gy);
+                                let v = if ink {
+                                    INK
+                                } else {
+                                    20 + ((x * 7 + y * 3) % 40) as u8
+                                };
+                                if float {
+                                    raw.extend((f32::from(v) / 3.0).to_le_bytes());
+                                } else {
+                                    raw.extend((u16::from(v) * 257).to_le_bytes());
+                                }
+                            }
+                        }
+                        let z = encode(&img, &raw, &[], 128, 128).unwrap();
+                        counts.push(z.len() as u64);
+                        offs.push(w.write(&z).unwrap());
+                    }
+                }
+            }
+            let n = |tag, v: f64| numbers(tag, 3, &[v]).unwrap();
+            let bits = vec![f64::from(bytes * 8); usize::from(spp)];
+            let mut entries = vec![
+                n(256, size as f64),
+                n(257, size as f64),
+                numbers(258, 3, &bits).unwrap(),
+                n(259, f64::from(compression)),
+                n(262, 1.0),
+                n(277, f64::from(spp)),
+                n(284, if planar { 2.0 } else { 1.0 }),
+                n(317, f64::from(predictor)),
+                n(322, 128.0),
+                n(323, 128.0),
+                numbers(
+                    339,
+                    3,
+                    &vec![if float { 3.0 } else { 1.0 }; usize::from(spp)],
+                )
+                .unwrap(),
+                u64s(TILE_OFFSETS, &offs),
+                u64s(TILE_COUNTS, &counts),
+            ];
+            if first {
+                let (ty, chans) = (
+                    ome_type(kind),
+                    if planar {
+                        r#"<Channel ID="C:0" SamplesPerPixel="3"/><TiffData IFD="0" PlaneCount="1"/>"#.to_owned()
+                    } else {
+                        (0..3)
+                            .map(|c| format!(r#"<Channel ID="C:{c}" SamplesPerPixel="1"/>"#))
+                            .chain((0..3).map(|c| {
+                                format!(r#"<TiffData FirstC="{c}" IFD="{c}" PlaneCount="1"/>"#)
+                            }))
+                            .collect()
+                    },
+                );
+                entries.push(ascii(
+                    270,
+                    &format!(
+                        r#"<OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0"><Pixels ID="Pixels:0" DimensionOrder="XYCZT" Type="{ty}" SizeX="300" SizeY="300" SizeC="3" SizeZ="1" SizeT="1">{chans}</Pixels></Image></OME>"#
+                    ),
+                ));
+            }
+            if !subs.is_empty() {
+                let mut en = u64s(SUB_IFDS, subs);
+                en.typ = 18;
+                entries.push(en);
+            }
+            w.ifd(entries).unwrap()
+        };
+        for c in 0..if planar { 1 } else { 3 } {
+            let (sub, _) = page(&mut w, 150, false, &[]);
+            let (at, next) = page(&mut w, 300, c == 0, &[sub]);
+            w.patch(ptr, at).unwrap();
+            ptr = next;
+        }
+        w.out.flush().unwrap();
+    }
+
+    /// Every sample of every channel and level at a level-0 point.
+    fn samples(path: &Path, x: u64, y: u64) -> Vec<f64> {
+        let t = Tiff::open(path).unwrap();
+        let mut out = vec![];
+        for top in t.ifd_offsets().unwrap() {
+            let subs = t.image(top).unwrap().sub_ifds;
+            for off in std::iter::once(top).chain(subs) {
+                let img = t.image(off).unwrap();
+                let f = 300 / img.width;
+                let (px, py) = (x / f, y / f);
+                for plane in 0..img.samples_per_pixel {
+                    let c = t.read_chunk(&img, px / 128, py / 128, plane).unwrap();
+                    let i = (py % 128 * 128 + px % 128) as usize;
+                    out.push(if img.sample == SampleKind::F32 {
+                        f64::from(f32::from_le_bytes(c[i * 4..i * 4 + 4].try_into().unwrap()))
+                    } else {
+                        f64::from(u16::from_le_bytes(c[i * 2..i * 2 + 2].try_into().unwrap()))
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_blackout_empties_every_channel_and_level() {
+        let dir = tempfile::tempdir().unwrap();
+        let rules = crate::rules::Rules::default_rules();
+        let plan = CopyPlan {
+            redact: vec![INK_BOX],
+            ..Default::default()
+        };
+        for (n, (compression, predictor, float, planar)) in [
+            (1, 1, false, false),
+            (5, 2, false, false),
+            (8, 2, false, false),
+            (8, 3, true, false),
+            (50000, 1, true, false),
+            (50000, 3, true, false),
+            (5, 2, false, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let what = format!("compression {compression}, predictor {predictor}, planar {planar}");
+            let src = dir.path().join(format!("m{n}.ome.tif"));
+            multiplex(&src, compression, predictor, float, planar);
+            let dst = dir.path().join(format!("m{n}-copy.ome.tif"));
+            copy(&src, &dst, &plan, &rules).unwrap_or_else(|x| panic!("{what}: {x}"));
+            // Inside, at its corners, and just outside, where the margin is.
+            for (x, y) in [(140, 75), (100, 60), (179, 89), (98, 58), (181, 91)] {
+                assert_eq!(samples(&dst, x, y), [0.0; 6], "{what} at {x}, {y}");
+            }
+            // Beyond it, in the same tile and in another.
+            for (x, y) in [(60, 40), (100, 110), (290, 290)] {
+                let was = samples(&src, x, y);
+                assert!(was.iter().all(|v| *v > 0.0), "{what}: {was:?}");
+                assert_eq!(samples(&dst, x, y), was, "{what} at {x}, {y}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_copy_records_its_blackouts_and_nothing_about_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let rules = crate::rules::Rules::default_rules();
+        let src = dir.path().join("m.ome.tif");
+        multiplex(&src, 8, 2, false, false);
+        let dst = dir.path().join("copy.ome.tif");
+        let plan = CopyPlan {
+            redact: vec![[100.4, 60.0, 180.0, 89.2]],
+            ..Default::default()
+        };
+        copy(&src, &dst, &plan, &rules).unwrap();
+        let t = Tiff::open(&dst).unwrap();
+        let xml = t.description(t.ifd_offsets().unwrap()[0]).unwrap().unwrap();
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let of = |n: &str| {
+            doc.descendants()
+                .filter(|x| x.tag_name().name() == n)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(of("StructuredAnnotations").len(), 1, "{xml}");
+        assert_eq!(of("Blackout")[0].attribute("Margin"), Some("3"));
+        let b = of("Box")[0];
+        let at = ["X", "Y", "Width", "Height"].map(|k| b.attribute(k).unwrap());
+        assert_eq!(at, ["100", "60", "80", "30"]);
+        // Nothing blacked out, nothing recorded.
+        let plain = dir.path().join("plain.ome.tif");
+        copy(&src, &plain, &CopyPlan::default(), &rules).unwrap();
+        assert!(!String::from_utf8_lossy(&std::fs::read(&plain).unwrap()).contains("Blackout"));
+    }
+
+    #[test]
+    fn the_record_joins_the_annotations_there_and_precedes_regions() {
+        let plan = CopyPlan {
+            redact: vec![INK_BOX],
+            ..Default::default()
+        };
+        let x = "<OME><Image><ROIRef ID=\"ROI:0\"/></Image><ROI ID=\"ROI:0\"/></OME>";
+        let s = blackout_record(x, &plan).unwrap();
+        assert!(
+            s.contains("</Image><StructuredAnnotations><XMLAnnotation"),
+            "{s}"
+        );
+        assert!(s.contains("</StructuredAnnotations><ROI ID"), "{s}");
+        let x = "<OME><StructuredAnnotations><A/></StructuredAnnotations></OME>";
+        let s = blackout_record(x, &plan).unwrap();
+        assert_eq!(s.matches("<StructuredAnnotations>").count(), 1, "{s}");
+        assert!(blackout_record("<ome:OME></ome:OME>", &plan).is_err());
+    }
+
+    #[test]
+    fn a_copy_whose_boxes_are_not_empty_fails_its_check() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("m.ome.tif");
+        multiplex(&src, 8, 1, false, false);
+        let rules = crate::rules::Rules::default_rules();
+        let none = CopyPlan::default();
+        let dst = dir.path().join("copy.ome.tif");
+        let (_, pairs) = write_copy(&src, &dst, &none, &rules).unwrap();
+        verify_pixels(&src, &dst, &none, &pairs).unwrap();
+        // The same copy, held against a plan with a box it never had.
+        let plan = CopyPlan {
+            redact: vec![INK_BOX],
+            ..Default::default()
+        };
+        let err = verify_pixels(&src, &dst, &plan, &pairs).unwrap_err();
+        assert!(err.contains("not empty"), "{err}");
+        // And a copy with a box, against a plan without one.
+        let (_, pairs) = write_copy(&src, &dst, &plan, &rules).unwrap();
+        assert!(verify_pixels(&src, &dst, &none, &pairs).is_err());
+        // An image that was not meant to be there.
+        assert!(verify_pixels(&src, &dst, &plan, &pairs[1..]).is_err());
+    }
+
+    /// A kept thumbnail shows the slide, writing and all.
+    #[test]
+    fn no_small_picture_comes_along_with_a_blackout() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = fake(dir.path());
+        let rules = crate::rules::Rules::default_rules();
+        let dst = destination(&dir.path().join("out"), &src).unwrap();
+        let plan = CopyPlan {
+            keep_images: vec!["label".into()],
+            redact: vec![[10.0, 10.0, 60.0, 40.0]],
+            ..Default::default()
+        };
+        let r = copy(&src, &dst, &plan, &rules).unwrap();
+        assert_eq!(r.images_dropped, ["label (ifd[2])"]);
+        assert!(r.notes.iter().any(|n| n.contains("answered keep")), "{r:?}");
+        assert!(
+            OmeTiffSlide::open(&dst)
+                .unwrap()
+                .associated_ifds()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn same_size_pages_without_ome_xml_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let rules = crate::rules::Rules::default_rules();
+        for tile in [None, Some(256)] {
+            let src = dir.path().join("channels.tif");
+            let one = || Page {
+                rgb: vec![40; 512 * 512],
+                ..page(512, 512, vec![], tile)
+            };
+            write_tiff(&src, &[one(), one(), one()]).unwrap();
+            let dst = dir.path().join("out.ome.tif");
+            let err = copy(&src, &dst, &CopyPlan::default(), &rules).unwrap_err();
+            assert!(err.contains("same size"), "{err}");
+            assert!(!dst.exists());
+        }
+    }
+
+    /// The copy is little-endian, so 16-bit tiles of a big-endian original
+    /// cannot come across as bytes.
+    #[test]
+    fn a_big_endian_original_keeps_its_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("be.tif");
+        let mut b = b"MM\0*\0\0\0\x08".to_vec();
+        let tags: [(u16, u32); 10] = [
+            (256, 16),
+            (257, 16),
+            (258, 16),
+            (259, 1),
+            (262, 1),
+            (277, 1),
+            (322, 16),
+            (323, 16),
+            (324, 8 + 2 + 10 * 12 + 4),
+            (325, 512),
+        ];
+        b.extend(10u16.to_be_bytes());
+        for (t, v) in tags {
+            b.extend(t.to_be_bytes());
+            b.extend(4u16.to_be_bytes());
+            b.extend(1u32.to_be_bytes());
+            b.extend(v.to_be_bytes());
+        }
+        b.extend([0; 4]);
+        for i in 0..256u16 {
+            b.extend((i + 1000).to_be_bytes());
+        }
+        std::fs::write(&src, b).unwrap();
+        let rules = crate::rules::Rules::default_rules();
+        let dst = dir.path().join("out.ome.tif");
+        copy(&src, &dst, &CopyPlan::default(), &rules).unwrap();
+        let t = Tiff::open(&dst).unwrap();
+        let img = t.image(t.first_ifd()).unwrap();
+        let px = t.read_chunk(&img, 0, 0, 0).unwrap();
+        assert_eq!(px[..4], [0xE8, 0x03, 0xE9, 0x03]);
     }
 
     /// N27: Aperio slides carry an ICC profile (tag 34675) whose bytes read

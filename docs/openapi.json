@@ -2527,6 +2527,34 @@
         }
       }
     },
+    "/api/v1/workers": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Administrators: the workers heard from since the server started",
+        "operationId": "list_workers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/worker/claim": {
       "post": {
         "tags": [
@@ -4444,6 +4472,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "grid",
+            "in": "query",
+            "description": "Also return the slide as cells, this many along its long edge (1 to 512), each with the finest downsample it was seen at, or null",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -4520,6 +4558,85 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SignOffCleanBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/review/approve-case": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Sign off every slide of a case in one step (a person's step)",
+        "operationId": "approve_case",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveCaseBody"
               }
             }
           },
@@ -11961,6 +12078,290 @@
         }
       }
     },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/series/{series}/instances/{sop}/frames/{frames}": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Frames of one instance (WADO-RS)",
+        "operationId": "get_frames",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sop",
+            "in": "path",
+            "description": "SOP Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "frames",
+            "in": "path",
+            "description": "Frame numbers from 1, such as 1 or 1,2,3",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "multipart/related; type=\"application/octet-stream\": one part per frame, each with its transfer-syntax"
+          },
+          "400": {
+            "description": "Not a list of frame numbers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, study, instance or frame",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "A transfer syntax Patina cannot give",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/series/{series}/instances/{sop}/rendered": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "An instance as a JPEG or PNG (WADO-RS rendered)",
+        "operationId": "rendered_instance",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sop",
+            "in": "path",
+            "description": "SOP Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "image/jpeg, or image/png when asked for"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, study or instance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not JPEG or PNG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/series/{series}/instances/{sop}/frames/{frames}/rendered": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "A frame as a JPEG or PNG (WADO-RS rendered)",
+        "operationId": "rendered_frame",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sop",
+            "in": "path",
+            "description": "SOP Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "frames",
+            "in": "path",
+            "description": "Frame number from 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "image/jpeg, or image/png when asked for"
+          },
+          "400": {
+            "description": "Not a frame number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, study, instance or frame",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not JPEG or PNG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/dicomweb/series": {
       "get": {
         "tags": [
@@ -12506,6 +12907,31 @@
           "agent": {
             "type": "boolean",
             "description": "An agent answers, not a person (the MCP tool `answer_step` always\nsays so). Only steps a template opens to agents\n(`sign_off = \"any\"`) take it; the record says an agent answered."
+          }
+        }
+      },
+      "ApproveCaseBody": {
+        "type": "object",
+        "required": [
+          "case",
+          "slides"
+        ],
+        "properties": {
+          "case": {
+            "type": "string"
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The case's slides as the person was shown them, by id (at most\n1000). Refused when the case holds others now."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -13902,6 +14328,13 @@
               "null"
             ],
             "description": "The worker running it, when a worker near the data runs it rather\nthan the server."
+          },
+          "placement": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it runs where it does, for people: \"on a worker next to\narchive (jobs = auto, gpu-1 asked 12 s ago)\"."
           }
         }
       },
@@ -14149,6 +14582,13 @@
               "$ref": "#/components/schemas/TaskItem"
             },
             "description": "Person steps of other workflows (slide QC, ...) waiting on this\nperson, one per slide and step ([`crate::workflow::my_tasks`])."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotesItem"
+            },
+            "description": "Slides with agent findings to review or questions to answer\n([`notes_items`])."
           }
         }
       },
@@ -14368,6 +14808,41 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "NotesItem": {
+        "type": "object",
+        "description": "A slide whose agent notes wait for the person: findings to review or\nquestions to answer (Phase 15).",
+        "required": [
+          "project",
+          "project_name",
+          "slide",
+          "slide_name",
+          "notes"
+        ],
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "slide": {
+            "type": "string"
+          },
+          "slide_name": {
+            "type": "string"
+          },
+          "case": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The slide's case, when it has one."
+          },
+          "notes": {
+            "$ref": "#/components/schemas/Tally"
           }
         }
       },
@@ -16393,6 +16868,14 @@
             "description": "Sessions still running (live or paused).",
             "default": 0,
             "minimum": 0
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The accounts the agents acted for whose findings or questions\nwait: their My work lists the slide.",
+            "default": []
           }
         }
       },
@@ -16889,7 +17372,7 @@
     },
     {
       "name": "dicom",
-      "description": "Radiology studies over DICOMweb: store (STOW-RS), search (QIDO-RS) and retrieve (WADO-RS)"
+      "description": "Radiology studies over DICOMweb: store (STOW-RS), search (QIDO-RS) and retrieve (WADO-RS: files, metadata, frames, rendered)"
     },
     {
       "name": "audit",

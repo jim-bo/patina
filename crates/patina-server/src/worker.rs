@@ -264,8 +264,40 @@ pub(crate) async fn fail(
     Ok(Json(job.status()))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/workers",
+    tag = "jobs",
+    summary = "Administrators: the workers heard from since the server started",
+    responses((status = 200, body = serde_json::Value), (status = 403, description = "Not an administrator", body = crate::error::ErrorBody))
+)]
+pub(crate) async fn list_workers(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
+    if !c.user.admin {
+        return Err(ApiError::forbidden("only administrators list workers"));
+    }
+    let list: Vec<Value> = st
+        .jobs
+        .workers()
+        .into_iter()
+        .map(|w| {
+            json!({
+                "name": w.name,
+                "locations": w.locations,
+                "kinds": w.kinds,
+                "detectors": w.detectors,
+                "last_seen": w.last_seen,
+                "seconds_ago": w.seconds_ago().round(),
+                "live": w.seconds_ago() < crate::jobs::RECENT.as_secs_f64(),
+                "running": st.jobs.running_on(&w.name),
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "workers": list })))
+}
+
 pub(crate) fn routes() -> Router<Arc<Server>> {
     Router::new()
+        .route("/api/v1/workers", axum::routing::get(list_workers))
         .route("/api/v1/worker/claim", post(claim))
         .route("/api/v1/worker/jobs/{id}/report", post(report))
         .route("/api/v1/worker/jobs/{id}/detections", post(detections))

@@ -9,11 +9,13 @@
 //! ([`crate::db::Claim`]), and that is what permissions go by: seeing a
 //! project's studies needs `View`, storing and deleting needs `Organise`,
 //! as for slides. A study belongs to the project that first stored it;
-//! other projects may not add to it or read it.
+//! other projects may not add to it or read it. A project in the trash
+//! keeps its studies, so bringing it back loses nothing.
 //!
-//! Search (QIDO-RS) is in [`crate::qido`]. Not yet: frames, rendered images, bulk data and
-//! transcoding (S4). Files come back in the transfer syntax they were
-//! stored in, and each part says which.
+//! Search (QIDO-RS) is in [`crate::qido`], frames and rendered images in
+//! [`crate::frames`]. Not yet: bulk data, and transcoding whole files.
+//! Files come back in the transfer syntax they were stored in, and each
+//! part says which.
 
 use std::sync::{Arc, OnceLock};
 
@@ -81,38 +83,9 @@ impl Server {
         };
         Ok(self.dicom.0.get_or_init(|| a).clone())
     }
-
-    /// The project went to the trash: it no longer holds its studies, and
-    /// a study no other project holds leaves the archive.
-    pub(crate) fn release_project_studies(&self, project: &str) {
-        let Ok(studies) = self.db.dicom_studies(project) else {
-            return;
-        };
-        if studies.is_empty() {
-            return;
-        }
-        let archive = match self.archive() {
-            Ok(a) => a,
-            Err(e) => {
-                log::warn!("DICOM studies of project {project}: {}", e.message);
-                return;
-            }
-        };
-        for study in studies {
-            match self.db.release_dicom_study(project, &study) {
-                Ok(false) => {
-                    if let Err(e) = archive.delete_study(&study) {
-                        log::warn!("deleting DICOM study {study}: {e}");
-                    }
-                }
-                Ok(true) => {}
-                Err(e) => log::warn!("releasing DICOM study {study}: {e}"),
-            }
-        }
-    }
 }
 
-fn archive_error(e: patina_dicom_store::Error) -> ApiError {
+pub(crate) fn archive_error(e: patina_dicom_store::Error) -> ApiError {
     match e {
         patina_dicom_store::Error::NotFound(what) => ApiError::not_found(what),
         patina_dicom_store::Error::NotDicom(_) | patina_dicom_store::Error::Missing(_) => {
@@ -136,7 +109,7 @@ pub(crate) async fn blocking<T: Send + 'static>(
 
 /// The value of parameter `name` in a header such as
 /// `multipart/related; type="application/dicom"; boundary=abc`.
-fn param<'a>(value: &'a str, name: &str) -> Option<&'a str> {
+pub(crate) fn param<'a>(value: &'a str, name: &str) -> Option<&'a str> {
     value.split(';').skip(1).find_map(|p| {
         let (k, v) = p.split_once('=')?;
         k.trim()
@@ -145,7 +118,7 @@ fn param<'a>(value: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
-fn media_type(value: &str) -> String {
+pub(crate) fn media_type(value: &str) -> String {
     value
         .split(';')
         .next()
@@ -210,21 +183,27 @@ fn parts<'a>(body: &'a [u8], boundary: &str) -> Result<Vec<Part<'a>>, String> {
 
 /// A multipart/related response of DICOM files.
 fn multipart(files: Vec<(Vec<u8>, String)>) -> ApiResult<Response> {
+    let parts = files
+        .into_iter()
+        .map(|(b, ts)| (b, format!("application/dicom; transfer-syntax={ts}")))
+        .collect();
+    multipart_of("application/dicom", parts)
+}
+
+/// A multipart/related response whose parts are `(bytes, Content-Type)`.
+pub(crate) fn multipart_of(kind: &str, parts: Vec<(Vec<u8>, String)>) -> ApiResult<Response> {
     let boundary = format!(
         "patina-{}",
         crate::auth::new_token()?.replace(['-', '_'], "")
     );
-    let mut body = Vec::with_capacity(files.iter().map(|f| f.0.len() + 120).sum());
-    for (bytes, ts) in files {
-        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
-        body.extend_from_slice(
-            format!("Content-Type: application/dicom; transfer-syntax={ts}\r\n\r\n").as_bytes(),
-        );
+    let mut body = Vec::with_capacity(parts.iter().map(|f| f.0.len() + 120).sum());
+    for (bytes, ct) in parts {
+        body.extend_from_slice(format!("--{boundary}\r\nContent-Type: {ct}\r\n\r\n").as_bytes());
         body.extend_from_slice(&bytes);
         body.extend_from_slice(b"\r\n");
     }
     body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
-    let ct = format!("multipart/related; type=\"application/dicom\"; boundary={boundary}");
+    let ct = format!("multipart/related; type=\"{kind}\"; boundary={boundary}");
     Ok((
         [(
             header::CONTENT_TYPE,
@@ -278,8 +257,14 @@ pub(crate) fn check_accept(headers: &HeaderMap, want_files: bool) -> ApiResult<(
 
 // ---- URLs and checks ----
 
-pub(crate) fn base(p: &str) -> String {
-    format!("/api/v1/projects/{p}/dicomweb")
+/// The project's DICOMweb root as the caller reached the server, such as
+/// `https://patina.example.org/api/v1/projects/{p}/dicomweb`: PS3.18 has
+/// Retrieve URLs absolute.
+pub(crate) fn base(st: &Server, headers: &HeaderMap, p: &str) -> String {
+    format!(
+        "{}/api/v1/projects/{p}/dicomweb",
+        crate::home::origin(st, headers)
+    )
 }
 
 pub(crate) fn uid(u: &str) -> ApiResult<&str> {
@@ -404,7 +389,7 @@ async fn store_files(
         .to_owned();
     let archive = st.archive()?;
     let login = c.user.login.clone();
-    let base = base(&p);
+    let base = base(&st, &headers, &p);
     let st2 = st.clone();
     let p2 = p.clone();
     let (stored, failed, studies) = tokio::task::spawn_blocking(move || -> ApiResult<_> {
@@ -518,7 +503,7 @@ async fn store_files(
 // ---- WADO-RS ----
 
 /// The instances to answer with, checked to belong where the URL says.
-async fn instances(
+pub(crate) async fn instances(
     st: &Server,
     c: &Caller,
     p: &str,
@@ -642,8 +627,25 @@ pub(crate) async fn get_instance(
     UrlPath((p, study, series, sop)): UrlPath<(String, String, String, String)>,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
-    check_accept(&headers, true)?;
+    // One instance may also come as a bare application/dicom body, which
+    // several clients ask for.
+    let single = headers
+        .get(header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|a| {
+            a.split(',').any(|t| media_type(t) == "application/dicom")
+                && !a.split(',').any(|t| media_type(t) == "multipart/related")
+        });
+    if !single {
+        check_accept(&headers, true)?;
+    }
     let list = instances(&st, &c, &p, &study, Some(&series), Some(&sop)).await?;
+    if single {
+        let archive = st.archive()?;
+        let i = list[0].clone();
+        let bytes = blocking(move || archive.retrieve(&i.sop_instance_uid)).await?;
+        return Ok(([(header::CONTENT_TYPE, "application/dicom")], bytes).into_response());
+    }
     files(&st, list).await
 }
 
@@ -787,6 +789,20 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route(
             &format!("{b}/{{study}}/series/{{series}}/instances/{{sop}}/metadata"),
             get(instance_metadata),
+        )
+        .route(
+            &format!("{b}/{{study}}/series/{{series}}/instances/{{sop}}/frames/{{frames}}"),
+            get(crate::frames::get_frames),
+        )
+        .route(
+            &format!("{b}/{{study}}/series/{{series}}/instances/{{sop}}/rendered"),
+            get(crate::frames::rendered_instance),
+        )
+        .route(
+            &format!(
+                "{b}/{{study}}/series/{{series}}/instances/{{sop}}/frames/{{frames}}/rendered"
+            ),
+            get(crate::frames::rendered_frame),
         )
 }
 

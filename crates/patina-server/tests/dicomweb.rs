@@ -298,7 +298,39 @@ fn stores_retrieves_and_guards_a_study() {
     let refs = sequence(&v, "00081199");
     assert_eq!(refs.len(), 9);
     assert!(sequence(&v, "00081198").is_empty());
-    assert!(first(&v, "00081190").ends_with(&format!("/dicomweb/studies/{STUDY}")));
+    assert_eq!(
+        first(&v, "00081190"),
+        format!(
+            "{}/api/v1/projects/{}/dicomweb/studies/{STUDY}",
+            lab.server.url, lab.project
+        )
+    );
+    assert!(first(refs[0], "00081190").starts_with("http://"));
+
+    // A cut-off copy of a stored file is refused, and the good one stays.
+    let r = send(
+        "POST",
+        &url(&lab, &lab.project, "studies"),
+        Some(&alice),
+        None,
+        Some(multipart_body(&[&all[0][..5000]])),
+    );
+    assert_eq!(r.status, 409);
+    assert_eq!(
+        sequence(&r.json(), "00081198")[0]["00081197"]["Value"][0],
+        0xC000
+    );
+
+    // Not multipart: 415, with an error code that says so.
+    let mut r = http()
+        .post(url(&lab, &lab.project, "studies"))
+        .header("authorization", &alice)
+        .header("content-type", "application/dicom")
+        .send(all[0])
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 415);
+    let v: Value = serde_json::from_str(&r.body_mut().read_to_string().unwrap()).unwrap();
+    assert_eq!(v["error"], "unsupported_media_type");
     assert!(first(refs[0], "00081190").contains("/series/"));
 
     // Sending one again with a file that is not DICOM: 202, one refused.
@@ -412,7 +444,27 @@ fn stores_retrieves_and_guards_a_study() {
         None,
     );
     assert_eq!(r.status, 200);
-    assert_eq!(split(&r.content_type, &r.body).len(), 1);
+    let one = split(&r.content_type, &r.body);
+    assert_eq!(one.len(), 1);
+    assert!(
+        files.contains(&one[0]),
+        "the stored file is the one sent, not a cut-off copy"
+    );
+    // The same file as a bare application/dicom body.
+    let r = send(
+        "GET",
+        &url(
+            &lab,
+            &lab.project,
+            &format!("studies/{STUDY}/series/{series_of_first}/instances/{sop}"),
+        ),
+        Some(&alice),
+        Some("application/dicom"),
+        None,
+    );
+    assert_eq!(r.status, 200);
+    assert_eq!(r.content_type, "application/dicom");
+    assert_eq!(r.body, one[0]);
     // The instance under the wrong series is not found.
     let wrong = if series_of_first == SERIES_A {
         SERIES_B
@@ -455,6 +507,98 @@ fn stores_retrieves_and_guards_a_study() {
         assert!(m.get("7FE00010").is_none());
     }
 
+    // Frames and rendered images, as viewers ask for them.
+    let inst = format!("studies/{STUDY}/series/{series_of_first}/instances/{sop}");
+    let any_syntax = "multipart/related; type=\"application/octet-stream\"; transfer-syntax=*";
+    let r = send(
+        "GET",
+        &url(&lab, &lab.project, &format!("{inst}/frames/1")),
+        Some(&alice),
+        Some(any_syntax),
+        None,
+    );
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert!(r.content_type.contains("application/octet-stream"));
+    let frames = split(&r.content_type, &r.body);
+    assert_eq!(frames.len(), 1);
+    assert_eq!(
+        frames[0].len(),
+        64 * 64 * 2,
+        "one 64 x 64 frame of 16-bit samples"
+    );
+    let r = send(
+        "GET",
+        &url(&lab, &lab.project, &format!("{inst}/frames/1,1")),
+        Some(&bearer("bob")),
+        None,
+        None,
+    );
+    assert_eq!(split(&r.content_type, &r.body).len(), 2);
+    assert_eq!(
+        send(
+            "GET",
+            &url(&lab, &lab.project, &format!("{inst}/frames/2")),
+            Some(&alice),
+            None,
+            None
+        )
+        .status,
+        404
+    );
+    assert_eq!(
+        send(
+            "GET",
+            &url(&lab, &lab.project, &format!("{inst}/frames/0")),
+            Some(&alice),
+            None,
+            None
+        )
+        .status,
+        400
+    );
+    let jpeg_ls = "multipart/related; type=\"application/octet-stream\"; transfer-syntax=1.2.840.10008.1.2.4.80";
+    assert_eq!(
+        send(
+            "GET",
+            &url(&lab, &lab.project, &format!("{inst}/frames/1")),
+            Some(&alice),
+            Some(jpeg_ls),
+            None
+        )
+        .status,
+        406
+    );
+    let r = send(
+        "GET",
+        &url(&lab, &lab.project, &format!("{inst}/rendered")),
+        Some(&alice),
+        None,
+        None,
+    );
+    assert_eq!(r.status, 200);
+    assert_eq!(r.content_type, "image/jpeg");
+    assert_eq!(&r.body[..2], &[0xFF, 0xD8]);
+    let r = send(
+        "GET",
+        &url(&lab, &lab.project, &format!("{inst}/frames/1/rendered")),
+        Some(&alice),
+        Some("image/png"),
+        None,
+    );
+    assert_eq!(r.content_type, "image/png");
+    assert_eq!(&r.body[1..4], b"PNG");
+    assert_eq!(
+        send(
+            "GET",
+            &url(&lab, &lab.other, &format!("{inst}/rendered")),
+            Some(&alice),
+            None,
+            None
+        )
+        .status,
+        404
+    );
+
     // QIDO: search the project's studies, series and instances.
     let q = |who: &str, rest: &str| {
         let r = send(
@@ -478,6 +622,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(study["00100010"]["Value"][0]["Alphabetic"], "Phantom^Test");
     assert_eq!(study["00201206"]["Value"][0], 2);
     assert_eq!(study["00201208"]["Value"][0], 9);
+    assert!(first(study, "00081190").starts_with("http://"));
     assert!(first(study, "00081190").ends_with(&format!("/studies/{STUDY}")));
     assert_eq!(count("studies?PatientName=phan*"), 1);
     assert_eq!(count("studies?00100020=PHANTOM-001"), 1);
@@ -547,7 +692,8 @@ fn stores_retrieves_and_guards_a_study() {
     let on_disk = lab.data.path().join("dicom/studies").join(STUDY);
     assert!(!on_disk.exists());
 
-    // Now the other project may store it; trashing that project deletes it.
+    // Now the other project may store it. Trashing that project keeps the
+    // study, so bringing the project back would lose nothing.
     let r = send(
         "POST",
         &url(&lab, &lab.other, "studies"),
@@ -565,7 +711,7 @@ fn stores_retrieves_and_guards_a_study() {
         None,
     );
     assert!(r.status < 300, "deleting the project: {}", r.status);
-    assert!(!on_disk.exists());
+    assert!(on_disk.exists());
 }
 
 /// The parts of an Orthanc or Patina metadata answer that should agree:
@@ -788,6 +934,50 @@ fn answers_as_orthanc_does() {
         .into_iter()
         .collect();
     assert_eq!(a, b);
+
+    // Frames: the same pixel bytes from both.
+    let any_syntax = "multipart/related; type=\"application/octet-stream\"; transfer-syntax=*";
+    let (_, v) = (
+        0,
+        send(
+            "GET",
+            &url(
+                &lab,
+                &lab.project,
+                &format!("studies/{STUDY}/series/{SERIES_A}/instances"),
+            ),
+            Some(&alice),
+            None,
+            None,
+        )
+        .json(),
+    );
+    for m in v.as_array().unwrap().iter().take(2) {
+        let rest = format!(
+            "studies/{STUDY}/series/{SERIES_A}/instances/{}/frames/1",
+            first(m, "00080018")
+        );
+        let ours = send(
+            "GET",
+            &url(&lab, &lab.project, &rest),
+            Some(&alice),
+            Some(any_syntax),
+            None,
+        );
+        let theirs = send(
+            "GET",
+            &format!("{orthanc}/dicom-web/{rest}"),
+            None,
+            Some(any_syntax),
+            None,
+        );
+        assert_eq!(theirs.status, 200, "{rest}");
+        assert_eq!(
+            split(&ours.content_type, &ours.body),
+            split(&theirs.content_type, &theirs.body),
+            "{rest}"
+        );
+    }
 
     // Unknown series: both say not found.
     let rest = format!("studies/{STUDY}/series/1.2.3/metadata");

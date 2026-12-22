@@ -41,7 +41,7 @@ comes later.
   work, so it can wait for you. Only a person can pause, resume or stop.
 - **Follow** (on by default). Off, the agent's view changes no longer move your view: they show
   as its focus box, and the agent is told so.
-- **Trail**: where the agent has looked on this slide while taking notes, as faint outlines.
+- **Trail**: where the agent has looked on this slide while taking notes, as faint outlines. On a server it also shades every part agents have looked at (from `GET .../slides/{s}/views`), stronger the finer the zoom; the PHI decision sheet has the same switch, **Show where agents looked**.
   Kept until the slide closes.
 
 ## Reviewing a project's notes
@@ -51,6 +51,13 @@ comes later.
   list view ("2 findings to review, 1 question"). The slide's details show the counts too.
 - **Agent notes to review** in the filter bar keeps only slides with findings to review or
   questions to answer (`project.list-slides` with `filter.notes_to_review`).
+- **My work** lists slides whose agent findings wait for review or whose questions wait for an
+  answer, under **From agents**, with **Open** (the slide, with its Notes panel). On a server it
+  lists the slides whose agents worked for you, in every project you can see
+  (`GET /api/v1/my-work`, `notes`).
+- **Review mode**: the case bar shows **AI: n findings to review** for the open slide; its menu
+  lists them with **Show**, **Accept** and **Reject**, so you can decide them while stepping
+  through cases.
 - **File > Export agent notes…** writes the open slide's notes as a markdown report (`.md`:
   each session's summary, findings with who reviewed them, questions with their answers and
   observations; narration is left out) or as GeoJSON (`.geojson`: one feature per note, anchored

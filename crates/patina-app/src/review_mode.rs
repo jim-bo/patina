@@ -76,6 +76,9 @@ pub struct ReviewMode {
     /// person changes it) so marks do not jump about as stages change;
     /// cases handed out later go last.
     pub cases: Vec<Entry>,
+    /// Slides that have been on the person's screen, as (project, slide):
+    /// opened, or shown in the case view. Approving a case needs them all.
+    pub seen: std::collections::HashSet<(String, String)>,
     /// Riskiest first, rather than by project and case.
     pub risk_first: bool,
     pub moved: Option<Moved>,
@@ -192,6 +195,7 @@ impl ReviewMode {
             login: work.login.clone(),
             cases: Vec::new(),
             risk_first: false,
+            seen: std::collections::HashSet::new(),
             moved: None,
             message: None,
             summary_open: false,
@@ -339,6 +343,25 @@ impl ReviewMode {
         None
     }
 
+    /// Slides of `e` not signed off yet that have not been on screen.
+    pub fn unseen(&self, e: &Entry) -> usize {
+        e.item
+            .case
+            .slides
+            .iter()
+            .filter(|s| !matches!(s.stage, Stage::SignedOff | Stage::SecondCheck))
+            .filter(|s| !self.seen.contains(&(e.key.project.clone(), s.id.clone())))
+            .count()
+    }
+
+    /// The person's own case `case` of `project`, else the one they check.
+    pub fn entry(&self, project: &str, case: &str) -> Option<&Entry> {
+        self.cases
+            .iter()
+            .filter(|e| e.key.project == project && e.key.case == case)
+            .min_by_key(|e| e.key.role == Role::SecondCheck)
+    }
+
     /// Nothing is left for the person: no slide needs them, second looks
     /// included. A slide waiting for the PHI check or for someone else's
     /// second check is not theirs to do now.
@@ -478,11 +501,101 @@ impl ReviewMode {
 
 /// The case bar, along the top of the window while the mode lasts. Every
 /// control pushes a `work.*` command.
+/// The open slide's agent findings waiting for review, for the case bar.
+pub struct OpenFinding {
+    pub id: String,
+    pub pin: Option<usize>,
+    pub text: String,
+    pub rect: Option<[f64; 4]>,
+}
+
+/// What agents left on the open slide (Phase 15): findings to review and
+/// how many questions wait.
+#[derive(Default)]
+pub struct AgentNotes {
+    pub findings: Vec<OpenFinding>,
+    pub questions: usize,
+}
+
+impl AgentNotes {
+    pub fn of(set: &patina_core::notes::NoteSet) -> Self {
+        AgentNotes {
+            findings: set
+                .notes
+                .iter()
+                .filter(|n| n.proposed())
+                .map(|n| OpenFinding {
+                    id: n.id.clone(),
+                    pin: set.pin_of(&n.id),
+                    text: n.text.clone(),
+                    rect: n.anchor.as_ref().map(|a| a.rect()),
+                })
+                .collect(),
+            questions: set.tally().questions,
+        }
+    }
+}
+
+/// Agent findings in the case bar: a button that lists them with Show,
+/// Accept and Reject, so a reviewer decides them while stepping through.
+fn agent_notes(ui: &mut Ui, notes: &AgentNotes, pending: &mut Vec<Edit>) {
+    if notes.findings.is_empty() && notes.questions == 0 {
+        return;
+    }
+    let tally = patina_core::notes::Tally {
+        proposed: notes.findings.len(),
+        questions: notes.questions,
+        ..Default::default()
+    };
+    let label = RichText::new(format!("AI: {}", tally.describe()))
+        .small()
+        .strong()
+        .color(AGENT_NOTES);
+    ui.menu_button(label, |ui| {
+        ui.set_max_width(380.0);
+        for f in &notes.findings {
+            ui.horizontal_wrapped(|ui| {
+                if let Some(p) = f.pin {
+                    ui.label(RichText::new(format!("{p}.")).strong());
+                }
+                ui.label(patina_core::review_triage::shorten(&f.text, 80));
+            });
+            ui.horizontal(|ui| {
+                if let Some(r) = f.rect
+                    && ui.small_button("Show").clicked()
+                {
+                    pending.push(("view.set", json!({ "region": r })));
+                }
+                if ui.small_button("Accept").clicked() {
+                    pending.push(("notes.review", json!({ "id": f.id, "decision": "accept" })));
+                }
+                if ui.small_button("Reject").clicked() {
+                    pending.push(("notes.review", json!({ "id": f.id, "decision": "reject" })));
+                }
+            });
+            ui.separator();
+        }
+        if ui.button("Open the Notes panel").clicked() {
+            pending.push(("notes.panel", json!({ "open": true })));
+            ui.close();
+        }
+    })
+    .response
+    .on_hover_text(
+        "An agent's findings on this slide wait for your review. Suggestions only; you decide.",
+    );
+    ui.add_space(10.0);
+}
+
+const AGENT_NOTES: egui::Color32 = egui::Color32::from_rgb(0xb8, 0x92, 0xff);
+
 pub fn bar(
     ui: &mut Ui,
     m: &ReviewMode,
     open: Option<(&str, &str)>,
     auto_advance: bool,
+    case_view: bool,
+    notes: &AgentNotes,
     pending: &mut Vec<Edit>,
 ) {
     let at = open.and_then(|(p, s)| m.position(p, s));
@@ -532,20 +645,27 @@ pub fn bar(
             if ui.add_enabled(total > 1, prev).clicked() {
                 pending.push(("work.previous-case", json!({})));
             }
-            let mut on = auto_advance;
-            let (label, hover) = if m.phi() {
-                (
-                    "Move on after sign-off",
-                    "After Sign off or Send for a second look, open the next slide that needs you",
-                )
-            } else {
-                (
-                    "Move on when done",
-                    "After you save a slide's check, open the next slide that needs you",
-                )
-            };
-            if ui.checkbox(&mut on, label).on_hover_text(hover).changed() {
-                pending.push(("work.auto-advance", json!({ "on": on })));
+            let own = at.is_some_and(|i| m.cases[i].key.role == Role::Review && m.cases[i].item.template.is_empty());
+            let approve = egui::Button::new("Approve case").shortcut_text(shortcut(ui, APPROVE_KEY));
+            if own
+                && ui
+                    .add_enabled(!at.is_some_and(|i| case_done(&m.cases[i])), approve)
+                    .on_hover_text("Sign off every slide of this case as it stands, taking the suggested answers as yours, then open the next case. Nothing is signed off if any slide still needs an answer, a second look or something removed, was flagged by an agent, or has not been on screen yet.")
+                    .clicked()
+            {
+                pending.push(("work.approve-case", json!({})));
+            }
+            let mut grid = case_view;
+            if at.is_some()
+                && ui
+                    .toggle_value(&mut grid, "Case view")
+                    .on_hover_text(format!(
+                        "Every slide of the case on one screen ({})",
+                        shortcut(ui, GRID_KEY)
+                    ))
+                    .changed()
+            {
+                pending.push(("work.case-view", json!({ "show": grid })));
             }
         });
     });
@@ -597,6 +717,21 @@ pub fn bar(
             tokens::TEXT_WEAK,
         );
         chip(ui, n("signed_off"), if phi { "signed off" } else { "done" }, tokens::SUCCESS);
+        let mut on = auto_advance;
+        let (label, hover) = if m.phi() {
+            (
+                "Move on after sign-off",
+                "After Sign off or Send for a second look, open the next slide that needs you",
+            )
+        } else {
+            (
+                "Move on when done",
+                "After you save a slide's check, open the next slide that needs you",
+            )
+        };
+        if ui.checkbox(&mut on, label).on_hover_text(hover).changed() {
+            pending.push(("work.auto-advance", json!({ "on": on })));
+        }
         // Only worth offering when the cases differ in risk.
         let mut risks = m.cases.iter().filter_map(|e| e.item.case.risk);
         let first = risks.next();
@@ -624,6 +759,7 @@ pub fn bar(
         ui.set_min_height(20.0);
         if let Some(i) = at {
             let e = &m.cases[i];
+            agent_notes(ui, notes, pending);
             if let Some(t) = e.item.case.tier {
                 ui.label(
                     RichText::new(format!("Agent: {}", t.label()))
@@ -637,7 +773,7 @@ pub fn bar(
                 if let Some(s) = &e.item.case.triage_summary {
                     // One line, so a long summary doesn't push the slide
                     // down; the rest is on hover.
-                    let short = patina_core::review_triage::shorten(s, 90);
+                    let short = patina_core::review_triage::shorten(s, SUMMARY_CHARS);
                     let l = ui.label(RichText::new(&short).small());
                     if short != *s {
                         l.on_hover_text(s);
@@ -645,7 +781,8 @@ pub fn bar(
                 }
                 ui.add_space(10.0);
             }
-            if e.item.case.slides.len() > 1 {
+            // The case view has a tile for each.
+            if e.item.case.slides.len() > 1 && !case_view {
                 ui.weak("Slides:");
                 for s in &e.item.case.slides {
                     let here = open.is_some_and(|(_, o)| o == s.id);
@@ -702,6 +839,16 @@ fn shortcut(ui: &Ui, key: egui::Key) -> String {
 /// The modifier for moving between cases and slides: Alt (Option on a
 /// Mac), as for the review queue.
 pub const CASE_MODIFIERS: egui::Modifiers = egui::Modifiers::ALT;
+
+/// Most of an agent's line on a case that the bar shows.
+pub const SUMMARY_CHARS: usize = 90;
+
+/// Approves the open case, with [`CASE_MODIFIERS`].
+pub const APPROVE_KEY: egui::Key = egui::Key::Enter;
+
+/// Shows the open case's slides together, or goes back to the slide, with
+/// [`CASE_MODIFIERS`].
+pub const GRID_KEY: egui::Key = egui::Key::G;
 
 /// One case's mark: a small square in its stage's colour, outlined when
 /// it is the open case. Labelled with the case name for screen readers
