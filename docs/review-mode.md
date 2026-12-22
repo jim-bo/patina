@@ -110,10 +110,14 @@ named with its reason, if any slide:
 - waits for a second look, or was sent back by its second checker;
 - has not been checked, was checked under older rules, or its file changed
   since;
-- joined the case after it was shown to you.
+- joined the case after it was shown to you;
+- was put in a risky tier by an agent (`look` or `text`):
+  open it and sign it off on its own, then approve the rest.
 
-A slide an agent put in a risky tier does not stop the approval: the case
-view shows the tier, and you decide. Only a person approves; agents are
+Every slide not signed off yet must also have been on your screen in this
+review: opened, or shown whole in the case view with its picture loaded. If
+one has not, Approve case opens the case view instead. The app checks this;
+the server cannot. Only a person approves; agents are
 refused. On a server it is `POST .../review/approve-case`, and each slide is
 audited as `review_sign_off` with `case_approval: true` and how many
 suggestions were accepted. The slide keeps the pair `review.case_approval`.

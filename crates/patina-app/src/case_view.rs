@@ -339,7 +339,15 @@ const CAPTION: f32 = 40.0;
 const MIN_TILE: f32 = 170.0;
 
 /// Draw the view in the space left for the slide. A click opens a slide.
-pub fn show(ui: &mut Ui, v: &CaseView, e: &Entry, project: &mut Session, pending: &mut Vec<Edit>) {
+/// Returns the slides whose sharp picture was wholly on screen.
+pub fn show(
+    ui: &mut Ui,
+    v: &CaseView,
+    e: &Entry,
+    project: &mut Session,
+    pending: &mut Vec<Edit>,
+) -> Vec<SlideId> {
+    let mut shown = Vec::new();
     ui.horizontal(|ui| {
         ui.label(RichText::new(&v.case).strong().size(tokens::HEADING_SIZE));
         ui.weak(format!(
@@ -373,7 +381,14 @@ pub fn show(ui: &mut Ui, v: &CaseView, e: &Entry, project: &mut Session, pending
                     for t in row {
                         let stage = e.item.case.slides.iter().find(|s| s.id == t.slide);
                         let stage = stage.map_or(Stage::Review, |s| s.stage);
-                        if tile(ui, t, stage, size, project, &mut budget).clicked() {
+                        let r = tile(ui, t, stage, size, project, &mut budget);
+                        // Half a point of rounding is not scrolled away.
+                        if matches!(t.picture, Some(Ok(_)))
+                            && ui.clip_rect().expand(1.0).contains_rect(r.rect)
+                        {
+                            shown.push(t.slide.clone());
+                        }
+                        if r.clicked() {
                             pending.push((
                                 "work.open-case",
                                 json!({ "case": e.key.case, "project": e.key.project, "role": e.key.role, "slide": t.slide }),
@@ -383,6 +398,7 @@ pub fn show(ui: &mut Ui, v: &CaseView, e: &Entry, project: &mut Session, pending
                 });
             }
         });
+    shown
 }
 
 /// What a tile says under its slide's name.

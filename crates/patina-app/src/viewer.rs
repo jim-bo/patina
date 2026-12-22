@@ -5467,16 +5467,20 @@ impl ViewerApp {
     /// The open case's slides side by side, in place of the slide.
     fn case_view(&mut self, ui: &mut egui::Ui) {
         let st = &mut self.state;
-        let (Some(v), Some(m), Some(p)) = (&mut st.case_view, &st.review_mode, &mut st.project)
+        let (Some(v), Some(m), Some(p)) = (&mut st.case_view, &mut st.review_mode, &mut st.project)
         else {
             return;
         };
         let loading = v.poll(ui.ctx(), p);
+        let mut shown = Vec::new();
         if let Some(e) = m.entry(&v.project, &v.case) {
             egui::CentralPanel::default().show(ui, |ui| {
-                crate::case_view::show(ui, v, e, p, &mut self.pending);
+                shown = crate::case_view::show(ui, v, e, p, &mut self.pending);
             });
         }
+        let project = &v.project;
+        m.seen
+            .extend(shown.into_iter().map(|s| (project.clone(), s)));
         if loading {
             self.idle_frames = 0;
             ui.ctx()

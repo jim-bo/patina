@@ -220,7 +220,7 @@ impl Extension for WorkCommands {
             )
             .needs_work_mode()
             .shortcut(crate::review_mode::CASE_MODIFIERS, crate::review_mode::APPROVE_KEY)
-            .describe("Sign off every slide of the open case not signed off yet, each as deidentified, taking the suggestions on unanswered items as the person's answers, then open the next case. All or nothing: refused, naming each slide in the way, while an item is unanswered or unsure, something must be removed, a slide waits for a second look, or a file changed since its check. A person's to do."),
+            .describe("Sign off every slide of the open case not signed off yet, each as deidentified, taking the suggestions on unanswered items as the person's answers, then open the next case. All or nothing: refused, naming each slide in the way, while an item is unanswered or unsure, something must be removed, a slide waits for a second look or was flagged by an agent (tier look or text), or a file changed since its check; and until every slide has been on screen, opened or in the case view, which it then shows. A person's to do."),
         );
         r.add(
             Command::with_args(

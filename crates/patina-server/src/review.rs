@@ -854,7 +854,8 @@ pub(crate) struct ApproveCaseBody {
 /// items as the caller's answers, then sign off every slide not signed off
 /// yet, each as signing it off alone would. All or nothing: refused, naming
 /// each slide in the way, while any item is unanswered or unsure, an answer
-/// removes something, a slide waits for a second look, or a file changed
+/// removes something, a slide waits for a second look or was put in a risky
+/// tier (`look`, `text`) by an agent, or a file changed
 /// since its check. A person's step: not an MCP tool, and refused to
 /// agents.
 #[utoipa::path(

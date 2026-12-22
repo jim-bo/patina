@@ -654,6 +654,19 @@ fn a_case_is_seen_whole_and_approved_with_one_key() {
 
     run(&mut h, "work.enter", json!({ "case": "A" }));
     settle(&mut h);
+    // s2 and s3 have not been on screen: nothing is approved, and the case
+    // view opens to look them over.
+    let e = h
+        .state_mut()
+        .invoke("work.approve-case", &json!({}), Source::User)
+        .unwrap_err();
+    assert!(e.contains("2 slides have not been on screen"), "{e}");
+    settle(&mut h);
+    let showing = |h: &mut Harness<'_, ViewerApp>| h.query_by_label_contains("Open s3").is_some();
+    assert!(showing(&mut h), "the case view opened");
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::G);
+    settle(&mut h);
+    assert!(!showing(&mut h), "Alt+G goes back to the slide");
     // Alt+G shows the case; s3 has no answers, so it is in the way.
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::G);
     settle(&mut h);
@@ -715,6 +728,23 @@ fn a_case_is_seen_whole_and_approved_with_one_key() {
         h.query_by_label("Ready to approve: 4 suggestions become your answers")
             .is_some()
     );
+
+    // A slide an agent flags takes its own sign-off.
+    let tier = |h: &mut Harness<'_, ViewerApp>, tier: &str| {
+        run(
+            h,
+            "review.triage",
+            json!({"slides": [{"slide": id("s2"), "tier": tier, "why": "a mark at the edge"}],
+                "agent": "triage-bot", "model": "m1"}),
+        );
+    };
+    tier(&mut h, "look");
+    let e = h
+        .state_mut()
+        .invoke("work.approve-case", &json!({}), Source::User)
+        .unwrap_err();
+    assert!(e.contains("s2") && e.contains("agent flagged it"), "{e}");
+    tier(&mut h, "pen");
 
     // An agent may look but not approve.
     let e = h

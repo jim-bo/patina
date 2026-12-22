@@ -9,6 +9,8 @@
 //!
 //! Approving certifies the images as they are, so a slide with anything to
 //! remove is refused: it needs its own sign-off and a de-identified copy.
+//! So is one an agent put in a risky tier (`look` or `text`,
+//! [`crate::review_triage`]): that takes opening it and signing it off.
 //! It is a person's step; stores and servers refuse agents.
 
 use std::collections::BTreeMap;
@@ -17,6 +19,7 @@ use serde_json::{Value, json};
 
 use crate::project::{ProjectId, ProjectStore, Slide, SlideId, SlideQuery};
 use crate::review_sheet::{self as sheet, Pairs, Sheet};
+use crate::review_triage::{self, Tier};
 use crate::work::{Stage, slide_stage};
 
 /// The pair that marks a sign-off made with the whole case: `true`, or
@@ -137,6 +140,14 @@ fn slide_plan(
             return Err("sent back by its second checker: sign it off on its own".into());
         }
         _ => {}
+    }
+    // One key passes what looks safe; a slide an agent flagged takes the
+    // deliberate step of its own sign-off.
+    if let Some(t) = review_triage::of(s).filter(|t| t.tier >= Tier::Look) {
+        return Err(format!(
+            "an agent flagged it ({}): open it and sign it off on its own",
+            t.tier.label()
+        ));
     }
     let (answers, accepted) = sheet::accept_suggestions(sh, &sheet::answers(s), None);
     let mut answered = sh.clone();
@@ -317,6 +328,24 @@ mod tests {
         let changed = BTreeMap::from([("ok".to_owned(), "its file changed".to_owned())]);
         let b = plan(&[clean], &changed, "ann", None, None).unwrap_err();
         assert_eq!(b[0].why, "its file changed");
+    }
+
+    #[test]
+    fn a_slide_an_agent_flagged_needs_its_own_sign_off() {
+        let tiered = |t: &str| {
+            let call = json!({"tier": t, "why": "w", "agent": "a", "model": "m"});
+            slide("x", false, &[(review_triage::KEY_TRIAGE, call)])
+        };
+        for (tier, ok) in [
+            ("none", true),
+            ("pen", true),
+            ("look", false),
+            ("text", false),
+        ] {
+            let one = tiered(tier);
+            assert_eq!(blocker(&one.0, &one.1).is_none(), ok, "{tier}");
+            assert_eq!(go(&[one]).is_ok(), ok, "{tier}");
+        }
     }
 
     #[test]

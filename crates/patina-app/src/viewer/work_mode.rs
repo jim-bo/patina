@@ -65,6 +65,9 @@ impl State {
             p.browser = false;
         }
         self.case_view = None;
+        if let Some(m) = &mut self.review_mode {
+            m.seen.insert((project.to_owned(), slide.to_owned()));
+        }
         Ok(())
     }
 
@@ -118,6 +121,17 @@ impl State {
             return Err("only a PHI review of your own can be approved as a case".into());
         }
         let case = e.key.case.clone();
+        // Nobody certifies an image that was never on their screen.
+        let unseen = m.unseen(e);
+        if unseen > 0 {
+            if self.case_view.is_none() {
+                self.show_case_view(None)?;
+            }
+            return Err(format!(
+                "case {case} was not approved: {unseen} slide{} not been on screen yet. Look over the case view, scrolling to the end, then approve",
+                if unseen == 1 { " has" } else { "s have" }
+            ));
+        }
         // As the bar and the case view show them, so a slide added since
         // is refused rather than signed off unseen.
         let slides: Vec<String> = e.item.case.slides.iter().map(|s| s.id.clone()).collect();

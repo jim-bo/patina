@@ -76,6 +76,9 @@ pub struct ReviewMode {
     /// person changes it) so marks do not jump about as stages change;
     /// cases handed out later go last.
     pub cases: Vec<Entry>,
+    /// Slides that have been on the person's screen, as (project, slide):
+    /// opened, or shown in the case view. Approving a case needs them all.
+    pub seen: std::collections::HashSet<(String, String)>,
     /// Riskiest first, rather than by project and case.
     pub risk_first: bool,
     pub moved: Option<Moved>,
@@ -192,6 +195,7 @@ impl ReviewMode {
             login: work.login.clone(),
             cases: Vec::new(),
             risk_first: false,
+            seen: std::collections::HashSet::new(),
             moved: None,
             message: None,
             summary_open: false,
@@ -337,6 +341,17 @@ impl ReviewMode {
             }
         }
         None
+    }
+
+    /// Slides of `e` not signed off yet that have not been on screen.
+    pub fn unseen(&self, e: &Entry) -> usize {
+        e.item
+            .case
+            .slides
+            .iter()
+            .filter(|s| !matches!(s.stage, Stage::SignedOff | Stage::SecondCheck))
+            .filter(|s| !self.seen.contains(&(e.key.project.clone(), s.id.clone())))
+            .count()
     }
 
     /// The person's own case `case` of `project`, else the one they check.
@@ -546,7 +561,7 @@ pub fn bar(
             if own
                 && ui
                     .add_enabled(!at.is_some_and(|i| case_done(&m.cases[i])), approve)
-                    .on_hover_text("Sign off every slide of this case as it stands, taking the suggested answers as yours, then open the next case. Nothing is signed off if any slide still needs an answer, a second look or something removed.")
+                    .on_hover_text("Sign off every slide of this case as it stands, taking the suggested answers as yours, then open the next case. Nothing is signed off if any slide still needs an answer, a second look or something removed, was flagged by an agent, or has not been on screen yet.")
                     .clicked()
             {
                 pending.push(("work.approve-case", json!({})));
