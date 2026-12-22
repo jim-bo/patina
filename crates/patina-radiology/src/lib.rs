@@ -42,6 +42,9 @@ pub enum Error {
     Unsupported(String),
     #[error("could not decode {0}: {1}")]
     Decode(PathBuf, String),
+    /// A source could not list or fetch what was asked (a server's error).
+    #[error("{0}")]
+    Source(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

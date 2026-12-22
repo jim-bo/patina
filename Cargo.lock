@@ -5914,6 +5914,7 @@ name = "patina-app"
 version = "0.2.0"
 dependencies = [
  "apple-native-keyring-store",
+ "async-trait",
  "axum",
  "base64 0.22.1",
  "bytemuck",

@@ -2,7 +2,11 @@
 //   #/                                  Home
 //   #/projects/P                        a project's slides
 //   #/projects/P/slides/S[?view=x,y,z]  the viewer
-export const route = $state({ name: "home", project: null, slide: null, view: null });
+//   #/projects/P/studies/ST[?series=SE] the slice viewer, on a study in the
+//                                       project's DICOM archive
+//   #radiology=SOURCE                   the slice viewer on another series
+//                                       source, such as idc:<CRDC series UUID>
+export const route = $state({ name: "home", project: null, slide: null, view: null, study: null, series: null, radiology: null });
 
 function parse() {
   // Links made for the classic viewer (#project=P&slide=S&view=x,y,z), as
@@ -17,6 +21,13 @@ function parse() {
     if (p && s) to += `/slides/${encodeURIComponent(s)}${v ? `?view=${v}` : ""}`;
     history.replaceState(null, "", location.pathname + location.search + to);
   }
+  if (/^#radiology=/.test(location.hash)) {
+    route.radiology = decodeURIComponent(location.hash.slice("#radiology=".length));
+    route.project = route.slide = route.study = route.series = route.view = null;
+    route.name = "viewer";
+    return;
+  }
+  route.radiology = null;
   const [path, query] = location.hash.replace(/^#/, "").split("?");
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
   const q = new URLSearchParams(query || "");
@@ -24,13 +35,16 @@ function parse() {
   route.view = view.length === 3 && view.every(Number.isFinite) ? view : null;
   route.project = parts[0] === "projects" ? parts[1] ?? null : null;
   route.slide = parts[2] === "slides" ? parts[3] ?? null : null;
-  route.name = route.slide ? "viewer" : route.project ? "project" : "home";
+  route.study = parts[2] === "studies" ? parts[3] ?? null : null;
+  route.series = route.study ? q.get("series") : null;
+  route.name = route.slide || route.study ? "viewer" : route.project ? "project" : "home";
 }
 
 export const href = {
   home: () => "#/",
   project: (p) => `#/projects/${encodeURIComponent(p)}`,
   slide: (p, s) => `#/projects/${encodeURIComponent(p)}/slides/${encodeURIComponent(s)}`,
+  study: (p, st) => `#/projects/${encodeURIComponent(p)}/studies/${encodeURIComponent(st)}`,
 };
 
 /// The classic web viewer, drawn wholly in egui: /app/ is this shell, on a

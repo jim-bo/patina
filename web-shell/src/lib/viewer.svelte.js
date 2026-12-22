@@ -151,6 +151,21 @@ export function isOn(id) {
 }
 
 /// Show `slide` of `project` (on this server), at `view` if given.
+/// Open a series in the slice viewer: a study in a project's DICOM archive
+/// on this server, or another source (`idc:<uuid>`). Resolves once the
+/// series is listed and its first slice is on screen.
+export async function openSeries({ project, study, series, source }) {
+  const patina = window.patina;
+  const args = source ? { source } : { project, study, ...(series ? { series } : {}) };
+  await run("series.open", args);
+  for (let i = 0; i < 1200; i++) {
+    const s = patina.page()?.series;
+    if (s && !s.opening && (s.loaded > 0 || s.error)) break;
+    if (!s && i > 40) throw new Error("the series could not be opened");
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 export async function openSlide(project, slide, view) {
   const patina = window.patina;
   const now = patina.page()?.place || {};
