@@ -1,0 +1,80 @@
+{
+ "planted": [
+  "C3L-02630-25",
+  "GTEX-1CB4E-0125",
+  "C3N-02437-22",
+  "GTEX-1M5QR-1325",
+  "GTEX-1AX9J-0925",
+  "GTEX-1MCC2-1525",
+  "test_109",
+  "test_087",
+  "Histiocytoma_28_1",
+  "test_091",
+  "C3N-03457-23",
+  "C3N-02335-21",
+  "Histiocytoma_12_1",
+  "GTEX-ZDYS-0925",
+  "test_002",
+  "C3N-02591-25",
+  "22421106-c084-47c5-bc93-39017b",
+  "GTEX-11WQK-3225",
+  "GTEX-QDT8-2925",
+  "1e8b759e-59ec-4ce7-a82e-8753bc",
+  "GTEX-ZYWO-2125",
+  "Plasmacytoma_40_1",
+  "test_003",
+  "GTEX-1J8Q3-1225",
+  "test_022",
+  "GTEX-1313W-0225",
+  "Melanoma_04_1",
+  "TCGA-92-8065-01Z-00-DX1",
+  "TCGA-DX-AB2W-01Z-00-DX4",
+  "TCGA-BP-4166-01Z-00-DX1",
+  "TCGA-25-1324-01Z-00-DX1"
+ ],
+ "none": [
+  "GTEX-V955-1625",
+  "C3N-01655-22",
+  "MCT_35_1",
+  "test_093",
+  "C3L-01043-24"
+ ],
+ "marks": [
+  "TCGA-08-0358-01Z-00-DX1",
+  "TCGA-BR-6707-01Z-00-DX1",
+  "TCGA-BR-7717-01Z-00-DX1",
+  "TCGA-C5-A905-01Z-00-DX1",
+  "TCGA-DQ-7596-01Z-00-DX1",
+  "TCGA-HT-7611-01Z-00-DX1",
+  "TCGA-JY-A6FH-01Z-00-DX1",
+  "TCGA-KM-A7QG-01Z-00-DX1",
+  "TCGA-MQ-A6BQ-01Z-00-DX1",
+  "TCGA-ZF-A9RL-01Z-00-DX1"
+ ],
+ "dye": [
+  "TCGA-CV-7415-01Z-00-DX1",
+  "TCGA-DK-A6B5-01Z-00-DX1",
+  "TCGA-EE-A2A1-01Z-00-DX1",
+  "TCGA-EM-A3FL-01Z-00-DX1",
+  "TCGA-J8-A3YH-01Z-00-DX1",
+  "TCGA-RW-A689-01Z-00-DX1",
+  "TCGA-V4-A9F1-01Z-00-DX1",
+  "TCGA-VD-AA8N-01Z-00-DX1",
+  "TCGA-VF-A8AC-01Z-00-DX1",
+  "C3N-02572-21"
+ ],
+ "mx_planted": [
+  "HTA7_925_1000",
+  "HTA7_934_1000",
+  "HTA7_922_1000",
+  "HTA7_920_1000",
+  "HTA7_972_1000"
+ ],
+ "mx_clean": [
+  "HTA7_966_1000",
+  "HTA7_965_1000",
+  "HTA7_963_1000",
+  "HTA7_947_1000",
+  "HTA7_989_1000"
+ ]
+}
