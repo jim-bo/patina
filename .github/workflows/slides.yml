@@ -1,0 +1,72 @@
+name: Test slides
+
+# Keeps the public test slides in the Actions cache, so the checks do not
+# depend on the slide sites being up. A cache saved on main can be read by
+# every pull request and tag; one saved by a pull request cannot, so only
+# this workflow, on main, saves the corpus. Daily, because GitHub deletes a
+# cache nobody has read for 7 days, and so that a slide missed while its site
+# was down is picked up soon after. Nothing is published. See docs/testing.md.
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &paths
+      - "test-corpus/corpus.toml"
+      - "scripts/fetch-corpus.py"
+      - ".github/workflows/slides.yml"
+      - ".github/actions/test-slide/**"
+  # On a pull request that changes the list or the script: check that the
+  # downloads work, save nothing.
+  pull_request:
+    paths: *paths
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: core slides
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the small test slide
+        uses: ./.github/actions/test-slide
+      - name: Restore slides
+        id: restore
+        uses: actions/cache/restore@v4
+        with:
+          path: test-data/corpus
+          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml') }}-
+          restore-keys: corpus-core-
+      - name: Download what is missing
+        run: |
+          # The small slide is also a corpus slide; no need to fetch it twice.
+          small=test-data/corpus/aperio-small/CMU-1-Small-Region.svs
+          if [ -n "$PATINA_TEST_SLIDE" ] && [ ! -f "$small" ]; then
+            mkdir -p "$(dirname "$small")"
+            cp "$PATINA_TEST_SLIDE" "$small"
+          fi
+          python3 scripts/fetch-corpus.py --tier core
+      # The key names the slides present, so a fuller set is saved as a new
+      # cache (they cannot be overwritten) and an unchanged one is not.
+      - name: List slides
+        id: list
+        if: always()
+        env:
+          MANIFEST: ${{ hashFiles('test-corpus/corpus.toml') }}
+        run: |
+          jq -r '.slides[] | select(.path != null and .generate == null) | .id' test-data/corpus/index.json | sort | tee ids.txt
+          echo "key=corpus-core-$MANIFEST-$(sha256sum < ids.txt | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          { echo "Core slides available:"; sed 's/^/- /' ids.txt; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Save slides
+        if: always() && github.ref == 'refs/heads/main' && steps.list.outputs.key != '' && steps.list.outputs.key != steps.restore.outputs.cache-matched-key
+        uses: actions/cache/save@v4
+        with:
+          path: test-data/corpus
+          key: ${{ steps.list.outputs.key }}

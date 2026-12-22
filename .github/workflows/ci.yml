@@ -35,8 +35,6 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
-  # OpenSlide's public Aperio sample (about 2 MB), for the real-slide test.
-  TEST_SLIDE_URL: https://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/CMU-1-Small-Region.svs
 
 jobs:
   # A PR that only changes documentation skips the jobs below, and the
@@ -143,17 +141,8 @@ jobs:
         with:
           key: ci-profile-core
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Cache test slide
-        uses: actions/cache@v4
-        with:
-          path: test-data
-          key: test-slide-cmu-1-small-region
-      - name: Download test slide
-        shell: bash
-        run: |
-          mkdir -p test-data
-          [ -f test-data/CMU-1-Small-Region.svs ] || curl -fsSL --retry 3 -o test-data/CMU-1-Small-Region.svs "$TEST_SLIDE_URL"
-          echo "PATINA_TEST_SLIDE=${{ github.workspace }}/test-data/CMU-1-Small-Region.svs" >> "$GITHUB_ENV"
+      - name: Get the test slide
+        uses: ./.github/actions/test-slide
       # OME-TIFF and OME-Zarr layouts written by tifffile and zarr-python,
       # for crates/patina-slide/tests/ome_fixtures.rs. A few MB; seconds.
       - uses: actions/setup-python@v5
