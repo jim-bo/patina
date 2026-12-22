@@ -4,8 +4,8 @@
 //! native pixel data split per frame, or each frame's compressed bitstream
 //! from the encapsulated fragments. Otherwise compressed frames are decoded
 //! to native little-endian samples. Decoding uses DICOM-rs's pure-Rust
-//! codecs (JPEG, RLE, deflate); JPEG-LS and JPEG 2000 need the `c-codecs`
-//! feature.
+//! codecs (JPEG, RLE, deflate); JPEG-LS, JPEG 2000 and 12-bit JPEG need
+//! the `c-codecs` feature.
 
 use dicom_dictionary_std::tags;
 use dicom_object::DefaultDicomObject;
@@ -71,10 +71,17 @@ pub fn frames(bytes: &[u8], wanted: &[u32], as_stored: bool) -> Result<Frames> {
     }
     let mut out = Vec::new();
     for &f in wanted {
-        let d = obj
-            .decode_pixel_data_frame(f - 1)
-            .map_err(|e| Error::NotDicom(format!("cannot decode frame {f} ({ts}): {e}")))?;
-        out.push(d.data().to_vec());
+        match obj.decode_pixel_data_frame(f - 1) {
+            Ok(d) => out.push(d.data().to_vec()),
+            Err(e) => match jpeg12_frame(&obj, &ts, f, count)? {
+                Some(native) => out.push(native.bytes),
+                None => {
+                    return Err(Error::NotDicom(format!(
+                        "cannot decode frame {f} ({ts}): {e}"
+                    )));
+                }
+            },
+        }
     }
     Ok(Frames {
         transfer_syntax: EXPLICIT_LE.into(),
@@ -168,9 +175,29 @@ pub fn rendered(bytes: &[u8], frame: u32, png: bool) -> Result<Vec<u8>> {
             "frame {frame} (the instance has {count})"
         )));
     }
-    let d = obj
-        .decode_pixel_data_frame(frame - 1)
-        .map_err(|e| Error::NotDicom(format!("cannot decode frame {frame}: {e}")))?;
+    let d = match obj.decode_pixel_data_frame(frame - 1) {
+        Ok(d) => d,
+        Err(e) => {
+            let ts = obj
+                .meta()
+                .transfer_syntax()
+                .trim_end_matches('\0')
+                .to_owned();
+            let native = jpeg12_frame(&obj, &ts, frame, count)?
+                .ok_or_else(|| Error::NotDicom(format!("cannot decode frame {frame}: {e}")))?;
+            let one = native.into_object(&obj);
+            return render(
+                &one.decode_pixel_data_frame(0)
+                    .map_err(|e| Error::NotDicom(format!("cannot decode frame {frame}: {e}")))?,
+                frame,
+                png,
+            );
+        }
+    };
+    render(&d, frame, png)
+}
+
+fn render(d: &dicom_pixeldata::DecodedPixelData<'_>, frame: u32, png: bool) -> Result<Vec<u8>> {
     let options = dicom_pixeldata::ConvertOptions::new()
         .with_voi_lut(dicom_pixeldata::VoiLutOption::First)
         .force_8bit();
@@ -197,4 +224,139 @@ pub fn rendered(bytes: &[u8], frame: u32, png: bool) -> Result<Vec<u8>> {
     img.write_to(&mut out, format)
         .map_err(|e| Error::NotDicom(format!("encoding the image: {e}")))?;
     Ok(out.into_inner())
+}
+
+/// One frame decoded to native samples, outside DICOM-rs.
+struct Native {
+    bytes: Vec<u8>,
+    samples_per_pixel: u16,
+}
+
+impl Native {
+    /// `obj` with this frame as its only, native, pixel data, so DICOM-rs
+    /// can window and render it.
+    fn into_object(self, obj: &DefaultDicomObject) -> DefaultDicomObject {
+        use dicom_core::{DataElement, PrimitiveValue, VR};
+        let mut one = obj.clone();
+        one.put(DataElement::new(
+            tags::PIXEL_DATA,
+            VR::OW,
+            PrimitiveValue::from(self.bytes),
+        ));
+        one.put(DataElement::new(
+            tags::NUMBER_OF_FRAMES,
+            VR::IS,
+            PrimitiveValue::from("1"),
+        ));
+        one.put(DataElement::new(
+            tags::SAMPLES_PER_PIXEL,
+            VR::US,
+            PrimitiveValue::from(self.samples_per_pixel),
+        ));
+        if self.samples_per_pixel == 3 {
+            one.put(DataElement::new(
+                tags::PHOTOMETRIC_INTERPRETATION,
+                VR::CS,
+                PrimitiveValue::from("RGB"),
+            ));
+            one.put(DataElement::new(
+                tags::PLANAR_CONFIGURATION,
+                VR::US,
+                PrimitiveValue::from(0u16),
+            ));
+        }
+        one.update_meta(|m| m.transfer_syntax = EXPLICIT_LE.to_owned());
+        one
+    }
+}
+
+/// Frame `f` decoded by libjpeg-turbo when it is 12-bit JPEG, which
+/// DICOM-rs's JPEG decoder refuses; `None` for anything else.
+#[cfg(feature = "c-codecs")]
+fn jpeg12_frame(obj: &DefaultDicomObject, ts: &str, f: u32, count: u32) -> Result<Option<Native>> {
+    // JPEG baseline and extended, whose 12-bit frames DICOM-rs refuses.
+    const JPEG_LOSSY: [&str; 2] = ["1.2.840.10008.1.2.4.50", "1.2.840.10008.1.2.4.51"];
+    if !JPEG_LOSSY.contains(&ts) || int(obj, tags::BITS_ALLOCATED) != Some(16) {
+        return Ok(None);
+    }
+    let all = encapsulated_frames(obj, count)?;
+    let d = patina_jpeg12::decode(&all[f as usize - 1])
+        .map_err(|e| Error::NotDicom(format!("cannot decode frame {f} ({ts}): {e}")))?;
+    Ok(Some(Native {
+        bytes: d.samples.iter().flat_map(|s| s.to_le_bytes()).collect(),
+        samples_per_pixel: d.samples_per_pixel,
+    }))
+}
+
+#[cfg(not(feature = "c-codecs"))]
+fn jpeg12_frame(_: &DefaultDicomObject, _: &str, _: u32, _: u32) -> Result<Option<Native>> {
+    Ok(None)
+}
+
+#[cfg(all(test, feature = "c-codecs"))]
+mod tests {
+    use dicom_core::value::PixelFragmentSequence;
+    use dicom_core::{DataElement, PrimitiveValue, VR};
+    use dicom_dictionary_std::uids;
+    use dicom_object::{FileMetaTableBuilder, InMemDicomObject};
+
+    use super::*;
+
+    /// A 12-bit JPEG Extended CT file, its scan header written as old GE
+    /// scanners do (spectral end 0), and the samples it was made from.
+    fn jpeg12_file() -> (Vec<u8>, Vec<u16>) {
+        let (w, h) = (32u16, 16u16);
+        let samples: Vec<u16> = (0..u32::from(w) * u32::from(h))
+            .map(|i| (i * 7 % 4000) as u16)
+            .collect();
+        let mut jpeg = patina_jpeg12::encode_gray(w.into(), h.into(), &samples, 100).unwrap();
+        let sos = jpeg.windows(2).position(|m| m == [0xFF, 0xDA]).unwrap();
+        jpeg[sos + 8] = 0; // Se, after Ls (2), Ns, Cs, Td/Ta, Ss
+        let mut obj = InMemDicomObject::new_empty();
+        let mut put = |t, vr, v: PrimitiveValue| obj.put(DataElement::new(t, vr, v));
+        put(tags::SOP_CLASS_UID, VR::UI, uids::CT_IMAGE_STORAGE.into());
+        put(tags::SOP_INSTANCE_UID, VR::UI, "1.2.3.5".into());
+        put(tags::ROWS, VR::US, h.into());
+        put(tags::COLUMNS, VR::US, w.into());
+        put(tags::SAMPLES_PER_PIXEL, VR::US, 1u16.into());
+        put(
+            tags::PHOTOMETRIC_INTERPRETATION,
+            VR::CS,
+            "MONOCHROME2".into(),
+        );
+        put(tags::BITS_ALLOCATED, VR::US, 16u16.into());
+        put(tags::BITS_STORED, VR::US, 12u16.into());
+        put(tags::HIGH_BIT, VR::US, 11u16.into());
+        put(tags::PIXEL_REPRESENTATION, VR::US, 0u16.into());
+        put(tags::WINDOW_CENTER, VR::DS, "2000".into());
+        put(tags::WINDOW_WIDTH, VR::DS, "4000".into());
+        obj.put(DataElement::new(
+            tags::PIXEL_DATA,
+            VR::OB,
+            PixelFragmentSequence::new(vec![], vec![jpeg]),
+        ));
+        let mut out = Vec::new();
+        obj.with_meta(FileMetaTableBuilder::new().transfer_syntax(uids::JPEG_EXTENDED12_BIT))
+            .unwrap()
+            .write_all(&mut out)
+            .unwrap();
+        (out, samples)
+    }
+
+    #[test]
+    fn decodes_and_renders_12_bit_jpeg() {
+        let (file, samples) = jpeg12_file();
+        let f = frames(&file, &[1], false).unwrap();
+        assert_eq!(f.transfer_syntax, EXPLICIT_LE);
+        let got: Vec<u16> = f.frames[0]
+            .chunks(2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+            .collect();
+        assert_eq!(got.len(), samples.len());
+        let worst = got.iter().zip(&samples).map(|(a, b)| a.abs_diff(*b)).max();
+        assert!(worst <= Some(8), "{worst:?}");
+        let png = rendered(&file, 1, true).unwrap();
+        assert_eq!(&png[1..4], b"PNG");
+        assert!(matches!(rendered(&file, 2, true), Err(Error::NotFound(_))));
+    }
 }
