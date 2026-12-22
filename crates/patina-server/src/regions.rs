@@ -480,6 +480,11 @@ fn render(
                     })
                 })
                 .collect::<Value>();
+            // Writing can be in one channel only: say what is left out.
+            out["channels_not_shown"] = (0..names.len())
+                .filter(|i| !shown.iter().any(|(j, ..)| j == i))
+                .map(|i| json!(names[i]))
+                .collect();
             let display = Display::Channels {
                 names: shown.iter().map(|(i, ..)| names[*i].clone()).collect(),
                 channels: shown.iter().map(|(_, d, _)| *d).collect(),
@@ -827,6 +832,21 @@ pub(crate) async fn slide_views(
     if let Some(since) = since.map(patina_core::time::rfc3339) {
         rows.retain(|r| r.at.as_str() >= since.as_str());
     }
+    // Channels in none of these views: nobody has looked at them.
+    let never: Option<Vec<String>> = (!info.channels.is_rgb()).then(|| {
+        channel_names(&slide, &info)
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| {
+                !rows
+                    .iter()
+                    .filter_map(|r| r.channels.as_array())
+                    .flatten()
+                    .any(|c| c["index"] == *i)
+            })
+            .map(|(_, n)| n)
+            .collect()
+    });
     if let Some(i) = channel {
         rows.retain(|r| {
             r.channels
@@ -877,6 +897,9 @@ pub(crate) async fn slide_views(
         "total": total,
         "views": listed,
     });
+    if let Some(n) = never {
+        out["channels_never_shown"] = json!(n);
+    }
     if let Some(g) = grid {
         out["grid"] = g;
     }

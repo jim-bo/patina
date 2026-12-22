@@ -402,6 +402,8 @@ fn an_agent_sees_any_region_of_any_kind_of_slide() {
         );
         assert_eq!(ok(&r)["channels"][0]["name"], "CD8");
         assert_eq!(ok(&r)["channels"].as_array().unwrap().len(), 1);
+        // What the picture leaves out is said.
+        assert_eq!(ok(&r)["channels_not_shown"], json!(["DAPI"]));
         // Two channels by index and name, each in its colour.
         let r = look(
             id,
@@ -410,6 +412,7 @@ fn an_agent_sees_any_region_of_any_kind_of_slide() {
                 {"channel": "CD8", "min": lo, "max": hi, "color": "#00ff00"}]}),
         );
         let img = picture(&r);
+        assert_eq!(ok(&r)["channels_not_shown"], json!([]));
         assert!(near(*img.get_pixel(20, 60), [255, 255, 0], 1), "{path}");
         assert!(near(*img.get_pixel(80, 60), [0, 255, 0], 1), "{path}");
         assert!(near(*img.get_pixel(20, 10), [255, 0, 0], 1), "{path}");
@@ -568,6 +571,8 @@ fn what_was_looked_at_is_on_record() {
     let v = tool("viewed_regions", &ids[1], json!({"channel": "CD8"}));
     assert_eq!(ok(&v)["total"], 1);
     assert_eq!(ok(&v)["views"][0]["channels"][0]["name"], "CD8");
+    // The other channel is named: nobody has looked at it.
+    assert_eq!(ok(&v)["channels_never_shown"], json!(["DAPI"]));
     let v = tool("viewed_regions", &ids[1], json!({"channel": 0}));
     assert_eq!(ok(&v)["total"], 0);
     let v = tool(

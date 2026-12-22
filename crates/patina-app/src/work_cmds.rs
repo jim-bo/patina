@@ -200,14 +200,15 @@ impl Extension for WorkCommands {
                 "Case view",
                 Menu::Review,
                 obj(
-                    json!({"show": {"type": "boolean", "description": "Show it (true) or go back to the slide (false); left out, the other way round"}}),
+                    json!({"show": {"type": "boolean", "description": "Show it (true) or go back to the slide (false); left out, the other way round"},
+                        "all_channels": {"type": "boolean", "description": "Draw every channel of multichannel slides (true), or only those a slide opens with (false). Kept from case to case"}}),
                     &[],
                 ),
                 |v, args| v.work_mode("case-view", args),
             )
             .needs_work_mode()
             .shortcut(crate::review_mode::CASE_MODIFIERS, crate::review_mode::GRID_KEY)
-            .describe("Show every slide of review mode's open case on one screen: overviews with the boxes on them, the agent's tier, and whether each slide is signed off, ready to approve, or in the way and why. Clicking one opens it. Next and previous case keep the view. Returns what the tiles say (loading while they are read)."),
+            .describe("Show every slide of review mode's open case on one screen: overviews with the boxes on them, the agent's tier, and whether each slide is signed off, ready to approve, or in the way and why. Clicking one opens it. Next and previous case keep the view. Returns what the tiles say (loading while they are read), with the channels each picture leaves out (channels_not_shown): writing can be in one channel only."),
         );
         r.add(
             Command::with_args(
