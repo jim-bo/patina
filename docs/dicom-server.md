@@ -9,7 +9,7 @@ in steps; see the radiology plan. Orthanc stays supported as a backup.
 | S1 | Store files, index them, find, retrieve, delete (`patina-dicom-store`) | Done |
 | S2 | DICOMweb upload (STOW) and retrieve (WADO) in patina-server | Done |
 | S3 | DICOMweb search (QIDO) | Done |
-| S4 | Conformance: OHIF and 3D Slicer open studies from it | In progress: frames and rendered images done |
+| S4 | Conformance: OHIF and 3D Slicer open studies from it | Checked with OHIF 3.12 and dicomweb-client; Slicer itself not yet |
 | S5 | Pulling from a hospital PACS (DIMSE) | Later |
 
 ## How it stores
@@ -100,8 +100,9 @@ Sign in as for the rest of the API (`Authorization: Bearer <token>`).
   `includefield` is accepted, and every indexed attribute is always
   returned. Searching by any other attribute is refused (400) rather than
   ignored, and `fuzzymatching` is not offered.
-- **Not yet:** BulkDataURI links in metadata and the bulk data route, and
-  checking OHIF and 3D Slicer against a running server.
+- **Not yet:** BulkDataURI links in metadata and the bulk data route
+  (OHIF does not need them for images), and opening a study in 3D Slicer
+  itself.
 
 To use an Orthanc server as the archive instead, add to `server.toml`:
 
@@ -140,3 +141,20 @@ Orthanc's own DICOMweb test suite (orthanc-tests, GPLv3) is a checklist of
 the hard cases (character sets, parent attributes in search, transcoding,
 several Accept types, rendered images, upload errors, multi-frame windowing)
 for later steps. Its code is not copied into Patina.
+
+## Checking with real clients
+
+`scripts/ohif-check/run.sh FOLDER...` starts a fresh server, stores the
+DICOM files in the folders, and then checks it with two real clients:
+
+- **dicomweb-client**, the Python library 3D Slicer's DICOMweb browser uses:
+  searches, series metadata, a whole series, one instance, frames as stored
+  and decoded, a rendered PNG, and an upload.
+- **OHIF** (its prebuilt npm package, in headless Chromium) through a small
+  proxy that adds the sign-in token. It saves screenshots of the study list
+  and the viewer, and logs every request OHIF made.
+
+On public IDC chest CT (JPEG 2000 and JPEG lossless), every OHIF request
+answered 200 and the viewer's screenshot was identical, pixel for pixel, to
+OHIF showing the same study from Orthanc. It needs a built patina-server,
+npm, node with Playwright, and python3 with `dicomweb-client`.
