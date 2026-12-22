@@ -766,6 +766,7 @@ pub fn slide_json(s: &Slide) -> serde_json::Value {
         "tags": s.tags,
         "metadata": kv,
         "annotation_counts": s.annotation_counts,
+        "notes": s.notes,
         "created_by": s.details.created_by,
         "created_at": s.details.created_at,
         "updated_at": s.details.updated_at,

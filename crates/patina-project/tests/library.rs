@@ -369,3 +369,46 @@ fn workflow_runs_are_kept_per_project_and_survive_reopening() {
     assert!(!store.delete_workflow_run("wf-1").unwrap());
     assert!(store.workflow_runs(None).unwrap().is_empty());
 }
+
+/// Slide lists show each slide's agent notes in numbers, and filter on
+/// what waits for a person.
+#[test]
+fn slides_carry_their_notes_counts() {
+    use patina_core::notes::{Author, Kind, Op, Post};
+    let store = LocalStore::library_in_memory("tester").unwrap();
+    let p = store.create_project("Nodes", "").unwrap().id;
+    let a = add(&store, &p, "/data/a.svs");
+    let _b = add(&store, &p, "/data/b.svs");
+    let agent = Author {
+        name: "Claude Code".into(),
+        by_person: false,
+        user: "tester".into(),
+        source: "mcp".into(),
+    };
+    for (text, kind) in [("Tumour here", Kind::Finding), ("Tumour?", Kind::Question)] {
+        block_on(store.apply_notes(
+            &p,
+            &a,
+            &Op::Post(Post {
+                text: text.into(),
+                kind: Some(kind),
+                ..Default::default()
+            }),
+            &agent,
+            None,
+        ))
+        .unwrap();
+    }
+    let s = block_on(store.get_slide(&p, &a)).unwrap();
+    assert_eq!(
+        (s.notes.findings, s.notes.proposed, s.notes.questions),
+        (1, 1, 1)
+    );
+    let mut q = scope(Scope::All);
+    q.filter.notes_to_review = true;
+    let found = block_on(store.query_slides(&p, &q)).unwrap();
+    assert_eq!(
+        found.iter().map(|s| s.id.clone()).collect::<Vec<_>>(),
+        vec![a]
+    );
+}

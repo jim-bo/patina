@@ -13,6 +13,24 @@ use patina_api::{
 use patina_core::Action as Permission;
 use patina_core::geojson;
 
+/// `objects.add`: one annotation from a shape and its properties.
+pub(crate) fn add(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let shape = shape_arg(args)?;
+    off_slide(v, &shape)?;
+    let (author, created) = (v.actor(), v.now());
+    let set = need_annotations(v)?;
+    let mut a = Annotation::new(String::new(), shape);
+    a.owner = Some(author.clone());
+    a.author = Some(author);
+    a.created = created;
+    apply_props(&mut a, args, set.classes())?;
+    let id = set.add(a);
+    if args["select"].as_bool().unwrap_or(true) {
+        set.select(std::slice::from_ref(&id));
+    }
+    Ok(json!({ "id": id }))
+}
+
 fn need_annotations(v: &mut dyn Viewer) -> Result<&mut patina_api::Annotations, String> {
     v.annotations_mut()
         .ok_or_else(|| "no slide open".to_owned())
@@ -681,22 +699,7 @@ pub fn register(r: &mut Registry) {
                 json!({"select": {"type": "boolean", "description": "Select the new annotation (default true)."}}),
                 &[],
             ),
-            |v, args| {
-                let shape = shape_arg(args)?;
-                off_slide(v, &shape)?;
-                let (author, created) = (v.actor(), v.now());
-                let set = need_annotations(v)?;
-                let mut a = Annotation::new(String::new(), shape);
-                a.owner = Some(author.clone());
-                a.author = Some(author);
-                a.created = created;
-                apply_props(&mut a, args, set.classes())?;
-                let id = set.add(a);
-                if args["select"].as_bool().unwrap_or(true) {
-                    set.select(std::slice::from_ref(&id));
-                }
-                Ok(json!({ "id": id }))
-            },
+            add,
         )
         .hidden()
         .needs_slide()

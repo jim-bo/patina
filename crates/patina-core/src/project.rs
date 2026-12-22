@@ -192,6 +192,9 @@ pub struct Slide {
     /// Annotation counts by class (`""` for unclassified), as last saved.
     #[serde(default)]
     pub annotation_counts: BTreeMap<String, usize>,
+    /// Its agent notes in numbers, as last saved.
+    #[serde(default, skip_serializing_if = "crate::notes::Tally::is_empty")]
+    pub notes: crate::notes::Tally,
     #[serde(default)]
     pub has_thumbnail: bool,
     #[serde(default)]
@@ -435,6 +438,9 @@ pub struct SlideFilter {
     pub tags: Vec<String>,
     #[serde(default)]
     pub metadata: Vec<KvCondition>,
+    /// Only slides with agent findings to review or questions to answer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub notes_to_review: bool,
 }
 
 impl SlideFilter {
@@ -455,6 +461,7 @@ impl SlideFilter {
                 .iter()
                 .all(|t| s.tags.iter().any(|x| x.eq_ignore_ascii_case(t)))
             && self.metadata.iter().all(|c| c.matches(s))
+            && (!self.notes_to_review || s.notes.to_review())
     }
 
     /// True when nothing narrows the scope's slides.
@@ -462,6 +469,7 @@ impl SlideFilter {
         self.name.as_ref().is_none_or(String::is_empty)
             && self.tags.is_empty()
             && self.metadata.is_empty()
+            && !self.notes_to_review
     }
 }
 

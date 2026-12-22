@@ -441,3 +441,147 @@ fn an_agent_asks_waits_and_can_be_paused_or_stopped() {
     let _ = h.query_by_label("Follow").expect("Follow checkbox");
     snapshot(&mut h, "notes_controls");
 }
+
+/// Phase 15, N5: a person amends a finding in their own words, makes an
+/// annotation of another, and the slide list counts what still waits; the
+/// notes go out as a report and as GeoJSON, and come back on another slide.
+#[test]
+fn people_amend_promote_and_export_agent_findings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir
+        .path()
+        .join("review.patina")
+        .to_string_lossy()
+        .into_owned();
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    agent(
+        &mut h,
+        "project.new",
+        json!({ "path": path, "name": "Review" }),
+    );
+    agent(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo", "patina:demo-multiplex"] }),
+    );
+    let slides = agent(&mut h, "project.list-slides", json!({}));
+    let ids: Vec<String> = slides["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+    agent(&mut h, "project.open-slide", json!({ "slide": ids[0] }));
+    settle(&mut h);
+    agent(
+        &mut h,
+        "notes.start",
+        json!({ "title": "Screen", "agent": "Claude Code" }),
+    );
+    let post = |h: &mut Harness<'_, ViewerApp>, text: &str, region: [u32; 4]| {
+        agent(
+            h,
+            "notes.post",
+            json!({ "kind": "finding", "class": "Tumor", "text": text, "anchor": { "region": region } }),
+        )["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let f1 = post(&mut h, "Atypical cluster", [1000, 1000, 3000, 2500]);
+    let f2 = post(&mut h, "Second focus", [5000, 4000, 6000, 5000]);
+    agent(
+        &mut h,
+        "notes.post",
+        json!({ "kind": "question", "text": "Tumour or reactive?" }),
+    );
+
+    // The slide list counts what waits, and filters on it.
+    let waiting = agent(
+        &mut h,
+        "project.list-slides",
+        json!({ "filter": { "notes_to_review": true } }),
+    );
+    let listed = waiting["slides"].as_array().unwrap();
+    assert_eq!(listed.len(), 1, "{waiting}");
+    assert_eq!(listed[0]["notes"]["proposed"], 2, "{waiting}");
+    assert_eq!(listed[0]["notes"]["questions"], 1, "{waiting}");
+
+    // Only a person reviews.
+    let e = agent_err(
+        &mut h,
+        "notes.review",
+        json!({ "id": f1, "decision": "amend", "text": "x" }),
+    );
+    assert!(e.contains("only a person"), "{e}");
+    let amended = person(
+        &mut h,
+        "notes.review",
+        json!({ "id": f1, "decision": "amend", "text": "Isolated tumour cells" }),
+    );
+    assert_eq!(amended["status"], "amended", "{amended}");
+    assert_eq!(amended["text"], "Isolated tumour cells");
+    assert_eq!(amended["review"]["original"]["text"], "Atypical cluster");
+
+    // Make annotation: a rectangle where the finding is, with its class.
+    let promoted = person(
+        &mut h,
+        "notes.review",
+        json!({ "id": f2, "decision": "promote" }),
+    );
+    assert_eq!(promoted["status"], "promoted", "{promoted}");
+    let ann = promoted["review"]["annotation"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let objects = agent(&mut h, "objects.get", json!({ "ids": [ann] }));
+    let made = objects["features"][0]["properties"].clone();
+    assert_eq!(made["classification"]["name"], "Tumor", "{objects}");
+    // The agent can no longer change a reviewed finding.
+    let e = agent_err(
+        &mut h,
+        "notes.update",
+        json!({ "id": f2, "text": "changed" }),
+    );
+    assert!(e.contains("frozen"), "{e}");
+    settle(&mut h);
+    snapshot(&mut h, "notes_reviewed");
+
+    let waiting = agent(&mut h, "project.list-slides", json!({}));
+    assert_eq!(waiting["slides"][0]["notes"]["proposed"], 0, "{waiting}");
+
+    // Report and GeoJSON.
+    let report = agent(&mut h, "notes.report", json!({}))["markdown"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(report.contains("amended by"), "{report}");
+    assert!(report.contains("> Atypical cluster"), "{report}");
+    assert!(report.contains("Tumour or reactive?"), "{report}");
+    let md = dir.path().join("notes.md").to_string_lossy().into_owned();
+    let gj = dir
+        .path()
+        .join("notes.geojson")
+        .to_string_lossy()
+        .into_owned();
+    person(&mut h, "file.export-notes", json!({ "path": md }));
+    let out = person(&mut h, "file.export-notes", json!({ "path": gj }));
+    assert_eq!(out["format"], "geojson", "{out}");
+    assert!(
+        std::fs::read_to_string(&md)
+            .unwrap()
+            .starts_with("# Agent notes")
+    );
+
+    agent(&mut h, "project.open-slide", json!({ "slide": ids[1] }));
+    settle(&mut h);
+    let e = agent_err(&mut h, "file.import-notes", json!({ "path": gj }));
+    assert!(e.contains("only a person"), "{e}");
+    let back = person(&mut h, "file.import-notes", json!({ "path": gj }));
+    assert_eq!(back["added"], 3, "{back}");
+    let again = person(&mut h, "file.import-notes", json!({ "path": gj }));
+    assert_eq!(again["added"], 0, "{again}");
+    let list = agent(&mut h, "notes.list", json!({ "kind": "finding" }));
+    assert_eq!(list["notes"][0]["status"], "amended", "{list}");
+}
