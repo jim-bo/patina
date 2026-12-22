@@ -4690,7 +4690,7 @@ impl ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 study: None,
                 #[cfg(not(target_arch = "wasm32"))]
-                catalog: crate::catalog::CatalogPanel::default(),
+                catalog: crate::catalog::CatalogPanel::new(options.config_dir.as_deref()),
             },
             options: options.clone(),
             stats: FrameStats::default(),
@@ -9963,7 +9963,16 @@ impl eframe::App for ViewerApp {
             if catalog_open {
                 // The Data catalog takes the whole window until closed.
                 #[cfg(not(target_arch = "wasm32"))]
-                self.catalog_screen(ui);
+                {
+                    self.catalog_screen(ui);
+                    // Settled once the dataset is listed, whatever goes on
+                    // downloading: automation waits on this.
+                    self.idle_frames = if self.state.catalog.busy() {
+                        0
+                    } else {
+                        self.idle_frames.saturating_add(1)
+                    };
+                }
             } else if place == crate::nav::Place::Home && self.state.slide.is_some()
                 || self.state.nav.home
             {

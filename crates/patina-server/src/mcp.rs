@@ -1341,6 +1341,62 @@ const TOOLS: &[Tool] = &[
         to_request: |a| catalog_call(a, "load"),
     },
     Tool {
+        name: "catalog_keep_copy",
+        title: "Keep a study on the server",
+        description: "Keep a copy of a catalog study (or the slides named or matching where/filter) on the server's own storage. It returns at once: slides go on streaming, the files download in the background (checked, resumed after a restart), and each slide already loaded in a project is read from its file once that is there, with its annotations and links unchanged. Slides people open are fetched first. Refused when it does not fit with 1 GB to spare. Calling it again with other slides adds them. Follow with catalog_copies. Administrators only.",
+        schema: || {
+            props(
+                json!({
+                    "id": { "type": "string", "description": "Dataset id, from catalog_search." },
+                    "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide names or file keys; the whole study when left out." },
+                    "where": { "type": "string", "description": "Only slides matching these terms, as catalog_slides takes them." },
+                    "filter": { "type": "string", "description": "Only slides with these words in a field." },
+                    "layers": { "type": "array", "items": { "type": "string" }, "description": "Layer ids whose files come too; every layer when left out, none when []." },
+                    "folder": { "type": "string", "description": "A folder in a shared-folder storage location the server can write to, such as loc://archive/public; the server's data folder when left out." }
+                }),
+                &["id"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("/api/v1/catalog/{}/copy", seg(&text(a, "id")?)),
+                rest(a, &["id"]),
+            ))
+        },
+    },
+    Tool {
+        name: "catalog_copies",
+        title: "Studies kept on the server",
+        description: "The catalog studies kept on the server's storage: folder, state (checking, downloading, waiting, paused, incomplete, complete), files and bytes done of the total, speed, why one waits, and files that could not be had. Administrators only.",
+        schema: || props(json!({}), &[]),
+        read_only: true,
+        to_request: |_| Ok(ApiCall::get("/api/v1/catalog/copies".into())),
+    },
+    Tool {
+        name: "catalog_pause_copy",
+        title: "Pause a study's download",
+        description: "Pause the download of a study kept on the server (paused true, the default) or carry on with it (false, which also tries failed files again). What is there stays and is used. Administrators only.",
+        schema: || {
+            props(
+                json!({
+                    "id": { "type": "string", "description": "Dataset id." },
+                    "paused": { "type": "boolean", "description": "true pauses (default), false carries on." }
+                }),
+                &["id"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::PATCH,
+                format!("/api/v1/catalog/{}/copy", seg(&text(a, "id")?)),
+                json!({ "paused": a["paused"].as_bool().unwrap_or(true) }),
+            ))
+        },
+    },
+    Tool {
         name: "review_status",
         title: "Review queue",
         description: "A project's review queue: the slides with one tag (default needs-review) in queue order, each with its decision (pen-mark, text, clear or unsure), note, who decided and when; counts per decision; and the next undecided slide. The same queue the desktop viewer's review panel works through.",

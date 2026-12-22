@@ -4,7 +4,8 @@
 #[cfg(not(target_arch = "wasm32"))]
 const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
        patina serve [--help]   run a Patina server on this computer (one account)
-       patina catalog [--help] public datasets: list, resolve to a lock file, fetch
+       patina catalog [--help] public datasets: list, resolve to a lock file, fetch,
+                               keep a local copy
        patina phi [--help]     check slides for PHI (metadata, file names, label images)
        patina claude-code [--help] add the Claude Code skill (and the optional mirror hook)
 
@@ -73,10 +74,11 @@ fn main() -> eframe::Result {
         ));
     }
 
-    // `patina catalog`: public datasets (list, show, resolve, fetch).
+    // `patina catalog`: public datasets (list, show, resolve, fetch, keep).
     if std::env::args().nth(1).as_deref() == Some("catalog") {
-        std::process::exit(patina_catalog::cli::main(
+        std::process::exit(patina_catalog::cli::main_in(
             std::env::args().skip(2).collect(),
+            patina_app::default_config_dir().as_deref(),
         ));
     }
 

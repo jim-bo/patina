@@ -1413,6 +1413,118 @@ dataset = "{label}"
     assert_eq!(b!(alice.list_slides(&p)).unwrap().len(), 2);
 }
 
+/// A study kept on the server's own storage: administrators alone keep,
+/// see and delete it, and everyone's slides are read from it. The bucket
+/// does not exist, so only the copy can answer.
+#[test]
+fn a_study_kept_on_the_server_serves_its_slides() {
+    let t = start(move |d| {
+        std::fs::create_dir_all(d.join("catalog")).unwrap();
+        std::fs::write(
+            d.join("catalog/kept-set.toml"),
+            "schema = 1\nid = \"kept-set\"\nversion = \"1\"\ntitle = \"Kept set\"\nlicence = \"CC0-1.0\"\nterms = \"none\"\nslides = 1\n\n[source]\nadapter = \"s3\"\nbucket = \"patina-no-such-bucket\"\n\n[[files]]\nmatch = \"wsi/{name}.tif\"\nrole = \"slide\"\nslide = \"{name}\"\n",
+        )
+        .unwrap();
+        // Its file is there already, as after an earlier download.
+        let slide = d.join("catalog-copies/kept-set/wsi/a.tif");
+        std::fs::create_dir_all(slide.parent().unwrap()).unwrap();
+        let mut page = patina_phi::synth::Page::grey(512, 256, Vec::new());
+        page.tile = Some(256);
+        patina_phi::synth::write_tiff(&slide, &[page]).unwrap();
+        let lock = patina_catalog::Lock {
+            catalog: "kept-set".into(),
+            version: "1".into(),
+            rows: vec![patina_catalog::LockRow {
+                key: "wsi/a.tif".into(),
+                url: "s3://patina-no-such-bucket/wsi/a.tif".into(),
+                size: std::fs::metadata(&slide).unwrap().len(),
+                slide: "a".into(),
+                role: "slide".into(),
+                action: "stream".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        std::fs::create_dir_all(d.join("catalog-locks")).unwrap();
+        std::fs::write(d.join("catalog-locks/kept-set@1.lock.tsv"), lock.to_tsv()).unwrap();
+        plain(d)
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let (at, root) = (alice.token(), admin.token());
+
+    for (tool, args) in [
+        ("catalog_keep_copy", json!({"id": "kept-set"})),
+        ("catalog_copies", json!({})),
+        ("catalog_pause_copy", json!({"id": "kept-set"})),
+    ] {
+        let r = call(&t, at, tool, args);
+        assert_eq!(r["isError"], true, "{tool}: {r}");
+        assert!(r.to_string().contains("administrator"), "{tool}: {r}");
+    }
+    let r = call(
+        &t,
+        root,
+        "catalog_keep_copy",
+        json!({"id": "kept-set", "folder": "loc://nowhere/x"}),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    let r = call(&t, root, "catalog_keep_copy", json!({"id": "kept-set"}));
+    assert!(r["isError"].is_null(), "{r}");
+    let mut copy = Value::Null;
+    for _ in 0..400 {
+        let r = call(&t, root, "catalog_copies", json!({}));
+        copy = r["structuredContent"]["copies"][0].clone();
+        if copy["state"] == "complete" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(copy["state"], "complete", "{copy}");
+
+    // A member loads the study as before; its slide keeps the published
+    // address and opens from the copy.
+    let p = alice
+        .create_project("Kept", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+    let r = call(
+        &t,
+        at,
+        "catalog_load",
+        json!({"project": p, "id": "kept-set"}),
+    );
+    let job = r["structuredContent"]["id"].as_str().unwrap().to_owned();
+    let mut done = Value::Null;
+    for _ in 0..400 {
+        done = call(&t, at, "job_status", json!({"job": job}))["structuredContent"].clone();
+        if done["state"] == "done" || done["state"] == "failed" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(done["result"]["added"], 1, "{done}");
+    let slide = b!(alice.list_slides(&p)).unwrap().remove(0);
+    let src = alice.open_slide(&slide.uri).unwrap();
+    assert_eq!(src.info().levels[0].width, 512);
+
+    let copy_url = format!("{}/api/v1/catalog/kept-set/copy", t.url);
+    let auth = |t: &str| format!("Bearer {t}");
+    let r = send("DELETE", &copy_url, &[("authorization", &auth(at))], None);
+    assert_eq!(r.status, 403);
+    let r = send("DELETE", &copy_url, &[("authorization", &auth(root))], None);
+    assert_eq!(r.status, 200);
+    let r = call(&t, root, "catalog_copies", json!({}));
+    assert_eq!(r["structuredContent"]["copies"], json!([]), "{r}");
+}
+
 /// A catalog load with a detection layer: one TCGA-UVM slide streamed from
 /// tcga-2-open and IDC's nuclei for it (a 50 MB DICOM file from
 /// idc-open-data) stored as the slide's detections. Runs with
