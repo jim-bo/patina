@@ -3,6 +3,7 @@
 //! another project when it has to) and moving on after a sign-off.
 
 use patina_api::{Value, Viewer, json};
+use patina_core::PatinaError;
 use patina_core::work::{MyWork, Role};
 
 use super::State;
@@ -143,7 +144,13 @@ impl State {
             .ok_or("no project is open")?;
         let note = opt(args, "note").map(str::to_owned);
         let mut out = crate::loader::block_on(store.approve_case_phi(&p, &case, &slides, note))
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| match e {
+                // The refusal names each slide and why: show it as it is.
+                PatinaError::Backend(m) => m
+                    .strip_prefix("server answered 400: ")
+                    .map_or_else(|| m.clone(), str::to_owned),
+                e => e.to_string(),
+            })?;
         self.project_changed();
         let n = out["signed"].as_u64().unwrap_or(0);
         let took = match out["accepted"].as_u64().unwrap_or(0) {
