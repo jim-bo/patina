@@ -7,7 +7,12 @@
 // project and slide, the page it came from, a country and "phone" or
 // "desktop". Nothing names or follows a visitor: no cookie, no IP address,
 // no user agent string, no visitor id; browsers that send Do Not Track or
-// Global Privacy Control send nothing (public/track.js).
+// Global Privacy Control are not counted, here or in public/track.js.
+//
+// "look" is different: one row per area of a slide somebody looked at, with
+// the seconds, and no country or device, so that few visitors on a slide
+// cannot be told apart by them. public/privacy/index.html tells visitors all
+// of this; change the two together.
 
 // The events a page may send, and what `detail` holds for each.
 export const EVENTS = new Set([
@@ -19,6 +24,7 @@ export const EVENTS = new Set([
   "deep_zoom", //      quick look or hero: zoomed to half the scanned size or closer
   "view_pick", //      quick look: a channel view button
   "full_viewer", //    quick look: "open the full viewer"
+  "look", //           any viewer: seconds spent on areas of a slide
 ]);
 // Recorded by the Worker itself:
 //   viewer_open      the web viewer (/app/) opened a slide
@@ -34,10 +40,12 @@ function device(request) {
   return /Mobi|Android|iPhone|iPad/.test(request.headers.get("user-agent") ?? "") ? "phone" : "desktop";
 }
 
+const asksNotToTrack = (request) => request.headers.get("dnt") === "1" || request.headers.get("sec-gpc") === "1";
+
 /** Write one event, if the site has the EVENTS binding. Never throws. */
 export function record(env, request, event, { project = "", slide = "", where = "", detail = "" } = {}) {
   if (!env.EVENTS) return;
-  if (BOT.test(request.headers.get("user-agent") ?? "")) return;
+  if (BOT.test(request.headers.get("user-agent") ?? "") || asksNotToTrack(request)) return;
   try {
     env.EVENTS.writeDataPoint({
       indexes: [event],
@@ -49,27 +57,55 @@ export function record(env, request, event, { project = "", slide = "", where = 
   }
 }
 
+const MAX_AREAS = 40;
+const MAX_BODY = 4096;
+const whole = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+const CHANNELS = /^(\d{1,3}(,\d{1,3}){0,63})?$/;
+
+/** Where somebody looked: `areas` is [[zoom, col, row, seconds, channels]],
+ * as public/track.js `areaOf` numbers them. One row each: doubles are 1,
+ * zoom, col, row, seconds. */
+function recordLooks(env, request, { project, slide, where, areas }) {
+  if (!env.EVENTS || !project || !slide || !Array.isArray(areas)) return;
+  if (BOT.test(request.headers.get("user-agent") ?? "") || asksNotToTrack(request)) return;
+  for (const a of areas.slice(0, MAX_AREAS)) {
+    if (!Array.isArray(a)) continue;
+    const [zoom, col, row, seconds, channels] = a;
+    if (!whole(zoom, 12) || !whole(col, 9999) || !whole(row, 9999) || !whole(seconds, 120) || !seconds) continue;
+    try {
+      env.EVENTS.writeDataPoint({
+        indexes: ["look"],
+        blobs: ["look", project, slide, where, "", "", clean(channels, CHANNELS)],
+        doubles: [1, zoom, col, row, seconds],
+      });
+    } catch {
+      // Counting must never break the site.
+    }
+  }
+}
+
 const clean = (v, re) => (typeof v === "string" && re.test(v) ? v : "");
 
 /** `POST /api/v1/events` from public/track.js: always 204, whatever it holds. */
 export async function postEvent(request, env) {
   const done = new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
   const size = Number(request.headers.get("content-length") ?? 0);
-  if (size > 1024) return done;
+  if (size > MAX_BODY) return done;
   let body;
   try {
     const text = await request.text();
-    if (text.length > 1024) return done;
+    if (text.length > MAX_BODY) return done;
     body = JSON.parse(text);
   } catch {
     return done;
   }
   if (!body || typeof body !== "object" || !EVENTS.has(body.event)) return done;
-  record(env, request, body.event, {
+  const at = {
     project: clean(body.project, ID),
     slide: clean(body.slide, ID),
     where: WHERE.has(body.where) ? body.where : "",
-    detail: clean(body.detail, /^[a-z]{1,12}$/),
-  });
+  };
+  if (body.event === "look") recordLooks(env, request, { ...at, areas: body.areas });
+  else record(env, request, body.event, { ...at, detail: clean(body.detail, /^[a-z]{1,12}$/) });
   return done;
 }

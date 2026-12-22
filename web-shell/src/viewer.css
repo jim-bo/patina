@@ -162,6 +162,9 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .acct .menu { left: auto; right: 0; } .acct .menu a { display: flex; padding: 9px 10px; border-radius: 7px; text-decoration: none; } .acct .menu a:hover { background: #373c40; }
   .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--soft); pointer-events: none; z-index: 3; }
   .loading.error { color: #ff8a80; }
+  /* patina.bio's privacy notice: over the strip, clear of the cards. */
+  .float.usage { z-index: 8; left: 50%; bottom: 88px; transform: translateX(-50%); width: 440px; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; font-size: 13.5px; }
+  .usage a { color: var(--acc); } .usage p { flex: 1; } .usage button { flex: none; min-width: 48px; min-height: 40px; padding: 0 12px; border-radius: 8px; background: var(--acc-bg); font-weight: 600; } .phone .usage button { min-height: 44px; }
   .busy { z-index: 6; }
   .card h3:first-child { margin-top: 4px; }
   .fold-sec { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 4px; }

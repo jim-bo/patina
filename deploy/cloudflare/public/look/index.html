@@ -74,12 +74,12 @@
       <div class="name" id="name">&nbsp;<small>&nbsp;</small></div>
       <button type="button" id="next" aria-label="Next slide">›</button>
     </div>
-    <div class="note">Quick look: pan and zoom. To annotate and measure, <a id="full" href="/app/">open the full viewer</a> on a computer.</div>
+    <div class="note">Quick look: pan and zoom. To annotate and measure, <a id="full" href="/app/">open the full viewer</a> on a computer. We count which areas people look at, not who: <a href="/privacy/">privacy</a>.</div>
   </footer>
 </div>
 <script type="module">
 import { QuickLook, imageId, isRgb, scaleBar, slideOverlay, viewLook } from "./look.js";
-import { track, trackOnce } from "../track.js";
+import { track, trackLooks, trackOnce } from "../track.js";
 {
   const $ = (id) => document.getElementById(id);
   const stage = $("stage");
@@ -214,6 +214,18 @@ import { track, trackOnce } from "../track.js";
       message(`<div>The slides could not be loaded (${text(e.message)}). <a href="/">Back to the front page</a>.</div>`);
     }
   }
+
+  // Where people look, for the slide on screen.
+  trackLooks(
+    () => {
+      const s = slides[index];
+      if (!ready || !s) return null;
+      const channels = viewer.look?.picks.map((p) => p.index).sort((a, b) => a - b).join(",");
+      return { project: project.id, slide: s.id, x: viewer.cx, y: viewer.cy, scale: viewer.scale, channels };
+    },
+    "look",
+    stage,
+  );
 
   $("full").addEventListener("click", () =>
     track("full_viewer", { project: project?.id, slide: slides[index]?.id, where: "look" }),
