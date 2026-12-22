@@ -1,5 +1,6 @@
 <script>
-  // The viewer: Patina's Rust canvas fills the window, and the HTML around
+  // The viewer, the same for a slide and a scan (CT, MR, PET), or one of
+  // each side by side: Patina's Rust canvas fills the window, and the HTML around
   // it floats on top. Five tasks (Look, Annotate, Cells, Compare, Review)
   // decide what the one card on the left holds; the selected annotation's
   // details float on the right; the project's slides run along the bottom;
@@ -12,10 +13,10 @@
   // of actions. Panel contents live in ../parts and don't know where they
   // are placed.
   import { untrack } from "svelte";
-  import { route, href, replaceView, classicViewer, catalogPage } from "../lib/router.svelte.js";
+  import { route, href, replaceView, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
   import { session, signOut, displayName, viewOnly } from "../lib/session.svelte.js";
-  import { viewer, startViewer, openSlide, openSeries, run, reason, isOn } from "../lib/viewer.svelte.js";
+  import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
   import { ui, act, say, tasks, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import Icon from "../parts/Icon.svelte";
@@ -37,7 +38,12 @@
   import Review from "../parts/Review.svelte";
   import Detect from "../parts/Detect.svelte";
   import Palette from "../parts/Palette.svelte";
-  import SeriesBar from "../parts/SeriesBar.svelte";
+  import Contrast from "../parts/Contrast.svelte";
+  import Flip from "../parts/Flip.svelte";
+  import Gestures from "../parts/Gestures.svelte";
+  import { images, loadImages, siteScan } from "../lib/images.svelte.js";
+  import { flip, remember, next, sideBySide } from "../lib/flip.svelte.js";
+  import { WORD, choose, noticed, restore } from "../lib/gestures.svelte.js";
 
   let { projects } = $props();
   let canvas, root;
@@ -46,32 +52,53 @@
   let acctOpen = $state(false);
   // The slide name opens a menu: the way out, and the project's other slides.
   let slideMenu = $state(false);
-  let open = $state({ ann: true, cells: true, image: true });
+  let open = $state({ scan: true, ann: true, cells: true, image: true });
 
-  // A radiology series (CT, MR, PET) in the slice viewer, rather than a slide.
-  const seriesMode = $derived(!!(route.study || route.radiology));
+  // What is on screen: a slide, a scan, or a scan with a slide beside it.
+  const both = $derived(!!(route.slide && route.scan));
+  const scanOnly = $derived(!!route.scan && !route.slide);
+
+  /// What the viewer opens for a scan's key. A view-only site keeps the
+  /// slice headers of the public series it links to, so the first slice
+  /// shows without reading every file; its own list says where to start.
+  async function scanAt({ scan: key, project, series, slice, window: wl }) {
+    const link = [key, slice, wl].join();
+    if (key.startsWith("study:")) return { key, series, slice, link, window: wl, open: { project, study: key.slice(6), ...(series ? { series } : {}), ...(slice != null ? { slice } : {}) } };
+    const site = await siteScan(key);
+    slice ??= site?.slice ?? null;
+    const index = viewOnly() ? { index: `/radiology/${key.replace(/^idc:/, "")}.json` } : {};
+    return { key, slice, link, window: wl ?? (site?.window ? [...site.window] : null), open: { source: key, ...index, ...(slice != null ? { slice } : {}) } };
+  }
 
   // Start the wasm on first visit, then follow the address bar.
   $effect(() => {
     if (route.name !== "viewer" || !canvas) return;
-    const { project, slide, view, study, series, radiology, slice, window: wl } = route;
+    const at = { project: route.project, slide: route.slide, view: route.view, scan: route.scan, series: route.series, slice: route.slice, window: route.window };
+    let left = false;
     opening = true;
-    if (study || radiology) {
-      // The view-only site keeps the slice headers of the IDC series it
-      // links to, so the first slice shows without reading every file.
-      const uuid = radiology?.startsWith("idc:") ? radiology.slice(4) : null;
-      const index = uuid && viewOnly() ? `/radiology/${uuid}.json` : undefined;
-      startViewer(canvas)
-        .then(() => openSeries({ project, study, series, source: radiology, index, slice, window: wl }))
-        .catch(say)
-        .finally(() => (opening = false));
-      return;
-    }
-    startViewer(canvas)
-      .then(() => openSlide(project, slide, view))
-      .then(() => api(`/projects/${encodeURIComponent(project)}/slides/${encodeURIComponent(slide)}/opened`, { method: "POST" }).catch(() => {}))
-      .catch(say)
-      .finally(() => (opening = false));
+    (async () => {
+      if (at.scan && !at.project) {
+        // A link to a scan alone: go to the patient it belongs to.
+        const site = await siteScan(at.scan);
+        if (left) return;
+        if (site) {
+          const q = [at.slice != null && `slice=${at.slice}`, at.window && `window=${at.window.join()}`].filter(Boolean).join("&");
+          return readdress(href.scan(site.project, at.scan) + (q ? `?${q}` : ""));
+        }
+      }
+      const scan = at.scan ? await scanAt(at) : null;
+      await startViewer(canvas);
+      if (left) return;
+      await show({ project: at.project, slide: at.slide, view: at.view, scan });
+      if (left) return;
+      if (at.slide) api(`/projects/${encodeURIComponent(at.project)}/slides/${encodeURIComponent(at.slide)}/opened`, { method: "POST" }).catch(() => {});
+      opening = false;
+    })().catch((e) => {
+      if (left) return;
+      say(e);
+      opening = false;
+    });
+    return () => (left = true);
   });
 
   // A catalog slide whose close-ups are not stored, in a month whose budget
@@ -94,11 +121,19 @@
     startUsage(root);
   });
 
-  // The project's slides, for the strip, Compare and the slide's name.
+  // The project's scans and slides, for the strip, the switch between
+  // them, Compare and the image's name.
   $effect(() => {
-    const p = route.project;
-    if (!p) return;
-    api(`/projects/${encodeURIComponent(p)}/slides`).then((s) => (ui.slides = s)).catch(() => {});
+    if (route.name === "viewer" && route.project) loadImages(route.project);
+  });
+  $effect(() => {
+    images.patients, route.slide, route.scan;
+    untrack(remember);
+    ui.hint = null;
+  });
+  // What this browser chose for scrolling and dragging before.
+  $effect(() => {
+    if (viewer.status === "ready") restore();
   });
   const project = $derived(projects.find((p) => p.id === route.project));
   // The way out: back to the project's slides (where Home and, on the
@@ -106,7 +141,8 @@
   const backTo = $derived(route.project ? href.project(route.project) : href.home());
   const backLabel = $derived(route.project ? `Back to ${project?.name ?? "the project"}` : "Back to Home");
   const seriesName = $derived(viewer.page?.series?.series?.[viewer.page?.series?.current] ?? "");
-  const slideName = $derived(seriesMode ? seriesName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
+  const scanName = $derived(flip.scan ? (flip.scan.name === flip.scan.label ? [flip.patient?.name, flip.scan.label].filter(Boolean).join(" ") : flip.scan.name) : seriesName);
+  const slideName = $derived(both ? (flip.patient?.name ?? `${flip.scan?.label ?? "Scan"} and ${flip.slide?.label ?? "slide"}`) : scanOnly ? scanName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
   $effect(() => {
     document.title = slideName ? `${slideName} – Patina` : "Patina";
   });
@@ -158,25 +194,39 @@
   // The view in the address bar, for reload and shared links.
   $effect(() => {
     const v = viewer.page?.place?.view;
-    if (v && route.name === "viewer" && !opening) replaceView(v);
+    if (v && route.name === "viewer" && route.slide && !opening) replaceView(v);
   });
 
   // Which task the viewer is in: the tabs, and Compare whenever the viewer
   // shows a second pane.
-  const now = $derived(viewer.page?.mode === "compare" ? "compare" : ui.task);
+  const now = $derived(scanOnly ? "look" : viewer.page?.mode === "compare" ? "compare" : ui.task);
   const tool = $derived(s?.tool ?? "move");
-  const drawing = $derived(tool !== "move");
+  const drawing = $derived(tool !== "move" && !scanOnly);
   const sel = $derived(selectedFeature());
-  const details = $derived(!!sel && now !== "compare");
+  const details = $derived(!!sel && !scanOnly && now !== "compare");
+  const title = $derived(now === "look" && route.scan ? (both ? "On these images" : "On this scan") : TITLE[now]);
+
+  // Side by side needs the width: the card folds, and comes back after.
+  let folding = false;
+  $effect(() => {
+    if (both && !folding) {
+      folding = untrack(() => ui.card) && "open";
+      ui.card = false;
+    } else if (!both && folding) {
+      ui.card = folding === "open" || untrack(() => ui.card);
+      folding = false;
+    }
+  });
+  // Where each is on the canvas, [left, top, right, bottom].
+  const parts = $derived(viewer.page?.parts ?? {});
+  const flips = $derived(flip.kinds.length > 1);
 
   // Tell the canvas which part of it the floating cards cover, so fit and
   // zoom-to-annotation centre in the part you can see.
   const pad = $derived(
-    seriesMode
-      ? (ui.phone ? { left: 0, right: 0, top: 64, bottom: 116 } : { left: 0, right: 0, top: stage.w < 1100 ? 150 : 104, bottom: 0 })
-      : ui.phone
-      ? { left: 0, right: 0, top: 60, bottom: ui.sheet ? stage.h * 0.47 : 74 }
-      : { left: ui.card ? 312 : 0, right: details ? 312 : 0, top: now === "annotate" ? 118 : 64, bottom: ui.film ? 80 : 60 },
+    ui.phone
+      ? { left: 0, right: 0, top: route.scan ? 114 : 60, bottom: ui.sheet ? stage.h * 0.47 : flips ? 128 : 74 }
+      : { left: ui.card ? 312 : 0, right: details ? 312 : 0, top: now === "annotate" || (route.scan && !ui.card) ? 118 : 64, bottom: ui.film ? 80 : 60 },
   );
   $effect(() => {
     const p = { ...pad };
@@ -188,7 +238,36 @@
       e.preventDefault();
       e.stopPropagation();
       ui.palette = !ui.palette;
+      return;
     }
+    // X: the patient's next kind of image. Backslash: side by side.
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || route.name !== "viewer" || ui.palette || !flips) return;
+    if (e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) return;
+    const does = { x: next, "\\": sideBySide }[e.key.toLowerCase()];
+    if (!does) return;
+    e.preventDefault();
+    e.stopPropagation();
+    does();
+  }
+  // The first scroll, drag or swipe over an image says what it does. A slide
+  // on its own project's terms needs no telling: only beside scans is
+  // there anything to mix up.
+  function over(e) {
+    const r = canvas.getBoundingClientRect();
+    const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+    const p = parts.series;
+    return p && x >= p[0] && x < p[2] && y >= p[1] && y < p[3] ? "scan" : "slide";
+  }
+  const notice = (e, gesture) => {
+    const kind = over(e);
+    if (kind === "scan" || images.scans.length) noticed(kind, gesture);
+  };
+  let from = null;
+  const down = (e) => (from = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null);
+  function move(e) {
+    if (!from || !e.buttons || Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 12) return;
+    from = null;
+    if (!drawing || over(e) === "scan") notice(e, e.pointerType === "touch" ? "swipe" : "drag");
   }
   const closeAcct = (e) => {
     if (!e.target.closest?.(".acct")) acctOpen = false;
@@ -196,10 +275,14 @@
   };
 
   const sections = $derived([
+    ...(route.scan ? [["scan", both ? `${flip.scan?.label ?? "Scan"} contrast` : "Contrast", viewer.page?.series?.preset ?? "", null]] : []),
+    ...(scanOnly ? [] : slideSections()),
+  ]);
+  function slideSections() { return [
     ["ann", "Annotations", `${ui.features.length}`, "view.annotations"],
     ...(hasCells() ? [["cells", "Cells", (s?.detections ?? 0).toLocaleString(), "view.detections"]] : []),
     ["image", multichannel() ? "Channels" : "Colour", multichannel() ? `${(s?.display?.channels ?? []).filter((c) => c.visible).length} of ${(s?.display?.channels ?? []).length}${s?.display?.loading ? " · loading…" : ""}` : "", null],
-  ]);
+  ]; }
   // Compare: every slide on the canvas has its own controls.
   let folded = $state({});
   const sides = $derived.by(() => {
@@ -216,6 +299,9 @@
       };
     });
   });
+  // Drawing, cells, comparing and review work on slides only so far.
+  const NOT_YET = "On slides only, for now";
+  const onlySlides = (id) => scanOnly && id !== "look";
   const drawClass = $derived(s?.draw_class ?? null);
   const toolName = $derived({ rectangle: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", brush: "Brush", points: "Points", line: "Line", polyline: "Polyline", wand: "Wand" }[tool] ?? tool);
 </script>
@@ -230,7 +316,7 @@
           <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
           {#if toggle}<Eye on={isOn(toggle)} label={name.toLowerCase()} flip={() => act(toggle)} />{/if}
         </div>
-        {#if open[id]}{#if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
+        {#if open[id]}{#if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
       </div>
     {/each}
   {:else}
@@ -278,37 +364,55 @@
   {/if}
 {/snippet}
 
+{#snippet taskTabs()}
+  <nav class="float modes tasktabs" aria-label="Task">
+    {#each tasks() as [id, n, icon]}<button aria-pressed={now === id} disabled={onlySlides(id)} title={onlySlides(id) ? NOT_YET : undefined} onclick={() => setTask(id)}><Icon name={icon} size={17} /><span>{n}</span></button>{/each}
+  </nav>
+{/snippet}
+
+{#snippet slicePlace()}
+  <div class="slicepos" role="status" aria-live="off">Slice {viewer.page.series.slice + 1} of {viewer.page.series.slices}{#if !viewer.page.series.done}<small>&nbsp;· {viewer.page.series.loaded} loaded</small>{/if}</div>
+{/snippet}
+
 <div class="vw" bind:this={root}>
-  <div class={["app", "canvas", "both", { phone: ui.phone }]}>
-    <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
-      <canvas bind:this={canvas} id="patina" aria-label="Slide viewer" tabindex="0"></canvas>
+  <div class={["app", "canvas", "both", { phone: ui.phone, flips, beside: both }]}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => !e.ctrlKey && notice(e, "scroll")} onpointerdowncapture={down} onpointermovecapture={move}>
+      <canvas bind:this={canvas} id="patina" aria-label={scanOnly ? "Scan viewer" : both ? "Scan and slide viewer" : "Slide viewer"} tabindex="0"></canvas>
     </div>
     {#if viewer.status === "loading"}
       <div class="loading" role="status">Loading the viewer… {(viewer.loaded / 1e6).toFixed(1)} MB</div>
     {:else if viewer.status === "failed"}
       <div class="loading error" role="alert">The viewer could not start: {viewer.error}</div>
     {:else if opening}
-      <div class="busy" role="status">Opening {slideName || (seriesMode ? "study" : "slide")}…</div>
+      <div class="busy" role="status">Opening {slideName || (scanOnly ? "scan" : "slide")}…</div>
     {/if}
     {#if ui.notice}<div class="toast" role="status">{ui.notice}</div>{/if}
-    {#if paused && !seriesMode && !opening}
+    {#if ui.hint && !opening}
+      <div class="toast ask" role="status"><span>{ui.hint.text}</span><button onclick={() => choose(ui.hint.kind, ui.hint.gesture, ui.hint.other).catch(say)}>{WORD[ui.hint.other]} instead</button></div>
+    {/if}
+    {#if paused && !scanOnly && !opening}
       <section class="float usage" aria-label="Close-ups paused">
         <p>{paused.overview ? "This slide shows its zoomed-out view only." : "This slide cannot be prepared right now."} This month's budget for preparing close-ups is spent; they are back on {new Date(paused.until).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" })}.</p>
         <button onclick={() => (paused = null)}>OK</button>
       </section>
-    {:else if usage.notice && !seriesMode && !opening && !(ui.phone && ui.sheet)}
+    {:else if usage.notice && !scanOnly && !ui.hint && !opening && !(ui.phone && ui.sheet)}
       <section class="float usage" aria-label="Privacy notice">
         <p>We count which areas of slides people look at, so those can load faster. We don't record who you are. <a href="/privacy/">Privacy and how to turn it off</a></p>
         <button onclick={closeNotice}>OK</button>
       </section>
     {/if}
 
+    <div class="topbar">
     <header class="float where">
       <a class="back" href={backTo} title={backLabel} aria-label={backLabel}><Icon name="left" size={20} /></a>
-      <button class="slidename" aria-haspopup="menu" aria-expanded={slideMenu} title="Other slides, and the way out" onclick={() => (slideMenu = !slideMenu)}>
-        <span><small>{project?.name ?? (seriesMode ? "Radiology" : "Project")}</small><strong>{slideName || (seriesMode ? "Study" : "Slide")}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
+      <button class="slidename" aria-haspopup="menu" aria-expanded={slideMenu} title="Other images, and the way out" onclick={() => (slideMenu = !slideMenu)}>
+        <span><small>{project?.name ?? (route.project ? "Project" : "Scan")}</small><strong>{slideName || (route.scan ? "Scan" : "Slide")}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
       </button>
     </header>
+    {#if flips && !ui.phone}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
+    {#if !ui.phone}{@render taskTabs()}{/if}
+    </div>
     <div class="float actions">
       <button class="find" aria-label="Find anything" title="Find anything (Ctrl+K)" onclick={() => (ui.palette = true)}><Icon name="search" />{#if !ui.phone}<span>Find anything</span><kbd>⌘K</kbd>{/if}</button>
       {#if session.me || viewOnly()}
@@ -336,49 +440,55 @@
       {/if}
     </div>
 
-    {#if seriesMode}
-      <SeriesBar />
-    {:else}
     {#if slideMenu}
-      <div class="float slidemenu" aria-label="Slides and places">
+      <div class="float slidemenu" aria-label="Images and places">
         <nav class="out" aria-label="Go to">
           {#if viewOnly()}<a href="/"><Icon name="left" size={16} />Patina's front page</a><a href={href.home()}>All examples</a>
           {:else}<a href={href.home()}><Icon name="left" size={16} />Home</a>{/if}
           {#if route.project}<a href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a>{/if}
         </nav>
-        <h3>Slides in this project</h3>
+        <h3>{images.scans.length ? "Scans and slides" : "Slides in this project"}</h3>
         <Slides compare done={() => (slideMenu = false)} />
       </div>
     {/if}
     {#if !ui.phone}
-      <nav class="float modes tasktabs" aria-label="Task">
-        {#each tasks() as [id, n, icon]}<button aria-pressed={now === id} onclick={() => setTask(id)}><Icon name={icon} size={17} />{n}</button>{/each}
-      </nav>
       {#if now === "annotate"}<div class="float subbar"><Tools /><i class="bar"></i><History /></div>{/if}
       {#if ui.card}
-        <section class="float card left" aria-label={TITLE[now]}>
-          <div class="head"><h2>{TITLE[now]}</h2>
+        <section class="float card left" aria-label={title}>
+          <div class="head"><h2>{title}</h2>
             {#if now === "cells" && hasCells()}<Eye on={isOn("view.detections")} label="cells" flip={() => act("view.detections")} />{/if}
             <button class="icon" aria-label="Fold this card" title="Fold" onclick={() => (ui.card = false)}><Icon name="left" /></button></div>
           {#key now}<div class="scroll">{@render body()}</div>{/key}
         </section>
       {:else}
-        <button class="float unfold" onclick={() => (ui.card = true)}><Icon name="layers" />{TITLE[now]} <small>{ui.features.length} annotations{hasCells() ? ", cells" : ""}</small></button>
+        <button class="float unfold" onclick={() => (ui.card = true)}><Icon name="layers" />{title} {#if !route.scan}<small>{ui.features.length} annotations{hasCells() ? ", cells" : ""}</small>{/if}</button>
       {/if}
       {#if details}<section class="float card right" aria-label="Selected annotation"><div class="scroll pad"><Details close /></div></section>{/if}
       {#if ui.film}
-        <div class="float filmstrip" aria-label="Slides in this project"><Slides strip /><button class="icon" aria-label="Hide the slides" title="Hide" onclick={() => (ui.film = false)}><Icon name="down" /></button></div>
+        <div class="float filmstrip" aria-label={images.scans.length ? "Scans and slides in this project" : "Slides in this project"}><Slides strip /><button class="icon" aria-label="Hide the {images.scans.length ? "images" : "slides"}" title="Hide" onclick={() => (ui.film = false)}><Icon name="down" /></button></div>
       {:else}
-        <button class="float filmstrip shut" onclick={() => (ui.film = true)}><Icon name="up" size={14} />Slides</button>
+        <button class="float filmstrip shut" onclick={() => (ui.film = true)}><Icon name="up" size={14} />{images.scans.length ? "Images" : "Slides"}</button>
       {/if}
-      <div class="float corner">
-        {#if ui.map}<Overview width={140} {stage} />{/if}
-        <div class="line"><Zoom /><button class="icon" aria-pressed={ui.map} aria-label="Overview map" title="Overview map" onclick={() => (ui.map = !ui.map)}><Icon name="map" /></button></div>
-      </div>
+      {#if route.scan && viewer.page?.series && !viewer.page.series.opening}
+        <div class="float corner scan" style:right={both && parts.series ? `${stage.w - parts.series[2] + 26}px` : null}>
+          {@render slicePlace()}
+          <Gestures kind="scan" />
+          <Zoom kind="scan" />
+        </div>
+      {/if}
+      {#if !scanOnly}
+        <div class="float corner">
+          {#if ui.map}<Overview width={140} {stage} />{/if}
+          <Gestures kind="slide" />
+          <div class="line"><Zoom /><button class="icon" aria-pressed={ui.map} aria-label="Overview map" title="Overview map" onclick={() => (ui.map = !ui.map)}><Icon name="map" /></button></div>
+        </div>
+      {/if}
       {#if drawing}<div class="stage-tip" role="status">Drawing: {toolName}{drawClass ? `, labelled ${drawClass}` : ""}. Press Esc or pick Move to stop.</div>{/if}
     {:else}
+      {#if route.scan}<div class="float swipe"><Gestures kind="scan" /></div>{/if}
+      {#if flips && !ui.sheet && !drawing}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
       {#if !drawing && (ui.sheet || details)}
-        <section class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? TITLE[now] : "Selected"}>
+        <section class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? title : "Selected"}>
           <button class="grab" aria-label="Close panel" onclick={() => { if (!ui.sheet) act("objects.select", { ids: [] }); ui.sheet = false; }}></button>
           <div class="scroll">{#if ui.sheet}{@render body()}{:else}<div class="pad"><Details /></div>{/if}</div>
         </section>
@@ -388,11 +498,10 @@
           <button class="wide" onclick={() => act("tools.move")}><Icon name="close" />Stop drawing: {toolName}</button>
         {:else}
           {#each tasks() as [id, n, icon]}
-            <button aria-label={n} aria-pressed={now === id && ui.sheet} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && ui.features.length}<em>{ui.features.length}</em>{/if}<span>{n}</span></button>
+            <button aria-label={n} aria-pressed={now === id && ui.sheet} disabled={onlySlides(id)} title={onlySlides(id) ? NOT_YET : undefined} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && !scanOnly && ui.features.length}<em>{ui.features.length}</em>{/if}<span>{n}</span></button>
           {/each}
         {/if}
       </nav>
-    {/if}
     {/if}
     {#if ui.palette}<Palette />{/if}
   </div>

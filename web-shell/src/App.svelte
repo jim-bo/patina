@@ -79,9 +79,9 @@
           {project?.name ?? "Project"}
         </a>
       {/if}
-      {#if route.slide}
+      {#if route.slide || route.scan}
         <span aria-hidden="true">/</span>
-        <span aria-current="page" id="crumb-slide">Slide</span>
+        <span aria-current="page" id="crumb-slide">{route.slide ? "Slide" : "Scan"}</span>
       {/if}
     </nav>
   {/if}

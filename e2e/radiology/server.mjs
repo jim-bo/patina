@@ -85,6 +85,9 @@ export async function radiologyServer({ bin = process.env.RAD_SERVER_BIN || "tar
       job = await api("GET", `/jobs/${job.id}`);
     }
     if (job.state !== "done") throw new Error(`IDC pull ${job.state}: ${job.error ?? ""}`);
+    // A slide of the same patient, by its name.
+    const [found] = await api("GET", `/projects/${project}/dicomweb/studies?StudyInstanceUID=${study}`);
+    await api("POST", `/projects/${project}/slides`, { name: `${found["00100020"].Value[0]} H&E`, uri: "patina:demo" });
     writeFileSync(saved, JSON.stringify({ project }));
   }
   return { url, token: login.token, project, study, data, stop: () => server.kill() };

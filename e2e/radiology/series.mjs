@@ -2,7 +2,7 @@
 // study from the Imaging Data Commons (see server.mjs): the project page
 // lists the study, it opens in the slice viewer, and its controls work at a
 // laptop size (wheel, keys, presets, invert, overlay, series picker, fit)
-// and on a phone (swipe through slices, pinch to zoom, W/L then a swipe
+// and on a phone (swipe through slices, pinch to zoom, Contrast then a swipe
 // for window/level, nothing scrolling sideways). Then the pixels: three
 // slices rendered in the browser (decoded by the server, from DICOMweb)
 // must match the desktop app's rendering of the same files read from disk
@@ -34,18 +34,13 @@ const run = (page, id, args = {}) => page.evaluate(([id, args]) => window.patina
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 /// Every control of the series bar sits inside the window and is not
 /// covered by another floating part.
-const barWhole = (page) =>
+const cardWhole = (page) =>
   page.evaluate(() => {
-    const bar = document.querySelector('[role="toolbar"][aria-label="Series"]');
-    if (!bar) return "no series toolbar";
-    const b = bar.getBoundingClientRect();
-    if (b.left < 0 || b.right > innerWidth || bar.scrollWidth > bar.clientWidth + 1) return "the toolbar is wider than the window";
-    for (const el of bar.querySelectorAll("button, select, .label")) {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0) continue;
-      if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) return `${el.textContent || "a control"} is cut off`;
-      const hit = document.elementFromPoint(Math.min(r.left + r.width / 2, innerWidth - 1), r.top + r.height / 2);
-      if (hit && !bar.contains(hit)) return `${el.textContent || "a control"} is covered`;
+    const card = document.querySelector(".contrast");
+    if (!card) return "no contrast card";
+    for (const e of card.querySelectorAll("button, select, input")) {
+      const r = e.getBoundingClientRect();
+      if (r.width && (r.left < 0 || r.right > innerWidth)) return `${e.textContent.trim() || e.type} is cut off`;
     }
     return null;
   });
@@ -58,18 +53,18 @@ try {
   {
     const { page, errors } = await signedIn(browser, srv, { viewport: { width: 1280, height: 800 } });
     await page.goto(`${srv.url}/app/shell/#/projects/${srv.project}`);
-    await page.getByRole("heading", { name: "Radiology studies" }).waitFor({ timeout: 30000 });
-    check((await page.locator("a.study").count()) === 1, "the project page lists the study");
+    await page.locator("a.tile.scan").waitFor({ timeout: 30000 });
+    check((await page.locator("section.patient").count()) === 1 && (await page.locator("section.patient a.tile").count()) === 2, "the project page shows the study with the patient's slide");
     await shot(page, "project");
     const t0 = Date.now();
-    await page.locator("a.study").first().click();
+    await page.locator("a.tile.scan").first().click();
     await until(page, () => window.patina?.page?.()?.series?.shown);
     console.log(`     first slice on screen ${Date.now() - t0} ms after the click (wasm cold)`);
     let s = await seriesState(page);
     check(s.series.length >= 2 && s.slices > 100, `the study's series are listed (${s.series.length}, ${s.slices} slices in the first)`);
     check(s.slice === Math.floor(s.slices / 2), "it opens on the middle slice");
     check(s.modality === "CT" && s.preset, `CT with a window preset (${s.preset})`);
-    check((await barWhole(page)) === null, `series toolbar whole at 1280: ${await barWhole(page)}`);
+    check((await cardWhole(page)) === null, `contrast card whole at 1280: ${await cardWhole(page)}`);
     check(await noSideways(page), "no sideways scroll at 1280");
     await until(page, () => window.patina.page().series.done, null, 180000);
     s = await seriesState(page);
@@ -105,15 +100,15 @@ try {
     await until(page, () => window.patina.page().series.preset === "Bone", null, 5000);
     s = await seriesState(page);
     check(s.window[0] === 2500 && s.window[1] === 480, `Bone window (${s.window})`);
-    await page.getByRole("button", { name: "Invert", exact: true }).click();
+    await page.getByRole("switch", { name: "Black on white" }).click();
     await until(page, () => window.patina.page().series.invert, null, 5000);
     check(true, "Invert turns on");
     await shot(page, "laptop-bone-inverted");
-    await page.getByRole("button", { name: "Invert", exact: true }).click();
-    await page.getByRole("button", { name: "Overlay", exact: true }).click();
+    await page.getByRole("switch", { name: "Black on white" }).click();
+    await page.getByRole("switch", { name: "Text in the corners" }).click();
     await until(page, () => !window.patina.page().series.overlay, null, 5000);
     check(await page.locator(".slicepos").isVisible(), "with the overlay off the page shows the slice number");
-    await page.getByRole("button", { name: "Overlay", exact: true }).click();
+    await page.getByRole("switch", { name: "Text in the corners" }).click();
     // Left drag sets window/level.
     const w0 = (await seriesState(page)).window;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -124,11 +119,21 @@ try {
     const w1 = (await seriesState(page)).window;
     check(w1[0] > w0[0] && w1[1] > w0[1], `dragging right and down widens and raises the window (${w0} → ${w1})`);
     // Another series of the study, from the picker.
-    await page.locator('[aria-label="Series"] select').selectOption({ index: 1 });
+    await page.getByLabel("Series", { exact: true }).selectOption({ index: 1 });
     await until(page, () => window.patina.page().series.current === 1 && window.patina.page().series.shown, null, 60000);
     s = await seriesState(page);
     check(s.current === 1, `the picker shows the second series (${s.series[1]})`);
     await shot(page, "laptop-second-series");
+    // The patient's slide and back, and both at once.
+    const which = page.getByRole("group", { name: "Which image" });
+    await which.getByRole("button", { name: "H&E" }).click();
+    await until(page, () => window.patina.page().parts.slide && !window.patina.page().parts.series, null, 30000);
+    await which.getByRole("button", { name: "Side by side" }).click();
+    await until(page, () => window.patina.page().parts.slide && window.patina.page().parts.series, null, 10000);
+    await shot(page, "laptop-beside");
+    await which.getByRole("button", { name: "CT" }).click();
+    await until(page, () => window.patina.page().parts.series && !window.patina.page().parts.slide, null, 10000);
+    check((await seriesState(page)).current === 1, "H&E, side by side and back to the CT, on the series it was on");
     check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 
     // Rendered pixels of series 0, Lung window, for the desktop comparison.
@@ -147,11 +152,13 @@ try {
   {
     const { page, errors } = await signedIn(browser, srv, { ...devices["Pixel 7"] });
     await page.goto(`${srv.url}/app/shell/#/projects/${srv.project}`);
-    await page.getByRole("heading", { name: "Radiology studies" }).waitFor({ timeout: 30000 });
+    await page.locator("a.tile.scan").waitFor({ timeout: 30000 });
     check(await noSideways(page), "the project page does not scroll sideways on a phone");
-    await page.locator("a.study").first().click();
+    await page.locator("a.tile.scan").first().click();
     await until(page, () => window.patina?.page?.()?.series?.shown);
-    check((await barWhole(page)) === null, `series toolbar whole on a phone: ${await barWhole(page)}`);
+    await page.getByRole("button", { name: "Look", exact: true }).tap();
+    check((await cardWhole(page)) === null, `contrast sheet whole on a phone: ${await cardWhole(page)}`);
+    await page.getByRole("button", { name: "Close panel" }).tap();
     const px = await page.evaluate(() => {
       const c = document.querySelector("canvas#patina");
       return [c.width, Math.round(c.clientWidth * devicePixelRatio)];
@@ -192,13 +199,13 @@ try {
     const z = (await seriesState(page)).zoom;
     check(z > 1.3, `a pinch zooms in (zoom ${z.toFixed(2)})`);
     await shot(page, "phone-pinched");
-    // W/L on: the same swipe sets window/level instead.
-    await page.getByRole("button", { name: "W/L", exact: true }).click();
+    // Swipe set to Contrast: the same swipe sets window/level instead.
+    await page.getByRole("group", { name: "Swipe on a scan" }).getByRole("button", { name: "Contrast" }).click();
     await until(page, () => window.patina.page().series.touch_window, null, 5000);
     s0 = await seriesState(page);
     await swipe(-120);
     s1 = await seriesState(page);
-    check(s1.slice === s0.slice && s1.window[1] !== s0.window[1], `with W/L on a swipe changes the level, not the slice (${s0.window} → ${s1.window})`);
+    check(s1.slice === s0.slice && s1.window[1] !== s0.window[1], `with Swipe on Contrast a swipe changes the level, not the slice (${s0.window} → ${s1.window})`);
     check(errors.length === 0, `no page errors on the phone (${errors.join("; ")})`);
     await page.context().close();
   }

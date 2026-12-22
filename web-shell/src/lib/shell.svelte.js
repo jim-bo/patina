@@ -50,6 +50,8 @@ export const ui = $state({
   sheet: false,
   palette: false,
   notice: null,
+  /// What the first scroll or drag did, and the other thing it could do.
+  hint: null,
   /// Read from the viewer:
   features: [],
   classes: [],

@@ -2,16 +2,42 @@
 //   #/                                  Home
 //   #/projects/P                        a project's slides
 //   #/projects/P/slides/S[?view=x,y,z]  the viewer
+//          [?with=SCAN]               with a scan beside it: study:ST or
+//                                       idc:UUID, as below
 //   #/projects/P/studies/ST[?series=SE] the slice viewer, on a study in the
 //                                       project's DICOM archive
+//   #/projects/P/scans/UUID[?slice=N][&window=W,L] the slice viewer on a
+//                                       series of the Imaging Data Commons,
+//                                       first showing slice N (from 0)
+//                                       through the window W wide, centred on L
 //   #/catalog[/DATASET[?page=N]]        the data catalog's slides, on a
 //                                       view-only site that shows them; N
 //                                       from 1
-//   #radiology=SOURCE[&slice=N][&window=W,L] the slice viewer on another series
-//                                       source, such as idc:<CRDC series UUID>,
-//                                       first showing slice N (from 0)
-//                                       through the window W wide, centred on L
-export const route = $state({ name: "home", project: null, slide: null, view: null, study: null, series: null, radiology: null, slice: null, window: null, dataset: null, page: 1 });
+//   #radiology=idc:UUID[&slice=N][&window=W,L] the same series, without
+//                                       saying which project it is in
+export const route = $state({
+  name: "home",
+  project: null,
+  slide: null,
+  view: null,
+  /// The scan shown, alone or beside the slide: study:<UID> in the
+  /// project's archive, or idc:<CRDC series UUID>.
+  scan: null,
+  series: null,
+  slice: null,
+  window: null,
+  dataset: null,
+  page: 1,
+});
+
+/// A link's slice and window: N from 0 in patient order; the window
+/// (width, centre) to start with, not the file's.
+function sliceOf(q) {
+  const k = Number(q.get("slice"));
+  route.slice = q.has("slice") && Number.isInteger(k) && k >= 0 ? k : null;
+  const w = (q.get("window") || "").split(",").map(Number);
+  route.window = w.length === 2 && w.every(Number.isFinite) && w[0] > 0 ? w : null;
+}
 
 function parse() {
   // Links made for the classic viewer (#project=P&slide=S&view=x,y,z), as
@@ -27,21 +53,13 @@ function parse() {
     history.replaceState(null, "", location.pathname + location.search + to);
   }
   if (/^#radiology=/.test(location.hash)) {
-    // #radiology=idc:<uuid>[&slice=N][&window=W,L]: N from 0 in patient
-    // order; the window (width, centre) to start with, not the file's.
     const q = new URLSearchParams(location.hash.slice(1));
-    route.radiology = q.get("radiology");
-    const k = Number(q.get("slice"));
-    route.slice = q.has("slice") && Number.isInteger(k) && k >= 0 ? k : null;
-    const w = (q.get("window") || "").split(",").map(Number);
-    route.window = w.length === 2 && w.every(Number.isFinite) && w[0] > 0 ? w : null;
-    route.project = route.slide = route.study = route.series = route.view = null;
+    route.scan = q.get("radiology");
+    sliceOf(q);
+    route.project = route.slide = route.series = route.view = null;
     route.name = "viewer";
     return;
   }
-  route.radiology = null;
-  route.slice = null;
-  route.window = null;
   const [path, query] = location.hash.replace(/^#/, "").split("?");
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
   const q = new URLSearchParams(query || "");
@@ -51,7 +69,7 @@ function parse() {
   if (parts[0] === "catalog" || asked) {
     route.dataset = asked?.dataset ?? parts[1] ?? null;
     route.page = asked?.page ?? Math.max(1, Math.trunc(Number(q.get("page"))) || 1);
-    route.project = route.slide = route.study = route.series = route.view = null;
+    route.project = route.slide = route.scan = route.series = route.view = null;
     route.name = "catalog";
     return;
   }
@@ -59,9 +77,13 @@ function parse() {
   route.view = view.length === 3 && view.every(Number.isFinite) ? view : null;
   route.project = parts[0] === "projects" ? parts[1] ?? null : null;
   route.slide = parts[2] === "slides" ? parts[3] ?? null : null;
-  route.study = parts[2] === "studies" ? parts[3] ?? null : null;
-  route.series = route.study ? q.get("series") : null;
-  route.name = route.slide || route.study ? "viewer" : route.project ? "project" : "home";
+  route.scan =
+    parts[2] === "studies" && parts[3] ? `study:${parts[3]}`
+    : parts[2] === "scans" && parts[3] ? `idc:${parts[3]}`
+    : route.slide ? q.get("with") : null;
+  route.series = route.slide ? null : q.get("series");
+  sliceOf(q);
+  route.name = route.slide || route.scan ? "viewer" : route.project ? "project" : "home";
 }
 
 /// The dataset and page (from 1) behind a catalog project's id, else null.
@@ -79,7 +101,12 @@ export const href = {
     return c ? href.catalog(c.dataset, c.page) : `#/projects/${encodeURIComponent(p)}`;
   },
   slide: (p, s) => `#/projects/${encodeURIComponent(p)}/slides/${encodeURIComponent(s)}`,
-  study: (p, st) => `#/projects/${encodeURIComponent(p)}/studies/${encodeURIComponent(st)}`,
+  /// A scan by its key, study:<UID> or idc:<UUID>.
+  scan: (p, key) => {
+    const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+    return `#/projects/${encodeURIComponent(p)}/${kind === "study" ? "studies" : "scans"}/${encodeURIComponent(id)}`;
+  },
+  beside: (p, s, scan) => `${href.slide(p, s)}?with=${encodeURIComponent(scan)}`,
 };
 
 /// The classic web viewer, drawn wholly in egui: /app/ is this shell, on a
@@ -88,9 +115,19 @@ export const classicViewer = () => "/app/classic.html";
 
 /// Keep the view in the address without a history entry per pan.
 export function replaceView(view) {
-  const base = location.hash.split("?")[0];
+  const [base, query] = location.hash.split("?");
+  const beside = new URLSearchParams(query || "").get("with");
   const v = view.map((n, i) => (i < 2 ? Math.round(n) : Number(n.toPrecision(4)))).join(",");
-  history.replaceState(null, "", `${location.pathname}${base}?view=${v}`);
+  history.replaceState(null, "", `${location.pathname}${base}?${beside ? `with=${encodeURIComponent(beside)}&` : ""}view=${v}`);
+}
+
+/// Go to `to` (from `href`).
+export const go = (to) => (location.hash = to.replace(/^#/, ""));
+
+/// The same place under another address, without a history entry.
+export function readdress(to) {
+  history.replaceState(null, "", location.pathname + location.search + to);
+  parse();
 }
 
 addEventListener("hashchange", parse);
