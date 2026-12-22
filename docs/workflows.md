@@ -281,7 +281,7 @@ each slide only the run's check opens beside it; the PHI decision sheet
 stays shut even when the slide was PHI-checked when it was added. Saving
 the check moves on to the next slide that needs you, as a sign-off does
 (**Move on when done** turns that off). Outside review mode a check opens
-clear of the side panel, so it never covers the PHI decision sheet.
+clear of the cards, so it never covers the PHI decision sheet.
 
 When a gate sends a slide back, the viewer says so ("1 slide sent back to
 you by Slide QC, outside its limits: thin.svs") once, when My work is next

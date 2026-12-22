@@ -36,22 +36,41 @@ The slide library has Slides, Results and Details. In Projects the
 breadcrumb shows where the project lives: for a library project,
 **Slide library** goes up to the whole library.
 
-## The Viewer's modes
+## The Viewer's tasks
 
-In the Viewer, a switcher next to the menus (at the right of the title bar
-on a Mac) says what you are doing with the open slide:
+The slide fills the window. Tabs over it say what you are doing with it,
+and one card on the left holds what that task needs:
 
-| Mode | What it does |
+| Task | What its card holds |
 | --- | --- |
-| Slide | One slide with its tools and panels |
-| Compare | Slides side by side in linked panes. A **Slides** drawer lists the project's slides: drag one onto a pane, or click it to fill the next empty pane |
-| Explore | Cell selection, populations, linked plots and density maps, in the Explore panel |
-| Figure | Figure mode: build a multipanel figure from views of your slides (desktop app) |
+| Look | Everything on the slide: annotations, cells and catalog layers, each with its count, colours and an eye to hide it; the channels (or brightness and colour); the slide's details |
+| Annotate | The class new shapes get, how annotations are drawn, and the list of them. The drawing tools and undo sit under the tabs |
+| Cells | Detected cells by type, **Detect cells…**, the measurement table, markers and gates, and selections, populations and plots |
+| Compare | The layout, how the panes move together, alignment and the lens, and the project's slides: drag one onto a pane, or click it to fill the next empty pane |
 | Review | Review mode: work through the cases a workflow hands you |
 
-Leaving a mode closes what it opened (Compare's extra panes, the figure
-window, review mode), and each mode keeps one panel on the right, so the
-slide is never squeezed by several at once.
+The arrows at the top of the card fold it to a button that says what is on
+the slide; the slide moves over to use the room. In a narrow window the
+card starts folded.
+
+Around the slide:
+
+- **Right**: the selected annotation, with its size, class, lock and delete;
+  or agents' notes, or the review's decision sheet when one is open.
+- **Bottom right**: zoom, the magnification (hover for the details), the
+  whole slide, and the overview map.
+- **Bottom left**: the scale bar, and above it what is going on: saving,
+  progress with **Cancel**, and the pixel under the pointer.
+- **Bottom middle**: the project's slides, one click to open the next.
+
+In the channels, only those that are on have a slider. The rest are chips
+under **Add a channel**; click one to turn it on, and a channel's name to
+turn it off.
+
+Leaving a task closes what it opened (Compare's extra panes, review mode)
+and puts the drawing tool down. Figure mode (`view.mode`, or **Find
+anything**) builds a multipanel figure from views of your slides in the
+desktop app.
 
 ## Back, forward and the breadcrumb
 
@@ -69,7 +88,7 @@ and shapes), **Analyze** (detection, classification, measurement, gating,
 slide QC), **Compare** (panes, linking, lenses, registration) and **Review**
 (PHI checks, review queues, workflows, review mode).
 
-Press **⌘K** (Go > Find a command…) and type what you want to do, such as
+Press **⌘K**, or click **Find anything** at the top right, and type what you want to do, such as
 `zoom in`, `detect cells` or `export`. The list shows each command's menu
 and shortcut; ↑ and ↓ move, Enter runs it, Esc closes. It also finds
 commands that have no menu item.
@@ -77,8 +96,8 @@ commands that have no menu item.
 ## Help
 
 **Help** at the foot of the rail (or F1) opens a Help panel beside
-whatever is shown, with this manual's page for that place or Viewer mode:
-Projects, Compare, Explore, Figure, Review mode, Work. The pages are
+whatever is shown, with this manual's page for that place or task:
+Projects, Compare, Cells, Figure, Review mode, Work. The pages are
 bundled with the app, so they work offline and match your version. Menu
 items say what they do when you hover over them, and ⌘K finds any
 command by what it does.
@@ -89,6 +108,7 @@ Every place is a command in the **Go** menu, so agents and automation
 scripts move around the same way: `go.home`, `go.projects`, `go.viewer`,
 `go.catalog`, `go.work`, `go.back`, `go.forward`. `go.projects` takes a
 `tab` (`slides`, `results`, `figures`, `studies`, `workflows`, `details`);
-`view.mode` switches the Viewer's mode.
+`view.mode` switches the Viewer's task (`look`, `annotate`, `cells`,
+`compare`, `figure`, `review`; `slide` and `explore` still work).
 `go.where` returns the place shown (in Projects the tab, in the Viewer the mode), the places that can be gone to now, and whether back and
 forward lead anywhere.

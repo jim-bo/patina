@@ -638,7 +638,8 @@ pub fn register(r: &mut Registry) {
                 "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[x0, y0, x1, y1] in level-0 slide pixels: fit this region in the canvas."},
                 "center": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[x, y] slide pixel to centre on."},
                 "zoom": {"type": "number", "description": "Screen points per level-0 pixel (1 = full resolution on a 1x display)."},
-                "annotation": {"type": "string", "description": "An annotation id to centre and fit."}
+                "annotation": {"type": "string", "description": "An annotation id to centre and fit."},
+                "look_at": {"type": "string", "description": "An annotation id to centre on without changing the zoom."}
             }}),
             |v, args| {
                 let mut vp = v.viewport().ok_or("no slide open")?;
@@ -663,6 +664,15 @@ pub fn register(r: &mut Registry) {
                     vp.zoom = (clear.width() / w).min(clear.height() / h);
                     let mid = patina_core::Vec2::new((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0);
                     vp.look_at(mid, canvas, clear);
+                }
+                if let Some(id) = args["look_at"].as_str() {
+                    let a = v
+                        .annotations()
+                        .and_then(|s| s.get(id))
+                        .ok_or_else(|| format!("no annotation {id}"))?;
+                    let b = a.shape.bounds();
+                    let mid = patina_core::Vec2::new((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+                    vp.look_at(mid, canvas, v.clear_canvas());
                 }
                 if let Some(c) = args["center"].as_array().filter(|c| c.len() == 2) {
                     let x = c[0].as_f64().ok_or("center x")?;

@@ -233,7 +233,7 @@ logged the same way.
 
 `--headless` runs the real viewer inside an offscreen egui harness with the
 wgpu renderer, the one the UI tests use, so screenshots look exactly like the
-window. It hides the side panels and the overview map so the canvas gets the
+window. It hides the cards and the overview map so the canvas gets the
 whole frame; read their contents with `state_get` instead.
 
 ## Not yet

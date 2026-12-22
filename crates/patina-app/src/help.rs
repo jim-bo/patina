@@ -52,7 +52,7 @@ pub fn page(place: Place, mode: Mode) -> Page {
             text: include_str!("../../../docs/review-mode.md"),
             path: "review-mode.html",
         },
-        (Place::Viewer, Mode::Slide) => Page {
+        (Place::Viewer, Mode::Slide | Mode::Annotate) => Page {
             title: "Cell detection and measurements",
             text: include_str!("../../../docs/analysis.md"),
             path: "analysis.html",

@@ -47,8 +47,8 @@ server as well as the library.
 └────────────────────────────────────────────────────────────┴─────────────────────────┘
 ```
 
-The bar is a panel across the top of the window, above the slide and the
-side panel, so it never covers either:
+The bar is a panel across the top of the window, above the slide and
+everything floating over it, so it never covers either:
 
 - **Row 1**: the workflow's name, *case N of M*, the open case (and its
   project when the mode spans projects), [**Case view**](#the-case-view),
