@@ -37,6 +37,7 @@ use serde_json::{Value, json};
 
 use crate::project::{KEY_PHI_REPORT, ProjectId, ProjectStore, SOURCE_PHI, Slide, SlideId};
 use crate::review::{self, CANDIDATE_CLASS, Decision, class_of};
+use crate::review_triage::Tier;
 
 /// The pair holding the reviewer's answers: a JSON object from item key to
 /// answer id.
@@ -313,6 +314,9 @@ pub struct Sheet {
     /// ([`crate::phi_rules`]). Answers given so far stay.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outdated: Option<String>,
+    /// How risky an agent's triage found the slide ([`crate::review_triage`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_tier: Option<Tier>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -631,7 +635,8 @@ pub fn accept_suggestions(
 
 /// Whether a slide can be signed off with no questions asked: checked
 /// under the current rules, not yet signed off, and its check found
-/// nothing, so the sheet has no items. These are what a person may sign
+/// nothing, so the sheet has no items, and no agent's triage saw anything
+/// on it either. These are what a person may sign
 /// off together ("sign off clean slides"); a slide with any item is
 /// signed off on its own, after its sheet is answered.
 pub fn clean(sheet: &Sheet) -> bool {
@@ -639,6 +644,7 @@ pub fn clean(sheet: &Sheet) -> bool {
         && sheet.outdated.is_none()
         && sheet.signed_off.is_none()
         && sheet.items.is_empty()
+        && sheet.agent_tier.is_none_or(|t| t == Tier::None)
 }
 
 /// Why a slide is not [`clean`], in a few words (empty when it is).
@@ -651,6 +657,8 @@ pub fn not_clean_reason(sheet: &Sheet) -> &'static str {
         "checked under older rules: check it again"
     } else if !sheet.items.is_empty() {
         "its check found something: answer its sheet and sign it off on its own"
+    } else if sheet.agent_tier.is_some_and(|t| t != Tier::None) {
+        "an agent's triage saw something on it: look at it and sign it off on its own"
     } else {
         ""
     }
@@ -698,6 +706,7 @@ pub fn build_under(
             items: Vec::new(),
             signed_off,
             outdated: None,
+            agent_tier: None,
         };
     };
     let mut items = Vec::new();
@@ -903,6 +912,7 @@ pub fn build_under(
         items,
         signed_off,
         outdated,
+        agent_tier: crate::review_triage::of(slide).map(|t| t.tier),
     }
 }
 
@@ -1747,6 +1757,18 @@ mod tests {
         let found = build(&slide(report(), &[]), &features());
         assert!(!clean(&found));
         assert!(!clean(&build(&Slide::default(), &json!({}))));
+        // What an agent saw takes a slide out of bulk sign-off too.
+        for (tier, ok) in [("none", true), ("pen", false), ("look", false)] {
+            let mut s = slide(json!({"findings": []}), &[]);
+            s.metadata.push(crate::project::KeyValue {
+                key: crate::review_triage::KEY_TRIAGE.into(),
+                value: json!({"tier": tier, "why": "w", "agent": "a", "model": "m"}).to_string(),
+                source: review::SOURCE.into(),
+            });
+            let sheet = build(&s, &json!({}));
+            assert_eq!(clean(&sheet), ok, "{tier}");
+            assert_eq!(not_clean_reason(&sheet).is_empty(), ok, "{tier}");
+        }
         let mut signed = slide(json!({"findings": []}), &[]);
         signed.metadata.push(crate::project::KeyValue {
             key: KEY_OUTCOME.into(),

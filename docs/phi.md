@@ -290,9 +290,15 @@ slide (no file is read):
   puts every slide in one bucket, riskiest first: `not_checked`; `writing`
   (possible writing or text on the slide itself); `leak` (a metadata
   field, the file name, or a label, macro or thumbnail flagged, which in a
-  pipeline's output means something it should have removed); `marks` (only
+  pipeline's output means something it should have removed); `look` (an
+  agent could not settle something); `marks` (only
   pen marks); `clean` (nothing found); `signed_off`. Cases are listed with
-  their worst bucket. **Leaks** are grouped by kind and field across all
+  their worst bucket. When an agent has triaged a slide
+  ([review.md](review.md#an-agents-triage)) its bucket is the riskier of
+  the check's and the agent's (`text` with `writing`, `pen` with `marks`,
+  `none` with `clean`), so an agent can move a slide up but never down.
+  Each such slide lists both (`check`, `agent`) and, where they differ on
+  what is on the slide, which saw more (`disagree`); `agent` counts them. **Leaks** are grouped by kind and field across all
   slides (`tiff/ifd[]/tag 306` counts once however many pages and slides
   carry it), with how many slides each touched and example names, so a
   fault in the pipeline shows once. An agent uses it to plan: tag slides

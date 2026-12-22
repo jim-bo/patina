@@ -239,6 +239,17 @@ impl Extension for WorkCommands {
         );
         r.add(
             Command::with_args(
+                "work.risk-first",
+                "Riskiest cases first",
+                Menu::Review,
+                obj(json!({"on": {"type": "boolean"}}), &["on"]),
+                |v, args| v.work_mode("risk-first", args),
+            )
+            .hidden()
+            .describe("Order review mode's cases by risk, from the PHI check and an agent's triage together, riskiest first (off unless turned on; kept between sessions). Off, by project and case. Changing it re-orders the case bar; the open slide stays open."),
+        );
+        r.add(
+            Command::with_args(
                 "work.summary",
                 "Review summary",
                 Menu::Review,

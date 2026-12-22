@@ -431,6 +431,10 @@ pub struct CaseRow {
     /// The agent's line on the case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub triage_summary: Option<String>,
+    /// How risky the case looks, by the PHI check and the agent's triage
+    /// together ([`crate::phi_triage`]); PHI reviews only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk: Option<crate::phi_triage::Bucket>,
 }
 
 /// The workflow's cases in case order, with their assignees. `default`
@@ -531,6 +535,10 @@ pub fn case_rows(
             CaseRow {
                 tier: review_triage::case_tier(call.as_ref(), slides.iter().filter_map(|s| s.tier)),
                 triage_summary: call.map(|c| c.summary),
+                risk: template
+                    .is_none()
+                    .then(|| crate::phi_triage::case_bucket(list.iter().copied()))
+                    .flatten(),
                 second_checker: wf.second_checker(&case, assignee.as_deref()),
                 assignee,
                 findings: slides.iter().map(|s| s.findings).sum(),

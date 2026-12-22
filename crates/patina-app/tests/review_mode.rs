@@ -240,6 +240,16 @@ fn review_mode_walks_the_cases_on_this_computer() {
     assert!(h.query_by_label("a ring around the tissue").is_some());
     shot(&mut h, "review-mode.png");
 
+    // Riskiest first: marked on the bar, kept, and put back.
+    for on in [true, false] {
+        run(&mut h, "work.risk-first", json!({ "on": on }));
+        settle(&mut h);
+        let p = position(&mut h);
+        assert_eq!(p["risk_first"], on, "{p}");
+        assert_eq!(p["cases"].as_array().unwrap().len(), 4, "{p}");
+        assert_eq!(open_slide(&h), id("s1"), "the open slide stays");
+    }
+
     // An agent's finding on the open slide shows in the bar; the reviewer
     // accepts it from there without leaving the case (Phase 15).
     run(

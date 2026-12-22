@@ -221,6 +221,13 @@ async function api(request, env, ctx) {
     // which the viewer would show as an error on every slide it opens.
     const w = path.match(/^\/api\/v1\/projects\/([^/]+)\/workflows$/);
     if (w && m.manifest.projects?.includes(decodeURIComponent(w[1]))) return json(200, [], { "cache-control": API_CACHE });
+    // Nor agent notes: the viewer asks for them on every slide it opens and
+    // would say it could not read them.
+    const n = path.match(/^(\/api\/v1\/projects\/[^/]+\/slides\/[^/]+)\/notes(\/rev)?$/);
+    if (n && routes[n[1]]) {
+      const headers = { "cache-control": API_CACHE };
+      return n[2] ? json(200, { rev: 0 }, headers) : new Response(null, { status: 204, headers });
+    }
     return error(404, "not_found", `${path} is not on this site`);
   }
   return blob(env, entry, request);

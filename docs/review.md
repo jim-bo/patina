@@ -128,8 +128,8 @@ in the person's own cases (`work.sign-off-clean`; `review.sign-off-clean`
 for the open project; `POST .../review/sign-off-clean` on a server). Each
 is signed off as `deidentified` exactly as Sign off would, with the person
 as signer and in the audit log. Slides with any finding, not checked,
-checked under older rules or already signed off are skipped with the
-reason. It is a person's step: agents are refused.
+checked under older rules, already signed off, or that an agent's triage
+put above `none` are skipped with the reason. It is a person's step: agents are refused.
 
 Sign-off is the only way a person sets `deidentified`, and only a person
 signs off: agents and scripts can read the sheet (`review.sheet`, and
