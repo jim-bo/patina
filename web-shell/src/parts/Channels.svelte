@@ -54,7 +54,7 @@
       <li>
         <div class="line">
           <label class="colour" style:background={c.color} title="Change {c.name}'s colour"><input type="color" value={c.color} aria-label="{c.name} colour" onchange={(e) => set(c, { color: e.currentTarget.value })} /></label>
-          <strong>{c.name}</strong><small>{fmt(c.min)} – {fmt(c.max)}</small>
+          <strong title={c.name}>{c.name}</strong><small>{fmt(c.min)} – {fmt(c.max)}</small>
           <button class="quiet" title="Set {c.name}'s range automatically" onclick={() => set(c, { range: "auto" })}>Auto</button>
           <button class="icon" aria-label="Hide {c.name}" title="Hide {c.name}" onclick={() => set(c, { visible: false })}><Icon name="eye" /></button>
         </div>

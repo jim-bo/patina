@@ -253,6 +253,22 @@ try {
     check(!(await page.getByRole("menuitem", { name: /Sign out/ }).count()), "the menu offers Sign out");
     check((await page.getByRole("menuitem", { name: "Classic web viewer" }).getAttribute("href")) === "/app/classic.html", "the classic viewer link is wrong");
     check(await page.getByRole("menuitem", { name: "About Patina" }).isVisible(), "no way back to the front page");
+    await page.getByRole("button", { name: "Menu" }).click();
+    // The slide's name opens a menu: the front page, all examples, this
+    // project's slides; it no longer hides the strip at the bottom.
+    await page.locator("header.where .slidename").click();
+    const sm = page.locator(".slidemenu");
+    await sm.waitFor({ timeout: 5000 });
+    check((await sm.getByRole("link", { name: "Patina's front page" }).getAttribute("href")) === "/", "the slide menu has no front page");
+    check(await sm.getByRole("link", { name: "All examples" }).isVisible(), "the slide menu has no All examples");
+    check((await sm.getByRole("button", { name: /Synthetic/ }).count()) >= 2, "the slide menu lists no slides");
+    check(await page.locator(".filmstrip:not(.shut)").isVisible(), "the slide menu hid the strip");
+    await shot(page, "slide-menu");
+    await page.locator("header.where .slidename").click();
+    // The way out: back to the project's slides, then Patina's front page.
+    await page.getByRole("link", { name: "Back to Examples" }).click();
+    await page.getByRole("heading", { name: "Examples" }).waitFor({ timeout: 10000 });
+    check((await page.locator("header.top a.brand").getAttribute("href")) === "/", "Patina does not lead to the front page");
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
     await context.close();
   }
@@ -298,6 +314,11 @@ try {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "the phone page scrolls sideways");
     await page.waitForTimeout(1000);
     await shot(page, "phone");
+    const back = page.getByRole("link", { name: "Back to Examples" });
+    const box = await back.boundingBox();
+    check(box && box.width >= 32 && box.height >= 40, `the phone's back button is ${JSON.stringify(box)}`);
+    await back.click();
+    await page.getByRole("heading", { name: "Examples" }).waitFor({ timeout: 10000 });
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
     await context.close();
   }
