@@ -5788,6 +5788,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "patina-dicom-store"
+version = "0.2.0"
+dependencies = [
+ "dicom-core 0.10.1",
+ "dicom-dictionary-std 0.10.1",
+ "dicom-object 0.10.1",
+ "log",
+ "patina-radiology",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
 name = "patina-ext-example"
 version = "0.2.0"
 dependencies = [

@@ -14,6 +14,7 @@ members = [
     "crates/patina-phi",
     "crates/patina-figure",
     "crates/patina-radiology",
+    "crates/patina-dicom-store",
     "crates/patina-app",
     "crates/patina-macos",
     "extensions/example",
@@ -32,6 +33,7 @@ default-members = [
     "crates/patina-phi",
     "crates/patina-figure",
     "crates/patina-radiology",
+    "crates/patina-dicom-store",
     "crates/patina-app",
     "crates/patina-macos",
 ]
