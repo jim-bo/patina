@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "lungct-diagnosis"
+version = "idc-v26"
+title = "LungCT-Diagnosis: lung adenocarcinoma CT"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=lungct_diagnosis"
+citation = "IDC collection LungCT-Diagnosis, doi:10.7937/k9/tcia.2015.a6v7jiwx"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT"]
+stains = []
+slides = 0
+scans = 61
+size_bytes = 2469159104
+description = "61 CT scans from 61 patients. IDC collection LungCT-Diagnosis."
+organs = ["lung"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "lungct_diagnosis"
+table = "lungct-diagnosis.tsv"

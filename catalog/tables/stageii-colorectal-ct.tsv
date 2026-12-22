@@ -1,0 +1,232 @@
+# IDC collection stageii_colorectal_ct, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+b0347222-725b-4b1d-92fe-9462cba1e43b	StageII-Colorectal-CT-001	Venous Phase 5.0 B30f	47478984	CT			abdomen							90
+9da16e2e-f874-432f-a17e-61ef39966aad	StageII-Colorectal-CT-002	Venous Phase 5.0 B30f	45896128	CT			abdomen							87
+d25c0aa2-9f96-4dd8-8ff4-36f5263b9851	StageII-Colorectal-CT-003	Pelvis 5.0 B31f	31126432	CT			pelvis							59
+de0c5821-327f-44e5-9006-b5f83661686b	StageII-Colorectal-CT-004	Venous Phase 5.0 B30f	54337978	CT			abdomen							103
+9e298006-3a38-4a99-a66b-4fd4fefddcff	StageII-Colorectal-CT-005	Venous Phase 5.0 B30f	27431060	CT			abdomen							52
+1ed4d0cb-03ff-4dd4-b54d-d3c178dee94b	StageII-Colorectal-CT-006	Venous Phase 5.0 B30f	52753548	CT			abdomen							100
+9189557c-0b8d-4793-8a90-26e8601217e5	StageII-Colorectal-CT-007	Pelvis 5.0 B31f	24795820	CT			pelvis							47
+7869f5b6-beb8-424a-8cfa-e4f38538e936	StageII-Colorectal-CT-008	Venous Phase 5.0 B30f	45896222	CT			abdomen							87
+c0a332ac-bbcf-4757-a867-03936e1340a3	StageII-Colorectal-CT-009	Venous Phase 5.0 B30f	47483386	CT			abdomen							90
+f500e9b0-e553-48ee-a00d-3bd3f9d44346	StageII-Colorectal-CT-010	Abdomen 5.0 B30f	27432816	CT			abdomen							52
+18f33309-a383-46f4-acc5-e3bc7423676a	StageII-Colorectal-CT-011	Venous Phase 5.0 B30f	53281166	CT			abdomen							101
+ba3ec6df-4b78-4307-8d41-cab2a03423bf	StageII-Colorectal-CT-012	Venous Phase 5.0 B30f	50644420	CT			abdomen							96
+e16dc714-ef30-4dab-b63f-2999737a8d2a	StageII-Colorectal-CT-013	Venous Phase 5.0 B30f	51699776	CT			abdomen							98
+c5b3f551-66ad-4bc0-94b0-623ba5dc5da3	StageII-Colorectal-CT-014	Venous Phase 5.0 B30f	54862778	CT			abdomen							104
+73199169-de5b-4b16-b2fe-9758844938fb	StageII-Colorectal-CT-015	Abdomen 5.0 B30f	50117694	CT			abdomen							95
+02bf5789-e3d9-4592-9004-766b428e3453	StageII-Colorectal-CT-016	Venous Phase 5.0 B30f	46952186	CT			abdomen							89
+b47ca7c3-7f48-472f-94fd-b42162a718a0	StageII-Colorectal-CT-017	Venous Phase 5.0 B30f	52227706	CT			abdomen							99
+30f3e4db-7b4e-4a44-ad6a-72fa1ced9bef	StageII-Colorectal-CT-018	Venous Phase 5.0 B30f	53812586	CT			abdomen							102
+452c09d2-b818-4917-b09e-3fa7054bd9d2	StageII-Colorectal-CT-019	Venous Phase 5.0 B30f	49589010	CT			abdomen							94
+7038a664-e0d1-436a-aeff-7d522ae7b4b4	StageII-Colorectal-CT-020	Venous Phase 5.0 B30f	50117588	CT			abdomen							95
+8bff261b-1572-4e9e-a104-a1628798efff	StageII-Colorectal-CT-021	Venous Phase 5.0 B30f	49588152	CT			abdomen							94
+49290e2a-701a-4d99-b9ba-f9aa1045f767	StageII-Colorectal-CT-022	CT series	49082672	CT			abdomen							93
+bb4d0996-fa75-41e3-a6b1-b0503724880b	StageII-Colorectal-CT-023	Venous Phase 5.0 B30f	58559918	CT			abdomen							111
+ae99490d-c98d-4f3f-bbf8-0b0e916a7b9c	StageII-Colorectal-CT-024	CT series	27447164	CT			pelvis							52
+eb153062-b870-4a21-98f9-4b508050e13a	StageII-Colorectal-CT-025	Abdomen 5.0 B30f	52230214	CT			abdomen							99
+d60aead8-fd2a-4615-afa9-7048675a60d8	StageII-Colorectal-CT-026	CT series	48565784	CT			pelvis							92
+3e1c6bb9-aed6-4e54-9e4b-441f02835d6f	StageII-Colorectal-CT-027	Abdomen 5.0 B30f	52229912	CT			abdomen							99
+87df8ba2-f38d-4312-9fca-a938c67b461f	StageII-Colorectal-CT-028	Pelvis 5.0 B31f	23207614	CT			pelvis							44
+d727b09a-3a8d-4066-b221-cfe780bd4273	StageII-Colorectal-CT-029	Abdomen 5.0 B30f	26376444	CT			abdomen							50
+0f693474-0d6e-4ee0-a431-90841c79d48d	StageII-Colorectal-CT-030	Pelvis 5.0 B31f	27961334	CT			pelvis							53
+ffe9b7ea-11a3-40dd-9496-09cb5c6e3605	StageII-Colorectal-CT-031	Abdomen 5.0 B30f	25847780	CT			abdomen							49
+3f269fca-0b8d-4a7d-8cd9-d17d39b6a7ef	StageII-Colorectal-CT-032	Abdomen 5.0 B30f	31125552	CT			abdomen							59
+8cc49990-c7ec-4dd8-b840-c0bb63095b3f	StageII-Colorectal-CT-033	Pelvis 5.0 B31f	24795466	CT			pelvis							47
+9e9d2706-5490-43bd-99c7-0f6b85ea8215	StageII-Colorectal-CT-034	Pelvis 5.0 B31f	24793560	CT			pelvis							47
+6180aae9-ece7-4124-82b3-c3a0d305c3da	StageII-Colorectal-CT-035	Abdomen 5.0 B30f	26377564	CT			abdomen							50
+4b15f2a8-4160-4306-907d-4e29c9ef12d9	StageII-Colorectal-CT-036	Pelvis 5.0 B31f	23212312	CT			pelvis							44
+3f7a5650-b364-4a79-9112-b9932c5b4c39	StageII-Colorectal-CT-037	Pelvis 5.0 B31f	31651272	CT			pelvis							60
+b699009d-5f67-4920-afb7-dc4078e494dd	StageII-Colorectal-CT-038	Pelvis 5.0 B31f	33232086	CT			pelvis							63
+05937a6f-1bd2-4e05-a510-d1668a91eb01	StageII-Colorectal-CT-039	Abdomen 5.0 B30f	27960410	CT			abdomen							53
+3d802e86-1bb3-4f57-818c-6c6dced9088a	StageII-Colorectal-CT-040	Pelvis 5.0 B31f	30071248	CT			pelvis							57
+8e6ea941-9e41-4ce5-ab86-9012f3b42e68	StageII-Colorectal-CT-041	Pelvis 5.0 B31f	26377848	CT			pelvis							50
+ddfc8f86-9a2d-4bb3-9fb7-6b0b9b656db8	StageII-Colorectal-CT-042	CT series	56480762	CT			abdomen							107
+ab2692e1-036e-489d-8887-fd060f8cb3d5	StageII-Colorectal-CT-043	Pelvis 5.0 B31f	31653948	CT			pelvis							60
+26ae25e1-735d-4ec0-99ae-9ecc804156cc	StageII-Colorectal-CT-044	CT series	31142134	CT			pelvis							59
+ecf10dbe-91ef-4533-860e-d6f0d3f5e11a	StageII-Colorectal-CT-045	CT series	28501988	CT			abdomen							54
+3f5c3692-fef3-4674-b220-c66cd8050159	StageII-Colorectal-CT-046	Pelvis 5.0 B31f	27434006	CT			pelvis							52
+afd591e1-d15b-42fe-be44-f16395bcb000	StageII-Colorectal-CT-047	CT series	29554936	CT			abdomen							56
+619c4e07-791a-4f64-ad09-ce09259fcd06	StageII-Colorectal-CT-048	Pelvis 5.0 B31f	24795284	CT			pelvis							47
+94caa3b7-e1bc-4dd9-98ed-a435514daddc	StageII-Colorectal-CT-049	Pelvis 5.0 B31f	24795736	CT			pelvis							47
+8181b0fc-c658-4f26-841e-bb854a7e957a	StageII-Colorectal-CT-050	Pelvis 5.0 B31f	26376740	CT			pelvis							50
+77ac197b-64c4-4cc8-a2a3-87d1eb1de602	StageII-Colorectal-CT-051	Pelvis 5.0 B31f	24795490	CT			pelvis							47
+729be6f6-e3a5-4900-aa41-3609e2649e07	StageII-Colorectal-CT-052	Pelvis 5.0 B31f	31126916	CT			pelvis							59
+4a0251cb-ee06-40ab-b746-0d0af100bd5c	StageII-Colorectal-CT-053	Pelvis 5.0 B31f	26907964	CT			pelvis							51
+5b38e13c-02a9-49d6-b1f4-2e393ec4b9b9	StageII-Colorectal-CT-054	Venous Phase 5.0 B30f	25323278	CT			abdomen							48
+9ea18d06-1508-4626-affc-c66ea215fed4	StageII-Colorectal-CT-055	Pelvis 5.0 B31f	31123310	CT			pelvis							59
+a7dade1e-ad4d-412b-bab8-576610a1841f	StageII-Colorectal-CT-056	Venous Phase 5.0 B30f	28488088	CT			abdomen							54
+66592939-b12a-49ec-9946-74b0086bde96	StageII-Colorectal-CT-057	Pelvis 5.0 B31f	24795464	CT			pelvis							47
+0747b312-2c5f-41f6-85d2-99db22a04247	StageII-Colorectal-CT-058	Pelvis 5.0 B31f	34291570	CT			pelvis							65
+3c067435-afc1-4dfc-bcaa-ad8b9dfbfb86	StageII-Colorectal-CT-059	Venous Phase 5.0 B30f	26903170	CT			abdomen							51
+fab775e9-39db-48de-82e6-0322bb2eb68f	StageII-Colorectal-CT-060	Abdomen 5.0 B30f	24794982	CT			abdomen							47
+5c3111ac-1dfa-44f2-9498-66259a5581ca	StageII-Colorectal-CT-061	Venous Phase 5.0 B30f	28487970	CT			abdomen							54
+81784bbb-ccb8-4634-a1e4-cb09bebbef52	StageII-Colorectal-CT-062	Venous Phase 5.0 B30f	27957874	CT			abdomen							53
+a267348e-da5e-4e50-9cb2-242ef9a34d7b	StageII-Colorectal-CT-063	Venous Phase 5.0 B30f	33231772	CT			abdomen							63
+f0a410a3-f2fc-411c-9567-563f7f5a5b31	StageII-Colorectal-CT-064	CT series	24809196	CT			abdomen							47
+54410ed0-822d-4f9b-874e-dce078b55d8e	StageII-Colorectal-CT-065	Venous Phase 5.0 B30f	23740226	CT			abdomen							45
+a3fa5ba9-0df1-4dea-9866-52f4bfcceaf9	StageII-Colorectal-CT-066	Venous Phase 5.0 B30f	24267876	CT			abdomen							46
+0aaa5e81-4e2e-4f6c-abd8-f09237753e12	StageII-Colorectal-CT-067	Pelvis 5.0 B31f	31654136	CT			pelvis							60
+b518baba-020c-46cc-bc9a-c9df692c6290	StageII-Colorectal-CT-068	CT series	27448976	CT			abdomen							52
+9c736df6-b27f-4845-a064-1a2afa443177	StageII-Colorectal-CT-069	Pelvis 5.0 B31f	25850290	CT			pelvis							49
+966b35b3-a4b4-4cce-93f2-d7f3030bed98	StageII-Colorectal-CT-070	Pelvis 5.0 B31f	24795524	CT			pelvis							47
+406f95a7-ce0f-4554-b303-23e3744557b0	StageII-Colorectal-CT-071	Pelvis 5.0 B31f	29016396	CT			pelvis							55
+6df383b9-4b36-43c3-9fb1-6b3580330a6d	StageII-Colorectal-CT-072	Venous Phase 5.0 B30f	31126430	CT			abdomen							59
+b657bc71-1458-4bd3-a559-af05b3b01a6b	StageII-Colorectal-CT-073	Pelvis 5.0 B31f	31125968	CT			pelvis							59
+4f125167-7ec7-4d57-823f-de97ef0039ba	StageII-Colorectal-CT-074	Pelvis 5.0 B31f	29543408	CT			pelvis							56
+5764eee4-2b66-476e-8fcf-5714471c2eef	StageII-Colorectal-CT-075	Venous Phase 5.0 B30f	24793384	CT			abdomen							47
+ec525ce5-7823-4586-aac9-df5e16d676d9	StageII-Colorectal-CT-076	Pelvis 5.0 B31f	31126396	CT			pelvis							59
+7caa6537-81df-4be5-8123-2cf3c46172c7	StageII-Colorectal-CT-077	CT series	33783740	CT			abdomen							64
+2d1cada0-b6ff-4c6c-b24d-dceb8acf0a2a	StageII-Colorectal-CT-078	Venous Phase 5.0 B30f	51172748	CT			abdomen							97
+cbc41e42-6fd6-44ec-9001-4f5ededd92f8	StageII-Colorectal-CT-079	CT series	26919674	CT			pelvis							51
+9017c18b-c515-49a2-8ca3-3d0d14957fc1	StageII-Colorectal-CT-080	Venous Phase 5.0 B30f	25850110	CT			abdomen							49
+ad40eb85-5b2b-47e5-8cc8-36045d46c34d	StageII-Colorectal-CT-081	Abdomen 5.0 B30f	32708858	CT			abdomen							62
+50c1c0c3-9b4f-4c0b-af61-2e5d291154ea	StageII-Colorectal-CT-082	Venous Phase 5.0 B30f	25850080	CT			abdomen							49
+9929aa24-b39c-4de5-8c9d-0085e82ba13c	StageII-Colorectal-CT-083	Pelvis 5.0 B31f	27430856	CT			pelvis							52
+46242899-9d45-4cae-9b2a-297c05b4855f	StageII-Colorectal-CT-084	Venous Phase 5.0 B30f	72273024	CT			abdomen							137
+54cebce7-c9ec-4dfb-b128-c9782843f3a9	StageII-Colorectal-CT-085	Pelvis 5.0 B31f	24794690	CT			pelvis							47
+926950b1-9068-4f52-8c9e-3606fc6dabbe	StageII-Colorectal-CT-086	Pelvis 5.0 B31f	31126338	CT			pelvis							59
+766ca47e-584c-4bad-a2e3-bac629dc7868	StageII-Colorectal-CT-087	Venous Phase 5.0 B30f	26905308	CT			abdomen							51
+9b9fae5d-0d42-4078-93b6-5aef4238d046	StageII-Colorectal-CT-088	Venous Phase 5.0 B30f	22157276	CT			abdomen							42
+b7d13def-9fde-477b-84c8-c645af960877	StageII-Colorectal-CT-089	Pelvis 5.0 B31f	26907168	CT			pelvis							51
+27a32ebe-8491-4cbe-a5e4-2aa36b77d9db	StageII-Colorectal-CT-090	Venous Phase 5.0 B30f	25850568	CT			abdomen							49
+25608f92-0209-4e57-a52c-a378745bd545	StageII-Colorectal-CT-091	CT series	31671912	CT			abdomen							60
+75911403-2c58-4c3c-82a6-8594b5e4f6ee	StageII-Colorectal-CT-092	Venous Phase 5.0 B30f	32704144	CT			abdomen							62
+91a53b9d-a65e-46c6-8c4c-ee6026b60f14	StageII-Colorectal-CT-093	Pelvis 5.0 B31f	32181202	CT			pelvis							61
+fab05f1e-b376-42b2-9dcc-42af34fe9a56	StageII-Colorectal-CT-094	Pelvis 5.0 B31f	32710266	CT			pelvis							62
+aaa78cde-8281-44e6-aae8-6e6b2ed08e95	StageII-Colorectal-CT-095	Pelvis 5.0 B31f	32709016	CT			pelvis							62
+9b234f1f-a412-418a-bb37-18dc0e383261	StageII-Colorectal-CT-096	Pelvis 5.0 B31f	26905664	CT			pelvis							51
+1096b831-50b4-4732-8f7a-1f81d2302e0c	StageII-Colorectal-CT-097	Venous Phase 5.0 B30f	46424816	CT			abdomen							88
+24db42f4-779c-401b-80b5-992c3adc318f	StageII-Colorectal-CT-098	Pelvis 5.0 B31f	32181866	CT			pelvis							61
+b8f66268-8a40-407c-8f5b-faec9dd92c46	StageII-Colorectal-CT-099	Venous Phase 5.0 B30f	25322830	CT			abdomen							48
+fc2610b1-d5f6-4362-adc7-78c2f916b13c	StageII-Colorectal-CT-100	Venous Phase 5.0 B30f	30070494	CT			abdomen							57
+99a9129c-cb91-41bb-8ebd-e7e1d2471873	StageII-Colorectal-CT-101	CT series	50674020	CT			abdomen							96
+bade9314-9b7f-454e-9fd9-acd9a5ea5f32	StageII-Colorectal-CT-102	Venous Phase 5.0 B30f	33231890	CT			abdomen							63
+038f9056-7f37-40ec-982f-dfdeff0ce1b6	StageII-Colorectal-CT-103	Pelvis 5.0 B31f	30599062	CT			pelvis							58
+e4451e9e-116c-448f-97ca-125f87c0ceab	StageII-Colorectal-CT-104	CT series	24805918	CT			pelvis							47
+52d93ade-a71d-4aa5-9077-5026047ae3b6	StageII-Colorectal-CT-105	CT series	30614554	CT			pelvis							58
+3ff3681b-3d8c-4135-9be9-4ad8f25490cd	StageII-Colorectal-CT-106	Pelvis 5.0 B31f	31653882	CT			pelvis							60
+3e0c0cf7-ff8b-4547-8520-673c8f26543a	StageII-Colorectal-CT-107	Pelvis 5.0 B31f	27961460	CT			pelvis							53
+aa4a9f89-53ac-4920-aa07-4d738161b3fa	StageII-Colorectal-CT-108	CT series	30615900	CT			abdomen							58
+3395f2bb-4e6c-47e7-a954-65324806a218	StageII-Colorectal-CT-109	Venous Phase 5.0 B30f	29540318	CT			abdomen							56
+65b18201-5930-4af2-af7f-df6babb2d6df	StageII-Colorectal-CT-110	Pelvis 5.0 B31f	27433622	CT			pelvis							52
+7d22e774-79c9-4cab-ae8f-99be1d735d5b	StageII-Colorectal-CT-111	Pelvis 5.0 B31f	31126350	CT			pelvis							59
+e797228e-78ca-447c-98fc-62fba11e260f	StageII-Colorectal-CT-112	Venous Phase 5.0 B30f	21629426	CT			abdomen							41
+8b254233-e1a0-470f-864e-7ca709977ad7	StageII-Colorectal-CT-113	Venous Phase 5.0 B30f	25850186	CT			abdomen							49
+5bce436b-55b3-463c-9306-0785a2a129da	StageII-Colorectal-CT-114	Venous Phase 5.0 B30f	28488190	CT			abdomen							54
+5dfb28eb-d840-4af7-a0d1-fe6ec7a64f4a	StageII-Colorectal-CT-115	Venous Phase 5.0 B30f	31122442	CT			abdomen							59
+26bec15b-b2d5-448e-a644-3e8ecd720417	StageII-Colorectal-CT-116	CT series	30085136	CT			pelvis							57
+97999315-dc01-4f81-9029-78a285efca56	StageII-Colorectal-CT-117	CT series	28503078	CT			pelvis							54
+5faa0052-5e51-445b-83ce-34c748f1e2f8	StageII-Colorectal-CT-118	Pelvis 5.0 B31f	26378416	CT			pelvis							50
+5f931fd3-b1c6-438c-86c3-dc0176b4bb4d	StageII-Colorectal-CT-119	Pelvis 5.0 B31f	30071710	CT			pelvis							57
+074995f3-f8b3-4713-90f4-1f40c5e1f261	StageII-Colorectal-CT-120	Pelvis 5.0 B31f	31126758	CT			pelvis							59
+355db268-fe91-49f2-86bf-8126242881fe	StageII-Colorectal-CT-121	Pelvis 5.0 B31f	31126776	CT			pelvis							59
+532adc1d-b181-42fd-b7ef-3353b67cae0b	StageII-Colorectal-CT-122	CT series	34311868	CT			abdomen							65
+78f9d60e-72f8-494f-83a3-4c1e93962436	StageII-Colorectal-CT-123	Venous Phase 5.0 B30f	28488246	CT			abdomen							54
+3c5a29ad-46ba-4fc2-abc5-ef986394bc47	StageII-Colorectal-CT-124	Pelvis 5.0 B31f	30598392	CT			pelvis							58
+d020fe2f-8924-4b49-a20f-e2cb971c7d82	StageII-Colorectal-CT-125	CT series	25337122	CT			pelvis							48
+d2240fed-830e-4595-8dc9-abe26329bfb7	StageII-Colorectal-CT-126	CT series	29033792	CT			abdomen							55
+037f76f9-df78-4b48-b687-cc3edbf8ba0b	StageII-Colorectal-CT-127	Pelvis 5.0 B31f	30070970	CT			pelvis							57
+17259b27-6131-400e-a792-e3b11c9e16db	StageII-Colorectal-CT-128	Pelvis 5.0 B31f	32709616	CT			pelvis							62
+c5d6633e-a4a3-4664-a681-f37494b92785	StageII-Colorectal-CT-129	Pelvis 5.0 B31f	33236696	CT			pelvis							63
+a6b5428e-a577-4fde-8b2a-bd942c04b639	StageII-Colorectal-CT-130	Pelvis 5.0 B31f	32709004	CT			pelvis							62
+d7845c31-f9e6-4462-9721-6fce282825fc	StageII-Colorectal-CT-131	Pelvis 5.0 B31f	26909364	CT			pelvis							51
+7262612e-a04c-4df7-9566-fdcda2d09f31	StageII-Colorectal-CT-132	Pelvis 5.0 B31f	27961480	CT			pelvis							53
+31d8dc8a-fb73-4dff-bfbf-15c14f24a826	StageII-Colorectal-CT-133	Pelvis 5.0 B31f	30071538	CT			pelvis							57
+c2069aa9-843c-4c15-bdff-f82c93b94f7b	StageII-Colorectal-CT-134	Venous Phase 5.0 B30f	28492198	CT			abdomen							54
+694f3a86-bd4e-47be-a6b0-d23b1e0c8707	StageII-Colorectal-CT-135	Pelvis 5.0 B31f	28489000	CT			pelvis							54
+baf8ec94-cd3f-4d69-a09b-557888ec8481	StageII-Colorectal-CT-136	Pelvis 5.0 B31f	31126650	CT			pelvis							59
+512a868c-c955-4cf4-b605-19f072b5bd9c	StageII-Colorectal-CT-137	CT series	26397340	CT			abdomen							50
+f1496f72-69be-4b18-834d-b83fb7c7c0c6	StageII-Colorectal-CT-138	Venous Phase 5.0 B30f	32185588	CT			abdomen							61
+f3f2dda9-73ef-445f-9599-e382384b9de5	StageII-Colorectal-CT-139	Pelvis 5.0 B31f	27433888	CT			pelvis							52
+5cdce7f8-558c-45ce-870b-d08ea60fcac1	StageII-Colorectal-CT-140	Pelvis 5.0 B31f	32181626	CT			pelvis							61
+627ef113-5595-4a80-8765-4d23d5c926a5	StageII-Colorectal-CT-141	Pelvis 5.0 B31f	29016592	CT			pelvis							55
+4d529ed6-2de7-4d72-9102-868795b831fa	StageII-Colorectal-CT-142	Venous Phase 5.0 B30f	25849660	CT			abdomen							49
+7c350b34-1fa3-416c-b55e-d621ee6a0a91	StageII-Colorectal-CT-143	Venous Phase 5.0 B30f	25850556	CT			abdomen							49
+ca5dabfb-d0fc-4ff1-868b-cca3c7721f02	StageII-Colorectal-CT-144	Venous Phase 5.0 B30f	25850220	CT			abdomen							49
+6cb04ad6-3b29-4db4-bed3-20e849bf023c	StageII-Colorectal-CT-145	CT series	35364794	CT			pelvis							67
+93818456-b403-40ef-8d6c-739512306ca6	StageII-Colorectal-CT-146	CT series	25338972	CT			abdomen							48
+d419010c-e910-458b-ae72-c469c66951e6	StageII-Colorectal-CT-147	Pelvis 5.0 B31f	34292080	CT			pelvis							65
+099e9b6d-dd43-4f36-8da3-7f001e0f290c	StageII-Colorectal-CT-148	Venous Phase 5.0 B30f	29015298	CT			abdomen							55
+2b11fa92-7843-4657-9ece-d9942d71dad2	StageII-Colorectal-CT-149	Pelvis 5.0 B31f	30071110	CT			pelvis							57
+c2655c20-7308-423b-a987-6363a37ef963	StageII-Colorectal-CT-150	Pelvis 5.0 B31f	27960790	CT			pelvis							53
+6ab28361-d004-409f-aa61-f154d277e9bf	StageII-Colorectal-CT-151	Venous Phase 5.0 B30f	25322970	CT			abdomen							48
+0757e521-6257-469c-80a6-75ba464b9a8d	StageII-Colorectal-CT-152	Venous Phase 5.0 B30f	30598594	CT			abdomen							58
+031bd374-102a-4087-a199-72c7636d8728	StageII-Colorectal-CT-153	Venous Phase 5.0 B30f	26377916	CT			abdomen							50
+8c57311e-3eb7-4f87-927c-d22530d6dab0	StageII-Colorectal-CT-154	Pelvis 5.0 B31f	33764160	CT			pelvis							64
+1d24e81c-ff03-4f51-b7b1-5497c7973ee3	StageII-Colorectal-CT-155	CT series	34311096	CT			pelvis							65
+c7c791cf-c121-4064-95cc-7d580f6fd421	StageII-Colorectal-CT-156	Venous Phase 5.0 B30f	26376374	CT			abdomen							50
+77e79e10-d0f8-45ef-91c7-e7f419e01dff	StageII-Colorectal-CT-157	Pelvis 5.0 B31f	34292104	CT			pelvis							65
+0a92602d-90b2-4095-9aca-418aff3b80d3	StageII-Colorectal-CT-158	CT series	29033768	CT			abdomen							55
+4911d287-dbcb-4c85-a8a0-3a55417111aa	StageII-Colorectal-CT-159	CT series	29031522	CT			pelvis							55
+3b4c564d-3562-477a-8770-e410e851ccab	StageII-Colorectal-CT-160	CT series	29034220	CT			abdomen							55
+90783698-9778-4ce8-874a-1a75b4865660	StageII-Colorectal-CT-161	Venous Phase 5.0 B30f	26377878	CT			abdomen							50
+b5aff812-a245-4e1e-88d2-74ec3ff8318b	StageII-Colorectal-CT-162	Venous Phase 5.0 B30f	31653666	CT			abdomen							60
+d3020186-dcf4-4abb-88de-872a55440cd9	StageII-Colorectal-CT-163	Venous Phase 5.0 B30f	24795260	CT			abdomen							47
+1f56c7fd-f13c-4f84-b1a5-191238f6c07c	StageII-Colorectal-CT-164	Pelvis 5.0 B31f	34291676	CT			pelvis							65
+b244d04f-da4c-4d7b-ae2d-accf88b2e371	StageII-Colorectal-CT-165	CT series	29559532	CT			abdomen							56
+73a02f21-f1c3-409b-9956-994903bd958c	StageII-Colorectal-CT-166	Pelvis 5.0 B31f	30598696	CT			pelvis							58
+7f7f8eb5-c81d-459f-ace5-b41a76e944d7	StageII-Colorectal-CT-167	Venous Phase 5.0 B30f	26905446	CT			abdomen							51
+a1e6e685-6c7e-48bd-8c7d-e6ae7b66d84c	StageII-Colorectal-CT-168	Venous Phase 5.0 B30f	31125984	CT			abdomen							59
+75ac9455-ecd4-4744-9c8b-5fb660921d57	StageII-Colorectal-CT-169	Venous Phase 5.0 B30f	27960458	CT			abdomen							53
+83aa4f91-7a1c-4d62-8149-5fbf8244557b	StageII-Colorectal-CT-170	Pelvis 5.0 B31f	29543602	CT			pelvis							56
+a0bc8c7e-a7c5-412b-bb0d-ea25fea68a11	StageII-Colorectal-CT-171	Pelvis 5.0 B31f	30599104	CT			pelvis							58
+375998cc-bc77-4b7b-8e28-fcd21df39969	StageII-Colorectal-CT-172	Pelvis 5.0 B31f	30599692	CT			pelvis							58
+0519cd38-ee1c-4d1f-b7b4-d6e996cd23dc	StageII-Colorectal-CT-173	Pelvis 5.0 B31f	30598520	CT			pelvis							58
+8de568d8-bfc0-4350-bdfe-113730504781	StageII-Colorectal-CT-174	Pelvis 5.0 B31f	29016206	CT			pelvis							55
+9bd3d5c7-220b-461c-a1eb-95c783792035	StageII-Colorectal-CT-175	Pelvis 5.0 B31f	31653826	CT			pelvis							60
+84f272e7-33ad-4a52-b6fe-044c8727c832	StageII-Colorectal-CT-176	Venous Phase 5.0 B30f	26905504	CT			abdomen							51
+ad5da78f-3de0-4942-88f2-f6671e9822b5	StageII-Colorectal-CT-177	Venous Phase 5.0 B30f	26377086	CT			abdomen							50
+6a5c4e61-fc05-40c8-a43a-5a3986124d4a	StageII-Colorectal-CT-178	Venous Phase 5.0 B30f	26905688	CT			abdomen							51
+9d6020eb-fe28-4d64-b310-e4c3a4ac83d0	StageII-Colorectal-CT-179	Pelvis 5.0 B31f	31126600	CT			pelvis							59
+dd5bd65c-3043-45be-a939-7b9ff0415854	StageII-Colorectal-CT-180	Venous Phase 5.0 B30f	28487992	CT			abdomen							54
+43669fbd-c464-4f7a-b2e9-c6b9ec2355fc	StageII-Colorectal-CT-181	Venous Phase 5.0 B30f	28488202	CT			abdomen							54
+8de141f8-6eb0-42b4-acf6-bd32b1a10708	StageII-Colorectal-CT-182	Venous Phase 5.0 B30f	25850418	CT			abdomen							49
+fd46fe59-4d29-42c9-bb52-d8ebc62f2307	StageII-Colorectal-CT-183	Venous Phase 5.0 B30f	26905252	CT			abdomen							51
+ef6e1bee-5b68-4d66-8e4d-09ba7ad09ece	StageII-Colorectal-CT-184	Pelvis 5.0 B31f	32709416	CT			pelvis							62
+e335919e-c8f4-4ff4-9d4c-52ee3eb542b4	StageII-Colorectal-CT-185	Pelvis 5.0 B31f	32182076	CT			pelvis							61
+e32aff8d-fdc7-4fc8-b7d6-9cf656825e61	StageII-Colorectal-CT-186	Venous Phase 5.0 B30f	28487738	CT			abdomen							54
+653950dc-96b8-490b-af18-2f6066e0d3d6	StageII-Colorectal-CT-187	Abdomen 5.0 B30f	27960904	CT			abdomen							53
+4dce7546-1c17-4329-8cb8-09290cb8bd1f	StageII-Colorectal-CT-188	Abdomen 5.0 B30f	28486762	CT			abdomen							54
+d0f43e85-1a5c-4f52-a78f-3dd0b5cbe220	StageII-Colorectal-CT-189	Venous Phase 5.0 B30f	33235898	CT			abdomen							63
+245a8224-97bf-41e7-8bc3-23951c7632ab	StageII-Colorectal-CT-190	Venous Phase 5.0 B30f	27959980	CT			abdomen							53
+f273c693-9b0f-46fb-979e-3537df0bf7dc	StageII-Colorectal-CT-191	Venous Phase 5.0 B30f	31653650	CT			abdomen							60
+9c503905-e3f4-4cd6-b43e-c49489489fc8	StageII-Colorectal-CT-192	Pelvis 5.0 B31f	31126816	CT			pelvis							59
+1519d8cd-0651-4de0-91e9-199bc8045738	StageII-Colorectal-CT-193	Pelvis 5.0 B31f	32708564	CT			pelvis							62
+0c3505f1-5e20-41e6-9fa7-d9ec885462e9	StageII-Colorectal-CT-194	Pelvis 5.0 B31f	31126316	CT			pelvis							59
+f8b77679-e6dc-41af-a0d1-18ff4eaef330	StageII-Colorectal-CT-195	Venous Phase 5.0 B30f	27959236	CT			abdomen							53
+d73566c0-1140-4ad0-9e78-208e0c3e42c6	StageII-Colorectal-CT-196	Pelvis 5.0 B31f	32181956	CT			pelvis							61
+7eb0f3dc-fa41-49a3-b8a8-e6cdc232fb3c	StageII-Colorectal-CT-197	Venous Phase 5.0 B30f	30070780	CT			abdomen							57
+70c66002-709c-4a96-b91d-ea6d3d3de7d2	StageII-Colorectal-CT-198	Pelvis 5.0 B31f	26905700	CT			pelvis							51
+65d5a05b-da7a-46bb-b120-2ba8f08ffa55	StageII-Colorectal-CT-199	Pelvis 5.0 B31f	34819400	CT			pelvis							66
+ee8e0cb5-b6f6-4128-8008-0ed668062270	StageII-Colorectal-CT-200	Venous Phase 5.0 B30f	24267494	CT			abdomen							46
+d65e53da-3bc5-4c18-a9ba-d4626414dffd	StageII-Colorectal-CT-201	Pelvis 5.0 B31f	31126100	CT			pelvis							59
+9a052fae-12eb-4a46-bb0a-0904cc0408f9	StageII-Colorectal-CT-202	Abdomen 5.0 B30f	30597864	CT			abdomen							58
+21f3fc12-a20e-4486-a0f9-da7116e052a9	StageII-Colorectal-CT-203	Abdomen 5.0 B30f	27433120	CT			abdomen							52
+c4060cb5-84b0-478e-9093-ef16e287034f	StageII-Colorectal-CT-204	Venous Phase 5.0 B30f	25850374	CT			abdomen							49
+125dfdb3-4cb8-4457-9770-80b8c8d2ff39	StageII-Colorectal-CT-205	Pelvis 5.0 B31f	33236212	CT			pelvis							63
+4db96987-df58-4520-9673-20ea494b966e	StageII-Colorectal-CT-206	Pelvis 5.0 B31f	29016688	CT			pelvis							55
+2cc951dc-6610-4933-a513-4e4ef6a47a84	StageII-Colorectal-CT-207	Venous Phase 5.0 B30f	31125816	CT			abdomen							59
+52d9e200-58b3-4d61-8c07-adf27751a654	StageII-Colorectal-CT-208	CT series	32199148	CT			pelvis							61
+dcd9ea5e-9e9e-4818-9e31-0d173e437f42	StageII-Colorectal-CT-209	Pelvis 5.0 B31f	28488710	CT			pelvis							54
+c8af3674-5e0e-46d9-bee7-f4526916b6ea	StageII-Colorectal-CT-210	Pelvis 5.0 B31f	34819660	CT			pelvis							66
+2240f25d-e9a4-4e9a-8d44-3a75aae30912	StageII-Colorectal-CT-211	Pelvis 5.0 B31f	29543412	CT			pelvis							56
+2f9b7dde-bd50-4583-8bed-f66d96b61645	StageII-Colorectal-CT-212	Abdomen 5.0 B30f	26379420	CT			abdomen							50
+a47b3c45-5d37-4a56-b31d-2d1fa0696857	StageII-Colorectal-CT-213	Venous Phase 5.0 B30f	26907556	CT			abdomen							51
+658d7165-c5a2-4d1f-9d34-ca17d04a1bb0	StageII-Colorectal-CT-214	Pelvis 5.0 B31f	34292070	CT			pelvis							65
+0aaaa5c4-3f85-473d-86f5-d790a263e32c	StageII-Colorectal-CT-215	CT series	27450060	CT			abdomen							52
+99571da9-93f7-4b7e-9d05-94153ac9554f	StageII-Colorectal-CT-216	Pelvis 5.0 B31f	32181076	CT			pelvis							61
+797fbec2-59f1-4149-8dd0-67130aee8ed3	StageII-Colorectal-CT-217	Abdomen 5.0 B30f	27960536	CT			abdomen							53
+bad4bb80-ac47-433f-99db-9f76c8104abd	StageII-Colorectal-CT-218	CT series	30089988	CT			abdomen							57
+6679e5ab-3d9c-4f28-83c4-4d57c5bb8217	StageII-Colorectal-CT-219	Abdomen 5.0 B30f	28488764	CT			abdomen							54
+52b257df-f651-4800-bf9f-a0f5a6ee1bb0	StageII-Colorectal-CT-220	Abdomen 5.0 B30f	29016290	CT			abdomen							55
+80215422-e4c4-46f2-8674-2b05064cf900	StageII-Colorectal-CT-221	Pelvis 5.0 B31f	32180410	CT			pelvis							61
+299204c6-e5c6-43a5-b56d-b3c29f1bfd40	StageII-Colorectal-CT-222	Venous Phase 5.0 B30f	30635280	CT			abdomen							58
+e5ab174e-1062-45a7-9b28-ffbad6a01031	StageII-Colorectal-CT-223	Pelvis 5.0 B31f	27961476	CT			pelvis							53
+2172de96-1f52-44d1-9abd-c3a33e71fe59	StageII-Colorectal-CT-224	Pelvis 5.0 B31f	34819650	CT			pelvis							66
+d741395a-7169-4fcb-834d-513967ea73c7	StageII-Colorectal-CT-225	Venous Phase 5.0 B30f	33235996	CT			abdomen							63
+3580985c-72bd-4d3c-8eea-c34d8aaa1e30	StageII-Colorectal-CT-226	Pelvis 5.0 B31f	24796106	CT			pelvis							47
+a06c5060-5564-4dd9-926e-45f4284ee484	StageII-Colorectal-CT-227	Pelvis 5.0 B31f	30598684	CT			pelvis							58
+379e695b-7165-4497-90d0-fe4c9e8fcbab	StageII-Colorectal-CT-228	Pelvis 5.0 B31f	30071726	CT			pelvis							57
+b24a46d6-fe51-4c2a-b6d5-8de1e9264417	StageII-Colorectal-CT-229	Pelvis 5.0 B31f	26905632	CT			pelvis							51
+04f7448a-59e0-48e0-8f7f-88b3909f5466	StageII-Colorectal-CT-230	Venous Phase 5.0 B30f	49062438	CT			abdomen							93

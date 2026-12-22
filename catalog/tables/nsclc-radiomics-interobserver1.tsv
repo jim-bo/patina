@@ -1,0 +1,24 @@
+# IDC collection nsclc_radiomics_interobserver1, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+580971ec-bc69-4d39-ad3f-83164f11c96b	interobs05	CT series	93552048	CT										178
+2f1fbd2b-0cda-45b1-9392-92f2fb1e766f	interobs06	CT series	93552002	CT										178
+a0dd9a5d-5ff9-4115-9a17-172e4197eda7	interobs08	CT series	93551902	CT										178
+8cfb7127-f316-431d-8dc1-0d9df6317af7	interobs09	CT series	93551910	CT										178
+99e2eb5f-4982-4a6d-aa4b-820d6d0cb1bf	interobs10	CT series	93551914	CT										178
+21cee14f-9995-4493-9aa0-b3c7d60406a8	interobs11	CT series	93551920	CT										178
+8f2b8ae0-b0cb-4a69-9bf8-50001420b8ed	interobs12	CT series	93552272	CT										178
+c0fe3219-45a3-431a-9d4c-be090ac1c260	interobs13	CT series	93552042	CT										178
+0f0dac83-9b06-40ef-9a9c-839c9ecae990	interobs14	CT series	93551916	CT										178
+25828f6c-16ae-4cff-a831-3c2808488bc9	interobs15	CT series	93551914	CT										178
+203f3056-47fe-47f5-9328-88327ae4788d	interobs18	CT series	93551926	CT										178
+8e306516-f260-4e81-bdfd-052eb58079a4	interobs19	CT series	93552202	CT										178
+7e190f6c-a423-4c1d-8b21-9caf46545c4e	interobs20	CT series	80938134	CT										154
+89003e4a-a07d-47d8-b8c4-3678ecbb0388	interobs21	CT series	93551906	CT										178
+b6cfeec3-64f3-4070-91ef-79ae7eabf31f	interobs22	CT series	80938144	CT										154
+efd104c1-0b4d-4a14-b1f9-81936757f5c3	interobs27	CT series	93551910	CT										178
+168c3741-d5fc-4fa0-9592-8622d37625fe	interobs28	CT series	93551922	CT										178
+b0f6946d-e227-4340-960c-b0285b0118d1	interobs29	CT series	80938214	CT										154
+39c0404c-cf2d-4505-817f-6469f66b807b	interobs31	CT series	93551914	CT										178
+8761afaf-f1f8-4e2f-8f7a-033e4c5938c1	interobs32	CT series	93551918	CT										178
+95fc20f4-28ef-4bac-804a-13f65e966cf8	interobs33	CT series	93552052	CT										178
+474a31ed-a3b0-478d-927d-77599f8ed10f	interobs34	CT series	93551922	CT										178

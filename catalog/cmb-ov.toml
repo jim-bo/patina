@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cmb-ov"
+version = "idc-v26"
+title = "CMB-OV: ovarian cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_ov"
+citation = "IDC collection CMB-OV, doi:10.5281/zenodo.13993796, doi:10.7937/4nx6-e061"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "MR"]
+stains = ["H&E"]
+slides = 53
+scans = 468
+size_bytes = 119404406324
+description = "53 slides from 31 patients. 468 CT and MR scans from 19 patients. 19 patients have both slides and scans. IDC collection CMB-OV."
+organs = ["ovary"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cmb_ov"
+table = "cmb-ov.tsv"

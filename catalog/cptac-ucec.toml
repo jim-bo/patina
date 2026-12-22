@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cptac-ucec"
+version = "idc-v26"
+title = "CPTAC-UCEC: endometrial carcinoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_ucec"
+citation = "IDC collection CPTAC-UCEC, doi:10.5281/zenodo.12666865, doi:10.7937/k9/tcia.2018.3r3juisw"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "MR", "CT", "PET"]
+stains = ["H&E"]
+slides = 883
+scans = 1806
+size_bytes = 253257474832
+description = "883 slides from 250 patients. 1,806 MR, CT and PET scans from 90 patients. 86 patients have both slides and scans. IDC collection CPTAC-UCEC."
+organs = ["uterus"]
+contents = ["slides", "scans"]
+kb = "cptac"
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cptac_ucec"
+table = "cptac-ucec.tsv"

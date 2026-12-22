@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-blca"
+version = "idc-v26"
+title = "TCGA-BLCA: bladder cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_blca"
+citation = "IDC collection TCGA-BLCA, doi:10.5281/zenodo.12690045, doi:10.7937/k9/tcia.2016.8lng8xdr"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "MR", "PET"]
+stains = ["H&E"]
+slides = 926
+scans = 801
+size_bytes = 930965650688
+description = "926 slides from 412 patients. 801 CT, MR and PET scans from 120 patients. 120 patients have both slides and scans. IDC collection TCGA-BLCA."
+organs = ["bladder"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_blca"
+table = "tcga-blca.tsv"

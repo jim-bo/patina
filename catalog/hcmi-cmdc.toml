@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "hcmi-cmdc"
+version = "idc-v26"
+title = "HCMI: tumours behind patient-derived models"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=hcmi_cmdc"
+citation = "IDC collection HCMI-CMDC, doi:10.5281/zenodo.17381441"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 810
+scans = 0
+size_bytes = 371594564132
+description = "810 slides from 382 patients. IDC collection HCMI-CMDC."
+organs = ["pancreas", "colon", "breast", "brain", "rectum", "liver", "lung", "lymph node", "skin", "uterus", "soft tissue", "kidney", "bladder", "small intestine", "ovary", "stomach", "bile duct", "head and neck", "heart", "bone", "esophagus", "pleura"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "hcmi_cmdc"
+table = "hcmi-cmdc.tsv"

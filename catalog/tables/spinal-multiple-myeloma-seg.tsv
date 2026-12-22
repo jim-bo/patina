@@ -1,0 +1,578 @@
+# IDC collection spinal_multiple_myeloma_seg, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+257a0ca6-30ce-4772-984b-60d108b8f721	Myel_001	Calcium Suppression 50 Index[HU*]	577667014	CT			lumbar spine							1095
+f7e7d968-8dcd-40b0-b501-e06b7267ecec	Myel_001	MonoE 120keV[HU]	577642888	CT			lumbar spine							1095
+7d0ea384-0ac4-40ed-9c2c-656fb124723c	Myel_001	Calcium Suppression 100 Index[HU*]	577666966	CT			lumbar spine							1095
+6b550729-b929-42f9-98fc-066a1011af2d	Myel_001	Calcium Suppression 75 Index[HU*]	577667092	CT			lumbar spine							1095
+bfc53488-d533-411e-be3c-51de06f3f0e8	Myel_001	Calcium Suppression 25 Index[HU*]	577666990	CT			lumbar spine							1095
+9da463fd-43e1-425d-ba5f-6f5216f5dc18	Myel_001	Myel_001_konv	577642876	CT			lumbar spine							1095
+1cd9bd6d-9bb5-45aa-851c-2f66eae0146a	Myel_001	MonoE 80keV[HU]	577645000	CT			lumbar spine							1095
+63326d92-22a2-4098-9260-8471975df427	Myel_001	MonoE 40keV[HU]	577645312	CT			lumbar spine							1095
+75c53456-9861-4f13-8bab-32f14746845f	Myel_002	Calcium Suppression 25 Index[HU*]	368115754	CT			lumbar spine							698
+050d177f-1bab-4c02-89bb-9779797ee5f0	Myel_002	Myel_002_konv	368101790	CT			lumbar spine							698
+04da8563-6cb5-4abe-9c2d-2653b0ac8696	Myel_002	MonoE 80keV[HU]	368103222	CT			lumbar spine							698
+02aad728-e344-4381-8eea-4f12bdf20d71	Myel_002	MonoE 120keV[HU]	368101798	CT			lumbar spine							698
+555ce7ed-0370-4365-a708-62d8c0a81af1	Myel_002	Calcium Suppression 50 Index[HU*]	368117226	CT			lumbar spine							698
+bb69201b-c0d6-41f1-80e6-1183b6349359	Myel_002	Calcium Suppression 75 Index[HU*]	368228400	CT			lumbar spine							698
+d2864c49-5d4c-42fb-95d3-4b39d003646e	Myel_002	Calcium Suppression 100 Index[HU*]	368117174	CT			lumbar spine							698
+0a322bc0-bb82-406f-9f09-2b7c88180b68	Myel_002	MonoE 40keV[HU]	368214572	CT			lumbar spine							698
+bc7a89c6-bf9c-4c62-8401-f4195a88adc9	Myel_003	Calcium Suppression 100 Index[HU*]	518564398	CT			lumbar spine							983
+131cd5c3-9307-47cb-ab7b-5278a93c616e	Myel_003	Calcium Suppression 25 Index[HU*]	518564380	CT			lumbar spine							983
+c91e2317-26f4-4cdf-aed6-2c0db45c391d	Myel_003	Myel_003_konv	518540476	CT			lumbar spine							983
+4bcdd2f6-12f4-418f-92c6-c66fd81abf08	Myel_003	Calcium Suppression 50 Index[HU*]	518566280	CT			lumbar spine							983
+dcb23bb9-d03b-4a18-930d-ae61e4b53846	Myel_003	Calcium Suppression 75 Index[HU*]	518566232	CT			lumbar spine							983
+3fcbf3d6-9a2b-4a34-acab-a216aa88209d	Myel_003	MonoE 40keV[HU]	518550170	CT			lumbar spine							983
+5b94a976-0bcd-44f5-927b-1cdc1b656594	Myel_003	MonoE 120keV[HU]	518550350	CT			lumbar spine							983
+ec699307-be9e-4340-a92d-896b963dc672	Myel_003	MonoE 80keV[HU]	518550398	CT			lumbar spine							983
+7fb6dffa-36cb-496a-bc15-0e19c2611e69	Myel_004	Calcium Suppression 25 Index[HU*]	499060200	CT			lumbar spine							946
+a42a772f-d4d8-4924-9846-c75a2a9da1dc	Myel_004	Calcium Suppression 100 Index[HU*]	499058386	CT			lumbar spine							946
+e59625e3-75fc-4345-8df6-30d0386b4abc	Myel_004	MonoE 80keV[HU]	499026210	CT			lumbar spine							946
+62bd3d12-a477-4682-86bc-7c23d034536d	Myel_004	Calcium Suppression 50 Index[HU*]	499060392	CT			lumbar spine							946
+cccd39c1-babf-40fd-9e20-349ddf856f1f	Myel_004	MonoE 40keV[HU]	499027940	CT			lumbar spine							946
+0e242908-616b-4945-86d5-cc4c528860df	Myel_004	Calcium Suppression 75 Index[HU*]	499060020	CT			lumbar spine							946
+74f54dcd-9e2c-42e5-aab2-770d10e16089	Myel_004	MonoE 120keV[HU]	499026240	CT			lumbar spine							946
+c75bc55c-05d2-4e1f-b297-6d71229ffdae	Myel_004	Myel_004_konv	499028258	CT			lumbar spine							946
+4eba7254-3575-4d63-af62-344a287bbfef	Myel_005	MonoE 80keV[HU]	478991904	CT			lumbar spine							908
+5ff8b876-1b67-4cc1-ae1f-e4549c6474fd	Myel_005	Calcium Suppression 50 Index[HU*]	479009926	CT			lumbar spine							908
+3398b92e-1cb9-417c-9e01-8d7050827df3	Myel_005	MonoE 40keV[HU]	478991844	CT			lumbar spine							908
+a63412c8-b5ac-4e2e-9c0b-35cc00fd59e0	Myel_005	MonoE 120keV[HU]	478990094	CT			lumbar spine							908
+eeccb40e-125e-4fb3-9198-ccc4776f50f1	Myel_005	Calcium Suppression 75 Index[HU*]	479009926	CT			lumbar spine							908
+b5b0cafb-eb79-45c8-a363-833596f48dbb	Myel_005	Myel_005_konv	478988020	CT			lumbar spine							908
+28cced52-4ad7-46d7-a41a-5205d37489ab	Myel_005	Calcium Suppression 25 Index[HU*]	479008128	CT			lumbar spine							908
+79528788-7ece-4b83-b637-ee1f00419288	Myel_005	Calcium Suppression 100 Index[HU*]	479008038	CT			lumbar spine							908
+5e263ba2-3b4a-4787-9967-a84db3245ab4	Myel_006	Calcium Suppression 50 Index[HU*]	577653862	CT			lumbar spine							1095
+3380d4dc-b7d0-4341-ad1f-32bcf5f9ef76	Myel_006	Myel_006_konv	577629946	CT			lumbar spine							1095
+825932a9-86b3-4321-8c6a-0f243fa2690e	Myel_006	Calcium Suppression 100 Index[HU*]	577656232	CT			lumbar spine							1095
+149c512a-d71d-4c35-acd8-0cabf780ec1e	Myel_006	MonoE 120keV[HU]	577634500	CT			lumbar spine							1095
+a7dee0da-3f68-4738-bd88-3a94a470f7d1	Myel_006	Calcium Suppression 25 Index[HU*]	577654036	CT			lumbar spine							1095
+11e59760-3d84-4709-940a-332600c71bc7	Myel_006	MonoE 40keV[HU]	577634560	CT			lumbar spine							1095
+4db0411e-c64d-44a0-a3e4-aae37031e071	Myel_006	Calcium Suppression 75 Index[HU*]	577656370	CT			lumbar spine							1095
+347bec1d-8b53-4ea1-8316-ed3b1428464f	Myel_006	MonoE 80keV[HU]	577632370	CT			lumbar spine							1095
+a73026eb-277a-4fb7-ac0c-cc229b8bcd5f	Myel_007	Myel_007_konv	577643154	CT			lumbar spine							1095
+cdf5483d-d25b-4f06-b405-ae96a9473cc7	Myel_007	Calcium Suppression 100 Index[HU*]	577671690	CT			lumbar spine							1095
+41b0ade6-53e1-491e-a9e3-3978f3779655	Myel_007	MonoE 120keV[HU]	577649748	CT			lumbar spine							1095
+50fb974c-a794-4cd1-aed8-d4232a755487	Myel_007	Calcium Suppression 50 Index[HU*]	577671840	CT			lumbar spine							1095
+e422cb0e-b217-4c13-b240-67f4cd2c463b	Myel_007	MonoE 40keV[HU]	577649586	CT			lumbar spine							1095
+2bc0b6f5-7dd7-4040-8463-7c54efd68454	Myel_007	Calcium Suppression 75 Index[HU*]	577669308	CT			lumbar spine							1095
+5f3b8b75-6801-44e2-9f98-86471348128c	Myel_007	MonoE 80keV[HU]	577647426	CT			lumbar spine							1095
+353f8d9d-7fcf-4989-9812-9a161d0422a2	Myel_007	Calcium Suppression 25 Index[HU*]	577671672	CT			lumbar spine							1095
+6a1c9b32-43b5-4ee8-9946-8bd23057b3a4	Myel_008	Calcium Suppression 75 Index[HU*]	538615210	CT			lumbar spine							1021
+04e56d14-2bb6-4f3a-b019-70ee56a6bdfa	Myel_008	Myel_008_konv	538582508	CT			lumbar spine							1021
+3045e98a-0933-46b8-ab9b-0948839f4277	Myel_008	Calcium Suppression 100 Index[HU*]	538619174	CT			lumbar spine							1021
+369fe530-73c5-4766-a218-51c72d9e146a	Myel_008	MonoE 80keV[HU]	538599006	CT			lumbar spine							1021
+cde5da79-37e8-4811-8afb-a39df050145a	Myel_008	Calcium Suppression 25 Index[HU*]	538619420	CT			lumbar spine							1021
+f27c2463-b253-4e13-9ec9-af11707078af	Myel_008	Calcium Suppression 50 Index[HU*]	538617324	CT			lumbar spine							1021
+a6a68766-0b18-4c81-8579-3c60da8f30a2	Myel_008	MonoE 40keV[HU]	538596736	CT			lumbar spine							1021
+1d4e403d-cab8-4e15-a0ff-7881af40bf8d	Myel_008	MonoE 120keV[HU]	538596820	CT			lumbar spine							1021
+636261a4-1408-4308-952e-2111f3a25d1a	Myel_009	MonoE 40keV[HU]	494813196	CT			lumbar spine							938
+573a550b-b2b9-436d-8c29-a62d8a9dbb46	Myel_009	Calcium Suppression 50 Index[HU*]	494831890	CT			lumbar spine							938
+a0895dc8-932a-4168-99e0-4bf206af1ab7	Myel_009	Calcium Suppression 25 Index[HU*]	494833928	CT			lumbar spine							938
+8ff42a33-1f95-41ad-8ab3-32861717fe2b	Myel_009	MonoE 120keV[HU]	494815096	CT			lumbar spine							938
+f434710f-91a6-4157-8b8a-e84aa29018db	Myel_009	Myel_009_konv	494816912	CT			lumbar spine							938
+dba867b9-43b2-4879-b25a-03bb88eabad9	Myel_009	MonoE 80keV[HU]	494813154	CT			lumbar spine							938
+72bd2901-b702-4b6e-9aa3-fbb774b6614c	Myel_009	Calcium Suppression 100 Index[HU*]	494831788	CT			lumbar spine							938
+44e7dfb7-d684-4100-ab17-c0b8cb575220	Myel_009	Calcium Suppression 75 Index[HU*]	494833838	CT			lumbar spine							938
+f4aa4fd0-a685-4fc2-8868-a0fb618fe5a7	Myel_010	Calcium Suppression 100 Index[HU*]	494839926	CT			lumbar spine							938
+f3c2f43c-7eff-43d8-8178-ed2eea5e10a8	Myel_010	Calcium Suppression 25 Index[HU*]	494839926	CT			lumbar spine							938
+834d94cf-5827-44a7-8048-32c0a8b5ec5d	Myel_010	MonoE 120keV[HU]	494821250	CT			lumbar spine							938
+5670ce64-f24c-4e17-805e-4ab165fc9280	Myel_010	MonoE 80keV[HU]	494821262	CT			lumbar spine							938
+d7a7ae7c-bb33-45b7-9a3f-b823c49c655d	Myel_010	Myel_010_konv	494819526	CT			lumbar spine							938
+8e4d018d-9c1c-4df7-9009-fb50c4a1d50e	Myel_010	MonoE 40keV[HU]	494823180	CT			lumbar spine							938
+6e39386f-d288-4627-9443-bc4b93854be6	Myel_010	Calcium Suppression 50 Index[HU*]	494841856	CT			lumbar spine							938
+e9701f84-3a53-4ca0-b5d8-1e172204dcf3	Myel_010	Calcium Suppression 75 Index[HU*]	494839914	CT			lumbar spine							938
+c88db0fa-ef11-45d1-8711-9fa54512d498	Myel_011	MonoE 40keV[HU]	538622920	CT			lumbar spine							1021
+267a5e44-af17-4a37-a3cb-540892f2d7b6	Myel_011	Myel_011_konv	538620698	CT			lumbar spine							1021
+7df7269e-0a6c-4bc2-997b-7929255b48ca	Myel_011	Calcium Suppression 25 Index[HU*]	538643304	CT			lumbar spine							1021
+ce4666c1-84b3-43bf-8d31-ebb6aa47c9eb	Myel_011	Calcium Suppression 100 Index[HU*]	538643352	CT			lumbar spine							1021
+c4a618be-aa4e-423b-a7e0-10904c405121	Myel_011	MonoE 120keV[HU]	538622722	CT			lumbar spine							1021
+9b58a26e-81f2-4142-a0fc-01e40fb48ef3	Myel_011	MonoE 80keV[HU]	538620692	CT			lumbar spine							1021
+51f5056d-8322-432c-805d-fde0d897b896	Myel_011	Calcium Suppression 75 Index[HU*]	538643184	CT			lumbar spine							1021
+32e8f7e6-2c01-4b4e-8572-63a81fa3e92f	Myel_011	Calcium Suppression 50 Index[HU*]	538643178	CT			lumbar spine							1021
+3b1e880d-66e5-422a-95cc-ab5d43f7faf4	Myel_012	Calcium Suppression 25 Index[HU*]	546001764	CT			lumbar spine							1035
+0612416a-e590-4030-b30c-2f3b4cbdb863	Myel_012	Myel_012_a_konv	545983228	CT			lumbar spine							1035
+c6b92d13-e2ba-4476-93d4-afeaaa3c413a	Myel_012	Calcium Suppression 75 Index[HU*]	546001902	CT			lumbar spine							1035
+9a037af5-7f63-47ef-a191-65d63d295379	Myel_012	MonoE 40keV[HU]	545981184	CT			lumbar spine							1035
+eb4b4b4e-3425-480f-b619-b55e21141145	Myel_012	MonoE 80keV[HU]	545981106	CT			lumbar spine							1035
+79845247-a1c1-4122-a4c9-ae31928ad962	Myel_012	Calcium Suppression 100 Index[HU*]	546001854	CT			lumbar spine							1035
+a9b3c645-62af-40d2-819a-4ab9a1c87892	Myel_012	MonoE 120keV[HU]	545981184	CT			lumbar spine							1035
+c9e89fe2-7145-42ab-b786-11c36f67ffd0	Myel_012	Calcium Suppression 50 Index[HU*]	546001842	CT			lumbar spine							1035
+927f8b1b-5a70-4850-95f8-41e28a566867	Myel_012	MonoE 40keV[HU]	545978912	CT			lumbar spine							1035
+d2061ea9-2e0c-4043-bbfd-b3d62bdd9a26	Myel_012	MonoE 80keV[HU]	545978840	CT			lumbar spine							1035
+5e723f9b-525c-446d-93ef-97ab32459b5a	Myel_012	Calcium Suppression 75 Index[HU*]	545997536	CT			lumbar spine							1035
+4b46631b-474a-42f2-a34c-0843fb2127d7	Myel_012	Calcium Suppression 100 Index[HU*]	545999636	CT			lumbar spine							1035
+fd441ef9-f270-4fdc-b297-944ba43a0b25	Myel_012	MonoE 120keV[HU]	545976812	CT			lumbar spine							1035
+703d08b2-779f-4c5a-ab87-5a3c6357f33b	Myel_012	Calcium Suppression 50 Index[HU*]	545999600	CT			lumbar spine							1035
+fbee6039-2da9-44db-ba6f-a99e213f493b	Myel_012	Myel_012_b_konv	545979132	CT			lumbar spine							1035
+30acbc90-7cd7-44ea-87b0-8696668be481	Myel_012	Calcium Suppression 25 Index[HU*]	545997626	CT			lumbar spine							1035
+f0bb4156-9c78-4a52-ac6b-efbeb2710243	Myel_014	Calcium Suppression 100 Index[HU*]	494834122	CT			lumbar spine							938
+3de9d421-294c-4c37-a67b-03ab9c068997	Myel_014	Calcium Suppression 75 Index[HU*]	494834152	CT			lumbar spine							938
+c67ed73b-dff0-4b30-a5a4-4bc5f8439c7d	Myel_014	MonoE 120keV[HU]	494817142	CT			lumbar spine							938
+65068f57-0285-4cde-a1e6-a487aa6be337	Myel_014	MonoE 40keV[HU]	494817202	CT			lumbar spine							938
+cf3d8212-2534-42b7-8d40-b6eb5e702deb	Myel_014	Calcium Suppression 50 Index[HU*]	494836064	CT			lumbar spine							938
+4c1bc4ac-f90c-41e7-a3a3-eddaa4b7bbd9	Myel_014	MonoE 80keV[HU]	494817364	CT			lumbar spine							938
+8af04499-fb20-45a8-a3ef-7baddd800305	Myel_014	Myel_014_konv	494813612	CT			lumbar spine							938
+883894b4-8c2c-480d-9ddc-60bc9d2acfd3	Myel_014	Calcium Suppression 25 Index[HU*]	494834272	CT			lumbar spine							938
+25bfd88d-ae88-40cf-8175-dae7af2235c2	Myel_015	MonoE 80keV[HU]	538597928	CT			lumbar spine							1021
+2a0e33a2-1df5-449f-a09f-d126e4e5738c	Myel_015	MonoE 40keV[HU]	538598114	CT			lumbar spine							1021
+4c97cedd-40c4-47b2-a639-e85c19eb3a75	Myel_015	Myel_015_konv	538595778	CT			lumbar spine							1021
+9ae0f188-14c2-4ae0-9067-d0304c3e932d	Myel_015	Calcium Suppression 25 Index[HU*]	538620378	CT			lumbar spine							1021
+dee79606-bd41-44fe-9642-ab6c10cacb6c	Myel_015	Calcium Suppression 75 Index[HU*]	538620558	CT			lumbar spine							1021
+686d5262-1c2b-40c2-a8ef-d0a362fee2d8	Myel_015	Calcium Suppression 100 Index[HU*]	538620528	CT			lumbar spine							1021
+f6556ff6-ee35-4c42-8ed9-7211234a2162	Myel_015	Calcium Suppression 50 Index[HU*]	538620294	CT			lumbar spine							1021
+5fa0da65-d56e-45cf-bd6e-7219b2c3a20b	Myel_015	MonoE 120keV[HU]	538600018	CT			lumbar spine							1021
+a02e16cf-14c9-46d4-9e66-239817fd685a	Myel_016	MonoE 80keV[HU]	514861558	CT			lumbar spine							976
+e9da2256-25ba-431c-86ca-703aa999bfe3	Myel_016	Myel_016_konv	514851638	CT			lumbar spine							976
+d2a3f942-32c9-4e40-9690-5b571602bb3c	Myel_016	MonoE 120keV[HU]	514863540	CT			lumbar spine							976
+c5cf3bc2-1bfa-4f33-bf37-9d9bca3c4c61	Myel_016	Calcium Suppression 75 Index[HU*]	514882898	CT			lumbar spine							976
+33229985-6566-484e-9a7d-94553fa771b3	Myel_016	MonoE 40keV[HU]	514863486	CT			lumbar spine							976
+3b089fa5-f429-4c73-b81c-2a8344508b12	Myel_016	Calcium Suppression 50 Index[HU*]	514882934	CT			lumbar spine							976
+c1f4acf5-4ca6-41d6-8ee4-889e36d525b0	Myel_016	Calcium Suppression 25 Index[HU*]	514882946	CT			lumbar spine							976
+b76e6658-f8c9-4959-b3ab-563889544600	Myel_016	Calcium Suppression 100 Index[HU*]	514883036	CT			lumbar spine							976
+cb809171-0f20-4246-952f-87cd65507c2f	Myel_017	MonoE 120keV[HU]	269555268	CT			lumbar spine							511
+41cd44b9-a58c-4262-9c30-2bee76cfaff0	Myel_017	Calcium Suppression 50 Index[HU*]	269566330	CT			lumbar spine							511
+646a9cc2-ae8b-4888-a106-6cff138cfd48	Myel_017	MonoE 80keV[HU]	269556170	CT			lumbar spine							511
+6dcdd2f7-1b0a-486b-9e81-0725c95f9667	Myel_017	Calcium Suppression 25 Index[HU*]	269566360	CT			lumbar spine							511
+19dc15c1-f215-4108-8346-b5e80f99dc19	Myel_017	Calcium Suppression 100 Index[HU*]	269565302	CT			lumbar spine							511
+793cfcc8-b312-447f-a461-b2adbe1216cf	Myel_017	MonoE 40keV[HU]	269555184	CT			lumbar spine							511
+6fc3b5f3-fea5-4b51-8351-b488d8214952	Myel_017	Myel_017_konv	269555142	CT			lumbar spine							511
+2f3c943c-6bc8-4a44-ad1c-28258d53bb59	Myel_017	Calcium Suppression 75 Index[HU*]	269566330	CT			lumbar spine							511
+f36ab0a6-4300-4970-8dd1-1cdab0c6094c	Myel_018	Calcium Suppression 50 Index[HU*]	538612210	CT			lumbar spine							1021
+b914f286-9ef2-47d7-921a-702cbd9d79fc	Myel_018	Calcium Suppression 25 Index[HU*]	538614426	CT			lumbar spine							1021
+9aacaa27-05ca-42c4-9058-9d4ad24e11e3	Myel_018	Calcium Suppression 100 Index[HU*]	538614222	CT			lumbar spine							1021
+7a40ba2c-e446-4a63-80e5-c5b09e89cfc8	Myel_018	MonoE 120keV[HU]	538593802	CT			lumbar spine							1021
+586eeba5-24e5-4363-abbc-f59de7eab113	Myel_018	Myel_018_a_konv	538597914	CT			lumbar spine							1021
+7aa77129-0d09-4ae8-9e70-7fc9366ad59b	Myel_018	MonoE 80keV[HU]	538596060	CT			lumbar spine							1021
+4f77e0c5-7643-4abb-8255-555a558e4103	Myel_018	MonoE 40keV[HU]	538595844	CT			lumbar spine							1021
+32d95124-d9cd-4d99-ac68-abc5528c8128	Myel_018	Calcium Suppression 75 Index[HU*]	538616192	CT			lumbar spine							1021
+8526ead7-8a70-42a9-b469-42463d1370ea	Myel_018	MonoE 80keV[HU]	545976996	CT			lumbar spine							1035
+d1788309-5b54-4418-a786-054958e16b1a	Myel_018	MonoE 40keV[HU]	545977176	CT			lumbar spine							1035
+1d6aa78f-7639-41fc-8e0b-51b086526efd	Myel_018	Calcium Suppression 75 Index[HU*]	545997684	CT			lumbar spine							1035
+edd5cd97-e252-4377-8f71-2d21b1c23233	Myel_018	Calcium Suppression 50 Index[HU*]	545997654	CT			lumbar spine							1035
+578eb572-54a9-472b-ba67-b1b61e4517f0	Myel_018	Calcium Suppression 100 Index[HU*]	545997576	CT			lumbar spine							1035
+2f9118dc-bb35-4171-911b-856f9b8c06ab	Myel_018	MonoE 120keV[HU]	545977068	CT			lumbar spine							1035
+0fd238cc-5b6a-4396-af75-70d1b996f620	Myel_018	Calcium Suppression 25 Index[HU*]	545999826	CT			lumbar spine							1035
+cec325d4-ff09-401f-be0e-0d924418bf14	Myel_018	Myel_018_b_konv	545981128	CT			lumbar spine							1035
+2ee46446-f006-498d-8d33-bbb496175129	Myel_019	Calcium Suppression 50 Index[HU*]	518555844	CT			lumbar spine							983
+2a39f45e-75b7-451b-ad7b-44fd8da86e39	Myel_019	Calcium Suppression 25 Index[HU*]	518557774	CT			lumbar spine							983
+d9cc42c8-770f-4087-83c3-9f79c1c59347	Myel_019	Myel_019_konv	518538528	CT			lumbar spine							983
+14283a46-03f4-4b4e-b143-89381f941ef9	Myel_019	MonoE 120keV[HU]	518536160	CT			lumbar spine							983
+2d3577bc-4ad0-494e-8e78-4a18f636573a	Myel_019	Calcium Suppression 75 Index[HU*]	518555616	CT			lumbar spine							983
+dbda03d5-f40d-453a-9eef-a251e26832df	Myel_019	MonoE 80keV[HU]	518538096	CT			lumbar spine							983
+6a292dd0-2610-4a33-b24f-e2966e7ff2b7	Myel_019	MonoE 40keV[HU]	518536142	CT			lumbar spine							983
+640f9c0f-976f-4981-be53-9103c4cd10ab	Myel_019	Calcium Suppression 100 Index[HU*]	518557666	CT			lumbar spine							983
+0d50e6ff-4f00-4444-b5d8-0fb5dae983e5	Myel_020	Calcium Suppression 25 Index[HU*]	538613064	CT			lumbar spine							1021
+35daa4cf-41d3-4ce8-917b-7197e05fd509	Myel_020	MonoE 40keV[HU]	538594782	CT			lumbar spine							1021
+c7c58305-83df-4d26-ab66-aa2105cf32b9	Myel_020	MonoE 120keV[HU]	538596908	CT			lumbar spine							1021
+cf8f2ba0-1084-4d3d-92ed-2dbef2e60739	Myel_020	Calcium Suppression 100 Index[HU*]	538617304	CT			lumbar spine							1021
+94730067-acaa-4940-ba69-8c31370feec7	Myel_020	Calcium Suppression 50 Index[HU*]	538617220	CT			lumbar spine							1021
+bab54992-4032-4bb4-a849-0a33151fe8de	Myel_020	Calcium Suppression 75 Index[HU*]	538617418	CT			lumbar spine							1021
+9bd51603-0dc4-40a1-a056-4c8e95656ccf	Myel_020	Myel_020_konv	538596866	CT			lumbar spine							1021
+6c7a9a65-9f1d-4a90-8131-e54b8164c440	Myel_020	MonoE 80keV[HU]	538596944	CT			lumbar spine							1021
+dbad3515-e58c-4966-a837-5e4899b6d96a	Myel_021	Calcium Suppression 75 Index[HU*]	518555516	CT			lumbar spine							983
+86f2de1f-dd14-47e7-96c0-b263e8fcca6e	Myel_021	Calcium Suppression 100 Index[HU*]	518559208	CT			lumbar spine							983
+138f0365-4fe4-4b6f-9ce0-21c0c3e27fbf	Myel_021	MonoE 120keV[HU]	518539800	CT			lumbar spine							983
+67c63350-f893-4103-8370-31c40d4a5e7d	Myel_021	Calcium Suppression 50 Index[HU*]	518559286	CT			lumbar spine							983
+337dbf24-09ab-4ecc-8582-4f307e7d1fe1	Myel_021	MonoE 40keV[HU]	518537786	CT			lumbar spine							983
+dfecfee9-d019-46e3-9dec-c0653ffbbbf8	Myel_021	MonoE 80keV[HU]	518539728	CT			lumbar spine							983
+0e7bdbf8-7289-4c31-8068-b0fe996fede4	Myel_021	Myel_021_konv	518537732	CT			lumbar spine							983
+d50fba8a-1263-42f3-956a-d2f270eb7a76	Myel_021	Calcium Suppression 25 Index[HU*]	518559172	CT			lumbar spine							983
+2e1c9aac-c126-4eb3-b307-ca19d0b0b834	Myel_022	Calcium Suppression 75 Index[HU*]	522788316	CT			lumbar spine							991
+39c429bb-e957-405c-98b4-c9506df7a8e9	Myel_022	MonoE 40keV[HU]	522768436	CT			lumbar spine							991
+f60c12a9-8e0d-4738-a4a0-496f7e2a25f2	Myel_022	Calcium Suppression 25 Index[HU*]	522790154	CT			lumbar spine							991
+5d838e8a-cfd8-44a7-999e-38ed3d22fdd5	Myel_022	Calcium Suppression 100 Index[HU*]	522790238	CT			lumbar spine							991
+a361f458-a0e8-4086-8989-22bd11bfc59d	Myel_022	Calcium Suppression 50 Index[HU*]	522790112	CT			lumbar spine							991
+2b831595-9495-4b24-be28-d191eb490d53	Myel_022	Myel_022_konv	522768308	CT			lumbar spine							991
+fcdf06c2-54f7-46e0-a8ee-40a96c8f8e31	Myel_022	MonoE 80keV[HU]	522768418	CT			lumbar spine							991
+455d6869-7ef5-4d39-94b1-1d21a7b395c3	Myel_022	MonoE 120keV[HU]	522768376	CT			lumbar spine							991
+361e8396-04f2-4840-8a3f-a371fe20b1a3	Myel_023	MonoE 120keV[HU]	526452670	CT			lumbar spine							998
+e56e048f-7376-40ae-b244-cd41c003ccf0	Myel_023	Calcium Suppression 25 Index[HU*]	526474518	CT			lumbar spine							998
+ca16c7db-de89-4ca7-9ba3-f34b9616a4d3	Myel_023	Calcium Suppression 75 Index[HU*]	526474512	CT			lumbar spine							998
+23dc03d2-fb04-4150-8246-0db26a312a3d	Myel_023	Calcium Suppression 100 Index[HU*]	526474566	CT			lumbar spine							998
+8b67104a-f2ea-4f5d-acfb-2554e608d7ed	Myel_023	Calcium Suppression 50 Index[HU*]	526474614	CT			lumbar spine							998
+bbf0548f-0474-4a1d-97af-5cf679611b8f	Myel_023	MonoE 40keV[HU]	526454552	CT			lumbar spine							998
+38406cdb-03cb-4551-8452-d20095722890	Myel_023	MonoE 80keV[HU]	526454726	CT			lumbar spine							998
+faae992b-a4d3-4395-b711-fc3fb90889c4	Myel_023	Myel_023_b_konv	526456394	CT			lumbar spine							998
+230bf068-baab-4ac6-8a98-efda261ab393	Myel_023	MonoE 40keV[HU]	514848912	CT			lumbar spine							976
+f964eb8e-2415-4b4b-aa41-2ea87b000945	Myel_023	Calcium Suppression 50 Index[HU*]	514868372	CT			lumbar spine							976
+056dce07-64cc-410b-91e1-e2e37c1aa85f	Myel_023	Myel_023_a_konv	514852950	CT			lumbar spine							976
+b45c96c5-4fbe-4f8f-bf5a-1627890ad094	Myel_023	MonoE 80keV[HU]	514848798	CT			lumbar spine							976
+2e2dde00-deff-4d1c-9284-86aa5fdc6ba5	Myel_023	Calcium Suppression 75 Index[HU*]	514870432	CT			lumbar spine							976
+ac383c6b-e9eb-44a3-ab4b-992ae9c3966b	Myel_023	MonoE 120keV[HU]	514849020	CT			lumbar spine							976
+c44cbcc2-8a31-401b-b39d-925defcac447	Myel_023	Calcium Suppression 25 Index[HU*]	514870432	CT			lumbar spine							976
+ef28ce40-9a09-43eb-ba33-acc545529b07	Myel_023	Calcium Suppression 100 Index[HU*]	514870372	CT			lumbar spine							976
+ff1bb21a-30d4-44fd-a75b-258f7c01cf68	Myel_025	Myel_025_konv	499026336	CT			lumbar spine							946
+fce73644-306b-48a8-932c-3203cd6e00f3	Myel_025	MonoE 80keV[HU]	499032166	CT			lumbar spine							946
+30d2124e-cfb7-4900-b392-d1da7b25579c	Myel_025	MonoE 40keV[HU]	499033848	CT			lumbar spine							946
+e0cc4586-464d-4c4e-8efc-3266c8d025d7	Myel_025	Calcium Suppression 75 Index[HU*]	499052924	CT			lumbar spine							946
+b47010ee-42c4-48a1-96aa-de1f4540b8e4	Myel_025	Calcium Suppression 100 Index[HU*]	499052930	CT			lumbar spine							946
+14fca6fa-1722-4325-92a8-9426bd368ade	Myel_025	Calcium Suppression 50 Index[HU*]	499050822	CT			lumbar spine							946
+aa846707-0536-4856-8c62-0eb0a069e03d	Myel_025	Calcium Suppression 25 Index[HU*]	499052978	CT			lumbar spine							946
+83678a17-bf4a-4290-8cfe-2652d3e66d3a	Myel_025	MonoE 120keV[HU]	499032028	CT			lumbar spine							946
+e1f6b649-c846-4bb4-a128-ec2fb77606cf	Myel_026	MonoE 120keV[HU]	494806266	CT			lumbar spine							938
+258aee36-719c-445f-be03-c9df95d89c31	Myel_026	Calcium Suppression 25 Index[HU*]	494826800	CT			lumbar spine							938
+858756d3-02d3-4277-81d4-c23e50eb405f	Myel_026	Calcium Suppression 100 Index[HU*]	494826956	CT			lumbar spine							938
+58c3c207-b5ac-4a91-beac-266640e2da2c	Myel_026	Myel_026_konv	494802454	CT			lumbar spine							938
+2cb41b8c-a44b-40bd-bbb5-1ff31818f9ec	Myel_026	MonoE 40keV[HU]	494808028	CT			lumbar spine							938
+f1b6f92a-687f-4dc9-afac-e0c82e133936	Myel_026	Calcium Suppression 50 Index[HU*]	494825014	CT			lumbar spine							938
+ef397227-a593-41cd-84be-855cb78a077d	Myel_026	Calcium Suppression 75 Index[HU*]	494826860	CT			lumbar spine							938
+09a59ecd-168b-4db6-93ef-366c58afb147	Myel_026	MonoE 80keV[HU]	494808130	CT			lumbar spine							938
+55431a1b-1060-4e84-9124-8e48453793b8	Myel_027	MonoE 80keV[HU]	518576824	CT			lumbar spine							983
+686e0c0b-29c5-4f2a-b664-fb9255be1313	Myel_027	MonoE 40keV[HU]	518578736	CT			lumbar spine							983
+bcae1d96-7cae-4eee-9b77-2f90410a01de	Myel_027	Myel_027_konv	518576720	CT			lumbar spine							983
+2ff5fc33-86cd-4bd3-a47a-00075342e159	Myel_027	Calcium Suppression 75 Index[HU*]	518598474	CT			lumbar spine							983
+a50effdf-2a71-471e-8c19-d21aae4ee8dd	Myel_027	Calcium Suppression 50 Index[HU*]	518596544	CT			lumbar spine							983
+7b63f759-b25c-4a31-b85a-8515075a925b	Myel_027	MonoE 120keV[HU]	518578826	CT			lumbar spine							983
+231d92d9-3c67-4e68-8b25-6a939c5b052a	Myel_027	Calcium Suppression 25 Index[HU*]	518598414	CT			lumbar spine							983
+886b73b2-6081-44be-ad36-a9097cc4d7db	Myel_027	Calcium Suppression 100 Index[HU*]	518598600	CT			lumbar spine							983
+01b68c82-1e48-4bab-8a95-47f1437aab76	Myel_028	Calcium Suppression 100 Index[HU*]	455277344	CT			lumbar spine							863
+fe0b1a6d-b572-45c7-ba38-0ed6df1f04f7	Myel_028	MonoE 40keV[HU]	455261822	CT			lumbar spine							863
+545c32b7-0857-42de-8e01-900b918af757	Myel_028	Calcium Suppression 50 Index[HU*]	455278956	CT			lumbar spine							863
+beadc4fa-8d91-4987-b710-2bd7aef1a23e	Myel_028	MonoE 80keV[HU]	455259946	CT			lumbar spine							863
+364240ac-d13b-4dcd-b58c-4e2915be0d7c	Myel_028	Myel_028_konv	455261736	CT			lumbar spine							863
+a9acd0dc-4033-427c-bd83-decc746de743	Myel_028	Calcium Suppression 75 Index[HU*]	455279184	CT			lumbar spine							863
+2ed99069-7fa8-450e-8768-7950357eacbf	Myel_028	MonoE 120keV[HU]	455260210	CT			lumbar spine							863
+a9f1f274-6bb6-4564-95e7-93ffda854307	Myel_028	Calcium Suppression 25 Index[HU*]	455279304	CT			lumbar spine							863
+16946aa0-c990-4071-9170-f7e38df5b17a	Myel_029	Calcium Suppression 100 Index[HU*]	518559816	CT			lumbar spine							983
+8a4b0858-7050-45ec-9db2-42ba25a906d8	Myel_029	Calcium Suppression 75 Index[HU*]	518561962	CT			lumbar spine							983
+5b086ca5-3e7f-4e36-9cc4-a03e3ce1e879	Myel_029	MonoE 120keV[HU]	518542194	CT			lumbar spine							983
+d5cfc64e-2277-4414-8b62-4aff51b79acc	Myel_029	MonoE 80keV[HU]	518540468	CT			lumbar spine							983
+91d59342-e895-440a-838a-dac1e4a0212d	Myel_029	Calcium Suppression 50 Index[HU*]	518561716	CT			lumbar spine							983
+3be7fc01-f774-423a-b519-c22080128c47	Myel_029	Calcium Suppression 25 Index[HU*]	518561896	CT			lumbar spine							983
+3c49837b-4c59-4795-a036-105c1297e59e	Myel_029	Myel_029_konv	518539872	CT			lumbar spine							983
+6231f317-aa95-4d4a-969f-8c56a96fbf3f	Myel_029	MonoE 40keV[HU]	518542260	CT			lumbar spine							983
+bbcdb327-219b-4240-8bd6-cecbaa89a740	Myel_030	Calcium Suppression 50 Index[HU*]	545999076	CT			lumbar spine							1035
+7dfbbfa8-2b93-41b4-9519-411587860932	Myel_030	Calcium Suppression 100 Index[HU*]	546001308	CT			lumbar spine							1035
+e9b87ea7-921d-4b39-bf0c-658977f82de3	Myel_030	MonoE 120keV[HU]	545980482	CT			lumbar spine							1035
+f0e8fa1b-f7a4-4837-9028-8c1216b7ff69	Myel_030	MonoE 80keV[HU]	545980422	CT			lumbar spine							1035
+f46cc634-5116-4bf0-aed1-07518de488a6	Myel_030	Calcium Suppression 25 Index[HU*]	546001332	CT			lumbar spine							1035
+01eb9028-40a3-41b7-9682-92bb886a5cd0	Myel_030	Calcium Suppression 75 Index[HU*]	546001188	CT			lumbar spine							1035
+f8dde6b8-ea5e-460f-b0d8-9ee13819c4fe	Myel_030	Myel_030_konv	545978434	CT			lumbar spine							1035
+ec5e41ea-ded1-4550-9920-ac54f84cb55b	Myel_030	MonoE 40keV[HU]	545978202	CT			lumbar spine							1035
+0b178c8a-e9bc-4521-a2dc-d4c97f55997d	Myel_031	Calcium Suppression 100 Index[HU*]	514341770	CT			lumbar spine							975
+9a61efd0-778e-4a67-b420-79f00672983f	Myel_031	Myel_031_konv	514326034	CT			lumbar spine							975
+e88174b2-53ef-4659-abb5-8e21924170cf	Myel_031	Calcium Suppression 75 Index[HU*]	514339670	CT			lumbar spine							975
+34976324-dbad-4746-b5cb-e356505ee707	Myel_031	Calcium Suppression 25 Index[HU*]	514341692	CT			lumbar spine							975
+7bed393a-5fbe-4396-b6b4-925d02821233	Myel_031	MonoE 120keV[HU]	514326032	CT			lumbar spine							975
+10f85de5-ab98-4be0-9cc3-456856f72a7f	Myel_031	Calcium Suppression 50 Index[HU*]	514341548	CT			lumbar spine							975
+476d4c32-e261-457a-81ab-0b54a7fa48f1	Myel_031	MonoE 40keV[HU]	514324082	CT			lumbar spine							975
+6088a5e5-8f82-4de6-bcaf-be3f7b56879d	Myel_031	MonoE 80keV[HU]	514326020	CT			lumbar spine							975
+8c402a1e-2588-4c93-ba2b-c090097e317f	Myel_033	Calcium Suppression 100 Index[HU*]	526494874	CT			lumbar spine							998
+089dbce2-af4f-4b74-9ff5-37687587a11d	Myel_033	Myel_033_konv	526472936	CT			lumbar spine							998
+1fa9de00-f3a2-47af-b9b0-5d8bc3bed78e	Myel_033	MonoE 120keV[HU]	526474836	CT			lumbar spine							998
+2f5c8f9e-f9c9-4a2f-879c-164f7e842343	Myel_033	MonoE 40keV[HU]	526475034	CT			lumbar spine							998
+132a77ff-8ed8-488d-93d2-f7762591aa45	Myel_033	Calcium Suppression 75 Index[HU*]	526494970	CT			lumbar spine							998
+3d8989a0-1948-4865-b2f0-f7d0ef114c1c	Myel_033	Calcium Suppression 25 Index[HU*]	526492836	CT			lumbar spine							998
+d6e53665-817a-46f1-acf8-53d2b4723dd6	Myel_033	MonoE 80keV[HU]	526475028	CT			lumbar spine							998
+c965a25c-8f1b-456f-8db7-91f9c3918b1e	Myel_033	Calcium Suppression 50 Index[HU*]	526494904	CT			lumbar spine							998
+f4d810f3-ba0e-4a68-81f4-6d9fa04ce754	Myel_034	MonoE 40keV[HU]	566022074	CT			lumbar spine							1073
+ef9e9bc7-3f5d-40d2-902d-3b92e8678153	Myel_034	Calcium Suppression 50 Index[HU*]	566045530	CT			lumbar spine							1073
+384bc981-f37f-4110-9696-6405fd746ae8	Myel_034	Calcium Suppression 75 Index[HU*]	566045608	CT			lumbar spine							1073
+a777d7c0-ff16-40f5-bd3d-42afee5093ef	Myel_034	MonoE 80keV[HU]	566024172	CT			lumbar spine							1073
+df51130b-39be-4fe0-8e99-5b9f3d4f8cc6	Myel_034	Myel_034_konv	566022008	CT			lumbar spine							1073
+c0296f50-463f-47db-b76c-72682348678f	Myel_034	Calcium Suppression 100 Index[HU*]	566045902	CT			lumbar spine							1073
+8e4645f4-6494-491b-bbf7-61dea06d053e	Myel_034	Calcium Suppression 25 Index[HU*]	566045656	CT			lumbar spine							1073
+65988d86-3595-4c11-a824-99aa1f0a6ff3	Myel_034	MonoE 120keV[HU]	566022086	CT			lumbar spine							1073
+16cc0e62-4e7b-49a2-8778-628c62c63c4a	Myel_036	Myel_036_konv	538595682	CT			lumbar spine							1021
+ff37de0e-63a2-43d1-ba4a-9551244aa91b	Myel_036	Calcium Suppression 75 Index[HU*]	538620384	CT			lumbar spine							1021
+c22a1a9f-a3f6-47bd-8193-507f9b65ed95	Myel_036	Calcium Suppression 50 Index[HU*]	538620462	CT			lumbar spine							1021
+0ef511db-5cf8-4ded-ae30-fb28308ed343	Myel_036	MonoE 120keV[HU]	538600066	CT			lumbar spine							1021
+d326b5f3-1abd-419f-95b7-015dbcffa0d3	Myel_036	MonoE 40keV[HU]	538597844	CT			lumbar spine							1021
+f3a6e5fe-e1c6-4d83-acf6-9bd34dec23dc	Myel_036	Calcium Suppression 25 Index[HU*]	538620396	CT			lumbar spine							1021
+6e0a638b-157a-472c-a5c1-38550f8d06db	Myel_036	MonoE 80keV[HU]	538600042	CT			lumbar spine							1021
+edfaa9ed-a237-4d09-9217-4f87d7d7817c	Myel_036	Calcium Suppression 100 Index[HU*]	538618342	CT			lumbar spine							1021
+9b91ac23-0385-47f0-9449-d4b057a7e190	Myel_038	Calcium Suppression 100 Index[HU*]	545993508	CT			lumbar spine							1035
+55509519-8e6c-4047-b337-cfe815ac8be0	Myel_038	Myel_038_konv	545970822	CT			lumbar spine							1035
+ecb10510-31c8-4713-937c-e2a35110f9a6	Myel_038	Calcium Suppression 50 Index[HU*]	545995764	CT			lumbar spine							1035
+899e8416-a7e0-4bcc-9f62-3da26b2de78c	Myel_038	MonoE 40keV[HU]	545972904	CT			lumbar spine							1035
+29ef8fb8-e5d0-4fc2-8420-79690877e5fc	Myel_038	MonoE 80keV[HU]	545974968	CT			lumbar spine							1035
+420cbb30-5922-453b-9204-9d7e0e85bec8	Myel_038	MonoE 120keV[HU]	545975046	CT			lumbar spine							1035
+a8972a1e-71f1-4b27-bdbe-23015f6c6b2f	Myel_038	Calcium Suppression 25 Index[HU*]	545993418	CT			lumbar spine							1035
+63d0fbb1-ae57-46f4-b8ec-b06fdcf1b60a	Myel_038	Calcium Suppression 75 Index[HU*]	545993490	CT			lumbar spine							1035
+0454d568-56ca-4203-aa04-30d16c568380	Myel_039	Calcium Suppression 75 Index[HU*]	506954148	CT			lumbar spine							961
+59889085-8a2a-4e35-a532-8c9809960a82	Myel_039	Myel_039_konv	506935212	CT			lumbar spine							961
+734e67f0-dbba-4630-9bde-19be7271fc42	Myel_039	MonoE 40keV[HU]	506935030	CT			lumbar spine							961
+d4377b1f-87d5-4c02-859d-b3e2318ecadb	Myel_039	Calcium Suppression 25 Index[HU*]	506956052	CT			lumbar spine							961
+4ad54e42-047d-41fa-9317-bd1002e3da75	Myel_039	MonoE 80keV[HU]	506936928	CT			lumbar spine							961
+bc5dcde9-2b67-465d-bea7-4c8eca199887	Myel_039	Calcium Suppression 100 Index[HU*]	506954256	CT			lumbar spine							961
+f133bb15-4b13-465e-8736-ea0d77f2765a	Myel_039	MonoE 120keV[HU]	506936922	CT			lumbar spine							961
+b8403f25-f655-49bd-98cb-6a73d1a24e10	Myel_039	Calcium Suppression 50 Index[HU*]	506956166	CT			lumbar spine							961
+56132462-0570-4b41-bd95-80774d0b9a50	Myel_040	Myel_040_konv	502720894	CT			lumbar spine							953
+68c52ce6-e02e-41e4-891a-9bf03e02c347	Myel_040	MonoE 120keV[HU]	502722836	CT			lumbar spine							953
+7387c6b9-418c-48ee-a040-07cdf2cc63e9	Myel_040	MonoE 40keV[HU]	502724682	CT			lumbar spine							953
+fda5e23c-1f25-4474-9b70-646d5e58398f	Myel_040	Calcium Suppression 100 Index[HU*]	502743724	CT			lumbar spine							953
+ea962308-6184-4032-9667-2fe203ff5123	Myel_040	Calcium Suppression 25 Index[HU*]	502743598	CT			lumbar spine							953
+b5249b3d-5502-4996-8250-db478966c692	Myel_040	Calcium Suppression 50 Index[HU*]	502743754	CT			lumbar spine							953
+823b5280-725b-4907-8b83-e68b672a535d	Myel_040	Calcium Suppression 75 Index[HU*]	502743742	CT			lumbar spine							953
+d9b6e955-3ca5-48ba-b5be-bad9de815f27	Myel_040	MonoE 80keV[HU]	502724772	CT			lumbar spine							953
+464dabe9-834b-4f60-80ee-89714f332ae6	Myel_041	Calcium Suppression 100 Index[HU*]	486919430	CT			lumbar spine							923
+d9e7c8f4-eb6a-4f9e-a6ff-3b1e0fba59c9	Myel_041	Myel_041_konv	486899236	CT			lumbar spine							923
+9ccc3892-aa7a-4c2d-a31f-1adf0192b69c	Myel_041	Calcium Suppression 75 Index[HU*]	486919502	CT			lumbar spine							923
+4cdee0a1-003d-4a2e-bd6f-cc27a41820d4	Myel_041	MonoE 80keV[HU]	486901078	CT			lumbar spine							923
+d8f9cc77-ab0e-4a97-b54a-08b2b78b5510	Myel_041	MonoE 40keV[HU]	486899220	CT			lumbar spine							923
+9888f24a-b0e7-431f-947a-c256938095a9	Myel_041	Calcium Suppression 50 Index[HU*]	486917584	CT			lumbar spine							923
+793041a7-17c2-4b3e-b44e-14e20d5506f4	Myel_041	MonoE 120keV[HU]	486900988	CT			lumbar spine							923
+a45572f1-933d-4af9-b119-112221eb28cd	Myel_041	Calcium Suppression 25 Index[HU*]	486917626	CT			lumbar spine							923
+1afc8e9f-649f-432f-b5a4-bed9b9464365	Myel_042	MonoE 120keV[HU]	526451950	CT			lumbar spine							998
+926bbc20-94c9-460c-a642-e1bee143808a	Myel_042	MonoE 40keV[HU]	526449882	CT			lumbar spine							998
+57e4ef96-93e3-4b2a-a0be-abe29739f89a	Myel_042	Calcium Suppression 100 Index[HU*]	526473780	CT			lumbar spine							998
+ca4f6b0a-bee1-41ff-a80a-d60fae984a04	Myel_042	Calcium Suppression 50 Index[HU*]	526473798	CT			lumbar spine							998
+03a11e13-30a6-4181-8922-07455268f2a3	Myel_042	Calcium Suppression 25 Index[HU*]	526473804	CT			lumbar spine							998
+23da5b8a-1d86-460c-9a3c-13418b3ca135	Myel_042	Calcium Suppression 75 Index[HU*]	526473858	CT			lumbar spine							998
+7a5e33b0-d8db-4e51-93d1-11243232237d	Myel_042	Myel_042_konv	526451768	CT			lumbar spine							998
+2c27ef98-be90-4b22-a9aa-4e761c450b6f	Myel_042	MonoE 80keV[HU]	526451956	CT			lumbar spine							998
+2382628b-729b-4046-89f7-7fca736ac2c9	Myel_043	Calcium Suppression 75 Index[HU*]	558123524	CT			lumbar spine							1058
+ead5d514-2c20-429b-9652-96760ce50df5	Myel_043	MonoE 80keV[HU]	558106260	CT			lumbar spine							1058
+7c783811-a379-4222-a704-4d99d67db441	Myel_043	Calcium Suppression 25 Index[HU*]	558127720	CT			lumbar spine							1058
+c442d123-7879-44ed-8f5f-eb14084fa38b	Myel_043	Calcium Suppression 50 Index[HU*]	558127738	CT			lumbar spine							1058
+37d84590-0b46-4330-88fb-c840696964ee	Myel_043	Myel_043_b_konv	558106446	CT			lumbar spine							1058
+970bc772-1362-489e-985c-c777b401dfee	Myel_043	MonoE 40keV[HU]	558106584	CT			lumbar spine							1058
+70f092eb-58ad-4228-b7b0-6b1f844e3d59	Myel_043	MonoE 120keV[HU]	558104240	CT			lumbar spine							1058
+47efc828-b71a-47ed-a77d-f8f56eede6ce	Myel_043	Calcium Suppression 100 Index[HU*]	558127702	CT			lumbar spine							1058
+4ee93801-3cd2-4724-bba5-ff11415e29e7	Myel_043	MonoE 40keV[HU]	558114192	CT			lumbar spine							1058
+513a4e37-b325-467b-b988-7459d340cd78	Myel_043	Calcium Suppression 100 Index[HU*]	558135268	CT			lumbar spine							1058
+d762af1a-cdeb-4bd9-8034-859b0a9a3e00	Myel_043	Calcium Suppression 50 Index[HU*]	558137270	CT			lumbar spine							1058
+5f7caa9d-1b26-4e95-822d-728ac1794257	Myel_043	MonoE 80keV[HU]	558116164	CT			lumbar spine							1058
+8d63c200-f35d-477c-8e71-c447aced9b53	Myel_043	Myel_043_a_konv	558116310	CT			lumbar spine							1058
+25c170b8-09d3-4580-83b4-d6c89a5d7005	Myel_043	Calcium Suppression 75 Index[HU*]	558137354	CT			lumbar spine							1058
+5073d30a-8541-424a-8d80-9130a3d02de4	Myel_043	Calcium Suppression 25 Index[HU*]	558135358	CT			lumbar spine							1058
+004205b9-fed1-41d0-aa56-910e13823068	Myel_043	MonoE 120keV[HU]	558116038	CT			lumbar spine							1058
+03a846cc-571f-4edf-8e30-630d78cd3fa1	Myel_044	MonoE 80keV[HU]	542281508	CT			lumbar spine							1028
+3b4bac8d-9951-424c-9b4a-774b55883b78	Myel_044	Calcium Suppression 75 Index[HU*]	542304160	CT			lumbar spine							1028
+043ee82f-46e0-4b77-a8bc-bf1d58cce1bd	Myel_044	MonoE 120keV[HU]	542283720	CT			lumbar spine							1028
+47687803-d14a-4289-8f88-214dc383188b	Myel_044	Calcium Suppression 50 Index[HU*]	542304334	CT			lumbar spine							1028
+288a62c8-20a3-4571-aa7f-d6b15307a015	Myel_044	Calcium Suppression 25 Index[HU*]	542302218	CT			lumbar spine							1028
+d930ef27-bdd9-41b8-8056-7c19d4c23cdc	Myel_044	MonoE 40keV[HU]	542283786	CT			lumbar spine							1028
+9844cec6-79d0-49c0-9b02-8fc58ff2f83f	Myel_044	Myel_044_konv	542284036	CT			lumbar spine							1028
+81a90591-a44f-41b1-a7bb-4da07a74e559	Myel_044	Calcium Suppression 100 Index[HU*]	542302182	CT			lumbar spine							1028
+6f15cb5c-3315-4585-84f0-63316ecf83fb	Myel_045	Calcium Suppression 50 Index[HU*]	518559956	CT			lumbar spine							983
+f87a4c57-dc29-4c32-ab1f-ca0fcfa20fe3	Myel_045	Calcium Suppression 25 Index[HU*]	518561898	CT			lumbar spine							983
+3f5874cc-8cf5-4cc6-b80e-8a9b3f4d4b10	Myel_045	Calcium Suppression 100 Index[HU*]	518560112	CT			lumbar spine							983
+f062f3ee-ab80-494b-93e0-eaf238864739	Myel_045	MonoE 80keV[HU]	518540632	CT			lumbar spine							983
+7090e094-fe13-472b-897e-a4fe3ddb0ce7	Myel_045	Myel_045_konv	518542404	CT			lumbar spine							983
+7de4e9fc-2019-41cd-8309-8b74f72e9071	Myel_045	MonoE 40keV[HU]	518540404	CT			lumbar spine							983
+fe89843a-f22e-485a-85a9-7a757b9c8a71	Myel_045	MonoE 120keV[HU]	518542304	CT			lumbar spine							983
+d4e7a570-51b8-4a97-9e11-82c3ff7142bd	Myel_045	Calcium Suppression 75 Index[HU*]	518560064	CT			lumbar spine							983
+9b1375f5-5b48-4c94-a8e8-58e35c9ab3c9	Myel_046	Calcium Suppression 25 Index[HU*]	447881816	CT			lumbar spine							849
+b6adae79-3f53-4bf8-8bfd-c74aafac4b17	Myel_046	Calcium Suppression 75 Index[HU*]	447883478	CT			lumbar spine							849
+50c69575-28af-4e98-aefb-5a31aa839c5f	Myel_046	MonoE 40keV[HU]	447866708	CT			lumbar spine							849
+811c999e-05c3-4029-861d-dc872690c6ef	Myel_046	Myel_046_konv	447866616	CT			lumbar spine							849
+81cd0328-957c-4423-885f-1b4a1da6a833	Myel_046	Calcium Suppression 50 Index[HU*]	447883610	CT			lumbar spine							849
+eda2781f-b553-408f-aaa6-f6a1d3eeb8d8	Myel_046	Calcium Suppression 100 Index[HU*]	447883598	CT			lumbar spine							849
+4d1af2af-b50a-4a2f-ba92-45c80150f391	Myel_046	MonoE 80keV[HU]	447866486	CT			lumbar spine							849
+a98b3364-82cb-4de2-8cf6-9e56c503c42e	Myel_046	MonoE 120keV[HU]	447866516	CT			lumbar spine							849
+7d6d06b6-3dcb-4457-a8f1-7790f0f636ea	Myel_048	Calcium Suppression 25 Index[HU*]	581867638	CT			lumbar spine							1103
+4314fd91-6d84-4a22-b9e6-0abf53fe52d0	Myel_048	MonoE 40keV[HU]	581848012	CT			lumbar spine							1103
+9e6acf35-123a-4251-8fed-9dae2f076cba	Myel_048	MonoE 80keV[HU]	581845800	CT			lumbar spine							1103
+a7f3a4bb-8d77-4baa-8b4a-891b31d2782c	Myel_048	Calcium Suppression 75 Index[HU*]	581870168	CT			lumbar spine							1103
+3aca24e3-dd18-4225-a9b0-524174570679	Myel_048	MonoE 120keV[HU]	581847916	CT			lumbar spine							1103
+fb7204cd-a8de-4ccb-94ad-383674b346ab	Myel_048	Calcium Suppression 50 Index[HU*]	581870066	CT			lumbar spine							1103
+7e0af297-349f-4eef-afa6-74403bda0082	Myel_048	Calcium Suppression 100 Index[HU*]	581869988	CT			lumbar spine							1103
+c9f9d4b5-2f99-4758-9499-9d53e98ec13a	Myel_048	Myel_048_konv	581847886	CT			lumbar spine							1103
+0c9a7181-024c-4150-97cc-47b848229576	Myel_050	Calcium Suppression 100 Index[HU*]	518556004	CT			lumbar spine							983
+83e70848-1d71-4a67-a75c-2b63b7702504	Myel_050	MonoE 80keV[HU]	518536266	CT			lumbar spine							983
+081ef518-dad1-4641-aa9c-776ff7f844f6	Myel_050	MonoE 40keV[HU]	518536338	CT			lumbar spine							983
+2c912c5a-cc9e-4d7b-aef1-5a605804c46d	Myel_050	Calcium Suppression 75 Index[HU*]	518556064	CT			lumbar spine							983
+1defc9c1-3989-45d9-8b3a-0781e4a0b4d6	Myel_050	Calcium Suppression 25 Index[HU*]	518554098	CT			lumbar spine							983
+a5f65cf7-b18f-4bc3-8bf2-9efbbfd7ebe5	Myel_050	Myel_050_konv	518536204	CT			lumbar spine							983
+e5e1cd06-5992-4c7d-9aa2-4f0206d85836	Myel_050	Calcium Suppression 50 Index[HU*]	518556082	CT			lumbar spine							983
+3381dc75-6a68-4760-8610-51f98d7ab903	Myel_050	MonoE 120keV[HU]	518536386	CT			lumbar spine							983
+5a1bbe06-7c3b-4f3f-949d-eb044cf5d517	Myel_051	Calcium Suppression 75 Index[HU*]	538618288	CT			lumbar spine							1021
+5c04fff5-06ae-42a7-9eb6-24fe5f412e99	Myel_051	MonoE 120keV[HU]	538595862	CT			lumbar spine							1021
+c9a1553c-5df6-4ea5-996b-f7dc9a765030	Myel_051	Calcium Suppression 25 Index[HU*]	538618330	CT			lumbar spine							1021
+a9c40762-ea52-4857-88c1-e126a84d687c	Myel_051	Myel_051_konv	538595836	CT			lumbar spine							1021
+3ca52dcd-606e-41d4-9eb0-0d33c139ed74	Myel_051	Calcium Suppression 100 Index[HU*]	538616048	CT			lumbar spine							1021
+f7d5888a-78f9-48c9-9cb7-bc6f3a23030f	Myel_051	MonoE 80keV[HU]	538597946	CT			lumbar spine							1021
+85f8890c-1e39-49eb-a71b-aaf6b3d66e5e	Myel_051	MonoE 40keV[HU]	538598006	CT			lumbar spine							1021
+a372541d-fc7c-40df-8402-83cb09bbdebf	Myel_051	Calcium Suppression 50 Index[HU*]	538618408	CT			lumbar spine							1021
+6f2dff48-3247-434e-b269-cbf2b1150834	Myel_052	Calcium Suppression 100 Index[HU*]	499054782	CT			lumbar spine							946
+74d9788e-fd24-4f7a-826d-eca05408952d	Myel_052	Myel_052_a_konv	499039616	CT			lumbar spine							946
+207e87da-b02d-406d-95b6-fdc099e9029a	Myel_052	MonoE 120keV[HU]	499037562	CT			lumbar spine							946
+4bed986f-a890-45af-a89e-2060ab0dde75	Myel_052	MonoE 40keV[HU]	499039700	CT			lumbar spine							946
+27fd2c65-4aaf-4f23-83f4-1a2e39118c12	Myel_052	Calcium Suppression 75 Index[HU*]	499052878	CT			lumbar spine							946
+0ff7b142-03cb-43c3-91e9-084e587a2be4	Myel_052	MonoE 80keV[HU]	499035856	CT			lumbar spine							946
+7d599c99-b903-48a0-9e9c-005a4086e11b	Myel_052	Calcium Suppression 50 Index[HU*]	499054842	CT			lumbar spine							946
+2b1b1a92-9e90-408e-80eb-c010a028603d	Myel_052	Calcium Suppression 25 Index[HU*]	499054626	CT			lumbar spine							946
+42e707bb-9e15-4f92-900c-41d2924a56de	Myel_052	Calcium Suppression 100 Index[HU*]	499047292	CT			lumbar spine							946
+bbef071d-24d6-4667-8e80-ca3ee2ff565b	Myel_052	Myel_052_b_konv	499028274	CT			lumbar spine							946
+ea634d0f-cfd2-4beb-bbfe-275be75c1d9f	Myel_052	Calcium Suppression 75 Index[HU*]	499048974	CT			lumbar spine							946
+e27b267b-6cf2-4647-a3f0-a1343d0b8bc9	Myel_052	MonoE 80keV[HU]	499030072	CT			lumbar spine							946
+2ebbdec5-7d86-4313-99d2-8b5e39c7e03a	Myel_052	MonoE 120keV[HU]	499030204	CT			lumbar spine							946
+640d35b0-2d76-4954-8999-7c84c73dad03	Myel_052	Calcium Suppression 25 Index[HU*]	499047430	CT			lumbar spine							946
+5440148f-3bf9-4f6e-8919-ec9e045b0eb5	Myel_052	MonoE 40keV[HU]	499029946	CT			lumbar spine							946
+3b86bbfc-9d73-4522-a7aa-8f8dbe4e7c49	Myel_052	Calcium Suppression 50 Index[HU*]	499049004	CT			lumbar spine							946
+c050de8d-257c-4298-9674-eb39151f52d6	Myel_053	Calcium Suppression 100 Index[HU*]	558127796	CT			lumbar spine							1058
+1e3966d7-d937-4fe5-995b-e984a33c9cc2	Myel_053	Calcium Suppression 50 Index[HU*]	558127730	CT			lumbar spine							1058
+ee1234ab-cd0f-4b32-8e8c-ee6837dcd14f	Myel_053	Myel_053_konv	558106628	CT			lumbar spine							1058
+a6d34eb2-696d-404d-9105-a7c1c734b42c	Myel_053	Calcium Suppression 75 Index[HU*]	558131764	CT			lumbar spine							1058
+0c1ac14a-004b-4b77-9f4a-a53fab1b8a94	Myel_053	Calcium Suppression 25 Index[HU*]	558131782	CT			lumbar spine							1058
+5162724b-7736-46da-9f59-27ebbad87320	Myel_053	MonoE 120keV[HU]	558110856	CT			lumbar spine							1058
+b2901beb-3d81-4b76-abb9-6e6a1b53687e	Myel_053	MonoE 40keV[HU]	558108710	CT			lumbar spine							1058
+b1bcf4da-a73a-4aea-a22e-ea95f73cc818	Myel_053	MonoE 80keV[HU]	558110766	CT			lumbar spine							1058
+a0431202-7fed-49d8-a7e5-9542002b2ccd	Myel_054	Calcium Suppression 25 Index[HU*]	518571788	CT			lumbar spine							983
+55d9419b-9d90-493c-b512-35c282b87fa5	Myel_054	MonoE 120keV[HU]	518552104	CT			lumbar spine							983
+281da2ce-272d-452d-9ffb-9d07d24f917a	Myel_054	Calcium Suppression 75 Index[HU*]	518573736	CT			lumbar spine							983
+e87d7096-320c-4f1f-8238-2ef2314997e4	Myel_054	Calcium Suppression 50 Index[HU*]	518573766	CT			lumbar spine							983
+c49e9035-8f54-410a-b8c6-7d98e076f2cc	Myel_054	Myel_054_konv	518554234	CT			lumbar spine							983
+b3702502-b688-4c7a-b7b7-128bc101cbd5	Myel_054	MonoE 40keV[HU]	518554208	CT			lumbar spine							983
+ff5e2aeb-8ba6-4914-b3d6-30e23a1eea3a	Myel_054	Calcium Suppression 100 Index[HU*]	518571650	CT			lumbar spine							983
+a00ff3ec-6242-4e72-bb20-1b1a2e704f7c	Myel_054	MonoE 80keV[HU]	518554100	CT			lumbar spine							983
+7f2035f9-7496-492e-880d-794f89fb03ce	Myel_055	Calcium Suppression 75 Index[HU*]	538625618	CT			lumbar spine							1021
+76b024af-f001-430c-945b-bc27659c8329	Myel_055	MonoE 120keV[HU]	538605036	CT			lumbar spine							1021
+eb56d2ff-4bd6-4481-a90e-b76df1377692	Myel_055	Calcium Suppression 25 Index[HU*]	538625546	CT			lumbar spine							1021
+ec2aac15-6b33-4257-8eb9-80cb094d3a03	Myel_055	Calcium Suppression 50 Index[HU*]	538625534	CT			lumbar spine							1021
+761720cf-ed42-48a5-8f59-b26b8d7b899d	Myel_055	MonoE 40keV[HU]	538605180	CT			lumbar spine							1021
+765eb18a-289f-4cf9-bdb7-f7384414fb59	Myel_055	Myel_055_konv	538603150	CT			lumbar spine							1021
+ba38deb5-7998-433a-853b-9be0d89c0d3d	Myel_055	Calcium Suppression 100 Index[HU*]	538621414	CT			lumbar spine							1021
+8119d14a-6270-44f7-afed-dab3ccc66ec7	Myel_055	MonoE 80keV[HU]	538605156	CT			lumbar spine							1021
+63fe9343-b4d6-4f2a-ac64-46a4b59824af	Myel_056	Myel_056_konv	486898776	CT			lumbar spine							923
+3d1938d0-de5d-4a92-b93f-05095d2ddd31	Myel_056	Calcium Suppression 75 Index[HU*]	486915444	CT			lumbar spine							923
+52d7c2f9-4058-4c7c-8e3d-de5f221a3ac9	Myel_056	Calcium Suppression 100 Index[HU*]	486917278	CT			lumbar spine							923
+64305121-e12b-49e9-85f5-6421df25b3cc	Myel_056	MonoE 80keV[HU]	486898914	CT			lumbar spine							923
+0918cfca-5e62-48c9-85c4-d546b976b260	Myel_056	MonoE 120keV[HU]	486898980	CT			lumbar spine							923
+fb7b6325-76ee-482f-8d02-d6cb613deef8	Myel_056	MonoE 40keV[HU]	486898740	CT			lumbar spine							923
+e59b916e-9968-423e-8680-d2d5db27d691	Myel_056	Calcium Suppression 25 Index[HU*]	486917410	CT			lumbar spine							923
+d625235d-80e3-4155-a3f3-03207cc5049f	Myel_056	Calcium Suppression 50 Index[HU*]	486915456	CT			lumbar spine							923
+2170c131-8934-440c-994b-1d421cc155f2	Myel_057	Calcium Suppression 75 Index[HU*]	526479928	CT			lumbar spine							998
+4e609764-81b2-4977-9417-89c1155b322f	Myel_057	Calcium Suppression 50 Index[HU*]	526477818	CT			lumbar spine							998
+42f6bfa0-047c-428a-8090-c57cade0475f	Myel_057	Calcium Suppression 100 Index[HU*]	526479994	CT			lumbar spine							998
+a16970a6-5c09-4b17-964f-d27383eebb30	Myel_057	Calcium Suppression 25 Index[HU*]	526479850	CT			lumbar spine							998
+67d58583-550c-4642-bd59-a7f15f5abed9	Myel_057	MonoE 80keV[HU]	526460010	CT			lumbar spine							998
+4ce21d5a-2aa3-4254-a68b-ae08f491f4e9	Myel_057	MonoE 120keV[HU]	526460082	CT			lumbar spine							998
+5b5c900e-2f6f-4cf3-b5fb-5abe926a17d0	Myel_057	Myel_057_konv	526457936	CT			lumbar spine							998
+f9d87260-8760-4b3e-a654-dae085689969	Myel_057	MonoE 40keV[HU]	526458074	CT			lumbar spine							998
+8b982773-6e72-4292-9cc8-dc4ce1dcc5bd	Myel_058	Calcium Suppression 75 Index[HU*]	545995618	CT			lumbar spine							1035
+af16fa47-f31d-44c0-8b65-8168b093e86a	Myel_058	Calcium Suppression 25 Index[HU*]	545993332	CT			lumbar spine							1035
+3c501c37-7c33-4ca8-baba-1f8151ddbe77	Myel_058	Calcium Suppression 100 Index[HU*]	545995450	CT			lumbar spine							1035
+993cd65b-b238-4639-b9fa-e96f0386c5e2	Myel_058	MonoE 40keV[HU]	545974780	CT			lumbar spine							1035
+caf1ffe9-e54a-4013-96bf-5098a383db12	Myel_058	Calcium Suppression 50 Index[HU*]	545995480	CT			lumbar spine							1035
+acd30389-28eb-4050-8a1c-7f2ac1353fa8	Myel_058	MonoE 80keV[HU]	545972608	CT			lumbar spine							1035
+18a47d0c-b114-4a2c-88a4-4989c108c6f6	Myel_058	MonoE 120keV[HU]	545972722	CT			lumbar spine							1035
+a4530042-77c3-40f2-9513-13662c631f63	Myel_058	Myel_058_konv	545975258	CT			lumbar spine							1035
+a3eaf717-4d33-4d7b-8279-3ef8bf6851ab	Myel_060	Myel_060_konv	558103732	CT			lumbar spine							1058
+92654472-f7e3-422f-a6cd-8f9cec6a8e50	Myel_060	Calcium Suppression 50 Index[HU*]	558129070	CT			lumbar spine							1058
+bfcfcabb-87d5-461f-b6ce-b695396cdc7b	Myel_060	Calcium Suppression 75 Index[HU*]	558126936	CT			lumbar spine							1058
+ab17c4b3-1e61-4dd4-b809-79aeb828cb9b	Myel_060	MonoE 80keV[HU]	558107964	CT			lumbar spine							1058
+d704f032-848f-41e8-a82d-f181b8bbb3e7	Myel_060	Calcium Suppression 25 Index[HU*]	558129394	CT			lumbar spine							1058
+41aeb2c2-6206-41cd-baed-e0b0a141692a	Myel_060	MonoE 120keV[HU]	558108006	CT			lumbar spine							1058
+3989c88d-c59b-43ae-8c03-86e775e0750b	Myel_060	MonoE 40keV[HU]	558105824	CT			lumbar spine							1058
+c319c058-bb3c-4013-8b36-079e0f3517a3	Myel_060	Calcium Suppression 100 Index[HU*]	558129238	CT			lumbar spine							1058
+0091ba5a-4fdb-43e2-9278-02f95b33fdca	Myel_061	Calcium Suppression 75 Index[HU*]	545993766	CT			lumbar spine							1035
+87cdbbf4-d068-48af-b60d-5a8c818e9e8a	Myel_061	Calcium Suppression 25 Index[HU*]	545995818	CT			lumbar spine							1035
+6806eef6-9063-42b3-867a-503893eea14e	Myel_061	MonoE 120keV[HU]	545977176	CT			lumbar spine							1035
+be36f645-f64d-45cd-bb9d-00586d4e2dc4	Myel_061	MonoE 40keV[HU]	545977182	CT			lumbar spine							1035
+4721f978-fbb8-4ef5-b88f-35a98c6fe43b	Myel_061	Calcium Suppression 50 Index[HU*]	545997888	CT			lumbar spine							1035
+cc191ea9-a042-456d-8f93-334413d9ea13	Myel_061	Calcium Suppression 100 Index[HU*]	545997924	CT			lumbar spine							1035
+7510fff0-f11a-45dd-803b-2cd8cd326f09	Myel_061	Myel_061_konv	545975412	CT			lumbar spine							1035
+8104e883-4aca-4fc0-abbc-f60f73c8c8e3	Myel_061	MonoE 80keV[HU]	545974938	CT			lumbar spine							1035
+2ad71318-20fd-47f3-8c43-d33bcd17e8d9	Myel_062	Calcium Suppression 75 Index[HU*]	577636696	CT			lumbar spine							1095
+f4cf065c-959f-41a0-842b-75788230a084	Myel_062	MonoE 80keV[HU]	577614742	CT			lumbar spine							1095
+254e4f83-de43-41be-bf06-6d2637920995	Myel_062	Calcium Suppression 100 Index[HU*]	577638952	CT			lumbar spine							1095
+3597406d-0368-465c-8e52-74155aad325e	Myel_062	Calcium Suppression 25 Index[HU*]	577641118	CT			lumbar spine							1095
+03f1875b-d601-4bcd-b287-581adb37aa85	Myel_062	Myel_062_konv	577619324	CT			lumbar spine							1095
+e8876953-e4a1-4bb9-8b97-ca2eac72f2b9	Myel_062	MonoE 40keV[HU]	577619314	CT			lumbar spine							1095
+f3c418fe-9e08-4fac-84e5-f5d69364b9df	Myel_062	MonoE 120keV[HU]	577619338	CT			lumbar spine							1095
+71e592ae-70e7-4712-906c-27ac55dba12b	Myel_062	Calcium Suppression 50 Index[HU*]	577641142	CT			lumbar spine							1095
+48cecc2d-c74a-4b51-8ffb-70b133918042	Myel_063	Calcium Suppression 100 Index[HU*]	447869636	CT			lumbar spine							849
+6e4da772-90b7-4116-9bd5-8084041e045f	Myel_063	MonoE 40keV[HU]	447852782	CT			lumbar spine							849
+a8918992-1726-48df-80f0-3289b814636a	Myel_063	Calcium Suppression 75 Index[HU*]	447869672	CT			lumbar spine							849
+e5b4d0f9-7555-4e59-bd34-41acbad7b3aa	Myel_063	Myel_063_konv	447853034	CT			lumbar spine							849
+1119f827-69a9-4479-b8fc-d873097c71f0	Myel_063	Calcium Suppression 25 Index[HU*]	447871382	CT			lumbar spine							849
+15db651c-ee74-48a0-9c22-6cb035644b92	Myel_063	MonoE 120keV[HU]	447852806	CT			lumbar spine							849
+1adbd4c3-37ae-431f-b247-873de0190cf2	Myel_063	Calcium Suppression 50 Index[HU*]	447871364	CT			lumbar spine							849
+43c3fedb-6237-42aa-af19-bcb5ab94ad0f	Myel_063	MonoE 80keV[HU]	447852740	CT			lumbar spine							849
+65fd649a-0c70-4c3b-98ee-e02a2ef74938	Myel_064	Calcium Suppression 50 Index[HU*]	558128730	CT			lumbar spine							1058
+9c5f03af-d96b-4aca-8477-897fee3083ca	Myel_064	MonoE 120keV[HU]	558105364	CT			lumbar spine							1058
+43e4b2ff-d63a-4d47-9c44-7c0463bdd13b	Myel_064	MonoE 80keV[HU]	558105520	CT			lumbar spine							1058
+7506015b-4f70-4ffe-ab48-65a2d6da6001	Myel_064	Myel_064_konv	558107626	CT			lumbar spine							1058
+01c2d350-1acc-46dd-a8fa-a3d77855b5a6	Myel_064	Calcium Suppression 75 Index[HU*]	558128622	CT			lumbar spine							1058
+22055b00-acfe-4f00-8e1e-3577315e984e	Myel_064	Calcium Suppression 100 Index[HU*]	558128658	CT			lumbar spine							1058
+eebf6f46-419e-46ad-8a4a-f8818103a3f3	Myel_064	Calcium Suppression 25 Index[HU*]	558128508	CT			lumbar spine							1058
+03be5e13-2420-437c-8d20-a9d712fd57c4	Myel_064	MonoE 40keV[HU]	558105448	CT			lumbar spine							1058
+6d887b60-3ed6-4c8c-bfcd-bf8872f99d7c	Myel_065	Calcium Suppression 25 Index[HU*]	486911750	CT			lumbar spine							923
+fafd09a3-ca5e-4ab7-a563-04558c55a497	Myel_065	Calcium Suppression 100 Index[HU*]	486909976	CT			lumbar spine							923
+087957a3-72d8-43bc-bf94-50e2d1a684ff	Myel_065	MonoE 40keV[HU]	486893152	CT			lumbar spine							923
+84f49092-629b-4c89-a5ab-6ff2ccc59afa	Myel_065	MonoE 120keV[HU]	486893098	CT			lumbar spine							923
+e87f96b4-163f-4bf8-b89e-7d9de58b5182	Myel_065	Myel_065_konv	486893342	CT			lumbar spine							923
+d89c46fa-9f0e-4d49-9c7c-a5553bfd5f33	Myel_065	MonoE 80keV[HU]	486893434	CT			lumbar spine							923
+59242adc-71cc-4ce8-8831-5988a9481d31	Myel_065	Calcium Suppression 75 Index[HU*]	486909796	CT			lumbar spine							923
+23e7a2e3-11c5-43f0-8a71-be643432c6fe	Myel_065	Calcium Suppression 50 Index[HU*]	486911738	CT			lumbar spine							923
+25419126-7038-422a-a9d1-0f23cab46740	Myel_066	Myel_066_konv	478986398	CT			lumbar spine							908
+b088b434-c1bf-4355-a5b5-8d4fcd1933d4	Myel_066	Calcium Suppression 25 Index[HU*]	479004212	CT			lumbar spine							908
+a6e960e9-bca9-4942-9ede-ad80a8e5477a	Myel_066	Calcium Suppression 100 Index[HU*]	479004242	CT			lumbar spine							908
+ecd782bc-4d56-4062-9ef9-bb5c9de7b513	Myel_066	MonoE 120keV[HU]	478985950	CT			lumbar spine							908
+34a49983-41c0-4bb1-8b72-72c81ebfbedb	Myel_066	Calcium Suppression 75 Index[HU*]	479002294	CT			lumbar spine							908
+8244371b-2a6e-456a-95b2-de8033bf526c	Myel_066	MonoE 80keV[HU]	478986046	CT			lumbar spine							908
+89c24585-422b-490f-b8fe-c07af83b128b	Myel_066	Calcium Suppression 50 Index[HU*]	479004086	CT			lumbar spine							908
+5bcfd16c-3bd7-4ad7-860e-f7e146c260ab	Myel_066	MonoE 40keV[HU]	478984236	CT			lumbar spine							908
+31c35771-37c9-4dba-83a1-6b715d2704f4	Myel_067	MonoE 120keV[HU]	526450974	CT			lumbar spine							998
+64a69d48-1d96-4c1f-9c86-b0236dbca506	Myel_067	Calcium Suppression 25 Index[HU*]	526473032	CT			lumbar spine							998
+de74a4f6-cc97-4551-8697-031e51a928be	Myel_067	MonoE 40keV[HU]	526451034	CT			lumbar spine							998
+0dcef7e8-b863-4116-b845-2a198c17d265	Myel_067	Calcium Suppression 50 Index[HU*]	526472876	CT			lumbar spine							998
+54a22862-3158-4958-8b38-34c48e00928b	Myel_067	MonoE 80keV[HU]	526451034	CT			lumbar spine							998
+1634d58e-53ce-49ea-91f3-fe75730b479b	Myel_067	Calcium Suppression 100 Index[HU*]	526469070	CT			lumbar spine							998
+2b92e919-adcd-44f3-9598-25f35d9e81b1	Myel_067	Myel_067_konv	526451102	CT			lumbar spine							998
+935010e1-b2b1-4199-9a37-ce098184b5d5	Myel_067	Calcium Suppression 75 Index[HU*]	526472942	CT			lumbar spine							998
+b3bdd4e5-e386-4c52-a997-4751001d6374	Myel_068	MonoE 80keV[HU]	538581616	CT			lumbar spine							1021
+ae861741-aa27-4c7f-a2f8-5cf0275cb16c	Myel_068	MonoE 40keV[HU]	538579496	CT			lumbar spine							1021
+6cfb572c-cc6d-4498-9564-9989cccc96d1	Myel_068	Calcium Suppression 75 Index[HU*]	538602072	CT			lumbar spine							1021
+48fd339b-9f07-48fc-98e4-9020665e4418	Myel_068	MonoE 120keV[HU]	538581628	CT			lumbar spine							1021
+161f3ca8-e862-48b1-9647-d6367f51e439	Myel_068	Myel_068_konv	538581526	CT			lumbar spine							1021
+dba5a872-5704-4cd8-a69e-c6b357e41575	Myel_068	Calcium Suppression 50 Index[HU*]	538602084	CT			lumbar spine							1021
+1d55c8ed-920a-48e7-8ff8-b381a4be9bd4	Myel_068	Calcium Suppression 100 Index[HU*]	538601988	CT			lumbar spine							1021
+67d10198-14fc-4f73-b63a-e4e8e0e8b350	Myel_068	Calcium Suppression 25 Index[HU*]	538599910	CT			lumbar spine							1021
+fa61764c-8a07-4f41-be24-64377e1fe72c	Myel_071	Calcium Suppression 100 Index[HU*]	499039550	CT			lumbar spine							946
+bf566f28-5ef3-4b46-b4c5-5f3f963f8c99	Myel_071	Calcium Suppression 50 Index[HU*]	499039664	CT			lumbar spine							946
+f4500b32-2c41-494f-8e0a-7c1c75341671	Myel_071	MonoE 40keV[HU]	499020666	CT			lumbar spine							946
+2bf6bfe4-fc94-408b-b0b2-c6ed804c4b89	Myel_071	Myel_071_konv	499020660	CT			lumbar spine							946
+4ab5203f-494f-485f-893a-3c350a87b175	Myel_071	MonoE 120keV[HU]	499022582	CT			lumbar spine							946
+30a0b887-f8f5-464d-9c69-25fe3fad1714	Myel_071	MonoE 80keV[HU]	499022666	CT			lumbar spine							946
+cb648e51-5d93-4331-a26a-220ef4125e97	Myel_071	Calcium Suppression 75 Index[HU*]	499039514	CT			lumbar spine							946
+589907fd-074d-4dbe-bd4b-a2cb34c737ae	Myel_071	Calcium Suppression 25 Index[HU*]	499041358	CT			lumbar spine							946
+d3c2b7f9-ff9d-466b-8756-268778583aa8	Myel_072	Calcium Suppression 75 Index[HU*]	566035596	CT			lumbar spine							1073
+9bd34336-d896-4189-a994-2da149972903	Myel_072	Calcium Suppression 100 Index[HU*]	566037334	CT			lumbar spine							1073
+8190de74-0ca9-4207-a398-e8d62a4b35c8	Myel_072	MonoE 40keV[HU]	566018206	CT			lumbar spine							1073
+a612037b-e2e6-4322-b6de-bbe89e0d5861	Myel_072	MonoE 80keV[HU]	566018248	CT			lumbar spine							1073
+9c9cdc56-3684-42fd-af1f-cf20910bd5ef	Myel_072	MonoE 120keV[HU]	566018182	CT			lumbar spine							1073
+cd747f92-78bd-454a-aea8-2981b1d08fcb	Myel_072	Calcium Suppression 50 Index[HU*]	566037622	CT			lumbar spine							1073
+68f21c2b-175f-40a8-9fb1-8bec5faa2bcf	Myel_072	Calcium Suppression 25 Index[HU*]	566039894	CT			lumbar spine							1073
+ecddc4de-88aa-44f5-890d-20f561a8025c	Myel_072	Myel_072_konv	566018004	CT			lumbar spine							1073
+e1f83314-241f-4256-b0e6-bbbe68312bf2	Myel_077	Calcium Suppression 75 Index[HU*]	518563848	CT			lumbar spine							983
+adbd4429-178d-4651-bed5-1f59b6eccdbb	Myel_077	Myel_077_konv	518540044	CT			lumbar spine							983
+d250c3b7-79af-45e2-8f7b-efb2e4fed820	Myel_077	Calcium Suppression 100 Index[HU*]	518565658	CT			lumbar spine							983
+208cef74-0fa2-466e-b2e3-3b82bfedf035	Myel_077	Calcium Suppression 25 Index[HU*]	518565814	CT			lumbar spine							983
+a70e3e1e-3937-4fe8-b416-11dfb8005805	Myel_077	MonoE 80keV[HU]	518546268	CT			lumbar spine							983
+59f9b6a8-e642-4987-a7eb-b29ddb3ae5fa	Myel_077	MonoE 40keV[HU]	518546280	CT			lumbar spine							983
+6490d578-acd7-4c3a-b1bc-9151098af456	Myel_077	Calcium Suppression 50 Index[HU*]	518565802	CT			lumbar spine							983
+a26ab09d-43ab-4ae9-84b0-d0846a69403a	Myel_077	MonoE 120keV[HU]	518545980	CT			lumbar spine							983
+72964243-4a1f-41b0-bef4-1a6156487baa	Myel_078	MonoE 40keV[HU]	459457502	CT			lumbar spine							871
+0f427701-cb08-45ac-a95f-9a0cb717fc09	Myel_078	MonoE 80keV[HU]	459459028	CT			lumbar spine							871
+40c155d6-e0ed-47cd-b67d-e4b9d8391f11	Myel_078	Calcium Suppression 75 Index[HU*]	459476472	CT			lumbar spine							871
+a43314cb-1234-4900-811a-b95048ca6df2	Myel_078	Calcium Suppression 100 Index[HU*]	459476568	CT			lumbar spine							871
+d773da9d-a50d-48a0-9232-c92e8cb73d45	Myel_078	MonoE 120keV[HU]	459459016	CT			lumbar spine							871
+acb2cb53-792c-472c-9382-88a3318c5402	Myel_078	Calcium Suppression 50 Index[HU*]	459474898	CT			lumbar spine							871
+00b897dc-13d4-427d-bd31-095812ac41c9	Myel_078	Myel_078_konv	459455600	CT			lumbar spine							871
+323d78db-853f-4a6f-9f79-9a5e03a0a19c	Myel_078	Calcium Suppression 25 Index[HU*]	459476604	CT			lumbar spine							871
+93bac5b6-653c-40cc-8f56-b02cb5c1ba15	Myel_079	MonoE 80keV[HU]	518556048	CT			lumbar spine							983
+66d3e1b1-e157-44f9-a6c3-db610cdeafdf	Myel_079	Calcium Suppression 75 Index[HU*]	518573646	CT			lumbar spine							983
+1d88bebf-3193-4272-8cb1-62d1e51cbf42	Myel_079	Calcium Suppression 50 Index[HU*]	518573748	CT			lumbar spine							983
+34175e99-8fb3-4788-829d-43373434fe77	Myel_079	Myel_079_konv	518547498	CT			lumbar spine							983
+61a69021-ce62-4b4e-aad2-37c4f5161a87	Myel_079	MonoE 120keV[HU]	518558098	CT			lumbar spine							983
+2eeeeee6-8b18-4fc4-882e-e9e9c0268659	Myel_079	Calcium Suppression 100 Index[HU*]	518577530	CT			lumbar spine							983
+2d0ac4fd-68ba-49a1-a139-eb4eb098690f	Myel_079	MonoE 40keV[HU]	518558140	CT			lumbar spine							983
+9ae8945e-631b-40b6-b3a1-e8a490e51723	Myel_079	Calcium Suppression 25 Index[HU*]	518575762	CT			lumbar spine							983
+4e6c3d80-fabe-4cf8-9640-ebec60895d14	Myel_080	Myel_080_konv	459460834	CT			lumbar spine							871
+ba79ca14-df05-4173-970b-6e296d5572a9	Myel_080	MonoE 80keV[HU]	459462732	CT			lumbar spine							871
+3721383b-4dc9-4f02-bd23-3be7beefa065	Myel_080	Calcium Suppression 75 Index[HU*]	459479984	CT			lumbar spine							871
+995c0e10-27a1-4a9b-b17d-60f7bc02c797	Myel_080	MonoE 120keV[HU]	459460762	CT			lumbar spine							871
+eaea0e4b-6143-44b9-967b-78231472f8ee	Myel_080	MonoE 40keV[HU]	459460846	CT			lumbar spine							871
+792f3e1a-e0d7-4122-8408-99de45d62848	Myel_080	Calcium Suppression 100 Index[HU*]	459479942	CT			lumbar spine							871
+9c672c71-d237-4fda-a655-641f78857989	Myel_080	Calcium Suppression 50 Index[HU*]	459479966	CT			lumbar spine							871
+45ff852b-937c-4ea2-a900-42ea66be56a9	Myel_080	Calcium Suppression 25 Index[HU*]	459478332	CT			lumbar spine							871
+744e8337-fc4a-4c21-8477-ae9f700fc047	Myel_081	Calcium Suppression 50 Index[HU*]	499058370	CT			lumbar spine							946
+e445edb3-cf58-4a14-b1cc-0e221d10d0f8	Myel_081	Myel_081_konv	499037576	CT			lumbar spine							946
+b848abbc-1a63-4ce4-aac4-6c78f4f71915	Myel_081	MonoE 40keV[HU]	499039294	CT			lumbar spine							946
+ba6a0876-7245-44f3-bd06-771d78fc28e2	Myel_081	Calcium Suppression 100 Index[HU*]	499058298	CT			lumbar spine							946
+b0897ee9-4b94-4844-b9ad-b0eb76008858	Myel_081	MonoE 80keV[HU]	499039456	CT			lumbar spine							946
+4346bba1-eb4f-4e2b-8a3f-df84df802602	Myel_081	Calcium Suppression 75 Index[HU*]	499056334	CT			lumbar spine							946
+5ab1fce2-b66d-4f65-87d3-64326ab9106f	Myel_081	Calcium Suppression 25 Index[HU*]	499058274	CT			lumbar spine							946
+7090d96a-af4d-44de-afd3-656d91e5b84f	Myel_081	MonoE 120keV[HU]	499039450	CT			lumbar spine							946

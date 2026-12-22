@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "alchemist-alch"
+version = "idc-v26"
+title = "ALCHEMIST: resected lung cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=alchemist_alch"
+citation = "IDC collection ALCHEMIST-ALCH, doi:10.5281/zenodo.19680814"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 1349
+scans = 0
+size_bytes = 2103051785678
+description = "1,349 slides from 1,175 patients. IDC collection ALCHEMIST-ALCH."
+organs = ["lung"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "alchemist_alch"
+table = "alchemist-alch.tsv"

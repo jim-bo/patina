@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-skcm"
+version = "idc-v26"
+title = "TCGA-SKCM: melanoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_skcm"
+citation = "IDC collection TCGA-SKCM, doi:10.5281/zenodo.12690039"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 950
+scans = 0
+size_bytes = 738775655166
+description = "950 slides from 470 patients. IDC collection TCGA-SKCM."
+organs = ["skin"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_skcm"
+table = "tcga-skcm.tsv"

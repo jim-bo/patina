@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "prostate-anatomical-edge-cases"
+version = "idc-v26"
+title = "Prostate CT with unusual anatomy"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_anatomical_edge_cases"
+citation = "IDC collection Prostate-Anatomical-Edge-Cases, doi:10.7937/qstf-st65"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT"]
+stains = []
+slides = 0
+scans = 131
+size_bytes = 16996723514
+description = "131 CT scans from 131 patients. IDC collection Prostate-Anatomical-Edge-Cases."
+organs = ["prostate"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "prostate_anatomical_edge_cases"
+table = "prostate-anatomical-edge-cases.tsv"

@@ -306,21 +306,33 @@ pub struct HttpFetcher {
     signer: Option<Arc<Signer>>,
 }
 
+/// One agent for every file, so files of one bucket share connections: a
+/// DICOM series is dozens to hundreds of files.
+fn agent() -> ureq::Agent {
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT
+        .get_or_init(|| {
+            let tls = ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build();
+            ureq::Agent::config_builder()
+                .tls_config(tls)
+                .user_agent(concat!("patina/", env!("CARGO_PKG_VERSION")))
+                .timeout_connect(Some(Duration::from_secs(15)))
+                .timeout_recv_body(Some(Duration::from_secs(120)))
+                .max_idle_connections(64)
+                .max_idle_connections_per_host(32)
+                .build()
+                .new_agent()
+        })
+        .clone()
+}
+
 impl HttpFetcher {
     pub fn new(https_url: &str) -> Self {
-        let tls = ureq::tls::TlsConfig::builder()
-            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-            .build();
-        let agent = ureq::Agent::config_builder()
-            .tls_config(tls)
-            .user_agent(concat!("patina/", env!("CARGO_PKG_VERSION")))
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_recv_body(Some(Duration::from_secs(120)))
-            .build()
-            .new_agent();
         Self {
             url: https_url.to_owned(),
-            agent,
+            agent: agent(),
             etag: Mutex::new(None),
             last_modified: Mutex::new(None),
             signer: None,

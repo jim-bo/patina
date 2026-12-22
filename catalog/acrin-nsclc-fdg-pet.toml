@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "acrin-nsclc-fdg-pet"
+version = "idc-v26"
+title = "ACRIN 6668: lung cancer FDG-PET"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=acrin_nsclc_fdg_pet"
+citation = "IDC collection ACRIN-NSCLC-FDG-PET, doi:10.7937/tcia.2019.30ilqfcl"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT", "PET", "MR"]
+stains = []
+slides = 0
+scans = 2668
+size_bytes = 141831909942
+description = "2,668 CT, PET and MR scans from 242 patients. IDC collection ACRIN-NSCLC-FDG-PET."
+organs = ["lung"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data-two"
+region = "us-east-1"
+collection = "acrin_nsclc_fdg_pet"
+table = "acrin-nsclc-fdg-pet.tsv"

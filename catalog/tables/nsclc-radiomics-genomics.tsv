@@ -1,0 +1,91 @@
+# IDC collection nsclc_radiomics_genomics, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+375efcf0-4fde-4b18-931e-7fa518113bd6	LUNG3-01	Lung_ 5.0	31063326	CT			lung							59
+5cb3b3af-d315-44f4-82c3-913e34ac3ffc	LUNG3-02	Lung_ 5.0	30010082	CT			lung							57
+ddce15dd-d449-474f-bd86-91d0f4367556	LUNG3-03	Lung 5.0	32109592	CT			lung							61
+57a34b40-527e-4edb-a69a-8221af362977	LUNG3-04	Lung 5.0	32115200	CT			lung							61
+345870b2-abf4-4d19-96ef-8f4325b47dba	LUNG3-05	Longen	120589532	CT			lung							229
+a12ad495-35bb-406b-8773-1ba2a73fd7b1	LUNG3-06	Lung 5.0	32115354	CT			lung							61
+1f8f3842-60fa-4223-b415-9b474863a70c	LUNG3-07	Longen	45277700	CT			lung							86
+da4d697b-93a6-4b75-aa45-8bbfbc8dc4a9	LUNG3-08	LUNG RECO	83229962	CT			lung							158
+4f41ff69-310d-4dd4-bc1c-1c22519efba9	LUNG3-09	CT HD 4/2 B70s Long	73710544	CT			lung							140
+aa791e99-9732-4c38-af8f-66a07d2bc546	LUNG3-10	Longen	50026706	CT			lung							95
+1e1f6593-2c95-43ee-9d28-527b4c56ccd1	LUNG3-11	Longen	132677534	CT			lung							252
+1723f901-5a82-4e93-b79a-457dfa6ec09f	LUNG3-12	Longen	108456446	CT			lung							206
+cf3d80a3-3f6f-4ab5-8264-4e0e8518a4bb	LUNG3-13	thorax	37388808	CT			lung							71
+c85eab76-824e-4142-86e1-f551d8515b14	LUNG3-14	CT 5 MM WHOLEBODY	171218502	CT			lung							325
+5d0645a6-b1aa-48d0-b34e-cbb0be54e941	LUNG3-15	Body-Low Dose CT	123202274	CT			lung							234
+000490e5-4f13-41b6-bcb1-736f5d18da9d	LUNG3-16	Low Dose CT	101090508	CT			lung							192
+7c72c9d3-1b90-4f5b-9e08-a9c31492046d	LUNG3-17	Longen	119009742	CT			lung							226
+fcb393f0-3503-418d-bea4-55df1d3fb19b	LUNG3-18	AbdPelvis 5.0 eFoV	93700126	CT			lung							178
+6633d7af-7f2a-49f1-9a8d-0a3cb34bf4f5	LUNG3-19	AbdPelvis 5.0 eFoV	93714742	CT			lung							178
+f41102aa-5577-459c-9759-6c0c159ad740	LUNG3-20	Low Dose CT	92665286	CT			lung							176
+b950d15f-01c8-411d-97d5-ecd8e97561f5	LUNG3-21	Lung 5.0	38951580	CT			lung							74
+663c81a3-ac91-45c3-a44c-f05e4342812b	LUNG3-22	Longen	124251114	CT			lung							236
+17a9e00d-11f7-46c0-a1c3-2ff455a02cf4	LUNG3-23	Lung 5.0	27371496	CT			lung							52
+dc5c3731-9d64-48c8-9700-c323e5dac422	LUNG3-24	CT HD 4/2 B70s Long	70574820	CT			lung							134
+6aaf2709-6129-4949-bb83-2d57931f1546	LUNG3-25	PET_WholeBody 5.0 eFoV	106354506	CT			lung							202
+763c2dfd-e777-4fe6-aed5-be314243ca7f	LUNG3-26	Longen	43707380	CT			lung							83
+b2715e15-48bd-4691-9367-bf2cd92967cd	LUNG3-27	CT HD 4/2 B70s Long	78478126	CT			lung							149
+bbf8a10a-2036-4cfa-b550-545e4f3ed6c2	LUNG3-28	thorax	45287968	CT			lung							86
+58cb8278-357e-437e-b88a-dbed369eaba3	LUNG3-29	Low Dose CT	91086424	CT			lung							173
+9d1a1e02-c622-4343-bc3c-8fc7088d3bd6	LUNG3-30	Lung 5.0	37899424	CT			lung							72
+50a0f77d-7919-4eb9-ad96-d716d6a71761	LUNG3-31	Body-Low Dose CT	127369106	CT			lung							242
+463bcb04-0fbf-4cce-8d7e-6f49de382fa6	LUNG3-32	Lung_ 5.0	30531028	CT			lung							58
+c031f551-12e9-4ccc-98ff-94f9101ea46b	LUNG3-33	Body-Low Dose CT	145316678	CT			lung							276
+7713cc48-dc3c-433d-a7bb-e38aa66d57ec	LUNG3-34	Body-Low Dose CT	134260606	CT			lung							255
+6c812030-c2e6-46a0-86f1-d18ce96df492	LUNG3-35	Transverse Longen	133227768	CT			lung							253
+10e66a4a-c6fe-4360-88dd-0f8586ee95dc	LUNG3-36	CT Spiral HD 5.0 B30s	187465262	CT			lung							356
+9c7b2086-9a40-402b-bc90-85dc83c47836	LUNG3-37	Longen	51070416	CT			lung							97
+52d168bb-58cc-4e30-bfd7-dcf1a8f4d8ab	LUNG3-38	Thor.Contrast 3.0 B30f	117431624	CT			lung							223
+fe921c3e-f45e-490c-97bb-cd47759ac622	LUNG3-39	Longen	43172072	CT			lung							82
+462e3f30-5812-417e-890a-5aa04cd7e5cc	LUNG3-40	Longen	125832502	CT			lung							239
+6e06c084-282c-4b22-95c0-2274cb4c3ec6	LUNG3-41	CT HD 4/2 B70s Long	57935868	CT			lung							110
+177cb4ab-289d-4dfb-8a22-586e5d0aea8b	LUNG3-42	Body-Low Dose CT	134257876	CT			lung							255
+84b961e1-4eb4-4f7b-a838-af697439fc99	LUNG3-43	Lung 5.0	35793888	CT			lung							68
+d8bc763e-54d5-45e0-b2bf-88ebfbadbc0f	LUNG3-44	Transverse Longen	119535942	CT			lung							227
+e5e65804-6993-41f1-ad0f-399e1ed83e14	LUNG3-45	AbdPelvis 5.0 eFoV	93733906	CT			lung							178
+abbf2ee1-d4b9-4e45-b6a1-1fd56f651bcb	LUNG3-46	Transverse Longen	96892484	CT			lung							184
+78828f6c-cfb8-4c8e-9af6-4a7e2c79804d	LUNG3-47	Body-Low Dose CT	144790864	CT			lung							275
+25d6de8f-66ae-4279-b7cb-6d42c59960a0	LUNG3-48	Low Dose CT	82662618	CT			lung							157
+71ff9cdb-ca6f-4e93-8d20-47b98249f12d	LUNG3-49	Longen	46856364	CT			lung							89
+f41cb67e-0f14-4e57-8fd9-707de8b5e1cf	LUNG3-50	Body-Low Dose CT	134259410	CT			lung							255
+4ded286a-f733-4a9f-8c1e-b14bedc57b4f	LUNG3-51	THORAX 5/5	40036872	CT			lung							76
+d7409b2c-85c8-4b8c-83b2-10a37ab32375	LUNG3-52	Lung_ 5.0	26324332	CT			lung							50
+054ea7d1-9cf6-427d-bcdb-9af19ac1ca6a	LUNG3-53	Body-Low Dose CT	134255898	CT			lung							255
+566fa34e-12d6-48f9-85d3-b868f550fcbd	LUNG3-54	Low Dose CT	92138430	CT			lung							175
+c8eb0094-be41-44eb-bf16-8393fe218b4e	LUNG3-55	Lung_ 5.0	37907544	CT			lung							72
+a55b892d-4719-4780-93dd-a8a8816bdfd3	LUNG3-56	AbdPelvis 5.0 eFoV	93716534	CT			lung							178
+7d5c6c9c-1d82-4f19-97c3-bb23efe62178	LUNG3-57	AbdPelvis 5.0 eFoV	93695762	CT			lung							178
+61754ecd-dde4-4879-ba48-51efd02745a1	LUNG3-58	Lung_ 5.0	33695984	CT			lung							64
+4a9cf593-30ef-453b-83e8-14bed2b497bd	LUNG3-59	Lung 5.0	32636008	CT			lung							62
+1dd7702c-8398-4ecc-9f6a-26c8e47dd9ff	LUNG3-60	Longen	48436394	CT			lung							92
+b4ed5c56-3382-4d4e-8e3a-e1e7d414a8bb	LUNG3-61	Longen	106878166	CT			lung							203
+32e44e68-3f1f-4ddd-b5cb-abb2fff74967	LUNG3-62	Lung_ 5.0	34752172	CT			lung							66
+92d2c7f3-c9ab-4a1b-b53d-c5d51fb6c27f	LUNG3-63	Lung_ 5.0	30010326	CT			lung							57
+3ad4467b-c226-4de0-9edc-8d22b0f5b738	LUNG3-64	WB-CT	90577902	CT			lung							172
+9bedcdd7-e38b-4108-95dd-648a63b594b2	LUNG3-65	Low Dose CT	92138736	CT			lung							175
+0a4692e3-3291-4bcf-9992-3766b778b44b	LUNG3-66	CT 5 mm long	36348698	CT			lung							69
+85295620-8cf2-4006-aaea-5a459553a96c	LUNG3-67	Longen	38959744	CT			lung							74
+639965b4-185c-4b6b-9750-2a8e697ba4e6	LUNG3-68	Lung_ 5.0	31583564	CT			lung							60
+c6f55735-26fd-40af-aa00-f1cef1bd0cd6	LUNG3-69	Low Dose CT	83154966	CT			lung							158
+54e57498-783c-421d-bce4-ab69ce9db03e	LUNG3-70	Body-Low Dose CT	135808634	CT			lung							258
+f4587130-f0a8-4901-986a-43c240d97b14	LUNG3-71	CT 5 MM WHOLEBODY	151122496	CT			lung							287
+6dd7456c-40c1-4cb9-9141-d0ffb9844473	LUNG3-72	Longen	44224572	CT			lung							84
+0110c948-a955-4d6c-9524-9af16978c3e4	LUNG3-73	Transverse Body-Low Dose CT	114776592	CT			lung							218
+f94e0dcc-5ae7-4910-b643-0abbe9a92058	LUNG3-74	Lung_ 5.0	35275160	CT			lung							67
+ba16efa7-4cb2-4bf8-9eb8-a085112c7461	LUNG3-75	Longen	46340560	CT			lung							88
+00fd85d0-63b0-45f4-a07a-688e290230a5	LUNG3-76	Lung 5.0	38952464	CT			lung							74
+35595e1a-65c5-4294-8d4a-86dba8f6f2f3	LUNG3-77	Longen	52133268	CT			lung							99
+a9d21d24-1077-4f6d-b06f-2537a492f250	LUNG3-78	Body-Low Dose CT	134257938	CT			lung							255
+9fd3ede5-e930-42b6-9e23-f6082a8a2316	LUNG3-79	Body-Low Dose CT	126357978	CT			lung							240
+1c58632e-004f-4107-ab4d-bdee8a5af24d	LUNG3-80	Lung_ 5.0	31056804	CT			lung							59
+1759ee50-7659-4b29-aca7-4685c59f61d1	LUNG3-81	CT Spiral HD 5.0 B30s	161666730	CT			lung							307
+5c911ee7-0f2b-4867-90c4-a285582910a6	LUNG3-82	Longen	41075172	CT			lung							78
+9538ac27-d49a-4119-9897-036543ee9b25	LUNG3-83	AbdPelvis 5.0 eFoV	93700810	CT			lung							178
+628d8b1b-b364-4e7d-ae6d-30e4ecbf2bca	LUNG3-84	Lung_ 5.0	34742368	CT			lung							66
+7e8929dd-9e95-4f6f-bf1f-301c7cd4207a	LUNG3-85	Body-Low Dose CT	123202318	CT			lung							234
+529de36e-7717-4465-9c24-30c408dae1de	LUNG3-86	Longen	41065684	CT			lung							78
+62a536ed-e7e6-40d9-9712-c93b13ffbf9e	LUNG3-87	Lung_ 5.0	41593116	CT			lung							79
+4c9bbd0a-6d2a-470b-8ac4-e8dcd1718f1d	LUNG3-88	Body-CT	81105238	CT			lung							154
+96c9a945-1b40-44a8-9f6f-05cf422d6ad7	LUNG3-89	Low Dose CT	83188734	CT			lung							158

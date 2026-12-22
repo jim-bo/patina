@@ -10,7 +10,7 @@ computer.
 
 ## In the app
 
-![The Data catalog searching by organ: facets on the left, the match in the middle, its summary on the right](../screenshots/data-catalog.png)
+![The Data catalog searching by organ: filters on the left, the matches in the middle, the chosen one's summary on the right](../screenshots/data-catalog.png)
 
 **File > Data catalog…** fills the window with the catalog until you close it
 (**Close**, or Escape). The search box takes words and `facet:value` terms;
@@ -18,17 +18,24 @@ every word must appear somewhere in an entry (title, description, organs,
 stains, contents, citation, source). The column on the left lists each
 facet's values with how many datasets each would match; clicking one adds it
 to the search, and the picks show as chips above the results that remove
-themselves when clicked. Values of one facet are alternatives (`organ:eye
-organ:breast` is either); different facets must all hold. The highlighted
-dataset's summary is on the right: slides, size, licence, organ, stain, how it
-loads, state, licence note, citation, its homepage and its page in the
-knowledge base. Only datasets Patina can load are in the catalog.
+themselves when clicked. A long list shows its first eight values and **Show
+all**. Values of one facet are alternatives (`organ:eye organ:breast` is
+either); different facets must all hold. The highlighted dataset's summary is
+on the right: slides, scans, size, licence, organ, stain, how it loads, state,
+licence note, citation, its homepage and its page in the knowledge base. Only
+datasets Patina can load are in the catalog.
+
+The filter and summary columns can be dragged wider. Below 1,000 points the
+summary goes and a click on a dataset opens it; below 700 the filters move
+behind a **Filters** button.
 
 | Facet | Values |
 | --- | --- |
-| `loads` | `streams` (a slide rule streams), `download` |
-| `has` | the entry's `contents`: `slides`, `region-annotations`, `cell-labels`, `slide-labels`, `masks`, `cell-tables`, `clinical`, `embeddings` |
-| `organ`, `stain`, `modality` | the entry's own lists, in lower case |
+| `loads` | `streams` (its slides stream), `download` (scans only, or files that must be copied) |
+| `has` | the entry's `contents`: `slides`, `scans`, `region-annotations`, `cell-labels`, `slide-labels`, `masks`, `cell-tables`, `clinical`, `embeddings` |
+| `organ` | the entry's own list, in lower case |
+| `stain` | the entry's stains by family: `h&e`, `ihc`, `ish`, `multiplex if`, … (one marker is a word: `cd20`) |
+| `modality` | shown as **Image type**: `brightfield`, `multiplex`, `ct`, `mr`, `pet` |
 | `licence` | `open` (CC0, CC BY, public domain), `non-commercial` (any NC), `not-stated` (`NOASSERTION`), `other` |
 | `source` | `aws` (S3), `google` (GCS) |
 | `state` | `loadable`, `verified`; `retired` entries only show when asked for |
@@ -37,9 +44,17 @@ knowledge base. Only datasets Patina can load are in the catalog.
 from the last lock file saved in the config folder under `catalog-locks/`,
 else by listing the source (a second or so; **About this dataset > List the
 source again** refreshes it). **‹ Data catalog** goes back to the search. The
-slide table sorts by case, slide, label or size, filters by text and by label,
-groups by case, and has a tick box per slide; with nothing ticked the actions
-apply to every slide shown. **Open** streams one slide into the viewer.
+table sorts by case, slide, label or size, filters by text and by the fields
+in the column on the left, groups by case, and has a tick box per row; with
+nothing ticked the actions apply to every row shown. **Open** streams one
+slide into the viewer.
+
+A dataset can also hold **CT, MRI and PET scans**, one row per DICOM series.
+**Open** on a scan fetches its folder into
+`<config>/catalog-files/<dataset>/scans/` (the slice viewer reads local
+files), with progress and **Stop**, then shows it in the
+[slice viewer](../radiology.md); opening it again uses the copy. Projects hold
+slides, so **Add** leaves scans out.
 
 The bar at the bottom stays in view:
 
@@ -75,7 +90,7 @@ patina catalog fetch tcga-chol@2026-12-13.lock.tsv --all --filter DX1 --to data/
 | `catalog.show` | One dataset, with its file rules and last resolve |
 | `catalog.resolve` | List the source, save the lock file, report drift since the last one |
 | `catalog.slides` | Slides of a resolved dataset, with a filter |
-| `catalog.open` | Stream a slide (`id` and `slide`, or `url`) |
+| `catalog.open` | Stream a slide (`id` and `slide`, or `url`), or fetch a scan in the background and open it |
 | `catalog.add-to-project` | Add a resolved dataset's slides (all, a `filter`, or named `slides`) to the open project, streamed, with catalog info, a dataset per label and its annotation layers |
 | `catalog.add-layer` | Put a dataset's annotation layers on the project's slides from it (see below) |
 
@@ -530,15 +545,18 @@ DLBC.
 ![A CPTAC-OV slide streamed from IDC as DICOM, with its label](../screenshots/cptac-ov-streamed.png)
 
 The [Imaging Data Commons](https://portal.imaging.datacommons.cancer.gov)
-keeps about 77,000 slide series (TCGA, CPTAC, the Cancer Moonshot Biobank,
-HTAN and more) as DICOM in `s3://idc-open-data`, one folder per series. The
+keeps slides (TCGA, CPTAC, GTEx, the Cancer Moonshot Biobank, HTAN and more)
+and radiology scans as DICOM in `s3://idc-open-data`, one folder per series. The
 bucket holds a million folders, so an `idc` entry does not list it: its lock
 comes from a **slide table** committed beside it in
 [`catalog/tables/`](https://github.com/jim-bo/patina/tree/main/catalog/tables), made by
-[`scripts/make-idc-table.py`](https://github.com/jim-bo/patina/blob/main/scripts/make-idc-table.py) from the
-IDC index (`idc-index-data`). The script joins IDC's main and slide
-microscopy indexes for one collection and lists each series folder for its
-exact size. Resolving such an entry needs no network.
+[`scripts/make-idc-entries.py`](https://github.com/jim-bo/patina/blob/main/scripts/make-idc-entries.py) from the
+IDC index (`idc-index-data`). The script writes both the entry and its table:
+it joins IDC's main and slide microscopy indexes, gives stains and organs
+short common names, and lists each series folder for its exact size. To add a
+collection, add a line to its `SLIDES` or `SCANS` list and run it with the
+collection's id. Resolving such an entry needs no network. The tables are
+compiled into Patina gzipped.
 
 ```toml
 [source]
@@ -548,31 +566,50 @@ collection = "cptac_ov"        # the IDC collection id
 table = "cptac-ov.tsv"         # in catalog/tables/
 ```
 
-A table has one row per slide: `series` (the folder), `case` (patient),
+A table has one row per slide or scan: `series` (the folder), `case` (patient),
 `slide` (the container id), `size`, and what IDC knows about the specimen:
-`dataset`, `stain`, `organ`, `fixative`, `embedding`, `objective`, `mpp`,
-`width`, `height`, `series_uid`. Each becomes a lock row whose key and URL
+`modality` (`Slide`, `CT`, `MR`, `PET`), `dataset`, `stain`, `organ`,
+`fixative`, `embedding`, `objective`, `mpp`, `width`, `height`, `images` (for
+a scan), and `bucket` when a collection uses more than one. Each becomes a lock row whose key and URL
 end in `/` (`s3://idc-open-data/<series>/`), which streams as a DICOM series.
 **Download** fetches a series folder file by file, checked by each file's
 MD5 and the folder's total size.
 
-The IDC entries so far, all CC BY 4.0:
+The entries hold about 77,600 slides and 177,000 scans from IDC release 26
+(December 2026). Left out:
 
-| Entry | Slides | Patients | Size | Notes |
-| --- | --- | --- | --- | --- |
-| `cptac-ov` | 222 | 73 | 58 GB | ovarian serous cystadenocarcinoma; JPEG 2000 tiles, label and overview |
-| `cptac-coad` | 372 | 178 | 70 GB | colon adenocarcinoma |
-| `cmb-pca` | 66 | 50 | 48 GB | Cancer Moonshot Biobank prostate (63 prostate, 3 lung), FFPE |
+- NLST's CT scans (the collection has 203,000 series; its
+  slides are in).
+- Mouse, phantom and test-object collections, and scans of fewer than 5 images
+  (localisers).
+- Scans stored as colour or as secondary captures (screenshots), which the
+  slice viewer does not read, and ultrasound, X-ray and mammography.
+- TCGA CHOL, DLBC and UVM, which have their own entries (above).
+
+![An HTAN-OHSU slide streamed from IDC with its 12 markers as channels](../screenshots/htan-multiplex.png)
+
+**Multiplex slides** (HTAN) keep one DICOM file per marker and pyramid level.
+They open as one slide with a channel per marker, named as the file names it.
+Such a slide can be tens of gigabytes in hundreds of files, so opening one
+takes some seconds.
+
+### Challenge datasets
+
+CAMELYON17, TIGER, MONKEY, LEOPARD, CHIMERA, COBRA and REG2026 stream from
+the public buckets their organisers keep, with the published tumour, tissue
+and cell annotations of CAMELYON17, TIGER and MONKEY as layers. All but
+CAMELYON17 are for non-commercial use; each entry has its licence.
 
 ### Choosing slides by their fields
 
-![CMB-PCA narrowed to its 3 lung slides with the Organ chips](../screenshots/data-catalog-fields.png)
+![CMB-PCA narrowed to its lung slides with the Organ filter](../screenshots/data-catalog-fields.png)
 
 Every slide has fields: the lock's `case`, `slide`, `label`, `stain` and
 `size`, and for an entry with a slide table every table column (`organ`,
 `fixative`, `embedding`, `objective`, `mpp`, `width`, `height`). The dataset
-page's search box takes words and field terms, and shows a row of chips for
-each field with 2 to 12 values, with counts; a chip adds or removes its term.
+page's search box takes words and field terms, and the column on the left
+lists each field with 2 to 60 values (12 for numbers), with counts; clicking
+one adds or removes its term.
 
 | Term | Means |
 | --- | --- |
@@ -732,7 +769,7 @@ overview levels differ because wsi-rs builds them another way.
 
 - **More nuclei layers.** IDC's Pan-Cancer nuclei cover 14 TCGA studies
   (BLCA, BRCA, CESC, COAD, GBM, LUAD, LUSC, PAAD, PRAD, READ, SKCM, STAD, UCEC,
-  UVM); only UVM is in the catalog. Each new TCGA entry gets its layer from
+  UVM); only UVM has them here. Each other TCGA entry gets its layer from
   one run of `scripts/make-idc-layer-table.py`. TIL maps need an overlay kind
   of layer.
 
@@ -745,10 +782,10 @@ overview levels differ because wsi-rs builds them another way.
 - **Other adapters**: GCS listing, plain HTTPS lists, Zenodo, IDC, GDC,
   Hugging Face (13c). `gs://` slides already stream; only listing is missing.
 - **Streaming other formats**: OME-Zarr over HTTP, NDPI.
-- **More IDC collections**: each is one run of
-  `scripts/make-idc-table.py` and a short entry. Clinical fields (stage,
-  diagnosis, age) are not in IDC's slide index; they need IDC's clinical
-  tables or GDC.
+- **Scans in projects**: a scan opens from the catalog, but a project has no
+  place for it yet.
+- **Clinical fields** (stage, diagnosis, age) are not in IDC's slide index;
+  they need IDC's clinical tables or GDC.
 - **TCGA clinical data**: cases carry only the patient barcode; diagnosis,
   stage and the rest are in GDC's clinical files, which need the GDC adapter.
 - **Other URLs for non-administrators**: group members load catalog

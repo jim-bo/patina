@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-read"
+version = "idc-v26"
+title = "TCGA-READ: rectal cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_read"
+citation = "IDC collection TCGA-READ, doi:10.5281/zenodo.12689998, doi:10.7937/k9/tcia.2016.f7ppnpnu"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "MR", "CT"]
+stains = ["H&E"]
+slides = 530
+scans = 30
+size_bytes = 142692699904
+description = "530 slides from 171 patients. 30 MR and CT scans from 3 patients. 3 patients have both slides and scans. IDC collection TCGA-READ."
+organs = ["rectum"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_read"
+table = "tcga-read.tsv"

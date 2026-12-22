@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "ct-colonography"
+version = "idc-v26"
+title = "CT colonography screening (ACRIN 6664)"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ct_colonography"
+citation = "IDC collection CT COLONOGRAPHY, doi:10.7937/k9/tcia.2015.nwtesay1"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT"]
+stains = []
+slides = 0
+scans = 1748
+size_bytes = 494129973476
+description = "1,748 CT scans from 825 patients. IDC collection CT COLONOGRAPHY."
+organs = ["colon"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "ct_colonography"
+table = "ct-colonography.tsv"

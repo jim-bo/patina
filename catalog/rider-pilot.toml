@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "rider-pilot"
+version = "idc-v26"
+title = "RIDER pilot: lung cancer CT"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=rider_pilot"
+citation = "IDC collection RIDER Pilot, doi:10.7937/m87f-mz83"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT"]
+stains = []
+slides = 0
+scans = 133
+size_bytes = 10732325980
+description = "133 CT scans from 8 patients. IDC collection RIDER Pilot."
+organs = ["lung"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "rider_pilot"
+table = "rider-pilot.tsv"

@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "ea1141"
+version = "idc-v26"
+title = "EA1141: abbreviated breast MRI screening"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ea1141"
+citation = "IDC collection EA1141, doi:10.7937/2bas-hr33"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["MR", "CT"]
+stains = []
+slides = 0
+scans = 5159
+size_bytes = 369241922754
+description = "5,159 MR and CT scans from 500 patients. The mammography is not listed: the slice viewer does not show it. IDC collection EA1141."
+organs = ["breast"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "ea1141"
+table = "ea1141.tsv"

@@ -1,0 +1,66 @@
+# IDC collection prostate_3t, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+685be04a-ca32-4ec4-b2ca-45cb8252c817	Prostate3T-01-0001	t2_tse_tra	3121136	MR			prostate							15
+98b8ff07-c5f9-406e-83fe-16bf083c717d	Prostate3T-01-0002	t2_tse_tra_320_p2	4158206	MR			prostate							20
+7c3629a0-09b9-448b-9ea7-e71ab50d99df	Prostate3T-01-0003	t2_tse_tra_320_p2	4991726	MR			prostate							24
+a1762ed2-259e-4b64-a3de-593c5d33a7a2	Prostate3T-01-0004	t2_tse_tra_320_p2	4161792	MR			prostate							20
+b690a985-afed-4e67-9a7e-c0df65c84079	Prostate3T-01-0005	t2_tse_tra_320_p2	4162232	MR			prostate							20
+1d388b43-64d0-49f4-9cd9-82b3bdfbcd95	Prostate3T-01-0006	t2_tse_tra_320_p2	4160344	MR			prostate							20
+3d8ae3ab-0e83-4031-b7b6-9931f9b1dab8	Prostate3T-01-0007	t2_tse_tra_320_p2	4159676	MR			prostate							20
+dc89a0a1-9baf-4737-b953-791172960c70	Prostate3T-01-0008	t2_tse_tra	3120682	MR			prostate							15
+34b1f280-6b84-469f-862e-0510ca912e2c	Prostate3T-01-0009	t2_tse_tra	3536670	MR			prostate							17
+d05264a2-fc9a-4d26-ac8e-a4230e1e59db	Prostate3T-01-0010	t2_tse_tra_320_p2	4159952	MR			prostate							20
+e981db2d-394b-4395-a7e0-8ffdc51efb9d	Prostate3T-01-0011	t2_tse_tra_320_p2	4159352	MR			prostate							20
+1d1b2b2e-ccd2-4aea-a244-1fb850abdb3e	Prostate3T-01-0012	t2_tse_tra_320_p2	4160476	MR			prostate							20
+188c9f40-fa86-4887-83a2-b82bdbdc55ec	Prostate3T-01-0013	t2_tse_tra	3120652	MR			prostate							15
+6acddbb3-f343-4824-9fa5-542e49e72be5	Prostate3T-01-0014	t2_tse_tra_320_p2	4159754	MR			prostate							20
+761f2ee9-3c7c-4e71-bcef-43cc3ec66ef7	Prostate3T-01-0015	t2_tse_tra_320_p2	4160404	MR			prostate							20
+f33a92bc-8041-4026-8054-0e91ff817cab	Prostate3T-01-0016	t2_tse_tra_320_p2	4161578	MR			prostate							20
+ff22bed0-95c1-413c-8624-633714f0611e	Prostate3T-01-0017	t2_tse_tra_320_p2	4160258	MR			prostate							20
+19b3f259-52f1-49d2-ab72-cce1047182bf	Prostate3T-01-0018	t2_tse_tra_320_p2	4159414	MR			prostate							20
+019fb1b3-4d5d-473e-86fa-34f854b80a81	Prostate3T-01-0019	t2_tse_tra	2417794	MR			prostate							18
+6649dd0b-d162-4500-8867-0200abb8c859	Prostate3T-01-0020	t2_tse_tra_320_p2	4160440	MR			prostate							20
+0d1212d9-9600-432e-a70f-37e48287c918	Prostate3T-01-0021	t2_tse_tra_320_p2	4160494	MR			prostate							20
+c515fb02-a871-438c-bb06-dd51f052df88	Prostate3T-01-0022	t2_tse_tra_320_p2	4159716	MR			prostate							20
+1936fa85-b434-4c7c-b705-b12572b24a61	Prostate3T-01-0023	t2_tse_tra_320_p2	4160556	MR			prostate							20
+04535429-a410-4810-82a8-bff2dc2b37f8	Prostate3T-01-0024	t2_tse_tra_320_p2	4161738	MR			prostate							20
+d6812857-4480-417b-bb0f-596537accb28	Prostate3T-01-0025	t2_tse_tra_320_p2	3951276	MR			prostate							19
+40fc33fd-fb4e-4c09-9878-aaa511742925	Prostate3T-01-0026	t2_tse_tra_320_p2	4160036	MR			prostate							20
+5bd56ccb-fa64-4f7e-9d96-7630f8667966	Prostate3T-01-0027	t2_tse_tra_320_p2	4160276	MR			prostate							20
+423b7f3e-78fc-4b8f-942f-5a46b96672dd	Prostate3T-01-0028	t2_tse_tra	3121388	MR			prostate							15
+0cf48630-1e72-4405-b4a4-2ae8728dc808	Prostate3T-01-0029	t2_tse_tra_320_p2	4160626	MR			prostate							20
+3f260732-b8f1-4727-8b68-2534a2c65fee	Prostate3T-01-0030	t2_tse_tra_320_p2	4160938	MR			prostate							20
+5e17a684-162a-452b-9938-9609fccc721e	Prostate3T-01-0031	t2_tse_tra_320_p2	4159344	MR			prostate							20
+b4f0c6b9-4645-4d5b-9b3c-4ba13b5e505d	Prostate3T-01-0032	t2_tse_tra_320_p2	4159838	MR			prostate							20
+0af6aa06-0dca-4564-9676-fd6b3658d097	Prostate3T-01-0033	t2_tse_tra_320_p2	4160198	MR			prostate							20
+19c421ac-af69-4f83-b892-c72b145b21a5	Prostate3T-01-0034	t2_tse_tra_320_p2	4366716	MR			prostate							21
+95db1f00-db90-4a2c-b67f-16d5ad77dc9d	Prostate3T-01-0035	t2_tse_tra_320_p2	4158548	MR			prostate							20
+23964f29-bce6-4017-b90f-9f6c1811e430	Prostate3T-01-0036	t2_tse_tra_320_p2	4160664	MR			prostate							20
+6a95b199-e509-4184-8cb9-019aff603e13	Prostate3T-01-0037	t2_tse_tra_320_p2	4159120	MR			prostate							20
+d7d9317b-496c-4662-b99b-509d7e990e54	Prostate3T-01-0038	t2_tse_tra_320_p2	4158460	MR			prostate							20
+1c02237a-3cbf-426b-a01e-16aa2296a075	Prostate3T-01-0039	t2_tse_tra_320_p2	4992082	MR			prostate							24
+7d5c5fa1-93cb-4001-9580-a0cc9ddceb38	Prostate3T-01-0040	t2_tse_tra_320_p2	4159898	MR			prostate							20
+1fb2720b-8dcd-4038-b8da-008db0865cfb	Prostate3T-01-0041	t2_tse_tra_320_p2	4159794	MR			prostate							20
+75a607d8-9790-4b99-be39-4f8fa826b063	Prostate3T-01-0042	t2_tse_tra_320_p2	4159992	MR			prostate							20
+d7d978f2-26d7-4a11-b06f-25129a110ba7	Prostate3T-01-0043	t2_tse_tra_320_p2	4158508	MR			prostate							20
+2e27d866-5ae0-4a51-8bd6-80b3ce897658	Prostate3T-01-0044	t2_tse_tra_320_p2	4159560	MR			prostate							20
+301023b0-4bcf-436a-9ae9-239382dc8f1e	Prostate3T-01-0045	t2_tse_tra_320_p2	4159440	MR			prostate							20
+f41d155f-b686-4216-9ef9-ec9a30f4d647	Prostate3T-01-0046	t2_tse_tra_320_p2	4160452	MR			prostate							20
+475ca85e-2de9-4527-8890-8b9a731fabb1	Prostate3T-01-0047	t2_tse_tra_320_p2	4160330	MR			prostate							20
+d5f0efc9-f3cc-4999-bf5f-1ea263501581	Prostate3T-01-0048	t2_tse_tra	4370316	MR			prostate							21
+5419434b-2923-4264-820e-50cf5b9f63e2	Prostate3T-01-0049	t2_tse_tra_ERC + anterior spoel	8500542	MR			prostate							21
+12ef0b85-18a3-4eac-9a93-f2ac807d50b9	Prostate3T-01-0050	t2_tse_tra_alleen_ERC+anterior spoel	8423214	MR			prostate							21
+17d8c872-2fc9-4a56-aca3-6001f8ada850	Prostate3T-01-0052	t2_tse_tra	4784274	MR			prostate							23
+7ff7cfb9-db68-41ad-aa6d-08005dd3bb94	Prostate3T-01-0053	t2_tse_tra	3954290	MR			prostate							19
+87eacd54-c7e8-46bb-b6e1-be2c331c8dd0	Prostate3T-01-0054	t2_tse_tra_ERC + anterior spoel	15628904	MR			prostate							19
+025fa4d3-fae5-4206-ba0e-2f09ec6b4893	Prostate3T-01-0055	t2_tse_tra	3536534	MR			prostate							17
+b63e8e4b-8657-4460-9ba0-b28026e78a48	Prostate3T-02-0001	t2_tse_tra	5666446	MR			prostate							19
+5f21e971-1e8a-4c30-bf60-ccd25b8ab358	Prostate3T-02-0002	t2_tse_tra	6262524	MR			prostate							21
+079504dd-a94e-4372-bfed-b4f2236dd092	Prostate3T-02-0003	t2_tse_tra	5666456	MR			prostate							19
+c6c8d350-47c8-4912-9f29-75b27aaa22ba	Prostate3T-02-0004	t2_tse_tra	5666460	MR			prostate							19
+4f505ca4-0761-475a-9393-387c02e94f51	Prostate3T-02-0005	t2_tse_tra	5666058	MR			prostate							19
+17bcb4a0-2eaa-442c-acab-469d317a4f29	Prostate3T-03-0001	t2_tse_tra	5666764	MR			prostate							19
+b54093fe-01d1-451c-bfa6-2ff2b83047f6	Prostate3T-03-0002	t2_tse_tra	6262232	MR			prostate							21
+29ab0ba3-2941-471f-837d-fd46cc03f11a	Prostate3T-03-0003	t2_tse_tra	5666452	MR			prostate							19
+0e91c504-13b6-48bb-8606-96c40fa16a3b	Prostate3T-03-0004	t2_tse_tra	5665992	MR			prostate							19
+698110ea-f2fe-4dfe-91ee-c037bb624bc2	Prostate3T-03-0005	t2_tse_tra	5665626	MR			prostate							19

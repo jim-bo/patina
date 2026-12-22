@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-prad"
+version = "idc-v26"
+title = "TCGA-PRAD: prostate cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_prad"
+citation = "IDC collection TCGA-PRAD, doi:10.5281/zenodo.12689935, doi:10.7937/k9/tcia.2016.yxoglm4y"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "MR", "CT", "PET"]
+stains = ["H&E"]
+slides = 1172
+scans = 193
+size_bytes = 614427939018
+description = "1,172 slides from 500 patients. 193 MR, CT and PET scans from 14 patients. 14 patients have both slides and scans. IDC collection TCGA-PRAD."
+organs = ["prostate"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_prad"
+table = "tcga-prad.tsv"

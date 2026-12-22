@@ -1,0 +1,126 @@
+# IDC collection adrenal_acc_ki67_seg, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+adf126fe-3fb5-472d-baed-03990cfe1a8a	Adrenal_Ki67_Seg_001	Pre Abd 5.0 B40f	31639964	CT			abdomen							60
+1e62b6c5-7603-4395-84b7-4fb84b074a8b	Adrenal_Ki67_Seg_001	Abd Venous 5.0 B40f	32168022	CT			abdomen							61
+5d0e8a1f-c05c-41a5-94c9-015a7b9b5451	Adrenal_Ki67_Seg_002	PRE///FC12/ORG/	29516258	CT			adrenal gland							56
+c5143b57-a2b7-489c-a68a-93ea985c36fc	Adrenal_Ki67_Seg_002	POST///FC12/ORG/	29516476	CT			adrenal gland							56
+8dbb2b62-f65f-4d1c-8f74-1102b7820aea	Adrenal_Ki67_Seg_002	10 min ;delay///FC12/ORG/	27936090	CT			adrenal gland							53
+a84fa783-4804-4c11-9446-0bd656c77979	Adrenal_Ki67_Seg_003	CT series	31180720	CT			adrenal gland							59
+405f5985-31ce-4159-b5ee-db4145c96955	Adrenal_Ki67_Seg_003	CT series	85090368	CT			adrenal gland							161
+ca43f3c9-82b8-45ed-bd48-13857d30fda3	Adrenal_Ki67_Seg_004	Non-Contrast 3.0 B31f	42209028	CT			abdomen							80
+f62a5aed-7950-45c7-9927-9205f6a19a2c	Adrenal_Ki67_Seg_004	Venous 3.0 B31f	46433976	CT			abdomen							88
+78cc7836-eb68-4214-b921-da3bc8af02e9	Adrenal_Ki67_Seg_004	Delay 7.0 B31f	20050984	CT			abdomen							38
+3acfb075-6f8a-4eb9-bf2f-3cdfb636916d	Adrenal_Ki67_Seg_005	No series description	63694654	CT			adrenal gland							121
+db06f4a9-754b-413c-818a-6e121e0d456c	Adrenal_Ki67_Seg_005	Recon 2: PRE	55492030	CT			adrenal gland							105
+d14710e0-1ca8-45de-804a-de5ca20e6d08	Adrenal_Ki67_Seg_005	Recon 2: 15 MIN. DELAY	51269420	CT			adrenal gland							97
+668029cf-41bf-4644-b68a-46b8fa99c3bc	Adrenal_Ki67_Seg_006	/CE/FC01	47439222	CT			adrenal gland							90
+3ce1ecc6-c9c5-467a-b27d-5516367e4b34	Adrenal_Ki67_Seg_006	/CE/FC01	47447138	CT			adrenal gland							90
+22d64e67-90ba-4620-a9c9-6a021ce83f5a	Adrenal_Ki67_Seg_007	AX WO	57631374	CT			adrenal gland							109
+b468c203-b480-4add-adf5-ebfa28b5b57a	Adrenal_Ki67_Seg_007	AX W	61865026	CT			adrenal gland							117
+90ce5715-3e02-4009-b942-d037fe0b26a3	Adrenal_Ki67_Seg_008	NONCONTRAST	29605234	CT			adrenal gland							56
+f3b46365-fa2b-4be3-8d05-68c3e00534e7	Adrenal_Ki67_Seg_008	THINS	114725574	CT			adrenal gland							217
+995c1f4e-2a84-472c-90f4-fdfebeb4ce4f	Adrenal_Ki67_Seg_009	Abd/Pelvis	86160888	CT			adrenal gland							163
+f44633af-5e76-4e01-a7fe-63764fc7e8c2	Adrenal_Ki67_Seg_010	WO THINS	380979676	CT			adrenal gland							721
+bdba53d3-5c69-49e1-9f81-b6a7756168ee	Adrenal_Ki67_Seg_010	40 SEC 120 OMNI	386307544	CT			adrenal gland							731
+a92e8cd1-f0c5-43e0-b911-32dc9885e6ff	Adrenal_Ki67_Seg_010	180 SEC 120 OMNI	386295888	CT			adrenal gland							731
+83af72ef-540c-4eaf-87d4-55b18e939586	Adrenal_Ki67_Seg_011	ABDOMEN AXIAL	50645164	CT			adrenal gland							96
+2be6789f-173c-41a0-8b2f-4f609d7d56e6	Adrenal_Ki67_Seg_012	Recon 2: PRE	61881478	CT			adrenal gland							117
+df2fe837-5f6a-481b-94b8-805ed8ab283b	Adrenal_Ki67_Seg_012	VENOGRAM	406759902	CT			adrenal gland							769
+a51cf7e5-d431-4694-b61f-8895ab32001b	Adrenal_Ki67_Seg_013	ABDO_WO	48512396	CT			abdomen							92
+96979303-d3f7-4ae0-b9ad-ed50a46a1d36	Adrenal_Ki67_Seg_013	WITH_CONTRAST	48518476	CT			abdomen							92
+f4176988-d4e3-4f70-be45-6ab660581db6	Adrenal_Ki67_Seg_013	DELAY	50627036	CT			abdomen							96
+b1030d88-0497-4730-9851-c6959ef697d0	Adrenal_Ki67_Seg_014	Abd_Only 5.0 B31f	31123022	CT			abdomen							59
+18822471-1b61-4a63-a274-3fad8ec8f86a	Adrenal_Ki67_Seg_014	Abd_Only 5.0 B31f	30597312	CT			abdomen							58
+35962dab-636a-4dd5-b587-3f4a08d6f2e8	Adrenal_Ki67_Seg_014	Abd_Only 10 M 5.0 B31f	19520408	CT			abdomen							37
+b217f4b9-2f5a-49d8-aac5-5e12cf2a0192	Adrenal_Ki67_Seg_015	ABDOMEN NON CONTRAST	147677538	CT			adrenal gland							280
+d0db4a42-b592-468e-93f6-5a4e97fab8dc	Adrenal_Ki67_Seg_015	ABDOMEN WITH CONTRAST	144522854	CT			adrenal gland							274
+8b943a05-71ab-4229-bd1f-e10f723e2cfb	Adrenal_Ki67_Seg_015	15 MIN DELAY	144520154	CT			adrenal gland							274
+ba259f52-1944-40d6-af2f-d20c96863231	Adrenal_Ki67_Seg_016	ABDPL	228339226	CT			adrenal gland							433
+9344575e-098d-494b-9c44-e52b731baf7b	Adrenal_Ki67_Seg_017	PRE (2.5MM SOFT)	60777698	CT			adrenal gland							115
+652089c2-c198-4a01-8a4f-3f453c1fd974	Adrenal_Ki67_Seg_017	ABD (2.5MM SOFT)	59720860	CT			adrenal gland							113
+26629e66-5458-46d5-8a1f-c63f4e1339a1	Adrenal_Ki67_Seg_017	2.5 SOFT	54435380	CT			adrenal gland							103
+8dbae7ef-d805-4958-9c7c-2fb8fb122087	Adrenal_Ki67_Seg_018	No series description	101595998	CT			adrenal gland							193
+d43d2db8-ae18-4e0c-9a62-12f6fa4cb31c	Adrenal_Ki67_Seg_018	PRE LIVER ST+	97839430	CT			adrenal gland							185
+07ad14ae-9afd-45e8-8d08-ed5f40abf225	Adrenal_Ki67_Seg_019	PRE LIVER ST+	110550988	CT			adrenal gland							209
+20894880-8f0e-44cd-bf61-0f423553e5f5	Adrenal_Ki67_Seg_019	15MIN DELAY ST NI 21+A0	38617196	CT			adrenal gland							73
+8b2adb45-2914-4340-9507-4fb5ef0a93a1	Adrenal_Ki67_Seg_019	No series description	106863730	CT			adrenal gland							203
+2a33692a-925e-4938-9b5b-f3689df089d2	Adrenal_Ki67_Seg_020	Recon 2: ABD/PLVS W/O CONTRAST	108421188	CT			adrenal gland							205
+b2becb11-0034-449d-b0dc-d08473cfeccf	Adrenal_Ki67_Seg_020	Recon 2: ABD/PLVS W/CONTRAST	108428162	CT			adrenal gland							205
+a72af560-2c19-4a61-876a-b38168f923b3	Adrenal_Ki67_Seg_021	PRE	17412620	CT			adrenal gland							33
+4b37a3a2-b628-4cf6-8996-a32a9b14f594	Adrenal_Ki67_Seg_021	VENOUS	31134822	CT			adrenal gland							59
+fb17d7fa-ee8c-42ee-9e2a-ccb3b55b8ad3	Adrenal_Ki67_Seg_021	DELAY	24274616	CT			adrenal gland							46
+d2f46888-74bc-4086-9e58-92870d3c97b7	Adrenal_Ki67_Seg_022	CT series	52748082	CT			adrenal gland							100
+87040cd1-da73-4d21-ae31-5b5d329c9fce	Adrenal_Ki67_Seg_023	AXIALS	28558408	CT			adrenal gland							54
+08842d16-476f-496b-ba78-24296a8b47fe	Adrenal_Ki67_Seg_024	Abd Pel W/O 5.0 B31s	44855954	CT			abdomen							85
+91795307-6cd8-4f5b-962c-034ab622bc29	Adrenal_Ki67_Seg_024	ABD PEL W 5.0 B31s	48028262	CT			abdomen							91
+d26aa6f0-98f4-4393-87b5-72785fa931b2	Adrenal_Ki67_Seg_024	Kidney Bladder 5.0 B31s	49084608	CT			abdomen							93
+844d966c-6255-4f71-858a-63bc778c4595	Adrenal_Ki67_Seg_025	ABD/PEL-W/O	47990866	CT			adrenal gland							91
+d94cb4cb-d95e-4cb4-9a30-756784f50ed1	Adrenal_Ki67_Seg_025	ABD/PEL-W	47465916	CT			adrenal gland							90
+4fb87cf7-972f-4117-b8c1-1332b9e828e5	Adrenal_Ki67_Seg_026	///FC12/ORG/	25831458	CT			abdomen							49
+c750c1fb-146c-41e4-82b5-6da042cb704f	Adrenal_Ki67_Seg_026	//OMNIPAQUE 350/ VL100/FC12/ORG/	48503564	CT			abdomen							92
+40d4ff94-bdee-415a-8d6d-f3b8c3f79a32	Adrenal_Ki67_Seg_026	DELAYED;15 MINUTE;WASHOUT//OMNIPAQUE 350/ VL100/FC12/ORG/	14763572	CT			abdomen							28
+0dedd565-63a0-4950-9eb7-c60e0e390bd0	Adrenal_Ki67_Seg_027	No series description	97382526	CT			adrenal gland							185
+e503061e-6941-4ea3-95cb-8ec18283c22c	Adrenal_Ki67_Seg_027	PRE LIVER ST+	52366714	CT			adrenal gland							99
+83e0fa69-bea7-40a5-90fb-4a139b52cfa8	Adrenal_Ki67_Seg_027	15 MIN DELAY ST NI 23+ A0	55546556	CT			adrenal gland							105
+4a22d575-1118-406d-b32c-6ef130d551fc	Adrenal_Ki67_Seg_028	ABD/PEL W/O	41653254	CT			adrenal gland							79
+9d996c6e-8a45-405e-833e-30cf49cffb3b	Adrenal_Ki67_Seg_028	UROGRAM WITH	42182808	CT			adrenal gland							80
+23e5f98b-edd6-4f89-aeee-b7b627a4dff5	Adrenal_Ki67_Seg_028	THINS	150802138	CT			adrenal gland							286
+8195f7ea-6c53-4d85-b041-0b85e96e4e40	Adrenal_Ki67_Seg_029	Abdomen 3mm	98120390	CT			abdomen							186
+0a727359-3d64-4ad5-a03d-d0f11a8fa98c	Adrenal_Ki67_Seg_029	8 Min Delay Abdomen 3mm	85989556	CT			abdomen							163
+76eae0e2-3143-4f7c-9ac3-0916c76a4945	Adrenal_Ki67_Seg_030	PRE LIVER ST+	111617694	CT			adrenal gland							211
+4a174d3a-ae71-4c7f-bc17-49ac8cf0f62f	Adrenal_Ki67_Seg_030	15MIN DELAY ST NI 21+ A40	80944292	CT			adrenal gland							153
+f99fdc79-7c14-4115-b617-b65d254e1947	Adrenal_Ki67_Seg_030	No series description	78432964	CT			adrenal gland							149
+700b95b8-fd47-4e71-9ce4-bb467430b5c9	Adrenal_Ki67_Seg_031	Abd w/o 5.0 B30f ST	29019908	CT			abdomen							55
+762620bc-0c8d-41fa-8aa3-4893f7f57018	Adrenal_Ki67_Seg_031	Abd/Pel with 5.0 B30f ST	48020034	CT			abdomen							91
+9d9b37ff-3515-400e-90a1-d7cbbc823e85	Adrenal_Ki67_Seg_031	DELAY 5.0 B30f ST	22690606	CT			abdomen							43
+1b751d4b-2384-41dc-8722-1546c9c0f908	Adrenal_Ki67_Seg_032	ST	81273050	CT			abdomen							154
+197f6051-c4b5-4bd8-9ff0-ba28b1e587d0	Adrenal_Ki67_Seg_032	DELAY*from above diaphragm	57527262	CT			abdomen							109
+a098c6d4-0d44-4579-bd53-7a1e2c9d31a8	Adrenal_Ki67_Seg_033	ABD AX WO CON	49727024	CT			adrenal gland							94
+c79f60d9-7b25-4d9f-b61b-a736da15a81a	Adrenal_Ki67_Seg_033	CAP AX VENOUS	94693466	CT			adrenal gland							179
+375e7f29-c00b-4af5-9c3c-a1171e4fcd6f	Adrenal_Ki67_Seg_034	WO ABD/PELVIS 5mm (SafeCT)	68214480	CT			adrenal gland							129
+a7a7f07a-0efa-4682-9db8-d768e11d30b1	Adrenal_Ki67_Seg_034	CAP W 5mm (SafeCT)	69275716	CT			adrenal gland							131
+19b80de1-de5a-49eb-8736-473ef505423f	Adrenal_Ki67_Seg_034	DELAYS 5mm (SafeCT)	70333796	CT			adrenal gland							133
+93087335-a8ea-46cb-aaa0-3a9b453ae6cf	Adrenal_Ki67_Seg_035	Non Contrast	50193300	CT			abdomen							95
+af288d82-a094-4bef-9e30-6d83aa189308	Adrenal_Ki67_Seg_035	Venous	50203956	CT			abdomen							95
+e50ff197-a22c-4abc-bb29-61be65c9a8f2	Adrenal_Ki67_Seg_035	10 Min Delay	50204478	CT			abdomen							95
+19731926-3d5e-4634-835d-4c8735fc99ef	Adrenal_Ki67_Seg_036	No series description	56324584	CT			adrenal gland							107
+2a9e2197-1321-440f-b86b-7c442e5310f2	Adrenal_Ki67_Seg_036	No series description	37373948	CT			adrenal gland							71
+886860c7-afcf-4939-add4-2b43e6915986	Adrenal_Ki67_Seg_036	No series description	47901820	CT			adrenal gland							91
+5ca81ba6-4399-49f5-95b2-ab425a5bb8c0	Adrenal_Ki67_Seg_037	ABD/PEL W/	47488580	CT			adrenal gland							90
+36514666-5467-44d3-9c49-e5da6a892e8c	Adrenal_Ki67_Seg_037	DELAYS	47480816	CT			abdomen and pelvis							90
+1b155a60-6bbb-433e-ab0e-0a7d5fd70fa8	Adrenal_Ki67_Seg_038	CT series	47093194	CT			adrenal gland							89
+b293a00e-1fa1-4a15-aac7-c3fb70172be9	Adrenal_Ki67_Seg_038	CT series	25402684	CT			adrenal gland							48
+0a658c66-5fca-4c4a-baca-a11ca8d2eb4b	Adrenal_Ki67_Seg_038	Delay	43396604	CT			adrenal gland							82
+5dc412bf-c566-4560-85ab-d00eb5c97371	Adrenal_Ki67_Seg_039	3 AX WO	73915330	CT			abdomen							140
+b7d4f167-a7a1-4ffb-9377-9d3612292400	Adrenal_Ki67_Seg_039	3 AX VENOUS	29573124	CT			abdomen							56
+9387e570-4ca9-4662-bcc6-13f42b1ab850	Adrenal_Ki67_Seg_039	10 MIN DELAY 3	41719920	CT			abdomen							79
+087cd600-5be5-48c3-9479-3aaf30f738ee	Adrenal_Ki67_Seg_040	No series description	60538200	CT			adrenal gland							115
+45e29556-f9dd-44f1-8d47-e555549d036b	Adrenal_Ki67_Seg_040	abd without	48530052	CT			adrenal gland							92
+264221fa-45a9-4c92-a29d-9793e028c4c9	Adrenal_Ki67_Seg_040	delays	41145336	CT			adrenal gland							78
+d543a9e6-ae80-4109-be64-7bc922982a8f	Adrenal_Ki67_Seg_041	ABD/PELVIS	50277086	CT			adrenal gland							95
+85485607-b8cd-437f-b0ab-9c120998bbbb	Adrenal_Ki67_Seg_042	No series description	127920180	CT			adrenal gland							243
+b1bf0e00-26fb-4f96-956d-cbe3ffac580b	Adrenal_Ki67_Seg_042	PRE LIVER ST+ A40	128541606	CT			adrenal gland							243
+7a8512d1-924a-4c96-a4e3-6049034674bc	Adrenal_Ki67_Seg_042	15 MIN DELAY ST+ NI 23 A40	204736310	CT			adrenal gland							387
+c304668b-e231-4f26-952d-230ded0b98e6	Adrenal_Ki67_Seg_043	No series description	88964624	CT			adrenal gland							169
+de2e01e3-e316-4ae0-b5e4-fd31dcb7bd72	Adrenal_Ki67_Seg_043	PRE LIVER ST+ A40	98919208	CT			adrenal gland							187
+15618f6e-dc97-4656-aa35-bcce49acb6a9	Adrenal_Ki67_Seg_043	15 MIN DELAY ST+ NI 21 A40	182518864	CT			adrenal gland							345
+22cafbb0-cee0-4ab0-952b-d0a5fa886ccc	Adrenal_Ki67_Seg_044	Recon 2: AXIAL	58527222	CT			adrenal gland							111
+d0042439-5b99-4c0b-8135-849f9ff3b352	Adrenal_Ki67_Seg_044	10 min delay	21618096	CT			adrenal gland							41
+bbee3eba-982f-4585-89ed-1ee69f0c4224	Adrenal_Ki67_Seg_045	CHEST,ABD WITH	66511040	CT			adrenal gland							126
+4ca0e6af-7eef-4ccb-a7f1-2acea76174b3	Adrenal_Ki67_Seg_045	DELAY	30615672	CT			adrenal gland							58
+eae107ea-51bb-40f6-9e49-6b7339a7c09f	Adrenal_Ki67_Seg_046	No series description	95279768	CT			adrenal gland							181
+cf4ca3a5-9cae-4c3c-aba3-9a1d93356a58	Adrenal_Ki67_Seg_046	ABD W/O THIN	142836268	CT			adrenal gland							271
+f7c6309e-7525-4e67-af2b-b0e772ec4624	Adrenal_Ki67_Seg_046	15 MIN DELAY	142939294	CT			adrenal gland							271
+b80cb8cd-3310-4a04-aaeb-9f9efbf53c46	Adrenal_Ki67_Seg_047	ABD/PELV SFT TISSUE 3X3	77621694	CT			abdomen							147
+c8783ec4-bede-4506-be9d-5a3200fbaec3	Adrenal_Ki67_Seg_048	CT series	45375536	CT			adrenal gland							86
+d88c3466-e1ae-4ae3-a061-579234f60f1c	Adrenal_Ki67_Seg_049	CAP W/O 5.0 I30f 3	72850232	CT			abdomen							138
+51b15691-13f4-4f3b-812d-30e2762ad1af	Adrenal_Ki67_Seg_049	CAP W 5.0 I30f 3	72864838	CT			abdomen							138
+ab1b4f60-5b0a-4739-9888-0d7d82c04b2c	Adrenal_Ki67_Seg_049	Delay 7.0 I41f 3	38016096	CT			abdomen							72
+1f9947c8-373b-47d3-919d-0ee551563b99	Adrenal_Ki67_Seg_050	ABDOMEN/PELVIS W, iDose (3)	88602794	CT			abdomen							168
+61bcbbaa-bf98-4339-9f0d-8d8fcc8ee184	Adrenal_Ki67_Seg_051	ABD AX ART, iDose (4)	63823272	CT			abdomen							121
+08c4d2bc-c91c-4a69-be46-a12d381b2840	Adrenal_Ki67_Seg_052	ABD PEL AX 1.25 DEL 15	171938670	CT			adrenal gland							325
+1c5a6fcc-bf08-4d91-86d9-c0e965df9adf	Adrenal_Ki67_Seg_052	ABD AX 1.25 PRE	106298030	CT			adrenal gland							201
+90d4c029-50af-498f-9903-ce9c42d6e66e	Adrenal_Ki67_Seg_052	No series description	107916098	CT			adrenal gland							205
+f1b8be16-92cc-40a9-996d-de59a606775b	Adrenal_Ki67_Seg_053	ABD AX 3 PRE	48591094	CT			abdomen							92
+ea861d2e-40f5-4608-9684-46b6cb2a6b41	Adrenal_Ki67_Seg_053	ABD AX 3 PV	48601254	CT			abdomen							92
+5d000f8c-4a05-49da-82f1-fb6d5025f8a3	Adrenal_Ki67_Seg_053	ABD AX 3 DEL	58109568	CT			abdomen							110

@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cptac-gbm"
+version = "idc-v26"
+title = "CPTAC-GBM: glioblastoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_gbm"
+citation = "IDC collection CPTAC-GBM, doi:10.5281/zenodo.12666788"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 462
+scans = 0
+size_bytes = 100948510160
+description = "462 slides from 178 patients. IDC collection CPTAC-GBM."
+organs = ["brain"]
+contents = ["slides"]
+kb = "cptac"
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cptac_gbm"
+table = "cptac-gbm.tsv"

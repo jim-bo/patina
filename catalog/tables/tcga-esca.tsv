@@ -1,0 +1,505 @@
+# IDC collection tcga_esca, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+f33b61f8-64dd-47d0-ae14-b4eed552caf0	TCGA-2H-A9GF	TCGA-2H-A9GF-01A-01-TS1	285671514	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	107568	34045	
+168b5c0b-e5d1-4600-9aad-d3867848926b	TCGA-2H-A9GF	TCGA-2H-A9GF-01Z-00-DX1	2462693192	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	133464	89088	
+ce79dd9d-d49a-4ffd-b756-2bb9375c5c9e	TCGA-2H-A9GF	TCGA-2H-A9GF-11A-01-TS1	26461272	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	34018	10054	
+0114c538-5ab7-4abe-99a1-30ae9b0c5bd6	TCGA-2H-A9GG	TCGA-2H-A9GG-01A-01-TS1	102269656	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	21911	30949	
+ea85fa3c-1b6d-45cd-aca0-9a986153245c	TCGA-2H-A9GG	TCGA-2H-A9GG-01Z-00-DX1	1662582114	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	105576	87743	
+17ca99ba-f15f-4c1a-acf0-6003b5e8fbb8	TCGA-2H-A9GG	TCGA-2H-A9GG-11A-01-TS1	80925586	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	52028	15069	
+c6c89da6-562e-4ae4-a9a4-e7d8764ca7dc	TCGA-2H-A9GH	TCGA-2H-A9GH-01A-01-TS1	579566336	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	123504	37454	
+a810e761-6795-4be2-b184-3e2919e4f3c3	TCGA-2H-A9GH	TCGA-2H-A9GH-01Z-00-DX1	1038597988	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	95616	79847	
+3ba6d86c-0228-4fbd-9c9b-8b532cc0a1dd	TCGA-2H-A9GH	TCGA-2H-A9GH-11A-01-TS1	173823994	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	68036	19575	
+674ba5a2-dceb-4cc9-a400-8f76b9b43db2	TCGA-2H-A9GI	TCGA-2H-A9GI-01A-01-TSA	238185180	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	97608	25342	
+481d56a4-ea3b-40a8-9f0c-3c7f5aa909f3	TCGA-2H-A9GI	TCGA-2H-A9GI-01Z-00-DX1	2092399132	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	147408	89597	
+dff9387c-e21c-48cd-88bc-506186180d34	TCGA-2H-A9GI	TCGA-2H-A9GI-11A-01-TSA	62487782	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	50027	14435	
+05295c58-08fb-4dbb-a933-0240a3cf8444	TCGA-2H-A9GJ	TCGA-2H-A9GJ-01A-01-TS1	290863324	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	103584	30019	
+f207de19-dad3-4ea3-b26b-e33424425afc	TCGA-2H-A9GJ	TCGA-2H-A9GJ-01Z-00-DX1	1806130300	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	107567	83168	
+09867216-b8a7-4392-b993-a7d99f314ef9	TCGA-2H-A9GJ	TCGA-2H-A9GJ-11A-01-TSA	56378876	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	44023	12429	
+3aa54d95-8f9a-4159-a9f5-8a63b12903e1	TCGA-2H-A9GK	TCGA-2H-A9GK-01A-01-TS1	323241060	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	143424	28329	
+3eb8a157-72e8-4ae2-8eb3-8c4f1d542001	TCGA-2H-A9GK	TCGA-2H-A9GK-01Z-00-DX1	1621197576	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	79680	87531	
+271b876a-9c42-488c-8737-85135a2567a6	TCGA-2H-A9GK	TCGA-2H-A9GK-11A-01-TS1	110684012	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	56030	18242	
+cd61226d-37d7-4078-aa40-4b484dd9b652	TCGA-2H-A9GL	TCGA-2H-A9GL-01A-01-TSA	182609848	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	93624	20189	
+e574a836-a09e-43e2-b482-fabe8ef44eca	TCGA-2H-A9GL	TCGA-2H-A9GL-01Z-00-DX1	1181734344	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	81672	85124	
+05ad98d2-6bd2-4878-a9ac-eded9eaa6b23	TCGA-2H-A9GL	TCGA-2H-A9GL-11A-01-TS1	98404648	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	48025	24549	
+050823dc-6305-48fa-bb84-90127711c5ed	TCGA-2H-A9GM	TCGA-2H-A9GM-01A-01-TS1	295048928	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	121512	29733	
+630623da-4f8f-4470-867c-6046f6a46fbb	TCGA-2H-A9GM	TCGA-2H-A9GM-01Z-00-DX1	1423218158	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	121512	61728	
+ee503e78-83fe-434e-b106-a8ab0e2d85f0	TCGA-2H-A9GM	TCGA-2H-A9GM-11A-01-TS1	86982340	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	42022	16913	
+8e685005-47e6-430e-9d9e-23505f5f8ca1	TCGA-2H-A9GN	TCGA-2H-A9GN-01A-01-TS1	139596592	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	37847	27918	
+f19c66aa-f562-4ed9-a296-7f4e0cf70c53	TCGA-2H-A9GN	TCGA-2H-A9GN-01Z-00-DX1	2434296116	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	115536	88087	
+2e2a7b23-7008-4498-b577-de313f414459	TCGA-2H-A9GN	TCGA-2H-A9GN-11A-01-TS1	63038772	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	42022	14096	
+91004745-5281-4954-ac9c-6210ce139536	TCGA-2H-A9GO	TCGA-2H-A9GO-01A-01-TS1	292398558	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	95616	31287	
+9cc2e0e0-a3a7-431d-9d94-d0f32a947a4b	TCGA-2H-A9GO	TCGA-2H-A9GO-01Z-00-DX1	2771116446	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	121512	89546	
+524e2f75-b081-45d4-ac2c-a9b7f8ad0716	TCGA-2H-A9GO	TCGA-2H-A9GO-11A-01-TS1	67732372	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	46024	14591	
+1f0a20f5-e955-4b53-8dde-1f282710c7b3	TCGA-2H-A9GQ	TCGA-2H-A9GQ-01A-01-TSA	301107970	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	95616	32413	
+ade144a9-3160-46f3-aeae-53343e3563c7	TCGA-2H-A9GQ	TCGA-2H-A9GQ-01Z-00-DX1	2295375526	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	127488	89556	
+676e14ed-a457-47f0-833c-389c6e97c05f	TCGA-2H-A9GQ	TCGA-2H-A9GQ-11A-01-TSA	88729230	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	62033	16287	
+b09edb42-0e46-491c-90f7-7d2f66ec050a	TCGA-2H-A9GR	TCGA-2H-A9GR-01A-01-TSA	160847054	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	97608	18106	
+a4b8f40b-5827-40f9-b37f-7f47301eb6c7	TCGA-2H-A9GR	TCGA-2H-A9GR-01Z-00-DX1	2019367764	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	137448	79930	
+ca944664-a52f-48f1-9f6d-9c9c6c2c8f75	TCGA-2H-A9GR	TCGA-2H-A9GR-11A-01-TS1	115318416	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	66035	19465	
+bcbdd894-6e47-4f3f-886c-01f78d5e023c	TCGA-IC-A6RE	TCGA-IC-A6RE-01A-01-TS1	148495002	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	92344	23579	
+0b0f8de6-1acc-481c-8981-acd220b7da5f	TCGA-IC-A6RE	TCGA-IC-A6RE-11A-01-TS1	82320156	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	48025	13301	
+9bdc81f9-d404-4ae6-92fb-3affd17f14e3	TCGA-IC-A6RF	TCGA-IC-A6RF-01A-01-TS1	336138900	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	108528	26481	
+723f3591-5057-4ec8-ac06-ec90c5fe574c	TCGA-IC-A6RF	TCGA-IC-A6RF-11A-02-TSB	70875856	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	52028	12767	
+eaa49e5a-7b89-47dc-8543-a2e3283e11d0	TCGA-IG-A3I8	TCGA-IG-A3I8-01A-01-TSA	265725610	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	105671	34376	
+8b667c57-9c47-4aa3-9ff4-5af8dc558210	TCGA-IG-A3I8	TCGA-IG-A3I8-01Z-00-DX1	1006821578	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	97103	65154	
+6027e306-064d-44e7-95e4-56d04642de35	TCGA-IG-A3I8	TCGA-IG-A3I8-11A-01-TS1	38532736	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	38020	11951	
+1154cf90-b43d-4c03-bec8-ba67704a9292	TCGA-IG-A3QL	TCGA-IG-A3QL-01A-01-TSA	150017250	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	64735	23144	
+36d5d0a6-7cbc-4eec-ad13-58d4119393f3	TCGA-IG-A3QL	TCGA-IG-A3QL-01Z-00-DX1	284336194	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	64735	35430	
+20b0e84f-5d9d-44d7-9725-bc3ea88f3d6a	TCGA-IG-A3Y9	TCGA-IG-A3Y9-01A-01-TSA	591129900	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	117096	39446	
+32361bfa-97fe-42d5-9f9b-b8cb7cac4d3c	TCGA-IG-A3Y9	TCGA-IG-A3Y9-01Z-00-DX1	820399638	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	103768	61699	
+456e7fde-a89c-46b6-b7da-7500531c38a8	TCGA-IG-A3YA	TCGA-IG-A3YA-01A-01-TSA	262597526	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	84728	29858	
+8dff8323-228d-4c51-a4f5-0fd8e1c6deae	TCGA-IG-A3YA	TCGA-IG-A3YA-01Z-00-DX1	1308592538	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	109480	87401	
+60229def-4008-4abd-8293-79d3d8867f3c	TCGA-IG-A3YB	TCGA-IG-A3YB-01A-01-TSA	453831424	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	117096	38457	
+82c6fe2b-94f7-4a89-8ef0-6870ce50cf79	TCGA-IG-A3YB	TCGA-IG-A3YB-01Z-00-DX1	497396940	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	59976	69020	
+5bb54662-c2e1-404b-b702-ed150a5cea4a	TCGA-IG-A3YC	TCGA-IG-A3YC-01A-01-TSA	335150526	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	90440	32960	
+dfc39fd1-69f5-48d5-99ee-688a08b1636e	TCGA-IG-A3YC	TCGA-IG-A3YC-01Z-00-DX1	1270168454	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	106624	73306	
+2444b23b-ac26-4183-b562-a290ae147d9a	TCGA-IG-A4P3	TCGA-IG-A4P3-01A-01-TSA	253402594	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	72352	30374	
+0f30162a-1255-4e8d-a27a-c115d1c437ba	TCGA-IG-A4P3	TCGA-IG-A4P3-01Z-00-DX1	1306412840	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	122807	76189	
+08cbb03a-87a8-4ed5-b38e-7b9beee904fa	TCGA-IG-A4QS	TCGA-IG-A4QS-01A-01-TSA	384884600	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	120904	24629	
+7aa703ec-691c-4343-b5a0-db4263d50005	TCGA-IG-A4QS	TCGA-IG-A4QS-01Z-00-DX1	2054914914	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	128520	78225	
+624fcfa7-b758-47b1-accb-0724f0f384ca	TCGA-IG-A4QT	TCGA-IG-A4QT-01A-02-TSB	162648432	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	88536	20710	
+fdc0cd27-1ff9-43e5-b182-e950e704d055	TCGA-IG-A4QT	TCGA-IG-A4QT-01Z-00-DX1	773010930	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	103767	62221	
+c1461b3b-89d7-42eb-bc5e-256c919a3326	TCGA-IG-A50L	TCGA-IG-A50L-01A-01-TSA	234986106	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	80919	25312	
+9267aa90-c41c-47df-a4e5-fe33719816dc	TCGA-IG-A50L	TCGA-IG-A50L-01Z-00-DX1	1243816744	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	100912	81710	
+64e049a1-7258-45ca-8915-9bf78f596991	TCGA-IG-A51D	TCGA-IG-A51D-01A-01-TSA	261372630	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	86632	32433	
+83015735-cc5b-4e6e-b4d2-db1fb045146e	TCGA-IG-A51D	TCGA-IG-A51D-01Z-00-DX1	1365290058	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	128520	62983	
+acd6168c-5b49-4e2f-9444-990e3ebaadcb	TCGA-IG-A5B8	TCGA-IG-A5B8-01A-01-TSA	189785748	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	88536	21703	
+abc3b3af-15b8-424a-b4c2-438acd1c0a32	TCGA-IG-A5B8	TCGA-IG-A5B8-01Z-00-DX1	693405500	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	53624	74060	
+eaf3f38f-4da1-4a5b-8d8f-de0fca94d826	TCGA-IG-A5S3	TCGA-IG-A5S3-01A-01-TSA	220530078	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	88536	25170	
+5e13bcb9-3854-4851-8f90-c7fb599a0a66	TCGA-IG-A5S3	TCGA-IG-A5S3-01Z-00-DX1	682549040	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	93296	55253	
+c69549ae-d923-4354-95ea-3490925074c1	TCGA-IG-A625	TCGA-IG-A625-01A-01-TSA	216955390	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	84727	31545	
+bca8828d-29f6-4805-b2f3-565ea2a0db65	TCGA-IG-A625	TCGA-IG-A625-01Z-00-DX1	1079760354	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	84728	79537	
+eebd4cfb-c73c-46ba-9aed-2e07b2fbe026	TCGA-IG-A6QS	TCGA-IG-A6QS-01A-01-TSA	204490724	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	88535	21888	
+9618f6f7-1c65-42d7-8e14-cdfb7987a54e	TCGA-IG-A6QS	TCGA-IG-A6QS-01Z-00-DX1	794663056	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	100912	58384	
+362da87c-5433-42b3-9d63-8211929de9c7	TCGA-IG-A7DP	TCGA-IG-A7DP-01A-03-TSC	334366008	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	112336	24492	
+662ba832-5fbc-40de-9ac3-01a2fafe88cb	TCGA-IG-A7DP	TCGA-IG-A7DP-01Z-00-DX1	1854010780	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	117096	88465	
+ba11bb21-97d1-4c3c-b3f8-5028c9e2665f	TCGA-IG-A8O2	TCGA-IG-A8O2-01A-01-TSA	163095784	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	79680	20965	
+a2ec8006-82f4-4dfa-9fda-a1d4525ce615	TCGA-IG-A8O2	TCGA-IG-A8O2-01Z-00-DX1	921816160	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	77688	66302	
+a8c92a09-34c8-4d43-a78a-f5fe2dbab650	TCGA-IG-A97H	TCGA-IG-A97H-01A-01-TSA	341569352	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	105576	32271	
+57c42336-b84a-44a1-bea2-70248dc3b543	TCGA-IG-A97H	TCGA-IG-A97H-01Z-00-DX1	2218241960	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	144595	92651	
+54c208a1-944a-4065-90a7-9651fb019cb7	TCGA-IG-A97I	TCGA-IG-A97I-01A-01-TSA	290399564	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	83664	30940	
+8f0020fa-a190-4e7f-8a81-d2e6361f7f6b	TCGA-IG-A97I	TCGA-IG-A97I-01Z-00-DX1	315668752	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	49794	65413	
+89e44fbb-d4f4-411f-814c-baef292bd32b	TCGA-JY-A6F8	TCGA-JY-A6F8-01A-01-TS1	284005632	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	92886	37866	
+c0e1780a-49a3-48ef-864b-3620f8d941fd	TCGA-JY-A6F8	TCGA-JY-A6F8-01Z-00-DX1	1694784238	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	93423	79938	
+26772d4d-c27c-410c-9228-30540e335fc3	TCGA-JY-A6FA	TCGA-JY-A6FA-01A-01-TS1	218258762	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	93843	34036	
+a1a6a0f6-8b36-4522-8136-71db53c1e4f3	TCGA-JY-A6FA	TCGA-JY-A6FA-01Z-00-DX1	1866685890	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	103910	79454	
+075f5b4e-71a0-49cd-bfa8-12efa53ba5ec	TCGA-JY-A6FB	TCGA-JY-A6FB-01A-01-TS1	281756506	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	75207	19565	
+41712e9e-2852-401d-988c-2b984b0882ee	TCGA-JY-A6FB	TCGA-JY-A6FB-01Z-00-DX1	2177325546	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	112489	89761	
+9c86549f-89d7-46d9-b7b0-81a77dde9baa	TCGA-JY-A6FD	TCGA-JY-A6FD-01A-01-TS1	283391096	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	89055	35338	
+c46123a1-4f5e-4f73-a331-7f8a88415757	TCGA-JY-A6FD	TCGA-JY-A6FD-01Z-00-DX1	1499444850	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	88657	74784	
+71eac4d9-a01d-49d6-bac5-3ed167a7bbed	TCGA-JY-A6FE	TCGA-JY-A6FE-01A-01-TS1	645815272	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	83775	30396	
+4cea1e85-7823-42b7-b798-e1f589aa168b	TCGA-JY-A6FE	TCGA-JY-A6FE-01Z-00-DX1	2059109290	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	102003	89761	
+9cd3424f-bd33-4b8e-a173-b404495927b4	TCGA-JY-A6FG	TCGA-JY-A6FG-01A-01-TS1	832317520	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	96151	31244	
+977a1747-9bd3-4dae-a70f-d953c0f5d817	TCGA-JY-A6FG	TCGA-JY-A6FG-01Z-00-DX1	2541223402	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	124882	89761	
+d488091b-baf1-4bb0-b60e-0f4f2bc6a87e	TCGA-JY-A6FH	TCGA-JY-A6FH-01A-01-TS1	109658704	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	68946	21938	
+32bfd738-8977-4fab-bf49-375ffc3e3db4	TCGA-JY-A6FH	TCGA-JY-A6FH-01Z-00-DX1	2187006546	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	133462	72369	
+2bca2907-8453-466f-9d20-c7ffa4c0136a	TCGA-JY-A938	TCGA-JY-A938-01A-01-TS1	166384918	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	75695	28825	
+0cf44286-9d55-4669-84c0-1a59eff3a156	TCGA-JY-A938	TCGA-JY-A938-01Z-00-DX1	1206803394	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	87703	60451	
+cab07c36-7526-45c8-9f05-2555d3781928	TCGA-JY-A939	TCGA-JY-A939-01A-01-TS1	127484586	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	81671	19463	
+2f986604-f2ff-4104-99d1-f48aa0271050	TCGA-JY-A939	TCGA-JY-A939-01Z-00-DX1	1470687746	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	94377	72046	
+c5543812-698b-4041-9f5e-c8fab423d670	TCGA-JY-A93C	TCGA-JY-A93C-01A-01-TS1	134273138	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	71711	23913	
+0630a7b9-6496-44c0-b1a6-115909167623	TCGA-JY-A93C	TCGA-JY-A93C-01Z-00-DX1	1406502792	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	81984	83319	
+6fc40de2-ba13-46d5-9c74-b811f4489cc4	TCGA-JY-A93D	TCGA-JY-A93D-01A-01-TS1	279737302	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	87647	30396	
+ce9d8ae0-5de9-4f41-b290-f2a81a6ad0c0	TCGA-JY-A93D	TCGA-JY-A93D-01Z-00-DX1	1724852408	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	102003	74784	
+00e739e1-bf66-4e3c-b34c-3fd9adeac0bd	TCGA-JY-A93E	TCGA-JY-A93E-01A-01-TS1	126534858	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	65735	22019	
+b224f02f-4248-4654-9430-b28b92d81ce0	TCGA-JY-A93E	TCGA-JY-A93E-01Z-00-DX1	1776305180	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	110583	71402	
+4293dcdc-5d6e-4932-99f9-ad8aa706fe55	TCGA-JY-A93F	TCGA-JY-A93F-01A-02-TS2	209093264	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	79679	27550	
+20c79824-50f6-4ba8-8e38-c4daa3800420	TCGA-JY-A93F	TCGA-JY-A93F-01Z-00-DX1	1542284822	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	98190	69631	
+fbcf2bcb-2360-4e9d-a0fb-f160ca54d434	TCGA-KH-A6WC	TCGA-KH-A6WC-01A-01-TS1	173999368	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	106623	18816	
+00af288c-4026-439c-9a6f-7c589e1e2798	TCGA-KH-A6WC	TCGA-KH-A6WC-01Z-00-DX1	352757360	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	83664	58758	
+b2ad06ca-57a7-4b2e-8e3d-93e2f773c93a	TCGA-L5-A43C	TCGA-L5-A43C-01A-01-TSA	126063420	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	85680	17517	
+fe36282a-a6a1-407e-aa0b-062761732835	TCGA-L5-A43C	TCGA-L5-A43C-11A-01-TSA	41088762	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	35856	13285	
+defdc0c9-a7da-40ef-b10d-e8e9c22e1ab9	TCGA-L5-A43E	TCGA-L5-A43E-01A-01-TSA	195128438	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	88536	24580	
+907af16d-682c-4ec2-aca6-bcdd6de68459	TCGA-L5-A43E	TCGA-L5-A43E-01Z-00-DX1	791964062	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	73734	78276	
+e9758b51-d8c8-4b45-8834-ef957c99dc4a	TCGA-L5-A43E	TCGA-L5-A43E-11A-01-TSA	46369114	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	39840	10801	
+2c4be96e-24eb-443d-9c61-475235dad2ad	TCGA-L5-A43H	TCGA-L5-A43H-01A-01-TSA	137486542	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	86632	18006	
+1ecb7b10-ab13-4724-9efd-7312f8e7d890	TCGA-L5-A43H	TCGA-L5-A43H-01Z-00-DX1	1962398658	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	130424	82000	
+31e01b54-2aa5-4e23-bb8c-e0e763da4583	TCGA-L5-A43H	TCGA-L5-A43H-11A-01-TSA	63613104	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	41832	16923	
+5a46aa07-3277-4337-8656-836739c2500e	TCGA-L5-A43I	TCGA-L5-A43I-01A-01-TSA	234494810	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	81871	29737	
+4a936d96-8340-4508-ba48-4a2a6d34f25e	TCGA-L5-A43I	TCGA-L5-A43I-11A-01-TSA	56694264	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	43824	12950	
+84c5fe0c-568b-4566-a716-ae6b67a6fa1d	TCGA-L5-A43J	TCGA-L5-A43J-01A-01-TSA	242633484	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	85679	30237	
+5d218bc5-75c2-49a9-a6ca-c6b7c3207129	TCGA-L5-A43J	TCGA-L5-A43J-01Z-00-DX1	1405238470	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	114240	81594	
+c780bf9f-7606-4bce-b734-c6592957390f	TCGA-L5-A43J	TCGA-L5-A43J-11A-01-TSA	67629296	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	41832	14771	
+f1e7163e-d0ea-459f-ac0f-cfb62ae95e07	TCGA-L5-A43M	TCGA-L5-A43M-01A-01-TSA	196587218	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	63783	29367	
+b990fcaa-5d01-44a7-b54c-b960ae9986ac	TCGA-L5-A43M	TCGA-L5-A43M-01Z-00-DX1	1704534744	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	99960	79280	
+187356fa-be7a-4685-8ed3-9fce4f8628c4	TCGA-L5-A43M	TCGA-L5-A43M-11A-01-TSA	50871392	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	39840	12786	
+fb8c837a-2e08-43d6-908c-d9ba8c764f35	TCGA-L5-A4OE	TCGA-L5-A4OE-01A-01-TSA	131635944	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	34272	33496	
+2ca1eaab-44fb-4d97-9e04-1368b4e00e3e	TCGA-L5-A4OE	TCGA-L5-A4OE-01Z-00-DX1	1819202182	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	115192	72970	
+827ef48e-a761-42bc-ba11-ef685ae642d0	TCGA-L5-A4OE	TCGA-L5-A4OE-11A-01-TS1	114683762	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	49799	18283	
+ffe7bd90-4792-4d6b-a830-771d89badaea	TCGA-L5-A4OF	TCGA-L5-A4OF-01A-01-TS1	240183158	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	94248	26532	
+69de3e05-3f3d-4653-964e-a76591577ece	TCGA-L5-A4OF	TCGA-L5-A4OF-01Z-00-DX1	1750764180	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	115192	90851	
+0fb5946f-9f92-4345-afe8-1d57c8fd8b54	TCGA-L5-A4OF	TCGA-L5-A4OF-11A-01-TS1	131254130	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	45815	21153	
+3eb2b110-48d6-4888-9a48-438e18c84fbd	TCGA-L5-A4OG	TCGA-L5-A4OG-01A-01-TS1	324345080	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	107576	24838	
+fb100691-4e05-4c85-83f3-7febc3babfc5	TCGA-L5-A4OG	TCGA-L5-A4OG-01Z-00-DX1	1473891880	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	101504	82448	
+84e9e691-0a5a-47af-b101-a44b250e8c2c	TCGA-L5-A4OG	TCGA-L5-A4OG-11A-01-TS1	81172386	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	43823	22382	
+fec08f0b-bea0-4cb2-820d-61ceaf963e9e	TCGA-L5-A4OH	TCGA-L5-A4OH-01A-01-TS1	174482060	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	80920	25099	
+cc43e6a7-9947-4da7-b906-1b52aa6ce880	TCGA-L5-A4OH	TCGA-L5-A4OH-01Z-00-DX1	1672075658	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	119000	87228	
+0a322ea1-79b8-422a-b216-68e63d68a16c	TCGA-L5-A4OH	TCGA-L5-A4OH-11A-01-TS1	69977230	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	41831	13310	
+22a467d2-7dee-49ee-a12e-404e9196fe9e	TCGA-L5-A4OI	TCGA-L5-A4OI-01A-01-TS1	358223960	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	92344	38385	
+476d14c3-aa99-4b76-bb34-9bc4b04838d1	TCGA-L5-A4OI	TCGA-L5-A4OI-01Z-00-DX1	2293331882	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	114240	90847	
+ded5bcca-8d7d-48f5-8081-0802997dab12	TCGA-L5-A4OI	TCGA-L5-A4OI-11A-01-TS1	124421284	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	59759	21450	
+35950651-0277-4721-a774-7fb3038548ba	TCGA-L5-A4OJ	TCGA-L5-A4OJ-01A-01-TS1	232430940	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	77112	25938	
+52579b05-07a6-404d-8a44-0fc25b815920	TCGA-L5-A4OJ	TCGA-L5-A4OJ-01Z-00-DX1	1902641974	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	128520	77186	
+dc005b16-9b47-4b8e-89c0-6ccd02f3e3b9	TCGA-L5-A4OJ	TCGA-L5-A4OJ-11A-01-TS1	85725794	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.49	43823	17767	
+12eee6db-8910-4626-8d36-e07c0b724cd2	TCGA-L5-A4OM	TCGA-L5-A4OM-01A-01-TS1	290491384	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	99008	24212	
+00ca443e-2700-42f9-80a7-6318a068677c	TCGA-L5-A4OM	TCGA-L5-A4OM-01Z-00-DX1	997906466	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	122808	48142	
+b48a9690-aee9-4311-9aec-6a9532534d63	TCGA-L5-A4OM	TCGA-L5-A4OM-11A-01-TS1	111823582	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	48025	15730	
+10c086e2-114c-45ae-9961-fed2a7a2d750	TCGA-L5-A4ON	TCGA-L5-A4ON-01A-01-TSA	310586126	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	98056	30631	
+68c9dc08-10d6-4ffd-b808-ef7131db77f4	TCGA-L5-A4ON	TCGA-L5-A4ON-01Z-00-DX1	2320086230	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	115191	94521	
+e2f2f881-62f6-47ad-a57f-34cb5b76d2af	TCGA-L5-A4ON	TCGA-L5-A4ON-11A-02-TS2	55964050	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	48025	14579	
+6e574429-c0d9-47af-bd90-4a7bd085fcf9	TCGA-L5-A4OO	TCGA-L5-A4OO-01A-01-TS1	315102130	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	75208	40419	
+90273f1d-9518-4a32-9e6f-a6398ec94264	TCGA-L5-A4OO	TCGA-L5-A4OO-01Z-00-DX1	1782690988	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	112336	83751	
+aaac8f79-1590-4b75-9699-deca97ea1a85	TCGA-L5-A4OO	TCGA-L5-A4OO-11A-01-TS1	98226248	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	64034	15504	
+f56fa780-4818-4b2b-b0ee-992262c8f796	TCGA-L5-A4OP	TCGA-L5-A4OP-01A-01-TS1	209969370	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	70448	23166	
+90bf478c-0ae1-4482-b1ca-aaa991f4be58	TCGA-L5-A4OP	TCGA-L5-A4OP-01Z-00-DX1	2219231892	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	130424	89379	
+22ba65e4-a21b-448f-82a4-d84656e74448	TCGA-L5-A4OP	TCGA-L5-A4OP-11A-01-TS1	83748430	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	42022	16143	
+e7ee9d3a-186c-45a1-b0a2-7fd02b79c91c	TCGA-L5-A4OQ	TCGA-L5-A4OQ-01A-01-TS1	353693258	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	81872	37930	
+6b8c8e05-0149-4f1e-93da-b1bf93dcecd9	TCGA-L5-A4OQ	TCGA-L5-A4OQ-01Z-00-DX1	1751819582	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	128519	70140	
+0982d6e8-e306-48dd-aa37-4dc8cc7db984	TCGA-L5-A4OQ	TCGA-L5-A4OQ-11A-01-TS1	87643718	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	42022	20366	
+daa7c041-16e8-446f-a080-eeb12b5fa6f6	TCGA-L5-A4OR	TCGA-L5-A4OR-01A-01-TS1	76441812	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	73304	13614	
+1442a804-b9f1-45f7-b2e7-54dd66493fb2	TCGA-L5-A4OR	TCGA-L5-A4OR-01Z-00-DX1	1817295584	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	111383	90580	
+f3549ba7-241b-496b-bb65-a772ff774a03	TCGA-L5-A4OR	TCGA-L5-A4OR-11A-01-TS1	70513504	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	38020	13746	
+d8ddfc68-b213-41de-b34c-503cb2a519d6	TCGA-L5-A4OS	TCGA-L5-A4OS-01A-01-TS1	363840558	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	109480	26808	
+1c51a8a4-403d-429f-a0a6-57be371f1284	TCGA-L5-A4OS	TCGA-L5-A4OS-01Z-00-DX1	1669256298	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	97104	76794	
+15e02afc-083c-4e41-a5a1-e933c70a146d	TCGA-L5-A4OS	TCGA-L5-A4OS-11A-01-TS1	73695006	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	38020	12970	
+1ae3ace7-9a5c-43c5-b138-185e9725b797	TCGA-L5-A4OT	TCGA-L5-A4OT-01A-01-TS1	511435398	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	82824	47615	
+9ded86ea-9c8f-4a99-8d1e-0816c0ad8618	TCGA-L5-A4OT	TCGA-L5-A4OT-01Z-00-DX1	2907244460	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	124712	86627	
+bba72968-1132-4b50-bd82-c152b0e81341	TCGA-L5-A4OT	TCGA-L5-A4OT-11A-01-TS1	96961128	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	42022	21514	
+edbf737b-ca44-4377-96b4-7185df0e5c1b	TCGA-L5-A4OU	TCGA-L5-A4OU-01A-01-TS1	236422000	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	89488	27877	
+7da7e463-ee40-4fd5-9524-3ecbfba4a463	TCGA-L5-A4OU	TCGA-L5-A4OU-01Z-00-DX1	1550551360	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	104720	78282	
+32d71346-5c7f-4d48-b583-9bfd19d56552	TCGA-L5-A4OU	TCGA-L5-A4OU-11A-01-TS1	82164048	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	46024	12539	
+dee854c2-c00e-4e20-9e79-d279a15fdfe6	TCGA-L5-A4OW	TCGA-L5-A4OW-01A-01-TS1	221462466	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	72352	25896	
+c93be139-19af-4db5-bf1f-d1ad82978fc1	TCGA-L5-A4OW	TCGA-L5-A4OW-01Z-00-DX1	1832845398	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	133280	77865	
+5fa2a9f2-a774-4064-8232-1bfad5e715e3	TCGA-L5-A4OW	TCGA-L5-A4OW-11A-01-TS1	95819102	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	68036	19701	
+0526cc57-fac6-4edc-a4d9-e6537b7befaa	TCGA-L5-A4OX	TCGA-L5-A4OX-01A-02-TS2	263595056	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	85679	31875	
+e4125f9b-96b3-4962-b6ff-6cfb5088b347	TCGA-L5-A4OX	TCGA-L5-A4OX-01Z-00-DX1	1641998342	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	109480	86532	
+790e101a-98ed-40da-89c2-7b66d3e9a217	TCGA-L5-A4OX	TCGA-L5-A4OX-11A-01-TS1	79776174	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	54029	12621	
+662e84e7-ad81-4e63-9fa7-f4c3b9fe1cb9	TCGA-L5-A88S	TCGA-L5-A88S-01A-01-TS1	301376824	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	83663	30241	
+28c9bcd7-564c-419a-a8d4-4d5fe6ee5d61	TCGA-L5-A88S	TCGA-L5-A88S-11A-02-TS2	78763266	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	47807	17808	
+3cc06572-6623-420c-877e-40b43d2f79e7	TCGA-L5-A88T	TCGA-L5-A88T-01A-01-TS1	186875130	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	81671	24061	
+e32cfac2-66a5-49dd-ad0e-820ec3baae22	TCGA-L5-A88T	TCGA-L5-A88T-11A-01-TS1	56874980	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	45815	14497	
+b7edcf89-c2f3-4b7b-ab43-37997367a76d	TCGA-L5-A88V	TCGA-L5-A88V-01A-01-TS1	297141460	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	103583	29899	
+b1f9c037-03d0-4ec6-9df0-53c30d016f84	TCGA-L5-A88V	TCGA-L5-A88V-11A-01-TS1	93144558	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	61751	15418	
+92f4556c-9944-4658-962c-6c9211924968	TCGA-L5-A88W	TCGA-L5-A88W-01A-01-TS1	469140898	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	147407	34446	
+61dc7472-4aa1-4b20-93c7-94e25cb0686f	TCGA-L5-A88W	TCGA-L5-A88W-11A-01-TS1	78135026	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	67727	14624	
+20c51b7e-a4ce-443a-9462-66b4bea597c6	TCGA-L5-A88Y	TCGA-L5-A88Y-01A-01-TS1	231995872	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	85655	27226	
+a6d6d760-46fb-4b54-84cd-5154b60df664	TCGA-L5-A88Y	TCGA-L5-A88Y-11A-01-TS1	77833642	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	39839	16338	
+80e5cc58-f7ad-4037-84dd-295a89f5fa1b	TCGA-L5-A88Z	TCGA-L5-A88Z-01A-01-TS1	242278654	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	105575	27361	
+ea4c16e8-c2eb-4d3b-a8f7-f2aca44bcdd0	TCGA-L5-A88Z	TCGA-L5-A88Z-11A-01-TS1	70705464	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	39839	18275	
+62a7877b-70e7-458b-b320-73f0fab4da8b	TCGA-L5-A891	TCGA-L5-A891-01A-01-TS1	306363272	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	77687	37225	
+a0fe26f8-ca1c-4a5c-8216-78b66696a909	TCGA-L5-A891	TCGA-L5-A891-11A-02-TS2	52744300	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	43823	15542	
+6e270ca7-3555-4e07-af03-46469835c449	TCGA-L5-A893	TCGA-L5-A893-01A-01-TS1	303422248	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	143423	28109	
+d21ec4cd-2909-417a-941a-8e7265c391c0	TCGA-L5-A893	TCGA-L5-A893-11A-02-TS2	84021152	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	73703	15764	
+7841c740-4ddd-49b1-965d-c85d96cb5786	TCGA-L5-A8NE	TCGA-L5-A8NE-01A-01-TS1	93003038	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	63744	18197	
+70e97725-b3c5-405e-949d-6af2af41bd9f	TCGA-L5-A8NE	TCGA-L5-A8NE-11A-01-TS1	34698322	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	50027	12138	
+e5a1daf5-a766-42ac-b3db-2e203d028379	TCGA-L5-A8NF	TCGA-L5-A8NF-01A-01-TS1	425339258	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	107568	39350	
+2229679e-73e0-434f-a2e3-fa413e49bbdf	TCGA-L5-A8NF	TCGA-L5-A8NF-11A-01-TS1	77298760	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	68036	14199	
+76f9b5f7-7217-4c7b-8ad5-85d443462879	TCGA-L5-A8NG	TCGA-L5-A8NG-01A-01-TS1	302671672	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	101592	29050	
+036aa8b6-f62d-4296-a621-92b638216fb6	TCGA-L5-A8NG	TCGA-L5-A8NG-11A-01-TS1	69348390	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	45834	11066	
+09b79b10-48cd-481e-842b-accf5a7f0416	TCGA-L5-A8NH	TCGA-L5-A8NH-01A-01-TS1	275913982	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	87648	25001	
+f152f1b5-5a39-4427-8887-dcb6528712df	TCGA-L5-A8NH	TCGA-L5-A8NH-11A-01-TS1	68818998	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	46024	14971	
+0cec377f-3661-4f11-8e42-715a0379d171	TCGA-L5-A8NI	TCGA-L5-A8NI-01A-01-TS1	138314202	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	71712	21592	
+53893507-a548-432a-a5d3-4e203fbebbc2	TCGA-L5-A8NI	TCGA-L5-A8NI-11A-01-TS1	27479986	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	30016	9572	
+692abc41-c996-4787-972d-b7e9dceb04f5	TCGA-L5-A8NJ	TCGA-L5-A8NJ-01A-01-TS1	214893370	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	95616	22925	
+216ea7b7-63bc-4af2-83db-73872adf8cbe	TCGA-L5-A8NJ	TCGA-L5-A8NJ-11A-01-TS1	66022622	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	48025	12146	
+f5b59195-e5f6-43f5-a2e6-6845e670276c	TCGA-L5-A8NK	TCGA-L5-A8NK-01A-02-TS2	281747240	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	77688	35754	
+ae61731f-7de7-4ae3-b4f1-d4c34eaa97d9	TCGA-L5-A8NK	TCGA-L5-A8NK-11A-01-TS1	70133492	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	46024	13691	
+7cca0dbe-4d33-4705-a119-ecb2c6d0227a	TCGA-L5-A8NL	TCGA-L5-A8NL-01A-01-TS1	342241142	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	103584	36772	
+8aeccddf-2779-43a9-b070-705ab01c2518	TCGA-L5-A8NL	TCGA-L5-A8NL-11A-01-TS1	114738728	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	56030	23229	
+39c5eda9-abbe-4ddd-a43e-66d851dd6e11	TCGA-L5-A8NM	TCGA-L5-A8NM-01A-01-TS1	209668112	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	97608	25019	
+0a549286-5091-41a6-aeb7-17363fda3ad6	TCGA-L5-A8NM	TCGA-L5-A8NM-11A-01-TS1	83722204	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	50027	18910	
+726a9b6f-15cc-4865-8db3-9ff262072b75	TCGA-L5-A8NN	TCGA-L5-A8NN-01A-01-TS1	300265790	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	87648	29665	
+9f6bb14b-a256-4432-bc1a-342a606a95eb	TCGA-L5-A8NN	TCGA-L5-A8NN-11A-01-TS1	106523830	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	46024	18172	
+af171ced-c571-4114-95b3-c1fc37aeb800	TCGA-L5-A8NQ	TCGA-L5-A8NQ-01A-01-TS1	239557786	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	93624	29195	
+b9f9d60f-226d-4acb-83a6-6210172d54f2	TCGA-L5-A8NQ	TCGA-L5-A8NQ-11A-01-TS1	67022182	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	56030	15304	
+4d8bf538-b16b-4fa9-a2ef-67d63d2733de	TCGA-L5-A8NR	TCGA-L5-A8NR-01A-01-TS1	286264580	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	85656	33517	
+4e106d14-a46d-48ef-ad73-512d4767cfcc	TCGA-L5-A8NR	TCGA-L5-A8NR-11A-01-TS1	57366158	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	46024	13186	
+0ef46071-a88f-45f5-9982-ccd80f40e339	TCGA-L5-A8NS	TCGA-L5-A8NS-01A-01-TS1	293150892	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	93624	29353	
+10a866c8-4c9d-49e8-ad1e-d4e6f10f6093	TCGA-L5-A8NS	TCGA-L5-A8NS-11A-01-TS1	41463312	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	40021	10912	
+8b5f8d12-d9a2-4bd2-b523-e4d6d356746f	TCGA-L5-A8NT	TCGA-L5-A8NT-01A-01-TSA	285063834	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	101592	32102	
+b4a38f53-761e-45ac-bf3d-83d1a43c8064	TCGA-L5-A8NT	TCGA-L5-A8NT-11A-01-TS1	101293786	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	63769	13433	
+f2a36457-dd9b-41dd-90f1-246aa92ecc49	TCGA-L5-A8NU	TCGA-L5-A8NU-01A-01-TS1	206159828	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	97608	23895	
+189ae7ee-66f7-4209-9b5f-1067086c27d4	TCGA-L5-A8NU	TCGA-L5-A8NU-11A-01-TS1	43972826	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	38020	13741	
+1d6f56b6-bbd9-4dcd-982e-6da09cb26e78	TCGA-L5-A8NV	TCGA-L5-A8NV-01A-01-TS1	279750104	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	101592	26797	
+0d0358e9-b41e-470e-8d00-a10b535678cc	TCGA-L5-A8NV	TCGA-L5-A8NV-11A-01-TS1	120133998	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	74040	16347	
+7eb70131-669a-40d0-9636-a166bdfa7795	TCGA-L5-A8NW	TCGA-L5-A8NW-01A-01-TS1	120374348	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	75695	17883	
+f8ccbed0-b5ef-41d3-b26a-727ee2472083	TCGA-L5-A8NW	TCGA-L5-A8NW-11A-01-TSA	46045464	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	36019	15924	
+123089d7-dbc0-4cb2-b73f-0a57021019d5	TCGA-L7-A56G	TCGA-L7-A56G-01A-02-TS2	315300124	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	115191	35053	
+15723a0a-2f93-401c-8853-a0b42aad68a8	TCGA-L7-A56G	TCGA-L7-A56G-01Z-00-DX1	909070246	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	140896	81694	
+59ba422f-e3bc-4a34-a788-f56f60b50a09	TCGA-L7-A6VZ	TCGA-L7-A6VZ-01A-01-TS1	207133030	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	93843	28167	
+d7a503ea-dc59-4e65-986c-972042cf8d10	TCGA-L7-A6VZ	TCGA-L7-A6VZ-01Z-00-DX1	909811036	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	170408	33567	
+4a3f830b-65c7-4ecd-b2fa-3bbfe4270b7d	TCGA-LN-A49K	TCGA-LN-A49K-01A-01-TSA	194775798	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	91392	26543	
+685b771a-dcf0-4c17-863a-982c7b8a5460	TCGA-LN-A49K	TCGA-LN-A49K-01Z-00-DX1	1391183792	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	95758	74069	
+c5dd2b27-efd3-40d7-92d0-ec262e0b3469	TCGA-LN-A49L	TCGA-LN-A49L-01A-01-TSA	274913066	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	105672	23367	
+973866df-eee7-4da2-8d9d-1e612f5c7d77	TCGA-LN-A49L	TCGA-LN-A49L-01Z-00-DX1	798262376	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	66073	49246	
+1ed78317-5db9-4808-84f5-90dfd7ab8c65	TCGA-LN-A49M	TCGA-LN-A49M-01A-02-TSB	190983054	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	83775	26137	
+6187bf72-a9fa-4ad0-acde-75e4aee2af35	TCGA-LN-A49M	TCGA-LN-A49M-01Z-00-DX1	951644482	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	85225	59848	
+b4cd733f-1d57-4852-96a6-20b4c247e649	TCGA-LN-A49N	TCGA-LN-A49N-01A-01-TSA	341587020	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	108528	24505	
+b106e1e9-d05b-4e20-b098-72dcd158b250	TCGA-LN-A49N	TCGA-LN-A49N-01Z-00-DX1	815229250	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	87140	50141	
+0c879c82-0a3b-4b0c-b5bf-7ad2420ac40c	TCGA-LN-A49O	TCGA-LN-A49O-01A-01-TSA	189972068	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	79968	31026	
+229a292b-a018-40d3-8ad3-e1642f44eb50	TCGA-LN-A49O	TCGA-LN-A49O-01Z-00-DX1	948740184	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	57455	91378	
+06c4104f-8511-400c-a8f1-9f2b733ff296	TCGA-LN-A49P	TCGA-LN-A49P-01A-01-TSA	284982248	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	97104	25369	
+880428a5-4be3-44bc-8de0-a599d16d7768	TCGA-LN-A49P	TCGA-LN-A49P-01Z-00-DX1	1367423364	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	77564	82844	
+677c5911-c12e-493f-ab25-4602ff44d858	TCGA-LN-A49R	TCGA-LN-A49R-01A-01-TSA	170667610	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	87584	21292	
+265d1ad7-25fa-4e8b-b781-645d51e1a215	TCGA-LN-A49R	TCGA-LN-A49R-01Z-00-DX1	1078749264	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	90970	68485	
+4bcd98f8-da6c-496f-9898-f19aa3ca7a64	TCGA-LN-A49S	TCGA-LN-A49S-01A-01-TSA	145615132	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	67591	19711	
+468a8df2-98c8-4ca1-930c-4e7078b57402	TCGA-LN-A49S	TCGA-LN-A49S-01Z-00-DX1	257096794	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	34473	44330	
+f4b4df0b-5eff-44c2-8bb3-ba58ca6088dc	TCGA-LN-A49U	TCGA-LN-A49U-01A-03-TSC	271788114	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	114239	25387	
+c14f6a5c-ae32-4b59-9912-3c9ab03b55e6	TCGA-LN-A49U	TCGA-LN-A49U-01Z-00-DX1	996062290	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	90970	57768	
+d6091a1c-54bc-45f1-9a53-84ab88835c5d	TCGA-LN-A49V	TCGA-LN-A49V-01A-01-TSA	193411820	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	81872	25754	
+1cc04495-af4d-4d09-a885-3a0537c9efbb	TCGA-LN-A49V	TCGA-LN-A49V-01Z-00-DX1	746523848	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	65688	89476	
+1ba06b9d-8ebf-4068-872a-e5c85b5d8646	TCGA-LN-A49W	TCGA-LN-A49W-01A-01-TSA	195823488	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	93295	20096	
+8070384c-c656-44d5-bcc0-951380c2b890	TCGA-LN-A49W	TCGA-LN-A49W-01Z-00-DX1	759900400	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	60928	66792	
+7761bc5e-06af-4e2d-8c0c-2670ce533d40	TCGA-LN-A49X	TCGA-LN-A49X-01A-03-TSC	332415248	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	119952	29895	
+80c928ce-f141-40e3-9d5c-c0cbbdd3333f	TCGA-LN-A49X	TCGA-LN-A49X-01Z-00-DX1	838062152	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	61880	83240	
+c7f92c16-0822-4072-872a-88ac86e87a5f	TCGA-LN-A49Y	TCGA-LN-A49Y-01A-01-TSA	208347276	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	82824	30029	
+e40d8fb6-930a-45d6-99ca-7691da3a19bd	TCGA-LN-A49Y	TCGA-LN-A49Y-01Z-00-DX1	448578336	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	60928	43763	
+9a64196e-4081-42fa-950a-584b15f1108b	TCGA-LN-A4A1	TCGA-LN-A4A1-01A-02-TSB	86956974	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	89487	15011	
+71862b17-9996-4b95-9db3-d3353b86ae38	TCGA-LN-A4A1	TCGA-LN-A4A1-01Z-00-DX1	1072394764	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	85680	69168	
+7afb3290-8191-4cd8-80a8-a85d2a5a88c1	TCGA-LN-A4A2	TCGA-LN-A4A2-01A-03-TSC	252541414	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	88535	30898	
+36d90a07-b32f-4bd8-85eb-dafc9be79a20	TCGA-LN-A4A2	TCGA-LN-A4A2-01Z-00-DX1	938844574	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	62832	84388	
+1348639c-85a1-46f0-b01b-60616b6aab9c	TCGA-LN-A4A3	TCGA-LN-A4A3-01A-01-TSA	183063306	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	78063	21372	
+abed67a8-1a35-4484-baac-f4fd16caf9b3	TCGA-LN-A4A3	TCGA-LN-A4A3-01Z-00-DX1	672646790	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	68544	47684	
+7730f58d-686f-4b28-b27b-6667d4c8c0ec	TCGA-LN-A4A4	TCGA-LN-A4A4-01A-01-TSA	317536630	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	83775	30560	
+8bc68d94-47bb-43cd-bfba-7dc5d5692c24	TCGA-LN-A4A4	TCGA-LN-A4A4-01Z-00-DX1	935089174	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	87584	73767	
+c2fdf36d-4087-49ab-844c-3aca9465c877	TCGA-LN-A4A5	TCGA-LN-A4A5-01A-02-TSB	162193210	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	84727	21553	
+02e39106-ee29-421f-83b0-359ab9c673ac	TCGA-LN-A4A5	TCGA-LN-A4A5-01Z-00-DX1	390631344	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	38080	56347	
+4dc7075a-16ed-4a14-a9a5-308cb0dbb3c3	TCGA-LN-A4A6	TCGA-LN-A4A6-01A-01-TSA	166189990	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	86631	20083	
+d1501ab7-5723-4cb2-a99d-0431bb0202c9	TCGA-LN-A4A6	TCGA-LN-A4A6-01Z-00-DX1	1124305796	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	67592	79926	
+ecd7899d-9cd5-49c2-a7ae-d7da7daa1935	TCGA-LN-A4A8	TCGA-LN-A4A8-01A-03-TSC	154413898	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	75207	25461	
+d8a87550-9abf-45a6-8690-ed37843fc87e	TCGA-LN-A4A8	TCGA-LN-A4A8-01Z-00-DX1	351268422	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	46648	50558	
+e2f83788-b1a7-4f77-b2be-dc21f26ec9ed	TCGA-LN-A4A9	TCGA-LN-A4A9-01A-01-TSA	358379240	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	100912	29469	
+78332722-d07d-439f-a5ab-2c84e445f37d	TCGA-LN-A4A9	TCGA-LN-A4A9-01Z-00-DX1	751302338	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	76160	59499	
+44c70864-85b4-4141-933e-3db8c1a5345b	TCGA-LN-A4MQ	TCGA-LN-A4MQ-01A-01-TSA	501875740	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	142800	39082	
+0fcdece3-607c-483d-97e3-8283e2650fcb	TCGA-LN-A4MQ	TCGA-LN-A4MQ-01Z-00-DX1	1040073214	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	87584	64393	
+5388c38d-ab96-42c2-9d6d-39f738b6f4c6	TCGA-LN-A4MR	TCGA-LN-A4MR-01A-01-TSA	308016590	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	110432	30206	
+1d067e43-a6e9-4951-8ede-549d7601be5b	TCGA-LN-A4MR	TCGA-LN-A4MR-01Z-00-DX1	737089242	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	70448	79422	
+a5183de8-493f-4525-9e23-83a9ca02b8ca	TCGA-LN-A5U5	TCGA-LN-A5U5-01A-02-TSB	362344340	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	104720	29290	
+5fb61310-9a0b-4ba0-8928-7f924a7a50be	TCGA-LN-A5U5	TCGA-LN-A5U5-01Z-00-DX1	1010112332	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	61880	87348	
+9a33de9e-e39a-4f4a-a772-19e6de2bd34b	TCGA-LN-A5U6	TCGA-LN-A5U6-01A-01-TSA	400482670	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	90440	33292	
+9acb3849-07b8-4f37-8424-d2b2ce2348d2	TCGA-LN-A5U6	TCGA-LN-A5U6-01Z-00-DX1	1189252408	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	75208	84258	
+dd447e30-7fec-4657-928c-2283aef4f5a4	TCGA-LN-A5U7	TCGA-LN-A5U7-01A-01-TSA	105587696	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	80920	16053	
+607c80eb-f082-42db-b59e-b85476283472	TCGA-LN-A5U7	TCGA-LN-A5U7-01Z-00-DX1	871374336	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	88536	50115	
+0a084d27-4a53-48e8-b7aa-9458277407b8	TCGA-LN-A7HV	TCGA-LN-A7HV-01A-02-TSB	296065694	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	113288	29590	
+84a5e9e0-6634-4f2c-a86d-45bedffda319	TCGA-LN-A7HV	TCGA-LN-A7HV-01Z-00-DX1	882126976	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	79680	65987	
+9efd2c47-5a4c-489d-868e-c8e18bfd3260	TCGA-LN-A7HW	TCGA-LN-A7HW-01A-02-TSB	345193366	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	110432	30422	
+0d033b87-0319-4915-a6f6-ee6e9daa0547	TCGA-LN-A7HW	TCGA-LN-A7HW-01Z-00-DX1	625853684	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	65736	56793	
+dc2809b1-7acf-4024-a9b0-d60815810d46	TCGA-LN-A7HX	TCGA-LN-A7HX-01A-01-TSA	358304908	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	88535	32044	
+c5f1c2f1-9509-46a6-b180-48d8f28ce731	TCGA-LN-A7HX	TCGA-LN-A7HX-01Z-00-DX1	946459484	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	67728	71587	
+69d29c31-5540-4a82-88e2-f045747b670a	TCGA-LN-A7HY	TCGA-LN-A7HY-01A-01-TS1	275441484	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	99959	29286	
+fe93d91c-ae22-4ef3-9e39-602948ae3822	TCGA-LN-A7HY	TCGA-LN-A7HY-01Z-00-DX1	688575596	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	71712	50374	
+9d232430-a9e1-4f45-9b3d-4bde9795b6ac	TCGA-LN-A7HZ	TCGA-LN-A7HZ-01A-03-TSC	248728420	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	89640	27416	
+4713c58a-2a4f-4714-a360-ff81542a99d8	TCGA-LN-A7HZ	TCGA-LN-A7HZ-01Z-00-DX1	779785104	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	67728	69982	
+a97b13ad-b9e9-44d1-b01c-cf06572bd5a4	TCGA-LN-A8HZ	TCGA-LN-A8HZ-01A-01-TSA	359113934	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	81671	43402	
+ac89adaf-11a5-49d5-a91a-2d6e19991ed6	TCGA-LN-A8HZ	TCGA-LN-A8HZ-01Z-00-DX1	567987398	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	71712	46836	
+102f3bb2-5dbf-4780-b568-cbb9c3443f37	TCGA-LN-A8I0	TCGA-LN-A8I0-01A-01-TSA	321875916	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	99599	39734	
+bb7f776f-ebe8-4e9a-86d7-bc79f723a5ea	TCGA-LN-A8I0	TCGA-LN-A8I0-01Z-00-DX1	737853708	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	65736	55183	
+3081b6df-ae9c-48e0-9584-8988725b41fa	TCGA-LN-A8I1	TCGA-LN-A8I1-01A-01-TSA	409016004	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	109559	37186	
+11c91b3c-d9fd-4af9-a2b2-64ff5fc1cfe8	TCGA-LN-A8I1	TCGA-LN-A8I1-01Z-00-DX1	805202098	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	69720	50528	
+1214c3cf-e3e2-43b9-b59e-52f344117513	TCGA-LN-A9FO	TCGA-LN-A9FO-01A-01-TSA	118719580	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	71711	19475	
+9a4b7db0-d46d-4fb8-ac79-42be3097f00d	TCGA-LN-A9FO	TCGA-LN-A9FO-01Z-00-DX1	2046457060	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	143424	76726	
+b42aa6e3-727e-4d14-882c-46b53749768b	TCGA-LN-A9FP	TCGA-LN-A9FP-01A-03-TSC	170968282	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	77687	27077	
+09419d8b-d159-4000-ba6f-f786b7a4b1fa	TCGA-LN-A9FP	TCGA-LN-A9FP-01Z-00-DX1	309572438	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	41832	39541	
+d6847f9e-b90c-4f25-82ee-0bbc8eadee3a	TCGA-LN-A9FQ	TCGA-LN-A9FQ-01A-03-TSC	202281592	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	91631	20878	
+b4befa26-fc93-4f27-be95-a3212f40db6f	TCGA-LN-A9FQ	TCGA-LN-A9FQ-01Z-00-DX1	539361694	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	59760	56136	
+76857739-c4a7-4907-87d9-f140f320fc9a	TCGA-LN-A9FR	TCGA-LN-A9FR-01A-01-TSA	205766586	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	75695	27713	
+41282ec7-2e19-4995-badb-b819032bf414	TCGA-LN-A9FR	TCGA-LN-A9FR-01Z-00-DX1	816320716	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	47808	65436	
+205fdf63-4263-4277-b89e-0a42d698fa7c	TCGA-M9-A5M8	TCGA-M9-A5M8-01A-01-TS1	365327472	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	92344	34600	
+187770a1-40f4-4704-924d-4acfbbc0d3d4	TCGA-M9-A5M8	TCGA-M9-A5M8-01Z-00-DX1	82206428	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	20	0.5	19998	18837	
+37383477-023f-4bb0-aa7a-28125e016775	TCGA-Q9-A6FU	TCGA-Q9-A6FU-01A-01-TSA	314648284	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	88536	36261	
+e71cfa07-1676-45e8-a9dd-ddc9d4b7fccc	TCGA-Q9-A6FU	TCGA-Q9-A6FU-01Z-00-DX1	1937089256	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.23	130944	83200	
+f7844ab7-9c91-4354-bf0b-55847fc426eb	TCGA-Q9-A6FW	TCGA-Q9-A6FW-01A-03-TSC	530946140	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	112336	43575	
+a2c6b7e9-19d4-461a-b54b-dc5f5e9a9eb2	TCGA-Q9-A6FW	TCGA-Q9-A6FW-01Z-00-DX1	1942858200	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.23	138880	85504	
+dbda9758-8b96-4524-ab3d-6e2ea819c92b	TCGA-R6-A6DN	TCGA-R6-A6DN-01Z-00-DX1	576905716	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	120904	78605	
+6823a914-d093-45d6-83b0-a28f70a57f82	TCGA-R6-A6DQ	TCGA-R6-A6DQ-01Z-00-DX1	438779454	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	141848	47416	
+6eaa0f6d-a682-48eb-b8f2-4c6f713a1725	TCGA-R6-A6KZ	TCGA-R6-A6KZ-01Z-00-DX1	476404586	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	106624	74961	
+507165e1-cbca-41f0-b373-1e2828ed8a02	TCGA-R6-A6L4	TCGA-R6-A6L4-01Z-00-DX1	530279844	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	127568	70081	
+a7ef3689-9d32-4184-ab5f-d1c4d3f3bccf	TCGA-R6-A6L6	TCGA-R6-A6L6-01Z-00-DX1	525964148	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	123760	67921	
+35ef1b97-44f5-4c0e-91e4-57402645bd28	TCGA-R6-A6XG	TCGA-R6-A6XG-01Z-00-DX1	103184170	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	68544	21362	
+21803e53-9e62-4a13-a033-79820a1e29f3	TCGA-R6-A6XQ	TCGA-R6-A6XQ-01Z-00-DX1	296897942	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	123760	40901	
+d9d82fc1-9752-47ad-a20b-dea4de3479ef	TCGA-R6-A6Y0	TCGA-R6-A6Y0-01Z-00-DX1	345472272	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	106623	55840	
+453479ba-7d3f-453b-9614-069da5ed3b8e	TCGA-R6-A6Y2	TCGA-R6-A6Y2-01Z-00-DX1	402801220	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	129471	52451	
+5ffcae58-4a20-4789-9596-db03bada899f	TCGA-R6-A8W5	TCGA-R6-A8W5-01Z-00-DX1	395648238	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	117527	43202	
+8c041b76-8210-4a57-8801-62df24c4c816	TCGA-R6-A8W8	TCGA-R6-A8W8-01Z-00-DX1	235958974	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	97607	40371	
+4ea05cde-8621-45ac-8a66-5cee46b5824d	TCGA-R6-A8WC	TCGA-R6-A8WC-01Z-00-DX1	281787114	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	109559	42894	
+8c446641-fc1f-4b92-9aa6-235276319f32	TCGA-R6-A8WG	TCGA-R6-A8WG-01Z-00-DX1	446669250	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	123503	50488	
+84078724-0e75-485a-b9f1-3e8b1c4e1ad5	TCGA-RE-A7BO	TCGA-RE-A7BO-01A-01-TS1	216131386	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	95615	24044	
+ee4f85a7-e325-48cd-b1c6-a313326f8455	TCGA-RE-A7BO	TCGA-RE-A7BO-01Z-00-DX1	1980305462	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	162199	88500	
+b3382c05-a4da-4c2e-96ea-9e98a7a92252	TCGA-S8-A6BV	TCGA-S8-A6BV-01A-02-TS2	107876722	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	71819	20646	
+063c2c84-e2f7-4aad-91d5-821f496df09c	TCGA-S8-A6BV	TCGA-S8-A6BV-01Z-00-DX1	248441956	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	45696	28810	
+be457e4a-e430-4efd-a814-0520c54ce7a9	TCGA-S8-A6BW	TCGA-S8-A6BW-01A-01-TS1	299202166	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	84728	33186	
+8d005e9c-fde3-4ba4-9cf3-7d9362fde425	TCGA-S8-A6BW	TCGA-S8-A6BW-01Z-00-DX1	911911316	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	117096	76319	
+cb1c04f7-b749-4e8b-a2ab-26c5ad618c6d	TCGA-V5-A7RB	TCGA-V5-A7RB-01A-01-TS1	116113976	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	55540	30177	
+2074f850-eb9c-454a-a711-04e7e69bf239	TCGA-V5-A7RB	TCGA-V5-A7RB-01Z-00-DX1	133467744	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	41278	42579	
+ff8909d0-0c41-4812-aa6c-20cc4eadb589	TCGA-V5-A7RC	TCGA-V5-A7RC-01B-01-TS1	66937948	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	19919	30475	
+718c12e6-6c4b-46b2-b4d2-ae595b0b24b4	TCGA-V5-A7RC	TCGA-V5-A7RC-01Z-00-DX1	1400427662	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	142073	86847	
+e093e9f2-e5ea-4b38-a38c-9b9cab179384	TCGA-V5-A7RC	TCGA-V5-A7RC-01Z-00-DX2	154409536	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	54717	35820	
+f478f277-8020-4a6d-bc28-dbe1074ec57a	TCGA-V5-A7RC	TCGA-V5-A7RC-06A-01-TS1	54240724	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	26812	20400	
+c2802927-381e-44d3-aefc-465fd44a7ae8	TCGA-V5-A7RE	TCGA-V5-A7RE-01A-01-TS1	39454172	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	20109	20950	
+84b32551-dfea-4579-b06a-9ca24855f337	TCGA-V5-A7RE	TCGA-V5-A7RE-01Z-00-DX1	60329884	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	30718	28491	
+5db693b0-2064-45bc-a609-b87ca31c6f10	TCGA-V5-A7RE	TCGA-V5-A7RE-11A-01-TS1	18537570	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	14363	10019	
+bb963c85-f947-4d38-9a33-d9480f1bc5ec	TCGA-V5-AASV	TCGA-V5-AASV-01A-01-TS1	37806274	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	13943	19226	
+9764185a-93c7-458d-b041-6663774ba64b	TCGA-V5-AASV	TCGA-V5-AASV-01Z-00-DX1	157027420	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	105576	21178	
+e790e37d-c217-4ed1-a860-e03ca090f066	TCGA-V5-AASV	TCGA-V5-AASV-01Z-00-DX2	1546511888	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	117528	77638	
+2d6e2acc-090b-4ba0-ab45-20d1461b3270	TCGA-V5-AASW	TCGA-V5-AASW-01A-01-TS1	42315586	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	21911	17471	
+78b9d20a-8afc-4c71-96e0-c8d2c6440060	TCGA-V5-AASW	TCGA-V5-AASW-01Z-00-DX1	284517854	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	57768	54041	
+c778163e-9b14-4394-be0b-90b935cfa942	TCGA-V5-AASX	TCGA-V5-AASX-01A-01-TS1	111224020	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	29880	56559	
+aa244939-de83-41fc-a35a-c225d1200df3	TCGA-V5-AASX	TCGA-V5-AASX-01Z-00-DX1	462813044	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	123504	52249	
+4258a00b-cbb4-4a27-872c-e7c130c56dff	TCGA-V5-AASX	TCGA-V5-AASX-11A-01-TS1	9215570	Slide	Frozen	H&E	esophagus		Tissue freezing medium	20	0.5	7967	8135	
+0a90dbaf-3910-49dd-8652-17d3660614df	TCGA-VR-A8EO	TCGA-VR-A8EO-01A-01-TSA	294140056	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	91632	33369	
+ef092376-3d20-42d9-9bb7-8d5f3044efc6	TCGA-VR-A8EO	TCGA-VR-A8EO-01Z-00-DX1	2229333574	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	111552	78753	
+0bb465c9-6dd5-42a9-adb7-2eaa18501cfb	TCGA-VR-A8EO	S/C 2.5mm	66592270	CT			esophagus							126
+ff8c2946-b2bb-43fc-ad19-0233cd352bce	TCGA-VR-A8EO	C/C 2.5mm STD	109406644	CT			esophagus							207
+9beb8512-2399-4b9c-b0ae-b0edddad84c7	TCGA-VR-A8EO	C/C 1.25mm	218283276	CT			esophagus							413
+29f2f3cd-f193-4eef-98d3-8fccde36ab11	TCGA-VR-A8EO	AR	131074062	CT			esophagus							248
+63b7e685-af43-44d8-b201-edd676029db5	TCGA-VR-A8EO	ABD SAG	76443518	CT			esophagus							145
+d0b99f45-a90c-4899-bc98-efae7d9874a2	TCGA-VR-A8EO	ABD COR	48502022	CT			esophagus							92
+a1b66aed-079f-4466-97e5-4810ce8b265e	TCGA-VR-A8EP	TCGA-VR-A8EP-01A-03-TS3	292412168	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	101592	28406	
+09719cd8-2401-4a6e-954b-787eba17e866	TCGA-VR-A8EP	TCGA-VR-A8EP-01Z-00-DX1	2132131956	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	95616	89492	
+b2c52b18-0ca5-401e-9940-f6f1b90ff361	TCGA-VR-A8EP	AS S/C 2.5mm	55491634	CT			esophagus							105
+24cb441c-21a1-4e44-a1c3-a5c6597e7cb3	TCGA-VR-A8EP	C/C 2.5mm	110458724	CT			esophagus							209
+e6a8cdd7-ff5c-4933-a579-441930e83cea	TCGA-VR-A8EP	C/C 1.25MM	220389096	CT			esophagus							417
+abd4eb7f-7f7e-4f07-9ff6-4019122df5aa	TCGA-VR-A8EP	AR 1.25mm	170710838	CT			esophagus							323
+e941fd95-3531-4b6e-b171-46122aa097b9	TCGA-VR-A8EP	ABD COR	50082102	CT			esophagus							95
+ea93a939-8578-42c8-a6d3-ca1c40aa8a6c	TCGA-VR-A8EP	ABD SAG	88039310	CT			esophagus							167
+8a9ce652-8e07-4805-8cc9-2af556b707ca	TCGA-VR-A8EQ	TCGA-VR-A8EQ-01A-01-TS1	191787978	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	79680	23378	
+1b99d316-5c90-48b6-843d-1fe547657b28	TCGA-VR-A8EQ	TCGA-VR-A8EQ-01Z-00-DX1	1459318352	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	81672	83676	
+3c57f110-4538-44ac-87f8-5ffa7f819298	TCGA-VR-A8EQ	VOLUME MEDIASTINO	167164030	CT			esophagus							317
+16ef3740-f7b2-46f0-a3f9-cc580e80be46	TCGA-VR-A8EQ	VOLUME PULMAO	138147302	CT			esophagus							262
+11ae046d-167f-4140-9004-7c8faa5a8b60	TCGA-VR-A8EQ	CORONAL MEDIASTINO	11196110	CT			esophagus							21
+46764e16-93cb-4441-8b51-e7cfdcf268f6	TCGA-VR-A8EQ	CORONAL PULMAO	11196058	CT			esophagus							21
+1c84eb3b-97e9-4e1d-9fbf-423907de3fa5	TCGA-VR-A8ER	TCGA-VR-A8ER-01A-01-TS1	328139814	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	121512	28929	
+cc60c27c-2dde-4bc0-b73e-d1e51cca6055	TCGA-VR-A8ER	TCGA-VR-A8ER-01Z-00-DX1	2171120806	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	99600	90628	
+f462d47e-e48f-4c49-8efb-d54946e2077d	TCGA-VR-A8ER	AXIAL S/C	41124972	CT			esophagus							78
+4c4d8e54-e210-4d13-9bcf-6d996a72e194	TCGA-VR-A8ER	VOLUME PORTAL TX AS	182955228	CT			esophagus							347
+e7c41163-ba15-4288-8596-570b735da660	TCGA-VR-A8ER	VOLUME PULMAO	123361412	CT			esophagus							234
+a0aef2f1-419f-4d8c-8e87-03b4b15206fa	TCGA-VR-A8ER	CORONAL MEDIASTINO	23195470	CT			esophagus							44
+e74bfe29-0b90-4eff-a849-97a87869e550	TCGA-VR-A8ER	CORONAL PULMAO	23195298	CT			esophagus							44
+36676bfe-7e3c-4931-94ef-6da36fe0ea21	TCGA-VR-A8ET	TCGA-VR-A8ET-01A-01-TS1	195531864	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	103584	23424	
+c28abf11-bf63-4074-9ba5-aafa69752717	TCGA-VR-A8ET	TCGA-VR-A8ET-01Z-00-DX1	1556111718	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	105576	75845	
+925a2100-0316-4a88-9eaf-a2272735f6a9	TCGA-VR-A8ET	AXIAL S/C	49036424	CT			esophagus							93
+d443471c-eafb-4b2e-a750-0d505c88ca8b	TCGA-VR-A8ET	VOLUME PORTAL TX AS	176110978	CT			esophagus							334
+f4a681c0-0837-4661-ad5b-05d8117d3b5e	TCGA-VR-A8ET	VOLUME PULMAO	119673422	CT			esophagus							227
+a035b1ab-5117-4a79-acc9-58d3eecd540e	TCGA-VR-A8ET	TARDIA	65380762	CT			esophagus							124
+187c58b2-758b-49f5-a20c-12aa5792d707	TCGA-VR-A8EU	TCGA-VR-A8EU-01A-01-TS1	143772758	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	75696	25779	
+b9c52a50-726a-4703-a358-dac421cdae31	TCGA-VR-A8EU	TCGA-VR-A8EU-01Z-00-DX1	1248476072	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	103584	88224	
+b12099dc-e6c4-45c1-a5c3-74402df8914d	TCGA-VR-A8EU	S/C 2.5mm	52322868	CT			esophagus							99
+a12e3214-99f6-4e82-9b68-655f834c9ee8	TCGA-VR-A8EU	C/C 1.25mm ART/PORTAL	287531032	CT			esophagus							544
+d11a6f62-0471-430e-b3db-2fde7940b714	TCGA-VR-A8EU	PORTAL 2.5MM STD	101481050	CT			esophagus							192
+831e12dd-55cb-47ee-a555-ae42af2ed5ca	TCGA-VR-A8EU	5.0MM LUNG	41754478	CT			esophagus							79
+7a6dfec6-733c-4e2d-8c1c-3d668701e3cc	TCGA-VR-A8EU	EQUILIBRIO	87737092	CT			esophagus							166
+0ecd2fa9-0596-4ec0-b4e1-91071dce6d93	TCGA-VR-A8EU	AR	147462290	CT			esophagus							279
+e31286b8-90be-4b24-a96d-68215d0fef6e	TCGA-VR-A8EU	Série Smart Prep	3699018	CT			esophagus							7
+d059063e-9ce3-49ac-82ee-8de87be82fa0	TCGA-VR-A8EU	SAG MEDIASTINO	68536608	CT			esophagus							130
+13fb043c-880f-4915-8f8f-33a684090e37	TCGA-VR-A8EU	COR MEDIASTINO	40594700	CT			esophagus							77
+001bed6f-8b16-429c-b09c-6f633eb2f0c9	TCGA-VR-A8EW	TCGA-VR-A8EW-01A-01-TS1	149019806	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	107568	24076	
+502f2003-78af-41ee-a6b3-01f17dc1cd7f	TCGA-VR-A8EW	TCGA-VR-A8EW-01Z-00-DX1	1224919192	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	77688	74664	
+e1ed6aa9-991b-4cb2-958e-10773e295de6	TCGA-VR-A8EW	AXIAL S/C	56423220	CT			esophagus							107
+f0854977-e594-4784-8426-2fb029378331	TCGA-VR-A8EW	VOLUME PORTAL TX AS	206711192	CT			esophagus							392
+acdc5b55-0b0f-4059-9adc-4cedd54dc44a	TCGA-VR-A8EW	VOLUME PULMAO	145526494	CT			esophagus							276
+8718a840-2877-4daa-8fd9-62f0349118ac	TCGA-VR-A8EW	AXIAL MEDIASTINO	66147786	CT			esophagus							66
+49bde45d-87d6-4cf2-92c1-6bbb70287344	TCGA-VR-A8EW	SAGITAL	64256310	CT			esophagus							122
+b3a987f0-dd85-45ba-bf81-930466045661	TCGA-VR-A8EX	TCGA-VR-A8EX-01A-01-TS1	155882616	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	85655	21361	
+a4a02a63-5e08-4123-8a2b-b4eeabcc5075	TCGA-VR-A8EX	TCGA-VR-A8EX-01Z-00-DX1	810894714	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	77688	65983	
+bd9b252f-128d-40c1-85f4-9338d365deed	TCGA-VR-A8EX	AXIAL S/C	52197178	CT			esophagus							99
+975c34ed-e1a3-4500-8b46-b8e82beed1b6	TCGA-VR-A8EX	VOLUME PORTAL TX AS	211426704	CT			esophagus							401
+aa12edf8-32c5-4f14-8230-28f6a458da90	TCGA-VR-A8EX	VOLUME PULMAO	142865346	CT			esophagus							271
+c4a357e1-0725-44b4-8fe8-a114a4f81c28	TCGA-VR-A8EX	VOLUME PORTAL TX AS	86468734	CT			esophagus							164
+39b8e7b0-9939-40ba-b415-7696f9e12acd	TCGA-VR-A8EX	CORONAL MEDIASTINO	13318940	CT			esophagus							22
+0c8683fb-3383-402f-a1cf-dce866388c47	TCGA-VR-A8EX	CORONAL PULMAO	15146246	CT			esophagus							25
+8dc0938f-49d1-4f84-a2a8-f084a3a84c93	TCGA-VR-A8EY	TCGA-VR-A8EY-01A-01-TS1	330505978	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	99599	32125	
+4f015d11-9879-417f-9358-8f9140c6b208	TCGA-VR-A8EY	TCGA-VR-A8EY-01Z-00-DX1	1893484688	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	93624	84182	
+39c2cd67-1625-48d7-a75d-145806cc1593	TCGA-VR-A8EY	S/C 2.5mm	61837324	CT			esophagus							117
+4c481f8c-916b-40ee-b100-d3b1e6aebfb2	TCGA-VR-A8EY	C/C 1.25mm STD	273260942	CT			esophagus							517
+32762284-2ba5-4aa2-bccc-ef70a4441e97	TCGA-VR-A8EY	C/C 2.5mm	136893104	CT			esophagus							259
+6fbbb3a1-f794-4956-8383-67124f30674f	TCGA-VR-A8EY	LUNG 5.0mm	31712476	CT			esophagus							60
+d12c4681-a3e1-4810-9b3e-1ea41f2cdcef	TCGA-VR-A8EY	AR	124207512	CT			esophagus							235
+d7056cdc-5b61-44bd-9212-5c5a580c200a	TCGA-VR-A8EY	POR SAGI 250	77500304	CT			esophagus							147
+036cafa4-af5b-4135-b216-f5474dc5d03a	TCGA-VR-A8EY	POR COR 250	60102192	CT			esophagus							114
+5f1584c0-6f1d-40d3-b20e-e27d264c244f	TCGA-VR-A8EZ	TCGA-VR-A8EZ-01A-01-TS1	222098722	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	87647	28174	
+b6f55215-a36b-4090-9ec3-bbab64a3bccf	TCGA-VR-A8EZ	TCGA-VR-A8EZ-01Z-00-DX1	1597209114	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	103584	87582	
+9b38fbf6-830e-4a40-8360-fd692e3e2462	TCGA-VR-A8EZ	S/C 2.5mm	58664394	CT			esophagus							111
+903849b8-6a4e-46af-94a0-7f2879c2c668	TCGA-VR-A8EZ	C/C 2.5mm STD	102535272	CT			esophagus							194
+1a2887d2-04d8-4adf-9434-7cf5af94cc8f	TCGA-VR-A8EZ	C/C 1.25mm	204540626	CT			esophagus							387
+e3baf452-e8d7-4d12-966a-235de7927736	TCGA-VR-A8EZ	AR	164370498	CT			esophagus							311
+83aff813-72d7-4200-a9fe-e60eb7adc56d	TCGA-VR-A8EZ	ABD SAG	91733000	CT			esophagus							174
+6e62e66f-710b-4efb-9633-2d30426f6da5	TCGA-VR-A8EZ	ABD COR	58519220	CT			esophagus							111
+acd5cbaf-2cda-4e5b-a029-7cd314254e28	TCGA-VR-A8EZ	AS S/C 2.5mm	63949244	CT			esophagus							121
+a240fb10-0da3-4a91-bc43-2c74482f7e08	TCGA-VR-A8EZ	C/C 2.5mm	149044800	CT			esophagus							282
+11e23998-82f4-4ed8-b766-deb1f15c7d82	TCGA-VR-A8EZ	C/C 1.25MM	297561242	CT			esophagus							563
+1ef6762a-ee0a-445b-9bce-ab91034e6ba3	TCGA-VR-A8EZ	AR 1.25mm	154859572	CT			esophagus							293
+13e31d33-d10a-4421-a624-dd41055f0df0	TCGA-VR-A8EZ	ABD COR	58518364	CT			esophagus							111
+ae0cf448-3afa-4e24-b9bf-1172245e2599	TCGA-VR-A8EZ	ABD SAG	81714966	CT			esophagus							155
+7ef74d46-420e-4297-adc5-fbbb8a25a56a	TCGA-VR-A8Q7	TCGA-VR-A8Q7-01A-01-TS1	603431272	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	125496	32795	
+001905c0-778a-40b6-bbc1-0d31be6c2f60	TCGA-VR-A8Q7	TCGA-VR-A8Q7-01Z-00-DX1	2135742938	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	103584	90154	
+80e7d694-89e9-4e9d-a555-85892e8cd0ae	TCGA-VR-A8Q7	AS S/C 2.5MM	53909242	CT			esophagus							102
+e115c10a-1576-4cf6-adfd-d060251867c1	TCGA-VR-A8Q7	C/C 1.25MM	194503288	CT			esophagus							368
+5469ae95-6963-4fb2-af89-21f82c28be73	TCGA-VR-A8Q7	C/C 3.75MM	65010980	CT			esophagus							123
+966e5e5b-b744-4650-8684-ffea23d4a990	TCGA-VR-A8Q7	PULMÃO	60253278	CT			esophagus							114
+849a8f42-70cc-4ee4-9a74-5670a0bc3408	TCGA-VR-A8Q7	COR MEDIASTINO	44285448	CT			esophagus							84
+a57ecad2-a49e-49b0-b410-992a67918d6e	TCGA-VR-A8Q7	COR PULMÃO	26887182	CT			esophagus							51
+504843ef-f868-4752-9f95-127b1e3f3404	TCGA-VR-A8Q7	SAG MEDIASTINO	75390874	CT			esophagus							143
+35cdf275-3338-49b5-9cda-90230edb4cb8	TCGA-VR-A8Q7	SAG PULMÃO	45339220	CT			esophagus							86
+324ee6cc-e960-4d55-866f-9654eb629e60	TCGA-VR-AA4D	TCGA-VR-AA4D-01A-01-TS1	177587662	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	83663	22631	
+fbf57d9d-f128-4e5c-8ea2-989b0769dd01	TCGA-VR-AA4D	TCGA-VR-AA4D-01Z-00-DX1	1111026996	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	101591	72077	
+8bccf6b8-1042-49aa-93a7-51e4f5434df3	TCGA-VR-AA4D	AXIAL S/C	48506968	CT			esophagus							92
+ea225e38-a52e-40f1-bd86-c89b4fb10674	TCGA-VR-AA4D	VOLUME PORTAL TX AS	183484354	CT			esophagus							348
+2d1b5c2a-1195-4d6d-b39b-a97c00e96958	TCGA-VR-AA4D	VOLUME PULMAO	128109672	CT			esophagus							243
+733d7286-f5e5-4056-8977-4f8a196e1b12	TCGA-VR-AA4G	TCGA-VR-AA4G-01A-01-TS1	305348894	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	89639	28808	
+788dffa0-62b6-4661-bf1d-3e6b0df3dd77	TCGA-VR-AA4G	TCGA-VR-AA4G-01Z-00-DX1	1410175656	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	81671	92077	
+9f3e8153-9828-4be0-9cb4-51d7349cd423	TCGA-VR-AA4G	S/C 2.5mm	60250374	CT			esophagus							114
+5dab0ad4-1c66-4787-9eaa-08ed242fee1e	TCGA-VR-AA4G	C/C 2.5mm STD	143233462	CT			esophagus							271
+bf8ad481-1c4f-4f95-8585-6321ac5d38e3	TCGA-VR-AA4G	C/C 1.25mm	285936428	CT			esophagus							541
+d54e3440-dfc8-4d33-ab7d-9a0ec9fb9a31	TCGA-VR-AA4G	AR	133188650	CT			esophagus							252
+b5a656d7-d1a2-493d-b2ea-4e12d93f7e30	TCGA-VR-AA4G	ABD SAG	96477464	CT			esophagus							183
+7653325c-c7f2-415c-9d46-97bc7e1920de	TCGA-VR-AA4G	ABD COR	58519006	CT			esophagus							111
+47e87bba-dbc1-47d1-b159-75b5ec5b70e1	TCGA-VR-AA7B	TCGA-VR-AA7B-01A-03-TS3	203389736	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	87648	23392	
+b8121680-cc44-4652-9ee7-c93e8b223cc0	TCGA-VR-AA7B	TCGA-VR-AA7B-01Z-00-DX1	1453669340	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	93624	69872	
+fb5a7f70-ebd7-42ed-9031-d4c52bff1bb0	TCGA-VR-AA7B	AS S/C 2.5mm	44923178	CT			esophagus							85
+15023273-0c8f-4e83-bd56-33eed243c03c	TCGA-VR-AA7B	C/C 1.25mm	261095902	CT			esophagus							494
+f67170fb-748b-470c-9a18-c73bf6737af5	TCGA-VR-AA7B	C/C2.5MM	130547352	CT			esophagus							247
+ca9b43fd-da8c-4cb7-a558-9ac36e886172	TCGA-VR-AA7B	5.0MM LUNG	35940000	CT			esophagus							68
+fcdaecec-522f-4f90-92c4-97a6a93afb82	TCGA-VR-AA7B	AR	123676156	CT			esophagus							234
+9ab2c17c-8beb-4c30-9c01-5f12bc20224f	TCGA-VR-AA7B	COR MEDIASTINO	42175824	CT			esophagus							80
+467083ec-a2cb-452d-a857-4395f789228f	TCGA-VR-AA7B	SAG MEDIASTINO	70117436	CT			esophagus							133
+68a636e5-9301-4dad-908c-aff318081913	TCGA-VR-AA7D	TCGA-VR-AA7D-01A-01-TS1	362311178	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	103583	30217	
+331c6f58-b1f6-41a1-a4c6-d9a53e536178	TCGA-VR-AA7D	TCGA-VR-AA7D-01Z-00-DX1	936431700	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	73704	55845	
+1784d46f-dcf3-410b-9d8d-0d7edd34539a	TCGA-VR-AA7D	Abd s/c 3.0 B41s	43242302	CT			esophagus							82
+f4e15c52-67b3-44fc-963b-59ad0f158fdc	TCGA-VR-AA7D	Monitoring 12 B41s	5274000	CT			esophagus							10
+ba3fa989-4ae6-4b24-8c71-df2139ea1de7	TCGA-VR-AA7D	VOLUME ARTERIAL	88075502	CT			esophagus							167
+d93509e4-6561-42d8-8fc2-8b6a9574f6f3	TCGA-VR-AA7D	AXIAL MEDIASTINO	34275772	CT			esophagus							65
+7ab0c769-79fc-4c2f-b254-a9bf100f632e	TCGA-VR-AA7D	CORONAL	70590928	CT			esophagus							134
+d50b8457-a1c1-44a8-94f5-055d0e869590	TCGA-VR-AA7D	SAGITAL	89045656	CT			esophagus							169
+1f156d22-81ea-4def-a0ed-9e4acd27e689	TCGA-VR-AA7I	TCGA-VR-AA7I-01A-01-TS1	320709304	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	109559	26246	
+6e55fa47-6c47-4f2d-a228-ced3cb8a1bec	TCGA-VR-AA7I	TCGA-VR-AA7I-01Z-00-DX1	2587072214	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	105576	89514	
+96a5a441-630e-493c-ab22-7dc3c74a1f13	TCGA-VR-AA7I	S/C	54437136	CT			esophagus							103
+6c0f8c79-4443-4e80-81a4-493c35d7650b	TCGA-VR-AA7I	C/C 1.25mm	335624848	CT			esophagus							635
+16c3f7f2-6f2c-48ad-ad2b-c9c559fd127e	TCGA-VR-AA7I	C/C 2.5mm	168076604	CT			esophagus							318
+9255a8be-c51f-4528-9e70-6fdd884e2831	TCGA-VR-AA7I	LUNG	78222962	CT			esophagus							148
+71be0b45-395a-4574-8fd2-c8f340552790	TCGA-VR-AA7I	C/C 1.25mm	335624860	CT			esophagus							635
+dc4c488d-f380-4a30-b6cb-bf8bac972780	TCGA-VR-AA7I	LUNG	78222938	CT			esophagus							148
+8ea3612b-4be1-44d2-ba2b-c1dd8e283dec	TCGA-VR-AA7I	TARDIA DE 15 MTOS	39112838	CT			esophagus							74
+236d7d15-ac37-4f1e-837f-e6c18882aadd	TCGA-VR-AA7I	POR SAGI 250	81718012	CT			esophagus							155
+a709afec-0bf3-42c2-9ff1-0dc275494df5	TCGA-VR-AA7I	POR COR 250	72755360	CT			esophagus							138
+0d0b8e17-625c-4073-9a62-ac94cc0c1746	TCGA-VR-AA7I	POR SAGI 250	81718018	CT			esophagus							155
+1462445f-dcc5-4ade-a243-1c3356193a5d	TCGA-VR-AA7I	POR COR 250	76973088	CT			esophagus							146
+04d83ca0-8096-4005-9b0b-04f245614a62	TCGA-VR-AA7I	POR SAGI 250	73282724	CT			esophagus							139
+92ce9c97-5cca-4d4c-98b4-cb55ae35f952	TCGA-VR-AA7I	POR COR 250	54830154	CT			esophagus							104
+a3fc006a-0ad3-494e-8a4c-a57a145fd579	TCGA-X8-AAAR	TCGA-X8-AAAR-01A-01-TSA	362118876	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	105576	27448	
+976cf44a-5ea5-414c-8deb-af1ef82ffa20	TCGA-X8-AAAR	TCGA-X8-AAAR-01Z-00-DX1	1168438154	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	95615	71133	
+a78b63cf-b359-4803-9de7-86b42d7b3129	TCGA-XP-A8T6	TCGA-XP-A8T6-01A-01-TS1	333112922	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	131472	40203	
+72a87269-bae8-4664-bafd-3538406375be	TCGA-XP-A8T6	TCGA-XP-A8T6-01Z-00-DX1	2991177210	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	163344	89470	
+5fe140a9-479b-4c4d-a368-b1abb5a234cc	TCGA-XP-A8T7	TCGA-XP-A8T7-01A-01-TS1	311243616	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	99600	35797	
+f2a4dc51-fe44-433e-820b-d0aa256158cc	TCGA-XP-A8T7	TCGA-XP-A8T7-01Z-00-DX1	1812162020	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	119520	77805	
+02d771ab-f6a1-4da1-96d4-651aa710a31a	TCGA-XP-A8T8	TCGA-XP-A8T8-01A-01-TS1	411782578	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	117528	36318	
+5e6d0d78-8fed-4c61-9fda-7c4076a1f0f8	TCGA-XP-A8T8	TCGA-XP-A8T8-01Z-00-DX1	2039589442	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	111552	89846	
+edc44e8e-846d-4623-bf07-0e59cc4c692b	TCGA-Z6-A8JD	TCGA-Z6-A8JD-01A-01-TSA	414078646	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	101591	44964	
+a63dd540-ce57-4033-aac1-1f0ec7e91605	TCGA-Z6-A8JD	TCGA-Z6-A8JD-01Z-00-DX1	770598228	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	41832	78449	
+c43de0e2-7965-43b6-9e99-b301abfa3f76	TCGA-Z6-A8JE	TCGA-Z6-A8JE-01A-01-TSA	430225504	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	129479	35736	
+a5ab9dfe-be8f-44ea-a0c5-ff27ba38fe25	TCGA-Z6-A8JE	TCGA-Z6-A8JE-01Z-00-DX1	907150122	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	71712	69830	
+f46fcdd0-cb93-4637-b38e-84f23a23c1f9	TCGA-Z6-A9VB	TCGA-Z6-A9VB-01A-02-TSB	318435250	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	121512	28124	
+f73bc7f9-643b-485c-82e6-c087e1706901	TCGA-Z6-A9VB	TCGA-Z6-A9VB-01Z-00-DX1	620088816	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	59760	44881	
+f46c991c-3961-4e24-a58e-ad5dbcd7171d	TCGA-Z6-AAPN	TCGA-Z6-AAPN-01A-01-TSA	207295780	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	95616	23246	
+31485f90-b53a-44e1-a7a8-a36f3d875b73	TCGA-Z6-AAPN	TCGA-Z6-AAPN-01Z-00-DX1	894911126	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	73704	77712	
+bd806da5-7de1-4b88-bd64-84f96b70b51a	TCGA-ZR-A9CJ	TCGA-ZR-A9CJ-01B-01-TS1	247568152	Slide	Frozen	H&E	esophagus		Tissue freezing medium	40	0.25	117528	33582	
+8c0c42c4-6582-4e96-88d9-22b543056bc9	TCGA-ZR-A9CJ	TCGA-ZR-A9CJ-01Z-00-DX1	743676586	Slide	Diagnostic	H&E	esophagus	Formalin	Paraffin wax	40	0.25	208404	82959	

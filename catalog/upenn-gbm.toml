@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "upenn-gbm"
+version = "idc-v26"
+title = "UPenn-GBM: glioblastoma MRI"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=upenn_gbm"
+citation = "IDC collection UPENN-GBM, doi:10.7937/tcia.709x-dn49"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["MR"]
+stains = []
+slides = 0
+scans = 3671
+size_bytes = 138996461658
+description = "3,671 MR scans from 630 patients. IDC collection UPENN-GBM."
+organs = ["brain"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "upenn_gbm"
+table = "upenn-gbm.tsv"

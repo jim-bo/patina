@@ -76,7 +76,7 @@ fn sample(rows: &[&LockRow], n: usize) -> Vec<LockRow> {
 }
 
 /// Read a file's first 16 bytes and check its full size against the lock.
-/// Folders (DICOM series) are left to the open.
+/// Folders (DICOM series) are listed instead.
 fn probe(row: &LockRow) -> Probe {
     let mut p = Probe {
         slide: row.slide.clone(),
@@ -85,8 +85,21 @@ fn probe(row: &LockRow) -> Probe {
         detail: String::new(),
     };
     if row.url.ends_with('/') {
-        p.ok = true;
-        p.detail = "series folder (checked by opening)".into();
+        // A series: its files must still add up to the lock's size.
+        let listed = row
+            .url
+            .strip_prefix("s3://")
+            .and_then(|r| r.split_once('/'))
+            .ok_or_else(|| "not an s3:// folder".to_owned())
+            .and_then(|(b, k)| crate::list_s3(b, k));
+        match listed.map(|o| o.iter().map(|f| f.size).sum::<u64>()) {
+            Ok(t) if t == row.size => {
+                p.ok = true;
+                p.detail = format!("{t} bytes");
+            }
+            Ok(t) => p.detail = format!("size {t}, the lock says {}", row.size),
+            Err(e) => p.detail = e,
+        }
         return p;
     }
     let url = match crate::fetch::https(&row.url) {
@@ -159,7 +172,8 @@ pub fn check(
     let (n, bytes) = lock.slide_totals();
     h.slides = n;
     h.slide_bytes = bytes;
-    if n == 0 {
+    let scans = lock.scan_totals().0;
+    if n == 0 && scans == 0 {
         h.errors.push("the source lists no slides".into());
     } else if entry.slides > 0 && n as u64 != entry.slides {
         h.warnings.push(format!(
@@ -185,7 +199,11 @@ pub fn check(
         .iter()
         .filter(|r| r.role == "slide" && r.action == "stream")
         .collect();
-    for row in sample(&slides, probes) {
+    let series: Vec<&LockRow> = lock.rows.iter().filter(|r| r.role == "series").collect();
+    for row in sample(&slides, probes)
+        .into_iter()
+        .chain(sample(&series, probes))
+    {
         let p = probe(&row);
         if !p.ok {
             h.errors.push(format!("{}: {}", p.slide, p.detail));

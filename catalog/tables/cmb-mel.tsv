@@ -1,0 +1,698 @@
+# IDC collection cmb_mel, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+e00a1881-86c1-45f3-9026-65fdc08ac046	MSB-00045	MSB-00045-01-02	578783048	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	61751	52433	
+89c58886-a323-47a8-99e4-a6ba58fee123	MSB-00205	MSB-00205-03-01	228182058	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	33863	34093	
+cc99fd18-85c9-426d-8b3b-df465ef0588c	MSB-00263	MSB-00263-01-02	2037195318	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	105575	82093	
+8ee8425f-7e63-48d4-8719-26e847629ae8	MSB-00263	MSB-00263-04-05	169458530	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	25895	26695	
+2a4e60c1-3ca6-41cf-853c-6f5c7985cf41	MSB-00263	MSB-00263-04-06	96054818	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	19919	19951	
+336a3fae-4f53-4bb2-917e-a7d8fc26d1b6	MSB-00263	MSB-00263-06-01	1170482866	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	83663	71812	
+9acf2268-2bc5-4626-8c59-1f6a3d5436a7	MSB-00263	AXIAL W	97013802	CT										184
+192c6d29-1f2c-48ae-80ad-64f56e4901cc	MSB-00263	Lung	65905302	CT										125
+c6cc5f36-3ebe-4a62-a1a7-76bf709cfe8b	MSB-00263	COR LUNG	89641304	CT										170
+32040c04-43f4-422d-85a7-6abc53fbead1	MSB-00263	SAG LUNG	108096800	CT										205
+8a47d8ae-7cda-4c87-8d1f-45bf8196e04d	MSB-00263	AX MIP	41130934	CT										78
+621c8711-a545-4238-9931-55e23ee2c7b9	MSB-00263	COR ABD	66439608	CT										126
+d03bd5ce-5a83-4af5-ac20-14bf05c72140	MSB-00263	SAG ABD	82258456	CT										156
+8e1e6e50-ea2c-4d75-8850-a1f51c789c0c	MSB-00263	AXIAL W	97274002	CT										184
+8ab4475b-7704-4362-92a9-66cdebff5d54	MSB-00263	Lung	66081924	CT										125
+6fe7f3a6-7018-4522-b385-cc437fca9241	MSB-00263	COR LUNG	89681204	CT										170
+e6053223-05cc-4452-a373-a429bc4de28c	MSB-00263	SAG LUNG	108144928	CT										205
+f809ffe9-fbf0-458c-a625-1aada4a5095b	MSB-00263	AX MIP	41149258	CT										78
+2efa61c9-5c4d-45e4-a8b3-83891e34d731	MSB-00263	COR ABD	66469204	CT										126
+037d6666-b7ac-444e-9440-c71a380048b1	MSB-00263	SAG ABD	82294756	CT										156
+835be433-8903-4b21-af6c-2f7a8f49d670	MSB-00263	AXIAL WITH	73277818	CT										139
+4c3cc5a2-95c4-4761-a663-2e5bf586d67f	MSB-00263	LUNG	32157370	CT										61
+a8f010a0-f3e6-4a1b-894b-7a5b1fc8a963	MSB-00263	COR CHEST	64809866	CT										123
+48213643-48aa-40f6-b9fc-72be6b99f0c3	MSB-00263	COR AP	66917102	CT										127
+de0bf653-ac54-4f49-aea7-891018269464	MSB-00263	SAG AP	78509102	CT										149
+bfa32cd0-f1fa-4ca5-9d03-67b997cefffe	MSB-00263	SAG CHEST	85359374	CT										162
+1e3f2988-b5d9-42e4-9008-67dbedb225ad	MSB-00263	MIP CHEST	47423682	CT										90
+92dc722d-09b5-412e-87bd-bddaa835b42b	MSB-00263	AXIAL WITH	73455494	CT										139
+a32fb73c-3223-4796-a6fd-d58d92c01948	MSB-00263	LUNG	32235248	CT										61
+0829fb2f-2123-482d-bdee-fe7ce06b35c3	MSB-00263	COR CHEST	64827458	CT										123
+a79cddbc-3b6f-492b-bfe9-507a0bf10655	MSB-00263	COR AP	66935246	CT										127
+e1355002-65e6-451d-8cb7-7e97c1fd043a	MSB-00263	SAG AP	78530672	CT										149
+089a8247-76b2-45fe-bfe4-606abe5a762c	MSB-00263	SAG CHEST	85382854	CT										162
+aefd38fa-ec4f-4cc2-aa68-14332ea98f7c	MSB-00263	MIP CHEST	47436718	CT										90
+893cbb75-abd9-4cc2-846d-683da2113305	MSB-00520	MSB-00520-03-02	383928214	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	35855	41684	
+2ac87e1b-f51d-486c-8f5c-95bb69797a6e	MSB-00520	MSB-00520-03-03	402102942	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	53784	42555	
+fa2e91b8-af0e-4849-be11-6fb3507f2d09	MSB-00906	MSB-00906-05-03	245251562	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	53784	32637	
+060c966d-f11b-4d46-ae3b-45eb88efe8b6	MSB-00906	MSB-00906-05-04	170366886	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	33863	31602	
+618d2718-f275-4961-9a77-d0ea7a69f786	MSB-00906	MSB-00906-06-02	1117550418	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	83663	53779	
+3166dd85-0543-4740-a58d-4b6f76b9a697	MSB-00906	MSB-00906-11-02	221210594	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	21911	68733	
+faf05ef2-9411-4974-9a4a-1ebceeaa18aa	MSB-00906	LUNG AXIAL CT 2.5 MM	68546224	CT			head							130
+2289571f-d9d4-4104-9a00-15d1f0262054	MSB-00906	LUNG AXIAL CT 2.5 MM	68546210	CT			head							130
+abade13f-6ca2-4a49-8e7f-af0e609771b2	MSB-00906	LUNG AXIAL CT 2.5 MM	84892542	CT			head							161
+56722ac3-755a-4872-b08b-3b4c681dc87c	MSB-00906	LUNG AXIAL CT 2.5 MM	85160642	CT			head							161
+984e5e8c-dc04-4bff-adc7-866cd1fd9a7f	MSB-01206	MSB-01206-01-02	2971473050	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	99599	91059	
+07df3ffd-b508-4d6e-b21a-c071616be50b	MSB-01206	MSB-01206-02-02	1779142216	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	113543	94773	
+cb2fa1a0-266b-4d18-ae6c-b1c06bf8fb00	MSB-01206	MSB-01206-02-03	1948427580	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	141431	73922	
+29d980d3-2982-4e27-9286-ebc4dd08ecc9	MSB-01206	MSB-01206-03-04	3133345552	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	115535	86664	
+ce12a8ad-66f6-4a53-84fa-3efa0373454c	MSB-01206	MSB-01206-08-02	464017706	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	45816	48073	
+1469479e-089f-4a31-b5c3-e2096551c25a	MSB-01206	MSB-01206-09-02	349268106	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	33863	34582	
+7e26920b-66f9-4bb9-9e7e-137f9e1ac8af	MSB-01206	MSB-01206-10-02	265003402	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	43823	29889	
+3bcf280a-6396-44f7-9dea-6c782281b0c9	MSB-01206	MSB-01206-10-03	230435770	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	31871	37082	
+d19fce48-448b-465f-9b86-11802961e9f2	MSB-01206	BONE Bone Axial 3.0	43786932	CT			foot							83
+a5e93dff-8843-4ff7-b5b8-e2d50090327c	MSB-01206	SOFT TISSUE Sft Tissue Axial 3.0	43787758	CT			foot							83
+995ae05e-0a85-4da1-a2ea-934089b97c36	MSB-01206	Bone Coronal 3.0 Coronal	54233898	CT			foot							44
+83b10d6f-f53a-4952-9e22-ac17baf59db4	MSB-01206	Bone Sagittal 3.0 Sagittal	36977714	CT			foot							30
+f06c9ada-de26-431b-9e83-64575ee9fcf8	MSB-01206	Sft Tissue Coronal 3.0 Coronal	55466668	CT			foot							45
+655246e9-0e88-4dc3-bcef-654ee23d5826	MSB-01206	Sft Tissue Sagittal 3.0 Sagittal	39443024	CT			foot							32
+6ddb34fa-7205-405d-9595-459bf22c79b9	MSB-01206	CHEST ST Body Axial 3.0 CE	49592744	CT			chest, abdomen and pelvis							94
+b41af62d-67c1-444a-a8be-83586686087d	MSB-01206	LUNG Lung Axial 3.0 CE	49592556	CT			chest, abdomen and pelvis							94
+f61732dc-3bc6-450d-a40d-3b6ffa694249	MSB-01206	ABD ST Body Axial 3.0 CE	84940244	CT			chest, abdomen and pelvis							161
+fca76fda-fd19-45ee-9e14-c1216c3ae7f8	MSB-01206	Lung Coronal 3.0 Coronal CE	42734808	CT			chest, abdomen and pelvis							81
+063cfb4e-8f45-44b3-9018-cdf4042e7f68	MSB-01206	Lung Sagittal 3.0 Sagittal CE	52759258	CT			chest, abdomen and pelvis							100
+d3e196bd-1ed3-456b-a7be-f7231753175c	MSB-01206	Body Cor-MIP 7.0 Cor-MIP CE	27962182	CT			chest, abdomen and pelvis							53
+ac366092-b5d0-4463-a02e-b984e76c7cee	MSB-01206	Body Coronal 3.0 Coronal CE	97712584	CT			chest, abdomen and pelvis							88
+019372f4-b72f-411b-9a54-f0ff7302486c	MSB-01206	Body Sagittal 3.0 Sagittal CE	115478756	CT			chest, abdomen and pelvis							104
+eea56948-3167-435d-a928-3c80f71ac905	MSB-01206	Body 3.0 CE FC18	61215950	CT			chest and abdomen							116
+828019a4-fd5d-4e07-95f4-0a16eec7d85d	MSB-01206	Lung 3.0 CE FC52	55411170	CT			chest and abdomen							105
+b710ab2a-a921-41b6-b377-d18c84124bde	MSB-01206	Body 3.0 CE FC18	77575520	CT			chest and abdomen							147
+0e809ed7-c889-462b-8f8a-5ad203533613	MSB-01206	Body 3.000 Coronal CE FC08	44856558	CT			chest and abdomen							85
+4e313c93-f92e-4e7d-9a16-f300ffd7542a	MSB-01206	Body 3.000 Sagittal CE FC08	65438176	CT			chest and abdomen							124
+44450902-9593-4879-b0f9-8a3bf6bb9b8d	MSB-01206	Body 7.000 Cor-MIP CE FC08	27441664	CT			chest and abdomen							52
+c0fa984b-9e3a-4ffd-a620-e757ece33666	MSB-01206	Body 3.000 Coronal CE FC08	53191940	CT			chest and abdomen							82
+2c562cd7-ce88-436f-b1bd-ff7eaf963433	MSB-01206	Body 3.000 Sagittal CE FC08	68111896	CT			chest and abdomen							105
+ffc8428c-c7c4-4644-a760-21307e3c9b36	MSB-01463	MSB-01463-04-05	186686988	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	35855	27786	
+f3cb5c2c-8096-4232-b674-0b0274975e1e	MSB-01463	MSB-01463-04-07	141476684	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	31871	29136	
+14c6f4fd-d41f-4786-a59d-86b5a9cf4664	MSB-01463	QS - Cor T1 FSE post	6317778	MR			brain							30
+a4a8e31b-6efd-4d6f-a921-b1a826a59d1e	MSB-01463	CT WB lung 3.0 Br59	87621426	CT			whole body							166
+70c917f6-4371-4ccd-b2b8-87eef48b2135	MSB-01463	CT WB lung 1.0 MPR cor	225938794	CT			whole body							377
+cca988c8-0a54-4f68-8878-5ec0f16b369d	MSB-01463	CT WB lung 1.0 MPR sag	225939366	CT			whole body							377
+c0ad6bfd-475c-4648-9cc1-6e0c714fbba6	MSB-01463	CT WB lung 8.0 MIP ax	59114432	CT			whole body							112
+79fd2251-34c2-4380-b459-634c6ec6eb4c	MSB-01463	CT WB lung 3.0 Br59	88677164	CT			whole body							168
+e12ee6e1-1dc9-47b8-83d3-e2e9f3bb6adb	MSB-01463	CT WB lung 8.0 MIP ax	59642368	CT			whole body							113
+b11597e3-0a23-42a7-a524-f6e237a99717	MSB-01463	CT WB lung 1.0 MPR cor	177894192	CT			whole body							302
+fdaa704e-9c2a-47df-a581-935876526535	MSB-01463	CT WB lung 1.0 MPR sag	177894642	CT			whole body							302
+19faaec2-a6ef-456d-9e7a-5a9a1ece40e9	MSB-01652	MSB-01652-04-05	1587258624	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	65735	66795	
+eb2a2976-708f-48d8-add7-8029b576a5d8	MSB-01652	MSB-01652-04-13	1489628950	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	67727	59176	
+0a37864b-4e96-48f1-9a10-f59b92d28c01	MSB-01652	CT EXT 5.0 B30f	128732488	CT			whole body							244
+6cff888a-d1fb-4e3d-b8be-64c01aae2d27	MSB-01652	lung	36931440	CT			whole body							70
+14444944-4885-402e-a853-90ddeb41d5a7	MSB-01652	PET EXT AC	27415486	PET			whole body							326
+fc9b8686-037b-4c26-b817-354dfecabd46	MSB-01652	PET EXT NAC	27344736	PET			whole body							326
+6475434f-4304-464b-ac42-c158c73c4607	MSB-01652	CT EXT 5.0 B30f	128757612	CT			whole body							244
+ee3aa32d-e787-4d7a-8268-77cfa3545e89	MSB-01652	lung	36938528	CT			whole body							70
+f50f84e9-8edf-4d25-954c-eabbfa76bf23	MSB-01652	PET EXT AC	27415762	PET			whole body							326
+52aaab5c-84be-43aa-b666-e7c15736f28e	MSB-01652	PET EXT NAC	27345020	PET			whole body							326
+bbac2c50-b528-4c78-9957-5f7cf5c8ed6f	MSB-01652	lung	40096208	CT			whole body							76
+8111f96a-8aa7-4e25-9190-d10b17b6d786	MSB-01652	ax lung mip	53809332	CT			whole body							102
+cbbd9cec-d464-4f8a-8d28-95ad764ed380	MSB-01652	cor lung 1.5mm	139529306	CT			whole body							231
+8229639f-c4c2-4a03-9977-d18f9f8c4efb	MSB-01652	sag lung 1.5mm	139529180	CT			whole body							231
+d65ca046-9db8-4e4f-9fdb-758109a1ec38	MSB-01652	lung	40103836	CT			whole body							76
+708bc470-7e06-4dcc-aa00-ae6751f55f8e	MSB-01652	cor lung 1.5mm	139555762	CT			whole body							231
+4965ee85-0931-454e-a15b-163f9d29fcb5	MSB-01849	MSB-01849-03-02	328682156	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	39839	52245	
+15d80a61-eb2a-4e82-aa08-968fdd5b85c9	MSB-01849	MSB-01849-04-04	368265498	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	31871	30625	
+776da90c-32cc-403f-a42c-f00b22eaea8f	MSB-01849	MSB-01849-06-02	4166622002	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	107568	96296	
+1c6bcab9-e009-4462-884f-80fb2d2ade2f	MSB-02271	MSB-02271-01-02	5376914036	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	153383	98492	
+d692013e-515e-47a7-8856-99fb4f7c8604	MSB-02271	Head Sagittal 5.0 POST/Sagittal CE	21950184	CT			head							32
+db0591c4-9fa9-4053-8fd8-b8a31fc2bda3	MSB-02271	SOFT TISSUE Body Axial 3.0 CE	60210700	CT			chest, abdomen and pelvis							114
+466f347d-c931-47af-becc-0dab02a17c1c	MSB-02271	LUNG Lung Axial 3.0 CE	60209110	CT			chest, abdomen and pelvis							114
+eb19be66-83ac-4fb8-997c-f1f086fbf72e	MSB-02271	Body Axial 3.0 VENOUS/PHASE CE	77637488	CT			chest, abdomen and pelvis							147
+552aab17-78de-437d-b4de-74c1a2f2a316	MSB-02271	Body Coronal 3.0 Coronal CE	46478230	CT			chest, abdomen and pelvis							88
+5a8d174d-8294-4aed-9105-3ce2091efb57	MSB-02271	Body Sagittal 3.0 Sagittal CE	64964242	CT			chest, abdomen and pelvis							123
+a909f410-79d8-40bf-a75f-9a72c5b73cb5	MSB-02271	Lung Cor-MIP 7.0 Cor-MIP CE	29577288	CT			chest, abdomen and pelvis							56
+b26f8a3a-f2da-4d5d-9736-7281b6d3337b	MSB-02271	Lung Sag-MIP 7.0 Sag-MIP CE	39612464	CT			chest, abdomen and pelvis							75
+46da130c-f98d-473e-9b5d-a80e4b403763	MSB-02271	Body Coronal 3.0 VENOUS/PHASE/Coronal CE	61530624	CT			chest, abdomen and pelvis							85
+f2d9e08a-3e48-4bf0-8340-ebe6bffa864c	MSB-02271	Body Sagittal 3.0 VENOUS/PHASE/Sagittal CE	83247648	CT			chest, abdomen and pelvis							115
+f3286464-cd61-4328-961d-75dea5f7d80a	MSB-02829	MSB-02829-01-02	1628683396	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	91632	73739	
+97931c3f-8122-4b3c-8b22-c2b8e1da7c3c	MSB-02829	MSB-02829-08-05	54359418	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	17927	19135	
+fdcbbcf2-f869-4b11-9bb2-3836cb55b78f	MSB-02829	MSB-02829-08-06	65132592	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	21911	17627	
+b4b7d056-d3a7-4bea-96b9-bece38a5e820	MSB-02829	AX 3.0 ST WC	60737270	CT			chest							115
+a99c1b48-69f6-463c-898c-5001f764e232	MSB-02829	COR 3.0 ST WC	49632730	CT			chest							92
+4162ac0c-cf44-4003-b22e-df0e6a312312	MSB-02829	SAG 3.0 ST WC	80557560	CT			chest							122
+8a6d66ce-9f82-4b55-8a99-f57b5dfae106	MSB-02829	AX 1.5 LUNG WC	120948030	CT			chest							229
+924b2337-8e3c-42c6-ad07-517973889b62	MSB-02829	AX MIP ST WC	119883914	CT			chest							174
+8e54ed4b-24ba-4543-b1dc-5d72cc69d227	MSB-02829	COR MIP LUNG WC	76069034	CT			chest							141
+96baab6f-f48e-4036-b7f0-66f46260ee6e	MSB-02990	MSB-02990-01-02	2870459122	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	135455	80909	
+323a1900-ca30-46cd-87d9-ce2e572ccb0b	MSB-02990	MSB-02990-04-02	3066629280	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	117527	93103	
+ab7ed786-4e2d-47ed-b3d6-7a885ddd7060	MSB-02990	MSB-02990-07-02	187027328	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	55775	36265	
+a155291e-0866-4463-8472-75cbd0fe13b8	MSB-03053	MSB-03053-04-01	401761716	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	47807	42268	
+11d79c46-6e6c-4479-9e1c-ff3496662888	MSB-03796	BONE WO	35816452	CT			head							57
+44eda68d-c1c4-42d4-8687-db89431587d8	MSB-03796	AXIAL WO	35816570	CT			head							57
+16f1d80e-d022-46f9-a83c-f0a4cd9fffb9	MSB-03932	MSB-03932-03-02	523635186	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	39839	47286	
+efc746bd-b4b0-40b5-89e6-0ebaf7dc4b7b	MSB-03932	CTAC LEGS	158117470	CT			abdomen							299
+486fab7f-eada-4920-b3a9-b7583e4e421d	MSB-03932	CTAC LUNG	76678486	CT			abdomen							145
+2f94c075-4b8a-464d-865c-0b1d8ef719a7	MSB-03932	SAG BONE	105981876	CT			abdomen							201
+3877e510-6c19-4ecf-adba-9001e2be0f0c	MSB-03932	SAG ST	104399334	CT			abdomen							198
+aba2849e-f623-4c3d-a284-da1b1f86c9e9	MSB-03932	LEGS 3D AC	23966224	PET										299
+051eab97-a428-4b6c-b3f3-74bdfec2e441	MSB-03932	LEGS 3D NAC	23953588	PET										299
+d32dd450-499d-477a-bb38-1c9a75190258	MSB-03932	QCLEAR 350	23965628	PET										299
+6149d4c7-6a22-4f8a-be22-fcfaf8950c5e	MSB-03932	SAG	17091300	PET										127
+9ba5c8d5-c837-4c2b-a689-7e2df3ecf716	MSB-03932	COR	12380866	PET										92
+528dae33-ac78-4a73-bb35-0e195cd6f86f	MSB-03932	QCLEAR SAG	17630168	PET										131
+d528ab1d-c268-4aa6-9a3f-9187c5c7168d	MSB-03932	QCLEAR COR	12785002	PET										95
+3ea51e4f-9c1f-48aa-8847-3b2465579003	MSB-03932	Abdomen SAGITTAL REFORMATS	76445052	CT										145
+90ab1fc2-d997-424d-8122-8c1308e634e7	MSB-04006	MSB-04006-03-02	1153305834	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	95615	61643	
+abcc3854-c1fc-43ea-9568-9f8beb8f6823	MSB-04006	AX 3.0 ST PV	90849226	CT			abdomen and pelvis							172
+f63512e4-f91a-46c3-a8f3-a89d8b18bce0	MSB-04006	COR 3.0 ST PV	65369342	CT			abdomen and pelvis							92
+a9caf750-04a6-40ec-bb08-6a3c9d23ddfd	MSB-04006	SAG 3.0 ST PV	128645002	CT			abdomen and pelvis							129
+36495727-4505-40af-a8b9-f3dc80f86a87	MSB-04432	MSB-04432-03-02	459712194	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	55775	37257	
+bbb60be1-6bfa-44ca-8830-498751d43bc0	MSB-04432	Spine 2.0 Axial	54834560	CT			head							104
+06637fa6-0fe4-4fe1-a71d-554073758bfd	MSB-04432	Bone 2.0 Axial	54834768	CT			head							104
+fbe054c8-c4c4-4794-a49c-a330136ce230	MSB-04432	Spine 2.0 Coronal Coronal	68867664	CT			head							76
+42b0e9d5-84a7-453f-b9b3-d9e1e8bc84be	MSB-04432	Spine 2.0 Sagittal Sagittal	70680070	CT			head							78
+26b4a219-47fc-471e-87cd-a7270a076c12	MSB-04432	Bone 2.0 Coronal Coronal	67961510	CT			head							75
+74585a17-a0be-4ba3-98bd-11f2628e8b38	MSB-04432	Bone 2.0 Sagittal Sagittal	70680070	CT			head							78
+a3710726-5153-46b8-94fd-8bd41f468daa	MSB-04432	Body 3.0 Arterial /Phase Axial CE	60109204	CT			chest, abdomen and pelvis							114
+3e9ee4b9-0ec6-4a23-be89-aaeb52024dfd	MSB-04432	Lung 3.0 Arterial /Phase Axial CE	60109432	CT			chest, abdomen and pelvis							114
+7a535762-7e24-4c3e-a685-a18f3166cd73	MSB-04432	Body 3.0 Venous/Phase Axial CE	82254492	CT			chest, abdomen and pelvis							156
+07154917-8f13-48f6-b794-9b61e53c2f03	MSB-04432	Lung 3.0 Arterial/Phase/Coronal Coronal CE	49038196	CT			chest, abdomen and pelvis							93
+f29e9acc-9cce-4dd2-a486-9cedf682f919	MSB-04432	Lung 3.0 Arterial/Phase/Sagittal Sagittal CE	72239474	CT			chest, abdomen and pelvis							137
+2aa6eca5-406b-4875-aacd-053bbcac6163	MSB-04432	Body 7.0 Arterial/Phase/Cor-MIP Cor-MIP CE	35855764	CT			chest, abdomen and pelvis							68
+88ff9401-5156-41f1-90ad-75f5a9464e38	MSB-04432	Body 3.0 Venous/Phase/Coronal Coronal CE	62655848	CT			chest, abdomen and pelvis							94
+8799c2d5-0209-4c6a-af7c-34a309c87046	MSB-04432	Body 3.0 Venous/Phase/Sagittal Sagittal CE	81986170	CT			chest, abdomen and pelvis							123
+1292bdd8-fcf4-4320-b87d-a7c930ab5d78	MSB-04432	Body 3.0 Venous/Phase/Coronal Coronal CE	69321378	CT			chest, abdomen and pelvis							104
+1c3732ab-4e4b-4416-b6d2-654f0351c471	MSB-04432	Head 5.0 Axial	19507100	CT			head							37
+74c5000e-43ee-4688-be25-cd8ce97daaf3	MSB-04432	Head 5.0 Sagittal Sagittal	17903732	CT			head							31
+316c49e1-2cee-4acd-80de-4e163395e2ad	MSB-04432	Bone 5.0 Coronal Coronal	21089438	CT			head							40
+90ef98c7-0f99-4945-8876-b4d6ae6b1d20	MSB-04432	Bone 5.0 Sagittal Sagittal	17903794	CT			head							31
+5afb7b20-bb10-48a3-ab4e-a793f653bd5f	MSB-04432	Head 5.0 Sagittal Sagittal CE	21820204	CT			head							31
+d34eeb27-ab7d-4056-8174-0b308d8eded1	MSB-04433	MSB-04433-02-05	2137263234	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	99599	62113	
+5174414e-f705-41ce-adba-7af0f8c1d90e	MSB-04433	MSB-04433-02-07	2459132392	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	97607	72884	
+3c93221a-f32d-46d2-81c2-2d556d93313a	MSB-04433	MSB-04433-02-09	2025323220	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	75696	73683	
+8d76f623-aabf-42bd-9611-f9cddc550aea	MSB-04831	MSB-04831-01-01	223994672	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	41831	31057	
+3e1592ce-38f3-47f5-83a2-641bbb527a00	MSB-04863	MSB-04863-04-03	3590162506	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	121511	77025	
+016c9d52-e43a-4f0b-9fc8-a689d7241a9f	MSB-04863	MSB-04863-05-02	2749523518	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	141431	84514	
+f3ded802-ad81-4a93-907f-6810f12dc51c	MSB-04863	Head Axial 5.0	17936048	CT			head							34
+a2b8c6d5-26f6-4016-86e7-a4a97c25af3c	MSB-04863	Bone Axial 5.0	17936112	CT			head							34
+e4f6f757-a6b8-4a64-a6fe-3f63ba41a9a1	MSB-04863	Head Coronal 5.0 Coronal	18991686	CT			head							36
+3cdb5ed2-afeb-4a29-9d51-bcb40ac7edf6	MSB-04863	Head Sagittal 5.0 Sagittal	26913780	CT			head							29
+ce4b87ad-a608-4cf4-b077-e99045edf08c	MSB-04863	CHEST ST Body Axial 3.0 CE	59617150	CT			chest, abdomen and pelvis							113
+56fd22e1-0cbd-4122-83a9-419f02e13dfb	MSB-04863	LUNG Lung Axial 3.0 CE	59616924	CT			chest, abdomen and pelvis							113
+f73cff45-0dce-4b2d-bcbb-27f3279d45e7	MSB-04863	ABD ST Body Axial 3.0 CE	82303116	CT			chest, abdomen and pelvis							156
+e29baeb5-60d0-4f70-b800-c5ec2d4a8c26	MSB-04863	Lung Coronal 3.0 Coronal CE	47483312	CT			chest, abdomen and pelvis							90
+5cc6e4ea-2627-4234-806a-1ddd425c5f06	MSB-04863	Lung Sagittal 3.0 Sagittal CE	68059796	CT			chest, abdomen and pelvis							129
+37be9a41-7023-4ac5-b4c6-e9f6807b18f9	MSB-04863	Body Cor-MIP 7.0 Cor-MIP CE	31127840	CT			chest, abdomen and pelvis							59
+ea160c19-594c-449a-8fb8-7470e81d20c2	MSB-04863	Body Coronal 3.0 Coronal CE	66094278	CT			chest, abdomen and pelvis							89
+b0505113-53cf-4f5d-99f5-78ebcdac852a	MSB-04863	Body Sagittal 3.0 Sagittal CE	88373576	CT			chest, abdomen and pelvis							119
+6e9e4d5d-32b8-4b20-8ac9-4efad981818d	MSB-04863	Bone Axial 5.0	16353514	CT			head							31
+57124df7-326e-4d4b-8910-6019552369c6	MSB-04863	Head Coronal 5.0 Coronal	19519268	CT			head							37
+5e977f5f-029a-4422-9609-e0c54704ff6a	MSB-04863	Head Sagittal 5.0 Sagittal	25292090	CT			head							30
+2f8faf7c-a009-4eff-a306-eddf55630745	MSB-04863	LUNG Lung Axial 3.0 CE	59621714	CT			chest, abdomen and pelvis							113
+e2aba8c9-e504-4140-bbbb-0eeb9dd2d7b7	MSB-04863	ABD ST Body Axial 3.0 CE	82310282	CT			chest, abdomen and pelvis							156
+eb07b192-2b2f-47b9-91fd-4425e8ae82d1	MSB-04863	Lung Coronal 3.0 Coronal CE	47485662	CT			chest, abdomen and pelvis							90
+680516e9-6157-44ac-843c-b83837bd414f	MSB-04863	Lung Sagittal 3.0 Sagittal CE	68063148	CT			chest, abdomen and pelvis							129
+0b790435-6f2a-4a82-95fa-06e01d717cc0	MSB-04863	Body Cor-MIP 7.0 Cor-MIP CE	31129622	CT			chest, abdomen and pelvis							59
+d344cad0-fb8b-41b3-b650-f4ff5526db00	MSB-04863	Body Coronal 3.0 Coronal CE	66096784	CT			chest, abdomen and pelvis							89
+b820ea57-9145-43cd-a0ef-dcdf03f254fd	MSB-04863	Body Sagittal 3.0 Sagittal CE	88376702	CT			chest, abdomen and pelvis							119
+4c83bc4d-cbe6-41c5-9138-fa118586e02a	MSB-04863	CHEST ST Body Axial 3.0 CE	56451650	CT			chest, abdomen and pelvis							107
+86bde352-6472-4e8e-904d-b1bb2bd01976	MSB-04863	LUNG Lung Axial 3.0 CE	56451436	CT			chest, abdomen and pelvis							107
+902c0d90-7c46-4bc7-b63e-6bfe8dfcc30c	MSB-04863	ABD ST Body Axial 3.0 CE	84413562	CT			chest, abdomen and pelvis							160
+347bd5fc-3237-49c4-949d-21a07469d178	MSB-04863	Lung Coronal 3.0 Coronal CE	48538680	CT			chest, abdomen and pelvis							92
+0b08c40e-1fcc-4561-b444-2d799aadfea2	MSB-04863	Lung Sagittal 3.0 Sagittal CE	68587652	CT			chest, abdomen and pelvis							130
+facf4784-bdc8-447c-acf7-75e19f8d4091	MSB-04863	Body Cor-MIP 7.0 Cor-MIP CE	32183146	CT			chest, abdomen and pelvis							61
+c25f2314-4c64-4bac-a5bd-73c3002ebd1e	MSB-04863	Body Coronal 3.0 Coronal CE	69807440	CT			chest, abdomen and pelvis							94
+eb1d2162-3d88-4608-93de-3327a1227aae	MSB-04863	Body Sagittal 3.0 Sagittal CE	87630940	CT			chest, abdomen and pelvis							118
+e61cb511-d659-4ae1-9950-40ea83ce52a2	MSB-04863	LUNG Lung Axial 3.0 CE	56455940	CT			chest, abdomen and pelvis							107
+5401984f-8dda-4f38-801f-4414ab2a52e2	MSB-04863	ABD ST Body Axial 3.0 CE	84420648	CT			chest, abdomen and pelvis							160
+a093c5c4-7aac-4e04-94b8-9b42d4406aa7	MSB-04863	Lung Coronal 3.0 Coronal CE	48541106	CT			chest, abdomen and pelvis							92
+2310aa24-8297-416d-93c4-7740e0d8831c	MSB-04863	Lung Sagittal 3.0 Sagittal CE	68591058	CT			chest, abdomen and pelvis							130
+60f6116e-0db8-4d03-a378-0eb2a8bb821f	MSB-04863	Body Cor-MIP 7.0 Cor-MIP CE	32185118	CT			chest, abdomen and pelvis							61
+e786e8b7-2f16-4364-9a52-2a6c9056f68e	MSB-04863	Body Coronal 3.0 Coronal CE	69810076	CT			chest, abdomen and pelvis							94
+c420663f-769e-41e3-b7fb-092e717b3d49	MSB-04863	Body Sagittal 3.0 Sagittal CE	87634278	CT			chest, abdomen and pelvis							118
+88e4bab5-ae63-46ed-80bc-92b2cd2bfb66	MSB-04863	Head Coronal 5.0 Coronal CE	20047270	CT			head							38
+bb031a7d-d847-4f42-908e-c1e1fbd47f8c	MSB-04863	Body Sag-MIP 3.0 Sag-MIP CE	66477258	CT			neck to pelvis							126
+c8416a22-ff65-45d4-a5d6-55b9763e2981	MSB-04863	Body Axial 3.0 CE	79145114	CT			neck to pelvis							150
+d62cb6d6-3f1f-4d57-b67f-82e46e3a525d	MSB-04863	Lung Sag-MIP 3.0 Sag-MIP CE	92836656	CT			neck to pelvis							125
+9dc8652d-82f8-4b6c-8b93-e7ed25e4b9fe	MSB-04863	Body Cor-MIP 7.0 Cor-MIP CE	44561432	CT			neck to pelvis							60
+38623f5a-c081-4a5d-860b-a7d5de159cb0	MSB-04863	Body Sag-MIP 3.0 Sag-MIP CE	88380242	CT			neck to pelvis							119
+4839e3af-5c3c-44ec-a695-525a4bee94c8	MSB-04863	Lung Cor-MIP 3.0 Cor-MIP CE	78725430	CT			neck to pelvis							106
+cfdd368a-cae3-4163-87ed-fdbaebd97775	MSB-04863	Body Axial 3.0 CE	49064754	CT			neck to pelvis							93
+886231d3-97b0-4f19-b996-6f7e3c7a05e6	MSB-04863	Lung Axial 3.0 CE	49064940	CT			neck to pelvis							93
+84495d9f-7ec5-4667-9d8e-b888ee15a0e6	MSB-04863	Body Cor-MIP 7.0 Cor-MIP CE	30600596	CT			neck to pelvis							58
+e57bbfc1-410b-4113-b03d-dea65087f2ee	MSB-04863	Lung Cor-MIP 3.0 Cor-MIP CE	53815058	CT			neck to pelvis							102
+05928e89-5482-4ae6-9dec-8dd300b000ba	MSB-04863	Lung Sag-MIP 3.0 Sag-MIP CE	65949900	CT			neck to pelvis							125
+24ad0166-839b-4d2a-813c-4d894d076499	MSB-04863	Body Axial 3.0 CE	79139752	CT			neck to pelvis							150
+c431c431-165b-494f-ba5d-fee80fd16445	MSB-04863	Body Cor-MIP 7.0 Cor-MIP CE	44559058	CT			neck to pelvis							60
+a873c6d7-b14b-4d45-bc20-3d77e92da981	MSB-04863	Body Sag-MIP 3.0 Sag-MIP CE	88375548	CT			neck to pelvis							119
+a693535e-90a1-49d2-97d5-41e381367078	MSB-04863	Lung Cor-MIP 3.0 Cor-MIP CE	78721222	CT			neck to pelvis							106
+12ce9dd7-1274-4599-86a4-a1112149be0d	MSB-04863	Lung Sag-MIP 3.0 Sag-MIP CE	92831944	CT			neck to pelvis							125
+25e634f3-231d-49f5-9b15-cf89781a20ef	MSB-04863	Body Axial 3.0 CE	49066086	CT			neck to pelvis							93
+ced762e2-4c48-4e40-b18b-7fae5c9f86b7	MSB-04863	Lung Axial 3.0 CE	49066268	CT			neck to pelvis							93
+d6b204b9-8fe1-4f24-8d9d-04008e11895d	MSB-04863	Body Cor-MIP 7.0 Cor-MIP CE	30601300	CT			neck to pelvis							58
+3e5b6474-d858-4fb3-aed2-a6a2e88b3649	MSB-04863	Body Sag-MIP 3.0 Sag-MIP CE	66478788	CT			neck to pelvis							126
+e0630aba-8ab5-4e4a-a1bf-797405e5d5c7	MSB-04863	Lung Cor-MIP 3.0 Cor-MIP CE	53816490	CT			neck to pelvis							102
+6eb77b6b-c75b-430a-902f-1b401b92e128	MSB-04863	Lung Sag-MIP 3.0 Sag-MIP CE	65951452	CT			neck to pelvis							125
+ac9efd46-f990-46a8-a677-8a94908ead51	MSB-04863	SOFT TISSUE Body Axial 3.0 CE	49605916	CT			chest, abdomen and pelvis							94
+bfded68a-52d6-4546-8033-cb964a5f4a2f	MSB-04863	LUNG Lung Axial 3.0 CE	49605540	CT			chest, abdomen and pelvis							94
+71702662-9bf9-4021-b94f-e4c4ba5e6f84	MSB-04863	Body Axial 3.0 VENOUS/PHASE CE	75464532	CT			chest, abdomen and pelvis							143
+21c9cac1-d1fd-4d08-a16e-58e88236c12e	MSB-04863	Body Coronal 3.0 Coronal CE	55939238	CT			chest, abdomen and pelvis							106
+dd6366bc-0eaf-48d5-be0e-b4d8472958dc	MSB-04863	Body Sagittal 3.0 Sagittal CE	69132800	CT			chest, abdomen and pelvis							131
+08bae5d5-5601-426b-8dcf-38d279826e7b	MSB-04863	Lung Cor-MIP 7.0 Cor-MIP CE	36413420	CT			chest, abdomen and pelvis							69
+9cc3cfc8-0dbf-45b5-aa25-d6f1abefe79d	MSB-04863	Lung Sag-MIP 7.0 Sag-MIP CE	42218472	CT			chest, abdomen and pelvis							80
+2c5a0787-1b11-41e6-8b0c-1e89b4ed9791	MSB-04863	Body Coronal 3.0 VENOUS/PHASE/Coronal CE	56995786	CT			chest, abdomen and pelvis							108
+2362b205-ce16-4b98-9e44-73e6bc977412	MSB-04863	Body Sagittal 3.0 VENOUS/PHASE/Sagittal CE	63856678	CT			chest, abdomen and pelvis							121
+a36377b3-8e23-4201-9b1e-ea22e6d20c09	MSB-04863	SOFT TISSUE Body Axial 3.0 CE	49611184	CT			chest, abdomen and pelvis							94
+af690024-96a0-43cb-a785-71aeb7194204	MSB-04863	LUNG Lung Axial 3.0 CE	49609870	CT			chest, abdomen and pelvis							94
+fd5736d5-82df-4428-9af4-e6b4636c0059	MSB-04863	Body Axial 3.0 VENOUS/PHASE CE	75469734	CT			chest, abdomen and pelvis							143
+6ca04720-294b-4258-ae1c-9613ab1c2ccd	MSB-04863	Body Coronal 3.0 Coronal CE	55942658	CT			chest, abdomen and pelvis							106
+ca733062-0a82-4d09-b946-53cec6c8dbec	MSB-04863	Body Sagittal 3.0 Sagittal CE	69136994	CT			chest, abdomen and pelvis							131
+56163735-d63f-4934-bab9-76a05869dce8	MSB-04863	Lung Cor-MIP 7.0 Cor-MIP CE	36415640	CT			chest, abdomen and pelvis							69
+cab03992-bbbb-41fe-a1b2-f5fedff9ff15	MSB-04863	Lung Sag-MIP 7.0 Sag-MIP CE	42221070	CT			chest, abdomen and pelvis							80
+f2faa13b-5cfe-454a-ab42-4c2ce68991a7	MSB-04863	Body Coronal 3.0 VENOUS/PHASE/Coronal CE	56999676	CT			chest, abdomen and pelvis							108
+58d4331e-7599-4c13-a52b-87b1d40f32f8	MSB-04863	Body Sagittal 3.0 VENOUS/PHASE/Sagittal CE	63860800	CT			chest, abdomen and pelvis							121
+12d82bf7-3e45-4884-84ad-3fa98e87f6ad	MSB-04863	Body Axial 3.0 VENOUS/PHASE CE	78112124	CT			neck to pelvis							148
+e8d986b9-845b-4964-93f5-125e4346826f	MSB-04863	Lung Axial 3.0 VENOUS/PHASE CE	78112424	CT			neck to pelvis							148
+c9ed2180-bec5-424f-8823-0453f8f262fc	MSB-04863	Body Coronal 7.0 VENOUS/PHASE/Coronal CE	41627098	CT			neck to pelvis							66
+49b948f5-0b82-411b-99f9-d2d31fb51918	MSB-04863	Body Sagittal 3.0 VENOUS/PHASE/Sagittal CE	75685924	CT			neck to pelvis							120
+90d5ef15-4d7b-4911-bf44-68fcfa599bdb	MSB-04863	Lung Coronal 3.0 VENOUS/PHASE/Coronal CE	67486594	CT			neck to pelvis							107
+e7b63ab8-f8ce-49e2-845a-e38044ee47c5	MSB-04863	Lung Sagittal 3.0 VENOUS/PHASE/Sagittal CE	75055440	CT			neck to pelvis							119
+e1f1dada-0aef-4605-a842-c10b6cca2764	MSB-04863	Body Axial 3.0 VENOUS/PHASE CE	51717482	CT			neck to pelvis							98
+1ae921fd-fd7e-4d0c-90cf-da7d4c191fdd	MSB-04863	Lung Axial 3.0 VENOUS/PHASE CE	51717678	CT			neck to pelvis							98
+4303f836-1b8b-4180-a092-bb65ba9541ec	MSB-04863	Body Coronal 7.0 VENOUS/PHASE/Coronal CE	33247910	CT			neck to pelvis							63
+58539f95-9608-40bb-86fe-9adbd8ebba88	MSB-04863	Body Sagittal 3.0 VENOUS/PHASE/Sagittal CE	61746400	CT			neck to pelvis							117
+fe1934a4-6722-4407-b9e1-971546d78a17	MSB-04863	Lung Coronal 3.0 VENOUS/PHASE/Coronal CE	53830154	CT			neck to pelvis							102
+f6c01909-925a-4466-9832-6eac8ecad2e0	MSB-04863	Lung Sagittal 3.0 VENOUS/PHASE/Sagittal CE	61746634	CT			neck to pelvis							117
+9e9b50e8-14e9-4758-a77e-a2e22224abb2	MSB-04863	Body Axial 3.0 VENOUS/PHASE CE	51720474	CT			neck to abdomen							98
+4a501a59-de1e-4fc4-9ad6-a972995e2811	MSB-04863	Lung Axial 3.0 VENOUS/PHASE CE	51720476	CT			neck to abdomen							98
+fbce4039-acea-4348-957c-df9c31e424fa	MSB-04863	Body Coronal 7.0 VENOUS/PHASE/Coronal CE	33249822	CT			neck to abdomen							63
+ce4683d8-1cf2-4d64-a560-c0096b687d7f	MSB-04863	Body Sagittal 3.0 VENOUS/PHASE/Sagittal CE	61749698	CT			neck to abdomen							117
+20689c9f-cd6d-464b-990b-3a49c09b9c99	MSB-04863	Lung Coronal 3.0 VENOUS/PHASE/Coronal CE	53833030	CT			neck to abdomen							102
+7aebbf85-7ce1-46c2-b426-ab918ee8fc40	MSB-04863	Lung Sagittal 3.0 VENOUS/PHASE/Sagittal CE	61749982	CT			neck to abdomen							117
+22c8873b-10f4-4ceb-907f-b9de052806dc	MSB-04863	Body Axial 3.0 VENOUS/PHASE CE	78108954	CT			neck to abdomen							148
+6e8cfcff-7e37-405b-b226-959ab1a822f3	MSB-04863	Lung Axial 3.0 VENOUS/PHASE CE	78108896	CT			neck to abdomen							148
+f2622c34-7226-41f6-ba39-3d7c9ce6dca3	MSB-04863	Body Coronal 7.0 VENOUS/PHASE/Coronal CE	41625640	CT			neck to abdomen							66
+17862765-2511-44aa-a65c-f886a56e9204	MSB-04863	Body Sagittal 3.0 VENOUS/PHASE/Sagittal CE	75683306	CT			neck to abdomen							120
+57ddab01-8705-4ce3-8b2f-4e18b4047b9f	MSB-04863	Lung Coronal 3.0 VENOUS/PHASE/Coronal CE	67483830	CT			neck to abdomen							107
+a8f8dacc-aa40-4a1d-8f1f-d50cf2363027	MSB-04863	Lung Sagittal 3.0 VENOUS/PHASE/Sagittal CE	75052426	CT			neck to abdomen							119
+101d615b-c1da-4e0b-84c0-f6530af41c5a	MSB-05040	MSB-05040-01-04	94821984	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	21911	28709	
+cb5e73a6-88d1-481b-bf4b-d3d3ebfe0edd	MSB-05040	CHEST W/, iDose (3)	33767782	CT			chest							64
+b4585cb0-6212-4ab7-a110-be2ca02b76ee	MSB-05040	SUPER D W, iDose (3)	210522396	CT			chest							399
+317c938e-6fec-4dda-9a3a-2965fd2674c4	MSB-05040	CORONAL CHEST, iDose (3)	175073004	CT			chest							123
+6cc07fb4-3595-4579-b005-3dff3dd13741	MSB-05040	SAGITTAL CHEST, iDose (3)	239124312	CT			chest							168
+57b843f1-f296-4d14-81a7-9d2afe94d75a	MSB-05040	LUNG W, iDose (3)	67536388	CT			chest							128
+7c660de3-4541-4a6b-9e69-8006b4c0f34d	MSB-05040	LUNG MIP W, iDose (3)	63846852	CT			chest							121
+51945c83-c03a-4177-9171-08a5530628b3	MSB-05040	CORONAL LUNG, iDose (3)	176497104	CT			chest							124
+4710762d-321e-4768-bcd8-20b297748e16	MSB-05040	CHEST W/, iDose (3)	33763342	CT			chest							64
+bac0f6b1-18f1-42fe-a6cf-27d6963d5926	MSB-05040	SUPER, iDose (3)	210494832	CT			chest							399
+5dbb47aa-82d7-4a39-966d-625b3dab9db8	MSB-05040	CORONAL CHEST, iDose (3)	175064984	CT			chest							123
+faca6de1-226d-40d5-bd39-38d1708f6d99	MSB-05040	SAGITTAL CHEST, iDose (3)	239113356	CT			chest							168
+95dc6c0c-34a7-46c9-83d1-358c4305fa84	MSB-05040	LUNG W, iDose (3)	67528076	CT			chest							128
+29deb272-74c5-41be-adf1-736478133d33	MSB-05040	LUNG MIP W, iDose (3)	63839016	CT			chest							121
+553763d2-5c28-4423-a252-2208356ea7f9	MSB-05040	CORONAL LUNG, iDose (3)	176488760	CT			chest							124
+43444ac7-5552-48a1-8194-4826b3bcb52f	MSB-05354	MSB-05354-01-02	2427765296	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	105575	67867	
+684e62ce-c621-4d87-a184-94dc63aadd05	MSB-05412	MSB-05412-03-02	3586022992	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	107568	80257	
+f65475f9-e5ad-47a9-817f-67282f56d995	MSB-05412	AX CAP W	137234736	CT			abdomen							202
+3e57a172-be6b-4f97-8005-7db22e7ce6bc	MSB-05412	AX LUNG	60053724	CT			abdomen							92
+25b0c370-f9d7-4527-9393-2fe953477672	MSB-05412	COR ST CHEST	89387214	CT			abdomen							112
+dada572d-2b27-4f6f-9b5c-7e3d02dce136	MSB-05412	SAG ST SAGITTAL	89728470	CT			abdomen							139
+cce3289e-1003-4e6e-98e3-643b70b3c586	MSB-05412	AX ST LUNG MIP	65989932	CT			abdomen							92
+2bb6f2cc-baaf-4eed-90a6-444a8eabcfd1	MSB-05412	COR ABD ST	69532582	CT			abdomen							118
+7899fc8e-d054-4ab7-861f-ba9d26926780	MSB-05412	SAG SAG ST	109054572	CT			abdomen							165
+456810d7-be15-412a-b27d-eda49f9b56a9	MSB-05412	AX CAP W	137263576	CT			abdomen							202
+66309f36-ed40-4c51-846a-7a017e5e0f75	MSB-05412	AX LUNG	60067040	CT			abdomen							92
+bd891872-df5c-486d-9369-f362bb9fec6a	MSB-05412	COR ST CHEST	89403226	CT			abdomen							112
+17206d56-2ec9-4855-a9a6-00969ae66ebe	MSB-05412	SAG ST SAGITTAL	89748334	CT			abdomen							139
+6d586424-f641-4b53-8537-c24575a73e9b	MSB-05412	AX ST LUNG MIP	66003064	CT			abdomen							92
+2fac79be-a7d6-4722-896a-b91e12aa446e	MSB-05412	COR ABD ST	69549414	CT			abdomen							118
+c404c454-acb7-4d8a-a5c7-bc3c6996577a	MSB-05412	SAG SAG ST	109077794	CT			abdomen							165
+0e0e68e3-a30f-4557-b83f-fee26b51779f	MSB-05412	AX CAP W	143599514	CT			abdomen							212
+9cbeb518-a6b4-44fb-b040-1018eeed33a1	MSB-05412	AX LUNG	84309094	CT			abdomen							110
+26a0f1b0-50ab-47cc-8f49-78c9d65ccbd2	MSB-05412	COR ST CHEST	77796502	CT			abdomen							108
+fedb48d9-5e48-4eea-a74a-346ac0823f3c	MSB-05412	SAG ST SAGITTAL	85941556	CT			abdomen							155
+e1dfebe4-2b9e-45a1-888c-a977294b0d72	MSB-05412	AX ST LUNG MIP	59133784	CT			abdomen							86
+c8144bb6-d30b-4a35-92e9-696746cdd041	MSB-05412	COR ABD ST	75267756	CT			abdomen							130
+402b5d50-31e8-40bb-81fd-056409ad06d6	MSB-05412	SAG SAG ST	130023764	CT			abdomen							188
+ac180b3b-4305-4b6f-9d56-044e651b1b26	MSB-05412	AX CAP W	143628990	CT			abdomen							212
+f9867168-34c6-471a-916c-52072a5aa5f9	MSB-05412	AX LUNG	84324578	CT			abdomen							110
+bc97498d-e331-4bd5-a649-52190fe62739	MSB-05412	COR ST CHEST	77811938	CT			abdomen							108
+61fb88e3-1282-4686-91e8-167c44f18a8d	MSB-05412	SAG ST SAGITTAL	85963704	CT			abdomen							155
+704f8d41-4ac4-4dd5-ae22-ae8c63afa6e2	MSB-05412	AX ST LUNG MIP	59146064	CT			abdomen							86
+a3810a91-8e7a-4e5d-bfc1-0dfd8448ccc8	MSB-05412	COR ABD ST	75286064	CT			abdomen							130
+4ceff7d0-5123-4952-aecc-1f46db86f0fe	MSB-05412	SAG SAG ST	130050244	CT			abdomen							188
+92c240e5-aeb3-47ff-9f7f-8be2249b93f0	MSB-05412	CT WB	137217932	CT			abdomen							260
+06642da3-c1bf-41af-9cf5-59fa87621ee3	MSB-05614	MSB-05614-01-02	2453999244	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	115535	64661	
+3fa846c7-12bb-4dae-abd9-dc1286079694	MSB-05856	MSB-05856-02-02	2305838348	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	111551	77589	
+9eabb16d-6f50-4c8a-b847-d4455b129989	MSB-05856	MSB-05856-07-05	276617704	Slide		H&E	lung	Formalin	Paraffin wax	40	0.25	65735	46786	
+634652a2-ca3a-4113-bf29-bbc28b488152	MSB-05856	MSB-05856-07-06	483944572	Slide		H&E	lung	Formalin	Paraffin wax	40	0.25	77688	48195	
+aabc5b15-1262-49ad-aafa-4a29ced41f79	MSB-05856	MSB-05856-08-02	435241826	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	55775	53129	
+c80b4a6a-6358-4b4d-9a8b-9984a9cac737	MSB-05870	MSB-05870-02-04	3350609064	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	129480	71356	
+c3b58c08-d96b-4bc4-8dc0-68392b24c221	MSB-05870	MSB-05870-02-05	2929114234	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	129480	62592	
+76468d22-d364-419b-8cdc-c85a8594f4c7	MSB-05870	MSB-05870-02-06	3250311556	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	127487	67401	
+da0460ec-1324-4e89-bc77-40c0be28a5ea	MSB-05975	MSB-05975-01-06	59585380	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	17927	18800	
+f88ecb04-88fd-4522-972f-d5b0773a6967	MSB-05975	MSB-05975-01-07	36544594	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	11951	11075	
+570f613c-bc5a-4213-a357-c4dccdff9e84	MSB-05975	MSB-05975-01-08	77898478	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	33863	14741	
+82e48f73-bd63-4295-89dc-698a1d7147b5	MSB-05975	MSB-05975-01-13	1871134912	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	215136	96448	
+3d2439c3-8090-4df5-a9e3-5e6bd8108aee	MSB-05975	MSB-05975-05-01	4017155384	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	105575	91518	
+f5607e06-71fe-4f7b-b336-fd642c15a312	MSB-05975	MSB-05975-06-20	171916696	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	25895	32648	
+4e408aea-402f-4ae4-b010-f9591cf2dbec	MSB-05975	CT SLICES LEGS	24786460	CT										47
+7e06d35d-626b-4740-919a-734cddcbba4e	MSB-05975	CT SLICES LEGS	140808842	CT										267
+1339a697-372c-4984-9596-5d76f82c220f	MSB-05975	PET AC 2D Legs	1717964	PET										47
+14ee0c78-8ffb-4a51-b208-6178403eee6c	MSB-05975	PET AC 2D Legs	8039756	PET										220
+135abbd9-0d5c-4930-aa0b-b8de41fe1b3d	MSB-05975	PET NAC 2D Legs	1714842	PET										47
+337516db-32fc-499a-85e5-7d12912cf434	MSB-05975	PET NAC 2D Legs	8025450	PET										220
+6cb20199-fd3e-4d4e-975e-300af498a9b4	MSB-05975	MIP	3548394	PET										60
+9b005937-bdd7-41c8-bf8c-d0d62a608c7b	MSB-05975	MIP	2579778	PET										60
+c4f12bb3-1199-4b7a-9b20-3ca555598b43	MSB-05975	MIP	721222	PET										60
+ddabca32-5509-400f-94fe-5c94b0d26b58	MSB-06012	CHEST	32158736	CT			chest, abdomen and pelvis							61
+61e7c0a4-6076-46d1-a49b-bd4e7095c985	MSB-06012	ABD/PEL	45866008	CT			chest, abdomen and pelvis							87
+307871d2-123a-4faf-ade6-c9a32c34410b	MSB-06012	Lung	32159236	CT			chest, abdomen and pelvis							61
+f59bc498-1d8a-4acd-8b93-397cd2b47d7e	MSB-06012	DELAY	45865842	CT			chest, abdomen and pelvis							87
+0e588005-6ca5-4dc9-b351-60ebce170998	MSB-06012	MIP AXIAL	220517428	CT			chest, abdomen and pelvis							105
+d390dc9b-a5f7-4137-a46a-24c0624719e1	MSB-06012	COR MIP	72225790	CT			chest, abdomen and pelvis							137
+4a5dbb6e-149b-4d3e-94de-27ff051eaf16	MSB-06012	SAG MIP	92259320	CT			chest, abdomen and pelvis							175
+9a959e81-43b1-4a3c-b6ad-daf3bfd28f30	MSB-06012	CORONAL A/P	73280480	CT			chest, abdomen and pelvis							139
+70af8b05-92d7-45e8-a126-e68f3f27c589	MSB-06012	SAGITTAL A/P	123891668	CT			chest, abdomen and pelvis							235
+9e6d40f8-c29e-4603-a218-55a7305b5cf0	MSB-06012	COR 2X2 Lung	73280770	CT			chest, abdomen and pelvis							139
+b71006d6-af49-49ee-82ce-7e00152966ab	MSB-06012	SAG 2X2 Lung	92260020	CT			chest, abdomen and pelvis							175
+dbb1a083-9452-406d-9f03-ff623d80a9c4	MSB-06012	CORONAL CHEST	72225536	CT			chest, abdomen and pelvis							137
+2f4f3e96-9f60-4177-ac40-47cd73916b74	MSB-06012	SAGITTAL CHEST	92258982	CT			chest, abdomen and pelvis							175
+a7740c3e-7c2d-4ca0-ac83-73e0da6606bb	MSB-06012	CHEST	32152454	CT			chest, abdomen and pelvis							61
+c1c1c5f9-5789-4611-80e0-aac3b104905d	MSB-06012	ABD/PEL	45857014	CT			chest, abdomen and pelvis							87
+77d1913f-51d7-4b19-9bdd-85c6cb02425a	MSB-06012	Lung	32152828	CT			chest, abdomen and pelvis							61
+1bd8ec50-8aff-4a6b-b382-558243c82ef9	MSB-06012	DELAY	45856694	CT			chest, abdomen and pelvis							87
+6988bc45-6cc2-445a-86c0-5c1ceb4e12f1	MSB-06012	MIP AXIAL	220500932	CT			chest, abdomen and pelvis							105
+716544db-91e5-4de5-8ea4-6a323951a931	MSB-06012	COR MIP	72211656	CT			chest, abdomen and pelvis							137
+74ebc339-2319-472b-9fe6-33d794581a95	MSB-06012	SAG MIP	92240904	CT			chest, abdomen and pelvis							175
+6fe83681-305c-477c-a040-f02a6c0d8057	MSB-06012	CORONAL A/P	73266142	CT			chest, abdomen and pelvis							139
+8ef1623b-ac92-4708-9c1d-b61e3ca9986f	MSB-06012	SAGITTAL A/P	123867474	CT			chest, abdomen and pelvis							235
+9c3b03a8-1a49-4c59-9aed-a865da0fce84	MSB-06012	COR 2X2 Lung	73266134	CT			chest, abdomen and pelvis							139
+c0507e5c-06dd-4952-a67d-88f1e4c28031	MSB-06012	SAG 2X2 Lung	92241632	CT			chest, abdomen and pelvis							175
+3c7a1f23-1e5c-4834-bb50-614eb27d3aed	MSB-06012	CORONAL CHEST	72211426	CT			chest, abdomen and pelvis							137
+a057fce2-5bee-44e1-8d25-10e8feea99ff	MSB-06012	SAGITTAL CHEST	92240904	CT			chest, abdomen and pelvis							175
+68a6d376-7750-42a1-8de3-8c7f6600ef67	MSB-06084	MSB-06084-01-02	279583304	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	37848	40513	
+6dbb4731-0805-4250-ab43-4ee0cd8a9ea6	MSB-06084	Axial	64959644	CT			chest							123
+262c58b6-a1c1-43d4-b109-dee75265ead6	MSB-06084	Lung	129390908	CT			chest							245
+85255056-67be-446c-a874-261556e850ef	MSB-06084	Coronal	53755220	CT			chest							96
+f998a10e-4ecb-40b6-89dc-52363a0ee406	MSB-06084	Sagittal	88144242	CT			chest							123
+c4bbabc9-349c-4b3d-bec2-6fdafb0537c3	MSB-06084	MIP	131956276	CT			chest							195
+8ab38f4b-8e68-4f92-8245-83b7c72ad6c7	MSB-06084	Coronal MIP~Lung Window	80077518	CT			chest							143
+ef23142e-19be-4418-b5e0-2af0bcbbe5ff	MSB-06084	Axial IMAR iMAR	16372302	CT			chest							31
+026a73a9-6ce6-4bb3-b3cc-844c856b3b5c	MSB-06226	MSB-06226-01-02	97586542	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	25895	22723	
+bb6617f4-cb4b-44aa-8faa-011937ee0600	MSB-06226	MSB-06226-02-02	252265880	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	39839	42158	
+7a165195-6a77-495a-bf5e-09dede1b0377	MSB-06256	MSB-06256-01-02	2008933350	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	111551	83040	
+492670f8-ad3e-4ce3-8d3e-e2282ad1d598	MSB-06403	MSB-06403-03-02	2295159800	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	111551	59389	
+f4c4f18d-ebb3-4d22-95a5-a72ab5258b4b	MSB-06403	Axials	98238698	CT			abdomen and pelvis							186
+b0d2ba18-8c79-45d1-bd9b-cfdf9d76cdb6	MSB-06403	Coronal	70229952	CT			abdomen and pelvis							103
+aefb77e4-a3b3-457a-afa2-7458c1599c45	MSB-06403	Sagittal	138658710	CT			abdomen and pelvis							145
+f8515983-676a-4527-909a-04e8471ca055	MSB-06735	MSB-06735-01-02	2777250046	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	99599	86262	
+51b554ee-efc6-4e89-bad0-716b72e0a3eb	MSB-06735	MSB-06735-02-20	1253155626	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	87647	58385	
+36119c72-1bae-454c-9f97-8415655e7e4c	MSB-06735	ABD BX	24861398	CT			liver							47
+688d44d0-9083-4527-bef3-c0b9e45aea1a	MSB-06735	CT series	19038600	CT			liver							36
+8d719cde-3c6d-405c-acc0-5a863f7ce91f	MSB-06735	ABD BX	24787890	CT			liver							47
+9a70619c-cdfd-4322-88f1-71f324bb2ff7	MSB-06735	CT series	18984528	CT			liver							36
+84435774-1f14-48f4-aea5-3e922b3661a4	MSB-06735	ABD PELVIS WO	57486378	CT			abdomen and pelvis							109
+fc3ca54d-134f-40e5-a9cb-6eb74b90fefb	MSB-06735	COR 2 X 2	78510246	CT			abdomen and pelvis							149
+8b010f4e-7391-4278-817a-7b6167781c2e	MSB-06735	SAG 2 X 2	110188232	CT			abdomen and pelvis							209
+906da541-7b33-45c7-a7ca-c7b205d01a8a	MSB-06735	ABD PELVIS WO	57656858	CT			abdomen and pelvis							109
+cddb4efb-8fd9-4bc3-8c34-0d27d0d74099	MSB-06735	COR 2 X 2	79099852	CT			abdomen and pelvis							150
+692a71d7-c142-4d08-b3f8-4e97ec3019ba	MSB-06735	SAG 2 X 2	110739798	CT			abdomen and pelvis							210
+d4baedfa-a90f-4168-b9a8-f39bffc6425d	MSB-06817	MSB-06817-01-01	1762294948	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	133464	51478	
+7a4e1895-bb87-4b79-a83e-8dfaa36b5f8c	MSB-06817	MSB-06817-04-04	486614774	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	55775	39407	
+79973b6e-5d88-400a-9029-5410252fd8c1	MSB-06817	MSB-06817-04-05	1239260952	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	75696	71861	
+5551c4c2-825b-4ede-9a2e-d7552072c4a8	MSB-06817	MSB-06817-04-06	1506780304	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	89639	66316	
+30215a48-a180-4727-97f8-86ba02e25165	MSB-07179	MSB-07179-01-06	133803266	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	29879	29809	
+ac01b1e9-a90f-4dbf-920a-ddbe41a10122	MSB-07179	MSB-07179-01-11	91529114	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	23903	29019	
+036cbfab-0e27-4334-8873-521d9b806de6	MSB-07179	MSB-07179-01-12	110057896	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	35855	29940	
+ce21ce8c-2e93-49fe-984b-c5fedc6ef080	MSB-07179	C/A/P Axial	121419518	CT			chest							230
+a8ae8846-5a76-41f9-9019-27d662eec992	MSB-07179	LUNG	52262370	CT			chest							99
+dfd6f19e-97a6-4a70-89df-ddb11c730ede	MSB-07179	Chest Cor	57256714	CT			chest							95
+4f3b322e-89f1-4be6-a6e9-b7e89389cf9c	MSB-07179	Chest Sag	65787776	CT			chest							114
+e1c95ef9-abed-401c-bb36-7055ca6e1189	MSB-07179	MIP Lung	55115798	CT			chest							95
+39ea3a9b-aeeb-469a-84cb-bdeefbf0decf	MSB-07179	A/P Cor	54389474	CT			chest							97
+20c76edf-e2b2-4282-ab0f-d2e100143559	MSB-07179	A/P Sag	92012490	CT			chest							129
+77d52d97-01a8-4c39-8c55-06c0490d5bfe	MSB-07270	MSB-07270-01-02	237503412	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	41831	61166	
+1b1a9efd-1311-4e30-bec6-ba1b8871fc08	MSB-07270	CT AXIAL 3mm	63892700	CT			chest							121
+1dc92fa7-1a12-4569-9920-589c6e18fca5	MSB-07270	CT CORONAL 3MM	49400618	CT			chest							93
+26ac287a-7b91-4408-91ca-67d5bd6819c5	MSB-07270	CT SAGITAL 3MM	79220242	CT			chest							115
+9e8b50ca-d422-4235-b712-d7dfe51562d9	MSB-07426	CT WB 5.0 B31s	104451736	CT			abdomen							198
+5d255294-5d94-4157-871d-d86dc13c36cb	MSB-07426	PET WB NAC	13654880	PET										198
+dc34bea5-5a23-4877-af6d-0db39910b843	MSB-07426	<MIP Collection>	27695236	PET										32
+9dbbc0eb-7974-4980-a4a9-ea407e0d1733	MSB-07426	Abdomen Pel 5.0 Br38 4	51724012	CT			abdomen							98
+b0c2bf28-18c5-4c85-9560-a5a530243448	MSB-07426	Abdomen Pel 3.0 MPR cor	57549164	CT			abdomen							86
+39cab159-4160-4be7-99db-845f186ff108	MSB-07426	Abdomen Pel 3.0 MPR sag	130175184	CT			abdomen							129
+323fe2a1-740b-486c-9110-17e0d984eb6d	MSB-07426	LIVER 2.0 Br38 4	51724432	CT			abdomen							98
+5afc1f06-5593-49e3-8223-66e5075750c0	MSB-07426	LIVER 2.0 MPR cor	120866204	CT			abdomen							122
+f95fc495-d12e-451f-b9ef-3d85e0b26359	MSB-07426	LIVER 2.0 MPR sag	121330986	CT			abdomen							185
+cec30874-ee62-4948-91e2-ba175d2c94ca	MSB-07426	CAP 2.0 Br38 4	188952444	CT			abdomen							358
+0f907fbc-4ab9-498a-bcfc-5546572f0226	MSB-07426	CAP 2.0 Br59 4	89197696	CT			abdomen							169
+9a5f825e-c5ca-4cb3-b8b6-c3cd1fe56b67	MSB-07426	CAP 2.0 MPR cor	121921510	CT			abdomen							142
+1016383f-6cc1-4596-a502-7f2382d84cab	MSB-07426	CAP 2.0 MPR sag	297224100	CT			abdomen							222
+22db3b87-f4e7-4e7b-9c79-1d2f7ae31f17	MSB-07426	CAP 16.0 MIP ax	36200926	CT			abdomen							44
+5ba36f52-33ef-4ed1-af49-dcc4df70b63d	MSB-07426	CAP 2.0 Br38 4	184198352	CT			abdomen							349
+50c3e39b-6381-4738-b6ba-0c23c7675133	MSB-07426	CAP 2.0 Br59 4	87082066	CT			abdomen							165
+4321f4bc-b0ca-4b4e-827b-cb02675c8ade	MSB-07426	CAP 2.0 MPR cor	108731812	CT			abdomen							125
+5cefb076-7f19-4812-a00f-abfc2168bafb	MSB-07426	CAP 2.0 MPR sag	311619302	CT			abdomen							212
+ee9b66be-2e5b-4638-9c3f-fec3c09e3bd2	MSB-07426	CAP 16.0 MIP ax	35613088	CT			abdomen							40
+0f4701f3-b84b-4709-8c30-050ef69b99be	MSB-07426	CAP 2.0 Br38 4	190008952	CT			abdomen							360
+15e7fe6e-c0d1-4e24-9193-24bdac1cda10	MSB-07426	CAP 2.0 Br59 4	80222912	CT			abdomen							152
+e777b334-2ac5-4675-a0d2-5ade0cc804e5	MSB-07426	CAP 2.0 MPR cor	111410296	CT			abdomen							126
+8cb1e1ac-1499-4683-bbd6-823a597c95fd	MSB-07426	CAP 2.0 MPR sag	323547502	CT			abdomen							214
+f184dece-2a75-4069-afa1-9e888f70cf4f	MSB-07426	CAP 16.0 MIP ax	35162854	CT			abdomen							39
+f13edf67-9fd3-44da-ac80-dac18d5eb8a4	MSB-07426	CAP 2.0 Br38 3	181031632	CT			abdomen							343
+92558ac3-a7f7-4cd9-96ab-bdc91b09ebcc	MSB-07426	CAP 2.0 Br59 3	85503574	CT			abdomen							162
+378ad30f-45e6-4ace-909d-3a390a446b7b	MSB-07426	CAP 2.0 MPR cor	104948326	CT			abdomen							129
+cd9fb31a-7223-4e9e-901b-1e9195ff11b2	MSB-07426	CAP 2.0 MPR sag	314320300	CT			abdomen							223
+e70a614e-5bf6-4a5b-9b96-a3328fec9fac	MSB-07426	CAP 16.0 MIP ax	39297672	CT			abdomen							43
+bc9eeead-cab2-41b1-89c6-30ece8dc8eaf	MSB-07426	Arterial Liver 3.0 Br38 3	60170608	CT			abdomen							114
+af469bdf-da68-40cd-ac51-fb87028caff4	MSB-07426	Arterial Liver 3.0 MPR cor	54604638	CT			abdomen							90
+2fb9c0cf-55e7-4405-8c5a-65ad5ebd7fe3	MSB-07426	Arterial Liver 3.0 MPR sag	105945262	CT			abdomen							144
+2519a766-addd-4d05-b006-c5057cfc2a74	MSB-07426	Venous CAP 3.0 Br38 3	128257608	CT			abdomen							243
+68906b02-61fa-45b7-a47e-d21987ce0bd0	MSB-07426	Venous CAP 2.0 Br59 3	90254198	CT			abdomen							171
+5b2dddaf-addd-49b2-bcfd-09c048efcd0f	MSB-07426	Venous CAP 2.0 MPR cor	126468682	CT			abdomen							137
+902bcb12-286e-43f5-ae25-a6e7060e55cc	MSB-07426	Venous CAP 2.0 MPR sag	321138438	CT			abdomen							229
+b331ab81-d384-4647-9662-a30319584313	MSB-07426	Venous CAP 16.0 MIP ax	78803686	CT			abdomen							92
+3ec557d9-1290-4b32-a970-586098f67394	MSB-07426	CAP 2.0 Br38 3	180471290	CT			abdomen							342
+caa10e7d-8101-41d4-a270-06ae25a96d1b	MSB-07426	CAP 2.0 Br59 3	79681888	CT			abdomen							151
+a26a3532-1f8b-4994-9098-3648598ce943	MSB-07426	CAP 2.0 MPR cor	101269996	CT			abdomen							141
+52d6f4bc-c900-4031-a9af-e08186e09a69	MSB-07426	CAP 2.0 MPR sag	328340296	CT			abdomen							254
+51f5acad-1885-4a37-b614-2a738d14d6b0	MSB-07426	CAP 16.0 MIP ax	37036196	CT			abdomen							39
+1ea06458-292a-49ab-9026-c369f7180926	MSB-07426	CAP 2.0 Br38 3	188949588	CT			abdomen							358
+0c17543c-01ec-444e-a959-2657deffbcaa	MSB-07426	CAP 2.0 Br59 3	79170218	CT			abdomen							150
+0b187915-b861-4796-b404-c3bc6dabf4aa	MSB-07426	CAP 2.0 MPR cor	118248594	CT			abdomen							126
+b34a423d-fd79-4b16-abd8-9a800badcf29	MSB-07426	CAP 2.0 MPR sag	268972906	CT			abdomen							190
+e20539e6-1d61-4ec6-9c95-3cf915406170	MSB-07426	CAP 16.0 MIP ax	35900468	CT			abdomen							40
+eeecbbc8-6a05-421a-9640-46a7787f7815	MSB-07435	MSB-07435-05-02	189488492	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	51791	28515	
+ec05e4c9-47d7-453f-8b11-ba3f140bcfd5	MSB-07435	MSB-07435-05-03	129857618	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	51791	15619	
+6fd9e2df-5f80-4a90-a264-f3907747a420	MSB-07435	MSB-07435-08-02	249659830	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	61751	41190	
+2b3785f1-bb8a-45dc-baf5-77a27b25305f	MSB-07435	ABD BX	35436050	CT										67
+6409a6d3-af1c-463a-9090-ff742234fed5	MSB-07435	CT series	17449678	CT										33
+2ccd00cd-8275-414a-97d5-6863f56b039d	MSB-07435	POST	34903692	CT										66
+aa97bc23-48cd-4bda-a09d-f53c4bb11db0	MSB-07612	MSB-07612-06-04	175531230	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	47807	16134	
+af0fff07-dff1-4112-8f6d-936a92344e08	MSB-07612	MSB-07612-06-05	332091232	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	47807	56826	
+f4b83157-e1bf-40e5-bc22-ba16e89d1116	MSB-07612	MSB-07612-06-06	702266432	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	59759	73123	
+4f31ea44-2bcb-4996-ab1d-ba864ce54c1b	MSB-07612	MSB-07612-07-02	1721160396	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	115535	74259	
+8170a0dd-b016-4802-a7e4-42e3653b343d	MSB-07612	CT LEGS 4.0 B30f	127760752	CT			abdomen							242
+ac2697b3-eec8-4440-9854-35e15096bf48	MSB-07612	CT LUNG 4.0 B70f	45942316	CT			abdomen							87
+5a6b5925-f1ba-4509-bdd5-8e0a2a805f2d	MSB-07612	PET Legs	20429070	PET										242
+0ae3944d-82f6-44d7-86ec-c54e76e569ac	MSB-07612	PET Legs NAC	20378148	PET										242
+3975abcc-6614-4c1c-9b31-acfa7a57f79b	MSB-07612	MIP	19385292	PET										32
+6e342960-0bc2-4d5f-901d-01c0a9542d22	MSB-07612	MIP	19381676	PET										32
+90c0507a-3e23-4e2a-97e3-9346cf2736c4	MSB-07612	CT LEGS 4.0 B30f	127770664	CT			abdomen							242
+56c1c729-1f00-477e-add2-e8b561d89f40	MSB-07612	CT LUNG 4.0 B70f	45934532	CT			abdomen							87
+63502056-eb2b-4a08-82f2-164d74607b97	MSB-07612	PET Legs	20414770	PET										242
+73a9ab30-a795-4458-9566-a387cc2a8562	MSB-07612	PET Legs NAC	20363312	PET										242
+6cc90b14-6bea-4823-9c11-fc43e1564ccd	MSB-07612	MIP	6794960	PET										32
+50530df2-3064-4737-a303-b38580d3a18c	MSB-07612	Embolism 3.0 Br40 2	49628372	CT			abdomen							94
+3fa26f0a-d84a-4ec1-9301-782f63410990	MSB-07612	Embolism 3.0 Br59 LUNG	49630252	CT			abdomen							94
+95c207a9-8c32-4dd6-8115-a48f0109385e	MSB-07612	Embolism 2.0 COR	66609874	CT			abdomen							115
+23366a93-59a8-4ed8-b3ab-b6d4c9bc435e	MSB-07612	Embolism 2.0 SAG	99968230	CT			abdomen							162
+fddb157c-17c8-4bb3-ab3f-c780d424ecda	MSB-07612	Embolism 10.0 COR MIP	37019200	CT			abdomen							68
+28b99ddb-bea0-4274-b2bf-0038986e563a	MSB-07612	Embolism 1.0 Br34 THINS	210665814	CT			abdomen							399
+99a1467a-5f2a-40e6-86ab-f45182af18f5	MSB-07612	Embolism 3.0 Br40 2	49639932	CT			abdomen							94
+64ed2ac0-dc8f-46ab-ac30-a8d1732a6dad	MSB-07612	Embolism 3.0 Br59 LUNG	49641776	CT			abdomen							94
+5a2a865d-3e6c-4b3f-bb6e-1b3010a62b05	MSB-07612	Embolism 2.0 COR	66625600	CT			abdomen							115
+26545244-1d6b-4b2c-b194-118fd323be99	MSB-07612	Embolism 2.0 SAG	99990082	CT			abdomen							162
+bdb67c72-2dd9-4dd1-9735-50880f965fa1	MSB-07612	Embolism 10.0 COR MIP	37028500	CT			abdomen							68
+352878ca-8089-4972-bbb8-8862bbe04cca	MSB-07612	Embolism 1.0 Br34 THINS	210714890	CT			abdomen							399
+a786079a-0ed8-4c74-aec7-abad6196df45	MSB-07612	Thorax W 3.0 Bf39 2 ST	55436558	CT			chest							105
+d4614d62-5dfa-4959-83e4-7e7b74b0efff	MSB-07612	Thorax W 3.0 Br59 LUNG	55438238	CT			chest							105
+b5030818-5e0a-449c-be46-1039a101fd59	MSB-07612	Thorax W 2.0 COR	94543968	CT			chest							143
+35410755-9a04-4427-944d-05287c943a86	MSB-07612	Thorax W 2.0 SAG	112924144	CT			chest							196
+9f33fb4c-0580-4cb9-997b-3d2d9c747507	MSB-07612	AbdPel W 3.0 Br40 2	76027770	CT			abdomen							144
+d2a4a6e2-a494-4482-8cfc-78f006bafb5d	MSB-07612	AbdPel W 2.0 COR	66121218	CT			abdomen							121
+4e801932-ea55-4640-a4e4-3fa4fe798e05	MSB-07612	AbdPel W 2.0 SAG	161722632	CT			abdomen							198
+6d0230be-2647-482f-827d-7aa7b4b255ca	MSB-07612	Thorax W 3.0 Bf39 2 ST	55447144	CT			chest							105
+b82bbf07-b19c-4139-8efc-4e20aae65f6d	MSB-07612	Thorax W 3.0 Br59 LUNG	55448832	CT			chest							105
+da9b0869-2c1f-4911-864f-d71da7e41aea	MSB-07612	Thorax W 2.0 COR	94560090	CT			chest							143
+775de15b-edd2-4d6d-80f4-e22f96aef68f	MSB-07612	Thorax W 2.0 SAG	112946244	CT			chest							196
+0d5e4c43-7871-4abf-8920-d7a2f4f72e9b	MSB-07612	AbdPel W 3.0 Br40 2	76042558	CT			abdomen							144
+399ae779-bd51-4d12-92f7-383e6c862c1f	MSB-07612	AbdPel W 2.0 COR	66135130	CT			abdomen							121
+488d5eea-098b-40ef-8bd4-6a8c4c3aef2c	MSB-07612	AbdPel W 2.0 SAG	161745384	CT			abdomen							198
+5eeee841-f8cf-4e17-9656-b59e888b39c7	MSB-07612	Neck wo 2.0 SAG ST	48305202	CT			neck							80
+1485c92c-86f9-4f38-a799-ed2c76fb1d93	MSB-07612	Thorax Wo 3.0 Bf39 1 ST	50158096	CT			chest							95
+bfb97674-8b25-4a73-a43a-d7d7ed6c5e6b	MSB-07612	Thorax Wo 3.0 Br59 LUNG	50159810	CT			chest							95
+c60f586c-a361-4462-b880-0e809cdc80f2	MSB-07612	Thorax Wo 2.0 COR	65593384	CT			chest							109
+328dfc84-8a98-4b40-92af-2906794925cc	MSB-07612	Thorax Wo 2.0 SAG	117570632	CT			chest							166
+832a9d6a-8332-464c-894d-ebb7ac5cc89b	MSB-07612	Thorax Wo 3.0 Br59 LUNG	50169016	CT			chest							95
+01823e94-2a3e-49ae-b738-07c2237e3db7	MSB-07612	Thorax Wo 2.0 COR	65605266	CT			chest							109
+a7d672ed-0b47-4dc7-8932-0b04d1bb70c7	MSB-07612	Thorax Wo 2.0 SAG	117588372	CT			chest							166
+df2a2915-ef53-4c29-98c0-e0fa85efbacd	MSB-07612	CT LUNG 4.0 B70f	42773712	CT			abdomen							81
+b7fc2ecd-bc67-46c9-ab6a-17d9739cd975	MSB-07612	CT LEGS 4.0 B30f	127761644	CT			abdomen							242
+47d571cc-d5b7-46d5-a382-b8a4e2582967	MSB-07612	MIP	19385350	PET										32
+95842d8f-e5f5-4caf-afec-9931060d9156	MSB-07612	PET Legs	20427544	PET										242
+43e26e35-7783-452e-991d-b22f6a1ffdc8	MSB-07612	PET Legs NAC	20378564	PET										242
+5bc2678d-0abf-44dc-9608-2aa919034dc5	MSB-07612	MIP	19381420	PET										32
+c741141e-6a95-47a6-b943-6df8d6df9d9a	MSB-07612	CT LUNG 4.0 B70f	42766500	CT			abdomen							81
+088f52b3-97d5-43b9-a5de-96b88058232b	MSB-07612	CT LEGS 4.0 B30f	127770444	CT			abdomen							242
+21f6d295-9d6c-4d58-baa0-1fd19b880807	MSB-07612	PET Legs	20412228	PET										242
+6dc3a59b-708b-46bc-bc26-0b8ffec1b197	MSB-07612	PET Legs NAC	20363348	PET										242
+b5f25641-6162-474b-8912-c00abab3def9	MSB-07612	MIP	6794632	PET										32
+d2460bce-1ec1-4ec2-b611-a291066f6252	MSB-07612	AXIAL ST, iDose (3)	98185854	CT			chest							186
+fc7e19bb-0500-40ca-ba99-1f2652004e85	MSB-07612	AXAIL LUNG, iDose (3)	46454144	CT			chest							88
+de560f99-301b-4be4-b2bf-ab62bf6cf782	MSB-07612	AXIAL ST, iDose (3)	98202962	CT			chest							186
+ae739259-ffea-4c56-b0f7-372055c4d7da	MSB-07612	AXAIL LUNG, iDose (3)	46462056	CT			chest							88
+7de62de4-bc04-4495-a961-31bfa1f083d1	MSB-07612	AXIAL ST, iDose (3)	98172982	CT			chest							186
+fd1666f1-52bc-4d67-ba96-ccda2306fdc7	MSB-07612	AXAIL LUNG, iDose (3)	46448056	CT			chest							88
+c1ddb9d4-5fe1-4b32-9815-5c4cc9f39d21	MSB-07612	AXIAL ST, iDose (3)	100301942	CT			chest							190
+7edd1fc5-7dff-45ee-8569-f2ac3b7a9bb9	MSB-07612	AXAIL LUNG, iDose (3)	100303454	CT			chest							190
+dd254398-331e-4804-be6c-cdff8cd65acf	MSB-07612	SAG MPR ST, iDose (3)	475168826	CT			chest							205
+8d2684a4-6707-4664-8696-55e46e1840ae	MSB-07612	COR MPR ST, iDose (3)	343049268	CT			chest							148
+fbf92f5b-fd33-44ea-8c2f-26ab292105e1	MSB-07612	AXIAL ST, iDose (3)	100288406	CT			chest							190
+9d2df497-4647-4776-8f23-08c683c286b7	MSB-07612	AXAIL LUNG, iDose (3)	100290350	CT			chest							190
+c1caf418-b0ed-442b-92e1-86e15a19d3ce	MSB-07612	SAG MPR ST, iDose (3)	475151406	CT			chest							205
+675d2d09-907b-4e12-81d9-55a75905660e	MSB-07612	COR MPR ST, iDose (3)	343036668	CT			chest							148
+ff0ee4e8-471f-473a-918d-d67b835af0e7	MSB-07612	AXIAL ST, iDose (4)	61791538	CT			chest							117
+937530ab-be1c-4664-8297-4051dd12cf1a	MSB-07612	Body 2.0 CE	77669682	CT			chest, abdomen and pelvis							147
+cd5951df-a27c-47b0-a4b5-aa4c61487f2f	MSB-07612	Lung 2.0 CE	77670582	CT			chest, abdomen and pelvis							147
+184d8da6-de8b-4e3f-ba66-f7f9baad9a51	MSB-07612	Body 3.0 CE	78198260	CT			chest, abdomen and pelvis							148
+b74711ba-6a79-41e7-a59e-7c0d616b4b0a	MSB-07612	Body 2.000 CE	75026184	CT			chest, abdomen and pelvis							142
+ce74cfd1-3d78-47e8-8382-6cbb551792b4	MSB-07612	Body 2.000 CE	86649612	CT			chest, abdomen and pelvis							164
+c5d123a5-e4fb-4721-89f0-774c6bebdba6	MSB-07612	Body 3.000 CE	69509832	CT			chest, abdomen and pelvis							96
+6b32e297-9c69-4f0d-8677-b8c1b0d73f6b	MSB-07612	Body 3.000 CE	90507482	CT			chest, abdomen and pelvis							125
+7d52a8ee-4419-4528-9d83-65dc332967fc	MSB-07612	AXIAL ST, iDose (4)	101398866	CT			chest							192
+c887b004-4f91-4aec-9e4a-64ad1eadf2a0	MSB-07612	SAG MPR ST, iDose (4)	466178336	CT			chest							202
+e04a3f18-85dd-401f-8a32-8e87d8751a13	MSB-07612	COR MPR ST, iDose (4)	390020406	CT			chest							169
+2ec36b48-c012-4867-981e-07dc45da005e	MSB-07848	MSB-07848-01-02	172335932	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	37848	30095	
+588ea0ae-5890-4f2e-aa74-b77782a5c6e2	MSB-07848	MSB-07848-01-03	182635702	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	39839	29580	
+7cb53193-3cbe-4bb1-b67e-030de4cece3c	MSB-07848	MSB-07848-07-02	229640630	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	53784	31314	
+f85f2f90-03a6-4dad-91ab-02d90caec0b6	MSB-07848	MSB-07848-07-03	98812160	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	35855	14562	
+a07fb03b-d543-4ca9-bd5a-2dea43f5579e	MSB-07848	CT EXT 5.0 B30f	112423150	CT			whole body							213
+532056ce-f044-407b-b6e5-0dd405ba7b63	MSB-07848	lung	48556852	CT			whole body							92
+360d532d-437c-434d-9116-7e2d94593caa	MSB-07848	ax lung mip	64909598	CT			whole body							123
+75b0c0eb-10fd-49b6-a92b-d398ba12c473	MSB-07848	cor lung 1.5mm	129198034	CT			whole body							242
+82baad15-0ca6-498e-b040-6b8201fa5f91	MSB-07848	sag lung 1.5mm	129197888	CT			whole body							242
+b5030ce4-4793-4216-b06b-e3fe82cacba2	MSB-07848	PET EXT AC	23914022	PET			whole body							284
+c704b108-4540-4e5f-a0c9-c79742b25c83	MSB-07848	PET EXT NAC	23852488	PET			whole body							284
+93d016c7-8993-4d20-8b54-623ab0f1b483	MSB-07848	CT EXT 5.0 B30f	112412500	CT			whole body							213
+07ad49fc-9e48-43e4-9850-590c2c88dbff	MSB-07848	lung	48552252	CT			whole body							92
+3f10b4c3-ee95-4d18-b3be-9b36fc519c81	MSB-07848	ax lung mip	64909598	CT			whole body							123
+26bf8478-149b-4983-8860-ae8c717e995b	MSB-07848	cor lung 1.5mm	129198030	CT			whole body							242
+68b1bdfa-f7c0-476c-b259-bae8b6a60be4	MSB-07848	sag lung 1.5mm	129197888	CT			whole body							242
+9b0739eb-c2f4-4c44-b24a-02a99d674d7f	MSB-07848	PET EXT AC	23909482	PET			whole body							284
+708f7fc0-da12-4472-863b-d9774e3e7f3a	MSB-07848	PET EXT NAC	23847936	PET			whole body							284
+e9d57bcb-1705-4d6a-a78c-d993c9e1fd2d	MSB-07848	CT EXT 5.0 B30f	112401152	CT			whole body							213
+d1438427-8340-46c9-9c80-8d5c1975ec1f	MSB-07848	lung	48547164	CT			whole body							92
+27417de7-9ca5-485b-b6bd-bd3b054706b3	MSB-07848	cor lung 1.5mm	129713170	CT			whole body							243
+ac9e9f1c-8c50-4c30-920d-cb5678263dce	MSB-07848	PET EXT AC	23894966	PET			whole body							284
+b0b5ce58-08bf-4e53-a6e5-cd16ef8f30ec	MSB-07848	PET EXT NAC	23832816	PET			whole body							284
+609db466-9d53-496c-9cd5-7e0017080b15	MSB-07865	MSB-07865-03-04	103783924	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	19919	18460	
+1aed3acf-4c81-4097-aa0b-38424ce1f58b	MSB-07865	MSB-07865-03-09	107209644	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	15935	21627	
+3dbfbd26-002b-4d32-8387-e8c6504a6b2a	MSB-07865	MSB-07865-05-01	115267650	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	25895	35796	
+d16e3407-da54-45f3-bb0f-c0efaf339bea	MSB-07865	MSB-07865-06-02	1722319180	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	69720	81164	
+86ed7bb6-507c-439d-b95a-cd8a363d3212	MSB-07994	MSB-07994-01-02	171148446	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	33863	35245	
+c3dfa997-6353-4cde-9047-8ef377babe1e	MSB-07994	MSB-07994-01-06	131688026	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	31871	18382	
+1e0ca470-d586-45bc-93c1-c20a6cd0d697	MSB-07994	MSB-07994-04-02	2649283028	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	133464	77941	
+34292357-bcb4-44d8-8780-d9d1de565a24	MSB-08104	MSB-08104-03-20	789177854	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	57767	72145	
+cc9ac69e-6353-45a3-b38b-4d791b8a690e	MSB-08142	MSB-08142-03-05	84081292	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	15935	16338	
+29ce825e-5921-4404-b7b3-c5eeff287f6e	MSB-08142	MSB-08142-03-06	138101606	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	25895	17766	
+3271c712-3742-4b8d-9713-abf15e111d1b	MSB-08142	MSB-08142-03-07	156911288	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	21911	21752	
+3e2b126a-711c-47c1-bd0f-2c6f21a80e65	MSB-08536	MSB-08536-01-02	1091095340	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	93623	53056	
+715fe163-b544-4f24-b165-c0a6478432e5	MSB-08536	MSB-08536-01-03	694027094	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	71711	57659	
+a455b5aa-2940-4340-88b2-c41a12394a56	MSB-08544	MSB-08544-04-02	1240133514	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	85656	74946	
+e8db0715-efab-41f4-94c3-d1088ba80a47	MSB-08544	CHEST ST Body Axial 3.0 CE	54885934	CT			chest, abdomen and pelvis							104
+5e0e7c2f-d82b-4371-becb-cb7fb1828a99	MSB-08544	LUNG Lung Axial 3.0 CE	54885110	CT			chest, abdomen and pelvis							104
+eef98f15-66f6-4e33-b234-a8f8a83012ac	MSB-08544	Lung Coronal 3.0 Coronal CE	61744058	CT			chest, abdomen and pelvis							117
+7863c810-f7d6-4ed5-abde-158a0e0996a2	MSB-08544	Lung Sagittal 3.0 Sagittal CE	68604810	CT			chest, abdomen and pelvis							130
+8f421cb6-5863-483c-a668-08e204538cf8	MSB-08544	Body Cor-MIP 7.0 Cor-MIP CE	37996616	CT			chest, abdomen and pelvis							72
+6618f43c-ca53-42d1-911c-0679f6bec5c8	MSB-08544	ABD ST Body Axial 3.0 CE	84440122	CT			chest, abdomen and pelvis							160
+1ab15246-68db-4ca0-b446-e099dd09aac4	MSB-08544	Body Coronal 3.0 Coronal CE	75046528	CT			chest, abdomen and pelvis							119
+d17f439c-2940-4b5d-b7d2-bb650e9e0004	MSB-08544	Body Sagittal 3.0 Sagittal CE	83875838	CT			chest, abdomen and pelvis							133
+d4aea6c3-36f0-4a3a-a82c-c608c56c9fce	MSB-08886	MSB-08886-01-02	2353702248	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	133464	85559	
+70cc6ffe-2904-4d3d-9d6a-abd882f4166b	MSB-08886	Body Axial 3.0 CE	58611226	CT			neck and chest							111
+9694c546-ae9d-43d0-974a-f979b8ade489	MSB-08886	Lung Axial 3.0 CE	58611238	CT			neck and chest							111
+156433b9-12b5-40e8-88c6-bd3cda7f5efe	MSB-08886	Body Cor-MIP 7.0 Cor-MIP CE	30098396	CT			neck and chest							57
+b552bae5-fd84-416e-a82a-d37b61cdd77a	MSB-08886	Body Sag-MIP 3.0 Sag-MIP CE	67061416	CT			neck and chest							127
+6beee204-52d2-48ac-bcea-3d53e4b15267	MSB-08886	Lung Cor-MIP 3.0 Cor-MIP CE	55444836	CT			neck and chest							105
+cdf9a818-10e6-4b27-b82b-be80142558d2	MSB-08886	Lung Sag-MIP 3.0 Sag-MIP CE	69174140	CT			neck and chest							131
+8bd7a102-0f1a-4ec5-9dc3-1d2ae66e7899	MSB-08922	MSB-08922-03-02	1902785310	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	147407	96541	
+55681b15-a89e-42ba-9cb5-d70899e5e19d	MSB-08922	MSB-08922-04-02	1873842026	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	95615	65941	
+34f83421-ec41-4668-aba5-a23fe1054ccb	MSB-08922	MSB-08922-05-02	130871312	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	23903	21080	
+066cd109-8b44-477a-a556-be6c885c7234	MSB-08922	MSB-08922-05-03	75756756	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	19919	16318	
+101ae944-7ae3-4637-80a1-f9573a01e345	MSB-08967	MSB-08967-01-02	385830716	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	49799	36461	
+3d91958c-727d-46fb-8b8f-c61c0b5c2530	MSB-09018	MSB-09018-03-02	2304159860	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	121511	93075	
+befc65df-ab28-4f13-bcfa-cc93610d3403	MSB-09018	MSB-09018-06-06	520055844	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	71711	57338	
+3f2367e3-38fc-4499-a13f-e581f518d217	MSB-09018	MSB-09018-06-07	502783522	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	67727	48925	
+b24d198f-ad76-4e54-aa36-eb398ff94e15	MSB-09018	MSB-09018-06-08	511951806	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	57767	59739	
+4ea23502-b528-4d1b-b594-5e63075b8699	MSB-09018	CHEST ST Body Axial 3.0 CE	60144640	CT			chest, abdomen and pelvis							114
+e720b662-0e62-4c4e-92b2-999af8b88a28	MSB-09018	LUNG Lung Axial 3.0 CE	60144412	CT			chest, abdomen and pelvis							114
+ce1d0eca-9625-48c1-878b-d3aadc4e0026	MSB-09018	ABD ST Body Axial 3.0 CE	73861818	CT			chest, abdomen and pelvis							140
+a561baed-af89-4c9e-90de-12830819bbba	MSB-09018	Lung Coronal 3.0 Coronal CE	49066094	CT			chest, abdomen and pelvis							93
+4d6de433-f0c6-4480-80db-9a851fbe77af	MSB-09018	Lung Sagittal 3.0 Sagittal CE	70170184	CT			chest, abdomen and pelvis							133
+69fa5559-b0b2-4477-88f5-9a3341761774	MSB-09018	Body Cor-MIP 7.0 Cor-MIP CE	33765800	CT			chest, abdomen and pelvis							64
+258a6b98-e4c6-4119-b7cd-91717c27d59d	MSB-09018	Body Coronal 3.0 Coronal CE	49593500	CT			chest, abdomen and pelvis							94
+144cd2f3-3175-4ebb-beb5-064c5ce6cf4b	MSB-09018	Body Sagittal 3.0 Sagittal CE	73335498	CT			chest, abdomen and pelvis							139
+fc3eb22c-abb3-495d-b558-5a431193c8d6	MSB-09119	MSB-09119-03-01	2925645872	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	121511	93237	
+eadd5deb-66c2-4705-831b-df09c15f5942	MSB-09119	MSB-09119-08-03	351898632	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	45816	51546	
+88dea90f-806f-4129-ac2f-752ac705c9dd	MSB-09119	MSB-09119-08-04	220282976	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	43823	31871	
+3f9a6712-2123-4701-85d7-f0af5587c113	MSB-09119	MSB-09119-10-02	322848098	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	41831	53381	
+9f04ce3b-e515-40b5-a051-728a9cda6daa	MSB-09286	Chest/Abd/Pel WITH	114488696	CT			abdomen							217
+75783da3-5739-4613-9df5-fcd22790fef5	MSB-09286	Lung	54341142	CT			abdomen							103
+af9223e4-bb36-4499-b824-fda30bb61002	MSB-09286	Chest - Coronal	53590450	CT			abdomen							74
+4b3613fa-f0a1-4c59-ab98-e2c7ea988c57	MSB-09286	LUNG MIP	38511710	CT			abdomen							73
+95d434aa-7909-4bff-b315-925462ec6861	MSB-09286	Abd/Pel - Coronal	51381570	CT			abdomen							76
+323cc89e-83d7-45df-a9f6-89d76835b375	MSB-09286	Sagittal	133851622	CT			abdomen							109
+835a06b4-eb37-4570-bd63-85006b51c8e2	MSB-09286	Chest/Abd/Pel WITH	114519664	CT			abdomen							217
+f79b501b-95e9-4181-a277-e5a8b774bc9b	MSB-09286	Lung	54355418	CT			abdomen							103
+d68703e9-9b28-4637-b8f3-afad338ffaa2	MSB-09286	Chest - Coronal	53599670	CT			abdomen							74
+f05e9bdf-d1fc-4345-b38c-4d601eb252b1	MSB-09286	LUNG MIP	38520970	CT			abdomen							73
+16e052ce-6b24-43a7-aef5-f2ce15f8ec3d	MSB-09286	Abd/Pel - Coronal	51391206	CT			abdomen							76
+7559e3c8-3066-486e-8356-a881cd908598	MSB-09286	Sagittal	133865418	CT			abdomen							109
+03dac4db-3bb1-4e4a-ae21-60aff7101016	MSB-09286	AXIAL CAP W	111847540	CT			chest							212
+acdd1182-c0a7-4b7c-8143-67a13131e1c2	MSB-09286	LUNG	54340150	CT			chest							103
+d90eff6b-6ce9-4c77-970b-ceaaf442b302	MSB-09286	AXIAL CHEST MIP	51542732	CT			chest							80
+c18dec66-0245-4793-ae44-bf9e7e69e028	MSB-09286	COR CHEST cor	69106024	CT			chest							101
+2ed6ac3f-ea47-4566-9b74-a604369ae5af	MSB-09286	COR ABD PELVIS cor	60323854	CT			chest							102
+e30f5106-5399-4406-b2fa-715b51675b42	MSB-09286	SAG CAP	125717490	CT			chest							112
+be39a72f-153f-46e7-9bd4-65738dc517b7	MSB-09286	AXIAL CAP W	111874400	CT			chest							212
+b2761ee0-28ff-401c-b5da-e94ae804bda0	MSB-09286	LUNG	54353210	CT			chest							103
+717a047c-3bfa-4066-9f94-dae44a720c2f	MSB-09286	AXIAL CHEST MIP	51551732	CT			chest							80
+2bb0346d-86c8-47e6-b777-1f2ecac20ccc	MSB-09286	COR CHEST cor	69117402	CT			chest							101
+ea19e06e-64a7-4ee4-accf-7cc5be7ddc08	MSB-09286	COR ABD PELVIS cor	60335352	CT			chest							102
+cd833f84-7d69-465f-bb9c-d3cf12743d20	MSB-09286	SAG CAP	125730350	CT			chest							112
+489ac5c4-9894-4f33-9258-a84a253d5b44	MSB-09495	MSB-09495-03-01	1116962690	Slide		H&E	skin	Formalin	Paraffin wax	40	0.25	73703	66581	
+121896b4-0a34-49fa-87c5-f89b41cd226a	MSB-09774	AXIAL 2MM STD	70678274	CT			spine							134
+f898e08c-46c8-423c-a46d-44197f326f34	MSB-09774	AX BONE 2MM	70678002	CT			spine							134
+22372aaf-10f9-4b7c-92ae-9ca9ded3fa3d	MSB-09774	COR 2MM BONE	67118210	CT			spine							85
+4ea43037-71d6-4eae-8257-59c5206fbced	MSB-09774	COR 2MM STD	67118210	CT			spine							85
+c7e790ab-efae-48ae-a46a-2a189012db41	MSB-09774	SAG 2MM BONE	75271046	CT			spine							84
+3e88938c-3467-411c-b323-4a72f22d5e88	MSB-09774	SAG 2MM STD	74374958	CT			spine							83
+11c75a7a-b054-4c39-9227-7ef99b8d099c	MSB-09774	COR 2MM BONE obl	67118716	CT			spine							85
+371225d6-f25e-408c-a8c7-78c39b070a52	MSB-09774	SAG 2MM BONE obl	68089544	CT			spine							83
+14466393-c07b-4819-a6fb-7d842ef1dd9d	MSB-09774	AXIAL 2MM STD	70694446	CT			spine							134
+7ef113c2-8748-4123-8a6c-9840dc5d5db2	MSB-09774	AX BONE 2MM	70694206	CT			spine							134
+99ec0bcf-cf44-477f-a284-ece80a83f066	MSB-09774	COR 2MM BONE	67125424	CT			spine							85
+d7281fef-7ddb-4e78-bf03-5a47510683bb	MSB-09774	COR 2MM STD	67125590	CT			spine							85
+4ab15c2e-ac27-460b-881c-6bc53c81486d	MSB-09774	SAG 2MM BONE	75278318	CT			spine							84
+39ff702d-51cc-4459-b214-9785a6c21283	MSB-09774	SAG 2MM STD	74382178	CT			spine							83
+5a3d884d-4795-45ff-b370-5b2cdf27f43d	MSB-09774	COR 2MM BONE obl	67125946	CT			spine							85
+5235b4de-d439-4ac3-8f2b-7ad0dee18aa8	MSB-09774	SAG 2MM BONE obl	68096582	CT			spine							83
+afc3a535-9737-4d08-ae34-c165b9f3753c	MSB-09774	i-Spiral 3.0 B30f	21638630	CT			abdomen							41
+fe424994-006e-4715-b384-d36e8a1ab791	MSB-09774	i-Spiral 3.0 B30f	6861108	CT			abdomen							13
+912d31e5-0c26-4666-9437-35c741fc46de	MSB-09774	i-Spiral 3.0 B30f	6861110	CT			abdomen							13
+d8da1e8f-6683-4a6e-9343-968d770ff168	MSB-09774	i-Spiral 3.0 B30f	6861108	CT			abdomen							13
+31406c8b-eeb3-41bf-b2dd-f0911f5dfd67	MSB-09774	i-Spiral 3.0 B30f	6861108	CT			abdomen							13
+80471e07-2d3c-41b3-a1bd-6d8b2f16563e	MSB-09774	i-Spiral 3.0 B30f	6861108	CT			abdomen							13
+13e460bc-8b1a-40f2-96fe-7c7737afd92a	MSB-09774	i-Spiral 3.0 B30f	6861108	CT			abdomen							13
+1761951b-b905-43e9-b53c-dab34e2886cd	MSB-09774	i-Spiral 3.0 B30f	6861108	CT			abdomen							13
+427cf8f2-2a9c-468f-aa34-fce1c2042c27	MSB-09774	i-Spiral 3.0 B30f	6861108	CT			abdomen							13
+6b404174-9019-4e22-822b-52fe9eb666ac	MSB-09774	i-Spiral 3.0 B30f	6861106	CT			abdomen							13
+5eb89f27-cf6e-4cce-9cc8-e19d4d0ca054	MSB-09774	i-Spiral 3.0 B30f	6861108	CT			abdomen							13
+bb34892c-7d12-4e58-9a45-202874c1b9ac	MSB-09774	i-Spiral 3.0 B30f	6861108	CT			abdomen							13
+36111bec-418f-42b4-be92-d7592c830b48	MSB-09774	i-Spiral 3.0 B30f	6861108	CT			abdomen							13
+2acec647-cdd0-4c7a-ad78-4ae8ce8e9705	MSB-09774	i-Spiral 3.0 B30f	6861108	CT			abdomen							13
+dcdb14ab-fb53-4c61-ae91-9e8e03ea5d17	MSB-09774	i-Spiral 3.0 B30f	21646274	CT			abdomen							41
+a9f62719-4f7f-47ad-a61d-4d94a6e85b86	MSB-09774	i-Spiral 3.0 B30f	6863552	CT			abdomen							13
+86f9c680-b1d0-4724-adf7-e97e338898c4	MSB-09774	i-Spiral 3.0 B30f	6863546	CT			abdomen							13
+2e6374da-15e0-45a2-860e-0207eb5ed311	MSB-09774	i-Spiral 3.0 B30f	6863532	CT			abdomen							13
+1f295e19-c756-4ae4-8956-944aba38d14d	MSB-09774	i-Spiral 3.0 B30f	6863532	CT			abdomen							13
+cc65c006-e506-4454-8e63-fe5ae184253c	MSB-09774	i-Spiral 3.0 B30f	6863540	CT			abdomen							13
+f7cdf1a9-6b1a-489f-95fc-1e3f82e4963a	MSB-09774	i-Spiral 3.0 B30f	6863562	CT			abdomen							13
+28f033db-126a-4f7d-99eb-0eb834854c82	MSB-09774	i-Spiral 3.0 B30f	6863532	CT			abdomen							13
+ef18ad5c-bf05-47e2-83a4-802c2b365ec6	MSB-09774	i-Spiral 3.0 B30f	6863524	CT			abdomen							13
+819a8eb2-c951-4b4f-8a03-5d772f5f6ceb	MSB-09774	i-Spiral 3.0 B30f	6863538	CT			abdomen							13
+69852864-487a-4ac0-96be-38c5d0d2cf59	MSB-09774	i-Spiral 3.0 B30f	6863550	CT			abdomen							13
+4a43d1e1-a984-4dcf-aa15-57158589c18d	MSB-09774	i-Spiral 3.0 B30f	6863570	CT			abdomen							13
+bb1642a7-ec0d-40e6-aa3e-fe2f9a110cc0	MSB-09774	i-Spiral 3.0 B30f	6863528	CT			abdomen							13
+4ab3fa98-0db8-43f5-b546-887e088ed4a8	MSB-09774	i-Spiral 3.0 B30f	6863570	CT			abdomen							13
