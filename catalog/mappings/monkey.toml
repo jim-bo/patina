@@ -1,0 +1,32 @@
+# MONKEY's published annotation labels. Counted in all 81 files on
+# 2026-12-22: lymphocytes 59,101 dots, monocytes 31,266 dots, ROI 164 outlines.
+# The format is described in docs/reference/mappings.md.
+schema = 1
+dataset = "monkey@2026-12-22"
+
+[evidence.design]
+text = "Structured description of the MONKEY challenge, items 18 and 23"
+url = "https://doi.org/10.5281/zenodo.13794656"
+
+[[labels]]
+layer = "inflammatory-cells"
+source = "lymphocytes"
+label = "lymphocyte"
+fit = "narrower"
+meaning = "One dot per lymphocyte, told by CD3 or CD20 on the same section stained again, so T and B cells"
+evidence = ["design"]
+
+[[labels]]
+layer = "inflammatory-cells"
+source = "monocytes"
+label = "monocyte"
+fit = "exact"
+meaning = "One dot per monocyte, told by PU.1 on the same section stained again"
+evidence = ["design"]
+
+[[labels]]
+layer = "inflammatory-cells"
+source = "ROI"
+label = "region-of-interest"
+meaning = "The area a renal pathologist chose for labelling; cells outside it have no dot"
+evidence = ["design"]

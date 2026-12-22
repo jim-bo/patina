@@ -71,4 +71,3 @@ role = "annotation"
 format = "asap-xml"
 description = "Tumour, stroma and other tissue outlined in regions of interest, with boxes on lymphocytes and plasma cells; on the tumour bulk slides, one outline of the whole tumour."
 method = "Drawn by hand; the TCGA slides' regions are adapted from the BCSS and NuCLS projects"
-classes = { "invasive tumor" = "Tumor", "tumor-bulk" = "Tumor", "tumor-associated stroma" = "Stroma", "inflamed stroma" = "Stroma", "lymphocytes and plasma cells" = "Immune cells" }

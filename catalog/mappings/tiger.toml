@@ -1,0 +1,98 @@
+# TIGER's published annotation labels. Counted on 2026-12-22 in the 168 tissue
+# and cell files (nine labels) and the 93 tumour bulk files (tumor-bulk, 599).
+# `was` is the class Patina gave the label before this mapping: two of those
+# covered two labels each, which this one keeps apart.
+# The format is described in docs/reference/mappings.md.
+schema = 1
+dataset = "tiger@2026-12-22"
+
+[evidence.data]
+text = "TIGER challenge, training data page"
+url = "https://tiger.grand-challenge.org/Data/"
+
+[evidence.paper]
+text = "TIGER challenge results, Nature Communications 2026, Methods"
+url = "https://doi.org/10.1038/s41467-026-72956-x"
+
+[[labels]]
+layer = "regions"
+source = "invasive tumor"
+label = "tumor"
+was = "Tumor"
+fit = "narrower"
+meaning = "Invasive breast cancer of any type, such as ductal or lobular"
+evidence = ["data"]
+
+[[labels]]
+layer = "regions"
+source = "tumor-bulk"
+label = "tumor-bulk"
+was = "Tumor"
+fit = "close"
+meaning = "One outline around the invasive tumour as a whole, with the stroma and other tissue inside it"
+evidence = ["data"]
+
+[[labels]]
+layer = "regions"
+source = "in-situ tumor"
+label = "tumor-in-situ"
+fit = "exact"
+meaning = "Ductal or lobular carcinoma in situ, with any necrosis inside it"
+evidence = ["data"]
+
+[[labels]]
+layer = "regions"
+source = "tumor-associated stroma"
+label = "stroma"
+was = "Stroma"
+fit = "narrower"
+meaning = "Connective tissue in and close around the tumour; healthy stroma is under Other tissue"
+evidence = ["data"]
+
+[[labels]]
+layer = "regions"
+source = "inflamed stroma"
+label = "inflamed-stroma"
+was = "Stroma"
+fit = "narrower"
+meaning = "Tumour-associated stroma dense with lymphocytes: an area, not a count of cells"
+evidence = ["data"]
+
+[[labels]]
+layer = "regions"
+source = "healthy glands"
+label = "healthy-breast-glands"
+fit = "narrower"
+meaning = "Glands with healthy epithelium"
+evidence = ["data"]
+
+[[labels]]
+layer = "regions"
+source = "necrosis not in-situ"
+label = "necrosis"
+fit = "narrower"
+meaning = "Dead tissue outside carcinoma in situ; necrosis inside it counts as Tumor in situ"
+evidence = ["data"]
+
+[[labels]]
+layer = "regions"
+source = "rest"
+label = "other-tissue"
+meaning = "Tissue none of the other labels cover, such as healthy stroma, fat, red blood cells and skin"
+evidence = ["data", "paper"]
+
+[[labels]]
+layer = "regions"
+source = "roi"
+label = "region-of-interest"
+meaning = "The area that was labelled; nothing outside it has a label"
+evidence = ["data"]
+
+[[labels]]
+layer = "regions"
+source = "lymphocytes and plasma cells"
+label = "lymphocyte-or-plasma-cell"
+was = "Immune cells"
+fit = "close"
+meaning = "One small box per cell; the two types are not told apart"
+evidence = ["data", "paper"]

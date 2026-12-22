@@ -79,5 +79,4 @@ maker = "The MONKEY challenge team"
 role = "annotation"
 format = "asap-xml"
 description = "A dot on every monocyte and lymphocyte inside the marked regions of the main PAS scan."
-method = "Marked on the PAS scan with the help of the registered IHC scan"
-classes = { "monocytes" = "Monocyte", "lymphocytes" = "Lymphocyte", "ROI" = "Region of interest" }
+method = "Found by a model on the same section stained again for immune cells, corrected by hand, then reviewed by a renal pathologist"

@@ -33,6 +33,14 @@ url = "https://github.com/labsyspharm/orion-crc/blob/main/docs/minerva-story/P37
 text = "The authors' viewer page for case CRC33"
 url = "https://labsyspharm.github.io/orion-crc/minerva/P37_S76_01-CRC33_01/index.html"
 
+[[labels]]
+layer = "cells"
+source = "*"
+label = "cell"
+fit = "exact"
+meaning = "One cell the authors segmented; its type is not stated"
+evidence = ["paper"]
+
 [[channels]]
 source = "01_Hoechst"
 marker = "hoechst"

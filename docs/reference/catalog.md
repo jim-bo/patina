@@ -194,11 +194,12 @@ slides have one ASAP XML file each.
 
 Each layer file is fetched once into `<config>/catalog-files/<dataset>/`,
 checked against the lock (size, then MD5), read, and added to the slide's
-annotations as **locked** shapes with the publisher's classes mapped to
-Patina's (`Tumor`, `_0`, `_1` become **Tumor**; `_2` and `Exclusion` become
-**Exclusion**). Each shape has the id `catalog-<dataset>-<layer>-<n>`, the
-property `catalogLayer` (`camelyon16/tumour-contours`) and its maker as
-author. Adding a layer again replaces that layer's shapes and leaves every
+annotations as **locked** shapes, their classes named by the dataset's
+[mapping](mappings.md#annotation-labels), which also says what each label
+means and which standard term it fits. Each shape has the id
+`catalog-<dataset>-<layer>-<n>`, the properties `catalogLayer`
+(`camelyon16/tumour-contours`) and `catalogLabel` (its label as published),
+and its maker as author. Adding a layer again replaces that layer's shapes and leaves every
 other annotation alone, including your own on the same slide. If the slide is
 open, the viewer picks the shapes up straight away.
 
@@ -214,11 +215,10 @@ A layer in the entry:
 [[layers]]
 id = "tumour-contours"          # lower case, digits and -; unique in the entry
 title = "Tumour contours"
-maker = "Pathologists at Radboud UMC and UMC Utrecht"
+maker = "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists"
 role = "annotation"             # the lock rows that hold it, matched to slides by slide name
 format = "asap-xml"             # asap-xml | geojson
 becomes = "annotations"         # the only kind yet (detections, overlays and tables come later)
-classes = { "Tumor" = "Tumor", "_0" = "Tumor", "_1" = "Tumor", "_2" = "Exclusion", "Exclusion" = "Exclusion" }
 licence = ""                    # when it differs from the dataset's
 description = "…"
 ```
@@ -589,7 +589,8 @@ slides came from. Retired entries are never deleted.
 
 This is a narrower, checked version of the entry sketched in the design
 (which had `[layout]`, `[[sidecar]]` and `[[annotations]]` tables): those
-become rules with a role. Annotation class maps are in `[[layers]]` (above). Sidecar joins, `same_as`
+become rules with a role. Annotation labels are in the
+dataset's [mapping](mappings.md#annotation-labels). Sidecar joins, `same_as`
 links and query adapters (IDC, GDC, Zenodo, Hugging Face) arrive with 13c
 and 13d and will bump the schema when they do.
 
@@ -835,7 +836,7 @@ overview levels differ because wsi-rs builds them another way.
 - `crates/patina-catalog`: entries, patterns, S3 listing pages, lock round
   trips and drift, size-then-checksum, the committed locks.
 - `crates/patina-catalog/src/layers.rs`: ASAP XML (order, closed rings,
-  dots), class mapping, ids, and merging that replaces only the layer.
+  dots), classes from the mappings, ids, and merging that replaces only the layer.
 - `crates/patina-slide/src/dicom/ann.rs`: DICOM bulk annotations (polygons
   cut by the 1-based point index list, measurements, the slide's barcode),
   and bad index lists refused.
