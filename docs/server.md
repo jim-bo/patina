@@ -149,7 +149,7 @@ keeps up with the others:
   (or use Annotate > Mark conflicts settled to keep both) and the mark goes.
 - Undo takes back only your own changes; shapes that came in from
   elsewhere stay.
-- The status bar shows where the slide stands: Saving…, Saved, Offline
+- A note at the bottom left shows where the slide stands: Saving…, Saved, Offline
   with how many changes wait (they stay in the window and are saved when
   the server answers again), or how many shapes are in conflict (click to
   select them). `state_json` has the same under `sync`.
@@ -305,7 +305,7 @@ organise alice's project: the group lab is read-annotate."); the same reason
 comes back to agents that run the command over MCP (`project.access` lists
 it all). In a read-annotate group you can draw and edit your own
 annotations; a change to someone else's is put back at once with the reason
-in the status bar, and the server refuses it anyway. Add slides on a server
+in a notice, and the server refuses it anyway. Add slides on a server
 project picks files from the server's slide folders, not this computer.
 Members who may not change the project still see thumbnails, made on their
 computer and not stored.
@@ -394,7 +394,12 @@ with no Patina window open. It works on every format the server reads.
 Shrinking averages every pixel of the pyramid level it reads, so a thin pen
 line stays in an overview. The reply has the region shown, the level it was
 read from, `downsample`, `um_per_px` (microns per pixel of the picture; null
-when the scan's pixel size is not known) and each channel's range.
+when the scan's pixel size is not known) and each channel's range. On a
+multichannel slide `channels_not_shown` names the channels left out: unless
+`channels` names them, that is every channel the slide opens with switched
+off, such as autofluorescence and blank ones. Writing can be in one of those
+only, so an agent looking for it must ask for them too; `channels_never_shown`
+in the views below says which nobody has looked at.
 
 Every region is recorded before it is sent (table `slide_view` in
 `server.db`, append-only) and audited as `slide_region`: who, when, where,

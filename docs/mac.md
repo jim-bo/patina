@@ -25,14 +25,12 @@ share one command registry, so a command added there shows up everywhere.
   app.
 - **Title bar.** The window has no separate title strip: the content runs up
   under a transparent title bar and Patina draws a 52 pt toolbar there, with
-  the traffic lights inset at its left, then the breadcrumb and the drawing
-  tools, and the mode switcher (Slide, Compare, Explore, Figure, Review) at
-  the right. When the window is too narrow for the tools with their words,
-  they drop the words (icons with tooltips); narrower still, they move to a
-  row of their own under the title bar, so they never run under the
-  switcher. Drag the bar to move the window; double-click it to zoom.
-- **Look.** San Francisco, the system font, for text (Inter elsewhere), and
-  the accent colour from System Settings > Appearance. Patina stays dark,
+  the traffic lights inset at its left, then back, forward and
+  the breadcrumb, and **Find anything** (⌘K) at the right. The task tabs and
+  the drawing tools float over the slide instead ([Getting
+  around](getting-around.md)). Drag the bar to move the window; double-click it to zoom.
+- **Look.** San Francisco, the system font, for text (Inter elsewhere),.
+  Highlights are Patina's own teal, the same as in the browser. Patina stays dark,
   since slides read best on a dark surround, and asks AppKit for the dark
   appearance so menus, file dialogs and alerts match.
 - **Trackpad.** Two fingers pan the slide and pinching zooms, as in Maps and

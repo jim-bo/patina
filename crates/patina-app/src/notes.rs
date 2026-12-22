@@ -1230,7 +1230,7 @@ pub fn panel(
         return;
     }
     egui::ScrollArea::vertical()
-        .auto_shrink([false, false])
+        .auto_shrink([false, true])
         .stick_to_bottom(true)
         .show(ui, |ui| {
             for s in &set.sessions {
@@ -1405,7 +1405,7 @@ fn note_card(
                 });
             }
             if note.kind == Kind::Finding {
-                ui.horizontal(|ui| match &note.review {
+                ui.horizontal_wrapped(|ui| match &note.review {
                     None => {
                         ui.label(egui::RichText::new("Proposed").small().weak());
                         if ui.button("Accept").clicked() {

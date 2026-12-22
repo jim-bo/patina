@@ -263,6 +263,40 @@ pub fn is_control(name: &str) -> bool {
         })
 }
 
+/// The channels `displays` leaves switched off, by name. Empty for RGB.
+/// Writing on a fluorescence slide can be in one channel only, so whoever
+/// looks for it is told which ones the picture does not show.
+pub fn hidden_channels(channels: &Channels, displays: &[ChannelDisplay]) -> Vec<String> {
+    let Channels::Multi { channels, .. } = channels else {
+        return Vec::new();
+    };
+    channels
+        .iter()
+        .zip(displays)
+        .enumerate()
+        .filter(|(_, (_, d))| !d.visible)
+        .map(|(i, (c, _))| c.label(i))
+        .collect()
+}
+
+/// [`hidden_channels`] in one short line, or `None` when all are shown.
+pub fn hidden_note(hidden: &[String]) -> Option<String> {
+    /// Names listed before the rest are counted.
+    const NAMED: usize = 4;
+    let n = hidden.len();
+    if n == 0 {
+        return None;
+    }
+    let mut names = hidden[..n.min(NAMED)].join(", ");
+    if n > NAMED {
+        names += &format!(" and {} more", n - NAMED);
+    }
+    Some(format!(
+        "{n} channel{} not shown: {names}",
+        if n == 1 { "" } else { "s" }
+    ))
+}
+
 impl ChannelInfo {
     /// The name to show: the stored name, or `Channel N` (from 1), as in
     /// QuPath.
@@ -482,6 +516,35 @@ mod tests {
         assert_eq!(shown(&["DAPI", "CD3 AF488"]), [0, 1]);
         // An image with nothing else still shows something.
         assert_eq!(shown(&["Blank", "AF1"]), [0, 1]);
+    }
+
+    #[test]
+    fn hidden_channels_are_named() {
+        let c = |names: &[&str]| Channels::Multi {
+            pixel_type: PixelType::U16,
+            channels: names
+                .iter()
+                .map(|n| ChannelInfo {
+                    name: (*n).to_owned(),
+                    ..Default::default()
+                })
+                .collect(),
+        };
+        let note = |names: &[&str]| {
+            let c = c(names);
+            hidden_note(&hidden_channels(&c, &ChannelDisplay::defaults(&c)))
+        };
+        assert_eq!(note(&["DAPI", "CD8"]), None);
+        assert_eq!(
+            note(&["DAPI", "AF1", "CD8"]).as_deref(),
+            Some("1 channel not shown: AF1")
+        );
+        // Past the first six, and nameless ones by number.
+        assert_eq!(
+            note(&["a", "b", "AF1", "c", "d", "e", "f", "g", "", "h", "i"]).as_deref(),
+            Some("5 channels not shown: AF1, g, Channel 9, h and 1 more")
+        );
+        assert!(hidden_channels(&Channels::Rgb, &[]).is_empty());
     }
 
     #[test]

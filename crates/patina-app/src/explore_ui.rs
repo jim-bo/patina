@@ -287,9 +287,18 @@ pub fn panel(
     });
     let cols = d.columns();
     let key_base = (d.generation(), d.cell_selection_rev(), ex.generation);
+    // A plot just asked for scrolls into view; those already there when the
+    // panel opens don't.
+    let (seen, frame) = (
+        egui::Id::unique("explore-drawn"),
+        ui.ctx().cumulative_frame_nr(),
+    );
+    let open = ui.data(|d| d.get_temp::<u64>(seen)) == Some(frame.wrapping_sub(1));
+    ui.data_mut(|d| d.insert_temp(seen, frame));
     for p in &ex.plots {
         ui.add_space(2.0);
-        egui::Frame::group(ui.style())
+        let new = open && !st.cache.contains_key(&p.id);
+        let group = egui::Frame::group(ui.style())
             .fill(tokens::BG_SUNKEN)
             .show(ui, |ui| {
                 plot_header(ui, p, cols, &mut edits);
@@ -311,6 +320,9 @@ pub fn panel(
                     }
                 }
             });
+        if new {
+            group.response.scroll_to_me(None);
+        }
     }
     st.cache
         .retain(|id, _| ex.plots.iter().any(|p| p.id == *id));

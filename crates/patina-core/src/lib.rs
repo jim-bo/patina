@@ -57,7 +57,10 @@ pub use access::{Access, Action, GroupRole, PermissionLevel};
 pub use analysis::{Detector, DetectorOutput, JobStatus, Progress, Region};
 pub use annotation::{Annotation, Annotations, PathClass, Shape};
 pub use cache::{CacheStats, CachedSource, LruCache, Weigh};
-pub use channels::{ChannelDisplay, ChannelInfo, Channels, PixelType, composite, is_mask_channel};
+pub use channels::{
+    ChannelDisplay, ChannelInfo, Channels, PixelType, composite, hidden_channels, hidden_note,
+    is_mask_channel,
+};
 pub use detection::{Detection, Detections, Ring};
 pub use display::DisplayAdjust;
 pub use error::{PatinaError, Result};

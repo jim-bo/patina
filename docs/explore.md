@@ -22,7 +22,7 @@ same thing. A lasso on a scatter plot is a `selection.set` call with a
 
 ## The cell selection
 
-Analyze > Explore panel (`explore.panel`) opens the panel on the right. Its
+Analyze > Explore panel (`explore.panel`) opens **Select and plot** in the Cells card. Its
 top line counts the selected cells. Ways to select:
 
 | Where | How |
