@@ -20,6 +20,10 @@ roxmltree = "0.21"
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 md-5 = "0.10"
 sha2 = "0.10"
+flate2 = "1"
+
+[build-dependencies]
+flate2 = "1"
 
 # Free disk space before a download (statvfs, without unsafe code).
 [target.'cfg(unix)'.dependencies]

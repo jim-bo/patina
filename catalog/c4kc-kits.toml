@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "c4kc-kits"
+version = "idc-v26"
+title = "KiTS19: kidney tumour CT"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=c4kc_kits"
+citation = "IDC collection C4KC-KiTS, doi:10.7937/tcia.2019.ix49e8nx"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT"]
+stains = []
+slides = 0
+scans = 411
+size_bytes = 37681877338
+description = "411 CT scans from 210 patients. IDC collection C4KC-KiTS."
+organs = ["kidney"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "c4kc_kits"
+table = "c4kc-kits.tsv"

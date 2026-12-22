@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-meso"
+version = "idc-v26"
+title = "TCGA-MESO: mesothelioma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_meso"
+citation = "IDC collection TCGA-MESO, doi:10.5281/zenodo.12689966"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 175
+scans = 0
+size_bytes = 114654983060
+description = "175 slides from 87 patients. IDC collection TCGA-MESO."
+organs = ["pleura"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_meso"
+table = "tcga-meso.tsv"

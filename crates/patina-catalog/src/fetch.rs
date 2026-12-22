@@ -8,6 +8,7 @@
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use md5::Md5;
 use sha2::{Digest, Sha256};
@@ -54,19 +55,30 @@ fn encode(k: &str) -> String {
 /// An HTTP client for whole-file downloads: no overall time limit (a slide
 /// can take many minutes), but a stalled connection or a server that does
 /// not answer still fails.
+///
+/// Shared, so the many small files of a scan reuse their connections.
 fn download_agent() -> ureq::Agent {
     use std::time::Duration;
-    let tls = ureq::tls::TlsConfig::builder()
-        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-        .build();
-    ureq::Agent::config_builder()
-        .tls_config(tls)
-        .user_agent(concat!("patina-catalog/", env!("CARGO_PKG_VERSION")))
-        .timeout_connect(Some(Duration::from_secs(15)))
-        .timeout_recv_response(Some(Duration::from_secs(60)))
-        .build()
-        .new_agent()
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT
+        .get_or_init(|| {
+            let tls = ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build();
+            ureq::Agent::config_builder()
+                .tls_config(tls)
+                .user_agent(concat!("patina-catalog/", env!("CARGO_PKG_VERSION")))
+                .timeout_connect(Some(Duration::from_secs(15)))
+                .timeout_recv_response(Some(Duration::from_secs(60)))
+                .max_idle_connections_per_host(FILES_AT_ONCE)
+                .build()
+                .new_agent()
+        })
+        .clone()
 }
+
+/// Files of one folder fetched side by side.
+const FILES_AT_ONCE: usize = 8;
 
 /// Bytes free for this user on the disk that holds `dir` (or its nearest
 /// existing parent). `None` where it cannot be found out.
@@ -192,9 +204,19 @@ fn hash<D: Digest>(path: &Path) -> Result<String, String> {
 /// Download `row` into `dir` (as its key's file name), resuming a partial
 /// download, and check it. A file already there that checks out is kept.
 pub fn fetch(row: &LockRow, dir: &Path) -> Result<FetchOutcome, String> {
+    fetch_unless(row, dir, &|| false)
+}
+
+/// [`fetch`], giving up between the files of a folder once `stop` says so.
+/// What was fetched stays, so fetching again picks up the rest.
+pub fn fetch_unless(
+    row: &LockRow,
+    dir: &Path,
+    stop: &(dyn Fn() -> bool + Sync),
+) -> Result<FetchOutcome, String> {
     let dest = destination(row, dir).ok_or_else(|| format!("bad key {:?}", row.key))?;
     if row.key.ends_with('/') {
-        return fetch_folder(row, &dest);
+        return fetch_folder(row, &dest, stop);
     }
     let name = dest
         .file_name()
@@ -260,7 +282,11 @@ pub fn fetch(row: &LockRow, dir: &Path) -> Result<FetchOutcome, String> {
 /// against the lock, and fetch each file into `dest`, checked by its MD5
 /// when S3 gives one. A folder fetched before (its files add up to the
 /// lock's size, none partial) is kept without asking the source again.
-fn fetch_folder(row: &LockRow, dest: &Path) -> Result<FetchOutcome, String> {
+fn fetch_folder(
+    row: &LockRow,
+    dest: &Path,
+    stop: &(dyn Fn() -> bool + Sync),
+) -> Result<FetchOutcome, String> {
     if let Ok(rd) = std::fs::read_dir(dest) {
         let files: Vec<_> = rd.flatten().collect();
         let partial = files
@@ -287,7 +313,11 @@ fn fetch_folder(row: &LockRow, dest: &Path) -> Result<FetchOutcome, String> {
     let (bucket, prefix) = rest
         .split_once('/')
         .ok_or_else(|| format!("{}: no folder", row.url))?;
-    let objects = crate::list_s3(bucket, prefix)?;
+    // Some folders have an empty object standing for the folder itself.
+    let objects: Vec<crate::Object> = crate::list_s3(bucket, prefix)?
+        .into_iter()
+        .filter(|o| !o.key.ends_with('/'))
+        .collect();
     let total: u64 = objects.iter().map(|o| o.size).sum();
     if total != row.size {
         return Err(format!(
@@ -295,8 +325,7 @@ fn fetch_folder(row: &LockRow, dest: &Path) -> Result<FetchOutcome, String> {
             row.url, row.size
         ));
     }
-    let mut downloaded = false;
-    for o in &objects {
+    let one = |o: &crate::Object| {
         let checksum = if o.etag.len() == 32 && o.etag.chars().all(|c| c.is_ascii_hexdigit()) {
             format!("md5:{}", o.etag.to_ascii_lowercase())
         } else {
@@ -309,7 +338,37 @@ fn fetch_folder(row: &LockRow, dest: &Path) -> Result<FetchOutcome, String> {
             checksum,
             ..row.clone()
         };
-        downloaded |= fetch(&file, dest)?.downloaded;
+        fetch(&file, dest).map(|f| f.downloaded)
+    };
+    let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    let work = || -> Result<bool, String> {
+        let mut downloaded = false;
+        while !failed.load(Ordering::Relaxed) {
+            let Some(o) = objects.get(next.fetch_add(1, Ordering::Relaxed)) else {
+                break;
+            };
+            let got = if stop() {
+                Err("stopped".to_owned())
+            } else {
+                one(o)
+            };
+            downloaded |= got.inspect_err(|_| failed.store(true, Ordering::Relaxed))?;
+        }
+        Ok(downloaded)
+    };
+    let mut downloaded = false;
+    for r in std::thread::scope(|s| {
+        let workers: Vec<_> = (0..FILES_AT_ONCE).map(|_| s.spawn(work)).collect();
+        workers
+            .into_iter()
+            .map(|w| {
+                w.join()
+                    .unwrap_or_else(|_| Err("a download thread failed".into()))
+            })
+            .collect::<Vec<_>>()
+    }) {
+        downloaded |= r?;
     }
     Ok(FetchOutcome {
         path: dest.to_path_buf(),

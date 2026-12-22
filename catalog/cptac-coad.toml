@@ -1,24 +1,20 @@
-# CPTAC-COAD (colon adenocarcinoma) slides as the Imaging Data Commons keeps
-# them: DICOM whole-slide images, one series folder per slide in
-# s3://idc-open-data, converted by IDC. Checked 2026-12-16: 372 slides from
-# 178 patients, all H&E, JPEG tiles with label and overview images. Listed
-# in catalog/tables/cptac-coad.tsv, made with scripts/make-idc-table.py from
-# idc-index-data 25.1.1.
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
 schema = 1
 id = "cptac-coad"
-version = "idc-v25"
+version = "idc-v26"
 title = "CPTAC-COAD: colon adenocarcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_coad"
-citation = "Clunie et al., DICOM converted Slide Microscopy images for the CPTAC-COAD collection, doi:10.5281/zenodo.12666784"
+citation = "IDC collection CPTAC-COAD, doi:10.5281/zenodo.12666784"
 licence = "CC-BY-4.0"
-licence_note = "Attribution: cite the IDC conversion (doi:10.5281/zenodo.12666784) and the Clinical Proteomic Tumor Analysis Consortium."
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
 terms = "none"
 modalities = ["brightfield"]
 stains = ["H&E"]
 slides = 372
+scans = 0
 size_bytes = 70234809106
-description = "372 H&E slides from 178 patients of the CPTAC colon adenocarcinoma cohort, with proteogenomic data at the CPTAC portals. Case is the CPTAC patient id. Served by IDC as DICOM, streamed tile by tile."
-
+description = "372 slides from 178 patients. IDC collection CPTAC-COAD."
 organs = ["colon"]
 contents = ["slides"]
 kb = "cptac"

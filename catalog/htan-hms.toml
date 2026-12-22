@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "htan-hms"
+version = "idc-v26"
+title = "HTAN-HMS: colorectal cancer, cyclic immunofluorescence"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_hms"
+citation = "IDC collection HTAN-HMS, doi:10.5281/zenodo.12666872"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IF"]
+slides = 16
+scans = 0
+size_bytes = 1232541433538
+description = "16 slides from 16 patients. IDC collection HTAN-HMS."
+organs = ["colon", "rectum"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "htan_hms"
+table = "htan-hms.tsv"

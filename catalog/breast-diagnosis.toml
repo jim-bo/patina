@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "breast-diagnosis"
+version = "idc-v26"
+title = "BREAST-DIAGNOSIS: breast MRI"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=breast_diagnosis"
+citation = "IDC collection BREAST-DIAGNOSIS, doi:10.7937/k9/tcia.2015.sdnrqxxr"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["MR", "CT", "PET"]
+stains = []
+slides = 0
+scans = 371
+size_bytes = 59691278760
+description = "371 MR, CT and PET scans from 85 patients. IDC collection BREAST-DIAGNOSIS."
+organs = ["breast"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "breast_diagnosis"
+table = "breast-diagnosis.tsv"

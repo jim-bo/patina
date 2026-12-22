@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "pancreatic-ct-cbct-seg"
+version = "idc-v26"
+title = "Pancreatic cancer CT and cone-beam CT"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=pancreatic_ct_cbct_seg"
+citation = "IDC collection Pancreatic-CT-CBCT-SEG, doi:10.7937/tcia.eshq-4d90"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT"]
+stains = []
+slides = 0
+scans = 200
+size_bytes = 12625430476
+description = "200 CT scans from 40 patients. IDC collection Pancreatic-CT-CBCT-SEG."
+organs = ["pancreas"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "pancreatic_ct_cbct_seg"
+table = "pancreatic-ct-cbct-seg.tsv"

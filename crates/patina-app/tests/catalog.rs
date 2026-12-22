@@ -82,22 +82,17 @@ fn catalog_commands_offline() {
         .iter()
         .map(|d| d["id"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        ids,
-        [
-            "camelyon16",
-            "cmb-pca",
-            "cptac-coad",
-            "cptac-ov",
-            "orion-crc",
-            "our-bucket",
-            "tcga-chol",
-            "tcga-dlbc",
-            "tcga-rad-path",
-            "tcga-uvm"
-        ],
-        "{list}"
-    );
+    let builtin = patina_catalog::builtin().len();
+    assert_eq!(ids.len(), builtin + 1, "the built-in ones and the group's");
+    for id in [
+        "camelyon16",
+        "cptac-ov",
+        "lidc-idri",
+        "orion-crc",
+        "our-bucket",
+    ] {
+        assert!(ids.contains(&id), "{id} in {ids:?}");
+    }
     assert_eq!(
         list["errors"].as_array().unwrap().len(),
         1,
@@ -150,10 +145,14 @@ fn catalog_commands_offline() {
         "catalog.search",
         json!({"query": "breast has:region-annotations"}),
     );
-    assert_eq!(s["count"], 1, "{s}");
-    assert_eq!(s["datasets"][0]["id"], "camelyon16");
-    assert_eq!(s["datasets"][0]["loads"], "streams");
-    assert_eq!(s["datasets"][0]["licence_class"], "open");
+    let c16 = s["datasets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["id"] == "camelyon16")
+        .unwrap_or_else(|| panic!("{s}"));
+    assert_eq!(c16["loads"], "streams");
+    assert_eq!(c16["licence_class"], "open");
     let has = s["facets"]["has"].as_array().unwrap();
     assert!(
         has.iter()
@@ -161,11 +160,15 @@ fn catalog_commands_offline() {
         "{s}"
     );
     let all = run(&mut h, "catalog.search", json!({}));
-    assert_eq!(all["count"], 9, "every entry, the group's own too");
+    assert_eq!(
+        all["count"],
+        builtin + 1,
+        "every entry, the group's own too"
+    );
     let none = run(
         &mut h,
         "catalog.search",
-        json!({"query": "organ:eye licence:open"}),
+        json!({"query": "organ:eye has:masks"}),
     );
     assert_eq!(none["count"], 0);
 
@@ -196,19 +199,43 @@ fn data_catalog_search_screen() {
     run(&mut h, "catalog.browse", json!({"query": "breast"}));
     h.run_steps(4);
     assert!(h.query_by_label("Data catalog").is_some());
-    assert!(
-        h.query_by_label("1 dataset").is_some(),
-        "breast finds CAMELYON16 only"
-    );
+    let datasets = |query: &str| {
+        let all = patina_catalog::builtin();
+        match patina_catalog::search(&all, &patina_catalog::Query::parse(query)).len() {
+            1 => "1 dataset".to_owned(),
+            n => format!("{n} datasets"),
+        }
+    };
+    assert!(h.query_by_label(&datasets("breast")).is_some());
     shot(&mut h, "data-catalog-search.png");
 
     // Clear the words, then pick an organ: only that study is left.
     h.get_by_label("Clear").click();
     h.run_steps(3);
-    assert!(h.query_by_label("8 datasets").is_some());
-    h.get_by_label("Eye  1").click();
+    assert!(h.query_by_label(&datasets("")).is_some());
+    let all = patina_catalog::builtin();
+    let (_, organs) = patina_catalog::facet_counts(&all, &patina_catalog::Query::default())
+        .into_iter()
+        .find(|(f, _)| f.key() == "organ")
+        .unwrap();
+    let organ = |name: &str| {
+        let c = organs.iter().find(|c| c.value == name.to_lowercase());
+        format!("{name} {}", c.unwrap().count)
+    };
+    // The filter column is as wide as it was made, not as its words are.
+    let row = h.get_by_label(&organ("Lung")).rect();
+    assert!(row.width() > 180.0, "{row:?}");
+    // A rare organ is behind "Show all".
+    assert!(h.query_by_label(&organ("Eye")).is_none());
+    h.get_by_label(&format!("Show all {}", organs.len()))
+        .click();
     h.run_steps(3);
-    assert!(h.query_by_label("1 dataset").is_some());
+    // In reach of a click: scrolled to if the list is long.
+    h.get_by_label(&organ("Eye")).scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label(&organ("Eye")).click();
+    h.run_steps(3);
+    assert!(h.query_by_label(&datasets("organ:eye")).is_some());
     assert!(
         h.query_by_label("Organ: Eye ×").is_some(),
         "the pick shows as a chip"
@@ -448,13 +475,24 @@ fn idc_slides_filter_by_their_fields() {
         "catalog.slides",
         json!({"id": "cmb-pca", "limit": 1}),
     );
-    let organs = all["facets"]["organ"].as_array().unwrap();
-    assert_eq!(
-        organs[0],
-        json!({"value": "prostate", "count": 63}),
+    // The patients' CT, MR and PET scans are rows of the same table.
+    let scans = patina_catalog::builtin()
+        .iter()
+        .find(|e| e.id == "cmb-pca")
+        .unwrap()
+        .scans;
+    assert!(scans > 200, "{scans}");
+    assert_eq!(all["total"], 66 + scans, "{all}");
+    let kinds = all["facets"]["modality"].as_array().unwrap();
+    assert!(
+        kinds.contains(&json!({"value": "Slide", "count": 66})),
         "{all}"
     );
-    assert_eq!(organs[1], json!({"value": "lung", "count": 3}), "{all}");
+    let organs = all["facets"]["organ"].as_array().unwrap();
+    assert!(
+        organs.contains(&json!({"value": "lung", "count": 3})),
+        "{all}"
+    );
     assert_eq!(all["slides"][0]["fixative"], "Formalin", "{all}");
     let lung = run(
         &mut h,
@@ -472,12 +510,16 @@ fn idc_slides_filter_by_their_fields() {
     // The dataset page: the organ chips narrow the table.
     run(&mut h, "catalog.browse", json!({"id": "cmb-pca"}));
     h.run_steps(6);
-    assert!(h.query_by_label("Organ").is_some());
-    h.get_by_label("lung 3").click();
+    assert!(h.query_by_label("ORGAN").is_some());
+    h.get_by_label("Show all 11").click();
+    h.run_steps(3);
+    h.get_by_label("Lung 3").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label("Lung 3").click();
     h.run_steps(4);
     assert!(
         h.query_by_label_contains("3 slides,").is_some(),
-        "the lung chip leaves 3 slides"
+        "the lung filter leaves 3 slides"
     );
     if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
         let out = std::path::PathBuf::from(out);
@@ -1087,4 +1129,146 @@ fn plan_then_add_without_a_phi_check() {
         json!({ "slides": [r["ids"][0]], "state": "public_source" }),
     );
     assert!(e.contains("public_source"), "{e}");
+}
+
+/// The catalog at the sizes windows have: the filters keep their column and
+/// whole words, and in a narrow window they move behind a button.
+#[test]
+fn data_catalog_fits_the_window() {
+    use egui_kittest::kittest::Queryable;
+    let shots = std::env::var_os("PATINA_SCREENSHOT_DIR").map(std::path::PathBuf::from);
+    for (w, height) in [
+        (1600.0, 1000.0),
+        (1100.0, 700.0),
+        (820.0, 700.0),
+        (480.0, 700.0),
+    ] {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(w, height))
+            .with_pixels_per_point(1.0)
+            .wgpu_setup(common::shared_gpu())
+            .build_eframe(move |cc| {
+                ViewerApp::new(
+                    cc,
+                    StartOptions {
+                        config_dir: Some(temp_dir("sizes")),
+                        ..Default::default()
+                    },
+                )
+            });
+        settle(&mut h);
+        let shot = |h: &mut Harness<'_, ViewerApp>, name: &str| {
+            if let Some(out) = &shots {
+                std::fs::create_dir_all(out).unwrap();
+                let name = format!("data-catalog-{name}-{w}.png");
+                h.render().unwrap().save(out.join(name)).unwrap();
+            }
+        };
+        run(&mut h, "catalog.browse", json!({"query": ""}));
+        h.run_steps(4);
+        shot(&mut h, "search");
+        let narrow = w < 700.0;
+        if narrow {
+            assert!(h.query_by_label_contains("Streams from source ").is_none());
+            h.get_by_label("Filters").click();
+            h.run_steps(3);
+            shot(&mut h, "filters");
+        }
+        let row = h.get_by_label_contains("Streams from source ").rect();
+        assert!(row.width() >= 180.0, "{w}: {row:?}");
+        assert!(row.height() < 30.0, "one line: {row:?}");
+        assert!(row.right() <= w, "{w}: {row:?}");
+        if narrow {
+            h.get_by_label("Show results").click();
+            h.run_steps(3);
+        }
+        assert_eq!(h.query_by_label("Open dataset").is_some(), w >= 1000.0);
+        run(&mut h, "catalog.browse", json!({"id": "cptac-ov"}));
+        h.run_steps(4);
+        assert!(h.get_by_label_contains("‹ Data catalog").rect().right() <= w);
+        shot(&mut h, "dataset");
+    }
+}
+
+/// A CT scan from the catalog: fetched once in the background, then shown in
+/// the slice viewer. Needs `PATINA_NETWORK_TESTS=1`.
+#[test]
+fn open_a_ct_scan_live() {
+    if std::env::var_os("PATINA_NETWORK_TESTS").is_none() {
+        eprintln!("skipped: set PATINA_NETWORK_TESTS=1 to fetch a CT scan from IDC");
+        return;
+    }
+    let config = temp_dir("scan");
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let all = run(
+        &mut h,
+        "catalog.slides",
+        json!({"id": "lidc-idri", "where": "modality:CT size:<80000000", "limit": 1}),
+    );
+    let key = all["slides"][0]["key"].as_str().unwrap().to_owned();
+    // An add takes slides only.
+    let e = fails(
+        &mut h,
+        "catalog.add-to-project",
+        json!({"id": "lidc-idri", "slides": [key]}),
+    );
+    assert!(e.contains("scans"), "{e}");
+    let args = json!({"id": "lidc-idri", "slide": key});
+    let r = run(&mut h, "catalog.open", args.clone());
+    assert_eq!(r["background"], true, "{r}");
+    let started = std::time::Instant::now();
+    while run(&mut h, "catalog.job", json!({}))["running"] == true {
+        assert!(started.elapsed().as_secs() < 100, "the scan did not come");
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.run_steps(4);
+    settle(&mut h);
+    let info = run(&mut h, "series.state", json!({}));
+    assert!(info.to_string().contains("CT"), "{info}");
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        h.render()
+            .unwrap()
+            .save(out.join("catalog-ct.png"))
+            .unwrap();
+    }
+    // Again: the copy is used, with no job.
+    let again = run(&mut h, "catalog.open", args);
+    assert!(again["background"].is_null(), "{again}");
+}
+
+/// A multiplex slide kept as one DICOM file per marker opens with its marker
+/// names. Needs `PATINA_NETWORK_TESTS=1`.
+#[test]
+fn open_an_htan_multiplex_slide_live() {
+    if std::env::var_os("PATINA_NETWORK_TESTS").is_none() {
+        eprintln!("skipped: set PATINA_NETWORK_TESTS=1 to stream an HTAN slide from IDC");
+        return;
+    }
+    let mut h = harness(StartOptions {
+        config_dir: Some(temp_dir("htan")),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let st = run(
+        &mut h,
+        "catalog.open",
+        json!({"id": "htan-ohsu", "slide": "fae65243-f2f2-4697-8da5-7631fb08f0cf/"}),
+    );
+    assert!(st.to_string().contains("KI67"), "{st}");
+    settle(&mut h);
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        h.render()
+            .unwrap()
+            .save(out.join("catalog-htan.png"))
+            .unwrap();
+    }
 }

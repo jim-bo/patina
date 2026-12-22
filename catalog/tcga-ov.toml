@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-ov"
+version = "idc-v26"
+title = "TCGA-OV: ovarian cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_ov"
+citation = "IDC collection TCGA-OV, doi:10.5281/zenodo.12689954, doi:10.7937/k9/tcia.2016.ndo1mdfq"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "MR"]
+stains = ["H&E"]
+slides = 1481
+scans = 649
+size_bytes = 515789581322
+description = "1,481 slides from 590 patients. 649 CT and MR scans from 143 patients. 142 patients have both slides and scans. IDC collection TCGA-OV."
+organs = ["ovary"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_ov"
+table = "tcga-ov.tsv"

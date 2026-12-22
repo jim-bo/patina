@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cptac-brca"
+version = "idc-v26"
+title = "CPTAC-BRCA: breast cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_brca"
+citation = "IDC collection CPTAC-BRCA, doi:10.5281/zenodo.12666759"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 653
+scans = 0
+size_bytes = 123127670650
+description = "653 slides from 198 patients. IDC collection CPTAC-BRCA."
+organs = ["breast"]
+contents = ["slides"]
+kb = "cptac"
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cptac_brca"
+table = "cptac-brca.tsv"

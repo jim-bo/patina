@@ -1,0 +1,152 @@
+# IDC collection qin_prostate_repeatability, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+25aceea2-844d-4467-afc1-f322f0c77267	PCAMPMRI-00001	T2 Weighted Axial	15823074	MR			prostate							30
+741a569c-86ca-471b-a803-8591d3d2caaa	PCAMPMRI-00001	DWI	5367320	MR			prostate							40
+3464bec1-6271-47c9-8771-6245ba955ff4	PCAMPMRI-00001	DCE	116028146	MR			prostate							864
+7b3df034-a461-42c2-9ae6-effc09647caf	PCAMPMRI-00001	DCE Subtraction	2151486	MR			prostate							16
+ba38785a-625e-4cbd-93eb-2195437782c8	PCAMPMRI-00001	Apparent Diffusion Coefficient	2683280	MR			prostate							20
+1ad8db50-07d8-402e-8c17-958cf42ee0b2	PCAMPMRI-00001	T2 Weighted Axial	15822966	MR			prostate							30
+42f47c4b-d69e-4812-ad62-3f11115a6b53	PCAMPMRI-00001	DWI	5367248	MR			prostate							40
+56184614-567b-45b0-a47b-5dc28b453a74	PCAMPMRI-00001	DCE	101518390	MR			prostate							756
+dbaedad7-1b0a-43a4-855a-c077b5b9df67	PCAMPMRI-00001	DCE Subtraction	1882438	MR			prostate							14
+e3d69fbb-e62a-404d-b78b-27e9dcc33cc0	PCAMPMRI-00001	Apparent Diffusion Coefficient	2683232	MR			prostate							20
+43f4399d-8c4c-4946-b71f-7416029b7f76	PCAMPMRI-00002	T2 Weighted Axial	15822486	MR			prostate							30
+c4e4d7e3-0aa0-4d87-bb4a-f2e09265dc91	PCAMPMRI-00002	DWI	5366090	MR			prostate							40
+b0da866e-c472-478d-b9f0-eb6c54363e93	PCAMPMRI-00002	DCE	115997626	MR			prostate							864
+a98ffe27-1de0-45eb-a6cd-116f97b8364b	PCAMPMRI-00002	DCE Subtraction	2150916	MR			prostate							16
+6abba5ac-cd5a-4027-bc23-77c40922e6a4	PCAMPMRI-00002	Apparent Diffusion Coefficient	2682640	MR			prostate							20
+0e855c6f-04a8-447f-b99a-9bd110d6f0ce	PCAMPMRI-00002	T2 Weighted Axial	15823084	MR			prostate							30
+df52c701-8149-4044-9833-806ce3828607	PCAMPMRI-00002	DWI	4293904	MR			prostate							32
+62444476-1851-460e-aac5-543f353623bc	PCAMPMRI-00002	DCE	116023210	MR			prostate							864
+1b4f9f4f-27cf-46d2-9938-928b91aabfaf	PCAMPMRI-00002	DCE Subtraction	2151402	MR			prostate							16
+cf61e842-f0f6-4a3a-9a35-671acf207b91	PCAMPMRI-00002	Apparent Diffusion Coefficient	2146622	MR			prostate							16
+0c341066-954b-4076-aa9d-aef460b6ab12	PCAMPMRI-00003	T2 Weighted Axial	15823116	MR			prostate							30
+aeb25a98-ace6-40fe-b7de-8d968333531b	PCAMPMRI-00003	DWI	5367308	MR			prostate							40
+7fc7538b-8f8c-4fb8-9beb-788c5190bf4e	PCAMPMRI-00003	DCE	116023842	MR			prostate							864
+ed8486a0-3093-453f-83e3-949fc0d3d009	PCAMPMRI-00003	DCE Subtraction	2151392	MR			prostate							16
+6bbd50a9-e7fa-44fd-947c-13fa1d2eb4f8	PCAMPMRI-00003	Apparent Diffusion Coefficient	2683276	MR			prostate							20
+5143c3dd-8e0e-4bed-b0af-8c0bc23efb48	PCAMPMRI-00003	T2 Weighted Axial	16877926	MR			prostate							32
+d2f12a0f-f7de-4fe6-aaa7-876b071c084a	PCAMPMRI-00003	DWI	4293810	MR			prostate							32
+7d82e95b-2125-443f-bed3-026003c3f567	PCAMPMRI-00003	DCE	116029184	MR			prostate							864
+1554fb50-7b48-4ca2-84e1-bdddda889ba8	PCAMPMRI-00003	DCE Subtraction	2151478	MR			prostate							16
+ef20177a-db85-4b7f-8f36-531d27faf953	PCAMPMRI-00003	Apparent Diffusion Coefficient	2146576	MR			prostate							16
+30a23375-5f31-4199-bb8a-d7430f5c9a92	PCAMPMRI-00004	T2 Weighted Axial	15823142	MR			prostate							30
+c483e45f-8eed-41dd-bb17-26f66e57af16	PCAMPMRI-00004	DWI	4293716	MR			prostate							32
+fc0ad55b-f4bb-4cc1-8d74-21e207568ad9	PCAMPMRI-00004	DCE	116021700	MR			prostate							864
+4fc839d1-1587-43cd-95e7-b98b22d823dd	PCAMPMRI-00004	DCE Subtraction	2151372	MR			prostate							16
+ab2085ec-d424-4c86-bb67-51938a154d4f	PCAMPMRI-00004	Apparent Diffusion Coefficient	2146524	MR			prostate							16
+dbca4e04-2d7f-4955-98ce-e24abe72a936	PCAMPMRI-00004	T2 Weighted Axial	16878310	MR			prostate							32
+467f9d8c-ebc0-4ab5-9f02-f4a3302e0009	PCAMPMRI-00004	DWI	4294130	MR			prostate							32
+b930e480-449a-4543-9095-2418106ea35e	PCAMPMRI-00004	DCE	116040140	MR			prostate							864
+2ddf43ca-c603-48fa-a162-5865c947fc0b	PCAMPMRI-00004	DCE Subtraction	2151714	MR			prostate							16
+251ecaf4-b2af-49f1-9781-0be11c726a30	PCAMPMRI-00004	Apparent Diffusion Coefficient	2146738	MR			prostate							16
+89ac2bc6-893e-4fc7-9dcc-4731617fd716	PCAMPMRI-00005	T2 Weighted Axial	16878184	MR			prostate							32
+fb93cb98-e4da-410b-85f4-386a911030ab	PCAMPMRI-00005	DWI	4293196	MR			prostate							32
+6d57eead-a2bc-4217-bdd2-a31fb31e2511	PCAMPMRI-00005	DCE	116033918	MR			prostate							864
+ca7d6389-a886-4c50-93b1-12f83dae1f6a	PCAMPMRI-00005	DCE Subtraction	2151602	MR			prostate							16
+5c1e7a26-00bf-4206-808b-18433fe52586	PCAMPMRI-00005	Apparent Diffusion Coefficient	2146264	MR			prostate							16
+7298f001-ef44-41a1-a2ca-a73f9ebd0ce4	PCAMPMRI-00005	T2 Weighted Axial	17933166	MR			prostate							34
+11b8b142-9615-4d98-9674-31e7296dfb49	PCAMPMRI-00005	DWI	6441306	MR			prostate							48
+ed1f4e7f-d426-4a0c-91fe-77c4dd330655	PCAMPMRI-00005	DCE	130544638	MR			prostate							972
+e20a69b2-a57a-4b7e-8222-b990559b23cb	PCAMPMRI-00005	DCE Subtraction	2420664	MR			prostate							18
+1d37657c-170d-4efc-af8f-ef1e2155da10	PCAMPMRI-00005	Apparent Diffusion Coefficient	3220156	MR			prostate							24
+2409ba66-93dc-4236-8cba-35be541e61f0	PCAMPMRI-00006	T2 Weighted Axial	17932912	MR			prostate							34
+3937efe4-4a69-4e8c-a733-c8d005076ca5	PCAMPMRI-00006	DWI	6977590	MR			prostate							52
+3c5afcb6-4200-4fbd-b8d9-c498e1bbb1fa	PCAMPMRI-00006	DCE	116022294	MR			prostate							864
+175121b3-16c5-4ff2-ac70-0150f9da9ff2	PCAMPMRI-00006	Apparent Diffusion Coefficient	3488260	MR			prostate							26
+3729c807-2c47-46c4-90c6-5b98c7cbe931	PCAMPMRI-00006	DCE Subtraction	2151364	MR			prostate							16
+b7bfec15-3afe-4f7f-bc09-4ee3048fb3e4	PCAMPMRI-00006	T2 Weighted Axial	18988300	MR			prostate							36
+9539698d-93dd-4464-8110-2ea1195e5cf2	PCAMPMRI-00006	DWI	6441548	MR			prostate							48
+563399ef-ff7e-4cc2-b272-fa1f43cd35f3	PCAMPMRI-00006	DCE	116035706	MR			prostate							864
+5f475970-47e1-4f63-9bef-f8becbada1e8	PCAMPMRI-00006	DCE Subtraction	2151616	MR			prostate							16
+929c3fec-556b-4e78-a593-85029e1ccef8	PCAMPMRI-00006	Apparent Diffusion Coefficient	3220270	MR			prostate							24
+dbdca8ee-53ce-4c9c-9227-a9a71290c7ba	PCAMPMRI-00007	T2 Weighted Axial	16878434	MR			prostate							32
+a50196e5-8bd5-4993-ba69-e4c8134b51c5	PCAMPMRI-00007	DWI	5904566	MR			prostate							44
+85164aab-e71e-4b14-ad1f-f93eb38a2575	PCAMPMRI-00007	DCE	101526900	MR			prostate							756
+b97dd6f2-aa9a-46ed-917a-0e76adc5e368	PCAMPMRI-00007	DCE Subtraction	1882594	MR			prostate							14
+cf08b5e6-0545-4114-bd9c-ad4d470ed967	PCAMPMRI-00007	Apparent Diffusion Coefficient	2951824	MR			prostate							22
+f39541cc-e0e4-4f89-9724-bb6e0ef79280	PCAMPMRI-00007	T2 Weighted Axial	15822916	MR			prostate							30
+6b4a6927-bf37-4b87-aece-7df6d048e431	PCAMPMRI-00007	DWI	5903936	MR			prostate							44
+188c25d0-c1e6-4cc0-a317-8958ac50da94	PCAMPMRI-00007	DCE	116031378	MR			prostate							864
+ab98a341-4020-431e-a160-668ea873a043	PCAMPMRI-00007	DCE Subtraction	2151464	MR			prostate							16
+e8258046-1bc6-452a-8abb-866264c54081	PCAMPMRI-00007	Apparent Diffusion Coefficient	2951556	MR			prostate							22
+fdc18238-9f01-4fcb-ad9a-15c790b27c38	PCAMPMRI-00008	T2 Weighted Axial	13715724	MR			prostate							26
+6557a95f-b213-4561-ac7c-759e71bf6702	PCAMPMRI-00008	DWI	5370908	MR			prostate							40
+753e708a-29d0-4c43-a21e-4b19649521e7	PCAMPMRI-00008	DCE	675326570	MR			prostate							1280
+d8228465-063d-4ef2-a423-f77487789ab7	PCAMPMRI-00008	DCE Subtraction	16885542	MR			prostate							32
+137c7719-9ed5-4609-b43c-3ff6f9619960	PCAMPMRI-00008	Apparent Diffusion Coefficient	2934876	MR			prostate							20
+b953daa3-8ead-41bd-bc7b-35162af5a994	PCAMPMRI-00008	T2 Weighted Axial	13715768	MR			prostate							26
+a9d2f7e3-edf3-4fac-b62a-8a1ec63848a7	PCAMPMRI-00008	DWI	6176540	MR			prostate							46
+aef2a369-7bd2-48f5-ad8e-46bf6362c13f	PCAMPMRI-00008	DCE	675324970	MR			prostate							1280
+7e2dfb16-3169-4511-bf78-d95099a0ed3f	PCAMPMRI-00008	DCE Subtraction	16885502	MR			prostate							32
+be1987a4-ddd6-4ea9-8a77-f7ee7f5a60af	PCAMPMRI-00008	Apparent Diffusion Coefficient	3091056	MR			prostate							23
+1bc99584-3c00-4e17-910c-f437a5e8aff3	PCAMPMRI-00009	T2 Weighted Axial	14770892	MR			prostate							28
+292d229b-c501-4b3d-8df7-c8615d13df20	PCAMPMRI-00009	DWI	6445092	MR			prostate							48
+274f4a4d-48d1-4ace-85be-51ae8382893b	PCAMPMRI-00009	DCE	759738706	MR			prostate							1440
+a56eea19-2d9c-4887-aaef-6ac019acb28f	PCAMPMRI-00009	DCE Subtraction	18996142	MR			prostate							36
+b497d7b5-cdc7-4448-8aea-4a895ea7756f	PCAMPMRI-00009	Apparent Diffusion Coefficient	3225454	MR			prostate							24
+1b483c11-9085-466d-9bb3-062a849f4031	PCAMPMRI-00009	T2 Weighted Axial	14770864	MR			prostate							28
+97e6df0f-9088-44e2-a538-f1e0027a3616	PCAMPMRI-00009	DWI	6444998	MR			prostate							48
+a8c15e3c-174f-4188-a9ae-143f9b906910	PCAMPMRI-00009	DCE	759693856	MR			prostate							1440
+c7b41587-b243-4fdd-a1c4-30ab3d9ba9c3	PCAMPMRI-00009	DCE Subtraction	18995020	MR			prostate							36
+a7aa2089-17d4-4424-8e0a-1283368fd874	PCAMPMRI-00009	Apparent Diffusion Coefficient	3539330	MR			prostate							24
+c9bda9a6-0401-48fc-92d3-bf89068b969c	PCAMPMRI-00010	T2 Weighted Axial	14770822	MR			prostate							28
+bed0ca8c-9482-481f-ac58-708c6601793a	PCAMPMRI-00010	DWI	6445152	MR			prostate							48
+a032f985-5f1b-433a-97c7-d5295303f7c8	PCAMPMRI-00010	DCE	844152282	MR			prostate							1600
+20047b74-ed4b-4fc8-b6f2-59f39b9b1275	PCAMPMRI-00010	DCE Subtraction	21104778	MR			prostate							40
+628d692d-3380-46cc-8076-86ddcd92fe0d	PCAMPMRI-00010	Apparent Diffusion Coefficient	3225486	MR			prostate							24
+2357b43e-38c8-4da0-af6f-0626870c660b	PCAMPMRI-00010	T2 Weighted Axial	15825840	MR			prostate							30
+c2fbc024-5ab0-4ebf-aed5-fa4069bc1267	PCAMPMRI-00010	DWI	6982194	MR			prostate							52
+d9c959b7-08d8-4dd7-a982-e2c617e81061	PCAMPMRI-00010	DCE	928564738	MR			prostate							1760
+e0a003e0-a536-4119-bb45-24e6ddd67d50	PCAMPMRI-00010	DCE Subtraction	23217386	MR			prostate							44
+37bcaf1a-00a5-4eaa-83e7-ccc8e835410e	PCAMPMRI-00010	Apparent Diffusion Coefficient	3494246	MR			prostate							26
+69fe5c66-20ae-4263-8a48-c33d8a3b7587	PCAMPMRI-00011	T2 Weighted Axial	14770826	MR			prostate							28
+19172e2a-b135-4052-8142-c26fb12bf82f	PCAMPMRI-00011	DWI	5908054	MR			prostate							44
+32533f5e-fc2b-4a1a-9849-ac372e546d2d	PCAMPMRI-00011	DCE	675319210	MR			prostate							1280
+6d3ae89c-7075-4b6d-a95f-abfbdcc80829	PCAMPMRI-00011	DCE Subtraction	16885422	MR			prostate							32
+b4136bef-b38c-43d4-8b61-27f90f8daeed	PCAMPMRI-00011	Apparent Diffusion Coefficient	2956692	MR			prostate							22
+c5ff65b1-e4e8-46fe-a7a2-5612bcc0dd55	PCAMPMRI-00011	T2 Weighted Axial	14770168	MR			prostate							28
+43713ae4-058c-4114-8a1f-d3d59f05e696	PCAMPMRI-00011	DWI	5907224	MR			prostate							44
+92954d31-5e84-41f6-9310-a063f00282a0	PCAMPMRI-00011	DCE	675249850	MR			prostate							1280
+a2c31627-c47d-467e-979d-1a20c8c4f7ad	PCAMPMRI-00011	DCE Subtraction	16884392	MR			prostate							32
+54834e83-0ab3-4712-a3ca-2d1bb6fd6493	PCAMPMRI-00011	Apparent Diffusion Coefficient	2956756	MR			prostate							22
+d432cba7-269b-4b86-9d95-ed6fed38be9f	PCAMPMRI-00012	T2 Weighted Axial	15825704	MR			prostate							30
+f5caef4b-f5ff-48b9-b468-47730e921c8b	PCAMPMRI-00012	DWI	5906594	MR			prostate							44
+87da256f-9e0b-4f89-86fc-c9317e0ff637	PCAMPMRI-00012	DCE	844153866	MR			prostate							1600
+de567de8-8af7-4865-afa6-47a9c810e968	PCAMPMRI-00012	DCE Subtraction	21106896	MR			prostate							40
+6b7f7c6c-2b68-41eb-ba57-5586a8c577de	PCAMPMRI-00012	Apparent Diffusion Coefficient	2955960	MR			prostate							22
+ff495d07-beff-4e22-9fa5-e6a43935e5da	PCAMPMRI-00012	T2 Weighted Axial	14770832	MR			prostate							28
+652da755-36ac-4ad2-80e9-680df771501a	PCAMPMRI-00012	DWI	6176578	MR			prostate							46
+feb2079f-1991-4660-bbd0-7580044be991	PCAMPMRI-00012	DCE	675327610	MR			prostate							1280
+85ab5dfe-f77c-46b8-88a9-e786bde043ea	PCAMPMRI-00012	DCE Subtraction	16885632	MR			prostate							32
+db1b3e99-efc9-481f-b340-cf0e6761b8bc	PCAMPMRI-00012	Apparent Diffusion Coefficient	3091072	MR			prostate							23
+9bad984a-04ec-47c3-b98f-0643b11a22a7	PCAMPMRI-00013	T2 Weighted Axial	14770898	MR			prostate							28
+37316cf2-35d8-4e14-88ce-95ad3dc191a3	PCAMPMRI-00013	DWI	5906690	MR			prostate							44
+1affbd86-f989-4f4e-85f6-4bd2125bf055	PCAMPMRI-00013	DCE	675324730	MR			prostate							1280
+293c99f1-76df-407e-8465-84ec575139c8	PCAMPMRI-00013	DCE Subtraction	16885560	MR			prostate							32
+73b1b68a-2a70-4466-8675-bea2c0ac3404	PCAMPMRI-00013	Apparent Diffusion Coefficient	2956006	MR			prostate							22
+037a496e-9088-49f3-9cf7-f9cda36f6778	PCAMPMRI-00013	T2 Weighted Axial	14770832	MR			prostate							28
+f4feec28-d4a8-4129-8869-a078ec523212	PCAMPMRI-00013	DWI	5908078	MR			prostate							44
+b8fa6ae4-81c8-4afe-9030-c3471c0f79a5	PCAMPMRI-00013	DCE	675321770	MR			prostate							1280
+adb5e26b-9c84-4130-978a-9c4d4d7445ba	PCAMPMRI-00013	DCE Subtraction	16885486	MR			prostate							32
+cd5ec3a2-6779-4dc1-aad6-b3d931b8147e	PCAMPMRI-00013	Apparent Diffusion Coefficient	2956700	MR			prostate							22
+0b60bc51-9c5e-4012-b040-29bc8f4dc5cb	PCAMPMRI-00014	T2 Weighted Axial	14770784	MR			prostate							28
+769bf848-89f1-42c1-8336-68c5b20e5bf8	PCAMPMRI-00014	DWI	5908084	MR			prostate							44
+03f43124-c250-47de-93ac-5a8144c7a82e	PCAMPMRI-00014	DCE	844143482	MR			prostate							1600
+e4520922-b45b-4b33-9c4d-cdc7b8ccf15e	PCAMPMRI-00014	DCE Subtraction	21106638	MR			prostate							40
+4555a83c-8ef6-45d6-8901-2c14082f327a	PCAMPMRI-00014	Apparent Diffusion Coefficient	2956706	MR			prostate							22
+fde599a9-8ec7-4c18-a926-0f1ee5bfc46d	PCAMPMRI-00014	T2 Weighted Axial	14770868	MR			prostate							28
+9964b575-2133-4e2f-b037-228a1e3e72aa	PCAMPMRI-00014	DWI	5906670	MR			prostate							44
+d70f89b4-5b35-4ccc-a14a-12a294d61587	PCAMPMRI-00014	DCE	675322570	MR			prostate							1280
+b3ddb153-2e8c-446a-8644-6886ec50f108	PCAMPMRI-00014	DCE Subtraction	16885506	MR			prostate							32
+67d3f6b3-59b7-4340-b2fd-971fc77eba08	PCAMPMRI-00014	Apparent Diffusion Coefficient	2956000	MR			prostate							22
+5e979326-f45d-4c6a-bc8f-949cde9654ed	PCAMPMRI-00015	T2 Weighted Axial	14770830	MR			prostate							28
+c0c90fb9-e2de-4d25-be5a-97a23ade4c45	PCAMPMRI-00015	DWI	6443556	MR			prostate							48
+2b901a9c-1833-4350-8c27-e53cc1f381c9	PCAMPMRI-00015	DCE	928560498	MR			prostate							1760
+cf25bbb9-2b62-45dc-8aa7-45b1620fe296	PCAMPMRI-00015	DCE Subtraction	23217368	MR			prostate							44
+cca6126b-7916-4725-9471-91d0e76937cb	PCAMPMRI-00015	Apparent Diffusion Coefficient	3224686	MR			prostate							24
+7fa70295-80b0-478d-b1ac-c62384a518ac	PCAMPMRI-00015	T2 Weighted Axial	14770824	MR			prostate							28
+3215d7b5-6aca-42fd-b7f6-046fe79d7350	PCAMPMRI-00015	DWI	6445172	MR			prostate							48
+c1dd375f-2548-4e5e-b2bc-3c1d11187824	PCAMPMRI-00015	DCE	675319050	MR			prostate							1280
+260aeb12-daae-4ac3-ad02-84511da3bf02	PCAMPMRI-00015	DCE Subtraction	16885418	MR			prostate							32
+1bc787e5-1b96-40a6-883f-76b738accf76	PCAMPMRI-00015	Apparent Diffusion Coefficient	3541500	MR			prostate							24

@@ -1,0 +1,38 @@
+# Checked 2026-12-22 against the bucket's listing and its AWS Open Data registry page.
+schema = 1
+id = "leopard"
+version = "2026-12-22"
+title = "LEOPARD: prostate cancer recurrence"
+homepage = "https://leopard.grand-challenge.org/"
+citation = "LEOPARD challenge, https://leopard.grand-challenge.org"
+licence = "CC-BY-NC-SA-4.0"
+licence_note = "Non-commercial use only; share changes under the same licence."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 508
+size_bytes = 2141195688926
+description = "Slides of removed prostates, with whether and when the cancer came back (the outcome table is on the challenge page)."
+organs = ["prostate"]
+contents = ["slides", "masks"]
+
+[source]
+adapter = "s3"
+bucket = "leopard-challenge"
+region = "us-west-2"
+prefix = "training/"
+anonymous = true
+
+[[files]]
+match = "{case:case_radboud_\\d+}.tif"
+role = "slide"
+case = "{case}"
+slide = "{case}"
+stain = "H&E"
+
+[[files]]
+match = "{case:case_radboud_\\d+}_tissue.tif"
+role = "mask"
+case = "{case}"
+slide = "{case}"
+action = "download"

@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cmb-aml"
+version = "idc-v26"
+title = "CMB-AML: acute myeloid leukaemia"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_aml"
+citation = "IDC collection CMB-AML, doi:10.5281/zenodo.13993759, doi:10.7937/pcte-6m66"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "MR"]
+stains = ["Giemsa", "H&E"]
+slides = 54
+scans = 29
+size_bytes = 216620210974
+description = "54 slides from 11 patients. 29 CT and MR scans from 8 patients. 7 patients have both slides and scans. IDC collection CMB-AML."
+organs = ["blood", "bone marrow"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cmb_aml"
+table = "cmb-aml.tsv"

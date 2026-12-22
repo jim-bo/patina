@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "htan-vanderbilt"
+version = "idc-v26"
+title = "HTAN-Vanderbilt: colon polyps and precancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_vanderbilt"
+citation = "IDC collection HTAN-VANDERBILT, doi:10.5281/zenodo.12690006"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 30
+scans = 0
+size_bytes = 69497898044
+description = "30 slides from 30 patients. IDC collection HTAN-VANDERBILT."
+organs = ["colon", "rectum"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "htan_vanderbilt"
+table = "htan-vanderbilt.tsv"

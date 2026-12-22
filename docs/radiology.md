@@ -21,6 +21,10 @@ only, not for diagnosis.
   corner of the view says how many.
 - DICOM whole-slide images (pathology) still open as slides.
 
+The Data catalog lists public CT, MRI and PET scans from the Imaging Data
+Commons (filter **Has > Scans**). **Open** on one fetches it and shows it here;
+see [the catalog page](reference/catalog.md).
+
 ### In the browser and on a phone
 
 A project's page lists the radiology studies in its DICOM archive (stored with

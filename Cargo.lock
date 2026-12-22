@@ -5971,6 +5971,7 @@ dependencies = [
 name = "patina-catalog"
 version = "0.2.0"
 dependencies = [
+ "flate2",
  "md-5",
  "patina-core",
  "patina-slide",

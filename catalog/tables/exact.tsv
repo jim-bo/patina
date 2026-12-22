@@ -1,0 +1,180 @@
+# IDC collection exact, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+1cd65ade-8f34-49fe-8d7c-687841b9e2f3	ExACT_01	T2w TSE sagittal - t2_tse_sag	6226412	MR			anus							30
+0736aaa7-db66-4f49-aaee-bfb7ed56d323	ExACT_01	T1w TSE axial - t1_tse_tra	18447632	MR			anus							35
+dc80f0ec-fd0c-45f5-a50f-2265dcf2805a	ExACT_01	T2-w TSE axial - t2_tse_tra	10419402	MR			anus							35
+796f7568-0040-4912-a7cb-75a4937ffa30	ExACT_01	T2w TSE sFOV - t2_tse_tra_sfov_perpendicular to rectum	23016390	MR			anus							28
+24f3525e-5431-4694-b11f-32ba8a285e3a	ExACT_01	ADC parametric map - ep2d_diff_50_100_400_800_1000_tra__ADC_DFC_	4151372	MR			anus							31
+fcafc0e9-9663-4cab-ac09-2eff5eb38ee8	ExACT_01	DWI - ep2d_diff_50_100_400_800_1000_tra__CALC_BVAL_DFC_MIX	4151620	MR			anus							31
+815eecd7-953f-4e9d-81f1-f81593eb215c	ExACT_02	T2-w TSE axial - Ax T2 FRFSE whole pelvis	20024230	MR			anus							38
+a100d6f0-2c22-4631-b11f-ac30a12d73f8	ExACT_02	T2w TSE sagittal - Sag T2 FRFSE	12119624	MR			anus							23
+6581e138-748f-43bb-8794-8af11cde6ee6	ExACT_02	T2w TSE sFOV - Axobl T2 FRFSE HR	19496846	MR			anus							37
+18335580-c704-4210-a430-d572833dce81	ExACT_02	DWI - Ax DWI b300/600	12032070	MR			anus							90
+25a362ce-dc75-45a9-8861-1acf32ffb629	ExACT_02	ADC parametric map - Apparent Diffusion Coefficient (mm2/s)	4016030	MR			anus							30
+46048bc9-28bf-4074-8252-6c8338d7a27f	ExACT_03	T2w TSE sagittal - t2_tse_sag	7144560	MR			anus							24
+a93f18f1-6be7-45c8-b89d-759e26300bc3	ExACT_03	T2-w TSE axial - T2 Ax	6226488	MR			anus							30
+fbaaf85b-1c1b-48b6-b001-f6f8d3cfdb85	ExACT_03	T1w TSE axial - T1 Ax Nodes Pelvis	15811608	MR			anus							30
+8decad27-03d3-4f27-b64b-89aa3bfd5d9d	ExACT_03	T2-w TSE axial - T2 Ax Oblique 3mm	4286140	MR			anus							32
+20436c3e-7ca1-46ce-816f-572f532e659c	ExACT_03	DWI - Diff_b0_50_100_400_800_3trace_NSA4	5332588	MR			anus							150
+c64df2c5-2d73-4fdf-99e1-7293cbee97ea	ExACT_03	ADC parametric map - Diff_b0_50_100_400_800_3trace_NSA4_ADC	1066916	MR			anus							30
+a8d5bb30-e358-48be-b071-60a664fc9c35	ExACT_04	T2-w TSE axial - Ax T2 FRFSE whole pelvis	21078064	MR			anus							40
+a0c5ee9e-30ec-4f1a-89da-8a96556dea6b	ExACT_04	T2w TSE sagittal - Sag T2 FRFSE	16335222	MR			anus							31
+14f58fb8-49ff-464b-a810-45e03aa156a9	ExACT_04	T2w TSE sFOV - Ax Obl T2 FRFSE HR	17916064	MR			anus							34
+cb7519a8-83c1-4bca-9cf3-12278bdd8a18	ExACT_04	DWI - Ax DWI b300/600	12032058	MR			anus							90
+1d892b0c-1bc0-48b6-901f-d688b39091ec	ExACT_04	ADC parametric map - Apparent Diffusion Coefficient (mm2/s)	4016026	MR			anus							30
+f8aadf06-050d-4f67-bcca-ea0d434f34a6	ExACT_05	T2w TSE sagittal - t2_tse_sag_3mm	8933294	MR			anus							30
+df0ce699-26d6-49da-838b-d3ce535db748	ExACT_05	T1w TSE axial - t1_tse_tra_pelvis	7266472	MR			anus							35
+24050c17-a6ce-4dd4-beb9-a0930c765d78	ExACT_05	T2-w TSE axial - t2_tse_tra_pelvis	10420602	MR			anus							35
+1a2b1516-bc3e-4eb9-b4a4-e18b06317d52	ExACT_05	T2-w TSE axial - t2_ax obl perpendicular to rectum	12651784	MR			anus							24
+c6658b7a-baaa-4f76-b04f-e8dfc51a0a7f	ExACT_05	ADC parametric map - ep2d_diff_tra_b0_50_100_400_800_ADC_DFC_MIX	1155780	MR			anus							23
+eead6af5-e009-43a4-a0e8-d7748110ddbd	ExACT_05	DWI - ep2d_diff_tra_b0_50_100_400_800_CALC_BVAL_DFC_MIX	1155964	MR			anus							23
+296f6a4e-ace2-4ddf-bee0-ebcf5e7dbed5	ExACT_06	T2w TSE sagittal - t2_tse_sag	7739396	MR			anus							26
+58958720-86db-4843-a449-31f1a7c8264f	ExACT_06	T2-w TSE axial - T2 Ax	7548410	MR			anus							30
+059f62a6-f9a6-4465-a735-011e6e5b8ffd	ExACT_06	T1w TSE axial - T1 Ax Nodes Pelvis	13354850	MR			anus							30
+d8f21bd2-8852-472e-95b3-e872142aaf7c	ExACT_06	T2-w TSE axial - T2 Ax Oblique 3mm	4017718	MR			anus							30
+066851ef-98d5-4dde-a186-3b97e41190f8	ExACT_06	DWI - Diff_b0_50_100_400_800_3trace_NSA4	4447262	MR			anus							125
+4cf0d95e-7dac-4257-b920-ee57d030555d	ExACT_06	ADC parametric map - Diff_b0_50_100_400_800_3trace_NSA4_ADC	889792	MR			anus							25
+1ea18d99-411d-4680-874b-eaaae7d859f5	ExACT_07	T2w TSE sagittal - sag_t2_tse	6228948	MR			anus							30
+222a6d97-8a6c-4584-b59e-781a3f48f97c	ExACT_07	T1w TSE axial - ax_t1_tse_nodes	7266202	MR			anus							35
+ac029ecd-2a1e-4268-a0c5-a9ff50b5674f	ExACT_07	T2-w TSE axial - ax_t2_tse	10420052	MR			anus							35
+7366d0d3-bb2f-47b4-bfaf-11d24f1dbc84	ExACT_07	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	4685990	MR			anus							35
+1e1a72c0-4bbb-4e36-bee9-9c5565b9942f	ExACT_07	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	4686136	MR			anus							35
+1fe7e27c-fc05-4f5b-b1b3-22e2526d7efa	ExACT_07	T2-w TSE axial - ax-obl_t2_tse	6229966	MR			anus							30
+f3ab6b20-681a-4cf2-aaa1-ec9d74bb7bef	ExACT_08	T2w TSE sagittal - sag_t2_tse	6227948	MR			anus							30
+113396de-6972-4143-a466-d05bc2f74003	ExACT_08	T1w TSE axial - ax_t1_tse	18449760	MR			anus							35
+3b699f92-1381-4744-8dab-b3f19920d192	ExACT_08	T2-w TSE axial - ax_t2_tse	10421530	MR			anus							35
+34499c72-39f7-483c-a7d4-cea8bab1c69d	ExACT_08	T2-w TSE axial - ax-obl_t2_tse	26305398	MR			anus							32
+d1e968cc-7008-4001-86a2-242d39a59400	ExACT_08	ADC parametric map - ax_dwi_spair_epi_ADC_DFC	4688320	MR			anus							35
+49c3e79c-62c4-4c28-a57a-1c4c37c18cb2	ExACT_08	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC	4688460	MR			anus							35
+92de15a1-0477-4a84-a277-02cbb68605bb	ExACT_09	T2w TSE sagittal - sag_t2_blade	6227696	MR			anus							30
+93914df3-8901-470f-860b-5f1d78bebcaf	ExACT_09	T2-w TSE axial - ax_t2_tse_whole-pelvis	10435402	MR			anus							40
+6cf3007c-5aae-4c0f-807e-959ff6ad77f5	ExACT_09	T1w TSE axial - ax_t1_tse_whole-pelvis	21084320	MR			anus							40
+81d1aa32-8e0e-4c7e-95c4-1d5c9b74b4c1	ExACT_09	T2w TSE sFOV - ax-obl_t2_tse_sfov	6229898	MR			anus							30
+5942c7af-4dea-4573-baad-33f38d05ecee	ExACT_09	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	2417440	MR			anus							40
+b00998b9-ed4d-47e0-a732-28d4c31a9c00	ExACT_09	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	2417702	MR			anus							40
+1afbaaab-fb2f-4c6d-a744-c470dee5798a	ExACT_10	T2w TSE sagittal - sag_t2_tse	6227820	MR			anus							30
+0ed525d6-34c0-4592-9dc2-b3b6b700775e	ExACT_10	T1w TSE axial - ax_t1_tse_nodes	7266210	MR			anus							35
+385383fd-1aa0-471e-845b-e10b2b8cd86e	ExACT_10	T2-w TSE axial - ax-obl_t2_tse	6436772	MR			anus							31
+3bf216d5-9d53-469c-930e-bc2d3320f365	ExACT_10	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	4686392	MR			anus							35
+04858e5c-d67f-435e-b44c-eaadc1da56bc	ExACT_10	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	4686532	MR			anus							35
+a6a53a77-bf5a-44bf-9170-0fc9afc8bafa	ExACT_11	T2w TSE sagittal - sag_t2_tse	6228506	MR			anus							30
+0749fb3d-359a-43fa-96d8-55724b4fc8b7	ExACT_11	T1w TSE axial - ax_t1_tse	22139544	MR			anus							42
+9a6e2ca0-2377-4109-8b70-e672c8b95db2	ExACT_11	T2-w TSE axial - ax_t2_tse	12505668	MR			anus							42
+a69aa7eb-9791-46b7-ba46-443aa48bb254	ExACT_11	T2-w TSE axial - ax-obl_t2_tse	23018010	MR			anus							28
+f8cabe17-a941-40d2-8e8b-bb18cd485316	ExACT_11	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	5224362	MR			anus							39
+3a528963-a8c6-40e5-8852-41c279ca0438	ExACT_11	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	5224518	MR			anus							39
+370e11ba-586b-40c4-9254-1e3b2eee2d1e	ExACT_12	T2w TSE sagittal - sag_t2_blade	6227864	MR			anus							30
+f3709e91-f8f3-4bd6-abf4-1d0e474517c4	ExACT_12	T1w TSE axial - ax_t1_tse_whole-pelvis	21083360	MR			anus							40
+28b5d955-cd19-453f-99d5-3144e25c840d	ExACT_12	T2-w TSE axial - ax_t2_tse_whole-pelvis	10434480	MR			anus							40
+47fd5d4e-a093-4bce-8024-7fd30c883b38	ExACT_12	T2w TSE sFOV - ax_t2_tse_sfov_perp-to-anal-canal	6437890	MR			anus							31
+34356688-fffd-46b5-b6c6-5180d48bbfad	ExACT_12	ADC parametric map - ax_dwi_spair_epi_ADC_DFC	3737152	MR			anus							35
+9f83409c-8f3a-49c9-bae5-ef8ae7b57c25	ExACT_12	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC	3737392	MR			anus							35
+82a9bf83-ed73-490b-960b-d5fe2b0f7871	ExACT_13	T2w TSE sagittal - Sag T2 FRFSE	12121750	MR			anus							23
+4cecb589-4827-486c-85b4-8d7a879747b2	ExACT_13	T2-w TSE axial - Ax T2 FRFSE whole pelvis	21081658	MR			anus							40
+fe090265-c8ef-4b48-a3a8-70553e350957	ExACT_13	T1w TSE axial - Ax T1 whole pelvis	21081418	MR			anus							40
+d4ea18d6-71b1-4545-858f-80191f8a316a	ExACT_13	T2w TSE sFOV - Ax T2 FRFSE Oblique high res	15811196	MR			anus							30
+c4ad4dff-bcd0-45ff-8844-6e8aa3841445	ExACT_13	DWI - Ax DWI b300/600 (30cm FOV)	12042162	MR			anus							90
+fd8ca3e7-570e-4acc-839a-0f825c14e7a5	ExACT_13	ADC parametric map - Apparent Diffusion Coefficient (mm2/s)	4019094	MR			anus							30
+89e1b199-044b-446f-9675-57e6badecbb7	ExACT_14	T2w TSE sagittal - sag_t2_tse	6228088	MR			anus							30
+97c61605-1cc6-416e-8b53-6b0fea6ee66d	ExACT_14	T1w TSE axial - ax_t1_tse	18448240	MR			anus							35
+b58b9dc6-136b-4f50-adc8-62202ea05b4c	ExACT_14	T2-w TSE axial - ax_t2_tse	10420010	MR			anus							35
+ccbbd2ff-01b2-47a6-b2c8-a26285629f6b	ExACT_14	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	4686496	MR			anus							35
+b68dfd8a-1173-4c92-bdbd-5d2951059f36	ExACT_14	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	4686636	MR			anus							35
+0524f7e2-843c-4ecc-8aef-5b0cd5ed7299	ExACT_14	T2-w TSE axial - ax-obl_t2_tse	24661358	MR			anus							30
+097eb1dd-c48e-43c6-9bc5-d11a1419867f	ExACT_15	T2w TSE sagittal - sag_t2_blade	6227694	MR			anus							30
+fb756827-f9e2-4f83-abd8-b3c516674731	ExACT_15	T2-w TSE axial - ax_t2_tse_whole-pelvis	9130950	MR			anus							35
+3533c76f-2a2d-428b-a127-d57da34aca22	ExACT_15	T1w TSE axial - ax_t1_tse_whole-pelvis	18448682	MR			anus							35
+8fa9ecde-2d0f-47dd-8013-c254f07f6145	ExACT_15	T2w TSE sFOV - ax-obl_t2_tse_sfov	6229496	MR			anus							30
+d91e29a8-ca0f-4586-bf37-335580a2b4ee	ExACT_15	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	2115208	MR			anus							35
+71be17d9-9b63-4e67-8954-bc15b9cb9edb	ExACT_15	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	2115446	MR			anus							35
+e404c525-8817-41b4-b8cb-2f16b93c292b	ExACT_16	T2w TSE sagittal - sag_t2_blade	6229760	MR			anus							30
+388adaf9-376b-4713-bd13-480be2201295	ExACT_16	T1w TSE axial - ax_t1_tse_whole-pelvis	18449620	MR			anus							35
+6ab7c85f-ffec-4e86-9348-f7ff7fbf746c	ExACT_16	T2-w TSE axial - ax_t2_tse_whole-pelvis	9131810	MR			anus							35
+d1ffd92e-e9b1-4c79-b4fd-a98c5c234ac9	ExACT_16	T2w TSE sFOV - ax_t2_tse_sfov_perp-to-anal-canal	6645822	MR			anus							32
+57541bfc-3b8c-4752-bb64-eca5c4931991	ExACT_16	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	2884842	MR			anus							27
+0e86af35-2ed6-4d3a-8428-09e796246575	ExACT_16	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	2885004	MR			anus							27
+8f23398b-d3ce-4cc5-a65a-189b8bec79ed	ExACT_17	T2w TSE sagittal - sag_t2_blade	6227172	MR			anus							30
+b18efe0c-83e2-453a-a5ad-f93c557ef43b	ExACT_17	T2-w TSE axial - ax_t2_tse_whole-pelvis	10434800	MR			anus							40
+072d907f-7927-4df8-89d2-d6b15edd185c	ExACT_17	T1w TSE axial - ax_t1_tse_whole-pelvis	21083680	MR			anus							40
+1549c976-5b07-46d3-ae0a-4964952e66dc	ExACT_17	T2w TSE sFOV - ax-obl_t2_tse_sfov	5606114	MR			anus							27
+c82f196d-dfe2-4303-a293-4b09e445bedd	ExACT_17	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	2416052	MR			anus							40
+184350e6-928c-4ebd-b0da-a88917a0970a	ExACT_17	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	2416308	MR			anus							40
+ba5d8823-f123-489c-aad8-ae98ebd83da8	ExACT_18	T2w TSE sagittal - sag_t2_tse	6437614	MR			anus							31
+46aa5842-83ea-410e-bc90-5f98d369d81b	ExACT_18	T2-w TSE axial - ax-obl_t2_tse	6645548	MR			anus							32
+6b421688-4ed5-4f70-97a5-de116c6b68bc	ExACT_18	T1w TSE axial - ax_t1_tse_nodes	8099502	MR			anus							39
+0e4662a1-4ddd-4cba-9292-9c09f09d2351	ExACT_18	T2-w TSE axial - ax_t2_tse	11613792	MR			anus							39
+c0437fe1-fa48-4baa-9f39-1455661a222e	ExACT_18	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	5225518	MR			anus							39
+a341198c-dc50-49e1-95d0-17b84e991267	ExACT_18	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	5225674	MR			anus							39
+0cb6f840-b088-4bd5-a9d9-5de80876a515	ExACT_19	T2w TSE sagittal - sag_t2_blade	6228562	MR			anus							30
+849c5535-96a8-4c56-adf9-010ae7cd1e6b	ExACT_19	T2-w TSE axial - ax_t2_tse_whole-pelvis	9132256	MR			anus							35
+b3c462ae-2995-4376-9222-8da8be2e906d	ExACT_19	T1w TSE axial - ax_t1_tse_whole-pelvis	18450098	MR			anus							35
+ad68ac4e-f920-452a-aa68-c134f69fe54c	ExACT_19	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	2116300	MR			anus							35
+e75358e0-ccb8-40f8-b38f-428ba987cdf0	ExACT_19	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	2116580	MR			anus							35
+29a18c29-8744-4d37-bead-52b46c1c16bd	ExACT_19	T2w TSE sFOV - ax-obl_t2_tse_sfov	8929942	MR			anus							43
+847ad4a1-7a39-4699-bc0c-d0a353fe3d6b	ExACT_20	T2w TSE sagittal - sag_t2_tse	6228136	MR			anus							30
+f732e56d-e6dd-450e-870d-80f6d11d03d0	ExACT_20	T1w TSE axial - ax_t1_tse	18448290	MR			anus							35
+7c18d6c1-9037-4e23-ac66-02da977db478	ExACT_20	T2-w TSE axial - ax_t2_tse	10420060	MR			anus							35
+f98f9443-8137-4b7b-8ba5-000660d4976b	ExACT_20	T2-w TSE axial - ax-obl_t2_tse	32881760	MR			anus							40
+e422183e-7388-407d-9c5c-40dfafc7bf5e	ExACT_20	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	4686394	MR			anus							35
+4f6bbb55-acc6-487f-82bb-ba95d05f49f0	ExACT_20	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	4686534	MR			anus							35
+29d63bff-52e0-476e-ad78-0aed06cb4aaa	ExACT_21	T1w TSE axial - ax_t1_tse_nodes	7268092	MR			anus							35
+d5cd2e1c-5656-4f50-82c3-c714c35b54e6	ExACT_21	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	4688866	MR			anus							35
+ac9544d5-bcd4-46d3-80cf-9a35ecaa4565	ExACT_21	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	4689038	MR			anus							35
+9b1ef6ba-d432-496c-b204-47d981ea3a6a	ExACT_21	T2-w TSE axial - ax-obl_t2_tse	5814296	MR			anus							28
+5486d35d-31ab-4e8d-a5b1-f03ce32841c5	ExACT_21	T2-w TSE axial - ax_t2_tse	10422012	MR			anus							35
+f7b76d06-d9ab-4231-af08-692b52de38b2	ExACT_21	T2w TSE sagittal - sag_t2_blade	5814474	MR			anus							28
+1d9eb1de-1a40-419f-9531-c7ab33e6874c	ExACT_22	T2w TSE sagittal - sag_t2_blade	6227672	MR			anus							30
+dfa223e2-b172-4845-a584-7fd0e879d132	ExACT_22	T2-w TSE axial - ax_t2_tse_whole-pelvis	10175992	MR			anus							39
+7e00cd54-5c92-443d-8f1e-f7161001ea8d	ExACT_22	T1w TSE axial - ax_t1_tse_whole-pelvis	20558604	MR			anus							39
+e6631eaa-0640-4352-be30-be0f591caaaf	ExACT_22	T2w TSE sFOV - ax-obl_t2_tse_sfov	7268620	MR			anus							35
+ade1c05c-15c6-4706-9b86-5cc7c1a9d863	ExACT_22	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	2358168	MR			anus							39
+fe91b3b1-e4c0-46ef-97a2-f0d01be7a5b7	ExACT_22	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	2358436	MR			anus							39
+168d5e23-5146-4529-9021-4c6dbb898643	ExACT_23	T2w TSE sFOV - t2_tse_sag_3mm_SFOV	8037374	MR			anus							27
+06d3589f-9268-45b0-bd71-156227c3f31c	ExACT_23	T2-w TSE axial - t2_tse_fs-dixon_tra_p2_320_F	7887488	MR			anus							38
+0a06b766-e168-4203-89bc-f0b56e97ae05	ExACT_23	T2-w TSE axial - t2_tse_fs-dixon_tra_p2_320_W	7887564	MR			anus							38
+7fab919b-c7ec-4603-9ad5-0e3f387052e0	ExACT_23	ADC parametric map - ep2d_diff_tra_b0_100_400_700_1000_p2_160_AD	1817412	MR			anus							40
+166932e1-4ff9-4d62-a359-ca72b7efa80c	ExACT_23	DWI - ep2d_diff_tra_b0_100_400_700_1000_p2_160_CALC_BVAL_DFC_MIX	1817904	MR			anus							40
+4d4cb509-7457-415b-b49a-0c2611e9608c	ExACT_23	T1w TSE axial - t1_tse_tra_fatsat	8303984	MR			anus							40
+2e608be6-cc21-4ef2-9a99-7aa324359016	ExACT_24	T2w TSE sagittal - sag_t2_tse	6229530	MR			anus							30
+bcbd69c2-0167-459a-bc67-824cf8791f31	ExACT_24	T1w TSE axial - ax_t1_tse	18976890	MR			anus							36
+7d295997-9adf-4763-9564-4f4c5e5a3a00	ExACT_24	T2-w TSE axial - ax_t2_tse	10719494	MR			anus							36
+0ffef77f-3412-48a8-87c3-dfcd47b6a8d7	ExACT_24	T2-w TSE axial - ax-obl_t2_tse	24661492	MR			anus							30
+acc657f8-88bf-4084-b892-002a726be2f9	ExACT_24	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	4822700	MR			anus							36
+f1e366e8-9ee9-42a1-93e3-d9aaf056f5fa	ExACT_24	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	4822840	MR			anus							36
+27551299-022d-4758-a3f0-fc92c036fb7b	ExACT_25	T2-w TSE axial - T2W TSE_TRA	8019036	MR			anus							35
+2d6f6fb7-7486-4cfe-8af1-622ba4e3c408	ExACT_25	T2w TSE sagittal - T2W_TSE_sag	4203170	MR			anus							13
+35255708-f2c0-4fb6-a0ae-83d7631a7f44	ExACT_25	T1w TSE axial - T1WTSE_TRA HR	6658930	MR			anus							32
+3846db4b-ab49-41aa-8564-d88fd1d1eafd	ExACT_25	DWI - DWI_4B new	9123246	MR			anus							88
+9276064e-bbb8-4a54-abac-066929ced0fb	ExACT_25	DWI - dDWI_5b SENSE	2281154	MR			anus							22
+8de80be0-0571-4790-ae96-e745f71d1772	ExACT_25	T2w TSE sFOV - T2WTSE_TRA HR	6658610	MR			anus							32
+5cf1de12-7f7e-46e5-bc4a-d05afc1b8354	ExACT_26	T2w TSE sagittal - sag_t2_tse	6228214	MR			anus							30
+e8494ee1-54a3-4348-8c88-6045c6e663f7	ExACT_26	T1w TSE axial - ax_t1_tse	18448290	MR			anus							35
+b4d04ef3-3132-43ee-a583-c35c6b089958	ExACT_26	T2-w TSE axial - ax_t2_tse	7266070	MR			anus							35
+250fe89e-d2ee-4ef5-8647-119791c22570	ExACT_26	T2-w TSE axial - ax-obl_t2_tse	24661232	MR			anus							30
+168cb17f-4117-40ce-ab37-c827f0cf72a2	ExACT_26	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	4686430	MR			anus							35
+8df2680b-cd3c-440d-ae88-ff7dfd62964a	ExACT_26	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	4686562	MR			anus							35
+ab246095-46f2-4990-8f4a-412ca5e62a73	ExACT_27	T2w TSE sagittal - sag_t2_blade	6440526	MR			anus							31
+24dcf380-1103-4c63-8abd-d6fb9addada0	ExACT_27	T1w TSE axial - ax_t1_tse_whole-pelvis	20036086	MR			anus							38
+cd0d0930-cbdc-448c-bb07-477b8a4bff2f	ExACT_27	T2-w TSE axial - ax_t2_tse_whole-pelvis	9919650	MR			anus							38
+e2ed63a3-2d7b-4064-afda-f58bbdeba4de	ExACT_27	T2w TSE sFOV - ax_t2_tse_sfov_perp-to-anal-canal	7064714	MR			anus							34
+d6781c4d-21d3-480f-a6f8-d2d113414718	ExACT_27	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	3209378	MR			anus							30
+76ecaee7-e0f7-449e-a0ae-83f6bd465b58	ExACT_27	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	3209618	MR			anus							30
+558decc1-ea64-4de2-b764-ad128683fd4b	ExACT_27	ADC parametric map - ax_dwi_spair_epi_REPEAT_ADC_DFC_MIX	3209558	MR			anus							30
+39aa6515-4b94-4e97-b0b0-67415931a970	ExACT_28	T2w TSE sagittal - sag_t2_tse	7267996	MR			anus							35
+0b303f0c-6889-41ce-bd1d-e2420ed23486	ExACT_28	T1w TSE axial - ax_t1_tse	18450172	MR			anus							35
+e55ca549-c65a-41f9-84a1-f5301583aced	ExACT_28	T2-w TSE axial - ax_t2_tse	7267882	MR			anus							35
+5c8dc366-53a9-4f37-ae75-143bead2032b	ExACT_28	T2-w TSE axial - ax-obl_t2_tse	23017678	MR			anus							28
+79f04103-84c2-4496-8415-2eb54bd95ff0	ExACT_28	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	4688942	MR			anus							35
+eadfb6ac-cf54-42d4-be0c-41577b910b1a	ExACT_28	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	4689082	MR			anus							35
+9abe19c2-e946-4bf9-91a5-fcd3f8cf2821	ExACT_29	T2w TSE sagittal - sag_t2_tse	6227138	MR			anus							30
+62e69a4d-a653-49ca-8230-caf9f2e4ac59	ExACT_29	T1w TSE axial - ax_t1_tse	20028644	MR			anus							38
+c7cef941-9cc9-42b0-9516-a8a52d26ace8	ExACT_29	T2-w TSE axial - ax_t2_tse	11312356	MR			anus							38
+d78102d4-20f5-44ba-85ee-bd487390eed0	ExACT_29	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	5087196	MR			anus							38
+349833f5-1cbc-428c-9705-a0e5c60a3f01	ExACT_29	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	5087348	MR			anus							38
+4b298aec-3295-4493-b372-8f32b2e06c2d	ExACT_29	T2-w TSE axial - ax-obl_t2_tse	21372566	MR			anus							26
+b45a6676-fffe-4031-819d-c4584b3ab7ea	ExACT_30	T2w TSE sagittal - sag_t2_blade	6227802	MR			anus							30
+4d9b4ad9-88c5-442a-9363-021b16fb9ffd	ExACT_30	T1w TSE axial - ax_t1_tse_whole-pelvis	20556276	MR			anus							39
+730c77fc-6455-466c-b37d-a98cacc5c195	ExACT_30	T2-w TSE axial - ax_t2_tse_whole-pelvis	10173618	MR			anus							39
+d6d0b634-d806-4b87-8df3-9d8be4645211	ExACT_30	T2w TSE sFOV - ax_t2_tse_sfov_perp-to-anal-canal	6230100	MR			anus							30
+1b6dabc4-b148-4ee5-b388-f67a9ec71adf	ExACT_30	ADC parametric map - ax_dwi_spair_epi_ADC_DFC_MIX	3737272	MR			anus							35
+4f224d6b-7d35-4cb7-9a68-dee6c3e1315b	ExACT_30	DWI - ax_dwi_spair_epi_CALC_BVAL_DFC_MIX	3737516	MR			anus							35

@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "acrin-6698"
+version = "idc-v26"
+title = "ACRIN 6698: breast diffusion MRI (I-SPY 2)"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=acrin_6698"
+citation = "IDC collection ACRIN-6698, doi:10.7937/tcia.kk02-6d95"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["MR"]
+stains = []
+slides = 0
+scans = 15996
+size_bytes = 833321495806
+description = "15,996 MR scans from 385 patients. A sub-study of I-SPY 2: many patients are in both. IDC collection ACRIN-6698."
+organs = ["breast"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "acrin_6698"
+table = "acrin-6698.tsv"

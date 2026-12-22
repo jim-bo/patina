@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-lgg"
+version = "idc-v26"
+title = "TCGA-LGG: lower grade glioma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_lgg"
+citation = "IDC collection TCGA-LGG, doi:10.5281/zenodo.12689948"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 1572
+scans = 0
+size_bytes = 1194590333166
+description = "1,572 slides from 516 patients. IDC collection TCGA-LGG."
+organs = ["brain"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_lgg"
+table = "tcga-lgg.tsv"

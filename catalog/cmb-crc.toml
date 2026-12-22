@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cmb-crc"
+version = "idc-v26"
+title = "CMB-CRC: colorectal cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_crc"
+citation = "IDC collection CMB-CRC, doi:10.5281/zenodo.13993769, doi:10.7937/djg7-gz87"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "MR", "PET"]
+stains = ["H&E"]
+slides = 166
+scans = 2174
+size_bytes = 298489490690
+description = "166 slides from 74 patients. 2,174 CT, MR and PET scans from 60 patients. 51 patients have both slides and scans. IDC collection CMB-CRC."
+organs = ["colon", "rectum"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cmb_crc"
+table = "cmb-crc.tsv"

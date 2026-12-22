@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cgci-blgsp"
+version = "idc-v26"
+title = "CGCI-BLGSP: Burkitt lymphoma with IHC"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cgci_blgsp"
+citation = "IDC collection CGCI-BLGSP, doi:10.5281/zenodo.17381396"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["IHC", "H&E", "Giemsa", "ISH"]
+slides = 1933
+scans = 0
+size_bytes = 1608527621636
+description = "1,933 slides from 388 patients. H&E beside immunohistochemistry of the same patients: filter by stain. IDC collection CGCI-BLGSP."
+organs = ["bone marrow", "lymph node", "bone", "soft tissue", "liver", "ovary", "head and neck", "colon", "small intestine", "kidney", "testis", "eye", "stomach", "pleura", "prostate", "skin", "uterus"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cgci_blgsp"
+table = "cgci-blgsp.tsv"

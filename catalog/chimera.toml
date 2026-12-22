@@ -1,0 +1,48 @@
+# Checked 2026-12-22 against the bucket's listing and its AWS Open Data registry page.
+schema = 1
+id = "chimera"
+version = "v2"
+title = "CHIMERA: prostate and bladder cancer outcomes"
+homepage = "https://chimera.grand-challenge.org/"
+citation = "CHIMERA challenge, https://chimera.grand-challenge.org"
+licence = "CC-BY-NC-SA-4.0"
+licence_note = "Non-commercial use only; share changes under the same licence. The organisers ask for a publication embargo: see the homepage."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 548
+size_bytes = 1189102701552
+description = "Removed prostates and bladder tumours with clinical data on recurrence. The challenge's prostate MRI is in a format Patina does not open yet, so it is not listed."
+organs = ["prostate", "bladder"]
+contents = ["slides"]
+
+[source]
+adapter = "s3"
+bucket = "chimera-challenge"
+region = "us-west-2"
+prefix = "v2/"
+anonymous = true
+
+[[files]]
+match = "task1/pathology/images/{case:\\d+}/{slide:\\d+_\\d+}.tif"
+role = "slide"
+case = "{case}"
+slide = "{slide}"
+dataset = "Prostate"
+stain = "H&E"
+
+[[files]]
+match = "task2/data/{case}/{slide:\\w+_HE}.tif"
+role = "slide"
+case = "{case}"
+slide = "{slide}"
+dataset = "Bladder, treatment response"
+stain = "H&E"
+
+[[files]]
+match = "task3/data/{case}/{slide:\\w+_HE}.tif"
+role = "slide"
+case = "{case}"
+slide = "{slide}"
+dataset = "Bladder, recurrence"
+stain = "H&E"

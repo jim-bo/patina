@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "htan-wustl"
+version = "idc-v26"
+title = "HTAN-WUSTL: pancreatic cancer, multiplex and H&E"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_wustl"
+citation = "IDC collection HTAN-WUSTL, doi:10.5281/zenodo.12689993"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "multiplex"]
+stains = ["Multiplex IF", "H&E"]
+slides = 150
+scans = 0
+size_bytes = 12239198004
+description = "150 slides from 21 patients. IDC collection HTAN-WUSTL."
+organs = ["pancreas"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "htan_wustl"
+table = "htan-wustl.tsv"
