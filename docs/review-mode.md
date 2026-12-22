@@ -36,7 +36,7 @@ server as well as the library.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────┐
-│ PHI review  Case 3 of 10  TCGA-3X-AAVA        ☑ Move on after sign-off  ‹ Previous  Next case ›  Summary  Back to My work │
+│ PHI review  Case 3 of 10  TCGA-3X-AAVA        Case view  Approve case  ‹ Previous  Next case ›  Summary  Back to My work │
 │ ■ ■ [□] □ □ □ □ □ ▨ □     4 to review · 1 second look · 5 signed off   [███████░░░ 5 of 10 cases done] │
 │ Slides: DX1  TSA      Signed off TCGA-3X-AAV9 DX1 · opened TCGA-3X-AAVA TSA  [Stay on DX1]  │
 ├────────────────────────────────────────────────────────────┬─────────────────────────┤
@@ -51,15 +51,15 @@ The bar is a panel across the top of the window, above the slide and the
 side panel, so it never covers either:
 
 - **Row 1**: the workflow's name, *case N of M*, the open case (and its
-  project when the mode spans projects), the **Move on after sign-off**
-  setting, **‹ Previous** / **Next case ›**, **Summary** and **Back to My
-  work**.
+  project when the mode spans projects), [**Case view**](#the-case-view),
+  [**Approve case**](#approve-case), **‹ Previous** / **Next case ›**,
+  **Summary** and **Back to My work**.
 - **Row 2**: one mark per case in a fixed order (by project, then case;
   second checks last), filled green when done, outlined in its stage's
   colour otherwise (blue to review, amber for a second look or sent back,
   grey waiting for the check or a second check), the open case outlined.
   Hover for the case's stage; click to open it. Then slides per stage and
-  a progress bar of cases done.
+  a progress bar of cases done, and the **Move on after sign-off** setting.
   **Riskiest first** (shown when cases differ in risk; `work.risk-first`)
   orders the cases by what the PHI check and an agent's triage saw
   together ([phi.md](phi.md#triage-and-the-certificate)) instead; the
@@ -69,7 +69,7 @@ side panel, so it never covers either:
   its menu has **Show**, **Accept** and **Reject** for each; then what an
   agent's triage said of the open case, when there is
   one ([review.md](review.md#an-agents-triage)); the open case's slides when it has more than one (click to
-  open), and what moving on just did, with **Stay on …** to go back.
+  open; hidden while the case view shows them), and what moving on just did, with **Stay on …** to go back.
 
 The order is fixed when the mode starts so marks do not jump about as
 stages change; cases handed out later go at the end, and a case the store
@@ -77,6 +77,53 @@ stops listing (a second check confirmed, a case taken back) stays as done.
 
 A case is done when every slide is signed off (or waits only for someone
 else's second check). A slide sent for a second look keeps its case open.
+
+## The case view
+
+**Case view** (Alt+G; `work.case-view {show}`) puts every slide of the open
+case on one screen in place of the slide, as large as fits, with the case's
+name and whether it is ready to approve above them. Each tile shows:
+
+- the slide's overview: its stored thumbnail at once, then a sharper picture
+  as each is read (four at a time), fluorescence in Auto contrast;
+- the boxes on it: `Candidate` (the PHI check's, a detector's or an agent's)
+  in amber, `Redact` in red;
+- the agent's tier, with its reason on hover;
+- signed off, ready (and how many suggestions stand), or why it is in the
+  way of approving the case.
+
+Click a tile to open that slide at full resolution with its decision sheet;
+Alt+G comes back. Next, previous and approve keep the view and show the next
+case in it.
+
+## Approve case
+
+**Approve case** (Alt+Enter; `work.approve-case`) signs off every slide of
+your open PHI review case that is not signed off yet, then opens the next
+case. Suggested answers still standing on unanswered items are taken as your
+answers; answers you gave yourself stay.
+
+It is all or nothing. Nothing is signed off, and each slide in the way is
+named with its reason, if any slide:
+
+- has an item with no answer and no suggestion, or one that is *unsure*;
+- has anything to remove (an answer or suggestion of redact, strip, drop or
+  crop): approving certifies the images as they stand, so that slide needs
+  its own sign-off and a de-identified copy;
+- waits for a second look, or was sent back by its second checker;
+- has not been checked, was checked under older rules, or its file changed
+  since;
+- joined the case after it was shown to you;
+- was put in a risky tier by an agent (`look` or `text`):
+  open it and sign it off on its own, then approve the rest.
+
+Every slide not signed off yet must also have been on your screen in this
+review: opened, or shown whole in the case view with its picture loaded. If
+one has not, Approve case opens the case view instead. The app checks this;
+the server cannot. Only a person approves; agents are
+refused. On a server it is `POST .../review/approve-case`, and each slide is
+audited as `review_sign_off` with `case_approval: true` and how many
+suggestions were accepted. The slide keeps the pair `review.case_approval`.
 
 ## Moving on
 

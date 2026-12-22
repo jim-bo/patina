@@ -386,6 +386,29 @@ fn copies(slides: &[Slide]) -> HashMap<&str, String> {
         .collect()
 }
 
+/// The case a slide is reviewed in. A de-identified copy is what a case's
+/// review produced, not more work, so it has none. Unless something is
+/// blacked out in it: then a second person looks at it, in its original's
+/// case.
+fn review_case(slide: &Slide, copies: &HashMap<&str, String>) -> Option<String> {
+    match copies.get(slide.id.as_str()) {
+        Some(case) => (review_sheet::copy_blackouts(slide) > 0).then(|| case.clone()),
+        None => (!is_copy(slide)).then(|| case_of(slide)),
+    }
+}
+
+/// The slides a PHI review shows in `case`, as [`case_rows`] lists them.
+pub fn review_slides(mut slides: Vec<Slide>, case: &str) -> Vec<Slide> {
+    let copies = copies(&slides);
+    let keep: Vec<bool> = slides
+        .iter()
+        .map(|s| review_case(s, &copies).as_deref() == Some(case))
+        .collect();
+    let mut keep = keep.into_iter();
+    slides.retain(|_| keep.next() == Some(true));
+    slides
+}
+
 /// One slide of a case, as the lists show it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -463,17 +486,13 @@ pub fn case_rows(
     let copies = copies(slides);
     let mut by_case: BTreeMap<String, Vec<&Slide>> = BTreeMap::new();
     for s in slides {
-        // A de-identified copy is what a case's review produced, not more
-        // work: it stays out of every run's cases and totals. Unless
-        // something is blacked out in it: then a second person looks at it,
-        // in its original's case.
-        let original = copies.get(s.id.as_str());
-        let c = match original {
-            Some(case) if template.is_none() && review_sheet::copy_blackouts(s) > 0 => case.clone(),
-            Some(_) => continue,
-            None if is_copy(s) => continue,
-            None => case_of(s),
+        let Some(c) = review_case(s, &copies) else {
+            continue;
         };
+        // Only a PHI review has a second person look at a copy.
+        if template.is_some() && copies.contains_key(s.id.as_str()) {
+            continue;
+        }
         if wf.covers(&c) {
             by_case.entry(c).or_default().push(s);
         }
@@ -1230,6 +1249,7 @@ mod tests {
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!(rows[0].total, 2);
         assert_eq!(summary(&rows).done, 2);
+        assert_eq!(review_slides(slides.clone(), "C1").len(), 2);
         // A copy whose original is gone is still a copy.
         let rows = case_rows(&wf, &[signed("2", None), copy], &[], None);
         assert_eq!(summary(&rows).slides, 1);
@@ -1279,6 +1299,9 @@ mod tests {
         let r = rows(copy(&[signed]));
         assert_eq!(r.len(), 1, "{r:?}");
         assert_eq!((r[0].total, r[0].done), (2, 1));
+        // Approving the case goes by the same slides.
+        let all = vec![original.clone(), copy(&[signed])];
+        assert_eq!(review_slides(all, "C1").len(), 2);
         assert_eq!(r[0].second_checker.as_deref(), Some("bob"));
         let bob = my_items("bob", &wf, "P", r);
         assert_eq!(bob.len(), 1);

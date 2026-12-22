@@ -34,6 +34,36 @@ pub const KEEP_FINISHED: usize = 500;
 /// to another worker.
 pub const LEASE: Duration = Duration::from_secs(60);
 
+/// A worker that asked for jobs this recently counts as there, for
+/// placing jobs on `jobs = "auto"` locations.
+pub const RECENT: Duration = Duration::from_secs(120);
+
+/// A worker as the server last heard from it.
+#[derive(Debug, Clone)]
+pub struct SeenWorker {
+    pub name: String,
+    pub locations: Vec<String>,
+    pub kinds: Vec<String>,
+    pub detectors: Vec<String>,
+    /// RFC 3339.
+    pub last_seen: String,
+    last: Instant,
+}
+
+impl SeenWorker {
+    pub fn seconds_ago(&self) -> f64 {
+        self.last.elapsed().as_secs_f64()
+    }
+
+    /// Whether it would take a `kind` job on `location` with `detector`.
+    pub fn takes(&self, location: &str, kind: &str, detector: Option<&str>) -> bool {
+        self.locations.iter().any(|l| l == location)
+            && (self.kinds.is_empty() || self.kinds.iter().any(|k| k == kind))
+            && (self.detectors.is_empty()
+                || detector.is_none_or(|d| self.detectors.iter().any(|x| x == d)))
+    }
+}
+
 /// Times a job is handed to a worker before it fails for good.
 pub const MAX_ATTEMPTS: u32 = 3;
 
@@ -137,6 +167,12 @@ impl Job {
             error: st.error.clone(),
             location: self.spec.location.clone(),
             worker: st.worker.clone(),
+            placement: self
+                .spec
+                .task
+                .as_ref()
+                .and_then(|t| t["placement"].as_str())
+                .map(str::to_owned),
         }
     }
 
@@ -169,6 +205,7 @@ pub struct Jobs {
     next: AtomicU64,
     store: Option<Store>,
     lease: Duration,
+    seen: Mutex<std::collections::HashMap<String, SeenWorker>>,
     /// Jobs the server was running when it last stopped, waiting for
     /// [`Jobs::resume`].
     interrupted: Mutex<Vec<Arc<Job>>>,
@@ -194,6 +231,7 @@ impl Jobs {
             next: AtomicU64::new(1),
             store,
             lease: LEASE,
+            seen: Mutex::new(std::collections::HashMap::new()),
             interrupted: Mutex::new(Vec::new()),
             on_finish: Mutex::new(None),
         }
@@ -356,9 +394,18 @@ impl Jobs {
     /// says which storage it needs, `spec.task` what to do).
     pub fn submit_remote(&self, spec: JobSpec) -> Arc<Job> {
         let at = spec.location.clone().unwrap_or_default();
+        let live = self
+            .live_worker(&at, &spec.kind, spec.detector.as_deref())
+            .is_some();
         let job = self.new_job(spec, true);
-        job.progress
-            .set_message(format!("Waiting for a worker that can reach {at}"));
+        job.progress.set_message(if live {
+            format!("Waiting for a worker that can reach {at}")
+        } else {
+            format!(
+                "Waiting for a worker that can reach {at} (none has asked for jobs in the last {} minutes)",
+                RECENT.as_secs() / 60
+            )
+        });
         self.save(&job);
         job
     }
@@ -503,6 +550,17 @@ impl Jobs {
         kinds: &[String],
         detectors: &[String],
     ) -> Option<Arc<Job>> {
+        self.seen.lock().expect("workers").insert(
+            worker.to_owned(),
+            SeenWorker {
+                name: worker.to_owned(),
+                locations: locations.to_vec(),
+                kinds: kinds.to_vec(),
+                detectors: detectors.to_vec(),
+                last_seen: patina_core::time::now_rfc3339().unwrap_or_default(),
+                last: Instant::now(),
+            },
+        );
         self.sweep();
         let all = self.all.lock().expect("jobs");
         let job = all.iter().find(|j| {
@@ -567,6 +625,10 @@ impl Jobs {
         message: Option<String>,
     ) -> Result<bool, String> {
         let job = self.held(id, worker)?;
+        if let Some(w) = self.seen.lock().expect("workers").get_mut(worker) {
+            w.last = Instant::now();
+            w.last_seen = patina_core::time::now_rfc3339().unwrap_or_default();
+        }
         job.state.lock().expect("job state").lease = Some(Instant::now() + self.lease);
         job.progress.set_total(total);
         job.progress.set_done(done);
@@ -575,6 +637,47 @@ impl Jobs {
         }
         self.save(&job);
         Ok(job.progress.cancelled())
+    }
+
+    /// Workers heard from since the server started, most recent first.
+    pub fn workers(&self) -> Vec<SeenWorker> {
+        let mut v: Vec<SeenWorker> = self
+            .seen
+            .lock()
+            .expect("workers")
+            .values()
+            .cloned()
+            .collect();
+        v.sort_by_key(|w| std::cmp::Reverse(w.last));
+        v
+    }
+
+    /// A worker that asked lately ([`RECENT`]) and would take this job.
+    pub fn live_worker(
+        &self,
+        location: &str,
+        kind: &str,
+        detector: Option<&str>,
+    ) -> Option<String> {
+        self.workers()
+            .into_iter()
+            .find(|w| w.last.elapsed() < RECENT && w.takes(location, kind, detector))
+            .map(|w| w.name)
+    }
+
+    /// How many worker jobs `worker` is running.
+    pub fn running_on(&self, worker: &str) -> usize {
+        self.all
+            .lock()
+            .expect("jobs")
+            .iter()
+            .filter(|j| {
+                j.remote && {
+                    let st = j.state.lock().expect("job state");
+                    st.state == "running" && st.worker.as_deref() == Some(worker)
+                }
+            })
+            .count()
     }
 
     /// The job `worker` holds, checked before its results are stored.

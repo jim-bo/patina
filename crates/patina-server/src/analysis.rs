@@ -431,11 +431,10 @@ pub(crate) async fn start_analysis(
             let id = body["detector"]
                 .as_str()
                 .ok_or_else(|| ApiError::bad("detector is required (see list_detectors)"))?;
-            // A slide in a location whose jobs run on a worker near the
-            // data: the worker has the models, so the server need not.
             let location = patina_slide::locations::name_in(&rec.uri).map(str::to_owned);
-            let on_worker =
-                patina_slide::locations::location_of(&rec.uri).is_some_and(|l| l.jobs_on_worker);
+            let (on_worker, placement) = place(&st, &rec.uri, id);
+            // On a worker near the data, the worker has the models, so the
+            // server need not.
             let det = match st.detector(id) {
                 Ok(d) => Some(d),
                 Err(_) if on_worker => None,
@@ -490,7 +489,9 @@ pub(crate) async fn start_analysis(
                 location,
                 // What a worker, or this server after a restart, needs to
                 // run it: the slide's file and record, and the parameters.
-                task: Some(json!({ "uri": rec.uri, "record": rec, "params": params })),
+                task: Some(json!({
+                    "uri": rec.uri, "record": rec, "params": params, "placement": placement,
+                })),
             };
             let work = match det {
                 Some(det) if !on_worker => Some(detect_work(
@@ -571,6 +572,46 @@ pub(crate) async fn start_analysis(
     detail["job"] = json!(job.id);
     st.audit(&c.user, "analysis_start", Some(&p), Some(&s), detail);
     Ok(Json(job.status()))
+}
+
+/// Where detection with `detector` on the slide at `uri` runs: on a worker
+/// (`true`) or the server, and why, for the job's status. Data is never
+/// moved to reach compute: a location set to `worker` waits for a worker
+/// rather than fall back to the server.
+fn place(st: &Server, uri: &str, detector: &str) -> (bool, String) {
+    use patina_slide::locations::JobsAt;
+    let Some(loc) = patina_slide::locations::location_of(uri) else {
+        return (false, "on the server".into());
+    };
+    let live = st.jobs.live_worker(&loc.name, "detect", Some(detector));
+    match (loc.jobs, live) {
+        (JobsAt::Server, _) => (
+            false,
+            format!("on the server ({} has jobs = server)", loc.name),
+        ),
+        (JobsAt::Worker, Some(w)) => (
+            true,
+            format!("on a worker next to {} ({w} is there)", loc.name),
+        ),
+        (JobsAt::Worker, None) => (
+            true,
+            format!(
+                "on a worker next to {} (jobs = worker; it waits for one)",
+                loc.name
+            ),
+        ),
+        (JobsAt::Auto, Some(w)) => (
+            true,
+            format!("on a worker next to {} ({w} is there)", loc.name),
+        ),
+        (JobsAt::Auto, None) => (
+            false,
+            format!(
+                "on the server (no worker for {} has asked lately)",
+                loc.name
+            ),
+        ),
+    }
 }
 
 /// Cell detection over `region` of a project's slide, run on this

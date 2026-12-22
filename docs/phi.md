@@ -308,11 +308,15 @@ slide (no file is read):
 - **Certificate** (`GET .../phi/certificate`, MCP `phi_certificate`)
   lists every slide with its case, the file's fingerprint as checked, when
   and under which rules it was checked, its findings, PHI status, who
-  signed it off and when, any second check and any de-identified copy, and
-  how many regions are blacked out in each copy (`blackouts`), and
-  says whether the set is `complete`: every slide signed off, every
-  slide that needs a copy has one, and every copy with something blacked
-  out confirmed by a second person (`blackouts_unchecked` counts the rest). `format=csv` adds the rows as CSV.
+  signed it off and when, any second check and any de-identified copy, how
+  many regions are blacked out in each copy (`blackouts`), the agent's
+  triage (tier, by which agent and model, when), how many of its suggested
+  answers the person's answers match or differ from, and whether the slide
+  was signed off with [Approve case](review-mode.md#approve-case). It says
+  whether the set is `complete`: every slide signed off, every slide that
+  needs a copy has one, and every copy with something blacked out confirmed
+  by a second person (`blackouts_unchecked` counts the rest). `format=csv`
+  adds the rows as CSV.
   `verify=true` fingerprints every file again and marks the ones that
   changed since their check (`file_changed`), which makes the set
   incomplete. Each call is audited as `phi_certificate`.

@@ -1497,6 +1497,36 @@ impl ProjectStore for LocalStore {
         Ok(state.to_owned())
     }
 
+    async fn approve_case_phi(
+        &self,
+        project: &ProjectId,
+        case: &str,
+        slides: &[SlideId],
+        note: Option<String>,
+    ) -> Result<serde_json::Value> {
+        use patina_core::case_approval as approval;
+        let pid = self.within(project)?;
+        let found = approval::load(self, project, case, slides).await?;
+        // A file changed since its check is checked again first.
+        let changed = found
+            .iter()
+            .filter_map(|(s, _)| Some((s.id.clone(), patina_phi::changed_since_check(s)?)))
+            .collect();
+        let by = self.actor();
+        let at = patina_core::time::now_rfc3339();
+        let done = approval::plan(&found, &changed, &by, at, note.clone())
+            .map_err(|b| PatinaError::Forbidden(approval::refusal(case, &b)))?;
+        let reason = note.unwrap_or_else(|| "approved with its case".to_owned());
+        for a in &done {
+            let one = std::slice::from_ref(&a.slide);
+            self.set_metadata(project, one, patina_core::review::SOURCE, &a.pairs)
+                .await?;
+            let id = self.slide_ids(pid, one)?[0];
+            self.write_phi(&[id], a.status, &reason, &by)?;
+        }
+        Ok(approval::reply(case, &done, found.len()))
+    }
+
     async fn make_deid_copy(
         &self,
         project: &ProjectId,

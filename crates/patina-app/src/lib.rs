@@ -6,6 +6,7 @@ mod analysis;
 mod annotate;
 mod automation;
 mod builtin;
+mod case_view;
 #[cfg(not(target_arch = "wasm32"))]
 mod catalog;
 #[cfg(not(target_arch = "wasm32"))]

@@ -41,7 +41,7 @@ comes later.
   work, so it can wait for you. Only a person can pause, resume or stop.
 - **Follow** (on by default). Off, the agent's view changes no longer move your view: they show
   as its focus box, and the agent is told so.
-- **Trail**: where the agent has looked on this slide while taking notes, as faint outlines.
+- **Trail**: where the agent has looked on this slide while taking notes, as faint outlines. On a server it also shades every part agents have looked at (from `GET .../slides/{s}/views`), stronger the finer the zoom; the PHI decision sheet has the same switch, **Show where agents looked**.
   Kept until the slide closes.
 
 ## Reviewing a project's notes

@@ -139,6 +139,20 @@ cancel it, as with any job. A worker that stops reporting for a minute loses
 the job to the next worker (after three tries the job fails). The worker
 needs no inbound port: it only calls the server.
 
+`jobs` takes three values:
+
+| `jobs` | Where detection on the location's slides runs |
+| --- | --- |
+| `server` (the default) | on the Patina server |
+| `worker` | only on a worker that reaches the storage; the job waits for one, and is never moved to the server |
+| `auto` | on a worker if one that reaches the storage (and has the detector) asked for jobs in the last two minutes, otherwise on the server |
+
+Each job's status says where it runs and why, in `placement` (for example
+"on a worker next to archive (svc-worker/gpu-1 is there)"), and a job left
+waiting says when no worker for its location has asked lately.
+Administrators see the workers heard from, what each reaches and runs, and
+when it last asked, at `GET /api/v1/workers`.
+
 Jobs are kept in `jobs.db` in the server's data folder, so they outlive a
 restart: finished jobs stay listed, jobs waiting for a worker keep waiting,
 and cell detection the server was running itself starts again (other jobs
@@ -180,7 +194,7 @@ and the API reference (`/api/v1/worker/...`).
 
 Storage locations and workers are the first steps of the plan for
 institutional storage and compute. Still to come: GPU inference in the
-worker, slurmrestd as well as `sbatch`, placement rules that choose where a
-job runs, studies that limit which locations their members may use, Google Cloud Storage and Azure Blob
+worker, slurmrestd as well as `sbatch`, placement by site and by the
+study's rules, studies that limit which locations their members may use, Google Cloud Storage and Azure Blob
 locations, and credentials delegated per person rather than one key per
 location.

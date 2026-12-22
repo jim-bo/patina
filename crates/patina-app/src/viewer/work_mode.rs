@@ -6,6 +6,7 @@ use patina_api::{Value, Viewer, json};
 use patina_core::work::{MyWork, Role};
 
 use super::State;
+use crate::case_view::CaseView;
 use crate::review_mode::{ReviewMode, case_done};
 
 /// The mode's name for the library's cases, which have no workflow of
@@ -63,7 +64,101 @@ impl State {
         if let Some(p) = &mut self.project {
             p.browser = false;
         }
+        self.case_view = None;
+        if let Some(m) = &mut self.review_mode {
+            m.seen.insert((project.to_owned(), slide.to_owned()));
+        }
         Ok(())
+    }
+
+    /// The case view is showing: in review mode, over the open project.
+    pub(super) fn case_view_open(&self) -> bool {
+        self.case_view.as_ref().is_some_and(|v| {
+            self.review_mode
+                .as_ref()
+                .is_some_and(|m| m.entry(&v.project, &v.case).is_some())
+                && self.project.as_ref().is_some_and(|p| p.id == v.project)
+        })
+    }
+
+    /// Show the open slide's case, keeping the pictures `old` has.
+    fn show_case_view(&mut self, old: Option<CaseView>) -> Result<(), String> {
+        let (p, s) = self.open_pair().ok_or("no slide is open")?;
+        // The tiles' boxes and answers are read from the store.
+        self.save_open_annotations();
+        let m = self.mode()?;
+        let i = m
+            .position(&p, &s)
+            .ok_or("the open slide is not one of your cases")?;
+        let project = self.project.as_ref().ok_or("no project is open")?;
+        self.case_view = Some(CaseView::new(&m.cases[i], project, old));
+        Ok(())
+    }
+
+    fn case_view_json(&self) -> Value {
+        let e = |v: &CaseView| {
+            let m = self.review_mode.as_ref()?;
+            Some(v.to_json(m.entry(&v.project, &v.case)?))
+        };
+        self.case_view.as_ref().and_then(e).unwrap_or(Value::Null)
+    }
+
+    /// Sign off every slide of the open case, or none, and move on.
+    fn approve_case(&mut self, args: &Value) -> Result<Value, String> {
+        if !self.by_person() {
+            return Err(
+                "approving a case is a person's to do; agents may suggest answers and record triage"
+                    .into(),
+            );
+        }
+        let (p, s) = self.open_pair().ok_or("no slide is open")?;
+        let m = self.mode()?;
+        let i = m
+            .position(&p, &s)
+            .ok_or("the open slide is not one of your cases")?;
+        let e = &m.cases[i];
+        if e.key.role != Role::Review || !e.item.template.is_empty() {
+            return Err("only a PHI review of your own can be approved as a case".into());
+        }
+        let case = e.key.case.clone();
+        // Nobody certifies an image that was never on their screen.
+        let unseen = m.unseen(e);
+        if unseen > 0 {
+            if self.case_view.is_none() {
+                self.show_case_view(None)?;
+            }
+            return Err(format!(
+                "case {case} was not approved: {unseen} slide{} not been on screen yet. Look over the case view, scrolling to the end, then approve",
+                if unseen == 1 { " has" } else { "s have" }
+            ));
+        }
+        // As the bar and the case view show them, so a slide added since
+        // is refused rather than signed off unseen.
+        let slides: Vec<String> = e.item.case.slides.iter().map(|s| s.id.clone()).collect();
+        self.save_open_annotations();
+        let store = self
+            .project
+            .as_ref()
+            .map(|p| p.store.clone())
+            .ok_or("no project is open")?;
+        let note = opt(args, "note").map(str::to_owned);
+        let mut out = crate::loader::block_on(store.approve_case_phi(&p, &case, &slides, note))
+            .map_err(|e| e.to_string())?;
+        self.project_changed();
+        let n = out["signed"].as_u64().unwrap_or(0);
+        let took = match out["accepted"].as_u64().unwrap_or(0) {
+            0 => String::new(),
+            1 => ", 1 suggestion accepted".to_owned(),
+            k => format!(", {k} suggestions accepted"),
+        };
+        let text = format!(
+            "Approved {case}: {n} slide{} signed off{took}",
+            if n == 1 { "" } else { "s" }
+        );
+        out["mode"] = self.after_done(&json!({
+            "slide": s, "said": text, "advance": args["advance"],
+        }))?;
+        Ok(out)
     }
 
     fn mode_json(&self) -> Value {
@@ -254,6 +349,7 @@ impl State {
             .position(&project, &slide)
             .map(|i| m.cases[i].key.case.clone());
         let done = match &case {
+            _ if opt(args, "said").is_some() => opt(args, "said").unwrap_or_default().to_owned(),
             Some(c) => format!("{what} {c} {name}"),
             None => format!("{what} {name}"),
         };
@@ -302,6 +398,7 @@ impl State {
 
     /// Leave the mode: close the case, read My work again and show it.
     fn leave_mode(&mut self) -> Result<Value, String> {
+        self.case_view = None;
         let server = self.review_mode.take().and_then(|m| m.server);
         self.close_project_quietly();
         self.start_source = server;
@@ -367,9 +464,41 @@ impl State {
         from_mode.or_else(from_work)
     }
 
-    /// `work.<op>` for review mode.
+    /// `work.<op>` for review mode. While the case view shows, moving to
+    /// another case (not to a slide by name) shows that case the same way.
     pub(super) fn work_mode_op(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let to_case = match op {
+            "next-case" | "previous-case" | "approve-case" => true,
+            "open-case" => opt(args, "slide").is_none(),
+            _ => false,
+        };
+        let Some(old) = self.case_view.take_if(|_| to_case) else {
+            return self.work_mode_step(op, args);
+        };
+        match self.work_mode_step(op, args) {
+            Ok(r) => {
+                self.show_case_view(Some(old))?;
+                Ok(r)
+            }
+            Err(e) => {
+                self.case_view = Some(old);
+                Err(e)
+            }
+        }
+    }
+
+    fn work_mode_step(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         match op {
+            "case-view" => {
+                let show = args["show"].as_bool().unwrap_or(self.case_view.is_none());
+                if !show {
+                    self.case_view = None;
+                } else if self.case_view.is_none() {
+                    self.show_case_view(None)?;
+                }
+                Ok(json!({ "showing": show, "view": self.case_view_json() }))
+            }
+            "approve-case" => self.approve_case(args),
             "enter" => self.enter_mode(args),
             "position" => {
                 if self.review_mode.is_some() && args["refresh"].as_bool() == Some(true) {

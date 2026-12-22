@@ -20,6 +20,9 @@
 //! - `POST .../review/sign-off` sign the slide off, setting its PHI status;
 //! - `POST .../review/sign-off-clean` sign off, in one go, the named slides
 //!   whose check found nothing (a person's step, refused to agents);
+//! - `POST .../review/approve-case` take the suggestions standing on a
+//!   case's slides and sign every one off, or none (a person's step,
+//!   refused to agents);
 //! - `POST .../review/second-check` confirm someone else's sign-off, or send
 //!   the slide back to them with a note.
 //!
@@ -39,6 +42,7 @@ use axum::extract::{Path as UrlPath, Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::Action;
+use patina_core::case_approval as approval;
 use patina_core::project::{ProjectStore, Slide, SlideFilter, SlideQuery};
 use patina_core::review::{
     self as rv, DEFAULT_TAG, Decision, KEY_AT, KEY_BY, KEY_NOTE, KEY_ORDER, SOURCE,
@@ -838,6 +842,97 @@ pub(crate) async fn sign_off_clean(
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct ApproveCaseBody {
+    case: String,
+    /// The case's slides as the person was shown them, by id (at most
+    /// 1000). Refused when the case holds others now.
+    slides: Vec<String>,
+    note: Option<String>,
+}
+
+/// Approve a case: take the suggestions standing on its slides' unanswered
+/// items as the caller's answers, then sign off every slide not signed off
+/// yet, each as signing it off alone would. All or nothing: refused, naming
+/// each slide in the way, while any item is unanswered or unsure, an answer
+/// removes something, a slide waits for a second look or was put in a risky
+/// tier (`look`, `text`) by an agent, or a file changed
+/// since its check. A person's step: not an MCP tool, and refused to
+/// agents.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/approve-case",
+    tag = "review",
+    summary = "Sign off every slide of a case in one step (a person's step)",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = ApproveCaseBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn approve_case(
+    State(st): St,
+    c: Caller,
+    headers: axum::http::HeaderMap,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<ApproveCaseBody>,
+) -> ApiResult<Json<Value>> {
+    if headers.contains_key(crate::server::AGENT_HEADER) {
+        return Err(ApiError::forbidden(
+            "approving a case is a person's step; an agent may suggest answers (suggest_answers) and record triage (suggest_triage) but not sign off",
+        ));
+    }
+    if b.slides.is_empty() || b.slides.len() > CLEAN_MAX {
+        return Err(ApiError::bad(format!(
+            "slides names 1 to {CLEAN_MAX} slides"
+        )));
+    }
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let pid = p_id(&h);
+    let found = approval::load(&h.store, &pid, &b.case, &b.slides)
+        .await
+        .map_err(|e| match e {
+            patina_core::PatinaError::Forbidden(why) => ApiError::bad(why),
+            e => e.into(),
+        })?;
+    let mut changed = BTreeMap::new();
+    for (s, sh) in &found {
+        if sh.signed_off.is_none()
+            && let Some(why) = file_changed(s).await
+        {
+            changed.insert(s.id.clone(), why);
+        }
+    }
+    let done = approval::plan(
+        &found,
+        &changed,
+        &c.user.login,
+        Some(db::now()),
+        b.note.clone(),
+    )
+    .map_err(|x| ApiError::bad(approval::refusal(&b.case, &x)))?;
+    for a in &done {
+        let one = std::slice::from_ref(&a.slide);
+        h.store.set_metadata(&pid, one, SOURCE, &a.pairs).await?;
+        let old = st.db.set_phi(&p, one, a.status, &c.user.login)?;
+        st.audit(
+            &c.user,
+            "review_sign_off",
+            Some(&p),
+            Some(&a.slide),
+            json!({
+                "from": old.first(),
+                "to": a.status,
+                "summary": a.summary,
+                "answers": a.answers.iter().map(|(k, v)| (k.clone(), v.id())).collect::<BTreeMap<_, _>>(),
+                "case": b.case,
+                "case_approval": true,
+                "suggestions_accepted": a.accepted,
+                "note": b.note,
+            }),
+        );
+    }
+    Ok(Json(approval::reply(&b.case, &done, found.len())))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
 pub(crate) struct SignOffBody {
     slide: String,
     note: Option<String>,
@@ -1025,6 +1120,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route(&format!("{base}/suggest"), post(suggest))
         .route(&format!("{base}/triage"), post(triage))
         .route(&format!("{base}/sign-off-clean"), post(sign_off_clean))
+        .route(&format!("{base}/approve-case"), post(approve_case))
         .route(&format!("{base}/second-check"), post(second_check))
         .route(&format!("{base}/copy"), post(make_copy))
 }
