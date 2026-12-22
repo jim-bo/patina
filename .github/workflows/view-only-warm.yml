@@ -1,0 +1,73 @@
+# Fill the view-only site's tile store (docs/view-only.md, "Warming up the
+# tiles"): make every tile of the live slides that is not in R2 yet, down to
+# full resolution, so visitors never wait for the tile server. Runs only when
+# someone starts it from the Actions tab; publishing and deploying do not.
+# The site stays up, and the snapshot is not touched.
+#
+# It runs the image the site's tile server runs, so the tiles are the ones
+# visitors would get. Needs the same secrets as "Publish view-only snapshot".
+name: Warm up view-only tiles
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only count the tiles that are missing; make none
+        type: boolean
+        default: false
+      bucket:
+        description: R2 bucket holding the snapshot
+        default: patina-public
+
+concurrency:
+  group: view-only-warm
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    # GitHub's limit. Tiles are stored as they are made: run it again to
+    # make the rest.
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start the tile server
+        run: |
+          # The block cache is kept small: ORION alone is 47 GB, more than
+          # the runner's disk.
+          docker run -d --name tiles -p 127.0.0.1:8080:8080 -e PATINA_STREAM_CACHE_GB=4 \
+            ghcr.io/jim-bo/patina-server:latest tiles-only --addr 0.0.0.0:8080
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/health
+      - name: Warm up
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BUCKET: ${{ inputs.bucket }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          set -o pipefail
+          # R2's S3 keys come from the token, as in view-only-publish.yml.
+          id=""
+          for path in "accounts/$ACCOUNT/tokens/verify" "user/tokens/verify"; do
+            id="$(curl -fsS -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/$path" | jq -r '.result.id // empty')" || id=""
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::could not read the API token's id"; exit 1; }
+          export AWS_ACCESS_KEY_ID="$id"
+          AWS_SECRET_ACCESS_KEY="$(printf %s "$TOKEN" | sha256sum | cut -d' ' -f1)"
+          export AWS_SECRET_ACCESS_KEY
+          export R2_ENDPOINT="https://$ACCOUNT.r2.cloudflarestorage.com"
+          aws configure set default.s3.max_concurrent_requests 64
+          node deploy/cloudflare/scripts/warm.mjs --bucket "$BUCKET" $DRY_RUN | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Show the tile server's log
+        if: failure()
+        run: docker logs --tail 100 tiles
