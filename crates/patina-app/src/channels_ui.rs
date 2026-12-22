@@ -164,7 +164,9 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
     ui.horizontal(|ui| {
         for pr in RangePreset::ALL {
             let tip = match pr {
-                RangePreset::Auto => "Every channel: saturate 0.1% of pixels at each end",
+                RangePreset::Auto => {
+                    "Every channel: black at its background, brightest 0.1% of pixels saturated"
+                }
                 RangePreset::MinMax => "Every channel: its smallest to largest value",
                 RangePreset::Full => "Every channel: the whole pixel range",
             };

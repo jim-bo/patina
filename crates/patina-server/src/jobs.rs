@@ -45,6 +45,8 @@ pub struct SeenWorker {
     pub locations: Vec<String>,
     pub kinds: Vec<String>,
     pub detectors: Vec<String>,
+    /// Where its networks run, as it says (`cpu`, `cuda:0`).
+    pub device: Option<String>,
     /// RFC 3339.
     pub last_seen: String,
     last: Instant,
@@ -561,6 +563,7 @@ impl Jobs {
         locations: &[String],
         kinds: &[String],
         detectors: &[String],
+        device: Option<&str>,
     ) -> Option<Arc<Job>> {
         self.seen.lock().expect("workers").insert(
             worker.to_owned(),
@@ -569,6 +572,7 @@ impl Jobs {
                 locations: locations.to_vec(),
                 kinds: kinds.to_vec(),
                 detectors: detectors.to_vec(),
+                device: device.map(str::to_owned),
                 last_seen: patina_core::time::now_rfc3339().unwrap_or_default(),
                 last: Instant::now(),
             },
@@ -1179,7 +1183,9 @@ mod tests {
         assert!(jobs.list().iter().filter(|j| j.id == next.id).count() == 1);
         assert_ne!(next.id, remote);
         // And the worker job is still there to claim.
-        let got = jobs.claim("w1", &["archive".into()], &[], &[]).unwrap();
+        let got = jobs
+            .claim("w1", &["archive".into()], &[], &[], None)
+            .unwrap();
         assert_eq!(got.id, remote);
     }
 
@@ -1190,9 +1196,12 @@ mod tests {
         let b = jobs.submit_remote(remote_spec("cluster"));
         assert_eq!(jobs.position(&a.id), Some(0));
         // Only jobs on a location the worker reaches, with its detectors.
-        assert!(jobs.claim("w1", &["elsewhere".into()], &[], &[]).is_none());
         assert!(
-            jobs.claim("w1", &["archive".into()], &[], &["stardist".into()])
+            jobs.claim("w1", &["elsewhere".into()], &[], &[], None)
+                .is_none()
+        );
+        assert!(
+            jobs.claim("w1", &["archive".into()], &[], &["stardist".into()], None)
                 .is_none()
         );
         let got = jobs
@@ -1201,12 +1210,17 @@ mod tests {
                 &["archive".into()],
                 &["detect".into()],
                 &["grid".into()],
+                Some("cuda:0"),
             )
             .unwrap();
+        assert_eq!(jobs.workers()[0].device.as_deref(), Some("cuda:0"));
         assert_eq!(got.id, a.id);
         assert_eq!(a.status().state, "running");
         assert_eq!(a.status().worker.as_deref(), Some("w1"));
-        assert!(jobs.claim("w2", &["archive".into()], &[], &[]).is_none());
+        assert!(
+            jobs.claim("w2", &["archive".into()], &[], &[], None)
+                .is_none()
+        );
         // Only the worker holding it may report.
         assert!(jobs.report(&a.id, "w2", 1, 2, None).is_err());
         assert!(
@@ -1226,9 +1240,13 @@ mod tests {
         // A queued worker job is cancelled at once.
         jobs.cancel(&b);
         assert_eq!(b.status().state, "cancelled");
-        assert!(jobs.claim("w1", &["cluster".into()], &[], &[]).is_none());
+        assert!(
+            jobs.claim("w1", &["cluster".into()], &[], &[], None)
+                .is_none()
+        );
         let c = jobs.submit_remote(remote_spec("archive"));
-        jobs.claim("w1", &["archive".into()], &[], &[]).unwrap();
+        jobs.claim("w1", &["archive".into()], &[], &[], None)
+            .unwrap();
         jobs.complete(&c.id, "w1", Ok(serde_json::json!({ "objects": 3 })))
             .unwrap();
         assert_eq!(c.status().state, "done");
@@ -1269,7 +1287,7 @@ mod tests {
         let a = jobs.submit_remote(remote_spec("archive"));
         for n in 1..=MAX_ATTEMPTS {
             let w = format!("w{n}");
-            let got = jobs.claim(&w, &["archive".into()], &[], &[]).unwrap();
+            let got = jobs.claim(&w, &["archive".into()], &[], &[], None).unwrap();
             assert_eq!(got.id, a.id);
             std::thread::sleep(Duration::from_millis(80));
             jobs.sweep();

@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use candle_core::{Device, Tensor};
+use candle_core::Tensor;
 use hdf5_reader::Hdf5File;
 
 use crate::image::Image;
@@ -85,11 +85,11 @@ fn layer(f: &Hdf5File, path: &Path, name: &str) -> Result<Conv> {
         ));
     };
     // Keras (kh, kw, in, out) -> (out, in, kh, kw).
-    let w = Tensor::from_vec(k, (kh, kw, cin, cout), &Device::Cpu)
+    let w = Tensor::from_vec(k, (kh, kw, cin, cout), &crate::device::device())
         .and_then(|t| t.permute((3, 2, 0, 1)))
         .and_then(|t| t.contiguous())
         .map_err(e)?;
-    let b = Tensor::from_vec(b, cout, &Device::Cpu).map_err(e)?;
+    let b = Tensor::from_vec(b, cout, &crate::device::device()).map_err(e)?;
     Ok(Conv { w, b, pad: kh / 2 })
 }
 
@@ -231,7 +231,7 @@ impl Network for StarDistNet {
     /// x w x rays), channels last as StarDist's Keras outputs.
     fn run(&self, input: &Image) -> Result<Vec<Output>> {
         let (h, w, c) = (input.height, input.width, input.channels);
-        let x = Tensor::from_slice(&input.data, (1, h, w, c), &Device::Cpu)
+        let x = Tensor::from_slice(&input.data, (1, h, w, c), &crate::device::device())
             .and_then(|t| t.permute((0, 3, 1, 2)))
             .and_then(|t| t.contiguous())
             .map_err(e)?;
