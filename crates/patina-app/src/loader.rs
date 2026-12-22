@@ -22,6 +22,62 @@ use crate::decode::{TileImage, decode_for_gpu};
 /// (see [`TileLoader::set_displays`]) and the pixels or an error.
 pub type Loaded = (TileKey, u64, Result<TileImage, String>);
 
+/// Tiles that could not be read, and when to try each again: 2 s after the
+/// first failure, then twice as long each time, up to a minute. A server
+/// that was away for a while then fills in the picture by itself.
+#[derive(Debug, Default)]
+pub struct FailedTiles {
+    /// Failures in a row, and when to try again.
+    tiles: std::collections::HashMap<TileKey, (u32, f64)>,
+    now: f64,
+}
+
+impl FailedTiles {
+    const FIRST_WAIT: f64 = 2.0;
+    const LONGEST_WAIT: f64 = 60.0;
+
+    /// Set the time, in seconds. Call it every frame.
+    pub fn tick(&mut self, now: f64) {
+        self.now = now;
+    }
+
+    pub fn failed(&mut self, key: TileKey) {
+        let (n, at) = self.tiles.entry(key).or_insert((0, 0.0));
+        *at = self.now + (Self::FIRST_WAIT * f64::from(1 << (*n).min(10))).min(Self::LONGEST_WAIT);
+        *n += 1;
+    }
+
+    pub fn loaded(&mut self, key: &TileKey) {
+        self.tiles.remove(key);
+    }
+
+    /// True while a failed tile waits for its next try.
+    pub fn waiting(&self, key: &TileKey) -> bool {
+        self.tiles.get(key).is_some_and(|(_, at)| *at > self.now)
+    }
+
+    /// How long until the next tile is due, in seconds.
+    pub fn next_try(&self) -> Option<f64> {
+        self.tiles
+            .values()
+            .map(|(_, at)| at - self.now)
+            .filter(|d| *d > 0.0)
+            .min_by(f64::total_cmp)
+    }
+
+    pub fn clear(&mut self) {
+        self.tiles.clear();
+    }
+
+    pub fn len(&self) -> usize {
+        self.tiles.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tiles.is_empty()
+    }
+}
+
 /// Channel displays tagged with a generation number that goes up on every
 /// change, so the viewer can tell tiles blended with old settings apart.
 type Displays = (u64, Arc<Vec<ChannelDisplay>>);
@@ -850,5 +906,40 @@ impl<T> Job<T> {
         }
         let w = self.work.take()?;
         Some((w.f)())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_tiles_are_tried_again_after_longer_and_longer_waits() {
+        let k = TileKey {
+            level: 0,
+            col: 1,
+            row: 2,
+        };
+        let mut f = FailedTiles::default();
+        let mut now = 100.0;
+        let mut waits = Vec::new();
+        for _ in 0..7 {
+            f.tick(now);
+            f.failed(k);
+            assert!(f.waiting(&k));
+            let d = f.next_try().unwrap();
+            waits.push(d);
+            now += d;
+            f.tick(now);
+            assert!(!f.waiting(&k), "due now");
+            // Due, but perhaps off screen: nothing to wake up for.
+            assert_eq!(f.next_try(), None);
+        }
+        assert_eq!(waits, [2.0, 4.0, 8.0, 16.0, 32.0, 60.0, 60.0]);
+        assert_eq!(f.len(), 1);
+        f.loaded(&k);
+        assert!(f.is_empty());
+        f.failed(k);
+        assert_eq!(f.next_try(), Some(2.0), "starts over after a success");
     }
 }

@@ -11,7 +11,8 @@
 // detector, renaming or deleting), reads an annotation's details, the
 // cells and their classes, opens the classic viewer, and that the phone
 // layout works too, and that switching channels shows at once while their
-// tiles are slow to come. No request may be refused as a change.
+// tiles are slow to come, and that tiles that failed load by themselves
+// later. No request may be refused as a change.
 //
 //   scripts/build-web.sh
 //   node e2e/shell/view-only.mjs [target/debug/patina-server] [crates/patina-app/dist] [synthetic_data example]
@@ -170,7 +171,7 @@ const ctx = { waitUntil: (p) => p?.catch?.(() => {}) };
 const refused = [];
 // Tiles of these channels are held back, as when the tile server still has
 // to render them.
-const held = { channels: new Set(), waiting: [] };
+const held = { channels: new Set(), waiting: [], failing: false, failed: 0 };
 const release = () => {
   held.channels.clear();
   held.waiting.splice(0).forEach((go) => go());
@@ -179,6 +180,11 @@ const sitePort = port + 400;
 const siteOrigin = `http://127.0.0.1:${sitePort}`;
 const http = createServer(async (req, res) => {
   try {
+    if (held.failing && req.url.includes("/tiles/")) {
+      held.failed += 1;
+      res.writeHead(500);
+      return res.end("the tile server is away");
+    }
     const c = req.url.match(/\/tiles\/.*[?&]c=(\d+)/)?.[1];
     if (c && held.channels.has(+c)) await new Promise((go) => held.waiting.push(go));
     const body = req.method === "GET" || req.method === "HEAD" ? undefined : Readable.toWeb(req);
@@ -404,6 +410,25 @@ try {
     await page.goto(`${siteOrigin}/privacy/`);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "the privacy page scrolls sideways");
     await shot(page, `privacy-${name}`);
+    await context.close();
+  }
+
+  // ---- the tile server is away for a while: tiles that failed load by
+  // themselves once it is back ----
+  {
+    const { page, context, errors } = await freshPage();
+    await page.goto(`${siteOrigin}/app/#/projects/${pid}/slides/${M}`);
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, M);
+    await waitFor(page, async () => !(await window.patina.state()).tiles_loading);
+    held.failing = true;
+    await page.evaluate(() => window.patina.run("view.set", { center: [2000, 1500], zoom: 0.8 }));
+    await waitFor(page, async () => (await window.patina.state()).tile_errors > 0);
+    held.failing = false;
+    check(held.failed > 0, "no tile failed, so nothing was tested");
+    await waitFor(page, async () => { const s = await window.patina.state(); return s.tile_errors === 0 && !s.tiles_loading; }, undefined, 30000)
+      .catch(() => check(false, "failed tiles were not tried again"));
+    await shot(page, "tiles-recovered");
+    check(errors.length === 0, `page errors: ${errors.join("; ")}`);
     await context.close();
   }
 
