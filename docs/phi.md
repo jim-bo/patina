@@ -76,6 +76,9 @@ Candidate.
 
 ## Ink on the slide
 
+Brightfield slides are described here; multichannel slides have their own
+pass, [below](#ink-on-multiplex-slides).
+
 The overview pass (`crates/patina-phi/src/ink.rs`) builds an overview of at
 most 2048 pixels, finds marker ink in it, and sorts each mark by whether it
 could hold something a person wrote. Sizes are in millimetres, from the
@@ -125,6 +128,47 @@ none on clean slides ([after](https://github.com/jim-bo/patina/blob/main/crates/
 Known misses: a pale teal ring and a ring of sub-millimetre dots are found
 only in part (the slide still gets a pen-mark question), a single 0.8 mm
 dot is a speck, and dark or red marker drawn over tissue is not ink.
+
+### Ink on multiplex slides
+
+A stain changes its own channel. Ink on the glass is in the light's way at
+every wavelength, so it leaves the same shape in the same place in every
+channel, the blank and autofluorescence channels included. That is what
+`crates/patina-phi/src/multiplex_ink.rs` looks for on a slide with two or
+more channels, at 20 µm a pixel:
+
+1. Each channel is compared with the tissue within 3 mm of the pixel. A
+   pixel is ink where at least three quarters of the channels are darker
+   together, or brighter together (ink that glows). For writing alone, half
+   of the channels is enough, because red ink lets the far-red channels
+   through. Open glass, the frame's rim and parts that were not scanned do
+   not count.
+2. Strokes of an even width of 0.12-1.5 mm that stand in a row, or one long
+   line that winds back and forth, are possible writing. A long stroke or a
+   ring is a pen mark. They become the same findings as on a brightfield
+   slide (`image/overview/writing[n]` and `ink[n]`).
+
+No text is read in them. A slide whose channels cannot be read at that size
+(a tile that does not decode, or a file without smaller levels whose side is
+over 16,384 pixels) is not passed: it gets the finding `image/overview`,
+`overview-unread`, and a question on the decision sheet, because nobody has
+looked.
+
+**Evaluation.** We found no public multiplex slide with marker on it and no
+published measurement of marker in a fluorescence scan, so the writing is
+simulated: `src/multiplex_writing.rs` draws made-up names, dates and numbers
+in handwriting fonts into every channel, with the light each ink lets
+through at that channel's wavelength. On six ORION slides that the pass had
+never seen, black, blue and green writing was found on six of six, glowing
+ink on five, black ink on the back of the slide on two and red ink on none,
+with no false boxes on the clean slides. HTAN slides gave some false boxes.
+[The full results](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-multiplex.md)
+list the limits. Real marker on a multiplex slide has not been tested, so a
+person still looks at every image.
+
+A multiplex slide checked before this pass existed was not searched for ink.
+Its report does not become out of date by itself: run the check again. The
+report's `engines` name `multiplex-ink` when the pass ran.
 
 ## In the app
 
@@ -331,10 +375,10 @@ files' contents. **Signing off is refused when the file changed since its
 check** (on a server and on this computer): check it again first. The
 modification time is not compared, since copying a file changes it.
 
-The overview ink pass runs on brightfield (RGB) slides only. A
-fluorescence slide (multiplex, OME-Zarr or OME-TIFF with named channels)
-gets no ink pass: marker ink does not show in fluorescence, and its
-serial-section H&E is where pen marks are looked for.
+The overview pass runs on brightfield (RGB) slides and on slides with two or
+more channels, each with its own way of finding ink
+([above](#ink-on-the-slide)). A fluorescence image with a single channel gets
+neither: one channel alone cannot tell ink from stain.
 
 ## Detectors
 

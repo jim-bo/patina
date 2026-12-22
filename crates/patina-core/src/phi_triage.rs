@@ -111,9 +111,22 @@ fn findings(slide: &Slide) -> Option<(Value, Vec<Found>)> {
     Some((report, list))
 }
 
-/// A finding on the slide itself (the overview pass): writing or a mark.
+/// Where the check says that it could not search a multichannel slide for
+/// ink: nobody has looked, so it is neither clean nor marked.
+pub const OVERVIEW_UNREAD: &str = "image/overview";
+
+/// A finding on the slide itself (the overview pass): writing, a mark, or
+/// that it could not be searched.
 fn on_slide(f: &Found) -> bool {
-    f.location.starts_with("image/overview/")
+    f.location.starts_with("image/overview/") || is_unread(f)
+}
+
+fn is_unread(f: &Found) -> bool {
+    f.location == OVERVIEW_UNREAD
+}
+
+fn is_writing(f: &Found) -> bool {
+    on_slide(f) && !is_mark(f) && !is_unread(f)
 }
 
 fn is_mark(f: &Found) -> bool {
@@ -180,8 +193,10 @@ pub fn case_bucket<'a>(slides: impl IntoIterator<Item = &'a Slide> + Clone) -> O
 fn disagreement(slide: &Slide) -> Option<&'static str> {
     let agent = tier_bucket(review_triage::of(slide)?.tier);
     let (_, found) = findings(slide)?;
-    let check = if found.iter().any(|f| on_slide(f) && !is_mark(f)) {
+    let check = if found.iter().any(is_writing) {
         Bucket::Writing
+    } else if found.iter().any(is_unread) {
+        Bucket::Look
     } else if found.iter().any(is_mark) {
         Bucket::Marks
     } else {
@@ -202,10 +217,12 @@ pub fn check_bucket(slide: &Slide) -> Bucket {
     let Some((_, found)) = findings(slide) else {
         return Bucket::NotChecked;
     };
-    if found.iter().any(|f| on_slide(f) && !is_mark(f)) {
+    if found.iter().any(is_writing) {
         Bucket::Writing
     } else if found.iter().any(|f| !on_slide(f)) {
         Bucket::Leak
+    } else if found.iter().any(is_unread) {
+        Bucket::Look
     } else if !found.is_empty() {
         Bucket::Marks
     } else {
@@ -660,6 +677,13 @@ mod tests {
                 &[(k, &tier("text")), (KEY_OUTCOME, "deidentified")],
             ),
             slide("same", "C6", Some(report(&[mark])), &[(k, &tier("pen"))]),
+            // Not searched for ink: a person looks, whatever the agent says.
+            slide(
+                "unread",
+                "C7",
+                Some(report(&[(OVERVIEW_UNREAD, "overview-unread", "medium")])),
+                &[(k, &tier("none"))],
+            ),
         ];
         let b: Vec<Bucket> = s.iter().map(bucket).collect();
         assert_eq!(
@@ -670,7 +694,8 @@ mod tests {
                 Bucket::Marks,
                 Bucket::NotChecked,
                 Bucket::SignedOff,
-                Bucket::Marks
+                Bucket::Marks,
+                Bucket::Look
             ]
         );
         let t = triage(&s, &BTreeMap::new(), 5);
@@ -680,13 +705,14 @@ mod tests {
             .iter()
             .map(|c| c["case"].as_str().unwrap())
             .collect();
-        assert_eq!(order, ["C4", "C2", "C3", "C6", "C1", "C5"]);
+        assert_eq!(order, ["C4", "C2", "C7", "C3", "C6", "C1", "C5"]);
         let mif = &t["by_case"][1]["slides"][0];
         assert_eq!(mif["check"], "clean", "{mif}");
         assert_eq!(mif["agent"]["tier"], "look", "{mif}");
         assert_eq!(mif["disagree"], "agent_saw_more", "{mif}");
         assert_eq!(t["by_case"][2]["slides"][0]["disagree"], "check_saw_more");
-        assert!(t["by_case"][3]["slides"][0]["disagree"].is_null());
+        assert_eq!(t["by_case"][3]["slides"][0]["disagree"], "check_saw_more");
+        assert!(t["by_case"][4]["slides"][0]["disagree"].is_null());
         assert_eq!(t["agent"]["not_triaged"], 1);
         assert_eq!(t["agent"]["agent_saw_more"], 2);
         // A tier set for the case as a whole counts too.
