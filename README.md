@@ -87,9 +87,11 @@ finds any command by name. These are the most used shortcuts:
 ![The Data catalog, searching for eye datasets](docs/screenshots/data-catalog.png)
 
 **File > Data catalog…** searches public pathology and radiology collections,
-among them TCGA, CPTAC, GTEx, HTAN and CAMELYON. Patina hosts none of the
-data: slides stream from the publisher's own storage, and a scan is fetched
-when you open it.
+among them TCGA, CPTAC, GTEx, HTAN and CAMELYON. By default nothing is copied
+up front: slides stream from the publisher's own storage, and a scan is
+fetched when you open it. You can also download a whole study and [keep your
+own copy](docs/reference/catalog.md#keep-a-copy-of-a-whole-study), taken from the
+publisher.
 
 - [Datasets in the catalog](docs/datasets.md) lists every one, with body site,
   stain, size and licence.

@@ -3,7 +3,7 @@
 
 # Datasets in the catalog
 
-Patina's Data catalog lists 156 public datasets: 97,816 pathology slides and 176,904 CT, MR and PET scans, 76.5 TB in all. Patina does not host or copy any of it. Slides stream from the bucket their publisher keeps, and a scan is fetched when you open it.
+Patina's Data catalog lists 156 public datasets: 97,816 pathology slides and 176,904 CT, MR and PET scans, 76.5 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also download a whole study and [keep your own copy](reference/catalog.md#keep-a-copy-of-a-whole-study), taken from the publisher.
 
 To use one, open **File > Data catalog…** in the desktop app and search by name, body site, stain or image type, or use its id on the command line:
 

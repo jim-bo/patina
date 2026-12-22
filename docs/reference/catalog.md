@@ -6,10 +6,11 @@ how it works.
 Built in Phase 13a and 13b (first part). The design and the inventory of
 public sources are in [public-datasets.md](public-datasets.md).
 
-Patina never hosts or re-serves data. It reads public datasets from the
-buckets their publishers keep, streams slides from there with range
-requests, and keeps only a size-capped block cache on the person's own
-computer.
+Patina comes with no image data. By default it reads
+public datasets from the buckets their publishers keep, streams slides from
+there with range requests, and keeps only a size-capped block cache on the
+person's own computer. You can also [keep a copy of a whole
+study](#keep-a-copy-of-a-whole-study) on your own storage.
 
 ## In the app
 
@@ -107,6 +108,68 @@ image file: key-values `Catalog` (id and version), `Case`, `Label`, `Stain`,
 label (`normal` becomes **Normal**), reusing a dataset of that name if the
 project has one. Download-only slides are skipped and listed. Adding again is
 safe: the same URL is the same slide.
+
+### Keep a copy of a whole study
+
+A downloaded study opens without the internet and stays as it was if the
+publisher changes or removes it. Check its size and licence first: some are
+terabytes, and serving a copy to other people counts as sharing it.
+
+In the app, open the dataset, tick nothing, choose a **Folder…** and press
+**Download**. This takes every slide and scan listed. On the command line:
+
+```sh
+patina catalog resolve camelyon16                                           # writes camelyon16@2016.1.lock.tsv
+patina catalog fetch camelyon16@2016.1.lock.tsv --all --to /data/camelyon16
+```
+
+Both check the disk has room, check each file's size (and its checksum where
+the source gives one), and pick up where they stopped when run again. `fetch
+--all` takes **slides only**: name scans, masks and annotation files by their
+key from the lock file.
+
+Then add the copies to a project. How depends on how the publisher stores the
+slides:
+
+- **One file per slide** (the CAMELYON, Orion, TIGER and other challenge
+  datasets, and the TCGA ones that come from GDC). Use **File > Add folder of
+  slides…**, or for a server make the folder one of its [storage
+  locations](../storage.md).
+- **One folder per slide** (every Imaging Data Commons dataset). Add **one
+  `.dcm` file from each folder**: Patina reads the rest of the folder with it.
+  Adding the whole folder lists every `.dcm` file as its own slide. Keep these
+  copies on a disk or shared folder; an S3 storage location does not open them
+  whole.
+- **Scans**: open the scan's folder with **File > Open folder (OME-Zarr or
+  DICOM)…**. For a server, [pull the studies from the Imaging Data
+  Commons](../dicom-server.md#studies-from-the-imaging-data-commons) into a
+  project's archive instead.
+
+Patina treats the copies as ordinary slides, not as the catalog's, so some
+things do not come with them:
+
+- **Case, label, stain and licence.** For datasets with one file per slide,
+  make a CSV from the lock file and load it with **File > Import metadata from
+  CSV…**:
+
+  ```sh
+  grep -v '^#' camelyon16@2016.1.lock.tsv | python3 -c "
+  import csv, sys
+  out = csv.writer(sys.stdout)
+  out.writerow(['File', 'Case', 'Label', 'Stain', 'Licence'])
+  for r in csv.DictReader(sys.stdin, delimiter='\t'):
+      if r['role'] == 'slide':
+          out.writerow([r['key'].split('/')[-1], r['case'], r['dataset'], r['stain'], r['licence']])
+  " > camelyon16.csv
+  ```
+
+- **Annotation layers and channel views.** `catalog.add-layer` only finds
+  slides added from the catalog, so these need the streamed slides.
+- **The public-source mark.** New copies are checked for PHI like any other
+  slide.
+
+There is no single step yet that downloads a study and points its catalog
+slides at the copy, and no server job that does it.
 
 ### Annotation layers
 
@@ -442,7 +505,7 @@ every slide is a `cr:FileObject` with its URL, size and MD5 (or a
 `cr:FileSet` when the source gives no checksum, as for IDC's DICOM series),
 and a `slides` record set lists each slide's case, name, label, stain and
 file. Licence, citation, version, homepage and terms come from the entry.
-Every URL is the publisher's; Patina hosts nothing. The CAMELYON16, CPTAC-OV
+Every URL is the publisher's. The CAMELYON16, CPTAC-OV
 and TCGA-UVM files load in `mlcroissant` 1.0 (warnings only: versions that
 are not semver and no `datePublished`).
 
@@ -778,6 +841,9 @@ overview levels differ because wsi-rs builds them another way.
 
 ## Not built yet
 
+- **A whole study in one step**: download it (on this computer, or as a server
+  job) and have its catalog slides read the copy, keeping cases, labels, layers
+  and views. See [what works today](#keep-a-copy-of-a-whole-study).
 - **More nuclei layers.** IDC's Pan-Cancer nuclei cover 14 TCGA studies
   (BLCA, BRCA, CESC, COAD, GBM, LUAD, LUSC, PAAD, PRAD, READ, SKCM, STAD, UCEC,
   UVM); only UVM has them here. Each other TCGA entry gets its layer from
