@@ -345,6 +345,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `POST /projects/{p}/slides/register` | add up to 200 server files (or, for administrators, streamed `s3://` / `gs://` URLs) at once, each with its case (the `Case` key-value) and key-values, into a dataset and under tags; `source` names the key-values' metadata source (`user`, or `catalog:<id>`); files already in the project are reused, failures reported per file; the registration finishes even if the client stops waiting |
 | `GET, PUT /projects/{p}/phi` | each slide's PHI status; set `flagged` or `contains_phi` (annotate), or `unknown` (organise); `no_findings`, `deidentified` and `public_source` are refused by hand |
 | `GET .../slides/{s}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | pixels (JPEG tiles, cached in memory; multichannel tiles as `application/x-patina-channels`, `?c=0,3` for some channels) |
+| `POST .../slides/{s}/region`, `GET .../slides/{s}/views` | any region as one picture, and what was looked at ([below](#pictures-of-regions-and-what-was-looked-at)) |
 | `GET /images/{i}/info`, `.../tiles/{level}/{col}/{row}`, `.../associated/{name}` | the same pixels by image, the URL clients get for a linked slide; readable by anyone who can see a project that uses the image |
 | `GET, PUT .../slides/{s}/annotations`, `GET .../annotations/revisions[/{n}]` | annotations and their history |
 | `GET .../slides/{s}/display`, `PUT /projects/{p}/display`, `GET, PUT .../slides/{s}/thumbnail` | display settings and thumbnails |
@@ -367,6 +368,45 @@ Outside `/api/v1`: `POST /mcp` is remote MCP for agents (it names itself
 `patina-server`; the desktop app's own MCP is `patina-desktop`), acting as the
 signed-in user through these same routes, and `/` serves the browser
 version when the server has one ([web.md](web.md)).
+
+### Pictures of regions, and what was looked at
+
+`POST /projects/{p}/slides/{s}/region` (MCP `get_region`) draws any part of
+a slide as one JPEG or PNG on the server, so an agent can look at slides
+with no Patina window open. It works on every format the server reads.
+
+- **Where**: `region` (`[x, y, width, height]` in level-0 pixels) or
+  `annotation` (its id; shown with a margin); the whole slide when both are
+  left out. A region that runs past the slide is clipped.
+- **Size**: `max_size` is the longest side in pixels: 1024 unless given, at
+  most 1932, the largest square Claude's vision takes without shrinking it.
+  A small region is not enlarged beyond the scan.
+- **Channels** (multichannel slides): names or indices, or
+  `{"channel": "CD8", "min": 200, "max": 4000, "color": "#ff0000"}`.
+- **Contrast**: `saved` (default) uses the slide's saved display settings,
+  or `auto` when there are none; `auto` ranges each channel over the slide;
+  `region` stretches each channel to the values inside the region, which
+  brings out faint marks. On an RGB slide `auto` shows it as scanned.
+
+Shrinking averages every pixel of the pyramid level it reads, so a thin pen
+line stays in an overview. The reply has the region shown, the level it was
+read from, `downsample`, `um_per_px` (microns per pixel of the picture; null
+when the scan's pixel size is not known) and each channel's range.
+
+Every region is recorded before it is sent (table `slide_view` in
+`server.db`, append-only) and audited as `slide_region`: who, when, where,
+at what zoom, and which channels with which ranges. Tiles an agent reads
+with `get_tile` are recorded too. `GET .../slides/{s}/views` (MCP
+`viewed_regions`) lists them, newest first, with the fraction of the slide,
+and of a band along its edge (5% of the shorter side, where writing often
+is), that was seen at each zoom or finer. `um_per_px` or `downsample` asks
+for one zoom, `channel` counts only views that showed that channel, and
+`since` only later ones. Looking at a slide in the desktop app or a browser
+is not recorded, so this measures what an agent was shown, not what a
+person has seen.
+
+On a [read-only](#a-server-open-to-the-public) server regions still draw,
+and are still recorded.
 
 ## Not yet
 

@@ -45,6 +45,7 @@ pub mod openapi;
 pub mod phi;
 pub mod pixels;
 pub mod publish;
+pub mod regions;
 pub mod review;
 pub mod server;
 pub mod site;

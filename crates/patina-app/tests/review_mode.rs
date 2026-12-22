@@ -184,6 +184,20 @@ fn review_mode_walks_the_cases_on_this_computer() {
         .unwrap_err();
     assert!(e.contains("review mode"), "{e}");
 
+    // An agent has been through case A before anyone opens it.
+    run(&mut h, "project.open", json!({ "path": "Alpha" }));
+    run(
+        &mut h,
+        "review.triage",
+        json!({"slides": [
+                {"slide": id("s1"), "tier": "pen", "why": "a ring around the tissue"},
+                {"slide": id("s2"), "tier": "look", "why": "a faint mark at the left edge"}],
+            "case": "A", "summary": "A ring, and one mark to look at",
+            "agent": "triage-bot", "model": "m1"}),
+    );
+    run(&mut h, "project.close", json!({}));
+    settle(&mut h);
+
     // ---- Entering from My work: Continue on the first case (A).
     let w = run(&mut h, "work.list", json!({}));
     assert_eq!(w["local"]["items"].as_array().unwrap().len(), 4, "{w}");
@@ -214,6 +228,16 @@ fn review_mode_walks_the_cases_on_this_computer() {
         .filter(|c| c["current"] == true)
         .collect();
     assert_eq!(cur.len(), 1, "{p}");
+    // The case bar says what the agent found, the sheet why.
+    assert_eq!(p["current"]["tier"], "look", "{p}");
+    assert_eq!(p["current"]["slides"][0]["tier"], "pen", "{p}");
+    assert!(h.query_by_label("Agent: Look closer").is_some());
+    assert!(
+        h.query_by_label("A ring, and one mark to look at")
+            .is_some()
+    );
+    assert!(h.query_by_label("Agent's triage: Pen mark").is_some());
+    assert!(h.query_by_label("a ring around the tissue").is_some());
     shot(&mut h, "review-mode.png");
 
     // ---- Sign off moves on by default: A's other slide, then case B.

@@ -439,6 +439,28 @@ fn a_person_accepts_suggestions_and_signs_off_clean_slides() {
     let first = sheet["items"][0].clone();
     let key = first["key"].as_str().unwrap().to_owned();
 
+    // The agent's triage shows at the top of the sheet and answers nothing.
+    let id = sheet["slide"]["id"].as_str().unwrap().to_owned();
+    run(
+        &mut h,
+        "review.triage",
+        json!({"slides": [{"slide": id, "tier": "text", "why": "a label by the edge"}],
+            "case": "fake-phi.tif", "summary": "One labelled slide",
+            "agent": "triage-bot", "model": "m1", "prompt_version": "v3"}),
+    );
+    settle(&mut h);
+    let after = run(&mut h, "review.sheet", json!({}));
+    assert_eq!(after["triage"]["tier"], "text", "{after}");
+    assert_eq!(after["triage"]["agent"], "triage-bot", "{after}");
+    assert_eq!(after["outcome"], sheet["outcome"], "{after}");
+    assert!(h.query_by_label("Agent's triage: Writing").is_some());
+    assert!(h.query_by_label("a label by the edge").is_some());
+    assert!(h.query_by_label("Case: One labelled slide").is_some());
+    assert!(
+        h.query_by_label_contains("triage-bot (m1, prompt v3)")
+            .is_some()
+    );
+
     // The agent suggests; a suggestion is not an answer, and accepting is
     // the person's.
     let out = run(

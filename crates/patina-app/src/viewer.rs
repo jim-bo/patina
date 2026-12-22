@@ -5613,6 +5613,35 @@ impl ViewerApp {
             ui.add_space(4.0);
         }
         ui.heading("PHI review");
+        // What an agent's triage said, before the check's own findings. In
+        // review mode the case's line is in the case bar.
+        let call = patina_core::review_triage::of(slide);
+        let case =
+            patina_core::review_triage::case_on(slide).filter(|_| self.state.review_mode.is_none());
+        if call.is_some() || case.is_some() {
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if let Some(c) = &call {
+                    ui.colored_label(
+                        crate::review_mode::tier_colour(c.tier),
+                        format!("Agent's triage: {}", c.tier.label()),
+                    );
+                    ui.label(&c.why);
+                }
+                if let Some(c) = &case {
+                    ui.label(format!("Case: {}", c.summary));
+                }
+                if let Some(a) = call
+                    .as_ref()
+                    .map(|c| &c.author)
+                    .or(case.as_ref().map(|c| &c.author))
+                {
+                    ui.weak(format!("{}, {}", a.describe(), short_time(&a.at)));
+                }
+                ui.weak("A suggestion only: it answers nothing below.");
+            });
+            ui.add_space(4.0);
+        }
         if !sheet.checked {
             ui.label("This slide has not been checked for PHI yet.");
             if ui.button("Check for PHI").clicked() {

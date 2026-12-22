@@ -166,7 +166,9 @@ a PHI status per slide that an agent may tighten but never clear.
 Only the server has: `audit_log` and `annotation_revisions` (history),
 `list_server_files` (browsing the server's slide folders), `list_jobs` and
 `cancel_job` across all the user's jobs, `download_models` into the server,
-and `get_tile`. It also works across projects in one session, where the
+`get_tile`, and `get_region` and `viewed_regions` (any part of a slide as
+a picture with no window open, and what was looked at;
+[server.md](server.md#pictures-of-regions-and-what-was-looked-at)). It also works across projects in one session, where the
 desktop works on the one open project.
 
 ## Tools
@@ -204,7 +206,7 @@ ignored. A command that takes no arguments refuses any.
 | `objects_classes`, `objects_add_class` | The classification list |
 | `edit_undo`, `edit_redo` | Undo and redo, for the agent's and the person's changes alike |
 | `project_new`, `project_open`, `project_add_slides`, `project_list_slides`, `project_open_slide`, `project_tag`, `project_set_metadata`, `project_import_csv`, `project_import_qupath`, `project_link`, `project_move`, `project_paste_display`, ... | Projects: create and open them, add slides, filter, organise into datasets, tag, set and import metadata, copy display settings. See [projects.md](projects.md) |
-| `review_start`, `review_status`, `review_decide`, `review_next`, `review_next_undecided`, `review_export`, `review_import_candidates`, `review_sheet`, `suggest_answers`, ... | Review queues: step through a project's tagged slides, record a decision on each, export the decisions and Redact regions; read a slide's PHI decision sheet and suggest answers on it (a person accepts them and signs off). See [review.md](review.md) |
+| `review_start`, `review_status`, `review_decide`, `review_next`, `review_next_undecided`, `review_export`, `review_import_candidates`, `review_sheet`, `suggest_answers`, `suggest_triage` (`review_triage` on the desktop), ... | Review queues: step through a project's tagged slides, record a decision on each, export the decisions and Redact regions; read a slide's PHI decision sheet and suggest answers on it (a person accepts them and signs off). See [review.md](review.md) |
 | `work_list`, `work_open`, `workflow_create`, `workflow_assign`, `workflow_distribute`, `workflow_status` | My work and review workflows: the cases to review on this computer and each server, opening one, and handing a server project's cases out to reviewers. See [workflows.md](workflows.md) |
 | `analysis_detectors`, `analysis_detect`, `analysis_status`, `analysis_cancel` | Cell detection (StarDist and any detector an extension adds) on an annotation, a rectangle or the whole slide, in the background. `wait` returns when it has finished. See [analysis.md](analysis.md) |
 | `analysis_list_models`, `analysis_download_models`, `analysis_download_status`, `settings_data_folder` | Download models into the data folder, and get or set that folder |

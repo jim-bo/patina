@@ -86,6 +86,42 @@ reviewer gave stay, and the reviewer still signs off. Suggestions are kept
 as the slide pair `review.suggestions`; `outcome.suggested` counts those
 waiting.
 
+#### An agent's triage
+
+Before a person opens a case, an agent can also look at the images
+themselves and record how risky each one looks (`review.triage`;
+`suggest_triage` on a server):
+
+| Tier | Meaning |
+| --- | --- |
+| `none` | nothing on the glass that could identify anyone |
+| `pen` | pen marks with no characters |
+| `look` | something the agent could not settle |
+| `text` | writing, a label or a sticker |
+
+Each comes with one line saying why, and a case can have a one-line
+summary. The sheet shows the slide's tier and reason at the top, with the
+agent, model and prompt version that made it; review mode's case bar shows
+the case's ([review-mode.md](review-mode.md#the-case-bar)). A case's tier
+is the riskiest of its slides'. An agent may set it higher
+(`case_tier`), but a lower one never hides a slide's.
+
+A triage is a note for the reviewer and nothing else: it answers no item,
+changes no PHI status and signs nothing off. It is kept apart from the
+answers, in the slide pairs `review.triage` and `review.case_triage` (the
+case's, on each of its slides that is not signed off). A later call
+replaces an earlier one, and the audit log keeps both; once a slide is
+signed off its triage no longer changes. A reason should say what kind of
+writing there is and where, never copy it.
+
+On a server the agent needs no Patina window for this. `get_region` gives
+it any part of a slide as a picture, and the server records every region
+it was given, so a tier can be read next to what was looked at
+(`viewed_regions`). See
+[server.md](server.md#pictures-of-regions-and-what-was-looked-at).
+
+#### Slides with nothing found
+
 A slide the check found nothing on has an empty sheet. My work offers
 **Sign off N slides with nothing found** for each project with such slides
 in the person's own cases (`work.sign-off-clean`; `review.sign-off-clean`
@@ -293,6 +329,7 @@ can be finished in the desktop viewer and the other way round.
 | `GET .../review/values?slide=` | | The real values of its metadata fields, for the person reviewing in the viewer (needs the right to annotate; audited as `review_values`) |
 | `POST .../review/answer` | (none) | `slide`, `key`, `answer` (null clears it) |
 | `POST .../review/suggest` | `suggest_answers` | `slide`, `suggestions`: `{key, answer, why}`; suggested answers the reviewer accepts or overrules; audited as `review_suggest` |
+| `POST .../review/triage` | `suggest_triage` | `slides`: `{slide, tier, why}` (at most 200), `case` with `summary`, optional `case_tier`; `agent`, `model`, optional `prompt_version`; all or nothing; audited as `review_triage` per slide and `review_case_triage` |
 | `POST .../review/sign-off-clean` | (none) | `slides` (at most 1000), optional `note`: sign off those whose check found nothing; refused to agents; each audited as `review_sign_off` with `clean: true` |
 | `POST .../review/sign-off` | (none) | `slide`, optional `note`: checks the sheet, writes the sign-off pairs and sets the PHI status in `server.db`; the reply carries `phi` |
 | `POST .../review/copy` | (none) | `slide`: make a de-identified copy of a signed-off slide in the server's data folder and add it to the project as `deidentified`; needs the right to organise; audited as `review_copy`. The reply names the file, never the folder |

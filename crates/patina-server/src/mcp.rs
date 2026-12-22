@@ -45,12 +45,17 @@ background job (phi_check runs it again); phi_status shows each slide's PHI stat
 flag slides but never clear them. For a large review, phi_triage sorts slides into buckets by case \
 and groups pipeline leaks by field; phi_certificate lists each slide's check and sign-off and says \
 whether the set is complete. To work through a review queue: review_start, then for each slide \
-in review_status look at it with get_tile (and its Candidate boxes with get_annotations), record \
+in review_status look at it with get_region (and its Candidate boxes with get_annotations), record \
 review_decide, and add Redact annotations with save_annotations where writing must be redacted; \
 review_import_candidates adds a detector's regions and review_export returns the decisions as CSV \
 and the Redact regions as GeoJSON. review_sheet shows what a person must answer on a slide before \
 signing it off; suggest_answers puts an agent's suggested answer (with a reason) on its items for \
-the reviewer to accept or overrule; only a person signs off. To hand review out to people: create_workflow with \
+the reviewer to accept or overrule; only a person signs off. To look at slides with no window \
+open, get_region gives any area as one picture (the whole slide, then closer; on a multichannel \
+slide choose channels, and contrast region brings out faint marks); viewed_regions says what has \
+been looked at and how much of the slide and its edge that covers. suggest_triage then records how \
+risky each slide looks (none, pen, look, text) with a reason, and a line for the case, for the \
+reviewer to see; it approves nothing. To hand review out to people: create_workflow with \
 reviewers (distribute true shares the cases out), assign_cases to move cases, workflow_status for \
 progress (its grid gives each slide's state in every step); each reviewer sees their cases on My \
 work (my_work). A workflow follows a template (list_templates, get_template; check_template checks \
@@ -518,7 +523,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "get_tile",
         title: "Read a tile",
-        description: "One tile of a slide's pyramid as an image. Level 0 is full resolution; slide_info gives each level's tile grid. The coarsest level shows the whole slide in a few tiles.",
+        description: "One tile of an RGB slide's pyramid as an image. Level 0 is full resolution; slide_info gives each level's tile grid. get_region is usually easier: any area at any zoom in one picture, and the only way to see a multichannel slide.",
         schema: || {
             props(
                 json!({
@@ -544,6 +549,93 @@ const TOOLS: &[Tool] = &[
                 image: true,
                 ..ApiCall::get(path)
             })
+        },
+    },
+    Tool {
+        name: "get_region",
+        title: "Look at a region",
+        description: "Any region of a slide as one picture, with no Patina window needed. Give region [x, y, width, height] in level-0 pixels, or annotation (an id from get_annotations, shown with a small margin); leave both out for the whole slide. max_size is the picture's longest side in pixels (default 1024, at most 1932); a small region is not enlarged beyond the scan. On a multichannel slide choose channels (names or indices, or objects with their own min, max and color) and contrast: saved (default) uses the slide's saved display, or auto when none is saved; auto ranges each channel over the slide; region stretches each channel to the values in this region, which brings out faint writing. On an RGB slide auto shows it as scanned. The reply says which region was shown, the pyramid level read, downsample and um_per_px (microns per pixel of the picture, null when the scan's pixel size is not known), and the channels with their ranges. To find a point of the picture on the slide: region x + picture x * downsample. Every look is recorded (viewed_regions) and audited.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "region": region_xywh(),
+                    "annotation": { "type": "string", "description": "An annotation's id, instead of region." },
+                    "max_size": { "type": "integer", "minimum": 1, "maximum": crate::regions::MAX_SIZE, "description": "Longest side of the picture in pixels (default 1024)." },
+                    "channels": {
+                        "type": "array",
+                        "minItems": 1,
+                        "description": "Channels to show, such as [\"DAPI\", 3, {\"channel\": \"CD8\", \"min\": 200, \"max\": 4000, \"color\": \"#ff0000\"}]; the slide's visible ones when left out.",
+                        "items": { "anyOf": [
+                            { "type": "string" },
+                            { "type": "integer", "minimum": 0 },
+                            { "type": "object", "properties": {
+                                "channel": { "type": ["string", "integer"] },
+                                "min": { "type": "number" },
+                                "max": { "type": "number" },
+                                "color": { "type": "string", "description": "#rrggbb" }
+                            }, "required": ["channel"] }
+                        ] }
+                    },
+                    "contrast": { "type": "string", "enum": ["saved", "auto", "region"] },
+                    "format": { "type": "string", "enum": ["jpeg", "png"], "description": "jpeg (default), or png for exact pixels." }
+                }),
+                &["project", "slide"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut body = json!({});
+            for k in [
+                "region",
+                "annotation",
+                "max_size",
+                "channels",
+                "contrast",
+                "format",
+            ] {
+                if let Some(v) = a.get(k).filter(|v| !v.is_null()) {
+                    body[k] = v.clone();
+                }
+            }
+            Ok(ApiCall {
+                file: true,
+                ..ApiCall::with(Method::POST, format!("{}/region", slide(a)?), body)
+            })
+        },
+    },
+    Tool {
+        name: "viewed_regions",
+        title: "What was looked at",
+        description: "Which regions of a slide were looked at with get_region (or get_tile): when, by whom, at what zoom and with which channels, newest first, and coverage: the fraction (0 to 1) of the slide, and of a band along its edge where writing often is, seen at each zoom or finer. Give um_per_px (or downsample) for one zoom, channel to count only views that showed it, since (RFC 3339, UTC) for one session's views. Looking in the desktop app or the browser is not recorded.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "slide": { "type": "string" },
+                    "um_per_px": { "type": "number", "exclusiveMinimum": 0 },
+                    "downsample": { "type": "number", "exclusiveMinimum": 0 },
+                    "channel": { "type": ["string", "integer"], "description": "Channel name or index." },
+                    "since": { "type": "string" }
+                }),
+                &["project", "slide"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let q: Vec<String> = ["um_per_px", "downsample", "channel", "since"]
+                .iter()
+                .filter_map(|k| {
+                    let v = match a.get(*k)? {
+                        Value::Null => return None,
+                        Value::String(s) => s.clone(),
+                        v => v.to_string(),
+                    };
+                    Some(format!("{k}={}", seg(&v)))
+                })
+                .collect();
+            Ok(ApiCall::get(format!("{}/views?{}", slide(a)?, q.join("&"))))
         },
     },
     Tool {
@@ -1262,6 +1354,54 @@ const TOOLS: &[Tool] = &[
                 Method::POST,
                 format!("{}/review/suggest", project(a)?),
                 json!({ "slide": text(a, "slide")?, "suggestions": a["suggestions"].clone() }),
+            ))
+        },
+    },
+    Tool {
+        name: "suggest_triage",
+        title: "Suggest a triage",
+        description: "Record how risky slides look before a person reviews them, and a line on their case. slides is a list of {slide, tier, why}: none (nothing that could identify anyone), pen (pen marks, no characters), look (you could not settle it) or text (writing, a label, a sticker); why is one line for the reviewer. Do not copy names, dates or numbers you read into why or summary: say what kind of writing it is and where. case with summary adds one line on the whole case; its tier is the riskiest of its slides' unless case_tier sets a higher one. Say which agent and model you are, and your prompt_version. The reviewer sees it on the decision sheet and in the case bar. It answers nothing on the sheet, changes no PHI status and signs nothing off; calling again replaces your last call until the slide is signed off. Needs the right to annotate.",
+        schema: || {
+            let tiers = json!(
+                patina_core::review_triage::Tier::ALL.map(patina_core::review_triage::Tier::id)
+            );
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "slides": {
+                        "type": "array",
+                        "maxItems": patina_core::review_triage::MAX_SLIDES,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "slide": { "type": "string", "description": "Slide id (or a name unique in the project)." },
+                                "tier": { "type": "string", "enum": tiers },
+                                "why": { "type": "string", "description": "One line for the reviewer." }
+                            },
+                            "required": ["slide", "tier", "why"]
+                        }
+                    },
+                    "case": { "type": "string", "description": "The case summary is about." },
+                    "summary": { "type": "string", "description": "One line on the case." },
+                    "case_tier": { "type": "string", "enum": tiers, "description": "Only to rate the case higher than its slides." },
+                    "agent": { "type": "string", "description": "Your name." },
+                    "model": { "type": "string", "description": "The model you run on." },
+                    "prompt_version": { "type": "string", "description": "The version of your instructions." }
+                }),
+                &["project", "agent", "model"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = a.clone();
+            if let Some(o) = body.as_object_mut() {
+                o.remove("project");
+                o.retain(|_, v| !v.is_null());
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/review/triage", project(a)?),
+                body,
             ))
         },
     },
@@ -2373,7 +2513,7 @@ async fn call_tool(
             .and_then(|d| d.as_str().map(str::to_owned))
     {
         let mime = v["mime"].as_str().unwrap_or("application/octet-stream");
-        let file = if mime == "image/png" {
+        let file = if mime == "image/png" || mime == "image/jpeg" {
             json!({ "type": "image", "data": data, "mimeType": mime })
         } else {
             let name = v["file"].as_str().unwrap_or("figure");
