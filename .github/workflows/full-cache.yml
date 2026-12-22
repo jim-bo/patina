@@ -1,0 +1,96 @@
+name: Full-check caches
+
+# Compiles the dependencies of the full checks (full.yml) on main and keeps
+# them in the Actions cache, where every pull request, branch and tag run can
+# read them. Without this each full run compiled every dependency again,
+# about 15 minutes on Linux and 23 on macOS.
+#
+# Only dependencies are kept (rust-cache drops Patina's own crates), so this
+# runs when a manifest or the lock file changes, and daily for a new stable
+# Rust. When the cache already fits, a job stops after restoring it.
+#
+# The build commands and the CARGO_* and RUST_* variables must match
+# full.yml's: both decide what the cache can serve.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.lock"
+      - "**/Cargo.toml"
+      - ".github/workflows/full-cache.yml"
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write # delete the cache a new one replaces
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # full.yml's "test with GPU/UI".
+  tests:
+    name: tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ["ubuntu-latest", "macos-latest"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        id: cache
+        with:
+          shared-key: full-tests
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo build --profile ci --workspace --all-targets
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo build --profile ci -p patina-app --features ext-example --test analysis
+      - &make-room
+        name: Delete the cache this one replaces
+        # Before the new one is saved (after the last step), so the two do
+        # not both count towards the repository's 10 GB.
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHES: repos/${{ github.repository }}/actions/caches
+          KIND: ${{ github.job == 'tests' && 'full-tests' || 'full-release' }}
+        run: |
+          # rust-cache names the system as uname does: Linux, Darwin.
+          KEY="v0-rust-$KIND-$(uname -s)-"
+          gh api -X GET "$CACHES" -f key="$KEY" -f ref="$GITHUB_REF" \
+            --jq '.actions_caches[] | "\(.id) \(.key)"' | while read -r id key; do
+            echo "deleting $key"
+            gh api -X DELETE "$CACHES/$id" --silent || echo "::warning::could not delete $key"
+          done
+
+  # full.yml's "release build" and Linux screenshot.
+  release:
+    name: release (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        id: cache
+        with:
+          shared-key: full-release
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo build --release -p patina-app -p patina-server
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo build --release -p patina-core --example synthetic_data
+      # The browser build's dependencies. `trunk build --release` runs this.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --release --target wasm32-unknown-unknown -p patina-app
+      - *make-room

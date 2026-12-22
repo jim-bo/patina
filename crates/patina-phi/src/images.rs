@@ -297,14 +297,140 @@ pub fn overview(src: &dyn TileSource) -> Option<(Rgb, f64)> {
     if !matches!(info.channels, patina_core::Channels::Rgb) {
         return None;
     }
-    let levels = &info.levels;
-    // The finest level that fits; else the coarsest.
-    let level = (0..levels.len())
-        .find(|&l| levels[l].width.max(levels[l].height) <= u64::from(OVERVIEW_MAX))
-        .unwrap_or(levels.len().saturating_sub(1));
+    let level = overview_level(info);
     let img = stitch(src, level, 8192)?;
     let down = info.width() as f64 / f64::from(img.width.max(1));
     Some((img, down))
+}
+
+/// The finest level no larger than [`OVERVIEW_MAX`] on its longer side;
+/// else the coarsest.
+fn overview_level(info: &patina_core::SlideInfo) -> usize {
+    let levels = &info.levels;
+    (0..levels.len())
+        .find(|&l| levels[l].width.max(levels[l].height) <= u64::from(OVERVIEW_MAX))
+        .unwrap_or(levels.len().saturating_sub(1))
+}
+
+/// Several intensity images of the same area: a multichannel overview.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Planes {
+    pub width: u32,
+    pub height: u32,
+    /// One image per channel, `width * height` samples each, row by row.
+    /// Pixels that could not be read are NaN.
+    pub planes: Vec<Vec<f32>>,
+}
+
+impl Planes {
+    /// Every plane averaged over `k` by `k` blocks. A block with an
+    /// unread pixel is unread.
+    pub fn shrink(&self, k: u32) -> Self {
+        let k = k.max(1);
+        let (w, h) = (self.width / k, self.height / k);
+        let (kk, ww, sw) = (k as usize, w as usize, self.width as usize);
+        let planes = self.planes.iter().map(|p| {
+            let mut out = vec![0f32; ww * h as usize];
+            for (y, row) in p.chunks_exact(sw).take(h as usize * kk).enumerate() {
+                let line = &mut out[y / kk * ww..][..ww];
+                for (o, block) in line.iter_mut().zip(row.chunks_exact(kk)) {
+                    *o += block.iter().sum::<f32>();
+                }
+            }
+            let n = (kk * kk) as f32;
+            out.iter_mut().for_each(|v| *v /= n);
+            out
+        });
+        Self {
+            width: w,
+            height: h,
+            planes: planes.collect(),
+        }
+    }
+}
+
+/// Largest side of a level [`channel_overview`] reads: a slide without
+/// smaller levels would take too long.
+const CHANNEL_LEVEL_MAX: u64 = 16_384;
+
+/// The whole of a multichannel slide, every channel, averaged down to about
+/// [`OVERVIEW_MAX`] when its coarsest level is larger, and the downsample
+/// from level 0. `None` for RGB slides, for slides whose coarsest level is
+/// far too large, and when nothing could be read.
+pub fn channel_overview(src: &dyn TileSource) -> Option<(Planes, f64)> {
+    let info = src.info();
+    let patina_core::Channels::Multi { channels, .. } = &info.channels else {
+        return None;
+    };
+    let level = overview_level(info);
+    let lv = info.levels.get(level)?;
+    let side = lv.width.max(lv.height);
+    if channels.is_empty() || side > CHANNEL_LEVEL_MAX {
+        return None;
+    }
+    // Averaged tile by tile, so memory stays small however large the level.
+    let k = side.div_ceil(u64::from(OVERVIEW_MAX)).max(1) as usize;
+    let (w, h) = (lv.width as usize / k, lv.height as usize / k);
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let (cols, rows) = info.tile_grid(level as u32)?;
+    let mut planes = vec![vec![0f32; w * h]; channels.len()];
+    let mut counts = vec![vec![0u16; w * h]; channels.len()];
+    for row in 0..rows {
+        for col in 0..cols {
+            let key = TileKey::new(level as u32, col, row);
+            let (x0, y0, _, _) = info.tile_bounds(key)?;
+            let Ok(t) = pollster::block_on(src.tile(key)) else {
+                continue;
+            };
+            let TileData::Channels {
+                pixel_type,
+                channels: have,
+                planes: tile,
+            } = &t.data
+            else {
+                continue;
+            };
+            let (x0, y0, tw) = (x0 as usize, y0 as usize, t.width as usize);
+            for (c, samples) in have.iter().zip(tile) {
+                let c = *c as usize;
+                let (Some(out), Some(count)) = (planes.get_mut(c), counts.get_mut(c)) else {
+                    continue;
+                };
+                for ty in 0..(t.height as usize).min((h * k).saturating_sub(y0)) {
+                    for tx in 0..tw.min((w * k).saturating_sub(x0)) {
+                        let i = (y0 + ty) / k * w + (x0 + tx) / k;
+                        out[i] += pixel_type.sample(samples, ty * tw + tx);
+                        count[i] += 1;
+                    }
+                }
+            }
+        }
+    }
+    let whole = (k * k) as u16;
+    let mut read = false;
+    for (v, n) in planes
+        .iter_mut()
+        .flatten()
+        .zip(counts.into_iter().flatten())
+    {
+        if n == whole {
+            *v /= f32::from(whole);
+            read = true;
+        } else {
+            *v = f32::NAN;
+        }
+    }
+    let down = info.width() as f64 / w as f64;
+    read.then_some((
+        Planes {
+            width: w as u32,
+            height: h as u32,
+            planes,
+        },
+        down,
+    ))
 }
 
 /// One level of an RGB slide, stitched from its tiles, at most `max` on

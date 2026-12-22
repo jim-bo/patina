@@ -196,6 +196,8 @@ pub struct Server {
     /// The DICOM archive behind `/dicomweb` (`[dicom]`), opened when first
     /// needed.
     pub(crate) dicom: crate::dicomweb::Archive,
+    /// Public studies kept on this server's storage.
+    pub(crate) copies: Arc<patina_catalog::Copies>,
     /// The Imaging Data Commons index, built when first searched.
     pub(crate) idc: crate::idc::IdcIndex,
     /// Thumbnails being made (`GET .../thumbnail`).
@@ -623,6 +625,18 @@ impl Server {
                 .max_capacity(100_000)
                 .time_to_live(std::time::Duration::from_secs(24 * 3600))
                 .build(),
+            copies: {
+                // `patina serve` keeps its data in `server` inside the
+                // desktop app's settings folder, and uses the app's copies.
+                let app = cfg
+                    .data_dir
+                    .parent()
+                    .filter(|_| cfg.data_dir.file_name().is_some_and(|n| n == "server"));
+                let also: Vec<PathBuf> = app.map(PathBuf::from).into_iter().collect();
+                let c = patina_catalog::Copies::open(&cfg.data_dir, &also);
+                c.start();
+                c
+            },
             detectors: std::sync::RwLock::new(Vec::new()),
             extra_detectors: Mutex::new(Vec::new()),
             db,

@@ -243,7 +243,7 @@ pub fn plan_json(
     phi_check: bool,
     target: Value,
 ) -> Value {
-    let (rows, skipped): (Vec<_>, Vec<_>) = picked.iter().partition(|r| r.action == "stream");
+    let (rows, skipped): (Vec<_>, Vec<_>) = picked.iter().partition(|r| crate::copies::opens(r));
     let cases: BTreeSet<&str> = rows.iter().map(|r| r.case.as_str()).collect();
     let mut datasets: BTreeMap<String, usize> = BTreeMap::new();
     for r in &rows {
@@ -269,7 +269,10 @@ pub fn plan_json(
                 .iter()
                 .filter_map(|r| l.row_for(lock, &r.slide))
                 .collect();
-            let refs: Vec<&LockRow> = files.iter().collect();
+            let refs: Vec<&LockRow> = files
+                .iter()
+                .filter(|r| crate::copies::held(r).is_none())
+                .collect();
             let need = crate::bytes_needed(&refs, dir);
             fetch_total += need;
             json!({

@@ -6,11 +6,11 @@ how it works.
 Built in Phase 13a and 13b (first part). The design and the inventory of
 public sources are in [public-datasets.md](public-datasets.md).
 
-Patina comes with no image data. By default it reads
-public datasets from the buckets their publishers keep, streams slides from
-there with range requests, and keeps only a size-capped block cache on the
-person's own computer. You can also [keep a copy of a whole
-study](#keep-a-copy-of-a-whole-study) on your own storage.
+The Patina project hosts none of this data. Patina reads public datasets from
+the buckets their publishers keep, streams slides from there with range
+requests, and keeps a size-capped block cache on the person's own computer.
+Nothing more is copied unless you ask for a [local copy](#keep-a-local-copy)
+of a study, on your own disk or server.
 
 ## In the app
 
@@ -68,10 +68,8 @@ The bar at the bottom stays in view:
   nothing. Server adds run in the background with a progress bar, in batches
   through the same code as `patina catalog add`, and the outcome (added,
   already there, failed) shows in the bar.
-- **Download** to a folder you choose. The bar shows the size against the
-  folder's free space (keeping 1 GB spare) and only enables the button when
-  it fits; files already there count as done and partial files resume. It
-  shows progress and can stop after the current file.
+- **Local copy** keeps the study, or the slides ticked, on a disk of yours:
+  see [Keep a local copy](#keep-a-local-copy).
 
 The same works from the command line and for agents:
 
@@ -97,6 +95,9 @@ patina catalog fetch tcga-chol@2026-12-13.lock.tsv --all --filter DX1 --to data/
 | `catalog.open` | Stream a slide (`id` and `slide`, or `url`), or fetch a scan in the background and open it |
 | `catalog.add-to-project` | Add a resolved dataset's slides (all, a `filter`, or named `slides`) to the open project, streamed, with catalog info, a dataset per label and its annotation layers |
 | `catalog.add-layer` | Put a dataset's annotation layers on the project's slides from it (see below) |
+| `catalog.keep-copy` | Keep a [local copy](#keep-a-local-copy) of a study, or of chosen slides, downloading in the background |
+| `catalog.copies` | The local copies: folder, state, files and bytes done, what failed |
+| `catalog.pause-copy` | Pause a copy's download, or carry on with it (`paused: false`) |
 
 Resolving only reads the source's listing, so it is safe for agents.
 
@@ -109,67 +110,76 @@ label (`normal` becomes **Normal**), reusing a dataset of that name if the
 project has one. Download-only slides are skipped and listed. Adding again is
 safe: the same URL is the same slide.
 
-### Keep a copy of a whole study
+### Keep a local copy
 
-A downloaded study opens without the internet and stays as it was if the
-publisher changes or removes it. Check its size and licence first: some are
-terabytes, and serving a copy to other people counts as sharing it.
+![TCGA-CHOL with 6 of 11 chosen files on disk, the download's speed and time left, and Pause and Delete copy](../screenshots/local-copy.png)
 
-In the app, open the dataset, tick nothing, choose a **Folder…** and press
-**Download**. This takes every slide and scan listed. On the command line:
+Browse now, fill in behind: slides open straight away by streaming while the
+study downloads in the background, and each one is read from your disk as
+soon as its file is there. When it finishes, the whole study is on your disk
+and its slides open without a network.
+
+1. **File > Data catalog…**, then **Open dataset**.
+2. In the **Local copy** row at the bottom, choose a **Folder…**: any folder
+   on this computer or an attached drive. The row shows the size against the
+   free space there, and the button works only when it fits with 1 GB to
+   spare.
+3. **Keep a copy**. With nothing ticked or filtered that is the whole study,
+   including its scans, masks and annotation files; with slides ticked it is
+   those slides and their annotation layers. Doing it again with other slides
+   adds them.
+
+The row then shows files and bytes done, the speed and the time left, with
+**Pause** and **Resume**. A tick beside a size in the table marks a file that
+is on your disk. You can open slides, add the study to a project, or close the
+catalog meanwhile. The search page lists every copy under **Local copies**.
+
+- **A slide stays the same slide.** A project goes on knowing it by its
+  publisher's URL, so its annotations, detections, links, case and licence
+  are untouched whether it is streamed or read from the copy. Slides already
+  in a project change over too, an open one within about 20 seconds.
+- **What you open comes first.** A slide opened while it still streams goes to
+  the front of the queue. Three files download side by side.
+- **Every file is checked** against the lock (size, then its checksum when the
+  source gives one) before it is used. One that fails is tried four times,
+  then named in the row; **Try again** repeats it.
+- **It carries on by itself** after a lost connection, a restart of Patina or
+  an unplugged drive, from the part of each file already there. A paused copy
+  stays paused.
+- **If the drive is away**, its slides stream again until it is back.
+- **Delete copy…** asks first, then deletes the files Patina put there and
+  nothing else in the folder. The slides stay in your projects and stream
+  again. Agents can start and pause a copy but not delete one.
 
 ```sh
-patina catalog resolve camelyon16                                           # writes camelyon16@2016.1.lock.tsv
-patina catalog fetch camelyon16@2016.1.lock.tsv --all --to /data/camelyon16
+patina catalog keep tcga-chol --to /data/slides        # all of it; Ctrl+C and run again to carry on
+patina catalog keep tcga-chol --filter DX1             # just those slides, in the last folder used
+patina catalog copies                                  # what is kept, and how far along
+patina catalog copies pause tcga-chol                  # or resume, or delete
 ```
 
-Both check the disk has room, check each file's size (and its checksum where
-the source gives one), and pick up where they stopped when run again. `fetch
---all` takes **slides only**: name scans, masks and annotation files by their
-key from the lock file.
+The files are in `<folder>/<dataset id>/` under the publisher's own names, so
+other programs can read them. Beside them, `patina-copy.tsv` lists what the
+copy holds. The list of copies is `local-copies.json` in the settings folder.
 
-Then add the copies to a project. How depends on how the publisher stores the
-slides:
+`patina catalog fetch` is the plain download for scripts: it puts files in a
+folder and Patina does not link them to the slides that stream.
 
-- **One file per slide** (the CAMELYON, Orion, TIGER and other challenge
-  datasets, and the TCGA ones that come from GDC). Use **File > Add folder of
-  slides…**, or for a server make the folder one of its [storage
-  locations](../storage.md).
-- **One folder per slide** (every Imaging Data Commons dataset). Add **one
-  `.dcm` file from each folder**: Patina reads the rest of the folder with it.
-  Adding the whole folder lists every `.dcm` file as its own slide. Keep these
-  copies on a disk or shared folder; an S3 storage location does not open them
-  whole.
-- **Scans**: open the scan's folder with **File > Open folder (OME-Zarr or
-  DICOM)…**. For a server, [pull the studies from the Imaging Data
-  Commons](../dicom-server.md#studies-from-the-imaging-data-commons) into a
-  project's archive instead.
+**On a server** an administrator can keep a copy for everybody. The server
+then reads those slides from its own disk, in every project that has them:
 
-Patina treats the copies as ordinary slides, not as the catalog's, so some
-things do not come with them:
+| Tool | Route | What |
+| --- | --- | --- |
+| `catalog_keep_copy` | `POST /catalog/{id}/copy` | keep the study, or the slides chosen with `slides`, `where` or `filter` |
+| `catalog_copies` | `GET /catalog/copies` | every copy and how far along it is |
+| `catalog_pause_copy` | `PATCH /catalog/{id}/copy` | pause it, or carry on |
+| | `DELETE /catalog/{id}/copy` | delete its files |
 
-- **Case, label, stain and licence.** For datasets with one file per slide,
-  make a CSV from the lock file and load it with **File > Import metadata from
-  CSV…**:
-
-  ```sh
-  grep -v '^#' camelyon16@2016.1.lock.tsv | python3 -c "
-  import csv, sys
-  out = csv.writer(sys.stdout)
-  out.writerow(['File', 'Case', 'Label', 'Stain', 'Licence'])
-  for r in csv.DictReader(sys.stdin, delimiter='\t'):
-      if r['role'] == 'slide':
-          out.writerow([r['key'].split('/')[-1], r['case'], r['dataset'], r['stain'], r['licence']])
-  " > camelyon16.csv
-  ```
-
-- **Annotation layers and channel views.** `catalog.add-layer` only finds
-  slides added from the catalog, so these need the streamed slides.
-- **The public-source mark.** New copies are checked for PHI like any other
-  slide.
-
-There is no single step yet that downloads a study and points its catalog
-slides at the copy, and no server job that does it.
+Copies go to `<data dir>/catalog-copies` unless `folder` names another: a full
+path, or a `loc://` address in a [storage location](../storage.md) that is a
+shared folder (not a bucket). There is no screen for this in the browser yet.
+The desktop app and the `patina serve` server on the same computer use each
+other's copies.
 
 ### Annotation layers
 
@@ -409,7 +419,8 @@ doing it:
  "phi": {"check": false, "state": "public_source"}}
 ```
 
-Slides stream, so they copy nothing; layer files are fetched into the
+Slides stream, or are read from a [local copy](#keep-a-local-copy), so adding
+them copies nothing; layer files are fetched into the
 settings folder, and `fits` compares what is still to fetch (plus 1 GB
 spare, as `patina catalog fetch` keeps) with the free space there. An agent
 can load any size from the catalog (no approval step); the plan is how it
@@ -841,9 +852,6 @@ overview levels differ because wsi-rs builds them another way.
 
 ## Not built yet
 
-- **A whole study in one step**: download it (on this computer, or as a server
-  job) and have its catalog slides read the copy, keeping cases, labels, layers
-  and views. See [what works today](#keep-a-copy-of-a-whole-study).
 - **More nuclei layers.** IDC's Pan-Cancer nuclei cover 14 TCGA studies
   (BLCA, BRCA, CESC, COAD, GBM, LUAD, LUSC, PAAD, PRAD, READ, SKCM, STAD, UCEC,
   UVM); only UVM has them here. Each other TCGA entry gets its layer from

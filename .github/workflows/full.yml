@@ -29,9 +29,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-# No job here saves a build cache: tag runs cannot share theirs, and the
-# repository's 10 GB is kept for main's quick-check caches (see ci.yml).
-# Runs restore main's caches where the key matches and build the rest.
+# No job here saves a build cache: tag runs cannot share theirs. They restore
+# the ones full-cache.yml keeps on main (shared keys full-tests and
+# full-release), so a run compiles Patina's own crates and not every
+# dependency. A job's build commands here must match the ones there, and the
+# CARGO_* and RUST_* variables too: both decide what the cache can serve.
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
@@ -62,7 +64,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ci-profile-core
+          shared-key: full-tests
           save-if: false
       # The UI tests (crates/patina-app/tests/ui.rs) render with wgpu. On
       # Linux that is Mesa's software Vulkan, which is also what the
@@ -84,7 +86,8 @@ jobs:
           python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
           echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
       - run: cargo build --profile ci --workspace --all-targets
-      - run: cargo test --profile ci --workspace
+      # Every failure in one run, not only the first crate's.
+      - run: cargo test --profile ci --workspace --no-fail-fast
       # The example extension compiled into the app, as EXTENDING.md describes.
       - run: cargo test --profile ci -p patina-app --features ext-example --test analysis
       - name: Upload snapshot diffs
@@ -109,6 +112,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # ci.yml's test job saves this one.
+          shared-key: ci-profile-core-test
           save-if: false
       - name: Start Keycloak
         run: |
@@ -116,7 +121,9 @@ jobs:
             -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
             -v "$PWD/crates/patina-server/tests/keycloak:/opt/keycloak/data/import:ro" \
             quay.io/keycloak/keycloak:26.4 start-dev --import-realm
-      - run: cargo build -p patina-server --test all
+      # The whole workspace is named so that dependencies get the features the
+      # cache was built with; `--test all` still picks only the server's tests.
+      - run: cargo build --profile ci --workspace --exclude patina-app --test all
       - name: Wait for Keycloak
         run: |
           for i in $(seq 1 90); do
@@ -129,7 +136,7 @@ jobs:
         env:
           PATINA_TEST_KEYCLOAK: http://127.0.0.1:8180
         run: |
-          cargo test -p patina-server --test all sso:: -- --nocapture
+          cargo test --profile ci --workspace --exclude patina-app --test all sso:: -- --nocapture
       - name: Keycloak log
         if: failure()
         run: docker logs keycloak 2>&1 | tail -200
@@ -202,6 +209,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Linux only; full-cache.yml keeps no macOS release build.
+          shared-key: full-release
           save-if: false
       - name: Install Xvfb and Mesa
         if: runner.os == 'Linux'
@@ -240,25 +249,19 @@ jobs:
           path: screenshots/
           if-no-files-found: warn
 
-  # End to end: the real release app under Xvfb, driven by a script that
-  # opens local, multiplex and server-hosted slides, clicks, drags, scrolls,
-  # presses keys and saves screenshots. Fails if any step fails. Also prints
-  # the pan benchmark (software rendering, so the numbers are only a smoke
-  # test; run `patina --bench` on real hardware for the 60 fps gate).
-  e2e:
+  # What the two jobs below drive: the release app, the server and the
+  # browser build, compiled once.
+  release-build:
     needs: gate
-    name: end to end (ubuntu-latest)
+    name: release build (ubuntu-latest)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          shared-key: full-release
           save-if: false
-      - name: Install Xvfb and Mesa
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb mesa-vulkan-drivers libegl1 libegl-mesa0 libvulkan1 libxkbcommon-x11-0
       - run: cargo build --release -p patina-app -p patina-server
       - run: cargo build --release -p patina-core --example synthetic_data
       # The browser build, served by `patina serve` and driven in headless
@@ -279,6 +282,40 @@ jobs:
       # /app/shell/).
       - name: Build the browser version
         run: scripts/build-web.sh
+      # A tar keeps the programs executable.
+      - name: Pack
+        run: |
+          tar czf release-build.tar.gz target/release/patina target/release/patina-server \
+            target/release/examples/synthetic_data crates/patina-app/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-build
+          path: release-build.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  # End to end: the real release app under Xvfb, driven by a script that
+  # opens local, multiplex and server-hosted slides, clicks, drags, scrolls,
+  # presses keys and saves screenshots. Fails if any step fails. Also prints
+  # the pan benchmark (software rendering, so the numbers are only a smoke
+  # test; run `patina --bench` on real hardware for the 60 fps gate).
+  e2e:
+    needs: release-build
+    name: end to end (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-build
+      - run: tar xzf release-build.tar.gz
+      - name: Install Xvfb and Mesa
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb mesa-vulkan-drivers libegl1 libegl-mesa0 libvulkan1 libxkbcommon-x11-0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Install Playwright's Chromium
         run: |
           npm install --no-save --no-package-lock playwright@1
@@ -299,13 +336,6 @@ jobs:
       # at laptop and phone sizes.
       - name: View-only site end to end
         run: timeout 600 node e2e/shell/view-only.mjs target/release/patina-server crates/patina-app/dist target/release/examples/synthetic_data
-      # Layout at laptop and phone sizes on synthetic data at real scale
-      # (e2e/layout/run.mjs): clipped, off-screen and overlapping text,
-      # plus a few flows. Not blocking yet: it reports known phone layout
-      # problems; make it blocking once those are fixed.
-      - name: Layout at laptop and phone sizes
-        continue-on-error: true
-        run: timeout 900 node e2e/layout/run.mjs --server target/release/patina-server --web crates/patina-app/dist --sizes laptop,tablet,phone
       - name: Run the automation script
         run: |
           target/release/patina-server --demo &
@@ -322,3 +352,29 @@ jobs:
           name: e2e-screenshots
           path: e2e-out/
           if-no-files-found: warn
+
+  # Beside the end-to-end job and not in it: it takes about 10 minutes.
+  layout:
+    needs: release-build
+    name: layout (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-build
+      - run: tar xzf release-build.tar.gz
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright's Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+      # Layout at laptop and phone sizes on synthetic data at real scale
+      # (e2e/layout/run.mjs): clipped, off-screen and overlapping text,
+      # plus a few flows. Not blocking yet: it reports known phone layout
+      # problems; make it blocking once those are fixed.
+      - name: Layout at laptop and phone sizes
+        continue-on-error: true
+        run: timeout 900 node e2e/layout/run.mjs --server target/release/patina-server --web crates/patina-app/dist --sizes laptop,tablet,phone
