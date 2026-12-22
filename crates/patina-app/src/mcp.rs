@@ -4,7 +4,8 @@
 //! Every registry command becomes an MCP tool (`view.set` is `view_set`,
 //! `objects.add` is `objects_add`), with the command's description and its
 //! argument schema. Two tools are not commands because they span frames:
-//! `screenshot` returns the canvas, or a slide region, as an image, and
+//! `screenshot` returns the canvas, a slide region or the whole window as
+//! an image, and
 //! `wait` returns once every visible tile has loaded.
 //!
 //! Messages are newline-delimited JSON-RPC 2.0 on stdin and stdout, as the
@@ -39,7 +40,7 @@ pub(crate) const UI_ONLY: [&str; 8] = [
 pub const INSTRUCTIONS: &str = "Patina is a whole-slide image viewer for digital pathology. \
 Coordinates are level-0 slide pixels (x right, y down). Start with state_get to see the open slide, \
 its size, pixel size (microns_per_pixel) and the visible region; open one with file_open_path or file_demo. \
-Use view_set to move the view and screenshot to look (pass region to see a slide area without changing the view). \
+Use view_set to move the view and screenshot to look (pass region to see a slide area without changing the view, or window: true to see the whole app as the person does). \
 Annotations are QuPath-compatible GeoJSON: objects_get reads them with measurements, objects_add / objects_update / \
 edit_delete change them, objects_classes lists classes. Every change can be undone with edit_undo and is recorded \
 in state_action_log with source 'agent'. The person may be watching and editing too. \
@@ -92,12 +93,13 @@ pub fn tools(commands: &[Value]) -> Vec<Value> {
     out.push(json!({
         "name": "screenshot",
         "title": "Screenshot",
-        "description": "See the slide canvas as an image, with annotations drawn. Waits until every visible tile has loaded. With region [x0, y0, x1, y1] (level-0 slide pixels) it fits that region, captures it, and puts the view back. The text part gives the slide region shown.",
+        "description": "See the slide canvas as an image, with annotations drawn. Waits until every visible tile has loaded. With region [x0, y0, x1, y1] (level-0 slide pixels) it fits that region, captures it, and puts the view back. The text part gives the slide region shown. With window: true it is the whole app window instead, exactly as the person has it: bars, panels, open menus, dialogs and messages, on any screen, with no slide needed, and nothing is moved or hidden. The one difference is identifying details the agent may not read: on the PHI decision sheet real values are masked, and label and macro images are covered. The system's own parts (the Mac menu bar, file pickers, other apps) are not in it. The text part then also gives scale (image pixels per window point), canvas (the slide's area in the image) and settled (false when the app was still loading).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
-                "max_size": {"type": "integer", "description": "Longest edge in pixels (default 1024)."}
+                "window": {"type": "boolean", "description": "The whole app window, not only the slide (default false). Not with region."},
+                "max_size": {"type": "integer", "description": "Longest edge in pixels (default 1024, or 1568 with window)."}
             }
         },
         "annotations": { "readOnlyHint": true },
@@ -173,8 +175,18 @@ pub fn to_cmd(name: &str, args: &Value, commands: &[Value]) -> Result<Cmd, Strin
             if !args["region"].is_null() && region.is_none() {
                 return Err("region must be [x0, y0, x1, y1]".into());
             }
-            let max_size = args["max_size"].as_u64().unwrap_or(1024).clamp(64, 4096) as u32;
-            Ok(Cmd::Capture { region, max_size })
+            let window = args["window"].as_bool().unwrap_or(false);
+            if window && region.is_some() {
+                return Err("give region or window, not both".into());
+            }
+            // Text in the panels needs more pixels than tissue does.
+            let default = if window { 1568 } else { 1024 };
+            let max_size = args["max_size"].as_u64().unwrap_or(default).clamp(64, 4096) as u32;
+            Ok(Cmd::Capture {
+                region,
+                max_size,
+                window,
+            })
         }
         "wait" => Ok(Cmd::Wait),
         "notes_wait" | "notes_ask" => Ok(Cmd::NotesAwait {
@@ -224,7 +236,11 @@ pub fn call_result(name: &str, reply: &str) -> Value {
     }
     let v = &r["result"];
     if name == "screenshot" {
-        let meta = json!({ "region": v["region"], "width": v["width"], "height": v["height"] });
+        let mut meta = v.clone();
+        if let Some(m) = meta.as_object_mut() {
+            m.remove("data");
+            m.remove("mime_type");
+        }
         return json!({
             "content": [
                 { "type": "image", "data": v["data"], "mimeType": v["mime_type"] },
@@ -635,6 +651,28 @@ mod tests {
         )
         .unwrap();
         assert_eq!(bad["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn a_screenshot_is_of_the_canvas_a_region_or_the_window() {
+        let shot = |args: Value| to_cmd("screenshot", &args, &[]);
+        assert_eq!(
+            shot(json!({"window": true})).unwrap(),
+            Cmd::Capture {
+                region: None,
+                max_size: 1568,
+                window: true
+            }
+        );
+        assert_eq!(
+            shot(json!({})).unwrap(),
+            Cmd::Capture {
+                region: None,
+                max_size: 1024,
+                window: false
+            }
+        );
+        assert!(shot(json!({"window": true, "region": [0, 0, 9, 9]})).is_err());
     }
 
     #[test]

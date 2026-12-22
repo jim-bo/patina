@@ -53,16 +53,20 @@
 
 <style>
   .seriesbar { left: 50%; transform: translateX(-50%); top: 12px; display: flex; align-items: center; gap: 4px; padding: 5px; max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; }
-  .seriesbar.phone { top: auto; bottom: 12px; flex-wrap: nowrap; overflow-x: auto; max-width: calc(100% - 16px); }
+  .seriesbar.phone { top: auto; bottom: 10px; width: calc(100% - 20px); max-width: none; }
+  .seriesbar.phone .pick:first-child { flex: 1 1 100%; }
+  .seriesbar.phone .pick:first-child select { width: 100%; max-width: none; }
+  .seriesbar.phone .label { flex: 1 1 100%; text-align: center; }
+  .seriesbar.phone .bar { display: none; }
   .seriesbar > * { flex-shrink: 0; }
   .seriesbar button { padding: 7px 11px; border-radius: 8px; white-space: nowrap; min-height: 36px; }
   .seriesbar button[aria-pressed="true"] { background: var(--acc); color: #0c1a17; }
   .seriesbar .chips { display: flex; gap: 2px; flex-wrap: wrap; }
   .seriesbar select { max-width: 15rem; min-height: 36px; background: var(--raise, #23262a); color: inherit; border: 0; border-radius: 8px; padding: 0 8px; }
-  .seriesbar.phone select { max-width: 6.5rem; }
+  .seriesbar.phone select { max-width: 8rem; }
   .seriesbar.phone button { padding: 7px 8px; }
   .seriesbar .label { padding: 0 8px; white-space: nowrap; }
   .seriesbar .bar { width: 1px; height: 22px; background: var(--line, #ffffff22); margin: 0 3px; }
   .slicepos { right: 26px; bottom: 12px; padding: 6px 10px; font-variant-numeric: tabular-nums; }
-  .seriesbar.phone ~ .slicepos { bottom: 64px; }
+  .seriesbar.phone ~ .slicepos { bottom: 116px; }
 </style>

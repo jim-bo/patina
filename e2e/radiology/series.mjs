@@ -38,7 +38,9 @@ const barWhole = (page) =>
   page.evaluate(() => {
     const bar = document.querySelector('[role="toolbar"][aria-label="Series"]');
     if (!bar) return "no series toolbar";
-    for (const el of bar.querySelectorAll("button, select")) {
+    const b = bar.getBoundingClientRect();
+    if (b.left < 0 || b.right > innerWidth || bar.scrollWidth > bar.clientWidth + 1) return "the toolbar is wider than the window";
+    for (const el of bar.querySelectorAll("button, select, .label")) {
       const r = el.getBoundingClientRect();
       if (r.width === 0) continue;
       if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) return `${el.textContent || "a control"} is cut off`;
@@ -77,6 +79,14 @@ try {
     // Wheel and keys move through slices.
     const box = await page.locator("canvas#patina").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // Keys go to the canvas once it has been clicked (before the wheel,
+    // whose smooth scrolling goes on for a while).
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const beforeKey = (await seriesState(page)).slice;
+    await page.keyboard.press("ArrowUp");
+    await page.waitForTimeout(200);
+    const afterKey = (await seriesState(page)).slice;
+    check(afterKey === beforeKey - 1, `ArrowUp goes back a slice (${beforeKey} → ${afterKey})`);
     const before = (await seriesState(page)).slice;
     for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 120);
     // The wheel scrolls smoothly over a few frames: wait for it to settle.
@@ -88,11 +98,7 @@ try {
       afterWheel = k;
     }
     check(afterWheel > before, `the wheel moves through slices (${before} → ${afterWheel})`);
-    // Keys go to the canvas once it has been clicked.
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await page.keyboard.press("ArrowUp");
-    await page.waitForTimeout(200);
-    check((await seriesState(page)).slice === afterWheel - 1, "ArrowUp goes back a slice");
+
 
     // Presets, invert, overlay, fit, from the HTML toolbar.
     await page.getByRole("button", { name: "Bone", exact: true }).click();
