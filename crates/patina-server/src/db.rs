@@ -125,11 +125,14 @@ mod image_db;
 mod public_db;
 #[path = "study_db.rs"]
 mod study_db;
+#[path = "view_db.rs"]
+mod view_db;
 #[path = "workflow_db.rs"]
 mod workflow_db;
 pub use dicom_db::Claim;
 pub use figure_db::FigureRow;
 pub use image_db::{ImageRow, image_id};
+pub use view_db::ViewRow;
 
 /// The slides each person opened lately, for the home page. Added
 /// without a schema bump: older servers simply have no history yet.
@@ -344,6 +347,7 @@ impl Db {
         study_db::create(&conn).map_err(db)?;
         workflow_db::create(&conn).map_err(db)?;
         figure_db::create(&conn).map_err(db)?;
+        view_db::create(&conn).map_err(db)?;
         dicom_db::create(&conn).map_err(db)?;
         let images_new = image_db::create(&conn).map_err(db)?;
         public_db::create(&conn).map_err(db)?;
