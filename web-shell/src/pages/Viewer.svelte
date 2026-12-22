@@ -257,7 +257,7 @@
       <div class="busy" role="status">Opening {slideName || (seriesMode ? "study" : "slide")}…</div>
     {/if}
     {#if ui.notice}<div class="toast" role="status">{ui.notice}</div>{/if}
-    {#if usage.notice && !opening && !(ui.phone && ui.sheet)}
+    {#if usage.notice && !seriesMode && !opening && !(ui.phone && ui.sheet)}
       <section class="float usage" aria-label="Privacy notice">
         <p>We count which areas of slides people look at, so those can load faster. We don't record who you are. <a href="/privacy/">Privacy and how to turn it off</a></p>
         <button onclick={closeNotice}>OK</button>
