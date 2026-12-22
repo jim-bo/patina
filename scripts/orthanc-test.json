@@ -1,0 +1,11 @@
+{
+  "Name": "patina-reference",
+  "StorageDirectory": "/tmp/orthanc-reference",
+  "IndexDirectory": "/tmp/orthanc-reference",
+  "HttpPort": 8043,
+  "DicomPort": 4243,
+  "RemoteAccessAllowed": false,
+  "AuthenticationEnabled": false,
+  "Plugins": ["/usr/share/orthanc/plugins/libOrthancDicomWeb.so"],
+  "DicomWeb": { "Enable": true, "Root": "/dicom-web/" }
+}

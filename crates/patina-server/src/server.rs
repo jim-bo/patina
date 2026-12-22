@@ -3293,6 +3293,68 @@ pub(crate) async fn change_notes(
     })))
 }
 
+#[derive(Deserialize, utoipa::IntoParams)]
+pub(crate) struct NotesWait {
+    /// The rev to wait past; default: now.
+    since: Option<u64>,
+    /// Seconds to wait, at most 100 (default 50).
+    timeout: Option<f64>,
+    /// The agent's name, to leave out its own changes.
+    agent: Option<String>,
+}
+
+/// Wait until someone else changes a slide's notes: replies, asks, reviews
+/// a finding, or pauses, resumes or stops the caller's agent session.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/notes/changes",
+    tag = "annotations",
+    summary = "Wait for changes to a slide's notes",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), NotesWait),
+    responses((status = 200, description = "{rev, notes, sessions, timed_out}"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn wait_notes(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    headers: axum::http::HeaderMap,
+    Query(q): Query<NotesWait>,
+) -> ApiResult<Json<Value>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    let by_agent = q.agent.is_some() || headers.contains_key(AGENT_HEADER);
+    let who = notes_author(&c.user, by_agent, q.agent.as_deref())?;
+    let pid = p_id(&h);
+    let load = || async {
+        Ok::<_, ApiError>(match h.store.load_notes(&pid, &s).await? {
+            Some(json) => patina_core::notes::NoteSet::decode(&json).map_err(ApiError::internal)?,
+            None => patina_core::notes::NoteSet::new(),
+        })
+    };
+    let since = match q.since {
+        Some(v) => v,
+        None => load().await?.rev,
+    };
+    let timeout = q.timeout.unwrap_or(50.0).clamp(0.0, 100.0);
+    let until = tokio::time::Instant::now() + std::time::Duration::from_secs_f64(timeout);
+    loop {
+        let set = load().await?;
+        let (notes, sessions) = set.changes_since(since, &who);
+        let now = tokio::time::Instant::now();
+        if !notes.is_empty() || !sessions.is_empty() || now >= until {
+            let timed_out = notes.is_empty() && sessions.is_empty();
+            return Ok(Json(json!({
+                "rev": set.rev.max(since),
+                "notes": notes,
+                "sessions": sessions.iter().map(|x| json!({
+                    "id": x.id, "status": x.status.name(), "held_by": x.held_by,
+                })).collect::<Vec<_>>(),
+                "timed_out": timed_out,
+            })));
+        }
+        tokio::time::sleep((until - now).min(std::time::Duration::from_millis(500))).await;
+    }
+}
+
 /// Who a notes change is from: the signed-in person, or their agent.
 pub(crate) fn notes_author(
     user: &User,
@@ -4148,6 +4210,7 @@ pub fn api(server: Arc<Server>) -> Router {
         )
         .route(&format!("{slide}/notes"), get(get_notes).post(change_notes))
         .route(&format!("{slide}/notes/rev"), get(get_notes_rev))
+        .route(&format!("{slide}/notes/changes"), get(wait_notes))
         .route(
             &format!("{slide}/annotations/revisions"),
             get(annotation_revisions),

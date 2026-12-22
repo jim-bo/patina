@@ -1,0 +1,35 @@
+[package]
+name = "patina-radiology"
+description = "Radiology series for Patina: find CT, MR and PET series in DICOM files and folders, sort their slices in patient space, decode them to modality values (Hounsfield units for CT) and render window/level views."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# JPEG-LS (CharLS) and JPEG 2000 (OpenJPEG) through C libraries. The R0
+# spike (spikes/r0-dicom-toolkits) found these decode every lossless CT
+# exactly, but they need a C/C++ toolchain and do not build for wasm32, so
+# they are off until desktop and server builds turn them on.
+c-codecs = ["dicom-pixeldata/charls", "dicom-pixeldata/openjpeg-sys"]
+
+[dependencies]
+# DICOM-rs, chosen in the R0 spike: exact on every series it supports.
+# The `native` decoders are pure Rust (JPEG baseline and lossless, RLE).
+dicom-object = "0.10"
+dicom-core = "0.10"
+dicom-dictionary-std = "0.10"
+dicom-pixeldata = { version = "0.10", default-features = false, features = ["native"] }
+serde.workspace = true
+thiserror.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+serde_json.workspace = true
+
+[lints]
+workspace = true

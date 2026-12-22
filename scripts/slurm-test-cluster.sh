@@ -3,6 +3,7 @@
 # (crates/patina-server/tests/slurm.rs). Ubuntu or Debian, with sudo.
 # Afterwards: PATINA_TEST_SLURM=1 cargo test -p patina-server --test slurm
 set -euo pipefail
+sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq slurm-wlm munge >/dev/null
 host=$(hostname -s)
 cpus=$(nproc)

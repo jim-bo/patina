@@ -12,6 +12,8 @@ mod catalog;
 pub mod catalog_add;
 mod channel_views;
 mod channels_ui;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod claude_kit;
 mod compare_cmds;
 mod decode;
 mod dialog;
@@ -58,6 +60,8 @@ mod render;
 #[cfg(not(target_arch = "wasm32"))]
 mod review;
 mod review_mode;
+#[cfg(not(target_arch = "wasm32"))]
+mod series;
 mod server_analysis;
 mod server_cmds;
 mod servers;
