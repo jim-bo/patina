@@ -67,11 +67,11 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `compare.layout-1x1` | Single pane |  |  |  | Show only the main slide (pane 0). |
 | `compare.layout-1x2` | Two panes side by side |  |  |  | Split the canvas into two panes; the main slide is pane 0. |
 | `compare.layout-2x2` | Four panes (2 × 2) |  |  |  | Split the canvas into a 2 × 2 grid of panes. |
-| `compare.layout` | Pane layout | yes |  |  | Arrange the canvas as rows × cols panes. Pane 0 is the main slide; existing commands act on it. |
+| `compare.layout` | Pane layout | yes |  |  | Arrange the canvas as rows × cols panes. Pane 0 is the main slide; commands act on it unless they take a pane. |
 | `compare.open` | Open slide in pane | yes |  |  | Show a slide in a pane, growing the layout if needed. Links and registrations apply at once. |
 | `compare.close` | Close pane | yes |  |  | Empty a pane (1 and up). |
 | `compare.view` | Set a pane's view | yes |  |  | Move one pane (level-0 pixels or microns) and zoom it; linked panes follow. |
-| `compare.state` | Compare state | yes | yes |  | Layout, panes with their views, link mode, overlay, lens, registrations and the running registration. |
+| `compare.state` | Compare state | yes | yes |  | Layout, panes with their views and displays (channels, ranges, brightness), link mode, overlay, lens, registrations and the running registration. Change a pane's display with image.set-channel, image.adjust and the other display commands and `pane`. |
 | `compare.link-off` | Unlink panes |  |  |  | Panes move independently. |
 | `compare.link-screen` | Link panes: same screen movement |  |  |  | Every pane pans and zooms by the same screen amount (QuPath's synchronise). |
 | `compare.link-physical` | Link panes: same position in microns |  |  |  | Panes show the same position and field of view in microns. |
@@ -81,10 +81,10 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `compare.link` | Link panes | yes |  |  | Choose how panes follow the pane being moved, and turn the shared cursor on or off. |
 | `compare.nudge` | Nudge pane | yes |  |  | Shift a pane's offset in microns (offset link, or a correction on top of a registration). |
 | `compare.overlay` | Registered overlay | yes |  |  | Draw another slide over pane 0 through a registration (warped for non-rigid), with an opacity. |
-| `compare.lens-registered` | Lens: registered slide |  |  |  | A circular lens at the pointer showing the registered overlay slide, with the expected error on its rim. |
-| `compare.lens-split` | Lens: split |  |  |  | A split lens: the registered slide in the right half, pane 0's slide in the left. |
+| `compare.lens-registered` | Lens: registered slide |  |  |  | A circular lens at the pointer, over any pane: over the main slide it shows the second slide, over another pane the main one, with the expected error on its rim. |
+| `compare.lens-split` | Lens: split |  |  |  | A split lens: the other slide in the right half, the pane's own in the left. |
 | `compare.lens-off` | Lens off (compare) |  |  |  | Hide the registered-image lens. |
-| `compare.lens` | Registered-image lens | yes |  |  | Show a lens over pane 0: the registered slide, a split view, or a magnifier. Pin it with `at` for screenshots. |
+| `compare.lens` | Registered-image lens | yes |  |  | Show a lens over the pane under the pointer: the other slide (the second one over the main slide, the main one over any other pane), a split view, or a magnifier. Pin it with `at` and `pane` for screenshots. |
 
 ## `density`
 
@@ -198,23 +198,23 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `image.adjust-panel` | Brightness and contrast |  |  |  | Show or hide the brightness, contrast and gamma panel. |
-| `image.reset` | Reset display |  |  |  | Reset brightness, contrast and gamma to unchanged. |
+| `image.reset` | Reset display | yes |  |  | Reset brightness, contrast and gamma to unchanged. |
 | `image.adjust` | Set brightness and contrast | yes |  |  | Set the display's brightness, contrast and gamma (only the ones given). Changes the picture only; measurements use the raw pixels. |
-| `image.auto-range` | Auto range |  |  |  | Set every channel's display range: black at its background level, the brightest 0.1% of pixels saturated. |
-| `image.min-max-range` | Min/Max range |  |  |  | Set every channel's display range to its smallest and largest value. |
-| `image.full-range` | Full range |  |  |  | Set every channel's display range to the whole pixel type, such as 0 to 65535. |
-| `image.reset-channels` | Reset channels |  |  |  | Put every channel back to its default colour, visibility and Auto range. |
-| `image.show-all-channels` | Show all channels |  |  |  | Show every channel of a multichannel slide. |
-| `image.hide-all-channels` | Hide all channels |  |  |  | Hide every channel of a multichannel slide. |
-| `image.channel-1` | Toggle channel 1 |  |  |  | Show or hide channel 1 of a multichannel slide. |
-| `image.channel-2` | Toggle channel 2 |  |  |  | Show or hide channel 2 of a multichannel slide. |
-| `image.channel-3` | Toggle channel 3 |  |  |  | Show or hide channel 3 of a multichannel slide. |
-| `image.channel-4` | Toggle channel 4 |  |  |  | Show or hide channel 4 of a multichannel slide. |
-| `image.channel-5` | Toggle channel 5 |  |  |  | Show or hide channel 5 of a multichannel slide. |
-| `image.channel-6` | Toggle channel 6 |  |  |  | Show or hide channel 6 of a multichannel slide. |
-| `image.channel-7` | Toggle channel 7 |  |  |  | Show or hide channel 7 of a multichannel slide. |
-| `image.channel-8` | Toggle channel 8 |  |  |  | Show or hide channel 8 of a multichannel slide. |
-| `image.channel-9` | Toggle channel 9 |  |  |  | Show or hide channel 9 of a multichannel slide. |
+| `image.auto-range` | Auto range | yes |  |  | Set every channel's display range: black at its background level, the brightest 0.1% of pixels saturated. |
+| `image.min-max-range` | Min/Max range | yes |  |  | Set every channel's display range to its smallest and largest value. |
+| `image.full-range` | Full range | yes |  |  | Set every channel's display range to the whole pixel type, such as 0 to 65535. |
+| `image.reset-channels` | Reset channels | yes |  |  | Put every channel back to its default colour, visibility and Auto range. |
+| `image.show-all-channels` | Show all channels | yes |  |  | Show every channel of a multichannel slide. |
+| `image.hide-all-channels` | Hide all channels | yes |  |  | Hide every channel of a multichannel slide. |
+| `image.channel-1` | Toggle channel 1 | yes |  |  | Show or hide channel 1 of a multichannel slide. |
+| `image.channel-2` | Toggle channel 2 | yes |  |  | Show or hide channel 2 of a multichannel slide. |
+| `image.channel-3` | Toggle channel 3 | yes |  |  | Show or hide channel 3 of a multichannel slide. |
+| `image.channel-4` | Toggle channel 4 | yes |  |  | Show or hide channel 4 of a multichannel slide. |
+| `image.channel-5` | Toggle channel 5 | yes |  |  | Show or hide channel 5 of a multichannel slide. |
+| `image.channel-6` | Toggle channel 6 | yes |  |  | Show or hide channel 6 of a multichannel slide. |
+| `image.channel-7` | Toggle channel 7 | yes |  |  | Show or hide channel 7 of a multichannel slide. |
+| `image.channel-8` | Toggle channel 8 | yes |  |  | Show or hide channel 8 of a multichannel slide. |
+| `image.channel-9` | Toggle channel 9 | yes |  |  | Show or hide channel 9 of a multichannel slide. |
 | `image.set-channel` | Set channel display | yes |  |  | Change one channel's visibility, colour, display range or gamma on a multichannel slide. |
 | `image.pixel` | Pixel values | yes | yes |  | Raw values at a level-0 pixel: one per channel, or R, G, B for brightfield slides. |
 

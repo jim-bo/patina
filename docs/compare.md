@@ -22,6 +22,24 @@ or path>"}`; a file path is added to the project (or to the scratch project
 when none is open). Each pane keeps its own view, its saved display settings
 and its own GPU tiles. Drag to pan and scroll to zoom in any pane.
 
+### Channels and brightness of each slide
+
+The Compare card has a section for every slide on the canvas ("Left:
+brightness and colour", "Right: channels"), each with the full set of
+controls: channels on and off, colours, display ranges, brightness,
+contrast and gamma. They change only that slide, and are saved with it in
+the project, so the slide looks the same when it is opened on its own.
+
+The pane you last pressed has an outline. The channel keys (1 to 9) and the
+display entries of the View menu act on it. Agents and scripts name the pane
+instead: `image.set-channel {"pane": 1, "index": 3, "visible": false}`, and
+likewise for every `image.*` display command and `channels.*` view command.
+Without `pane` they act on the main slide. `compare.state` lists each pane's
+channels and ranges under `display`.
+
+A slide laid over pane 0 looks as it does in its pane. When no pane shows it,
+it has a section of its own ("On top"), and `"pane": "overlay"` names it.
+
 ## Links
 
 How the other panes follow the pane you move (the pane under the pointer
@@ -78,15 +96,22 @@ tiles are drawn as meshes: one quad per tile for an affine, an 8 x 8 grid
 per tile for a warp, so non-rigid alignment shows correctly. With no
 registration the slides are lined up physically.
 
-The lens (**Compare > Lens: registered slide** / **Lens: split**, or
-`compare.lens`) is a circle that follows the pointer, or is pinned with
-`"at": [x, y]` for screenshots. Modes:
+The lens (**Lens** in the Compare card, **Compare > Lens: registered
+slide** / **Lens: split**, or `compare.lens`) is a circle that follows the
+pointer over any pane and shows the *other* slide there: with an H&E on the
+left and its multiplex section on the right, it shows the multiplex over the
+H&E and the H&E over the multiplex. It needs two panes or an overlay, not
+both. The slide in it has the channels and brightness set for its own pane.
+With several panes, over the main slide it shows the overlay's slide (or
+else the first other pane's), and over any other pane the main slide. Pin it
+with `"at": [x, y]` and `"pane"` for screenshots. Modes:
 
-- **registered:** the overlay slide inside the circle, fully opaque;
-- **split:** the overlay slide in the right half, pane 0's slide in the left
+- **registered:** the other slide inside the circle, fully opaque, placed
+  through the registration (or by position in microns when there is none);
+- **split:** the other slide in the right half, the pane's own in the left
   (Scope2Screen's split-screen lens, the best-liked feature in its user
   study);
-- **magnifier:** pane 0's slide magnified (2 to 16 x).
+- **magnifier:** the pane's own slide magnified (2 to 16 x).
 
 No fisheye: pathologists rejected it for distorting cell shape. The rim
 shows the slide's name and the registration's expected error, with a plain
@@ -177,7 +202,7 @@ skip without them, and CI runs the synthetic tests instead.
 | `compare.view` | `pane`, `center_px` or `center_um`, `zoom` | compare state (linked panes have followed) |
 | `compare.link` | `mode` (`off`, `screen`, `physical`, `offset`, `registered`), `cursor` | compare state |
 | `compare.nudge` | `pane`, `dx_um`, `dy_um`, `reset` | compare state |
-| `compare.state` | | layout, panes (centre in pixels and microns, zoom, offset), link, overlay, lens, registrations, running job |
+| `compare.state` | | layout, panes (centre in pixels and microns, zoom, offset, display), link, overlay, lens, registrations, running job |
 | `registration.run` | `fixed`, `moving`, `method`, `non_rigid_dim` | `{"state": "running"}` |
 | `registration.status` | | state, registration id, `error_um`, `error_p90_um`, notes |
 | `registration.list` / `registration.delete` | `registration` | registrations with error and details |
@@ -185,7 +210,7 @@ skip without them, and CI runs the synthetic tests instead.
 | `registration.remove-landmark` | `registration`, `index` | as above |
 | `registration.import` / `registration.export` | `path`, `format` / `registration`, `path` | registration id |
 | `compare.overlay` | `slide`, `registration`, `opacity`, `visible`, `remove` | compare state |
-| `compare.lens` | `mode`, `radius`, `magnification`, `at`, `off` | compare state |
+| `compare.lens` | `mode`, `radius`, `magnification`, `at`, `pane`, `off` | compare state |
 
 Fixed and moving default to panes 0 and 1. `state_json` (the `state` tool)
 carries a `compare` block whenever panes, an overlay, a lens or
@@ -204,7 +229,8 @@ wait on `registration.status`, `compare.link registered`, `compare.overlay`,
 - `crates/patina-app/tests/compare.rs`: two panes linked physically and
   with an offset; landmarks, automatic registration, the registered link,
   overlay and split lens (snapshots), export and import, all through
-  commands.
+  commands; the second pane's own channels from the card, the keyboard and
+  commands; the lens from either pane.
 
 ## Not yet
 

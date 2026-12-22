@@ -188,6 +188,22 @@
     ...(hasCells() ? [["cells", "Cells", (s?.detections ?? 0).toLocaleString(), "view.detections"]] : []),
     ["image", multichannel() ? "Channels" : "Colour", multichannel() ? `${(s?.display?.channels ?? []).filter((c) => c.visible).length} of ${(s?.display?.channels ?? []).length}${s?.display?.loading ? " · loading…" : ""}` : "", null],
   ]);
+  // Compare: every slide on the canvas has its own controls.
+  let folded = $state({});
+  const sides = $derived.by(() => {
+    const others = viewer.page?.panes ?? [];
+    const main = { pane: 0, place: viewer.page?.main_place, name: viewer.page?.place?.slide_name, display: s?.display };
+    return (s ? [main, ...others] : []).map((p) => {
+      const ch = p.display?.channels ?? [];
+      const what = ch.length ? "Channels" : "Colour";
+      return {
+        pane: p.pane,
+        title: others.length ? `${p.place}: ${what.toLowerCase()}` : what,
+        name: others.length ? p.name : "",
+        count: ch.length ? `${ch.filter((c) => c.visible).length} of ${ch.length}${p.display.loading ? " · loading…" : ""}` : "",
+      };
+    });
+  });
   const drawClass = $derived(s?.draw_class ?? null);
   const toolName = $derived({ rectangle: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", brush: "Brush", points: "Points", line: "Line", polyline: "Polyline", wand: "Wand" }[tool] ?? tool);
 </script>
@@ -236,7 +252,13 @@
         {/if}
       {:else if now === "compare"}
         <Compare />
-        {#if multichannel()}<h3>Channels</h3><Channels views={false} />{/if}
+        {#each sides as p (p.pane)}
+          <div class="sec side">
+            <button class="fold" aria-expanded={!folded[p.pane]} onclick={() => (folded[p.pane] = !folded[p.pane])}><Icon name={folded[p.pane] ? "right" : "down"} size={14} />{p.title}<small>{p.count}</small></button>
+            {#if p.name}<p class="facts of">{p.name}</p>{/if}
+            {#if !folded[p.pane]}<Channels pane={p.pane} views={false} />{/if}
+          </div>
+        {/each}
       {:else}
         <Review />
       {/if}

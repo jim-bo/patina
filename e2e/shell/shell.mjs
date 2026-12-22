@@ -213,6 +213,27 @@ try {
     await page.getByLabel("Compare with").selectOption({ label: "Synthetic H&E" });
     await waitFor(page, () => window.patina.page()?.mode === "compare");
     await page.evaluate(() => window.patina.call("wait"));
+    // Each slide has its own controls, whichever pane was pressed last.
+    await page.getByRole("button", { name: /^Left: channels/ }).waitFor();
+    await page.getByRole("button", { name: /^Right: colour/ }).waitFor();
+    const shows = () => page.evaluate(async () => (await window.patina.run("compare.state")).panes.map((p) => p.display));
+    const pane1 = (await page.evaluate(async () => (await window.patina.run("compare.state")).panes[1].rect));
+    const box = await page.locator("#patina").boundingBox();
+    const right = [box.x + pane1[0] + pane1[2] / 2, box.y + pane1[1] + pane1[3] / 2];
+    await page.mouse.click(...right);
+    const first = (await shows())[0].channels.find((c) => c.visible);
+    await page.getByRole("button", { name: `Hide ${first.name}` }).click();
+    await page.getByLabel("Brightness").fill("0.3");
+    await page.waitForTimeout(500);
+    const [left, other] = await shows();
+    check(!left.channels.find((c) => c.name === first.name).visible, "hiding a channel of the left slide did not");
+    check(left.adjust.brightness === 0, "the right slide's brightness changed the left one's");
+    check(Math.abs(other.adjust.brightness - 0.3) < 0.01, `the right slide's brightness is ${other.adjust.brightness}`);
+    await page.getByLabel("Brightness").fill("0");
+    // The lens, over the second pane, with no overlay and no alignment.
+    await page.getByRole("button", { name: "Lens", exact: true }).click();
+    await page.mouse.move(right[0] + 5, right[1]);
+    await page.evaluate(() => window.patina.call("wait"));
     await page.screenshot({ path: join(out, "shell-compare.png") });
 
     // Reload keeps the place (the view is in the address).

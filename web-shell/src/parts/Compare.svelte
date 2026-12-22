@@ -3,7 +3,7 @@
   // phone), moving together or each on its own. Where the project holds an
   // alignment of the two (made in the Patina app: automatic, or from
   // matching points), they can move through it, and the other slide can be
-  // laid over this one or seen through a lens.
+  // laid over this one. A lens shows either slide over the other.
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { route } from "../lib/router.svelte.js";
   import { ui, act, keys } from "../lib/shell.svelte.js";
@@ -17,7 +17,7 @@
   const others = $derived(ui.slides.filter((s) => s.id !== route.slide));
   const panes = $derived(state?.panes ?? []);
   const other = $derived(panes[1]?.slide ?? panes[1]?.id ?? "");
-  const link = $derived(state?.link ?? state?.link_mode ?? "off");
+  const link = $derived(state?.link?.mode ?? "off");
   const stacked = $derived(state?.rows === 2 || state?.layout?.[0] === 2);
   async function open(id) {
     if (!id) {
@@ -72,15 +72,17 @@
       <label class="check"><input type="checkbox" checked={!!overlay} onchange={(e) => lay(e.currentTarget.checked)} /> Lay the other slide over this one</label>
       {#if overlay}
         <div class="opacity"><span>See through</span><input type="range" min="0" max="1" step="0.05" value={overlay.opacity ?? opacity} aria-label="Opacity" oninput={(e) => fade(Number(e.currentTarget.value))} /><span>{Math.round((overlay.opacity ?? opacity) * 100)}%</span></div>
-        <div class="seg" role="group" aria-label="Lens">
-          <button aria-pressed={lens === "off"} onclick={() => lensTo("off")}>No lens</button>
-          <button aria-pressed={lens === "registered"} onclick={() => lensTo("registered")}>Lens</button>
-          <button aria-pressed={lens === "split"} onclick={() => lensTo("split")}>Split lens</button>
-        </div>
       {/if}
     {:else}
       <p class="facts">Not aligned yet. Align the two slides in the Patina app (Compare menu); the alignment then shows here, and they can move through it.</p>
     {/if}
+    <h3>Lens</h3>
+    <div class="seg" role="group" aria-label="Lens">
+      <button aria-pressed={lens === "off"} onclick={() => lensTo("off")}>No lens</button>
+      <button aria-pressed={lens === "registered"} onclick={() => lensTo("registered")}>Lens</button>
+      <button aria-pressed={lens === "split"} onclick={() => lensTo("split")}>Split lens</button>
+    </div>
+    {#if lens !== "off"}<p class="facts">Point at either slide to see the other one there.{aligned.length ? "" : " They are not aligned, so it shows the same position on the glass."}</p>{/if}
     <button class="quiet" onclick={() => open("")}>Stop comparing</button>
   {:else if !others.length}
     <p class="facts">This project has only one slide.</p>
