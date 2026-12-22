@@ -46,4 +46,5 @@ use, Home and the Layers tray at laptop and phone sizes on a
 | `src/pages/Terms.svelte` | the server's terms of use, accepted once per version |
 | `src/pages/Home.svelte` | Continue, project cards with covers, recent slides (`GET /api/v1/home`) |
 | `src/pages/Project.svelte` | slide grid with thumbnails and a filter |
+| `src/pages/DisplayPanel.svelte` | channels (on/off, colour, range sliders, presets, channel views) or brightness, contrast and gamma |
 | `src/pages/Viewer.svelte` | modes, tools, view toggles, undo; the Layers tray (cells, annotations, classes) and slides to compare |

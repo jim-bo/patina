@@ -250,6 +250,41 @@ impl Extension for Builtins {
             .shortcut(shift, Key::R)
             .describe("Reset brightness, contrast and gamma to unchanged."),
         );
+        r.add(
+            Command::with_args(
+                "image.adjust",
+                "Set brightness and contrast",
+                Menu::View,
+                serde_json::json!({"type": "object", "properties": {
+                    "brightness": {"type": "number", "description": "-1 to 1; 0 leaves it unchanged."},
+                    "contrast": {"type": "number", "description": "0 to 4; 1 leaves it unchanged."},
+                    "gamma": {"type": "number", "description": "0.1 to 5; 1 leaves it unchanged."}
+                }}),
+                |v, args| {
+                    let mut a = v.display_adjust();
+                    if let Some(x) = args["brightness"].as_f64() {
+                        a.brightness = x as f32;
+                    }
+                    if let Some(x) = args["contrast"].as_f64() {
+                        a.contrast = x as f32;
+                    }
+                    if let Some(x) = args["gamma"].as_f64() {
+                        a.gamma = x as f32;
+                    }
+                    v.set_display_adjust(a);
+                    let a = v.display_adjust();
+                    Ok(serde_json::json!({
+                        "brightness": a.brightness, "contrast": a.contrast, "gamma": a.gamma
+                    }))
+                },
+            )
+            .hidden()
+            .needs_slide()
+            .describe(
+                "Set the display's brightness, contrast and gamma (only the ones given). \
+                 Changes the picture only; measurements use the raw pixels.",
+            ),
+        );
 
         // Channels of multichannel (fluorescence, multiplex) slides.
         r.add(
