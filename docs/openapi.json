@@ -10662,6 +10662,78 @@
       }
     },
     "/api/v1/projects/{p}/dicomweb/studies": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search the project's studies (QIDO-RS)",
+        "operationId": "search_studies",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching studies in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "dicom"
@@ -11318,6 +11390,412 @@
         "responses": {
           "200": {
             "description": "DICOM JSON (application/dicom+json), one object per instance"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or study",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/series": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search series across the project's studies (QIDO-RS)",
+        "operationId": "search_all_series",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching series in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/series": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search a study's series (QIDO-RS)",
+        "operationId": "search_study_series",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching series in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or study",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/instances": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search instances across the project's studies (QIDO-RS)",
+        "operationId": "search_all_instances",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching instances in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/instances": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search a study's instances (QIDO-RS)",
+        "operationId": "search_study_instances",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching instances in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or study",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not a type this resource is served as",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/studies/{study}/series/{series}/instances": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search a series' instances (QIDO-RS)",
+        "operationId": "search_series_instances",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Attributes to match (PatientName, PatientID, StudyDate, AccessionNumber, ModalitiesInStudy, Modality, SeriesInstanceUID, ... or their tags), plus limit, offset, includefield",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching instances in DICOM JSON (application/dicom+json)"
+          },
+          "400": {
+            "description": "An attribute that cannot be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "401": {
             "description": "Not signed in",
@@ -15521,7 +15999,7 @@
     },
     {
       "name": "dicom",
-      "description": "Radiology studies over DICOMweb: store (STOW-RS) and retrieve (WADO-RS)"
+      "description": "Radiology studies over DICOMweb: store (STOW-RS), search (QIDO-RS) and retrieve (WADO-RS)"
     },
     {
       "name": "audit",
