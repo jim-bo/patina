@@ -254,6 +254,18 @@ impl Within {
         }
     }
 
+    /// The same for one slide, by row id (a value or `?1`). Looks up one row
+    /// where [`Within::slides`] lists the whole project first, which made
+    /// every call about one slide slower as its project grew.
+    fn slide(self, id: impl std::fmt::Display) -> String {
+        match self {
+            Within::Library => "1".into(),
+            Within::Project(p) => format!(
+                "EXISTS (SELECT 1 FROM project_slide WHERE project_id = {p} AND slide_id = {id})"
+            ),
+        }
+    }
+
     fn project(self) -> Option<i64> {
         match self {
             Within::Library => None,
@@ -275,6 +287,10 @@ pub struct ProjectSummary {
     pub created_at: String,
     pub updated_at: String,
 }
+
+/// Finds one slide's files without reading every slide's; added to files
+/// made before it when they are opened.
+const FILES_BY_SLIDE: &str = "CREATE INDEX IF NOT EXISTS slide_file_slide ON slide_file(slide_id)";
 
 /// A library or project file.
 pub struct LocalStore {
@@ -402,6 +418,7 @@ impl LocalStore {
             })?;
         }
         Self::setup(&conn)?;
+        conn.execute_batch(FILES_BY_SLIDE).map_err(db)?;
         let kind: String = conn
             .query_row("SELECT value FROM store_meta WHERE key = 'kind'", [], |r| {
                 r.get(0)
@@ -535,6 +552,7 @@ impl LocalStore {
     fn init(conn: Connection, path: Option<PathBuf>, library: bool, user: &str) -> Result<Self> {
         Self::setup(&conn)?;
         conn.execute_batch(SCHEMA).map_err(db)?;
+        conn.execute_batch(FILES_BY_SLIDE).map_err(db)?;
         let t = now();
         conn.execute(
             "INSERT INTO store_meta (key, value) VALUES ('kind', ?1), ('created_at', ?2), ('created_by', ?3)",
@@ -854,11 +872,10 @@ impl LocalStore {
     fn all_slides(&self, w: Within, only: Option<i64>) -> Result<Vec<Slide>> {
         self.with(|c| {
             let mut slides: BTreeMap<i64, Slide> = BTreeMap::new();
-            let filter = format!(
-                " WHERE {}{}",
-                w.slides("id"),
-                only.map_or(String::new(), |id| format!(" AND id = {id}"))
-            );
+            let filter = match only {
+                Some(id) => format!(" WHERE id = {id} AND {}", w.slide(id)),
+                None => format!(" WHERE {}", w.slides("id")),
+            };
             let mut st = c.prepare(&format!(
                 "SELECT id, name, description, reader, series, pixel_size_x, pixel_size_y,
                         pixel_size_overridden, thumbnail IS NOT NULL, annotation_counts,
@@ -1021,7 +1038,7 @@ impl LocalStore {
         let known: usize = self.with(|c| {
             let mut st = c.prepare(&format!(
                 "SELECT 1 FROM slide WHERE id = ?1 AND {}",
-                w.slides("id")
+                w.slide("?1")
             ))?;
             let mut n = 0;
             for id in &ids {
@@ -1248,11 +1265,29 @@ impl ProjectStore for LocalStore {
 
     async fn list_slides(&self, project: &ProjectId) -> Result<Vec<SlideRef>> {
         let w = self.within(project)?;
-        Ok(self
-            .all_slides(w, None)?
-            .iter()
-            .map(Slide::as_ref)
-            .collect())
+        // Only the three columns: adding a slide asks this, and full
+        // records take ten times as long.
+        self.with(|c| {
+            let mut st = c.prepare(&format!(
+                "SELECT s.id, s.name, f.path, f.is_relative FROM slide s
+                 LEFT JOIN slide_file f
+                   ON f.id = (SELECT MIN(id) FROM slide_file WHERE slide_id = s.id)
+                 WHERE {} ORDER BY s.id",
+                w.slides("s.id")
+            ))?;
+            st.query_map([], |r| {
+                let path: Option<String> = r.get(2)?;
+                let relative: Option<bool> = r.get(3)?;
+                Ok(SlideRef {
+                    id: r.get::<_, i64>(0)?.to_string(),
+                    name: r.get(1)?,
+                    uri: path
+                        .map(|p| self.resolve(&p, relative.unwrap_or(false)))
+                        .unwrap_or_default(),
+                })
+            })?
+            .collect()
+        })
     }
 
     async fn load_annotations(
@@ -1920,6 +1955,22 @@ impl ProjectStore for LocalStore {
 
     async fn query_slides(&self, project: &ProjectId, query: &SlideQuery) -> Result<Vec<Slide>> {
         let w = self.within(project)?;
+        // Few slides have agent notes: with only those asked for (My work
+        // does, for every project), the others need not be read.
+        if query.filter.notes_to_review {
+            let ids: Vec<i64> = self.with(|c| {
+                c.prepare("SELECT slide_id FROM note_set LIMIT 101")?
+                    .query_map([], |r| r.get(0))?
+                    .collect()
+            })?;
+            if ids.len() <= 100 {
+                let mut slides = Vec::new();
+                for id in ids {
+                    slides.extend(self.all_slides(w, Some(id))?);
+                }
+                return Ok(query.apply(slides));
+            }
+        }
         Ok(query.apply(self.all_slides(w, None)?))
     }
 

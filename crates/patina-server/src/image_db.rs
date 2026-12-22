@@ -176,6 +176,19 @@ impl Db {
         })
     }
 
+    /// Link slides just added to a project, leaving its other links alone:
+    /// unlike [`Db::sync_image_links`], no slower in a large project.
+    pub fn link_images(&self, project: &str, slides: &[(String, String)]) -> Result<()> {
+        let at = now();
+        self.with(|c| {
+            let tx = c.transaction()?;
+            for (slide, uri) in slides {
+                link_one(&tx, project, slide, uri, &at)?;
+            }
+            tx.commit()
+        })
+    }
+
     /// Forget a deleted project's links.
     pub fn unlink_project(&self, project: &str) -> Result<()> {
         self.with(|c| c.execute("DELETE FROM image_link WHERE project = ?1", [project]))?;

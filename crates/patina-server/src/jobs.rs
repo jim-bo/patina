@@ -13,8 +13,8 @@
 //! Jobs are kept in `jobs.db` in the data folder, so they outlive a
 //! restart: finished jobs stay listed, jobs for workers stay queued (or
 //! running, if the worker reports again in time), and jobs the server was
-//! running itself are started again where they can be (cell detection)
-//! or marked failed with a note that the server stopped.
+//! running itself are started again where they can be (cell detection and
+//! PHI checks) or marked failed with a note that the server stopped.
 
 use std::collections::VecDeque;
 use std::path::Path;
