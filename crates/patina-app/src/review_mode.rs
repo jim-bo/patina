@@ -72,9 +72,12 @@ pub struct ReviewMode {
     pub name: String,
     pub protocol: String,
     pub login: String,
-    /// The cases in the bar's order, fixed when the mode starts so marks do
-    /// not jump about as stages change; cases handed out later go last.
+    /// The cases in the bar's order, fixed when the mode starts (or the
+    /// person changes it) so marks do not jump about as stages change;
+    /// cases handed out later go last.
     pub cases: Vec<Entry>,
+    /// Riskiest first, rather than by project and case.
+    pub risk_first: bool,
     pub moved: Option<Moved>,
     /// What the last action said, for the bar ("Signed off … · opened …").
     pub message: Option<String>,
@@ -188,20 +191,12 @@ impl ReviewMode {
             protocol,
             login: work.login.clone(),
             cases: Vec::new(),
+            risk_first: false,
             moved: None,
             message: None,
             summary_open: false,
         };
-        // The bar's order: by project, then case, so it reads like a list
-        // and stays put; second checks after the person's own cases.
-        let mut sorted: Vec<&WorkItem> = items;
-        sorted.sort_by(|a, b| {
-            (a.role == Role::SecondCheck)
-                .cmp(&(b.role == Role::SecondCheck))
-                .then_with(|| a.project_name.cmp(&b.project_name))
-                .then_with(|| a.case.case.cmp(&b.case.case))
-        });
-        m.cases = sorted
+        m.cases = items
             .into_iter()
             .map(|i| Entry {
                 key: CaseKey::of(i),
@@ -209,7 +204,28 @@ impl ReviewMode {
                 gone: false,
             })
             .collect();
+        m.order(false);
         m
+    }
+
+    /// Put the cases in the bar's order: by project, then case, so it reads
+    /// like a list; or the riskiest first. Second checks come after the
+    /// person's own cases either way.
+    pub fn order(&mut self, risk_first: bool) {
+        self.risk_first = risk_first;
+        self.cases.sort_by(|a, b| {
+            let (x, y) = (&a.item, &b.item);
+            let risk = |i: &WorkItem| match (risk_first, i.case.risk) {
+                (false, _) => (false, None),
+                // No PHI risk to go by: after those with one.
+                (true, r) => (r.is_none(), r),
+            };
+            (x.role == Role::SecondCheck)
+                .cmp(&(y.role == Role::SecondCheck))
+                .then_with(|| risk(x).cmp(&risk(y)))
+                .then_with(|| x.project_name.cmp(&y.project_name))
+                .then_with(|| x.case.case.cmp(&y.case.case))
+        });
     }
 
     /// Take in a fresh read of My work: known cases are updated in place,
@@ -422,6 +438,7 @@ impl ReviewMode {
                 "project_name": e.item.project_name,
                 "role": e.key.role,
                 "tier": e.item.case.tier,
+                "risk": e.item.case.risk,
                 "triage_summary": e.item.case.triage_summary,
                 "slides": e.item.case.slides.iter().map(|s| json!({
                     "id": s.id,
@@ -449,6 +466,7 @@ impl ReviewMode {
             "progress": if total == 0 { 1.0 } else { done as f64 / total as f64 },
             "finished": self.finished(),
             "auto_advance": auto_advance,
+            "risk_first": self.risk_first,
             "message": self.message,
             "moved": self.moved.as_ref().map(|m| json!({
                 "text": m.text,
@@ -579,6 +597,19 @@ pub fn bar(
             tokens::TEXT_WEAK,
         );
         chip(ui, n("signed_off"), if phi { "signed off" } else { "done" }, tokens::SUCCESS);
+        // Only worth offering when the cases differ in risk.
+        let mut risks = m.cases.iter().filter_map(|e| e.item.case.risk);
+        let first = risks.next();
+        if m.risk_first || risks.any(|r| Some(r) != first) {
+            let mut on = m.risk_first;
+            if ui
+                .checkbox(&mut on, "Riskiest first")
+                .on_hover_text("Order the cases by what the PHI check and an agent's triage saw, riskiest first. Off, by project and case")
+                .changed()
+            {
+                pending.push(("work.risk-first", json!({ "on": on })));
+            }
+        }
         let frac = if total == 0 { 1.0 } else { done as f32 / total as f32 };
         ui.add(
             egui::ProgressBar::new(frac)
@@ -878,6 +909,7 @@ mod tests {
                 next: None,
                 tier: None,
                 triage_summary: None,
+                risk: None,
                 findings: 0,
                 done,
                 counts,
@@ -1005,5 +1037,33 @@ mod tests {
         let s = m.summary();
         assert_eq!(s["check_again"], 1);
         assert_eq!(s["waiting_for_check"], 1);
+    }
+
+    #[test]
+    fn riskiest_cases_can_go_first() {
+        use patina_core::phi_triage::Bucket;
+        let mut items = vec![
+            item("p", "A", vec![row("a1", Stage::Review)], Role::Review),
+            item("p", "B", vec![row("b1", Stage::Review)], Role::Review),
+            item("p", "C", vec![row("c1", Stage::Review)], Role::Review),
+            item(
+                "p",
+                "0",
+                vec![row("z1", Stage::SecondCheck)],
+                Role::SecondCheck,
+            ),
+        ];
+        items[0].case.risk = Some(Bucket::Clean);
+        items[1].case.risk = Some(Bucket::Look);
+        items[3].case.risk = Some(Bucket::Writing);
+        let mut m = ReviewMode::new(None, None, &work(items), "x");
+        let order =
+            |m: &ReviewMode| -> String { m.cases.iter().map(|e| e.key.case.as_str()).collect() };
+        assert_eq!(order(&m), "ABC0");
+        m.order(true);
+        assert_eq!(order(&m), "BAC0");
+        assert_eq!(m.next_after("p", "b1"), Some((1, "a1".into())));
+        m.order(false);
+        assert_eq!(order(&m), "ABC0");
     }
 }

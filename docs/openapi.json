@@ -11874,6 +11874,19 @@
           }
         }
       },
+      "Bucket": {
+        "type": "string",
+        "description": "A slide's triage bucket, riskiest first.",
+        "enum": [
+          "not_checked",
+          "writing",
+          "leak",
+          "look",
+          "marks",
+          "clean",
+          "signed_off"
+        ]
+      },
       "CallBody": {
         "type": "object",
         "required": [
@@ -12053,6 +12066,17 @@
               "null"
             ],
             "description": "The agent's line on the case."
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Bucket",
+                "description": "How risky the case looks, by the PHI check and the agent's triage\ntogether ([`crate::phi_triage`]); PHI reviews only."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
