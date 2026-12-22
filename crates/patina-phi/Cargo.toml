@@ -21,6 +21,7 @@ sha2 = "0.10"
 flate2 = "1"
 weezl = "0.1"
 zstd = "0.13"
+zarrs.workspace = true
 jpeg-encoder = "0.6"
 toml = "1"
 # DICOM attributes. Already built for wsi-rs's DICOM WSI reader.
