@@ -411,6 +411,13 @@ fn drag(h: &mut Harness<'_, ViewerApp>, points: &[Pos2]) {
     h.run_steps(3);
 }
 
+/// Where a plot is, scrolled into view in the Cells card.
+fn plot(h: &mut Harness<'_, ViewerApp>, name: &str) -> egui::Rect {
+    h.get_by_label(name).scroll_to_me();
+    h.run_steps(30);
+    h.get_by_label(name).rect()
+}
+
 #[test]
 fn brushing_in_plots_selects_cells_everywhere() {
     let mut h = harness();
@@ -429,7 +436,7 @@ fn brushing_in_plots_selects_cells_everywhere() {
     assert_eq!(run(&mut h, "explore.state", json!({}))["panel"], true);
 
     // Lasso the whole scatter: every plotted cell.
-    let r = h.get_by_label(&format!("Scatter plot {scatter}")).rect();
+    let r = plot(&mut h, &format!("Scatter plot {scatter}"));
     let inset = r.shrink(6.0);
     drag(
         &mut h,
@@ -445,7 +452,7 @@ fn brushing_in_plots_selects_cells_everywhere() {
     assert!(all > n * 9 / 10, "lasso over the whole plot: {all} of {n}");
 
     // Drag across the right half of the histogram: the high CD8 cells.
-    let r = h.get_by_label(&format!("Histogram plot {hist}")).rect();
+    let r = plot(&mut h, &format!("Histogram plot {hist}"));
     drag(
         &mut h,
         &[

@@ -305,8 +305,8 @@ fn viewer_modes_switch_and_compare_fills_from_the_drawer() {
     );
     snapshot(&mut h, "viewer_mode_compare");
 
-    // Explore: back to one pane, the Explore panel on the right.
-    h.get_by_label("Explore").click();
+    // Cells: back to one pane, with its own card.
+    h.get_by_label("Cells").click();
     settle(&mut h);
     assert_eq!(mode(&mut h), "explore");
     let c = run(&mut h, "compare.state", json!({}));

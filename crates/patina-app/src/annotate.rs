@@ -906,23 +906,11 @@ pub fn toolbar(
     tool: Tool,
     selecting: bool,
     it: &mut Interaction,
-    layers: [bool; 3],
     has_slide: bool,
     classes: &[PathClass],
+    picker: bool,
 ) -> Vec<Edit> {
     let mut run = Vec::new();
-    if has_slide && !ui.ctx().egui_wants_keyboard_input() {
-        let events = ui.input(|i| i.events.clone());
-        if let Some(k) = class_shortcut(&events) {
-            it.picked_class = match k {
-                0 => None,
-                k => classes
-                    .get(k - 1)
-                    .map(|c| c.name.clone())
-                    .or(it.picked_class.take()),
-            };
-        }
-    }
     // Short of room (a laptop-width window, the Mac title bar with the mode
     // switcher beside it), the labelled toggles drop their words and keep
     // their icons and tooltips. The full width is remembered from the
@@ -976,35 +964,9 @@ pub fn toolbar(
             ) {
                 run.push(("tools.selection-mode", json!({})));
             }
-            ui.separator();
-            class_picker(ui, it, classes, compact, &mut run);
-            ui.separator();
-            let [show, fill, names] = layers;
-            for (on, icon, label, id, tip) in [
-                (show, ic::EYE, "Show", "view.annotations", "Show annotations"),
-                (
-                    fill,
-                    ic::PAINT_BUCKET,
-                    "Fill",
-                    "view.fill-annotations",
-                    "Fill annotations (F)",
-                ),
-                (names, ic::TEXT_AA, "Names", "view.annotation-names", "Show names (N)"),
-            ] {
-                if toggle(ui, on, labelled(ui, icon, label), label, tip) {
-                    run.push((id, json!({})));
-                }
-            }
-            if compact {
-                ui.spacing_mut().slider_width = 60.0;
-                ui.add(egui::Slider::new(&mut it.opacity, 0.0..=1.0).show_value(false))
-                    .on_hover_text("Opacity of the annotations");
-            } else {
-                ui.add(
-                    egui::Slider::new(&mut it.opacity, 0.0..=1.0)
-                        .show_value(false)
-                        .text("Opacity"),
-                );
+            if picker {
+                ui.separator();
+                class_picker(ui, it, classes, compact, &mut run);
             }
             if matches!(tool, Tool::Brush | Tool::Wand) {
                 ui.separator();
@@ -1029,6 +991,52 @@ pub fn toolbar(
     run
 }
 
+/// How the annotations are drawn: shown, filled, named, and how opaque.
+pub fn look_row(ui: &mut egui::Ui, it: &mut Interaction, on: [bool; 3], run: &mut Vec<Edit>) {
+    use crate::icons as ic;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (on, icon, label, id, tip) in [
+            (
+                on[0],
+                ic::EYE,
+                "Show",
+                "view.annotations",
+                "Show annotations",
+            ),
+            (
+                on[1],
+                ic::PAINT_BUCKET,
+                "Fill",
+                "view.fill-annotations",
+                "Fill annotations (F)",
+            ),
+            (
+                on[2],
+                ic::TEXT_AA,
+                "Names",
+                "view.annotation-names",
+                "Show names (N)",
+            ),
+        ] {
+            let r = ui
+                .selectable_label(on, ic::with_label(ui, icon, label))
+                .on_hover_text(tip);
+            r.widget_info(|| {
+                egui::WidgetInfo::selected(egui::accesskit::Role::Button, true, on, label)
+            });
+            if r.clicked() {
+                run.push((id, json!({})));
+            }
+        }
+        ui.spacing_mut().slider_width = (ui.available_width() - 6.0).max(40.0);
+        let r = ui
+            .add(egui::Slider::new(&mut it.opacity, 0.0..=1.0).show_value(false))
+            .on_hover_text("Opacity of the annotations");
+        r.widget_info(|| egui::WidgetInfo::slider(true, f64::from(it.opacity), "Opacity"));
+    });
+}
+
 fn toolbar_width_ids(sliders: bool) -> (egui::Id, egui::Id) {
     (
         egui::Id::unique(("annotation-toolbar-full", sliders)),
@@ -1036,11 +1044,21 @@ fn toolbar_width_ids(sliders: bool) -> (egui::Id, egui::Id) {
     )
 }
 
-/// The width the drawing tools need without their words, once they have
-/// been drawn that way: to decide whether they fit in the Mac title bar.
-pub fn toolbar_compact_width(ctx: &egui::Context, tool: Tool) -> Option<f32> {
-    let (_, compact_id) = toolbar_width_ids(matches!(tool, Tool::Brush | Tool::Wand));
-    ctx.data(|d| d.get_temp::<f32>(compact_id))
+/// Pick the class to draw with from the keyboard, whether or not the
+/// drawing tools are on screen.
+pub fn class_keys(ctx: &egui::Context, it: &mut Interaction, classes: &[PathClass]) {
+    if ctx.egui_wants_keyboard_input() {
+        return;
+    }
+    match ctx.input(|i| class_shortcut(&i.events)) {
+        None => {}
+        Some(0) => it.picked_class = None,
+        Some(k) => {
+            if let Some(c) = classes.get(k - 1) {
+                it.picked_class = Some(c.name.clone());
+            }
+        }
+    }
 }
 
 /// Shift plus a digit picks the class to draw with: Shift+1 the first
@@ -1166,13 +1184,7 @@ fn swatch(ui: &mut egui::Ui, c: [u8; 3]) {
 
 /// Label for an annotation in lists.
 pub fn display_name(a: &Annotation) -> String {
-    let base = a.name.clone().unwrap_or_else(|| {
-        let k = a.shape.kind();
-        let mut c = k.chars();
-        c.next()
-            .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-            .unwrap_or_default()
-    });
+    let base = a.name.clone().unwrap_or_else(|| shape_name(a));
     match &a.class {
         Some(c) => format!("{base} ({c})"),
         None => base,
@@ -1214,7 +1226,12 @@ fn class_label(name: &str, detections: bool) -> &str {
 
 /// An eye that shows whether something is drawn; true when clicked.
 fn eye(ui: &mut egui::Ui, on: bool, what: &str) -> bool {
-    let text = crate::icons::icon(crate::icons::EYE).size(14.0);
+    let code = if on {
+        crate::icons::EYE
+    } else {
+        crate::icons::EYE_SLASH
+    };
+    let text = crate::icons::icon(code).size(14.0);
     let text = if on { text } else { text.weak() };
     let tip = if on {
         format!("Hide {what}")
@@ -1447,47 +1464,55 @@ fn catalog_card(
     });
 }
 
-/// The left panel: one card per layer on the slide (detections, catalog
-/// annotation layers, then the annotations drawn here), each with its own
-/// legend, then the selected annotation's actions and properties. Classes
-/// to draw with are picked in the toolbar. Returns commands to run.
-pub fn panel(
+/// Which layers a card lists.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Show {
+    /// Everything on the slide: what was drawn, then what datasets and
+    /// analyses brought.
+    All,
+    /// The shapes drawn here only.
+    Drawn,
+    /// The cells only.
+    Cells,
+}
+
+/// One box per layer on the slide (the annotations drawn here, catalog
+/// annotation layers, detections), each with its own legend. Returns
+/// commands to run.
+pub fn layers(
     ui: &mut egui::Ui,
     set: &Annotations,
     it: &mut Interaction,
-    microns_per_pixel: Option<f64>,
     layers: &mut LayerList,
+    show: Show,
 ) -> Vec<Edit> {
     let mut run: Vec<Edit> = Vec::new();
     let toggle = ui.input(|i| i.modifiers.command);
-    ui.heading("Layers");
-    egui::ScrollArea::vertical()
-        .id_salt("layer-cards")
-        .auto_shrink([false, true])
-        .max_height((ui.available_height() - 40.0).max(160.0))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            let dets = std::mem::take(&mut layers.detections);
-            for d in &dets {
-                detection_card(ui, d, layers, it);
-            }
-            layers.detections = dets;
-            let mut tags: Vec<&str> = set.all().iter().filter_map(catalog_layer).collect();
-            tags.sort_unstable();
-            tags.dedup();
-            for tag in tags {
-                catalog_card(ui, set, tag, layers, it);
-            }
-            my_annotations_card(ui, set, it, layers, toggle, &mut run);
-            if let Some(a) = set.primary() {
-                ui.separator();
-                selected_section(ui, set, a, microns_per_pixel, &mut run);
-            }
-        });
+    ui.spacing_mut().item_spacing.y = 6.0;
+    if show != Show::Cells {
+        // Beside the channels there is less room for the list.
+        let rows = if show == Show::All { 5.5 } else { 12.5 };
+        my_annotations_card(ui, set, it, layers, toggle, rows, &mut run);
+    }
+    if show == Show::All {
+        let mut tags: Vec<&str> = set.all().iter().filter_map(catalog_layer).collect();
+        tags.sort_unstable();
+        tags.dedup();
+        for tag in tags {
+            catalog_card(ui, set, tag, layers, it);
+        }
+    }
+    if show != Show::Drawn {
+        let dets = std::mem::take(&mut layers.detections);
+        for d in &dets {
+            detection_card(ui, d, layers, it);
+        }
+        layers.detections = dets;
+    }
     if let Some(info) = &layers.info {
         let mut open = true;
-        // Beside the panel, not over it.
-        let at = egui::pos2(ui.max_rect().right() + 12.0, ui.max_rect().top() + 40.0);
+        // Beside the card, not over it.
+        let at = egui::pos2(ui.max_rect().right() + 24.0, ui.clip_rect().top());
         layer_details(ui.ctx(), info, at, &mut open);
         if !open {
             it.info_layer = None;
@@ -1608,6 +1633,7 @@ fn my_annotations_card(
     it: &mut Interaction,
     layers: &mut LayerList,
     toggle: bool,
+    rows: f32,
     run: &mut Vec<Edit>,
 ) {
     let mine: Vec<&Annotation> = set
@@ -1639,7 +1665,7 @@ fn my_annotations_card(
             card_note(
                 ui,
                 &format!(
-                    "Draw with the tools above; new shapes get {class}. Their classes show here."
+                    "Draw some with the Annotate tools; new shapes get {class}. Their classes show here."
                 ),
             );
             return;
@@ -1651,29 +1677,32 @@ fn my_annotations_card(
             }
         }
         ui.separator();
+        // Rows as long as the names would widen the card, and drawing every
+        // row of a slide with thousands is slow.
+        let height = ui.spacing().interact_size.y;
         egui::ScrollArea::vertical()
             .id_salt("annotation-list")
-            .max_height(220.0)
+            .max_height(rows * (height + ui.spacing().item_spacing.y))
             .auto_shrink([false, true])
-            .show(ui, |ui| {
-                for a in &mine {
+            .show_rows(ui, height, mine.len(), |ui, range| {
+                for a in &mine[range] {
                     ui.horizontal(|ui| {
                         swatch(ui, a.display_color(set.classes()));
                         let mut label = display_name(a);
                         if a.locked {
                             label += "  [locked]";
                         }
-                        if ui.selectable_label(set.is_selected(&a.id), label).clicked() {
+                        let on = set.is_selected(&a.id);
+                        if ui
+                            .add(egui::Button::selectable(on, label).truncate())
+                            .clicked()
+                        {
                             run.push((
                                 "objects.select",
                                 json!({ "ids": [a.id], "toggle": toggle }),
                             ));
                             // Like QuPath, picking from the list centres the view on it.
-                            let b = a.shape.bounds();
-                            run.push((
-                                "view.set",
-                                json!({ "center": [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0] }),
-                            ));
+                            run.push(("view.set", json!({ "look_at": a.id })));
                         }
                     });
                 }
@@ -1681,96 +1710,174 @@ fn my_annotations_card(
     });
 }
 
-/// What can be done to the selection, then the primary selected
-/// annotation's properties.
-fn selected_section(
+/// The selected annotation: its name, size and class, and what can be done
+/// with the selection. The rest of its record folds away.
+pub fn selected(
     ui: &mut egui::Ui,
     set: &Annotations,
-    a: &Annotation,
     microns_per_pixel: Option<f64>,
     run: &mut Vec<Edit>,
 ) {
+    use crate::icons as ic;
+    let Some(a) = set.primary() else { return };
     let n = set.selected_ids().len();
-    ui.strong(if n > 1 {
-        format!("Selected ({n})")
-    } else {
-        "Selected".to_owned()
+    let m = a.measurements(microns_per_pixel);
+    ui.horizontal(|ui| {
+        swatch(ui, a.display_color(set.classes()));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ic::button(
+                ui,
+                ic::CLOSE,
+                "Close selection",
+                "Clear the selection (Esc)",
+            )
+            .clicked()
+            {
+                run.push(("edit.escape", json!({})));
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let title = if n > 1 {
+                    format!("{n} selected")
+                } else {
+                    let named = a.name.clone().filter(|s| !s.is_empty());
+                    named.unwrap_or_else(|| shape_name(a))
+                };
+                ui.add(egui::Label::new(egui::RichText::new(title).strong().size(15.0)).truncate());
+            });
+        });
     });
+    // The one number people look for: the size.
+    if n == 1
+        && let Some(big) = size_text(&m, microns_per_pixel.is_some())
+    {
+        ui.label(egui::RichText::new(big).size(20.0).strong());
+    }
+    ui.add_space(2.0);
     ui.horizontal_wrapped(|ui| {
-        ui.menu_button(crate::icons::with_caret(ui, "Set class"), |ui| {
+        ui.weak("Class");
+        let class = a.class.as_deref().unwrap_or("No class");
+        ui.menu_button(ic::with_caret(ui, class), |ui| {
             for c in set.classes() {
                 ui.horizontal(|ui| {
                     swatch(ui, c.color);
                     if ui.button(&c.name).clicked() {
                         run.push(("objects.set-class", json!({ "class": c.name })));
+                        ui.close();
                     }
                 });
             }
             if ui.button("No class").clicked() {
                 run.push(("objects.set-class", json!({ "class": "" })));
+                ui.close();
             }
+        })
+        .response
+        .widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, "Set class")
         });
-        if a.locked {
-            if ui.button("Unlock").clicked() {
-                run.push(("objects.unlock", json!({})));
-            }
-        } else if ui.button("Lock").clicked() {
-            run.push(("objects.lock", json!({})));
-        }
-        if ui.button("Delete").clicked() {
-            run.push(("edit.delete", json!({})));
-        }
+    });
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
         if ui.button("Properties…").clicked() {
             run.push(("objects.properties", json!({})));
+        }
+        let (code, name, id) = if a.locked {
+            (ic::LOCK_OPEN, "Unlock", "objects.unlock")
+        } else {
+            (ic::LOCK, "Lock", "objects.lock")
+        };
+        if ic::button(ui, code, name, name).clicked() {
+            run.push((id, json!({})));
+        }
+        if ic::button(ui, ic::TRASH, "Delete", "Delete (Backspace)").clicked() {
+            run.push(("edit.delete", json!({})));
         }
         let areas = set.selected().filter(|a| a.shape.is_area()).count();
         if areas >= 2 && ui.button("Merge").clicked() {
             run.push(("objects.merge", json!({})));
         }
     });
-    egui::Grid::new("annotation-props")
-        .num_columns(2)
-        .striped(true)
-        .show(ui, |ui| {
-            let mut row = |k: &str, v: String| {
-                ui.label(k);
-                ui.add(egui::Label::new(v).truncate());
-                ui.end_row();
-            };
-            row("Name", a.name.clone().unwrap_or_default());
-            row("Type", a.shape.kind().to_owned());
-            row("Class", a.class.clone().unwrap_or_else(|| "none".into()));
-            row("Locked", if a.locked { "yes" } else { "no" }.into());
-            let m = a.measurements(microns_per_pixel);
-            for (key, label, unit) in [
-                ("area_um2", "Area", "µm²"),
-                ("perimeter_um", "Perimeter", "µm"),
-                ("length_um", "Length", "µm"),
-                ("area_px", "Area", "px²"),
-                ("perimeter_px", "Perimeter", "px"),
-                ("length_px", "Length", "px"),
-                ("num_points", "Points", ""),
-            ] {
-                // Show µm when known, otherwise pixels.
-                let um_known = microns_per_pixel.is_some();
-                if key.ends_with("_px") && um_known {
-                    continue;
-                }
-                if let Some(v) = m[key].as_f64() {
-                    row(label, format!("{v:.1} {unit}").trim().to_owned());
-                }
-            }
-            if let Some(au) = &a.author {
-                row("Author", au.clone());
-            }
-            if let Some(c) = &a.created {
-                row("Created", c.clone());
-            }
-            row("ID", a.id.clone());
-        });
-    if let Some(d) = &a.description {
+    if let Some(d) = a.description.as_deref().filter(|d| !d.is_empty()) {
         ui.label(d);
     }
+    egui::CollapsingHeader::new("Details")
+        .id_salt("annotation-details")
+        .default_open(false)
+        .show(ui, |ui| {
+            egui::Grid::new("annotation-props")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    let mut row = |k: &str, v: String| {
+                        ui.weak(k);
+                        ui.add(egui::Label::new(v).truncate());
+                        ui.end_row();
+                    };
+                    row("Type", a.shape.kind().to_owned());
+                    for (key, label, unit) in SIZES {
+                        // Show µm when known, otherwise pixels.
+                        if key.ends_with("_px") && microns_per_pixel.is_some() {
+                            continue;
+                        }
+                        if let Some(v) = m[key].as_f64() {
+                            row(label, format!("{v:.1} {unit}").trim().to_owned());
+                        }
+                    }
+                    if let Some(au) = &a.author {
+                        row("Author", au.clone());
+                    }
+                    if let Some(c) = &a.created {
+                        row("Created", c.clone());
+                    }
+                    row("ID", a.id.clone());
+                });
+        });
+}
+
+const SIZES: [(&str, &str, &str); 7] = [
+    ("area_um2", "Area", "µm²"),
+    ("perimeter_um", "Perimeter", "µm"),
+    ("length_um", "Length", "µm"),
+    ("area_px", "Area", "px²"),
+    ("perimeter_px", "Perimeter", "px"),
+    ("length_px", "Length", "px"),
+    ("num_points", "Points", ""),
+];
+
+fn shape_name(a: &Annotation) -> String {
+    let k = a.shape.kind();
+    let mut c = k.chars();
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
+}
+
+/// A shape's size in the unit that reads best: 0.42 mm², 310 µm.
+fn size_text(m: &Value, microns: bool) -> Option<String> {
+    if let Some(n) = m["num_points"].as_u64() {
+        return Some(format!("{n} point{}", if n == 1 { "" } else { "s" }));
+    }
+    if !microns {
+        return m["area_px"]
+            .as_f64()
+            .map(|v| format!("{} px²", thousands(v.round() as usize)))
+            .or_else(|| m["length_px"].as_f64().map(|v| format!("{v:.0} px")));
+    }
+    let area = m["area_um2"].as_f64().map(|v| {
+        if v >= 10_000.0 {
+            format!("{:.2} mm²", v / 1e6)
+        } else {
+            format!("{v:.0} µm²")
+        }
+    });
+    area.or_else(|| {
+        m["length_um"].as_f64().map(|v| {
+            if v >= 1000.0 {
+                format!("{:.2} mm", v / 1000.0)
+            } else {
+                format!("{v:.1} µm")
+            }
+        })
+    })
 }
 
 /// A distinct colour for the nth class added by hand.

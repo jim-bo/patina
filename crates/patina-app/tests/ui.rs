@@ -94,9 +94,9 @@ fn opens_the_demo_from_the_file_menu() {
     h.get_by_label_contains("Open demo slide").click();
     settle(&mut h);
 
-    // The slide name shows in the menu bar and the side panel.
+    // The slide's name and size show in the breadcrumb and the card.
     assert!(h.query_all_by_label("Synthetic slide").count() >= 1);
-    assert!(h.query_all_by_label("120000 × 80000 px").count() >= 2);
+    assert!(h.query_by_label("120000 × 80000 px").is_some());
     snapshot(&mut h, "demo_fit");
 }
 
@@ -211,8 +211,12 @@ fn multiplex_channels_toggle() {
     assert_eq!(st["tiles_read"].as_u64(), Some(read));
 
     // Clicking a channel's coloured button toggles it (OMERO.iviewer).
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "CD3")
-        .click();
+    let chip = |h: &Harness<'_, ViewerApp>, act: fn(&egui_kittest::Node<'_>)| {
+        act(&h.get_by_role_and_label(egui::accesskit::Role::Button, "CD3"));
+    };
+    chip(&h, |n| n.scroll_to_me());
+    h.run_steps(30);
+    chip(&h, |n| n.click());
     settle(&mut h);
     assert_eq!(h.state().state_json()["channels"][1]["visible"], true);
 }
@@ -224,6 +228,8 @@ fn channel_ranges_and_presets() {
     let auto = h.state().state_json();
 
     // The Full range button runs image.full-range.
+    h.get_by_label("Full range").scroll_to_me();
+    h.run_steps(30);
     h.get_by_label("Full range").click();
     settle(&mut h);
     let st = h.state().state_json();
@@ -292,9 +298,10 @@ fn cursor_readout_shows_channel_values() {
 }
 
 /// Whether the slide is whole, fitted along its limiting side and centred
-/// in the canvas, from `state_json`.
+/// in the part of the canvas no card covers, from `state_json`.
 fn assert_fitted(st: &serde_json::Value) {
-    let c: Vec<f64> = serde_json::from_value(st["canvas"].clone()).unwrap();
+    let full: Vec<f64> = serde_json::from_value(st["canvas"].clone()).unwrap();
+    let c: Vec<f64> = serde_json::from_value(st["clear"].clone()).unwrap();
     let (cw, ch) = (c[2] - c[0], c[3] - c[1]);
     let (w, h, z) = (
         st["width"].as_f64().unwrap(),
@@ -302,14 +309,23 @@ fn assert_fitted(st: &serde_json::Value) {
         st["zoom"].as_f64().unwrap(),
     );
     let center: Vec<f64> = serde_json::from_value(st["center"].clone()).unwrap();
-    assert!((center[0] - w / 2.0).abs() * z < 1.0, "not centred: {st}");
-    assert!((center[1] - h / 2.0).abs() * z < 1.0, "not centred: {st}");
+    // The view's centre is the canvas's, off the clear part's by this much.
+    let off = [
+        (full[0] + full[2] - c[0] - c[2]) / 2.0,
+        (full[1] + full[3] - c[1] - c[3]) / 2.0,
+    ];
+    let away = [
+        (center[0] - w / 2.0) * z - off[0],
+        (center[1] - h / 2.0) * z - off[1],
+    ];
+    assert!(away[0].abs() < 1.0, "not centred by {away:?}: {st}");
+    assert!(away[1].abs() < 1.0, "not centred by {away:?}: {st}");
     let fill = (w * z / cw).max(h * z / ch);
     assert!((0.9..=1.0).contains(&fill), "not fitted ({fill}): {st}");
 }
 
 #[test]
-fn a_slide_opens_on_the_whole_canvas_with_panels_collapsed() {
+fn a_slide_opens_beside_its_card_and_fits_when_it_folds() {
     let mut h = harness(StartOptions {
         panels_collapsed: true,
         ..demo()
@@ -317,38 +333,41 @@ fn a_slide_opens_on_the_whole_canvas_with_panels_collapsed() {
     settle(&mut h);
     let st = h.state().state_json();
     let hidden = st["hidden_layers"].to_string();
-    for p in ["AnnotationPanel", "SlidePanel", "AdjustPanel"] {
-        assert!(hidden.contains(p), "{p} starts open: {hidden}");
+    // The layers and channels show on arrival; the slide's details wait.
+    assert!(hidden.contains("SlidePanel"), "{hidden}");
+    for p in ["AnnotationPanel", "AdjustPanel"] {
+        assert!(!hidden.contains(p), "{p} starts folded: {hidden}");
     }
-    let c: Vec<f32> = serde_json::from_value(st["canvas"].clone()).unwrap();
-    // Only the place rail and the two slim panel rails are taken from
-    // the width.
-    assert!(c[2] - c[0] >= SIZE.x - 60.0 - 68.0, "canvas {c:?}");
+    let rect = |v: &serde_json::Value| -> Vec<f32> { serde_json::from_value(v.clone()).unwrap() };
+    let c = rect(&st["canvas"]);
+    // The slide has the whole window but the place rail; only the fit
+    // keeps clear of the card.
+    assert!(c[2] - c[0] >= SIZE.x - 70.0, "canvas {c:?}");
+    assert!(rect(&st["clear"])[0] >= c[0] + 300.0, "{st}");
     assert_fitted(&st);
 
-    // The right rail opens the display and slide panels; the untouched
-    // slide fits the smaller canvas again.
-    let at = egui::pos2(c[2] + 10.0, c[1] + 200.0);
-    h.event(egui::Event::PointerMoved(at));
-    h.step();
-    for pressed in [true, false] {
-        h.event(egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        h.step();
-    }
+    // Folding the card gives the untouched slide its room.
+    h.get_by_label("Fold the card").click();
     settle(&mut h);
     let st = h.state().state_json();
     assert!(
-        !st["hidden_layers"].to_string().contains("AdjustPanel"),
+        st["hidden_layers"].to_string().contains("AnnotationPanel"),
         "{st}"
     );
-    let c2: Vec<f32> = serde_json::from_value(st["canvas"].clone()).unwrap();
-    assert!(c2[2] < c[2] - 100.0, "the panel did not open: {c2:?}");
+    assert_eq!(rect(&st["clear"])[0], c[0], "{st}");
     assert_fitted(&st);
+
+    // And back.
+    h.get_by_label("Show the card").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Fold the card").is_some());
+
+    // The card takes clicks: a press on it does not pan the slide.
+    let before = h.state().viewport().unwrap();
+    drag(&mut h, egui::pos2(200.0, 60.0), egui::pos2(300.0, 200.0));
+    settle(&mut h);
+    let after = h.state().viewport().unwrap();
+    assert!((after.center.x - before.center.x).abs() < 1e-6);
 }
 
 /// `view.insets` says which edges a page's own panels cover: the slide
@@ -359,6 +378,9 @@ fn insets_keep_the_view_clear_of_a_pages_panels() {
         panels_collapsed: true,
         ..demo()
     });
+    settle(&mut h);
+    // The page's panel takes the place of the app's card.
+    h.get_by_label("Fold the card").click();
     settle(&mut h);
     let run = |h: &mut Harness<'_, ViewerApp>, id: &str, args: serde_json::Value| {
         h.state_mut().automate(Cmd::Run(id.into(), args));
@@ -381,7 +403,10 @@ fn insets_keep_the_view_clear_of_a_pages_panels() {
         serde_json::json!({"left": 300, "bottom": 120}),
     );
     let c: Vec<f64> = serde_json::from_value(st["canvas"].clone()).unwrap();
-    let mid = [(c[0] + 300.0 + c[2]) / 2.0, (c[1] + c[3] - 120.0) / 2.0];
+    // The page's panels, and the app's own tabs at the top.
+    let clear: Vec<f64> = serde_json::from_value(st["clear"].clone()).unwrap();
+    assert_eq!((clear[0], clear[3]), (c[0] + 300.0, c[3] - 120.0));
+    let mid = [(clear[0] + clear[2]) / 2.0, (clear[1] + clear[3]) / 2.0];
     let (w, hgt) = (
         st["width"].as_f64().unwrap(),
         st["height"].as_f64().unwrap(),
@@ -407,5 +432,7 @@ fn insets_keep_the_view_clear_of_a_pages_panels() {
     );
     // Left out again, nothing is covered.
     let st = run(&mut h, "view.insets", serde_json::json!({}));
-    assert_eq!(st["clear"], st["canvas"]);
+    // Only the app's own tabs are left to keep clear of.
+    let clear: Vec<f64> = serde_json::from_value(st["clear"].clone()).unwrap();
+    assert_eq!((clear[0], clear[2], clear[3]), (c[0], c[2], c[3]));
 }

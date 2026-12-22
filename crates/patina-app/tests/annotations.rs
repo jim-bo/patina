@@ -7,7 +7,7 @@ mod common;
 
 use egui::{Key, Modifiers, Pos2, pos2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use patina_app::{AutomationCmd as Cmd, Source, StartOptions, ViewerApp};
 use serde_json::{Value, json};
 
@@ -106,8 +106,9 @@ fn draw_rectangle_then_undo_and_redo() {
     assert!((area / want - 1.0).abs() < 0.05, "{area} vs {want}");
     assert!(set.is_selected(&a.id), "new annotations are selected");
     assert!(h.query_by_label("My annotations").is_some());
+    h.run_steps(3); // the card learns its size first
     assert!(
-        h.query_by_label("Selected").is_some(),
+        h.query_by_label("Close selection").is_some(),
         "the selection's actions show"
     );
 
@@ -667,16 +668,21 @@ fn catalog_layers_get_their_own_card_and_shift_digits_pick_a_class() {
     }
 
     // Shift+digit picks the class new shapes get; Shift+0 picks none.
-    assert!(h.query_by_label_contains("Class: none").is_some());
+    let picked = |h: &Harness<'_, ViewerApp>, name: &str| {
+        let name = format!("Draw {name}");
+        let chip = h.get_by_label(&name);
+        chip.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+    };
+    h.state_mut()
+        .invoke("view.mode", &json!({"mode": "annotate"}), Source::Agent)
+        .unwrap();
+    h.run_steps(3);
+    assert!(picked(&h, "No class"));
     h.key_press_modifiers(Modifiers::SHIFT, Key::Num1);
     h.run_steps(2);
     let first = h.state().annotations().unwrap().classes()[0].name.clone();
-    assert!(
-        h.query_by_label_contains(&format!("Class: {first}"))
-            .is_some(),
-        "{first}"
-    );
+    assert!(picked(&h, &first), "{first}");
     h.key_press_modifiers(Modifiers::SHIFT, Key::Num0);
     h.run_steps(2);
-    assert!(h.query_by_label_contains("Class: none").is_some());
+    assert!(picked(&h, "No class"));
 }

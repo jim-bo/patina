@@ -7,10 +7,10 @@ Drives a running `patina --automation-port` (start it with `app.sh`). For
 each window size and slide it resizes the window, opens the slide, waits
 for the tiles, saves a screenshot and checks what a person sees first:
 
-- both side panels start collapsed to their rails (the canvas has almost
-  the whole window),
+- the canvas has the whole window but the rail of places, and the slide's
+  details start folded in the card,
 - the whole slide is on screen, fitted (it fills the canvas along its
-  limiting side) and centred,
+  limiting side) and centred in the part no card covers,
 - the overview map sits inside the canvas, in a corner, and is small.
 
 It then resizes the window with the slide still untouched and checks that
@@ -32,8 +32,7 @@ DEFAULT_SLIDES = [
     "test-data/corpus/large-hamamatsu-os2/OS-2.ndpi",
 ]
 # Each collapsed panel leaves a rail this wide (points), plus a little slack.
-RAIL = 24
-PANELS = {"AnnotationPanel", "SlidePanel", "AdjustPanel"}
+RAIL = 68  # the rail of places
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--port", type=int, default=7878)
@@ -66,19 +65,21 @@ def check(cond, what):
 
 def check_view(st, label, w):
     """The slide is whole, fitted and centred; the overview is in a corner."""
-    cx0, cy0, cx1, cy1 = st["canvas"]
+    # The part of the canvas no card covers; "center" is the whole canvas's.
+    x0, y0, x1, y1 = st["canvas"]
+    cx0, cy0, cx1, cy1 = st["clear"]
     cw, ch = cx1 - cx0, cy1 - cy0
     sw, sh, zoom = st["width"], st["height"], st["zoom"]
     # The slide's rectangle on screen.
     dw, dh = sw * zoom, sh * zoom
     mx, my = (cx0 + cx1) / 2, (cy0 + cy1) / 2
-    ox = mx + (sw / 2 - st["center"][0]) * zoom
-    oy = my + (sh / 2 - st["center"][1]) * zoom
+    ox = (x0 + x1) / 2 + (sw / 2 - st["center"][0]) * zoom
+    oy = (y0 + y1) / 2 + (sh / 2 - st["center"][1]) * zoom
     check(abs(ox - mx) <= 2 and abs(oy - my) <= 2, f"{label}: slide centred (off by {ox - mx:.0f}, {oy - my:.0f} pt)")
     check(dw <= cw + 1 and dh <= ch + 1, f"{label}: whole slide on screen ({dw:.0f}x{dh:.0f} in {cw:.0f}x{ch:.0f})")
     fill = max(dw / cw, dh / ch)
     check(fill >= 0.9, f"{label}: slide fills the canvas along its long side ({fill:.0%})")
-    check(cw >= w - 2 * RAIL - 4, f"{label}: canvas {cw:.0f} pt of a {w} pt window")
+    check(x1 - x0 >= w - RAIL - 4, f"{label}: canvas {x1 - x0:.0f} pt of a {w} pt window")
     r = st.get("overview_rect")
     if r:
         inside = r[0] >= cx0 - 1 and r[1] >= cy0 - 1 and r[2] <= cx1 + 1 and r[3] <= cy1 + 1
@@ -99,7 +100,7 @@ for w, h in SIZES:
         send("wait")
         st = send("state")
         hidden = set(st.get("hidden_layers", []))
-        check(PANELS <= hidden, f"{label}: side panels start collapsed (hidden: {sorted(hidden & PANELS)})")
+        check("SlidePanel" in hidden, f"{label}: the slide's details start folded")
         check_view(st, label, w)
         send(f"screenshot {out}/shots/start-view-{name}-{w}x{h}.png")
 
@@ -123,9 +124,9 @@ send("fit")
 send("layer adjust-panel on")
 send("sleep 300")
 st = send("state")
-cw = st["canvas"][2] - st["canvas"][0]
-fill = max(st["width"] * st["zoom"] / cw, st["height"] * st["zoom"] / (st["canvas"][3] - st["canvas"][1]))
-check(0.9 <= fill <= 1.0, f"fitted again after the right panel opened ({fill:.0%})")
+cw = st["clear"][2] - st["clear"][0]
+fill = max(st["width"] * st["zoom"] / cw, st["height"] * st["zoom"] / (st["clear"][3] - st["clear"][1]))
+check(0.9 <= fill <= 1.0, f"fitted again after a section of the card opened ({fill:.0%})")
 send("layer adjust-panel off")
 print(f"{len(failures)} failed" if failures else "all starting-view checks passed")
 sys.exit(1 if failures else 0)

@@ -193,11 +193,10 @@ fn file_menu_has_open_recent_and_sign_out() {
     std::fs::remove_dir_all(dir).ok();
 }
 
-/// N67: in the Mac title bar the drawing tools stop before the mode
-/// switcher: at a laptop's 1512 pt and the default 1280 pt they fit (as
-/// icons), and narrower they move to a row of their own.
+/// The task tabs and the drawing tools float over the slide, inside the
+/// canvas and clear of the card, at any width a laptop has.
 #[test]
-fn mac_title_bar_tools_never_run_under_the_mode_switcher() {
+fn tabs_and_tools_stay_clear_of_the_card() {
     let mut results = egui_kittest::SnapshotResults::new();
     for width in [1512.0, 1280.0, 1024.0] {
         let size = egui::vec2(width, 800.0);
@@ -210,26 +209,16 @@ fn mac_title_bar_tools_never_run_under_the_mode_switcher() {
             size,
         );
         settle(&mut h);
-        let modes = h
-            .query_all(By::new().label("Slide").role(egui::accesskit::Role::Button))
-            .map(|n| n.rect().left())
-            .fold(f32::MIN, f32::max);
-        let names = h.get_by_label("Names").rect();
-        if width >= 1280.0 {
-            // In the title bar, before the switcher, with room for the
-            // opacity slider after Names.
-            assert!(
-                names.top() < 52.0,
-                "at {width} pt the tools left the title bar"
-            );
-            assert!(
-                names.right() + 60.0 <= modes,
-                "at {width} pt, Names ends at {} and the modes start at {modes}",
-                names.right()
-            );
-        } else {
-            // Too narrow: a row of their own under the title bar.
-            assert!(names.top() >= 52.0, "at {width} pt: {names:?}");
+        run(&mut h, "view.mode", json!({ "mode": "annotate" })).unwrap();
+        settle(&mut h);
+        let card = h.get_by_label("Fold the card").rect().right();
+        for name in ["Look", "Undo last change"] {
+            let r = h.get_by_label(name).rect();
+            assert!(r.left() > card, "at {width} pt {name} is under the card");
+        }
+        for name in ["Review", "Select"] {
+            let r = h.get_by_label(name).rect();
+            assert!(r.right() < width, "at {width} pt {name} is cut off");
         }
         snapshot(&mut h, &format!("mac_title_bar_{width}"), size);
         results.extend_harness(&mut h);
