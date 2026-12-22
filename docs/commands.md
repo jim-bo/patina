@@ -434,12 +434,15 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `series.open` | Open DICOM series | yes |  |  | Open a radiology series from DICOM files on disk in the slice viewer. Returns the series found and the view. |
+| `series.open` | Open DICOM series | yes |  |  | Open a radiology series in the slice viewer: from DICOM files on disk (path), a study in a server project's DICOM archive (project and study), or a public IDC series (source idc:&lt;uuid&gt;). Returns the series found and the view, or {opening} while a fetched listing is on its way. |
 | `series.state` | Series view | yes | yes |  | The open series: modality, size, spacing, slice shown, window, loading progress. |
 | `series.slice` | Go to slice | yes |  |  | Show another slice by number, by a step, or by position in mm. |
 | `series.window` | Set window/level | yes |  |  | Set the display window by preset or by width and centre (level), in modality units (HU for CT). |
 | `series.invert` | Invert series | yes |  |  | Show the series black on white, or back. |
 | `series.zoom` | Zoom series | yes |  |  | Zoom the slice view: fit it, set a zoom (1 = fit) or multiply by a factor. |
+| `series.overlay` | Series overlay | yes |  |  | Show or hide the corner text (slice, location, window) over the image. |
+| `series.touch-window` | Touch window/level | yes |  |  | On a touch screen, make one finger set window/level (on) or move through slices (off, the default). |
+| `series.rendered` | Rendered slice | yes | yes |  | A slice as shown with the current window and invert, at its own size: a hash of its 8-bit pixels (to compare builds) and optionally a PNG. |
 | `series.choose` | Choose series | yes |  |  | Show another series found at the opened path (see the state's series list). |
 | `series.probe` | Pixel value | yes | yes |  | The value at a pixel (column x, row y) of a slice: Hounsfield units for CT. |
 | `series.close` | Close series | yes |  |  | Close the slice viewer. |

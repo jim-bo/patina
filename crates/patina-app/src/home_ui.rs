@@ -29,7 +29,7 @@ pub fn start_screen(
                 .size(24.0)
                 .strong(),
         );
-        ui.weak("Open a slide, drop one here, or start a project.");
+        ui.weak("Open a slide or a scan, drop one here, or start a project.");
         ui.add_space(14.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
@@ -40,6 +40,7 @@ pub fn start_screen(
                 pending.push(("file.open", json!({})));
             }
             let mut buttons = vec![
+                ("Open a scan folder…", "file.open-folder"),
                 ("New project…", "project.new"),
                 ("Open project file…", "project.open"),
             ];

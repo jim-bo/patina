@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Patina
-GenericName=Whole-slide image viewer
-Comment=View and annotate digital pathology slides
+GenericName=Cancer imaging viewer
+Comment=View pathology slides and radiology scans
 Exec=patina %F
 Icon=patina
 Terminal=false

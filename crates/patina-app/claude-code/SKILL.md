@@ -5,7 +5,8 @@ description: Read a whole-slide image with Patina and say what you see in Patina
 
 # Read a slide with Patina
 
-Patina is a whole-slide image viewer. Through its MCP server you can move the
+Patina is a viewer for pathology slides and radiology scans; this skill is
+about slides. Through its MCP server you can move the
 view, look at regions and post **notes**. The person reads your notes in
 Patina's Notes panel while you work, as well as in this chat. Anchored notes
 get numbered pins on the slide. Coordinates are level-0 slide pixels (x right,

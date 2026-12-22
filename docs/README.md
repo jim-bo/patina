@@ -1,8 +1,8 @@
 # Patina
 
-Patina is an open-source whole-slide image viewer and annotator for digital
-pathology, written in Rust. It opens slides from disk or from a Patina
-server, draws and edits annotations with QuPath's tools, detects and
+Patina is an open-source viewer for cancer imaging: pathology slides and
+radiology scans, in one place. It is written in Rust. It opens slides and DICOM
+scans from disk or from a Patina server, draws and edits annotations with QuPath's tools, detects and
 measures cells, handles multiplexed images, compares registered slides side
 by side, and runs blinded reader studies. AI agents can drive all of it over
 MCP.
@@ -20,6 +20,7 @@ copy for its own version at `/docs/`.
 | --- | --- |
 | Install Patina and open a slide | [Install](install.md) |
 | Find your way around the app | [Getting around](getting-around.md) |
+| Open a CT, MRI or PET scan | [Radiology: the slice viewer](radiology.md) |
 | Organise slides into projects | [The slide library and projects](projects.md) |
 | Detect and measure cells | [Cell detection and measurements](analysis.md) |
 | Work with multiplexed images | [Multiplex](multiplex.md) |
