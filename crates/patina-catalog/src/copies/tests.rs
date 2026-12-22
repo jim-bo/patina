@@ -317,9 +317,9 @@ fn files_that_cannot_be_had_are_named_and_the_rest_come() {
     assert!(s.errors[0].contains("404"), "{:?}", s.errors);
     assert!(s.errors[1].contains("changed"), "{:?}", s.errors);
     // Back at the source: carrying on tries them again.
-    for i in 0..2 {
-        let key = lock.rows[i].key.clone();
-        site.files.lock().unwrap().insert(key, tiff(i as u8));
+    for (i, r) in lock.rows.iter().take(2).enumerate() {
+        let mut files = site.files.lock().unwrap();
+        files.insert(r.key.clone(), tiff(i as u8));
     }
     c.pause("study", false).unwrap();
     until(&c, "done", |s| s.state == CopyState::Complete);
