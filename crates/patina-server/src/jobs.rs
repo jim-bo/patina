@@ -16,6 +16,7 @@
 //! running itself are started again where they can be (cell detection and
 //! PHI checks) or marked failed with a note that the server stopped.
 
+use crate::compute::ComputeTarget;
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -47,6 +48,8 @@ pub struct SeenWorker {
     pub detectors: Vec<String>,
     /// Where its networks run, as it says (`cpu`, `cuda:0`).
     pub device: Option<String>,
+    /// The compute target it serves, if it named one.
+    pub target: Option<String>,
     /// RFC 3339.
     pub last_seen: String,
     last: Instant,
@@ -115,6 +118,8 @@ pub struct Job {
     seq: u64,
     pub spec: JobSpec,
     pub created: String,
+    /// When it was listed (or, after a restart, restored).
+    queued_at: Instant,
     pub progress: Arc<Progress>,
     /// Run by a worker near the data rather than by the server.
     pub remote: bool,
@@ -208,6 +213,8 @@ pub struct Jobs {
     store: Option<Store>,
     lease: Duration,
     seen: Mutex<std::collections::HashMap<String, SeenWorker>>,
+    /// Where worker jobs may run (`[[jobs.compute]]`); empty for anywhere.
+    targets: std::sync::RwLock<Vec<ComputeTarget>>,
     /// Jobs the server was running when it last stopped, waiting for
     /// [`Jobs::resume`].
     interrupted: Mutex<Vec<Arc<Job>>>,
@@ -234,6 +241,7 @@ impl Jobs {
             store,
             lease: LEASE,
             seen: Mutex::new(std::collections::HashMap::new()),
+            targets: Default::default(),
             interrupted: Mutex::new(Vec::new()),
             on_finish: Mutex::new(None),
         }
@@ -273,6 +281,7 @@ impl Jobs {
                 seq: r.seq,
                 spec: r.spec,
                 created: r.created,
+                queued_at: now,
                 progress,
                 remote: r.remote,
                 state: Mutex::new(State {
@@ -345,6 +354,7 @@ impl Jobs {
             seq: n,
             spec,
             created: patina_core::time::now_rfc3339().unwrap_or_default(),
+            queued_at: Instant::now(),
             progress: Arc::new(Progress::new()),
             remote,
             state: Mutex::new(State {
@@ -557,6 +567,7 @@ impl Jobs {
     /// one on a slide in one of `locations`, of one of `kinds` (any kind
     /// if empty), and for detection, with one of its `detectors` (any if
     /// empty).
+    #[allow(clippy::too_many_arguments)]
     pub fn claim(
         &self,
         worker: &str,
@@ -564,6 +575,7 @@ impl Jobs {
         kinds: &[String],
         detectors: &[String],
         device: Option<&str>,
+        target: Option<&str>,
     ) -> Option<Arc<Job>> {
         self.seen.lock().expect("workers").insert(
             worker.to_owned(),
@@ -573,13 +585,30 @@ impl Jobs {
                 kinds: kinds.to_vec(),
                 detectors: detectors.to_vec(),
                 device: device.map(str::to_owned),
+                target: target.map(str::to_owned),
                 last_seen: patina_core::time::now_rfc3339().unwrap_or_default(),
                 last: Instant::now(),
             },
         );
         self.sweep();
+        let targets = self.targets();
+        let mine = target.and_then(|t| targets.iter().find(|x| x.name == t));
+        // With targets listed, a worker that names none (or an unknown one)
+        // gets nothing.
+        if !targets.is_empty() && mine.is_none() {
+            return None;
+        }
+        let seen = self.workers();
         let all = self.all.lock().expect("jobs");
         let job = all.iter().find(|j| {
+            let Some(loc) = j.spec.location.as_deref() else {
+                return false;
+            };
+            if let Some(t) = mine
+                && (!t.may_run(loc) || self.better_target(t, &targets, &seen, j))
+            {
+                return false;
+            }
             j.remote
                 && !j.progress.cancelled()
                 && j.state() == "queued"
@@ -668,17 +697,66 @@ impl Jobs {
         v
     }
 
-    /// A worker that asked lately ([`RECENT`]) and would take this job.
+    /// A worker that asked lately ([`RECENT`]) and would take this job
+    /// (and, with compute targets listed, serves one that may run it).
     pub fn live_worker(
         &self,
         location: &str,
         kind: &str,
         detector: Option<&str>,
     ) -> Option<String> {
+        let targets = self.targets();
         self.workers()
             .into_iter()
-            .find(|w| w.last.elapsed() < RECENT && w.takes(location, kind, detector))
+            .find(|w| {
+                w.last.elapsed() < RECENT
+                    && w.takes(location, kind, detector)
+                    && (targets.is_empty()
+                        || w.target.as_deref().is_some_and(|t| {
+                            targets.iter().any(|x| x.name == t && x.may_run(location))
+                        }))
+            })
             .map(|w| w.name)
+    }
+
+    /// Set where worker jobs may run (`[[jobs.compute]]`).
+    pub fn set_targets(&self, targets: Vec<ComputeTarget>) {
+        *self.targets.write().expect("targets") = targets;
+    }
+
+    pub fn targets(&self) -> Vec<ComputeTarget> {
+        self.targets.read().expect("targets").clone()
+    }
+
+    /// Whether a target ranked above `t` that may run `job` has a live
+    /// worker for it, and the job has not yet waited that target's
+    /// `overflow_after`.
+    fn better_target(
+        &self,
+        t: &ComputeTarget,
+        targets: &[ComputeTarget],
+        seen: &[SeenWorker],
+        job: &Job,
+    ) -> bool {
+        let Some(loc) = job.spec.location.as_deref() else {
+            return false;
+        };
+        targets.iter().any(|b| {
+            b.rank < t.rank
+                && b.may_run(loc)
+                && b.overflow_after
+                    .is_none_or(|s| job.queued_at.elapsed() < Duration::from_secs(s))
+                && seen.iter().any(|w| {
+                    w.target.as_deref() == Some(b.name.as_str())
+                        && w.last.elapsed() < RECENT
+                        && w.takes(loc, &job.spec.kind, job.spec.detector.as_deref())
+                })
+        })
+    }
+
+    /// A job `worker` holds, for the batch job its launcher started.
+    pub fn held_job(&self, id: &str, worker: &str) -> Result<Arc<Job>, String> {
+        self.held(id, worker)
     }
 
     /// How many worker jobs `worker` is running.
@@ -1184,7 +1262,7 @@ mod tests {
         assert_ne!(next.id, remote);
         // And the worker job is still there to claim.
         let got = jobs
-            .claim("w1", &["archive".into()], &[], &[], None)
+            .claim("w1", &["archive".into()], &[], &[], None, None)
             .unwrap();
         assert_eq!(got.id, remote);
     }
@@ -1197,12 +1275,19 @@ mod tests {
         assert_eq!(jobs.position(&a.id), Some(0));
         // Only jobs on a location the worker reaches, with its detectors.
         assert!(
-            jobs.claim("w1", &["elsewhere".into()], &[], &[], None)
+            jobs.claim("w1", &["elsewhere".into()], &[], &[], None, None)
                 .is_none()
         );
         assert!(
-            jobs.claim("w1", &["archive".into()], &[], &["stardist".into()], None)
-                .is_none()
+            jobs.claim(
+                "w1",
+                &["archive".into()],
+                &[],
+                &["stardist".into()],
+                None,
+                None
+            )
+            .is_none()
         );
         let got = jobs
             .claim(
@@ -1211,6 +1296,7 @@ mod tests {
                 &["detect".into()],
                 &["grid".into()],
                 Some("cuda:0"),
+                None,
             )
             .unwrap();
         assert_eq!(jobs.workers()[0].device.as_deref(), Some("cuda:0"));
@@ -1218,7 +1304,7 @@ mod tests {
         assert_eq!(a.status().state, "running");
         assert_eq!(a.status().worker.as_deref(), Some("w1"));
         assert!(
-            jobs.claim("w2", &["archive".into()], &[], &[], None)
+            jobs.claim("w2", &["archive".into()], &[], &[], None, None)
                 .is_none()
         );
         // Only the worker holding it may report.
@@ -1241,11 +1327,11 @@ mod tests {
         jobs.cancel(&b);
         assert_eq!(b.status().state, "cancelled");
         assert!(
-            jobs.claim("w1", &["cluster".into()], &[], &[], None)
+            jobs.claim("w1", &["cluster".into()], &[], &[], None, None)
                 .is_none()
         );
         let c = jobs.submit_remote(remote_spec("archive"));
-        jobs.claim("w1", &["archive".into()], &[], &[], None)
+        jobs.claim("w1", &["archive".into()], &[], &[], None, None)
             .unwrap();
         jobs.complete(&c.id, "w1", Ok(serde_json::json!({ "objects": 3 })))
             .unwrap();
@@ -1264,9 +1350,9 @@ mod tests {
             let jobs = Jobs::open(1, &db).unwrap();
             let a = jobs.submit_remote(remote_spec("archive"));
             let b = jobs.submit_remote(remote_spec("archive"));
-            jobs.claim("w1", &["archive".into()], &[], &[], None)
+            jobs.claim("w1", &["archive".into()], &[], &[], None, None)
                 .unwrap();
-            jobs.claim("w1", &["archive".into()], &[], &[], None)
+            jobs.claim("w1", &["archive".into()], &[], &[], None, None)
                 .unwrap();
             jobs.cancel(&a);
             (a.id.clone(), b.id.clone())
@@ -1289,7 +1375,9 @@ mod tests {
         let a = jobs.submit_remote(remote_spec("archive"));
         for n in 1..=MAX_ATTEMPTS {
             let w = format!("w{n}");
-            let got = jobs.claim(&w, &["archive".into()], &[], &[], None).unwrap();
+            let got = jobs
+                .claim(&w, &["archive".into()], &[], &[], None, None)
+                .unwrap();
             assert_eq!(got.id, a.id);
             std::thread::sleep(Duration::from_millis(80));
             jobs.sweep();
@@ -1302,5 +1390,76 @@ mod tests {
             "{:?}",
             a.status()
         );
+    }
+
+    #[test]
+    fn compute_targets_decide_who_takes_a_job() {
+        // The only unit test that sets locations (they are process-wide).
+        patina_slide::locations::set(
+            patina_slide::locations::parse(
+                "[[storage]]\nname = \"hosp\"\nkind = \"posix\"\nroot = \"/x\"\njobs = \"worker\"\ndata_class = \"identified\"\n\n[[storage]]\nname = \"research\"\nkind = \"posix\"\nroot = \"/y\"\njobs = \"worker\"\ndata_class = \"deidentified\"\n",
+            )
+            .unwrap(),
+        );
+        let t = |name: &str, reaches: &[&str], allows: &[&str], rank, overflow| ComputeTarget {
+            name: name.into(),
+            launcher: None,
+            accounts: vec![],
+            reaches: reaches.iter().map(|s| s.to_string()).collect(),
+            allows: Some(allows.iter().map(|s| s.to_string()).collect()),
+            rank,
+            overflow_after: overflow,
+        };
+        let jobs = Jobs::new(1);
+        jobs.set_targets(vec![
+            t(
+                "cluster",
+                &["hosp", "research"],
+                &["identified", "deidentified"],
+                1,
+                None,
+            ),
+            t("cloud", &["research"], &["deidentified"], 2, Some(0)),
+        ]);
+        let all: Vec<String> = vec!["hosp".into(), "research".into()];
+        let hosp = jobs.submit_remote(remote_spec("hosp"));
+        // A worker naming no target, or an unknown one, gets nothing.
+        assert!(jobs.claim("w0", &all, &[], &[], None, None).is_none());
+        assert!(
+            jobs.claim("w0", &all, &[], &[], None, Some("nope"))
+                .is_none()
+        );
+        // The cloud never sees identified data, even if it says it reaches it.
+        assert!(
+            jobs.claim("c1", &all, &[], &[], None, Some("cloud"))
+                .is_none()
+        );
+        assert_eq!(jobs.live_worker("hosp", "detect", None), None);
+        let got = jobs
+            .claim("h1", &all, &[], &[], None, Some("cluster"))
+            .unwrap();
+        assert_eq!(got.id, hosp.id);
+        assert_eq!(
+            jobs.live_worker("hosp", "detect", None).as_deref(),
+            Some("h1")
+        );
+
+        // The cluster ranks first: while it is live, the cloud waits, unless
+        // the job has waited the cluster's overflow_after.
+        let research = jobs.submit_remote(remote_spec("research"));
+        let mut ts = jobs.targets();
+        ts[0].overflow_after = Some(3600);
+        jobs.set_targets(ts.clone());
+        assert!(
+            jobs.claim("c1", &all, &[], &[], None, Some("cloud"))
+                .is_none()
+        );
+        ts[0].overflow_after = Some(0);
+        jobs.set_targets(ts);
+        let got = jobs
+            .claim("c1", &all, &[], &[], None, Some("cloud"))
+            .unwrap();
+        assert_eq!(got.id, research.id);
+        patina_slide::locations::set(Vec::new());
     }
 }

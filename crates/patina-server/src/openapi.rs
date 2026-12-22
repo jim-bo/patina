@@ -95,6 +95,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::analysis::detections_summary,
         crate::worker::list_workers,
         crate::worker::claim,
+        crate::worker::claimed,
         crate::worker::report,
         crate::worker::detections,
         crate::worker::fail,
