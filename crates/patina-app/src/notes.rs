@@ -10,8 +10,8 @@
 
 use patina_api::{Command, Extension, Layer, Menu, Registry, Viewer};
 use patina_core::notes::{
-    self, Anchor, AnchorArg, Applied, Author, Confidence, Decision, Kind, NoteSet, Op, Post,
-    SessionStatus,
+    self, Anchor, AnchorArg, Applied, Author, Confidence, Control, Decision, Kind, NoteSet, Op,
+    Post, SessionStatus,
 };
 use serde_json::{Value, json};
 
@@ -29,8 +29,22 @@ pub struct Notes {
     pub generation: u64,
     /// The panel has been opened for this slide's first agent note.
     pub shown: bool,
+    /// Where the agent has looked on this slide while taking notes, oldest
+    /// first (not saved).
+    pub trail: Vec<[f64; 4]>,
+    /// Draw the trail on the slide.
+    pub show_trail: bool,
     pub ui: PanelUi,
 }
+
+/// The most regions a trail keeps.
+const TRAIL_MAX: usize = 500;
+
+/// Longest a `notes_wait` or `notes_ask` waits, in seconds: under the
+/// viewer relay's two-minute limit on one call.
+pub const WAIT_MAX: f64 = 100.0;
+/// What they wait without a `timeout`.
+pub const WAIT_DEFAULT: f64 = 50.0;
 
 /// The agent's live focus box.
 pub struct Focus {
@@ -68,6 +82,12 @@ pub trait NotesHost: Viewer {
     fn store_notes(&mut self, op: &Op, who: &Author, now: Option<String>) -> Stored;
     /// The visible slide region `[x0, y0, x1, y1]` and the zoom.
     fn visible_region(&self) -> Option<([f64; 4], f64)>;
+    /// The account an agent's notes in this window are recorded under,
+    /// whoever is acting now.
+    fn agent_user(&self) -> String;
+    /// Whether an agent's view changes move the person's view.
+    fn follow(&self) -> bool;
+    fn set_follow(&mut self, on: bool);
 }
 
 fn author<H: NotesHost + ?Sized>(h: &H) -> Author {
@@ -371,6 +391,8 @@ fn list<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String>
         "proposed_findings": set.proposed(),
         "open_questions": set.open_questions(),
         "saved": n.unsaved.is_none(),
+        "rev": set.rev,
+        "follow": h.follow(),
     }))
 }
 
@@ -464,6 +486,136 @@ fn review<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
     Ok(with_warning(notes::note_json(&n.set, note, mpp), warn))
 }
 
+fn control<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    if !h.by_person() {
+        return Err("only a person pauses, resumes or stops an agent".into());
+    }
+    let state = Control::parse(&opt_str(args, "state")?.ok_or("state: pause, resume or stop")?)?;
+    let session = match opt_str(args, "session")? {
+        Some(s) => s,
+        // The newest agent session that can take this.
+        None => {
+            let set = &h.notes_ref().ok_or("no slide open")?.set;
+            set.sessions
+                .iter()
+                .rev()
+                .find(|s| {
+                    s.source != "person"
+                        && match state {
+                            Control::Resume => {
+                                matches!(s.status, SessionStatus::Paused | SessionStatus::Stopped)
+                            }
+                            _ => matches!(s.status, SessionStatus::Live | SessionStatus::Paused),
+                        }
+                })
+                .map(|s| s.id.clone())
+                .ok_or("session: no agent session on this slide to do that to")?
+        }
+    };
+    let (_, warn) = change(
+        h,
+        Op::Control {
+            session: session.clone(),
+            state,
+        },
+    )?;
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let status = n.set.session(&session).map(|s| s.status.name());
+    Ok(with_warning(
+        json!({ "session": session, "status": status }),
+        warn,
+    ))
+}
+
+/// The agent the window's calls come from, as its notes name it.
+fn window_agent<H: NotesHost + ?Sized>(h: &H) -> Author {
+    let name = h
+        .notes_ref()
+        .and_then(|n| n.agent_name.clone())
+        .unwrap_or_else(|| "agent".into());
+    Author {
+        name,
+        by_person: false,
+        user: h.agent_user(),
+        source: "mcp".into(),
+    }
+}
+
+/// Why the window's agent may not go on, if a person paused or stopped
+/// its session on the open slide: `(paused, why)`.
+pub fn held<H: NotesHost + ?Sized>(h: &H) -> Option<(bool, String)> {
+    let who = window_agent(h);
+    let s = h.notes_ref()?.set.held(&who)?;
+    Some((s.status == SessionStatus::Paused, notes::held_error(s)))
+}
+
+/// Commands an agent may still run while held: reading notes and state,
+/// and waiting.
+pub fn runs_while_held(id: &str) -> bool {
+    matches!(id, "notes.list" | "notes.wait" | "state.get")
+}
+
+/// `notes.wait` as one look: what changed after revision `since` that the
+/// agent did not do. `None` when nothing has.
+pub fn changes<H: NotesHost + ?Sized>(h: &H, since: u64) -> Option<Value> {
+    let who = window_agent(h);
+    let mpp = mpp(h);
+    let n = h.notes_ref()?;
+    let (notes_, sessions) = n.set.changes_since(since, &who);
+    if notes_.is_empty() && sessions.is_empty() {
+        return None;
+    }
+    Some(json!({
+        "rev": n.set.rev,
+        "notes": notes_.iter().map(|x| notes::note_json(&n.set, x, mpp)).collect::<Vec<_>>(),
+        "sessions": sessions.iter().map(|s| json!({
+            "id": s.id, "status": s.status.name(), "held_by": s.held_by,
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+/// The notes' revision now: where a wait starts.
+pub fn rev<H: NotesHost + ?Sized>(h: &H) -> u64 {
+    h.notes_ref().map_or(0, |n| n.set.rev)
+}
+
+/// The answer to question `id`: a reply a person gave after `since`.
+pub fn answer<H: NotesHost + ?Sized>(h: &H, id: &str) -> Option<Value> {
+    let n = h.notes_ref()?;
+    let r = n
+        .set
+        .notes
+        .iter()
+        .find(|x| x.reply_to.as_deref() == Some(id) && x.by_person)?;
+    Some(json!({ "id": id, "answer": r.text, "answered_by": r.author, "reply": r.id }))
+}
+
+fn wait<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    h.notes_ref().ok_or("no slide open")?;
+    let since = args["since"].as_u64().unwrap_or_else(|| rev(h));
+    Ok(changes(h, since).unwrap_or_else(
+        || json!({ "rev": rev(h), "notes": [], "sessions": [], "timed_out": true }),
+    ))
+}
+
+fn ask<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    let mut a = args.clone();
+    if let Some(o) = a.as_object_mut() {
+        o.remove("timeout");
+        o.insert("kind".into(), json!("question"));
+    }
+    let mut out = post(h, &a)?;
+    let id = out["id"].as_str().unwrap_or_default().to_owned();
+    out["rev"] = json!(rev(h));
+    out["answer"] = answer(h, &id).map_or(Value::Null, |v| v["answer"].clone());
+    Ok(out)
+}
+
+/// Whether the window's agent may move the person's view.
+pub fn follow_args(args: &Value, now: bool) -> bool {
+    args["on"].as_bool().unwrap_or(!now)
+}
+
 pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<Value, String> {
     match op {
         "start" => start(h, args),
@@ -473,6 +625,22 @@ pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<V
         "focus" => focus(h, args),
         "end" => end(h, args),
         "review" => review(h, args),
+        "control" => control(h, args),
+        "wait" => wait(h, args),
+        "ask" => ask(h, args),
+        "follow" => {
+            if !h.by_person() {
+                return Err("only the person decides whether your view changes move theirs".into());
+            }
+            let on = follow_args(args, h.follow());
+            h.set_follow(on);
+            Ok(json!({ "on": on }))
+        }
+        "trail" => {
+            let n = h.notes_slot().ok_or("no slide open")?;
+            n.show_trail = args["on"].as_bool().unwrap_or(!n.show_trail);
+            Ok(json!({ "on": n.show_trail, "regions": n.trail.len() }))
+        }
         "panel" => {
             let on = match args["open"].as_bool() {
                 Some(b) => b,
@@ -507,6 +675,12 @@ pub fn agent_looked<H: NotesHost + ?Sized>(h: &mut H, command: &str, args: &Valu
     }
     let label = who.name;
     if let Some(n) = h.notes_slot() {
+        if n.trail.last() != Some(&rect) {
+            n.trail.push(rect);
+            if n.trail.len() > TRAIL_MAX {
+                n.trail.remove(0);
+            }
+        }
         n.focus = Some(Focus {
             rect,
             label,
@@ -646,6 +820,59 @@ impl Extension for NotesCommands {
             "Accept or reject an agent's finding (a person only).",
         );
         add(
+            "notes.ask",
+            "Ask the person",
+            json!({
+                "text": {"type": "string", "description": "The question, up to 4 KB."},
+                "options": {"type": "array", "items": {"type": "string"}, "description": "Up to 8 answers the person can pick with one click."},
+                "anchor": {"description": ANCHOR},
+                "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+                "session": {"type": "string"},
+                "timeout": {"type": "number", "minimum": 0, "maximum": WAIT_MAX, "description": "Seconds to wait for the answer (default 50, at most 100). 0: don't wait."}
+            }),
+            &["text"],
+            false,
+            "Ask the person watching a question in the Notes panel (with a pin when anchored) and wait for their answer: returns answer (their words, or null if they have not answered within timeout; ask again later with notes_wait or notes_list). Ask when the answer changes what you do next, not for things you can check yourself.",
+        );
+        add(
+            "notes.wait",
+            "Wait for the person",
+            json!({
+                "since": {"type": "integer", "minimum": 0, "description": "The rev an earlier notes_wait or notes_ask returned; default: now."},
+                "timeout": {"type": "number", "minimum": 0, "maximum": WAIT_MAX, "description": "Seconds to wait (default 50, at most 100)."}
+            }),
+            &[],
+            true,
+            "Wait until the person does something on this slide's notes: replies or asks you something (notes), accepts or rejects one of your findings (notes with review), or pauses, resumes or stops your session (sessions). Returns what changed and rev to pass as since next time; timed_out when nothing did. To stay on a slide when asked to, call it again in a loop; stop when they stop your session or after 30 idle minutes.",
+        );
+        add(
+            "notes.control",
+            "Pause or stop an agent",
+            json!({
+                "state": {"type": "string", "enum": ["pause", "resume", "stop"]},
+                "session": {"type": "string", "description": "Default the newest agent session that can take it."}
+            }),
+            &["state"],
+            false,
+            "Pause, resume or stop an agent's notes session on this slide (a person only). While paused or stopped, that agent's calls to this window are held or refused.",
+        );
+        add(
+            "notes.follow",
+            "Follow the agent's view",
+            json!({"on": {"type": "boolean", "description": "Default: toggle."}}),
+            &[],
+            false,
+            "Whether an agent's view changes move your view (a person only). Off: they show as a box on the slide instead.",
+        );
+        add(
+            "notes.trail",
+            "Show the agent's trail",
+            json!({"on": {"type": "boolean", "description": "Default: toggle."}}),
+            &[],
+            true,
+            "Show or hide where the agent has looked on this slide while taking notes.",
+        );
+        add(
             "notes.panel",
             "Notes panel",
             json!({"open": {"type": "boolean", "description": "Default: toggle."}}),
@@ -698,6 +925,7 @@ pub fn panel(
     ui: &mut egui::Ui,
     n: &mut Notes,
     mpp: Option<f64>,
+    follow: bool,
     pending: &mut Vec<(&'static str, Value)>,
 ) {
     let set = &n.set;
@@ -714,6 +942,26 @@ pub fn panel(
     });
     if let Some(w) = &n.unsaved {
         ui.label(egui::RichText::new(w).small().weak());
+    }
+    if set.sessions.iter().any(|s| s.source != "person") || !n.trail.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            let mut f = follow;
+            if ui
+                .checkbox(&mut f, "Follow")
+                .on_hover_text("Let the agent move your view. Off: where it looks shows as a box.")
+                .changed()
+            {
+                pending.push(("notes.follow", json!({ "on": f })));
+            }
+            let mut t = n.show_trail;
+            if ui
+                .checkbox(&mut t, "Trail")
+                .on_hover_text("Show where the agent has looked on this slide")
+                .changed()
+            {
+                pending.push(("notes.trail", json!({ "on": t })));
+            }
+        });
     }
     if set.notes.is_empty() {
         ui.add_space(8.0);
@@ -751,10 +999,44 @@ pub fn panel(
                         badge(ui, "AI", AI);
                     }
                     ui.label(egui::RichText::new(&s.title).weak());
-                    if s.status == SessionStatus::Done {
-                        ui.label(egui::RichText::new("done").small().weak());
+                    match s.status {
+                        SessionStatus::Done => {
+                            ui.label(egui::RichText::new("done").small().weak());
+                        }
+                        SessionStatus::Paused | SessionStatus::Stopped => {
+                            let what = s.status.name();
+                            let text = match &s.held_by {
+                                Some(by) => format!("{what} by {by}"),
+                                None => what.to_owned(),
+                            };
+                            badge(ui, &text, FINDING);
+                        }
+                        SessionStatus::Live => {}
                     }
                 });
+                if s.source != "person" && s.status != SessionStatus::Done {
+                    ui.horizontal(|ui| {
+                        let mut act = |ui: &mut egui::Ui, label: &str, state: &str, tip: &str| {
+                            if ui.small_button(label).on_hover_text(tip).clicked() {
+                                pending.push((
+                                    "notes.control",
+                                    json!({ "session": s.id, "state": state }),
+                                ));
+                            }
+                        };
+                        match s.status {
+                            SessionStatus::Live => {
+                                act(ui, "Pause", "pause", "Hold the agent's next calls to this window until you resume it");
+                                act(ui, "Stop", "stop", "Refuse the agent's calls to this window and its notes on this slide");
+                            }
+                            SessionStatus::Paused => {
+                                act(ui, "Resume", "resume", "Let the agent go on");
+                                act(ui, "Stop", "stop", "Refuse the agent's calls to this window and its notes on this slide");
+                            }
+                            _ => act(ui, "Resume", "resume", "Let the agent go on"),
+                        }
+                    });
+                }
                 if !s.goal.is_empty() {
                     ui.label(
                         egui::RichText::new(format!("Goal: {}", s.goal))
@@ -933,6 +1215,23 @@ pub fn paint(
     let rect_of =
         |r: [f64; 4]| egui::Rect::from_two_pos(to_screen([r[0], r[1]]), to_screen([r[2], r[3]]));
     let clip = painter.clip_rect();
+    if n.show_trail {
+        let last = n.trail.len();
+        for (i, r) in n.trail.iter().enumerate() {
+            let r = rect_of(*r);
+            if !clip.intersects(r) {
+                continue;
+            }
+            // Older regions fade.
+            let a = 0.15 + 0.5 * (i + 1) as f32 / last as f32;
+            painter.rect_stroke(
+                r,
+                0.0,
+                egui::Stroke::new(1.0, AI.gamma_multiply(a)),
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
     let mut hovered: Option<(&notes::Note, egui::Pos2)> = None;
     for (note, pin) in n.set.pins() {
         let Some(a) = &note.anchor else { continue };

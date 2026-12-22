@@ -305,3 +305,116 @@ fn agents_post_notes_through_the_server_mcp() {
     let (err, _) = mcp(&lab, "alice", "end_notes", at.clone());
     assert!(err);
 }
+
+#[test]
+fn a_person_pauses_an_agent_and_it_waits_for_them() {
+    let lab = lab();
+    let at = json!({"project": lab.project, "slide": lab.slide, "agent": "Claude Code"});
+    let with = |extra: Value| {
+        let mut a = at.clone();
+        a.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        a
+    };
+    let (err, out) = mcp(
+        &lab,
+        "alice",
+        "post_note",
+        with(json!({"text": "Is this reactive?", "kind": "question", "options": ["Yes", "No"]})),
+    );
+    assert!(!err, "{out}");
+    let question = out["applied"]["id"].as_str().unwrap().to_owned();
+    let session = out["applied"]["session"].as_str().unwrap().to_owned();
+    let rev = out["notes"]["rev"].as_u64().unwrap();
+
+    // Nothing yet: the wait times out.
+    let (err, out) = mcp(
+        &lab,
+        "alice",
+        "wait_for_notes",
+        with(json!({"since": rev, "timeout": 0.3})),
+    );
+    assert!(!err, "{out}");
+    assert_eq!(out["timed_out"], true, "{out}");
+
+    // bob answers while the agent waits.
+    let url = lab.server.url.clone();
+    let (p, s) = (lab.project.clone(), lab.slide.clone());
+    let q = question.clone();
+    let answer = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        let mut r = http()
+            .post(format!("{url}/api/v1/projects/{p}/slides/{s}/notes"))
+            .header("authorization", format!("Bearer {}", token("bob")))
+            .header("content-type", "application/json")
+            .send(json!({"op": "post", "text": "No", "reply_to": q}).to_string())
+            .unwrap();
+        assert_eq!(
+            r.status().as_u16(),
+            200,
+            "{}",
+            r.body_mut().read_to_string().unwrap()
+        );
+    });
+    let (err, out) = mcp(
+        &lab,
+        "alice",
+        "wait_for_notes",
+        with(json!({"since": rev, "timeout": 20})),
+    );
+    answer.join().unwrap();
+    assert!(!err, "{out}");
+    assert_eq!(out["timed_out"], false, "{out}");
+    assert_eq!(out["notes"][0]["text"], "No", "{out}");
+    assert_eq!(out["notes"][0]["reply_to"], question.as_str(), "{out}");
+    let rev = out["rev"].as_u64().unwrap();
+
+    // bob pauses the agent: its notes are refused until he resumes it, and
+    // the wait reports the pause. An agent can't resume itself.
+    let (status, body) = post(
+        &lab,
+        "bob",
+        false,
+        json!({"op": "control", "session": session, "state": "pause"}),
+    );
+    assert_eq!(status, 200, "{body}");
+    let (err, out) = mcp(
+        &lab,
+        "alice",
+        "wait_for_notes",
+        with(json!({"since": rev, "timeout": 5})),
+    );
+    assert!(!err, "{out}");
+    assert_eq!(out["sessions"][0]["status"], "paused", "{out}");
+    assert_eq!(out["sessions"][0]["held_by"], "bob (display)", "{out}");
+    let (err, out) = mcp(
+        &lab,
+        "alice",
+        "post_note",
+        with(json!({"text": "carrying on"})),
+    );
+    assert!(err, "{out}");
+    assert!(out.to_string().contains("paused"), "{out}");
+    let (status, _) = post(
+        &lab,
+        "alice",
+        true,
+        json!({"op": "control", "session": session, "state": "resume", "agent": "Claude Code"}),
+    );
+    assert_eq!(status, 400);
+    let (status, body) = post(
+        &lab,
+        "bob",
+        false,
+        json!({"op": "control", "session": session, "state": "resume"}),
+    );
+    assert_eq!(status, 200, "{body}");
+    let (err, out) = mcp(
+        &lab,
+        "alice",
+        "post_note",
+        with(json!({"text": "carrying on"})),
+    );
+    assert!(!err, "{out}");
+}
