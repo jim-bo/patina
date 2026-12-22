@@ -1145,6 +1145,21 @@ impl ProjectStore for ServerStore {
         .await
     }
 
+    async fn approve_case_phi(
+        &self,
+        project: &ProjectId,
+        case: &str,
+        slides: &[SlideId],
+        note: Option<String>,
+    ) -> Result<serde_json::Value> {
+        self.req_a(
+            "POST",
+            &format!("{}/review/approve-case", Self::p(project)),
+            Some(json!({ "case": case, "slides": slides, "note": note })),
+        )
+        .await
+    }
+
     async fn link_slides(
         &self,
         project: &ProjectId,

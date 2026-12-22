@@ -1128,6 +1128,20 @@ pub trait ProjectStore: MaybeSendSync {
         }))
     }
 
+    /// Approve a case ([`crate::case_approval`]): take the suggestions on
+    /// its unanswered items and sign off every slide not signed off yet, or
+    /// nothing at all when any slide is in the way. `slides` are the ones
+    /// the person was shown. A person's step, like every sign-off.
+    async fn approve_case_phi(
+        &self,
+        _project: &ProjectId,
+        _case: &str,
+        _slides: &[SlideId],
+        _note: Option<String>,
+    ) -> Result<serde_json::Value> {
+        unsupported("approving a whole case")
+    }
+
     /// The PHI rules this store checks slides under, which decide whether
     /// a slide's check is out of date ([`crate::phi_rules`]). A store on
     /// this computer uses this program's; a server's store says the
