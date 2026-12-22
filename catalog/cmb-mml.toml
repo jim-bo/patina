@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cmb-mml"
+version = "idc-v26"
+title = "CMB-MML: multiple myeloma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_mml"
+citation = "IDC collection CMB-MML, doi:10.5281/zenodo.13993792, doi:10.7937/szkb-sw39"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "MR", "CT", "PET"]
+stains = ["Giemsa", "H&E", "Unstained"]
+slides = 529
+scans = 857
+size_bytes = 2805155859202
+description = "529 slides from 138 patients. 857 MR, CT and PET scans from 100 patients. 92 patients have both slides and scans. IDC collection CMB-MML."
+organs = ["bone marrow", "blood"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cmb_mml"
+table = "cmb-mml.tsv"

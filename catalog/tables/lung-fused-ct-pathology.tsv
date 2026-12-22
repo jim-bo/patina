@@ -1,0 +1,18 @@
+# IDC collection lung_fused_ct_pathology, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+3218c017-0fbf-4578-a602-39d74b707046	LungFCP-01-0001	Thorax 2.0 B31f	169123832	CT			chest							321
+c50aa739-d1aa-4574-b468-1f09d229eaf2	LungFCP-01-0001	Thorax 2.0 B50f	169123832	CT			chest							321
+3c5b9097-3991-476c-b967-6452b0b175a6	LungFCP-01-0002	CT series	177492970	CT			chest							337
+d9a248d9-021b-42fe-9f30-f4f309ad70d8	LungFCP-01-0002	RECON 5'S	35815868	CT			chest							68
+ca7bbcc6-e9fc-416a-90a3-44ecbf6d7464	LungFCP-01-0002	LUNG WINDOWS 5'S	35816684	CT			chest							68
+08d18984-8785-4536-b7e9-69f608370004	LungFCP-01-0003	Chest/Abd/Pel. 5.0 B30f SOFT TISS	65839084	CT			abdomen							125
+e0e36262-b4a7-4fde-86cc-77614c39dd5d	LungFCP-01-0004	CHEST 2.0 B30f SOFT TISSUE	162214276	CT			chest							308
+51a2e033-fdfe-4911-98dc-90730e58904c	LungFCP-01-0004	CHEST 2.0 B50f LUNG	162211812	CT			chest							308
+e10bde83-c7ea-4969-8762-4f644424114e	LungFCP-01-0005	Thorax 5.0 B41f ST	29499928	CT			chest							56
+609bfe2c-9ef8-470c-8dbb-caed4acb9ebd	LungFCP-01-0005	Thorax 5.0 B70f LUNG	26866100	CT			chest							51
+77ae24e3-5f3a-4e52-bb5a-e8023fe6a4d5	LungFCP-01-0005	Thorax 2.0 B70f LUNG	66375126	CT			chest							126
+a1df7230-d96c-4497-a628-b0c20a749521	LungFCP-01-0005	Thorax 2.0 B41f ST	73749906	CT			chest							140
+5d8c2a5a-f297-4f56-b818-ce8345739173	LungFCP-01-0006	Low dose chest	202771512	CT			chest							385
+1e3a2290-1d89-4c8b-bc6c-70e16a44cfd1	LungFCP-01-0006	LUNG	202767662	CT			chest							385
+6c277af4-4c66-49a4-b5ba-096de7542540	LungFCP-01-0006	CORONAL	57872634	CT			chest							110
+f561730a-12d8-416b-915d-01e3cea396af	LungFCP-01-0006	MIP	42152800	CT			chest							80

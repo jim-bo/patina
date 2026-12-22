@@ -1,0 +1,95 @@
+# IDC collection cptac_stad, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+81778529-3397-445d-84a3-b37c8b1e1a2f	C3L-06418	Body 1.0 CE 1.0 thorax CE	468152790	CT			chest, abdomen and pelvis							888
+018bf779-5bb7-44e1-8083-3afbf431fbc2	C3L-06418	Body 1.0 CE 1.0 abdomen CE	316849084	CT			abdomen and pelvis							601
+a89c6fb7-3c05-4297-b039-db807fbb0fe7	C3L-06418	Body 1.0 CE 1.0 CE	316834868	CT			abdomen and pelvis							601
+c1e045e9-cb04-4691-93f9-da8782a7e48e	C3L-06421	Body 1.0 1.0	319985816	CT			abdomen and pelvis							607
+5ccec012-a68e-43be-968d-3adfdc91e4d3	C3L-06421	Body 1.0 1.0	323148592	CT			abdomen and pelvis							613
+8b740e56-7cb7-499a-9a5b-324e345753c0	C3L-06421	Body 1.0 1.0	316820460	CT			abdomen and pelvis							601
+ad9cf336-7727-416d-852f-8bb9ba3e9a48	C3L-06423	Body 1.0 CE 1.0 thorax CE	436520696	CT			chest, abdomen and pelvis							828
+15e682c0-b46e-466e-917a-9f03a4ed4256	C3L-06423	Body 1.0 CE 1.0 abdomen CE	290488654	CT			abdomen and pelvis							551
+44d1a3f5-1c49-4874-96b0-6bc73265ce82	C3L-06423	Body 1.0 CE 1.0 CE	286785528	CT			abdomen and pelvis							544
+592faf11-5a2a-4e6e-a1a6-66eb4f85dbf8	C3L-06706	Body 1.0 CE	428854262	CT			chest, abdomen and pelvis							813
+c73c23a6-b18d-42aa-bce0-44f629f224ae	C3L-06706	Body 1.0 CE	280628622	CT			abdomen and pelvis							532
+3570a085-2da1-4577-8c50-5aba77242ba5	C3L-06706	Body 1.0 CE	280620416	CT			abdomen and pelvis							532
+60790af9-e5f4-4ab5-83bc-f05d5eed6904	C3L-06707	Body 1.0 CE	428855488	CT			chest, abdomen and pelvis							813
+2f1b2b68-17b6-4c91-9756-c9dc5113db35	C3L-06707	Body 1.0 CE	307004322	CT			abdomen and pelvis							582
+03658ba2-3eec-47a8-8ead-f8f32f1e647c	C3L-06707	Body 1.0 CE	300138096	CT			abdomen and pelvis							569
+58e9ef64-1ef8-409d-a01f-60e4060ef0aa	C3L-06774	Body 1.0 1.0	264105046	CT			abdomen and pelvis							501
+f0ffd794-eb65-4354-a9ad-13d015e436d4	C3L-06774	Body 1.0 1.0	264104790	CT			abdomen and pelvis							501
+7714b6d4-0d34-4a0e-b0af-1110dab70209	C3L-06774	Body 1.0 1.0	247234190	CT			abdomen and pelvis							469
+0989389f-e81a-4b9e-9d36-0c7717911d0c	C3L-06776	Body 1.0 CE 1.0 thorax CE	409106516	CT			chest, abdomen and pelvis							776
+977a2c32-d869-47c3-aa21-4f6192f17a5d	C3L-06776	Body 1.0 CE 1.0 abdomen CE	277308964	CT			abdomen and pelvis							526
+21ceb1a3-2ce0-4278-9d00-791192af5892	C3L-06776	Body 1.0 CE 1.0 CE	277296482	CT			abdomen and pelvis							526
+93465985-092f-41c3-ae01-dfbfc15d7b2e	C3L-06776	Body 1.0 CE 1.0 CE	273606222	CT			abdomen and pelvis							519
+6ab6929b-0deb-4704-9ece-b127ed0bd63a	C3L-06935	Body 1.0 1.0	280448922	CT			abdomen and pelvis							532
+7ef156cf-4541-4902-b65f-02f86b71d8f7	C3L-06935	Body 1.0 1.0	280448922	CT			abdomen and pelvis							532
+09ce688a-20a1-477f-8fda-0e723327e2e6	C3L-06935	Body 1.0 1.0	280448648	CT			abdomen and pelvis							532
+3a77e177-92b0-476e-8df9-050c61aa4dd5	C3L-06935	Body 1.0 1.0	283609730	CT			abdomen and pelvis							538
+6863395f-7ace-4302-ae8a-c86653f87c04	C3L-06937	Body 1.0 CE 1.0 thorax CE	422283888	CT			chest, abdomen and pelvis							801
+7ebcf8e3-5636-43c0-877f-d260d4c74e45	C3L-06937	Body 1.0 CE 1.0 abdomen CE	270453202	CT			abdomen and pelvis							513
+396f3895-8a0c-4a6c-9c80-2188c1cb00a8	C3L-06937	Body 1.0 CE 1.0 CE	273604146	CT			abdomen and pelvis							519
+37fab7f1-93e6-4233-8726-b213f77d34cc	C3L-06940	Body 1.0 1.0	178173798	CT			abdomen							338
+760a3f68-9547-4582-af16-512b3e401326	C3L-06940	Body 1.0 1.0	352669842	CT			abdomen and pelvis							669
+6dd1bf27-32d3-404b-a76f-047eca2b909f	C3L-06940	Body 1.0 1.0	352669842	CT			abdomen and pelvis							669
+1b9f7d14-7361-48d0-8b88-e57f172a46b9	C3L-06940	Body 1.0 1.0	346341294	CT			abdomen and pelvis							657
+e49bbd49-b9ae-43aa-bedc-074de3e548f2	C3L-07123	CHEST THINS	271387946	CT			chest							513
+0573a65f-69db-4ad5-9abd-37de9fcd8aa1	C3L-07123	CHEST AXIAL 5MM	34386542	CT			chest							65
+62e7add3-8a48-46e3-a3a7-0a012160f54b	C3L-07123	CHEST C+ LUNG THIN	271389998	CT			chest							513
+d4aba760-8d88-4793-a893-2fa24c065410	C3L-07123	A/P THINS 40 ASIR	432215678	CT			chest							817
+f75d35ce-b550-45ba-89e3-9a0ad28f361b	C3L-07123	ABD 5/2.5MM 20% ASIR V	108451362	CT			chest							205
+c8ec4eb6-fd80-4d9d-8aba-6c4eb4e5ca20	C3L-07123	COR CHEST	102637800	CT			chest							194
+ef0804a0-cf8b-4d74-adb0-9eaf2249bd2d	C3L-07123	SAG CHEST	105281142	CT			chest							199
+6aa0db61-f7ea-4710-96cc-f307e711f5e1	C3L-07123	AX THICK MIP	56078890	CT			chest							106
+ff8fe33a-1aeb-4f7a-87c9-96603ab9818a	C3L-07123	LUNG C+5MM	33859456	CT			chest							64
+02ca5138-ae10-4c9c-a7e5-597ccaaccc52	C3L-07123	COR BODY 3X2	102641878	CT			chest							194
+ea7df98e-9538-4ce6-8b37-0b1d28303719	C3L-07123	SAG BODY 3X2	105287298	CT			chest							199
+1942e1b9-f2ac-4fe3-addc-48759111f670	C3L-08144	Arterial Body 1.0 1.0 Arterial	270452004	CT			abdomen and pelvis							513
+3b01fe9e-ded1-42b1-a1e2-6368d5ace42b	C3L-08144	Portal Body 1.0 1.0 Portal	270447144	CT			abdomen and pelvis							513
+a5806547-a4f6-46d9-a995-6e0d0131b4f7	C3L-08144	Excretory Body 1.0 1.0 Excretory	267290838	CT			abdomen and pelvis							507
+49cd5dad-bd9e-450d-b156-9efd9d4fc014	C3L-08145	Arterial Body 1.0 CE 1.0 thorax CE	409116532	CT			chest, abdomen and pelvis							776
+f2edd689-e644-4cfc-9aa9-cf4e4e9be7f5	C3L-08145	Portal Body 1.0 CE 1.0 abdomen CE	409113828	CT			chest, abdomen and pelvis							776
+d3d1b2cb-0fdc-4e8b-8904-bdf44f81da05	C3L-08145	Excretory Body 1.0 CE 1.0 Excretory CE	349549528	CT			chest, abdomen and pelvis							663
+3bf9bee8-0ba7-4750-8feb-017ec153a96d	C3L-08146	Arterial Body 1.0 CE 1.0 thorax CE	488196768	CT			chest, abdomen and pelvis							926
+2f93741b-897b-4456-82f3-138dd8a56247	C3L-08146	Portal Body 1.0 CE 1.0 abdomen CE	277311182	CT			abdomen and pelvis							526
+fa414fc1-81ed-43ff-ba93-c64139c3fed6	C3L-08146	Excretory Body 1.0 CE 1.0 Excretory CE	277319854	CT			abdomen and pelvis							526
+d549b4a0-6fa3-4ec0-8e4f-489f5359882f	C3L-08152	Arterial Body 1.0 CE 1.0 thorax CE	428621742	CT			chest, abdomen and pelvis							813
+444a41cc-54f9-4686-bc23-fb995467eb76	C3L-08152	Portal Body 1.0 CE 1.0 abdomen CE	283637470	CT			abdomen and pelvis							538
+f3df3967-32d8-47c6-9f99-c712d83fec84	C3L-08152	Excretory Body 1.0 CE 1.0 Excretory CE	280482164	CT			abdomen and pelvis							532
+26c3adbe-d19b-4ce0-86f3-94658e3a1926	C3L-08154	Native 5.0 Br32 5	36949360	CT			abdomen							70
+21787da0-2cb5-4a0e-806e-8e398b55088a	C3L-08154	Native 0.75 Br32 5	251833672	CT			abdomen							477
+017b09b2-ca80-4224-a405-3c1db67a01a2	C3L-08154	LateArt_Phase 5.0 Br32 5	69162842	CT			abdomen							131
+be155a29-5e1e-47d9-bed3-34adf4bc946c	C3L-08154	LateArt_Phase 0.75 Br34 5	492155192	CT			abdomen							932
+a72c95ad-5a5d-4170-9284-a2a95db4c3e6	C3L-08154	LateArt_Phase 5.0 MPR	120719126	CT			abdomen							97
+336eccba-4fbd-4485-8e4c-ef6a72c32dde	C3L-08154	Venouse_Phase 5.0 Br32 5	72859894	CT			abdomen							138
+215ccff1-467a-4352-b738-aa46832fdb73	C3L-08154	Venouse_Phase 0.75 Br34 5	603588018	CT			abdomen							1143
+18f367ef-d48f-44dd-9d60-fe960f82e844	C3L-08154	Venouse_Phase 5.0 MPR	112222754	CT			abdomen							92
+6ab369ef-3e5e-4c03-945b-0a8a736e766f	C3L-08154	Venouse_Phase 5.0 MPR cor	45101336	CT			abdomen							58
+1218e576-a172-4bd3-8784-1c9ce8d84ff6	C3L-08154	LateArt_Phase 5.0 MPR cor	51212664	CT			abdomen							64
+a8455ee7-1048-4896-b08c-348f21c83fb4	C3L-08154	LateArt_Phase 12.0 MIP ax	89249336	CT			chest							111
+e29a2c18-c711-422a-96ab-7bb1101b9b64	C3L-08154	LateArt_Phase 1.0 Br49 3	223899848	CT			chest							424
+f1f7112f-6978-4b8d-b88a-66236bd1fd24	C3L-08154	Excretor 5.0 Br32 5	46460128	CT			abdomen							88
+d3f2c07c-8b35-4644-947c-dd638677d1b2	C3L-08154	Excretor 0.75 Br32 5	315252580	CT			abdomen							597
+7671b744-460a-4550-95b4-633a9949d5e1	C3L-08154	Excretor 5.0 MPR cor	37477502	CT			abdomen							64
+405a297d-00c2-455a-90aa-6dfd01bc52c1	C3L-08154	Native 5.0 MPR cor	37335954	CT			abdomen							65
+c0409dfe-c5ba-4001-b731-9da59f8c24af	C3L-08169	Arterial Body 1.0 CE 1.0 thorax CE	517723950	CT			chest, abdomen and pelvis							982
+72adb738-ac89-4da3-bde3-ecf9435a9125	C3L-08169	Portal Body 1.0 CE 1.0 abdomen CE	349541358	CT			abdomen and pelvis							663
+2bc33da2-0597-4283-802b-7a96335ec3af	C3L-08169	Excretory Body 1.0 CE 1.0 Excretory CE	356404578	CT			abdomen and pelvis							676
+7f72ccdd-de57-42cc-a64a-e66430fb2720	C3L-08791	Body 3.0 CE	85497502	CT			abdomen							162
+7439f272-c290-4929-8929-182bc62336c6	C3L-08791	Body 3.000 CE Coronal	69132972	CT			abdomen							80
+460b8f00-9d82-49a6-9319-a7ec3ef75d2a	C3L-08791	Body 3.000 CE Sagittal	90737084	CT			abdomen							105
+72dd54a6-3100-4d4c-80f6-a4257f9435cb	C3L-08791	Abdomen Pelvis WITH 3.00 Br40 S3 ax	106649028	CT			abdomen							149
+f44f3849-a257-49ec-8fdf-094ddb4f4f1e	C3L-08791	Abdomen Pelvis WITH 3.00 Br40 S3 cor	57973652	CT			abdomen							81
+2ea4ac18-ac97-49e6-953a-a5db67a02991	C3L-08791	Abdomen Pelvis WITH 3.00 Br40 S3 sag	106663948	CT			abdomen							110
+9895a6b0-c2d9-4501-9bc9-c62fce867630	C3L-08791	ENHANCED	45491470	CT			abdomen and pelvis							86
+84696023-8775-44d6-8441-dda60511651b	C3L-08791	DELAY	26448206	CT			abdomen							50
+c5831985-5c36-4d63-9330-6516f4c4aaf8	C3L-08791	SAG	35347456	CT			abdomen and pelvis							67
+1b9b355b-be99-4d27-b2f4-97ea25dbb53d	C3L-08791	COR	24268330	CT			abdomen and pelvis							46
+2de9aab7-08c8-49ad-a176-ecb934a0a27e	C3N-08896	Przed kontrastem	22202544	CT			abdomen							42
+e60fbda2-a5d5-4acd-8c7e-7149193a32d8	C3N-08896	BONE	22201956	CT			abdomen							42
+24c4d23f-e1a9-4d46-95c1-1a59c220a0e0	C3N-08896	F.Tetnicza	43876124	CT			abdomen							83
+d4fee2f9-75ee-48ae-a3d5-53c19aafb79d	C3N-08896	F.Zylna	43875958	CT			abdomen							83
+162c1cff-a5a5-4992-b18a-54b8f111604e	C3N-08896	F.Zylna	59728890	CT			abdomen							113
+e0c99671-cf03-47c2-9212-522212f005fe	C3N-08896	Smart Prep Series	2642590	CT			abdomen							5
+7de38e95-539e-4830-a85f-13b0977c3cb9	C3N-08896	CT Abdomen1 Cor 3 Avg	39529882	CT			abdomen							75
+03ca54eb-ae14-4e02-8b84-4200c1b83c94	C3N-08896	CT Abdomen2 Sag 5 Avg	29515664	CT			abdomen							56

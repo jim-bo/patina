@@ -2,7 +2,12 @@
 //   #/                                  Home
 //   #/projects/P                        a project's slides
 //   #/projects/P/slides/S[?view=x,y,z]  the viewer
-export const route = $state({ name: "home", project: null, slide: null, view: null });
+//   #/projects/P/studies/ST[?series=SE] the slice viewer, on a study in the
+//                                       project's DICOM archive
+//   #radiology=SOURCE[&slice=N]         the slice viewer on another series
+//                                       source, such as idc:<CRDC series UUID>,
+//                                       first showing slice N (from 0)
+export const route = $state({ name: "home", project: null, slide: null, view: null, study: null, series: null, radiology: null, slice: null });
 
 function parse() {
   // Links made for the classic viewer (#project=P&slide=S&view=x,y,z), as
@@ -17,6 +22,18 @@ function parse() {
     if (p && s) to += `/slides/${encodeURIComponent(s)}${v ? `?view=${v}` : ""}`;
     history.replaceState(null, "", location.pathname + location.search + to);
   }
+  if (/^#radiology=/.test(location.hash)) {
+    // #radiology=idc:<uuid>[&slice=N]: N from 0 in patient order.
+    const q = new URLSearchParams(location.hash.slice(1));
+    route.radiology = q.get("radiology");
+    const k = Number(q.get("slice"));
+    route.slice = q.has("slice") && Number.isInteger(k) && k >= 0 ? k : null;
+    route.project = route.slide = route.study = route.series = route.view = null;
+    route.name = "viewer";
+    return;
+  }
+  route.radiology = null;
+  route.slice = null;
   const [path, query] = location.hash.replace(/^#/, "").split("?");
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
   const q = new URLSearchParams(query || "");
@@ -24,13 +41,16 @@ function parse() {
   route.view = view.length === 3 && view.every(Number.isFinite) ? view : null;
   route.project = parts[0] === "projects" ? parts[1] ?? null : null;
   route.slide = parts[2] === "slides" ? parts[3] ?? null : null;
-  route.name = route.slide ? "viewer" : route.project ? "project" : "home";
+  route.study = parts[2] === "studies" ? parts[3] ?? null : null;
+  route.series = route.study ? q.get("series") : null;
+  route.name = route.slide || route.study ? "viewer" : route.project ? "project" : "home";
 }
 
 export const href = {
   home: () => "#/",
   project: (p) => `#/projects/${encodeURIComponent(p)}`,
   slide: (p, s) => `#/projects/${encodeURIComponent(p)}/slides/${encodeURIComponent(s)}`,
+  study: (p, st) => `#/projects/${encodeURIComponent(p)}/studies/${encodeURIComponent(st)}`,
 };
 
 /// The classic web viewer, drawn wholly in egui: /app/ is this shell, on a

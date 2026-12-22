@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "ccdi-mci"
+version = "idc-v26"
+title = "CCDI-MCI: childhood cancers"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ccdi_mci"
+citation = "IDC collection CCDI-MCI, doi:10.5281/zenodo.11099086"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 4576
+scans = 0
+size_bytes = 4657099350916
+description = "4,576 slides from 4,407 patients. Many tumour types from the Childhood Cancer Data Initiative. IDC collection CCDI-MCI."
+organs = ["brain", "soft tissue", "head and neck", "thyroid", "adrenal gland", "eye", "testis", "ovary", "bone", "lung", "lymph node", "colon", "kidney", "liver", "skin", "pancreas", "bladder", "nerve", "prostate", "vagina", "stomach", "cervix", "pleura", "small intestine", "uterus", "rectum", "bone marrow", "breast", "bile duct", "blood", "esophagus", "fallopian tube", "heart", "thymus"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "ccdi_mci"
+table = "ccdi-mci.tsv"

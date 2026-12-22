@@ -1,0 +1,4 @@
+# IDC collection htan_tnp_sardana, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+2952d7b7-3a91-4385-b286-00130c8b5453	HTA13_1	HTA13_1_7044	1155905282	Slide		H&E	cecum	Formalin	Paraffin wax	20	0.65	26139	27120	
+4045e8ea-539f-4e2d-a24a-5b9b33374750	HTA13_1	HTA13_1_7045	43060214276	Slide		Multiplex IF: 25 markers	cecum			20	0.65	26139	27120	

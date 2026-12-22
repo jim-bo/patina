@@ -386,6 +386,16 @@ impl Servers {
             .find(|e| e.url == key || e.label().eq_ignore_ascii_case(key))
     }
 
+    /// The first signed-in server's address and token (in the browser,
+    /// this page's server, signed in with its cookie).
+    pub fn first_signed_in(&self) -> Result<(String, String), String> {
+        self.entries
+            .iter()
+            .find_map(|e| e.store.as_ref())
+            .map(|s| (s.url().to_owned(), s.token().to_owned()))
+            .ok_or_else(|| "not signed in to any server".to_owned())
+    }
+
     /// A signed-in server's store.
     pub fn store(&self, key: &str) -> Result<Arc<ServerStore>, String> {
         let e = self

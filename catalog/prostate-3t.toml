@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "prostate-3t"
+version = "idc-v26"
+title = "Prostate-3T: prostate MRI"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_3t"
+citation = "IDC collection Prostate-3T, doi:10.7937/k9/tcia.2015.qjtv5il5"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["MR"]
+stains = []
+slides = 0
+scans = 64
+size_bytes = 297715610
+description = "64 MR scans from 64 patients. IDC collection Prostate-3T."
+organs = ["prostate"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "prostate_3t"
+table = "prostate-3t.tsv"

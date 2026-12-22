@@ -66,7 +66,7 @@ impl Facet {
             Facet::Has => "Contains",
             Facet::Organ => "Organ",
             Facet::Stain => "Stain",
-            Facet::Modality => "Modality",
+            Facet::Modality => "Image type",
             Facet::Licence => "Licence",
             Facet::Source => "Source",
             Facet::State => "State",
@@ -91,8 +91,8 @@ impl Facet {
             Facet::Loads => vec![loads(e).to_owned()],
             Facet::Has => low(&e.contents),
             Facet::Organ => low(&e.organs),
-            Facet::Stain => low(&e.stains),
-            Facet::Modality => low(&e.modalities),
+            Facet::Stain => grouped(&e.stains, stain_group),
+            Facet::Modality => grouped(&e.modalities, modality_group),
             Facet::Licence => vec![licence_class(&e.licence).to_owned()],
             Facet::Source => vec![source(e).to_owned()],
             Facet::State => vec![e.state.clone()],
@@ -100,11 +100,39 @@ impl Facet {
     }
 }
 
+fn grouped(v: &[String], f: fn(&str) -> String) -> Vec<String> {
+    let mut out: Vec<String> = v.iter().map(|s| f(s)).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// A stain's family, so one filter value covers its variants: `IHC: CD20`
+/// is `ihc`, and any multiplex fluorescence panel is `multiplex if`.
+pub fn stain_group(stain: &str) -> String {
+    let s = stain.split(':').next().unwrap_or_default().trim();
+    let s = s.to_lowercase();
+    if s.contains("channel if") || s.contains("immunofluorescence") {
+        return "multiplex if".into();
+    }
+    s
+}
+
+/// An image type's family: every multiplex method is `multiplex`.
+pub fn modality_group(m: &str) -> String {
+    let m = m.to_lowercase();
+    if m.starts_with("multiplex") {
+        return "multiplex".into();
+    }
+    m
+}
+
 /// How the dataset's slides load: `streams` when any slide rule streams,
-/// else `download`.
+/// else `download` (scans are fetched when
+/// opened).
 pub fn loads(e: &Entry) -> &'static str {
-    // IDC series folders always stream.
-    let streams = e.source.adapter == "idc"
+    // IDC slides always stream; its scans are fetched when opened.
+    let streams = (e.source.adapter == "idc" && e.slides > 0)
         || e.files
             .iter()
             .any(|r| r.role == "slide" && r.action != "download");
@@ -377,8 +405,46 @@ pub fn facet_counts(entries: &[Entry], q: &Query) -> Vec<(Facet, Vec<FacetCount>
 mod tests {
     use super::*;
 
+    /// A few entries of the catalog, so these tests stay put as it grows.
     fn entries() -> Vec<Entry> {
+        const SOME: [&str; 8] = [
+            "camelyon16",
+            "cmb-pca",
+            "cptac-coad",
+            "cptac-ov",
+            "orion-crc",
+            "tcga-chol",
+            "tcga-dlbc",
+            "tcga-uvm",
+        ];
         crate::builtin()
+            .into_iter()
+            .filter(|e| SOME.contains(&e.id.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn the_whole_catalog_groups_stains_and_image_types() {
+        let all = crate::builtin();
+        let counts = facet_counts(&all, &Query::default());
+        let values = |f: Facet| -> Vec<&str> {
+            let (_, v) = counts.iter().find(|(g, _)| *g == f).unwrap();
+            v.iter().map(|c| c.value.as_str()).collect()
+        };
+        for s in ["h&e", "ihc", "pas", "multiplex if"] {
+            assert!(values(Facet::Stain).contains(&s), "{s}");
+        }
+        // Families, not one value per marker.
+        assert!(values(Facet::Stain).len() < 15);
+        assert_eq!(
+            values(Facet::Modality),
+            ["brightfield", "ct", "mr", "pet", "multiplex"]
+        );
+        // Every entry says how much it holds.
+        for e in &all {
+            assert!(e.slides + e.scans > 0 && e.size_bytes > 0, "{}", e.id);
+            assert_eq!(e.contents.iter().any(|c| c == "scans"), e.scans > 0);
+        }
     }
 
     #[test]

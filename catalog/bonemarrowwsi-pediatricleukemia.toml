@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "bonemarrowwsi-pediatricleukemia"
+version = "idc-v26"
+title = "Bone marrow smears in childhood leukaemia"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=bonemarrowwsi_pediatricleukemia"
+citation = "IDC collection BoneMarrowWSI-PediatricLeukemia, doi:10.5281/zenodo.14933087"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["Giemsa"]
+slides = 246
+scans = 0
+size_bytes = 2368182185446
+description = "246 slides from 246 patients. Aspirate smears, not tissue sections. IDC collection BoneMarrowWSI-PediatricLeukemia."
+organs = ["bone marrow"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "bonemarrowwsi_pediatricleukemia"
+table = "bonemarrowwsi-pediatricleukemia.tsv"

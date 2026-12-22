@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cmb-brca"
+version = "idc-v26"
+title = "CMB-BRCA: breast cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_brca"
+citation = "IDC collection CMB-BRCA, doi:10.5281/zenodo.13993761, doi:10.7937/dx22-8j71"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "MR", "PET"]
+stains = ["H&E"]
+slides = 98
+scans = 937
+size_bytes = 152006577750
+description = "98 slides from 77 patients. 937 CT, MR and PET scans from 49 patients. 40 patients have both slides and scans. IDC collection CMB-BRCA."
+organs = ["breast"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cmb_brca"
+table = "cmb-brca.tsv"

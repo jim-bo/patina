@@ -89,15 +89,19 @@ fn list_lines(entries: &[crate::Entry]) -> Vec<String> {
     let rows: Vec<[String; 5]> = entries
         .iter()
         .map(|e| {
-            let (n, bytes) = crate::builtin_lock(e).map_or((e.slides, e.size_bytes), |l| {
+            let mut held = e.clone();
+            // An IDC entry's own numbers are its table's.
+            if e.source.adapter != "idc"
+                && let Some(l) = crate::builtin_lock(e)
+            {
                 let (n, b) = l.slide_totals();
-                (n as u64, b)
-            });
+                (held.slides, held.size_bytes) = (n as u64, b);
+            }
             [
                 e.id.clone(),
                 e.version.clone(),
-                format!("{n} slides"),
-                gb(bytes),
+                held.count_text(),
+                gb(held.size_bytes),
                 e.licence.clone(),
             ]
         })
@@ -251,37 +255,32 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
                     .map(|id| find(&entries, id))
                     .collect::<Result<_, _>>()?
             };
-            let mut all = Vec::new();
-            for e in chosen {
-                let kept = locks.as_ref().map(|d| d.join(e.lock_name()));
-                let previous = kept
-                    .as_ref()
-                    .and_then(|p| std::fs::read_to_string(p).ok())
-                    .and_then(|t| Lock::parse(&t).ok());
-                let (h, fresh) = crate::health::check(e, previous.as_ref(), probes, open);
-                println!(
-                    "{:<14} {:>5} slides {:>10}  {:>4.0} s  {}",
-                    h.id,
-                    h.slides,
-                    gb(h.slide_bytes),
-                    h.seconds,
-                    if !h.ok() {
-                        format!("ERROR {}", h.errors.join("; "))
-                    } else if !h.warnings.is_empty() {
-                        format!("warning {}", h.warnings.join("; "))
-                    } else {
-                        "ok".into()
+            // Six datasets at a time: nearly all the time is waiting on
+            // their sources.
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let done = std::sync::Mutex::new(Vec::new());
+            let work = || -> Result<(), String> {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(e) = chosen.get(i) else {
+                        return Ok(());
+                    };
+                    let h = check_one(e, locks.as_deref(), probes, open)?;
+                    if let Ok(mut d) = done.lock() {
+                        d.push((i, h));
                     }
-                );
-                if let (Some(p), Some(lock)) = (&kept, fresh) {
-                    if let Some(d) = p.parent() {
-                        let _ = std::fs::create_dir_all(d);
-                    }
-                    std::fs::write(p, lock.to_tsv())
-                        .map_err(|e| format!("{}: {e}", p.display()))?;
                 }
-                all.push(h);
-            }
+            };
+            std::thread::scope(|s| {
+                let workers: Vec<_> = (0..6).map(|_| s.spawn(work)).collect();
+                workers.into_iter().try_for_each(|w| {
+                    w.join()
+                        .unwrap_or_else(|_| Err("a check stopped unexpectedly".into()))
+                })
+            })?;
+            let mut all = done.into_inner().map_err(|e| e.to_string())?;
+            all.sort_by_key(|(i, _)| *i);
+            let all: Vec<crate::health::Health> = all.into_iter().map(|(_, h)| h).collect();
             let when = crate::resolve::now_rfc3339();
             if let Some(r) = report {
                 std::fs::write(
@@ -393,6 +392,43 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
     }
 }
 
+/// Check one dataset against the lock kept in `locks` (and keep the fresh
+/// one there), and print how it fared.
+fn check_one(
+    e: &Entry,
+    locks: Option<&Path>,
+    probes: usize,
+    open: bool,
+) -> Result<crate::health::Health, String> {
+    let kept = locks.map(|d| d.join(e.lock_name()));
+    let previous = kept
+        .as_ref()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| Lock::parse(&t).ok());
+    let (h, fresh) = crate::health::check(e, previous.as_ref(), probes, open);
+    println!(
+        "{:<32} {:>6} slides {:>10}  {:>4.0} s  {}",
+        h.id,
+        h.slides,
+        gb(h.slide_bytes),
+        h.seconds,
+        if !h.ok() {
+            format!("ERROR {}", h.errors.join("; "))
+        } else if !h.warnings.is_empty() {
+            format!("warning {}", h.warnings.join("; "))
+        } else {
+            "ok".into()
+        }
+    );
+    if let (Some(p), Some(lock)) = (&kept, fresh) {
+        if let Some(d) = p.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        std::fs::write(p, lock.to_tsv()).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    Ok(h)
+}
+
 fn show(e: &Entry) {
     println!("{} {}: {}", e.id, e.version, e.title);
     println!("source     {}", e.source_url());
@@ -403,7 +439,7 @@ fn show(e: &Entry) {
     println!("terms      {}", e.terms);
     println!("homepage   {}", e.homepage);
     println!("citation   {}", e.citation);
-    println!("slides     {} ({})", e.slides, gb(e.size_bytes));
+    println!("holds      {} ({})", e.count_text(), gb(e.size_bytes));
     println!("organs     {}", e.organs.join(", "));
     println!("contains   {}", e.contents.join(", "));
     println!("loads      {}", crate::search::loads(e));

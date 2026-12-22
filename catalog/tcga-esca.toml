@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-esca"
+version = "idc-v26"
+title = "TCGA-ESCA: oesophageal cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_esca"
+citation = "IDC collection TCGA-ESCA, doi:10.5281/zenodo.12690012, doi:10.7937/k9/tcia.2016.vptnrgfy"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT"]
+stains = ["H&E"]
+slides = 396
+scans = 107
+size_bytes = 253233114340
+description = "396 slides from 185 patients. 107 CT scans from 16 patients. 16 patients have both slides and scans. IDC collection TCGA-ESCA."
+organs = ["esophagus"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_esca"
+table = "tcga-esca.tsv"

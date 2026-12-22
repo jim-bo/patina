@@ -1,0 +1,83 @@
+# Checked 2026-12-22 against the bucket's listing and its AWS Open Data registry page.
+schema = 1
+id = "monkey"
+version = "2026-12-22"
+title = "MONKEY: inflammation in kidney transplant biopsies (PAS and IHC)"
+homepage = "https://monkey.grand-challenge.org/"
+citation = "doi:10.5281/zenodo.13794656"
+licence = "CC-BY-NC-SA-4.0"
+licence_note = "Non-commercial use only; share changes under the same licence."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["PAS", "IHC"]
+slides = 249
+size_bytes = 114844524920
+description = "81 biopsies, each scanned up to three times in PAS and once with a double stain for monocytes (red) and lymphocytes (brown), registered to each other. Every monocyte and lymphocyte in the marked regions has a dot."
+organs = ["kidney"]
+contents = ["slides", "cell-labels", "region-annotations", "masks"]
+
+[source]
+adapter = "s3"
+bucket = "monkey-training"
+region = "us-west-2"
+prefix = ""
+anonymous = true
+
+[[files]]
+match = "images/pas-cpg/{case:\\w_P\\d+}_PAS_CPG.tif"
+role = "slide"
+case = "{case}"
+slide = "{case}"
+dataset = "PAS"
+stain = "PAS"
+
+[[files]]
+match = "images/pas-diagnostic/{case:\\w_P\\d+}_PAS_Diagnostic.tif"
+role = "slide"
+case = "{case}"
+slide = "{case} PAS diagnostic scan"
+dataset = "PAS diagnostic scan"
+stain = "PAS"
+
+[[files]]
+match = "images/pas-original/{case:\\w_P\\d+}_PAS_Original.tif"
+role = "slide"
+case = "{case}"
+slide = "{case} PAS original scan"
+dataset = "PAS original scan"
+stain = "PAS"
+
+[[files]]
+match = "images/ihc/{case:\\w_P\\d+}_IHC_CPG.tif"
+role = "slide"
+case = "{case}"
+slide = "{case} IHC"
+dataset = "IHC"
+stain = "IHC: monocytes and lymphocytes"
+
+[[files]]
+match = "annotations/xml/{case:\\w_P\\d+}.xml"
+role = "annotation"
+case = "{case}"
+slide = "{case}"
+
+[[files]]
+match = "images/tissue-masks/{case:\\w_P\\d+}_mask.tif"
+role = "mask"
+case = "{case}"
+slide = "{case}"
+action = "download"
+
+[[files]]
+match = "metadata/context-information.xlsx"
+role = "sidecar"
+
+[[layers]]
+id = "inflammatory-cells"
+title = "Monocytes and lymphocytes"
+maker = "The MONKEY challenge team"
+role = "annotation"
+format = "asap-xml"
+description = "A dot on every monocyte and lymphocyte inside the marked regions of the main PAS scan."
+method = "Marked on the PAS scan with the help of the registered IHC scan"
+classes = { "monocytes" = "Monocyte", "lymphocytes" = "Lymphocyte", "ROI" = "Region of interest" }

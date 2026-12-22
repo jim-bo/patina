@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-ucec"
+version = "idc-v26"
+title = "TCGA-UCEC: endometrial carcinoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_ucec"
+citation = "IDC collection TCGA-UCEC, doi:10.5281/zenodo.12689968, doi:10.7937/k9/tcia.2016.gkj0zwac"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "MR", "PET"]
+stains = ["H&E"]
+slides = 1371
+scans = 676
+size_bytes = 1140550541614
+description = "1,371 slides from 560 patients. 676 CT, MR and PET scans from 65 patients. 65 patients have both slides and scans. IDC collection TCGA-UCEC."
+organs = ["uterus"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_ucec"
+table = "tcga-ucec.tsv"

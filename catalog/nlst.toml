@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "nlst"
+version = "idc-v26"
+title = "NLST: lung cancers found by CT screening"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=nlst"
+citation = "IDC collection NLST, doi:10.5281/zenodo.12689650"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 1259
+scans = 0
+size_bytes = 868275242856
+description = "1,259 slides from 452 patients. The trial's CT scans (over 200,000 series) are not listed here. IDC collection NLST."
+organs = ["lung"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "nlst"
+table = "nlst.tsv"

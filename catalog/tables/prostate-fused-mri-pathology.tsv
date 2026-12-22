@@ -1,0 +1,323 @@
+# IDC collection prostate_fused_mri_pathology, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+aca2ddc0-a53b-4f0e-ac7a-eb2b252ec82a	aaa0043	T1 AXIAL SM FOV	5401908	MR			prostate							26
+4bdee9a1-d82a-4e68-92fb-5bea8e6f4daf	aaa0043	T2 AXIAL SM FOV	5402220	MR			prostate							26
+b9ca4887-0e59-482d-b34f-785ceadeb596	aaa0043	T2 SAG SM FOV	3215970	MR			prostate							24
+917edcca-5710-4888-b960-0839cf3b930f	aaa0043	T2 COR SM FOV	4362256	MR			prostate							21
+775a4e12-cac4-400a-9df7-cc270fceb973	aaa0043	fl3d_vibe_pre 15 flip AXIAL	85825038	MR			prostate							640
+c8f8f637-1b2b-4944-b23d-17f11ff41e78	aaa0043	fl3d_vibe_pre 15 flip AXIAL_SUB	21328972	MR			prostate							159
+eb103a28-9733-4a9f-9e3c-e405e845cf91	aaa0044	localizer	9489980	MR			prostate							18
+463bbd40-4d4d-40c1-a087-b5e253646436	aaa0044	T2 HASTE SAG LG FOV	3117102	MR			prostate							15
+46711000-ad0d-466e-88fb-5afe0d60b4e4	aaa0044	T2 AXIAL SM FOV	6236448	MR			prostate							30
+65512488-f98c-4b4d-886d-59c4a487daef	aaa0044	T2 COR SM FOV	5402564	MR			prostate							26
+4d6038b1-ef15-4ce8-90b4-647469d18923	aaa0044	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	10720864	MR			prostate							88
+5c2c5cbc-535a-4c44-be04-8f181ff68ff8	aaa0044	fl3d_vibe_pre 15 flip AXIAL	64417642	MR			prostate							480
+a4caadea-222c-4c41-80e9-af736463217c	aaa0044	fl3d_vibe_pre 15 flip AXIAL_SUB	61213874	MR			prostate							456
+11840da1-a34d-4ffe-9e2c-286faa455dc0	aaa0051	T2 HASTE SAG LG FOV	4156618	MR			prostate							20
+213019ab-6be3-48b8-b181-a127966af468	aaa0051	T2 AXIAL SM FOV	5405396	MR			prostate							26
+ec795857-d9bf-4a0b-ae4f-2b821f80d80b	aaa0051	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	10726288	MR			prostate							88
+9cdb17be-6325-4f35-9ce7-e25c35557534	aaa0051	fl3d_vibe_pre 15 flip AXIAL	4292798	MR			prostate							32
+6cfc345b-d8f7-481c-9814-ff5e3fb8565d	aaa0051	fl3d_vibe_pre 15 flip AXIAL	77038602	MR			prostate							574
+a35d3b53-1df0-4763-974f-d21518e2498e	aaa0051	fl3d_vibe_pre 15 flip AXIAL_SUB	1208340	MR			prostate							9
+4937b86a-2ef8-4d5d-b255-6a69ffdc01ed	aaa0053	localizer	3689830	MR			prostate							7
+5a30df4e-ca10-46a4-ac82-8233a197df43	aaa0053	T2 AXIAL SM FOV	6652662	MR			prostate							32
+227aa2ed-1b2c-4bdb-ad80-4453e97f6da4	aaa0053	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	11686270	MR			prostate							96
+f494d509-1aef-4d74-82b7-d19a4b6ec78a	aaa0053	fl3d_vibe_pre 3 flip AXIAL	2813874	MR			prostate							21
+a6dcf8ed-1539-4033-9a8c-e39c270ecdc0	aaa0053	fl3d_vibe_pre 15 flip AXIAL	3751888	MR			prostate							28
+d72c288a-93cd-44bf-b214-77fdcc48d434	aaa0053	fl3d_vibe_pre 15 flip AXIAL	75139482	MR			prostate							560
+61798995-e1ec-4096-9e81-9c2da6b6cfc3	aaa0053	fl3d_vibe_pre 15 flip AXIAL_SUB	71343966	MR			prostate							532
+2d2252f9-3707-418e-b67a-c44729674743	aaa0054	T1 AXIAL SM FOV	5405034	MR			prostate							26
+62b2e9c7-709f-44e8-ab29-18b41630c1f9	aaa0054	T2 AXIAL SM FOV	5405294	MR			prostate							26
+3feac43e-0831-4156-abd4-6f44bb981d14	aaa0054	T2 SAG SM FOV	3351726	MR			prostate							25
+70f090ed-26ef-458a-9467-2341590416d4	aaa0054	T2 COR SM FOV	5403366	MR			prostate							26
+dcc378ef-d373-4835-9236-fcddb905bbc3	aaa0054	fl3d_vibe_pre 3 flip	3487274	MR			prostate							26
+fddef325-6113-4a55-8f05-cebb30fd6f95	aaa0054	fl3d_vibe_pre 15 flip	3487326	MR			prostate							26
+04ff9ce3-3ed8-480b-98e1-5f1faf3c009d	aaa0054	fl3d_vibe_pre 15 flip AXIAL	69786882	MR			prostate							520
+0896dd9a-b84d-49f4-ac27-be351d640609	aaa0054	fl3d_vibe_pre 15 flip AXIAL_SUB	65108070	MR			prostate							485
+03e402c5-ba7b-4459-a473-65e9d1c775c4	aaa0059	T2 AXIAL PELVIS	5366688	MR			prostate							40
+49c39c32-642f-4c12-8b62-a1f6b0c13a2b	aaa0059	T1 AXIAL SM FOV	4988820	MR			prostate							24
+6162d1a2-d18b-40b3-970b-d1cd847dc187	aaa0059	T2 AXIAL SM FOV	4989012	MR			prostate							24
+fc1b8af3-795d-445a-bf5a-eef8cfb19196	aaa0059	fl3d_vibe_pre 15 flip	1073086	MR			prostate							8
+000b6f7d-72e2-4229-a0bf-c85699f0ab6a	aaa0059	fl3d_vibe_pre 15 flip AXIAL	67770640	MR			prostate							505
+56f6cf85-d8d4-4432-8426-59377672d11b	aaa0060	T2 AXIAL SM FOV	5818222	MR			prostate							28
+2380f9ff-e7b8-4356-a873-7b8943030cea	aaa0060	T2 COR SM FOV	3115650	MR			prostate							15
+532b5e43-8ae8-40d3-9219-b9fefab3a82b	aaa0060	fl3d_vibe_pre 15 flip AXIAL	69744242	MR			prostate							520
+a90d9404-c5c6-4fd6-9a67-6735d268ed5d	aaa0060	fl3d_vibe_pre 15 flip AXIAL_SUB	1207458	MR			prostate							9
+858c1c23-fee8-4fff-9fe5-2f9c3bbf62f3	aaa0061	T2 HASTE SAG LG FOV	1246824	MR			prostate							6
+b5b2e460-36de-44c0-b412-3d443e347948	aaa0061	T2 AXIAL SM FOV	5820686	MR			prostate							28
+2d97e4ee-75d0-4327-b85b-75a9b77f4713	aaa0061	fl3d_vibe_pre 15 flip AXIAL	75149362	MR			prostate							560
+4393e5f6-3ef2-474a-8cbe-cf795c98c804	aaa0061	fl3d_vibe_pre 15 flip AXIAL_SUB	1073934	MR			prostate							8
+babdb504-09d5-4fcc-956e-e4f0758833c7	aaa0063	T2 AXIAL SM FOV	4989348	MR			prostate							24
+8cab71ac-4eb7-4ec9-90c0-64b985b276c6	aaa0063	fl3d_vibe_pre 15 flip AXIAL	80531602	MR			prostate							600
+7111d2f8-2088-49aa-a150-52e8141d568e	aaa0063	fl3d_vibe_pre 15 flip AXIAL_SUB	70484992	MR			prostate							525
+0753045d-9b5f-4435-b31e-19df48213790	aaa0064	T2 HASTE SAG LG FOV	3948258	MR			prostate							19
+67f523cf-2fa4-4bdf-9195-c21b5a796cc4	aaa0064	T1 AXIAL SM FOV	6443836	MR			prostate							31
+386a3733-6dfa-4ffa-8ba7-008326f7b0f9	aaa0064	T2 AXIAL SM FOV	6444332	MR			prostate							31
+30c0b242-8e49-4524-8353-9f6a5af6d34c	aaa0064	T2 COR SM FOV	6650186	MR			prostate							32
+78c52bb7-5375-4024-9075-36236ec6863a	aaa0064	fl3d_vibe_pre 3 flip	4291936	MR			prostate							32
+62123d53-2f8d-48e1-b5c8-3954dc0e9b35	aaa0064	fl3d_vibe_pre 15 flip AXIAL	85894842	MR			prostate							640
+dfb5dc15-eabf-4872-8cea-705bba6c64bf	aaa0064	fl3d_vibe_pre 15 flip AXIAL_SUB	54101978	MR			prostate							403
+cbc40430-a48f-4743-aa73-bf44a94a02eb	aaa0066	localizer	3689838	MR			prostate							7
+c663c264-6d0f-4a39-936a-8af095c1124b	aaa0066	T2 HASTE SAG LG FOV	2700268	MR			prostate							13
+1be06540-2f68-4615-b2e5-3c788d34edb8	aaa0066	T1 AXIAL SM FOV	5194288	MR			prostate							25
+6b41d5ae-b8ed-4e42-bcc6-ddd3f596e193	aaa0066	T2 AXIAL SM FOV	5194488	MR			prostate							25
+4e9c6e6e-35fe-46a5-8ddd-389028a4cf20	aaa0066	T2 SAG SM FOV	3081400	MR			prostate							23
+45a916da-9ee0-46f5-9a2f-6f256497c4e9	aaa0066	T2 COR SM FOV	4362278	MR			prostate							21
+10a9fdcb-6860-4101-aade-ed0c81fd82f2	aaa0066	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9741752	MR			prostate							80
+25dceca4-3632-4aab-ab1c-26932514a8ab	aaa0066	T2 AXIAL PELVIS	5361982	MR			prostate							40
+9add2eb2-54c8-4654-a8cf-3871c4961cf1	aaa0066	MDDW DTI AXIAL 12 DIRECTION	42752648	MR			prostate							52
+c6a134d4-573f-4d49-8f09-f60b8f7c24d4	aaa0066	MDDW DTI AXIAL 12 DIRECTION_ADC	893144	MR			prostate							25
+a6089398-d660-4206-a440-8727ba56d1bf	aaa0066	MDDW DTI AXIAL 12 DIRECTION_TRACEW	893444	MR			prostate							25
+7598d4ac-824b-4b3a-80c0-fde65ada4249	aaa0066	MDDW DTI AXIAL 12 DIRECTION_FA	893246	MR			prostate							25
+604d622e-8778-40cf-bc81-2e51b1ae4f12	aaa0066	T1 FLASH FS AXIAL	5360156	MR			prostate							40
+22f82bb6-2280-481d-93e1-67504420aacf	aaa0066	fl3d_vibe_pre 3 flip AXIAL	3484986	MR			prostate							26
+3e3920b8-b2f6-4ed7-932a-679e673c3d5c	aaa0066	fl3d_vibe_pre 15 flip AXIAL	3484988	MR			prostate							26
+487916fb-3331-4340-baa1-6ed2c7deee04	aaa0066	fl3d_vibe_pre 15 flip AXIAL	3486600	MR			prostate							26
+51147f37-0c26-4ffb-a8e6-317c94247dce	aaa0066	fl3d_vibe_pre 15 flip AXIAL	3486600	MR			prostate							26
+67168aad-f2bc-4cfb-8b55-0bb6827ec431	aaa0066	fl3d_vibe_POST 15 flip AXIAL	69733000	MR			prostate							520
+0d82b7e4-28ad-462a-9719-013b8348c668	aaa0066	fl3d_vibe_POST 15 flip AXIAL_SUB	66268638	MR			prostate							494
+34e767cb-f84e-45c8-9175-bd1f0f3ee0a0	aaa0066	T1 FLASH FS AXIAL POST	5362718	MR			prostate							40
+0e889cbb-3bc3-4083-ae1b-329ba714edf9	aaa0069	localizer	3689814	MR			prostate							7
+311022bc-04b1-4881-8c76-3fe1f39e85fd	aaa0069	T2 HASTE SAG LG FOV	2700218	MR			prostate							13
+a7612a6e-acd2-417f-b734-b1cb5a2735eb	aaa0069	T1 AXIAL SM FOV	4570918	MR			prostate							22
+b80c8e5f-433c-4b44-b235-b33e10ca5629	aaa0069	T2 AXIAL SM FOV	4571096	MR			prostate							22
+c9728a7d-670b-493d-a07c-ce889200537d	aaa0069	T2 SAG SM FOV	2411460	MR			prostate							18
+dd73e341-45a1-405c-ad07-a13e3d858512	aaa0069	T2 COR SM FOV	3323592	MR			prostate							16
+2a6a8c9b-7afb-4e38-92f5-36a96955b9ae	aaa0069	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9738400	MR			prostate							80
+81d2d4f7-6442-4f68-bdc1-99977f8c2791	aaa0069	T2 AXIAL PELVIS	5360240	MR			prostate							40
+ef491817-e851-4180-8b75-e2dc9fd4a263	aaa0069	fl3d_vibe_pre 3 flip	3216670	MR			prostate							24
+23190e75-352c-44f0-8047-dd4387676889	aaa0069	fl3d_vibe_pre 15 flip	3216910	MR			prostate							24
+9189b08c-1f42-4bed-9664-7b4b3a2eb4b8	aaa0069	fl3d_vibe_pre 15 flip AXIAL	64367762	MR			prostate							480
+c4b96ce4-960a-42db-8929-15cb7eca1df8	aaa0069	fl3d_vibe_pre 15 flip AXIAL_SUB	61170190	MR			prostate							456
+700ed7b3-d44c-4eb1-ae6d-e0b8e3bf77cc	aaa0071	localizer	3689820	MR			prostate							7
+da9320e6-f4da-4446-8949-ff21100bfff8	aaa0071	T2 HASTE SAG LG FOV	2700212	MR			prostate							13
+02e8d6b8-4671-4ff5-abd3-572dda71c893	aaa0071	T1 AXIAL SM FOV	5817508	MR			prostate							28
+1f567b5e-a9ac-4500-a3b0-00c7194e811b	aaa0071	T2 AXIAL SM FOV	5817732	MR			prostate							28
+e7d05c6a-b4b2-466f-b5cb-e930d6212fed	aaa0071	T2 SAG SM FOV	3753636	MR			prostate							28
+3d4c9d5a-35d8-461d-a2a4-39a6227cf637	aaa0071	T2 COR SM FOV	5400826	MR			prostate							26
+224865c0-6003-49f3-b46e-80942cd2cf67	aaa0071	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9738560	MR			prostate							80
+5af67bd1-0d5f-472e-858f-64911025520e	aaa0071	T2 AXIAL PELVIS	5360236	MR			prostate							40
+f2ff1c8f-f9a2-4d77-8ea1-3e3885ebf54c	aaa0071	T2 COR SM FOV	5400826	MR			prostate							26
+1ebd86d9-6a98-461e-a5cd-a578bf159526	aaa0071	fl3d_vibe_pre 3 flip AXIAL	3215808	MR			prostate							24
+98de73a0-b0de-4147-a2f1-547af1f1339d	aaa0071	fl3d_vibe_pre 15 flip AXIAL	3215856	MR			prostate							24
+1678afe7-5cdd-49a9-bb8d-5a9d824e19e4	aaa0071	fl3d_vibe_pre 15 flip AXIAL	64347642	MR			prostate							480
+de569731-d8e0-4759-9c1b-e36f23770a01	aaa0071	fl3d_vibe_pre 15 flip AXIAL_SUB	61150896	MR			prostate							456
+793fdf5c-fff8-43a1-b9a7-d9e4ea1fd6b1	aaa0072	localizer	3689830	MR			prostate							7
+d965da94-5399-4e89-b439-2965cbe3ca5b	aaa0072	localizer	3690146	MR			prostate							7
+cc458eaf-868c-48f4-a6df-da04cf46ad2c	aaa0072	T2 HASTE SAG LG FOV	2492518	MR			prostate							12
+0f5d5bd5-6994-41ad-a262-14ca63ada19e	aaa0072	T1 AXIAL SM FOV	5402060	MR			prostate							26
+287ddb64-8b5a-41ea-943c-910d669db7c0	aaa0072	T2 AXIAL SM FOV	5402216	MR			prostate							26
+f02b9b02-ea29-46e5-9639-7f049722d713	aaa0072	T2 SAG SM FOV	2815282	MR			prostate							21
+15669023-2075-4835-8c36-c3d1e57ae104	aaa0072	T2 COR SM FOV	4363432	MR			prostate							21
+fd0d79a0-2088-45e9-a5ae-39698663b58b	aaa0072	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9738400	MR			prostate							80
+4a5ab67c-002f-4208-8ef5-2340a41e21d7	aaa0072	T2 AXIAL PELVIS	5361592	MR			prostate							40
+e39ce190-4a79-43d0-ab15-4c7a9f936db7	aaa0072	fl3d_vibe_pre 3 flip AX	3752844	MR			prostate							28
+1e9bfee2-0a2f-4772-9eb7-74d8c8e527db	aaa0072	fl3d_vibe_pre 15 flip AX	3752876	MR			prostate							28
+426e9f27-f46b-42cc-9c62-1e5c5232a9c3	aaa0072	fl3d_vibe_pre 15 flip AXIAL	64366882	MR			prostate							480
+c6938969-bc0e-4152-96ae-2dc238330e80	aaa0072	fl3d_vibe_pre 15 flip AXIAL_SUB	61169312	MR			prostate							456
+954d2807-392d-4c93-9065-4a68af48a203	aaa0086	localizer	3689820	MR			prostate							7
+5e2b5018-cfb9-4a50-bb30-415526ad1fc3	aaa0086	T2 HASTE SAG LG FOV	3323318	MR			prostate							16
+620b264f-cdf5-4ffa-9a7d-e05890a59d21	aaa0086	localizer	3689838	MR			prostate							7
+2e442379-9abf-464d-9fd9-a8cb3f1bec55	aaa0086	T2 HASTE SAG LG FOV	4154118	MR			prostate							20
+5777b82e-46c7-40f2-9b9c-8c6bea7494c5	aaa0086	T1 AXIAL SM FOV	5818112	MR			prostate							28
+4d32667e-e130-4368-866d-f9a58752df36	aaa0086	T2 AXIAL SM FOV	5818392	MR			prostate							28
+8a856ed0-2bd2-4d9c-b402-19cbfaf46904	aaa0086	T2 SAG SM FOV	2813434	MR			prostate							21
+177bab64-7bf4-448c-9f21-9328b46d4aa7	aaa0086	T2 COR SM FOV	4569988	MR			prostate							22
+b4e219e7-9107-4faf-8805-9ee1bd7dd1fb	aaa0086	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	11686062	MR			prostate							96
+69d7a3f5-c9cc-47b0-b287-92a37f909a03	aaa0086	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	13634232	MR			prostate							112
+67ca3851-a662-43f1-afed-cf678d0c8f1b	aaa0086	T2 AXIAL PELVIS	7236438	MR			prostate							54
+f6d43638-4a8f-498a-bbbb-97afda58fa1b	aaa0086	fl3d_vibe_pre 3 flip AXIAL	4825294	MR			prostate							36
+71d1e47f-f94a-49ae-8990-17f96323888f	aaa0086	fl3d_vibe_pre 15 flip AXIAL	4825366	MR			prostate							36
+23d8afbe-221c-43ec-8a95-3756fbcd5382	aaa0086	fl3d_vibe_pre 15 flip AXIAL	96553240	MR			prostate							720
+45c7ca58-f8ac-4bfd-b045-d937bb794078	aaa0086	fl3d_vibe_pre 15 flip AXIAL_SUB	91755662	MR			prostate							684
+4cff521c-795b-4bda-9c11-103d12a6410e	aaa0087	localizer	3690496	MR			prostate							7
+7ab602d1-50b5-4fd0-a395-d8707691c965	aaa0087	T2 HASTE SAG LG FOV	4156030	MR			prostate							20
+3f25c76b-f93a-45f6-869b-9c8cb83d1809	aaa0087	T1 AXIAL SM FOV	5404298	MR			prostate							26
+73fba930-d2f4-47a0-9ef7-9bc417507ef8	aaa0087	T2 AXIAL SM FOV	5404558	MR			prostate							26
+fbbe44bb-cdf4-492d-ad67-5ef64f2506a4	aaa0087	T2 SAG SM FOV	4290918	MR			prostate							32
+08d6d472-77a7-4ef1-b7af-ad183c9dd814	aaa0087	T2 COR SM FOV	4364192	MR			prostate							21
+c521e66f-5767-4ac8-940c-df766c52b0b7	aaa0087	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	10720272	MR			prostate							88
+1b3d6865-0599-4b93-92b1-bf2d14f24ac3	aaa0087	T2 AXIAL PELVIS	5900400	MR			prostate							44
+1b2c1ba2-c6fd-4212-a75b-0c5d4dabc9dd	aaa0087	fl3d_vibe_pre 3 flip AXIAL	3217976	MR			prostate							24
+ec0875f9-91c7-4bb7-b175-a1b79587a6de	aaa0087	fl3d_vibe_pre 15 flip AXIAL	3218024	MR			prostate							24
+975a08c2-23f1-454a-b817-e8b39272d958	aaa0087	fl3d_vibe_pre 15 flip AXIAL	64390042	MR			prostate							480
+2113aa73-5ae2-4d55-980b-6f2f60eb07ef	aaa0087	fl3d_vibe_pre 15 flip AXIAL_SUB	61191176	MR			prostate							456
+cc704bfd-29b3-45fd-aa22-3a5654bfd87a	aab010	localizer	11072082	MR			prostate							21
+e9882bbe-c5f1-4d31-a50c-35481bf16f15	aab010	T2 HASTE SAG TE 90	4022726	MR			prostate							30
+3e67446b-85c9-4386-9ecc-213de78ec9e3	aab010	T1 AXIAL SM FOV	5405040	MR			prostate							26
+4722150d-840c-4f37-8f8e-495c9a7b6ce5	aab010	t2_tse_ax	21379492	MR			prostate							26
+eef1bca5-b2ba-403a-9dd6-bb663ee26ef8	aab010	t2_tse_sag	11601414	MR			prostate							22
+9568c322-3082-4ce3-b1a5-df3d117068f6	aab010	t2_tse_cor	19734796	MR			prostate							24
+000a6e90-2a30-48a3-baac-2b51cc87c1ff	aab010	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	10722800	MR			prostate							88
+d224d0de-c2e0-4889-ba5a-19a6f6218d49	aab010	T2 HASTE ax TE 90 Large FOV	4023948	MR			prostate							30
+a41ee61a-79ec-4cd2-a256-74d1b9936f98	aab010	ep2d_diff_tra_b0_b1000_128	1790256	MR			prostate							50
+353721f7-9441-4ffe-ac14-a05d04166fc2	aab010	ep2d_diff_tra_b0_b1000_128_ADC	895152	MR			prostate							25
+4d721dd7-75c0-499c-a1b8-2800a612559a	aab010	fl3d_vibe_pre 10 flip AXIAL_RAPID	7510496	MR			prostate							56
+633f2ee0-3c93-4045-b203-e920c030f9ee	aab010	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	3756200	MR			prostate							28
+4ab5fa81-d359-4d59-9079-eec8f72459b1	aab010	fl3d_vibe_pre 10 flip AXIAL_RAPID	75138362	MR			prostate							560
+347cb686-02a0-4528-bda3-db0d0caff084	aab010	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	71400014	MR			prostate							532
+82db7960-2fe6-4bb6-8313-6cfa9dcbe02e	aab010	AX T1 POST FS LARGE FOV	4025028	MR			prostate							30
+ca398c49-7f8c-42f0-86a3-830c52df47a3	aab011	localizer	11071734	MR			prostate							21
+16c6c9fe-0649-48ab-87aa-31405168dcd0	aab011	T2 HASTE SAG TE 90	4022250	MR			prostate							30
+11de0e16-1929-461b-95c5-ae8c35256a0b	aab011	T1 AXIAL SM FOV	5404668	MR			prostate							26
+eaf29f2c-2315-4b76-ae53-7f878c68e974	aab011	t2_tse_ax	21379120	MR			prostate							26
+b144c66b-8c55-4775-bbc8-68f9ec8304ba	aab011	t2_tse_sag	14764956	MR			prostate							28
+6470e8bf-964f-4fa8-a33b-9897e89c3995	aab011	t2_tse_cor	19734396	MR			prostate							24
+07a0f867-a794-4756-a26c-9cd00a8ff678	aab011	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9746720	MR			prostate							80
+9701b423-8412-4fed-9f2c-f687a4077b12	aab011	T2 HASTE ax TE 90 Large FOV	4023528	MR			prostate							30
+829f9bde-af71-4e4c-943d-1d87762e9c8b	aab011	ep2d_diff_tra_b0_b1000_128	1788878	MR			prostate							50
+88c7ea11-d0b5-4bf9-ab31-dc2c21a7061e	aab011	ep2d_diff_tra_b0_b1000_128_ADC	894454	MR			prostate							25
+7b4e67e0-0b62-47e6-8521-89180b11645f	aab011	fl3d_vibe_pre 10 flip AXIAL_RAPID	7509824	MR			prostate							56
+2e92a308-69b3-44cb-91e0-703584bc66c1	aab011	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	3755864	MR			prostate							28
+be73210e-4ba4-4a8e-837c-71cd2b8b0f5b	aab011	fl3d_vibe_pre 10 flip AXIAL_RAPID	7513296	MR			prostate							56
+644fbf2d-4748-43fa-a266-e3d5a863c617	aab011	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	3757600	MR			prostate							28
+89670a53-ab62-4132-ab42-9efa6b2f6888	aab011	fl3d_vibe_pre 10 flip AXIAL_RAPID	75133882	MR			prostate							560
+3f4ff58f-d1ab-4781-8a79-fc03924255ed	aab011	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	71395704	MR			prostate							532
+94d0f5f7-d364-4697-9210-05599e9fd78a	aab011	AX T1 POST FS LARGE FOV	4024668	MR			prostate							30
+82a69717-1f94-4e77-b0a9-a246ce409ab1	aab016	localizer	11072128	MR			prostate							21
+b421199e-a784-4f3e-942e-1a016dcd4ece	aab016	T2 HASTE SAG LG FOV	1743410	MR			prostate							13
+7372a178-b654-4212-b1bd-b4b5eed064ff	aab016	T1 AXIAL SM FOV	5405132	MR			prostate							26
+f0434c04-b869-43d3-8286-2483b9605917	aab016	T2 AXIAL SM FOV	5405288	MR			prostate							26
+88fba476-bbf0-42b3-9bf3-7e7502436a10	aab016	T2 SAG SM FOV	3218808	MR			prostate							24
+48ab46ae-fdcc-46f8-a03c-539ae2159f9b	aab016	T2 COR SM FOV	4364722	MR			prostate							21
+645940c9-2be7-464f-9dff-e7ad8701bc19	aab016	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9748158	MR			prostate							80
+18958cbc-1692-4c4c-ac4a-61d9781d753c	aab016	T2 HASTE ax TE 90 Large FOV	4024010	MR			prostate							30
+5df33fbe-0c82-457a-9152-9077d2ccae7b	aab016	ep2d_diff_tra_b0_b1000_128	2291838	MR			prostate							64
+1bb97ca9-414b-4b1a-864a-a964cbd3aee4	aab016	ep2d_diff_tra_b0_b1000_128_ADC	1145856	MR			prostate							32
+fcdc6221-8e3a-4f30-87a4-60d3386720d1	aab016	T2 COR SM FOV	4988254	MR			prostate							24
+6749fd3c-3051-499c-92e2-bf6de4aa7dd0	aab016	fl3d_vibe_pre 10 flip AXIAL_RAPID	8586196	MR			prostate							64
+f91414b8-f92e-49a4-b20a-e8bda393958a	aab016	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	4294214	MR			prostate							32
+0f0024bf-4c6e-4c73-ad0e-243837690f3c	aab016	fl3d_vibe_pre 10 flip AXIAL_RAPID	85902794	MR			prostate							640
+1c3dc9f2-ff48-4383-9261-34626b01e932	aab016	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	81628454	MR			prostate							608
+86bdc6f6-d21d-42eb-99a5-d767f1d2c3cc	aab016	AX T1 POST FS LARGE FOV	4025210	MR			prostate							30
+f1da2864-9cca-4204-b33a-1d3cd4e0f1cb	aab019	localizer	11072046	MR			prostate							21
+cf9b601a-3be2-4ce3-979f-4ef7d53d590f	aab019	T2 HASTE SAG LG FOV	1743758	MR			prostate							13
+a0dc5311-89a1-42d3-91a3-e6223e651331	aab019	localizer	11073002	MR			prostate							21
+2ec884cc-37de-4699-bf36-bac7bafb0fc6	aab019	T1 AXIAL SM FOV	4989734	MR			prostate							24
+9ea2c45a-9b8d-4bc1-b03a-a926c46042f2	aab019	T2 AXIAL SM FOV	4989926	MR			prostate							24
+d3819b45-b84d-4cc1-9aae-4364af9c80e4	aab019	T2 SAG SM FOV	2817184	MR			prostate							21
+c1ce23ee-bdc9-4c64-8141-85f679f324eb	aab019	T2 COR SM FOV	4365818	MR			prostate							21
+cdea1f03-c011-458c-a522-a262e264e842	aab019	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9751200	MR			prostate							80
+12371c68-bb3c-435c-98a6-ba94c8ac88c1	aab019	T2 HASTE AXIAL	4875180	MR			prostate							40
+3ee94ff8-b34c-403a-aa03-fb6580759b65	aab019	ep2d_diff_tra_b0_b1000_p2_128	1933686	MR			prostate							54
+7f47d167-3ffa-46b9-8b12-7a61d198de05	aab019	ep2d_diff_tra_b0_b1000_p2_128_ADC	966870	MR			prostate							27
+706d6c5d-54af-49ec-bb5c-f0740fbe6c74	aab019	T2 AXIAL SM FOV	3220550	MR			prostate							24
+9068521d-12d3-4006-bc4f-feebf2419579	aab019	fl3d_vibe_pre 10 flip AXIAL_RAPID	8587152	MR			prostate							64
+96d4c2f1-a366-4843-9325-1532ddb85b52	aab019	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	4294664	MR			prostate							32
+8abc8b52-228b-4dcf-9f95-8fc3cebb8a06	aab019	fl3d_vibe_pre 10 flip AXIAL_RAPID	85911002	MR			prostate							640
+126131bf-ec4c-48f8-94ef-30e7f3face94	aab019	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	81636876	MR			prostate							608
+65f3123f-238a-4679-97ce-ced868b36dba	aab019	AX T1 POST FS LARGE FOV	3086756	MR			prostate							23
+65eeb07e-ba86-4f37-81de-c5273d85ae52	aab020	localizer	11072082	MR			prostate							21
+f60f2231-354c-425a-815e-4449d0853b87	aab020	T2 HASTE SAG LG FOV	2145702	MR			prostate							16
+f90a0570-cd35-438d-9bf5-25f3b8b5025b	aab020	T1 AXIAL SM FOV	4573976	MR			prostate							22
+8a733184-454e-43f8-83eb-35f1417c8e24	aab020	T2 AXIAL SM FOV	4574152	MR			prostate							22
+680590f2-4a54-41d1-8e74-20f987597a0b	aab020	T2 SAG SM FOV	2683578	MR			prostate							20
+3590b38f-3846-4e16-9b04-de738af505c4	aab020	T2 COR SM FOV	4989566	MR			prostate							24
+9c0ad131-3054-40cd-ab0c-17a54b750780	aab020	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9751336	MR			prostate							80
+36c17d9b-67ea-4813-8043-b2d1c0600395	aab020	T2 HASTE AXIAL	4875262	MR			prostate							40
+caeaacf2-29d1-4375-88d2-aa334a3e7a10	aab020	ep2d_diff_tra_b0_b1000_128	2010246	MR			prostate							56
+ddb16ef3-41f9-4696-a3dc-0c623b87620f	aab020	ep2d_diff_tra_b0_b1000_128_ADC	1005144	MR			prostate							28
+fb9044b5-f003-4b6c-ba57-9ec85c4a64cc	aab020	fl3d_vibe_pre 3 flip AXIAL	3756254	MR			prostate							28
+f9033f43-4241-4da0-bacf-2e58d34c6108	aab020	fl3d_vibe_pre 15 flip AXIAL	3756310	MR			prostate							28
+59314b56-1b74-4cd8-9895-c4165189e582	aab020	fl3d_vibe_pre 15 flip AXIAL	37580822	MR			prostate							280
+004a0d53-8664-4f3b-9ed7-0247fff8554f	aab020	fl3d_vibe_pre 15 flip AXIAL_SUB	33832054	MR			prostate							252
+aa41068c-4b28-4e88-88c7-308226d62a2c	aab025	localizer	11072082	MR			prostate							21
+59c44c4a-1c3e-4c12-993b-6a5f2b157ab0	aab025	T2 HASTE SAG LG FOV	2414622	MR			prostate							18
+e12691d8-a320-4638-8a64-0392632e9c15	aab025	localizer	11072082	MR			prostate							21
+b32f8bcd-eea8-481d-a30b-f9ee67245112	aab025	T2 HASTE SAG LG FOV	2413920	MR			prostate							18
+a2516bcf-416b-4433-a414-3f8e678c57b5	aab025	T1 AXIAL SM FOV	5405084	MR			prostate							26
+a628bdcf-dc26-4efc-94ac-f6a4c952698c	aab025	T2 AXIAL SM FOV	5405240	MR			prostate							26
+937caa1f-f74a-4a6c-a31c-5201d5ad150d	aab025	T2 SAG SM FOV	3486982	MR			prostate							26
+4d5becec-8d8f-4919-9cc2-f3a4987fba84	aab025	T2 COR SM FOV	4988220	MR			prostate							24
+ff48ac54-64f9-41e0-b18e-48189669ffd8	aab025	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	11697400	MR			prostate							96
+5d7f18ed-2027-4759-b078-395b01926996	aab025	T2 HASTE AXIAL	5848320	MR			prostate							48
+86f10239-81c3-4454-a6cb-25f4aece2f8a	aab025	ep2d_diff_tra_b0_b1000_p2_128	2291646	MR			prostate							64
+fa568767-55aa-482f-af0d-267fb9f5fef9	aab025	ep2d_diff_tra_b0_b1000_p2_128_ADC	1145856	MR			prostate							32
+9e687bc2-aa52-4292-8afb-8df9118ed520	aab025	fl3d_vibe_pre 3 flip AXIAL	4292862	MR			prostate							32
+a1b2a5de-30d8-4692-8cc1-54b2421d3339	aab025	fl3d_vibe_pre 15 flip AXIAL	4292926	MR			prostate							32
+9d5fa849-2ba8-4adb-b2f8-e9ed7d645dee	aab025	fl3d_vibe_post 15 flip AXIAL	42950182	MR			prostate							320
+51000478-a1b8-4f74-90ac-d888387fe67a	aab025	fl3d_vibe_post 15 flip AXIAL_SUB	38665972	MR			prostate							288
+5afe4afd-f2ca-4908-b094-f1c6ed52bd2d	aab026	PROSTATE localizer	9490228	MR			prostate							18
+ac3e7171-8be6-4751-9f62-7a4b383d4e06	aab026	T2 HASTE SAG TE 90	3755270	MR			prostate							28
+dde49206-113c-402e-b7e9-65fae17fd2b1	aab026	T1 AXIAL SM FOV	4989744	MR			prostate							24
+b0709515-fd52-4782-899e-ec8fbcca5e46	aab026	t2_tse_ax	14767200	MR			prostate							28
+82e2f63d-c817-4cbc-9ce0-dfd168ecdd22	aab026	t2_tse_sag	12657480	MR			prostate							24
+d10a2c7c-b60b-4cd0-a773-5daed87ac2e1	aab026	t2_tse_cor	21379808	MR			prostate							26
+d4465b66-5ab3-4a84-b3c1-ee9173c2136f	aab026	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	11701224	MR			prostate							96
+e008da74-8079-4149-9706-dab983dd4f9c	aab026	T2 HASTE ax TE 90 Large FOV	3488510	MR			prostate							26
+a0e50dc6-12aa-4adf-b319-8c06244d8bc8	aab026	ep2d_diff_tra_b0_b1000_128	2005084	MR			prostate							56
+f03e76a4-77e3-4657-822c-a6f76ef3c368	aab026	ep2d_diff_tra_b0_b1000_128_ADC	1002568	MR			prostate							28
+349ecc0d-ebb9-47cc-a185-66884e2ab86e	aab026	fl3d_vibe_pre 10 flip AXIAL_RAPID	6437568	MR			prostate							48
+81d04fe6-de49-4270-8d8e-a5503498e291	aab026	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	3219600	MR			prostate							24
+9b74a0e6-976e-41a3-ba3f-c9835db0d57e	aab026	fl3d_vibe_pre 10 flip AXIAL_RAPID	64407162	MR			prostate							480
+c5fa51e8-90cb-4c3a-a695-56305a838e28	aab026	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	61202370	MR			prostate							456
+c4a03e45-b9a3-45ee-85d5-9daf0d513381	aab026	AX T1 POST FS LARGE FOV	4026348	MR			prostate							30
+42661afa-429f-4d1b-acd6-75ece4ec8e34	aab027	localizer	11072084	MR			prostate							21
+90280a94-23a8-4040-b35f-cece7b48ef0d	aab027	T2 HASTE SAG TE 90	4022700	MR			prostate							30
+cc206fc8-370d-4e12-9f83-47ca1481c5fe	aab027	T2 HASTE SAG TE 90	4022700	MR			prostate							30
+ecee802f-1b59-4345-87c3-881098c99fd3	aab027	T1 AXIAL SM FOV	5405062	MR			prostate							26
+f9c6d9e0-fc82-4886-9c78-81560e505692	aab027	t2_tse_ax	23023998	MR			prostate							28
+feaf1530-9d9f-4635-929b-2c97154a74a2	aab027	t2_tse_cor	19734732	MR			prostate							24
+883f541d-53c9-4814-afc2-2ee696385853	aab027	t2_tse_sag	11601380	MR			prostate							22
+50b1b160-54e2-4f67-a592-c4ffc08cf248	aab027	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9748000	MR			prostate							80
+a1f51919-3554-40cc-bb9b-4fd1ac69496b	aab027	T2 HASTE ax TE 90 Large FOV	4024008	MR			prostate							30
+91f79a31-94b1-43fa-8868-4a65b1eae3df	aab027	ep2d_diff_tra_b0_b1000_128	1790258	MR			prostate							50
+da92fa93-dc5a-488e-ac6e-d8e9f69c8745	aab027	ep2d_diff_tra_b0_b1000_128_ADC	895160	MR			prostate							25
+52365fc9-9457-4878-aa56-d1922426ce04	aab027	fl3d_vibe_pre 10 flip AXIAL_RAPID	7510608	MR			prostate							56
+ca75a767-9c6b-491f-b832-04f0e058151d	aab027	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	3756256	MR			prostate							28
+a44b1208-9a70-4a79-a64a-35e3469c9b9b	aab027	fl3d_vibe_pre 10 flip AXIAL_RAPID	75142840	MR			prostate							560
+31adf68b-20c4-42c2-b145-2db259d3dc37	aab027	fl3d_vibe_pre 10 flip AXIAL_RAP_SUB	71403210	MR			prostate							532
+569eb888-2e11-4b5d-babd-4c3e16879e78	aab027	AX T1 POST FS LARGE FOV	4025148	MR			prostate							30
+95e98c8d-735f-4522-9bfd-f51a77489267	aab028	localizer	11072088	MR			prostate							21
+7d31bc03-db5d-42e6-be2f-4c6851267974	aab028	T2 HASTE SAG LG FOV	2145710	MR			prostate							16
+c42c606c-c739-4857-ab7f-cd8e841e17ac	aab028	T1 AXIAL SM FOV	5405068	MR			prostate							26
+12d3de0d-6e77-44a7-9d62-567b6d215c3e	aab028	T2 AXIAL SM FOV	5405276	MR			prostate							26
+8dbaaaa3-2ab5-4d73-b9e7-455966b6490d	aab028	T2 SAG SM FOV	3219666	MR			prostate							24
+1cd580ae-d7a7-4cdc-b8c7-368ed848de2a	aab028	T2 COR SM FOV	4573718	MR			prostate							22
+b13e46b6-9373-45e7-b831-ce919becfcb8	aab028	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9747720	MR			prostate							80
+1117d419-97b1-493a-ae41-165b4a82971e	aab028	T2 HASTE AXIAL	4873520	MR			prostate							40
+b3b67c5a-7c24-4097-ac6c-728ac8e7b1e5	aab028	ep2d_diff_tra_b0_b1000_128	2008558	MR			prostate							56
+54530ae4-1bf0-4d13-a895-9037f4d4cbc6	aab028	ep2d_diff_tra_b0_b1000_128_ADC	1004304	MR			prostate							28
+3d289521-686d-42f9-8f8b-400076650135	aab028	fl3d_vibe_pre 3 flip AXIAL	3756032	MR			prostate							28
+1a12874a-a42f-434b-9d4a-a3b6f44fb0da	aab028	fl3d_vibe_pre 15 flip AXIAL	3756088	MR			prostate							28
+fb56fd11-9f8b-42df-9923-584e377ba740	aab028	fl3d_vibe_pre 15 flip AXIAL	37578042	MR			prostate							280
+a0a762ca-1c8f-4667-a2bd-d6a6a5b4ab4c	aab028	fl3d_vibe_pre 15 flip AXIAL_SUB	33829720	MR			prostate							252
+4dece8de-7a0a-4745-926e-864f843f5a0d	aab030	localizer	11072082	MR			prostate							21
+73e1be0e-3ebc-4205-bc89-3f8dbaee0ecd	aab030	localizer	11072748	MR			prostate							21
+d9b372b6-d8fb-433b-bb02-692e23b451ac	aab030	T1 AXIAL SM FOV	5405078	MR			prostate							26
+658c5e85-f15c-457e-a853-23f80dc53dc7	aab030	T2 SAG SM FOV	2816378	MR			prostate							21
+36fd5d98-7344-4289-a3a8-f681be7aaee2	aab030	T2 COR SM FOV	4364708	MR			prostate							21
+96532cf3-34a4-49a7-b31d-0dfcca2488fd	aab030	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	10722448	MR			prostate							88
+cc46d536-f538-447c-8f04-3fd46ebcface	aab030	fl3d_vibe_pre 3 flip AXIAL	3218628	MR			prostate							24
+41317e7c-c5e3-4ae6-b442-d33686e8b776	aab030	fl3d_vibe_pre 15 flip AXIAL	3218628	MR			prostate							24
+ead854d4-5e3b-43c4-bd99-b1a64438dcbf	aab030	fl3d_vibe_pre 15 flip AXIAL	1878464	MR			prostate							14
+c17f4cbb-f976-4658-ae72-6278021e9ba6	aab030	fl3d_vibe_pre 15 flip AXIAL_SUB	28990058	MR			prostate							216
+e7bd327e-3a27-4e3d-bedd-b1a5d91969d4	aab032	localizer	11072030	MR			prostate							21
+765fb8d7-b2ab-47bb-b9c7-c3d2caabc2a6	aab032	T2 HASTE SAG LG FOV	1743356	MR			prostate							13
+6baa4e5e-fbf6-4f50-a323-5deaedfe3af3	aab032	T1 AXIAL SM FOV	5820806	MR			prostate							28
+eeba21b2-6015-4056-a528-6b411bbf4f0f	aab032	T2 AXIAL SM FOV	5821030	MR			prostate							28
+49593ded-9cc0-423b-89ce-18ca8dc9223a	aab032	T2 SAG SM FOV	3218696	MR			prostate							24
+0a72036c-40a5-4fd5-81f5-fd97452c1300	aab032	T2 COR SM FOV	6235122	MR			prostate							30
+f50e9128-94e5-4d60-8993-0563e75aaaad	aab032	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9747840	MR			prostate							80
+cc3c08d4-82d6-48b6-b221-65c719dba38d	aab032	T2 HASTE AXIAL	4873436	MR			prostate							40
+625009e8-9e80-4bd4-8acd-238a3c2a8956	aab032	ep2d_diff_tra_b0_b1000_128	2148310	MR			prostate							60
+65a45e1d-bf83-4775-b9f3-e55489ef9233	aab032	ep2d_diff_tra_b0_b1000_128_ADC	1074180	MR			prostate							30
+b136dca0-9bf6-4949-bcfb-db11f24cd57c	aab032	fl3d_vibe_pre 3 flip AXIAL	3755024	MR			prostate							28
+66d33229-c35f-4e8d-ae0b-bf1120c7f05b	aab032	fl3d_vibe_pre 15 flip AXIAL	3755080	MR			prostate							28
+843311ab-ea5f-494b-95a4-66bba0ff397d	aab032	fl3d_vibe_pre 15 flip AXIAL	37568522	MR			prostate							280
+7bb7f1b7-7d48-4945-8bf0-505d84afc94a	aab032	fl3d_vibe_pre 15 flip AXIAL_SUB	33821046	MR			prostate							252
+936f8095-7029-48fa-9093-97e17ad0f75f	aab033	localizer	11072128	MR			prostate							21
+50c9b8a7-0bcc-4953-8f12-97e47dfeb243	aab033	localizer	11072834	MR			prostate							21
+45c8fbac-9f09-46cd-9e34-9b5f02d81fb4	aab033	T2 HASTE SAG LG FOV	1743388	MR			prostate							13
+f8f61cb5-7d78-4056-b09a-c790b7b1dd14	aab033	T1 AXIAL SM FOV	4365644	MR			prostate							21
+d2d9f5d3-8d8a-43d6-a7b0-731ebd34409c	aab033	T2 AXIAL SM FOV	4365854	MR			prostate							21
+2b6c5f4c-e3a6-4b82-aee1-8384aea0831b	aab033	T2 SAG SM FOV	2682298	MR			prostate							20
+9ed28413-cd8f-4bb7-88b6-358a31facaf4	aab033	T2 COR SM FOV	4364698	MR			prostate							21
+820c0e3a-a57e-4a8b-a51a-1fe84b63f340	aab033	T1 VIBE OPP IN PHASE AXIAL MIN TE 1 AND 2	9747840	MR			prostate							80
+d97563df-ce3c-4581-8d02-7ea006d368c7	aab033	T2 HASTE AXIAL	4873384	MR			prostate							40
+08466d80-c6f6-4e43-b674-9f9e280865c5	aab033	ep2d_diff_tra_b0_b1000_p2_128	1789850	MR			prostate							50
+21b5ad47-9ee5-499a-b81d-86ce61d6a646	aab033	ep2d_diff_tra_b0_b1000_p2_128_ADC	894900	MR			prostate							25
+3b751e57-35d5-43a0-86b5-fda5845eed35	aab033	fl3d_vibe_pre 3 flip AXIAL	3218640	MR			prostate							24
+3d267134-958f-493f-a054-fd72d706127a	aab033	fl3d_vibe_pre 15 flip AXIAL	3218688	MR			prostate							24
+9c063af5-f064-4339-a591-3303747485c0	aab033	fl3d_vibe_pre 15 flip AXIAL	32201562	MR			prostate							240
+a1569e23-270f-448e-9800-4d2ffaf265a3	aab033	fl3d_vibe_pre 15 flip AXIAL_SUB	28989406	MR			prostate							216

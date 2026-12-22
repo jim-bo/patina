@@ -1,0 +1,133 @@
+# IDC collection prostate_anatomical_edge_cases, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+7fe2cb7e-4d7f-42be-b04a-00552c868dbe	Prostate-AEC-001	Pelvis	375809964	CT			pelvis							179
+6c3f48c3-00d4-40bf-91e5-d7dc702990c6	Prostate-AEC-002	Pelvis	220446924	CT			pelvis							105
+06f969d7-92e4-4649-9ec3-3ae48378a6d3	Prostate-AEC-003	Pelvis	85840406	CT			pelvis							163
+86ea7577-c326-4824-8708-a7c4b5fee369	Prostate-AEC-004	Pelvis	94265972	CT			pelvis							179
+4b345060-9309-44b7-9aa2-2adb366ec212	Prostate-AEC-005	Pelvis	87419982	CT			pelvis							166
+e8e0e03e-f21f-4e58-8d71-78314b4103cf	Prostate-AEC-006	Pelvis	338019258	CT			pelvis							161
+06404706-2ce6-4f4b-83df-2e0219a66d1d	Prostate-AEC-007	Pelvis	101639246	CT			pelvis							193
+a49dae10-4af0-4018-a049-7408ba098976	Prostate-AEC-008	Pelvis	93740172	CT			pelvis							178
+f5f7b2f5-83df-4337-8e96-7bdea7a9aaed	Prostate-AEC-009	Pelvis 2mm	99542018	CT			pelvis							189
+727b052b-c773-4442-9658-8f1ed6569b34	Prostate-AEC-010	Pelvis	83735338	CT			pelvis							159
+184accaa-ea94-4c13-8e34-fa645183aff0	Prostate-AEC-011	Pelvis	314923696	CT			pelvis							150
+1183fb38-1439-41d3-a130-f6f5cf60febf	Prostate-AEC-012	Pelvis	83205962	CT			pelvis							158
+f74c90d2-fd66-4da5-8fd5-2d858786d428	Prostate-AEC-013	Pelvis	90054888	CT			pelvis							171
+4f0110b0-5d54-4173-9de0-6dba1d4d4953	Prostate-AEC-014	Pelvis	85324114	CT			pelvis							162
+02facd54-feff-4017-8753-c43f5d01da85	Prostate-AEC-015	Pelvis 2mm	87954822	CT			pelvis							167
+1cd66a01-9360-467e-bfcd-13e2231d1362	Prostate-AEC-016	Pelvis	78466822	CT			pelvis							149
+1536a850-23ec-4882-ab50-b3a7f8b8bd6e	Prostate-AEC-017	Pelvis	82680250	CT			pelvis							157
+1757df71-aea5-4408-af1e-188bd484db68	Prostate-AEC-018	Pelvis	55295952	CT			pelvis							105
+2707ad46-822f-4691-9c73-355d9db6b663	Prostate-AEC-019	Pelvis	382107784	CT			pelvis							182
+70ebbe3b-9541-4123-ad24-ed319e452868	Prostate-AEC-020	O-MAR, Pelvis	77954034	CT			pelvis							148
+2acfa92b-7608-47d4-a80d-58e09dd64e4f	Prostate-AEC-022	Pelvis	87419476	CT			pelvis							166
+03bbe07a-7c52-4d1c-b31e-3a944a0343fb	Prostate-AEC-023	Pelvis	67411606	CT			pelvis							128
+68993889-e103-427b-81bb-c4742e74e5de	Prostate-AEC-024	Pelvis	78993134	CT			pelvis							150
+d5d298f3-d2d9-4b41-a4b3-1b347c3bcdde	Prostate-AEC-025	Pelvis 2mm	84792972	CT			pelvis							161
+d1c9d41a-b57a-4841-814e-aebc59a362f2	Prostate-AEC-026	Pelvis	86367202	CT			pelvis							164
+d0c283ee-0597-4a9d-bce2-bb087f0e7774	Prostate-AEC-027	Pelvis	80047674	CT			pelvis							152
+046fabde-5db7-4ab1-915b-70591c28e040	Prostate-AEC-028	Pelvis	95846424	CT			pelvis							182
+c96d73a9-fbb8-4f8f-aa82-1b879261545d	Prostate-AEC-029	Pelvis	78465336	CT			pelvis							149
+20e98dcd-ae8e-4b5d-931b-f993b12e8979	Prostate-AEC-030	Pelvis	65307468	CT			pelvis							124
+a86bc874-5086-4fbd-99b9-2a1bc7b23b3d	Prostate-AEC-031	Pelvis	101112718	CT			pelvis							192
+423c1940-64c3-45f3-9a2f-2cd4ef719fd0	Prostate-AEC-033	Pelvis	105323796	CT			pelvis							200
+22bada0d-3914-4be1-999b-25de07d763a7	Prostate-AEC-034	Pelvis 2mm	128508752	CT			pelvis							244
+ae47f899-ce7f-461b-885d-2b97bfee9985	Prostate-AEC-035	Pelvis 2mm	99014610	CT			pelvis							188
+52faafa4-15d0-4b9b-93de-c66eb242309c	Prostate-AEC-036	Pelvis 2mm	80053762	CT			pelvis							152
+994c643c-056b-40eb-ad12-97174311e54c	Prostate-AEC-037	Pelvis	87946382	CT			pelvis							167
+707ed50a-c254-4f75-93c0-443f7bf4aa72	Prostate-AEC-038	Pelvis	93211440	CT			pelvis							177
+a9fded9f-e2e4-4912-a789-1245652c3815	Prostate-AEC-039	Pelvis 2mm	86901228	CT			pelvis							165
+1ece6da7-91f8-4f6a-85e0-6be561e8a63e	Prostate-AEC-040	Pelvis	342217728	CT			pelvis							163
+17651d49-7b8f-44ab-9623-5bd0a8f06f51	Prostate-AEC-041	Pelvis	106903930	CT			pelvis							203
+fb401a63-eeac-4973-bbec-275c76d5eaf9	Prostate-AEC-042	Pelvis 2mm	90060410	CT			pelvis							171
+3e67c127-a1e1-4d71-9158-a1c8a55084ae	Prostate-AEC-044	Pelvis	87420214	CT			pelvis							166
+3956f77a-aef1-4ace-95e9-c180cfc024af	Prostate-AEC-045	Pelvis	87948678	CT			pelvis							167
+1f23ac71-7e4c-4694-b232-921743041813	Prostate-AEC-046	Pelvis 2mm	110600120	CT			pelvis							210
+d6a0974b-71c6-4d2a-b95c-1dc723e60ac6	Prostate-AEC-047	Pelvis	361111886	CT			pelvis							172
+003649ec-49c6-4c72-8873-7db9931798f7	Prostate-AEC-048	Pelvis	344316754	CT			pelvis							164
+8a85a12d-f367-44ab-aaf3-0efe408e9f45	Prostate-AEC-049	Pelvis 2mm	96380520	CT			pelvis							183
+87a50cc5-34fa-4a9c-ab2e-4ff0650f2931	Prostate-AEC-050	Pelvis	90579956	CT			pelvis							172
+64cea8b4-8098-495c-8ab6-5d93ea2e633d	Prostate-AEC-051	Pelvis	93739018	CT			pelvis							178
+aaf1729f-5633-40e7-a4be-e04845cc24f5	Prostate-AEC-052	Pelvis	89526926	CT			pelvis							170
+95ea4fdf-67e3-43a7-bf7b-72da73ac7210	Prostate-AEC-053	Pelvis	57928706	CT			pelvis							110
+467085b3-2208-4299-a9e8-2cbad97e7882	Prostate-AEC-054	Pelvis	86372122	CT			pelvis							164
+2d1d945f-0207-43c0-9ef7-030fa3f23337	Prostate-AEC-055	Pelvis 2mm	90061082	CT			pelvis							171
+0e2cf9ec-36ad-45fb-b394-9c7796ea5a24	Prostate-AEC-056	Pelvis 2mm	105860912	CT			pelvis							201
+66d190a1-1304-40d8-8d92-6677952bba76	Prostate-AEC-057	Pelvis	86892832	CT			pelvis							165
+defc801c-f4bc-49ec-b018-0882b499fae1	Prostate-AEC-058	Pelvis	346416376	CT			pelvis							165
+35a51c4b-b211-4fdc-a811-855a747c1036	Prostate-AEC-059	Pelvis	91632960	CT			pelvis							174
+94ee8e4b-d009-4a46-b5b9-6c258c25d02c	Prostate-AEC-060	Pelvis	83208040	CT			pelvis							158
+333edad4-b8b8-4f8c-8035-485aae3a5b4a	Prostate-AEC-061	Pelvis	84786584	CT			pelvis							161
+fa1e3b26-ce8d-4b29-abe9-48b5dae756fd	Prostate-AEC-062	Pelvis	94266894	CT			pelvis							179
+aaf86078-11d5-4d86-900e-1a052ea02180	Prostate-AEC-063	Pelvis 2mm	90060734	CT			pelvis							171
+efba5ebf-3804-419b-bea3-3c6149438db0	Prostate-AEC-064	Pelvis	85313712	CT			pelvis							162
+4a019237-42cc-4c43-a936-f86195ae9a76	Prostate-AEC-065	Pelvis	77941190	CT			pelvis							148
+c7e1d1f8-9b4d-4da9-89ab-ac9bb5ac8a98	Prostate-AEC-066	Pelvis	60035278	CT			pelvis							114
+8b40d267-8e8b-4591-a532-3aaaf280aeed	Prostate-AEC-067	Pelvis	95846304	CT			pelvis							182
+2eea135d-ba89-4563-a3ba-7cff153ca514	Prostate-AEC-068	Pelvis	331720702	CT			pelvis							158
+df43775f-388b-4201-bded-2445d55ad848	Prostate-AEC-069	Pelvis	83733392	CT			pelvis							159
+334d89bd-4ab4-497b-b4e4-81d36d4293b8	Prostate-AEC-070	Pelvis	86366754	CT			pelvis							164
+5a62051b-ae18-4420-b990-2ac5dc4b7843	Prostate-AEC-071	Pelvis	87947380	CT			pelvis							167
+457a635f-9f1b-44a9-8861-e18c0eccb787	Prostate-AEC-072	ARIA RadOnc Images - Changed patient position	85329270	CT			pelvis							162
+76f97ab5-be84-423e-9c6a-522a97793921	Prostate-AEC-073	Pelvis	61614780	CT			pelvis							117
+88424c21-66d6-4ec4-9910-371df8be3e1c	Prostate-AEC-074	Pelvis	380008944	CT			pelvis							181
+16d61cda-44ab-406b-9c3c-d1f368fb829e	Prostate-AEC-075	Pelvis	45289804	CT			pelvis							86
+4af8c908-15d7-40ff-aeea-37e4abf7973d	Prostate-AEC-076	Pelvis	86893462	CT			pelvis							165
+efb07b4a-cb44-4250-bc23-5fb0f067c9fe	Prostate-AEC-077	Pelvis	83732964	CT			pelvis							159
+501de4a0-c64f-4da8-a55d-4993fbfdc99c	Prostate-AEC-078	ARIA RadOnc Images - Changed patient position	117449608	CT			pelvis							223
+026c9015-a09b-4825-a9f7-29568ab2c95c	Prostate-AEC-079	Pelvis	88999808	CT			pelvis							169
+2948223d-b530-4a26-a295-193a15575f86	Prostate-AEC-080	Pelvis	77941736	CT			pelvis							148
+5b1101cf-1ca4-4d74-9364-36e58de5e6d6	Prostate-AEC-081	Pelvis	329620410	CT			pelvis							157
+fcf4f8bf-6daa-4995-9f2f-86825c20c6a2	Prostate-AEC-082	Pelvis	83732948	CT			pelvis							159
+f37de928-7a9b-4625-8338-8b7593a560e3	Prostate-AEC-083	ARIA RAdOnc Images Head First Supine	340122830	CT			pelvis							162
+683cb8f0-61c5-4926-a8f6-3dc0b50ed394	Prostate-AEC-084	Pelvis	70567630	CT			pelvis							134
+c14d5793-0dce-491b-8968-54c528bd4c98	Prostate-AEC-085	ARIA RadOnc Images - Changed patient position	346422850	CT			pelvis							165
+09aa57e2-d340-4318-b010-f612698a43d9	Prostate-AEC-086	Pelvis	79520500	CT			pelvis							151
+12bab0ba-6779-4996-8f39-4d70dedb22f9	Prostate-AEC-087	Pelvis	82681528	CT			pelvis							157
+41173c94-9736-4f6a-89a5-d4eb9c10c9f6	Prostate-AEC-088	Pelvis	85314704	CT			pelvis							162
+ba074951-27cd-409d-9cda-de0e2e9d6931	Prostate-AEC-089	Pelvis	85313946	CT			pelvis							162
+8101ded8-14fb-45f9-8b9d-5c50b93be098	Prostate-AEC-090	Pelvis	340118360	CT			pelvis							162
+ebf2feb9-1b75-4e55-b4d6-c8fa0f787237	Prostate-AEC-091	Pelvis	101112612	CT			pelvis							192
+c1d6baf2-4d03-46ff-90a6-6af64e98118a	Prostate-AEC-092	Pelvis	90580532	CT			pelvis							172
+640e7318-5561-44e1-a734-20acaac9321d	Prostate-AEC-093	Pelvis	84786290	CT			pelvis							161
+15a57588-a8c4-4c00-90a2-966033e7f688	Prostate-AEC-094	Pelvis	87947008	CT			pelvis							167
+9bcf340a-dff5-46d8-8404-14d5e9ca36ed	Prostate-AEC-095	Pelvis	83733904	CT			pelvis							159
+9da94990-0b49-49ad-92ef-1cfe5c369725	Prostate-AEC-096	Pelvis 2mm	83214704	CT			pelvis							158
+661cb79f-147c-4505-9f55-f5efe352ab97	Prostate-AEC-097	Pelvis	96900160	CT			pelvis							184
+c8a12b5e-cb8b-49e6-a91f-ddcd17edad43	Prostate-AEC-098	Pelvis	80046522	CT			pelvis							152
+0a5d45a8-8034-40af-b8ba-1556a5a0d972	Prostate-AEC-099	Pelvis	84260432	CT			pelvis							160
+9c5bb29a-a049-4ebb-accb-8e39146843d0	Prostate-AEC-100	Pelvis	99532622	CT			pelvis							189
+d160eada-339b-425f-8c2f-94e40f36924e	Prostate-AEC-101	Pelvis	88473480	CT			pelvis							168
+7e82691f-a4af-49d3-84ae-48b47c5cdf02	Prostate-AEC-102	Pelvis	302327972	CT			pelvis							144
+2e4ae90b-3f7f-485c-856a-931f5052cfef	Prostate-AEC-103	Pelvis	92685806	CT			pelvis							176
+b8025f9e-613f-480d-be28-a7f5218e8d6d	Prostate-AEC-104	Pelvis	91633626	CT			pelvis							174
+f46a9461-8c0a-426d-b5b8-be5337c99d7c	Prostate-AEC-105	Pelvis	75833902	CT			pelvis							144
+d62b3e85-e894-43f7-a0f7-239c92cfd611	Prostate-AEC-106	Pelvis	323321922	CT			pelvis							154
+c1f5ec19-1b86-470a-861b-4d7dc6fb7ee6	Prostate-AEC-107	Pelvis	325420830	CT			pelvis							155
+e7a74e71-c26d-4a41-a19e-6324b44bd9b2	Prostate-AEC-108	Pelvis	89527162	CT			pelvis							170
+31c79d6e-d8c7-4a82-9c3c-1b063765301d	Prostate-AEC-109	Pelvis	82679774	CT			pelvis							157
+f22c7959-57ef-4ba9-b3ff-7838e6091ae4	Prostate-AEC-110	Pelvis	220447120	CT			pelvis							105
+2c3076e6-34ff-4306-81b9-fe5a324cf6ea	Prostate-AEC-111	O-MAR, Pelvis 2mm	111138648	CT			pelvis							211
+aab3330b-0a1c-4c96-948d-4258dd537e2f	Prostate-AEC-112	Pelvis 2mm	96948190	CT			pelvis							184
+5b16bcdd-5127-4bd1-8cae-8966d7687641	Prostate-AEC-113	Prostate SBRT	143845552	CT			pelvis							273
+16231a32-f14b-4b09-b425-8bea4ce77f5a	Prostate-AEC-114	O-MAR, Pelvis 2mm	113293260	CT			pelvis							215
+96627943-d27c-498e-bb85-41605519afdc	Prostate-AEC-115	Pelvis 2mm	96423686	CT			pelvis							183
+82fe947b-b281-4f31-bbdb-a44ce173054d	Prostate-AEC-116	Pelvis 2mm	95369162	CT			pelvis							181
+5f1a9c9a-c382-43ae-afca-4fe9567124bd	Prostate-AEC-117	Pelvis HDR 1 mm	157549732	CT			pelvis							299
+a1230134-d521-4ae8-80cc-ff8d4ba45952	Prostate-AEC-118	Prostate SBRT	97477462	CT			pelvis							185
+1ec9d425-ebac-47ce-80d8-0b224b1f35cf	Prostate-AEC-119	Pelvis	98002152	CT			pelvis							186
+27e63ade-372f-49ab-9ce1-d2a1908c4a37	Prostate-AEC-120	Prostate SBRT	143843604	CT			pelvis							273
+ac4ffaba-8786-42e4-ac78-7de1a8a2a217	Prostate-AEC-121	Prostate SBRT	131727148	CT			pelvis							250
+d270fda5-85c2-47d8-847d-c0704ed9e5e4	Prostate-AEC-122	Prostate non-con	143848606	CT			pelvis							273
+d20cdddb-6a8e-45ba-a5bc-fc8f94f490a8	Prostate-AEC-123	Prostate SBRT	118030238	CT			pelvis							224
+57eeea5f-7cd0-47ab-905c-e5eee758220f	Prostate-AEC-124	Prostate SBRT	199699732	CT			pelvis							379
+3b96dfd3-ab09-4e51-84b2-9b08f14006f1	Prostate-AEC-125	Pelvis	75345950	CT			pelvis							143
+d5723062-a9f1-4eb4-88ef-32d658d2c3b7	Prostate-AEC-126	Prostate SBRT	158601082	CT			pelvis							301
+12889151-dfb3-4c08-b843-fe791b2d384c	Prostate-AEC-127	Pelvis 2mm	118025912	CT			pelvis							224
+cd98efc0-20bf-49df-95b2-d1bced620773	Prostate-AEC-128	Pelvis 2mm	103797186	CT			pelvis							197
+86b603b5-0d2a-456e-933a-5f29f35e1154	Prostate-AEC-129	Pelvis HDR 1 mm	134358792	CT			pelvis							255
+03d44352-d14e-4177-b06e-733b70be0cc3	Prostate-AEC-130	Pelvis 2mm	143316376	CT			pelvis							272
+94be3a20-e166-428d-b142-be3a5c9260a7	Prostate-AEC-131	O-MAR, Pelvis 2mm	157558134	CT			pelvis							299
+1a5be629-a5df-47b2-898a-539876fb80db	Prostate-AEC-132	Prostate SBRT	165975738	CT			pelvis							315
+7b8b6c34-634c-4f1b-b7db-9d47cd67e4b8	Prostate-AEC-133	Pelvis 2mm	152803282	CT			pelvis							290
+e594434b-6701-4983-83c0-be3d1310df03	Prostate-AEC-134	Pelvis 2mm	132251750	CT			pelvis							251

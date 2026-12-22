@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cddp-eagle-1"
+version = "idc-v26"
+title = "EAGLE: lung adenocarcinoma, frozen sections"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cddp_eagle_1"
+citation = "IDC collection CDDP-EAGLE-1, doi:10.5281/zenodo.17372206"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 49
+scans = 0
+size_bytes = 22766607494
+description = "49 slides from 49 patients. IDC collection CDDP-EAGLE-1."
+organs = ["lung"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cddp_eagle_1"
+table = "cddp-eagle-1.tsv"

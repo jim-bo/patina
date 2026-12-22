@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "tcga-sarc"
+version = "idc-v26"
+title = "TCGA-SARC: sarcomas"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_sarc"
+citation = "IDC collection TCGA-SARC, doi:10.5281/zenodo.12689917, doi:10.7937/k9/tcia.2016.cx6ylsux"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "MR", "CT"]
+stains = ["H&E"]
+slides = 890
+scans = 28
+size_bytes = 1151124291962
+description = "890 slides from 261 patients. 28 MR and CT scans from 5 patients. 5 patients have both slides and scans. IDC collection TCGA-SARC."
+organs = ["soft tissue"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "tcga_sarc"
+table = "tcga-sarc.tsv"

@@ -1,0 +1,308 @@
+# IDC collection soft_tissue_sarcoma, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+2e95faec-ab90-415a-8f96-67b5ae82a269	STS_001	AXIAL SE T2 FAT SAT - RESEARCH	11888878	MR			extremity							40
+31dcf372-4311-42c4-baaf-1ce8ddcdcbfe	STS_001	AXIAL SE T1 - RESEARCH	21063524	MR			extremity							40
+905dc486-f8ce-458f-b3b5-24b197c1f39d	STS_001	CT IMAGES - RESEARCH	140616288	CT			extremity							267
+1e2b7a09-232d-42a9-851b-f5757515a77c	STS_001	Aligned_T1toPET_BOX	3842004	MR			extremity							61
+442cd352-31f9-495f-afb8-2790a4cbfe1e	STS_001	Aligned_T2FStoPET_BOX	2396864	MR			extremity							60
+3ca5aa7a-136a-484b-9265-2a0f0f8821c5	STS_001	PET AC	9682406	PET			extremity							267
+0628f127-a635-477b-9fea-2fbfb84977f0	STS_002	AXT1	2770384	MR			extremity							27
+4a70176c-77db-4ee1-bdf0-e76506d0fad6	STS_002	STIR longTE AX	4105264	MR			extremity							18
+2a77dafb-2ac3-44f9-9b68-0defb978f5ac	STS_002	Standard/Full	140621476	CT			extremity							267
+f1429d70-2871-49d3-9e33-109be3415545	STS_002	Alligned_T1toPET_BOX	806568	MR			extremity							35
+49cad668-0cf3-45ea-9d5f-fa852c52d0ea	STS_002	Aligned_STIRtoPET_BOX	702534	MR			extremity							36
+fd2479f9-90ed-492a-9d1f-333746a8ede8	STS_002	WB_2D_AC	9712996	PET			extremity							267
+c6f9d696-7b39-40ca-92a6-3121aae423b0	STS_003	AX STIR	18955422	MR			extremity							36
+cc88cd2c-9b94-42f3-a9dc-b3f34b6140d4	STS_003	AX T1	18955054	MR			extremity							36
+eb4d30b9-7dd8-4415-8f36-3bef37e5cb46	STS_003	Standard/Full	140622564	CT			extremity							267
+2a8ae905-806f-4c51-a41b-a132ffa87cee	STS_003	Aligned_T1toPET_BOX	1691518	MR			extremity							47
+637f19d5-a35f-4da5-a1b9-856acbce0282	STS_003	Aligned_STIRtoPET_BOX	1523986	MR			extremity							49
+c293beaf-cb39-44b3-9ed6-79e63dcc6d1d	STS_003	PED_2D_AC	9716802	PET			extremity							267
+ce4d185a-5611-4484-a264-ccdacf91098b	STS_004	T2ST RT - RESEARCH	3998930	MR			extremity							30
+26a02616-35ff-4280-bb44-b048ca3ea240	STS_004	T1 RT - RESEARCH	3998630	MR			extremity							30
+70909816-2e3f-4be4-ae19-5d7cb1e4a98b	STS_004	CT IMAGES - RESEARCH	163794958	CT			extremity							311
+ecb244ef-42e3-44cf-84ae-87be7cba080b	STS_004	Aligned_T1toPET_BOX	2090914	MR			extremity							60
+74346724-d1c3-48d1-858e-a7fc56c29f2e	STS_004	Aligned_STIRtoPET_BOX	1617994	MR			extremity							59
+c811ea99-8d18-4f24-bc4f-65a34b66aa1b	STS_004	PET AC	11300210	PET			extremity							311
+652187f8-9a53-4df4-8944-663130b35e25	STS_005	AXIALT1	17376310	MR			extremity							33
+b64687a2-54d9-451e-bd3f-a371539ac959	STS_005	AXIALT2 FSE FS	17376506	MR			extremity							33
+7f22caf0-19d4-4ad2-9012-1c9c71b061e9	STS_005	Standard/Full	140622592	CT			extremity							267
+f0505261-22cb-455c-b793-9143c8279252	STS_005	Aligned_T2FStoPET_BOX	3254496	MR			extremity							87
+e536cb00-40bf-40aa-abe0-60306a95e7e6	STS_005	Aligned_T1toPET_BOX	3561764	MR			extremity							86
+88c627a4-1eba-45f2-9afa-07404146391b	STS_005	WB_2D_AC	9714702	PET			extremity							267
+7442674c-a2c7-46aa-8ed3-2265fb36fe91	STS_006	AX. T1 SE - RESEARCH	5866832	MR			extremity							44
+8ceb7423-1ee5-4fd7-a611-f9583a015618	STS_006	AX. T2 FSE FS - RESEARCH	5867184	MR			extremity							44
+11850b42-ecd0-4097-817a-9bcd14d14a2a	STS_006	CT IMAGES - LEGS - RESEARCH	140625606	CT			extremity							267
+a14a53f7-b28e-4691-8656-76ded215297e	STS_006	Aligned_T1toPET_BOX	2998878	MR			extremity							86
+d25a8575-3aa9-4379-83c1-178bee3f5ff3	STS_006	Aligned_T2FStoPET_BOX	2798598	MR			extremity							85
+df99e1c4-3ead-408f-bf50-5f47b38a8d0a	STS_006	PET AC	9685072	PET			extremity							267
+b1977af5-139e-463f-899a-1f416a483ea6	STS_007	Axial T1 - RESEARCH	28433206	MR			extremity							54
+706d82af-765a-4d18-8400-15b6ce99d5b3	STS_007	Axial FSE/T2 Fatsat	26327052	MR			extremity							50
+678c5a79-f795-4ada-9fdc-d2126a2267ba	STS_007	CT IMAGES - RESEARCH	140624298	CT			extremity							267
+d575bb96-7fc0-4f00-bda9-50c7a97012ab	STS_007	Aligned_T1toPET_BOX	5879700	MR			extremity							73
+76e3cfb7-12db-4b8e-a317-a97c1098778a	STS_007	Aligned_T2FStoPET_BOX	4971180	MR			extremity							63
+ea4c7778-5c77-4dce-b24c-4ead6b3db346	STS_007	PET AC 21	9767518	PET			extremity							267
+fc4ba4b8-c477-404c-939a-1924e88927ef	STS_008	#T1 AX - RESEARCH	10530010	MR			extremity							20
+ee200e90-d4a3-4627-8ad2-688e89971a4b	STS_008	#STIR AX - RESEARCH	2665838	MR			extremity							20
+a1f6d1f1-ab37-49a0-947a-cc01fdceb77d	STS_008	CT IMAGES - RESEARCH	140624278	CT			extremity							267
+06054c64-5665-4890-88a8-13b47b6040aa	STS_008	Aligned_T1toPET_BOX	406438	MR			extremity							28
+2875e0e9-8e08-467a-abc3-a3d8ca4721ac	STS_008	Aligned_STIRtoPET_BOX	483300	MR			extremity							30
+df6d9033-ff48-4a36-b417-71acfc716433	STS_008	PET AC	9705964	PET			extremity							267
+cb680274-d7d7-4431-8c48-1a1c6e6e6a22	STS_009	Axial T1 UPPER - RESEARCH	34223630	MR			extremity							65
+e7f12d7e-b3a4-4ee7-9e1c-778e9e766e00	STS_009	Axial FSE/T2 FS UPPER	34223386	MR			extremity							65
+a56341e7-08da-498f-a1d0-4b6c82af55be	STS_009	Standard/Full - RESEARCH	140623864	CT			extremity							267
+add5f80b-5e02-4357-953d-1203f8967d33	STS_009	Aligned_T1toPET_BOX	8821948	MR			extremity							99
+f5cd4c72-36c0-4b75-a2e7-d7916203ba84	STS_009	Aligned_T2FStoPET_BOX	8487058	MR			extremity							93
+a55ff1f0-61a0-4a1c-a14b-bc465b5eb950	STS_009	LEGS_2D_AC	9715430	PET			extremity							267
+659e6138-64c9-44c9-a9eb-bba18fec082c	STS_010	2. AXIAL T1 BOTH LEGS - RESEARCH	25273786	MR			extremity							48
+4e759e38-5405-49ce-8ed1-8f22ed5b0a37	STS_010	3. AXIAL STIR - RESEARCH	25273674	MR			extremity							48
+d701d3cd-52be-4daf-ae3d-bf7ae852e3bc	STS_010	Standard/Full - RESEARCH	140623342	CT			extremity							267
+7a3e2a22-71f6-471c-b835-33dbefe21378	STS_010	Aligned_T1toPET_BOX	3485532	MR			extremity							88
+4d026007-02df-420b-aead-8134e129372e	STS_010	Aligned_STIRtoPET_BOX	2787892	MR			extremity							83
+5a3ac110-37dd-4add-a8ef-4f23229dcf9c	STS_010	LEGS_2D_AC	9715028	PET			extremity							267
+2309b885-c6e9-4b43-9923-e0178e95df97	STS_011	sag FSE/T2 Fatsat	14743122	MR			extremity							28
+d564d4f7-be3b-4c78-bd67-d1337a40512f	STS_011	Sagittal T1	14742954	MR			extremity							28
+6c9b4323-770c-40f2-b3b8-827b08f99f49	STS_011	Standard/Full	140623114	CT			extremity							267
+0ba00b77-0476-4fe8-ae08-4cea00fd3d47	STS_011	Aligned_T1toPET_BOX	6747448	MR			extremity							91
+37c6a708-9332-4a81-9107-2bfef960948a	STS_011	Aligned_T2FStoPET_BOX	7160124	MR			extremity							91
+f64993d0-02d5-4e7e-8548-256dc64a77d1	STS_011	WB_2D_AC	9714532	PET			extremity							267
+0b26251e-8fec-4c40-affc-07f2ac1cc78c	STS_012	4. AXIAL T1	6664860	MR			extremity							50
+e6187a99-9af2-41b7-b235-3af07c09c777	STS_012	5. AXIAL T2 F.S.	26326632	MR			extremity							50
+1104bd0d-56e9-4365-a3f7-a423c16119c0	STS_012	Standard/Full	140623130	CT			extremity							267
+f2e92ef5-5a83-4b73-8b98-cf13346107ff	STS_012	Aligned_T1toPET_BOX	1541910	MR			extremity							65
+c4e027b7-332e-427e-8dda-1f42d042be78	STS_012	Aligned_T2FStoPET_BOX	1759754	MR			extremity							68
+c09313bb-7e13-44b0-91fa-66106025dfed	STS_012	WB_2D_AC	9714620	PET			extremity							267
+1bba2164-7d11-4c1a-9c1c-726dd941c3ee	STS_013	T2ST LT - RESEARCH	5998482	MR			extremity							45
+b6bd501d-0743-4af4-a21f-75aeec4bc827	STS_013	T1 LT - RESEARCH	5998036	MR			extremity							45
+e6dc559a-57c0-4fcd-a25a-591262d54f46	STS_013	CT IMAGES - LEGS - RESEARCH	163796856	CT			extremity							311
+0c07fd27-2de9-4e90-8c3e-db4ed6f3d9e4	STS_013	Aligned_STIRtoPET_BOX	5745922	MR			extremity							112
+592c3b5a-a6fd-4c2b-9fab-2578bcc5bbf9	STS_013	Aligned_T1toPET_BOX	5613094	MR			extremity							107
+58d008e4-67c9-4397-af89-0029fb2d9a1b	STS_013	PET AC	11310704	PET			extremity							311
+fefc37b9-50c9-4c66-a96e-4f26200edcc1	STS_014	AXIAL FSE T1 - RESEARCH	28433782	MR			extremity							54
+641fbc2d-9294-472d-84aa-49d1a68c7ace	STS_014	AXIAL FRFSE T2 Fatsat - RESEARCH	28434210	MR			extremity							54
+ef3c5d77-9748-4af7-9ff3-c90ebebd795e	STS_014	Standard/Full - RESEARCH	163797302	CT			extremity							311
+3e6f6e8c-a95f-4b3a-abba-bc33c84b9bcb	STS_014	Aligned_T1toPET_BOX	6577004	MR			extremity							114
+f7a58fd0-20ce-4f2a-a248-4b31a61085af	STS_014	Aligned_T2FStoPET_BOX	6443224	MR			extremity							116
+7bfd18a8-759e-4bfc-bdb8-d88969b7d472	STS_014	LEGS_2D_AC	11316220	PET			extremity							311
+08196e5c-8470-4783-a6d3-de2a2fd6c8af	STS_015	O AX T1	15796320	MR			extremity							30
+007bec93-5697-4db4-9d9e-5493794d5926	STS_015	AX STIR	15796560	MR			extremity							30
+f2a85abc-47de-440a-af94-191fcde9b8ee	STS_015	Standard/Full	140623126	CT			extremity							267
+cf53458a-c204-4ee6-8098-c5a60bedc79f	STS_015	Aligned_T1toPET_BOX	844132	MR			extremity							46
+92c981a0-ca8f-4f7b-8429-e29611c329f9	STS_015	Aligned_STIRtoPET_BOX	964888	MR			extremity							48
+294f14ee-3169-436d-9dce-2f6d0875aff4	STS_015	WB_2D_AC	9714618	PET			extremity							267
+e2455886-6884-4e56-9137-dfcc51c171ef	STS_016	AX STIR iPAT - RESEARCH	4691990	MR			extremity							21
+362dc630-d6f5-416e-9534-3cc7c98a3dbe	STS_016	AX TSE T1 IPAT - RESEARCH	11057006	MR			extremity							21
+8c474d04-ec41-4cf9-9a52-20f28a47d047	STS_016	Standard/Full - RESEARCH	140623318	CT			extremity							267
+0391d7de-9119-4e7b-b1be-4f2a4a4f66b1	STS_016	Aligned_T1toPET_BOX	5246768	MR			extremity							85
+75093915-ff52-4bfb-9d69-a1dc43ef4c20	STS_016	Aligned_STIRtoPET_BOX	4656518	MR			extremity							83
+dbd49906-6a89-49bf-84da-eee40d13490c	STS_016	LEGS_2D_AC	9715034	PET			extremity							267
+4626efd0-6e8d-4e8a-8b03-e272c3be0a4d	STS_017	HIP/T1_TRA_SE - RESEARCH	7897990	MR			extremity							15
+5c57971e-97ba-4c65-8928-027968c27184	STS_017	HIP/T2_TURBO_STIR_RAPIDE_ - RESEARCH	7898116	MR			extremity							15
+48afcd09-7e51-40d4-b762-3fecfe115d8a	STS_017	CT IMAGES - RESEARCH	140623482	CT			extremity							267
+916b1618-278f-4ef6-b7da-0a30daba9a99	STS_017	Aligned_T1toPET_BOX	3340662	MR			extremity							56
+342c851b-21a8-4951-b943-861064e37e00	STS_017	Aligned_STIRtoPET_BOX	3335220	MR			extremity							57
+5f3be82a-d6be-41c0-a99f-2ebb0af3057b	STS_017	PET AC	9685194	PET			extremity							267
+2438d3b9-70ab-4c44-b8fe-716650775ca9	STS_018	AXIAL FSE T1 PELVIS	22112964	MR			extremity							42
+14e67863-6a0f-44b0-a8b6-d87c77e3d6aa	STS_018	AXIAL FRFSE T2 Fatsat Pelvis	22113402	MR			extremity							42
+f71e4a16-9f29-4244-b6d4-cca6bf1ca33e	STS_018	Standard/Full - RESEARCH	140624708	CT			extremity							267
+95ded852-af0a-42ab-a0b3-7009db77a63f	STS_018	Aligned_T1toPET_BOX	990692	MR			extremity							42
+6946b087-297d-4a5d-964e-124632b8f7b1	STS_018	Aligned_T2FStoPET_BOX	1032944	MR			extremity							42
+2743537d-1fcc-4f54-af1a-21c8489a0eae	STS_018	WB_2D_AC	9714790	PET			extremity							267
+31d1ad55-79ce-49a3-8840-3c75a8966520	STS_019	AX FSE T1 - RESEARCH	15796292	MR			extremity							30
+bd3f7e0e-8456-4f67-8de7-79468fa725d9	STS_019	AX FSE T2 FS - RESEARCH	15796412	MR			extremity							30
+c2826e60-48a2-435b-bcf6-a9daaeb3bfec	STS_019	CT IMAGES - ARMS - RESEARCH	94277566	CT			extremity							179
+9d701d93-b4a4-487b-8159-a7ed62adf340	STS_019	Aligned_T2FStoPET_BOX	8505904	MR			extremity							88
+15a1536e-d14f-442e-a9d6-4d913d3c2935	STS_019	Aligned_T1toPET_BOX	8505904	MR			extremity							88
+7673c27a-17bd-48b0-9b41-70b25d9ce59c	STS_019	PET AC	6495960	PET			extremity							179
+15a500cb-6d1a-4ac4-b423-61c18884ac33	STS_020	Coronal FSE/T1	16848366	MR			extremity							32
+b5cb3670-187e-4970-9208-7c014a0aee34	STS_020	Coronal Fast Stir	15795612	MR			extremity							30
+f068711b-a8c2-4eb5-a55b-6c35049695af	STS_020	Standard/Full	140623134	CT			extremity							267
+62347dc1-5839-43b2-a76d-916478435671	STS_020	Aligned_T1toPET_BOX	18111838	MR			extremity							131
+e7109f70-0b7f-48af-9303-1e4e0720944b	STS_020	Aligned_STIRtoPET_BOX	21336540	MR			extremity							127
+f0354bc2-ad2e-4000-be98-dce38ed0dbdd	STS_020	WB_2D_AC	9743734	PET			extremity							267
+7c8dbdd8-2ed1-4b94-b49a-4b3690ee2f0d	STS_021	Ax T1 HAUT	12637514	MR			extremity							24
+4f711e2a-f474-44af-bcd0-86c9bc328126	STS_021	AX. STIR HAUT	3200530	MR			extremity							24
+1d1bc661-fdfc-4654-ac25-e7a73b0b0d7b	STS_021	Standard/Full	163795372	CT			extremity							311
+99cbbad9-d8df-4d22-843b-a5d1168a7c20	STS_021	Aligned_T1toPET_BOX	6302754	MR			extremity							93
+407dc8d8-9150-44e9-81c9-5670c561cc65	STS_021	Aligned_STIRtoPET_BOX	6868266	MR			extremity							89
+e8e96914-d1d7-46d8-ae00-ffe2f88a5f07	STS_021	LEGS_2D_AC	11316442	PET			extremity							311
+65e74d3f-6307-46fe-a314-9531e04ed653	STS_022	AX T1 FSE BILAT	15796490	MR			extremity							30
+223d2b43-842d-4868-a12e-c72d310f47f3	STS_022	AX STIR BILAT	15796614	MR			extremity							30
+359b268e-41f4-47f0-b3df-ef6a9393674d	STS_022	Standard/Full	140621744	CT			extremity							267
+fcf5e3d4-e46b-4dcc-99ac-d6f1dd4a3b09	STS_022	Aligned_T1toPET_BOX	4772226	MR			extremity							69
+971f3ea4-57c7-4c62-8293-23e2e5d48d03	STS_022	Aligned_STIRtoPET_BOX	4887316	MR			extremity							73
+c640a51d-b374-4a11-bc1f-926784d78502	STS_022	LEGS_2D_AC	9715000	PET			extremity							267
+53afd099-654e-4dec-a08a-3f667a629c0a	STS_023	COR STIR	3335172	MR			extremity							25
+feeb13fc-a736-4364-b660-eb1d88bedc03	STS_023	COR TSE T1	10093272	MR			extremity							25
+2ffad08a-c810-4b5f-85dc-598598359e49	STS_023	Standard/Full	140621732	CT			extremity							267
+43f799f6-a8aa-43c3-b2d3-18892d91bac6	STS_023	Aligned_T1toPET_BOX	4063676	MR			extremity							97
+6eeccb81-db89-4302-92ab-2cd0b467d5df	STS_023	Aligned_STIRtoPET_BOX	4342714	MR			extremity							96
+f57baac5-97d5-428f-a39f-e698611f64f6	STS_023	LEGS_2D_AC	9715094	PET			extremity							267
+88f43e7f-c625-457b-a168-6c321e3dcb6e	STS_024	T1 LT	3198714	MR			extremity							24
+01e03f5d-5d2f-400d-b7b1-55a50f19f795	STS_024	T2ST LT	3198954	MR			extremity							24
+1c069e65-80da-499f-aa80-cb0062e72603	STS_024	Standard/Full	140620142	CT			extremity							267
+05ea13eb-55f0-40a8-aa59-a27b15fb769b	STS_024	Aligned_STIRtoPET_BOX	724164	MR			extremity							45
+b116f77d-e976-4e73-a7a3-4186914f8350	STS_024	Aligned_T1toPET_BOX	657620	MR			extremity							43
+13c30724-2920-4744-8044-21781cc59691	STS_024	LEGS_2D_AC	9712380	PET			extremity							267
+e2e5a845-8c20-4230-8e2f-a50f50b398d0	STS_025	AX TSE T1 - RESEARCH	10005588	MR			extremity							19
+90d54bf2-a8f5-48d8-bb42-14bf5f0a74b3	STS_025	SAG STIR - RESEARCH	10006044	MR			extremity							19
+a0a92dea-d1f6-4022-b48d-33459e50ff45	STS_025	CT IMAGES - RESEARCH	140622422	CT			extremity							267
+ed5d1ce9-9552-48bd-80aa-735da27edb83	STS_025	Aligned_T1toPET_BOX	264264	MR			extremity							25
+c5b0b0e2-2e27-4e0d-945a-4ee01cb80111	STS_025	Aligned_STIRtoPET_BOX	321460	MR			extremity							28
+7367a0f3-676d-466b-9e51-6195549b60f3	STS_025	PET AC	9684744	PET			extremity							267
+dbc60d68-76b9-4506-a2f1-36b59f155061	STS_026	T2ST LT - RESEARCH	3997500	MR			extremity							30
+d1e480bb-4846-4f7a-b674-3e091f7e9f4b	STS_026	T1 LT - RESEARCH	3997502	MR			extremity							30
+7db112dd-ca27-4614-894a-a4f018990a64	STS_026	CT IMAGES - RESEARCH	140622704	CT			extremity							267
+2e7499a6-8bf8-4a73-85f3-e930e08aa3a7	STS_026	Aligned_T1toPET_BOX	1494020	MR			extremity							43
+fd2ce99a-84a3-405f-9fa5-01f7ad8120d2	STS_026	Aligned_STIRtoPET_BOX	1417910	MR			extremity							43
+575f1453-e554-431c-9722-07563e1e0cf4	STS_026	PET AC	9708630	PET			extremity							267
+2323f0c9-3acf-45dc-8ede-688185e26f44	STS_027	Coronal FSE/T1 - RESEARCH	16848134	MR			extremity							32
+f7d789fe-1a0a-4ee3-843d-65d6a1cbe96d	STS_027	Coronal Fast Stir - RESEARCH	16848454	MR			extremity							32
+a04b289d-459c-43c8-b945-421afe9ee832	STS_027	Standard/Full - RESEARCH	140623876	CT			extremity							267
+001433b8-2ab4-4bc0-996a-a530d60907ab	STS_027	Aligned_T1toPET_BOX	6887262	MR			extremity							100
+fbab285b-8173-4758-8a84-729e69cd32da	STS_027	Aligned_STIRtoPET_BOX	7358278	MR			extremity							103
+5af8dfe2-d2e0-4028-8ce9-202bae7ea875	STS_027	LEGS_2D_AC	9720560	PET			extremity							267
+cc100e75-441f-469d-b869-e8753efc4c83	STS_028	Axial T1 - RESEARCH	20006712	MR			extremity							38
+253d4547-f006-4aca-836a-8fc34bf4fe73	STS_028	Axial FSE/T2 Fatsat - RESEARCH	20007024	MR			extremity							38
+1889193a-8751-4766-a3d0-89ce4d951945	STS_028	Standard/Full - RESEARCH	117450764	CT			extremity							223
+7132598a-c936-428a-a14c-8eb8f614af7a	STS_028	Aligned_T1toPET_BOX	2400820	MR			extremity							68
+6db9a08f-a89b-4c6b-9084-750a8c90daaf	STS_028	Aligned_T2FStoPET_BOX	2269414	MR			extremity							78
+29b99ee4-9c4a-437e-b0c4-90abf8873e73	STS_028	LEGS_2D_AC	8140194	PET			extremity							223
+00561bfb-183d-4596-88b9-11f7311fb7e5	STS_029	Coronal Fast Stir	15795430	MR			extremity							30
+ef7fa861-302d-4217-9a3f-1b022cd6b940	STS_029	Axial T1 LT THIGH	21060368	MR			extremity							40
+ddae1cc7-7868-4bdc-9f4b-31f5e1589f04	STS_029	Standard/Full	140623668	CT			extremity							267
+1599085b-0e6b-4254-9291-2ba0657745be	STS_029	Aligned_T1toPET_BOX	4336900	MR			extremity							83
+0510346a-8877-45fc-a2d2-1b280e944c6f	STS_029	Aligned_STIRtoPET_BOX	3920452	MR			extremity							81
+ac4b3975-96af-420e-b049-c3decab967a1	STS_029	WB_2D_AC	9714650	PET			extremity							267
+2960f97a-453d-40dc-8163-0e40f931b64f	STS_030	Axial T2 FS RT LOWER - RESEARCH	33173972	MR			extremity							63
+bb424194-3102-4854-b8dd-fa53ddd4ec68	STS_030	Axial T1 RT UPPER - RESEARCH	33173734	MR			extremity							63
+a976a1aa-c65a-49f0-bb51-058cf348d615	STS_030	Standard/Full - RESEARCH	163797856	CT			extremity							311
+323281a1-e705-405c-957c-647fd5b660c2	STS_030	Aligned_T1toPET_BOX	14413744	MR			extremity							121
+f2b2d29e-2877-4f3e-a7d6-c1b5957cb542	STS_030	Aligned_T2FStoPET_BOX	13924218	MR			extremity							118
+42372c27-6c64-4ba7-a675-321988862732	STS_030	LEGS_2D_AC	11316968	PET			extremity							311
+a3814fad-6016-4528-995b-db4bceffb222	STS_031	Axial T1 RT HIP/ THIGH	18954208	MR			extremity							36
+7d2d462d-0845-46a9-99d7-a6e3b2844f66	STS_031	Axial T2 FS RT HIP/THIGH	18954274	MR			extremity							36
+5107c2c7-cb3e-4a2a-99da-268505acd573	STS_031	Standard/Full	135355840	CT			extremity							257
+4b3c8436-d5b0-4d25-b437-322645a960e6	STS_031	Aligned_T1toPET_BOX	4695024	MR			extremity							70
+4767b039-31a4-4672-9bfa-4e43d19e2585	STS_031	Aligned_T2FStoPET_BOX	3857060	MR			extremity							77
+5bd042b4-618f-44bf-a761-e3d0176fa4c3	STS_031	WB_2D_AC	9714536	PET			extremity							267
+7fe1981c-309a-47fb-b9d8-d10599ac5695	STS_032	Axial T1 ONLY TUMOR - RESEARCH	12637194	MR			extremity							24
+930a5044-821d-4800-82d1-e983e0b3d2d5	STS_032	Axial FSE/T2 FS ONLY TUMOR - RESEARCH	12637386	MR			extremity							24
+8af6af98-1294-4749-b554-8e90fa36f59d	STS_032	CT IMAGES - RESEARCH	140623490	CT			extremity							267
+18c71105-db2f-4866-b9b9-27e50903768a	STS_032	Aligned_T1toPET_BOX	1021174	MR			extremity							47
+e94429f0-8d54-43f6-8f49-5024c657037d	STS_032	Aligned_T2FStoPET_BOX	1277908	MR			extremity							48
+d25374e2-b503-4b43-9586-defe49a56074	STS_032	PET AC	9703338	PET			extremity							267
+a6967d0c-fd77-4b2d-b6c9-b837e35cc789	STS_033	Standard/Full - RESEARCH	47928200	CT			extremity							91
+f7ce86fb-95f2-411f-9383-390138a70c28	STS_033	Aligned_T1toPET_BOX	3436924	MR			extremity							65
+4f2928c9-433b-4df2-8fbb-7539b7cf4df9	STS_033	Aligned_T2FStoPET_BOX	5063672	MR			extremity							69
+0a9d0a9b-761b-4032-826e-462ac54942fa	STS_033	WB_2D_AC	3310700	PET			extremity							91
+76279dd2-af84-47b7-8f32-01d1cc0d7126	STS_033	Axial FSE/T1 - RESEARCH	22113320	MR			extremity							42
+b16cd210-3226-49bc-9814-696ee5ddabce	STS_033	Axial FSE/T2 Fatsat - RESEARCH	22113566	MR			extremity							42
+d8d69f71-a878-4686-bc13-60d0f056038b	STS_034	AXIAL STIR	5587510	MR			extremity							25
+5b68844b-75b0-4503-81a6-1b8df4f6fef1	STS_034	AXIAL SE T1	7942298	MR			extremity							25
+11347057-341a-40f5-823b-23d5fb8ab39d	STS_034	Standard/Full	140620676	CT			extremity							267
+ac39f55c-4848-467d-b767-1ea0e48bd1a6	STS_034	Aligned_T1toPET_BOX	3403842	MR			extremity							61
+f698c018-c051-4766-a28a-e14b864b20dc	STS_034	Aligned_STIRtoPET_BOX	3205470	MR			extremity							61
+c8ffdfc2-12ea-4864-b2fc-f8c3f8f5c466	STS_034	LEGS_2D_AC	9715002	PET			extremity							267
+b7479632-b13e-4140-bd9d-93b9392180e6	STS_035	AX STIR - RESEARCH	3217750	MR			extremity							32
+485e13ea-dfd7-4a29-808a-0b9d799460f7	STS_035	AX T1 - RESEARCH	3217302	MR			extremity							32
+5497ec0f-ab09-4f66-8d5e-2ed860aa348e	STS_035	Standard/Full - CT LEGS - RESEARCH	140626004	CT			extremity							267
+8fb24843-3dbe-482f-9916-aefdfef9c2d3	STS_035	Aligned_T1toPET_BOX	1120112	MR			extremity							54
+dd3965e5-5a10-4c2e-a11e-cc376e50c320	STS_035	Aligned_STIRtoPET_BOX	1144188	MR			extremity							60
+2dea3925-961f-4573-a9c0-422bc8a2dc7e	STS_035	LEGS_2D_AC	9719300	PET			extremity							267
+a9276ec3-d8fe-4c87-97a8-4c8223027203	STS_036	AXIAL T1 - RESEARCH	23166690	MR			extremity							44
+be2ba449-1865-484b-bce7-08ec6b117497	STS_036	AXIAL FSE T2 - RESEARCH	23166866	MR			extremity							44
+e704f220-5b02-4824-b2d9-4f5b59c79653	STS_036	CT IMAGES - RESEARCH	140624310	CT			extremity							267
+ba841b58-9d88-4fbf-82a6-fbd6f8b9ece6	STS_036	Aligned_T1toPET_BOX	3994772	MR			extremity							62
+9fdd73a6-70a4-4008-8852-5f578aa0ccb1	STS_036	Aligned_T2FStoPET_BOX	5594642	MR			extremity							77
+849d1644-b183-4f0a-a217-40d735152197	STS_036	PET AC	9689434	PET			extremity							267
+7cf42bb9-92bc-497b-8b12-42f74c98c14a	STS_037	AX TSE T1	14076896	MR			extremity							30
+69f0ba5d-5d16-4045-a9a9-53be522331ee	STS_037	AX STIR	14077020	MR			extremity							30
+365e2cde-6325-4b0a-8272-159122dabdb4	STS_037	Standard/Full	140620532	CT			extremity							267
+ca18c707-d0f2-43fe-8c85-0c033f7ea134	STS_037	Aligned_T1toPET_BOX	6412928	MR			extremity							81
+e85f58f6-a7e4-49a2-8750-ef110c42505d	STS_037	Aligned_STIRtoPET_BOX	4843144	MR			extremity							74
+638992c7-6711-4046-b25b-b1923cfd632e	STS_037	WB_2D_AC	9711914	PET			extremity							267
+3aa4a708-0af7-4b92-bc76-951d92f6e0f5	STS_038	T2SP LT - RESEARCH	5332220	MR			extremity							40
+3ab21f4c-e1b8-4e25-9698-0f10ef8483e6	STS_038	T1 LT - RESEARCH	5332142	MR			extremity							40
+79b16b50-167a-4ad9-bcf9-57c4f8ddf6c3	STS_038	Standard/Full - RESEARCH	140621724	CT			extremity							267
+be545712-f90f-4fd7-9010-7401e3596407	STS_038	Aligned_T1toPET_BOX	1828944	MR			extremity							55
+beb5b5ad-f5b3-43f6-9212-c70ccf9b55a8	STS_038	Aligned_T2FStoPET_BOX	1986796	MR			extremity							52
+194b754a-b9f6-4498-92e0-a9159ee4a6a3	STS_038	LEGS_2D_AC	9717330	PET			extremity							267
+2a4babcb-8a84-4b81-bb9c-7e4ac99f93eb	STS_039	eT1W_TSE_ax SENSE W PICT-PLUS	11889260	MR			extremity							40
+f9048cc3-8de8-4a16-8f27-b26846b6e263	STS_039	eSTIR_longTE SENSE W PICT-PLUS	11889580	MR			extremity							40
+9e8b5abb-23ca-40a6-8f3f-31242b0d37b4	STS_039	Standard/Full	140621744	CT			extremity							267
+698a72ce-0ec1-4dc1-b830-8849e6b6fb33	STS_039	Aligned_T1toPET_BOX	4197022	MR			extremity							86
+6aabe35d-fb5d-4642-a150-458c53a4ad78	STS_039	Aligned_STIRtoPET_BOX	4315916	MR			extremity							90
+a1aebaf7-16e9-4973-814f-4fbf7b37e500	STS_039	LEGS_2D_AC	9715200	PET			extremity							267
+e83fe6db-f554-4af9-b595-469c7999f81c	STS_040	3-AX T1 SE DRT - RESEARCH	12637718	MR			extremity							24
+b84e22f0-76e1-430a-aa6a-1dbc7a3b5d0b	STS_040	2-AX Stir irFSE H DRT - RESEARCH	12638054	MR			extremity							24
+ebb7a018-1e07-4ac5-bc6b-fde67ec34d6a	STS_040	CT IMAGES - BODY RESEARCH	140625908	CT			extremity							267
+aceadd05-8230-4257-8dad-f762b9e175f6	STS_040	Aligned_T1toPET_BOX	2903424	MR			extremity							56
+aa9230d8-cd59-4a67-b94f-6e45207c41f0	STS_040	Aligned_STIRtoPET_BOX	3068188	MR			extremity							57
+1d4f6b28-3666-4276-9705-3b29f1d82358	STS_040	PET AC	9689410	PET			extremity							267
+502b0462-3bbf-41d7-a894-7c7b51224a99	STS_041	Standard/Full	163796110	CT			extremity							311
+071df306-5066-4f8f-ad5b-2f08b77e9762	STS_041	Aligned_T2FStoPET_BOX	804068	MR			extremity							46
+6de62fe8-4df3-4fd4-9af0-0c106dd7b449	STS_041	Aligned_T1toPET_BOX	988682	MR			extremity							45
+9607e31f-a7fa-4721-aeab-76844a069a7e	STS_041	LEGS_2D_AC	11350468	PET			extremity							311
+39ca645f-826c-49d6-af32-65b93911147f	STS_041	Axial T1	22114034	MR			extremity							42
+89757f93-effe-4f20-8cb0-a6576870a943	STS_041	Axial FSE/T2 Fatsat	22114538	MR			extremity							42
+2a963c26-cafa-4139-80ea-4a60a212fac7	STS_042	AX IR - RESEARCH	16849370	MR			extremity							32
+a43d5d29-9838-4468-8e14-fd2a7e8317cb	STS_042	AX T1 - RESEARCH	16849114	MR			extremity							32
+f3feded4-5f33-477e-a01c-4560cb99d95f	STS_042	Standard/Full - RESEARCH	117449434	CT			extremity							223
+3e53d9d9-c0e7-4d75-b1ea-4f43130d9ae9	STS_042	Aligned_T1toPET_BOX	538260	MR			extremity							42
+080c4862-4f15-46a1-8bf9-959bee393bf4	STS_042	Aligned_STIRtoPET_BOX	864324	MR			extremity							52
+ecb1aa09-4caa-4d54-bfbb-7b3419ccbf8c	STS_042	LEGS_2D_AC	8113952	PET			extremity							223
+76a140f9-e27c-468d-a427-3dd9a48b522d	STS_043	Axial T1 - RESEARCH	15796198	MR			extremity							30
+66465834-a6d5-4467-a6e9-803c89e431cd	STS_043	Axial FSE/T2 Fatsat - RESEARCH	17376082	MR			extremity							33
+c6baf8fa-0d5f-4f5e-8235-5f829c318566	STS_043	CT IMAGES - LEGS - RESEARCH	163798682	CT			extremity							311
+b025fd73-e94c-42af-85c6-93fa4c0a8aa4	STS_043	Aligned_T1toPET_BOX	1331666	MR			extremity							62
+221e4c0e-bd1a-4ff8-bd44-45ed943a8813	STS_043	Aligned_T2FStoPET_BOX	1380774	MR			extremity							65
+68cb6111-4d62-488f-933c-f226b3efe35a	STS_043	PET AC	11280936	PET			extremity							311
+753add3a-8932-4d97-84c3-bb513ce7f6cd	STS_044	AX. T1 SE - RESEARCH	9197656	MR			extremity							69
+28ffc1dc-b8fc-453d-b8db-f68e9d89f804	STS_044	AX. T2 FSE FS - RESEARCH	9197910	MR			extremity							69
+b3e9a035-b7d2-468f-96f3-83daf289663b	STS_044	CT IMAGES - BODY - RESEARCH	140625382	CT			extremity							267
+3c96fbb5-b1d4-4ebc-a7d2-63bde0c9e98d	STS_044	Aligned_T1toPET_BOX	4015798	MR			extremity							52
+1c410adb-818d-45a1-9ce5-1fda7727a56c	STS_044	Aligned_T2FStoPET_BOX	3235888	MR			extremity							45
+6f037020-ab84-469b-b30a-2c2cd004ad4d	STS_044	PET AC	9689460	PET			extremity							267
+93d2cb52-a4a7-40e5-a8b6-6597efa08fdd	STS_045	3- O-AXI FAT T2 - RESEARCH	23696220	MR			extremity							45
+a65994f8-4b6d-4d42-8468-0f0b875031c3	STS_045	2- AXIAL T1 - RESEARCH	23696040	MR			extremity							45
+1de5ddac-77d6-491d-bdea-b03a9d7c5c45	STS_045	CT IMAGES - RESEARCH	140622394	CT			extremity							267
+37640f38-2a86-473e-9af4-beb3ae7205f4	STS_045	Aligned_T1toPET_BOX	3747004	MR			extremity							70
+a0dd93a5-0368-4bf9-ab6f-e1d6194e4b2c	STS_045	Aligned_T2FStoPET_BOX	3791868	MR			extremity							70
+b1afdf18-0e05-4e2f-a651-edfb29d1b950	STS_045	PET AC	9684618	PET			extremity							267
+b250f8f4-88cc-4bbf-b188-1750dbf58816	STS_046	Axial T1 - RESEARCH	25271220	MR			extremity							48
+8d7c6076-ed91-4bd7-b09b-6a2f4bd70960	STS_046	Axial FSE/T2 Fatsat - RESEARCH	22112752	MR			extremity							42
+f3fd8691-7b35-4c19-8da7-b1c837fa06a6	STS_046	CT IMAGES - RESEARCH	163796222	CT			extremity							311
+ecb2c195-a1c6-4d99-b9d8-77df0ac9d7ef	STS_046	Aligned_T1toPET_BOX	4931544	MR			extremity							99
+8ad8c9bd-8e46-4ea4-864a-00a7dd404f93	STS_046	Aligned_T2FStoPET_BOX	3967732	MR			extremity							95
+16e7cc52-44dd-4b7a-89b1-1fd843bd68d0	STS_046	PET AC	11280910	PET			extremity							311
+9965f7a0-5071-400d-b739-1de5e15f59fa	STS_047	KNEE *AXT2SP	3331170	MR			extremity							25
+c36df9e6-4df8-4023-9b51-6ea9cbcd3738	STS_047	KNEE AX T1	3331120	MR			extremity							25
+24336ecf-ed57-4fe1-960b-7561d4f31869	STS_047	CT IMAGES - LEGS - RESEARCH	140625072	CT			extremity							267
+ae2c46c9-f65c-40d5-874e-fe8d20b3c45f	STS_047	Aligned_T2FStoPET_BOX	1136984	MR			extremity							44
+b21b21dc-ef6e-49ef-9acb-db6a3062562f	STS_047	Aligned_T1toPET_BOX	1234914	MR			extremity							45
+dfa57fc5-373d-4db0-9a34-6b3e7cf71cec	STS_047	PET AC	9702694	PET			extremity							267
+1c803a69-6ab9-4ba0-8418-06ff9ade3ecb	STS_048	Axial FSE/T1	17374482	MR			extremity							33
+3fd5d2a1-57ea-40d8-bdb2-b9c557556c7b	STS_048	Axial FSE/T2 Fatsat	17374746	MR			extremity							33
+90a04dc6-b95d-4b5d-ba9d-2b34b23d7097	STS_048	CT IMAGES	140620576	CT			extremity							267
+8663cd6e-e335-48b9-a510-296c265b1a3d	STS_048	Aligned_T2FStoPET_BOX	2629540	MR			extremity							60
+d4f84c86-fa6d-4b87-951c-1b14af1d84f7	STS_048	Aligned_T1toPET_BOX	2629390	MR			extremity							57
+11a6fa96-00e7-4d66-ac0d-23284353e583	STS_048	PET AC	9779510	PET			extremity							267
+e99fdaac-5a81-451b-a060-53b9d6355ff7	STS_049	Axial FSE/T2 Fatsat LOWER TIB FIB - RESEARCH	20536350	MR			extremity							39
+26307b12-12f9-4f7a-8b20-2f24cfb8d77a	STS_049	Axial FSE/T1 LOWER TIB FIB - RESEARCH	17903248	MR			extremity							34
+471c7b2f-3224-4a58-b2d2-afac7e54bd74	STS_049	Standard/Full - RESEARCH	140623346	CT			extremity							267
+cdfb2384-f393-4313-8875-2c69531fe422	STS_049	Aligned_T1toPET_BOX	3170188	MR			extremity							76
+beed2324-be82-4606-9eba-3152697d4670	STS_049	Aligned_T2FStoPET_BOX	3852114	MR			extremity							81
+fc3729ba-d274-4e8c-acd3-fc2c53109d1e	STS_049	LEGS_2D_AC	9714426	PET			extremity							267
+04e1ebad-49dc-489e-80e8-7e71cc8b37c9	STS_050	AXI T1 FSE - RESEARCH	15795654	MR			extremity							30
+beec205e-d6ee-42c1-970d-98337ed8d71e	STS_050	AX STIR	15795154	MR			extremity							30
+7b7be19b-fb62-45c3-8445-146b065825c1	STS_050	Standard/Full - RESEARCH	140623334	CT			extremity							267
+a183c1ed-85b2-45bb-b96b-ccb9f4897517	STS_050	Aligned_T1toPET_BOX	2384278	MR			extremity							59
+6f7238cd-44ec-4ed9-8999-f4fa24c29674	STS_050	Aligned_STIRtoPET_BOX	2680980	MR			extremity							62
+cb4ff109-56bb-473e-88b7-b63b4c01f71a	STS_050	LEGS_2D_AC	9714886	PET			extremity							267
+3be7db99-7fb9-487d-8435-bf4b74363fe7	STS_051	AXIAL T1- RESEARCH	6398528	MR			extremity							48
+68ab3351-f9e3-4a55-bc63-00d292344c6f	STS_051	AXIAL FSE T2 FATSAT - RESEARCH	6399104	MR			extremity							48
+c86f5be8-0cf9-484b-8ef5-94f3d603bb61	STS_051	CT IMAGES - LEGS - RESEARCH	140625100	CT			extremity							267
+b258a64a-e2ba-46e9-8b6b-155102a70bcb	STS_051	Aligned_T1toPET_BOX	1032564	MR			extremity							50
+ebdba5dc-e16b-4f28-9f85-f65d36fc9b7b	STS_051	Aligned_T2FStoPET_BOX	1198872	MR			extremity							52
+a59f9ddb-d0e3-47f4-bebf-934f1ffaa2f2	STS_051	PET AC	9684658	PET			extremity							267

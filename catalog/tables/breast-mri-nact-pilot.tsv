@@ -1,0 +1,1840 @@
+# IDC collection breast_mri_nact_pilot, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+62931f6b-8e19-48b9-8c18-105a1412f7d6	UCSF-BR-01	Axial-T1 (locator)	2030636	MR			breast							15
+e77b38dd-0917-4707-8b3a-ad6cfdd205ba	UCSF-BR-01	Sagittal-2DFSE with fat/supp.	19031752	MR			breast							36
+f4cb8100-fefc-4cb4-a83b-e59509985f7e	UCSF-BR-01	Sagittal-2DFSE with fat/supp.	19030888	MR			breast							36
+4b16c0d9-fc6e-42a5-91da-f29d2aaafe52	UCSF-BR-01	Sagittal-IR_3DFGRE	24386364	MR			breast							180
+16b39b7d-1d3c-4099-9709-7a68a87a6a14	UCSF-BR-01	PJN	6343116	MR			breast							12
+22a32506-2c55-4017-bf40-cdb0b8c23a66	UCSF-BR-01	PJN	6343112	MR			breast							12
+a1a6bd1c-013b-49c8-9412-f9b069d9ac31	UCSF-BR-01	PJN	6343116	MR			breast							12
+b7558470-b76a-4526-9fce-4d62e06030f9	UCSF-BR-01	PJN	6343112	MR			breast							12
+bae6bc4a-6236-49c8-8cea-96912296bde6	UCSF-BR-01	Sagittal-IR_3DFGRE: SER	8226468	MR			breast							60
+688b2767-0541-4aef-9a79-6154a36a5624	UCSF-BR-01	Sagittal-IR_3DFGRE: PE1	8195140	MR			breast							60
+b1bd7e27-e5a3-4dd1-bf48-e2732c01be43	UCSF-BR-01	Axial-T1 (locator)	2030666	MR			breast							15
+a17c6c8f-f611-4d89-bc71-ca6b54784766	UCSF-BR-01	Sagittal-2DFSE with fat/supp.	38062996	MR			breast							72
+75741def-d2cd-4e66-a0ec-1bd3a114e95b	UCSF-BR-01	Sagittal-IR_3DFGRE	24380964	MR			breast							180
+fa12cfdb-2490-48f0-94c3-5a4b57902f23	UCSF-BR-01	PJN	6343076	MR			breast							12
+db53ee7d-db34-4028-9bd4-bee77df8434a	UCSF-BR-01	PJN	6343084	MR			breast							12
+f8bdf3d1-9345-4b5c-8adc-62c2437421d9	UCSF-BR-01	PJN	6343100	MR			breast							12
+31c48c5a-30db-41bc-9dcf-07f9b35c5993	UCSF-BR-01	PJN	6343108	MR			breast							12
+34b1a0ff-ba5a-49ae-bc1f-b0b159353b16	UCSF-BR-01	Sagittal-IR_3DFGRE: SER	8229046	MR			breast							60
+6d575b3c-d727-43f5-9fea-fa316af898cf	UCSF-BR-01	Sagittal-IR_3DFGRE: PE1	8193544	MR			breast							60
+abe0a4a1-0679-4672-ac86-d1bdbd511558	UCSF-BR-01	Axial-T1 (locator)	2030576	MR			breast							15
+e17c7473-1eb7-474c-afaf-81241eb454a7	UCSF-BR-01	Sagittal-2DFSE with fat/supp.	38062384	MR			breast							72
+6685bc80-43cc-4405-8909-8ee803d9f66c	UCSF-BR-01	Sagittal-IR_3DFGRE	24385566	MR			breast							180
+6a3efab8-23fa-4686-83cd-8d10792a5063	UCSF-BR-01	PJN	6343014	MR			breast							12
+5a402717-8857-4e34-9897-ce2054c8206c	UCSF-BR-01	PJN	6343018	MR			breast							12
+335a5a52-ab3c-4a0b-bad3-0c8df7486f30	UCSF-BR-01	PJN	6343580	MR			breast							12
+40ac91a3-433a-4ce0-a0ff-d765c78fd73e	UCSF-BR-01	PJN	6343570	MR			breast							12
+a1547e24-e026-4e8e-93dc-7bef7fbf0a43	UCSF-BR-01	Sagittal-IR_3DFGRE: SER	8230940	MR			breast							60
+bac0265e-7fb5-42f5-ae5d-660a8cb2764b	UCSF-BR-01	Sagittal-IR_3DFGRE: PE1	8195416	MR			breast							60
+f339496f-94a7-4c58-a64f-115e1378a2b0	UCSF-BR-02	Axial-T1 (locator)	2031086	MR			breast							15
+d7285b1c-6d72-44df-b683-f5cef4a0223b	UCSF-BR-02	Sagittal-2DFSE with fat/supp.	19032458	MR			breast							36
+7c6ac790-dc34-4622-b370-f119fe17cc53	UCSF-BR-02	Sagittal-IR_3DFGRE	24385098	MR			breast							180
+388be98f-b045-42f7-b7f4-cff9ce0de50e	UCSF-BR-02	PJN	6343416	MR			breast							12
+953724b7-0f5d-401a-b44e-dbadaec0412a	UCSF-BR-02	PJN	6343412	MR			breast							12
+07fae2c7-7e1d-4ac3-9552-5da81e51aa34	UCSF-BR-02	PJN	6343416	MR			breast							12
+5740d289-297d-4e37-852d-2bf5b0dcb6b6	UCSF-BR-02	PJN	6343412	MR			breast							12
+58b379be-57e0-4abb-99dd-4ea6dfb9bfe0	UCSF-BR-02	Sagittal-IR_3DFGRE: SER	8230912	MR			breast							60
+660176a9-e6ae-419a-8a78-429d9fd92c4c	UCSF-BR-02	Sagittal-IR_3DFGRE: PE1	8195166	MR			breast							60
+cc8967cb-955c-4e79-8521-8a9844b93935	UCSF-BR-02	Axial-T1 (locator)	2031206	MR			breast							15
+6cf1ef2c-bef7-439a-8feb-740f050ff4fd	UCSF-BR-02	Sagittal-2DFSE with fat/supp.	38063992	MR			breast							72
+bc7d25a2-9684-40e7-8c81-7d17906bc1d8	UCSF-BR-02	Sagittal-IR_3DFGRE	24387180	MR			breast							180
+ea6d9a99-3fdf-46b3-b2a9-26c83dac7c54	UCSF-BR-02	PJN	6343528	MR			breast							12
+23e7e942-14d4-4931-bede-c9101abc2e0f	UCSF-BR-02	PJN	6343510	MR			breast							12
+6833c2e3-8b6f-40ba-ad02-1509041ddf74	UCSF-BR-02	PJN	6343528	MR			breast							12
+fd0372ba-5605-490c-86f2-2ccc966eeb2e	UCSF-BR-02	PJN	6343510	MR			breast							12
+b4193adc-ee01-4e55-b3b5-05dd1344662a	UCSF-BR-02	Sagittal-IR_3DFGRE: SER	8231394	MR			breast							60
+f1e3856a-6c7f-4d28-8860-75d8b09ec9d4	UCSF-BR-02	Sagittal-IR_3DFGRE: PE1	8195850	MR			breast							60
+dce32cfc-b920-4108-9816-1818194df7ab	UCSF-BR-03	T1-axial-locator	2030876	MR			breast							15
+791eba86-6ac2-40c8-9839-81d82c775bcb	UCSF-BR-03	T2-FSE-Sagittal	5147708	MR			breast							38
+4fbd7a28-9fef-45c4-9222-c61bdc5ce29f	UCSF-BR-03	Dynamic-3dfgre	8129864	MR			breast							60
+6fa2572d-09ed-450a-83c3-73bdb1dde2cd	UCSF-BR-03	Dynamic-3dfgre	8129884	MR			breast							60
+3f10ea3d-7157-421e-a676-6f597f34900d	UCSF-BR-03	Dynamic-3dfgre	24389764	MR			breast							180
+8a3b3418-6618-4ae2-a123-01de49ba916c	UCSF-BR-03	Dynamic-3dfgre: SER	8230544	MR			breast							60
+8bf1c060-6612-4c4d-8132-031296cb5be3	UCSF-BR-03	Dynamic-3dfgre: PE1	8195008	MR			breast							60
+8993bd23-332f-4782-9edd-4105f8affceb	UCSF-BR-03	T1-axial-locator	2030876	MR			breast							15
+b9137af9-8f79-44b1-88d0-13dc7e5229f6	UCSF-BR-03	T2-FSE-Sagittal	5147736	MR			breast							38
+2f1bdfb0-7fb5-449e-a994-870a6268ce58	UCSF-BR-03	Dynamic-3dfgre	24384128	MR			breast							180
+9f04f767-cfa0-4a37-98f4-824d73f50b9a	UCSF-BR-03	PJN	6343536	MR			breast							12
+edc5dfff-161e-46cf-a234-28ffd1b1e79b	UCSF-BR-03	PJN	6343530	MR			breast							12
+26518534-2e6a-4a89-8ff5-cc42c895789c	UCSF-BR-03	PJN	6343008	MR			breast							12
+81be7286-fda8-4668-a3ca-d4ac2b7df1a8	UCSF-BR-03	PJN	6342990	MR			breast							12
+38cd13e7-e13f-4f02-af5a-c7534ecd1d3f	UCSF-BR-03	(15410/3/1)+(15410/3/1)	8130462	MR			breast							60
+ad46ab46-21c5-4b49-a3b9-bb5eecdd740d	UCSF-BR-03	(15410/3/61)+(15410/3/61)	8130656	MR			breast							60
+a755f8c8-e1c1-4da2-8cac-b513401f0e83	UCSF-BR-03	(15410/3/121)+(15410/3/121)	8130768	MR			breast							60
+590f349c-6b49-418b-b306-a7b55f952343	UCSF-BR-03	PJN	6343540	MR			breast							12
+2e8438a9-5a58-4035-9950-801b80adc593	UCSF-BR-03	PJN	6343544	MR			breast							12
+6eb72bd6-f269-448d-980c-73d6b386bc45	UCSF-BR-03	PJN	6343008	MR			breast							12
+6031ec83-09d4-4ee5-a8c6-b17015c999ad	UCSF-BR-03	PJN	6342990	MR			breast							12
+6a90a5c1-3907-4a51-b477-d47b24032bce	UCSF-BR-03	Dynamic-3dfgre: SER	8228644	MR			breast							60
+56f11e42-b02e-4ec1-ac54-352ffa31145a	UCSF-BR-03	Dynamic-3dfgre: PE1	8193138	MR			breast							60
+69594aa9-e1bb-4aa9-8ee9-3e371998b323	UCSF-BR-03	T1-axial-locator	2030876	MR			breast							15
+f03d0b76-f1e7-4e6a-bfe2-01a51c4d92c2	UCSF-BR-03	T2-FSE-Sagittal	4875636	MR			breast							36
+a47b5f78-6f9d-4b3c-b27d-655fb4de64fe	UCSF-BR-03	Dynamic-3dfgre	24389798	MR			breast							180
+5781f2df-09f6-4693-8e02-922fd8ede360	UCSF-BR-03	2D/FGRE LOC	1354942	MR			breast							10
+ca52e04d-a1a6-4ca9-b98e-8ca844af8ccf	UCSF-BR-03	DWSSFSE Diffusion	6776814	MR			breast							50
+be9d2f26-da55-4c72-92f3-9218f0a23c1c	UCSF-BR-03	DWSSFSE Diffusion	6775810	MR			breast							50
+188c1674-0299-4ee4-b52f-0e580417d166	UCSF-BR-03	(15709/3/1)+(15709/3/1)	8130566	MR			breast							60
+ba56adb4-7323-4fa5-a366-68fef6c1e2d1	UCSF-BR-03	(15709/3/61)+(15709/3/61)	8130778	MR			breast							60
+a635aba9-730b-43cc-9ff7-062b17dd4cd2	UCSF-BR-03	(15709/3/121)+(15709/3/121)	8130860	MR			breast							60
+b69d96b8-5cb5-4565-84a3-c1283ee25896	UCSF-BR-03	Dynamic-3dfgre: SER	8230346	MR			breast							60
+7021968a-1421-4a5d-9d26-7a0b24a27b9f	UCSF-BR-03	Dynamic-3dfgre: PE1	8194990	MR			breast							60
+eb07df24-cbc8-448e-b6a1-26f0302bee76	UCSF-BR-04	Axial-T1 (locator)	2030576	MR			breast							15
+72eb0930-8c42-4957-bc58-c1fae9b4ddc7	UCSF-BR-04	Sagittal-2DFSE with fat/supp.	38062536	MR			breast							72
+98f4713e-3108-48ae-bb7e-cd76eb061966	UCSF-BR-04	Sagittal-IR_3DFGRE	24379962	MR			breast							180
+8bc49a20-5454-47f7-a5f0-60d2f25e3039	UCSF-BR-04	Axial-T1 (locator)	2262328	MR			breast							17
+11fb33ef-6c89-4c5b-a5ec-84749c6dbd65	UCSF-BR-04	PJN	6343090	MR			breast							12
+1646cf6c-66b3-44b0-9512-2d4e5b823358	UCSF-BR-04	PJN	6343066	MR			breast							12
+00440c49-ad8e-4271-941b-4f81e625a864	UCSF-BR-04	PJN	6343090	MR			breast							12
+19d5d622-8b26-43cd-a2bb-255dc157d361	UCSF-BR-04	PJN	6343644	MR			breast							12
+b670133a-c1fb-40ca-9b62-253e1fac6e4f	UCSF-BR-04	Sagittal-IR_3DFGRE: SER	8229474	MR			breast							60
+2d9e04ba-1738-4219-970c-eec6346300ce	UCSF-BR-04	Sagittal-IR_3DFGRE: PE1	8193702	MR			breast							60
+01c9f10a-fe3a-45b7-8376-3a4967e9bf65	UCSF-BR-04	Axial-T1 (locator)	2030636	MR			breast							15
+22a42461-7103-42a6-a3ab-881f114bdbbe	UCSF-BR-04	Sagittal-2DFSE with fat/supp?	57094320	MR			breast							108
+0aeef86d-22be-4152-bcf0-2442ac1b825d	UCSF-BR-04	Sagittal-IR_3DFGRE	24377004	MR			breast							180
+cc707a4e-a086-4314-89ce-fb770d04cc6e	UCSF-BR-04	PJN	6343628	MR			breast							12
+fee560ad-7ce0-4329-b0e0-a86820aeb44b	UCSF-BR-04	PJN	6343648	MR			breast							12
+09f8e623-56a9-47b0-bf5d-2e17a527436c	UCSF-BR-04	PJN	6343102	MR			breast							12
+af58a992-d6bf-453a-9927-32dff2670331	UCSF-BR-04	PJN	6343108	MR			breast							12
+eef17b0a-6390-4adb-8bad-846f265f78ef	UCSF-BR-04	Sagittal-IR_3DFGRE: SER	8228482	MR			breast							60
+20e87e68-61d9-4818-b676-872cb3e53802	UCSF-BR-04	Sagittal-IR_3DFGRE: PE1	8192732	MR			breast							60
+b7186969-dc04-4943-879e-65e4613d98f9	UCSF-BR-04	Axial-T1 (locator)	1995776	MR			breast							15
+894181fa-b8e9-43ab-b845-99e6e79b5c03	UCSF-BR-04	Sagittal-2DFSE with fat/supp.	37895688	MR			breast							72
+6561e328-7f59-4dbd-adfa-29bb39e7e7c4	UCSF-BR-04	Sagittal-IR_3DFGRE	24379860	MR			breast							180
+32e052e6-2a7f-4667-bc7b-0a8260c955d8	UCSF-BR-04	PJN	5814082	MR			breast							11
+6752cdbd-b9ff-4bfc-b8c5-00b5226e0dca	UCSF-BR-04	PJN	5814086	MR			breast							11
+7bf2d0d7-6b7e-4d23-a773-73abfddb43da	UCSF-BR-04	PJN	6342694	MR			breast							12
+f7a92184-9b82-4419-bf93-c083d8f128f2	UCSF-BR-04	PJN	6342702	MR			breast							12
+b2c544ae-5c85-4275-bf21-d216e6370912	UCSF-BR-04	Sagittal-IR_3DFGRE: SER	8229040	MR			breast							60
+ac5445c2-9b0c-4162-8724-7bb515a96c45	UCSF-BR-04	Sagittal-IR_3DFGRE: PE1	8193314	MR			breast							60
+546c1ce2-af36-4d24-b7d4-2f2fe1d39f0a	UCSF-BR-06	Axial-T1 (locator)	1995956	MR			breast							15
+b55e94d8-ebb1-4216-9ab6-0dc17af64e42	UCSF-BR-06	Sagittal-IR_3DFGRE	23960496	MR			breast							180
+32ebcd69-fc81-4e9c-9412-5d5b129800e3	UCSF-BR-06	Sagittal-EPI	1330800	MR			breast							10
+3cfc0888-2a35-43dc-9a2a-a7157c3eb98b	UCSF-BR-06	Sagittal-EPI	5323040	MR			breast							40
+b03fb810-3fa5-466d-933f-71384ccb9e30	UCSF-BR-06	Sagittal-IR_3DFGRE: SER	8092488	MR			breast							60
+f3d61818-42dc-4b4b-9172-66995ada1b65	UCSF-BR-06	Sagittal-IR_3DFGRE: PE1	8056884	MR			breast							60
+d6fc5e82-c88d-40bd-8026-60ce9029a6db	UCSF-BR-06	Axial-T1 (locator)	1996946	MR			breast							15
+67b31f05-2c51-4457-aa13-6f833fae384e	UCSF-BR-06	Sagittal-2DFSE with fat/supp.	4793616	MR			breast							36
+d9d58b7b-a12a-495a-9432-f5f13b31a7de	UCSF-BR-06	Sagittal-IR_3DFGRE	31962522	MR			breast							240
+a626d167-b28f-4f80-8dc5-50df52c12a31	UCSF-BR-06	Sagittal-EPI	1331112	MR			breast							10
+562d0db4-59e7-4ba1-bb81-945106f04d17	UCSF-BR-06	Sagittal-IR_3DFGRE: SER	8099604	MR			breast							60
+3b3394c5-5f96-49cb-8403-f53f6794e08d	UCSF-BR-06	Sagittal-IR_3DFGRE: PE1	8063880	MR			breast							60
+89451cc7-cec7-458e-a61e-b1ffcea5fea6	UCSF-BR-06	T1-axial-locator	4062292	MR			breast							30
+ed11998f-a8fa-42ba-8942-5dae6fba244a	UCSF-BR-06	T2-FSE-Sagittal	10295180	MR			breast							76
+839b2901-1efa-4e02-b2fb-6a6a952e30ee	UCSF-BR-06	Dynamic-3dfgre	8131394	MR			breast							60
+1503342e-1fe0-45d7-9a4b-7a8c24d24c10	UCSF-BR-06	Dynamic-3dfgre	32525762	MR			breast							240
+7edee498-0dc3-46a1-bbf5-57318f3e73a7	UCSF-BR-06	Dynamic-3dfgre: SER	8236880	MR			breast							60
+e2c1dcb7-c1db-4ea9-82d7-6c011fc88d7b	UCSF-BR-06	Dynamic-3dfgre: PE1	8201440	MR			breast							60
+82fcaf3e-49c9-4e82-ba19-e56adcc0f3a0	UCSF-BR-07	Axial-T1 (locator)	1995776	MR			breast							15
+4dd9ba4b-326d-4c88-8951-47cf8364ebfe	UCSF-BR-07	Sagittal-2DFSE with fat/supp.	9583368	MR			breast							72
+e0a7b218-0917-4626-abca-ff5af8d38ab0	UCSF-BR-07	Sagittal-IR_3DFGRE	24374268	MR			breast							180
+9a77483e-fb87-4179-8c9e-8dc3e3b68ddf	UCSF-BR-07	Sagittal-EPI	1330668	MR			breast							10
+62b99d7e-e3ac-4d17-84d9-59b3698c62b2	UCSF-BR-07	Sagittal-EPI	5322512	MR			breast							40
+3d04b84b-6c42-470e-8337-7cc1febbe949	UCSF-BR-07	PJN	6342676	MR			breast							12
+730b9148-26dc-430f-b114-935efbcb0f87	UCSF-BR-07	PJN	6342658	MR			breast							12
+6861e930-fae6-4b4e-bb84-56a7428fda13	UCSF-BR-07	PJN	6342700	MR			breast							12
+672edb04-66b3-49bc-b168-3e09001ecb60	UCSF-BR-07	PJN	6342682	MR			breast							12
+1f319620-677a-4572-a82b-c2e07bc50834	UCSF-BR-07	Sagittal-IR_3DFGRE: SER	8227382	MR			breast							60
+ee39d3aa-0bf6-4c49-be7c-1d0ff2f623c3	UCSF-BR-07	Sagittal-IR_3DFGRE: PE1	8191610	MR			breast							60
+1cb522f2-b664-4ff5-b43c-18ef82725382	UCSF-BR-07	Axial-T1 (locator)	1996316	MR			breast							15
+4ca2a775-7ce7-40b3-b2ab-99bf41b43ca1	UCSF-BR-07	Sagittal-2DFSE with fat/supp.	9587000	MR			breast							72
+2f387372-8be7-4607-95da-e560912b6a05	UCSF-BR-07	ad	24374802	MR			breast							180
+13da06cb-fba6-4e72-b169-a648cd0b71c6	UCSF-BR-07	Sagittal-EPI	1331016	MR			breast							10
+0a8f59cf-1a84-4f99-94e3-485fdd9e4e35	UCSF-BR-07	Sagittal-EPI	5323984	MR			breast							40
+588cf48d-dd35-4844-a923-3b5c56fef7fc	UCSF-BR-07	ad: SER	8227360	MR			breast							60
+3c2c7741-4192-4206-88e6-4abc7ca6d8ae	UCSF-BR-07	ad: PE1	8191698	MR			breast							60
+5d56260a-a5cc-4847-82cf-52f5cfe826f6	UCSF-BR-07	Axial-T1 (locator)	1995476	MR			breast							15
+c824d6cf-2f11-4e05-97d7-a6458f305228	UCSF-BR-07	Sagittal-2DFSE with fat/supp.	4790664	MR			breast							36
+f7d2187d-616f-4ce1-9d96-f6fd77c530ae	UCSF-BR-07	Sagittal-IR_3DFGRE	31944946	MR			breast							240
+dbd8d738-8fd0-4b60-a410-10c26418d585	UCSF-BR-07	Sagittal-EPI	1330468	MR			breast							10
+51fd080c-b321-433a-bcea-34f27d4ff06c	UCSF-BR-07	Sagittal-EPI	5853976	MR			breast							44
+52eba748-11a2-4aa3-8612-0dbfd7d065c8	UCSF-BR-07	Sagittal-IR_3DFGRE: SER	8128874	MR			breast							60
+e8bfb618-935b-49a2-a61c-d9902159dfd4	UCSF-BR-07	Sagittal-IR_3DFGRE: PE1	8093368	MR			breast							60
+c6aea184-e852-464c-aa60-141f357a8b57	UCSF-BR-08	T1-axial-locator	2030876	MR			breast							15
+c3fd1fd3-aa19-48b7-8020-8dc5d5d56a17	UCSF-BR-08	T1-axial-locator	2030876	MR			breast							15
+1226d00f-e533-4679-aa99-e638505587e1	UCSF-BR-08	T2-FSE-Sagittal	4876912	MR			breast							36
+0e0a187d-e78c-4fe3-9612-8d614120eb9c	UCSF-BR-08	Dynamic-3dfgre	24390056	MR			breast							180
+725db209-d3ea-4597-bbde-aef4b5dddebb	UCSF-BR-08	(13475/4/1)+(13475/4/1)	8130698	MR			breast							60
+5abcda60-796f-4a02-be8a-d04f1290a7f5	UCSF-BR-08	(13475/4/61)+(13475/4/61)	8130900	MR			breast							60
+04335e62-b104-40ba-a52b-b3402ea6c432	UCSF-BR-08	(13475/4/121)+(13475/4/121)	8131014	MR			breast							60
+53e3c67a-989f-4430-adc1-0217402cd84c	UCSF-BR-08	Dynamic-3dfgre: SER	8265436	MR			breast							60
+2a27f569-62d8-41c2-b48b-b99211483bc8	UCSF-BR-08	Dynamic-3dfgre: PE1	8229918	MR			breast							60
+b7029520-d6dc-44c0-9524-fcba8438cddc	UCSF-BR-08	T1-axial-locator	2030876	MR			breast							15
+01ab60a1-2e76-40b4-a55c-eec5bcbecca8	UCSF-BR-08	T2-FSE-Sagittal	5147672	MR			breast							38
+e507ae13-1a6f-45c1-9a2c-68522400f8dd	UCSF-BR-08	Dynamic-3dfgre	24388836	MR			breast							180
+037b6e25-64bd-406f-a728-8274eccfbbb0	UCSF-BR-08	2D/FGRE LOC	1354272	MR			breast							10
+06dd0db1-dc6e-4171-aa9c-8c9b8522182d	UCSF-BR-08	DWSSFSE Diffusion	6773060	MR			breast							50
+8fbb504a-e7be-48a4-9738-d96741bb0eec	UCSF-BR-08	DWSSFSE Diffusion	6773440	MR			breast							50
+80da0f72-21d6-4126-ae41-73a59fdb5ede	UCSF-BR-08	Dynamic-3dfgre: SER	8263216	MR			breast							60
+24c6d5c9-2439-40c2-9ccc-a7d0eb206582	UCSF-BR-08	Dynamic-3dfgre: PE1	8227712	MR			breast							60
+059a38af-fdd1-4a3e-b906-1db2c9bc2047	UCSF-BR-08	T1-axial-locator	2030876	MR			breast							15
+f5e8c4d8-32e8-494a-ad84-6496f6f976f5	UCSF-BR-08	T2-FSE-Sagittal	5146796	MR			breast							38
+50ef29b7-76bb-4be9-bfbb-eb451ad9e6ff	UCSF-BR-08	Dynamic-3dfgre	24385826	MR			breast							180
+9a967697-b620-4c3c-a696-4143dee18dee	UCSF-BR-08	2D/FGRE LOC	1354276	MR			breast							10
+206ef589-e673-4ae2-a12d-588280e51545	UCSF-BR-08	DWSSFSE Diffusion	6773432	MR			breast							50
+54326057-214f-45a1-ab53-a826adbfb44d	UCSF-BR-08	DWSSFSE Diffusion	6773080	MR			breast							50
+17cc913d-5e62-4d57-939f-b2b0bc86cb2d	UCSF-BR-08	Dynamic-3dfgre: SER	8229170	MR			breast							60
+e67fecd7-96fc-4d1f-97c7-67aa744ff279	UCSF-BR-08	Dynamic-3dfgre: PE1	8193692	MR			breast							60
+2b5b70a3-b0bb-4f29-80b6-e188bd3989c8	UCSF-BR-09	BREASTPA,Ax,2D,Spin Echo,RC	2030396	MR			breast							15
+ef488718-4b7c-4559-9b27-97075526fa30	UCSF-BR-09	BREASTPA,Sag,2D,Spin Echo,SA?	19560020	MR			breast							37
+98313bfd-3908-4e58-b402-135578cd189e	UCSF-BR-09	BREASTPA,Sag,3D,SPGR,SAT, NP?	24382728	MR			breast							180
+e5ced8f8-5827-4d86-9297-56b612e8c417	UCSF-BR-09	PJN	6343672	MR			breast							12
+264e9b42-94d6-43df-a3d1-2a893a202636	UCSF-BR-09	PJN	6343668	MR			breast							12
+dbd3e56b-a3df-4fdc-b47d-614f645e2b76	UCSF-BR-09	PJN	6343672	MR			breast							12
+05f3c097-3437-4949-b0d4-2bec29ae75e6	UCSF-BR-09	PJN	6343668	MR			breast							12
+d2f289cd-7f39-443b-8f15-711c6edda997	UCSF-BR-09	BREASTPA,Sag,3D,SPGR,SAT, NP?: SER	8230012	MR			breast							60
+dd458d46-aaca-460c-94b6-c8e92db45728	UCSF-BR-09	BREASTPA,Sag,3D,SPGR,SAT, NP?: PE1	8194306	MR			breast							60
+d538c987-b587-4321-bfd8-585cb4420506	UCSF-BR-09	BREASTPA,Ax,2D,Spin Echo,RC	2030036	MR			breast							15
+8194ab2d-c5f1-43ec-9641-6984aad879ad	UCSF-BR-09	BREASTPA,Sag,2D,Spin Echo,SA?	12686924	MR			breast							24
+b4be690e-98d1-49a6-8ac0-c6841d0b0c17	UCSF-BR-09	BREASTPA,Sag,3D,SPGR,SAT, NP?	24372654	MR			breast							180
+8019e64d-a80f-43c5-a625-8a4ff79dfb5a	UCSF-BR-09	PJN	6343500	MR			breast							12
+fb10bc08-20fc-4f6c-a3b0-67e5b5daa0df	UCSF-BR-09	PJN	6343506	MR			breast							12
+d3c2c526-343b-4337-9240-a1c36c196df7	UCSF-BR-09	PJN	6342950	MR			breast							12
+858d776c-b339-4b65-b5c1-601dfb70d349	UCSF-BR-09	PJN	6342942	MR			breast							12
+ce7e6ac7-43d9-4b15-acec-37cbd8c50227	UCSF-BR-09	BREASTPA,Sag,3D,SPGR,SAT, NP?: SER	8284720	MR			breast							60
+7e0e9c2a-f52b-47c5-83e0-7a3de3a45a22	UCSF-BR-09	BREASTPA,Sag,3D,SPGR,SAT, NP?: PE1	8249014	MR			breast							60
+49d6c2ae-a389-4848-8de6-1c7acf4dc117	UCSF-BR-11	T1-axial-locator	2030756	MR			breast							15
+68eb71f1-46f6-4f73-97d1-68c4bedcc92f	UCSF-BR-11	T2-FSE-Sagittal	5147532	MR			breast							38
+a85ba053-fde2-469a-8c57-75e2d2a790f6	UCSF-BR-11	Dynamic-3dfgre	24384218	MR			breast							180
+20afc514-8117-4af3-9532-0c681189c23d	UCSF-BR-11	2D/FGRE LOC	1354160	MR			breast							10
+458853aa-ce46-426a-8856-c9b15db5a9d9	UCSF-BR-11	DWSSFSE Diffusion	6772500	MR			breast							50
+1eeef3af-f0ba-4dd7-88df-3dd117dabf35	UCSF-BR-11	DWSSFSE Diffusion	6772500	MR			breast							50
+774f7ba7-671e-42ec-b48c-c41ab36fcb78	UCSF-BR-11	(14327/3/1)+(14327/3/1)	8128704	MR			breast							60
+27aa5364-8ab7-4fa9-a801-75238bf61ce8	UCSF-BR-11	(14327/3/61)+(14327/3/61)	8128880	MR			breast							60
+4ffbb4f3-9b45-4b47-adec-3426c208663e	UCSF-BR-11	(14327/3/121)+(14327/3/121)	8128992	MR			breast							60
+f4aaf176-aecf-417d-8a05-a81ec5e03a62	UCSF-BR-11	Dynamic-3dfgre: SER	8332746	MR			breast							60
+5d5df1a3-f4e9-4690-8290-bc8dd5ab8be3	UCSF-BR-11	Dynamic-3dfgre: PE1	8297008	MR			breast							60
+6b58c5d6-b9bc-4915-a7d6-d03ed18a5bdf	UCSF-BR-11	T1-axial-locator	2030876	MR			breast							15
+08de5d44-16ca-4df2-990e-31b3ceb96398	UCSF-BR-11	T2-FSE-Sagittal	4876898	MR			breast							36
+832ed574-7201-4f8e-919c-84add9e1c942	UCSF-BR-11	Dynamic-3dfgre	24390112	MR			breast							180
+59ff3ece-89f9-4d12-9a8e-4b460fbfe639	UCSF-BR-11	2D/FGRE LOC	1354616	MR			breast							10
+7fc0cd1c-d8e8-44b1-b504-e734a68bc3b0	UCSF-BR-11	(14595/3/1)+(14595/3/1)	8130674	MR			breast							60
+620e771a-298c-4205-823f-71a85a795e35	UCSF-BR-11	(14595/3/61)+(14595/3/61)	8130836	MR			breast							60
+fee8a964-3a49-49c8-a08a-6d1bc65c0bad	UCSF-BR-11	(14595/3/121)+(14595/3/121)	8130960	MR			breast							60
+d669cf64-648c-484b-97cb-38306fea0066	UCSF-BR-11	Dynamic-3dfgre: SER	8230766	MR			breast							60
+48e5bc35-f854-4293-aac6-2a80a63dd1ff	UCSF-BR-11	Dynamic-3dfgre: PE1	8195248	MR			breast							60
+ef9752f1-271a-4597-b3eb-7f6fe53b76ff	UCSF-BR-11	T1-axial-locator	2030756	MR			breast							15
+b14cc398-58d9-41ae-ad4d-190b25cae357	UCSF-BR-11	T2-FSE-Sagittal	4876652	MR			breast							36
+fcaf3143-6490-400e-9f69-99478f5eaf07	UCSF-BR-11	Dynamic-3dfgre	24388704	MR			breast							180
+c0d60116-9162-44a0-8e3c-7039c079798d	UCSF-BR-11	2D/FGRE LOC	1354544	MR			breast							10
+5243653c-08a9-42c5-8c68-f16ad2856f5e	UCSF-BR-11	DWSSFSE Diffusion	6774420	MR			breast							50
+08185306-b939-4aba-986a-1eab8417c9c4	UCSF-BR-11	DWSSFSE Diffusion	6774420	MR			breast							50
+7eabfde3-a627-4a82-9f3a-70811290ad12	UCSF-BR-11	(13486/3/1)+(13486/3/1)	8130218	MR			breast							60
+f82cdf87-4d57-40a1-90c4-abed5ee1569e	UCSF-BR-11	(13486/3/61)+(13486/3/61)	8130358	MR			breast							60
+9c4adbc9-f6c5-4627-aa9f-beedafb3c9be	UCSF-BR-11	(13486/3/121)+(13486/3/121)	8130486	MR			breast							60
+3f32feb0-7723-4160-8fb9-38e44b4019c7	UCSF-BR-11	Dynamic-3dfgre: SER	8230272	MR			breast							60
+6a8b6958-d016-424c-9a9a-96fba24ee73a	UCSF-BR-11	Dynamic-3dfgre: PE1	8194720	MR			breast							60
+5206348f-d7b4-430c-a637-a692202d6a9f	UCSF-BR-11	T1-axial-locator	2030876	MR			breast							15
+1f762feb-1b5b-47e3-99f7-7f101ee80901	UCSF-BR-11	T2-FSE-Sagittal	4741306	MR			breast							35
+0a81040f-ca9c-422c-85db-bc1afc906581	UCSF-BR-11	Dynamic-3dfgre	24390164	MR			breast							180
+4ea65707-c9ab-4338-b657-a50b084d32f6	UCSF-BR-11	(15234/3/1)+(15234/3/1)	8130690	MR			breast							60
+e7cabf6d-18b6-43d6-8c4d-763ac732005e	UCSF-BR-11	(15234/3/61)+(15234/3/61)	8130950	MR			breast							60
+ddcccb59-6184-454a-8cec-48a886542486	UCSF-BR-11	(15234/3/121)+(15234/3/121)	8130978	MR			breast							60
+56653f7a-1558-44d9-b290-b675567ad8fb	UCSF-BR-11	Dynamic-3dfgre: SER	8230770	MR			breast							60
+f1d7804f-f85d-413c-ad8e-73b7b9cca78a	UCSF-BR-11	Dynamic-3dfgre: PE1	8195244	MR			breast							60
+15a2fe6f-11cd-4e2a-9c3a-6d1435a5c6e5	UCSF-BR-12	T1-axial-locator	2030576	MR			breast							15
+c511910d-c38f-4ff1-8e27-4ba08aa113eb	UCSF-BR-12	T1-axial-locator	2030636	MR			breast							15
+0d5466f6-bcda-44c3-bf9d-b51c6621c149	UCSF-BR-12	T2-FSE-Sagittal	4875760	MR			breast							36
+36748b62-c520-4f81-b052-993f7a618d40	UCSF-BR-12	Dynamic-3dfgre	24387132	MR			breast							180
+8b68ff2b-a682-41bf-af62-db01bbcee6c1	UCSF-BR-12	2D/FGRE LOC	2707880	MR			breast							20
+3963a07c-3469-48a4-aea8-e03e1acadb25	UCSF-BR-12	DWSSFSE Diffusion	6771100	MR			breast							50
+0732b60e-8ea8-4fb4-86c5-37a41815d8d9	UCSF-BR-12	DWSSFSE Diffusion	6770500	MR			breast							50
+91381aa6-de94-4b4d-b389-803f1ddffc92	UCSF-BR-12	2D/FGRE LOC	1353980	MR			breast							10
+8c655a54-9960-4a40-b97b-0c1c571187ce	UCSF-BR-12	PJN	19027460	MR			breast							36
+6aec1517-be47-4656-ab0c-ad931f4ce422	UCSF-BR-12	PJN	19027458	MR			breast							36
+f74e8018-526f-4928-bc75-4b8808ab6e20	UCSF-BR-12	PJN	19027460	MR			breast							36
+71063c7d-7ce8-43ca-bda1-073626d4b4c1	UCSF-BR-12	PJN	19027458	MR			breast							36
+be26ce67-5cdb-4fdf-957c-1e412ee18d55	UCSF-BR-12	Dynamic-3dfgre: SER	8230642	MR			breast							60
+50047a2c-b27f-4cce-adf6-5122fc8a01f0	UCSF-BR-12	Dynamic-3dfgre: PE1	8194822	MR			breast							60
+32cbd292-5b59-43ef-8dad-dd7dd8990733	UCSF-BR-12	T1-axial-locator	2030576	MR			breast							15
+5504d7eb-97b6-4d44-a010-82b063bf7274	UCSF-BR-12	T1-axial-locator	2030666	MR			breast							15
+39ce5ffd-61f8-4a33-b2ae-17df53c30cb4	UCSF-BR-12	T2-FSE-Sagittal	4875012	MR			breast							36
+c9d7ff57-db4d-428e-aaf7-d0c73d14db9d	UCSF-BR-12	Dynamic-3dfgre	24382586	MR			breast							180
+f9f59594-0e76-4b7f-a286-38740a0bce9a	UCSF-BR-12	2D/FGRE LOC	1353980	MR			breast							10
+e9848f06-acd2-48fd-aad8-d578b43ca337	UCSF-BR-12	DWSSFSE Diffusion	6771022	MR			breast							50
+2566b7b3-3cf8-4450-a16a-f96cd0d3e135	UCSF-BR-12	DWSSFSE Diffusion	6770500	MR			breast							50
+1718d8a2-f458-43f5-9ce9-c72b9be63975	UCSF-BR-12	PJN	19027472	MR			breast							36
+56f3948a-de15-4d9a-bbf9-aaa91bae6480	UCSF-BR-12	PJN	19027460	MR			breast							36
+08c4ba5a-8a92-40bc-a93b-78c4f6b7469c	UCSF-BR-12	PJN	19027472	MR			breast							36
+3fdbe67e-51be-475e-9ed4-2a4c42a8b438	UCSF-BR-12	PJN	19027460	MR			breast							36
+018e517a-2097-464a-b818-e0e570077cb4	UCSF-BR-12	Dynamic-3dfgre: SER	8229076	MR			breast							60
+e13d7264-7d89-4e9e-940a-fff4b074b980	UCSF-BR-12	Dynamic-3dfgre: PE1	8193402	MR			breast							60
+03a29710-872e-429e-b13a-9cf2d7d26981	UCSF-BR-12	T1-axial-locator	2030756	MR			breast							15
+fdfbe084-d112-48c0-97b3-498ad9389415	UCSF-BR-12	T2-FSE-Sagittal	4876134	MR			breast							36
+5bc05355-e464-4252-903a-a0223ea97ed3	UCSF-BR-12	Dynamic-3dfgre	24389184	MR			breast							180
+4e0bb188-87dd-45c4-8c80-a9b92fbfd565	UCSF-BR-12	2D/FGRE LOC	1354064	MR			breast							10
+9a3bcec6-bba3-450a-b6f9-8d608cc87a08	UCSF-BR-12	DWSSFSE Diffusion	6771966	MR			breast							50
+e23b84b6-7fb3-47fe-8de2-b20aba531c25	UCSF-BR-12	DWSSFSE Diffusion	6771620	MR			breast							50
+14d28840-e4da-4274-9b5e-d5889a197bb7	UCSF-BR-12	PJN	19556136	MR			breast							37
+b346a91d-6673-49b4-8b47-bbb96ef5bf51	UCSF-BR-12	PJN	19556022	MR			breast							37
+abe0f91c-3b00-40b3-a526-dd112ab948da	UCSF-BR-12	PJN	19556152	MR			breast							37
+a6bd24be-eb5d-4f9b-88f2-811f524239a1	UCSF-BR-12	PJN	19556112	MR			breast							37
+bc714c92-2300-4d73-840b-4c61a857a869	UCSF-BR-12	Dynamic-3dfgre: SER	8230268	MR			breast							60
+c5c34aa2-e6e1-44de-a318-4f2d14c49c0f	UCSF-BR-12	Dynamic-3dfgre: PE1	8194704	MR			breast							60
+38e8f52b-30e9-4fc7-9adf-ef05666143f6	UCSF-BR-12	3P LEFT BREAST SCOUT	6093678	MR			breast							45
+8e397ba4-4826-46ec-9ae8-72c922e0fd20	UCSF-BR-12	T1-axial-locator	2031146	MR			breast							15
+1d09d34d-ae1a-403f-8fe6-bffefb61805e	UCSF-BR-12	T2-FSE-Sagittal	4877146	MR			breast							36
+750bb796-6f8d-4aab-a02b-5b052e7785a5	UCSF-BR-12	Dynamic-3dfgre	24392204	MR			breast							180
+ccbfe0f1-e21d-491d-8f73-45d98bafbfbb	UCSF-BR-12	2D/FGRE LOC	1355032	MR			breast							10
+518f2692-b61f-4c89-b1e2-891cc22483ed	UCSF-BR-12	DWSSFSE Diffusion	6776874	MR			breast							50
+64917c6c-a2d4-4f6f-abc6-fc1248acdc86	UCSF-BR-12	DWSSFSE Diffusion	6776460	MR			breast							50
+4f32a07e-3d0f-4949-b634-e5690a5594e6	UCSF-BR-12	PJN	5814276	MR			breast							11
+b9e5be6d-2484-47e0-aecf-d2cdd6c7ed72	UCSF-BR-12	PJN	5814268	MR			breast							11
+b95ad57b-59d2-42c1-9d1f-8fd613432f0a	UCSF-BR-12	PJN	5814298	MR			breast							11
+06c1e7c2-c5c3-4b93-a69a-0a8c16f4bc9f	UCSF-BR-12	PJN	5814290	MR			breast							11
+b6c9722b-3ba7-48cc-8564-f892264b116a	UCSF-BR-12	(20687/4/1)+(20687/4/1)	8129570	MR			breast							60
+8284b015-70d8-438d-b160-e69c4680ff31	UCSF-BR-12	(20687/4/61)+(20687/4/61)	8129732	MR			breast							60
+a8a0dff6-a6cc-4638-acfc-470d66c20d32	UCSF-BR-12	(20687/4/121)+(20687/4/121)	8129860	MR			breast							60
+10609b3c-4a4c-486a-867e-a72b7b611af6	UCSF-BR-12	Dynamic-3dfgre: SER	8231540	MR			breast							60
+bf1f3ce4-7e9c-4eca-90a8-4c49e35ca855	UCSF-BR-12	Dynamic-3dfgre: PE1	8195960	MR			breast							60
+dd2dbf35-4874-4ddc-bc9c-d36d08679db7	UCSF-BR-13	Sagittal-2DFSE with fat/supp.	19031142	MR			breast							36
+cdedd210-66c5-44fd-8399-fab96d2b44d5	UCSF-BR-13	Sagittal-3d with fat/supp.	24380592	MR			breast							180
+75e77bb1-c8f3-47c0-b123-a63e4cd4aba0	UCSF-BR-13	PJN	6342960	MR			breast							12
+6b2145df-c68f-4535-8d90-ca8ce7adbab7	UCSF-BR-13	PJN	6342942	MR			breast							12
+4437cee4-b0c2-41a3-828d-abd221dde05d	UCSF-BR-13	PJN	6342966	MR			breast							12
+873faa6b-a5cd-432d-867a-ac9cad02fa2b	UCSF-BR-13	PJN	6342984	MR			breast							12
+778dbcfc-eb82-4122-9d30-954962e9a41a	UCSF-BR-13	Sagittal-3d with fat/supp.: SER	8229196	MR			breast							60
+475f29d8-ebe6-4b16-b110-43d262741f2d	UCSF-BR-13	Sagittal-3d with fat/supp.: PE1	8193454	MR			breast							60
+6ef651ce-a77b-41e9-8266-e509a6992e13	UCSF-BR-13	Axial-T1 (locator)	2030636	MR			breast							15
+a1a3b883-708a-479f-bc5f-6f41ea932f0c	UCSF-BR-13	Sagittal-2DFSE with fat/supp?	19031932	MR			breast							36
+fbb01b39-63b9-4258-b6af-488990cfe781	UCSF-BR-13	Sagittal-3DFGRE	24379464	MR			breast							180
+d5022420-6def-4ffb-9e1e-bc460121917a	UCSF-BR-13	PJN	6343034	MR			breast							12
+9f8ebb81-832d-4883-812f-72ede381acc6	UCSF-BR-13	PJN	6343016	MR			breast							12
+aaccc0bc-efab-42ff-a79e-1c3c0381838f	UCSF-BR-13	PJN	6343058	MR			breast							12
+bbf9f14a-e22d-4d84-887e-d184b7383fd8	UCSF-BR-13	PJN	6343040	MR			breast							12
+9c423e50-4163-4dd2-b573-1faa20cf0e9e	UCSF-BR-13	Sagittal-3DFGRE: SER	8228430	MR			breast							60
+04f7c0a0-6563-4292-adec-2e78abf8c445	UCSF-BR-13	Sagittal-3DFGRE: PE1	8192958	MR			breast							60
+b27430a5-3f0c-471c-b318-2b9d155ba530	UCSF-BR-14	T1-axial-locator	2030756	MR			breast							15
+2ef36058-8737-41df-929e-27f853d749fc	UCSF-BR-14	T2-FSE-Sagittal	4876660	MR			breast							36
+3bf2bd4d-e3c8-46e0-9a7d-54f6b320b276	UCSF-BR-14	Dynamic-3dfgre	24383240	MR			breast							180
+b54b2206-dfd3-4c85-bdea-3fb62ffa1b5e	UCSF-BR-14	2D/FGRE LOC	1354200	MR			breast							10
+f720a997-d3cd-442e-bbac-7c5dc922953e	UCSF-BR-14	DWSSFSE Diffusion	6772700	MR			breast							50
+adfe672a-c6ad-4287-a0f9-e5670c49582d	UCSF-BR-14	DWSSFSE Diffusion	6773084	MR			breast							50
+79f39812-d163-409e-ae04-e8a3d7cbea3c	UCSF-BR-14	Dynamic-3dfgre: SER	8228798	MR			breast							60
+534e5c75-6cff-4e9b-8bc6-f09217aae019	UCSF-BR-14	Dynamic-3dfgre: PE1	8193038	MR			breast							60
+b5d1a72f-9d73-43f8-b279-a9847665ee2a	UCSF-BR-14	T1-axial-locator	2030876	MR			breast							15
+65dd8b67-6524-4bb6-969e-f8927580d792	UCSF-BR-14	T2-FSE-Sagittal	4876674	MR			breast							36
+f3ccd5b3-7ae5-44aa-8fea-5855f7b0df25	UCSF-BR-14	Dynamic-3dfgre	24389326	MR			breast							180
+178e3cc3-1020-44ad-afa9-78fb63a03fdb	UCSF-BR-14	2D/FGRE LOC	1354738	MR			breast							10
+d051274c-1e8e-4ce9-b5f8-4307511287fe	UCSF-BR-14	DWSSFSE Diffusion	6775390	MR			breast							50
+4f8fe3cd-7925-4f33-b3c8-6f5a4fa33aea	UCSF-BR-14	DWSSFSE Diffusion	6775752	MR			breast							50
+a056615f-aded-49c2-ad73-45479eecda9f	UCSF-BR-14	(15253/3/1)+(15253/3/1)	8130400	MR			breast							60
+42208f84-f084-4a53-b29d-efa94b92be21	UCSF-BR-14	(15253/3/61)+(15253/3/61)	8130620	MR			breast							60
+7d3dde6c-c864-4965-8041-f25a01ba8b09	UCSF-BR-14	(15253/3/121)+(15253/3/121)	8130712	MR			breast							60
+47a426f7-434c-46fd-a7c6-f482a6f55890	UCSF-BR-14	Dynamic-3dfgre: SER	8230418	MR			breast							60
+e13d4a43-1dc4-4233-9226-f6bae819370e	UCSF-BR-14	Dynamic-3dfgre: PE1	8194880	MR			breast							60
+de68c243-e7cc-4193-abd9-47a34f8540db	UCSF-BR-14	T1-axial-locator	2030696	MR			breast							15
+03b570bc-8fee-4bba-ba7f-2d678af7ba8c	UCSF-BR-14	T2-FSE-Sagittal	5147484	MR			breast							38
+252fbe50-9b20-4fea-bfc5-93875a87fcb8	UCSF-BR-14	Dynamic-3dfgre	24387926	MR			breast							180
+fda2daf5-08f6-45ad-af12-5920bbb407ab	UCSF-BR-14	2D/FGRE LOC	1354176	MR			breast							10
+89ece513-83d4-4b24-b28b-593cd76da00f	UCSF-BR-14	DWSSFSE Diffusion	6772962	MR			breast							50
+e2913cca-7a6c-4336-9341-42d3e76e10e1	UCSF-BR-14	DWSSFSE Diffusion	6772580	MR			breast							50
+739747e0-5dcd-41e6-9373-a643fa13e376	UCSF-BR-14	(15521/3/1)+(15521/3/1)	8129938	MR			breast							60
+8d8d417e-e821-40d5-ac18-01ed153f7b7e	UCSF-BR-14	(15521/3/61)+(15521/3/61)	8130202	MR			breast							60
+675e5993-d674-4452-a12c-7a350e176b2b	UCSF-BR-14	(15521/3/121)+(15521/3/121)	8130240	MR			breast							60
+94a1fb74-6e00-4cf4-9dc1-99eb8fee1399	UCSF-BR-14	Dynamic-3dfgre: SER	8230368	MR			breast							60
+8b9dbb25-48dc-417d-93c9-9b381059dda2	UCSF-BR-14	Dynamic-3dfgre: PE1	8194924	MR			breast							60
+36fd34c3-18e5-49a5-95b1-5b96083724fc	UCSF-BR-15	Axial-T1 (locator)	2030636	MR			breast							15
+cc6b7240-1232-41da-adfe-df47d7ab72c9	UCSF-BR-15	Sagittal-2DFSE with fat/supp?	19031624	MR			breast							36
+befb4c30-d3a8-474a-b85a-174a397f76d9	UCSF-BR-15	Sagittal-IR_3DFGRE	18695800	MR			breast							138
+4b9b46e3-7762-4ba1-8893-25472d0c4ea1	UCSF-BR-15	Sagittal-IR_3DFGRE: SER	6310534	MR			breast							46
+28af2292-b14a-47dd-a785-24534d9a0080	UCSF-BR-15	Sagittal-IR_3DFGRE: PE1	6283314	MR			breast							46
+97db1ee3-7809-496e-9e68-6ed2196bb246	UCSF-BR-15	Axial-T1 (locator)	2030486	MR			breast							15
+4ca696c6-6a19-48d1-8418-c39e63d34d16	UCSF-BR-15	Sagittal-2DFSE with fat/supp.	38060996	MR			breast							72
+67414b80-6c42-4686-bc69-f007479a16be	UCSF-BR-15	Sagittal-IR_3DFGRE	24382962	MR			breast							180
+1d08551a-3874-4a2f-a271-2fd909141425	UCSF-BR-15	PJN	6343000	MR			breast							12
+7e906845-2cc3-4660-8f55-e8782e1c294a	UCSF-BR-15	PJN	6343548	MR			breast							12
+5d65a7d5-0ebd-4648-9b9f-f11ac1c3f946	UCSF-BR-15	PJN	6343000	MR			breast							12
+089ade42-14dd-4d8d-a383-49b6ed2878ea	UCSF-BR-15	PJN	6342994	MR			breast							12
+b55becfa-a7df-43f2-8c83-02da8849fdeb	UCSF-BR-15	Sagittal-IR_3DFGRE: SER	8230136	MR			breast							60
+cb27d05b-20ac-4a58-a849-ea660ec96daa	UCSF-BR-15	Sagittal-IR_3DFGRE: PE1	8194630	MR			breast							60
+cff0f3db-a5b2-40cd-a1e4-be1c19ec000c	UCSF-BR-15	Axial-T1 (locator)	1995776	MR			breast							15
+252f139e-128d-4fea-9e75-82d46b7f2726	UCSF-BR-15	Sagittal-2DFSE with fat/supp.	9585880	MR			breast							72
+4f95f143-f189-431e-b04d-eccb552ffcf5	UCSF-BR-15	Sagittal-IR_3DFGRE	24373224	MR			breast							180
+3c2d7d3e-e5e0-4aa9-be1b-a1908fbd4399	UCSF-BR-15	PJN	6342682	MR			breast							12
+e2dd6a3b-3fd9-48a6-af2b-cefee8a8c992	UCSF-BR-15	PJN	6342656	MR			breast							12
+ea447cda-7f01-4c31-9f11-37d662a2ad0c	UCSF-BR-15	PJN	6342706	MR			breast							12
+7d6ba005-75ee-416b-8914-f628a0227302	UCSF-BR-15	PJN	6342680	MR			breast							12
+9d5f08ee-6d8e-44a6-b172-a7d4d8df82a3	UCSF-BR-15	Sagittal-IR_3DFGRE: SER	8226506	MR			breast							60
+02d36945-6380-42bc-b042-cc54f8e4a537	UCSF-BR-15	Sagittal-IR_3DFGRE: PE1	8190952	MR			breast							60
+32beb619-ec5c-4ceb-b67f-fb9679076a7a	UCSF-BR-17	T1-axial-locator	2030876	MR			breast							15
+798843fd-8492-409c-a51b-17706b5dbb65	UCSF-BR-17	T2-FSE-Sagittal	4876658	MR			breast							36
+75206baa-412c-4146-b24f-8a09a8309f5a	UCSF-BR-17	Dynamic-3dfgre	8129202	MR			breast							60
+0932c107-87a8-427a-8dc4-6bbccf2aa6f6	UCSF-BR-17	LEFT - Dynamic-3dfgre	24393640	MR			breast							180
+79998cf2-7232-470a-9498-a31c00f9de05	UCSF-BR-17	(15622/3/1)+(15622/3/1)	8129922	MR			breast							60
+e9940478-c241-4357-b60e-d9cc0e358621	UCSF-BR-17	(15622/5/1)+(15622/5/1)	8129958	MR			breast							60
+7e419eba-3069-48ef-841a-8a67d6910874	UCSF-BR-17	(15622/4/1)+(15622/4/1)	8132792	MR			breast							60
+8ef5dabc-6f37-4bf3-a592-cf33c32714f4	UCSF-BR-17	(15622/4/61)+(15622/4/61)	8132982	MR			breast							60
+860fc33b-a9a8-49c0-b076-eec21d4023f2	UCSF-BR-17	(15622/4/121)+(15622/4/121)	8133104	MR			breast							60
+7b561c60-fc24-4197-bdde-7ebc557fbcce	UCSF-BR-17	LEFT - Dynamic-3dfgre: SER	8231804	MR			breast							60
+f18609c8-2630-4951-ac3d-d8a9dc669f71	UCSF-BR-17	LEFT - Dynamic-3dfgre: PE1	8196318	MR			breast							60
+c767047d-b982-439f-a77e-cc5a9aafc206	UCSF-BR-17	T1-axial-locator	2030756	MR			breast							15
+9bea2197-0155-4fa7-840e-22857a7adf03	UCSF-BR-17	T2-FSE-Sagittal	4876604	MR			breast							36
+5c38ac70-d164-4669-9e0c-0178f3f98105	UCSF-BR-17	Dynamic-3dfgre	24387910	MR			breast							180
+7fd50215-2386-44dd-bca1-319fbdb451e5	UCSF-BR-17	2D/FGRE LOC	1354192	MR			breast							10
+28c31fb4-91d9-4009-a6c4-6f27b4882e8d	UCSF-BR-17	DWSSFSE Diffusion	6773080	MR			breast							50
+176a900d-77f9-4cf7-b510-9b793abb92bc	UCSF-BR-17	DWSSFSE Diffusion	6772660	MR			breast							50
+32b1eda2-a1e5-4b8c-a5a0-44a3db2e2be8	UCSF-BR-17	Dynamic-3dfgre: SER	8230078	MR			breast							60
+41de69a9-88ae-49f9-8416-05a81ba7c7be	UCSF-BR-17	Dynamic-3dfgre: PE1	8194564	MR			breast							60
+8a61a0b0-5f66-458f-8c5a-2eb11ca44711	UCSF-BR-18	Sagittal-2DFSE with fat/supp.	19031576	MR			breast							36
+bebf1c6b-f236-410d-bc31-4481205423bb	UCSF-BR-18	Sagittal-3DFGRE	32501162	MR			breast							240
+b7242495-6ef9-48a6-93dd-5ab84759e4c9	UCSF-BR-18	PJN	6342738	MR			breast							12
+d90308c8-41cf-45f9-9433-25f1d0e4d4f7	UCSF-BR-18	PJN	6342734	MR			breast							12
+008a683e-a2f0-4b95-a634-ea6100242bca	UCSF-BR-18	PJN	6342762	MR			breast							12
+8026599a-9cc7-41bc-bac7-c7b4630ff9ca	UCSF-BR-18	PJN	6342758	MR			breast							12
+2159ec1f-3b55-443c-9c8e-d798cf80a00d	UCSF-BR-18	Sagittal-3DFGRE: SER	8228104	MR			breast							60
+ec5963f0-80d9-418e-9a10-c87ca7e24d2e	UCSF-BR-18	Sagittal-3DFGRE: PE2	8192438	MR			breast							60
+688e923f-cf5c-4593-9ba5-d7f99d840a70	UCSF-BR-18	Axial-T1 (locator)	2030546	MR			breast							15
+b6ae9154-b896-4415-91e5-31405b0746ed	UCSF-BR-18	Sagittal-2DFSE with fat/supp.	19031696	MR			breast							36
+c2d4273f-5aca-4f89-a31f-fc8dd3d44631	UCSF-BR-18	Sagittal-3DFGRE	24378630	MR			breast							180
+500ece87-82a1-4f1c-adbe-5d6465f78460	UCSF-BR-18	PJN	6342928	MR			breast							12
+874db401-282c-47d4-acc9-0124da0f88eb	UCSF-BR-18	PJN	6342924	MR			breast							12
+f56b67e6-0fd0-4ed4-8a71-0f96b0d689cf	UCSF-BR-18	PJN	6342952	MR			breast							12
+3c11e2d1-37d0-4976-a9ed-8946e5707ad4	UCSF-BR-18	PJN	6342948	MR			breast							12
+52bddb73-2924-4971-9ddc-214440715c3c	UCSF-BR-18	Sagittal-3DFGRE: SER	8227634	MR			breast							60
+ffa5ac55-f87d-46d6-a3b9-3f29ec778d1e	UCSF-BR-18	Sagittal-3DFGRE: PE1	8192266	MR			breast							60
+0fd6d4ca-7e6e-4a32-a489-437b6ff09f63	UCSF-BR-19	T1-axial-locator	2030756	MR			breast							15
+7b81c8b9-c4e8-49ec-b743-355e85f7a797	UCSF-BR-19	T2-FSE-Sagittal	4876548	MR			breast							36
+0b833768-4743-4675-878b-411d478a92d0	UCSF-BR-19	Dynamic-3dfgre	24381482	MR			breast							180
+1cf4170c-4a2b-4399-adc9-8141bea4f612	UCSF-BR-19	2D/FGRE LOC	1354272	MR			breast							10
+26648517-0e1b-42cf-a4ab-821a3c4d757a	UCSF-BR-19	DWSSFSE Diffusion	6773056	MR			breast							50
+004ae584-10dc-436a-b778-d2bc301f312d	UCSF-BR-19	DWSSFSE Diffusion	6772660	MR			breast							50
+e3282a69-43d3-45e4-bee6-2cbbdd735b1f	UCSF-BR-19	PJN	18500014	MR			breast							35
+2f4ce155-26ab-48b6-9037-8c0495c4e14e	UCSF-BR-19	Dynamic-3dfgre: SER	8227704	MR			breast							60
+c3f83353-57af-4410-92e9-da969185bfd2	UCSF-BR-19	Dynamic-3dfgre: PE1	8192194	MR			breast							60
+64798b09-e4d9-47b8-b857-7fa60be10f91	UCSF-BR-19	T1-axial-locator	2030876	MR			breast							15
+bdc7345c-7a83-4ab9-8a8a-9ff5e919ee4d	UCSF-BR-19	T2-FSE-Sagittal	4877256	MR			breast							36
+30733405-bfc7-4134-9e54-64c8b15d468e	UCSF-BR-19	Dynamic-3dfgre	24388164	MR			breast							180
+e6564cf4-91f7-474f-bec5-35d80930867b	UCSF-BR-19	2D/FGRE LOC	1354712	MR			breast							10
+7f8944af-b2ac-4a2b-a489-3d51cdb11768	UCSF-BR-19	DWSSFSE Diffusion	6775240	MR			breast							50
+669593c4-e687-4d3c-a7fe-b9992cd663b9	UCSF-BR-19	DWSSFSE Diffusion	6774860	MR			breast							50
+4d4b9ac7-ffbe-418e-8356-d39a155c3682	UCSF-BR-19	PJN	19028706	MR			breast							36
+c9580abf-c388-477a-b815-e3f5a3d0bba4	UCSF-BR-19	(17633/3/1)+(17633/3/1)	8130010	MR			breast							60
+f3df48c2-7586-4560-b76a-2aebdb067918	UCSF-BR-19	(17633/3/61)+(17633/3/61)	8130200	MR			breast							60
+110eb19d-c87b-4f16-b5d3-62c367f712eb	UCSF-BR-19	(17633/3/121)+(17633/3/121)	8130312	MR			breast							60
+5617d1d6-b6f3-445a-9444-2a0f88b285d7	UCSF-BR-19	Dynamic-3dfgre: SER	8230032	MR			breast							60
+44f1635c-fdd6-4113-bc52-71759d078375	UCSF-BR-19	Dynamic-3dfgre: PE1	8194518	MR			breast							60
+28c81bdd-3de4-43da-ac40-d8be2f79149a	UCSF-BR-19	T1-axial-locator	2030906	MR			breast							15
+ae4f143b-5b79-429a-a4f3-2c60b83762aa	UCSF-BR-19	T2-FSE-Sagittal	4877166	MR			breast							36
+f1338107-824d-4d3f-a0df-ded0c5e35f93	UCSF-BR-19	Dynamic-3dfgre	24386554	MR			breast							180
+ca3d5c86-d011-4d1a-aa56-77fa30d0e4fd	UCSF-BR-19	(17964/3/1)+(17964/3/1)	8129482	MR			breast							60
+9f0617f4-9078-43b1-bf35-26c82d4c4837	UCSF-BR-19	(17964/3/61)+(17964/3/61)	8129662	MR			breast							60
+fdd7e810-c6ac-467e-afd8-4f0896e0db56	UCSF-BR-19	(17964/3/121)+(17964/3/121)	8129768	MR			breast							60
+be665e22-452c-48ea-ad47-62cc995e3115	UCSF-BR-19	PJN	19028776	MR			breast							36
+d6b9d724-bfe3-45e5-b435-ef3c0edeae8c	UCSF-BR-19	Average	17442538	MR			breast							33
+e0bd0979-36e0-4dff-b55d-b8ebddbf6bee	UCSF-BR-19	Average	13213942	MR			breast							25
+1d28ab22-be34-44e2-9a59-bea92cf0ae4a	UCSF-BR-19	Dynamic-3dfgre: SER	8229314	MR			breast							60
+7952384c-b7c3-4d4a-a839-a514708fccb3	UCSF-BR-19	Dynamic-3dfgre: PE1	8193966	MR			breast							60
+75a9a5f6-504c-463e-a216-65ce38df7dc5	UCSF-BR-19	T1-axial-locator	2030576	MR			breast							15
+6e8e9e12-83d7-40d2-891a-e410495f5985	UCSF-BR-19	T2-FSE-Sagittal	4875968	MR			breast							36
+6756f8d4-d747-47d8-88d4-e07524ff3ba7	UCSF-BR-19	Dynamic-3dfgre	8127036	MR			breast							60
+086da48f-ada8-4416-ad06-0a484ea44c6c	UCSF-BR-19	Dynamic-3dfgre	24381504	MR			breast							180
+ef38402a-73ad-4b19-a79e-f335c4a5a932	UCSF-BR-19	2D/FGRE LOC	1354008	MR			breast							10
+ca7d613a-48b8-4ab5-b003-d342504e6433	UCSF-BR-19	DWSSFSE Diffusion	6771134	MR			breast							50
+e5d3558c-d8bb-412d-a699-eef092eff77b	UCSF-BR-19	DWSSFSE Diffusion	6770640	MR			breast							50
+23d21e6f-cf64-41b5-a6a4-077de5a5a7d9	UCSF-BR-19	PJN	19028424	MR			breast							36
+27849724-e2d8-45d9-a36b-27771ebc636c	UCSF-BR-19	PJN	19028218	MR			breast							36
+eee63ac5-fb94-44a8-92b4-aa43283cd898	UCSF-BR-19	PJN	19028308	MR			breast							36
+67cd2ea8-d373-4233-87c3-0880159c3fae	UCSF-BR-19	PJN	19028290	MR			breast							36
+8a1057b7-cd4c-4d21-927d-b3a0020dfae3	UCSF-BR-19	(19263/4/1)+(19263/4/1)	8127796	MR			breast							60
+ba7e70d7-78bb-4424-85b6-df9accfcdef3	UCSF-BR-19	(19263/4/61)+(19263/4/61)	8127976	MR			breast							60
+a60b06d7-e7a7-43b8-b7f5-90623cfcedb0	UCSF-BR-19	(19263/4/121)+(19263/4/121)	8128090	MR			breast							60
+d6fbf341-8f98-4a0c-a395-6af5d68f6221	UCSF-BR-19	Dynamic-3dfgre: SER	8228226	MR			breast							60
+2e5eba73-1047-4609-993a-81f043504dd9	UCSF-BR-19	Dynamic-3dfgre: PE1	8192698	MR			breast							60
+b7175cba-1768-49c6-b526-6402474c3a64	UCSF-BR-20	T1-axial-locator	2030546	MR			breast							15
+af28e973-9633-46d1-9f56-0ab73b985bf7	UCSF-BR-20	T2-FSE-Sagittal	4875902	MR			breast							36
+2f2cc163-adf3-4269-a65d-99a12e60785d	UCSF-BR-20	Dynamic-3dfgre	32515164	MR			breast							240
+efa7ca7f-9eff-4368-b592-ae1f21cc56a1	UCSF-BR-20	2D/FGRE LOC	1353920	MR			breast							10
+f579cc76-41ad-4d47-a5a6-95e5ec8dacc7	UCSF-BR-20	2D/FGRE LOC	1354000	MR			breast							10
+13787c6e-f5ef-4adc-a6c7-91ee10755931	UCSF-BR-20	DWSSFSE Diffusion	6771900	MR			breast							50
+bd358333-b81d-4899-bed3-fe46d93d0253	UCSF-BR-20	DWSSFSE Diffusion	6771900	MR			breast							50
+32aa559f-4053-4da1-ae27-e55890f7b2c1	UCSF-BR-20	Dynamic-3dfgre: SER	8234082	MR			breast							60
+dc91a5a4-9c80-407e-a2ef-6b2b864ef6a1	UCSF-BR-20	Dynamic-3dfgre: PE1	8198590	MR			breast							60
+5f92a7f6-80aa-41a0-9ea8-f244db81a8b9	UCSF-BR-20	T1-axial-locator	1996946	MR			breast							15
+d3a0b593-db71-4438-a914-0f762a3a9e4e	UCSF-BR-20	T2-FSE-Sagittal	5060922	MR			breast							38
+a8fec821-b9e6-44ab-b6bb-6a591d66bbc8	UCSF-BR-20	Dynamic-3dfgre	40651096	MR			breast							300
+a45112a1-a9a3-4730-8300-b0f70dec261b	UCSF-BR-20	Dynamic-3dfgre	23973812	MR			breast							180
+a699764f-5b80-488e-ae8c-ce5888a1a88d	UCSF-BR-20	2D/FGRE LOC	1354544	MR			breast							10
+4acb34a9-7eb0-4180-b1c2-b05b25e4764a	UCSF-BR-20	DWSSFSE Diffusion	6774420	MR			breast							50
+dbfc5646-368d-4a65-a481-a1ef7112ec50	UCSF-BR-20	DWSSFSE Diffusion	6774420	MR			breast							50
+2f66ae33-abc2-4458-a54d-fb702c1c904c	UCSF-BR-20	PJN	6343480	MR			breast							12
+6545993c-20c1-40b2-a83f-c07eaab7eeb5	UCSF-BR-20	PJN	6343468	MR			breast							12
+763846f6-3649-40bf-bda3-c079a1ee19d2	UCSF-BR-20	PJN	6343456	MR			breast							12
+56d6ded7-925e-4460-b545-89d876f515ac	UCSF-BR-20	PJN	6343444	MR			breast							12
+ad99bee2-0043-4ed5-bfd9-e67481f3d7eb	UCSF-BR-20	Dynamic-3dfgre: SER	8094152	MR			breast							60
+19286ad6-1ecc-438c-b6d3-b97e47111700	UCSF-BR-20	Dynamic-3dfgre: PE1	8058626	MR			breast							60
+3209a6da-7534-4d4b-ab0a-02a4f47f20a8	UCSF-BR-20	T1-axial-locator	2030876	MR			breast							15
+0a32bdec-989b-4a7b-896d-1238945ad2da	UCSF-BR-20	T2-FSE-Sagittal	4741312	MR			breast							35
+897a852d-ae4b-44f0-9f31-8ab8440ed5bd	UCSF-BR-20	Dynamic-3dfgre	24390302	MR			breast							180
+40e96682-b3a8-4953-8202-cca32fa978b2	UCSF-BR-20	2D/FGRE LOC	1354268	MR			breast							10
+57cbc407-e986-4488-ab08-1df9e20d519f	UCSF-BR-20	DWSSFSE Diffusion	6773040	MR			breast							50
+89cca8aa-9356-407d-9090-a60217cba886	UCSF-BR-20	DWSSFSE Diffusion	6772840	MR			breast							50
+8612b694-a13d-4f66-9c2f-77bf7e6d191e	UCSF-BR-20	Dynamic-3dfgre: SER	8230854	MR			breast							60
+1b6f52dc-3b4e-4c06-a142-dba227141fbe	UCSF-BR-20	Dynamic-3dfgre: PE1	8195382	MR			breast							60
+76745dd0-2318-4de5-bb2f-22ccfbd6d8fe	UCSF-BR-21	T1-axial-locator	2030876	MR			breast							15
+ee408b1b-0a2f-45f2-a41f-e0e3c74b618d	UCSF-BR-21	T2-FSE-Sagittal	5147674	MR			breast							38
+67cdca80-e266-4631-a5a0-c43175d3b31f	UCSF-BR-21	Dynamic-3dfgre	24389556	MR			breast							180
+72305b50-2454-4ec6-9d9a-bfc1d277e048	UCSF-BR-21	(14270/4/1)+(14270/4/1)	8130450	MR			breast							60
+35075ab3-0045-433e-b8bb-ab77151ff185	UCSF-BR-21	(14270/4/61)+(14270/4/61)	8130674	MR			breast							60
+9745a3e6-fbc6-4d33-a14f-0d3c20c1fee1	UCSF-BR-21	(14270/4/121)+(14270/4/121)	8130790	MR			breast							60
+76e48673-b3c2-445b-9714-77affc2716f7	UCSF-BR-21	PJN	5814116	MR			breast							11
+87d62358-70d7-4ff4-a0ca-9dde8dbf97b3	UCSF-BR-21	PJN	5814442	MR			breast							11
+147df3b7-73a8-4169-bf32-9192ec530209	UCSF-BR-21	PJN	5814116	MR			breast							11
+387dd993-fb72-4853-9880-bb36b7915ccc	UCSF-BR-21	PJN	5814112	MR			breast							11
+a86e5241-5ccf-4be8-a656-40b24138fd8b	UCSF-BR-21	Dynamic-3dfgre: SER	8231272	MR			breast							60
+56ceaf9d-4f16-43bd-b308-46c0c209eed7	UCSF-BR-21	Dynamic-3dfgre: PE1	8195458	MR			breast							60
+2a56786e-3dbb-4f2e-8af3-5e13ca40c003	UCSF-BR-21	T1-axial-locator	2030876	MR			breast							15
+b8224eaa-c394-4eaf-93d5-5dae990399c2	UCSF-BR-21	T2-FSE-Sagittal	5147690	MR			breast							38
+b6d73cca-f88b-4776-8a36-e163502c6cf4	UCSF-BR-21	Dynamic-3dfgre	24389860	MR			breast							180
+dec4b02b-8ecc-4975-aee4-1bb676d70ec6	UCSF-BR-21	(14712/3/1)+(14712/3/1)	8130602	MR			breast							60
+fafa432f-307f-4539-85ca-5292e5a6ee5b	UCSF-BR-21	(14712/3/61)+(14712/3/61)	8130750	MR			breast							60
+7e217b40-ee84-41c1-babe-75a4ff613705	UCSF-BR-21	(14712/3/121)+(14712/3/121)	8130866	MR			breast							60
+73f7e921-67aa-466a-a5cc-6b0984d74d25	UCSF-BR-21	Dynamic-3dfgre: SER	8230648	MR			breast							60
+b63d62e5-145a-41c4-981a-a0a49126d0fe	UCSF-BR-21	Dynamic-3dfgre: PE1	8195114	MR			breast							60
+dff79920-ccf6-4740-94cb-176db35aca0d	UCSF-BR-21	T1-axial-locator	2030876	MR			breast							15
+3be1e519-3e83-4bca-b5a8-0331a098d501	UCSF-BR-21	T2-FSE-Sagittal	4876756	MR			breast							36
+47021205-8f12-4e7e-8a25-307a2d56941f	UCSF-BR-21	Dynamic-3dfgre	24389492	MR			breast							180
+95eeea18-7af7-49eb-8a5d-e01b04f5bb1e	UCSF-BR-21	(13674/3/1)+(13674/3/1)	8130470	MR			breast							60
+21584a15-252c-478f-bf24-a02dab7e74ad	UCSF-BR-21	(13674/3/61)+(13674/3/61)	8130632	MR			breast							60
+ccaf59b0-ef27-431e-9a25-2c6554b30ec7	UCSF-BR-21	(13674/3/121)+(13674/3/121)	8130748	MR			breast							60
+ea133888-5359-41d9-9b9c-f8ff7a684fca	UCSF-BR-21	Dynamic-3dfgre: SER	8230600	MR			breast							60
+d2d12dbd-8cef-4ff3-9e89-95355ea07c98	UCSF-BR-21	Dynamic-3dfgre: PE1	8195044	MR			breast							60
+1c350774-6463-4eff-a727-23291e4df691	UCSF-BR-21	T1-axial-locator	2030756	MR			breast							15
+efddfa3c-2281-4d8d-9767-d4b50ff498e0	UCSF-BR-21	T2-FSE-Sagittal	5146322	MR			breast							38
+6920df3b-fe12-4fd9-bb00-9f6bb208752a	UCSF-BR-21	Dynamic-3dfgre	24382120	MR			breast							180
+0a8bfb11-9c5b-4aa4-b38e-e24f74da44ee	UCSF-BR-21	PJN	6342902	MR			breast							12
+6007a020-43ae-498d-82ea-179590ef1370	UCSF-BR-21	PJN	6342902	MR			breast							12
+54db29a0-8573-4db1-bcf4-445bb8fb55f7	UCSF-BR-21	PJN	6342926	MR			breast							12
+20b99061-0ab1-4f7e-957d-de7f7db3659d	UCSF-BR-21	PJN	6342926	MR			breast							12
+fb1980ef-8f46-451f-846a-d5dfa727e39c	UCSF-BR-21	Dynamic-3dfgre: SER	8227724	MR			breast							60
+f87abc4b-409c-464f-aa1e-65a611c64288	UCSF-BR-21	Dynamic-3dfgre: PE1	8192340	MR			breast							60
+dfc43698-1116-43cb-8d90-4912fe22451d	UCSF-BR-22	Axial-T1 (locator)	2030006	MR			breast							15
+5c7a39b6-31bf-4c46-9855-293af8dd5c0a	UCSF-BR-22	Sagittal-2DFSE with fat/supp.	38059244	MR			breast							72
+82550a76-29a9-41bb-bfb6-fa27e7f46efd	UCSF-BR-22	Sagittal-IR_3DFGRE	24372390	MR			breast							180
+4d9818dd-db3a-47f8-8273-bd9468dba6c8	UCSF-BR-22	PJN	6342578	MR			breast							12
+df0e58f9-ff92-4266-9362-cbad647bc2d3	UCSF-BR-22	PJN	6342548	MR			breast							12
+f7670902-fc7e-4d50-97ba-757d65b124e6	UCSF-BR-22	PJN	6342578	MR			breast							12
+a661b457-ccb7-4c1e-935f-beb3ed17c917	UCSF-BR-22	PJN	6342548	MR			breast							12
+28c4faf5-04c1-4bfa-bf8b-0d03fdc708eb	UCSF-BR-22	Sagittal-IR_3DFGRE: SER	8226266	MR			breast							60
+b9df3db6-0706-4057-a2d0-629258285dee	UCSF-BR-22	Sagittal-IR_3DFGRE: PE1	8190746	MR			breast							60
+b3529ddf-6189-4fd1-bd5c-066307019ab7	UCSF-BR-22	Axial-T1 (locator)	2031146	MR			breast							15
+a9a8ac87-35a8-46ff-8313-5dade4b08b27	UCSF-BR-22	Sagittal-2DFSE with fat/supp.	38065456	MR			breast							72
+304b670a-7b7b-4de7-914f-95ae3215965f	UCSF-BR-22	Sagittal-IR_3DFGRE	24385614	MR			breast							180
+638b2c31-58e6-4ea1-820b-fc31c100a2af	UCSF-BR-22	PJN	6343532	MR			breast							12
+b815ce2c-6888-4669-bcf8-f76bee4a1e74	UCSF-BR-22	PJN	6343914	MR			breast							12
+7285c87a-fcd3-4b6e-b915-84d04b15c9eb	UCSF-BR-22	PJN	6343556	MR			breast							12
+f302d127-3af7-4434-a6e7-d73d1181c45d	UCSF-BR-22	PJN	6343524	MR			breast							12
+033f78bf-6b0c-473d-ac6e-1ab952d0238a	UCSF-BR-22	Sagittal-IR_3DFGRE: SER	8230998	MR			breast							60
+433bd988-650b-4cda-852e-0d5039ca884e	UCSF-BR-22	Sagittal-IR_3DFGRE: PE1	8195520	MR			breast							60
+566f1dd9-9582-41da-a8d0-74f9e987c075	UCSF-BR-22	Axial-T1 (locator)	1995776	MR			breast							15
+a0834f38-fbf8-485d-a9b3-8e33da6c3413	UCSF-BR-22	Sagittal-2DFSE with fat/supp.	37896912	MR			breast							72
+8c222732-823d-4152-a42e-031787dfb09b	UCSF-BR-22	Sagittal-2DFSE with fat/supp.	18947920	MR			breast							36
+363a162f-b103-435e-bf38-565f3a45f392	UCSF-BR-22	Sagittal-IR_3DFGRE	24374334	MR			breast							180
+8076cba1-7f54-49cb-b34d-4cf2a5c40774	UCSF-BR-22	Axial-T1 (locator)	3194000	MR			breast							24
+fa9b8513-5c9e-45d5-844d-388b483ea657	UCSF-BR-22	Sagittal-EPI	5857680	MR			breast							44
+fda75981-1ca3-4be3-aaee-2710cd70cdd6	UCSF-BR-22	Sagittal-IR_3DFGRE: SER	8226910	MR			breast							60
+9cb88ceb-26d4-423a-bfd4-0b428e720018	UCSF-BR-22	Sagittal-IR_3DFGRE: PE1	8191400	MR			breast							60
+f9563366-1448-4271-a74b-6d2782a38371	UCSF-BR-23	T1-axial-locator	2030876	MR			breast							15
+c4edb37e-d9d5-4147-ac0a-b18d8bb1283a	UCSF-BR-23	T2-FSE-Sagittal	4875862	MR			breast							36
+f1947e1f-b238-401a-bbc4-f8d4d47ac801	UCSF-BR-23	Dynamic-3dfgre	135350828	MR			breast							256
+1e2b0540-8fcf-4340-be2e-bc697c60bfe8	UCSF-BR-23	PJN	6343540	MR			breast							12
+9b55833e-0c33-4a86-aa12-b55bcbc4c223	UCSF-BR-23	PJN	6343528	MR			breast							12
+63e5e811-116a-414d-bd0c-4d5828483b39	UCSF-BR-23	PJN	6343564	MR			breast							12
+2f85aa11-6f30-4cf7-a6b8-b02c8d75246a	UCSF-BR-23	PJN	6343882	MR			breast							12
+3b12a60f-3575-43e6-b28d-84a010760775	UCSF-BR-23	PJN	6343542	MR			breast							12
+2b51e2bb-da54-481e-9b57-276a91704d85	UCSF-BR-23	PJN	6343542	MR			breast							12
+4367c231-7b84-4141-8bdc-2de1a5b132d0	UCSF-BR-23	PJN	6343568	MR			breast							12
+1f18dd6e-a918-4f2f-a00a-a4c007f14de3	UCSF-BR-23	PJN	6343544	MR			breast							12
+ff954472-9d5f-4fd8-abac-3bdf9ed55e6e	UCSF-BR-23	Dynamic-3dfgre: SER	33950730	MR			breast							64
+3073aa54-d220-4a80-b4d5-c86178004fbe	UCSF-BR-23	Dynamic-3dfgre: PE1	33912556	MR			breast							64
+83a7b411-9520-4900-852f-262489ecdec9	UCSF-BR-23	T1-axial-locator	2030996	MR			breast							15
+0caf3a19-f4f7-4d20-b6d8-badb7edd5151	UCSF-BR-23	T2-FSE-Sagittal	5146988	MR			breast							38
+911e225b-6956-4314-828f-b5d6efc70a45	UCSF-BR-23	Dynamic-3dfgre	24387146	MR			breast							180
+30814b9c-85fb-4609-bd8b-1081eda4c70e	UCSF-BR-23	PJN	6343480	MR			breast							12
+d4bef516-d1b9-4c1f-9c63-4c376a3a3c32	UCSF-BR-23	PJN	6343460	MR			breast							12
+4fa16a2c-62af-4c9f-98c1-87df12d9c144	UCSF-BR-23	PJN	6343504	MR			breast							12
+46341787-019a-422c-ad6d-deb96b87a328	UCSF-BR-23	PJN	6343460	MR			breast							12
+6cc4d3ba-63d3-41c1-bc13-2b187891ba6b	UCSF-BR-23	PJN	6343480	MR			breast							12
+4bb1d8b1-09b5-4ca9-885e-85ef6a5679d0	UCSF-BR-23	PJN	6343460	MR			breast							12
+22f5619c-25a0-455d-93a0-dc7e8e674684	UCSF-BR-23	PJN	6343504	MR			breast							12
+7fbe9b62-6713-4aaf-9b56-e83e988b682f	UCSF-BR-23	PJN	6343484	MR			breast							12
+87458b2d-87f8-4b58-8e6c-2078dab41f96	UCSF-BR-23	Dynamic-3dfgre: SER	8324424	MR			breast							60
+8b4e0a82-40ec-49b8-aebc-6d2f9379aa37	UCSF-BR-23	Dynamic-3dfgre: PE1	8288876	MR			breast							60
+031e712f-05c7-4fdb-a7ba-ea7c80d24fb3	UCSF-BR-23	T1-axial-locator	2030666	MR			breast							15
+fe582b72-86c6-48b3-8b3e-7597e15d14c0	UCSF-BR-23	T2-FSE-Sagittal	5147204	MR			breast							38
+0a020830-cd80-4925-8f3c-983c0c1bffb1	UCSF-BR-23	Dynamic-3dfgre	32516502	MR			breast							240
+4c1cf014-8b7c-46c5-825e-bfebdb39f5a3	UCSF-BR-23	(13623/4/1)+(13623/4/1)	8129734	MR			breast							60
+752a5a7b-93a3-4a9f-bce6-92ddf054a61d	UCSF-BR-23	(13623/4/61)+(13623/4/61)	8129914	MR			breast							60
+c6c3de29-82f2-41fa-aa24-8606d87df752	UCSF-BR-23	(13623/4/121)+(13623/4/121)	8130026	MR			breast							60
+bd277943-2597-4c7a-827f-9b7e872a3c37	UCSF-BR-23	(13623/4/181)+(13623/4/181)	8130026	MR			breast							60
+0014bd1f-ee41-48ad-a407-f261ff76e4a6	UCSF-BR-23	Dynamic-3dfgre: SER	8325990	MR			breast							60
+cdbe1544-c66a-41bd-8cef-db2641c53c88	UCSF-BR-23	Dynamic-3dfgre: PE1	8290608	MR			breast							60
+9eb6b173-64b6-46f1-b6a4-83e4d55cc1cb	UCSF-BR-24	T1-axial-locator	2030756	MR			breast							15
+94716e0a-e5d0-4cd6-9e19-2b1f6a6cdf3c	UCSF-BR-24	T2-FSE-Sagittal	4875646	MR			breast							36
+6df0e8ac-666f-4546-ab5c-d169b4df87a6	UCSF-BR-24	Dynamic-3dfgre	24388960	MR			breast							180
+2b21b167-b1e3-42a4-ae0d-ab0c66acf684	UCSF-BR-24	2D/FGRE LOC	1354208	MR			breast							10
+efe9dd87-20fb-4bb7-90bc-35cc0643d31c	UCSF-BR-24	DWSSFSE Diffusion	6773102	MR			breast							50
+a07c9299-a616-4328-87ae-a41b4cd39b21	UCSF-BR-24	DWSSFSE Diffusion	6772740	MR			breast							50
+b8d31e5c-f1a2-47db-80d2-da4981005447	UCSF-BR-24	Dynamic-3dfgre: SER	8230728	MR			breast							60
+27ac4615-4b9a-4745-aa3c-adad6aad5d90	UCSF-BR-24	Dynamic-3dfgre: PE1	8195246	MR			breast							60
+74e6034d-daba-40e5-b156-308c168499b5	UCSF-BR-24	T1-axial-locator	2030876	MR			breast							15
+9cd9612e-7aeb-4d23-adba-a86c14337d6a	UCSF-BR-24	T2-FSE-Sagittal	4876772	MR			breast							36
+1f06f926-e40a-4ecd-9fd7-e063a076551f	UCSF-BR-24	Dynamic-3dfgre	24384084	MR			breast							180
+3d0a7b25-aa93-429c-af22-a65d8021298a	UCSF-BR-24	PJN	6342974	MR			breast							12
+81972770-688f-41e0-bcc1-dd7c1741c5ad	UCSF-BR-24	PJN	6342972	MR			breast							12
+97aab85e-1ffa-407a-9694-5de1d55a5631	UCSF-BR-24	PJN	6343022	MR			breast							12
+d8d52da5-61ab-434a-81da-9138a0cd041e	UCSF-BR-24	PJN	6343020	MR			breast							12
+12f7663a-142f-43ec-b830-6b2f0615aef7	UCSF-BR-24	Dynamic-3dfgre: SER	8228852	MR			breast							60
+ce66c290-225f-464b-b302-39802631363e	UCSF-BR-24	Dynamic-3dfgre: PE1	8193352	MR			breast							60
+5f201e7a-6bb7-4d58-80cc-d6a6365b8d81	UCSF-BR-24	T1-axial-locator	2030876	MR			breast							15
+5fdfee74-2fda-47d1-b209-c8616a706493	UCSF-BR-24	T2-FSE-Sagittal	4876012	MR			breast							36
+f5c54019-5629-4115-b064-95bf36012e80	UCSF-BR-24	Dynamic-3dfgre	8128764	MR			breast							60
+a8adae68-f80f-46ce-96c9-d079bdbf4e6a	UCSF-BR-24	Dynamic-3dfgre	24386878	MR			breast							180
+637b5094-18bd-47a6-a073-52330312966c	UCSF-BR-24	2D/FGRE LOC	1354946	MR			breast							10
+76f9f1b9-d113-45b3-8597-667b36027606	UCSF-BR-24	DWSSFSE Diffusion	2710720	MR			breast							20
+ee822c24-1c3a-4ca9-85a9-be52e94747d3	UCSF-BR-24	DWSSFSE Diffusion	6776398	MR			breast							50
+2dd7caab-3949-496d-8865-b8a6fcc96019	UCSF-BR-24	DWSSFSE Diffusion	6776030	MR			breast							50
+79ed70af-d0d6-492f-8bd7-a5e856260578	UCSF-BR-24	PJN	19028522	MR			breast							36
+100b6d30-969d-4bde-976e-832dba6b927b	UCSF-BR-24	(17263/4/1)+(17263/4/1)	8129608	MR			breast							60
+891c823e-3f67-498c-ac64-008fd4acdbb6	UCSF-BR-24	(17263/4/61)+(17263/4/61)	8129752	MR			breast							60
+29f405ea-1e56-4889-b48e-03906e9adc06	UCSF-BR-24	(17263/4/121)+(17263/4/121)	8129876	MR			breast							60
+62f6a57d-5c4c-498b-b2d4-bb093f44e9b1	UCSF-BR-24	Dynamic-3dfgre: SER	8277928	MR			breast							60
+ead48141-7553-4fd5-bf26-ca7d67cf139a	UCSF-BR-24	Dynamic-3dfgre: PE1	8242512	MR			breast							60
+6edf6b01-f7b3-4104-8ed3-8a61026da4ca	UCSF-BR-25	T1-axial-locator	2030786	MR			breast							15
+72896d15-cbf1-4ea5-9d78-ba22fe029574	UCSF-BR-25	T2-FSE-Sagittal	5147418	MR			breast							38
+cc2df3c5-9034-44ac-a2a1-8b3ea9e6c674	UCSF-BR-25	Dynamic-3dfgre	24388270	MR			breast							180
+1c0714c6-a47c-4303-90a9-7aa799fbfa73	UCSF-BR-25	2D/FGRE LOC	1354180	MR			breast							10
+40dc18d5-0fb9-4b7d-84ae-6b195c826b2a	UCSF-BR-25	(13730/3/1)+(13730/3/1)	8130002	MR			breast							60
+b222d1f2-ec9f-4221-8a56-4dff36d5642f	UCSF-BR-25	(13730/3/61)+(13730/3/61)	8130258	MR			breast							60
+c36087c9-2047-447e-bf96-7d5cc7fa1545	UCSF-BR-25	(13730/3/121)+(13730/3/121)	8130368	MR			breast							60
+d88b4b8b-bd4f-465d-800f-89c57c8acc8d	UCSF-BR-25	Summary Series	1221222	MR			breast							9
+dae70cae-6e8e-45f5-aac9-581bf4eee8bc	UCSF-BR-25	Dynamic-3dfgre: SER	8230700	MR			breast							60
+6ba89bbf-1753-473b-af38-09c06e5d63c1	UCSF-BR-25	Dynamic-3dfgre: PE1	8194944	MR			breast							60
+5b22bea6-bc7f-4cbf-996a-d9933a83be7a	UCSF-BR-25	T1-axial-locator	2030876	MR			breast							15
+6a202012-67ed-4044-80dc-e4658be91220	UCSF-BR-25	T2-FSE-Sagittal	4876650	MR			breast							36
+1ff00ac9-0680-4b5c-8e3d-d82522ff94d6	UCSF-BR-25	Dynamic-3dfgre	24388888	MR			breast							180
+965b5c4b-e6b3-4c12-99ca-c662e5f0db71	UCSF-BR-25	(13836/3/1)+(13836/3/1)	8130222	MR			breast							60
+89e8c08d-74d4-4179-b00f-fd853e7dd6b4	UCSF-BR-25	(13836/3/61)+(13836/3/61)	8130444	MR			breast							60
+7c6c0831-ca67-4609-9645-29b95c727545	UCSF-BR-25	(13836/3/121)+(13836/3/121)	8130580	MR			breast							60
+28c88583-6b31-4b22-ab06-3fa3fcac32bd	UCSF-BR-25	Dynamic-3dfgre: SER	8230804	MR			breast							60
+c57dfdfd-b322-4960-bcbc-db5f4ce6cce2	UCSF-BR-25	Dynamic-3dfgre: PE1	8195050	MR			breast							60
+dccfb8e8-c34d-486f-b127-a9b33cdb759d	UCSF-BR-25	T1-axial-locator	2030876	MR			breast							15
+de029b25-0ee1-4efd-ace8-d79f4e5f1d0a	UCSF-BR-25	T2-FSE-Sagittal	4876644	MR			breast							36
+9884dfd9-4276-4aa5-8021-91fb7aa00e78	UCSF-BR-25	Dynamic-3dfgre	24389804	MR			breast							180
+33355210-1ecb-4239-9aca-fe3666a0f5a6	UCSF-BR-25	(14216/3/1)+(14216/3/1)	8130580	MR			breast							60
+98b37cf6-c060-4fd3-8a96-4135096767dd	UCSF-BR-25	(14216/3/61)+(14216/3/61)	8130726	MR			breast							60
+28df90ff-096b-4b06-91da-487f8b505d8f	UCSF-BR-25	(14216/3/121)+(14216/3/121)	8130856	MR			breast							60
+453847c2-ad1e-4807-8884-3ceccf27888a	UCSF-BR-25	Dynamic-3dfgre: SER	8230616	MR			breast							60
+cb2a15da-dd20-4d13-8d77-9342512e2e01	UCSF-BR-25	Dynamic-3dfgre: PE1	8195080	MR			breast							60
+c50528ee-72e6-401c-ba14-79db2db0e122	UCSF-BR-26	Axial-T1 (locator)	1997036	MR			breast							15
+ea7b93da-249f-488d-90d3-75415403eb5e	UCSF-BR-26	Sagittal-2DFSE with fat/supp.	37903380	MR			breast							72
+bf8c7003-ba7b-45cf-b70a-b7d39296dafd	UCSF-BR-26	Sagittal-IR_3DFGRE	24389754	MR			breast							180
+c712e389-8551-4e6d-898a-86eb4d591fb7	UCSF-BR-26	PJN	6343660	MR			breast							12
+138105fd-5328-4a8b-9b7c-fa6579c6360b	UCSF-BR-26	PJN	6343666	MR			breast							12
+6a2be097-28e6-431c-a3fa-75656b8832c4	UCSF-BR-26	PJN	6343684	MR			breast							12
+5f115dd3-d6dc-40b1-a13d-460ee07ccd0d	UCSF-BR-26	PJN	6343690	MR			breast							12
+097c1d4d-14da-4e4e-90bb-56b0ca9c8934	UCSF-BR-26	Sagittal-IR_3DFGRE: SER	8231258	MR			breast							60
+2c36331d-db2d-4d85-8b20-d12473607b44	UCSF-BR-26	Sagittal-IR_3DFGRE: PE1	8196024	MR			breast							60
+e2a20366-fc0e-421a-b53d-00869b7932ac	UCSF-BR-26	Axial-T1 (locator)	1997036	MR			breast							15
+19da49c5-d699-481c-8f34-79379e73b092	UCSF-BR-26	Sagittal-2DFSE with fat/supp.	37901088	MR			breast							72
+1fdf3127-8b2d-428d-b951-bb3d87413b04	UCSF-BR-26	Sagittal-IR_3DFGRE	24394014	MR			breast							180
+e0a077a7-15b2-4166-8033-f99b0c9c5186	UCSF-BR-26	PJN	6343566	MR			breast							12
+9500cde0-8668-492e-96a4-7347fb226ff4	UCSF-BR-26	PJN	6343570	MR			breast							12
+b4291eba-c4df-4a4a-9a91-112dc69477ab	UCSF-BR-26	PJN	5814922	MR			breast							11
+b0565aa8-c794-4bb7-ad8a-5eafb8258063	UCSF-BR-26	PJN	6343594	MR			breast							12
+329a8485-659e-4e8a-9f59-12e66c6d7e16	UCSF-BR-26	Sagittal-IR_3DFGRE: SER	8233014	MR			breast							60
+3ecbb6da-deaf-438b-a95f-a286769f0877	UCSF-BR-26	Sagittal-IR_3DFGRE: PE1	8197414	MR			breast							60
+59156513-2b64-49bd-9cf0-668496405f4d	UCSF-BR-26	Sagittal-2DFSE with fat/supp.	5149014	MR			breast							38
+bfebe954-021c-4e7d-8261-7c7a877b5f3b	UCSF-BR-26	Sagittal-IR_3DFGRE	24384906	MR			breast							180
+1ff4c337-50b3-431f-b862-319213aa8006	UCSF-BR-26	Sagittal-IR_3DFGRE: SER	8230762	MR			breast							60
+2cc26d99-e250-469e-ac13-185552fdfe42	UCSF-BR-26	Sagittal-IR_3DFGRE: PE1	8195220	MR			breast							60
+8a420f92-9b7c-4951-b9e7-f92e9aa9a0e4	UCSF-BR-27	Axial-T1 (locator)	1995776	MR			breast							15
+dec5e87f-68c4-40a5-aa37-60800450de59	UCSF-BR-27	Sagittal-IR_3DFGRE	24373044	MR			breast							180
+60f88e7b-677a-4ff1-a6dd-e46dd5993950	UCSF-BR-27	PJN	6342656	MR			breast							12
+261e77f0-7726-402d-bb3c-fffca747d6ae	UCSF-BR-27	PJN	6342618	MR			breast							12
+28c3941f-4f54-4d4e-a6fe-170d0e5bbc78	UCSF-BR-27	PJN	6342704	MR			breast							12
+f82ccb86-d71d-4e0e-9ff3-af06e084eb76	UCSF-BR-27	PJN	6342666	MR			breast							12
+682f475c-6dc8-45a2-baca-e2ba9269b82e	UCSF-BR-27	Sagittal-IR_3DFGRE: SER	8226942	MR			breast							60
+0f8e1f50-d8a6-426c-91ac-5a1ee1ee5d21	UCSF-BR-27	Sagittal-IR_3DFGRE: PE1	8191202	MR			breast							60
+3f185730-9382-4b5f-ae89-95668af4dd6e	UCSF-BR-27	Axial-T1 (locator)	2030546	MR			breast							15
+20216647-eaa6-4faa-a6fa-04d5d42923ab	UCSF-BR-27	Sagittal-2DFSE with fat/supp.	9749552	MR			breast							72
+2f35abb8-3c13-43e9-832c-24dd84160b94	UCSF-BR-27	Sagittal-IR_3DFGRE	24376950	MR			breast							180
+16ad424e-0395-414a-911c-bc176e824fde	UCSF-BR-27	PJN	6342846	MR			breast							12
+856e7685-04c3-4b86-a589-94ac4d8a1604	UCSF-BR-27	PJN	6342838	MR			breast							12
+5bb874ed-c238-4269-a0cb-9b3c7cbfca2d	UCSF-BR-27	PJN	6343414	MR			breast							12
+62d1f5ab-f067-4ced-8efe-e0bb0ee22cc4	UCSF-BR-27	PJN	6343442	MR			breast							12
+9fbfc8b2-68f7-4ac6-adf6-5ee2da0cdb27	UCSF-BR-27	Sagittal-IR_3DFGRE: SER	8228844	MR			breast							60
+0594e800-1d1c-409e-997b-c5a12700d979	UCSF-BR-27	Sagittal-IR_3DFGRE: PE1	8193294	MR			breast							60
+b0cd6804-4e7e-4da1-a861-6f3a579ab692	UCSF-BR-28	T1-axial-locator	2030786	MR			breast							15
+ec01d7a4-119b-48ff-8392-7c22be70aa93	UCSF-BR-28	T2-FSE-Sagittal	4876712	MR			breast							36
+a272afd6-596d-4525-8ed6-1109cbda7e8d	UCSF-BR-28	Dynamic-3dfgre	8128120	MR			breast							60
+1245346d-1b81-4c93-a895-ec7ad3fb6d3d	UCSF-BR-28	Dynamic-3dfgre	24384874	MR			breast							180
+984de21a-f3c0-4db9-ba48-ab300741a6ee	UCSF-BR-28	Dynamic-3dfgre: SER	8274692	MR			breast							60
+e37e05bb-371f-47ff-bbe6-d6f2757e65d8	UCSF-BR-28	Dynamic-3dfgre: PE1	8238974	MR			breast							60
+10a34ff6-fa9a-4f4f-9099-dcebe0e71ffb	UCSF-BR-28	T1-axial-locator	2030876	MR			breast							15
+c5cfc966-890c-4255-a0aa-4f3c3c70e0f4	UCSF-BR-28	T1-axial-locator	2030876	MR			breast							15
+a7dbc4a7-8d1f-4d0e-9b0a-7883c6095330	UCSF-BR-28	T2-FSE-Sagittal	4877076	MR			breast							36
+510a1914-872c-4f96-98f1-57096d5f77ff	UCSF-BR-28	Dynamic-3dfgre (left)	8129478	MR			breast							60
+5241f362-ac17-48da-95b0-5dff88d2143d	UCSF-BR-28	Dynamic-3dfgre	24387928	MR			breast							180
+7de838c0-7758-4dba-bf21-9760b891e22d	UCSF-BR-28	(17678/5/1)+(17678/5/1)	8129936	MR			breast							60
+497338a0-a0e6-4aac-adf4-863f9aeea4c0	UCSF-BR-28	(17678/5/61)+(17678/5/61)	8130112	MR			breast							60
+2117288f-b4aa-4bcb-bc0e-9099df436420	UCSF-BR-28	(17678/5/121)+(17678/5/121)	8130238	MR			breast							60
+24145c9c-c1d9-430a-a33a-c1f54a8b5fe8	UCSF-BR-28	PJN	19028700	MR			breast							36
+88ac51b7-8aee-46e8-a540-d23dca7b26fd	UCSF-BR-28	Dynamic-3dfgre: SER	8279882	MR			breast							60
+4737fe0c-f5d8-4c8b-ba83-f4afb466a8e1	UCSF-BR-28	Dynamic-3dfgre: PE1	8244394	MR			breast							60
+06afa442-cb76-4d7e-8016-98b15858431b	UCSF-BR-29	Axial-T1 (locator)	2030546	MR			breast							15
+d0be0797-d9cd-464d-b765-f59404a8de8e	UCSF-BR-29	Sagittal-2DFSE with fat/supp.	19031112	MR			breast							36
+8c30948d-10c1-4a06-b757-fe7e73afd905	UCSF-BR-29	Sagittal-IR_3DFGRE	24382764	MR			breast							180
+70db4d0e-7e39-4707-a3ec-a2158673051e	UCSF-BR-29	PJN	6342852	MR			breast							12
+25401de2-f110-48d5-a1a5-0c5d9e953cb4	UCSF-BR-29	PJN	6342834	MR			breast							12
+94d0088a-587f-4724-a2ad-4a92dfd83e02	UCSF-BR-29	PJN	6342852	MR			breast							12
+235f478e-57ad-4198-8cf8-16b2f1cb430d	UCSF-BR-29	PJN	6342834	MR			breast							12
+d21b6dad-eccd-41cb-abdc-9f8d28554a6b	UCSF-BR-29	Sagittal-IR_3DFGRE: SER	8230116	MR			breast							60
+3e75d38a-f674-42aa-83ac-b9f35a6a0aba	UCSF-BR-29	Sagittal-IR_3DFGRE: PE1	8194358	MR			breast							60
+7d32e3a3-d01c-4f1b-868a-299ab7966391	UCSF-BR-29	Axial-T1 (locator)	2030636	MR			breast							15
+3147e711-7518-41a0-8b03-92a23be48f91	UCSF-BR-29	Sagittal-2DFSE with fat/supp.	38062416	MR			breast							72
+3df13839-0f2f-4ae7-9877-546e38108084	UCSF-BR-29	Sagittal-IR_3DFGRE	24384402	MR			breast							180
+772f0313-2043-4c3b-bc8e-9675bacd788e	UCSF-BR-29	PJN	6342950	MR			breast							12
+951c4cd3-b81a-4552-9bb5-8aa8ccda3458	UCSF-BR-29	PJN	6342930	MR			breast							12
+59f2cd61-d202-4f9b-95fc-b746c0802c19	UCSF-BR-29	PJN	5814382	MR			breast							11
+34658b39-db5d-4a13-98ed-c8f0cc925928	UCSF-BR-29	PJN	6342978	MR			breast							12
+1821a5f8-bb4e-4ff4-84da-545d78f64e8a	UCSF-BR-29	Sagittal-IR_3DFGRE: SER	8229874	MR			breast							60
+1345316f-4167-4938-a5f5-e0049f492c4a	UCSF-BR-29	Sagittal-IR_3DFGRE: PE1	8194442	MR			breast							60
+b10f3916-7984-4992-b093-6ec27f9ed993	UCSF-BR-30	T1-axial-locator	2030876	MR			breast							15
+6023ec4f-086f-401c-a4c9-2e7f62b06783	UCSF-BR-30	T2-FSE-Sagittal	5147538	MR			breast							38
+5daea7bb-ed2e-44b9-b2f1-65c2d4af0b4b	UCSF-BR-30	Dynamic-3dfgre	24387566	MR			breast							180
+bfb55f8f-0468-49f2-b31d-9e9aa000d0c7	UCSF-BR-30	2D/FGRE LOC	1354280	MR			breast							10
+6c11a82d-def0-4e8c-9ada-a85ca809a075	UCSF-BR-30	DWSSFSE Diffusion	6772900	MR			breast							50
+dd8a1bc8-d8a1-420c-87ea-11866ffef031	UCSF-BR-30	DWSSFSE Diffusion	6773100	MR			breast							50
+096d68f6-4ce8-4d28-b6e2-d089fa30264f	UCSF-BR-30	(14328/3/1)+(14328/3/1)	8129786	MR			breast							60
+1fd2a833-32a9-4160-b880-00d1a4899d73	UCSF-BR-30	(14328/3/61)+(14328/3/61)	8130012	MR			breast							60
+18d8df1f-f186-4dbf-b336-afa67d6052a3	UCSF-BR-30	(14328/3/121)+(14328/3/121)	8130126	MR			breast							60
+d9dbd70f-0a00-4b47-97b2-f2fb8b343f32	UCSF-BR-30	Summary Series	814124	MR			breast							6
+c4dcde6f-4d62-40ee-8f2e-1fbbc768332d	UCSF-BR-30	Dynamic-3dfgre: SER	8230234	MR			breast							60
+b894d817-d38d-4f94-af9f-50c4536f86ba	UCSF-BR-30	Dynamic-3dfgre: PE1	8194492	MR			breast							60
+cc61f7cb-ffb0-4d28-8d00-f27eba61dc32	UCSF-BR-30	T1-axial-locator	2030876	MR			breast							15
+cf98634a-6af5-4507-8014-2b98a3ce13fd	UCSF-BR-30	T2-FSE-Sagittal	4875796	MR			breast							36
+d29edcd9-4e68-464f-81ec-78488875c2f9	UCSF-BR-30	Dynamic-3dfgre	24384088	MR			breast							180
+1fb25485-e5ee-412f-8722-9c09753446fa	UCSF-BR-30	2D/FGRE LOC	1354632	MR			breast							10
+a158bad1-a437-4fd4-bd21-06d499a470a9	UCSF-BR-30	DWSSFSE Diffusion	6774860	MR			breast							50
+e8e6982c-65f8-4554-a791-f4d6ff0bb2ee	UCSF-BR-30	DWSSFSE Diffusion	6774860	MR			breast							50
+c4237ddc-6233-41c7-a545-4b7203bf1654	UCSF-BR-30	(14605/3/1)+(14605/3/1)	8128628	MR			breast							60
+fa01964c-9452-4fbf-a61f-713c32c5350d	UCSF-BR-30	(14605/3/61)+(14605/3/61)	8128852	MR			breast							60
+d2743ea9-cb23-477f-b742-cd84273c9d7a	UCSF-BR-30	(14605/3/121)+(14605/3/121)	8128966	MR			breast							60
+b2d46d0e-d9c9-4879-8050-3d4bef362d48	UCSF-BR-30	Dynamic-3dfgre: SER	8229038	MR			breast							60
+1b585f76-b0d1-4289-8f7c-8c3e603f6f70	UCSF-BR-30	Dynamic-3dfgre: PE1	8193304	MR			breast							60
+6ec0cdbd-8169-4a2b-8b7e-3435ab8640a3	UCSF-BR-30	T1-axial-locator	2030756	MR			breast							15
+325c1e3f-5f35-431f-973f-1eaa6a264af2	UCSF-BR-30	T2-FSE-Sagittal	4876596	MR			breast							36
+95746371-3021-42d5-aff5-5e9771ac3a1d	UCSF-BR-30	Dynamic-3dfgre	24388766	MR			breast							180
+6fb9bbff-9696-4270-994d-9f8a4457a236	UCSF-BR-30	2D/FGRE LOC	1354556	MR			breast							10
+bf28e90d-46aa-4844-ba51-d86bd4c82ce1	UCSF-BR-30	DWSSFSE Diffusion	6774480	MR			breast							50
+232d5161-5bce-474d-8874-89418ee611b7	UCSF-BR-30	DWSSFSE Diffusion	6774480	MR			breast							50
+2e1ad215-cfe3-4bfa-bfad-693bff471dd4	UCSF-BR-30	(13499/3/1)+(13499/3/1)	8130204	MR			breast							60
+c1ca1a89-d5e2-460a-97d5-f2c174540b11	UCSF-BR-30	(13499/3/61)+(13499/3/61)	8130400	MR			breast							60
+3e48ae51-d2fe-42c5-b7d5-1d7fc01ba542	UCSF-BR-30	(13499/3/121)+(13499/3/121)	8130520	MR			breast							60
+6bed4133-a41d-4bb3-9a18-08ad3e39853b	UCSF-BR-30	Dynamic-3dfgre: SER	8230822	MR			breast							60
+c809815f-f8e6-46f1-9223-30cfc48ab959	UCSF-BR-30	Dynamic-3dfgre: PE1	8195082	MR			breast							60
+fbd520d6-ca27-44f5-ba6a-ff41c998f48e	UCSF-BR-31	T1-axial-locator	2030756	MR			breast							15
+c697e4b0-7e68-417c-b44a-04cd4397f1a1	UCSF-BR-31	T2-FSE-Sagittal	4876876	MR			breast							36
+cfe7f27e-94fb-4033-9c09-4a2098c2232f	UCSF-BR-31	Dynamic-3dfgre	24386712	MR			breast							180
+6d68deb6-71fc-4874-9a60-5ecf0867319e	UCSF-BR-31	2D/FGRE LOC	2708480	MR			breast							20
+fd30cacd-fd97-4b4d-bcad-003b16567205	UCSF-BR-31	DWSSFSE Diffusion	6772892	MR			breast							50
+5c90aaed-46c2-4441-9919-0f2432aa703d	UCSF-BR-31	DWSSFSE Diffusion	6772500	MR			breast							50
+581eb0f9-3595-42ad-94ec-e9260677340f	UCSF-BR-31	Dynamic-3dfgre: SER	8230206	MR			breast							60
+1c5aaa30-82db-486d-845a-553e4dc14faf	UCSF-BR-31	Dynamic-3dfgre: PE1	8194426	MR			breast							60
+3c6fdbfa-7e81-4781-b179-4483dc67fbf3	UCSF-BR-31	T1-axial-locator	2030876	MR			breast							15
+81e61a81-c6cf-4f7e-8147-5cd42b2523e6	UCSF-BR-31	T2-FSE-Sagittal	4876980	MR			breast							36
+dabd1995-e2dc-4fdc-ab1a-36256323ac57	UCSF-BR-31	Dynamic-3dfgre	24387204	MR			breast							180
+82e33533-b4ce-4a41-b585-664a9d0f113d	UCSF-BR-31	2D/FGRE LOC	1354360	MR			breast							10
+d0a0c92c-2095-4f5c-870a-4e849d7c9301	UCSF-BR-31	DWSSFSE Diffusion	6773498	MR			breast							50
+0055a0d7-3c2d-44f5-9a1e-498bba782491	UCSF-BR-31	DWSSFSE Diffusion	6773100	MR			breast							50
+b9526b34-ae7d-4b6f-a471-d497cfc305df	UCSF-BR-31	Dynamic-3dfgre: SER	8229892	MR			breast							60
+a1c082a8-c245-4743-b749-ec4e4a665474	UCSF-BR-31	Dynamic-3dfgre: PE1	8194332	MR			breast							60
+5e69194b-3e04-4d77-85d7-15814d55d3f1	UCSF-BR-31	T1-axial-locator	2030786	MR			breast							15
+10f953a8-3c3b-4827-b9ae-7a5d807cad61	UCSF-BR-31	T2-FSE-Sagittal	4876986	MR			breast							36
+9d3c55ec-d6a2-4a56-848d-b89f5f705cef	UCSF-BR-31	Dynamic-3dfgre	24385806	MR			breast							180
+4a0b451b-bae1-4b8d-af58-e7f9b2ebc984	UCSF-BR-31	2D/FGRE LOC	1354944	MR			breast							10
+65858af3-8274-406d-88d8-48b2156ae4aa	UCSF-BR-31	DWSSFSE Diffusion	6774732	MR			breast							50
+89bbd7bd-0d68-429c-9084-d6a6cd972635	UCSF-BR-31	DWSSFSE Diffusion	6774320	MR			breast							50
+84efdd72-6325-47bf-932c-1bba2978a995	UCSF-BR-31	LEFT LATE POST T2-FSE-Sagittal	4742996	MR			breast							35
+9f62f5ad-10d1-4045-9083-d2fe61369024	UCSF-BR-31	PJN	19028470	MR			breast							36
+12230f76-7b41-45dd-bb6a-50da5b78377f	UCSF-BR-31	PJN	19029358	MR			breast							36
+e94cf012-a9e9-4c56-b6d4-99f96b7d78dc	UCSF-BR-31	(17652/3/1)+(17652/3/1)	8129228	MR			breast							60
+fbf73e6d-c631-4549-903c-ddc58cbb4cab	UCSF-BR-31	(17652/3/61)+(17652/3/61)	8129406	MR			breast							60
+b7e11e93-5158-4934-8e99-22990d45dd8e	UCSF-BR-31	(17652/3/121)+(17652/3/121)	8129530	MR			breast							60
+38e9983d-897d-45aa-b1e0-6fb2c7c80a1d	UCSF-BR-31	Dynamic-3dfgre: SER	8229796	MR			breast							60
+0b9d2421-1af8-4186-9c47-240dcd57a5f8	UCSF-BR-31	Dynamic-3dfgre: PE1	8194208	MR			breast							60
+3ecef6d3-e6e6-48dc-8d36-e9ff752b6ec4	UCSF-BR-31	T1-axial-locator	2030246	MR			breast							15
+3c203df4-ae7d-4e9f-904c-4e40cf364c21	UCSF-BR-31	T2-FSE-Sagittal	4875726	MR			breast							36
+b241d316-4e3a-4d3f-93dd-efcebd3b40d2	UCSF-BR-31	Dynamic-3dfgre	24385808	MR			breast							180
+64527424-6284-409c-8a6f-b230e5eafc96	UCSF-BR-31	2D/FGRE LOC	1354556	MR			breast							10
+b7f6dfa2-e791-4f8f-bdc3-5f4206a759c3	UCSF-BR-31	DWSSFSE Diffusion	6774492	MR			breast							50
+9ce1d28a-61d6-48a1-90ba-3bc1c07475bb	UCSF-BR-31	DWSSFSE Diffusion	6774080	MR			breast							50
+c5ccaf9f-e4e6-4ef7-82aa-f65776ea66a2	UCSF-BR-31	(18243/3/1)+(18243/3/1)	8127444	MR			breast							60
+5d4531f9-7d6f-4f36-9894-974999e9c469	UCSF-BR-31	(18243/3/61)+(18243/3/61)	8127598	MR			breast							60
+dcb308f6-9162-4748-9801-69a4da62119d	UCSF-BR-31	(18243/3/121)+(18243/3/121)	8127724	MR			breast							60
+f8712c7a-3a6f-45cf-bcf3-f0b50e283252	UCSF-BR-31	PJN	19027210	MR			breast							36
+8eeaf29d-31be-40ca-98c5-06013617af1d	UCSF-BR-31	PJN	19027188	MR			breast							36
+d53ef890-f5f2-49d7-ae2c-a88c759419e7	UCSF-BR-31	PJN	19027210	MR			breast							36
+46779113-0e43-48ea-9562-702b395c3f23	UCSF-BR-31	PJN	19027188	MR			breast							36
+5ca9e7e2-7749-4d62-bd96-1c5fc7838044	UCSF-BR-31	Dynamic-3dfgre: SER	8229708	MR			breast							60
+d2735455-737a-4464-a14b-6c881a4d7bee	UCSF-BR-31	Dynamic-3dfgre: PE1	8194220	MR			breast							60
+299f354a-647f-4e08-9bf7-98430373bbda	UCSF-BR-32	Axial-T1 (locator)	2030546	MR			breast							15
+bce15d10-a957-4546-8011-f80c2ecc99f7	UCSF-BR-32	Sagittal-2DFSE with fat/supp.	38061816	MR			breast							72
+3ee31539-b113-4d0f-b759-871bfd992e58	UCSF-BR-32	Sagittal-IR_3DFGRE	24379356	MR			breast							180
+b2b4062a-509f-42de-8c30-b671e424f875	UCSF-BR-32	PJN	6343012	MR			breast							12
+12601109-0b53-40c8-8c9b-16581364ce23	UCSF-BR-32	PJN	6343000	MR			breast							12
+ee198b64-76c5-45d0-a071-c9a815b40b31	UCSF-BR-32	PJN	6343036	MR			breast							12
+6f8f69be-7112-41bd-86f3-0b672b32b220	UCSF-BR-32	PJN	6343024	MR			breast							12
+09eb787a-884c-491a-82d5-06f9a4a80faf	UCSF-BR-32	Sagittal-IR_3DFGRE: SER	8228858	MR			breast							60
+76aab341-91a1-4566-b69b-cd5e06f7ee38	UCSF-BR-32	Sagittal-IR_3DFGRE: PE1	8193342	MR			breast							60
+f7369371-4acc-4e87-9a5c-abf3690512f2	UCSF-BR-32	Axial-T1 (locator)	2030576	MR			breast							15
+2e3ec5b3-1892-4c51-a1a7-7a7cffe3259e	UCSF-BR-32	Sagittal-2DFSE with fat/supp.	38062656	MR			breast							72
+31aef573-eebc-4542-8f64-aab38cab4125	UCSF-BR-32	R BREAST,Sag,3D,Gradient Echo	24381882	MR			breast							180
+d9168007-b400-494f-a53b-c6748957fb68	UCSF-BR-32	PJN	6343056	MR			breast							12
+29dac4bc-72bc-4d77-a327-eff4c29dc0be	UCSF-BR-32	PJN	6343026	MR			breast							12
+b2946b43-6956-4145-aa60-8d77c0933a46	UCSF-BR-32	PJN	6343080	MR			breast							12
+f283ae60-0476-4fb9-aaf9-054edefc5140	UCSF-BR-32	PJN	6343050	MR			breast							12
+c204e5f0-b0fa-4ccb-b380-b303377ee32f	UCSF-BR-32	R BREAST,Sag,3D,Gradient Echo: SER	8229600	MR			breast							60
+9760b9bf-4b4e-4e70-bd14-b612c35e7596	UCSF-BR-32	R BREAST,Sag,3D,Gradient Echo: PE1	8194076	MR			breast							60
+9f9fe065-3e59-4d52-a5b4-380a20c108d7	UCSF-BR-33	T1-axial-locator	2030876	MR			breast							15
+580b4b49-bc71-479f-9430-fb53cde08530	UCSF-BR-33	T2-FSE-Sagittal	4876798	MR			breast							36
+54c82cbb-a3fa-4e2b-9807-95e8ce3ed34c	UCSF-BR-33	Dynamic-3dfgre	24386262	MR			breast							180
+ea30dc4e-d7fd-42dd-b1f8-d78f495794d1	UCSF-BR-33	2D/FGRE LOC	1354400	MR			breast							10
+f42c9efc-43df-4e48-abb8-c532c19ece1f	UCSF-BR-33	DWSSFSE Diffusion	6773696	MR			breast							50
+312a1925-7837-4cc7-bd87-73451aaae55e	UCSF-BR-33	DWSSFSE Diffusion	6773300	MR			breast							50
+eb99a00a-4937-4a73-8681-3298eced1e45	UCSF-BR-33	PJN	18500212	MR			breast							35
+d84ee418-df65-4558-8f63-5516bfb69256	UCSF-BR-33	Summary Series	1600296	MR			breast							6
+8dc53476-47e6-4c2f-8edd-226a97814aeb	UCSF-BR-33	PJN	5813822	MR			breast							11
+51b73ac3-fc16-4096-84c2-2cefa2b45296	UCSF-BR-33	PJN	5814150	MR			breast							11
+f92087cd-e71c-4d19-81d3-a029a7471af1	UCSF-BR-33	PJN	5813822	MR			breast							11
+3a1a6869-e489-4d33-a5fb-ca08e3eac948	UCSF-BR-33	PJN	5813820	MR			breast							11
+8ab391ea-e7fe-4c74-b39b-b37937f2f124	UCSF-BR-33	Dynamic-3dfgre: SER	8229626	MR			breast							60
+10a0086d-0d4b-471e-89d5-b69e6d659754	UCSF-BR-33	Dynamic-3dfgre: PE1	8194118	MR			breast							60
+61b07654-66e6-4ac6-b0d1-40e8ee00f5df	UCSF-BR-33	T1-axial-locator	2030756	MR			breast							15
+ecdfbe51-c771-4a79-b5eb-f08e8b63b2c5	UCSF-BR-33	T2-FSE-Sagittal	4876820	MR			breast							36
+55923cd0-84e4-4c07-b52b-d765cf79c4c2	UCSF-BR-33	Dynamic-3dfgre	24385830	MR			breast							180
+956276d7-d6c1-4491-851a-da30871daba5	UCSF-BR-33	PJN	19028476	MR			breast							36
+71d3e517-7ec3-4cc8-ae6e-b0f1499c5e34	UCSF-BR-33	(17768/3/1)+(17768/3/1)	8129192	MR			breast							60
+42c33df3-03b2-43d6-b71b-3caaeb02820f	UCSF-BR-33	(17768/3/61)+(17768/3/61)	8129440	MR			breast							60
+facfe1c6-fbba-42df-aa3a-6fdc974dfa26	UCSF-BR-33	(17768/3/121)+(17768/3/121)	8129556	MR			breast							60
+c9f7c77e-fa41-423c-a025-8b5b93e6f99f	UCSF-BR-33	Dynamic-3dfgre: SER	8229392	MR			breast							60
+ae98460d-c20c-4dc7-acb4-561858840936	UCSF-BR-33	Dynamic-3dfgre: PE1	8194152	MR			breast							60
+a7e6d7b6-badf-47b2-b477-2c9a1b2cb0f3	UCSF-BR-33	T1-axial-locator	2030276	MR			breast							15
+bd23fbc3-45a1-418c-ad03-3ba327122c79	UCSF-BR-33	T2-FSE-Sagittal	4875754	MR			breast							36
+98cfd190-18be-4fcd-9ed5-eb79d5e21374	UCSF-BR-33	Dynamic-3dfgre	24379864	MR			breast							180
+e15e9b6e-ac1a-43bc-9643-c7d05282af79	UCSF-BR-33	2D/FGRE LOC	1354602	MR			breast							10
+b8341090-11d9-41dd-bd27-db0f0aacc9e0	UCSF-BR-33	DWSSFSE Diffusion	6774750	MR			breast							50
+22223a17-cc50-4efa-8632-bb0d94501b17	UCSF-BR-33	DWSSFSE Diffusion	6774310	MR			breast							50
+e9108790-43db-44e5-b493-5cde8e589c9a	UCSF-BR-33	(18365/3/1)+(18365/3/1)	8127234	MR			breast							60
+cc02e984-d292-4e0f-8007-ee71db80d2de	UCSF-BR-33	(18365/3/61)+(18365/3/61)	8127426	MR			breast							60
+0f981a5d-be3d-4b74-aafa-6fdde23acda0	UCSF-BR-33	(18365/3/121)+(18365/3/121)	8127562	MR			breast							60
+883c089c-97dd-42f5-96d6-14d24505ba7e	UCSF-BR-33	PJN	19027366	MR			breast							36
+b17c024b-f86b-43ef-a877-0c817d1af6d8	UCSF-BR-33	PJN	19027286	MR			breast							36
+5528d557-cae9-4f7a-af41-fa0343b929b2	UCSF-BR-33	PJN	19027438	MR			breast							36
+1742ee89-3974-4edf-a74e-35647c4a6c1c	UCSF-BR-33	PJN	19027358	MR			breast							36
+d265df8f-76b4-42bf-bae8-ce0a6ade9b16	UCSF-BR-33	Dynamic-3dfgre: SER	8227164	MR			breast							60
+756917f0-90be-4517-8742-1ce9f4707bdb	UCSF-BR-33	Dynamic-3dfgre: PE1	8192410	MR			breast							60
+b5e0bdfb-3605-4ef6-bc9f-aa1eaea7f7d7	UCSF-BR-34	T1-axial-locator	2030876	MR			breast							15
+7390b733-889f-4215-b6cf-6c956f9de2ce	UCSF-BR-34	T2-FSE-Sagittal	5147304	MR			breast							38
+d822c849-4dd3-454c-84ad-9ef42d8b1901	UCSF-BR-34	Dynamic-3dfgre	24389342	MR			breast							180
+770ddeea-bc18-4749-9880-22e39880a56c	UCSF-BR-34	2D/FGRE LOC	2166856	MR			breast							16
+68445306-be0c-44ec-8ef3-746d6f1f00d5	UCSF-BR-34	DWSSFSE Diffusion	6773100	MR			breast							50
+b7fd1073-a983-4ff5-a0dd-f759185bfaa6	UCSF-BR-34	DWSSFSE Diffusion	6773100	MR			breast							50
+fe99a23b-1f93-49f9-a860-d5c8f81533d6	UCSF-BR-34	(13745/3/1)+(13745/3/1)	8130406	MR			breast							60
+37943664-aec7-414d-aac4-5c5a36d1bf95	UCSF-BR-34	(13745/3/61)+(13745/3/61)	8130588	MR			breast							60
+da49a863-1c86-479b-af16-7e86540239b0	UCSF-BR-34	(13745/3/121)+(13745/3/121)	8130706	MR			breast							60
+860b3c6f-54ac-4ca5-bb49-e5e954c77a85	UCSF-BR-34	Dynamic-3dfgre: SER	8230950	MR			breast							60
+77a5e6b6-1dde-4e01-9f16-27e96a5005a6	UCSF-BR-34	Dynamic-3dfgre: PE1	8195134	MR			breast							60
+cf117844-ea50-449b-8b6a-7a0a2498b5a8	UCSF-BR-34	T1-axial-locator	2030876	MR			breast							15
+fe6c4200-3cf2-48ea-8fd2-a7624f4504c4	UCSF-BR-34	T2-FSE-Sagittal	5147298	MR			breast							38
+201942af-6457-475e-a9bc-14eb08198142	UCSF-BR-34	Dynamic-3dfgre	24383956	MR			breast							180
+c8c2b5c0-e181-49bc-9dfc-a34474258959	UCSF-BR-34	(13861/4/1)+(13861/4/1)	8130394	MR			breast							60
+5274f14a-2fe0-4af4-915f-fbc749fc2a08	UCSF-BR-34	(13861/4/181)+(13861/4/181)	8130674	MR			breast							60
+b500bc56-ccef-46fd-b1b0-c1acde46989e	UCSF-BR-34	(13861/4/241)+(13861/4/241)	8130688	MR			breast							60
+54ba5e68-6832-4d4c-929e-ca71326e1683	UCSF-BR-34	PJN	6343066	MR			breast							12
+cf8471ac-87cb-4a3e-b365-0dcbe357f904	UCSF-BR-34	PJN	6343042	MR			breast							12
+f24df699-7483-4778-8132-14906c8ea391	UCSF-BR-34	PJN	6343066	MR			breast							12
+60590e35-1418-4fc5-963c-d2777d77e265	UCSF-BR-34	PJN	6343042	MR			breast							12
+3b8ce9ca-496b-4711-aaf3-753cb720155d	UCSF-BR-34	Dynamic-3dfgre: SER	8229184	MR			breast							60
+87b56634-3719-44c9-837b-0eec6bbd7ead	UCSF-BR-34	Dynamic-3dfgre: PE1	8193406	MR			breast							60
+0a0f1d56-0271-450d-b536-5734f7498db5	UCSF-BR-34	T1-axial-locator	2030786	MR			breast							15
+19169d6b-40b2-4c7f-8571-ed8908dbb679	UCSF-BR-34	T2-FSE-Sagittal	5011890	MR			breast							37
+c66eefe3-3d23-45e1-ba26-f9335d12a92e	UCSF-BR-34	T2-FSE-Sagittal	5011890	MR			breast							37
+6a53dd4b-b4ae-44c4-9ebb-3df6d8e709ac	UCSF-BR-34	Dynamic-3dfgre	24388632	MR			breast							180
+f468496a-9483-4952-8e24-c1c8be682ac2	UCSF-BR-34	2D/FGRE LOC	2031352	MR			breast							15
+7d45b512-4a7d-4be3-ada4-087e413410e6	UCSF-BR-34	DWSSFSE Diffusion	6772880	MR			breast							50
+1b0736a4-8763-4f0a-a155-2476376000eb	UCSF-BR-34	DWSSFSE Diffusion	6772880	MR			breast							50
+8d9cf454-1812-42d9-98ab-c7bc2c607640	UCSF-BR-34	(14316/4/1)+(14316/4/1)	8130176	MR			breast							60
+70c77738-71b4-4753-aaaa-2e1ed73219f3	UCSF-BR-34	(14316/4/61)+(14316/4/61)	8130352	MR			breast							60
+da53b7a5-3ae8-4c65-b634-7c66115e2a39	UCSF-BR-34	(14316/4/121)+(14316/4/121)	8130462	MR			breast							60
+b996ea89-f8ec-40ca-aba6-16890b69d98c	UCSF-BR-34	Dynamic-3dfgre: SER	8230638	MR			breast							60
+05b26dda-d633-495b-831b-edef2a831739	UCSF-BR-34	Dynamic-3dfgre: PE1	8194930	MR			breast							60
+047e342c-4e8f-4dfb-a93a-2adbe4397555	UCSF-BR-35	Axial-T1 (locator)	2030636	MR			breast							15
+219001f8-12b3-450e-b7b6-4d9492a04c16	UCSF-BR-35	Sagittal-2DFSE with fat/supp?	38062896	MR			breast							72
+8535fb83-bda5-4094-98c1-597f0f8d6a78	UCSF-BR-35	Sagittal-IR_3DFGRE	24380802	MR			breast							180
+9baffd3d-8699-452e-a112-42280fc403ae	UCSF-BR-35	PJN	6343058	MR			breast							12
+3fbee7a5-6c77-4593-bafc-2aea2cbbb4c8	UCSF-BR-35	PJN	6343038	MR			breast							12
+cd1048fe-d416-4552-acda-0236d200babc	UCSF-BR-35	PJN	6343106	MR			breast							12
+e0f0a2d9-0521-4ca3-8798-f050b951c101	UCSF-BR-35	PJN	6343086	MR			breast							12
+fd635c07-0f64-4632-b9f0-2606ca830603	UCSF-BR-35	Sagittal-IR_3DFGRE: SER	8229400	MR			breast							60
+b4c53a4f-cbf0-4a99-b198-bc91108c8116	UCSF-BR-35	Sagittal-IR_3DFGRE: PE1	8193934	MR			breast							60
+0d4e3083-ff40-4383-8563-d900dfa4ad52	UCSF-BR-35	Axial-T1 (locator)	2030516	MR			breast							15
+de4f7084-db96-4b01-8a83-d055e08550c9	UCSF-BR-35	Sagittal-2DFSE with fat/supp.	38062224	MR			breast							72
+5fd45c63-1674-4a50-b2c1-79f76263fcf4	UCSF-BR-35	Sagittal-IR_3DFGRE	24374802	MR			breast							180
+11265ce6-85f7-44aa-80fb-82b809dc6bbd	UCSF-BR-35	PJN	6343668	MR			breast							12
+89ad7a10-acf2-4236-be7f-c086ecce29f1	UCSF-BR-35	PJN	6343624	MR			breast							12
+c601637c-c60f-41da-b568-353c942230be	UCSF-BR-35	PJN	6343092	MR			breast							12
+589b95d9-9ed5-4667-9fae-43c37a64e0fb	UCSF-BR-35	PJN	6343052	MR			breast							12
+01aa84e3-f70a-4ac5-b74e-61bde1dc6b95	UCSF-BR-35	Sagittal-IR_3DFGRE: SER	8227172	MR			breast							60
+fa4ffb4e-4a80-472b-aa49-a4b8e332f884	UCSF-BR-35	Sagittal-IR_3DFGRE: PE1	8191676	MR			breast							60
+fbb0770e-5fa2-453e-9f4d-268f9c809913	UCSF-BR-35	Axial-T1 (locator)	2030096	MR			breast							15
+5b4c883e-0154-424e-8267-c103155e5bd5	UCSF-BR-35	Sagittal-2DFSE with fat/supp.	38059896	MR			breast							72
+8ca9c34f-ecc2-4055-a566-830796b360d4	UCSF-BR-35	Sagittal-IR_3DFGRE	24379524	MR			breast							180
+1d35ffdf-b86b-4474-a8eb-ac6b0761886d	UCSF-BR-35	PJN	6342664	MR			breast							12
+5509b26e-60fd-4285-ac93-925682c73592	UCSF-BR-35	PJN	6342642	MR			breast							12
+eae5a382-50e0-4c6f-9dfd-b69eb8028e69	UCSF-BR-35	PJN	6342688	MR			breast							12
+5cb6f41b-b5bd-496c-981a-9885d3b7cdd9	UCSF-BR-35	PJN	6342666	MR			breast							12
+30f92714-09ef-4085-874b-beb6c71ccc4d	UCSF-BR-35	Sagittal-IR_3DFGRE: SER	8228502	MR			breast							60
+649b911c-d71e-44dc-a349-cd16ecd096d5	UCSF-BR-35	Sagittal-IR_3DFGRE: PE1	8192986	MR			breast							60
+ffca694c-2838-4cd5-9ee4-f2a41b8a4be5	UCSF-BR-36	T1-axial-locator	2030876	MR			breast							15
+d6284c22-186a-4a2b-9979-896a6f674d62	UCSF-BR-36	T2-FSE-Sagittal	14802984	MR			breast							28
+5761d5c5-44f6-4a1f-873d-6a0578e004ca	UCSF-BR-36	Dynamic-3dfgre	40650266	MR			breast							300
+081d1b95-bea9-4b02-ab5e-ad7da241c4b7	UCSF-BR-36	(14045/3/1)+(14045/3/1)	8130608	MR			breast							60
+3d13dd4b-debd-48e4-8523-350df1346941	UCSF-BR-36	(14045/3/61)+(14045/3/61)	8130806	MR			breast							60
+0904b063-235c-497f-a63f-7dbc3a8d666c	UCSF-BR-36	(14045/3/121)+(14045/3/121)	8130960	MR			breast							60
+38b63fca-b765-4c08-b77e-37967063066c	UCSF-BR-36	Dynamic-3dfgre: SER	8236430	MR			breast							60
+b3b2ae72-28d3-4d48-bc03-26b5f816da7e	UCSF-BR-36	Dynamic-3dfgre: PE1	8200900	MR			breast							60
+d8c63bb0-cb3f-4bb3-8e0d-9a72c4612004	UCSF-BR-36	T1-axial-locator	2030876	MR			breast							15
+4ea5555f-c04c-49c7-8a04-1d9988b367e9	UCSF-BR-36	T2-FSE-Sagittal	4876872	MR			breast							36
+e82d16a7-6d37-47b3-8f20-15b8bad0820c	UCSF-BR-36	Dynamic-3dfgre	24389914	MR			breast							180
+195becda-9563-446c-ab44-48d69d409e96	UCSF-BR-36	(14238/3/1)+(14238/3/1)	8130602	MR			breast							60
+3ca9ab10-94d0-472f-af54-e985e8081df0	UCSF-BR-36	(14238/3/61)+(14238/3/61)	8130770	MR			breast							60
+d1600c14-5950-419a-bba4-ee3853ce0f55	UCSF-BR-36	(14238/3/121)+(14238/3/121)	8130900	MR			breast							60
+017160e8-7124-41c7-91fe-7637d069d85e	UCSF-BR-36	Dynamic-3dfgre: SER	8230678	MR			breast							60
+ff9611e8-74bf-4c8b-9257-a0009ff307c1	UCSF-BR-36	Dynamic-3dfgre: PE1	8195216	MR			breast							60
+3b3e8062-ab64-4ee6-a2d0-cfe6122db542	UCSF-BR-36	T1-axial-locator	2030876	MR			breast							15
+50c7ff49-f830-41a2-822c-43d36da9b705	UCSF-BR-36	T2-FSE-Sagittal	4876606	MR			breast							36
+beb346be-d24c-40cf-9ce1-e2e2c3b21ecc	UCSF-BR-36	Dynamic-3dfgre	24387198	MR			breast							180
+085e5a7d-7e49-4eb2-8a3b-a7f7a5a43c76	UCSF-BR-36	(14651/4/1)+(14651/4/1)	8129694	MR			breast							60
+a243e9f3-522d-4889-a27e-ca5fa961dc89	UCSF-BR-36	(14651/4/61)+(14651/4/61)	8129874	MR			breast							60
+cbd59b5e-e3a2-417f-9a63-d1e1db323601	UCSF-BR-36	(14651/4/121)+(14651/4/121)	8129988	MR			breast							60
+6a90b439-26fd-4823-bf57-8297940f805f	UCSF-BR-36	Dynamic-3dfgre: SER	8229796	MR			breast							60
+3e2b5bca-114f-4172-abd1-92c569a55daf	UCSF-BR-36	Dynamic-3dfgre: PE1	8194388	MR			breast							60
+ec634256-6d25-472e-8aad-7b1da821c14e	UCSF-BR-37	T1-axial-locator	2030876	MR			breast							15
+66f89a19-b820-4f08-b670-f8e6cae3f5d1	UCSF-BR-37	T2-FSE-Sagittal	4875944	MR			breast							36
+6f3ad1ea-24b3-4fa9-87e5-d1b05e3a353f	UCSF-BR-37	T2-FSE-Sagittal	4876980	MR			breast							36
+31ca24ad-8555-4675-b7ec-ee87ca812569	UCSF-BR-37	Dynamic-3dfgre	24389704	MR			breast							180
+f0965ee5-f5f2-43ed-8354-4400c63e675f	UCSF-BR-37	(13443/4/1)+(13443/4/1)	8130522	MR			breast							60
+62614055-88bf-4b55-ac2d-b434b06303ce	UCSF-BR-37	(13443/4/61)+(13443/4/61)	8130708	MR			breast							60
+124b5b16-cd17-4269-bc32-127e379a821d	UCSF-BR-37	(13443/4/121)+(13443/4/121)	8130832	MR			breast							60
+65e2085d-454e-4888-919a-777db1580da5	UCSF-BR-37	Dynamic-3dfgre: SER	8230706	MR			breast							60
+51742056-4c44-4538-b013-7e1363037f78	UCSF-BR-37	Dynamic-3dfgre: PE1	8195182	MR			breast							60
+32f1486c-44e9-4a95-850d-b14460038cfa	UCSF-BR-37	T1-axial-locator	2030846	MR			breast							15
+d45298be-5fa2-4f71-8c74-5b49b3b70dd5	UCSF-BR-37	T2-FSE-Sagittal	4876728	MR			breast							36
+77f0cad1-4425-465e-b2fb-fa9e5ad0bf87	UCSF-BR-37	Dynamic-3dfgre	24389904	MR			breast							180
+d2c2d428-ed5a-4643-92ea-10764e143058	UCSF-BR-37	(13690/4/1)+(13690/4/1)	8130572	MR			breast							60
+97e69aaa-63a3-4c2a-aa8d-1d2b8ca4217b	UCSF-BR-37	(13690/4/61)+(13690/4/61)	8130780	MR			breast							60
+fce112dd-affc-4ec5-a7fe-9b67a73000d7	UCSF-BR-37	(13690/4/121)+(13690/4/121)	8130910	MR			breast							60
+fadc017a-c0fb-4a3d-af15-24e1ce974036	UCSF-BR-37	Dynamic-3dfgre: SER	8230828	MR			breast							60
+764ace18-0ddc-48b6-8a04-3122f3484354	UCSF-BR-37	Dynamic-3dfgre: PE1	8195256	MR			breast							60
+b1c75782-4d4f-40dc-8f16-baa72549fc49	UCSF-BR-37	T1-axial-locator	2030876	MR			breast							15
+62bfad18-2827-411f-85cc-9ad729c9119a	UCSF-BR-37	T2-FSE-Sagittal	4876778	MR			breast							36
+eb0ef492-82eb-4cad-8db9-36deb54f4eac	UCSF-BR-37	Dynamic-3dfgre	24388744	MR			breast							180
+949b3b00-277f-4dc2-8057-80e4c97a25dc	UCSF-BR-37	(15243/3/1)+(15243/3/1)	8130208	MR			breast							60
+6ea6bff9-baa2-4fd5-8213-49ffd4e0357f	UCSF-BR-37	(15243/3/61)+(15243/3/61)	8130410	MR			breast							60
+35c48353-ccff-4919-8392-c9530800bced	UCSF-BR-37	(15243/3/121)+(15243/3/121)	8130508	MR			breast							60
+ff9934e8-6766-41fc-8a2a-6ca1a96a3f5f	UCSF-BR-37	Dynamic-3dfgre: SER	8229980	MR			breast							60
+255f6731-2e05-44e6-be81-46364871a1c4	UCSF-BR-37	Dynamic-3dfgre: PE1	8194578	MR			breast							60
+37dc4778-bcfb-440d-bca4-2390ef1ad853	UCSF-BR-37	T1-axial-locator	2030876	MR			breast							15
+decedcbf-a334-41da-8133-db2d7790961e	UCSF-BR-37	T2-FSE-Sagittal	4876952	MR			breast							36
+a52284a7-a61f-496c-bcfb-530363a47c64	UCSF-BR-37	Dynamic-3dfgre	24386296	MR			breast							180
+de661ff7-53b8-4c02-8cfe-02c0c70f3c94	UCSF-BR-37	2D/FGRE LOC	1354852	MR			breast							10
+da347e2a-71b6-4d7c-90d4-843a80260b0d	UCSF-BR-37	DWSSFSE Diffusion	6776394	MR			breast							50
+f95a9a38-74cc-44ae-b339-f38893f9ceba	UCSF-BR-37	(15751/3/1)+(15751/3/1)	8129392	MR			breast							60
+dda06912-4694-4ef7-9ab9-616acfabeca5	UCSF-BR-37	(15751/3/61)+(15751/3/61)	8129574	MR			breast							60
+f69ec030-567c-44b3-ac95-6bad9867df80	UCSF-BR-37	(15751/3/121)+(15751/3/121)	8129688	MR			breast							60
+aef9b8cd-2373-413c-9168-da00cbe6ce3a	UCSF-BR-37	Dynamic-3dfgre: SER	8229290	MR			breast							60
+c0230280-c0de-448d-8121-e1673a1f0336	UCSF-BR-37	Dynamic-3dfgre: PE1	8193800	MR			breast							60
+2082d465-1eb3-4527-8a4c-b0185f8a42fe	UCSF-BR-39	Axial-T1 (locator)	2031116	MR			breast							15
+14e4994e-c005-4ea7-a576-0b312828f346	UCSF-BR-39	Sagittal-2DFSE with fat/supp.	38065248	MR			breast							72
+56d8b410-c276-4a75-b4d4-432372ab80a5	UCSF-BR-39	Sagittal-IR_3DFGRE	24386052	MR			breast							180
+5cffb36e-dad1-4a72-a4fa-bca012be4143	UCSF-BR-39	PJN	6343454	MR			breast							12
+d7546020-d5a3-46f8-9aa9-cd1c75bd5642	UCSF-BR-39	PJN	6343446	MR			breast							12
+35c8147d-76c8-472a-86ce-428a58d6e277	UCSF-BR-39	PJN	6343478	MR			breast							12
+a4ab86fc-8025-4c46-b755-eb844e0acafc	UCSF-BR-39	PJN	6343806	MR			breast							12
+88e21a7e-0f92-4c94-9a51-799c2975631d	UCSF-BR-39	PJN	6343806	MR			breast							12
+158b2ec3-64e1-4531-ad76-3d533346be13	UCSF-BR-39	Sagittal-IR_3DFGRE: SER	8231358	MR			breast							60
+adff81a5-cee1-4797-bcee-03fe35c38834	UCSF-BR-39	Sagittal-IR_3DFGRE: PE1	8195582	MR			breast							60
+a38b0c25-dbd0-490f-b051-5826494370b8	UCSF-BR-39	Sagittal-2DFSE with fat/supp.	38060912	MR			breast							72
+042de4bf-5702-4b03-ae4e-ed12ba7d567a	UCSF-BR-39	Sagittal-IR_3DFGRE	24379284	MR			breast							180
+f6f7f449-3508-4355-88e2-d6fb27ddb1aa	UCSF-BR-39	PJN	6343038	MR			breast							12
+8c9570b0-ee5b-4439-bfcc-768c9cd21828	UCSF-BR-39	PJN	6343022	MR			breast							12
+fc19fc4b-132f-4a98-947f-82c4ef4c46ad	UCSF-BR-39	PJN	6343062	MR			breast							12
+ec1f0353-2ad7-4c56-855c-0a073158be69	UCSF-BR-39	PJN	6343046	MR			breast							12
+a227a1b2-fbc5-4e30-b644-73cc30c2a7c8	UCSF-BR-39	Sagittal-IR_3DFGRE: SER	8228900	MR			breast							60
+c3cbfd97-9738-484e-9e7f-cee3ccc11599	UCSF-BR-39	Sagittal-IR_3DFGRE: PE1	8193408	MR			breast							60
+1904700c-706d-491a-bebb-ca538a6186a7	UCSF-BR-40	T1-axial-locator	2030876	MR			breast							15
+313fb013-3f0c-4741-a681-030a80a5a5b4	UCSF-BR-40	T2-FSE-Sagittal	4876912	MR			breast							36
+12ef6982-2ae2-47dc-bca6-47c0b8a7b576	UCSF-BR-40	Dynamic-3dfgre	24386932	MR			breast							180
+898a1e55-0168-4d0d-8184-3ed5c088ca95	UCSF-BR-40	2D/FGRE LOC	1354372	MR			breast							10
+fc7d92ff-f73d-420f-9c6e-5b2b96d26211	UCSF-BR-40	DWSSFSE Diffusion	6773532	MR			breast							50
+811156d7-4799-4c2d-b965-619be0b591fb	UCSF-BR-40	DWSSFSE Diffusion	6773160	MR			breast							50
+a4ff54ab-44e1-41fc-9d4b-e354eacd465d	UCSF-BR-40	PJN	18500176	MR			breast							35
+7653dc48-c90c-40c1-8b5c-b194de5a9ee4	UCSF-BR-40	(17843/3/1)+(17843/3/1)	8129604	MR			breast							60
+0490f3f8-86b5-493f-80cf-e64c45a31f7a	UCSF-BR-40	(17843/3/61)+(17843/3/61)	8129776	MR			breast							60
+b460a79d-edaa-41ba-b1ec-d70fca6432f3	UCSF-BR-40	(17843/3/121)+(17843/3/121)	8129910	MR			breast							60
+2668805e-d90f-4c9f-bf19-dce13d322bbb	UCSF-BR-40	Dynamic-3dfgre: SER	8229704	MR			breast							60
+ba6781a2-beb4-47ff-9386-45597d5d4001	UCSF-BR-40	Dynamic-3dfgre: PE1	8194196	MR			breast							60
+c789439e-484b-495f-8401-04affec881b6	UCSF-BR-40	T1-axial-locator	2030906	MR			breast							15
+3b7228c9-c009-4184-b820-96513c699799	UCSF-BR-40	T2-FSE-Sagittal	4876930	MR			breast							36
+8151ccc3-6f50-4edc-948b-2944d4cad21c	UCSF-BR-40	Dynamic-3dfgre	24385734	MR			breast							180
+ddf23e26-41c1-4147-9f2e-21e3eed5a23e	UCSF-BR-40	(18025/3/1)+(18025/3/1)	8129224	MR			breast							60
+a4aed954-97a1-418b-82b8-bc7f0171215b	UCSF-BR-40	(18025/3/61)+(18025/3/61)	8129374	MR			breast							60
+863abc0d-80c7-4807-a1be-2e579eb0a676	UCSF-BR-40	(18025/3/121)+(18025/3/121)	8129494	MR			breast							60
+f632067b-ea15-4c63-933c-c85291fc978a	UCSF-BR-40	PJN	19028714	MR			breast							36
+1c65e43b-e4ee-41a8-a5ef-e80a84e5b594	UCSF-BR-40	PJN	19028668	MR			breast							36
+6ca5dab7-9e28-4358-8e7d-8113ab278b6f	UCSF-BR-40	PJN	19028786	MR			breast							36
+77203a08-d241-48e5-a3fe-f226b1b54367	UCSF-BR-40	Dynamic-3dfgre: SER	8267684	MR			breast							60
+ca579687-5cb8-4c06-a06b-555e5ff2ab37	UCSF-BR-40	Dynamic-3dfgre: PE1	8232312	MR			breast							60
+5bf63238-4da1-4f1a-82fb-54b222825de4	UCSF-BR-40	T1-axial-locator	2030366	MR			breast							15
+5ed37213-fd5a-4cbd-9398-44e6f2c8983d	UCSF-BR-40	T2-FSE-Sagittal	4875668	MR			breast							36
+653fec83-0165-45b9-a67f-b40cd4b045c1	UCSF-BR-40	Dynamic-3dfgre	24381742	MR			breast							180
+ea0b0043-4990-4e24-aec9-75b9777fc755	UCSF-BR-40	2D/FGRE LOC	1354606	MR			breast							10
+a328093b-e8cd-494f-af74-71f109565a6b	UCSF-BR-40	DWSSFSE Diffusion	6774674	MR			breast							50
+6dd8ff00-1c06-4700-91ec-151f6ddd5317	UCSF-BR-40	DWSSFSE Diffusion	6772630	MR			breast							50
+009301d9-ac8b-4494-8c64-381241c84e83	UCSF-BR-40	(18364/3/1)+(18364/3/1)	8127868	MR			breast							60
+f0a8a6ae-4d28-4781-bcb2-b453cd7f4071	UCSF-BR-40	(18364/3/61)+(18364/3/61)	8128060	MR			breast							60
+5d5b6762-9bc1-4484-822c-736e3042f705	UCSF-BR-40	(18364/3/121)+(18364/3/121)	8128172	MR			breast							60
+82fc2e41-8ae0-427c-88cc-b452227e1160	UCSF-BR-40	PJN	19027430	MR			breast							36
+f738bffc-b1ca-4c1a-af9c-eef1990ba7a9	UCSF-BR-40	PJN	19027382	MR			breast							36
+3f721dea-72d6-4cf3-86b2-22553db9e0b7	UCSF-BR-40	PJN	19027502	MR			breast							36
+e0b6422c-fde8-485e-a7ac-b70f904978d7	UCSF-BR-40	PJN	19027454	MR			breast							36
+966478ae-d591-4a7b-8b1e-67335560c0b7	UCSF-BR-40	Dynamic-3dfgre: SER	8250864	MR			breast							60
+08e5a571-7df7-45c0-a2cc-49c9b9146f33	UCSF-BR-40	Dynamic-3dfgre: PE1	8215404	MR			breast							60
+03cbc121-f3ef-4e57-b3e9-c36c953e93ad	UCSF-BR-40	T1-axial-locator	2030576	MR			breast							15
+c2c5ddcc-02ed-43ed-9721-0b8ea812676e	UCSF-BR-40	T2-FSE-Sagittal	4875650	MR			breast							36
+9735ccd7-dc09-45e1-ab2e-07d5feddb41f	UCSF-BR-40	T2-FSE-Sagittal	4875650	MR			breast							36
+06a34367-91ae-415e-801f-31810566634f	UCSF-BR-40	T2-FSE-Sagittal	4875648	MR			breast							36
+ef9bb289-e817-44c5-bc2c-53abc846dca8	UCSF-BR-40	Dynamic-3dfgre	24380354	MR			breast							180
+76b05c89-916e-4f49-b7b2-e45e77d29653	UCSF-BR-40	2D/FGRE LOC	1354036	MR			breast							10
+3230e5e4-376b-493e-b24d-d0c42f3d972d	UCSF-BR-40	DWSSFSE Diffusion	6771258	MR			breast							50
+5bb2f605-abc6-4df7-a12f-964c4bee91c2	UCSF-BR-40	DWSSFSE Diffusion	6770780	MR			breast							50
+b01902ca-649f-407a-a7af-d64b68b44b4c	UCSF-BR-40	PJN	19027172	MR			breast							36
+dcf86fb9-d1ee-412b-8906-2687354081db	UCSF-BR-40	PJN	19027210	MR			breast							36
+109ffcc3-4d86-45d1-a809-e39b057099a8	UCSF-BR-40	PJN	19027244	MR			breast							36
+3dc59fb3-d85f-4eb8-90ca-d5568e6e524f	UCSF-BR-40	PJN	19027282	MR			breast							36
+7dcc428a-9b36-482f-85ac-69e4e1151f98	UCSF-BR-40	Dynamic-3dfgre: SER	8227868	MR			breast							60
+79dc72d1-bb6c-4023-9115-9c152ed08056	UCSF-BR-40	Dynamic-3dfgre: PE1	8192504	MR			breast							60
+33b8c343-57e6-442d-b162-4afc42493105	UCSF-BR-41	Axial-T1 (locator)	1996106	MR			breast							15
+d7b233f0-fa7b-4403-bc07-425c8e905958	UCSF-BR-41	Sagittal-2DFSE with fat/supp.	37896040	MR			breast							72
+228109bf-809e-4dd0-9404-aa48a6d0b0ac	UCSF-BR-41	Sagittal-IR_3DFGRE	24376998	MR			breast							180
+45145bcd-d440-475e-b245-2ca8fa459e97	UCSF-BR-41	PJN	6342540	MR			breast							12
+b94300af-9564-4705-a6f8-229eb97c67ef	UCSF-BR-41	PJN	6342514	MR			breast							12
+c11c5223-3bec-495b-8353-b0f118bfef51	UCSF-BR-41	PJN	5813982	MR			breast							11
+fc7e20be-f186-4e3c-aa36-3090209b845d	UCSF-BR-41	PJN	5813958	MR			breast							11
+39e65188-011c-4844-a5a2-44056ccf0331	UCSF-BR-41	Sagittal-IR_3DFGRE: SER	8228504	MR			breast							60
+1aa816ef-9fb4-4157-ad7a-054a6765f7eb	UCSF-BR-41	Sagittal-IR_3DFGRE: PE1	8192784	MR			breast							60
+082ef4d9-0b82-489f-bff5-53038419a241	UCSF-BR-41	Axial-T1 (locator)	2030636	MR			breast							15
+5d88f8dd-077c-414e-869a-007db36ae15a	UCSF-BR-41	Sagittal-2DFSE with fat/supp.	38062992	MR			breast							72
+cefe611b-2bbe-4a30-99f1-4ef2479d273b	UCSF-BR-41	Sagittal-IR_3DFGRE	24379722	MR			breast							180
+ba8534bb-c1ce-49e6-9a27-89b9ddb59915	UCSF-BR-41	PJN	6343084	MR			breast							12
+980616ea-8741-485b-a052-c7027a2bbb3d	UCSF-BR-41	PJN	6343066	MR			breast							12
+a63c975d-8c02-4896-b713-f4381d9d5cea	UCSF-BR-41	PJN	6343678	MR			breast							12
+9c91d255-4438-4360-8fdf-69066189dd5b	UCSF-BR-41	PJN	6343654	MR			breast							12
+a38419fa-14cb-4bbd-95bb-fcda22035478	UCSF-BR-41	Sagittal-IR_3DFGRE: SER	8228660	MR			breast							60
+e4251021-f7c5-46b9-ba4e-3a2c7172f5de	UCSF-BR-41	Sagittal-IR_3DFGRE: PE1	8193148	MR			breast							60
+23174261-99bd-45b6-bad8-a2606f49225d	UCSF-BR-42	T1-axial-locator	2030636	MR			breast							15
+1eca39f9-94ee-4aea-962d-d55942fd4d0d	UCSF-BR-42	T2-FSE-Sagittal	14801996	MR			breast							28
+6897f191-82db-4c45-be21-6cb3638a3312	UCSF-BR-42	Dynamic-3dfgre	56904628	MR			breast							420
+1dd6c971-fe16-4473-8c28-849456da650f	UCSF-BR-42	2D/FGRE LOC	2708348	MR			breast							20
+efa9138b-9873-4a6f-b8be-0182688f0933	UCSF-BR-42	DWSSFSE Diffusion	6772200	MR			breast							50
+78242001-19ac-4b9e-9d57-a7eef770e6d9	UCSF-BR-42	DWSSFSE Diffusion	6772360	MR			breast							50
+83cfcd30-450b-4736-81cc-385e4229ef66	UCSF-BR-42	DWSSFSE Diffusion	6772200	MR			breast							50
+93592810-436e-4f6a-b1af-b401d0d8b98d	UCSF-BR-42	(13556/3/1)+(13556/3/1)	8129768	MR			breast							60
+be3b40ce-ced9-4ed2-931c-bb0725f2c82a	UCSF-BR-42	(13556/3/61)+(13556/3/61)	8130008	MR			breast							60
+ec5e1fe9-5a6e-4c00-8281-7738643ceb35	UCSF-BR-42	(13556/3/121)+(13556/3/121)	8130112	MR			breast							60
+a5f0590c-8d3c-4b5c-bf52-8020b27e4f04	UCSF-BR-42	Dynamic-3dfgre: SER	8237358	MR			breast							60
+eea62bc1-3731-4ba0-bd02-32d55660ee45	UCSF-BR-42	Dynamic-3dfgre: PE1	8201854	MR			breast							60
+749701e0-a18f-4fac-aeec-e25545f87c9f	UCSF-BR-42	T1-axial-locator	2030876	MR			breast							15
+59a6b56a-662d-419b-963a-7d8dc528742b	UCSF-BR-42	T2-FSE-Sagittal	4876764	MR			breast							36
+710304b4-f554-451d-8aa2-73362b66964d	UCSF-BR-42	Dynamic-3dfgre	24385966	MR			breast							180
+6cd2d4cc-7357-4acc-a8c5-7767d1bd1823	UCSF-BR-42	2D/FGRE LOC	1895936	MR			breast							14
+4ceaa608-af2f-4fa2-92c1-06190cd9d9ae	UCSF-BR-42	DWSSFSE Diffusion	6772900	MR			breast							50
+9fc24fac-969c-445a-93eb-f183b786335d	UCSF-BR-42	DWSSFSE Diffusion	6772900	MR			breast							50
+2f605f27-1570-4c37-94d8-c8935aba62d6	UCSF-BR-42	Dynamic-3dfgre: SER	8229248	MR			breast							60
+09203795-fa19-4770-af1a-594559bc8833	UCSF-BR-42	Dynamic-3dfgre: PE1	8193678	MR			breast							60
+c0ebb9d2-5c46-4b75-96cc-4f5a04bba449	UCSF-BR-42	T1-axial-locator	2030876	MR			breast							15
+50bc1551-64b9-4161-a3db-62ee7d324027	UCSF-BR-42	T2-FSE-Sagittal	4876878	MR			breast							36
+bb09bac7-ea7c-498b-8953-4fc230c918ee	UCSF-BR-42	Dynamic-3dfgre	24390394	MR			breast							180
+06964032-9e63-4f7c-b9b7-7a5f8e9cd7d1	UCSF-BR-42	2D/FGRE LOC	1354268	MR			breast							10
+8319f708-65d4-4b68-ac18-8fef9e569383	UCSF-BR-42	DWSSFSE Diffusion	6773040	MR			breast							50
+61a2f39b-c8e5-4377-8aaa-eaee59f1a7d6	UCSF-BR-42	DWSSFSE Diffusion	6773040	MR			breast							50
+616c59a7-f250-4039-b76e-b4489ef5b591	UCSF-BR-42	(14115/3/1)+(14115/3/1)	8130734	MR			breast							60
+ada5c67b-838d-4fb8-a199-9545ab6d1ba8	UCSF-BR-42	(14115/3/61)+(14115/3/61)	8130950	MR			breast							60
+9cb250c0-ad72-4314-a235-b574ea425e67	UCSF-BR-42	(14115/3/121)+(14115/3/121)	8131068	MR			breast							60
+da0e07e7-16cc-4608-b9e8-b14287c4c445	UCSF-BR-42	Dynamic-3dfgre: SER	8230518	MR			breast							60
+0a40f797-eed8-4dcd-8d83-4845216939e6	UCSF-BR-42	Dynamic-3dfgre: PE1	8195138	MR			breast							60
+6c5b5668-439f-416b-b9b9-83b532a81ada	UCSF-BR-42	T1-axial-locator	2030726	MR			breast							15
+12f4081c-d750-4be6-90c2-967cca3de453	UCSF-BR-42	T2-FSE-Sagittal	5147336	MR			breast							38
+ecd70bef-794d-4802-9134-ec6004dcbf89	UCSF-BR-42	Dynamic-3dfgre	24382968	MR			breast							180
+68356bad-1e1b-4279-9721-475918076e11	UCSF-BR-42	2D/FGRE LOC	1354160	MR			breast							10
+a3668857-8e6c-42cf-b0cc-fd3448764826	UCSF-BR-42	DWSSFSE Diffusion	6772500	MR			breast							50
+ea8c6773-2fb1-4d97-aec3-ff85ee99b2a6	UCSF-BR-42	DWSSFSE Diffusion	6772500	MR			breast							50
+3034cd66-fc49-4b59-9085-e4001b72febe	UCSF-BR-42	Dynamic-3dfgre: SER	8228174	MR			breast							60
+96d681ec-5fe4-4969-99bb-09ee1cbc744c	UCSF-BR-42	Dynamic-3dfgre: PE1	8192804	MR			breast							60
+7e7cd8f5-4010-440b-aabc-2b5a2b9bc030	UCSF-BR-43	Axial-T1 (locator)	2030636	MR			breast							15
+951c40f9-7cfa-4d83-bc9a-4381a5044b40	UCSF-BR-43	Sagittal-2DFSE with fat/supp.	9751392	MR			breast							72
+4e6e0886-7ace-4d55-9015-1c64bf1eb6bb	UCSF-BR-43	Sagittal-IR_3DFGRE	24379992	MR			breast							180
+0f096bf4-2707-4898-b49b-51320e802ba6	UCSF-BR-43	PJN	6343134	MR			breast							12
+c2dddaab-7c9b-4cc5-a602-67416acc74c4	UCSF-BR-43	PJN	6343138	MR			breast							12
+6c693541-5af9-4255-b892-3c6798dd3c15	UCSF-BR-43	PJN	6343158	MR			breast							12
+da72197c-88c4-4e03-b054-040311518134	UCSF-BR-43	PJN	6343162	MR			breast							12
+c114e54b-cc1c-40f6-9916-a10a2f6deadd	UCSF-BR-43	Sagittal-IR_3DFGRE: SER	8229574	MR			breast							60
+21f95cc2-414b-45db-b29e-8429b3bd2c41	UCSF-BR-43	Sagittal-IR_3DFGRE: PE1	8194060	MR			breast							60
+c3052a70-6815-4b99-bae5-3307dfee9f33	UCSF-BR-43	Axial-T1 (locator)	2030696	MR			breast							15
+c729af04-4c59-41f5-a8fa-d82b344ffadd	UCSF-BR-43	Sagittal-2DFSE with fat/supp.	9751672	MR			breast							72
+7a65f829-1065-476a-abf6-7c40910ab406	UCSF-BR-43	Sagittal-IR_3DFGRE	24380586	MR			breast							180
+b9667da5-627a-4552-8c48-65269ba9cbe5	UCSF-BR-43	PJN	6343132	MR			breast							12
+47b5b529-bb20-45fe-9f92-347c6aac0e43	UCSF-BR-43	PJN	6343142	MR			breast							12
+fcbe6d73-a3d5-438e-a252-cd7c4e455923	UCSF-BR-43	PJN	6343132	MR			breast							12
+f9acaecd-34d5-4208-a446-f0ff4d359285	UCSF-BR-43	PJN	6343142	MR			breast							12
+910033e1-083b-4434-a5b1-243cddbaaf3b	UCSF-BR-43	Sagittal-IR_3DFGRE: SER	8229046	MR			breast							60
+24cff7cd-8cdc-457e-b89c-10b48aaeee98	UCSF-BR-43	Sagittal-IR_3DFGRE: PE1	8193478	MR			breast							60
+552e1e26-155b-40d6-a503-ee2e8de9321a	UCSF-BR-43	Axial-T1 (locator)	2030246	MR			breast							15
+5e801f16-63d5-42f7-8ba2-98f92c1ceaa5	UCSF-BR-43	Sagittal-2DFSE with fat/supp.	9749368	MR			breast							72
+63ffa192-ec54-45c5-9035-35324b2079ac	UCSF-BR-43	Sagittal-IR_3DFGRE	24372942	MR			breast							180
+693b7466-220c-4518-a591-5ccc5f4e4338	UCSF-BR-43	PJN	6342582	MR			breast							12
+c734115f-2fc6-44a9-a01e-60346d56cc42	UCSF-BR-43	PJN	6342590	MR			breast							12
+32a3f7e7-c8ea-49d4-95c3-f66f18685061	UCSF-BR-43	PJN	6342606	MR			breast							12
+02ae7213-d101-4b9e-b33b-9e0b593eaaef	UCSF-BR-43	PJN	6342614	MR			breast							12
+54ebaa84-746b-4b06-b592-3062f10814ae	UCSF-BR-43	PJN	6342582	MR			breast							12
+a72bb0a9-c704-4c83-9357-3de69e06cbc8	UCSF-BR-43	PJN	6342590	MR			breast							12
+d24dd432-28fa-475b-a67f-9da9784a3c00	UCSF-BR-43	PJN	6342582	MR			breast							12
+f69ca4ce-0ccd-4a95-8f09-b2a47a17107d	UCSF-BR-43	PJN	6342590	MR			breast							12
+69fe8457-494b-4211-b96a-bc24c4df3bb3	UCSF-BR-43	Sagittal-IR_3DFGRE: SER	8253600	MR			breast							60
+88f19616-16fc-4192-a4d6-b51983fe4c5a	UCSF-BR-43	Sagittal-IR_3DFGRE: PE1	8218160	MR			breast							60
+1091879f-5aca-4b8a-a03b-ea6d008a1f46	UCSF-BR-44	Axial-T1 (locator)	2030516	MR			breast							15
+168fb8ad-6138-4df9-9681-7052147e3484	UCSF-BR-44	Sagittal-2DFSE with fat/supp.	19031688	MR			breast							36
+8f26c164-49b3-4067-b2de-f61cfb0855e3	UCSF-BR-44	Sagittal-3DFGRE	24378228	MR			breast							180
+efb10c64-8e0f-4ef5-9bdb-aeed16e26018	UCSF-BR-44	PJN	6342940	MR			breast							12
+a5523648-117b-4db3-806e-89d1b801381b	UCSF-BR-44	PJN	6343468	MR			breast							12
+a2dc8881-6e1a-4459-9804-77caa2550120	UCSF-BR-44	PJN	6342964	MR			breast							12
+7c8e4ae1-3215-47c6-961f-0b9c48d3e73b	UCSF-BR-44	PJN	6342934	MR			breast							12
+31980dd2-bb70-4494-881c-0fb0fbdb67fc	UCSF-BR-44	Sagittal-3DFGRE: SER	8228560	MR			breast							60
+6cafede5-c5e7-4175-a52d-2ba71c5b4b7f	UCSF-BR-44	Sagittal-3DFGRE: PE1	8192804	MR			breast							60
+a9c038f0-1418-4712-a794-c09e4d105ffd	UCSF-BR-44	Sagittal-2DFSE with fat/supp?	38061712	MR			breast							72
+b4e925a6-ce7f-4579-b1a9-bf75f72c032a	UCSF-BR-44	Sagittal-IR_3DFGRE	24378642	MR			breast							180
+373e02b9-7b37-4043-991e-625495db15c0	UCSF-BR-44	PJN	6342990	MR			breast							12
+adaa04bd-32f5-4523-abe1-7d5dc259a3c7	UCSF-BR-44	PJN	6342968	MR			breast							12
+308c074d-7be5-4bd3-ae90-c9992bd4d44a	UCSF-BR-44	PJN	6343014	MR			breast							12
+353f6618-031f-443b-8a15-d45946e39825	UCSF-BR-44	PJN	6342992	MR			breast							12
+d06763a2-5430-4841-854b-6af526c5453c	UCSF-BR-44	Sagittal-IR_3DFGRE: SER	8228316	MR			breast							60
+d481d2ed-e627-4698-8958-dccad3b3eb84	UCSF-BR-44	Sagittal-IR_3DFGRE: PE1	8192896	MR			breast							60
+1437ab43-4d43-49c2-89cc-8734fd1f3b55	UCSF-BR-45	Axial-T1 (locator)	1995716	MR			breast							15
+e54835ea-4208-4b70-8ec5-6e92127391ae	UCSF-BR-45	Sagittal-2DFSE with fat/supp.	37897516	MR			breast							72
+14aa43f4-7f59-44fc-8ef3-5f96c1f3dcea	UCSF-BR-45	Sagittal-IR_3DFGRE	24378996	MR			breast							180
+ad89964c-91bc-4d95-9ace-e92c7534dd82	UCSF-BR-45	PJN	6342646	MR			breast							12
+9ffcd94b-8311-4e8b-8adb-620873f8a1d8	UCSF-BR-45	PJN	6342600	MR			breast							12
+c54c637b-5f1b-4e09-8b50-f04f7a25752c	UCSF-BR-45	PJN	6342670	MR			breast							12
+a8fbd8d8-4659-4780-b6d3-873b421e9d0d	UCSF-BR-45	PJN	6342624	MR			breast							12
+eea6a5c9-3f08-460d-8e01-6bfa0207e2aa	UCSF-BR-45	Sagittal-IR_3DFGRE: SER	8228744	MR			breast							60
+d8e2e6c6-c3f0-433d-87fe-71aa33ac108b	UCSF-BR-45	Sagittal-IR_3DFGRE: PE1	8193204	MR			breast							60
+882dab93-52de-49dd-b183-91dffdc1ca08	UCSF-BR-45	Axial-T1 (locator)	1995836	MR			breast							15
+6619f892-68a0-43db-8364-4eb68bf74e23	UCSF-BR-45	Axial-T1 (locator)	2030186	MR			breast							15
+ce7d4457-bc95-4e8b-8b67-6a933c392918	UCSF-BR-45	Sagittal-2DFSE with fat/supp.	19030464	MR			breast							36
+82f67586-3a18-4223-b1d3-a33a358920c9	UCSF-BR-45	Sagittal-IR_3DFGRE	24380256	MR			breast							180
+56607bd7-8ba3-45ee-abb4-fca0513ce2ae	UCSF-BR-45	PJN	6343228	MR			breast							12
+e8f4243b-b6a5-48ef-962f-a5c8f4595403	UCSF-BR-45	PJN	6343230	MR			breast							12
+9ae2311c-f48e-4943-95a4-c587d3072e88	UCSF-BR-45	PJN	6342708	MR			breast							12
+ccad4e90-d095-4c20-830e-4f04412d866d	UCSF-BR-45	PJN	6342690	MR			breast							12
+1bdefa57-4cb7-4abd-b89a-97d9cc818406	UCSF-BR-45	Sagittal-IR_3DFGRE: SER	8228790	MR			breast							60
+ba213840-b72d-4a14-a15e-963a32fa1dd8	UCSF-BR-45	Sagittal-IR_3DFGRE: PE1	8193286	MR			breast							60
+bd948c1d-df77-40d3-aa6b-a51255371b33	UCSF-BR-45	Axial-T1 (locator)	1996436	MR			breast							15
+539dabbd-7388-4c38-8413-11beadf52060	UCSF-BR-45	Sagittal-2DFSE with fat/supp.	37895592	MR			breast							72
+b08c6d82-6170-4a7f-9998-80c70e0d771f	UCSF-BR-45	Sagittal-IR_3DFGRE	24373686	MR			breast							180
+76874f4d-f775-4a8d-ad30-7aa27d82c165	UCSF-BR-45	PJN	6342676	MR			breast							12
+5557442b-3501-49b7-92f0-5898723daea4	UCSF-BR-45	PJN	6343002	MR			breast							12
+57eb46ce-823c-41b1-b212-1a6c9215f552	UCSF-BR-45	PJN	6342700	MR			breast							12
+591bf4aa-5a0f-4609-adb1-2cfb5b47abca	UCSF-BR-45	PJN	6342696	MR			breast							12
+6df9fc9a-5453-4e76-9390-0bba3dfcd310	UCSF-BR-45	Sagittal-IR_3DFGRE: SER	8226368	MR			breast							60
+4a8e14e1-fcfe-428c-afce-058fe6f7aaf7	UCSF-BR-45	Sagittal-IR_3DFGRE: PE1	8190948	MR			breast							60
+fcb55a8c-902c-42c5-96b2-c0d1a63513f3	UCSF-BR-46	T1-axial-locator	2030876	MR			breast							15
+f32e6b96-163c-44b2-b45a-571d7e133824	UCSF-BR-46	T2-FSE-Sagittal	4876660	MR			breast							36
+99ad1acb-f913-4f04-9846-93acc4c89768	UCSF-BR-46	Dynamic-3dfgre	8130296	MR			breast							60
+88285f72-52c1-4179-b1d4-01b687994dc9	UCSF-BR-46	Dynamic-3dfgre	24391552	MR			breast							180
+fb7316f6-7a79-4ddd-b00c-14ea36b09444	UCSF-BR-46	(16109/4/1)+(16109/4/1)	8131092	MR			breast							60
+1e848b0d-429d-45f7-9cfc-4afd812abdcc	UCSF-BR-46	(16109/4/61)+(16109/4/61)	8131350	MR			breast							60
+fed1df9a-e4d2-4ce0-b668-39c464ffe4f8	UCSF-BR-46	(16109/4/121)+(16109/4/121)	8131468	MR			breast							60
+7eee4687-4443-4cd1-b004-e59ddeee605f	UCSF-BR-46	Dynamic-3dfgre: SER	8231356	MR			breast							60
+245fd9d6-1fc5-4b1d-a3db-b6d0eb0e1fbd	UCSF-BR-46	Dynamic-3dfgre: PE1	8195858	MR			breast							60
+c43ef5d2-ce45-4ea2-8f68-4ca2c956a1e6	UCSF-BR-46	T1-axial-locator	2030876	MR			breast							15
+95d0dd10-0493-4425-b9ff-5790d3d61a50	UCSF-BR-46	T2-FSE-Sagittal	4876934	MR			breast							36
+11053790-7830-40b4-b53e-09b503834f0c	UCSF-BR-46	Dynamic-3dfgre	24386608	MR			breast							180
+a7ffb4d4-c110-4561-88d7-971d73a294b8	UCSF-BR-46	2D/FGRE LOC	1354368	MR			breast							10
+11e97f40-cf3a-40fa-86d7-49f43c5b6249	UCSF-BR-46	DWSSFSE Diffusion	6773548	MR			breast							50
+119ddb39-a38b-4144-bcb2-414c4ad4af5f	UCSF-BR-46	DWSSFSE Diffusion	6773140	MR			breast							50
+0bef6527-826e-4e31-b978-631367dc3ee2	UCSF-BR-46	Dynamic-3dfgre: SER	8229778	MR			breast							60
+80996499-4691-4b46-abf4-7c4f052d99fe	UCSF-BR-46	Dynamic-3dfgre: PE1	8194236	MR			breast							60
+ccf83b64-6f7f-4223-a054-9366857ba7d3	UCSF-BR-46	T1-axial-locator	2030876	MR			breast							15
+9bb03481-71de-4985-b3a2-72fee35778ef	UCSF-BR-46	T2-FSE-Sagittal	4876902	MR			breast							36
+5493dd15-9b1c-443f-9b27-92df97df0b0f	UCSF-BR-46	Dynamic-3dfgre	24382284	MR			breast							180
+86887518-c5b6-4818-b18f-651806f5d78b	UCSF-BR-46	PJN	19028644	MR			breast							36
+5a99075a-c372-4a96-9b3b-b54e5ec0a77c	UCSF-BR-46	(17605/3/1)+(17605/3/1)	8128026	MR			breast							60
+bb5f83d5-1196-4c4e-9a59-8f3bd0454adc	UCSF-BR-46	(17605/3/61)+(17605/3/61)	8128232	MR			breast							60
+117a591b-0df1-407f-bb14-7232001f3362	UCSF-BR-46	(17605/3/121)+(17605/3/121)	8128384	MR			breast							60
+c598a345-8e8c-4907-83d6-d9ca990b3221	UCSF-BR-46	Dynamic-3dfgre: SER	8228106	MR			breast							60
+6c25ac55-ecd0-4477-8eb9-e9411946ff7a	UCSF-BR-46	Dynamic-3dfgre: PE1	8192562	MR			breast							60
+4fe99002-e681-40fd-8589-d9232e698646	UCSF-BR-47	Axial-T1 (locator)	2030636	MR			breast							15
+30be8ccd-6233-497d-bfd8-fc14b1056a54	UCSF-BR-47	Sagittal-2DFSE with fat/supp.	38062512	MR			breast							72
+9561dc48-7724-49ef-bfa1-48b3ee60e87a	UCSF-BR-47	Sagittal-IR_3DFGRE	24380604	MR			breast							180
+aa5e6ed2-2ca9-473e-a116-6ca83c8a2c09	UCSF-BR-47	PJN	6343056	MR			breast							12
+1ef10623-ceed-4d65-b46f-9a06b6fd78aa	UCSF-BR-47	PJN	6343064	MR			breast							12
+4bcbc0f8-7e13-4634-8ca1-9529537ff7e7	UCSF-BR-47	PJN	6343080	MR			breast							12
+cbbeae7f-a06e-4f4a-82bf-c7199b1cbd96	UCSF-BR-47	PJN	6343088	MR			breast							12
+588d1a30-5422-4c9a-8b5b-fce3a0946438	UCSF-BR-47	Sagittal-IR_3DFGRE: SER	8229488	MR			breast							60
+0ba0962c-5036-4b31-91b8-69630395770f	UCSF-BR-47	Sagittal-IR_3DFGRE: PE1	8193998	MR			breast							60
+ab213d3a-8f42-4a57-9825-ff676b219260	UCSF-BR-47	Axial-T1 (locator)	2030606	MR			breast							15
+5aac428e-b764-4c5b-bc47-f7c5c44a424a	UCSF-BR-47	Sagittal-2DFSE with fat/supp.	9750820	MR			breast							72
+70e9ee10-5f33-4389-8a6a-5b45ffc14770	UCSF-BR-47	Sagittal-IR_3DFGRE	24380790	MR			breast							180
+457cba2b-41ec-431d-b9ad-2d827d66a875	UCSF-BR-47	PJN	6343084	MR			breast							12
+ebd328cf-ad2e-4d9e-a49e-e6048541a70f	UCSF-BR-47	PJN	6343088	MR			breast							12
+5fd3ff9c-50a3-4f5e-8ba6-fa14d0f051f3	UCSF-BR-47	PJN	6343084	MR			breast							12
+4231c2d1-c1e6-4754-921e-f7d89a360bc4	UCSF-BR-47	PJN	6343088	MR			breast							12
+b62bc809-31f4-4288-8838-4f5fd3af116d	UCSF-BR-47	Sagittal-IR_3DFGRE: SER	8229156	MR			breast							60
+43355e9b-b76b-4d99-9b75-7df63cacf797	UCSF-BR-47	Sagittal-IR_3DFGRE: PE1	8193618	MR			breast							60
+2a0214c0-40b8-46c5-9eca-0f80e75c2bcc	UCSF-BR-47	Axial-T1 (locator)	2030636	MR			breast							15
+e4a180d8-42ba-4e4a-b36e-b39ce7c2bc51	UCSF-BR-47	Sagittal-2DFSE with fat/supp.	9751316	MR			breast							72
+b2a40bd3-338b-4286-aecb-5f78803d43e0	UCSF-BR-47	Sagittal-IR_3DFGRE	24386016	MR			breast							180
+81f02c65-e2a4-4d3d-aa47-224260dbcc40	UCSF-BR-47	PJN	6343066	MR			breast							12
+86577c4a-daf9-4d38-89ad-8a9f964ed242	UCSF-BR-47	PJN	6343086	MR			breast							12
+07fcb416-6be3-4f07-9ba5-5220f6512568	UCSF-BR-47	PJN	6343090	MR			breast							12
+67fef57f-f1e7-4402-a4a4-7a4dac772fed	UCSF-BR-47	PJN	6343086	MR			breast							12
+a8373fd1-36f3-4992-8973-97cba0a4e210	UCSF-BR-47	Sagittal-IR_3DFGRE: SER	8231088	MR			breast							60
+55552746-ef6d-4ff7-ad67-d266732dd296	UCSF-BR-47	Sagittal-IR_3DFGRE: PE1	8195576	MR			breast							60
+827e0a85-088d-4dce-b872-e4192a089db8	UCSF-BR-48	T1-axial-locator	2030696	MR			breast							15
+24be6c98-e36b-46d5-8026-d35bca6bb9d1	UCSF-BR-48	T2-FSE-Sagittal	4876236	MR			breast							36
+e5b637e6-502c-40f0-952b-63738e40890b	UCSF-BR-48	Dynamic-3dfgre	101511118	MR			breast							192
+51cb38a6-4706-4600-b46a-d014d3a5809c	UCSF-BR-48	Dynamic-3dfgre: SER	33945230	MR			breast							64
+15ef00ad-f689-4d51-971c-fc0a72decd87	UCSF-BR-48	Dynamic-3dfgre: PE1	33907094	MR			breast							64
+fe0e3dc2-69f6-4c3e-b4bb-ad18d4cff77d	UCSF-BR-48	T1-axial-locator	2030636	MR			breast							15
+7df3fdf6-272d-4ae0-a77d-13623df55833	UCSF-BR-48	T2-FSE-Sagittal	5147006	MR			breast							38
+03d9b2b2-fded-410e-aaf9-dcb1a0829bdd	UCSF-BR-48	Dynamic-3dfgre	24387464	MR			breast							180
+66bb5228-5cc6-4cfe-8b0b-6f5b1b99c193	UCSF-BR-48	Dynamic-3dfgre: SER	8229960	MR			breast							60
+9dc02efa-6225-421d-95a4-d1d235a4fc2d	UCSF-BR-48	Dynamic-3dfgre: PE1	8194394	MR			breast							60
+4f934dcf-79ca-4487-8d1c-796f002b3fe1	UCSF-BR-48	T1-axial-locator	2030636	MR			breast							15
+5d6977aa-0672-437e-b376-0f522c4bd047	UCSF-BR-48	T2-FSE-Sagittal	5011798	MR			breast							37
+b6918775-9284-4003-91fb-7fd2909bfa88	UCSF-BR-48	Dynamic-3dfgre	32517288	MR			breast							240
+a5a2284e-a387-4f24-a79f-a5cb002b8524	UCSF-BR-48	(13643/3/1)+(13643/3/1)	8129924	MR			breast							60
+c2ff2e49-f7da-4a30-92b4-c99d069500fc	UCSF-BR-48	(13643/3/61)+(13643/3/61)	8130096	MR			breast							60
+25d92621-7e0b-4229-be3f-80a155060cea	UCSF-BR-48	(13643/3/121)+(13643/3/121)	8130234	MR			breast							60
+d8bb1bd7-1f39-4030-b64b-84dafb44a602	UCSF-BR-48	(13643/3/181)+(13643/3/181)	8130232	MR			breast							60
+a9550848-2b3f-4b3c-b491-c021171bed9a	UCSF-BR-48	Dynamic-3dfgre: SER	8239356	MR			breast							60
+c4e58231-fa91-4358-841c-9eef04882eba	UCSF-BR-48	Dynamic-3dfgre: PE1	8203796	MR			breast							60
+d9c683e2-d8cb-48a8-abe0-bb0dcfe59dd8	UCSF-BR-49	Axial-T1 (locator)	2031176	MR			breast							15
+acd5862d-faf0-4747-b054-43860fbac147	UCSF-BR-49	Sagittal-2DFSE with fat/supp.	9752620	MR			breast							72
+525e30dd-9c39-4670-ae40-52280feffbc8	UCSF-BR-49	Sagittal-IR_3DFGRE	24386910	MR			breast							180
+04f06ec9-c3ef-4515-8a99-175da433a214	UCSF-BR-49	PJN	6343518	MR			breast							12
+335eef43-3baf-4d21-a618-55010506dd0f	UCSF-BR-49	PJN	6343526	MR			breast							12
+aa884b23-c335-402f-9c20-cedd8828fb30	UCSF-BR-49	PJN	6343494	MR			breast							12
+c151e676-bf8e-4c55-8168-efaa8a8ad981	UCSF-BR-49	PJN	6343502	MR			breast							12
+c6993496-ec0a-455d-9ddb-f3bbee8fc2fa	UCSF-BR-49	Sagittal-IR_3DFGRE: SER	8232000	MR			breast							60
+4c10503a-84e5-4e6a-9f1e-fa8396c071f0	UCSF-BR-49	Sagittal-IR_3DFGRE: PE1	8196254	MR			breast							60
+e271d6c4-4515-4cb4-92bf-da2b80245a0f	UCSF-BR-49	Axial-T1 (locator)	1995506	MR			breast							15
+37344a3d-c93e-4da5-a237-de60dad779dd	UCSF-BR-49	Sagittal-2DFSE with fat/supp.	9582636	MR			breast							72
+d23ce064-6410-487e-ad7a-ea1cc6d59e2e	UCSF-BR-49	Sagittal-IR_3DFGRE	23954748	MR			breast							180
+7d674eee-03a4-4d89-8d1e-07ab13c17f73	UCSF-BR-49	Sagittal-EPI	1330480	MR			breast							10
+1e32e40d-b152-482c-841f-b593428ea042	UCSF-BR-49	Sagittal-IR_3DFGRE: SER	8090252	MR			breast							60
+6c6d9044-e55b-4504-a82f-f97134240b3a	UCSF-BR-49	Sagittal-IR_3DFGRE: PE1	8054794	MR			breast							60
+e2e8e450-50c1-4197-b8ef-7209c702a0f7	UCSF-BR-49	Axial-T1 (locator)	2031176	MR			breast							15
+e248779d-d16c-46ee-ba2b-96d438d632eb	UCSF-BR-49	Sagittal-2DFSE with fat/supp.	4877174	MR			breast							36
+463dc888-a35d-4a46-93c8-d80a7f3ce0f7	UCSF-BR-49	Sagittal-IR_3DFGRE	24384936	MR			breast							180
+c2c25bfb-cfe3-4187-8f15-3db8d0d1dabe	UCSF-BR-49	PJN	6343344	MR			breast							12
+ad0b0e02-7e3c-4726-9708-e2e8fd19636a	UCSF-BR-49	PJN	6343348	MR			breast							12
+8153a6fb-ad72-4c8f-ad89-04f5300fa436	UCSF-BR-49	PJN	6343368	MR			breast							12
+0b4bb884-d1d0-42d4-98bb-35a069ef3198	UCSF-BR-49	PJN	6343372	MR			breast							12
+c235f06a-3991-4103-9687-07d2985f26ae	UCSF-BR-49	Sagittal-IR_3DFGRE: SER	8230664	MR			breast							60
+3144415f-042d-48b5-807c-1ff1d1cc321e	UCSF-BR-49	Sagittal-IR_3DFGRE: PE1	8195262	MR			breast							60
+d59b1719-9a91-4744-b945-b5fcc7990099	UCSF-BR-50	T1-axial-locator	2030876	MR			breast							15
+3f316c6f-106c-44bd-970e-49637a1c1735	UCSF-BR-50	T2-FSE-Sagittal	4876006	MR			breast							36
+d4d8f6e1-af6a-4fa9-ac61-b2dd56cd6aed	UCSF-BR-50	Dynamic-3dfgre	24391282	MR			breast							180
+bbacd268-a543-4958-a4f7-7fa1095cd547	UCSF-BR-50	2D/FGRE LOC	1354936	MR			breast							10
+d84b537e-86aa-43d3-b6ec-19195b0ea34e	UCSF-BR-50	DWSSFSE Diffusion	6776764	MR			breast							50
+5e9b4435-8107-4bbe-b0f6-ca685f58fd4d	UCSF-BR-50	DWSSFSE Diffusion	6776380	MR			breast							50
+4a7bbecb-4197-463d-bdde-df0c8cd7b27b	UCSF-BR-50	(16005/3/1)+(16005/3/1)	8131084	MR			breast							60
+61c3b1af-2ecf-4af1-ab23-402fa71ed55f	UCSF-BR-50	(16005/3/61)+(16005/3/61)	8131216	MR			breast							60
+88ffe647-a225-4fb8-bef0-254375d0426a	UCSF-BR-50	(16005/3/121)+(16005/3/121)	8131340	MR			breast							60
+958ea0af-4bac-449b-ad21-2de54cc4a3e1	UCSF-BR-50	Dynamic-3dfgre: SER	8230938	MR			breast							60
+e6f37d77-0b5b-483e-9ab8-05fd96d0c2d0	UCSF-BR-50	Dynamic-3dfgre: PE1	8195354	MR			breast							60
+dac963d9-74ed-425d-91a0-6f2958b05258	UCSF-BR-50	T1-axial-locator	2030786	MR			breast							15
+24c759e4-0933-4abd-9b27-814594850962	UCSF-BR-50	T2-FSE-Sagittal	4877018	MR			breast							36
+01964cd5-3fa3-4768-97f5-1569d4bcb1fa	UCSF-BR-50	Dynamic-3dfgre	24387260	MR			breast							180
+528d0684-40a1-40de-b182-596f2c9fe46b	UCSF-BR-50	2D/FGRE LOC	2708520	MR			breast							20
+21a7e53b-8651-4338-978a-3ca703b35531	UCSF-BR-50	DWSSFSE Diffusion	6772600	MR			breast							50
+99790b31-e120-4cc1-85e3-cae005b4f10b	UCSF-BR-50	PJN	18499954	MR			breast							35
+34622424-9da9-42c6-8c3c-8ab0838b8a65	UCSF-BR-50	Dynamic-3dfgre: SER	8229388	MR			breast							60
+ec8517d7-6dbb-44e7-93e1-d4db72925c69	UCSF-BR-50	Dynamic-3dfgre: PE1	8193966	MR			breast							60
+820c79e1-b01f-4d04-bee5-f90b72013a99	UCSF-BR-50	T1-axial-locator	2030876	MR			breast							15
+11366e99-f436-4950-8c11-2c0ac21786a2	UCSF-BR-50	T2-FSE-Sagittal	4877102	MR			breast							36
+009c6860-b4c3-48a1-9bb1-6a6e5b8ef8f4	UCSF-BR-50	Dynamic-3dfgre	8127644	MR			breast							60
+78bf9315-42e5-4fcb-9ef3-2048ab7a5a8f	UCSF-BR-50	Dynamic-3dfgre	24383334	MR			breast							180
+f748827a-0216-4cc3-835e-f7610dabc102	UCSF-BR-50	2D/FGRE LOC	1354368	MR			breast							10
+35ceff8e-a2bd-4cee-88b4-663837ac6688	UCSF-BR-50	DWSSFSE Diffusion	6773534	MR			breast							50
+576d4d2b-e6e3-45ec-8acd-af9e88465811	UCSF-BR-50	DWSSFSE Diffusion	6773140	MR			breast							50
+050ad5c8-f34b-4542-810a-58862db02923	UCSF-BR-50	Dynamic-3dfgre: SER	8227990	MR			breast							60
+e403e98d-da66-4508-9ab7-f50a6ae88794	UCSF-BR-50	Dynamic-3dfgre: PE1	8192572	MR			breast							60
+e72ecfe5-ae8d-4d25-be01-26834cc7302e	UCSF-BR-50	T1-axial-locator	2030876	MR			breast							15
+141423bf-bf1f-4cf4-8dc2-fe59082b2813	UCSF-BR-50	T2-FSE-Sagittal	4876162	MR			breast							36
+50fc6cdf-6b7c-4001-9d05-777270c8fb9f	UCSF-BR-50	Dynamic-3dfgre	24387578	MR			breast							180
+7ef12be9-fd6f-442c-a282-d018ab2f0e86	UCSF-BR-50	2D/FGRE LOC	1354320	MR			breast							10
+346f3e06-f2bf-45c1-bc01-9ebd6e8b5393	UCSF-BR-50	DWSSFSE Diffusion	6773246	MR			breast							50
+9cc3c0ca-2d5c-4d57-8db9-a0929d6f6df2	UCSF-BR-50	DWSSFSE Diffusion	6772900	MR			breast							50
+ff6b8a04-521f-475d-a5c3-7fe6f63cd9c1	UCSF-BR-50	PJN	18500160	MR			breast							35
+8565e2d5-ce7a-48e3-af36-4b88a672eb17	UCSF-BR-50	(17842/3/1)+(17842/3/1)	8129834	MR			breast							60
+6b3ed41b-76e8-41eb-9897-da5f10b3f55b	UCSF-BR-50	(17842/3/61)+(17842/3/61)	8129984	MR			breast							60
+e1b06752-ea41-4c3a-8f3f-d1a11fe91e66	UCSF-BR-50	(17842/3/121)+(17842/3/121)	8130118	MR			breast							60
+f9ca0191-1d28-4726-92c9-7bed452e5c26	UCSF-BR-50	Dynamic-3dfgre: SER	8229462	MR			breast							60
+29fe5bd2-ddd4-4c68-a9f0-0ec1b9c79560	UCSF-BR-50	Dynamic-3dfgre: PE1	8194076	MR			breast							60
+b34b27ea-7fb8-451e-b838-c110f6ec2cfd	UCSF-BR-51	Axial-T1 (locator)	2030486	MR			breast							15
+06dd0acd-2b14-43f5-af48-6f3c92f7fd10	UCSF-BR-51	Sagittal-2DFSE with fat/supp.	10834068	MR			breast							80
+e87978c2-0277-4343-8243-deade2046c9d	UCSF-BR-51	Sagittal-IR_3DFGRE	24383628	MR			breast							180
+dbf508b1-d336-4ecf-b2ca-00996996236c	UCSF-BR-51	PJN	6343064	MR			breast							12
+2707c92e-c068-4af4-9d8a-209ba922f714	UCSF-BR-51	PJN	6343048	MR			breast							12
+e20721de-679c-41f1-8c19-1c9f66130a3a	UCSF-BR-51	PJN	6343064	MR			breast							12
+b876cedc-57e4-4f6b-81a1-0c726d327147	UCSF-BR-51	PJN	6343048	MR			breast							12
+ad2fe17f-7ae1-4e46-8bcc-a4d29b8438e7	UCSF-BR-51	Sagittal-IR_3DFGRE: SER	8230928	MR			breast							60
+85d8c558-0074-46e0-98e8-25d3425e1105	UCSF-BR-51	Sagittal-IR_3DFGRE: PE1	8195180	MR			breast							60
+4b24d920-d5e8-48d5-a5c8-0adba143ba46	UCSF-BR-51	Axial-T1 (locator)	1995716	MR			breast							15
+9de436b3-6e3f-4c2c-9194-b5674f7ef588	UCSF-BR-51	Sagittal-2DFSE with fat/supp.	9583560	MR			breast							72
+1f829414-d1e1-4a5d-90da-35a0ad05f2d1	UCSF-BR-51	Sagittal-IR_3DFGRE	24372162	MR			breast							180
+e09c8171-c66b-44b3-88ac-567b68ef7b66	UCSF-BR-51	PJN	6342708	MR			breast							12
+3b932895-42c9-4568-b2eb-7627533e7da6	UCSF-BR-51	PJN	6342696	MR			breast							12
+85aa8929-4b80-4bf0-bbce-eaca81d5cda8	UCSF-BR-51	PJN	6342708	MR			breast							12
+a93cfe36-9587-4d39-9ecb-9f2f08b92711	UCSF-BR-51	PJN	6342696	MR			breast							12
+66632c84-1fe2-4379-a5de-2c88589a3d8c	UCSF-BR-51	Sagittal-IR_3DFGRE: SER	8226292	MR			breast							60
+759e67db-d1a4-4f40-932a-0b7dce58b372	UCSF-BR-51	Sagittal-IR_3DFGRE: PE1	8190526	MR			breast							60
+a07c0e32-53f2-4bc5-81e6-15a03463762f	UCSF-BR-51	Axial-T1 (locator)	1995716	MR			breast							15
+1e7bf490-1594-47fb-a9fe-8cb7d5a79a42	UCSF-BR-51	Sagittal-2DFSE with fat/supp.	9582968	MR			breast							72
+349c9397-a532-4778-8e5f-f6cfb4cc9eeb	UCSF-BR-51	Sagittal-IR_3DFGRE	23963646	MR			breast							180
+7b996aed-4932-4ef4-9f84-456da34dd867	UCSF-BR-51	Sagittal-IR_3DFGRE: SER	8214726	MR			breast							60
+d41c8e8e-492f-4146-b27f-e52407d8f13d	UCSF-BR-51	Sagittal-IR_3DFGRE: PE1	8179104	MR			breast							60
+0b45c076-602d-495b-9cda-696bee0b8d01	UCSF-BR-52	T1-axial-locator	2030876	MR			breast							15
+5193339e-e813-46ad-b48a-184ae5ccfff2	UCSF-BR-52	T2-FSE-Sagittal	4876948	MR			breast							36
+ebc10468-5f65-47e6-b291-174c7a7b0a48	UCSF-BR-52	Dynamic-3dfgre	8129640	MR			breast							60
+c8286f78-6dbe-4744-b7d2-6a99822ed49e	UCSF-BR-52	Dynamic-3dfgre	24389528	MR			breast							180
+aea27043-a4f0-4615-a9ff-6d04841ece19	UCSF-BR-52	(16082/4/1)+(16082/4/1)	8131868	MR			breast							60
+f4521234-5039-4d87-aae5-224e23e7b7ff	UCSF-BR-52	(16082/4/61)+(16082/4/61)	8132110	MR			breast							60
+78a1e21d-bab1-427a-a897-c315f7a80a7f	UCSF-BR-52	(16082/4/121)+(16082/4/121)	8132228	MR			breast							60
+8979250a-9383-43bd-823b-a55eb5b27530	UCSF-BR-52	Dynamic-3dfgre: SER	8231004	MR			breast							60
+1fbc3dc4-9e44-495c-a811-d71481ac27bd	UCSF-BR-52	Dynamic-3dfgre: PE1	8195238	MR			breast							60
+3bc3058f-a385-45a4-b79f-736dcfe00eb4	UCSF-BR-52	T1-axial-locator	2030876	MR			breast							15
+09acb09d-33b5-4dfa-88dd-c5fa2e727244	UCSF-BR-52	T2-FSE-Sagittal	4877156	MR			breast							36
+919f3800-1e50-475c-bc0f-8695f911ddcb	UCSF-BR-52	Dynamic-3dfgre	24383312	MR			breast							180
+ae8a9466-c10a-4c14-ace3-e15b03174afa	UCSF-BR-52	2D/FGRE LOC	2708688	MR			breast							20
+1de92e16-9254-47bf-b361-7e6371b8f54f	UCSF-BR-52	DWSSFSE Diffusion	13546812	MR			breast							100
+9b33a629-4f41-4de4-9d87-74ac5390c6fe	UCSF-BR-52	Dynamic-3dfgre: SER	8228140	MR			breast							60
+dc33d491-1072-4b6d-8609-529778581228	UCSF-BR-52	Dynamic-3dfgre: PE1	8193046	MR			breast							60
+1475d793-c070-4f2b-94ed-e23a7cd9bc6f	UCSF-BR-52	T1-axial-locator	2030876	MR			breast							15
+13a2e3e9-0b36-4d59-a647-871d36739fbd	UCSF-BR-52	T2-FSE-Sagittal	4877152	MR			breast							36
+42942d83-737c-4657-9c09-034a6b7e1ad5	UCSF-BR-52	Dynamic-3dfgre	24387122	MR			breast							180
+294b6a48-5a2a-4a56-9133-eb74107c65b7	UCSF-BR-52	2D/FGRE LOC	1354344	MR			breast							10
+e3bf9180-aa96-48c4-9545-f23b1372a2c6	UCSF-BR-52	DWSSFSE Diffusion	6773398	MR			breast							50
+8eebbbb0-8a76-41c8-bb07-0ee10771d01a	UCSF-BR-52	DWSSFSE Diffusion	6773020	MR			breast							50
+3eb54cf4-4f10-4a54-831b-c00088f33aec	UCSF-BR-52	Dynamic-3dfgre: SER	8229680	MR			breast							60
+65a96545-a126-4a57-a206-c449d019546a	UCSF-BR-52	Dynamic-3dfgre: PE1	8194250	MR			breast							60
+0b78546e-fec5-4fc6-a597-2dbe02dec02d	UCSF-BR-52	T1-axial-locator	2030906	MR			breast							15
+42864bf2-f9e3-4d19-b436-a34e4df0fd66	UCSF-BR-52	T2-FSE-Sagittal	4876802	MR			breast							36
+ea6d6456-4003-40a2-b7cb-42ce320ed457	UCSF-BR-52	Dynamic-3dfgre	24388298	MR			breast							180
+f24075b5-7e81-4946-b5f4-aa7822407be5	UCSF-BR-52	2D/FGRE LOC	1354364	MR			breast							10
+ea7d1703-4a86-474f-9683-6f5f72210c3d	UCSF-BR-52	DWSSFSE Diffusion	6773510	MR			breast							50
+d05e118d-fa6f-4488-8ec4-d622590397b8	UCSF-BR-52	DWSSFSE Diffusion	6773120	MR			breast							50
+1d18eda5-0b4d-40af-b224-80f0a9d5af61	UCSF-BR-52	(17968/3/1)+(17968/3/1)	8130096	MR			breast							60
+bd75a3a1-1f2f-42ef-9c0a-dc9578cc1ec5	UCSF-BR-52	(17968/3/61)+(17968/3/61)	8130274	MR			breast							60
+0cdc1069-34d1-4fc2-8af5-05fcabfdabbe	UCSF-BR-52	(17968/3/121)+(17968/3/121)	8130344	MR			breast							60
+e8183306-96c1-4cd5-a43f-60aed59dff22	UCSF-BR-52	Average	13214092	MR			breast							25
+0b8115a4-606e-4d1a-8333-484e332c56e7	UCSF-BR-52	PJN	18500256	MR			breast							35
+72a6430d-cd68-46fd-bbb9-8cd98329c438	UCSF-BR-52	Dynamic-3dfgre: SER	8229898	MR			breast							60
+cc39c226-cfcb-4d51-abd9-8de27ed55242	UCSF-BR-52	Dynamic-3dfgre: PE1	8194524	MR			breast							60
+07ca9d9a-1eb2-4030-ab63-c9dadaeb1904	UCSF-BR-53	T1-axial-locator	2030576	MR			breast							15
+213eacc8-d91a-457d-9e18-64ce6d8b552d	UCSF-BR-53	T2-FSE-Sagittal	4875696	MR			breast							36
+2762c224-e904-4d8e-b4ba-51d6a6725069	UCSF-BR-53	Dynamic-3dfgre	24380800	MR			breast							180
+d8493cc4-33f1-45e2-98ba-538205a3aaa9	UCSF-BR-53	PJN	19028346	MR			breast							36
+9c3b8d55-b815-47ce-b30b-cd3db6b791c9	UCSF-BR-53	PJN	19028264	MR			breast							36
+a19e6de5-f412-42b4-87a8-e941cf898f64	UCSF-BR-53	PJN	19028360	MR			breast							36
+40bdbe9f-c6bf-49b3-84a9-fdf4c541e7d3	UCSF-BR-53	PJN	19028278	MR			breast							36
+d300fc46-fa0d-4d51-a2f7-34d355762318	UCSF-BR-53	Summary Series	1464214	MR			breast							5
+604f9fa3-e6dd-40af-a2d0-705651b13fe7	UCSF-BR-53	Dynamic-3dfgre: SER	8228308	MR			breast							60
+57e46eff-3978-4bc9-be90-c3a7d5ee1202	UCSF-BR-53	Dynamic-3dfgre: PE1	8192804	MR			breast							60
+09c959cd-6678-4d38-93cd-7267f5c9a6cb	UCSF-BR-53	T1-axial-locator	2030576	MR			breast							15
+35542971-4dab-43cf-9206-70550911e940	UCSF-BR-53	T2-FSE-Sagittal	4875624	MR			breast							36
+bad97948-88a1-4ed6-b04d-6a5a0d27b5b0	UCSF-BR-53	Dynamic-3dfgre	24377624	MR			breast							180
+6ca1edb1-be66-41ec-aa6b-f78c1563f55c	UCSF-BR-53	2D/FGRE LOC	1354372	MR			breast							10
+22bf15a4-9faa-44a4-bd95-a39e82f1a450	UCSF-BR-53	DWSSFSE Diffusion	6772970	MR			breast							50
+81038676-ffbb-46eb-aeeb-0caa0432ae25	UCSF-BR-53	DWSSFSE Diffusion	6772442	MR			breast							50
+87642e46-ddcc-4242-a24e-9135d1b9a8d1	UCSF-BR-53	PJN	19027274	MR			breast							36
+402d96ed-e84d-476b-a17e-7b02d5726118	UCSF-BR-53	PJN	19027180	MR			breast							36
+47adeea2-540a-4bee-8550-fb658356cead	UCSF-BR-53	PJN	19027288	MR			breast							36
+2f8d75bb-8ff0-4b2c-986a-6dec68675bf4	UCSF-BR-53	PJN	19027252	MR			breast							36
+0c557984-8b88-4112-98fb-005d99fdd96a	UCSF-BR-53	Dynamic-3dfgre: SER	8226898	MR			breast							60
+3b7ba0be-4203-4c1d-8c86-0ea53ea8f538	UCSF-BR-53	Dynamic-3dfgre: PE1	8191360	MR			breast							60
+5db4a280-42db-4675-93b0-6f87600e4125	UCSF-BR-53	T1-axial-locator	2030576	MR			breast							15
+d47751e0-9bc2-4aa1-bb2b-dcfb1dfc591f	UCSF-BR-53	T2-FSE-Sagittal	4875750	MR			breast							36
+6d8a7e78-0bda-44cf-8d57-249309807792	UCSF-BR-53	Dynamic-3dfgre	24381042	MR			breast							180
+ec7641a2-45f3-4c4a-82f4-a3479c4ea52c	UCSF-BR-53	2D/FGRE LOC	1354060	MR			breast							10
+661d1dd6-0442-4de8-9640-f65dacd38ffd	UCSF-BR-53	DWSSFSE Diffusion	6771388	MR			breast							50
+0e78b5cb-decb-4303-a16c-adc182cfc362	UCSF-BR-53	DWSSFSE Diffusion	6770882	MR			breast							50
+736e05df-08f8-4f02-a7bb-9c583d308055	UCSF-BR-53	PJN	19027232	MR			breast							36
+0d841048-594a-4921-b799-5d36038858b8	UCSF-BR-53	PJN	19027212	MR			breast							36
+e67d60d0-ace4-4d85-bf9c-ab3588cc0623	UCSF-BR-53	PJN	19027284	MR			breast							36
+d16f9a61-c7c0-472c-ab8d-fc5fb4ec2992	UCSF-BR-53	PJN	19027174	MR			breast							36
+444a14b2-4f5a-41f1-8a60-c64ee3140542	UCSF-BR-53	Dynamic-3dfgre: SER	8228224	MR			breast							60
+9159437a-0e57-453b-8a9a-f21265bc2ddf	UCSF-BR-53	Dynamic-3dfgre: PE1	8192654	MR			breast							60
+d4e3554c-6c66-4d48-a807-bd1e41d174fb	UCSF-BR-54	Axial-T1 (locator)	1997036	MR			breast							15
+4a094cb0-d7b6-4e76-9b0b-61be61ef738b	UCSF-BR-54	Sagittal-2DFSE with fat/supp.	9456856	MR			breast							71
+93e54fa3-bedd-4cf5-9d23-074f14e7e2be	UCSF-BR-54	Sagittal-IR_3DFGRE	24394866	MR			breast							180
+ddf943b5-a1ed-4f1e-8bab-e53899fa57a1	UCSF-BR-54	Sagittal-EPI	1331488	MR			breast							10
+71a5cfa2-d5b8-493c-a428-f607afff59c1	UCSF-BR-54	Sagittal-EPI	2662928	MR			breast							20
+576d6c4e-f799-4c5a-850e-78962842cde8	UCSF-BR-54	Sagittal-EPI	2662944	MR			breast							20
+1b762e40-6b2a-45d7-99af-e406b5644047	UCSF-BR-54	PJN	6343724	MR			breast							12
+e0d1f51a-371f-4386-8513-2a1154211dc3	UCSF-BR-54	PJN	6343712	MR			breast							12
+498bf544-d1f9-4266-bf12-8e34ad0b0307	UCSF-BR-54	PJN	6343748	MR			breast							12
+57d82b07-eafa-4e52-938e-c50a91ed09ea	UCSF-BR-54	PJN	6343736	MR			breast							12
+fa0b3583-b9d0-478c-984c-c3c687dbeb37	UCSF-BR-54	Sagittal-IR_3DFGRE: SER	8232942	MR			breast							60
+9fc17ede-9057-4770-afbd-4f3cd23f7341	UCSF-BR-54	Sagittal-IR_3DFGRE: PE1	8197412	MR			breast							60
+cbd911a4-907a-45b6-afa7-ae5becfccde4	UCSF-BR-54	Axial-T1 (locator)	1997036	MR			breast							15
+9b274ec9-69a1-49f6-861d-14cc8efa26b8	UCSF-BR-54	Sagittal-2DFSE with fat/supp.	9589820	MR			breast							72
+c6eb5eb8-c439-42db-9119-b8185ab96692	UCSF-BR-54	Sagittal-IR_3DFGRE	23970900	MR			breast							180
+616c65d6-ce2f-4315-87a7-d6fb46dfe82f	UCSF-BR-54	Sagittal-IR_3DFGRE: SER	8094874	MR			breast							60
+a91a3ca6-4ca1-44cc-9ef1-2c7d9e6fa09c	UCSF-BR-54	Sagittal-IR_3DFGRE: PE1	8059318	MR			breast							60
+56b71107-a00c-4391-81ae-a6247d1fa2bd	UCSF-BR-54	T1-axial-locator	2030546	MR			breast							15
+f5b11987-cb4c-4ad8-8ba5-97da10067ba1	UCSF-BR-54	T2-FSE-Sagittal	5146088	MR			breast							38
+f65dda86-12ff-4d95-8ac7-4566637fbddb	UCSF-BR-54	Dynamic-3dfgre	135345460	MR			breast							256
+7f1f3b86-a1ff-411d-9629-4bc47ce0baa7	UCSF-BR-54	Dynamic-3dfgre: SER	33948922	MR			breast							64
+08295b40-b874-4fa0-89a2-3bee4983b456	UCSF-BR-54	Dynamic-3dfgre: PE1	33911040	MR			breast							64
+f98c24b5-6090-4ad5-a2d8-660b6d6cbd24	UCSF-BR-55	3P RIGHT BREAST SCOUT	6091778	MR			breast							45
+a1bb7f95-8cbe-4429-9de3-de090e74d70c	UCSF-BR-55	T1-axial-locator	2030486	MR			breast							15
+ef7053ce-1703-4cb8-a6a3-88134e5d1676	UCSF-BR-55	T2-FSE-Sagittal	4875460	MR			breast							36
+a032ec7c-6501-42ec-b39c-7dbe9b56b8b8	UCSF-BR-55	Dynamic-3dfgre	24380208	MR			breast							180
+6493a084-bdc1-4b12-bc95-6b41b0114e0c	UCSF-BR-55	2D/FGRE LOC	1354260	MR			breast							10
+7b564732-47bc-47d9-aeaf-504c5909a21e	UCSF-BR-55	DWSSFSE Diffusion	6772410	MR			breast							50
+cf383a43-d8e1-4297-8223-d00990a5db53	UCSF-BR-55	DWSSFSE Diffusion	6771900	MR			breast							50
+c648fedd-34c4-4a05-87c5-1fa7f3153cb4	UCSF-BR-55	(19112/4/1)+(19112/4/1)	8129154	MR			breast							60
+f5f5d30f-c4f3-46a3-a4e0-2d59e77b6914	UCSF-BR-55	(19112/4/61)+(19112/4/61)	8129414	MR			breast							60
+cb79ad08-486d-4096-b235-a0c51b14066c	UCSF-BR-55	(19112/4/121)+(19112/4/121)	8129456	MR			breast							60
+cb025b5e-c04b-4a37-a894-f9f688fe00ab	UCSF-BR-55	PJN	19027590	MR			breast							36
+5cb5c9fb-e5d1-4f95-a593-bdc7113387cd	UCSF-BR-55	PJN	19027434	MR			breast							36
+6c428a1c-e60d-46be-80c5-a82d30a8fb0a	UCSF-BR-55	PJN	19027604	MR			breast							36
+b6916a56-c8ab-4770-aa75-ab8bf1705055	UCSF-BR-55	PJN	19027506	MR			breast							36
+2da0beb2-2898-4fd3-b61d-d5349343f870	UCSF-BR-55	Dynamic-3dfgre: SER	8228242	MR			breast							60
+9fdbe3c4-83bb-469d-9e20-0510b31cd3e3	UCSF-BR-55	Dynamic-3dfgre: PE1	8192568	MR			breast							60
+4764abeb-9dd9-416a-a044-4d30924b514f	UCSF-BR-55	T1-axial-locator	2030576	MR			breast							15
+4015c2ae-f7c4-4c22-bf35-3acd6141914a	UCSF-BR-55	T2-FSE-Sagittal	4875946	MR			breast							36
+41e60bd4-ec97-40e1-9a14-a1af3214b820	UCSF-BR-55	Dynamic-3dfgre	24382136	MR			breast							180
+a31c4185-8454-410e-a44d-7245199a0585	UCSF-BR-55	2D/FGRE LOC	1354060	MR			breast							10
+4a0f8501-2f30-4c8c-9404-de661491c2e0	UCSF-BR-55	DWSSFSE Diffusion	6771210	MR			breast							50
+1cd07d23-9bd0-42f7-a829-2e4bed742968	UCSF-BR-55	DWSSFSE Diffusion	6770700	MR			breast							50
+b671d69d-d8dc-4686-bce0-85e6b249750f	UCSF-BR-55	PJN	19027242	MR			breast							36
+25370c0b-5794-4fb4-b6ee-346c5242ba36	UCSF-BR-55	PJN	19027190	MR			breast							36
+c39ac5d0-7980-4f02-be85-29f7c2cd9503	UCSF-BR-55	PJN	19027300	MR			breast							36
+a1bb2f8a-2423-482d-b5d2-21e6e9db5592	UCSF-BR-55	PJN	19027190	MR			breast							36
+a75c9fda-298a-425a-bb4a-cbe79432f4d6	UCSF-BR-55	Dynamic-3dfgre: SER	8228476	MR			breast							60
+0c1e06bc-55ea-4e26-a86e-1f7858b7f919	UCSF-BR-55	Dynamic-3dfgre: PE1	8192946	MR			breast							60
+529c76d7-5aa1-476e-bc41-1777187815a9	UCSF-BR-56	3P LEFT BREAST SCOUT	6091968	MR			breast							45
+c3d573ee-fd71-4e0f-b696-51193156680e	UCSF-BR-56	T1-axial-locator	2030576	MR			breast							15
+a145cd9a-05f5-4f54-b956-1145ea4021cd	UCSF-BR-56	T2-FSE-Sagittal	4875800	MR			breast							36
+6724607f-e2d9-4f9e-a838-057cd67e63b7	UCSF-BR-56	Dynamic-3dfgre	24382018	MR			breast							180
+bf18651c-495e-46d4-b7eb-859affaedafd	UCSF-BR-56	PJN	19028360	MR			breast							36
+b42f3b33-de79-419f-895e-37a13223865a	UCSF-BR-56	PJN	19028292	MR			breast							36
+98d9ec1a-ac0a-4b76-9e0c-8c728ce4cc7d	UCSF-BR-56	PJN	19028302	MR			breast							36
+92688c94-4adc-43c3-bcb9-bccbdf1b081d	UCSF-BR-56	PJN	19028292	MR			breast							36
+e45b3165-d14a-4364-83d0-9856320de0ff	UCSF-BR-56	(19127/4/1)+(19127/4/1)	8127950	MR			breast							60
+f428f259-311e-4b0e-91a2-c461add79f78	UCSF-BR-56	(19127/4/61)+(19127/4/61)	8128152	MR			breast							60
+795af222-4243-47ed-9486-2f983675b305	UCSF-BR-56	(19127/4/121)+(19127/4/121)	8128274	MR			breast							60
+958569d9-e3f5-4698-b4bb-8398fa92ecb7	UCSF-BR-56	Dynamic-3dfgre: SER	8255932	MR			breast							60
+cf66905f-7408-487f-b714-1420187cac83	UCSF-BR-56	Dynamic-3dfgre: PE1	8220428	MR			breast							60
+9b4528ee-2462-4e64-ae67-58935b9c6a3c	UCSF-BR-56	T1-axial-locator	2030666	MR			breast							15
+8a055f4f-f42f-4754-b518-723689296391	UCSF-BR-56	T2-FSE-Sagittal	4875136	MR			breast							36
+fc0687cd-33eb-4a2b-bac3-e1595c174dff	UCSF-BR-56	Dynamic-3dfgre	24382898	MR			breast							180
+73d7cb74-450f-4dd4-a39b-9839b662eb50	UCSF-BR-56	PJN	19028592	MR			breast							36
+911cfc81-46b2-4449-b1d9-43ca37d6dac0	UCSF-BR-56	PJN	19028420	MR			breast							36
+341340c0-229c-404e-879f-d61648a2fe2b	UCSF-BR-56	PJN	19028476	MR			breast							36
+1be0eb17-ae1a-4ea6-a5c4-d9fe7c969db4	UCSF-BR-56	PJN	19028492	MR			breast							36
+6384b9a9-ce13-4d0e-9ca3-5604badf261c	UCSF-BR-56	(19198/3/1)+(19198/3/1)	8128256	MR			breast							60
+3bfeaf7c-b3c6-48a0-8567-a48e93265f1c	UCSF-BR-56	(19198/3/61)+(19198/3/61)	8128442	MR			breast							60
+7d805337-d927-433b-bcb3-1ab7a409116f	UCSF-BR-56	(19198/3/121)+(19198/3/121)	8128558	MR			breast							60
+7dedec1a-6f5f-4c4c-a4ea-a872eed56118	UCSF-BR-56	PJN	6342794	MR			breast							12
+c851f398-81f2-4adb-85e5-14a8d50df308	UCSF-BR-56	PJN	6342802	MR			breast							12
+2c7fa71e-373a-472d-90db-7e68ae55a183	UCSF-BR-56	PJN	6342794	MR			breast							12
+2d30c58c-e712-47fd-85d6-14e0e74eb8f3	UCSF-BR-56	PJN	6342802	MR			breast							12
+7f0a2e8a-26f4-4ba1-8b2e-030438abc243	UCSF-BR-56	Dynamic-3dfgre: SER	8256144	MR			breast							60
+414b6069-d697-464d-8c29-98dc027836f5	UCSF-BR-56	Dynamic-3dfgre: PE1	8220604	MR			breast							60
+d7b5d847-f2ff-48f3-a733-8d2a0d843d35	UCSF-BR-56	T1-axial-locator	2030576	MR			breast							15
+f425190e-5131-4be1-ad60-6a5e2eafed15	UCSF-BR-56	T2-FSE-Sagittal	4875986	MR			breast							36
+548cbd6c-74a4-4d1e-a13a-5cd25b3df769	UCSF-BR-56	Dynamic-3dfgre	24383156	MR			breast							180
+98693bb7-0d0a-4ecd-94ec-08023a896c0b	UCSF-BR-56	PJN	19027236	MR			breast							36
+4d0792ab-6425-4da8-99f5-bcd3760fffe2	UCSF-BR-56	PJN	19027156	MR			breast							36
+dc0f2388-8745-41ca-b391-b1f462ab5376	UCSF-BR-56	PJN	19027120	MR			breast							36
+a170f60b-244f-4ed2-9771-43d7de8bf51d	UCSF-BR-56	PJN	19027228	MR			breast							36
+588c7d49-cd33-413a-849f-5f3aea7ff5d6	UCSF-BR-56	Dynamic-3dfgre: SER	8228540	MR			breast							60
+148fb199-89ec-4aa8-8e89-51223e3ecefc	UCSF-BR-56	Dynamic-3dfgre: PE1	8193010	MR			breast							60
+918a3ea3-2a41-4f0c-ac46-2a1472a1e31d	UCSF-BR-57	T1-axial-locator	2030546	MR			breast							15
+5ea45ff8-e675-4771-a654-ad08fe10e897	UCSF-BR-57	T2-FSE-Sagittal	4876920	MR			breast							36
+e21e0e25-3de3-42a6-b111-482d275d70e6	UCSF-BR-57	Dynamic-3dfgre	24380412	MR			breast							180
+68ba8af8-f95d-40d8-aea2-469d95da727d	UCSF-BR-57	PJN	6342716	MR			breast							12
+9ab7b393-fefb-4b17-a152-84785aaa529f	UCSF-BR-57	PJN	6342696	MR			breast							12
+c5ebd3bd-ea17-4b02-80a5-eebf69f61453	UCSF-BR-57	PJN	6343246	MR			breast							12
+6f5bfdce-9488-42f0-b6e6-1aec61452691	UCSF-BR-57	PJN	6343246	MR			breast							12
+0cd70899-8328-47f2-a0fd-79e2fe7473b6	UCSF-BR-57	PJN	19027208	MR			breast							36
+ec79a7a6-b55d-4eb5-84c4-f0a89b6a9e66	UCSF-BR-57	PJN	19027156	MR			breast							36
+178f9d7a-effa-4e36-b38a-f829cb60a770	UCSF-BR-57	PJN	19027150	MR			breast							36
+65035b42-affd-4007-bfbe-c0e3695e8feb	UCSF-BR-57	PJN	19027098	MR			breast							36
+37303e60-6f00-4839-bbb9-6a28bcafed92	UCSF-BR-57	Dynamic-3dfgre: SER	8261762	MR			breast							60
+0fc6e7e1-c017-4007-a0a6-ddb4272fa0cb	UCSF-BR-57	Dynamic-3dfgre: PE1	8226010	MR			breast							60
+fdce3a52-c405-4ccd-81c5-d2ecd71ba6f7	UCSF-BR-57	3P RIGHT BREAST SCOUT	6092042	MR			breast							45
+ea0f0f90-fbb4-470c-a37a-9efe7e3233d3	UCSF-BR-57	T1-axial-locator	2030576	MR			breast							15
+30c2e492-4031-4b32-985c-7dcbd6535db9	UCSF-BR-57	T2-FSE-Sagittal	4874880	MR			breast							36
+fbd81a59-02fe-4b32-8eb5-c1c72489bb5a	UCSF-BR-57	PRE 3D FIESTA TEST ACF = WATER	8126890	MR			breast							60
+1d559961-c1cd-480d-b129-b2930b898e51	UCSF-BR-57	Dynamic-3dfgre	24376012	MR			breast							180
+d24f2e2f-85ac-48ab-baf6-d834435e0d3f	UCSF-BR-57	2D/FGRE LOC	1354592	MR			breast							10
+4f4cfc12-4da5-4511-ac42-77c92150ce04	UCSF-BR-57	DWSSFSE Diffusion	6774060	MR			breast							50
+a79e2507-e2bf-4fb9-8600-b6b0db4fc8f0	UCSF-BR-57	DWSSFSE Diffusion	6771860	MR			breast							50
+13aaf06e-673a-4cee-80ac-729e18dbeb62	UCSF-BR-57	PJN	19027268	MR			breast							36
+374ca2d8-14d9-47b4-a2d3-621ddf0f04bf	UCSF-BR-57	PJN	19027170	MR			breast							36
+964e5fc7-a997-4341-b122-388def73f62f	UCSF-BR-57	PJN	19027282	MR			breast							36
+506dfd8c-7454-4a94-91e7-654c124a2437	UCSF-BR-57	PJN	19027242	MR			breast							36
+07b75b98-5630-42ad-8977-790397f74bb7	UCSF-BR-57	Dynamic-3dfgre: SER	8300456	MR			breast							60
+74039c06-50c0-4cf6-9fbe-0dd9eca9f3bf	UCSF-BR-57	Dynamic-3dfgre: PE1	8264712	MR			breast							60
+bdae4d43-9daa-4c63-b86e-361b449a8a60	UCSF-BR-57	3P RIGHT BREAST SCOUT	6092314	MR			breast							45
+cec4a844-ed1b-4f24-b3d5-2298169ef7ef	UCSF-BR-57	T1-axial-locator	2030666	MR			breast							15
+8d22aa17-1eb1-479b-9953-1e2b62141dce	UCSF-BR-57	T2-FSE-Sagittal	4875858	MR			breast							36
+54516d46-29c8-40fe-93bc-3d53d706d7c3	UCSF-BR-57	Dynamic-3dfgre	24381728	MR			breast							180
+9c3e960c-1e1d-4b9f-9a7a-c26814903e73	UCSF-BR-57	2D/FGRE LOC	1354566	MR			breast							10
+94a538f6-d065-4fe9-a28b-94e288e38459	UCSF-BR-57	DWSSFSE Diffusion	6774534	MR			breast							50
+62c7f720-88a6-4a1d-8a62-4b2009791b48	UCSF-BR-57	DWSSFSE Diffusion	6774030	MR			breast							50
+9963d579-78e3-408f-a97d-0cddd0e9f9fa	UCSF-BR-57	PJN	19027432	MR			breast							36
+241ff3c5-92a3-43ba-933b-66c40766d0f7	UCSF-BR-57	PJN	19027410	MR			breast							36
+95d56e46-e48a-431e-b012-e83b92762917	UCSF-BR-57	PJN	19027432	MR			breast							36
+afed0254-7770-483d-a2d0-588797bae130	UCSF-BR-57	PJN	19027382	MR			breast							36
+d51973dd-910e-423a-97db-8945bc4fa13c	UCSF-BR-57	(20370/4/1)+(20370/4/1)	8127838	MR			breast							60
+d9e55330-21ba-455e-95e1-d18f9e5fa447	UCSF-BR-57	(20370/4/61)+(20370/4/61)	8128060	MR			breast							60
+75d21efc-1eab-43ed-96ed-3f98bb5bdbae	UCSF-BR-57	(20370/4/121)+(20370/4/121)	8128188	MR			breast							60
+7e6517dd-155b-463f-87ef-51306f2e2127	UCSF-BR-57	Dynamic-3dfgre: SER	8228320	MR			breast							60
+de3e7d2e-1778-4172-87e8-ecf5177f19d3	UCSF-BR-57	Dynamic-3dfgre: PE1	8192764	MR			breast							60
+94b8d293-51b4-4471-b872-03422b4263f3	UCSF-BR-58	T1-axial-locator	2031056	MR			breast							15
+15b389ad-4f2c-44ad-84b2-48c0020d7101	UCSF-BR-58	T2-FSE-Sagittal	5147758	MR			breast							38
+0588e322-a121-4ad6-846a-a1d66c945c81	UCSF-BR-58	Dynamic-3dfgre	24390276	MR			breast							180
+3e901361-cb5a-4416-969f-836f8549da9d	UCSF-BR-58	PJN	6343748	MR			breast							12
+c6178c06-2fff-40b8-beac-aee7d8eadb1a	UCSF-BR-58	PJN	6343736	MR			breast							12
+6f3a8529-895a-402b-850c-aaf0d22909f6	UCSF-BR-58	PJN	6343430	MR			breast							12
+e9d36b1d-92e6-4857-a2e3-e35ed46f9d0e	UCSF-BR-58	PJN	6343428	MR			breast							12
+7ec98ce3-2a29-46e4-9e77-735f7a6b53e5	UCSF-BR-58	Dynamic-3dfgre: SER	8231578	MR			breast							60
+da25dc65-0bdf-4a9c-b2c2-474e146a0066	UCSF-BR-58	Dynamic-3dfgre: PE1	8195824	MR			breast							60
+0589e3ae-2e61-4abf-9c02-a2f98fca02fd	UCSF-BR-58	T1-axial-locator	2030636	MR			breast							15
+38bbd9b7-c535-47db-b4a3-e6cb065dbccf	UCSF-BR-58	T2-FSE-Sagittal	5146982	MR			breast							38
+bfcafa2f-9982-4ea4-9b3a-3e48ab372bbc	UCSF-BR-58	Dynamic-3dfgre	32515508	MR			breast							240
+1dc0430b-89be-4ca8-b9a2-36d3d47d9e14	UCSF-BR-58	Dynamic-3dfgre: SER	8234778	MR			breast							60
+567d90c7-b7a8-4618-bc3e-8f9575bfa4cb	UCSF-BR-58	Dynamic-3dfgre: PE1	8199020	MR			breast							60
+7e6b56c8-709d-47e7-adcf-37c5e6d1611c	UCSF-BR-58	T1-axial-locator	2030786	MR			breast							15
+53d7d9b3-fac0-4216-acbd-2c32729acdbb	UCSF-BR-58	T2-FSE-Sagittal	5147434	MR			breast							38
+e5fcd031-cf27-4789-922d-6693091ee8aa	UCSF-BR-58	Dynamic-3dfgre	24387520	MR			breast							180
+d080586c-1617-4f34-947f-4e1eb7605254	UCSF-BR-58	2D/FGRE LOC	2437592	MR			breast							18
+6323b825-a243-4844-a376-fd3aa8dafe34	UCSF-BR-58	DWSSFSE Diffusion	6772740	MR			breast							50
+60e1d19c-cb01-4385-81cb-32d749668325	UCSF-BR-58	DWSSFSE Diffusion	6772740	MR			breast							50
+b927f90a-7a60-4433-8c1d-6197e14b5e4a	UCSF-BR-58	(13753/3/1)+(13753/3/1)	8129752	MR			breast							60
+8ead948c-7770-41fa-9a1a-8c2e18c3d146	UCSF-BR-58	(13753/3/61)+(13753/3/61)	8130014	MR			breast							60
+f9d3a50e-bc9d-4c74-8ff2-ac7f099d6b03	UCSF-BR-58	(13753/3/121)+(13753/3/121)	8130112	MR			breast							60
+7196ec0a-a5a0-4e58-a9b2-20210341ec42	UCSF-BR-58	Dynamic-3dfgre: SER	8230376	MR			breast							60
+2db12b32-b538-4b94-9471-dd7b3057b67c	UCSF-BR-58	Dynamic-3dfgre: PE1	8194614	MR			breast							60
+9584ca93-2ee6-47ed-ab6a-6aacfe84a6e0	UCSF-BR-59	Axial-T1 (locator)	1997036	MR			breast							15
+04ecfcdd-05e9-48ef-b258-59fb301e095a	UCSF-BR-59	Sagittal-2DFSE with fat/supp.	9589168	MR			breast							72
+a636e53a-e607-4e61-9112-4fee395c7dff	UCSF-BR-59	Sagittal-IR_3DFGRE	24389586	MR			breast							180
+e0d2a24b-5255-4aa5-b24c-879a0f4542b4	UCSF-BR-59	PJN	6343630	MR			breast							12
+1a3ca544-b975-4358-b89b-a2020f7d735f	UCSF-BR-59	PJN	6343636	MR			breast							12
+3d202b3e-0075-48f9-80ef-6beb12643d93	UCSF-BR-59	PJN	6343654	MR			breast							12
+4bd58f22-1972-4508-b8ae-e3c66da19494	UCSF-BR-59	PJN	6343660	MR			breast							12
+7df6c7b1-0c0e-4555-ae60-2bccc66cd391	UCSF-BR-59	Sagittal-IR_3DFGRE: SER	8231376	MR			breast							60
+956b9dbe-fa34-4b44-a02a-f4a9a37ebbae	UCSF-BR-59	Sagittal-IR_3DFGRE: PE1	8195832	MR			breast							60
+961ea1ee-dae5-4cd2-99ee-3fd1764ddd9f	UCSF-BR-59	Axial-T1 (locator)	1997006	MR			breast							15
+0c2b22ec-99c2-40b0-abdf-36048991b6b3	UCSF-BR-59	Sagittal-2DFSE with fat/supp.	9589800	MR			breast							72
+5e228aa0-6971-48be-8daa-625fb4ccc434	UCSF-BR-59	Sagittal-IR_3DFGRE	23972562	MR			breast							180
+c2b278be-1a9f-44dc-b5da-651c4196a2a5	UCSF-BR-59	Sagittal-IR_3DFGRE: SER	8095176	MR			breast							60
+a182f157-26a0-4258-aab7-df4bf841bbba	UCSF-BR-59	Sagittal-IR_3DFGRE: PE1	8059644	MR			breast							60
+810e80f5-3e34-4859-9bc7-3388d553c237	UCSF-BR-59	Axial-T1 (locator)	1997036	MR			breast							15
+0d78bcb4-4cc5-4b05-9b58-1103978b2463	UCSF-BR-59	Sagittal-2DFSE with fat/supp.	4794762	MR			breast							36
+c0aff4c1-4a40-4492-994c-ba77862cb3dc	UCSF-BR-59	Sagittal-2DFSE with fat/supp.	4794938	MR			breast							36
+92dfdeb1-fa91-4073-a3b6-b3bb84ba7245	UCSF-BR-59	Sagittal-IR_3DFGRE	31969858	MR			breast							240
+237ffd97-0194-4568-b9b0-1f4de71429c0	UCSF-BR-59	Sagittal-IR_3DFGRE: SER	8101560	MR			breast							60
+1a379f07-e969-4a1f-9689-dac2ca4913f1	UCSF-BR-59	Sagittal-IR_3DFGRE: PE1	8066042	MR			breast							60
+8144fa7d-2762-445a-a3c7-d4bb4f79de0f	UCSF-BR-60	Axial-T1 (locator)	2030516	MR			breast							15
+ff370833-8548-4c8a-889e-5c0aa870512e	UCSF-BR-60	Sagittal-2DFSE with fat/supp.	38063004	MR			breast							72
+6e484ee7-56cb-429f-800d-cc2bec5e36e5	UCSF-BR-60	BREASTPA,Sag,3D,Gradient Echo	24382524	MR			breast							180
+ec8060d9-928f-4915-8cb8-9ddf6f481989	UCSF-BR-60	PJN	6343134	MR			breast							12
+accbad6d-e82a-4b87-ac9d-6ae703078527	UCSF-BR-60	PJN	6343116	MR			breast							12
+653249c9-2938-424f-a15c-70246ee49970	UCSF-BR-60	PJN	6343110	MR			breast							12
+0f3671e1-763e-46e2-b952-c68e25e6a070	UCSF-BR-60	PJN	6343092	MR			breast							12
+d1db011c-4734-4e5c-84bc-6a8052824a25	UCSF-BR-60	BREASTPA,Sag,3D,Gradient Echo: SER	8229698	MR			breast							60
+b2b62b27-9051-40eb-bb29-7c6e4a95e71e	UCSF-BR-60	BREASTPA,Sag,3D,Gradient Echo: PE1	8194176	MR			breast							60
+9309814f-1ffa-41b4-955f-8e65555ac9af	UCSF-BR-60	Axial-T1 (locator)	2030546	MR			breast							15
+27f9dded-9ca6-47b8-bff8-b64fa83a24ca	UCSF-BR-60	Sagittal-2DFSE with fat/supp.	38061240	MR			breast							72
+98243120-1fdd-48e7-b3b8-5596a31df417	UCSF-BR-60	R BREAST,Sag,3D,Gradient Echo	24381384	MR			breast							180
+9a4b7540-e1cf-47ac-98a9-e25a428417b1	UCSF-BR-60	PJN	6342974	MR			breast							12
+67624174-c86a-4cc3-8552-facae911e77e	UCSF-BR-60	PJN	6342964	MR			breast							12
+859d3808-5b9d-4902-9151-81fd22e5f6b4	UCSF-BR-60	PJN	6342998	MR			breast							12
+36772c10-2d3e-4668-96bf-dbfaca716193	UCSF-BR-60	PJN	6342988	MR			breast							12
+380d9b59-60cf-43c8-adc0-1d6f1160519b	UCSF-BR-60	R BREAST,Sag,3D,Gradient Echo: SER	8229216	MR			breast							60
+0f835e9e-015f-451d-9bb1-7cdde59939c0	UCSF-BR-60	R BREAST,Sag,3D,Gradient Echo: PE1	8193670	MR			breast							60
+909f4757-1469-4ee7-b28c-90d02dab2969	UCSF-BR-61	3P RIGHT BREAST SCOUT	6092048	MR			breast							45
+f1ac2deb-472a-47e3-9666-aaa325f71d72	UCSF-BR-61	T1-axial-locator	2031026	MR			breast							15
+1ebe0162-ab9c-4426-9216-7a7f0646bab7	UCSF-BR-61	T2-FSE-Sagittal	4875710	MR			breast							36
+105c08c1-7bb7-4911-a700-6d39b2e14c7c	UCSF-BR-61	3D FIESTA TEST ACF = WATER	8128312	MR			breast							60
+c6131601-81c7-44e7-b095-4b68d41ace4e	UCSF-BR-61	Dynamic-3dfgre	24380954	MR			breast							180
+44155e21-ddf5-4f88-a0f3-69eb8be56aa4	UCSF-BR-61	2D/FGRE LOC	1354664	MR			breast							10
+d1d00f03-8bdf-40da-8f35-987f60db7fd3	UCSF-BR-61	DWSSFSE Diffusion	6774382	MR			breast							50
+119f49de-afbc-455a-9112-7a5434cbf6e1	UCSF-BR-61	DWSSFSE Diffusion	6773920	MR			breast							50
+d3b409bc-32c9-4d41-b7e9-38856dd12d91	UCSF-BR-61	PJN	19027290	MR			breast							36
+7cf7adc7-73c5-40f4-b987-1453033a3a55	UCSF-BR-61	PJN	19027228	MR			breast							36
+c53695e9-d242-4e11-b8df-ec631ce50ade	UCSF-BR-61	PJN	19027296	MR			breast							36
+63e6e5bb-0e05-4ae9-903c-3e2115640fcd	UCSF-BR-61	PJN	19027242	MR			breast							36
+8fde96c8-0bf9-4b6e-9bc5-47ebe02220ac	UCSF-BR-61	Dynamic-3dfgre: SER	8228572	MR			breast							60
+31eb7092-8d85-4ead-97b5-cb81813dced2	UCSF-BR-61	Dynamic-3dfgre: PE1	8192886	MR			breast							60
+d5f59fce-1ef6-447f-af9d-60462f0093fd	UCSF-BR-61	T1-axial-locator	2030576	MR			breast							15
+30b307f6-6268-4778-9e3b-769d63e078a7	UCSF-BR-61	T2-FSE-Sagittal	4875756	MR			breast							36
+6ce97c67-b589-403c-8bc6-5468b236c01e	UCSF-BR-61	Dynamic-3dfgre	24381248	MR			breast							180
+5f4f0be7-d634-428d-a3c6-06e9ae8ce447	UCSF-BR-61	2D/FGRE LOC	2708120	MR			breast							20
+9e6dfef0-dd1a-49c3-9790-410ceebf81ef	UCSF-BR-61	DWSSFSE Diffusion	6771360	MR			breast							50
+4861cefd-8a97-4430-862a-efb7e410ffe6	UCSF-BR-61	DWSSFSE Diffusion	6770900	MR			breast							50
+d22b135e-5c4c-4718-9b92-9aef5ffa69f0	UCSF-BR-61	PJN	19028384	MR			breast							36
+c6869661-c217-4755-94e9-e9b093a32017	UCSF-BR-61	PJN	19027290	MR			breast							36
+3fa79280-afc4-4d71-8558-9ba8e4a9733f	UCSF-BR-61	PJN	19027174	MR			breast							36
+0d1bf046-5cfe-4c30-baf2-a1eeb0df25e2	UCSF-BR-61	PJN	19027232	MR			breast							36
+74d62818-8022-4bfb-ab97-e63081137504	UCSF-BR-61	Dynamic-3dfgre: SER	8228614	MR			breast							60
+c0bb023a-4365-445a-8e5e-f4dc3853be76	UCSF-BR-61	Dynamic-3dfgre: PE1	8192936	MR			breast							60
+4bf962b0-3126-47c2-9b38-df0606e3df67	UCSF-BR-61	T1-axial-locator	2030456	MR			breast							15
+f24bdd04-092d-4a46-90e8-9ac77e2e6511	UCSF-BR-61	T2-FSE-Sagittal	4874592	MR			breast							36
+346876a9-0c5d-442e-954b-8110c097ba86	UCSF-BR-61	Dynamic-3dfgre	24385868	MR			breast							180
+95bc4ed1-9190-493f-9cfe-c837dd90d865	UCSF-BR-61	2D/FGRE LOC	1353980	MR			breast							10
+7c0159c1-89be-4c0e-85c8-3af88ea490eb	UCSF-BR-61	DWSSFSE Diffusion	6771544	MR			breast							50
+1e75f288-1086-4916-98c6-b28096c375c1	UCSF-BR-61	DWSSFSE Diffusion	6771200	MR			breast							50
+a3472020-f679-4548-b1ee-afd729ef390a	UCSF-BR-61	PJN	19555378	MR			breast							37
+44e6f92d-c654-48e0-a32a-657ed9056599	UCSF-BR-61	PJN	19555338	MR			breast							37
+c8c035c4-7bfe-4ca4-9a0e-55f2c592db33	UCSF-BR-61	PJN	19555272	MR			breast							37
+d4253bbd-893b-43e4-a9f0-28677817e6cb	UCSF-BR-61	PJN	19555280	MR			breast							37
+1a342204-140e-4170-9214-1453a49017c4	UCSF-BR-61	Dynamic-3dfgre: SER	8256896	MR			breast							60
+ec6dadb0-ff23-423a-8f22-4f4fa9090b22	UCSF-BR-61	Dynamic-3dfgre: PE1	8221360	MR			breast							60
+f16c79f2-f798-45cd-9c52-936921dfa521	UCSF-BR-61	3P RIGHT BREAST SCOUT	6093848	MR			breast							45
+243ac4b4-3eb6-4c7d-846f-6135eb5cffe5	UCSF-BR-61	T1-axial-locator	2031176	MR			breast							15
+0acbd17e-10e4-451e-92e8-c35e03878fa5	UCSF-BR-61	T2-FSE-Sagittal	4876948	MR			breast							36
+0ecfecb1-91a8-49ae-bb84-a3abda30fa3d	UCSF-BR-61	3D FIESTA TEST ACF = WATER	8130700	MR			breast							60
+2f2d6a47-5013-4975-8ff7-30401d96a6ec	UCSF-BR-61	Dynamic-3dfgre	24388086	MR			breast							180
+e350ea55-1e64-4250-b30e-6f34a29d71c0	UCSF-BR-61	2D/FGRE LOC	1355096	MR			breast							10
+c60f0d7f-bf87-4d8e-b170-c1499f784073	UCSF-BR-61	DWSSFSE Diffusion	6777200	MR			breast							50
+188a00aa-5272-4749-bb88-33a8537c0893	UCSF-BR-61	DWSSFSE Diffusion	6776780	MR			breast							50
+0c8ec208-9b5a-4f78-9cfe-22c4aa400db3	UCSF-BR-61	PJN	5814314	MR			breast							11
+cd0c3ddb-1174-442a-99b4-64a4ede65164	UCSF-BR-61	PJN	5814294	MR			breast							11
+bcbcaa76-6ef5-433f-8427-b80dc65da920	UCSF-BR-61	PJN	5814278	MR			breast							11
+767c0bc0-71ee-4464-accb-725176669af7	UCSF-BR-61	PJN	5814258	MR			breast							11
+217dfb90-e867-41ad-a523-1a7e3d3ee2b3	UCSF-BR-61	Dynamic-3dfgre: SER	8230880	MR			breast							60
+d3f13962-7b40-4155-8fc6-aed7e3b85fdb	UCSF-BR-61	Dynamic-3dfgre: PE1	8195230	MR			breast							60
+30d7f7c2-8db5-44ad-a392-a9d13cc02d31	UCSF-BR-62	Sagittal-2DFSE with fat/supp.	19031664	MR			breast							36
+56997056-599a-481b-85f2-c3d80db2f768	UCSF-BR-62	Sagittal-IR_3DFGRE	24386070	MR			breast							180
+d1b0042e-ad08-4735-aec4-89b4937ab07a	UCSF-BR-62	PJN	6343084	MR			breast							12
+2d061a5e-0d24-4cf5-9475-a357216f49eb	UCSF-BR-62	PJN	6343090	MR			breast							12
+e9ddcd1d-ffe9-41f1-8521-714396caca1d	UCSF-BR-62	PJN	6343108	MR			breast							12
+2615bc61-e60a-47e9-b414-585eff400fb1	UCSF-BR-62	PJN	6343114	MR			breast							12
+402c689d-aab9-464f-8b06-1239c1036266	UCSF-BR-62	Sagittal-IR_3DFGRE: SER	8231614	MR			breast							60
+6515dff9-7425-4474-8ba0-d63063b57278	UCSF-BR-62	Sagittal-IR_3DFGRE: PE1	8195840	MR			breast							60
+1df57095-ac2d-4203-8f27-a9fa7b651e23	UCSF-BR-62	Axial-T1 (locator)	1995776	MR			breast							15
+2f47f3b0-ca4e-4e0a-81e8-f39f15daff03	UCSF-BR-62	Sagittal-2DFSE with fat/supp.	37895624	MR			breast							72
+37d71be8-ddbd-412b-b911-c7f0bb782177	UCSF-BR-62	Sagittal-IR_3DFGRE	24379818	MR			breast							180
+586114a3-5033-43f7-a807-16511c777f6a	UCSF-BR-62	PJN	6342686	MR			breast							12
+42432861-98b2-4ad1-8c2a-023519993627	UCSF-BR-62	PJN	6342684	MR			breast							12
+41afb6f2-4ee3-4a71-b37d-18becd52890a	UCSF-BR-62	PJN	6342710	MR			breast							12
+325bce96-8dd2-4d32-a871-0cdb5403556b	UCSF-BR-62	PJN	6342708	MR			breast							12
+e981f291-29d3-4e57-91dc-6cacb9617709	UCSF-BR-62	Sagittal-IR_3DFGRE: SER	8228916	MR			breast							60
+e396d6dc-1b2e-4b63-b740-3e8cc8b5d1c1	UCSF-BR-62	Sagittal-IR_3DFGRE: PE1	8193382	MR			breast							60
+5892d55e-f878-457d-a363-571146b590e3	UCSF-BR-62	Axial-T1 (locator)	2030636	MR			breast							15
+72e434c7-08b4-4efc-b544-4e8e18dbaa9e	UCSF-BR-62	Sagittal-2DFSE with fat/supp.	9751384	MR			breast							72
+df165672-fab5-40f8-b215-d8d3fc8bc060	UCSF-BR-62	Sagittal-IR_3DFGRE	24386280	MR			breast							180
+93ca1961-9f19-48a1-a7dd-fa2db7d3163f	UCSF-BR-62	PJN	6343054	MR			breast							12
+c58a3644-5d7c-4df7-94b5-e13136acb6af	UCSF-BR-62	PJN	6343062	MR			breast							12
+77366f29-c44f-48e9-972e-306d3683320e	UCSF-BR-62	PJN	6343116	MR			breast							12
+8039741c-aeb7-4d95-9d5a-4b7ca58012ed	UCSF-BR-62	PJN	6343114	MR			breast							12
+470f6d90-4811-4d0c-8981-41c149dc63d1	UCSF-BR-62	Sagittal-IR_3DFGRE: SER	8230884	MR			breast							60
+e093f388-4a6b-41c6-98b1-7f7dce3a8804	UCSF-BR-62	Sagittal-IR_3DFGRE: PE1	8195436	MR			breast							60
+bbb0fcc9-0f68-4432-b4c6-b3785a4dac29	UCSF-BR-63	Axial-T1 (locator)	2031176	MR			breast							15
+2f6ddd94-109c-46f5-a391-d8c8687e91f0	UCSF-BR-63	Sagittal-2DFSE with fat/supp?	38064208	MR			breast							72
+ae7c3df2-8e4b-47bf-bcfa-0d12b2ca1d1f	UCSF-BR-63	Sagittal-IR_3DFGRE	24386832	MR			breast							180
+5b26d26e-8c31-45bb-88d3-3f0ed358b3a4	UCSF-BR-63	PJN	6343534	MR			breast							12
+eae0380d-e6b9-4730-a745-a8c71be5c3e8	UCSF-BR-63	PJN	6343474	MR			breast							12
+c5848c89-e7b6-4e1a-952c-b37fa603f4bb	UCSF-BR-63	PJN	6343556	MR			breast							12
+19a6d534-64c7-4841-bd5c-e856a38e6d5e	UCSF-BR-63	PJN	6343498	MR			breast							12
+21c82039-5994-43b5-b658-b559349f222c	UCSF-BR-63	Sagittal-IR_3DFGRE: SER	8231952	MR			breast							60
+8a6c8583-d800-401e-945b-a524b00a62c2	UCSF-BR-63	Sagittal-IR_3DFGRE: PE1	8196206	MR			breast							60
+e552d400-2e2d-4b2e-8cfa-a126a3f9f1cc	UCSF-BR-63	Axial-T1 (locator)	1995776	MR			breast							15
+7384aeb8-6559-4f7e-8a6c-3314ea5648d5	UCSF-BR-63	Sagittal-2DFSE with fat/supp.	9583900	MR			breast							72
+c57738d4-d351-412a-b197-542f96299b96	UCSF-BR-63	Sagittal-IR_3DFGRE	24379722	MR			breast							180
+b813f578-913a-4cf4-917b-fc32141ccd84	UCSF-BR-63	PJN	6342694	MR			breast							12
+09ed1343-7711-49d5-a961-0aa18d455dc8	UCSF-BR-63	PJN	6342668	MR			breast							12
+ec174234-7f3d-48c7-bdba-dad1d7f6563c	UCSF-BR-63	PJN	6342694	MR			breast							12
+f30e8f54-e431-4176-bdc7-fda8d36cae56	UCSF-BR-63	PJN	6342668	MR			breast							12
+43a23651-7569-4fb1-ba32-e5931fe5beb1	UCSF-BR-63	Sagittal-IR_3DFGRE: SER	8229204	MR			breast							60
+b1b15a96-d05e-407a-860b-08a27bffa5d1	UCSF-BR-63	Sagittal-IR_3DFGRE: PE1	8193458	MR			breast							60
+d97e7561-c89e-47ea-8fca-8b91ad9c2a40	UCSF-BR-63	Axial-T1 (locator)	1995776	MR			breast							15
+cca9d9a6-380a-4333-8abb-257bc0e9691b	UCSF-BR-63	Sagittal-2DFSE with fat/supp.	9583928	MR			breast							72
+fd74a7c1-c6b9-4f2e-a77a-4cb061cce4c0	UCSF-BR-63	Sagittal-IR_3DFGRE	24374568	MR			breast							180
+7e144517-9f3f-443c-ae77-f9cdbdbb5725	UCSF-BR-63	Sagittal-EPI	5322512	MR			breast							40
+c2ca2db3-5e86-4624-8458-930eb52b2f9c	UCSF-BR-63	PJN	6342726	MR			breast							12
+5699e71a-3d5b-49b6-b0c8-1ae40ff51f01	UCSF-BR-63	PJN	6342704	MR			breast							12
+7931b518-590e-4c57-9e41-377c4dc8c39e	UCSF-BR-63	PJN	6342750	MR			breast							12
+f1c34e4b-2e04-46df-937d-bd3cd537b801	UCSF-BR-63	PJN	6342728	MR			breast							12
+439c4e0c-784c-4114-b19c-b51661b212d4	UCSF-BR-63	Sagittal-IR_3DFGRE: SER	8227344	MR			breast							60
+d15b9fd8-1fb5-409d-b40c-89d27f28a240	UCSF-BR-63	Sagittal-IR_3DFGRE: PE1	8191798	MR			breast							60
+6bedeb7c-6f02-4270-a56d-a16fdc679266	UCSF-BR-63	Axial-T1 (locator)	1995506	MR			breast							15
+23a59444-32f9-47e3-ad77-1570ad06c244	UCSF-BR-63	Sagittal-2DFSE with fat/supp.	4791440	MR			breast							36
+8068928d-59fe-47d0-98c6-583495656cec	UCSF-BR-63	Sagittal-IR_3DFGRE	31947842	MR			breast							240
+0407ae1a-904b-46a5-b586-5742734cf3b7	UCSF-BR-63	ad	1330364	MR			breast							10
+f451d17d-9455-4993-8505-0dba0b7a2360	UCSF-BR-63	Sagittal-EPI	10643392	MR			breast							80
+742e3cf4-c7fb-4c39-ad1d-cd5bb1877a71	UCSF-BR-63	Sagittal-IR_3DFGRE: SER	8094860	MR			breast							60
+d71d8736-1653-49ca-bfce-9914ea6b8d18	UCSF-BR-63	Sagittal-IR_3DFGRE: PE1	8059356	MR			breast							60
+8768ce17-1983-42ca-9942-de3baf53913e	UCSF-BR-64	T1-axial-locator	2030576	MR			breast							15
+f81b3ab2-b28e-4323-b4fb-deefd7e1d5c1	UCSF-BR-64	T2-FSE-Sagittal	4874996	MR			breast							36
+478f9308-9587-457c-9703-acc7a3047fa6	UCSF-BR-64	Dynamic-3dfgre	24381292	MR			breast							180
+871b6223-0a91-4495-950a-94d2a49a0958	UCSF-BR-64	2D/FGRE LOC	1353980	MR			breast							10
+9643729c-2b15-4821-94f5-a4182dcf4984	UCSF-BR-64	DWSSFSE Diffusion	6770956	MR			breast							50
+70a6802c-93bf-4c9b-ac90-3df1423bd070	UCSF-BR-64	DWSSFSE Diffusion	6770500	MR			breast							50
+ac933fb3-0cc9-40ac-95a5-66787524601c	UCSF-BR-64	PJN	19027300	MR			breast							36
+5bc0a9a3-00d2-4af7-be0b-a552e3c0d616	UCSF-BR-64	PJN	19027252	MR			breast							36
+14a3874c-c04c-4c00-af8f-282d59d673bd	UCSF-BR-64	PJN	19027300	MR			breast							36
+22ecc968-c83b-4466-a2f1-863bfb1400db	UCSF-BR-64	PJN	19027252	MR			breast							36
+8aea7a85-aa57-457a-9bb0-24d1beb51365	UCSF-BR-64	Dynamic-3dfgre: SER	8228750	MR			breast							60
+2170d68c-580c-4db9-8167-5955269d6aa7	UCSF-BR-64	Dynamic-3dfgre: PE1	8192958	MR			breast							60
+d32602c7-0800-488f-801f-5db84895c606	UCSF-BR-64	T1-axial-locator	2030576	MR			breast							15
+7989ceee-b07c-4fba-b272-54341c02ec2f	UCSF-BR-64	T2-FSE-Sagittal	4875932	MR			breast							36
+45038e6c-548e-4500-a317-fa7f0863aae8	UCSF-BR-64	Dynamic-3dfgre	24382088	MR			breast							180
+19f5e687-8d45-422a-8738-38882c7a0812	UCSF-BR-64	2D/FGRE LOC	1353980	MR			breast							10
+7c93cb40-487e-41ac-9b51-134ee8957e4f	UCSF-BR-64	DWSSFSE Diffusion	6771002	MR			breast							50
+ef26a740-9d70-4b8e-9001-8eda103bb8da	UCSF-BR-64	DWSSFSE Diffusion	6770500	MR			breast							50
+1975139e-0dee-4663-968f-211ed1e9aa50	UCSF-BR-64	PJN	19027300	MR			breast							36
+8cd489a7-58db-45c4-a640-30ab2358fa6a	UCSF-BR-64	PJN	19027266	MR			breast							36
+3a1490bf-2f6f-4ff8-8cb5-cff90cde886d	UCSF-BR-64	PJN	19027300	MR			breast							36
+29ef906e-ef78-4fa6-ac20-e7e06f6f9422	UCSF-BR-64	PJN	19027266	MR			breast							36
+2437525b-fd97-4327-948d-1c6051eedce2	UCSF-BR-64	Dynamic-3dfgre: SER	8228986	MR			breast							60
+7203374b-8b19-47b6-aca2-076c73c7a1e0	UCSF-BR-64	Dynamic-3dfgre: PE1	8193234	MR			breast							60
+227712e8-2b28-4ac4-955b-17167fcf220c	UCSF-BR-64	3P RIGHT BREAST SCOUT	6095468	MR			breast							45
+f7e0d311-3340-41d7-9817-75ec5db60c8a	UCSF-BR-64	T1-axial-locator	2031716	MR			breast							15
+53f27424-3adc-4149-b986-6c81693cf676	UCSF-BR-64	T2-FSE-Sagittal	4879494	MR			breast							36
+769d0d42-c36f-4062-af56-c2fb64f297aa	UCSF-BR-64	3D FIESTA TEST ACF = WATER	8132848	MR			breast							60
+63c4e702-8749-422a-96e6-a2728a890994	UCSF-BR-64	Dynamic-3dfgre	24394564	MR			breast							180
+8eda8674-c2b6-4b6f-a47c-ffdad2b41237	UCSF-BR-64	2D/FGRE LOC	1354960	MR			breast							10
+f3c55351-1fff-4c24-b5aa-a97020005eff	UCSF-BR-64	DWSSFSE Diffusion	6776500	MR			breast							50
+ad611726-61da-41c3-8aad-5cc57a400ae3	UCSF-BR-64	DWSSFSE Diffusion	6776100	MR			breast							50
+d8b42da6-6b46-45e7-9f8f-94c479d06f56	UCSF-BR-64	PJN	5814696	MR			breast							11
+11892b82-1881-4e4f-b281-3daeefacc5f9	UCSF-BR-64	PJN	5814692	MR			breast							11
+646f1c9d-0673-4411-a4d1-e1149aae3e49	UCSF-BR-64	PJN	5814660	MR			breast							11
+a03c9d76-9e62-4ce8-9004-8aba4ce3b8c1	UCSF-BR-64	PJN	5814656	MR			breast							11
+ec02a7c5-39a1-49f2-84d7-84edf88c96d9	UCSF-BR-64	Dynamic-3dfgre: SER	8232684	MR			breast							60
+fa54589c-1ae9-477f-8145-6a68e30ae815	UCSF-BR-64	Dynamic-3dfgre: PE1	8197162	MR			breast							60
+4c2fab36-beae-4e4e-963c-7cc30b4883cc	UCSF-BR-65	T1-axial-locator	2030846	MR			breast							15
+ec038de7-9757-46a5-b8d4-012051c6f6f4	UCSF-BR-65	T2-FSE-Sagittal	5147736	MR			breast							38
+0d5bba35-3883-42a3-b2b4-82143c33f711	UCSF-BR-65	Dynamic-3dfgre	24384448	MR			breast							180
+4677abbe-7fec-4bf2-acef-2d1ad0ed3fca	UCSF-BR-65	2D/FGRE LOC	1218816	MR			breast							9
+47803f04-9c8f-4878-8fb5-bdd6bf401adc	UCSF-BR-65	DWSSFSE Diffusion	6095610	MR			breast							45
+75fdb7f2-e033-46fa-881e-251ff8bdd7bc	UCSF-BR-65	DWSSFSE Diffusion	6095610	MR			breast							45
+c86933dd-511f-4fad-8f7b-5c952ccaac99	UCSF-BR-65	(14637/3/1)+(14637/3/1)	8130596	MR			breast							60
+3355207c-aee5-4617-9ab9-f827f900c678	UCSF-BR-65	(14637/3/61)+(14637/3/61)	8130746	MR			breast							60
+e660790b-cc85-4e6d-9d97-5a37548e20ee	UCSF-BR-65	(14637/3/121)+(14637/3/121)	8130864	MR			breast							60
+20ebf0cb-6ca1-4605-b6bf-b062d20f9ae2	UCSF-BR-65	PJN	6342968	MR			breast							12
+f7bbde94-eb80-4187-aa4e-2bc1ad067472	UCSF-BR-65	PJN	6342964	MR			breast							12
+99a7f916-1177-490c-97bb-29af0d8545c2	UCSF-BR-65	PJN	6342992	MR			breast							12
+3a64ea12-346a-4c7e-8c81-01a4e0eca9a0	UCSF-BR-65	PJN	6342988	MR			breast							12
+52342c52-01ef-4072-92ac-5eeb8154cd54	UCSF-BR-65	Dynamic-3dfgre: SER	8229114	MR			breast							60
+e9701621-f44e-4bb4-936c-896cfd7fef93	UCSF-BR-65	Dynamic-3dfgre: PE1	8193606	MR			breast							60
+7a0b731e-c378-4f8a-86ce-1d97cbf3f1ac	UCSF-BR-65	T1-axial-locator	2030876	MR			breast							15
+fd23d5e3-c737-4d1a-b315-f3daf8333d5e	UCSF-BR-65	T2-FSE-Sagittal	4875738	MR			breast							36
+6054f4a1-6753-40f9-89d9-535eccf4527d	UCSF-BR-65	Dynamic-3dfgre	24388100	MR			breast							180
+a794258f-a025-4565-aa34-89932c346e05	UCSF-BR-65	2D/FGRE LOC	1354616	MR			breast							10
+70bb412a-958c-4ba8-9183-3405e278acda	UCSF-BR-65	DWSSFSE Diffusion	6774780	MR			breast							50
+a78e007a-88fb-4d14-a9b4-b7e4b68b4c7a	UCSF-BR-65	DWSSFSE Diffusion	6774780	MR			breast							50
+f2529c3c-5d68-4064-aeab-59b7425cdc3b	UCSF-BR-65	(13600/3/1)+(13600/3/1)	8130020	MR			breast							60
+9a042183-0f7c-4bf6-9375-95d5b451980a	UCSF-BR-65	(13600/3/61)+(13600/3/61)	8130156	MR			breast							60
+2b0b247f-2299-4175-b4f8-cc0e53b25ab3	UCSF-BR-65	(13600/3/121)+(13600/3/121)	8130282	MR			breast							60
+0c6f6d76-91e0-41d8-97a2-060b1f8f44e4	UCSF-BR-65	Dynamic-3dfgre: SER	8229954	MR			breast							60
+0311ba20-41d1-4ca9-884a-ed369e8ba09b	UCSF-BR-65	Dynamic-3dfgre: PE1	8194442	MR			breast							60
+d3c7d764-4058-41f7-9fd7-96532477fe7c	UCSF-BR-65	T1-axial-locator	2030876	MR			breast							15
+427cda4b-6c4c-47d1-911b-91112faf955d	UCSF-BR-65	T2-FSE-Sagittal	5147674	MR			breast							38
+3eeefac0-f679-43f9-871e-1521c30c7788	UCSF-BR-65	T2-FSE-Sagittal	10295340	MR			breast							76
+317d2c7a-ad48-4b44-b8b7-d8c487678ee4	UCSF-BR-65	Dynamic-3dfgre	24388810	MR			breast							180
+9fdc842d-6b55-42f6-a459-47aae0eddaef	UCSF-BR-65	2D/FGRE LOC	2708480	MR			breast							20
+1238dd65-8b3b-450f-9a7e-9b2186bc7f82	UCSF-BR-65	DWSSFSE Diffusion	6772900	MR			breast							50
+e01da91d-8ef2-4e37-a754-94f503b16169	UCSF-BR-65	DWSSFSE Diffusion	6772900	MR			breast							50
+07ddad89-c06a-471e-8b44-9f7fb4aabec7	UCSF-BR-65	Dynamic-3dfgre: SER	8230308	MR			breast							60
+60940f26-4d0d-4588-9161-d3a1f75955a2	UCSF-BR-65	Dynamic-3dfgre: PE1	8194814	MR			breast							60
+f34870fe-d0f9-4ae2-b610-ddf0f0728f2d	UCSF-BR-66	T1-axial-locator	2030636	MR			breast							15
+7aaf64e1-47f4-4f2a-87cd-ab2983293f8a	UCSF-BR-66	T2-FSE-Sagittal	5146984	MR			breast							38
+e7437f38-8421-4180-abc1-8a8508cd7c44	UCSF-BR-66	Dynamic-3dfgre	32516936	MR			breast							240
+fbbe6ce5-c9d7-4346-9d21-8bb9572170a1	UCSF-BR-66	Dynamic-3dfgre: SER	8234582	MR			breast							60
+92ef2710-140b-4ea0-96c8-3dcc78c494be	UCSF-BR-66	Dynamic-3dfgre: PE1	8199054	MR			breast							60
+decc4037-870a-4235-9890-f0a21835f634	UCSF-BR-66	T1-axial-locator	2030786	MR			breast							15
+f1ce3ab0-2ad0-4c85-96bb-698652bb338a	UCSF-BR-66	T2-FSE-Sagittal	5147460	MR			breast							38
+2678ebea-42fa-4783-a1ac-f225f24c8ab3	UCSF-BR-66	Dynamic-3dfgre	24383302	MR			breast							180
+820a1a46-8099-4b33-be66-34ec2cea4d0d	UCSF-BR-66	2D/FGRE LOC	2302152	MR			breast							17
+0df7a30e-3150-44e5-80e2-5064d8f0eab5	UCSF-BR-66	DWSSFSE Diffusion	6772600	MR			breast							50
+4b4da207-4ae8-40e1-8f55-20b2129f1cc3	UCSF-BR-66	DWSSFSE Diffusion	6772600	MR			breast							50
+429f2e79-f909-44b3-b591-93a00733691a	UCSF-BR-66	DWSSFSE Diffusion	6772600	MR			breast							50
+35bc8a4b-4de0-4679-b25c-0ccc15635889	UCSF-BR-66	Dynamic-3dfgre: SER	8228302	MR			breast							60
+3b9997d6-1c93-431d-83a2-80bc72ed35e5	UCSF-BR-66	Dynamic-3dfgre: PE1	8192778	MR			breast							60
+20c2c13e-3d50-4935-9c30-a204a5f72eb4	UCSF-BR-66	T1-axial-locator	2030876	MR			breast							15
+6322c8d8-19dd-4131-b701-0f2cb14c988f	UCSF-BR-66	T2-FSE-Sagittal	5147706	MR			breast							38
+38113ff5-e927-45f1-ad79-b240bd6ee23d	UCSF-BR-66	Dynamic-3dfgre	24384364	MR			breast							180
+f7387eb6-65e9-4d13-b977-32e883ba11b8	UCSF-BR-66	2D/FGRE LOC	1354580	MR			breast							10
+79684ce9-9ccf-4ec5-9f44-55caabb3cdf1	UCSF-BR-66	DWSSFSE Diffusion	6774600	MR			breast							50
+e42d49ca-126b-4779-97ba-e99e2f7c7d91	UCSF-BR-66	DWSSFSE Diffusion	6772900	MR			breast							50
+375535f3-2913-4b29-9f7e-17a7113031f6	UCSF-BR-66	(14183/3/121)+(14183/3/121)	8129062	MR			breast							60
+0886de36-c857-499f-b951-50c0fd2ff58a	UCSF-BR-66	Dynamic-3dfgre: SER	8228658	MR			breast							60
+ebf4f020-16ca-414a-9346-fc11d0342bde	UCSF-BR-66	Dynamic-3dfgre: PE1	8193162	MR			breast							60
+f6d4d6ca-0f42-4a07-8f3e-0cfd40c3c4cb	UCSF-BR-67	Axial-T1 (locator)	2030546	MR			breast							15
+829dd936-ab20-4551-a00a-23d42001ee71	UCSF-BR-67	Sagittal-2DFSE with fat/supp.	19031770	MR			breast							36
+d54a9de0-d1f6-4b9e-8be4-a6e6afe2e0e0	UCSF-BR-67	Sagittal-3d with fat/supp.	24380574	MR			breast							180
+fa4aef29-c86a-415d-b835-8512ff44d2ba	UCSF-BR-67	PJN	6342954	MR			breast							12
+e74e21af-752d-46dd-9c35-45016c6f7627	UCSF-BR-67	PJN	6342950	MR			breast							12
+64340f37-594d-4e15-9f1c-ffc3c2bcea91	UCSF-BR-67	PJN	6342954	MR			breast							12
+8ad0d2e7-b92d-4855-85fc-da87af394550	UCSF-BR-67	PJN	6342950	MR			breast							12
+f4e5d464-12f2-4fe5-a280-0d33ea3adcae	UCSF-BR-67	Sagittal-3d with fat/supp.: SER	8229146	MR			breast							60
+addf92f4-03ff-4d68-9fdf-6c5149b50672	UCSF-BR-67	Sagittal-3d with fat/supp.: PE1	8193598	MR			breast							60
+c1e4b562-a98a-4eeb-be10-45b6a47b2662	UCSF-BR-67	Axial-T1 (locator)	2030606	MR			breast							15
+100fc207-cf3f-4b4b-a043-498a1a06b444	UCSF-BR-67	Sagittal-2DFSE with fat/supp?	19031904	MR			breast							36
+d0c1913c-1516-4a6c-971b-ee9be6f5384e	UCSF-BR-67	Sagittal-3DFGRE	24379974	MR			breast							180
+c2ba80c5-35f9-49e3-9b62-502542d72abe	UCSF-BR-67	PJN	6343606	MR			breast							12
+d3586d5d-ea10-48a9-a05a-427ff9270f38	UCSF-BR-67	PJN	6343636	MR			breast							12
+9129e17b-bda1-484b-afe8-3130ced50b16	UCSF-BR-67	PJN	6343094	MR			breast							12
+fbd33b46-a000-4f4f-8ed4-8b6058f68ad9	UCSF-BR-67	PJN	6343092	MR			breast							12
+c8a98830-9151-4b8b-b1bc-2f6735f5d5b2	UCSF-BR-67	Sagittal-3DFGRE: SER	8228356	MR			breast							60
+8d09c3bf-4705-472b-a91f-ccdb7b9a92e4	UCSF-BR-67	Sagittal-3DFGRE: PE1	8192946	MR			breast							60
+4d084de5-2cb6-44f4-82b8-6b9ab92bd5a4	UCSF-BR-68	Axial-T1 (locator)	1995776	MR			breast							15
+704c7fd1-ca07-4b6c-8bb4-402f3c6f30b0	UCSF-BR-68	Sagittal-2DFSE with fat/supp.	9583708	MR			breast							72
+f105dd4d-304a-4864-9d8b-0555aa8e994d	UCSF-BR-68	Sagittal-IR_3DFGRE	24378456	MR			breast							180
+1733365c-defc-4468-8aa2-2459d2372e1c	UCSF-BR-68	PJN	6342656	MR			breast							12
+8282d165-6f37-41f7-a2a7-8cc2d807a8ac	UCSF-BR-68	PJN	6342664	MR			breast							12
+075c15c0-467f-4636-8f1a-cef519c88f28	UCSF-BR-68	PJN	6342680	MR			breast							12
+6eff4ccf-063f-4db4-b0dc-21a9d0d949bc	UCSF-BR-68	PJN	6342688	MR			breast							12
+05cdc544-38dd-49c9-8c2b-7308c358cf8d	UCSF-BR-68	Sagittal-IR_3DFGRE: SER	8228006	MR			breast							60
+ec0e1153-e003-469b-be50-896fb440f815	UCSF-BR-68	Sagittal-IR_3DFGRE: PE1	8192410	MR			breast							60
+a9fc71c3-f3aa-45c0-a4ca-fe65ac28e807	UCSF-BR-68	Axial-T1 (locator)	1996496	MR			breast							15
+006d85ed-d3ec-4f89-b752-fa1829ef0c39	UCSF-BR-68	Sagittal-2DFSE with fat/supp.	9587080	MR			breast							72
+de2ea311-2add-4e3d-8122-e3fe501fe4f0	UCSF-BR-68	l breast	24386470	MR			breast							180
+5ce8eb3c-c3e2-4f57-abfa-db85922dcbf9	UCSF-BR-68	PJN	6343212	MR			breast							12
+487d9509-b2cd-4943-8ca3-153542215132	UCSF-BR-68	PJN	6343212	MR			breast							12
+d4f0f60a-0cd0-4fd2-a38a-5ba14bc93471	UCSF-BR-68	PJN	6343236	MR			breast							12
+c4d77d8d-3427-49c8-b97c-48f536122787	UCSF-BR-68	PJN	6343236	MR			breast							12
+79c8669e-5970-4765-b9a2-c1d321d4118e	UCSF-BR-68	l breast: SER	8230500	MR			breast							60
+67f53d83-4503-4358-88e5-b9e6ef1de072	UCSF-BR-68	l breast: PE1	8194922	MR			breast							60
+bf49b91b-6980-438f-9fc5-7d5b271652c4	UCSF-BR-68	Axial-T1 (locator)	2030606	MR			breast							15
+efaf088a-5b19-46a4-8ede-836af39eaa27	UCSF-BR-68	Sagittal-2DFSE with fat/supp.	14626566	MR			breast							108
+39f416d5-7cbf-468d-b05a-f94a5b4f1f02	UCSF-BR-68	Sagittal-IR_3DFGRE	24377202	MR			breast							180
+31a242db-6ba6-4ad2-ab4a-929af7793ead	UCSF-BR-68	PJN	6343066	MR			breast							12
+6bda06ee-cac0-4c8d-b1cf-505ca5d40ddd	UCSF-BR-68	PJN	6343042	MR			breast							12
+8c8dfccd-8dc7-499d-a551-2ea9d75bf66d	UCSF-BR-68	PJN	6343090	MR			breast							12
+2db3f317-6a0d-47ed-ac21-075e326fc2c5	UCSF-BR-68	PJN	6343066	MR			breast							12
+c7c09b66-1d0d-47f9-9f17-6128705c41b8	UCSF-BR-68	Sagittal-IR_3DFGRE: SER	8228052	MR			breast							60
+e61c8abd-ee3c-4157-ae82-964f7ae5f09e	UCSF-BR-68	Sagittal-IR_3DFGRE: PE1	8192526	MR			breast							60

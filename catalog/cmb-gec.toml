@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cmb-gec"
+version = "idc-v26"
+title = "CMB-GEC: gastro-oesophageal cancer"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_gec"
+citation = "IDC collection CMB-GEC, doi:10.5281/zenodo.13993773, doi:10.7937/e7kh-r486"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "MR", "PET"]
+stains = ["H&E", "Unstained"]
+slides = 20
+scans = 216
+size_bytes = 33921711790
+description = "20 slides from 16 patients. 216 CT, MR and PET scans from 12 patients. 10 patients have both slides and scans. IDC collection CMB-GEC."
+organs = ["esophagus", "stomach"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cmb_gec"
+table = "cmb-gec.tsv"

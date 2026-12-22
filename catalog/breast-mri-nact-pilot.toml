@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "breast-mri-nact-pilot"
+version = "idc-v26"
+title = "Breast MRI through chemotherapy (pilot)"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=breast_mri_nact_pilot"
+citation = "IDC collection Breast-MRI-NACT-Pilot, doi:10.7937/k9/tcia.2016.qhsyhjky"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["MR"]
+stains = []
+slides = 0
+scans = 1838
+size_bytes = 18132850866
+description = "1,838 MR scans from 64 patients. IDC collection Breast-MRI-NACT-Pilot."
+organs = ["breast"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "breast_mri_nact_pilot"
+table = "breast-mri-nact-pilot.tsv"

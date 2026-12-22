@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "htan-ohsu"
+version = "idc-v26"
+title = "HTAN-OHSU: one metastatic breast cancer, multiplex"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_ohsu"
+citation = "IDC collection HTAN-OHSU, doi:10.5281/zenodo.12689950"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IHC", "Multiplex IF"]
+slides = 61
+scans = 0
+size_bytes = 331720132606
+description = "61 slides from 1 patient. IDC collection HTAN-OHSU."
+organs = ["breast", "bone", "liver"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "htan_ohsu"
+table = "htan-ohsu.tsv"

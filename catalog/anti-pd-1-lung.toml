@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "anti-pd-1-lung"
+version = "idc-v26"
+title = "Anti-PD-1 immunotherapy: lung CT and PET/CT"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=anti_pd_1_lung"
+citation = "IDC collection Anti-PD-1_Lung, doi:10.7937/tcia.2019.zjjwb9ip"
+licence = "CC-BY-3.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["CT", "PET"]
+stains = []
+slides = 0
+scans = 557
+size_bytes = 57556329248
+description = "557 CT and PET scans from 46 patients. IDC collection Anti-PD-1_Lung."
+organs = ["lung"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data-two"
+region = "us-east-1"
+collection = "anti_pd_1_lung"
+table = "anti-pd-1-lung.tsv"

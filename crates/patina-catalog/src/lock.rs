@@ -207,6 +207,7 @@ impl Lock {
     }
 
     /// Find a row by key, or by slide name for slides.
+    /// Scans are found by key only: many share a series description.
     pub fn row(&self, key: &str) -> Option<&LockRow> {
         self.rows.iter().find(|r| r.key == key).or_else(|| {
             self.rows
@@ -218,6 +219,12 @@ impl Lock {
     /// Slide count and total bytes of the slide rows.
     pub fn slide_totals(&self) -> (usize, u64) {
         let s = self.rows.iter().filter(|r| r.role == "slide");
+        s.fold((0, 0), |(n, b), r| (n + 1, b + r.size))
+    }
+
+    /// Scan (CT, MR or PET series) count and total bytes.
+    pub fn scan_totals(&self) -> (usize, u64) {
+        let s = self.rows.iter().filter(|r| r.role == "series");
         s.fold((0, 0), |(n, b), r| (n + 1, b + r.size))
     }
 }

@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "htan-tnp-sardana"
+version = "idc-v26"
+title = "HTAN SARDANA: one colorectal cancer, CyCIF and H&E"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_tnp_sardana"
+citation = "IDC collection HTAN-TNP-SARDANA, doi:10.5281/zenodo.18488943"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "multiplex"]
+stains = ["H&E", "Multiplex IF"]
+slides = 2
+scans = 0
+size_bytes = 44216119558
+description = "2 slides from 1 patient. IDC collection HTAN-TNP-SARDANA."
+organs = ["colon"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "htan_tnp_sardana"
+table = "htan-tnp-sardana.tsv"

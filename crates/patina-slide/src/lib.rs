@@ -121,6 +121,9 @@ pub fn open_url(url: &str) -> Result<Arc<dyn TileSource>> {
     open_source(Arc::new(HttpSource::open(url)?))
 }
 
+/// Files of one DICOM series opened side by side.
+pub(crate) const OPEN_AT_ONCE: usize = 24;
+
 /// Stream a DICOM series from a bucket folder.
 pub fn open_dicom_folder(url: &str) -> Result<Arc<dyn TileSource>> {
     let files: Vec<String> = list_prefix(url)?
@@ -130,20 +133,26 @@ pub fn open_dicom_folder(url: &str) -> Result<Arc<dyn TileSource>> {
     if files.is_empty() {
         return Err(PatinaError::NotFound(format!("{url}: no .dcm files")));
     }
-    let sources: Vec<Arc<dyn ByteSource>> = std::thread::scope(|s| {
-        let handles: Vec<_> = files
-            .iter()
-            .map(|f| s.spawn(move || HttpSource::open(f)))
-            .collect();
-        handles
-            .into_iter()
-            .map(|h| {
-                h.join()
-                    .unwrap_or_else(|_| Err(PatinaError::Backend("open panicked".into())))
-                    .map(|s| Arc::new(s) as Arc<dyn ByteSource>)
-            })
-            .collect::<Result<Vec<_>>>()
-    })?;
+    // A multiplexed series can have hundreds of files; that many
+    // connections at once stall.
+    let mut sources: Vec<Arc<dyn ByteSource>> = Vec::with_capacity(files.len());
+    for some in files.chunks(OPEN_AT_ONCE) {
+        let opened = std::thread::scope(|s| {
+            let handles: Vec<_> = some
+                .iter()
+                .map(|f| s.spawn(move || HttpSource::open(f)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| {
+                    h.join()
+                        .unwrap_or_else(|_| Err(PatinaError::Backend("open panicked".into())))
+                        .map(|s| Arc::new(s) as Arc<dyn ByteSource>)
+                })
+                .collect::<Result<Vec<_>>>()
+        })?;
+        sources.extend(opened);
+    }
     let name = url
         .trim_end_matches('/')
         .rsplit('/')

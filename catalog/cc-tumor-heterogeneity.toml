@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cc-tumor-heterogeneity"
+version = "idc-v26"
+title = "Cervical cancer PET/CT and MRI through radiotherapy"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cc_tumor_heterogeneity"
+citation = "IDC collection CC-Tumor-Heterogeneity, doi:10.7937/erz5-qz59"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["MR", "PET", "CT"]
+stains = []
+slides = 0
+scans = 656
+size_bytes = 28374363742
+description = "656 MR, PET and CT scans from 23 patients. IDC collection CC-Tumor-Heterogeneity."
+organs = ["cervix"]
+contents = ["scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cc_tumor_heterogeneity"
+table = "cc-tumor-heterogeneity.tsv"

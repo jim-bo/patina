@@ -5,42 +5,30 @@
 //! An `idc` entry's lock comes from its table: the Imaging Data Commons
 //! bucket holds a million series folders, so listing it would not do; its
 //! index (idc-index-data) maps collections, patients and slides to folders,
-//! and `scripts/make-idc-table.py` turns one collection into a table with
-//! each folder's exact size.
+//! and `scripts/make-idc-entries.py` turns its collections into entries and
+//! tables with each folder's exact size.
+
+use std::io::Read;
 
 use crate::{Entry, Lock, LockRow};
 
-/// The tables of the built-in entries, compiled in.
-const BUILTIN_TABLES: &[(&str, &str)] = &[
-    (
-        "cmb-pca.tsv",
-        include_str!("../../../catalog/tables/cmb-pca.tsv"),
-    ),
-    (
-        "cptac-coad.tsv",
-        include_str!("../../../catalog/tables/cptac-coad.tsv"),
-    ),
-    (
-        "cptac-ov.tsv",
-        include_str!("../../../catalog/tables/cptac-ov.tsv"),
-    ),
-];
-
-/// Layer tables (see [`crate::layers`]): one row per slide that a layer
-/// covers, naming the folder that holds its file.
-const LAYER_TABLES: &[(&str, &str)] = &[(
-    "tcga-uvm-nuclei.tsv",
-    include_str!("../../../catalog/tables/tcga-uvm-nuclei.tsv"),
-)];
+/// A table of `catalog/tables/`, unpacked.
+fn builtin_table(name: &str) -> Option<Result<SlideTable, String>> {
+    let (_, gz) = crate::compiled::TABLES.iter().find(|(n, _)| *n == name)?;
+    let mut text = String::new();
+    Some(
+        flate2::read::GzDecoder::new(*gz)
+            .read_to_string(&mut text)
+            .map_err(|e| e.to_string())
+            .and_then(|_| SlideTable::parse(&text)),
+    )
+}
 
 /// A built-in layer table, parsed.
 pub fn layer_table(name: &str) -> Result<SlideTable, String> {
-    let text = LAYER_TABLES
-        .iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, t)| *t)
-        .ok_or_else(|| format!("no built-in layer table {name}"))?;
-    SlideTable::parse(text).map_err(|e| format!("{name}: {e}"))
+    builtin_table(name)
+        .ok_or_else(|| format!("no built-in layer table {name}"))?
+        .map_err(|e| format!("{name}: {e}"))
 }
 
 /// Columns every table has.
@@ -102,17 +90,15 @@ pub fn table(entry: &Entry) -> Result<Option<SlideTable>, String> {
     if name.is_empty() {
         return Ok(None);
     }
-    let text = BUILTIN_TABLES
-        .iter()
-        .find(|(n, _)| n == name)
-        .map(|(_, t)| *t)
-        .ok_or_else(|| format!("{}: no built-in slide table {name}", entry.id))?;
-    SlideTable::parse(text)
+    builtin_table(name)
+        .ok_or_else(|| format!("{}: no built-in slide table {name}", entry.id))?
         .map(Some)
         .map_err(|e| format!("{}: {name}: {e}", entry.id))
 }
 
-/// An `idc` entry's lock, from its table: one folder row per series, streamed.
+/// An `idc` entry's lock, from its table: one folder row per series.
+/// Slides stream; scans (rows whose `modality` is not `Slide`) are fetched
+/// whole when opened, as the slice viewer reads files.
 pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
     let t = table(entry)?.ok_or_else(|| format!("{}: an idc entry needs a table", entry.id))?;
     let bucket = if entry.source.bucket.is_empty() {
@@ -128,22 +114,27 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
             .get(r, "size")
             .parse()
             .map_err(|_| format!("{}: bad size for {series}", entry.id))?;
+        let scan = !matches!(t.get(r, "modality"), "" | "Slide");
         let stain = match t.get(r, "stain") {
+            _ if scan => String::new(),
             "" => stain_default.clone(),
             s => s.to_owned(),
         };
         rows.push(LockRow {
             key: format!("{series}/"),
-            url: format!("s3://{bucket}/{series}/"),
+            url: match t.get(r, "bucket") {
+                "" => format!("s3://{bucket}/{series}/"),
+                other => format!("s3://{other}/{series}/"),
+            },
             size,
             checksum: String::new(),
             case: t.get(r, "case").to_owned(),
             slide: t.get(r, "slide").to_owned(),
-            role: "slide".into(),
+            role: if scan { "series" } else { "slide" }.into(),
             dataset: t.get(r, "dataset").to_owned(),
             stain,
             licence: entry.licence.clone(),
-            action: "stream".into(),
+            action: if scan { "download" } else { "stream" }.into(),
         });
     }
     Ok(Lock {
@@ -190,7 +181,8 @@ mod tests {
             .filter(|e| e.source.adapter == "idc")
         {
             let lock = resolve_table(e).unwrap();
-            assert_eq!(lock.rows.len() as u64, e.slides, "{}", e.id);
+            assert_eq!(lock.slide_totals().0 as u64, e.slides, "{}", e.id);
+            assert_eq!(lock.scan_totals().0 as u64, e.scans, "{}", e.id);
             let bytes: u64 = lock.rows.iter().map(|r| r.size).sum();
             assert_eq!(bytes, e.size_bytes, "{}", e.id);
         }

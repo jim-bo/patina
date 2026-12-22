@@ -1,0 +1,991 @@
+# IDC collection lung_pet_ct_dx, idc-index-data 26.0.0
+series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
+da373bfc-6c16-4955-8ac3-f4a51484b240	Lung_Dx-A0001	5mm	33750912	CT										64
+3c7b11e4-95fb-456e-a53c-ac7ce385f2a0	Lung_Dx-A0001	5mm	33750912	CT										64
+743bb517-4a33-48c7-bebb-9b146d4a0b58	Lung_Dx-A0002	ThoraxRoutine 8.0.0 B70f	15820248	CT			chest							30
+e41234a9-239e-45f2-9606-7ca0ea3e7f81	Lung_Dx-A0002	ThoraxRoutine 8.0.0 B40f	15818868	CT			chest							30
+69316e61-6dc6-46cc-82a2-ef1d17f32618	Lung_Dx-A0003	ThoraxRoutine 10.0 B70f	14237802	CT			chest							27
+229db430-c4cf-4ef7-987c-1f9b74ae476a	Lung_Dx-A0003	ThoraxRoutine 10.0 B40f	14236560	CT			chest							27
+361a0289-df97-40ef-8d77-9c148825c208	Lung_Dx-A0003	5mm	6328080	CT										12
+6af55aed-3919-4182-972a-a28f28e3f220	Lung_Dx-A0004	ThoraxRoutine 8.0.0 B70f	15292280	CT			chest							29
+a1ac9ece-61f9-426c-8332-df74a8dd6b07	Lung_Dx-A0004	ThoraxRoutine 8.0.0 B40f	15290946	CT			chest							29
+63f3045a-78df-48da-a5b6-6b7263dfe58d	Lung_Dx-A0005	ThoraxRoutine 10.0 B70f	15292512	CT			chest							29
+f27334f8-d04f-4b45-83b0-923c09aca6cc	Lung_Dx-A0005	ThoraxRoutine 10.0 B40f	15291178	CT			chest							29
+95cdca99-1920-4c41-96a1-742500170906	Lung_Dx-A0006	5mm	27421480	CT										52
+4bcaffec-a3ef-4692-81e0-60b1c3ba9432	Lung_Dx-A0006	5mm	21093424	CT										40
+346a08fa-8b50-43b4-ad1f-670f9389da80	Lung_Dx-A0006	5mm	28476576	CT										54
+977926f8-8968-4dc7-8c36-3839224d1ce5	Lung_Dx-A0006	5mm	28476576	CT										54
+661967fc-6418-4959-9304-51aec99bff93	Lung_Dx-A0007	ThoraxRoutine 8.0.0 B70f	15292396	CT			chest							29
+9009b26c-b5fe-4f9d-829f-bc075116dfdc	Lung_Dx-A0007	ThoraxRoutine 8.0.0 B40f	15291062	CT			chest							29
+47ccf628-3ff9-405d-a545-d759fd5c3cf7	Lung_Dx-A0008	5mm	29003370	CT										55
+fae25e96-d028-4e66-aabb-a9eecfc9f8f0	Lung_Dx-A0008	5mm	29003370	CT										55
+b034b047-a70d-4d4a-83dd-51c70dfea61c	Lung_Dx-A0009	ThoraxRoutine 10.0 B70f	16347416	CT			chest							31
+43e6ee3e-ea35-4dfa-b661-f8435712a703	Lung_Dx-A0009	ThoraxRoutine 10.0 B40f	16345990	CT			chest							31
+2a687f05-e99b-4c53-b5ba-042b9505a672	Lung_Dx-A0010	5mm	12684768	CT										24
+bec67ba9-f0e4-4102-968c-34ecc6932263	Lung_Dx-A0010	5mm	26954926	CT										51
+8ea4f8ef-c3b4-43d1-aba1-bde53486a342	Lung_Dx-A0011	A phase 5mm Stnd SS50	88814214	CT										168
+629d501d-bc42-45f2-97f7-c3e51f6e165f	Lung_Dx-A0011	5mm Lung SS50	29604132	CT										56
+592d03c2-9513-4397-81b8-8a461e4cd223	Lung_Dx-A0011	A phase 5mm Stnd SS50	350410722	CT										663
+320f15f2-60e6-465e-b6cd-d4f418229622	Lung_Dx-A0011	A phase 5mm Stnd SS50	116274484	CT										220
+63ab140f-7343-4927-a95e-06b482561162	Lung_Dx-A0012	5mm	19021680	CT										36
+82ab6e0d-cac5-45fe-814c-ecc75bc74eda	Lung_Dx-A0012	Recon 2: 5mm	19021896	CT										36
+031abfbe-6dfd-4cac-a9d2-5d07c36db6a3	Lung_Dx-A0012	5mm	18493370	CT										35
+e70b512d-c66c-49ce-ac6a-074d28c2728f	Lung_Dx-A0012	Recon 2: 5mm	18493580	CT										35
+fee1ae61-e5b6-46eb-8930-97c447e25ecd	Lung_Dx-A0013	A phase 5mm Stnd SS50	76128714	CT										144
+edaae161-8787-455f-97d0-42834af7e13b	Lung_Dx-A0013	5mm Lung SS50	25375728	CT										48
+f9e01cac-2f42-4449-b00f-0ad39a6a91f7	Lung_Dx-A0013	Smart Prep Series	3699956	CT										7
+24e1d6ca-2350-485b-aa51-bfdd8ccac3ae	Lung_Dx-A0013	5mm	4226976	CT										8
+690614ef-ded5-40d6-b59c-63c225209383	Lung_Dx-A0013	5mm	4226992	CT										8
+e92130c1-8ec0-49c1-b1e4-1c526b3373d4	Lung_Dx-A0014	A phase 5mm Stnd SS50	71367684	CT										135
+2cb52336-431f-4f58-9d1a-b41ac5112eb2	Lung_Dx-A0014	5mm Lung SS50	23788784	CT										45
+09765710-baae-482d-9933-bf75448beee0	Lung_Dx-A0014	5mm	12152372	CT										23
+3761892d-fcf8-4641-8d3c-856d4ae0d273	Lung_Dx-A0014	5mm	11624052	CT										22
+1cd4a62e-53dd-4a30-bad5-039aa97408b3	Lung_Dx-A0014	5mm	11095686	CT										21
+d37083f0-cf86-49bc-bd8e-ac3d5e4eea9d	Lung_Dx-A0014	5mm	8453856	CT										16
+894b20e8-da19-41b0-9b2e-54bb7bf18e67	Lung_Dx-A0015	5mm	34803354	CT										66
+9357817c-28d4-4c8c-ab49-87177c4c7265	Lung_Dx-A0015	5mm	34803354	CT										66
+25621e19-0770-4980-a320-cf3f89de1734	Lung_Dx-A0015	5mm	11096064	CT										21
+dad46283-2a8e-4592-8202-9d3bdbfd849a	Lung_Dx-A0015	Recon 2: 5mm	11624580	CT										22
+48aa1f90-6648-4c0b-87f7-6e24fba282b3	Lung_Dx-A0015	5mm	10039334	CT										19
+cde5c56c-251c-4b1c-bcb2-131718af5ff9	Lung_Dx-A0016	5mm	13737828	CT										26
+fab95b22-f34f-43e6-8c11-b60909f5826e	Lung_Dx-A0016	Recon 2: 5mm	14794752	CT										28
+c3e0c056-8f06-4553-aa47-b56e46712e57	Lung_Dx-A0016	5mm	12681120	CT										24
+41ee64b4-27c6-40cd-8e35-65227b75a28b	Lung_Dx-A0016	Recon 2: 5mm	11096106	CT										21
+501aea4c-bb01-4273-b8d7-71cee329dc28	Lung_Dx-A0017	5mm Stnd SS50	79296902	CT										150
+a85feca2-7599-4411-894a-a9fc20301dcd	Lung_Dx-A0017	5mm Lung SS50	79296602	CT										150
+01575954-a2e1-48c1-9b13-0256ce08a50b	Lung_Dx-A0018	A phase 5mm Stnd SS50	95157414	CT										180
+7181e68b-3354-4db9-a41f-974058a6d33a	Lung_Dx-A0018	5mm Lung SS50	31718484	CT										60
+335fbd76-5bb6-444c-bf80-2e88265eb1de	Lung_Dx-A0018	1.25mm	250510418	CT										474
+fc5ea508-c75b-4a47-b9e0-db8b3bd12bcd	Lung_Dx-A0019	5mm	95114562	CT										180
+2cbf2625-54f3-4531-a3e5-dc1f0cb50e16	Lung_Dx-A0019	d phase lung	31705160	CT										60
+ea17740c-3ace-419e-8f1a-60e18cd8c767	Lung_Dx-A0019	Smart Prep Series	3698276	CT										7
+37ec44a5-b5a4-4905-8f6b-d59f4798e43b	Lung_Dx-A0019	ThoraxRoutine 8.0.0 B70f	22674932	CT			chest							43
+6b50af59-85fc-407f-a658-5055c2f5e5bd	Lung_Dx-A0019	ThoraxRoutine 10.0 B40f	17927452	CT			chest							34
+feddcd8f-da05-4ec4-be67-dc66928c993a	Lung_Dx-A0020	5mm Stnd SS50	72952282	CT										138
+2aedd8ed-809c-4ed7-99af-b01cfa77cc49	Lung_Dx-A0020	5mm Lung SS50	72952006	CT										138
+f13a5dda-48eb-404e-ab76-842cbfd0506a	Lung_Dx-A0020	5mm	10038916	CT										19
+68966e2d-e6d0-4852-92ac-9cb3e007268a	Lung_Dx-A0020	5mm	8453856	CT										16
+97578b05-f755-49a4-a95e-2acb496d679a	Lung_Dx-A0021	5mm	8982392	CT										17
+22e752bb-cfcb-4f6e-af8f-5773014f24f3	Lung_Dx-A0021	Recon 2: 5mm	8454080	CT										16
+ed194308-6dd3-44b1-b6bd-465cdf8c433d	Lung_Dx-A0021	5mm	3698604	CT										7
+be6a4b34-d774-461d-a839-3463dd73b16c	Lung_Dx-A0022	0.625mm	3697752	CT										7
+c3bf2069-bfc2-462d-9914-3c76d133ae24	Lung_Dx-A0022	5mm	30058038	CT										57
+fc3f0bed-800b-48aa-a7f8-33dda81aa55b	Lung_Dx-A0022	5mm	30058038	CT										57
+64fbf2c0-8d93-439a-b7b3-b33837d2c045	Lung_Dx-A0022	5mm	27421784	CT										52
+a29bd6d1-303b-4bec-88a8-2ea3423e25d3	Lung_Dx-A0022	5mm	27421784	CT										52
+9bc9d87d-0426-44fc-b4d8-b3da2be76dd3	Lung_Dx-A0023	A phase 5mm Stnd SS50	95159886	CT										180
+92d12f89-ed8a-4c98-80c6-78f6aef96f00	Lung_Dx-A0023	5mm Lung SS50	31719348	CT										60
+3a49b550-78e0-4e7b-9eb0-145b8aea9f43	Lung_Dx-A0024	5mm	8982392	CT										17
+3cf5931a-0668-4158-856c-cc8fa03382f5	Lung_Dx-A0024	Recon 2: 5mm	8982460	CT										17
+e0ad09f7-184d-4f62-a7bd-880769324698	Lung_Dx-A0024	5mm	6868914	CT										13
+825ef2b8-526e-4c41-b478-e901759d8bce	Lung_Dx-A0024	Recon 2: 5mm	5812202	CT										11
+67bbc1d1-9b9e-413c-aee3-a8f0e04746bc	Lung_Dx-A0025	5mm	8453952	CT										16
+b164201a-b902-4525-9041-289377005e61	Lung_Dx-A0025	5mm	2641870	CT										5
+390c85eb-f6c6-4e3e-a913-86802fb38f84	Lung_Dx-A0026	ThoraxRoutine 5.0.0 B70f	28476684	CT			chest							54
+276bf232-ab37-4da0-8427-3f2846c71d89	Lung_Dx-A0026	ThoraxRoutine 10.0 B40f	14237100	CT			chest							27
+67e6de1b-83f1-4a74-aae6-81a87362ec75	Lung_Dx-A0027	5mm	14270258	CT										27
+f913d2d1-a595-4f87-8143-f972ff66e315	Lung_Dx-A0028	5mm	34873080	CT										66
+555efc25-810b-42e5-89c8-515e8db22b59	Lung_Dx-A0028	Recon 2: 5mm	34873476	CT										66
+5305faf9-81fc-4e3d-8871-d0832ca1889f	Lung_Dx-A0029	ThoraxRoutine 5.0.0 B70f	30057240	CT			chest							57
+d5ab8929-88ae-4312-b993-38c6e0b4fed7	Lung_Dx-A0029	ThoraxRoutine 10.0 B40f	14763672	CT			chest							28
+47ff4c88-f81c-4737-aec5-3761f10d61ca	Lung_Dx-A0029	5mm	29531020	CT										56
+d186a569-f2d6-4391-a6a8-7de64999ecea	Lung_Dx-A0029	5mm	29531020	CT										56
+065da710-f48b-4cf7-9fa9-2468cf58f8fb	Lung_Dx-A0030	5mm Stnd SS50	88815578	CT										168
+4de0529e-4f75-466f-aff7-cc179cbbca3d	Lung_Dx-A0031	A phase 5mm Stnd SS50	88812966	CT										168
+c23411f2-391e-4596-9ead-5ba686d6cf80	Lung_Dx-A0031	5mm Lung SS50	29603716	CT										56
+5edc6acb-1517-48d0-ba68-b9213c56d1d7	Lung_Dx-A0032	A phase 5mm Stnd SS50	87227604	CT										165
+ad9c9658-ddd1-4011-95a1-d284fcf7b0d0	Lung_Dx-A0032	5mm Lung SS50	29075274	CT										55
+b9e66ef7-a4c4-4614-b1ad-97d402bd7c24	Lung_Dx-A0033	A phase 5mm Stnd SS50	76125762	CT										144
+bd77e505-2583-4d29-8bb7-f385b571abeb	Lung_Dx-A0033	5mm Lung SS50	25374744	CT										48
+ef1b64d6-e031-4458-b963-2bd956418f37	Lung_Dx-A0034	ThoraxRoutine 5.0.0 B70f	26894442	CT			chest							51
+83e45b3a-7e02-439f-813e-78bc77f7662f	Lung_Dx-A0034	ThoraxRoutine 10.0 B40f	13182500	CT			chest							25
+21af5797-1c64-424d-96cc-47052676c7dd	Lung_Dx-A0035	5mm	37513804	CT										71
+89c2c0e0-a6f6-4376-bb44-3d57c502fd85	Lung_Dx-A0035	5mm	36457214	CT										69
+4c1c71ef-9eb6-4d08-81de-83b54fe1eb28	Lung_Dx-A0036	A phase 5mm Stnd SS50	85642302	CT										162
+0307d453-2700-4784-bf39-9a847493bf08	Lung_Dx-A0036	5mm Lung SS50	28546852	CT										54
+57ff7f70-88d6-4090-9ce0-8afadd0bef07	Lung_Dx-A0037	A phase 5mm Stnd SS50	88815914	CT										168
+6e4d114b-e27f-40e0-9cbf-d9e3a235986e	Lung_Dx-A0037	5mm Lung SS50	29604736	CT										56
+0683fd72-4146-4f56-9501-539c3ffd9d73	Lung_Dx-A0038	5mm	6868862	CT										13
+dc1163d5-dae5-4a72-a8fb-310b8d2bf537	Lung_Dx-A0038	Recon 2: 5mm	6868940	CT										13
+64975415-9793-4eea-aea7-fe566f1694ee	Lung_Dx-A0038	5mm	5283760	CT										10
+1b89708f-aaf0-44cb-b556-510b9e3b0b88	Lung_Dx-A0038	Recon 2: 5mm	4755438	CT										9
+c85d76bd-6a58-432e-b5c1-08298821134c	Lung_Dx-A0038	5mm	4755384	CT										9
+79dcaad3-dd76-456d-8599-309cdf04ffa0	Lung_Dx-A0039	A phase 5mm Stnd SS50	88814946	CT										168
+6349de34-79e6-4c82-917a-f7af2521ab85	Lung_Dx-A0039	5mm Lung SS50	29604376	CT										56
+15ed9947-6387-40ef-bc43-41b6d79e5fac	Lung_Dx-A0039	Smart Prep Series	2642778	CT										5
+6466a912-2e25-4c00-9bd7-0ad37f849a3e	Lung_Dx-A0040	A phase 5mm Stnd SS50	98330562	CT										186
+773d321c-5c48-4678-9d07-3d9819c52d55	Lung_Dx-A0040	5mm Lung SS50	32776176	CT										62
+1c3fc52d-5c85-452b-991f-4ed9f58df089	Lung_Dx-A0040	Smart Prep Series	5285538	CT										10
+98554047-ccbd-48bb-b13f-ce58fadb59e1	Lung_Dx-A0041	ThoraxRoutine 5.0.0 B70f	28475804	CT			chest							54
+8c631175-d157-4f5d-9fcd-27d73e69e9a9	Lung_Dx-A0041	ThoraxRoutine 10.0 B40f	14236660	CT			chest							27
+e33486eb-e7fd-46b7-b255-ddc5659b57d2	Lung_Dx-A0041	ThoraxRoutine 5.0.0 B70f	29530368	CT			chest							56
+364a49b5-1be7-4cfe-a3e4-5fe597c06cca	Lung_Dx-A0041	ThoraxRoutine 10.0 B40f	14763896	CT			chest							28
+7eb9d039-cf48-4082-b8e0-e8cfe01e18ce	Lung_Dx-A0042	5mm Stnd SS50	91987290	CT										174
+e2067b2c-e450-43f7-88e5-74988a115bf3	Lung_Dx-A0042	5mm Lung SS50	30662264	CT										58
+6475dd1d-d17a-4750-b8f9-601f1f0bdb40	Lung_Dx-A0042	Smart Prep Series	2642828	CT										5
+c0f91142-065e-47a7-b179-6ccc64f72f93	Lung_Dx-A0043	ThoraxRoutine 5.0.0 B70f	32695328	CT			chest							62
+e1aeb6df-0f73-45d1-a8a5-7cc7b1a75e11	Lung_Dx-A0043	ThoraxRoutine 10.0 B40f	15819060	CT			chest							30
+fd383eaf-f45c-4973-bb52-f0804abe9957	Lung_Dx-A0044	ThoraxRoutine 5.0.0 B70f	30058722	CT			chest							57
+3b981b47-c559-4298-b7d7-606de1cbcfa8	Lung_Dx-A0044	ThoraxRoutine 10.0 B40f	14764400	CT			chest							28
+920217b6-215e-4dbe-bae8-f959c220c6b1	Lung_Dx-A0045	5mm	7397600	CT										14
+8e3bf2b6-e8b6-452e-a61c-fdb6230d9ecc	Lung_Dx-A0045	Recon 2: 5mm	7397684	CT										14
+62711f13-99a7-4255-9475-67d91543423c	Lung_Dx-A0045	5mm	7397628	CT										14
+38c1c29c-5865-4112-bb6e-a9672699fdd0	Lung_Dx-A0045	Recon 2: 5mm	6869304	CT										13
+80270d61-3607-4f80-b752-cf80b4794971	Lung_Dx-A0045	5mm	5812422	CT										11
+08a89dba-c305-4ff5-8099-4c3be7beaf7c	Lung_Dx-A0046	A phase 5mm Stnd SS50	82502374	CT			chest							156
+3a6103e0-5730-4ee2-be6b-e36a8fdededc	Lung_Dx-A0046	5mm Lung SS50	27500476	CT			chest							52
+1e15994c-7ae3-4677-9e7a-f1a9188b3699	Lung_Dx-A0046	Recon 3: A phase 5mm Stnd SS50	82519222	CT			chest							156
+12a7a125-b86d-4f4d-bab7-5f814575eb27	Lung_Dx-A0047	ThoraxRoutine 5.0.0 B70f	21619546	CT			chest							41
+4947509c-df5f-4f5d-b84b-6f8f4d19d9d6	Lung_Dx-A0047	ThoraxRoutine 10.0 B40f	10545280	CT			chest							20
+3455d7f9-f241-4b8a-9be5-1fa9b28965c2	Lung_Dx-A0047	AbdRoutine 3.0 B40f	11072754	CT			abdomen							21
+180cc76a-9025-488a-b3b1-77dbca9237f0	Lung_Dx-A0048	ThoraxRoutine 5.0.0 B70f	27421784	CT			chest							52
+22991a71-0b3e-41ed-b4ea-72cd81579d22	Lung_Dx-A0048	ThoraxRoutine 10.0 B40f	13182500	CT			chest							25
+97bb5983-c270-4a64-9675-3e3d300f9b04	Lung_Dx-A0049	A phase 5mm Stnd SS50	88817622	CT										168
+ecdc47dc-dd61-4a73-b6bd-6aa4ad688d2c	Lung_Dx-A0049	5mm Lung SS50	29605268	CT										56
+fede66be-9c21-46c8-acce-91aacd5b7968	Lung_Dx-A0049	Smart Prep Series	3699984	CT										7
+60a20497-c70a-46d2-a460-af660c068341	Lung_Dx-A0050	5mm	8982656	CT										17
+ec86a64d-8ac0-4d08-9a7b-439311381049	Lung_Dx-A0050	Recon 2: 5mm	8982758	CT										17
+057a1bc5-f346-40bc-8494-d81244f3d62b	Lung_Dx-A0050	5mm	7397512	CT										14
+baa66f30-d8ed-41df-b6ad-3a07bad7deca	Lung_Dx-A0050	Recon 2: 5mm	7925992	CT										15
+9001d6c4-4b3e-4ae8-9638-e60cf1edb233	Lung_Dx-A0050	5mm	7397508	CT										14
+c49f553a-b53c-4cc5-8632-4bbc34d501f4	Lung_Dx-A0050	Recon 2: 5mm	4227192	CT										8
+18629dc6-5ec5-4f9c-995b-c51bcc01a28a	Lung_Dx-A0051	ThoraxRoutine 5.0.0 B70f	32695328	CT			chest							62
+e1360c62-224f-4509-a6da-7c207af914ac	Lung_Dx-A0051	ThoraxRoutine 10.0 B40f	15819060	CT			chest							30
+811c7f0f-9ea2-433c-9c5e-55a28d53c8ef	Lung_Dx-A0052	ThoraxRoutine 5.0.0 B70f	30585952	CT			chest							58
+5d11e8fd-207a-445e-9e73-653a7c23c6df	Lung_Dx-A0052	ThoraxRoutine 10.0 B40f	15291642	CT			chest							29
+6c7f9a9c-3bf8-4ef2-9018-ce42152b5d19	Lung_Dx-A0053	A phase 5mm Stnd SS50	82472238	CT										156
+781e1f43-36d3-40e3-bbd9-1f90d2561914	Lung_Dx-A0053	5mm Lung SS50	27490188	CT										52
+fbf296e2-45cb-4e48-a94e-4e68b39f309d	Lung_Dx-A0053	Smart Prep Series	3171382	CT										6
+fea76c3c-5d84-495e-a67b-bbc2715ad02a	Lung_Dx-A0054	A phase 5mm Stnd SS50	101504430	CT										192
+b0dd6745-d5dc-46b3-891f-3111158f1317	Lung_Dx-A0054	5mm Lung SS50	33834108	CT										64
+b142e297-14ef-4ff6-aad7-114e80fc0e89	Lung_Dx-A0054	Smart Prep Series	4228510	CT										8
+17016f61-d8bd-4588-baee-cc7f66be4703	Lung_Dx-A0055	A phase 5mm Stnd SS50	63438850	CT										120
+826476fd-5ece-42d7-b4ac-7b3302655051	Lung_Dx-A0055	5mm Lung SS50	21145896	CT										40
+aef49600-cd7c-479f-85d3-b7200752be20	Lung_Dx-A0056	ThoraxRoutine 5.0.0 B70f	26367380	CT			chest							50
+8eb0e1c3-769b-4b1a-bad7-21681d1650ac	Lung_Dx-A0056	ThoraxRoutine 10.0 B40f	12655240	CT			chest							24
+904f16f7-ae6c-4a75-a0b8-aa69d4205722	Lung_Dx-A0057	5mm	27950292	CT										53
+b1c91706-e8ef-42ee-9c11-7f121922574e	Lung_Dx-A0057	5mm	27950292	CT										53
+8819c0b9-bcef-48cf-a7f7-9997c68c053d	Lung_Dx-A0058	5mm Stnd SS50	76126710	CT										144
+449d3e62-d3aa-462e-8896-c9e2822129d1	Lung_Dx-A0058	5mm Lung SS50	76126422	CT										144
+b023ce15-1d02-46aa-87a9-0da60e4de28d	Lung_Dx-A0059	5mm	32231546	CT										61
+02e359c1-d1f0-400a-b272-dfa75809abcc	Lung_Dx-A0059	Recon 2: 5mm	32231912	CT										61
+7d4ab135-7c7b-46d3-817a-c5f61370771f	Lung_Dx-A0061	5mm Stnd SS50	88812642	CT										168
+97ef38bc-b01a-4881-824b-ae66dd772b28	Lung_Dx-A0061	5mm Lung SS50	29604056	CT										56
+b8e14a29-8a56-4b04-bb87-ce1280420ff1	Lung_Dx-A0062	5mm	10567720	CT										20
+25983306-b3b5-416e-9cdc-2e9cc2159c38	Lung_Dx-A0062	Recon 2: 5mm	10567840	CT										20
+61395e9a-0bd1-4696-b99a-273c1d102fbc	Lung_Dx-A0062	5mm	8454208	CT										16
+52080ddd-275c-4114-b718-9e7ebdbe209b	Lung_Dx-A0062	Recon 2: 5mm	8454304	CT										16
+ae64e2c0-2c63-40e2-bce0-50f5859c54ec	Lung_Dx-A0063	A phase 5mm Stnd SS50	82469178	CT										156
+8cccbe8e-bb11-4bfc-b489-e0b0efdf3236	Lung_Dx-A0063	5mm Lung SS50	27489168	CT										52
+bf3c2c0c-9b2d-4cde-b8c4-6ba44332ec78	Lung_Dx-A0063	5mm	30116634	CT										57
+2f894e65-6a5e-485b-a5e2-1fa090c250a4	Lung_Dx-A0063	Recon 2: 5mm	30116976	CT										57
+cd001068-cb50-454f-9bc0-cc741f280339	Lung_Dx-A0063	ThoraxRoutine 5.0.0 B70f	27947642	CT			chest							53
+62f70db1-1984-4b43-83e2-6343ffa2c18c	Lung_Dx-A0063	ThoraxRoutine 10.0 B40f	13708968	CT			chest							26
+7267c4d2-762e-487d-b9de-f40ca2751f1a	Lung_Dx-A0064	5mm Stnd SS50	88811882	CT										168
+897a70ef-5849-43f1-a5fd-80ed712dba22	Lung_Dx-A0064	5mm Lung SS50	29603728	CT										56
+f832f1d6-547d-42dc-8c98-c42d16c9e1f4	Lung_Dx-A0065	A phase 5mm Stnd SS50	95158890	CT										180
+d96b7856-a02a-4e1f-ab62-239036df7e38	Lung_Dx-A0065	5mm Lung SS50	31718976	CT										60
+49a98e95-a124-493f-a99d-5aad5b83023b	Lung_Dx-A0066	A phase 5mm Stnd SS50	63437722	CT										120
+7729dd9f-83c2-4715-8a29-b254f7441f26	Lung_Dx-A0066	5mm Lung SS50	21145520	CT										40
+70d1d3de-4977-4eec-b470-7a08a3e90839	Lung_Dx-A0068	5mm	6868940	CT										13
+69822e33-1d5b-4255-b489-75813cfaf431	Lung_Dx-A0068	Recon 2: 5mm	7397376	CT										14
+a7f6c7e2-7ae9-4709-851f-f7602294c02c	Lung_Dx-A0068	5mm	5283820	CT										10
+0f4326a0-636f-410a-91b3-ae4b91f885e6	Lung_Dx-A0069	A phase 5mm QC	95195526	CT			chest							180
+d44fbca0-bda5-435c-bfa4-a0e3338f667d	Lung_Dx-A0069	Recon 3: A phase 5mm QC	31732508	CT			chest							60
+1367b345-5c3e-4a82-adef-70042e5df9b6	Lung_Dx-A0070	5mm	31640392	CT										60
+f2f23a07-4a17-44ae-9f51-12928ccf347f	Lung_Dx-A0070	5mm Stnd SS50	126871322	CT										240
+9d69327c-af17-4bb7-97cc-3e094eb6ca99	Lung_Dx-A0070	5mm Lung SS50	42290080	CT										80
+0c0fb491-1c53-402b-9907-7f3c489aff1e	Lung_Dx-A0071	5mm Std	88769834	CT										168
+94c8738d-921d-4a3c-8e6f-352f2e279bc9	Lung_Dx-A0071	5mm Lung	29589824	CT										56
+4c50c257-2c5c-4fb2-b19c-88f1462ec32c	Lung_Dx-A0072	5mm Stnd SS50	76124670	CT										144
+bfc59894-454b-40f9-9086-8c58a09fdaa3	Lung_Dx-A0072	5mm Lung SS50	25374700	CT										48
+898038a8-f227-483b-93dc-764c1dea5fde	Lung_Dx-A0073	ThoraxRoutine 5.0.0 B70f	25310976	CT			chest							48
+32754f8d-b40f-4dde-b34d-26382c71fc90	Lung_Dx-A0073	ThoraxRoutine 10.0 B40f	13709020	CT			chest							26
+98ad14e5-1c32-40d1-90c6-4e8d99e9e863	Lung_Dx-A0074	10mm	17965948	CT										34
+1f323cf2-7043-467a-b5db-2bb0bdc2a8b4	Lung_Dx-A0074	5mm	35403216	CT										67
+ee419c1f-b401-408b-9ebc-017e7f15df4f	Lung_Dx-A0075	A phase 5mm Stnd SS50	82468438	CT										156
+3e6d0c55-f0ed-4878-95a4-cb81c646aca3	Lung_Dx-A0075	5mm Lung SS50	27488956	CT										52
+f4a9a132-d123-4845-9bdd-9a297b7f3818	Lung_Dx-A0077	A phase 5mm Stnd SS50	88285242	CT										167
+e3cfd449-9e94-459c-9bc5-a7bf35d3ef09	Lung_Dx-A0077	5mm Lung SS50	28018132	CT										53
+9302a449-2e7c-48fc-aa14-9418d53e30ec	Lung_Dx-A0078	Thorax 5.0 B80f	26386140	CT			chest							50
+d7e54e04-81d9-455d-a75a-0e9cad7e3561	Lung_Dx-A0078	Thorax 5.0 B31f	26386140	CT			chest							50
+440c03a5-b668-4b4a-b835-27440f845d5e	Lung_Dx-A0078	Thorax 1.0 B31f	186286514	CT			chest							353
+c8969d6d-352d-4901-9cb5-5271ff3be25a	Lung_Dx-A0078	Thorax 1.0 B70f	186286514	CT			chest							353
+692c846d-4776-4523-8c45-8d9546056f49	Lung_Dx-A0078	Thorax 6.0 B80f	22164358	CT			chest							42
+93df122e-905e-4ddd-8e08-cbf3f5952195	Lung_Dx-A0078	Thorax 6.0 B31f	22164358	CT			chest							42
+96ce5808-f2dd-4d40-9a6c-231b8baa2319	Lung_Dx-A0080	5mm	132096262	CT										250
+5ff66890-a5f8-4cd0-bad8-5f926ecea8f5	Lung_Dx-A0080	Recon 2: 5mm	132097762	CT										250
+8e65be9f-9241-402f-bb99-74fffc015a16	Lung_Dx-A0080	Recon 3: 5mm	27476164	CT										52
+8bd944e2-b94a-4461-913d-35f96a110c80	Lung_Dx-A0081	ThoraxRoutine 5.0.0 B70f	32694088	CT			chest							62
+41b3b99a-0f10-414d-bb14-728c13ee3bcd	Lung_Dx-A0081	ThoraxRoutine 10.0 B40f	15818460	CT			chest							30
+f721a808-fb4d-4c0b-92d9-9bdd18b151b3	Lung_Dx-A0082	A phase 5mm Stnd SS50	88813074	CT										168
+0aa44b0c-c425-40b3-868d-ac23d62b25d1	Lung_Dx-A0082	5mm Lung SS50	29603752	CT										56
+d76e7aec-82d7-4f8c-9ecc-f06df560266f	Lung_Dx-A0083	iDose (2)	32694358	CT			chest							62
+b20fe53c-aaf4-438b-980a-a5e3162f322d	Lung_Dx-A0083	lung, iDose (3)	32695350	CT			chest							62
+2ee83da0-be59-4ae8-b163-73ccd10cc9c3	Lung_Dx-A0083	iDose (4)	163472222	CT			chest							310
+fb201131-6c64-460c-98ae-897af773f5de	Lung_Dx-A0083	lung IDose, iDose (4)	163480902	CT			chest							310
+080fa425-3126-4ede-b1b4-4cab606f4478	Lung_Dx-A0083	FBP	162946124	CT			chest							309
+6fcb08ec-f626-49ad-a1de-22fab658cab6	Lung_Dx-A0083	IMR	163477802	CT			chest							310
+ea7a0f78-0414-4644-bcbe-afed8acfc0dc	Lung_Dx-A0084	iDose (2)	32694426	CT			chest							62
+44671bca-6a98-4532-8388-5c04086d1d06	Lung_Dx-A0084	lung, iDose (3)	32695418	CT			chest							62
+3ae7e0fe-68ac-4228-9324-32733a987406	Lung_Dx-A0084	iDose (4)	163472548	CT			chest							310
+8848a213-530b-499b-98d5-9d3dc993fc32	Lung_Dx-A0084	lung IDose, iDose (4)	163481228	CT			chest							310
+9072f497-038a-4dc1-a0b5-6aaa7065ea1f	Lung_Dx-A0084	FBP	163473788	CT			chest							310
+1fb49abf-9090-41e9-a008-5bf3d1ae7ef5	Lung_Dx-A0084	IMR	163478128	CT			chest							310
+8e69f4d2-b59e-429f-82b4-b8c48ead2250	Lung_Dx-A0085	5mm Std	30117880	CT										57
+27b42b34-0690-4768-b60b-085bca5d387a	Lung_Dx-A0085	5mm Lung	30117766	CT										57
+bd16db4c-29e1-486b-a38b-7a01e15d3724	Lung_Dx-A0086	5mm Stnd SS50	33303808	CT										63
+c9a0675b-197f-4a38-936f-f17e39bd135a	Lung_Dx-A0086	5mm Lung SS50	33303682	CT										63
+a292de12-e3b1-4853-9b22-16bb26f329ac	Lung_Dx-A0087	iDose (2)	37966938	CT			chest							72
+0b483a9d-6934-4362-bbad-e7e5ac296a52	Lung_Dx-A0087	lung, iDose (3)	37968090	CT			chest							72
+3b3c70c1-abd0-4655-9193-267fc4b5fd08	Lung_Dx-A0087	iDose (4)	189835220	CT			chest							360
+a4d8efa6-f835-4a13-a115-4df337741f7b	Lung_Dx-A0087	lung IDose, iDose (4)	189845300	CT			chest							360
+d05daf53-5eb2-4167-ad99-06b1a04fa16c	Lung_Dx-A0087	FBP	189836656	CT			chest							360
+701f575a-b333-486b-aece-75e5749a0ef5	Lung_Dx-A0088	ThoraxRoutine 5.0.0 B70f	32167008	CT			chest							61
+07f50141-9c4d-452c-9973-3cf9b52dd55f	Lung_Dx-A0088	ThoraxRoutine 10.0 B40f	15818460	CT			chest							30
+58d4a14a-a093-4f4c-9859-2bcd8e5c2354	Lung_Dx-A0088	Hip 3.0 B31s	32692312	CT			chest							62
+7f05972a-dce9-4853-8ded-460c37c6c0e5	Lung_Dx-A0088	Hip 3.0 B70s	32689460	CT			chest							62
+4e5cabd8-55a5-4503-8080-093ca5252c07	Lung_Dx-A0089	ThoraxRoutine 5.0.0 B70f	32167130	CT			chest							61
+8b11f081-49c0-4eac-b0ee-1aa49b8cef0e	Lung_Dx-A0089	ThoraxRoutine 10.0 B40f	15818520	CT			chest							30
+f71f8268-bec5-41c9-9d89-faa45fce9956	Lung_Dx-A0089	AbdRoutine 5.0 B40f	9491868	CT			abdomen							18
+144ca8d1-b8bd-44e4-aa1e-83731709485f	Lung_Dx-A0089	AbdRoutine 5.0 B40f	20038388	CT			abdomen							38
+00d6b791-bf1d-408f-b5d4-8402a0bbc97d	Lung_Dx-A0090	iDose (2)	25839122	CT			chest							49
+227c3689-dadb-4bdb-bebe-1812f35d15df	Lung_Dx-A0090	lung, iDose (3)	25839902	CT			chest							49
+231e0996-e8c4-4d74-b509-5b87444f3d17	Lung_Dx-A0090	iDose (4)	129195896	CT			chest							245
+2de4d5c0-1c0e-4627-ba48-b7605d654235	Lung_Dx-A0090	lung IDose, iDose (4)	129202760	CT			chest							245
+9bdeb09f-204e-459f-9787-3fc9e9834ea2	Lung_Dx-A0090	FBP	129196880	CT			chest							245
+d97f6a42-6fc0-42d3-b926-efd4db8414e4	Lung_Dx-A0090	IMR	129200306	CT			chest							245
+e1934405-7878-46ce-92be-3b2140a91ad4	Lung_Dx-A0091	5mm	119947056	CT										227
+ddd3245c-7884-4b0c-967d-a85daff886f0	Lung_Dx-A0091	Recon 2: 5mm	119948418	CT										227
+edb4e843-02b4-44cb-ad8c-fa1fb8039aa3	Lung_Dx-A0091	Recon 3: 5mm	30119142	CT										57
+1d0d6349-3e97-42f8-8fd8-036a734e06a2	Lung_Dx-A0091	5mm	30119028	CT										57
+1e04b8dc-6942-4a47-b324-ee1b433c9c9b	Lung_Dx-A0092	5mm	33815144	CT										64
+ea6bf8bc-f222-4e54-810c-4a38c95f40de	Lung_Dx-A0092	Recon 2: 5mm	33815528	CT										64
+e08890d6-4b66-440e-a61e-0da4f06bf7e8	Lung_Dx-A0093	5mm	143192364	CT										271
+3c3eeec2-44ee-43d9-8e5a-d88c252eecce	Lung_Dx-A0093	Recon 2: 5mm	143193990	CT										271
+7db2f2ac-69ed-431f-b78a-e93335d821e3	Lung_Dx-A0093	Recon 3: 5mm	20607198	CT										39
+0b048c50-1bd8-4e5e-bc29-b7bdf85af3ac	Lung_Dx-A0094	iDose (2)	31639168	CT			chest							60
+07d61756-3643-4b3f-aa40-155defc2e043	Lung_Dx-A0094	lung, iDose (3)	31640128	CT			chest							60
+00127c1e-d4ea-4de9-84e9-85b582ae1d56	Lung_Dx-A0094	iDose (3)	158196232	CT			chest							300
+d6f7b8a8-d41e-4eb6-8b77-e555b44c06c7	Lung_Dx-A0094	lung, iDose (3)	157673694	CT			chest							299
+41fb69a3-b216-4c9b-818f-fcb3618b509f	Lung_Dx-A0095	5mm	32696554	CT										62
+77873367-e105-4a84-a01a-27c668ccf033	Lung_Dx-A0095	5mm	30059734	CT										57
+60c257a2-999d-4418-8a02-6eebb6de97e9	Lung_Dx-A0095	5mm	22148952	CT										42
+58db56db-cefe-4d90-a0a8-89248b981d45	Lung_Dx-A0096	5mm	124702662	CT										236
+6d5d4033-90dc-4ab8-8d8e-5d1a911f642d	Lung_Dx-A0096	Recon 2: 5mm	124704078	CT										236
+4f475506-6ca2-44a1-870b-bcc69fcf54f8	Lung_Dx-A0096	Recon 3: 5mm	31175950	CT										59
+7277e5af-dd10-447d-8f9b-14ec45fc5b9a	Lung_Dx-A0097	5mm	33288798	CT										63
+a4372d4b-2cd6-468d-adc1-00fcd9d8bc1f	Lung_Dx-A0097	Recon 2: 5mm	33289176	CT										63
+a07d5e96-6f0e-4dc8-88c4-8044234cd963	Lung_Dx-A0098	5mm	32231286	CT										61
+9e8c5afc-b77e-49f9-b03b-3fb7f742ae7d	Lung_Dx-A0098	Recon 2: 5mm	32231652	CT										61
+e6fa3931-5d8f-4e72-80d3-92aad1402460	Lung_Dx-A0098	5mm	127341254	CT										241
+3f0c42a9-e445-4eca-9127-919c9df2a2f1	Lung_Dx-A0099	A phase 5mm Stnd SS50	85643658	CT										162
+79d8c2e9-6a4b-4dad-a3db-5caefc2c9b7d	Lung_Dx-A0099	5mm Lung SS50	28547304	CT										54
+4ce115ff-a182-4301-8766-e45f48f4925d	Lung_Dx-A0100	ThoraxRoutine 5.0.0 B70f	26367100	CT			chest							50
+9d1672b3-4c6d-4b93-bccc-28e2bd249025	Lung_Dx-A0100	ThoraxRoutine 10.0 B40f	13182400	CT			chest							25
+62de74ae-1d24-4125-a677-b7e4c0bea763	Lung_Dx-A0101	A phase 5mm Stnd SS50	88816362	CT										168
+57b315ee-1734-474b-97f3-f143e2e1be31	Lung_Dx-A0101	5mm Lung SS50	29604736	CT										56
+4cbe06d5-fec2-4a6f-b97b-78a4f79e94b4	Lung_Dx-A0102	ThoraxRoutine 5.0.0 B70f	28476680	CT			chest							54
+444df017-d1a8-4c94-b0dc-854f8fbbdf7a	Lung_Dx-A0102	ThoraxRoutine 10.0 B40f	13709800	CT			chest							26
+c57f5aae-0c0c-4670-87df-d0ea5c32f7d9	Lung_Dx-A0103	iDose (2)	31639006	CT			chest							60
+bc740b78-4991-4adb-9095-1936440d9552	Lung_Dx-A0103	lung, iDose (3)	31639966	CT			chest							60
+e248e3ad-7a65-42ac-aa46-10ead96725e0	Lung_Dx-A0103	iDose (4)	158195428	CT			chest							300
+eaa223be-43b3-471a-aa9b-507ffe19ac30	Lung_Dx-A0103	lung IDose, iDose (4)	158203828	CT			chest							300
+7b90b966-947f-4fa2-87b3-951be458043c	Lung_Dx-A0103	FBP	158196628	CT			chest							300
+deff457c-1570-4b11-8454-3cb1df8c6f83	Lung_Dx-A0104	Chest 5mm STND	40160740	CT			chest							76
+bfe25774-bf7c-417e-bc40-c1e2397f172c	Lung_Dx-A0104	5mm C+	38576684	CT			abdomen							73
+240461c6-9456-4542-b2a1-b7912fdaf93f	Lung_Dx-A0104	Chest 5mm LUNG	40160740	CT			chest							76
+1b9680ee-b298-4904-8e69-f8365b7279e5	Lung_Dx-A0104	Chest 0.25 MM	317590334	CT			chest							601
+93d5b682-7382-4b65-ac8a-2a2efb964b57	Lung_Dx-A0104	stnd 0.25 MM	317061898	CT			chest							600
+8ad6f893-d0b7-4e05-9cd4-bb66be192afe	Lung_Dx-A0104	1.25mm C+	152724096	CT			abdomen							289
+ca7053dc-6245-4070-a8be-043300449fa5	Lung_Dx-A0105	iDose (2)	31112472	CT			chest							59
+8213b25c-4d3e-422b-b8aa-07df93675957	Lung_Dx-A0105	lung, iDose (3)	31113416	CT			chest							59
+be27d581-1c9b-4dd5-ae84-946be5dd7727	Lung_Dx-A0105	iDose (4)	155562742	CT			chest							295
+3fd45b45-95c2-4c86-a8dc-7d3e6096dcd3	Lung_Dx-A0105	lung IDose, iDose (4)	155571006	CT			chest							295
+2728e39f-7344-4a36-9160-8a35b9649d52	Lung_Dx-A0105	FBP	155563922	CT			chest							295
+07ef573e-e4b5-4523-9619-c8fe376999b1	Lung_Dx-A0105	IMR	155040708	CT			chest							294
+7cb44172-f98b-48b2-ab6f-534f88dedad6	Lung_Dx-A0106	iDose (2)	35857824	CT			chest							68
+2c2e259f-554b-490b-b1b4-cb08565d030a	Lung_Dx-A0106	lung, iDose (3)	35858908	CT			chest							68
+5f384119-c019-4134-bde0-8609ae1669ec	Lung_Dx-A0106	iDose (3)	179289606	CT			chest							340
+1f6c7824-347f-4f7e-b5a8-3eee59f2fdbf	Lung_Dx-A0106	lung, iDose (3)	178767710	CT			chest							339
+e77fe80e-e901-42a9-b351-0940d8f9c0ff	Lung_Dx-A0107	A phase 5mm Stnd SS50	63440014	CT										120
+991782c0-8bc2-47e3-b192-5d069d59b34a	Lung_Dx-A0107	5mm Lung SS50	21146280	CT										40
+9e0dfaee-0203-42eb-bf64-259ee9671a5c	Lung_Dx-A0108	A phase 5mm Stnd SS50	95158962	CT										180
+de40f7d2-40a1-4ae1-ab11-5b142d8bfffa	Lung_Dx-A0108	5mm Lung SS50	31719000	CT										60
+dcf2003b-ab48-46f0-badb-48ea30036ce0	Lung_Dx-A0109	5mm	119414934	CT										226
+fad6e500-ad62-4c39-8aa2-a0f0dbe4ee93	Lung_Dx-A0109	Recon 2: 5mm	119416290	CT										226
+bfbd0994-1444-463b-872a-3be3814e8679	Lung_Dx-A0109	Recon 3: 5mm	27476256	CT										52
+03a14928-0f9c-45ee-8b73-2048fae64e77	Lung_Dx-A0110	5mm	36458906	CT										69
+b3456b49-7762-42ba-983d-294cc31abd2c	Lung_Dx-A0110	Recon 2: 5mm	36459320	CT										69
+d8be744d-362f-426e-b9ab-e41a83e03b94	Lung_Dx-A0110	5mm	143723512	CT										272
+c4e5f84d-bed8-493e-89a8-4e2fb7f75313	Lung_Dx-A0111	5mm	142138840	CT										269
+7df8da00-eafc-47a1-acaf-a2e69499ac95	Lung_Dx-A0111	Recon 2: 5mm	142140454	CT										269
+159935f3-1882-4b89-b770-09565ec412e4	Lung_Dx-A0111	Recon 3: 5mm	35931328	CT										68
+333d1208-3af4-4e56-b137-713b55418ddb	Lung_Dx-A0112	A phase 5mm Stnd SS50	101503206	CT										192
+e500d662-a977-4854-bf5e-d8bda2c4cbdc	Lung_Dx-A0112	5mm Lung SS50	33833700	CT										64
+3de45796-f8cf-41ef-b1c5-8ef71acb9645	Lung_Dx-A0112	5mm Stnd SS50	35947228	CT										68
+5bf31c45-afde-439d-96b6-8b8bf758055c	Lung_Dx-A0112	5mm Lung SS50	35947092	CT										68
+7eb95f76-9252-40df-b58b-4257eaa6d881	Lung_Dx-A0113	iDose (2)	33748438	CT			chest							64
+655cb3f2-739f-4981-af51-33fb7d801674	Lung_Dx-A0113	lung, iDose (3)	33749462	CT			chest							64
+f7be538b-61e7-48c4-a778-ddb3635e6c4e	Lung_Dx-A0113	iDose (4)	168742634	CT			chest							320
+06c8fb58-6673-45ba-b52b-4032a9fab275	Lung_Dx-A0113	lung IDose, iDose (4)	168751598	CT			chest							320
+7fc02a9b-1ad7-4492-863b-a8aebadfa1f7	Lung_Dx-A0113	FBP	168743914	CT			chest							320
+208ca003-7503-4468-abe8-0828c52a8309	Lung_Dx-A0114	5mm Stnd SS50	88811630	CT										168
+b03bec6e-1cd7-40fb-ab93-4fba2834aaba	Lung_Dx-A0114	5mm Lung SS50	29603644	CT										56
+f7b8ed4d-0b0e-4518-a7f2-788c16c4e3dc	Lung_Dx-A0115	A phase 5mm Stnd SS50	76125534	CT										144
+20dbc3c1-7094-4e62-85cf-5a0e8a5b881e	Lung_Dx-A0115	5mm Lung SS50	25374700	CT										48
+6a7b95fd-9c48-4cfc-9852-33895190e4e2	Lung_Dx-A0116	5mm	37515954	CT										71
+99c48f4a-6353-428d-9720-5d6381bd4469	Lung_Dx-A0116	Recon 2: 5mm	37516380	CT										71
+9c05c08b-2b88-4dfc-a4df-014bc07b194b	Lung_Dx-A0117	iDose (2)	27948278	CT			chest							53
+c3076965-8cf3-40c1-b7e6-759170423e76	Lung_Dx-A0117	lung, iDose (3)	27949126	CT			chest							53
+0ef4b3ea-4374-48b0-98df-4899e1e89947	Lung_Dx-A0117	iDose (4)	139741722	CT			chest							265
+6be4ea42-b0b2-412b-90df-6795fbf504a2	Lung_Dx-A0117	lung IDose, iDose (4)	139749142	CT			chest							265
+fe765aa2-db4c-4242-9bf3-02b1d6a4e10e	Lung_Dx-A0117	FBP	139742782	CT			chest							265
+56b0c279-8b2d-44c5-9136-99cdc7b1c62f	Lung_Dx-A0117	IMR	139746484	CT			chest							265
+be480180-0386-41e5-8985-cb73f31095e9	Lung_Dx-A0118	A phase 5mm	82466422	CT										156
+f6feb0c3-56cb-4deb-a68c-89e9ecf52951	Lung_Dx-A0119	5mm	30646812	CT										58
+f98145a1-b8b8-455d-9bbe-a0074f20ea27	Lung_Dx-A0119	5mm	30646928	CT										58
+c9e73457-8c3c-4f17-b97c-6c3152ce3695	Lung_Dx-A0120	A phase 5mm Stnd SS50	76128174	CT										144
+cdea35be-8bd7-40e8-9c85-cf05783f8c5e	Lung_Dx-A0120	5mm Lung SS50	25375580	CT										48
+8bf0b3ba-6f3e-4a1d-ac39-c7d06a77a7d0	Lung_Dx-A0121	5mm	29590052	CT										56
+43920ad0-d639-4f81-8cb1-14f4253526ae	Lung_Dx-A0121	Recon 2: 5mm	29061988	CT										55
+d9845db8-b21d-4ff4-9043-9c05b3dd54a8	Lung_Dx-A0123	A phase 5mm Stnd SS50	71370534	CT										135
+a2c0ae7b-c383-4f0d-844f-d5369afda158	Lung_Dx-A0123	5mm Lung SS50	23789734	CT										45
+256528f9-8e0c-42d4-a4ed-2f35936adf34	Lung_Dx-A0124	5mm	28004638	CT										53
+851ee519-1687-49ad-8151-f4f1b6f8df26	Lung_Dx-A0124	Recon 2: 5mm	28004956	CT										53
+4122f016-1cd0-48e2-bcac-3f7bafa80d99	Lung_Dx-A0125	A phase 5mm Stnd SS50	69783890	CT										132
+7318f5a3-c4d0-4c2e-9d3e-84a8e0344815	Lung_Dx-A0125	5mm Lung SS50	23260864	CT										44
+dfc08ef8-e2ea-45b3-bb3b-ed4ebcec165b	Lung_Dx-A0126	iDose (2)	31639102	CT			chest							60
+87ee9cf7-57e8-4bac-9b80-3f91a82f9d32	Lung_Dx-A0126	lung, iDose (3)	31640062	CT			chest							60
+6fedd830-2371-4338-a8d9-2709aa780608	Lung_Dx-A0126	iDose (4)	158195910	CT			chest							300
+a0748183-63a5-4c0f-8eda-6e2398a42e8c	Lung_Dx-A0126	lung IDose, iDose (4)	158204310	CT			chest							300
+ffe7cfdc-b278-4c2b-a518-f3ee7831d6ad	Lung_Dx-A0126	FBP	158197110	CT			chest							300
+38feba77-1a90-41d9-b298-a66995a055f6	Lung_Dx-A0127	A phase 5mm Stnd SS50	101501874	CT										192
+08079a8c-e7fd-4bc8-8ba0-1e4bb27bb0e3	Lung_Dx-A0127	5mm Lung SS50	33833256	CT										64
+155df9d9-ec1b-445e-a60a-f0289b4c6c0d	Lung_Dx-A0128	10mm	15319956	CT										29
+d3879748-9d09-48e7-8b93-5e9b42898186	Lung_Dx-A0128	5mm	26941788	CT										51
+80f26403-478d-438b-80d9-462b72673172	Lung_Dx-A0129	5mm Stnd SS50	142734658	CT										270
+5ff06e75-c89d-40ab-b439-2c72b4fcfb0d	Lung_Dx-A0129	5mm Lung SS50	142734118	CT										270
+4b8bdfd0-c927-48b4-bf26-b6d59469137d	Lung_Dx-A0129	5mm Stnd SS50	35938382	CT										68
+200b61d2-7551-421e-9d89-8e663e49da58	Lung_Dx-A0130	5mm Stnd SS50	76124730	CT										144
+fc37850e-1789-4754-8a48-f4db4c8cbe62	Lung_Dx-A0130	5mm Lung SS50	25374720	CT										48
+d5eb8c0e-046e-42d5-a53e-038d5a84e570	Lung_Dx-A0131	A phase 5mm Stnd SS50	103090652	CT										195
+d23894b6-dcb5-42ef-8778-fcc02269dd1d	Lung_Dx-A0131	5mm Lung SS50	34362880	CT										65
+273658dd-7167-40b6-855f-7f7a15c15d92	Lung_Dx-A0132	iDose (4)	187202758	CT			chest							355
+c6c83f68-48a0-428b-bc1d-051244812cc7	Lung_Dx-A0132	FBP	187204178	CT			chest							355
+f802c0ec-b2bf-4ff4-853f-bc6dc41c113a	Lung_Dx-A0133	5mm	27422824	CT										52
+47d6724f-8523-4037-ba5b-5f35dbcb7723	Lung_Dx-A0133	5mm	27422824	CT										52
+58d6480c-8ecc-4b0e-a000-ffd811015b98	Lung_Dx-A0134	iDose (2)	29002942	CT			chest							55
+84a4fad7-53e5-44de-9249-232bc2f59f18	Lung_Dx-A0134	lung, iDose (3)	29003822	CT			chest							55
+2510bfbf-b637-4a98-a900-ca325368d797	Lung_Dx-A0134	iDose (4)	145015060	CT			chest							275
+408c14ab-9a82-42bf-b5a5-6f8ff557d166	Lung_Dx-A0134	lung IDose, iDose (4)	145022760	CT			chest							275
+ca45b0f7-bcf4-48f7-8b79-c25e8c632497	Lung_Dx-A0134	FBP	145016156	CT			chest							275
+ce95e79f-60ff-4ec3-b657-45888e795bca	Lung_Dx-A0134	IMR	145020010	CT			chest							275
+6961b7ce-622b-43ed-aec0-71f15efeff34	Lung_Dx-A0135	5mm Stnd SS50	88811186	CT										168
+ecffed18-e28e-4143-bbfb-8236313d627f	Lung_Dx-A0135	5mm Lung SS50	29603496	CT										56
+a96fdd0f-f074-4a21-9631-76b34a3701ad	Lung_Dx-A0136	A phase 5mm Stnd SS50	82472586	CT										156
+23fe54e2-f952-447e-8289-76753020eb12	Lung_Dx-A0136	5mm Lung SS50	27490304	CT										52
+3a451887-b101-443e-8de4-ed025b42f741	Lung_Dx-A0137	5mm	38571886	CT										73
+9aafb60c-e09a-4737-b39f-fa3c23e6e729	Lung_Dx-A0137	Recon 2: 5mm	38572324	CT										73
+3768a4f6-b7b6-45fc-8d2c-20a37e9e4637	Lung_Dx-A0138	ThoraxRoutine 5.0.0 B70f	29004030	CT			chest							55
+dc086268-0fc1-4d4e-8dfb-3c18c6829f3b	Lung_Dx-A0138	ThoraxRoutine 10.0 B40f	14237100	CT			chest							27
+7dd3412b-ac0d-4082-a935-d495fcbbbca8	Lung_Dx-A0139	A phase 5mm Stnd SS50	91988194	CT										174
+9d99ec58-6ab0-4042-bd4b-a076b26c33cb	Lung_Dx-A0139	5mm Lung SS50	30662140	CT										58
+07a8ec08-ec10-45d5-bd33-90f9f9eda07a	Lung_Dx-A0140	A phase 5mm Stnd SS50	63440202	CT										120
+b764c3d0-3559-461f-85d9-571350046998	Lung_Dx-A0140	5mm Lung SS50	21146320	CT										40
+f3b105d1-6086-439f-a259-5e05b187525a	Lung_Dx-A0140	Smart Prep Series	2642818	CT										5
+69b22f9e-aec4-481c-8a3e-aa2511435d6b	Lung_Dx-A0141	ThoraxRoutine 5.0.0 B70f	31640760	CT			chest							60
+f1105923-0a3f-4ad5-8edc-e25df944c5f3	Lung_Dx-A0141	ThoraxRoutine 10.0 B40f	15291700	CT			chest							29
+1d86cc55-97c2-4adc-9dc1-838059ad0c7e	Lung_Dx-A0142	ThoraxRoutine 5.0.0 B70f	21621006	CT			chest							41
+33ab920f-c53d-4fc3-b65c-4435d41c4e40	Lung_Dx-A0142	ThoraxRoutine 10.0 B40f	10545916	CT			chest							20
+58ce1acd-a012-4217-904e-a1d6382fc920	Lung_Dx-A0143	A phase 5mm Stnd SS50	82472206	CT										156
+91c103dd-9600-48c1-bf25-acbcf21253e9	Lung_Dx-A0143	5mm Lung SS50	27490212	CT										52
+30168294-2e3e-4446-9ac7-f6c404669d79	Lung_Dx-A0144	ThoraxRoutine 6.0.0 B70f	26894442	CT			chest							51
+c5d68dbb-445e-4ffa-88f4-c4e7fe990b79	Lung_Dx-A0144	ThoraxRoutine 10.0 B40f	16346300	CT			chest							31
+66749039-2f54-4ad0-a24e-1d38eeadbfc9	Lung_Dx-A0145	10mm	14262908	CT										27
+104c1e43-ccfc-4ecc-9ea4-a495e727efa9	Lung_Dx-A0145	Recon 2:	34336636	CT										65
+d6600b38-b318-4175-8973-ad82b10585c7	Lung_Dx-A0145	5mm	7395640	CT										14
+e9a2b6e0-8b81-47c4-a480-66dd2f5b174f	Lung_Dx-A0146	ThoraxRoutine 5.0.0 B70f	23730390	CT			chest							45
+025c5dbb-30a1-4b9f-8c16-5034fa5b98fc	Lung_Dx-A0146	ThoraxRoutine 10.0 B40f	12655200	CT			chest							24
+f81b0011-93fa-4a5e-af9f-f41824f1d1f4	Lung_Dx-A0147	ThoraxRoutine 5.0.0 B70f	25312416	CT			chest							48
+f8b1b23d-2924-4585-82be-7d292775191c	Lung_Dx-A0147	ThoraxRoutine 8.0.0 B40f	15819000	CT			chest							30
+af6301e6-808e-4bfb-ba32-e8955ea6ff4d	Lung_Dx-A0148	ThoraxRoutine 5.0.0 B70f	25840052	CT			chest							49
+3241d252-c5f5-48d0-b464-edb4cc5d1a8c	Lung_Dx-A0148	ThoraxRoutine 7.0.0 B40f	18455570	CT			chest							35
+47ffec73-ede5-4037-aaf2-0e1083fd93fa	Lung_Dx-A0149	5mm	29589952	CT										56
+9006d456-1a69-4c2e-a186-402e9fbeb1eb	Lung_Dx-A0149	Recon 2: 5mm	29590288	CT										56
+ba3a4608-8454-4a99-b627-4d0bce12c6ee	Lung_Dx-A0150	5mm Stnd SS50	91986526	CT										174
+5afa38cd-b67f-43c3-abfc-55bb49a4c6ab	Lung_Dx-A0150	5mm Lung SS50	91986178	CT										174
+96776469-8d99-4697-ab16-e320419d39e1	Lung_Dx-A0152	A phase 5mm Stnd SS50	82472074	CT										156
+88c888e7-5ad0-437d-b083-4317e049ebcc	Lung_Dx-A0152	5mm Lung SS50	27490168	CT										52
+b947a14a-153a-4295-ad0b-5e26d374f8c1	Lung_Dx-A0153	A phase 5mm Stnd SS50	103090002	CT										195
+eecb7b68-ebc4-4583-85ba-b9185f649f9d	Lung_Dx-A0153	5mm Lung SS50	34362620	CT										65
+a7c7a582-7013-4ee8-a4c7-c3e2bc354eba	Lung_Dx-A0153	Smart Prep Series	4228494	CT										8
+15614e94-b301-4e91-a87d-fc00e137bf0a	Lung_Dx-A0154	5mm	33750872	CT										64
+c7ac9cb0-9f6a-4a12-83d3-a07a55059d46	Lung_Dx-A0154	5mm	33750872	CT										64
+3b1bd617-9fed-420b-9c37-175eb051931e	Lung_Dx-A0155	5mm	24258748	CT										46
+d91e0ac8-c682-4704-89ca-84ead0f20a80	Lung_Dx-A0155	5mm	24258748	CT										46
+c0560fca-c19d-4fa7-8a00-acfda04d00b4	Lung_Dx-A0156	A phase 5mm Stnd SS50	79300670	CT										150
+5aba58e9-9c8b-478d-b257-6e1869d4b1e5	Lung_Dx-A0156	5mm Lung SS50	26433056	CT										50
+eac5d5b0-3441-4aac-8bb1-9d70835c0d2f	Lung_Dx-A0157	A phase 5mm Stnd SS50	85644858	CT										162
+ae5f41b6-f7ca-4b2c-8027-cea08f267302	Lung_Dx-A0157	5mm Lung SS50	28547704	CT										54
+00bcb73b-d88e-459b-a712-ec91a459c924	Lung_Dx-A0157	Smart Prep Series	2642838	CT										5
+8effee13-1884-4917-9709-7990c5ccd7ac	Lung_Dx-A0159	ThoraxRoutine 6.0.0 B70f	25840052	CT			chest							49
+e6baf615-768f-4952-a94f-50368dcef3fe	Lung_Dx-A0159	ThoraxRoutine 8.0.0 B40f	19510174	CT			chest							37
+39799463-c9e9-494b-8196-7da9da05083d	Lung_Dx-A0160	ThoraxRoutine 5.0.0 B70f	32694956	CT			chest							62
+a8022cb9-0931-4bd6-b634-3d0bac860e4a	Lung_Dx-A0160	ThoraxRoutine 10.0 B40f	15818880	CT			chest							30
+227c89de-4b80-466d-8024-b18f27328a88	Lung_Dx-A0161	10mm	15320378	CT										29
+9d33ef55-33d3-436a-b323-9ee91229aea1	Lung_Dx-A0161	Recon 2:	30112466	CT										57
+b0fd4a4b-5553-4922-9556-1d011d906aca	Lung_Dx-A0162	5mm Stnd SS50	79297802	CT										150
+51fd2562-6ca2-49d4-83b4-1408d2cad049	Lung_Dx-A0162	5mm Lung SS50	79297502	CT										150
+7689ea15-752b-4721-a7a1-3bfcce1a155e	Lung_Dx-A0163	ThoraxRoutine 5.0.0 B70f	30058828	CT			chest							57
+fd95e936-8474-46d0-9f21-bfc92396ed4b	Lung_Dx-A0163	ThoraxRoutine 10.0 B40f	14764456	CT			chest							28
+e46ec5c0-c301-4956-a083-2485328da6d9	Lung_Dx-A0164	Thorax 1.0 B31f	210569498	CT			chest							399
+8ad42d8a-3ae1-4eef-bd1e-7dd9b8a039ec	Lung_Dx-A0164	Thorax 1.0 B70f	210569498	CT			chest							399
+e16967a3-6fcd-4aa3-9ba8-be2c3f7c79b3	Lung_Dx-A0164	CT WB 3.0 B30f	149883388	CT			abdomen							284
+a5dd98c6-8cd5-4929-ae51-bd93e5e5a6db	Lung_Dx-A0164	PET WB Corrected	35250154	PET										419
+13682f62-7723-4ca7-a56d-d9c37b469d19	Lung_Dx-A0165	Thorax 1.0 B31f	185772192	CT			chest							352
+1443c12c-eb82-49b6-bb73-d85d1d4ce26a	Lung_Dx-A0165	Thorax 1.0 B70f	185772192	CT			chest							352
+6ed8882d-2149-4479-b62e-ba2230d13444	Lung_Dx-A0165	CT WB 1.0 B30f	383683742	CT			abdomen							727
+9f311171-1ca6-48ff-b679-faed48945d8c	Lung_Dx-A0165	PET WB Corrected	30041674	PET										357
+9b5fd7ec-1245-432f-ad6e-bf944121ce14	Lung_Dx-A0166	Thorax 1.0 B31f	194743954	CT			chest							369
+a4a6dae1-1d93-417c-a698-8e7e052fd21a	Lung_Dx-A0166	Thorax 1.0 B70f	194743954	CT			chest							369
+83aaf29f-2d0d-4a6c-a018-0d8865ccee27	Lung_Dx-A0166	CT lung 3.0 B70f	61220564	CT			abdomen							116
+e2ca73d7-fc9e-47b4-932d-905abc655d21	Lung_Dx-A0166	PET WB Corrected	14394514	PET										171
+3a64c4cf-0875-4b7a-9d1e-9acfdd577801	Lung_Dx-A0167	Thorax 1.0 B31f	183663398	CT			chest							348
+9da6f136-5ff3-4fb8-91f1-9eca4acb214e	Lung_Dx-A0167	Thorax 1.0 B70f	183663398	CT			chest							348
+a5b65d0d-1b63-4a57-973b-36498f1c1a80	Lung_Dx-A0167	PET WB Corrected	20475594	PET										243
+7d241513-39aa-4885-b405-ab2bb07014c2	Lung_Dx-A0168	Thorax 3.0 B70f	18998640	CT			chest							36
+9cf115f4-f20a-4de9-b534-048aebd8c29c	Lung_Dx-A0168	Thorax 1.0 B31f	156739096	CT			chest							297
+914a5bd2-b56b-404d-be0b-83d2cb78ed47	Lung_Dx-A0168	Thorax 1.0 B70f	182070658	CT			chest							345
+38ed7280-a81d-43e1-85a2-1052dc24d8a9	Lung_Dx-A0168	PET WB Corrected	35252282	PET										419
+972cc1aa-2a74-4015-a5dc-0804cefb4087	Lung_Dx-A0169	Thorax 1.0 B31f	143551142	CT			chest							272
+e3b347ae-c149-46f5-80ac-b4e7155f3890	Lung_Dx-A0169	Thorax 1.0 B70f	144078904	CT			chest							273
+3e52c36f-eca7-466d-afb5-089f8e12781d	Lung_Dx-A0169	PET WB Corrected	35251600	PET										419
+18fe5200-c1a6-4575-b755-0c9ce32d1742	Lung_Dx-A0170	Thorax 1.0 B31f	201607540	CT			chest							382
+b3e0fea4-1e2b-4d62-bb5b-b6790173d24c	Lung_Dx-A0170	Thorax 1.0 B70f	201607540	CT			chest							382
+40c8f7ef-a168-464f-992b-59647f50451e	Lung_Dx-A0170	PET WB Corrected	22329672	PET										265
+32d20deb-2bff-4f23-a7c8-89b5c08f5683	Lung_Dx-A0171	Thorax 1.0 B70f	183665234	CT			chest							348
+7de7266e-9640-4b06-a44b-3fe36b224ac0	Lung_Dx-A0171	CT WB 1.0 B30f	125083222	CT			abdomen							237
+95da3e5b-4ae0-44e4-ac49-a5893fed7560	Lung_Dx-A0171	PET WB Corrected	21150250	PET										251
+20bb9728-415c-41e1-b271-1ceb2dba5970	Lung_Dx-A0173	CT WB 1.0 B30f	109246460	CT			abdomen							207
+568a7f6c-e509-405a-a257-2ca34368e54d	Lung_Dx-A0173	Thorax 1.0 B70f	214798290	CT			chest							407
+803e99de-2e0e-4ace-ac19-672b54a54e09	Lung_Dx-A0173	PET WB Corrected	35894186	PET										426
+1174e967-344e-4dc1-bad9-e2077922bb4c	Lung_Dx-A0174	Thorax 1.0 B31f	179971528	CT			chest							341
+795e3676-d7e0-4c4d-bd65-a0ca6dc5e94e	Lung_Dx-A0174	Thorax 1.0 B70f	206360308	CT			chest							391
+e5a4a5e3-2e94-4394-b82c-eeb7c73bc1b2	Lung_Dx-A0174	PET WB Corrected	35892366	PET										426
+8aac6dd1-b5a6-40a0-8b3e-1b90032615b7	Lung_Dx-A0175	Thorax 1.0 B31f	191576266	CT			chest							363
+a91c5a9c-7ff1-44b2-8e30-a4cb2a223327	Lung_Dx-A0175	Thorax 1.0 B70f	212686570	CT			chest							403
+2607d975-a5bb-4923-8c7b-3fe187b50fc0	Lung_Dx-A0175	PET WB Corrected	30584090	PET										363
+d189c24b-fb02-40a1-ba47-9f438719a86b	Lung_Dx-A0176	Thorax 1.0 B31f	206354450	CT			chest							391
+cb700075-882b-46b1-b133-d897c6c93e87	Lung_Dx-A0176	Thorax 1.0 B70f	206354450	CT			chest							391
+ae7628f5-645a-4eea-8741-dde39500103e	Lung_Dx-A0176	PET WB Corrected	35258438	PET										419
+2364c0de-9e7a-4608-b1ce-ebb7b0e1f7cd	Lung_Dx-A0177	Thorax 1.0 B31f	208467626	CT			chest							395
+23473233-27e9-4d27-a5bf-d3bc993605b3	Lung_Dx-A0177	Thorax 1.0 B70f	208467626	CT			chest							395
+733ad20d-45e1-43a2-a842-73c668d0e4ee	Lung_Dx-A0177	PET WB Corrected	35259004	PET										419
+2d77b435-442a-4120-b9db-225b322d11ab	Lung_Dx-A0178	CT WB 1.0 B30f	111356822	CT			abdomen							211
+e341b681-8507-47b1-8988-18c48fdfcc5a	Lung_Dx-A0178	Thorax 1.0 B70f	197383124	CT			chest							374
+1acea70c-6e81-487b-8966-f5cc1711f0e0	Lung_Dx-A0178	PET WB Corrected	35892572	PET										426
+206b6ed5-1141-4b76-832d-daf5960ddcfb	Lung_Dx-A0179	Thorax 1.0 B70f	238011024	CT			chest							451
+2b0a62c2-3a56-4293-9581-3fb553d11e86	Lung_Dx-A0179	CT WB 1.0 B30f	132469528	CT			abdomen							251
+d1b85dbe-e031-4336-86f1-bfcb2168ce56	Lung_Dx-A0179	PET WB Corrected	25278238	PET										300
+8477ac66-9801-4c34-82f3-5db5cdc8aa10	Lung_Dx-A0180	Thorax 1.0 B31f	201605494	CT			chest							382
+959cced6-3c8b-4f64-a85c-b77b25847ad3	Lung_Dx-A0180	CT WB 1.0 B30f	161494960	CT			abdomen							306
+fcde62c4-8bfd-451f-8863-24e3da96499c	Lung_Dx-A0180	PET WB Corrected	35258982	PET										419
+929fce94-712e-42ab-b701-470da2b30aa4	Lung_Dx-A0181	Thorax 1.0 B31f	258606446	CT			chest							490
+3bab2e99-345f-4c58-89bf-e72c6a13bf75	Lung_Dx-A0181	Thorax 1.0 B70f	258606446	CT			chest							490
+3437425a-4108-4f0e-9cdc-35251154da14	Lung_Dx-A0181	PET WB Corrected	24941594	PET										296
+232d4d22-434a-404b-87cf-790f6378875f	Lung_Dx-A0182	Thorax 1.0 B31f	201602918	CT			chest							382
+b0e533a0-003a-4dfb-b7f1-df2b63115945	Lung_Dx-A0182	Thorax 1.0 B70f	201602918	CT			chest							382
+47eabaf7-e98f-48a9-a264-72a487f84fa0	Lung_Dx-A0182	PET WB Corrected	35887418	PET										426
+41c14157-26d3-49c0-aaec-746fbeba6099	Lung_Dx-A0183	Thorax 1.0 B31f	221666412	CT			chest							420
+eb4dff01-3e47-4e91-8b3b-a27a7c97023b	Lung_Dx-A0183	Thorax 1.0 B70f	226416392	CT			chest							429
+973c444f-165b-4d07-9f38-c9138e620879	Lung_Dx-A0183	PET WB Corrected	25532828	PET										303
+ef937e5d-96cf-4d09-9ad5-25efcf0b96ba	Lung_Dx-A0184	Thorax 1.0 B31f	210576620	CT			chest							399
+36fb795f-79f2-48c2-99d1-543604789628	Lung_Dx-A0184	Thorax 1.0 B70f	210576620	CT			chest							399
+fb3e12af-7f40-403f-a64c-35a2fc5c3e3b	Lung_Dx-A0184	PET WB Corrected	35255168	PET										419
+ce300799-95f1-48fc-a69c-f01f0ccc7406	Lung_Dx-A0185	Thorax 3.0 B70f	68608772	CT			chest							130
+0817b5d6-4f61-4d1c-8008-ccdbaba9de39	Lung_Dx-A0185	Thorax 1.0 B70f	195799050	CT			chest							371
+e4538246-5417-4700-8b5d-8ba16d32abc1	Lung_Dx-A0185	CT WB 1.0 B30f	128773794	CT			abdomen							244
+8853425f-2d15-46ac-92bd-7195e5384cac	Lung_Dx-A0185	PET WB Corrected	35258316	PET										419
+850480e1-84a0-4c46-a339-8febd4da18fc	Lung_Dx-A0187	PET WB Corrected	35887814	PET										426
+92106d1d-bdd0-4b1b-893d-07c3755a8136	Lung_Dx-A0187	Thorax 1.0 B31f	174682144	CT			chest							331
+4511d1df-fd4e-4f76-a1dd-3406e26da6f9	Lung_Dx-A0187	Thorax 1.0 B70f	174686116	CT			chest							331
+36c2cecc-878a-4dda-be47-13f23d46efd8	Lung_Dx-A0188	Thorax 1.0 B70f	160967132	CT			chest							305
+12e94bd7-4080-44aa-b35d-1af1f4af1ec8	Lung_Dx-A0188	CT WB 1.0 B30f	90775064	CT			abdomen							172
+ab9a21ed-8fe0-4b24-887f-9b8673a9e524	Lung_Dx-A0188	PET WB Corrected	30041178	PET										357
+5da17c49-7d30-45ba-b6b4-88ad8ffa9fec	Lung_Dx-A0189	Thorax 1.0 B70f	163078462	CT			chest							309
+39acb77f-a768-4331-91c8-3e837c706ca7	Lung_Dx-A0189	CT WB 1.0 B30f	93414176	CT			abdomen							177
+911bec1d-a49f-4929-a19b-ed41b0e6ff55	Lung_Dx-A0189	PET WB Corrected	30041232	PET										357
+8067140d-232d-4979-a0ac-024c2a289575	Lung_Dx-A0190	Thorax 1.0 B70f	166772520	CT			chest							316
+9ed72044-5f84-4ee2-b0d6-81249c93635a	Lung_Dx-A0190	CT WB 1.0 B30f	92885408	CT			abdomen							176
+4cff1007-289f-4d20-bbd8-e12603a5d17e	Lung_Dx-A0190	PET WB Corrected	30038160	PET										357
+6bb7fe44-af36-4df3-bbca-3e04c6178f26	Lung_Dx-A0191	Thorax 1.0 B31f	196859352	CT			chest							373
+57d95972-b95a-41f0-a9df-cef04b6cd142	Lung_Dx-A0191	Thorax 1.0 B70f	196331578	CT			chest							372
+735a7db7-b224-474d-90e3-087655824131	Lung_Dx-A0191	PET WB Corrected	35268970	PET										419
+6b0ecaa7-d83a-4968-99b5-948dad660919	Lung_Dx-A0192	Thorax 1.0 B31f	218492594	CT			chest							414
+af18be6d-99ac-4187-9830-a4d25be5cbce	Lung_Dx-A0192	Thorax 1.0 B70f	225353462	CT			chest							427
+50e3fa43-4450-47b9-8f01-c62897e66d27	Lung_Dx-A0192	PET WB Corrected	35255142	PET										419
+67097aba-0d5f-40ac-9014-e905eadc6e06	Lung_Dx-A0193	Thorax 1.0 B70f	244352264	CT			chest							463
+ffa4464b-794f-41a5-a5ce-632182464728	Lung_Dx-A0193	CT WB 1.0 B30f	151467194	CT			abdomen							287
+0c871b0e-00ba-43cc-b174-cd8f6d3418fa	Lung_Dx-A0193	PET WB Corrected	35258632	PET										419
+93bea330-1d88-4118-b3ce-96c81f828b6a	Lung_Dx-A0194	PET WB Corrected	23001950	PET										273
+d71a39d0-5e1e-455d-835e-92ee8b8fa6f1	Lung_Dx-A0194	Thorax 1.0 B31f	220594648	CT			chest							418
+8a8a7640-f005-49df-adf5-dc5ccd4b569f	Lung_Dx-A0194	Thorax 1.0 B70f	220594648	CT			chest							418
+2040ea0f-ea8c-4ac9-a784-1910478f1de3	Lung_Dx-A0195	Thorax 1.0 B70f	186299570	CT			chest							353
+d1abe8a4-3b5f-4c56-bd63-24b32c2eb046	Lung_Dx-A0195	CT WB 1.0 B30f	117690926	CT			abdomen							223
+14ef576d-892d-48bd-a646-7dc24f2ae637	Lung_Dx-A0195	PET WB Corrected	35258778	PET										419
+2dd144f0-4d82-460e-abc8-1975719288a4	Lung_Dx-A0196	Thorax 1.0 B70f	159912250	CT			chest							303
+6dceb2c6-92c3-4caa-8f09-66bd250a23c6	Lung_Dx-A0196	CT WB 1.0 B30f	96580080	CT			abdomen							183
+8b42e917-e396-4393-8c44-e35e6f7868d2	Lung_Dx-A0196	PET WB Corrected	35256084	PET										419
+dd5d7c4a-2217-4e98-866f-900c364e52ff	Lung_Dx-A0197	Thorax 1.0 B31f	210583862	CT			chest							399
+c2e18b96-47b0-4ea4-8b81-da67de9fa573	Lung_Dx-A0197	Thorax 1.0 B70f	210583862	CT			chest							399
+ce6c8722-61a5-454c-8e54-b6f2bc75eaeb	Lung_Dx-A0197	PET WB Corrected	35259116	PET										419
+651b3149-e675-4de7-906a-6701221f7ec4	Lung_Dx-A0198	Thorax 1.0 B31f	226409600	CT			chest							429
+c347d5b7-b276-4c55-be86-ebaea3bffb77	Lung_Dx-A0198	Thorax 1.0 B70f	226409600	CT			chest							429
+fe7997d4-8aea-4b11-9975-b858cc7a2a09	Lung_Dx-A0198	PET WB Corrected	35256218	PET										419
+7007ba4a-2c0d-4a3d-93f7-7043cee656a0	Lung_Dx-A0199	Thorax 1.0 B31f	238026442	CT			chest							451
+b291ef6e-5669-46b6-9982-453b75047311	Lung_Dx-A0199	Thorax 1.0 B70f	238026442	CT			chest							451
+efff0ab0-bcc7-48a1-802f-834b292e33cd	Lung_Dx-A0199	PET WB Corrected	35273010	PET										419
+c16ecfd9-8894-4a05-8776-7554c69c2af7	Lung_Dx-A0200	Thorax 1.0 B31f	185776448	CT			chest							352
+09a0fd1c-9c21-4c9d-80bd-8621217b57d1	Lung_Dx-A0200	Thorax 1.0 B70f	185776448	CT			chest							352
+768a3025-4711-40ba-bbb4-9ee82816e770	Lung_Dx-A0200	PET WB Corrected	30056120	PET										357
+9264e433-ee85-43e0-9465-e663c26b0b32	Lung_Dx-A0201	Thorax 1.0 B31f	192632784	CT			chest							365
+1a69e1cb-39fa-48ae-ae5f-092a1e731c29	Lung_Dx-A0201	Thorax 1.0 B70f	192632784	CT			chest							365
+047244b3-e5fb-4135-b936-4b57d38bf61e	Lung_Dx-A0201	PET WB Corrected	35258586	PET										419
+2aaa8ec0-2d6f-48fd-a5a9-b87662b94e38	Lung_Dx-A0202	Thorax 1.0 B70f	212690912	CT			chest							403
+e622b13e-2715-499c-9727-2b9d66f350de	Lung_Dx-A0202	CT WB 1.0 B30f	115052116	CT			abdomen							218
+eaca78da-c5c6-48db-b6f2-fae440cfa388	Lung_Dx-A0202	PET WB Corrected	35258366	PET										419
+ec21876a-8b66-4b65-9684-4efa524dc889	Lung_Dx-A0203	Thorax 1.0 B31f	184721962	CT			chest							350
+a36bc05e-c6fd-47a6-b6bf-a690d698bce9	Lung_Dx-A0203	Thorax 1.0 B70f	184721962	CT			chest							350
+052f4b9b-99b9-4f50-8e03-c0f266af86ce	Lung_Dx-A0203	PET WB Corrected	35258666	PET										419
+7a98e103-698e-4b48-9582-0f703ef38a69	Lung_Dx-A0204	Thorax 1.0 B31f	196854880	CT			chest							373
+f4a9098b-11e4-4415-8bf1-6399f357bbc2	Lung_Dx-A0204	Thorax 1.0 B70f	196854880	CT			chest							373
+d633bd5e-4d8d-4275-9e87-215575789266	Lung_Dx-A0204	PET WB Corrected	35258472	PET										419
+c594d349-c1ba-4a0f-9600-3ae664b559aa	Lung_Dx-A0205	PET WB Corrected	35891090	PET										426
+8b5c2660-3573-422a-91dd-3cdda0b3c8ab	Lung_Dx-A0205	Thorax 1.0 B31f	210583862	CT			chest							399
+74d33935-9f83-4eef-83c8-317c23a5ff02	Lung_Dx-A0205	Thorax 1.0 B70f	210583862	CT			chest							399
+9f9ec4ee-32e1-4be8-b83a-95ecec6f6f93	Lung_Dx-A0206	Thorax 1.0 B70f	226409130	CT			chest							429
+a87ee8a1-7d68-4268-b011-7248d5f2c8af	Lung_Dx-A0206	CT WB 3.0 B30f	53832172	CT			abdomen							102
+1403a8c3-ebf7-4006-aa36-bc9b951f3663	Lung_Dx-A0206	PET WB Corrected	40475496	PET										481
+71c34a8b-7a7d-4b97-9202-a0cf37294bf5	Lung_Dx-A0208	Thorax 1.0 B31f	170994382	CT			chest							324
+a3031603-caf7-442f-9fae-64c117a95124	Lung_Dx-A0208	Thorax 1.0 B70f	170466622	CT			chest							323
+c5fe0d6f-3403-49e4-92fb-7eb4d0e1880c	Lung_Dx-A0208	PET WB Corrected	35258104	PET										419
+01bb7ea3-29c5-4118-aca1-06a8f017c1fa	Lung_Dx-A0210	PET WB Corrected	30035540	PET										357
+5da6d05e-1db2-480e-9641-9fd83ae5511c	Lung_Dx-A0210	Thorax 1.0 B31f	112936558	CT			chest							214
+961dceb2-6983-4a4c-a176-ebca4473e6f4	Lung_Dx-A0210	Thorax 1.0 B70f	162016462	CT			chest							307
+b4210a1c-0cd3-4ecf-b366-a490fb820397	Lung_Dx-A0211	Thorax 1.0 B31f	159911654	CT			chest							303
+1fa8b4d8-0b5c-4b00-951b-6ed288ff190f	Lung_Dx-A0211	Thorax 1.0 B70f	156217338	CT			chest							296
+1d497566-5b24-45cb-9936-04832b93759a	Lung_Dx-A0211	PET WB Corrected	30038910	PET										357
+bce253ec-27aa-4e47-99fe-3b3082da147e	Lung_Dx-A0212	Thorax 1.0 B31f	164132976	CT			chest							311
+792ffd8c-cafa-4f97-9c26-9651bd8f548b	Lung_Dx-A0212	Thorax 1.0 B70f	149883522	CT			chest							284
+c9629322-b656-4106-81b5-4d6fecbc73fb	Lung_Dx-A0212	PET WB Corrected	30037880	PET										357
+e600883e-996a-4d44-b086-0eaf51fa7bdf	Lung_Dx-A0213	Thorax 1.0 B31f	148828968	CT			chest							282
+02100e57-a7e1-419d-927a-dc4e7a7fc137	Lung_Dx-A0213	Thorax 1.0 B70f	149884492	CT			chest							284
+28c703a0-f884-40a9-a360-f6b486e64bc4	Lung_Dx-A0213	PET WB Corrected	30038734	PET										357
+23b49d74-3002-43c8-bfd0-8431bcd66abd	Lung_Dx-A0214	CT WB 1.0 B30f	88662176	CT			abdomen							168
+5fedadbc-e873-49c4-8ad8-e4eb1cd5c4aa	Lung_Dx-A0214	PET WB Corrected	30036372	PET										357
+282d68dc-3a61-444a-a0ff-d8690f1557ad	Lung_Dx-A0214	Thorax 1.0 B70f	166766880	CT			chest							316
+c99b35b4-aa6d-4bf9-91ba-fb1ad74a3e24	Lung_Dx-A0216	Thorax 1.0 B70f	183653878	CT			chest							348
+241194c4-04ea-49a8-8881-fa1746163bd5	Lung_Dx-A0216	CT WB 1.0 B30f	449653096	CT			abdomen							852
+b8579ff7-2fcb-455a-a80b-e872f2b6c19c	Lung_Dx-A0216	PET WB Corrected	35270614	PET										419
+7dbb3d1e-3418-4291-8577-824b1f8f76c9	Lung_Dx-A0216	CT WB 3.0 B30f	149882528	CT			abdomen							284
+76ba7d95-281d-4ae6-8aa8-68ff66adc02d	Lung_Dx-A0217	Thorax 1.0 B31f	142490738	CT			chest							270
+2fd227c5-d1f5-487c-b7cb-90508e6a2d7f	Lung_Dx-A0217	Thorax 1.0 B70f	142490738	CT			chest							270
+e9f7f8b1-d470-4fa3-aac2-aa7d8d20ef52	Lung_Dx-A0217	PET WB Corrected	35266044	PET										419
+a2e2803a-f1a9-4e4a-abca-4272800dbf3c	Lung_Dx-A0218	Thorax 1.0 B31f	203708636	CT			chest							386
+9ed7a9fb-f4c1-4079-9bdc-9c7c8da66206	Lung_Dx-A0218	CT WB 1.0 B30f	95523670	CT			abdomen							181
+fbfcd900-0ccd-48e4-8111-54ede82feb5c	Lung_Dx-A0218	PET WB Corrected	20053266	PET										238
+97536a70-af79-4560-b465-b959c5d48267	Lung_Dx-A0220	Thorax 1.0 B70f	174682276	CT			chest							331
+1db2c933-827b-4dec-acdf-939247909b1f	Lung_Dx-A0220	CT WB 1.0 B30f	357286440	CT			abdomen							677
+601d75dd-733b-4bb9-919a-34b0089aa103	Lung_Dx-A0220	PET WB Corrected	35252336	PET										419
+cc504319-dab1-4421-910d-60bc49c7209c	Lung_Dx-A0221	CT WB 3.0 B30f	128244636	CT			abdomen							243
+dbcfd529-3507-42ba-9f0f-7be716d9bbaf	Lung_Dx-A0221	PET WB Corrected	30036456	PET										357
+bb94bb34-65c0-4fb0-988e-0cafb5b8a1c1	Lung_Dx-A0221	Thorax 1.0 B31f	194209052	CT			chest							368
+2debce6b-c945-4709-b8c0-54290aced20f	Lung_Dx-A0221	Thorax 1.0 B70f	194736794	CT			chest							369
+3aa306bc-2455-4c34-8834-401ed180a77a	Lung_Dx-A0222	Thorax 1.0 B70f	202665662	CT			chest							384
+79b08a1f-656f-4ef4-8bd0-04b12327984d	Lung_Dx-A0222	CT WB 1.0 B30f	106083378	CT			abdomen							201
+d095b571-0db9-4ed6-b8c5-c6b7e8b0b15f	Lung_Dx-A0222	PET WB Corrected	23256850	PET										276
+de79d9a0-f4f9-409b-98a5-147085ce4932	Lung_Dx-A0223	Thorax 1.0 B31f	163606594	CT			chest							310
+c281419e-52ea-4594-9acc-1720ad51634f	Lung_Dx-A0223	Thorax 1.0 B70f	163078832	CT			chest							309
+21ab9bd3-37a1-425a-917a-d7631566ad64	Lung_Dx-A0223	PET WB Corrected	35259408	PET										419
+dc0d00b2-1f96-4965-8c15-49aceed33f18	Lung_Dx-A0224	Thorax 1.0 B31f	165182890	CT			chest							313
+9be32627-3de8-495a-b144-e436b0726d74	Lung_Dx-A0224	Thorax 1.0 B70f	158322278	CT			chest							300
+6fe3f0c7-5586-4db6-93b8-c82e69d5a2f0	Lung_Dx-A0224	PET WB Corrected	35256210	PET										419
+9b2836d7-1d85-4c58-bd72-68e00f86f8bf	Lung_Dx-A0225	Thorax 1.0 B31f	201077562	CT			chest							381
+11c16361-f6e2-4bdc-b6cc-9a82abb9c80f	Lung_Dx-A0225	Thorax 1.0 B70f	201077562	CT			chest							381
+9728eebd-0ef2-442a-8bcb-02dd66689bdf	Lung_Dx-A0225	PET WB Corrected	40472462	PET										481
+abfbf9bd-0f27-4edb-8c9b-d2c36ea91dcb	Lung_Dx-A0226	Thorax 1.0 B31f	137217314	CT			chest							260
+8275e9d4-a734-4de9-b85f-6a8e97715c16	Lung_Dx-A0226	Thorax 1.0 B70f	137745068	CT			chest							261
+c9cba51e-8c95-451e-9ee7-2dafb250d5cc	Lung_Dx-A0226	PET WB Corrected	30035618	PET										357
+25d17333-aa07-4212-9272-db926ba6ad42	Lung_Dx-A0227	PET WB Corrected	35248208	PET										419
+ebc102d9-2f8c-4538-b209-832be9f7b67d	Lung_Dx-A0227	Thorax 1.0 B31f	174154324	CT			chest							330
+201e9f81-5514-4dd7-aa60-2ae94eba4bdd	Lung_Dx-A0227	Thorax 1.0 B70f	168349188	CT			chest							319
+5953e4fb-9676-485d-8043-4f9999936e3a	Lung_Dx-A0228	Thorax 1.0 B31f	169939154	CT			chest							322
+3e352a52-2d65-4859-bd30-78a87ada1230	Lung_Dx-A0228	Thorax 1.0 B70f	169939154	CT			chest							322
+8c3526fa-728c-444d-a4d1-6241212fc5b9	Lung_Dx-A0228	PET WB Corrected	35251874	PET										419
+1a65bb36-c1ac-4c0e-8819-78e7acda0f68	Lung_Dx-A0229	CT WB 1.0 B30f	90245716	CT			abdomen							171
+e112d1b2-8945-4928-a524-8ef6400e4a65	Lung_Dx-A0229	PET WB Corrected	22412172	PET										266
+cf543716-c4cb-422a-8cde-3d6d873e1b14	Lung_Dx-A0229	Thorax 1.0 B70f	149878034	CT			chest							284
+18900226-a6a6-4438-ad6f-63ca90bb03d8	Lung_Dx-A0230	PET WB Corrected	35252512	PET										419
+5162dc48-929f-4036-b9bf-a287a18df2b9	Lung_Dx-A0230	Thorax 1.0 B31f	150933996	CT			chest							286
+1c5f084c-b56f-4223-88a4-f925856ce6f1	Lung_Dx-A0230	Thorax 1.0 B70f	156739156	CT			chest							297
+eb0c5f95-135c-4a7b-8a85-f0217670b92f	Lung_Dx-A0231	Thorax 1.0 B70f	173635800	CT			chest							329
+82c11b54-37e0-4460-893d-813b5ad80418	Lung_Dx-A0231	CT WB 1.0 B30f	88664612	CT			abdomen							168
+140ae40c-e68f-47b1-b60a-6b85c0ae981d	Lung_Dx-A0231	PET WB Corrected	21655190	PET										257
+56a774ff-0558-450a-832f-8b35e0cbcbab	Lung_Dx-A0232	PET WB Corrected	25193424	PET										299
+6d909500-8e8f-4bf8-8a27-5c0f492a660d	Lung_Dx-A0232	Thorax 1.0 B31f	180493654	CT			chest							342
+1b68a087-621d-415c-9474-c03193fbc382	Lung_Dx-A0232	Thorax 1.0 B70f	179438138	CT			chest							340
+e93f7571-b2fe-48f2-9ccd-c74526c7cd74	Lung_Dx-A0233	Thorax 1.0 B31f	168358124	CT			chest							319
+2723d595-9f74-44b3-9c73-aa15e88547b0	Lung_Dx-A0233	Thorax 1.0 B70f	171524716	CT			chest							325
+f81f0771-4a1b-4663-85f7-4e8079b33a43	Lung_Dx-A0233	PET WB Corrected	21402494	PET										254
+eb466001-4a07-42dc-952d-a8604fe09c28	Lung_Dx-A0234	Thorax 1.0 B31f	162022758	CT			chest							307
+0b9b0574-f5f7-4ce1-af8b-32dce0a95463	Lung_Dx-A0234	Thorax 1.0 B70f	164133794	CT			chest							311
+553eb5db-50e3-44a1-88a4-cc4db5c50bbb	Lung_Dx-A0234	PET WB Corrected	35254922	PET										419
+7870cd18-25aa-4746-8b7e-fa45a0055095	Lung_Dx-A0235	Thorax 1.0 B31f	221650990	CT			chest							420
+aa47c7d6-5636-476c-b7b7-01ad61a300d3	Lung_Dx-A0235	Thorax 1.0 B70f	220067774	CT			chest							417
+8da18da4-fb38-46f0-80a9-deb03e78c6b1	Lung_Dx-A0235	PET WB Corrected	23760318	PET										282
+4faea594-9907-41b4-86eb-c68148de0dd5	Lung_Dx-A0236	Thorax 1.0 B31f	200023886	CT			chest							379
+ff5640ee-3e6c-4731-8a41-f3f6346a0282	Lung_Dx-A0236	Thorax 1.0 B70f	195801762	CT			chest							371
+ee6fbc58-aab6-49d8-9333-3239db7e6408	Lung_Dx-A0236	PET WB Corrected	22414216	PET										266
+9e1fde3d-13a0-46e8-bb9c-96d170213dba	Lung_Dx-A0237	Thorax 1.0 B31f	203179874	CT			chest							385
+a74196b9-edee-466f-9ee0-641857e329bf	Lung_Dx-A0237	Thorax 1.0 B70f	204763094	CT			chest							388
+7e370df9-2699-471b-9be7-afdbf085b031	Lung_Dx-A0237	PET WB Corrected	23422994	PET										278
+0771aa2f-438d-41c2-a6ec-3c1092a45103	Lung_Dx-A0238	Thorax 1.0 B31f	173108068	CT			chest							328
+88dccdd4-de4c-458b-88fa-eb5c8da17498	Lung_Dx-A0238	Thorax 1.0 B70f	169941464	CT			chest							322
+2919cecc-6d70-42e9-b00b-bd75b7d0ea8e	Lung_Dx-A0238	PET WB Corrected	21149900	PET										251
+43e80f69-0672-46d0-b34e-6a2fe497aa13	Lung_Dx-A0239	Thorax 1.0 B31f	226416392	CT			chest							429
+ba4eb5f9-041c-4453-9528-68cc5ea5b0d1	Lung_Dx-A0239	Thorax 1.0 B70f	226416392	CT			chest							429
+2dd9054c-042e-4818-bf95-5413954dd217	Lung_Dx-A0239	PET WB Corrected	23763862	PET										282
+e51eaf73-e948-4fe9-8979-8130d63a523b	Lung_Dx-A0240	Thorax 1.0 B31f	150933990	CT			chest							286
+aa7a33fa-f20d-4742-bfaf-b03b9b22a102	Lung_Dx-A0240	Thorax 1.0 B70f	166238496	CT			chest							315
+f60b6a83-7af6-416a-8a20-ca09fd143889	Lung_Dx-A0240	PET WB Corrected	35256374	PET										419
+9ad5623d-0b53-4d41-b22c-84ac67aef5e4	Lung_Dx-A0241	Thorax 1.0 B31f	207937630	CT			chest							394
+eb440651-b705-4957-a766-39f53270b926	Lung_Dx-A0241	Thorax 1.0 B70f	203715552	CT			chest							386
+a2f1e705-b4a9-4dab-a853-12448443f364	Lung_Dx-A0241	PET WB Corrected	35255724	PET										419
+a798a3eb-7874-48f0-90b6-ac8e7d032916	Lung_Dx-A0242	Thorax 1.0 B31f	245937552	CT			chest							466
+b0cd500b-87be-4431-a040-bbdc432d09a5	Lung_Dx-A0242	Thorax 1.0 B70f	244882032	CT			chest							464
+7dc6f5c0-ea5b-4ab1-a210-48af097b8350	Lung_Dx-A0242	PET WB Corrected	35255922	PET										419
+c69781e0-9d11-40bd-acdb-e05105be4da5	Lung_Dx-A0243	Thorax 1.0 B31f	163606008	CT			chest							310
+8fddaa10-e9dd-4b6f-a81a-f02fb7f8e7ef	Lung_Dx-A0243	CT lung 3.0 B70f	33776808	CT			abdomen							64
+c848b571-9296-4cd4-82b6-7a5a7af14edd	Lung_Dx-A0243	PET WB Corrected	35258352	PET										419
+daedde6b-5247-42ad-92e0-25a9750a24a0	Lung_Dx-A0244	Thorax 1.0 B31f	179438654	CT			chest							340
+0dde6841-15f3-43c1-9794-fae4fc03aa50	Lung_Dx-A0244	Thorax 1.0 B70f	175744340	CT			chest							333
+8bfdec8b-4627-4762-89f0-e5add606aa51	Lung_Dx-A0244	PET WB Corrected	30040338	PET										357
+1f1e34d3-518b-4e15-8083-d983a87d714b	Lung_Dx-A0246	PET WB Corrected	35252606	PET										419
+c48a7d61-989b-42a7-a3ec-0a733caff745	Lung_Dx-A0246	Thorax 1.0 B31f	180488022	CT			chest							342
+8e5b881c-2e1c-424b-8d15-240e17a74ea5	Lung_Dx-A0246	Thorax 1.0 B70f	177849316	CT			chest							337
+9295d825-1d55-4b88-a823-7c519a1961d0	Lung_Dx-A0247	Thorax 1.0 B70f	203721070	CT			chest							386
+08834fa1-ddf6-446f-b6d7-92a8d3714ee6	Lung_Dx-A0247	CT WB 1.0 B30f	95527818	CT			abdomen							181
+919240c5-39cc-4728-a7c6-73d98fd7f243	Lung_Dx-A0247	PET WB Corrected	20729128	PET										246
+dcc37669-a9a7-455d-abfb-675a839f0d6e	Lung_Dx-A0248	Thorax 1.0 B31f	193160420	CT			chest							366
+95c1e914-a3dd-4e6f-aff8-e27e3292cb60	Lung_Dx-A0248	Thorax 1.0 B70f	189466100	CT			chest							359
+3c435921-1c26-40e5-959d-9f3ee837b982	Lung_Dx-A0248	PET WB Corrected	35258216	PET										419
+2a64748f-11fe-4a9b-a282-ab3926718095	Lung_Dx-A0249	Thorax 1.0 B31f	223242200	CT			chest							423
+a3c2efeb-372e-4778-ab02-807898f504e5	Lung_Dx-A0249	Thorax 1.0 B70f	225880996	CT			chest							428
+9c43eadc-0851-464c-8536-82fdeff88bd5	Lung_Dx-A0249	PET WB Corrected	35254964	PET										419
+9b1703ad-c336-4715-8990-2bebef3d97ff	Lung_Dx-A0250	Thorax 1.0 B31f	208465704	CT			chest							395
+dfa0ea29-0a5a-4389-ba09-746cf53e25e9	Lung_Dx-A0250	Thorax 1.0 B70f	205826904	CT			chest							390
+36234da1-f7e5-42bd-a44e-3a8aa9c30acf	Lung_Dx-A0250	PET WB Corrected	24014776	PET										285
+85fe0369-76f9-4089-bcf3-c19e43dbf2ea	Lung_Dx-A0251	CT WB 1.0 B30f	105550800	CT			abdomen							200
+9d47e93c-f778-480b-8f62-88a51c279e33	Lung_Dx-A0251	PET WB Corrected	23339170	PET										277
+a6302a67-cde2-4f06-9523-3d86fdb367e6	Lung_Dx-A0251	Thorax 1.0 B70f	189986864	CT			chest							360
+3e1663ea-556d-4845-a20a-d84c0957d61f	Lung_Dx-A0252	Thorax 1.0 B31f	167303106	CT			chest							317
+498dddba-095a-40f2-a52a-0d5b9adfffc7	Lung_Dx-A0252	Thorax 1.0 B70f	166247570	CT			chest							315
+16767076-435c-4f26-a4c0-6cbc0c31fc7d	Lung_Dx-A0252	PET WB Corrected	20392782	PET										242
+0d331074-0297-49f1-8db2-664c21d8bbcb	Lung_Dx-A0253	Thorax 1.0 B31f	234860172	CT			chest							445
+9e505a0e-4eb0-4c45-9246-7f132a2e04bf	Lung_Dx-A0253	Thorax 1.0 B70f	234860172	CT			chest							445
+415f3e90-2c5d-4283-9e1a-8a3387cf4132	Lung_Dx-A0253	PET WB Corrected	23931446	PET										284
+ddb986b6-1372-42d4-a4f9-16e3ca9191b2	Lung_Dx-A0254	Thorax 1.0 B31f	219539956	CT			chest							416
+02c9f13e-e5dc-4d5f-a218-dafb5f36d3d4	Lung_Dx-A0254	Thorax 1.0 B70f	241177262	CT			chest							457
+06c947f4-1b1f-410d-b205-125e9acf55df	Lung_Dx-A0254	PET WB Corrected	24350462	PET										289
+73eeb1c0-3db4-4c4a-8102-cc6e035254b5	Lung_Dx-A0255	Thorax 1.0 B70f	226415264	CT			chest							429
+6681c962-36dc-4dca-9c50-2460e2622fa7	Lung_Dx-A0255	PET WB Corrected	23341118	PET										277
+ef6abac0-5cc9-402d-a682-9ff7db9bd3b1	Lung_Dx-A0256	PET WB Corrected	23760114	PET										282
+94d6feb0-282a-46f4-a8dc-3c10c0151ab1	Lung_Dx-A0256	Thorax 1.0 B31f	214790442	CT			chest							407
+f3618fec-9d4c-41b7-8d1f-4ce364a2c883	Lung_Dx-A0256	Thorax 1.0 B70f	214790442	CT			chest							407
+391f6dad-9652-43fa-8a99-98aa1a53f7d7	Lung_Dx-A0257	Thorax 1.0 B70f	170998652	CT			chest							324
+66622d52-b24c-4031-abcf-d1af1cdd1930	Lung_Dx-A0257	CT WB 1.0 B30f	99750730	CT			abdomen							189
+9e0b7aaf-08c0-4cfb-b51d-250d57daaf8d	Lung_Dx-A0257	PET WB Corrected	20392870	PET										242
+d4fc5fbf-f018-482c-8e4e-8c87fed39b68	Lung_Dx-A0258	Thorax 1.0 B31f	226400746	CT			chest							429
+2fdb5fa0-8ecd-4612-9d28-f00846ebf609	Lung_Dx-A0258	Thorax 1.0 B70f	226400746	CT			chest							429
+f70020d9-5d97-4f0b-abd1-8a4086915b1d	Lung_Dx-A0258	CT WB 1.0 B30f	117161234	CT			abdomen							222
+b4e6de79-1319-47c4-b0d1-894eaff97197	Lung_Dx-A0258	PET WB Corrected	23001922	PET										273
+05d8ec0d-7e2c-4f79-90e0-fbc1e27282af	Lung_Dx-A0259	Thorax 1.0 B70f	226401888	CT			chest							429
+12f5ce7e-d825-474f-bd23-47f5baa67296	Lung_Dx-A0259	CT WB 1.0 B30f	142489932	CT			abdomen							270
+5c3c4f79-6409-446f-9c4e-29bd18b1718b	Lung_Dx-A0259	PET WB Corrected	11457758	PET										136
+ce87d942-9a97-42e9-9807-db0a1ec072de	Lung_Dx-A0260	PET WB Corrected	23338834	PET										277
+34d9ae7f-e306-491a-8ba9-84be086dd30e	Lung_Dx-A0260	Thorax 1.0 B31f	203707642	CT			chest							386
+46c78a4e-e121-446a-9e3a-c8c62dda26df	Lung_Dx-A0260	Thorax 1.0 B70f	203707642	CT			chest							386
+8dc9fb2a-7bab-49af-a9a3-2b1667055f6e	Lung_Dx-A0261	PET WB Corrected	20727268	PET										246
+12c9f7a1-b0df-42ab-9e2b-2994a69354de	Lung_Dx-A0261	Thorax 1.0 B31f	220594418	CT			chest							418
+9fc955f1-96fa-47d0-8dd1-1da303ff5455	Lung_Dx-A0261	Thorax 1.0 B70f	220594418	CT			chest							418
+afab4845-0571-403e-b30e-dcc8c9afd6ab	Lung_Dx-A0262	Thorax 1.0 B31f	196854294	CT			chest							373
+ba1c2bb7-64e6-407e-bae5-a6d5fe40031c	Lung_Dx-A0262	Thorax 1.0 B70f	196854294	CT			chest							373
+ed858c6a-18f1-4070-9eee-1313c2d233ef	Lung_Dx-A0262	PET WB Corrected	30038344	PET										357
+d4c0ea73-7227-4825-b4b4-7f58de00ae6d	Lung_Dx-A0263	CT WB 1.0 B30f	137741952	CT			abdomen							261
+a70f0bff-618f-4117-96c0-9a265ed90784	Lung_Dx-A0263	PET WB Corrected	40470032	PET										481
+0cb86980-69fc-4b6f-a73a-615c3a3edd2f	Lung_Dx-A0263	Thorax 1.0 B70f	242233772	CT			chest							459
+5e3718b0-41e5-4d06-9591-a6943e1b92e6	Lung_Dx-A0264	CT WB 1.0 B30f	106078124	CT			abdomen							201
+69f258f8-afd4-452d-9ff5-efedea63491b	Lung_Dx-A0264	PET WB Corrected	19715796	PET										234
+c6d9a6e8-43a6-408a-8a13-6341871f6705	Lung_Dx-A0264	Thorax 1.0 B70f	226400476	CT			chest							429
+2aa3bbbb-b689-4672-9a71-cfba0336e895	Lung_Dx-A0265	Thorax 1.0 B31f	190524382	CT			chest							361
+eff13661-2890-4c20-8aaa-3cb69d868d9e	Lung_Dx-A0265	Thorax 1.0 B70f	128775340	CT			chest							244
+50b3a952-a96d-4c2d-a675-fc8c4dce32ab	Lung_Dx-A0265	PET WB Corrected	20981390	PET										249
+4b350679-9d1d-40c9-94fb-be57e850e832	Lung_Dx-B0001	A phase 5mm Stnd SS50	88812930	CT										168
+7bdd3df2-b765-4803-b6b6-233b5abc43b4	Lung_Dx-B0001	5mm Lung SS50	29603704	CT										56
+73c65ed6-ad51-430e-a86b-8dc3ce30bf57	Lung_Dx-B0002	5mm Stnd SS50	76124586	CT										144
+d5265f9f-3a54-4374-ba27-6893e07eae0a	Lung_Dx-B0002	5mm Lung SS50	25374672	CT										48
+c132916f-3adb-481e-aec4-05a2c47b89c7	Lung_Dx-B0003	A phase 5mm Stnd SS50	88813074	CT										168
+238924a0-44c7-42b3-afb3-04d7b30662b1	Lung_Dx-B0003	5mm Lung SS50	29603752	CT										56
+67fd5a09-d2fe-4c78-bca5-654c4fbb1ffc	Lung_Dx-B0004	5mm Stnd SS50	29603392	CT										56
+ae9eb90f-8bcf-4afc-aecd-8ea0d80b38e0	Lung_Dx-B0004	5mm Lung SS50	29603280	CT										56
+a274fffe-c909-4a16-83b8-0dcb58673914	Lung_Dx-B0005	A phase 5mm Stnd SS50	77710884	CT										147
+0a11f441-aaf9-4b34-a71a-b92bcc6d0006	Lung_Dx-B0005	5mm Lung SS50	25903132	CT										49
+4db94fbb-5175-4749-b159-f4a4934811a8	Lung_Dx-B0006	ThoraxRoutine 5.0.0 B70f	32694088	CT			chest							62
+a43ae48c-06a4-4bac-ab00-fe7556faca66	Lung_Dx-B0006	ThoraxRoutine 10.0 B40f	15818460	CT			chest							30
+1662a703-c8c9-494e-a1e4-7db297d5bcbe	Lung_Dx-B0007	A phase 5mm Stnd SS50	95158830	CT										180
+4e7ab117-ef5d-44b7-9452-12305bd1209d	Lung_Dx-B0007	5mm Lung SS50	31718956	CT										60
+d113bd21-10ea-441d-b067-ebdc8667238a	Lung_Dx-B0008	5mm Stnd SS50	22730886	CT										43
+0491d6c4-dedf-4183-88fc-97f1617a95d2	Lung_Dx-B0008	5mm Lung SS50	22730800	CT										43
+8f33702c-575d-4e05-a7c1-10c03153f369	Lung_Dx-B0008	A phase 5mm Stnd SS50	69782298	CT										132
+ea744fd4-9e53-4b56-b027-3213e7a1dfa2	Lung_Dx-B0009	5mm Stnd SS50	26432164	CT										50
+a4814054-efd3-4dad-80db-d7e96db9ca05	Lung_Dx-B0009	5mm Lung SS50	26432064	CT										50
+71498b3e-4688-4696-be90-8fde5d02a5a1	Lung_Dx-B0009	5mm Stnd SS50	79296894	CT										150
+900c31c9-9d45-404f-80ff-42dbae7c30d8	Lung_Dx-B0011	5mm	21093578	CT										40
+f2de0323-e1f3-40b7-8d11-81937a094bf6	Lung_Dx-B0011	5mm	22148258	CT										42
+daf606e1-d54e-492b-9546-de772d5fdce0	Lung_Dx-B0012	ThoraxRoutine 5.0.0 B70f	26893524	CT			chest							51
+269c9bda-e441-4f7d-98cd-a1c2a94c5fd6	Lung_Dx-B0012	ThoraxRoutine 10.0 B40f	14763896	CT			chest							28
+1e157466-8f5d-4b19-ad61-5520625c702e	Lung_Dx-B0012	ThoraxRoutine 5.0.0 B70f	28475604	CT			chest							54
+52e5766f-8a75-46d9-a939-25f63b40b5df	Lung_Dx-B0012	ThoraxRoutine 10.0 B40f	14236668	CT			chest							27
+ce7a0738-0fa5-44d9-b76a-7fb1cc768595	Lung_Dx-B0013	5mm	9505576	CT										18
+e5438b7c-8a21-4f96-881d-c4a15f1c6bfc	Lung_Dx-B0013	Recon 2: 5mm	9505684	CT										18
+2b8a5337-2d6c-4bf0-947b-0ccb33c3f605	Lung_Dx-B0014	5mm	29531264	CT										56
+c26b4806-4fe0-4424-bdf2-b7509120b3ec	Lung_Dx-B0014	5mm	27421888	CT										52
+1ba5e910-3c63-4a4b-8432-e3a9209a44d7	Lung_Dx-B0015	5mm	20077756	CT										38
+88dd628b-c3d8-4170-aeec-283e80d1ac34	Lung_Dx-B0015	Recon 2: 5mm	19549616	CT										37
+0a70abb3-ac5d-45b8-8b98-29626a26fb0a	Lung_Dx-B0016	ThoraxRoutine 5.0.0 B70f	22675190	CT			chest							43
+23ee69b6-8b15-4d92-85b5-b447f2dd4087	Lung_Dx-B0016	ThoraxRoutine 10.0 B40f	12654816	CT			chest							24
+fefc5ae1-4852-404b-9662-50c29716d87f	Lung_Dx-B0017	5mm Stnd SS50	76124174	CT										144
+8c04f3ff-21e5-40d1-980c-a792e0dc2294	Lung_Dx-B0017	5mm Lung SS50	25374528	CT										48
+64703a47-0af7-4517-a773-c69413c52627	Lung_Dx-B0018	ThoraxRoutine 5.0.0 B70f	26893728	CT			chest							51
+146c5971-edb2-40c3-9a32-7293f82d4e47	Lung_Dx-B0018	ThoraxRoutine 10.0 B40f	13709332	CT			chest							26
+74800a3f-c0ae-498d-a687-d915e0d7b3b5	Lung_Dx-B0019	5mm	76089110	CT										144
+eca7f8a4-1302-494e-aa8e-47fb74e77d41	Lung_Dx-B0019	d phase lung	24834894	CT										47
+6ab329d1-a6ff-4fe5-9e0a-7b106d6bf875	Lung_Dx-B0019	Smart Prep Series	3169858	CT										6
+6821634e-20ac-42b8-8705-6e413a7d1732	Lung_Dx-B0020	5mm	12684768	CT										24
+c5db7c53-073e-4511-8d26-837f0db1d297	Lung_Dx-B0020	5mm	11099130	CT										21
+df646b9c-2e89-4e36-967e-fce3db6b9288	Lung_Dx-B0021	A phase 5mm QC	88849158	CT			chest							168
+f897c94b-4fd6-4144-aac7-1520db8eefa4	Lung_Dx-B0021	Recon 3: A phase 5mm QC	29617012	CT			chest							56
+12d8dbec-0fd6-474c-b4ea-ac9880208111	Lung_Dx-B0022	ThoraxRoutine 5.0.0 B70f	29002270	CT			chest							55
+5866ad55-7c19-414e-8161-03faf89797a9	Lung_Dx-B0022	ThoraxRoutine 10.0 B40f	15818160	CT			chest							30
+4ceb18de-2b4d-408b-92c8-e93237a72e35	Lung_Dx-B0023	ThoraxRoutine 5.0.0 B70f	29002600	CT			chest							55
+affc48c1-3e53-4a9d-809a-1d2fe6242e99	Lung_Dx-B0023	ThoraxRoutine 10.0 B40f	14236506	CT			chest							27
+6a61f473-8924-4be9-b2bf-601e682c4b40	Lung_Dx-B0024	10mm	14791976	CT										28
+cce78167-bc8f-4a54-91d9-6a94cbbc5a2c	Lung_Dx-B0024	5mm	29055446	CT										55
+edba78b1-df6e-40cd-813d-b15a3e09a9ae	Lung_Dx-B0025	A phase 5mm Stnd SS50	97274302	CT										184
+663c1eee-51aa-47f5-ae6e-40e8035db26c	Lung_Dx-B0025	5mm Lung SS50	31719220	CT										60
+79b01107-daeb-4772-84e6-7f3e2eba525c	Lung_Dx-B0026	5mm	31174774	CT										59
+2e2d2c69-d356-48c0-8092-278e8936c543	Lung_Dx-B0026	Recon 2: 5mm	31175128	CT										59
+268ed007-3c22-41b5-91c0-e147705f3103	Lung_Dx-B0027	ThoraxRoutine 5.0.0 B70f	29004030	CT			chest							55
+84aa198e-922d-4ace-9e8c-9997042d9c7a	Lung_Dx-B0027	ThoraxRoutine 10.0 B40f	14237100	CT			chest							27
+48796dcc-7a6f-42b1-8e59-a10319bcd20f	Lung_Dx-B0028	5mm	33287786	CT										63
+8315e82f-7b38-4737-8546-40e7676d83d8	Lung_Dx-B0028	Recon 2: 5mm	33288164	CT										63
+d8e468c2-83bc-4b0f-a992-0ac9a3858f17	Lung_Dx-B0031	ThoraxRoutine 5.0.0 B70f	29003370	CT			chest							55
+c5f293a3-ccd4-4693-9a87-f8cc1268459f	Lung_Dx-B0031	ThoraxRoutine 10.0 B40f	14236884	CT			chest							27
+ea2dcc33-3fac-4417-826e-994596414b13	Lung_Dx-B0031	AbdRoutine 3.0 B40f	37437590	CT			abdomen							71
+444b30bc-fb61-49c1-83a5-a7af949de7da	Lung_Dx-B0033	Thorax 1.0 B31f	150939578	CT			chest							286
+18a769ef-08a4-4f4b-91b4-ae76ad250783	Lung_Dx-B0033	Thorax 1.0 B70f	150939580	CT			chest							286
+ef5d9195-2b7a-40f5-9268-60271b28d82a	Lung_Dx-B0033	PET WB Corrected	35257948	PET										419
+fba1cf36-ed2c-4e41-b2f6-6d78842e4f7e	Lung_Dx-B0034	Thorax 1.0 B70f	155689462	CT			chest							295
+10baf6e4-b9b6-45f0-94c8-2f95de02f2d2	Lung_Dx-B0034	CT WB 1.0 B30f	117160188	CT			abdomen							222
+a0965758-a9dc-4bcd-b4af-2d232c0a89dc	Lung_Dx-B0034	PET WB Corrected	35252432	PET										419
+80e462e0-b1a0-454a-b954-c0577eb1d859	Lung_Dx-B0036	Thorax 1.0 B31f	184709460	CT			chest							350
+b9bea37d-301f-408b-94dc-63b6a626f639	Lung_Dx-B0036	Thorax 1.0 B70f	180487544	CT			chest							342
+0062d16c-7600-4eab-bf57-2acc19de5e3a	Lung_Dx-B0036	PET WB Corrected	35252688	PET										419
+a029fc13-ee72-4f82-b1af-a25f3c6ce9fa	Lung_Dx-B0037	PET WB Corrected	21666172	PET										257
+fbb218b6-b181-4dea-a31e-4c605d36785e	Lung_Dx-B0037	Thorax 1.0 B31f	226399176	CT			chest							429
+7552a9e3-f918-4bd9-879c-bb798ddc1252	Lung_Dx-B0037	Thorax 1.0 B70f	226399176	CT			chest							429
+3a4fc0d3-d866-4930-b165-75971ad9e549	Lung_Dx-B0038	Thorax 1.0 B31f	183125722	CT			chest							347
+4fd6c7fa-0110-447d-8371-a6a6dd624600	Lung_Dx-B0038	Thorax 1.0 B70f	183125722	CT			chest							347
+ee65ef01-b8d8-4aa0-b66a-283a1d8010fe	Lung_Dx-B0038	PET WB Corrected	19716452	PET										234
+0ed40f2b-f2b5-4675-b858-8203e14b2cfe	Lung_Dx-B0040	PET WB Corrected	22075480	PET										262
+f54bdeae-d995-4955-af23-843eb24c499f	Lung_Dx-B0040	Thorax 5.0 B70f	25331162	CT			chest							48
+504f60ee-5fbe-462f-bf6a-97081d9393a1	Lung_Dx-B0040	Thorax 5.0 B31f	25331162	CT			chest							48
+f5941ebc-05ee-4eb6-ac38-aaccaa91e116	Lung_Dx-B0040	Thorax 1.0 B31f	180486234	CT			chest							342
+236a8712-169b-476a-bcc9-8e2845ecdf86	Lung_Dx-B0040	Thorax 1.0 B70f	180486234	CT			chest							342
+bfedf90e-ec6b-41f7-b8ac-8daf1d025e87	Lung_Dx-B0041	Thorax 1.0 B31f	238011742	CT			chest							451
+05f53075-f2ab-48b2-b505-1eb327660322	Lung_Dx-B0041	Thorax 1.0 B70f	238011742	CT			chest							451
+6ec6ddca-5d8f-4cde-93e1-6aaba5bc9633	Lung_Dx-B0041	PET WB Corrected	12215784	PET										145
+9dc96466-e169-4295-a1bc-3bb9bad494d4	Lung_Dx-B0042	Thorax 1.0 B70f	201082166	CT			chest							381
+8a2fe05d-a805-4fc7-ad11-97801ee0b1fb	Lung_Dx-B0042	CT WB 1.0 B30f	121916718	CT			abdomen							231
+82fa56a9-15be-46da-bfe9-ed96912105f5	Lung_Dx-B0042	PET WB Corrected	21993198	PET										261
+81bf0c1f-6cd5-45ca-80a2-322b6211f301	Lung_Dx-B0043	Thorax 1.0 B31f	196847336	CT			chest							373
+6965335f-cd77-4466-9db3-d9c729df1891	Lung_Dx-B0043	Thorax 1.0 B70f	196847336	CT			chest							373
+db87b59f-c6ee-4f62-879f-2ace3068dd8b	Lung_Dx-B0043	PET WB Corrected	21654040	PET										257
+f5ea8aad-646a-4cba-b14a-2754cad7db59	Lung_Dx-B0044	A phase 5mm Stnd SS50	76127886	CT										144
+bebcd2e6-d02c-4bf1-ada8-5df067e3bb3d	Lung_Dx-B0044	5mm Lung SS50	25375484	CT										48
+a78dbdb6-0727-4374-9b65-01cc7c240d07	Lung_Dx-E0001	A phase 5mm Stnd SS50	87755530	CT										166
+5c3ca6ef-d222-4f01-a99e-03682f4cd5bc	Lung_Dx-E0001	5mm Lung SS50	30132334	CT										57
+f2d0f01b-dc87-4b26-88ae-28da594eaac3	Lung_Dx-E0002	ThoraxRoutine 5.0.0 B70f	26893218	CT			chest							51
+27bac5af-355f-4721-8781-ed6041486005	Lung_Dx-E0002	ThoraxRoutine 10.0 B40f	13181900	CT			chest							25
+48731324-4e65-4327-8988-16235f5662dd	Lung_Dx-E0003	5mm Stnd SS50	84053562	CT										159
+464eed29-9382-4045-aea0-9b03b88771ed	Lung_Dx-E0003	5mm Lung SS50	28017704	CT										53
+51b666ef-2946-4335-ab7e-62f5edf39d1a	Lung_Dx-E0004	ThoraxRoutine 5.0.0 B70f	29002930	CT			chest							55
+f3150119-2c17-4454-a508-93989247be73	Lung_Dx-E0004	ThoraxRoutine 10.0 B40f	14763952	CT			chest							28
+77349fde-6fd7-43ae-95d5-58b162f8a862	Lung_Dx-E0005	A phase 5mm Stnd SS50	82472010	CT										156
+8774598c-ec88-4e57-babf-9d36d6492b2b	Lung_Dx-E0005	5mm Lung SS50	27490112	CT										52
+1641fd8e-c8dd-42cb-bd83-a70dd17af889	Lung_Dx-E0005	Smart Prep Series	3171370	CT										6
+b4cdcecf-7c6e-4ae7-9d1e-972ef736c3db	Lung_Dx-G0001	10mm	12149978	CT										23
+7cea2062-91de-4a77-8bc5-59cad884a1dd	Lung_Dx-G0001	5mm	23771514	CT										45
+e8469bc3-5d23-4a1a-9380-c90dac4b57bd	Lung_Dx-G0002	5mm	26894442	CT										51
+7b8c8b67-e007-454f-8f5c-4afbf53901d8	Lung_Dx-G0002	5mm	26894442	CT										51
+d4436349-6ad0-4761-82e8-f978afba174e	Lung_Dx-G0003	5mm	80865414	CT										153
+3fba3a81-6db8-44c7-90b6-0bca1ac7c93f	Lung_Dx-G0003	5mm	26955030	CT										51
+7549c407-b5d4-4a6e-aa8b-f0076ba92171	Lung_Dx-G0004	A phase 5mm Stnd SS50	76125330	CT										144
+7336b94f-885d-4652-8b3f-7f4d0cd4a4cf	Lung_Dx-G0004	5mm Lung SS50	25374624	CT										48
+722e91e3-89b0-4170-af17-698751f8f97b	Lung_Dx-G0005	ThoraxRoutine 10.0 B70f	11073804	CT			chest							21
+b260b7b1-ede5-4a9d-922f-a6e27e46bfc3	Lung_Dx-G0005	ThoraxRoutine 10.0 B40f	11072838	CT			chest							21
+0659e7e0-6f67-466c-aea4-63c4ff841756	Lung_Dx-G0006	A phase 5mm Stnd SS50	75596488	CT										143
+2f9555bd-33a0-47b2-97ee-d9558b3c8e0f	Lung_Dx-G0006	5mm Lung SS50	24845892	CT										47
+e29e4039-913d-4a2b-8a94-0fd118aa7d4d	Lung_Dx-G0007	5mm	26367400	CT										50
+e0941c97-49d9-4cf1-8649-3496dce3b2c9	Lung_Dx-G0007	5mm	26367400	CT										50
+e3a4b76e-6de5-4bfd-ac6e-ec0fca21f3ef	Lung_Dx-G0008	5mm	27948914	CT										53
+c9e4a2ef-820e-42dd-b270-1d1a2e016b29	Lung_Dx-G0008	5mm	27948914	CT										53
+35e66ece-06b0-4076-a0ae-a5c51a8f7785	Lung_Dx-G0009	5mm	22675448	CT										43
+b44a921b-7c5f-4a5f-8682-82835a7a8fcb	Lung_Dx-G0009	5mm	22675448	CT										43
+83f0de02-bb89-4c18-8ea2-cf1d541bd310	Lung_Dx-G0010	5mm	7925610	CT										15
+a8c0b38f-1d83-4180-8571-6204f4035833	Lung_Dx-G0010	Recon 2: 5mm	7925700	CT										15
+db8f433f-7852-42e4-bfb7-5d4e77be47b9	Lung_Dx-G0011	A phase 5mm Stnd SS50	79296258	CT										150
+72b5106e-d276-479d-b9f8-b1f2e242f7b1	Lung_Dx-G0011	5mm Lung SS50	26431552	CT										50
+2ebb3000-c31a-4e76-bd84-92a442f2bddf	Lung_Dx-G0012	A phase 5mm Stnd SS50	95157090	CT										180
+9e5b1bd6-0a71-4bd7-b304-58d7cc4f5c90	Lung_Dx-G0012	5mm Lung SS50	31718376	CT										60
+1f0f4d15-4968-405a-b7ba-844a34ee5c58	Lung_Dx-G0013	A phase 5mm Stnd SS50	82469082	CT										156
+f3daafa4-85c9-4880-bd28-312f74acb3e5	Lung_Dx-G0013	5mm Lung SS50	27489136	CT										52
+da3362ce-1971-4d5e-9846-b616a9b462c9	Lung_Dx-G0014	ThoraxRoutine 10.0 B40f	16345742	CT			chest							31
+89bcec74-4003-4e4d-ab81-645fc581b51a	Lung_Dx-G0014	5mm	95111442	CT										180
+d31a0531-2826-43ce-8da6-bad671c6b137	Lung_Dx-G0014	d phase lung	31704120	CT										60
+3644a018-7bfd-4d3f-bf7b-66a5d9982e9b	Lung_Dx-G0015	ThoraxRoutine 5.0.0 B70f	20037932	CT			chest							38
+85c6ce14-4512-4dd8-8122-016ddf16b6ab	Lung_Dx-G0015	ThoraxRoutine 10.0 B40f	10018168	CT			chest							19
+8124c34f-3d4a-4fbd-8fc6-ec5782f55e8b	Lung_Dx-G0016	A phase 5mm Stnd SS50	88812582	CT										168
+475d731b-e2fa-4fcf-9d7f-0d90e6ca2723	Lung_Dx-G0016	5mm Lung SS50	29603588	CT										56
+ac88a785-d813-4c34-b6ee-dc843fdf5a4f	Lung_Dx-G0017	A phase 5mm Stnd SS50	98327910	CT										186
+cf958bac-5d67-4b01-9508-ac67069a4165	Lung_Dx-G0017	5mm Lung SS50	32775292	CT										62
+45e76a2f-9e78-4f0b-af43-ad92ef99010b	Lung_Dx-G0018	A phase 5mm Stnd SS50	101503254	CT										192
+a26e7288-7e63-4c42-b54e-e14532b79140	Lung_Dx-G0018	5mm Lung SS50	33833716	CT										64
+17746a2c-4d26-45d8-9d29-756027346883	Lung_Dx-G0019	5mm	33288318	CT										63
+05b7195c-7709-4189-be02-62112233a661	Lung_Dx-G0019	Recon 2: 5mm	33288696	CT										63
+e05b4fee-e612-49f3-8271-169bdea0a938	Lung_Dx-G0020	5mm	31175210	CT										59
+b1dcfc63-715d-489c-a057-7110c16ec901	Lung_Dx-G0020	Recon 2: 5mm	31175564	CT										59
+3ef2cbcd-ff42-4d79-affb-c4147f620722	Lung_Dx-G0021	5mm Stnd SS50	88811546	CT										168
+68ab3b93-5573-4508-8234-b9f3a15afd88	Lung_Dx-G0021	5mm Lung SS50	29603616	CT										56
+2c612d6c-f8f2-40c7-b71b-337fd32b68f4	Lung_Dx-G0022	A phase 5mm Stnd SS50	84587002	CT										160
+13756b5a-f6f1-420c-bb7c-8465062f570b	Lung_Dx-G0022	5mm Lung SS50	27490216	CT										52
+dad69513-bd0a-4fd9-9485-07225d9c08d8	Lung_Dx-G0023	A phase 5mm Stnd SS50	87230242	CT										165
+7fbbaf90-1d59-4258-88f3-9ddbd38e23d0	Lung_Dx-G0023	5mm Lung SS50	29076190	CT										55
+a7fbfb2b-463e-4404-804e-480eb45cb903	Lung_Dx-G0024	5mm	31703620	CT										60
+38248deb-3b84-4965-b087-0360fa442695	Lung_Dx-G0024	Recon 2: 5mm	31703980	CT										60
+fb6423ca-c70e-47b2-b878-181eacfabe74	Lung_Dx-G0025	A phase 5mm Stnd SS50	98328954	CT										186
+d5b8f399-fb04-4317-9d3f-83fa89144e39	Lung_Dx-G0025	5mm Lung SS50	32775640	CT										62
+72232726-1d10-4678-b274-8fc2a96e26bd	Lung_Dx-G0026	A phase 5mm Stnd SS50	82471926	CT										156
+933b12c7-e08a-4350-bb4a-b5fb5c39c3fa	Lung_Dx-G0026	5mm Lung SS50	27490084	CT										52
+ab19cd33-e8df-4249-b007-6fc069dce6b4	Lung_Dx-G0027	5mm Stnd SS50	79296518	CT										150
+ef554cdc-85ab-4f33-b801-7ca794198925	Lung_Dx-G0027	5mm Lung SS50	26431972	CT										50
+d517500d-238a-4747-b556-629f92161a37	Lung_Dx-G0028	A phase 5mm Stnd SS50	101501370	CT										192
+3dcce244-6faf-4db9-867e-e3f33a57a86d	Lung_Dx-G0028	5mm Lung SS50	33833088	CT										64
+f65e0668-add8-4461-81a3-609e2785643c	Lung_Dx-G0029	A phase 5mm Stnd SS50	88817682	CT										168
+d9dbe5bf-9c30-4254-b363-44c7b65ebc64	Lung_Dx-G0029	5mm Lung SS50	29605288	CT										56
+270b0420-60d5-4705-98ff-24486bddbc0a	Lung_Dx-G0030	A phase 5mm Stnd SS50	95159322	CT										180
+0050756e-6b3c-419b-a3e9-a0156653c227	Lung_Dx-G0030	5mm Lung SS50	31719120	CT										60
+0e4108b4-7ce7-4b41-ba99-00d5427b9f73	Lung_Dx-G0030	Smart Prep Series	3699904	CT										7
+a49ece11-7db3-41fd-b382-254db08f3aa7	Lung_Dx-G0031	A phase 5mm Stnd SS50	95159034	CT										180
+4eb9ae78-a40d-4045-ac4e-06d07f9afb57	Lung_Dx-G0031	5mm Lung SS50	31719064	CT										60
+8f4c3953-9270-4d82-a181-0e14257a44f5	Lung_Dx-G0032	A, iDose (2)	31116680	CT			chest							59
+4592389d-2260-4326-92be-6d8c6334e915	Lung_Dx-G0032	V, iDose (2)	31113848	CT			chest							59
+c9e03ff3-1fe6-4804-a3a4-69a0390b8abf	Lung_Dx-G0032	D, iDose (2)	31113848	CT			chest							59
+c629a31c-d8bf-47c0-8866-869b8ca64130	Lung_Dx-G0032	lung	31113848	CT			chest							59
+9b5b9f36-177a-4425-aada-2a1af65fcaca	Lung_Dx-G0033	Thorax 1.0 B70f	188410562	CT			chest							357
+b1c561f9-535f-47ab-a794-b5f87d4c7546	Lung_Dx-G0033	CT WB 1.0 B30f	125079500	CT			abdomen							237
+d0b7e29d-cc00-4029-afe4-5849fa9f2e99	Lung_Dx-G0033	PET WB Corrected	30041096	PET										357
+ea2aab5f-34ce-43a0-a1bc-3d02b47cdf45	Lung_Dx-G0034	Thorax 1.0 B31f	173105576	CT			chest							328
+f6e2d77e-6268-457c-9eb1-5dc0c1be828d	Lung_Dx-G0034	Thorax 1.0 B70f	173633332	CT			chest							329
+0bc52b3a-6c92-419f-acba-23795289b2eb	Lung_Dx-G0034	PET WB Corrected	35258518	PET										419
+c7414036-00bb-4189-aa69-dd79d0b31ec5	Lung_Dx-G0035	CT WB 1.0 B30f	84967608	CT			abdomen							161
+935a5963-2e99-4385-a61f-d0744aa68368	Lung_Dx-G0035	PET WB Corrected	35252448	PET										419
+a221cd09-e047-459a-8627-a9d46277b676	Lung_Dx-G0035	Thorax 1.0 B70f	164655298	CT			chest							312
+5bc7c951-5696-4caa-815f-d1d82a1a9b47	Lung_Dx-G0036	CT WB 1.0 B30f	108716320	CT			abdomen							206
+ea75983b-52fe-44be-b1f8-453a26f7ce4e	Lung_Dx-G0036	PET WB Corrected	35251610	PET										419
+5dd5a403-bae2-4591-8457-5d0149f5635b	Lung_Dx-G0036	Thorax 1.0 B70f	158322426	CT			chest							300
+9784b0bb-49c0-4bc1-87a8-1134579d8d57	Lung_Dx-G0037	Thorax 1.0 B70f	203186920	CT			chest							385
+ae222c41-c17b-446d-8de9-9e6434100100	Lung_Dx-G0037	CT lung 3.0 B70f	119801364	CT			abdomen							227
+8fd3d56f-370c-43ff-b9c4-039c52c38ad7	Lung_Dx-G0037	CT WB 1.0 B30f	211101874	CT			abdomen							400
+d1e8c09e-dcf1-4094-9642-b8e9e1e53c31	Lung_Dx-G0037	PET WB Corrected	35258396	PET										419
+bc1489b4-d10d-4f9f-9482-854738efe780	Lung_Dx-G0038	Thorax 1.0 B31f	195792072	CT			chest							371
+2015a8b2-8836-4c07-8b8b-d19d892cdb5b	Lung_Dx-G0038	Thorax 1.0 B70f	195792072	CT			chest							371
+162ee49f-768d-4177-a19b-d87c2c1f731f	Lung_Dx-G0038	PET WB Corrected	35253224	PET										419
+ce719b48-cf01-4e2d-b959-b3d63e983771	Lung_Dx-G0039	CT WB 1.0 B30f	109772140	CT			abdomen							208
+9875124f-af35-4bfd-b1fc-9c87b015562d	Lung_Dx-G0039	PET WB Corrected	35253028	PET										419
+cd974d3a-7c6e-46f3-9011-26f624deb375	Lung_Dx-G0039	Thorax 1.0 B70f	192098326	CT			chest							364
+ab9bab69-5aa1-4046-871a-145a990e8772	Lung_Dx-G0040	Thorax 1.0 B70f	191053912	CT			chest							362
+164ebbef-8761-4e94-b5a5-ea9a94721346	Lung_Dx-G0040	CT WB 1.0 B30f	117690914	CT			abdomen							223
+f6361a47-9642-45c4-a3c4-4bc17fcbdbc8	Lung_Dx-G0040	PET WB Corrected	35258308	PET										419
+e538431a-f3de-4428-b496-3851b6991404	Lung_Dx-G0041	Thorax 1.0 B31f	173637590	CT			chest							329
+bee6bb77-8883-48cd-80dd-a40621cc3bce	Lung_Dx-G0041	CT WB 3.0 B30f	40110954	CT			abdomen							76
+eef55f3b-4298-49d1-b165-5913bf35a5bc	Lung_Dx-G0041	PET WB Corrected	21150320	PET										251
+5b5e5935-8465-4b38-ba56-695fe28a5b7e	Lung_Dx-G0042	Thorax 1.0 B31f	202132580	CT			chest							383
+6ca6a090-8021-4bb3-952b-5000b8ac9e84	Lung_Dx-G0042	Thorax 1.0 B70f	204243616	CT			chest							387
+8774bcce-daad-48af-a7c6-a843c4461282	Lung_Dx-G0042	PET WB Corrected	23340616	PET										277
+dc024419-7093-4f90-bf03-24c72aa83e7f	Lung_Dx-G0043	Thorax 1.0 B31f	214805090	CT			chest							407
+89f7710b-9874-463d-ab3b-4785f88a38ab	Lung_Dx-G0043	Thorax 1.0 B70f	208471782	CT			chest							395
+3500d1a3-a12c-486b-948b-ffb120c33cdf	Lung_Dx-G0043	PET WB Corrected	35254824	PET										419
+e6a554b4-19d8-4755-897a-3210716466ff	Lung_Dx-G0044	Thorax 1.0 B31f	202135536	CT			chest							383
+b686de9e-02b7-4419-9e51-15dca438bd3a	Lung_Dx-G0044	Thorax 1.0 B70f	206885444	CT			chest							392
+b51beafa-ab74-4ec6-a40f-fa596194240f	Lung_Dx-G0044	PET WB Corrected	23677822	PET										281
+3419fb4e-a50f-4772-a9ab-678251c0da72	Lung_Dx-G0045	Thorax 1.0 B70f	198429890	CT			chest							376
+f167393d-dc49-42bc-8a47-e0dfed2f818c	Lung_Dx-G0045	CT WB 1.0 B30f	129302576	CT			abdomen							245
+cf18f24c-6592-4a02-a0a4-1f2a542cac3f	Lung_Dx-G0045	PET WB Corrected	22075470	PET										262
+eb6688c3-6205-4a9a-aece-3dff65a48334	Lung_Dx-G0046	Thorax 1.0 B70f	226412824	CT			chest							429
+67d4e8fe-67f7-4b86-b95a-f88ad21fc610	Lung_Dx-G0046	CT WB 1.0 B30f	134580330	CT			abdomen							255
+c97b193a-b854-4b39-a2c5-3f31b8f522f6	Lung_Dx-G0046	PET WB Corrected	22413792	PET										266
+a06d31d4-7113-42af-86dc-20a63ec52184	Lung_Dx-G0047	Thorax 1.0 B70f	121387254	CT			chest							230
+b0f29a9c-bd0a-4488-a19e-d0ef0e4cfa66	Lung_Dx-G0047	PET WB Corrected	24268000	PET										288
+8661f322-3be4-44f7-9ec6-684bba5b7577	Lung_Dx-G0048	PET WB Corrected	26203558	PET										311
+e8e1b46f-4915-43dd-a652-b2a4cb98dfe2	Lung_Dx-G0048	Thorax 1.0 B31f	240122886	CT			chest							455
+af9ae88b-c52d-4738-b899-cc3d95fdb0e6	Lung_Dx-G0049	Thorax 1.0 B31f	245940350	CT			chest							466
+2361cf2e-cec1-4624-ba95-6484ff9244a1	Lung_Dx-G0049	Thorax 1.0 B70f	246995888	CT			chest							468
+35a68256-d0db-4c9c-8208-a5b089864422	Lung_Dx-G0049	PET WB Corrected	23256412	PET										276
+bb99001b-4b1a-4563-95c3-7631eb2a675b	Lung_Dx-G0050	Thorax 1.0 B70f	205302156	CT			chest							389
+bcf80ad1-cbe7-4d53-b1a2-8e97e4388cc5	Lung_Dx-G0050	CT WB 1.0 B30f	108192850	CT			abdomen							205
+ff6fb535-eaac-414a-b70a-061b58931815	Lung_Dx-G0050	PET WB Corrected	22667394	PET										269
+55d988b7-b601-4ec6-b636-4c1092e0038b	Lung_Dx-G0051	Thorax 1.0 B70f	216913104	CT			chest							411
+d4a9c460-9b1b-4096-8382-5e3b23e8853b	Lung_Dx-G0051	CT WB 1.0 B30f	134580330	CT			abdomen							255
+cf13c71b-1630-4445-b12e-61fb0a37aea6	Lung_Dx-G0051	PET WB Corrected	27133038	PET										322
+79d6d8fe-62b2-4e12-9c64-5fb9934e20a3	Lung_Dx-G0052	Thorax 1.0 B70f	220083060	CT			chest							417
+aafd2a22-6236-4eff-b541-1dfd8de923e8	Lung_Dx-G0052	CT WB 1.0 B30f	136166724	CT			abdomen							258
+c6ff3b5f-eb4d-4a08-8e6b-3004b2ebbc0f	Lung_Dx-G0052	PET WB Corrected	24268192	PET										288
+c7570122-897a-4a1f-9bd7-1213cf722fba	Lung_Dx-G0053	Thorax 1.0 B70f	215328986	CT			chest							408
+f7765da6-3d23-447b-a034-08f483e03233	Lung_Dx-G0053	CT WB 3.0 B30f	36416120	CT			abdomen							69
+ae920203-fe19-46ea-b436-278c1260fa7f	Lung_Dx-G0053	PET WB Corrected	21065454	PET										250
+dd9fa597-7588-4759-a59b-cfade4abacd2	Lung_Dx-G0054	Thorax 1.0 B31f	216900354	CT			chest							411
+5e35033e-d5f2-4562-ac53-be66fe6c1489	Lung_Dx-G0054	Thorax 1.0 B70f	216900354	CT			chest							411
+5bf2ceaa-f262-4470-8be2-2f168e9b8108	Lung_Dx-G0054	PET WB Corrected	22328472	PET										265
+a27fbd90-eeea-403f-80b0-470a2c0849c4	Lung_Dx-G0055	Thorax 1.0 B31f	226415534	CT			chest							429
+8258ad44-be94-4dcc-8ce0-e78b684f3d54	Lung_Dx-G0055	Thorax 1.0 B70f	226415534	CT			chest							429
+b9677d8f-e821-40b2-8566-be132fdd2881	Lung_Dx-G0055	PET WB Corrected	25026552	PET										297
+bc2e9bf9-3a26-477e-9807-33aebc9dd521	Lung_Dx-G0056	Thorax 1.0 B31f	253856588	CT			chest							481
+99692fc8-7b40-4d0c-a4fc-d88fcf6a649a	Lung_Dx-G0056	Thorax 1.0 B70f	253856588	CT			chest							481
+41c28aa9-3655-497e-83b1-b22c231d063c	Lung_Dx-G0056	PET WB Corrected	24352260	PET										289
+78309887-0d03-469a-b252-702cf1909f61	Lung_Dx-G0057	CT WB 1.0 B30f	130358472	CT			abdomen							247
+4473cc7c-054d-4541-b3c8-f25522923a89	Lung_Dx-G0057	PET WB Corrected	22665852	PET										269
+bcb538fd-e2af-458b-8e2e-acd796188066	Lung_Dx-G0057	Thorax 1.0 B70f	211624142	CT			chest							401
+4f052628-9f4d-4404-81bf-d378660d5af8	Lung_Dx-G0058	Thorax 1.0 B31f	211109864	CT			chest							400
+b604706a-eff5-4fad-9c92-c13310ebbb8d	Lung_Dx-G0058	Thorax 1.0 B70f	211637638	CT			chest							401
+7155d3d6-6439-4d47-87b7-57c2c5f05495	Lung_Dx-G0058	PET WB Corrected	22330042	PET										265
+fd24cc0d-fa22-4a18-ada0-dda42468d5b1	Lung_Dx-G0059	Thorax 1.0 B31f	215845832	CT			chest							409
+78e76558-24a8-44e0-bb2d-aabc8f97df2e	Lung_Dx-G0059	Thorax 1.0 B70f	215845832	CT			chest							409
+fb03e67f-49fc-4dc1-a79c-23d37ca34c7c	Lung_Dx-G0059	PET WB Corrected	22747082	PET										270
+2f841b73-a239-46c5-ada2-7a62b29f10f6	Lung_Dx-G0060	PET WB Corrected	24265876	PET										288
+770f29dd-0dea-4e27-9c63-6858c6f41b0b	Lung_Dx-G0060	Thorax 1.0 B31f	216901408	CT			chest							411
+3eb02f1b-5291-4969-96e5-421519bd203b	Lung_Dx-G0060	Thorax 1.0 B70f	216901408	CT			chest							411
+48df589c-be9a-4fc3-9d29-52c62e844f61	Lung_Dx-G0062	Thorax 1.0 B70f	195273722	CT			chest							370
+60fca4db-d727-4eff-9133-13b50470374b	Lung_Dx-G0062	CT WB 1.0 B30f	122969176	CT			abdomen							233
+7b8bebad-99f9-44b6-af83-0cd4993739d3	Lung_Dx-G0062	PET WB Corrected	21655346	PET										257

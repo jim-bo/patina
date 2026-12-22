@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cmb-mel"
+version = "idc-v26"
+title = "CMB-MEL: melanoma"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_mel"
+citation = "IDC collection CMB-MEL, doi:10.5281/zenodo.13993786, doi:10.7937/gwsp-wh72"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the sources above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield", "CT", "PET", "MR"]
+stains = ["H&E"]
+slides = 116
+scans = 580
+size_bytes = 170049069308
+description = "116 slides from 49 patients. 580 CT, PET and MR scans from 30 patients. 25 patients have both slides and scans. IDC collection CMB-MEL."
+organs = ["skin"]
+contents = ["slides", "scans"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cmb_mel"
+table = "cmb-mel.tsv"

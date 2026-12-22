@@ -1,0 +1,28 @@
+# Written by scripts/make-idc-entries.py from idc-index-data 26.0.0: change
+# the script, not this file.
+schema = 1
+id = "cgci-htmcp-cc"
+version = "idc-v26"
+title = "HTMCP: HIV+ cervical cancer with IHC"
+homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cgci_htmcp_cc"
+citation = "IDC collection CGCI-HTMCP-CC, doi:10.5281/zenodo.17381404"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above and the Imaging Data Commons."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["IHC", "H&E"]
+slides = 525
+scans = 0
+size_bytes = 147660175426
+description = "525 slides from 211 patients. H&E beside immunohistochemistry of the same patients: filter by stain. IDC collection CGCI-HTMCP-CC."
+organs = ["cervix"]
+contents = ["slides"]
+kb = ""
+state = "verified"
+
+[source]
+adapter = "idc"
+bucket = "idc-open-data"
+region = "us-east-1"
+collection = "cgci_htmcp_cc"
+table = "cgci-htmcp-cc.tsv"
