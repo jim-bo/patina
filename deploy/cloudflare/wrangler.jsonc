@@ -4,7 +4,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "patina-view-only",
-  "main": "src/index.js",
+  "main": "src/worker.js",
   "compatibility_date": "2026-12-17",
   "assets": {
     "directory": "./public/",
@@ -18,21 +18,17 @@
     // Cached tiles, under tiles/. The same bucket is fine.
     { "binding": "TILES", "bucket_name": "patina-public" }
   ],
-  // The tile server for tiles in neither cache (src/container.js,
-  // Dockerfile): one container per image, asleep when idle. Remove these
-  // three blocks to serve rendered and cached tiles only.
-  "containers": [
-    {
-      "class_name": "TileServer",
-      "scheduling_policy": "durable_object",
-      "images": { "base": { "dockerfile": "./Dockerfile" } }
-    }
-  ],
+  // The tile server for tiles in neither cache: the TileServer class of the
+  // patina-tiles Worker (tiles/), deployed first and on its own, so that
+  // deploying the site leaves it running. Remove this block to serve
+  // rendered and cached tiles only.
   "durable_objects": {
-    "bindings": [{ "name": "TILE_SERVER", "class_name": "TileServer" }]
+    "bindings": [{ "name": "TILE_SERVER", "class_name": "TileServer", "script_name": "patina-tiles" }]
   },
+  // TileServer used to be in this Worker; its containers held nothing but a
+  // cache.
   "exports": {
-    "TileServer": { "type": "durable-object", "storage": "sqlite" }
+    "TileServer": { "type": "durable-object", "state": "deleted" }
   },
   // Usage counts (src/usage.js): which slides are opened and how. No
   // cookies or visitor ids; read them with scripts/usage.sh. Remove this
@@ -41,9 +37,7 @@
   "vars": {
     // Instead of the container: a patina-server with [slides]
     // public_tiles = true to ask for tiles not cached yet.
-    "TILE_ORIGIN": "",
-    // The container's size (Cloudflare instance types).
-    "TILE_INSTANCE": "standard-1"
+    "TILE_ORIGIN": ""
   },
   "observability": { "enabled": true }
 }
