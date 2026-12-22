@@ -33,6 +33,7 @@ pub mod auth;
 pub mod catalog;
 pub mod cli;
 pub mod db;
+pub mod dicomweb;
 pub mod error;
 pub mod figures;
 pub mod home;

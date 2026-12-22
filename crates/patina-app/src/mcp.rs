@@ -119,6 +119,8 @@ pub const DESKTOP_ONLY: &[&str] = &[
     "file.open-path",
     "file.import-annotations",
     "file.export-annotations",
+    "file.export-notes",
+    "file.import-notes",
     "project.new",
     "project.open",
     "project.recent",

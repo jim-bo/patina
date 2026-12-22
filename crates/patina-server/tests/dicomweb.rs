@@ -1,0 +1,674 @@
+//! DICOMweb on a project (docs/dicom-server.md, step S2): STOW-RS stores
+//! phantom CT files, WADO-RS gives back the same bytes and their metadata,
+//! and project permissions decide who may do either.
+//!
+//! When `PATINA_TEST_ORTHANC` names an Orthanc server with the DICOMweb
+//! plugin, the same files also go to Orthanc's `/dicom-web`, and the two
+//! servers' answers are compared (see `answers_as_orthanc_does`).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use patina_core::{GroupRole, PermissionLevel};
+use patina_radiology::testing::{Phantom, write_phantom};
+use patina_remote::{ConnectOptions, ServerStore};
+use patina_server::{Background, Config, Server, auth};
+use serde_json::Value;
+
+const PASSWORD: &str = "a good password";
+const STUDY: &str = "1.2.826.0.1.3680043.10.1234";
+const SERIES_A: &str = "1.2.826.0.1.3680043.10.1234.1";
+const SERIES_B: &str = "1.2.826.0.1.3680043.10.1234.2";
+
+struct Lab {
+    server: Background,
+    /// alice's project in group `lab`, which bob may read.
+    project: String,
+    /// alice's other project.
+    other: String,
+    data: tempfile::TempDir,
+}
+
+fn token(login: &str) -> String {
+    format!("token-for-{login}-0123456789")
+}
+
+/// alice and bob are in group `lab` (read-only for members); carol is not.
+fn lab() -> Lab {
+    let data = tempfile::tempdir().unwrap();
+    let server = Arc::new(
+        Server::new(Config {
+            data_dir: data.path().to_path_buf(),
+            name: "Lab server".into(),
+            ..Config::default()
+        })
+        .unwrap(),
+    );
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    let lab = server
+        .db
+        .create_group("lab", "", PermissionLevel::ReadOnly)
+        .unwrap();
+    for login in ["alice", "bob", "carol"] {
+        let u = server
+            .db
+            .create_user(login, login, Some(&hash), false)
+            .unwrap();
+        server
+            .db
+            .add_token(u.id, &auth::token_hash(&token(login)), "test")
+            .unwrap();
+        if login != "carol" {
+            server
+                .db
+                .set_member(lab.id, u.id, GroupRole::Member)
+                .unwrap();
+        }
+    }
+    let server = patina_server::spawn(server).unwrap();
+    let alice =
+        ServerStore::login(&server.url, "alice", PASSWORD, &ConnectOptions::default()).unwrap();
+    let project = alice
+        .create_project("Chest CT", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+    let other = alice
+        .create_project("Other", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+    Lab {
+        server,
+        project,
+        other,
+        data,
+    }
+}
+
+/// The phantom study: series A (6 slices) and B (3 slices).
+fn phantom_files() -> Vec<Vec<u8>> {
+    let dir = tempfile::tempdir().unwrap();
+    let a = Phantom {
+        slices: 6,
+        ..Phantom::default()
+    };
+    let b = Phantom {
+        slices: 3,
+        series_uid: SERIES_B.into(),
+        description: "Bone".into(),
+        series_number: 2,
+        ..Phantom::default()
+    };
+    let mut files = Vec::new();
+    for (sub, p) in [("a", &a), ("b", &b)] {
+        for f in write_phantom(&dir.path().join(sub), p).unwrap() {
+            files.push(std::fs::read(f).unwrap());
+        }
+    }
+    files
+}
+
+fn http() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
+
+const BOUNDARY: &str = "test-boundary-0f3c";
+
+fn multipart_body(parts: &[&[u8]]) -> Vec<u8> {
+    let mut body = Vec::new();
+    for p in parts {
+        body.extend_from_slice(
+            format!("--{BOUNDARY}\r\nContent-Type: application/dicom\r\n\r\n").as_bytes(),
+        );
+        body.extend_from_slice(p);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{BOUNDARY}--\r\n").as_bytes());
+    body
+}
+
+/// Split a multipart response into its parts' bodies.
+fn split(content_type: &str, body: &[u8]) -> Vec<Vec<u8>> {
+    let boundary = content_type
+        .split(';')
+        .find_map(|p| p.trim().strip_prefix("boundary="))
+        .expect("a boundary")
+        .trim_matches('"');
+    let delim = format!("\r\n--{boundary}");
+    let mut text = b"\r\n".to_vec();
+    text.extend_from_slice(body);
+    let mut out = Vec::new();
+    let mut rest = &text[..];
+    let find = |h: &[u8], n: &[u8]| h.windows(n.len()).position(|w| w == n);
+    while let Some(i) = find(rest, delim.as_bytes()) {
+        rest = &rest[i + delim.len()..];
+        if rest.starts_with(b"--") {
+            break;
+        }
+        let head = find(rest, b"\r\n\r\n").unwrap() + 4;
+        let end = find(&rest[head..], delim.as_bytes()).unwrap();
+        out.push(rest[head..head + end].to_vec());
+        rest = &rest[head + end..];
+    }
+    out
+}
+
+struct Answer {
+    status: u16,
+    content_type: String,
+    body: Vec<u8>,
+}
+
+impl Answer {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
+    }
+}
+
+fn send(
+    method: &str,
+    url: &str,
+    auth: Option<&str>,
+    accept: Option<&str>,
+    body: Option<Vec<u8>>,
+) -> Answer {
+    let agent = http();
+    let mut r = match (method, body) {
+        ("POST", Some(b)) => {
+            let mut q = agent.post(url).header(
+                "content-type",
+                format!("multipart/related; type=\"application/dicom\"; boundary={BOUNDARY}"),
+            );
+            if let Some(a) = auth {
+                q = q.header("authorization", a);
+            }
+            q.send(&b[..]).unwrap()
+        }
+        ("DELETE", _) => {
+            let mut q = agent.delete(url);
+            if let Some(a) = auth {
+                q = q.header("authorization", a);
+            }
+            q.call().unwrap()
+        }
+        _ => {
+            let mut q = agent.get(url);
+            if let Some(a) = auth {
+                q = q.header("authorization", a);
+            }
+            if let Some(a) = accept {
+                q = q.header("accept", a);
+            }
+            q.call().unwrap()
+        }
+    };
+    let content_type = r
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    Answer {
+        status: r.status().as_u16(),
+        content_type,
+        body: r
+            .body_mut()
+            .with_config()
+            .limit(1 << 30)
+            .read_to_vec()
+            .unwrap(),
+    }
+}
+
+fn bearer(login: &str) -> String {
+    format!("Bearer {}", token(login))
+}
+
+fn url(lab: &Lab, project: &str, rest: &str) -> String {
+    format!(
+        "{}/api/v1/projects/{project}/dicomweb/{rest}",
+        lab.server.url
+    )
+}
+
+fn sequence<'a>(v: &'a Value, tag: &str) -> Vec<&'a Value> {
+    v[tag]["Value"]
+        .as_array()
+        .map(|a| a.iter().collect())
+        .unwrap_or_default()
+}
+
+fn first(v: &Value, tag: &str) -> String {
+    match &v[tag]["Value"][0] {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
+#[test]
+fn stores_retrieves_and_guards_a_study() {
+    let lab = lab();
+    let files = phantom_files();
+    let all: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
+    let alice = bearer("alice");
+
+    // Nobody signed in, and someone outside the group: nothing.
+    let r = send(
+        "POST",
+        &url(&lab, &lab.project, "studies"),
+        None,
+        None,
+        Some(multipart_body(&all)),
+    );
+    assert_eq!(r.status, 401);
+    let r = send(
+        "POST",
+        &url(&lab, &lab.project, "studies"),
+        Some(&bearer("carol")),
+        None,
+        Some(multipart_body(&all)),
+    );
+    assert_eq!(r.status, 404);
+    // bob may only read the project.
+    let r = send(
+        "POST",
+        &url(&lab, &lab.project, "studies"),
+        Some(&bearer("bob")),
+        None,
+        Some(multipart_body(&all)),
+    );
+    assert_eq!(r.status, 403);
+
+    // alice stores the study.
+    let r = send(
+        "POST",
+        &url(&lab, &lab.project, "studies"),
+        Some(&alice),
+        None,
+        Some(multipart_body(&all)),
+    );
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert!(r.content_type.starts_with("application/dicom+json"));
+    let v = r.json();
+    let refs = sequence(&v, "00081199");
+    assert_eq!(refs.len(), 9);
+    assert!(sequence(&v, "00081198").is_empty());
+    assert!(first(&v, "00081190").ends_with(&format!("/dicomweb/studies/{STUDY}")));
+    assert!(first(refs[0], "00081190").contains("/series/"));
+
+    // Sending one again with a file that is not DICOM: 202, one refused.
+    let r = send(
+        "POST",
+        &url(&lab, &lab.project, "studies"),
+        Some(&alice),
+        None,
+        Some(multipart_body(&[all[0], b"not a DICOM file"])),
+    );
+    assert_eq!(r.status, 202);
+    let v = r.json();
+    assert_eq!(sequence(&v, "00081199").len(), 1);
+    let failed = sequence(&v, "00081198");
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0]["00081197"]["Value"][0], 0xC000);
+
+    // A study URL with files of another study: 409.
+    let r = send(
+        "POST",
+        &url(&lab, &lab.project, "studies/1.2.3.4"),
+        Some(&alice),
+        None,
+        Some(multipart_body(&all[..1])),
+    );
+    assert_eq!(r.status, 409);
+    assert_eq!(
+        sequence(&r.json(), "00081198")[0]["00081197"]["Value"][0],
+        0xC409
+    );
+
+    // Another project may not add to the study, or see it.
+    let r = send(
+        "POST",
+        &url(&lab, &lab.other, "studies"),
+        Some(&alice),
+        None,
+        Some(multipart_body(&all[..2])),
+    );
+    assert_eq!(r.status, 409);
+    assert_eq!(
+        sequence(&r.json(), "00081198")[1]["00081197"]["Value"][0],
+        0x0124
+    );
+    let r = send(
+        "GET",
+        &url(&lab, &lab.other, &format!("studies/{STUDY}")),
+        Some(&alice),
+        None,
+        None,
+    );
+    assert_eq!(r.status, 404);
+
+    // WADO: the whole study comes back byte for byte, to bob too.
+    let r = send(
+        "GET",
+        &url(&lab, &lab.project, &format!("studies/{STUDY}")),
+        Some(&bearer("bob")),
+        Some("multipart/related; type=\"application/dicom\"; transfer-syntax=*"),
+        None,
+    );
+    assert_eq!(r.status, 200);
+    assert!(r.content_type.starts_with("multipart/related"));
+    let got: BTreeSet<Vec<u8>> = split(&r.content_type, &r.body).into_iter().collect();
+    let sent: BTreeSet<Vec<u8>> = files.iter().cloned().collect();
+    assert_eq!(got, sent);
+
+    // One series, and one instance.
+    let r = send(
+        "GET",
+        &url(
+            &lab,
+            &lab.project,
+            &format!("studies/{STUDY}/series/{SERIES_B}"),
+        ),
+        Some(&alice),
+        None,
+        None,
+    );
+    assert_eq!(split(&r.content_type, &r.body).len(), 3);
+    let sop = first(refs[0], "00081155");
+    let series_of_first = first(
+        &serde_json::from_slice::<Value>(
+            &send(
+                "GET",
+                &url(&lab, &lab.project, &format!("studies/{STUDY}/metadata")),
+                Some(&alice),
+                None,
+                None,
+            )
+            .body,
+        )
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| first(m, "00080018") == sop)
+        .unwrap()
+        .clone(),
+        "0020000E",
+    );
+    let r = send(
+        "GET",
+        &url(
+            &lab,
+            &lab.project,
+            &format!("studies/{STUDY}/series/{series_of_first}/instances/{sop}"),
+        ),
+        Some(&alice),
+        None,
+        None,
+    );
+    assert_eq!(r.status, 200);
+    assert_eq!(split(&r.content_type, &r.body).len(), 1);
+    // The instance under the wrong series is not found.
+    let wrong = if series_of_first == SERIES_A {
+        SERIES_B
+    } else {
+        SERIES_A
+    };
+    let r = send(
+        "GET",
+        &url(
+            &lab,
+            &lab.project,
+            &format!("studies/{STUDY}/series/{wrong}/instances/{sop}"),
+        ),
+        Some(&alice),
+        None,
+        None,
+    );
+    assert_eq!(r.status, 404);
+
+    // Metadata: DICOM JSON, one object per instance, no pixel data.
+    let r = send(
+        "GET",
+        &url(
+            &lab,
+            &lab.project,
+            &format!("studies/{STUDY}/series/{SERIES_A}/metadata"),
+        ),
+        Some(&alice),
+        Some("application/dicom+json"),
+        None,
+    );
+    assert_eq!(r.status, 200);
+    let items = r.json();
+    let items = items.as_array().unwrap();
+    assert_eq!(items.len(), 6);
+    for m in items {
+        assert_eq!(first(m, "0020000D"), STUDY);
+        assert_eq!(first(m, "0020000E"), SERIES_A);
+        assert_eq!(first(m, "00080060"), "CT");
+        assert!(m.get("7FE00010").is_none());
+    }
+
+    // Asking for something WADO does not serve: 406.
+    let r = send(
+        "GET",
+        &url(&lab, &lab.project, &format!("studies/{STUDY}")),
+        Some(&alice),
+        Some("application/json"),
+        None,
+    );
+    assert_eq!(r.status, 406);
+
+    // bob may not delete; alice may, and then it is gone.
+    let study_url = url(&lab, &lab.project, &format!("studies/{STUDY}"));
+    assert_eq!(
+        send("DELETE", &study_url, Some(&bearer("bob")), None, None).status,
+        403
+    );
+    assert_eq!(
+        send("DELETE", &study_url, Some(&alice), None, None).status,
+        204
+    );
+    assert_eq!(
+        send("GET", &study_url, Some(&alice), None, None).status,
+        404
+    );
+    let on_disk = lab.data.path().join("dicom/studies").join(STUDY);
+    assert!(!on_disk.exists());
+
+    // Now the other project may store it; trashing that project deletes it.
+    let r = send(
+        "POST",
+        &url(&lab, &lab.other, "studies"),
+        Some(&alice),
+        None,
+        Some(multipart_body(&all)),
+    );
+    assert_eq!(r.status, 200);
+    assert!(on_disk.exists());
+    let r = send(
+        "DELETE",
+        &format!("{}/api/v1/projects/{}", lab.server.url, lab.other),
+        Some(&alice),
+        None,
+        None,
+    );
+    assert!(r.status < 300, "deleting the project: {}", r.status);
+    assert!(!on_disk.exists());
+}
+
+/// The parts of an Orthanc or Patina metadata answer that should agree:
+/// every attribute with a value, by SOP Instance UID. Binary values are
+/// left out (Orthanc sends large ones as BulkDataURI, Patina inline). DS
+/// and IS values are compared as numbers: Patina writes JSON numbers, as
+/// DICOMweb plugin 1.16 does, while plugin 1.22 writes the strings.
+fn comparable(items: &Value) -> BTreeMap<String, BTreeMap<String, Value>> {
+    items
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            let attrs = m
+                .as_object()
+                .unwrap()
+                .iter()
+                .filter(|(_, a)| a.get("Value").is_some())
+                .map(|(t, a)| (t.clone(), as_numbers(a.clone())))
+                .collect();
+            (first(m, "00080018"), attrs)
+        })
+        .collect()
+}
+
+fn as_numbers(mut a: Value) -> Value {
+    if matches!(a["vr"].as_str(), Some("DS" | "IS"))
+        && let Some(values) = a["Value"].as_array_mut()
+    {
+        for v in values {
+            if let Some(n) = v.as_str().and_then(|s| s.trim().parse::<f64>().ok()) {
+                *v = serde_json::json!(n);
+            } else if let Some(n) = v.as_f64() {
+                *v = serde_json::json!(n);
+            }
+        }
+    }
+    a
+}
+
+#[test]
+fn answers_as_orthanc_does() {
+    let Ok(orthanc) = std::env::var("PATINA_TEST_ORTHANC") else {
+        eprintln!("PATINA_TEST_ORTHANC is not set; skipping the Orthanc comparison");
+        return;
+    };
+    let orthanc = orthanc.trim_end_matches('/').to_owned();
+    let lab = lab();
+    let files = phantom_files();
+    let all: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
+    let alice = bearer("alice");
+    // Start Orthanc clean of the phantom study.
+    let o = patina_dicom_store::OrthancStore::new(&orthanc);
+    let _ = patina_dicom_store::DicomStore::delete_study(&o, STUDY);
+
+    let ours = send(
+        "POST",
+        &url(&lab, &lab.project, "studies"),
+        Some(&alice),
+        None,
+        Some(multipart_body(&all)),
+    );
+    let theirs = send(
+        "POST",
+        &format!("{orthanc}/dicom-web/studies"),
+        None,
+        None,
+        Some(multipart_body(&all)),
+    );
+    assert_eq!(ours.status, theirs.status, "STOW status");
+    let sops = |v: &Value, tag| {
+        sequence(v, tag)
+            .iter()
+            .map(|i| (first(i, "00081150"), first(i, "00081155")))
+            .collect::<BTreeSet<_>>()
+    };
+    assert_eq!(
+        sops(&ours.json(), "00081199"),
+        sops(&theirs.json(), "00081199")
+    );
+
+    // Metadata at study and series level.
+    for rest in [
+        format!("studies/{STUDY}/metadata"),
+        format!("studies/{STUDY}/series/{SERIES_B}/metadata"),
+    ] {
+        let ours = send(
+            "GET",
+            &url(&lab, &lab.project, &rest),
+            Some(&alice),
+            Some("application/dicom+json"),
+            None,
+        );
+        let theirs = send(
+            "GET",
+            &format!("{orthanc}/dicom-web/{rest}"),
+            None,
+            Some("application/dicom+json"),
+            None,
+        );
+        assert_eq!(ours.status, 200);
+        assert_eq!(theirs.status, 200);
+        let (a, b) = (comparable(&ours.json()), comparable(&theirs.json()));
+        assert_eq!(
+            a.keys().collect::<Vec<_>>(),
+            b.keys().collect::<Vec<_>>(),
+            "{rest}: instances"
+        );
+        for (sop, ours) in &a {
+            let theirs = &b[sop];
+            for (tag, value) in theirs {
+                assert_eq!(ours.get(tag), Some(value), "{rest}: {sop} {tag}");
+            }
+            for tag in ours.keys() {
+                assert!(
+                    theirs.contains_key(tag),
+                    "{rest}: {sop}: only Patina has {tag}"
+                );
+            }
+        }
+    }
+
+    // Files: the same bytes from both.
+    let accept = "multipart/related; type=\"application/dicom\"; transfer-syntax=*";
+    let ours = send(
+        "GET",
+        &url(
+            &lab,
+            &lab.project,
+            &format!("studies/{STUDY}/series/{SERIES_A}"),
+        ),
+        Some(&alice),
+        Some(accept),
+        None,
+    );
+    let theirs = send(
+        "GET",
+        &format!("{orthanc}/dicom-web/studies/{STUDY}/series/{SERIES_A}"),
+        None,
+        Some(accept),
+        None,
+    );
+    assert_eq!(theirs.status, 200);
+    let a: BTreeSet<_> = split(&ours.content_type, &ours.body).into_iter().collect();
+    let b: BTreeSet<_> = split(&theirs.content_type, &theirs.body)
+        .into_iter()
+        .collect();
+    assert_eq!(a, b);
+
+    // Unknown series: both say not found.
+    let rest = format!("studies/{STUDY}/series/1.2.3/metadata");
+    assert_eq!(
+        send(
+            "GET",
+            &url(&lab, &lab.project, &rest),
+            Some(&alice),
+            None,
+            None
+        )
+        .status,
+        send(
+            "GET",
+            &format!("{orthanc}/dicom-web/{rest}"),
+            None,
+            None,
+            None
+        )
+        .status,
+    );
+    let _ = patina_dicom_store::DicomStore::delete_study(&o, STUDY);
+}

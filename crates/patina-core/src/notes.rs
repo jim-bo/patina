@@ -286,6 +286,9 @@ pub fn parse_anchor(v: &Value) -> Result<AnchorArg, String> {
 #[serde(rename_all = "snake_case")]
 pub enum Decision {
     Accepted,
+    /// Accepted with a person's changes; the agent's words are kept in
+    /// [`Review::original`].
+    Amended,
     Rejected,
     /// Turned into an annotation.
     Promoted,
@@ -295,10 +298,11 @@ impl Decision {
     pub fn parse(s: &str) -> Result<Decision, String> {
         match s {
             "accept" | "accepted" => Ok(Decision::Accepted),
+            "amend" | "amended" => Ok(Decision::Amended),
             "reject" | "rejected" => Ok(Decision::Rejected),
             "promote" | "promoted" => Ok(Decision::Promoted),
             _ => Err(format!(
-                "unknown decision {s:?}: use accept, reject or promote"
+                "unknown decision {s:?}: use accept, amend, reject or promote"
             )),
         }
     }
@@ -306,6 +310,7 @@ impl Decision {
     pub fn name(self) -> &'static str {
         match self {
             Decision::Accepted => "accepted",
+            Decision::Amended => "amended",
             Decision::Rejected => "rejected",
             Decision::Promoted => "promoted",
         }
@@ -322,6 +327,32 @@ pub struct Review {
     /// The annotation a promoted finding became.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotation: Option<String>,
+    /// What the agent wrote, before a person amended it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<Original>,
+}
+
+/// A finding as the agent posted it, kept when a person amends it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Original {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<Anchor>,
+}
+
+/// A person's changes to a finding they amend: a field left out stays;
+/// an empty `class` clears it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Amend {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<Anchor>,
 }
 
 /// A session's state.
@@ -524,10 +555,22 @@ pub enum Op {
         )]
         class: Option<Option<String>>,
     },
-    /// `decision: null` clears a person's decision.
+    /// `decision: null` clears a person's decision (and undoes an
+    /// amendment). `amend` goes with `amended`; `annotation` names the
+    /// annotation a `promoted` finding became.
     Review {
         id: String,
         decision: Option<Decision>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        amend: Option<Amend>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        annotation: Option<String>,
+    },
+    /// A person brings in notes from elsewhere (a GeoJSON export): their
+    /// sessions and notes are added with new ids, and any already here
+    /// (the same author, kind, text and anchor) are skipped.
+    Import {
+        set: NoteSet,
     },
     /// A person pauses, resumes or stops an agent's session.
     Control {
@@ -628,10 +671,22 @@ impl NoteSet {
                     session: None,
                 }
             }
-            Op::Review { id, decision } => {
-                next.review(&id, decision, who, now, None)?;
+            Op::Review {
+                id,
+                decision,
+                amend,
+                annotation,
+            } => {
+                next.review(&id, decision, who, now, annotation, amend)?;
                 Applied {
                     id: Some(id),
+                    session: None,
+                }
+            }
+            Op::Import { set } => {
+                let added = next.import(set, who)?;
+                Applied {
+                    id: Some(added.to_string()),
                     session: None,
                 }
             }
@@ -993,6 +1048,7 @@ impl NoteSet {
         by: &Author,
         now: Option<String>,
         annotation: Option<String>,
+        amend: Option<Amend>,
     ) -> Result<(), String> {
         if !by.by_person {
             return Err("only a person reviews findings".into());
@@ -1005,14 +1061,159 @@ impl NoteSet {
         if n.kind != Kind::Finding {
             return Err(format!("note {id} is a {}, not a finding", n.kind.name()));
         }
+        if amend.is_some() && decision != Some(Decision::Amended) {
+            return Err("amend: only with the decision amend".into());
+        }
+        if decision == Some(Decision::Promoted) && annotation.is_none() {
+            return Err("annotation: the annotation the finding became".into());
+        }
+        // The agent's words, from before any earlier amendment.
+        let mut original = n.review.as_mut().and_then(|r| r.original.take());
+        if let Some(o) = &original
+            && decision != Some(Decision::Amended)
+        {
+            // Not amended any more: the agent's words come back.
+            n.text = o.text.clone();
+            n.class = o.class.clone();
+            n.anchor = o.anchor.clone();
+            original = None;
+        }
+        if decision == Some(Decision::Amended) {
+            let a = amend.unwrap_or_default();
+            let was = Original {
+                text: n.text.clone(),
+                class: n.class.clone(),
+                anchor: n.anchor.clone(),
+            };
+            if let Some(t) = a.text {
+                let t = t.trim();
+                if t.is_empty() || t.len() > MAX_TEXT {
+                    return Err(format!("text: 1 to {MAX_TEXT} bytes"));
+                }
+                n.text = t.to_owned();
+            }
+            if let Some(c) = a.class {
+                n.class = Some(c).filter(|c| !c.is_empty());
+            }
+            if let Some(x) = a.anchor {
+                x.check()?;
+                n.anchor = Some(x);
+            }
+            original.get_or_insert(was);
+        }
         n.review = decision.map(|decision| Review {
             decision,
             by: by.name.clone(),
             at: now,
             annotation,
+            original,
         });
         n.revision += 1;
         Ok(())
+    }
+
+    /// Add `other`'s sessions and notes with new ids, skipping notes this
+    /// set already has. Returns how many notes were added.
+    pub fn import(&mut self, other: NoteSet, by: &Author) -> Result<usize, String> {
+        if !by.by_person {
+            return Err("only a person imports notes".into());
+        }
+        let same = |a: &Note, b: &Note| {
+            a.author == b.author && a.kind == b.kind && a.text == b.text && a.anchor == b.anchor
+        };
+        let fresh: Vec<&Note> = other
+            .notes
+            .iter()
+            .filter(|n| !self.notes.iter().any(|m| same(m, n)))
+            .collect();
+        if self.notes.len() + fresh.len() > MAX_PER_SLIDE {
+            return Err(format!("a slide holds at most {MAX_PER_SLIDE} notes"));
+        }
+        let mut sessions = std::collections::HashMap::new();
+        let mut ids = std::collections::HashMap::new();
+        for n in &fresh {
+            if !sessions.contains_key(&n.session) {
+                let mut s = other
+                    .session(&n.session)
+                    .cloned()
+                    .unwrap_or_else(|| Session {
+                        id: String::new(),
+                        title: "Imported notes".into(),
+                        goal: String::new(),
+                        agent: n.author.clone(),
+                        source: if n.by_person { "person" } else { "mcp" }.into(),
+                        user: by.user.clone(),
+                        model: None,
+                        status: SessionStatus::Done,
+                        started: n.created.clone(),
+                        ended: None,
+                        held_by: None,
+                        changed: 0,
+                    });
+                s.id = self.next("s");
+                // Nobody is still writing an imported session.
+                if !matches!(s.status, SessionStatus::Done) {
+                    s.status = SessionStatus::Done;
+                }
+                s.held_by = None;
+                sessions.insert(n.session.clone(), s.id.clone());
+                self.sessions.push(s);
+            }
+            ids.insert(n.id.clone(), self.next("n"));
+        }
+        for n in &fresh {
+            let mut m = (*n).clone();
+            m.id = ids[&n.id].clone();
+            m.session = sessions[&n.session].clone();
+            m.reply_to = n.reply_to.as_ref().map(|r| {
+                ids.get(r)
+                    .cloned()
+                    .or_else(|| self.notes.iter().find(|x| x.id == *r).map(|x| x.id.clone()))
+                    .unwrap_or_default()
+            });
+            if m.reply_to.as_deref() == Some("") {
+                m.reply_to = None;
+            }
+            // Action-log seqs belong to the window they came from.
+            m.evidence.clear();
+            self.notes.push(m);
+        }
+        Ok(fresh.len())
+    }
+
+    /// Counts for a slide list and My work.
+    pub fn tally(&self) -> Tally {
+        let mut t = Tally {
+            notes: self.notes.len(),
+            ..Tally::default()
+        };
+        for n in &self.notes {
+            match n.kind {
+                Kind::Finding => {
+                    t.findings += 1;
+                    if n.proposed() {
+                        t.proposed += 1;
+                    }
+                }
+                Kind::Question if self.open_question(n) => t.questions += 1,
+                _ => {}
+            }
+        }
+        t.live = self
+            .sessions
+            .iter()
+            .filter(|s| matches!(s.status, SessionStatus::Live | SessionStatus::Paused))
+            .count();
+        t
+    }
+
+    /// A question nobody but its author has answered.
+    pub fn open_question(&self, q: &Note) -> bool {
+        q.kind == Kind::Question
+            && !self
+                .notes
+                .iter()
+                .any(|r| r.reply_to.as_deref() == Some(q.id.as_str()) && r.by_person != q.by_person)
     }
 
     /// End a session.
@@ -1096,6 +1297,257 @@ pub fn note_json(set: &NoteSet, n: &Note, mpp: Option<f64>) -> Value {
     v
 }
 
+/// A slide's notes in numbers, for slide lists and My work.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(default)]
+pub struct Tally {
+    /// All notes.
+    pub notes: usize,
+    pub findings: usize,
+    /// Findings nobody has decided yet.
+    pub proposed: usize,
+    /// Agents' questions nobody has answered.
+    pub questions: usize,
+    /// Sessions still running (live or paused).
+    pub live: usize,
+}
+
+impl Tally {
+    pub fn is_empty(&self) -> bool {
+        self.notes == 0
+    }
+
+    /// Something here waits for a person: a finding to decide or a
+    /// question to answer.
+    pub fn to_review(&self) -> bool {
+        self.proposed > 0 || self.questions > 0
+    }
+
+    /// "3 findings to review, 1 question", or "" when nothing waits.
+    pub fn describe(&self) -> String {
+        let mut parts = Vec::new();
+        let n =
+            |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
+        if self.proposed > 0 {
+            parts.push(n(self.proposed, "finding to review", "findings to review"));
+        }
+        if self.questions > 0 {
+            parts.push(n(self.questions, "question", "questions"));
+        }
+        parts.join(", ")
+    }
+}
+
+/// A markdown report of a slide's notes: each session with its summary,
+/// findings (with their review) and questions with answers. Narration is
+/// left out. `title` heads it, typically the slide's name.
+pub fn report_markdown(set: &NoteSet, title: &str, mpp: Option<f64>) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    let _ = writeln!(out, "# Agent notes: {title}\n");
+    let t = set.tally();
+    let _ = writeln!(
+        out,
+        "{} sessions, {} findings ({} to review), {} open questions.\n",
+        set.sessions.len(),
+        t.findings,
+        t.proposed,
+        t.questions
+    );
+    let quote = |s: &str| {
+        s.lines()
+            .map(|l| format!("> {l}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    for sess in &set.sessions {
+        let notes: Vec<&Note> = set
+            .notes
+            .iter()
+            .filter(|n| n.session == sess.id && n.reply_to.is_none())
+            .collect();
+        if notes.iter().all(|n| n.kind == Kind::Narration) {
+            continue;
+        }
+        let _ = writeln!(
+            out,
+            "## {}\n",
+            if sess.title.is_empty() {
+                "Session"
+            } else {
+                &sess.title
+            }
+        );
+        let mut by = format!("By {}", sess.agent);
+        if let Some(m) = &sess.model {
+            let _ = write!(by, " ({m})");
+        }
+        let _ = write!(by, " for {}", sess.user);
+        if let Some(t) = &sess.started {
+            let _ = write!(by, ", {t}");
+        }
+        let _ = writeln!(out, "{by}. Status: {}.\n", sess.status.name());
+        if !sess.goal.is_empty() {
+            let _ = writeln!(out, "Goal: {}\n", sess.goal);
+        }
+        for n in notes.iter().filter(|n| n.kind == Kind::Summary) {
+            let _ = writeln!(out, "### Summary\n\n{}\n", n.text);
+        }
+        let findings: Vec<&&Note> = notes.iter().filter(|n| n.kind == Kind::Finding).collect();
+        if !findings.is_empty() {
+            let _ = writeln!(out, "### Findings\n");
+            for n in findings {
+                let pin = set
+                    .pin_of(&n.id)
+                    .map_or(String::new(), |p| format!("{p}. "));
+                let mut line = format!("- **{pin}{}**", first_line(&n.text));
+                if let Some(c) = &n.class {
+                    let _ = write!(line, " [{c}]");
+                }
+                if let Some(c) = n.confidence {
+                    let _ = write!(line, " (confidence {})", c.name());
+                }
+                if let Some(a) = &n.anchor {
+                    let r = a.rect();
+                    let _ = write!(
+                        line,
+                        " at {}, x {:.0}, y {:.0}",
+                        a.describe(mpp),
+                        r[0],
+                        r[1]
+                    );
+                }
+                let status = match &n.review {
+                    None => "proposed, not yet reviewed".to_owned(),
+                    Some(r) => format!("{} by {}", r.decision.name(), r.by),
+                };
+                let _ = writeln!(out, "{line}. *{status}*");
+                let rest: Vec<&str> = n.text.lines().skip(1).collect();
+                if !rest.is_empty() {
+                    let _ = writeln!(out, "\n  {}", rest.join("\n  "));
+                }
+                if let Some(o) = n.review.as_ref().and_then(|r| r.original.as_ref()) {
+                    let _ = writeln!(
+                        out,
+                        "\n  The agent wrote:\n\n  {}",
+                        quote(&o.text).replace('\n', "\n  ")
+                    );
+                }
+                for r in set
+                    .notes
+                    .iter()
+                    .filter(|r| r.reply_to.as_deref() == Some(n.id.as_str()))
+                {
+                    let _ = writeln!(out, "  - {}: {}", r.author, first_line(&r.text));
+                }
+            }
+            out.push('\n');
+        }
+        let questions: Vec<&&Note> = notes.iter().filter(|n| n.kind == Kind::Question).collect();
+        if !questions.is_empty() {
+            let _ = writeln!(out, "### Questions\n");
+            for q in questions {
+                let _ = writeln!(out, "- {}", first_line(&q.text));
+                let answers: Vec<&Note> = set
+                    .notes
+                    .iter()
+                    .filter(|r| r.reply_to.as_deref() == Some(q.id.as_str()))
+                    .collect();
+                if answers.is_empty() {
+                    let _ = writeln!(out, "  - *not answered*");
+                }
+                for r in answers {
+                    let _ = writeln!(out, "  - {}: {}", r.author, first_line(&r.text));
+                }
+            }
+            out.push('\n');
+        }
+        let obs: Vec<&&Note> = notes
+            .iter()
+            .filter(|n| n.kind == Kind::Observation)
+            .collect();
+        if !obs.is_empty() {
+            let _ = writeln!(out, "### Observations\n");
+            for n in obs {
+                let _ = writeln!(out, "- {}", first_line(&n.text));
+            }
+            out.push('\n');
+        }
+    }
+    out.trim_end().to_owned() + "\n"
+}
+
+fn first_line(s: &str) -> &str {
+    s.lines().next().unwrap_or("").trim()
+}
+
+/// The notes as GeoJSON: one feature per note, with its anchor as the
+/// geometry (none for unanchored notes) and the note, its session and its
+/// review under the `patina.note` property, so [`from_geojson`] can bring
+/// them back. QuPath and other tools ignore that property.
+pub fn to_geojson(set: &NoteSet) -> Value {
+    let features: Vec<Value> = set
+        .notes
+        .iter()
+        .map(|n| {
+            let geometry = n.anchor.as_ref().map(|a| match a {
+                Anchor::Point { at } => json!({"type": "Point", "coordinates": at}),
+                Anchor::Polygon { points } => {
+                    let mut ring = points.clone();
+                    if ring.first() != ring.last()
+                        && let Some(f) = ring.first().copied()
+                    {
+                        ring.push(f);
+                    }
+                    json!({"type": "Polygon", "coordinates": [ring]})
+                }
+                other => {
+                    let r = other.rect();
+                    json!({"type": "Polygon", "coordinates": [[
+                        [r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]], [r[0], r[1]]
+                    ]]})
+                }
+            });
+            let mut props = json!({
+                "name": first_line(&n.text),
+                "patina.note": n,
+                "patina.session": set.session(&n.session),
+            });
+            if let Some(c) = &n.class {
+                props["classification"] = json!({ "name": c });
+            }
+            json!({ "type": "Feature", "id": n.id, "geometry": geometry, "properties": props })
+        })
+        .collect();
+    json!({ "type": "FeatureCollection", "features": features })
+}
+
+/// The notes in a GeoJSON file written by [`to_geojson`]; other features
+/// are skipped. Errors when the file holds none.
+pub fn from_geojson(v: &Value) -> Result<NoteSet, String> {
+    let features = v["features"]
+        .as_array()
+        .ok_or("not a GeoJSON FeatureCollection")?;
+    let mut set = NoteSet::default();
+    for f in features {
+        let p = &f["properties"];
+        let Ok(n) = serde_json::from_value::<Note>(p["patina.note"].clone()) else {
+            continue;
+        };
+        if let Ok(s) = serde_json::from_value::<Session>(p["patina.session"].clone())
+            && set.session(&s.id).is_none()
+        {
+            set.sessions.push(s);
+        }
+        set.notes.push(n);
+    }
+    if set.notes.is_empty() {
+        return Err("no Patina notes in this file (only files from Export agent notes as GeoJSON have them)".into());
+    }
+    Ok(set)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1165,10 +1617,10 @@ mod tests {
         let id = s.post(post("A finding", Kind::Finding), &a, None).unwrap();
         // Only a person reviews, and then the agent can't change it.
         assert!(
-            s.review(&id, Some(Decision::Accepted), &a, None, None)
+            s.review(&id, Some(Decision::Accepted), &a, None, None, None)
                 .is_err()
         );
-        s.review(&id, Some(Decision::Accepted), &person(), None, None)
+        s.review(&id, Some(Decision::Accepted), &person(), None, None, None)
             .unwrap();
         assert!(
             s.update(&id, &a, Some("changed".into()), None, None, None)
@@ -1352,6 +1804,8 @@ mod tests {
             Op::Review {
                 id: finding.clone(),
                 decision: Some(Decision::Accepted),
+                amend: None,
+                annotation: None,
             },
             &p,
             None,
@@ -1398,5 +1852,175 @@ mod tests {
         // Ended by a person: the agent may start again.
         s.apply(Op::Post(post("back", Kind::Observation)), &a, None)
             .unwrap();
+    }
+    #[test]
+    fn people_amend_promote_and_undo_findings_and_slides_count_them() {
+        let mut s = NoteSet::new();
+        let (a, p) = (agent(), person());
+        let mut f = post("Tumour in the sinus", Kind::Finding);
+        f.anchor = Some(Anchor::Region {
+            rect: [10.0, 10.0, 110.0, 60.0],
+        });
+        f.class = Some("Tumor".into());
+        let finding = s.apply(Op::Post(f), &a, None).unwrap().id.unwrap();
+        let q = s
+            .apply(
+                Op::Post(post("Tumour or reactive?", Kind::Question)),
+                &a,
+                None,
+            )
+            .unwrap()
+            .id
+            .unwrap();
+        s.apply(Op::Post(post("Scanning", Kind::Narration)), &a, None)
+            .unwrap();
+        let t = s.tally();
+        assert_eq!(
+            (t.notes, t.findings, t.proposed, t.questions, t.live),
+            (3, 1, 1, 1, 1)
+        );
+        assert_eq!(t.describe(), "1 finding to review, 1 question");
+        // An agent's own reply doesn't answer its question; a person's does.
+        let mut r = post("Reactive", Kind::Reply);
+        r.reply_to = Some(q.clone());
+        s.apply(Op::Post(r), &p, None).unwrap();
+        assert_eq!(s.tally().questions, 0);
+
+        let review = |decision, amend, annotation| Op::Review {
+            id: finding.clone(),
+            decision,
+            amend,
+            annotation,
+        };
+        // Amend: the person's words show, the agent's are kept.
+        let amend = Amend {
+            text: Some("Isolated tumour cells".into()),
+            class: Some(String::new()),
+            anchor: None,
+        };
+        assert!(
+            s.apply(
+                review(Some(Decision::Amended), Some(amend.clone()), None),
+                &a,
+                None
+            )
+            .is_err()
+        );
+        assert!(
+            s.apply(
+                review(Some(Decision::Accepted), Some(amend.clone()), None),
+                &p,
+                None
+            )
+            .is_err()
+        );
+        s.apply(review(Some(Decision::Amended), Some(amend), None), &p, None)
+            .unwrap();
+        let n = s.note(&finding).unwrap();
+        assert_eq!(n.text, "Isolated tumour cells");
+        assert_eq!(n.class, None);
+        let o = n.review.as_ref().unwrap().original.as_ref().unwrap();
+        assert_eq!(
+            (o.text.as_str(), o.class.as_deref()),
+            ("Tumour in the sinus", Some("Tumor"))
+        );
+        // Amending again keeps the agent's first words.
+        let again = Amend {
+            text: Some("ITC".into()),
+            ..Default::default()
+        };
+        s.apply(review(Some(Decision::Amended), Some(again), None), &p, None)
+            .unwrap();
+        let o = s
+            .note(&finding)
+            .unwrap()
+            .review
+            .clone()
+            .unwrap()
+            .original
+            .unwrap();
+        assert_eq!(o.text, "Tumour in the sinus");
+        assert_eq!(s.tally().proposed, 0);
+        // The report says what the agent wrote and who amended it.
+        let md = report_markdown(&s, "Node 1", Some(0.5));
+        assert!(md.contains("# Agent notes: Node 1"), "{md}");
+        assert!(md.contains("**1. ITC**"), "{md}");
+        assert!(md.contains("amended by jim"), "{md}");
+        assert!(md.contains("> Tumour in the sinus"), "{md}");
+        assert!(md.contains("jim: Reactive"), "{md}");
+        assert!(!md.contains("Scanning"), "{md}");
+        // Undo: the agent's words come back.
+        s.apply(review(None, None, None), &p, None).unwrap();
+        let n = s.note(&finding).unwrap();
+        assert_eq!(
+            (n.text.as_str(), n.class.as_deref()),
+            ("Tumour in the sinus", Some("Tumor"))
+        );
+        assert!(n.review.is_none());
+        // Promote needs the annotation it became.
+        assert!(
+            s.apply(review(Some(Decision::Promoted), None, None), &p, None)
+                .is_err()
+        );
+        s.apply(
+            review(Some(Decision::Promoted), None, Some("a7".into())),
+            &p,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            s.note(&finding)
+                .unwrap()
+                .review
+                .as_ref()
+                .unwrap()
+                .annotation
+                .as_deref(),
+            Some("a7")
+        );
+    }
+
+    #[test]
+    fn notes_go_out_as_geojson_and_come_back_once() {
+        let mut s = NoteSet::new();
+        let (a, p) = (agent(), person());
+        let mut f = post("Fold", Kind::Finding);
+        f.anchor = Some(Anchor::Region {
+            rect: [0.0, 0.0, 50.0, 20.0],
+        });
+        let finding = s.apply(Op::Post(f), &a, None).unwrap().id.unwrap();
+        let mut r = post("Agreed", Kind::Reply);
+        r.reply_to = Some(finding);
+        s.apply(Op::Post(r), &p, None).unwrap();
+        let g = to_geojson(&s);
+        assert_eq!(g["features"][0]["geometry"]["type"], "Polygon");
+        assert!(g["features"][1]["geometry"].is_null());
+        let back = from_geojson(&g).unwrap();
+        // Into another slide's notes: new ids, replies still threaded.
+        let mut other = NoteSet::new();
+        other
+            .apply(Op::Post(post("Mine", Kind::Observation)), &a, None)
+            .unwrap();
+        assert!(
+            other
+                .apply(Op::Import { set: back.clone() }, &a, None)
+                .is_err()
+        );
+        let made = other
+            .apply(Op::Import { set: back.clone() }, &p, None)
+            .unwrap();
+        assert_eq!(made.id.as_deref(), Some("2"));
+        assert_eq!(other.notes.len(), 3);
+        let f2 = &other.notes[1];
+        assert_eq!(other.notes[2].reply_to.as_deref(), Some(f2.id.as_str()));
+        assert_eq!(
+            other.session(&f2.session).unwrap().status,
+            SessionStatus::Done
+        );
+        // A second import adds nothing.
+        let made = other.apply(Op::Import { set: back }, &p, None).unwrap();
+        assert_eq!(made.id.as_deref(), Some("0"));
+        assert_eq!(other.notes.len(), 3);
+        assert!(from_geojson(&json!({"type": "FeatureCollection", "features": []})).is_err());
     }
 }

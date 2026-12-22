@@ -62,6 +62,9 @@ pub struct ServerFile {
     /// [`patina_slide::locations`]).
     #[serde(default)]
     pub storage: Vec<patina_slide::locations::LocationConfig>,
+    /// The DICOM archive (`[dicom]`, see [`crate::dicomweb`]).
+    #[serde(default)]
+    pub dicom: crate::dicomweb::DicomConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

@@ -159,13 +159,15 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `file.open` | Open slide… |  |  | not an MCP tool | Show the file dialog and open a slide file. |
-| `file.open-folder` | Open OME-Zarr folder… |  |  | not an MCP tool | Show a folder dialog and open an OME-Zarr (.zarr) folder. |
+| `file.open-folder` | Open folder (OME-Zarr or DICOM)… |  |  | not an MCP tool | Show a folder dialog and open an OME-Zarr (.zarr) folder, or a folder of CT, MR or PET DICOM files in the slice viewer. |
 | `file.open-url` | Open from server… |  |  | not an MCP tool | Ask for a Patina server or slide URL and open it. |
 | `file.demo` | Open demo slide |  |  |  | Open the generated H&E-like demo slide. |
 | `file.demo-multiplex` | Open multiplex demo slide |  |  | not an MCP tool | Open the generated 6-channel, 16-bit multiplex demo slide. |
 | `file.open-path` | Open slide by path or URL | yes |  | desktop only | Open a slide file (SVS, NDPI, MRXS, OME-TIFF, DICOM...) or a patina-server URL. |
 | `file.import-annotations` | Import annotations… | yes |  | desktop only | Import annotations from a QuPath-compatible GeoJSON file. |
 | `file.export-annotations` | Export annotations… | yes |  | desktop only | Export annotations as QuPath-compatible GeoJSON. |
+| `file.export-notes` | Export agent notes… | yes |  | desktop only | Export the open slide's agent notes as a markdown report or as GeoJSON. |
+| `file.import-notes` | Import agent notes… | yes |  | desktop only | Bring agent notes exported from another slide or computer into the open slide's notes; notes already here are skipped. |
 
 ## `go`
 
@@ -268,7 +270,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `notes.list` | List notes | yes | yes |  | The open slide's notes and sessions: earlier sessions' findings, the person's replies to your questions, and which findings they accepted or rejected. |
 | `notes.focus` | Show where the agent is looking | yes |  |  | Draw a labelled box on the slide where you are looking now, without moving the person's view. It fades after 10 seconds; nothing is saved. |
 | `notes.end` | End notes session | yes |  |  | End your notes session on the open slide, with a closing summary. |
-| `notes.review` | Review a finding | yes |  |  | Accept or reject an agent's finding (a person only). |
+| `notes.review` | Review a finding | yes |  |  | Accept, amend, reject or make an annotation of an agent's finding (a person only). |
+| `notes.report` | Agent notes report | yes | yes |  | The open slide's notes as a markdown report: each session's summary, findings with their review, and questions with answers. |
 | `notes.ask` | Ask the person | yes |  |  | Ask the person watching a question in the Notes panel (with a pin when anchored) and wait for their answer: returns answer (their words, or null if they have not answered within timeout; ask again later with notes_wait or notes_list). Ask when the answer changes what you do next, not for things you can check yourself. |
 | `notes.wait` | Wait for the person | yes | yes |  | Wait until the person does something on this slide's notes: replies or asks you something (notes), accepts or rejects one of your findings (notes with review), or pauses, resumes or stops your session (sessions). Returns what changed and rev to pass as since next time; timed_out when nothing did. To stay on a slide when asked to, call it again in a loop; stop when they stop your session or after 30 idle minutes. |
 | `notes.control` | Pause or stop an agent | yes |  |  | Pause, resume or stop an agent's notes session on this slide (a person only). While paused or stopped, that agent's calls to this window are held or refused. |
@@ -425,6 +428,20 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `selection.clear` | Clear cell selection |  |  |  | Clear the cell selection. |
 | `selection.invert` | Invert cell selection |  |  |  | Select every cell that is not selected, and none that is. |
 | `selection.get` | Cell selection | yes | yes |  | The selected cells: count, table rows, ids, bounds and class counts. |
+
+## `series`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `series.open` | Open DICOM series | yes |  |  | Open a radiology series from DICOM files on disk in the slice viewer. Returns the series found and the view. |
+| `series.state` | Series view | yes | yes |  | The open series: modality, size, spacing, slice shown, window, loading progress. |
+| `series.slice` | Go to slice | yes |  |  | Show another slice by number, by a step, or by position in mm. |
+| `series.window` | Set window/level | yes |  |  | Set the display window by preset or by width and centre (level), in modality units (HU for CT). |
+| `series.invert` | Invert series | yes |  |  | Show the series black on white, or back. |
+| `series.zoom` | Zoom series | yes |  |  | Zoom the slice view: fit it, set a zoom (1 = fit) or multiply by a factor. |
+| `series.choose` | Choose series | yes |  |  | Show another series found at the opened path (see the state's series list). |
+| `series.probe` | Pixel value | yes | yes |  | The value at a pixel (column x, row y) of a slice: Hounsfield units for CT. |
+| `series.close` | Close series | yes |  |  | Close the slice viewer. |
 
 ## `server`
 

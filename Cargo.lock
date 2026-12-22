@@ -1128,6 +1128,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "charls"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "461ee0e8f15d5a4a14c6d79e7cf593a85d28e635e4ce7211c93ac649f03cfb5f"
+dependencies = [
+ "charls-sys",
+]
+
+[[package]]
+name = "charls-sys"
+version = "2.4.6+charls.2.4.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc3ade47233f5da8e23735191366ed0e52a96a4dcb4fb50ecd18faefc87c3185"
+dependencies = [
+ "cmake",
+ "link-cplusplus",
+]
+
+[[package]]
 name = "chrono"
 version = "0.4.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1843,7 +1862,22 @@ dependencies = [
  "num-traits",
  "safe-transmute",
  "smallvec",
- "snafu",
+ "snafu 0.8.9",
+]
+
+[[package]]
+name = "dicom-core"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aa143c4f4294379852028025b897d398b0d4735a5694e7c46c92d80c5ad68e85"
+dependencies = [
+ "chrono",
+ "either",
+ "itertools 0.15.0",
+ "num-traits",
+ "safe-transmute",
+ "smallvec",
+ "snafu 0.9.2",
 ]
 
 [[package]]
@@ -1852,7 +1886,17 @@ version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "057250ea38d2e716cfde2f0c211f07c53be307c98b2bc6bf0e4f330f8e506968"
 dependencies = [
- "dicom-core",
+ "dicom-core 0.9.1",
+ "once_cell",
+]
+
+[[package]]
+name = "dicom-dictionary-std"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd7263f5b14fa4149712c0ec01c0a6fdcbe37ad54d55df268a342fe68ef00444"
+dependencies = [
+ "dicom-core 0.10.1",
  "once_cell",
 ]
 
@@ -1863,10 +1907,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "56549901e22b413185a8d81abf3247bd221e9c61463e549aa425e19192594ad6"
 dependencies = [
  "byteordered",
- "dicom-core",
- "dicom-dictionary-std",
+ "dicom-core 0.9.1",
+ "dicom-dictionary-std 0.9.0",
  "encoding",
- "snafu",
+ "snafu 0.8.9",
+]
+
+[[package]]
+name = "dicom-encoding"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "79b2af265310a0cd00114910fe94922a279a56202c8ad16fe927b0f6173614f7"
+dependencies = [
+ "byteordered",
+ "dicom-core 0.10.1",
+ "dicom-dictionary-std 0.10.1",
+ "encoding",
+ "snafu 0.9.2",
+]
+
+[[package]]
+name = "dicom-json"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "88621928409de14ad64e1cb7c91bf80c73f9fbc1af185c60d0c97666b362e60a"
+dependencies = [
+ "base64 0.23.1",
+ "dicom-core 0.10.1",
+ "dicom-dictionary-std 0.10.1",
+ "dicom-object 0.10.1",
+ "num-traits",
+ "serde",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -1876,14 +1949,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "856997c674ce9968cb8c8c712121a1234f4e7b135abf82e68976c88a5cd4fa1e"
 dependencies = [
  "byteordered",
- "dicom-core",
- "dicom-dictionary-std",
- "dicom-encoding",
- "dicom-parser",
- "dicom-transfer-syntax-registry",
+ "dicom-core 0.9.1",
+ "dicom-dictionary-std 0.9.0",
+ "dicom-encoding 0.9.1",
+ "dicom-parser 0.9.1",
+ "dicom-transfer-syntax-registry 0.9.1",
  "itertools 0.14.0",
  "smallvec",
- "snafu",
+ "snafu 0.8.9",
+ "tracing",
+]
+
+[[package]]
+name = "dicom-object"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "378b9d8872069f3a900c7ed66f1c3d55a647a2c29ccd3d3697b9e681e38601f8"
+dependencies = [
+ "byteordered",
+ "dicom-core 0.10.1",
+ "dicom-dictionary-std 0.10.1",
+ "dicom-encoding 0.10.1",
+ "dicom-parser 0.10.1",
+ "dicom-transfer-syntax-registry 0.10.1",
+ "itertools 0.15.0",
+ "smallvec",
+ "snafu 0.9.2",
  "tracing",
 ]
 
@@ -1893,11 +1984,42 @@ version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00cf850526cebadfc09f436c05131a3b3aca8448e778173baca007f3d9080011"
 dependencies = [
- "dicom-core",
- "dicom-dictionary-std",
- "dicom-encoding",
+ "dicom-core 0.9.1",
+ "dicom-dictionary-std 0.9.0",
+ "dicom-encoding 0.9.1",
  "smallvec",
- "snafu",
+ "snafu 0.8.9",
+ "tracing",
+]
+
+[[package]]
+name = "dicom-parser"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "515e403bfc31a96d639f6763794e9ca39315495f090dbc04ca66543fe6aa756b"
+dependencies = [
+ "dicom-core 0.10.1",
+ "dicom-dictionary-std 0.10.1",
+ "dicom-encoding 0.10.1",
+ "smallvec",
+ "snafu 0.9.2",
+ "tracing",
+]
+
+[[package]]
+name = "dicom-pixeldata"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4d9507a2e372845943e6bca1e745026a07f34dcf6ca99ecbc5658288b4613106"
+dependencies = [
+ "byteorder",
+ "dicom-core 0.10.1",
+ "dicom-dictionary-std 0.10.1",
+ "dicom-encoding 0.10.1",
+ "dicom-object 0.10.1",
+ "dicom-transfer-syntax-registry 0.10.1",
+ "num-traits",
+ "snafu 0.9.2",
  "tracing",
 ]
 
@@ -1908,8 +2030,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "791d6e5edc1a12398279ace1dd9f31c11cdb3ce2a7b8c324e656238540320d09"
 dependencies = [
  "byteordered",
- "dicom-core",
- "dicom-encoding",
+ "dicom-core 0.9.1",
+ "dicom-encoding 0.9.1",
+ "lazy_static",
+ "tracing",
+]
+
+[[package]]
+name = "dicom-transfer-syntax-registry"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "93fccc295971fd942d8b1b3573229ca2d48746afd51df6650acf353313f1626f"
+dependencies = [
+ "byteordered",
+ "charls",
+ "dicom-core 0.10.1",
+ "dicom-encoding 0.10.1",
+ "flate2",
+ "jpeg-decoder",
+ "jpeg-encoder",
+ "jpeg2k",
  "lazy_static",
  "tracing",
 ]
@@ -4087,10 +4227,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "jpeg-decoder"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
+
+[[package]]
 name = "jpeg-encoder"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b454d911ac55068f53495488d8ccd0646eaa540c033a28ee15b07838afafb01f"
+
+[[package]]
+name = "jpeg2k"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be2982db6b9f254c9df44d89bcfdc758924d538f576d9649f5b10008150f2a60"
+dependencies = [
+ "anyhow",
+ "log",
+ "openjpeg-sys",
+ "thiserror 1.0.69",
+]
 
 [[package]]
 name = "js-sys"
@@ -5350,6 +5508,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "openjpeg-sys"
+version = "1.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92682cb92e7b01e2c020cf8ec12f3374558924bb24621df1112d8a7c93d419ef"
+dependencies = [
+ "cc",
+ "libc",
+]
+
+[[package]]
 name = "openssl-probe"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5574,6 +5742,7 @@ dependencies = [
  "patina-macos",
  "patina-phi",
  "patina-project",
+ "patina-radiology",
  "patina-register",
  "patina-remote",
  "patina-server",
@@ -5635,6 +5804,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "patina-dicom-store"
+version = "0.2.0"
+dependencies = [
+ "dicom-core 0.10.1",
+ "dicom-dictionary-std 0.10.1",
+ "dicom-json",
+ "dicom-object 0.10.1",
+ "log",
+ "patina-radiology",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
 name = "patina-ext-example"
 version = "0.2.0"
 dependencies = [
@@ -5671,9 +5859,9 @@ name = "patina-phi"
 version = "0.2.0"
 dependencies = [
  "ab_glyph",
- "dicom-core",
- "dicom-dictionary-std",
- "dicom-object",
+ "dicom-core 0.9.1",
+ "dicom-dictionary-std 0.9.0",
+ "dicom-object 0.9.1",
  "flate2",
  "geo",
  "image",
@@ -5708,6 +5896,21 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "patina-radiology"
+version = "0.2.0"
+dependencies = [
+ "dicom-core 0.10.1",
+ "dicom-dictionary-std 0.10.1",
+ "dicom-object 0.10.1",
+ "dicom-pixeldata",
+ "log",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5761,9 +5964,11 @@ dependencies = [
  "patina-analysis",
  "patina-catalog",
  "patina-core",
+ "patina-dicom-store",
  "patina-figure",
  "patina-phi",
  "patina-project",
+ "patina-radiology",
  "patina-remote",
  "patina-slide",
  "patina-stats",
@@ -7563,7 +7768,16 @@ version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e84b3f4eacbf3a1ce05eac6763b4d629d60cbc94d632e4092c54ade71f1e1a2"
 dependencies = [
- "snafu-derive",
+ "snafu-derive 0.8.9",
+]
+
+[[package]]
+name = "snafu"
+version = "0.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e45cb604038abb7b926b679887b3226d8d0f23874b66623625a0454be425a4b7"
+dependencies = [
+ "snafu-derive 0.9.2",
 ]
 
 [[package]]
@@ -7571,6 +7785,18 @@ name = "snafu-derive"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c1c97747dbf44bb1ca44a561ece23508e99cb592e862f22222dcf42f51d1e451"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "snafu-derive"
+version = "0.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "287f59010008f0d7cf5e3b03196d666c1acc46c8d3e9cf34c28a1a7157601e72"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -9489,11 +9715,11 @@ dependencies = [
  "base64 0.22.1",
  "byteorder",
  "cfb",
- "dicom-core",
- "dicom-dictionary-std",
- "dicom-object",
- "dicom-parser",
- "dicom-transfer-syntax-registry",
+ "dicom-core 0.9.1",
+ "dicom-dictionary-std 0.9.0",
+ "dicom-object 0.9.1",
+ "dicom-parser 0.9.1",
+ "dicom-transfer-syntax-registry 0.9.1",
  "image",
  "j2k",
  "j2k-core",

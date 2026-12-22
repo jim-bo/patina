@@ -860,6 +860,14 @@ pub trait Viewer {
     fn compare_ref(&self) -> Option<&dyn Compare> {
         None
     }
+
+    // ---- Radiology: the slice viewer ----
+
+    /// One `series.*` command (`op` is the part after `series.`): open a
+    /// DICOM series from disk, move through slices, set the window.
+    fn series_op(&mut self, _op: &str, _args: &Value) -> CommandResult {
+        Err("the radiology slice viewer is not available here".into())
+    }
 }
 
 /// Comparing slides (Phase 7): several panes, links between them,
