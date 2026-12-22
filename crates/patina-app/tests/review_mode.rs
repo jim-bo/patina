@@ -240,6 +240,31 @@ fn review_mode_walks_the_cases_on_this_computer() {
     assert!(h.query_by_label("a ring around the tissue").is_some());
     shot(&mut h, "review-mode.png");
 
+    // An agent's finding on the open slide shows in the bar; the reviewer
+    // accepts it from there without leaving the case (Phase 15).
+    run(
+        &mut h,
+        "notes.post",
+        json!({"kind": "finding", "text": "Pen ring at the top edge", "anchor": {"region": [10, 10, 200, 120]}}),
+    );
+    run(&mut h, "notes.panel", json!({"open": false}));
+    settle(&mut h);
+    assert!(h.query_by_label("AI: 1 finding to review").is_some());
+    // My work lists the slide under From agents.
+    let w = run(&mut h, "work.list", json!({}));
+    assert_eq!(w["local"]["notes"][0]["slide"], id("s1"), "{w}");
+    assert_eq!(w["local"]["notes"][0]["case"], "A", "{w}");
+    h.query_by_label("AI: 1 finding to review").unwrap().click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Pen ring at the top edge").is_some());
+    h.query_by_label("Accept").unwrap().click();
+    settle(&mut h);
+    let listed = run(&mut h, "notes.list", json!({"kind": "finding"}));
+    assert_eq!(listed["notes"][0]["status"], "accepted", "{listed}");
+    assert!(h.query_by_label("AI: 1 finding to review").is_none());
+    let w = run(&mut h, "work.list", json!({}));
+    assert!(w["local"]["notes"].is_null(), "{w}");
+
     // ---- Sign off moves on by default: A's other slide, then case B.
     answer(&mut h, "strip");
     // The sheet keeps its sections open once answered (bug 45).

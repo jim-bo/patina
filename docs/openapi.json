@@ -13328,6 +13328,13 @@
               "$ref": "#/components/schemas/TaskItem"
             },
             "description": "Person steps of other workflows (slide QC, ...) waiting on this\nperson, one per slide and step ([`crate::workflow::my_tasks`])."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotesItem"
+            },
+            "description": "Slides with agent findings to review or questions to answer\n([`notes_items`])."
           }
         }
       },
@@ -13547,6 +13554,41 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "NotesItem": {
+        "type": "object",
+        "description": "A slide whose agent notes wait for the person: findings to review or\nquestions to answer (Phase 15).",
+        "required": [
+          "project",
+          "project_name",
+          "slide",
+          "slide_name",
+          "notes"
+        ],
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "slide": {
+            "type": "string"
+          },
+          "slide_name": {
+            "type": "string"
+          },
+          "case": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The slide's case, when it has one."
+          },
+          "notes": {
+            "$ref": "#/components/schemas/Tally"
           }
         }
       },
@@ -15547,6 +15589,14 @@
             "description": "Sessions still running (live or paused).",
             "default": 0,
             "minimum": 0
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The accounts the agents acted for whose findings or questions\nwait: their My work lists the slide.",
+            "default": []
           }
         }
       },

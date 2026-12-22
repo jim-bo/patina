@@ -60,7 +60,10 @@ side panel, so it never covers either:
   grey waiting for the check or a second check), the open case outlined.
   Hover for the case's stage; click to open it. Then slides per stage and
   a progress bar of cases done.
-- **Row 3**: what an agent's triage said of the open case, when there is
+- **Row 3**: **AI: n findings to review** when an agent left findings or
+  questions on the open slide ([notes.md](notes.md#reviewing-a-projects-notes)):
+  its menu has **Show**, **Accept** and **Reject** for each; then what an
+  agent's triage said of the open case, when there is
   one ([review.md](review.md#an-agents-triage)); the open case's slides when it has more than one (click to
   open), and what moving on just did, with **Stay on …** to go back.
 

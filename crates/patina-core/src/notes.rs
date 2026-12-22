@@ -1196,7 +1196,13 @@ impl NoteSet {
                     }
                 }
                 Kind::Question if self.open_question(n) => t.questions += 1,
-                _ => {}
+                _ => continue,
+            }
+            if (n.proposed() || (n.kind == Kind::Question && self.open_question(n)))
+                && let Some(s) = self.session(&n.session)
+                && !t.users.contains(&s.user)
+            {
+                t.users.push(s.user.clone());
             }
         }
         t.live = self
@@ -1298,7 +1304,7 @@ pub fn note_json(set: &NoteSet, n: &Note, mpp: Option<f64>) -> Value {
 }
 
 /// A slide's notes in numbers, for slide lists and My work.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(default)]
 pub struct Tally {
@@ -1311,6 +1317,10 @@ pub struct Tally {
     pub questions: usize,
     /// Sessions still running (live or paused).
     pub live: usize,
+    /// The accounts the agents acted for whose findings or questions
+    /// wait: their My work lists the slide.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub users: Vec<String>,
 }
 
 impl Tally {

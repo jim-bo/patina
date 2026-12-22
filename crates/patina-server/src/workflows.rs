@@ -232,7 +232,44 @@ pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResul
     }
     let mut out = work::my_work(me, items);
     out.tasks = tasks;
+    out.notes = notes_for(st, user).await;
     Ok(out)
+}
+
+/// Slides whose agent notes, written for `user`, wait for them: in every
+/// project they can see (Phase 15).
+async fn notes_for(st: &Server, user: &crate::db::User) -> Vec<work::NotesItem> {
+    let mut out = Vec::new();
+    let Ok(rows) = st.db.projects() else {
+        return out;
+    };
+    let q = SlideQuery {
+        filter: patina_core::project::SlideFilter {
+            notes_to_review: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    for row in rows {
+        if !st.access(user, &row).is_ok_and(|a| a.allows(Action::View)) {
+            continue;
+        }
+        let Ok(h) = st.handle(&row) else { continue };
+        let Ok(slides) = h.store.query_slides(&p_id(&h), &q).await else {
+            continue;
+        };
+        if slides.is_empty() {
+            continue;
+        }
+        let name = project_name(&h).await;
+        out.extend(work::notes_items(
+            Some(&user.login),
+            &row.uuid,
+            &name,
+            &slides,
+        ));
+    }
+    out
 }
 
 #[utoipa::path(

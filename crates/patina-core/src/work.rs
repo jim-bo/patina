@@ -703,6 +703,56 @@ pub struct MyWork {
     /// person, one per slide and step ([`crate::workflow::my_tasks`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<crate::workflow::TaskItem>,
+    /// Slides with agent findings to review or questions to answer
+    /// ([`notes_items`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<NotesItem>,
+}
+
+impl MyWork {
+    /// Nothing to show.
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty() && self.tasks.is_empty() && self.notes.is_empty()
+    }
+}
+
+/// A slide whose agent notes wait for the person: findings to review or
+/// questions to answer (Phase 15).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct NotesItem {
+    pub project: String,
+    pub project_name: String,
+    pub slide: String,
+    pub slide_name: String,
+    /// The slide's case, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub case: Option<String>,
+    pub notes: crate::notes::Tally,
+}
+
+/// `slides` whose agent notes wait for a person. With `login`, only those
+/// whose agents acted for that account (a server); without, all (the
+/// person at a desktop, where agents act as "agent").
+pub fn notes_items(
+    login: Option<&str>,
+    project: &str,
+    project_name: &str,
+    slides: &[Slide],
+) -> Vec<NotesItem> {
+    slides
+        .iter()
+        .filter(|s| s.notes.to_review())
+        .filter(|s| login.is_none_or(|l| s.notes.users.iter().any(|u| u == l)))
+        .map(|s| NotesItem {
+            project: project.to_owned(),
+            project_name: project_name.to_owned(),
+            slide: s.id.clone(),
+            slide_name: s.name.clone(),
+            case: s.value(CASE_KEY).map(str::to_owned),
+            notes: s.notes.clone(),
+        })
+        .collect()
 }
 
 /// The cases of `rows` assigned to `login`, as work items.
@@ -802,6 +852,7 @@ pub fn my_work(login: &str, mut items: Vec<WorkItem>) -> MyWork {
         counts,
         items,
         tasks: Vec::new(),
+        notes: Vec::new(),
     }
 }
 
@@ -1174,5 +1225,29 @@ mod tests {
         w.due = None;
         w.kind = "qc".into();
         assert!(w.normalise().is_err());
+    }
+    #[test]
+    fn slides_with_agent_findings_are_work_for_the_person_they_were_for() {
+        use crate::notes::Tally;
+        let mut a = slide("s1", Some("A"), &[]);
+        a.notes = Tally {
+            notes: 3,
+            findings: 2,
+            proposed: 1,
+            users: vec!["jim".into()],
+            ..Default::default()
+        };
+        let mut done = slide("s2", None, &[]);
+        done.notes = Tally {
+            notes: 1,
+            findings: 1,
+            ..Default::default()
+        };
+        let slides = [a, done, slide("s3", None, &[])];
+        let all = notes_items(None, "p", "Nodes", &slides);
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].case.as_deref(), Some("A"));
+        assert_eq!(notes_items(Some("jim"), "p", "Nodes", &slides).len(), 1);
+        assert!(notes_items(Some("ann"), "p", "Nodes", &slides).is_empty());
     }
 }
