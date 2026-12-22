@@ -20,6 +20,7 @@ pub struct Phantom {
     pub thickness_mm: f64,
     pub series_uid: String,
     pub description: String,
+    pub series_number: i32,
     /// Write files in this order of slice index, named `0001.dcm`...,
     /// so file order is not slice order.
     pub shuffle: bool,
@@ -34,6 +35,7 @@ impl Default for Phantom {
             thickness_mm: 2.5,
             series_uid: "1.2.826.0.1.3680043.10.1234.1".into(),
             description: "Phantom".into(),
+            series_number: 1,
             shuffle: true,
         }
     }
@@ -95,6 +97,18 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
     put(tags::MODALITY, VR::CS, s("CT"));
     put(tags::SERIES_DESCRIPTION, VR::LO, s(&p.description));
     put(tags::BODY_PART_EXAMINED, VR::CS, s("CHEST"));
+    put(tags::SERIES_NUMBER, VR::IS, s(&p.series_number.to_string()));
+    // A made-up patient, so archive tests have study fields to compare.
+    put(tags::PATIENT_NAME, VR::PN, s("Phantom^Test"));
+    put(tags::PATIENT_ID, VR::LO, s("PHANTOM-001"));
+    put(tags::PATIENT_BIRTH_DATE, VR::DA, s("19700101"));
+    put(tags::PATIENT_SEX, VR::CS, s("O"));
+    put(tags::STUDY_DATE, VR::DA, s("20261221"));
+    put(tags::STUDY_TIME, VR::TM, s("101500"));
+    put(tags::ACCESSION_NUMBER, VR::SH, s("ACC-0001"));
+    put(tags::STUDY_ID, VR::SH, s("1"));
+    put(tags::STUDY_DESCRIPTION, VR::LO, s("Phantom study"));
+    put(tags::REFERRING_PHYSICIAN_NAME, VR::PN, s(""));
     // Instance numbers run backwards, so sorting by them would be wrong.
     put(
         tags::INSTANCE_NUMBER,

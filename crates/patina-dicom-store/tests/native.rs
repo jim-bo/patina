@@ -1,0 +1,112 @@
+//! Store, find, retrieve and delete with the native archive, using phantom
+//! CT series written as real DICOM files.
+
+use patina_dicom_store::{DicomStore, Error, NativeStore, Outcome};
+use patina_radiology::testing::{Phantom, write_phantom};
+
+fn files(dir: &std::path::Path, p: &Phantom) -> Vec<Vec<u8>> {
+    write_phantom(dir, p)
+        .unwrap()
+        .iter()
+        .map(|f| std::fs::read(f).unwrap())
+        .collect()
+}
+
+#[test]
+fn store_find_retrieve_delete() {
+    let src = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let a = Phantom {
+        slices: 6,
+        ..Phantom::default()
+    };
+    let b = Phantom {
+        slices: 3,
+        series_uid: "1.2.826.0.1.3680043.10.1234.2".into(),
+        description: "Bone".into(),
+        ..Phantom::default()
+    };
+    let fa = files(&src.path().join("a"), &a);
+    let fb = files(&src.path().join("b"), &b);
+
+    let store = NativeStore::open(root.path()).unwrap();
+    for f in fa.iter().chain(&fb) {
+        assert_eq!(store.store(f).unwrap().outcome, Outcome::Stored);
+    }
+    assert_eq!(store.store(&fa[0]).unwrap().outcome, Outcome::Unchanged);
+
+    let studies = store.studies().unwrap();
+    assert_eq!(studies.len(), 1);
+    let st = &studies[0];
+    assert_eq!((st.series, st.instances), (2, 9));
+    assert_eq!(st.modalities, vec!["CT".to_owned()]);
+
+    let series = store.series(&st.study_instance_uid).unwrap();
+    assert_eq!(series.len(), 2);
+    let sa = series
+        .iter()
+        .find(|s| s.series_instance_uid == a.series_uid)
+        .unwrap();
+    assert_eq!(sa.instances, 6);
+    assert_eq!(sa.series_description, "Phantom");
+
+    let inst = store.instances(&a.series_uid).unwrap();
+    assert_eq!(inst.len(), 6);
+    // Sorted by instance number (the phantom numbers slices backwards).
+    let nums: Vec<i64> = inst.iter().map(|i| i.instance_number.unwrap()).collect();
+    assert_eq!(nums, vec![1, 2, 3, 4, 5, 6]);
+    let got = store.retrieve(&inst[0].sop_instance_uid).unwrap();
+    assert!(fa.contains(&got), "retrieve returns the stored bytes");
+
+    // Same UIDs, different bytes: the series is re-sent with a new description.
+    let src2 = tempfile::tempdir().unwrap();
+    let a2 = Phantom {
+        description: "Phantom v2".into(),
+        ..a.clone()
+    };
+    let fa2 = files(src2.path(), &a2);
+    assert_eq!(store.store(&fa2[0]).unwrap().outcome, Outcome::Replaced);
+    let sa = store
+        .series(&st.study_instance_uid)
+        .unwrap()
+        .into_iter()
+        .find(|s| s.series_instance_uid == a.series_uid)
+        .unwrap();
+    assert_eq!(sa.series_description, "Phantom v2");
+
+    // The index survives reopening.
+    drop(store);
+    let store = NativeStore::open(root.path()).unwrap();
+    assert_eq!(store.study(&st.study_instance_uid).unwrap().instances, 9);
+
+    assert_eq!(store.delete_instance(&inst[0].sop_instance_uid).unwrap(), 1);
+    assert!(matches!(
+        store.retrieve(&inst[0].sop_instance_uid),
+        Err(Error::NotFound(_))
+    ));
+    assert_eq!(store.delete_series(&b.series_uid).unwrap(), 3);
+    assert_eq!(store.study(&st.study_instance_uid).unwrap().series, 1);
+    assert_eq!(store.delete_study(&st.study_instance_uid).unwrap(), 5);
+    assert!(store.studies().unwrap().is_empty());
+    assert!(matches!(
+        store.delete_study(&st.study_instance_uid),
+        Err(Error::NotFound(_))
+    ));
+    // No files are left behind.
+    let left: Vec<_> = std::fs::read_dir(root.path().join("studies"))
+        .unwrap()
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn refuses_what_is_not_dicom() {
+    let root = tempfile::tempdir().unwrap();
+    let store = NativeStore::open(root.path()).unwrap();
+    assert!(matches!(store.store(b"hello"), Err(Error::NotDicom(_))));
+    let mut fake = vec![0u8; 128];
+    fake.extend_from_slice(b"DICM");
+    fake.extend_from_slice(&[0u8; 16]);
+    assert!(store.store(&fake).is_err());
+    assert!(store.studies().unwrap().is_empty());
+}
