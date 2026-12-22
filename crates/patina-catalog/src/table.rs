@@ -24,10 +24,6 @@ const BUILTIN_TABLES: &[(&str, &str)] = &[
         "cptac-ov.tsv",
         include_str!("../../../catalog/tables/cptac-ov.tsv"),
     ),
-    (
-        "tcga-rad-path.tsv",
-        include_str!("../../../catalog/tables/tcga-rad-path.tsv"),
-    ),
 ];
 
 /// Layer tables (see [`crate::layers`]): one row per slide that a layer

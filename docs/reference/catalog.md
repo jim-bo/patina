@@ -561,7 +561,7 @@ The IDC entries so far, all CC BY 4.0:
 | Entry | Slides | Patients | Size | Notes |
 | --- | --- | --- | --- | --- |
 | `cptac-ov` | 222 | 73 | 58 GB | ovarian serous cystadenocarcinoma; JPEG 2000 tiles, label and overview |
-| `tcga-rad-path` | 3 | 3 | 4.1 GB | kidney, lung and prostate cancer: patients whose CT, MR or PET is in IDC too |
+| `tcga-rad-path` | 3 | 3 | 4.0 GB | kidney, lung and prostate cancer: patients whose CT, MR or PET is in IDC too |
 | `cptac-coad` | 372 | 178 | 70 GB | colon adenocarcinoma |
 | `cmb-pca` | 66 | 50 | 48 GB | Cancer Moonshot Biobank prostate (63 prostate, 3 lung), FFPE |
 

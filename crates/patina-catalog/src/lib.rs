@@ -420,6 +420,10 @@ const BUILTIN_LOCKS: &[(&str, &str)] = &[
         include_str!("../../../catalog/locks/tcga-dlbc@2026-12-13.lock.tsv"),
     ),
     (
+        "tcga-rad-path@2026-12-22.lock.tsv",
+        include_str!("../../../catalog/locks/tcga-rad-path@2026-12-22.lock.tsv"),
+    ),
+    (
         "tcga-uvm@2026-12-13.lock.tsv",
         include_str!("../../../catalog/locks/tcga-uvm@2026-12-13.lock.tsv"),
     ),

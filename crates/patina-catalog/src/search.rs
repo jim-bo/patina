@@ -418,13 +418,7 @@ mod tests {
         assert_eq!(ids("has:region-annotations"), vec!["camelyon16"]);
         assert_eq!(
             ids("licence:open"),
-            vec![
-                "camelyon16",
-                "cmb-pca",
-                "cptac-coad",
-                "cptac-ov",
-                "tcga-rad-path"
-            ]
+            vec!["camelyon16", "cmb-pca", "cptac-coad", "cptac-ov"]
         );
         assert_eq!(ids("ovary"), vec!["cptac-ov"]);
         // Values of one facet are alternatives.
