@@ -12,7 +12,9 @@
 // cells and their classes, opens the classic viewer, and that the phone
 // layout works too, and that switching channels shows at once while their
 // tiles are slow to come, and that tiles that failed load by themselves
-// later. No request may be refused as a change.
+// later. The data catalog's pages list its slides, find one, open it from
+// its tile pack, and say so when close-ups are paused for the month. No
+// request may be refused as a change.
 //
 //   scripts/build-web.sh
 //   node e2e/shell/view-only.mjs [target/debug/patina-server] [crates/patina-app/dist] [synthetic_data example]
@@ -113,15 +115,30 @@ const site = mkdtempSync(join(tmpdir(), "patina-view-only-site-"));
 cpSync("deploy/cloudflare/public", site, { recursive: true });
 execFileSync("deploy/cloudflare/scripts/app.sh", [dist, join(site, "app")], { stdio: "inherit" });
 
+// The data catalog, as scripts/catalog.py lists it: one dataset with one
+// generated slide, its zoomed-out levels in a tile pack.
+const PACKED = "patina:synthetic?size=30000x20000";
+const packs = mkdtempSync(join(tmpdir(), "patina-view-only-packs-"));
+const packed = JSON.parse(execFileSync(bin, ["pack-tiles", "--out", packs, "--max-mpx", "4"], { input: `${PACKED}\n` }));
+const list = (path, value) => {
+  mkdirSync(join(site, "catalog-data", path, ".."), { recursive: true });
+  writeFileSync(join(site, "catalog-data", path), typeof value === "string" ? value : JSON.stringify(value));
+};
+list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: "Made-up tissue", description: "One generated slide.", homepage: "https://example.org", citation: "doi:10.0/none", licence: "CC-BY-4.0", organs: ["skin"], stains: ["H&E"], slides: 1, pages: 1 }] });
+list("made-up/0.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: { Stain: "H&E", Organ: "skin" } }]);
+list("made-up/all.tsv", `image\tcase\tslide\tstain\torgan\n${packed.image}\tCASE-1\tMADE-UP-1\tH&E\tskin\n`);
+list(`images/${packed.image.slice(0, 2)}.json`, { [packed.image]: ["made-up", 0, PACKED] });
+
 // R2, from a folder: what the Worker reads. Tiles not in it come from the
 // tile server (below), and are kept in memory as R2 would keep them.
 function folderBucket(dir) {
   const kept = new Map();
   return {
-    async get(key) {
+    async get(key, { range } = {}) {
       if (kept.has(key)) {
-        const { bytes, type } = kept.get(key);
-        return { httpMetadata: { contentType: type }, arrayBuffer: async () => bytes, text: async () => new TextDecoder().decode(bytes), body: new Blob([bytes]).stream() };
+        const { bytes: all, type } = kept.get(key);
+        const bytes = range ? all.slice(range.offset, range.offset + range.length) : all;
+        return { size: all.byteLength, httpMetadata: { contentType: type }, arrayBuffer: async () => new Uint8Array(bytes).buffer, text: async () => new TextDecoder().decode(bytes), body: new Blob([bytes]).stream() };
       }
       const p = join(dir, key);
       if (!key || key.includes("..") || !existsSync(p) || !statSync(p).isFile()) return null;
@@ -150,6 +167,7 @@ const assets = {
 };
 const worker = (await import(pathToFileURL(resolve("deploy/cloudflare/src/worker.js")).href)).default;
 const bucket = folderBucket(snap);
+await bucket.put(`packs/overview/1/${packed.image}.pack`, new Uint8Array(readFileSync(packed.file)));
 // The tile server container, played by the server itself: generated
 // slides are not public, so it is asked as the administrator.
 const tileServer = {
@@ -165,6 +183,9 @@ const tileServer = {
 // is a person's (for all of it: a page's own setting misses the beacon sent
 // as it closes).
 const rows = [];
+// The month's budget for the tile server is spent: catalog slides show what
+// their pack holds.
+const LEDGER = { getByName: () => ({ lease: async () => ({ ok: false, why: "paused" }), state: async () => ({ paused: true, until: "2027-01-01T00:00:00.000Z" }), viewed: async () => {}, stored: async () => {} }) };
 const env = { SNAPSHOT: bucket, TILES: bucket, ASSETS: assets, TILE_SERVER: tileServer, EVENTS: { writeDataPoint: (p) => rows.push(p) } };
 const PERSON = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 const ctx = { waitUntil: (p) => p?.catch?.(() => {}) };
@@ -433,6 +454,41 @@ try {
       .catch(() => check(false, "failed tiles were not tried again"));
     await shot(page, "tiles-recovered");
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+    await context.close();
+  }
+
+  // ---- the data catalog: datasets, a slide, its pack ----
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const phone = viewport.width < 600;
+    const { page, context, errors } = await freshPage(viewport);
+    env.LEDGER = LEDGER;
+    await page.goto(`${siteOrigin}/app/`);
+    await page.getByRole("link", { name: "Browse the catalog" }).click();
+    await page.getByRole("heading", { name: "Data catalog" }).waitFor({ timeout: 10000 });
+    await page.getByPlaceholder("Filter datasets").fill("liver");
+    check(await page.getByText("0 of 1 datasets").isVisible(), "the dataset filter does not filter");
+    await page.getByPlaceholder("Filter datasets").fill("skin");
+    await page.getByRole("link", { name: /Made-up tissue/ }).click();
+    await page.getByRole("heading", { name: "Made-up tissue" }).waitFor({ timeout: 10000 });
+    check(await page.getByText(/CC-BY-4\.0 · doi:10\.0\/none/).isVisible(), "a dataset's page has no credit");
+    const search = page.getByPlaceholder(/Find a case/);
+    await search.fill("nothing-like-it");
+    await page.getByText("0 found").waitFor({ timeout: 10000 });
+    await search.fill("case-1 skin");
+    await page.getByText("1 found").waitFor({ timeout: 10000 });
+    await waitFor(page, () => document.querySelector(".grid img")?.naturalWidth > 100);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "the catalog scrolls sideways");
+    await shot(page, phone ? "catalog-phone" : "catalog");
+    await page.getByRole("link", { name: /MADE-UP-1/ }).click();
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, packed.image);
+    await page.getByText(/zoomed-out view only.*back on/).waitFor({ timeout: 10000 });
+    await waitFor(page, async () => { const s = await window.patina.state(); return !s.tiles_loading && s.tile_errors === 0; });
+    await shot(page, phone ? "catalog-slide-phone" : "catalog-slide");
+    await page.getByRole("button", { name: "OK" }).click();
+    await page.getByRole("link", { name: /Back to Made-up tissue/ }).click();
+    await page.getByRole("heading", { name: "Made-up tissue" }).waitFor({ timeout: 10000 });
+    check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+    delete env.LEDGER;
     await context.close();
   }
 

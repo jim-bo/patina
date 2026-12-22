@@ -366,19 +366,22 @@ fn shown_channels(
     Ok(out)
 }
 
+/// Channel statistics by slide URI.
+pub(crate) type StatsCache = moka::sync::Cache<String, Arc<Vec<ChannelStats>>>;
+
 /// The slide's channel statistics, read once and kept.
 pub(crate) fn stats(
-    st: &Server,
+    kept: &StatsCache,
     uri: &str,
     src: &dyn TileSource,
 ) -> ApiResult<Arc<Vec<ChannelStats>>> {
-    if let Some(s) = st.channel_stats.get(uri) {
+    if let Some(s) = kept.get(uri) {
         return Ok(s);
     }
     let s = Arc::new(crate::pixels::pollster_block_on(
         patina_core::channel_stats(src),
     )?);
-    st.channel_stats.insert(uri.to_owned(), s.clone());
+    kept.insert(uri.to_owned(), s.clone());
     Ok(s)
 }
 
@@ -416,7 +419,7 @@ enum Saved {
 /// Render the region. Blocks: call it off the async workers. Returns the
 /// reply (with the file) and the channels as recorded with the view.
 fn render(
-    st: &Server,
+    kept: &StatsCache,
     uri: &str,
     src: &dyn TileSource,
     names: &[String],
@@ -431,7 +434,7 @@ fn render(
     let (px, display, channels) = match (saved, &info.channels) {
         (Saved::Channels(saved), Channels::Multi { pixel_type, .. }) => {
             let from_file = |all: &mut Vec<ChannelDisplay>| -> ApiResult<()> {
-                let stats = stats(st, uri, src)?;
+                let stats = stats(kept, uri, src)?;
                 for (d, s) in all
                     .iter_mut()
                     .zip(stats.iter())
@@ -590,7 +593,15 @@ pub(crate) async fn thumbnail(
         let whole = [0.0, 0.0, info.width() as f64, info.height() as f64];
         let st = st.clone();
         let (out, ..) = tokio::task::spawn_blocking(move || {
-            render(&st, &uri, src.as_ref(), &names, saved, whole, &body)
+            render(
+                &st.channel_stats,
+                &uri,
+                src.as_ref(),
+                &names,
+                saved,
+                whole,
+                &body,
+            )
         })
         .await
         .map_err(ApiError::internal)??;
@@ -613,6 +624,32 @@ pub(crate) async fn thumbnail(
             Ok(None)
         }
     }
+}
+
+/// A thumbnail as a JPEG, for a slide in no project: default colours.
+pub(crate) fn thumbnail_jpeg(uri: &str, src: &dyn TileSource) -> ApiResult<Vec<u8>> {
+    let info = src.info();
+    let (names, saved) = match &info.channels {
+        Channels::Rgb => (Vec::new(), Saved::Rgb(DisplayAdjust::IDENTITY)),
+        Channels::Multi { channels, .. } => (
+            channels.iter().map(|c| c.name.clone()).collect(),
+            Saved::Channels(None),
+        ),
+    };
+    let body = RegionBody {
+        region: None,
+        annotation: None,
+        max_size: Some(THUMB_PX),
+        channels: None,
+        contrast: Contrast::Saved,
+        format: Some(Encoding::Jpeg),
+    };
+    let whole = [0.0, 0.0, info.width() as f64, info.height() as f64];
+    let kept = StatsCache::new(1);
+    let (out, ..) = render(&kept, uri, src, &names, saved, whole, &body)?;
+    base64::engine::general_purpose::STANDARD
+        .decode(out["file_base64"].as_str().unwrap_or_default())
+        .map_err(ApiError::internal)
 }
 
 /// Thumbnails being made: turns, and the slides (by URI) that failed.
@@ -692,7 +729,15 @@ pub(crate) async fn slide_region(
     let um = scan_um(&slide, &info);
     let st2 = st.clone();
     let (mut out, ds, channels) = tokio::task::spawn_blocking(move || {
-        render(&st2, &uri, src.as_ref(), &names, saved, region, &b)
+        render(
+            &st2.channel_stats,
+            &uri,
+            src.as_ref(),
+            &names,
+            saved,
+            region,
+            &b,
+        )
     })
     .await
     .map_err(ApiError::internal)??;

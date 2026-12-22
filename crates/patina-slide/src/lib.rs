@@ -45,6 +45,14 @@ pub use stream::{HttpSource, is_stream_url, list_prefix};
 pub use tiff::{Image, RawTag, RawValue, SampleKind, Tiff};
 pub use wsi::WsiSlide;
 
+/// From now on, find a DICOM level's frames only when one of its tiles is
+/// asked for. Finding them can mean reading the whole file; an app starts on
+/// it when a slide opens, so that zooming in is quick, but a program that
+/// opens many slides and reads little of each must not.
+pub fn read_frames_on_demand() {
+    dicom::ON_DEMAND.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// File extensions Patina can try to open, lower case. `zarr` is a folder.
 pub fn supported_extensions() -> &'static [&'static str] {
     static EXTS: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| {

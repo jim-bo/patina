@@ -47,6 +47,7 @@ pub mod local;
 pub mod mcp;
 pub mod oidc;
 pub mod openapi;
+pub mod packs;
 pub mod phi;
 pub mod pixels;
 pub mod publish;

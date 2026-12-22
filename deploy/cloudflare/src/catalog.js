@@ -1,0 +1,124 @@
+// The data catalog's slides on the view-only site (docs/view-only.md, "The
+// catalog"). Nothing about them is published to R2: the lists are static
+// files made at deploy time (scripts/catalog.py), and the viewer's requests
+// are answered from those and from a slide's tile pack.
+//
+// To the viewer a page of a dataset is a read-only project, with the id
+// `catalog.<dataset>.<page>`, and a slide's id is its image id.
+
+const LISTS = "/catalog-data/";
+const PROJECT = /^catalog\.([a-z0-9][a-z0-9-]*)\.(\d{1,4})$/;
+/** Lists kept in one isolate. */
+const KEEP = 64;
+const lists = new Map();
+
+/** For tests. */
+export const forgetLists = () => lists.clear();
+
+/** A list file, parsed; null when there is none. */
+async function list(env, path) {
+  if (lists.has(path)) return lists.get(path);
+  const res = await env.ASSETS.fetch(new Request(`https://assets${LISTS}${path}`));
+  // Asked for a missing file, the assets may answer with a page.
+  const found = res.ok && (res.headers.get("content-type") ?? "").includes("json") ? await res.json() : null;
+  if (found) {
+    if (lists.size >= KEEP) lists.delete(lists.keys().next().value);
+    lists.set(path, found);
+  }
+  return found;
+}
+
+/** `{ dataset, page, uri }` of a catalog slide, or null when `image` is not
+ * one this site may show. */
+export async function catalogImage(env, image) {
+  const at = (await list(env, `images/${image.slice(0, 2)}.json`))?.[image];
+  return at ? { dataset: at[0], page: at[1], uri: at[2] } : null;
+}
+
+/** The dataset page behind a project id: `{ id, dataset, page, slides }`. */
+export async function catalogProject(env, id) {
+  const m = id.match(PROJECT);
+  if (!m) return null;
+  const slides = await list(env, `${m[1]}/${m[2]}.json`);
+  const dataset = (await list(env, "datasets.json"))?.datasets.find((d) => d.id === m[1]);
+  return slides && dataset ? { id, dataset, page: Number(m[2]), slides } : null;
+}
+
+const ACCESS = { user: "", owner: "catalog", group: "catalog", level: "read-only", role: "member", admin: false };
+const details = { created_by: "catalog", created_at: "2026-12-22T00:00:00Z", updated_at: "2026-12-22T00:00:00Z" };
+
+function project(p) {
+  return {
+    id: p.id,
+    name: p.dataset.pages > 1 ? `${p.dataset.title} (page ${p.page + 1} of ${p.dataset.pages})` : p.dataset.title,
+    description: p.dataset.description,
+    details,
+    group: { id: 0, name: "catalog", description: "", level: "read-only" },
+    owner: "catalog",
+    access: ACCESS,
+  };
+}
+
+function record(p, s) {
+  const metadata = { Case: s.case, ...s.fields, Dataset: p.dataset.title, Licence: p.dataset.licence, Source: p.dataset.citation || p.dataset.homepage };
+  return {
+    id: s.image,
+    name: s.name,
+    description: "",
+    uri: `/api/v1/images/${s.image}`,
+    reader: null,
+    series: null,
+    pixel_size: null,
+    pixel_size_overridden: false,
+    channel_names: [],
+    datasets: [],
+    tags: [],
+    metadata: Object.entries(metadata)
+      .filter(([, value]) => value)
+      .map(([key, value]) => ({ key, value, source: `catalog:${p.dataset.id}` })),
+    annotation_counts: {},
+    has_thumbnail: true,
+    details,
+  };
+}
+
+/** What the viewer asks about a catalog project or slide: a JSON value, or
+ * undefined for "nothing yet" (204), or null when it is not here (404).
+ * `rest` is the path after the project, such as `/slides/ID/display`. Info
+ * and thumbnails are the Worker's, as they come from the tile pack. */
+export function catalogAnswer(p, rest) {
+  switch (rest) {
+    case "":
+      return project(p);
+    case "/access":
+      return ACCESS;
+    case "/slides":
+      return p.slides.map((s) => ({ id: s.image, name: s.name, uri: `/api/v1/images/${s.image}`, stain: s.fields.Stain }));
+    case "/slides/query":
+      return p.slides.map((s) => record(p, s));
+    case "/phi":
+      return p.slides.map((s) => ({ slide: s.image, name: s.name, phi: "public_source", set_by: "catalog", set_at: details.created_at }));
+    case "/datasets":
+    case "/tags":
+    case "/workflows":
+      return [];
+  }
+  const m = rest.match(/^\/slides\/([0-9a-f]{20})(?:\/(display|annotations|detections|notes|notes\/rev))?$/);
+  const slide = m && p.slides.find((s) => s.image === m[1]);
+  if (!slide) return null;
+  switch (m[2]) {
+    case undefined:
+      return record(p, slide);
+    case "display":
+      return JSON_NULL;
+    case "annotations":
+      return { revision: 0, features: { type: "FeatureCollection", features: [] } };
+    case "notes/rev":
+      return { rev: 0 };
+    default:
+      return undefined;
+  }
+}
+
+/** `null` as the answer itself, not as "not here". */
+export const JSON_NULL = Symbol("null");

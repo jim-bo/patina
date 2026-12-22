@@ -230,6 +230,92 @@ Cloudflare data centre keeps for its own visitors: those fill as people
 look. `deploy/cloudflare/scripts/warm.mjs` does the work, with the same
 server image as the site's tile server.
 
+## The catalog
+
+Besides its own examples, the site shows the slides of every dataset in the
+[data catalog](datasets.md) under CC0 or CC BY: 78,976 slides in 74 datasets
+(December 2026). Datasets for non-commercial use only and those that state no
+licence are left out, and so are scans, since a head scan can show a face and
+a third of them name no body part. `/app/#/catalog` lists the datasets, and a
+dataset's page its slides, with its licence and citation.
+
+Nothing about them is in the snapshot. `scripts/catalog.py` writes the lists
+from `catalog/` into `public/catalog-data/` when the site is deployed (33 MB
+of static files, a second's work), and the Worker (`src/catalog.js`) answers
+the viewer from those: a page of 60 slides is a read-only project with the id
+`catalog.DATASET.PAGE`, and a slide's id is its image id. An image that is in
+neither the snapshot nor those lists is refused, so taking a dataset out of
+the catalog, or changing its licence, takes its slides off the site with the
+next deploy. An `s3` dataset needs its lock in `catalog/locks/`.
+
+A catalog slide's tiles come from its tile pack, else from single tiles kept
+in R2, else from the tile server, within the limits below. A slide that has
+no pack yet still opens, but its first view waits for the tile server.
+
+### Tile packs
+
+`patina-server pack-tiles` writes one file per slide with the slide's info,
+thumbnail and tiles (`crates/patina-server/src/packs.rs` describes it). The
+Worker reads small packs whole and tiles of large ones with range requests.
+One object instead of a hundred or more makes a slide cheap to upload, list
+and delete. They are kept in R2 as
+
+- `packs/overview/VERSION/IMAGE.pack`: the coarsest levels that hold at most
+  32 megapixels together, usually down to 1/16 of the scanned size;
+- `packs/full/VERSION/IMAGE.pack`: every level, for slides many people open.
+
+`VERSION` is the renderer version (`src/renderer.js`), a number for each kind
+of slide (single file or DICOM folder, with channels or without). After a
+change to how one kind's tiles look, raise its number: the next preparation
+run redoes those slides and no others, and the site shows the old tiles until
+then.
+
+### Preparing the catalog
+
+`scripts/warm-catalog.mjs` makes the packs on your own computer and uploads
+them, so the cloud renders nothing for them. Only you start it. It needs Node
+22, Python 3.11, a release build of `patina-server`, and an R2 API token with
+**Object Read & Write** on the bucket:
+
+```sh
+cargo build --release -p patina-server
+export R2_ENDPOINT=https://ACCOUNT.r2.cloudflarestorage.com
+export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...
+cd deploy/cloudflare
+node scripts/warm-catalog.mjs --bucket patina-public --dry-run
+node scripts/warm-catalog.mjs --bucket patina-public --limit 100
+node scripts/warm-catalog.mjs --bucket patina-public
+```
+
+It asks R2 what is there and makes the rest in a mixed order,
+so it can be stopped with Ctrl+C, with some of every large dataset done, and
+started again. It stops at the
+storage limit. Slides that fail are listed in `warm-catalog-failed.log`; some
+published files are damaged. `--popular 20` instead makes full packs of the
+20 catalog slides opened most in the last 30 days, from the usage counts.
+
+### Limits
+
+Set in `wrangler.jsonc`:
+
+| Limit | Default | What happens there |
+| --- | --- | --- |
+| `RENDER_USD` | $10 a month | No tile server starts until the next month (UTC). Stored tiles still show, and the viewer says why close-ups are missing |
+| `RENDER_AT_ONCE` | 8 | More slides needing the tile server at one time are told to try again |
+| `OVERVIEW_GB` | 300 | The daily clean-up deletes the packs of the slides viewed least |
+| `CLOSEUP_GB` | 100 | The same, for full packs and single tiles |
+| `RENDER_LIMIT` | 600 a minute | A visitor's requests for tiles to be made; more get 429 |
+| `TILE_LIMIT` | 3,000 a minute | The same for all tiles their data centre has not cached |
+
+The money limit is the Worker's own arithmetic, not Cloudflare's bill. A
+Durable Object (`src/ledger.js`) charges each slide's tile server from its
+start until it would fall asleep, at the full rate of its size and without the
+plan's included hours (`tiles/cost.js`), so it should stop early rather than
+late. It covers tile servers only: storage has the limits above, and requests
+have none but the visitor's. Set a budget alert in the Cloudflare dashboard as
+well. The example slides are under the money limit too, but the clean-up never
+deletes their tiles or counts them.
+
 ## The tile server
 
 `patina-server tiles-only` serves `/api/v1/images/{id}/info`, `/tiles/...`
@@ -246,7 +332,7 @@ through the site Worker's `TILE_SERVER` binding. It is apart so that
 deploying the site leaves it running: a deploy restarts a Worker's Durable
 Objects, and tiles not made yet fail until their containers answer again.
 There is one instance per image id so each keeps its slide
-open, asleep after 10 minutes without a request. The first tile after a
+open, asleep after 3 minutes without a request. The first tile after a
 quiet spell waits a few seconds while it starts; every tile it makes is
 kept in R2, so each is made once. `TILE_INSTANCE` picks its size
 (`standard-1` is half a vCPU and 4 GiB). This is what serves multichannel
@@ -285,7 +371,9 @@ itself. A live server with `[server] read_only` now also lets
 | --- | --- |
 | `GET /api/v1/...` | The snapshot's response for that path, with an ETag; `cache-control: public, max-age=60` |
 | `GET /api/v1/catalog?q=...` | The published catalog entries whose text holds every word of the query |
-| `GET /api/v1/images/{id}/tiles/{level}/{col}/{row}` | The tile from the edge cache, else from R2 under `tiles/`, else from the tile server (the image's container, or `TILE_ORIGIN`), then kept in R2 |
+| `GET /api/v1/projects/catalog.DATASET.PAGE/...` | A page of the data catalog, as a read-only project |
+| `GET /api/v1/images/{id}/ready` | For a catalog slide: whether its zoomed-out and full packs are there, and whether close-ups are paused |
+| `GET /api/v1/images/{id}/tiles/{level}/{col}/{row}` | The tile from the edge cache, else from R2 (`tiles/` or the slide's pack), else from the tile server (the image's container, or `TILE_ORIGIN`), then kept in R2 |
 | `GET /api/v1/me`, `/api/v1/terms` | 401: nobody signs in |
 | `POST /api/v1/events` | 204; a usage count from the front page, the quick look or the web viewer (below) |
 | `POST /api/v1/projects/{p}/slides/{s}/opened` | 204; counted as the web viewer opening that slide |
@@ -295,7 +383,7 @@ itself. A live server with `[server] read_only` now also lets
 
 It reads `current.json` again at most every 30 seconds, so a new publish
 is live within half a minute. Tiles are served only for images in the
-snapshot.
+snapshot or the catalog lists.
 
 To deploy:
 
@@ -303,7 +391,8 @@ To deploy:
    `wrangler.jsonc`) and copy a snapshot into it.
 2. Fill `deploy/cloudflare/public/`: the web build in `app/`
    (`packaging/server/build-server.sh` makes it), the docs site in `docs/`
-   (`mdbook build`), and edit the landing page `index.html`.
+   (`mdbook build`), the catalog lists in `catalog-data/`
+   (`scripts/catalog.py`), and edit the landing page `index.html`.
 3. Tiles in neither cache come from the tile server container (below),
    which needs Docker on the machine that deploys and the
    `ghcr.io/jim-bo/patina-server` image published (a release tag) and

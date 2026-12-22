@@ -3,11 +3,9 @@
 // idle. The Worker asks it only for tiles that are in neither cache.
 
 import { DurableObject } from "cloudflare:workers";
+import { IDLE_MS } from "./cost.js";
 
 const PORT = 8080;
-// Asleep after this long without a request; the next one waits a few
-// seconds while it starts.
-const IDLE_MS = 10 * 60 * 1000;
 // A container that says it is running but has not answered for this long is
 // stopped and started again. Longer than a cold start takes.
 const STUCK_MS = 20 * 1000;

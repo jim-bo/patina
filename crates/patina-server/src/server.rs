@@ -4009,10 +4009,11 @@ pub(crate) async fn image_stats(
     if source.info().channels.is_rgb() {
         return Err(ApiError::not_found("RGB images have no channel statistics"));
     }
-    let stats =
-        tokio::task::spawn_blocking(move || crate::regions::stats(&st, &uri, source.as_ref()))
-            .await
-            .map_err(ApiError::internal)??;
+    let stats = tokio::task::spawn_blocking(move || {
+        crate::regions::stats(&st.channel_stats, &uri, source.as_ref())
+    })
+    .await
+    .map_err(ApiError::internal)??;
     Ok(Json(stats.as_ref().clone()))
 }
 
