@@ -4432,7 +4432,7 @@ impl ViewerApp {
         if options.panels_collapsed {
             hidden.insert(Layer::SlidePanel);
         }
-        if options.no_panel || options.headless {
+        if options.no_panel || options.headless || options.shell {
             hidden.insert(Layer::SlidePanel);
             hidden.insert(Layer::AdjustPanel);
             hidden.insert(Layer::AnnotationPanel);

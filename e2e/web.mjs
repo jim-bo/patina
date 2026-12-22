@@ -174,14 +174,18 @@ try {
   await page.evaluate(() => window.patina.call("wait"));
   const state = await page.evaluate(() => window.patina.state());
   check(state.slide, `no slide open: ${JSON.stringify(state).slice(0, 300)}`);
-  // The starting view: panels collapsed, the slide whole and centred
+  // The starting view: the card open, the slide whole and centred beside it
   // (e2e/overnight/start-view-web.mjs checks more sizes).
-  check(["AnnotationPanel", "SlidePanel", "AdjustPanel"].every((l) => state.hidden_layers.includes(l)), "side panels start open");
+  check(!state.hidden_layers.includes("AnnotationPanel"), "the card starts folded");
+  check(state.hidden_layers.includes("SlidePanel"), "the slide's details start open");
   {
-    const [x0, y0, x1, y1] = state.canvas;
+    const [x0, y0, x1, y1] = state.clear;
+    const [cx0, cy0, cx1, cy1] = state.canvas;
+    // How far the canvas's centre is from the clear part's.
+    const off = [(cx0 + cx1 - x0 - x1) / 2, (cy0 + cy1 - y0 - y1) / 2];
     const fill = Math.max((state.width * state.zoom) / (x1 - x0), (state.height * state.zoom) / (y1 - y0));
     check(fill > 0.9 && fill <= 1, `slide not fitted on open (${fill})`);
-    check(Math.abs(state.center[0] - state.width / 2) * state.zoom < 2 && Math.abs(state.center[1] - state.height / 2) * state.zoom < 2, "slide not centred on open");
+    check(Math.abs((state.center[0] - state.width / 2) * state.zoom - off[0]) < 2 && Math.abs((state.center[1] - state.height / 2) * state.zoom - off[1]) < 2, "slide not centred on open");
   }
   await page.screenshot({ path: join(out, "web-slide.png") });
   await page.waitForFunction(() => /Synthetic|demo/.test(document.getElementById("patina-state").textContent), null, { timeout: 10000 });
