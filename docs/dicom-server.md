@@ -85,8 +85,9 @@ difference is a bug in ours or a written-down exception in that file. It runs
 when `PATINA_TEST_ORTHANC` names an Orthanc server.
 `crates/patina-server/tests/dicomweb.rs` sends the same files to Patina's
 and Orthanc's DICOMweb and checks that the STOW answers, the metadata (every
-attribute with a value) and the retrieved files agree. It found that DS and
-IS values must be JSON numbers, which Patina now writes. CI installs Ubuntu's
+attribute with a value) and the retrieved files agree. Patina writes DS and
+IS values as JSON numbers, as PS3.18 F.2.3 and DICOMweb plugin 1.16 do;
+plugin 1.22 writes them as strings, so the test compares them as numbers. CI installs Ubuntu's
 `orthanc` and `orthanc-dicomweb` packages and starts one with
 `scripts/orthanc-test.json`. Locally:
 

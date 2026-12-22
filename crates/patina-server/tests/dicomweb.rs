@@ -505,7 +505,9 @@ fn stores_retrieves_and_guards_a_study() {
 
 /// The parts of an Orthanc or Patina metadata answer that should agree:
 /// every attribute with a value, by SOP Instance UID. Binary values are
-/// left out (Orthanc sends large ones as BulkDataURI, Patina inline).
+/// left out (Orthanc sends large ones as BulkDataURI, Patina inline). DS
+/// and IS values are compared as numbers: Patina writes JSON numbers, as
+/// DICOMweb plugin 1.16 does, while plugin 1.22 writes the strings.
 fn comparable(items: &Value) -> BTreeMap<String, BTreeMap<String, Value>> {
     items
         .as_array()
@@ -517,11 +519,26 @@ fn comparable(items: &Value) -> BTreeMap<String, BTreeMap<String, Value>> {
                 .unwrap()
                 .iter()
                 .filter(|(_, a)| a.get("Value").is_some())
-                .map(|(t, a)| (t.clone(), a.clone()))
+                .map(|(t, a)| (t.clone(), as_numbers(a.clone())))
                 .collect();
             (first(m, "00080018"), attrs)
         })
         .collect()
+}
+
+fn as_numbers(mut a: Value) -> Value {
+    if matches!(a["vr"].as_str(), Some("DS" | "IS"))
+        && let Some(values) = a["Value"].as_array_mut()
+    {
+        for v in values {
+            if let Some(n) = v.as_str().and_then(|s| s.trim().parse::<f64>().ok()) {
+                *v = serde_json::json!(n);
+            } else if let Some(n) = v.as_f64() {
+                *v = serde_json::json!(n);
+            }
+        }
+    }
+    a
 }
 
 #[test]
