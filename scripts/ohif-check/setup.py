@@ -1,5 +1,6 @@
-# Sign in, make a project, STOW a folder of DICOM files in batches.
-import json, sys, os, glob, urllib.request, uuid
+# Sign in, make a project, STOW a folder of DICOM files in batches, or pull
+# a study from the Imaging Data Commons when the argument is idc:<StudyUID>.
+import json, sys, os, glob, time, urllib.request, uuid
 # Run by run.sh against its server on port 7390.
 S = "http://127.0.0.1:7390"
 def req(method, path, body=None, headers={}):
@@ -16,6 +17,16 @@ st, b = req("POST", "/api/v1/projects", json.dumps({"name": "OHIF check"}).encod
 p = json.loads(b)
 pid = p.get("id") or p.get("info", {}).get("id")
 for folder in sys.argv[1:]:
+    if folder.startswith("idc:"):
+        st, b = req("POST", f"/api/v1/projects/{pid}/dicomweb/idc", json.dumps({"studies": [folder[4:]]}).encode(), {**H, "content-type": "application/json"})
+        job = json.loads(b)
+        assert st == 200, b
+        print("IDC:", job["label"])
+        while job["state"] in ("queued", "running"):
+            time.sleep(2)
+            job = json.loads(req("GET", f"/api/v1/jobs/{job['id']}", None, H)[1])
+        print("IDC:", job["state"], job.get("result", {}).get("stored"), "stored,", len(job.get("result", {}).get("failed", [])), "failed", job.get("error") or "")
+        continue
     files = sorted(glob.glob(folder + "/*.dcm"))
     for i in range(0, len(files), 40):
         bnd = uuid.uuid4().hex

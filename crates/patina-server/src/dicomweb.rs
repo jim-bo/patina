@@ -48,6 +48,12 @@ pub struct DicomConfig {
     pub orthanc_user: Option<String>,
     /// The environment variable that holds Orthanc's password.
     pub orthanc_password_env: Option<String>,
+    /// The Imaging Data Commons release whose index finds studies to pull
+    /// (default: the one this Patina was tested with).
+    pub idc_version: Option<String>,
+    /// The most one pull from the Imaging Data Commons may fetch, in GB
+    /// (default 20).
+    pub idc_max_gb: Option<f64>,
 }
 
 /// The archive, opened when first needed so servers without radiology
@@ -93,6 +99,15 @@ pub(crate) fn archive_error(e: patina_dicom_store::Error) -> ApiError {
         }
         e => ApiError::internal(format!("DICOM archive: {e}")),
     }
+}
+
+/// Run blocking work that answers in API errors off the async workers.
+pub(crate) async fn blocking_api<T: Send + 'static>(
+    f: impl FnOnce() -> ApiResult<T> + Send + 'static,
+) -> ApiResult<T> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(ApiError::internal)?
 }
 
 /// Run a blocking archive call off the async workers.
@@ -404,42 +419,21 @@ async fn store_files(
                 failed.push((None, reason::CANNOT_UNDERSTAND));
                 continue;
             }
-            let inst = match patina_dicom_store::identify(part.body) {
-                Ok(i) => i,
-                Err(_) => {
-                    failed.push((None, reason::CANNOT_UNDERSTAND));
-                    continue;
-                }
-            };
-            if only
-                .as_deref()
-                .is_some_and(|s| s != inst.study_instance_uid)
-            {
-                failed.push((Some(inst), reason::STUDY_MISMATCH));
-                continue;
-            }
-            let claim = st2
-                .db
-                .claim_dicom_study(&p2, &inst.study_instance_uid, &login)?;
-            if claim == Claim::Taken {
-                failed.push((Some(inst), reason::NOT_AUTHORISED));
-                continue;
-            }
-            match archive.store(part.body) {
-                Ok(s) => {
-                    if !studies.contains(&s.instance.study_instance_uid) {
-                        studies.push(s.instance.study_instance_uid.clone());
+            match store_one(
+                &st2,
+                archive.as_ref(),
+                &p2,
+                &login,
+                only.as_deref(),
+                part.body,
+            ) {
+                Ok(i) => {
+                    if !studies.contains(&i.study_instance_uid) {
+                        studies.push(i.study_instance_uid.clone());
                     }
-                    stored.push(s.instance);
+                    stored.push(i);
                 }
-                Err(e) => {
-                    log::warn!("STOW {}: {e}", inst.sop_instance_uid);
-                    // A study claimed for this file alone is let go again.
-                    if claim == Claim::New && archive.study(&inst.study_instance_uid).is_err() {
-                        let _ = st2.db.release_dicom_study(&p2, &inst.study_instance_uid);
-                    }
-                    failed.push((Some(inst), reason::PROCESSING));
-                }
+                Err(f) => failed.push(f),
             }
         }
         Ok((stored, failed, studies))
@@ -498,6 +492,48 @@ async fn store_files(
         (true, false) => StatusCode::CONFLICT,
     };
     Ok(dicom_json(status, Value::Object(answer)))
+}
+
+/// Store one Part 10 file for project `p`: refused (with its PS3.18
+/// failure reason) when it is not DICOM, not of the study `only` names,
+/// or of a study another project holds. Blocking.
+// The refusal carries the instance for the STOW answer; it is made once
+// per refused file, so its size does not matter.
+#[allow(clippy::result_large_err)]
+pub(crate) fn store_one(
+    st: &Server,
+    archive: &dyn DicomStore,
+    p: &str,
+    login: &str,
+    only: Option<&str>,
+    bytes: &[u8],
+) -> Result<Instance, (Option<Instance>, u16)> {
+    let inst =
+        patina_dicom_store::identify(bytes).map_err(|_| (None, reason::CANNOT_UNDERSTAND))?;
+    if only.is_some_and(|s| s != inst.study_instance_uid) {
+        return Err((Some(inst), reason::STUDY_MISMATCH));
+    }
+    let claim = match st.db.claim_dicom_study(p, &inst.study_instance_uid, login) {
+        Ok(c) => c,
+        Err(e) => {
+            log::warn!("claiming {}: {}", inst.study_instance_uid, e);
+            return Err((Some(inst), reason::PROCESSING));
+        }
+    };
+    if claim == Claim::Taken {
+        return Err((Some(inst), reason::NOT_AUTHORISED));
+    }
+    match archive.store(bytes) {
+        Ok(s) => Ok(s.instance),
+        Err(e) => {
+            log::warn!("storing {}: {e}", inst.sop_instance_uid);
+            // A study claimed for this file alone is let go again.
+            if claim == Claim::New && archive.study(&inst.study_instance_uid).is_err() {
+                let _ = st.db.release_dicom_study(p, &inst.study_instance_uid);
+            }
+            Err((Some(inst), reason::PROCESSING))
+        }
+    }
 }
 
 // ---- WADO-RS ----

@@ -78,6 +78,19 @@ impl Db {
         })
     }
 
+    /// Whether a project other than `project` holds `study`.
+    pub fn dicom_study_holder_other(&self, project: &str, study: &str) -> Result<bool> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT 1 FROM dicom_study WHERE project <> ?1 AND study_uid = ?2",
+                params![project, study],
+                |_| Ok(()),
+            )
+            .optional()
+            .map(|r| r.is_some())
+        })
+    }
+
     /// The studies `project` holds, oldest first.
     pub fn dicom_studies(&self, project: &str) -> Result<Vec<String>> {
         self.with(|c| {
