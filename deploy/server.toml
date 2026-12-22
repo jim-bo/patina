@@ -55,7 +55,7 @@ mcp_per_minute = 60
 
 [site]
 name = "Patina"
-tagline = "Pathology slides in the browser, for people and agents"
+tagline = "Cancer imaging in the browser, for people and agents"
 theme_dir = "/data/theme"
 notice = "Testing only. Do not upload or add patient data. Usage is logged."
 

@@ -228,6 +228,13 @@ fn bearer(login: &str) -> String {
     format!("Bearer {}", token(login))
 }
 
+/// The token as a Basic password, as 3D Slicer sends it.
+fn basic(password: &str) -> String {
+    use base64::Engine;
+    let pair = base64::engine::general_purpose::STANDARD.encode(format!("token:{password}"));
+    format!("Basic {pair}")
+}
+
 fn url(lab: &Lab, project: &str, rest: &str) -> String {
     format!(
         "{}/api/v1/projects/{project}/dicomweb/{rest}",
@@ -248,6 +255,44 @@ fn first(v: &Value, tag: &str) -> String {
         Value::Null => String::new(),
         other => other.to_string(),
     }
+}
+
+#[test]
+fn dicomweb_takes_the_token_as_a_basic_password() {
+    let lab = lab();
+    let files = phantom_files();
+    let one = multipart_body(&[&files[0]]);
+    let studies = url(&lab, &lab.project, "studies");
+    let post = |auth: &str| send("POST", &studies, Some(auth), None, Some(one.clone())).status;
+    let get = |url: &str, auth: &str| send("GET", url, Some(auth), None, None).status;
+
+    // 3D Slicer's Send window has only a user name and a password.
+    assert_eq!(post(&basic(&token("alice"))), 200);
+    assert_eq!(get(&studies, &basic(&token("alice"))), 200);
+    // The same permissions as with Bearer.
+    assert_eq!(get(&studies, &basic(&token("bob"))), 200);
+    assert_eq!(post(&basic(&token("bob"))), 403);
+    assert_eq!(get(&studies, &basic(&token("carol"))), 404);
+    // The account's own password is not a token, and junk is refused.
+    assert_eq!(get(&studies, &basic(PASSWORD)), 401);
+    assert_eq!(get(&studies, &basic("")), 401);
+    assert_eq!(get(&studies, "Basic not-base64!"), 401);
+    // Nowhere but DICOMweb.
+    let project = format!("{}/api/v1/projects/{}", lab.server.url, lab.project);
+    assert_eq!(get(&project, &bearer("alice")), 200);
+    assert_eq!(get(&project, &basic(&token("alice"))), 401);
+    // A web page can't use Basic credentials that a browser remembers.
+    let r = http()
+        .post(&studies)
+        .header("authorization", basic(&token("alice")))
+        .header("origin", "https://elsewhere.example")
+        .header(
+            "content-type",
+            format!("multipart/related; type=\"application/dicom\"; boundary={BOUNDARY}"),
+        )
+        .send(&one[..])
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 403);
 }
 
 #[test]

@@ -9,6 +9,7 @@
 
 #[allow(unused_imports)]
 use crate::error::ErrorBody;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -19,6 +20,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
+use base64::Engine as _;
 use patina_core::project::{
     AnnotationSet, Dataset, DisplaySettings, NewSlide, ProjectInfo, ProjectStore, Slide,
     SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
@@ -882,8 +884,9 @@ pub(crate) type St = State<Arc<Server>>;
 
 // ---- the caller ----
 
-/// The signed-in user, from `Authorization: Bearer <token>` or the
-/// browser's session cookie.
+/// The signed-in user, from `Authorization: Bearer <token>`, the browser's
+/// session cookie, or on DICOMweb addresses `Authorization: Basic` with the
+/// token as the password.
 pub struct Caller {
     pub user: User,
     token_hash: String,
@@ -896,13 +899,47 @@ impl Caller {
     }
 }
 
-/// The request's token, and whether it came from the session cookie.
-fn token_of(parts: &Parts) -> Option<(&str, bool)> {
+/// The token in an `Authorization: Basic` header: the password, whatever
+/// the user name says. DICOM programs such as 3D Slicer can send nothing
+/// else. It is a sign-in token, never the account's password, so this
+/// opens no way round single sign-on or the sign-in throttle.
+fn basic_token(value: &str) -> Option<String> {
+    let (scheme, rest) = value.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("basic") {
+        return None;
+    }
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(rest.trim())
+        .ok()?;
+    let text = String::from_utf8(raw).ok()?;
+    let (_, token) = text.split_once(':')?;
+    (!token.is_empty()).then(|| token.to_owned())
+}
+
+/// Whether `path` is in a project's DICOMweb service.
+fn is_dicomweb(path: &str) -> bool {
+    path.strip_prefix("/api/v1/projects/")
+        .and_then(|p| p.split('/').nth(1))
+        == Some("dicomweb")
+}
+
+/// The request's token, and whether a browser may have sent it by itself
+/// (the session cookie, or remembered Basic credentials), so that changes
+/// need the CSRF check.
+fn token_of(parts: &Parts) -> Option<(Cow<'_, str>, bool)> {
     if let Some(v) = parts.headers.get(header::AUTHORIZATION)
         && let Ok(s) = v.to_str()
-        && let Some(t) = s.strip_prefix("Bearer ")
     {
-        return Some((t.trim(), false));
+        if let Some(t) = s.strip_prefix("Bearer ") {
+            return Some((t.trim().into(), false));
+        }
+        if is_dicomweb(parts.uri.path())
+            && let Some(t) = basic_token(s)
+        {
+            // Browsers name the page's origin on every change they send;
+            // DICOM programs never do.
+            return Some((t.into(), parts.headers.contains_key(header::ORIGIN)));
+        }
     }
     parts
         .headers
@@ -912,11 +949,11 @@ fn token_of(parts: &Parts) -> Option<(&str, bool)> {
         .flat_map(|s| s.split(';'))
         .find_map(|c| {
             let (k, v) = c.trim().split_once('=')?;
-            (k == SECURE_COOKIE || k == PLAIN_COOKIE).then_some((v, true))
+            (k == SECURE_COOKIE || k == PLAIN_COOKIE).then_some((v.into(), true))
         })
 }
 
-/// Refuse a cookie-authenticated change that lacks the CSRF header.
+/// Refuse a change the browser may have signed by itself that lacks the CSRF header.
 fn check_csrf(parts: &Parts) -> ApiResult<()> {
     let safe = matches!(
         parts.method,
@@ -935,12 +972,12 @@ impl FromRequestParts<Arc<Server>> for Caller {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, st: &Arc<Server>) -> ApiResult<Self> {
-        let (token, cookie) =
+        let (token, automatic) =
             token_of(parts).ok_or_else(|| ApiError::unauthorized("sign in first"))?;
-        if cookie {
+        if automatic {
             check_csrf(parts)?;
         }
-        let hash = auth::token_hash(token);
+        let hash = auth::token_hash(&token);
         let Some(user) = st.db.user_for_token(&hash)? else {
             // A token the server never issued is a typo or a token for
             // another server, not an expired sign-in (N41).

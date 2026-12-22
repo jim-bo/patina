@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#12161a">
-<title>Patina: whole-slide pathology in your browser</title>
-<meta name="description" content="Patina is a free, open-source viewer for brightfield and multiplex whole-slide images. Explore public pathology datasets in your browser, no sign-up.">
+<title>Patina: cancer imaging in your browser, from scan to slide</title>
+<meta name="description" content="Patina is a free, open-source viewer for cancer imaging: pathology slides and radiology scans in one place. Explore public datasets in your browser, no sign-up.">
 <!-- The slide shown live at the top: part of a slide name (else the first slide). -->
-<meta name="patina:hero" content="normal_108">
+<meta name="patina:hero" content="TCGA-CJ-6033">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -58,13 +58,18 @@
 
   /* the live slide */
   .live { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid #2f3a42; box-shadow: 0 30px 80px rgba(0,0,0,.55);
-    aspect-ratio: 3 / 4; background: #ece6ee url(front/he-lymph.jpg) center / cover; }
+    aspect-ratio: 3 / 4; background: #ece6ee url(front/he-kidney.jpg) center / cover; }
   .live .ql-canvas { position: absolute; inset: 0; cursor: grab; }
   .live .tag { position: absolute; z-index: 1; font-size: 12.5px; background: rgba(18,22,26,.82); border: 1px solid #34404a; padding: 5px 10px; border-radius: 999px; color: #fff; text-decoration: none; }
   .live .tag.name { left: 12px; top: 12px; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .live .tag.name::before { content: "●"; color: #5fd39b; margin-right: 6px; }
   .live .tag.hint { right: 12px; bottom: 12px; pointer-events: none; transition: background .2s, transform .2s; }
   .live .tag.hint.flash { background: var(--accent); transform: scale(1.06); }
+  /* the same patient's scan, over the slide */
+  .live .scan { position: absolute; z-index: 1; right: 12px; top: 52px; width: 38%; border-radius: 10px; overflow: hidden; border: 1px solid #55616b; box-shadow: 0 10px 30px rgba(0,0,0,.45); background: #000; color: #fff; text-decoration: none; font-size: 12.5px; }
+  .live .scan[hidden] { display: none; }
+  .live .scan img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+  .live .scan span { display: block; padding: 6px 10px; }
   .live .tag.open { left: 12px; bottom: 12px; }
 
   .shot { grid-column: 1 / -1; margin-top: 56px; position: relative; }
@@ -92,9 +97,9 @@
   .slide .meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .slide .meta { display: flex; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 10px; font-size: 13px; color: var(--muted); }
   .slide .meta b { color: var(--accent); font-weight: 600; white-space: nowrap; }
-  .patients { margin-top: 52px; }
-  .patients h3.head { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
-  .patients .sub { margin-bottom: 22px; font-size: 16px; }
+  .slides { margin-top: 52px; }
+  #examples h3.head { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .patients .sub, .slides .sub { margin-bottom: 22px; font-size: 16px; }
   .patient:hover { transform: none; box-shadow: none; }
   .patient .pic { background: #000; }
   .patient .pic img { object-fit: cover; }
@@ -109,7 +114,7 @@
   .phonecard button { margin-top: 10px; min-height: 44px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: inherit; color: var(--ink); }
 
   .features { background: var(--band); }
-  .feat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+  .feat { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
   .f { background: var(--card); border-radius: var(--radius); padding: 22px; border: 1px solid var(--line); }
   .f h3 { margin: 0 0 6px; font-size: 17px; }
   .f p { margin: 0; color: var(--muted); font-size: 14.5px; }
@@ -160,7 +165,7 @@
     .shot { display: none; }
     section { padding: 52px 0; }
     .sub { font-size: 16px; margin-bottom: 24px; }
-    .gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 14px; margin: 0 -18px; padding: 0 18px 8px; }
+    .gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 18px; gap: 14px; margin: 0 -18px; padding: 0 18px 8px; }
     .gallery .slide { flex: 0 0 78%; scroll-snap-align: start; }
     .feat, .ways, .two { grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .two { gap: 28px; }
@@ -194,10 +199,10 @@
   <div class="wrap">
     <div>
       <div class="eyebrow"><b>Open source</b> · free · works with AI agents</div>
-      <h1>Whole-slide pathology, in your browser.</h1>
-      <p class="lede">Patina opens brightfield and multiplex slides in seconds. Explore public datasets, draw and measure, detect cells, and let Claude or another agent work on the same slides with you.</p>
+      <h1>Cancer imaging, from scan to slide.</h1>
+      <p class="lede">One viewer for pathology slides and radiology scans, in your browser. See a patient's tumour on CT, MRI or PET, then cell by cell on the slide, and let Claude or another agent look with you.</p>
       <div class="ctas">
-        <a class="btn primary" href="#examples">Explore example slides <small>· no sign-up</small></a>
+        <a class="btn primary" href="#examples">Explore examples <small>· no sign-up</small></a>
         <a class="btn ghost mac" href="https://github.com/jim-bo/patina/releases/latest">Download for Mac</a>
       </div>
       <p class="fine">Nothing to install, no account. We count which parts of slides people look at, not who looks. <a href="/privacy/">Privacy</a></p>
@@ -206,6 +211,7 @@
     <div class="live" id="live" role="group" aria-label="A slide from a public dataset; drag to move, Ctrl or Command and scroll, or pinch, to zoom">
       <span class="tag name" id="live-name">Public slide</span>
       <span class="tag hint" id="live-hint">Drag and zoom</span>
+      <a class="scan" id="live-scan" href="#examples" hidden><img alt=""><span></span></a>
       <a class="tag open" id="live-open" href="#examples" hidden>Open in the viewer</a>
     </div>
 
@@ -222,20 +228,28 @@
 <section id="examples">
   <div class="wrap">
     <div class="kicker">Try it now</div>
-    <h2>Open a real slide in one click</h2>
-    <p class="sub">Slides from public research datasets, with their published annotations. No account needed.</p>
+    <h2>Open a real case in one click</h2>
+    <p class="sub">Scans and slides from public research datasets, for research and teaching, not diagnosis. No account needed.</p>
+    <div class="patients" id="patients">
+      <h3 class="head">The scan and the slide, same patient</h3>
+      <p class="sub">Scroll through the CT, MRI or PET, then open the tumour's slide. The scans load straight from the NCI Imaging Data Commons and are decoded in your browser.</p>
+      <div class="gallery" id="patient-cards">
+        <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>Loading…</h3><p>&nbsp;</p></div></div>
+        <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
+        <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
+      </div>
+    </div>
+    <div class="slides">
+    <h3 class="head">Slides, down to the cell</h3>
+    <p class="sub">H&amp;E and multiplex slides with their published tumour outlines, cells and markers.</p>
     <div class="gallery" id="gallery" aria-live="polite">
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>Loading…</h3><p>&nbsp;</p></div></div>
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
     </div>
-    <div class="patients" id="patients" hidden>
-      <h3 class="head">The scan and the slide, same patient</h3>
-      <p class="sub">Scroll through the CT, MRI or PET, then open the tumour's slide. The scans load straight from the NCI Imaging Data Commons and are decoded in your browser. For research and teaching, not diagnosis.</p>
-      <div class="gallery" id="patient-cards"></div>
     </div>
     <div class="phonecard">
-      <b>On a phone?</b> Slides open in the quick look: pan, zoom and step through them. Drawing, measuring and analysis need a bigger screen.
+      <b>On a phone?</b> Slides and scans both open here: pinch to zoom, and swipe through a scan's slices. Drawing, measuring and analysis are easier on a bigger screen.
       <br><button type="button" id="share">Send this page to my computer</button>
     </div>
   </div>
@@ -247,8 +261,10 @@
     <h2>From a first look to a finished study</h2>
     <p class="sub">The same tools in the browser, on the Mac, and on your own server.</p>
     <div class="feat">
-      <div class="f"><h3>View anything</h3><p>Aperio SVS, Hamamatsu NDPI, MIRAX, OME-TIFF and OME-Zarr. Brightfield and multiplex, with colours per channel, streamed tile by tile.</p></div>
-      <div class="f"><h3>Annotate together</h3><p>Shapes, brush and wand, classes and layers. Projects shared with your group, with permissions and history.</p></div>
+      <div class="f"><h3>Pathology slides</h3><p>Aperio SVS, Hamamatsu NDPI, MIRAX, OME-TIFF and OME-Zarr. Brightfield and multiplex, with colours per channel, streamed tile by tile.</p></div>
+      <div class="f"><h3>Radiology scans</h3><p>CT, MRI and PET from DICOM, slice by slice, with window presets and values under the pointer. A Patina server keeps the scans too.</p></div>
+      <div class="f"><h3>Public datasets</h3><p>A catalog of public cancer imaging, with slides, scans and patients who have both. Open one without downloading a whole collection.</p></div>
+      <div class="f"><h3>Annotate together</h3><p>Draw on slides with shapes, brush and wand, in classes and layers. Projects shared with your group, with permissions and history.</p></div>
       <div class="f"><h3>Measure cells</h3><p>StarDist and Cellpose detection, measurements, gating and phenotypes, linked plots and UMAP.</p></div>
       <div class="f"><h3>Compare and review</h3><p>Synced panes, H&amp;E registered to multiplex, a lens overlay, and blinded reader studies.</p></div>
     </div>
@@ -260,7 +276,7 @@
     <div>
       <div class="kicker">Built for agents</div>
       <h2>Your AI assistant can use it too</h2>
-      <p class="sub">Every action in Patina is a tool an agent can call over MCP, in the Mac app and on a Patina server. Ask Claude to find a dataset, open a slide, outline the tumour or count immune cells, and watch it happen in your window.</p>
+      <p class="sub">Every action in Patina is a tool an agent can call over MCP, in the Mac app and on a Patina server. Ask Claude to find a dataset, open a scan or a slide, outline the tumour or count immune cells, and watch it happen in your window.</p>
       <a class="btn ghost" href="/docs/mcp.html">How to connect an agent</a>
     </div>
     <div class="chat">
@@ -278,12 +294,12 @@
 <section id="get">
   <div class="wrap">
     <div class="kicker">Get Patina</div>
-    <h2>Use it where your slides are</h2>
-    <p class="sub">Patina is MIT-licensed. Your own slides stay on your computer or your own server.</p>
+    <h2>Use it where your images are</h2>
+    <p class="sub">Patina is MIT-licensed. Your own slides and scans stay on your computer or your own server.</p>
     <div class="ways">
-      <div class="way"><h3>In the browser</h3><p>Right here: look through public datasets with their published annotations.</p><a class="btn" href="#examples">Open the examples</a></div>
-      <div class="way"><h3>On your Mac</h3><p>The full app for your own files, fast on Apple silicon, with an agent connection built in.</p><a class="btn" href="https://github.com/jim-bo/patina/releases/latest">Download for Mac</a></div>
-      <div class="way"><h3>On your own server</h3><p>One program or a Docker image, with single sign-on, groups, PHI checks and workflows for a lab or a hospital.</p><a class="btn" href="/docs/deploy.html">Read the deploy guide</a></div>
+      <div class="way"><h3>In the browser</h3><p>Right here: look through public slides and scans.</p><a class="btn" href="#examples">Open the examples</a></div>
+      <div class="way"><h3>On your Mac</h3><p>The full app for your own slides and DICOM folders, fast on Apple silicon, with an agent connection built in.</p><a class="btn" href="https://github.com/jim-bo/patina/releases/latest">Download for Mac</a></div>
+      <div class="way"><h3>On your own server</h3><p>One program or a Docker image, with single sign-on, groups, a DICOM archive, PHI checks and workflows for a lab or a hospital.</p><a class="btn" href="/docs/deploy.html">Read the deploy guide</a></div>
     </div>
   </div>
 </section>
@@ -379,7 +395,7 @@ import { track, trackLooks, trackOnce } from "./track.js";
   const scan = (s) => `/app/#radiology=idc:${enc(s.id)}&slice=${enc(s.slice)}${s.window ? `&window=${s.window.map(enc).join(",")}` : ""}`;
   const doi = (d, name) => `<a href="https://doi.org/${text(d)}">${name}</a>`;
   function patients(studies) {
-    if (!studies.length) return;
+    $("patients").hidden = !studies.length;
     $("patient-cards").replaceChildren(
       ...studies.map((c) => {
         const el = document.createElement("div");
@@ -398,7 +414,6 @@ import { track, trackLooks, trackOnce } from "./track.js";
         return el;
       }),
     );
-    $("patients").hidden = false;
   }
 
   async function gallery() {
@@ -407,11 +422,11 @@ import { track, trackLooks, trackOnce } from "./track.js";
       const all = await json("/api/v1/projects");
       const { studies } = await json("/radiology/studies.json").catch(() => ({ studies: [] }));
       patients(studies.filter((c) => all.some((p) => p.id === c.project)));
-      const projects = all.filter((p) => !studies.some((c) => c.project === p.id));
       const rows = [];
-      for (const p of projects) {
+      for (const p of all) {
         const slides = await json(`/api/v1/projects/${enc(p.id)}/slides`);
-        for (const s of slides) rows.push({ p, s });
+        const study = studies.find((c) => c.project === p.id);
+        for (const s of slides) rows.push({ p, s, study });
       }
       if (!rows.length) {
         g.innerHTML = `<p class="status">There are no example slides here yet.</p>`;
@@ -420,9 +435,11 @@ import { track, trackLooks, trackOnce } from "./track.js";
       const infos = await Promise.all(rows.map(({ s }) => json(`/api/v1/images/${imageId(s.uri)}/info`).catch(() => null)));
       const per = new Map();
       for (const { p } of rows) per.set(p.id, (per.get(p.id) ?? 0) + 1);
-      g.replaceChildren(...rows.map(({ p, s }, i) => card(p, s, infos[i], per.get(p.id) > 1)));
+      // A patient's slide has its card above, with the scan.
+      g.replaceChildren(...rows.flatMap(({ p, s, study }, i) => (study ? [] : [card(p, s, infos[i], per.get(p.id) > 1)])));
       return rows.map((r, i) => ({ ...r, info: infos[i] }));
     } catch (e) {
+      $("patients").hidden = true;
       g.innerHTML = `<p class="status">The example slides could not be loaded just now. <a href="/app/">Open the viewer</a> instead.</p>`;
       return [];
     }
@@ -450,11 +467,23 @@ import { track, trackLooks, trackOnce } from "./track.js";
     });
     // Keep the overlay tags above the canvas.
     live.prepend(viewer.canvas);
-    $("live-name").textContent = `${pick.s.name} · ${pick.p.name}`;
+    $("live-name").textContent = pick.study ? `${pick.study.title} · H&E slide` : `${pick.s.name} · ${pick.p.name}`;
     const open = $("live-open");
     open.href = link(pick.p.id, pick.s.id);
     open.textContent = "Open in the viewer";
     open.hidden = false;
+    // The same patient's scan, when there is one.
+    const first = pick.study?.series[0];
+    if (first) {
+      const a = $("live-scan");
+      a.href = scan(first);
+      a.querySelector("img").src = `/radiology/${enc(first.id)}.jpg`;
+      a.querySelector("span").textContent = `Same patient's ${first.label} →`;
+      a.hidden = false;
+      a.addEventListener("click", () =>
+        track("hero_open", { project: pick.p.id, slide: pick.s.id, where: "front", detail: first.label.toLowerCase() }),
+      );
+    }
     hint.textContent = small.matches ? "Pinch to zoom" : `Drag · ${zoomHint}`;
     open.addEventListener("click", () =>
       track("hero_open", { project: pick.p.id, slide: pick.s.id, where: "front", detail: "app" }),

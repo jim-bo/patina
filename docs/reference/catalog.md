@@ -1,5 +1,8 @@
 # Public datasets: catalog, lock files and streaming
 
+[Datasets in the catalog](../datasets.md) lists what is in it. This page explains
+how it works.
+
 Built in Phase 13a and 13b (first part). The design and the inventory of
 public sources are in [public-datasets.md](public-datasets.md).
 
@@ -454,6 +457,10 @@ app. A group can keep its own entries (for example its hospital bucket) in
 `<config>/catalog/` or a folder named by `PATINA_CATALOG` or
 `patina catalog --catalog DIR`; an entry with the same id replaces the
 built-in one.
+
+After changing a built-in entry, update [the list of datasets](../datasets.md)
+with `PATINA_UPDATE_DOCS=1 cargo test -p patina-catalog --test datasets_page`;
+a test fails while the two disagree.
 
 ```toml
 schema = 1                      # this format's version; others are refused

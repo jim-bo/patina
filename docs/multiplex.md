@@ -31,6 +31,26 @@ as with one raw cycle of a CyCIF run, pass `cycle` to take that cycle's rows.
 With a project slide open the names are saved with the slide. Cell detection
 picks the nuclear channel by name (the earliest cycle's DNA/DAPI channel).
 
+## Channel colours and ranges
+
+Click a channel's colour to change it, and set its display range with the min
+and max fields or the two-handle slider under its histogram. Below the
+channels, **Auto** puts black at each channel's background level and saturates
+the brightest 0.1% of pixels, and **Min/Max** and **Full range** use the
+smallest and largest values or the whole pixel range. Each applies to every channel. Ranges
+are set to Auto when a slide opens.
+
+Default colours follow QuPath and OMERO: the colour stored in the file first,
+then the name (nuclear stains such as DAPI or Hoechst in blue, a fluorophore
+such as `Opal 570` or `AF647` by its emission), then the emission wavelength
+(blue below 500 nm and green to 560 nm as in OMERO; Patina then uses yellow,
+red, magenta and cyan rather than OMERO's all-red), then QuPath's palette by
+channel number. A single channel is white.
+
+The bottom left of the viewer shows the pixel under the pointer: its position, and the raw
+value of each visible channel in its colour (R, G, B for brightfield), read
+from the pyramid level on screen.
+
 ## Channel views
 
 A 19-channel panel is easier to read a few markers at a time. **Views** are

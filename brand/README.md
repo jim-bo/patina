@@ -2,7 +2,7 @@
 
 The full guide with pictures: https://claude.ai/artifact/Q96rRFtssRVsYQDUv6Pg9k
 
-Patina is a viewer for microscope images of human tissue. This guide explains its logo and how to use it.
+Patina is an open-source viewer for cancer imaging: pathology slides and radiology scans, in one place. This guide explains its logo and how to use it.
 
 ## What the logo means
 
