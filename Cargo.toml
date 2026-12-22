@@ -15,7 +15,7 @@ members = [
     "crates/patina-figure",
     "crates/patina-radiology",
     "crates/patina-dicom-store",
-    "crates/patina-jpeg12",
+    "crates/patina-dicom-codecs",
     "crates/patina-app",
     "crates/patina-macos",
     "extensions/example",
@@ -35,7 +35,7 @@ default-members = [
     "crates/patina-figure",
     "crates/patina-radiology",
     "crates/patina-dicom-store",
-    "crates/patina-jpeg12",
+    "crates/patina-dicom-codecs",
     "crates/patina-app",
     "crates/patina-macos",
 ]
@@ -65,7 +65,7 @@ patina-phi = { path = "crates/patina-phi" }
 patina-figure = { path = "crates/patina-figure" }
 patina-radiology = { path = "crates/patina-radiology" }
 patina-dicom-store = { path = "crates/patina-dicom-store" }
-patina-jpeg12 = { path = "crates/patina-jpeg12" }
+patina-dicom-codecs = { path = "crates/patina-dicom-codecs" }
 
 async-trait = "0.1.89"
 thiserror = "2"

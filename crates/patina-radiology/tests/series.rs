@@ -108,3 +108,46 @@ fn orientations_of_one_series_are_separate_stacks() {
     let one = scan(&dir.path().join("a/sag.dcm")).unwrap();
     assert_eq!(one[0].plane(), "sagittal");
 }
+
+/// JPEG-LS slices, which DICOM-rs's Rust codecs do not read, open like any
+/// other (12-bit JPEG takes the same path; see patina-dicom-codecs).
+#[test]
+fn jpeg_ls_slices_decode_to_the_same_hu() {
+    use dicom_core::value::PixelFragmentSequence;
+    use dicom_core::{DataElement, VR};
+    use dicom_dictionary_std::{tags, uids};
+
+    let dir = tempfile::tempdir().unwrap();
+    let p = Phantom::default();
+    let paths = write_phantom(dir.path(), &p).unwrap();
+    let before = decode_slice(&scan(dir.path()).unwrap()[0], 3).unwrap();
+
+    let mut obj = dicom_object::open_file(&paths[3]).unwrap();
+    let raw = obj.element(tags::PIXEL_DATA).unwrap().to_bytes().unwrap();
+    let samples: Vec<u16> = raw
+        .chunks(2)
+        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        .collect();
+    let jls = j2k_jpegls::encode_jpegls(
+        j2k_jpegls::JpegLsSamples::U16 {
+            data: &samples,
+            width: p.size,
+            height: p.size,
+            components: 1,
+        },
+        &j2k_jpegls::JpegLsEncodeOptions::new(16),
+    )
+    .unwrap();
+    obj.put(DataElement::new(
+        tags::PIXEL_DATA,
+        VR::OB,
+        PixelFragmentSequence::new(vec![], vec![jls.data]),
+    ));
+    obj.update_meta(|m| m.transfer_syntax = uids::JPEGLS_LOSSLESS.into());
+    obj.write_to_file(&paths[3]).unwrap();
+
+    let after = decode_slice(&scan(dir.path()).unwrap()[0], 3).unwrap();
+    for (x, y) in (0..p.size).flat_map(|y| (0..p.size).map(move |x| (x, y))) {
+        assert_eq!(after.get(x, y), before.get(x, y), "at {x},{y}");
+    }
+}

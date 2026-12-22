@@ -63,6 +63,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    # Building Patina must not need cmake: a dependency whose build script
+    # runs it fails here. The `cmake` crate reads this variable.
+    env:
+      CMAKE: cmake-must-not-be-needed
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

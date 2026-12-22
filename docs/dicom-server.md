@@ -78,13 +78,18 @@ Sign in as for the rest of the API (`Authorization: Bearer <token>`).
   to Explicit VR Little Endian, the DICOMweb default; each part names its
   transfer syntax. A request for some other transfer syntax is refused
   (406), since Patina does not re-encode. Decoding covers JPEG baseline,
-  RLE, deflate, JPEG-LS, JPEG 2000 and 12-bit JPEG Extended. The last three
-  go through the C libraries CharLS, OpenJPEG and libjpeg-turbo, which the
-  server is built with. libjpeg-turbo is called from `crates/patina-jpeg12`,
-  which, like patina-macos, may use `unsafe`. Some scanners write a sequential
-  JPEG scan with a spectral end of 0 instead of 63; libjpeg 6b ignores it,
-  libjpeg-turbo refuses it, so Patina corrects it before decoding. Decoded
-  colour frames are RGB.
+  RLE, deflate, JPEG-LS, JPEG 2000 and 12-bit JPEG Extended. JPEG 2000 goes
+  through OpenJPEG, a C library built along with the server. JPEG-LS and
+  12-bit JPEG go through Rust decoders in `crates/patina-dicom-codecs`
+  (`j2k-jpegls` and `j2k-jpeg`), so building Patina needs no cmake. They
+  replaced CharLS and libjpeg-turbo after decoding the same files to the
+  same samples: 147 12-bit JPEG slices of an NLST CT, 220 CT slices
+  recompressed as JPEG-LS, and pydicom's sample files. JPEG-LS takes 2 to 3
+  times as long as with CharLS (about 9 ms rather than 4 for a 512 x 512 CT
+  slice), 12-bit JPEG about 1.5 times. Some scanners write a sequential JPEG
+  scan with a spectral end of 0 instead of 63; libjpeg 6b ignores it,
+  `j2k-jpeg` refuses it, so Patina corrects it before decoding. 12-bit JPEG
+  colour frames come out as RGB.
 - **Bulk data.** As in Orthanc, metadata refers to every binary value at
   the top level (Pixel Data and any other OB, OW, OF, OD, OL, OV or UN
   attribute) by an absolute `BulkDataURI`, `.../instances/{sop}/bulk/{tag}`,
