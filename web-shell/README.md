@@ -44,6 +44,7 @@ detection, table and gating at laptop and phone sizes on a
 | `src/lib/session.svelte.js` | who is signed in; the stage: sign-in, terms, ready; sign in, guest, sign out |
 | `src/lib/router.svelte.js` | hash routes: `#/`, `#/projects/P`, `#/projects/P/slides/S?view=x,y,z` |
 | `src/lib/viewer.svelte.js` | starts the wasm once, keeps `page()` reactive, opens slides |
+| `src/lib/usage.svelte.js` | patina.bio only: counts where people look, and shows the privacy notice; does nothing on a Patina server |
 | `src/pages/SignIn.svelte` | providers, password, "Try it as a guest" |
 | `src/pages/Terms.svelte` | the server's terms of use, accepted once per version |
 | `src/pages/Home.svelte` | Continue, project cards with covers, recent slides (`GET /api/v1/home`) |

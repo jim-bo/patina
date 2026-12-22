@@ -17,6 +17,7 @@
   import { session, signOut, displayName, viewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, openSlide, run, reason, isOn } from "../lib/viewer.svelte.js";
   import { ui, act, say, tasks, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import Icon from "../parts/Icon.svelte";
   import Eye from "../parts/Eye.svelte";
   import Tools from "../parts/Tools.svelte";
@@ -38,7 +39,7 @@
   import Palette from "../parts/Palette.svelte";
 
   let { projects } = $props();
-  let canvas;
+  let canvas, root;
   let stage = $state({ w: 0, h: 0 });
   let opening = $state(false);
   let acctOpen = $state(false);
@@ -56,6 +57,14 @@
       .then(() => api(`/projects/${encodeURIComponent(project)}/slides/${encodeURIComponent(slide)}/opened`, { method: "POST" }).catch(() => {}))
       .catch(say)
       .finally(() => (opening = false));
+  });
+
+  // On a site that counts usage (patina.bio): where people look.
+  let counting = false;
+  $effect(() => {
+    if (counting || viewer.status !== "ready") return;
+    counting = true;
+    startUsage(root);
   });
 
   // The project's slides, for the strip, Compare and the slide's name.
@@ -217,7 +226,7 @@
   {/if}
 {/snippet}
 
-<div class="vw">
+<div class="vw" bind:this={root}>
   <div class={["app", "canvas", "both", { phone: ui.phone }]}>
     <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
       <canvas bind:this={canvas} id="patina" aria-label="Slide viewer" tabindex="0"></canvas>
@@ -230,6 +239,12 @@
       <div class="busy" role="status">Opening {slideName || "slide"}…</div>
     {/if}
     {#if ui.notice}<div class="toast" role="status">{ui.notice}</div>{/if}
+    {#if usage.notice && !opening && !(ui.phone && ui.sheet)}
+      <section class="float usage" aria-label="Privacy notice">
+        <p>We count which areas of slides people look at, so those can load faster. We don't record who you are. <a href="/privacy/">Privacy and how to turn it off</a></p>
+        <button onclick={closeNotice}>OK</button>
+      </section>
+    {/if}
 
     <header class="float where">
       <a class="back" href={backTo} title={backLabel} aria-label={backLabel}><Icon name="left" size={20} /></a>
@@ -253,6 +268,10 @@
               <li role="none"><a role="menuitem" href={classicViewer()}>Classic web viewer</a></li>
               {#if session.me}<li role="none"><button role="menuitem" onclick={signOut}>Sign out {displayName()}</button></li>{/if}
               {#if viewOnly()}<li role="none"><a role="menuitem" href="/">About Patina</a></li>{/if}
+              {#if countsUsage}
+                <li role="none"><a role="menuitem" href="/privacy/">Privacy</a></li>
+                <li role="none"><a role="menuitem" href="/terms/">Terms of use</a></li>
+              {/if}
             </ul>
           {/if}
         </div>

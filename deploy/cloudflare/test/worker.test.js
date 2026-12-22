@@ -278,7 +278,7 @@ test("usage events are counted without naming the visitor", async () => {
 
 test("odd, unknown, large or robot events are dropped, still with a 204", async () => {
   env.EVENTS = new Dataset();
-  for (const body of ["not json", "null", { event: "steal" }, { event: "hero_zoom", pad: "x".repeat(2000) }]) {
+  for (const body of ["not json", "null", { event: "steal" }, { event: "hero_zoom", pad: "x".repeat(5000) }]) {
     assert.equal((await post("/api/v1/events", body)).status, 204);
   }
   await post("/api/v1/events", { event: "hero_zoom" }, { "user-agent": "Googlebot/2.1" });
@@ -289,6 +289,31 @@ test("odd, unknown, large or robot events are dropped, still with a 204", async 
   // Only POST: a GET is not found, other methods stay read-only.
   assert.equal((await get("/api/v1/events")).status, 404);
   assert.equal((await get("/api/v1/events", { method: "PUT", body: "{}" })).status, 405);
+});
+
+test("where people look is kept per area, with no country or device", async () => {
+  env.EVENTS = new Dataset();
+  const areas = [[2, 4, 1, 12, "0,3"], [0, 9, 9, 3, "<b>"], [13, 0, 0, 1, ""], [0, -1, 0, 1, ""], [0, 0, 0, 999, ""], [0, 0, 0, 0, ""], "x"];
+  assert.equal((await post("/api/v1/events", { event: "look", project: "p1", slide: "s1", where: "app", areas })).status, 204);
+  assert.deepEqual(env.EVENTS.points, [
+    { indexes: ["look"], blobs: ["look", "p1", "s1", "app", "", "", "0,3"], doubles: [1, 2, 4, 1, 12] },
+    { indexes: ["look"], blobs: ["look", "p1", "s1", "app", "", "", ""], doubles: [1, 0, 9, 9, 3] },
+  ]);
+  for (const bad of [{ slide: "s1", areas }, { project: "p1", slide: "s1" }]) await post("/api/v1/events", { event: "look", ...bad });
+  assert.equal(env.EVENTS.points.length, 2);
+  await post("/api/v1/events", { event: "look", project: "p", slide: "s", areas: Array(60).fill([0, 0, 0, 1]) });
+  assert.equal(env.EVENTS.points.length, 42);
+});
+
+test("nothing is counted for a browser that asks not to be tracked", async () => {
+  env.EVENTS = new Dataset();
+  for (const h of [{ dnt: "1" }, { "sec-gpc": "1" }]) {
+    const headers = { ...UA, ...h };
+    await post("/api/v1/events", { event: "hero_zoom" }, headers);
+    await post("/api/v1/events", { event: "look", project: "p", slide: "s", areas: [[0, 0, 0, 1]] }, headers);
+    assert.equal((await post(`${P}/slides/s9/opened`, "", headers)).status, 204);
+  }
+  assert.deepEqual(env.EVENTS.points, []);
 });
 
 test("a site without the dataset counts nothing", async () => {

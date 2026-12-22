@@ -51,6 +51,7 @@
   .btn.primary:hover { background: #36907d; }
   .btn.ghost { color: var(--night-ink); border: 1px solid #3a424b; }
   .btn small { font-weight: 500; opacity: .75; }
+  .fine a { color: var(--accent-2); }
   .fine { margin: 14px 0 0; font-size: 13.5px; color: var(--night-muted); }
 
   /* the live slide */
@@ -187,7 +188,7 @@
         <a class="btn primary" href="#examples">Explore example slides <small>· no sign-up</small></a>
         <a class="btn ghost mac" href="https://github.com/jim-bo/patina/releases/latest">Download for Mac</a>
       </div>
-      <p class="fine">Nothing to install, and nothing you do here is saved.</p>
+      <p class="fine">Nothing to install, no account. We count which parts of slides people look at, not who looks. <a href="/privacy/">Privacy</a></p>
     </div>
 
     <div class="live" id="live" role="group" aria-label="A slide from a public dataset; drag to move, Ctrl or Command and scroll, or pinch, to zoom">
@@ -210,7 +211,7 @@
   <div class="wrap">
     <div class="kicker">Try it now</div>
     <h2>Open a real slide in one click</h2>
-    <p class="sub">Slides from public research datasets, with their published annotations. No account, and nothing you do is saved.</p>
+    <p class="sub">Slides from public research datasets, with their published annotations. No account needed.</p>
     <div class="gallery" id="gallery" aria-live="polite">
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>Loading…</h3><p>&nbsp;</p></div></div>
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
@@ -276,20 +277,20 @@
     <span class="pill"><b>Public research data only</b></span>
     <span class="pill">No patient data on this site</span>
     <span class="pill">Not for clinical use</span>
-    <span class="pill">For testing: usage is logged and may inform development</span>
+    <span class="pill">We count which parts of slides people look at, never who: <a href="/privacy/">privacy</a></span>
   </div>
 </div>
 
 <footer>
   <div class="wrap">
-    <a href="/docs/">Docs</a><a href="https://github.com/jim-bo/patina">GitHub</a><a href="https://github.com/jim-bo/patina/releases">Releases</a>
+    <a href="/docs/">Docs</a><a href="https://github.com/jim-bo/patina">GitHub</a><a href="https://github.com/jim-bo/patina/releases">Releases</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a>
     <span class="spacer"></span><span>Patina · MIT licence</span>
   </div>
 </footer>
 
 <script type="module">
 import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas, slideOverlay } from "./look/look.js";
-import { track, trackOnce } from "./track.js";
+import { track, trackLooks, trackOnce } from "./track.js";
 {
   const $ = (id) => document.getElementById(id);
   const enc = encodeURIComponent;
@@ -421,6 +422,11 @@ import { track, trackOnce } from "./track.js";
         if (viewer.scale > start * 1.5) trackOnce("hero_zoom", "", ids);
         if (viewer.scale >= 0.5) trackOnce("deep_zoom", pick.s.id, ids);
       };
+      trackLooks(
+        () => ({ project: pick.p.id, slide: pick.s.id, x: viewer.cx, y: viewer.cy, scale: viewer.scale }),
+        "front",
+        viewer.canvas,
+      );
       slideOverlay("", pick.p.id, pick.s.id).then((o) => o && viewer.setOverlay(o));
       live.style.backgroundImage = "none";
     } catch {
