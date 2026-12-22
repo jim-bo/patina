@@ -193,5 +193,23 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .verdict { grid-template-columns: repeat(2, 1fr); }
   .phone .acct > button { height: 46px; }
   .phone .actions .find { width: 46px; padding: 0; justify-content: center; }
+  /* Agent notes (parts/Notes.svelte) */
+  .notes { display: grid; gap: 10px; } .notes ul { display: grid; gap: 8px; margin-top: 6px; }
+  .notes .session { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .notes .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .notes .who .muted { color: var(--soft); font-size: 13px; }
+  .notes .live { width: 8px; height: 8px; border-radius: 50%; background: #f5a524; }
+  .notes .badge { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 5px; background: var(--raise); color: var(--soft); } .notes .badge.warn { color: #f5a524; }
+  .notes .note { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+  .notes .note.finding { border-color: #f5a52477; } .notes .note.question { border-color: #8cc9b977; } .notes .note.rejected { opacity: .65; }
+  .notes .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .notes .head small { color: var(--soft); }
+  .notes .pin { min-width: 20px; height: 20px; border-radius: 10px; background: #f5a524; color: #111; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; padding: 0 5px; }
+  .notes .narration { color: var(--soft); font-size: 13px; } .notes .narration small { font-variant-numeric: tabular-nums; }
+  .notes .reply { font-size: 13px; padding-left: 10px; border-left: 2px solid var(--line); }
+  .notes .link, .notes button.link { justify-self: start; color: var(--acc); font-size: 13px; padding: 0; background: none; }
+  .notes textarea { background: var(--raise); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; color: var(--text); width: 100%; font: inherit; }
+  .notes .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .notes .line input { flex: 1; min-width: 120px; } .notes .grow { flex: 1; }
+  .notes .check { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; }
+  /* Registered overlay in Compare */
+  .compare .opacity { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; }
 
 }

@@ -2,7 +2,7 @@
 // (password, wrong password, guest), the terms of use, Home's project
 // cards, and the viewer: its five task tabs (Look, Annotate, Cells,
 // Compare, Review), the card on the left, Find anything, channels, cell
-// detection, the cell table and gating, Sign out, at laptop,
+// detection, the cell table and gating, agent notes, Sign out, at laptop,
 // narrow-laptop and phone sizes.
 //
 //   (cd crates/patina-app && trunk build --release)
@@ -279,6 +279,19 @@ try {
     }
     await page.evaluate(() => window.patina.call("wait"));
     await shot(page, "viewer-cells");
+
+    // Review: an agent's notes on the slide. A finding to accept, and a
+    // question to answer from its choices.
+    await task(page, "Review");
+    const review = page.locator("section.card.left");
+    await page.evaluate(() => window.patina.run("notes.post", { kind: "finding", text: "Dense lymphocytes along the edge", anchor: "view" }));
+    await review.getByText("Dense lymphocytes along the edge").waitFor({ timeout: 10000 });
+    await review.getByRole("button", { name: "Accept", exact: true }).click();
+    await review.getByText(/^Accepted/).waitFor({ timeout: 10000 });
+    await page.evaluate(() => window.patina.run("notes.post", { kind: "question", text: "Is the left edge tumour?", options: ["Yes", "No"] }));
+    await review.getByRole("group", { name: "Answers" }).getByRole("button", { name: "No" }).click();
+    await review.locator(".reply", { hasText: "No" }).waitFor({ timeout: 10000 });
+    await shot(page, "viewer-review-notes");
 
     // A narrow laptop: the tabs still whole.
     await page.setViewportSize({ width: 900, height: 700 });

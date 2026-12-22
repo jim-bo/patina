@@ -7,16 +7,21 @@
 //
 // Screenshots go to e2e-out/web-*.png. Exits non-zero on the first failure.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
 const bin = process.argv[2] || "target/debug/patina";
-const dist = process.argv[3] || "crates/patina-app/dist";
+// This checks the classic viewer at /app/: the build without the HTML
+// shell (with the shell, /app/ is the shell and the classic viewer is
+// /app/classic.html; e2e/shell/ checks those).
+const built = resolve(process.argv[3] || "crates/patina-app/dist");
+const dist = mkdtempSync(join(tmpdir(), "patina-web-dist-"));
+cpSync(built, dist, { recursive: true, filter: (src) => resolve(src) !== join(built, "shell") });
 const out = "e2e-out";
 mkdirSync(out, { recursive: true });
 const data = mkdtempSync(join(tmpdir(), "patina-web-"));

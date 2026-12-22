@@ -1,6 +1,9 @@
 <script>
   // Compare: a second slide beside this one, side by side (stacked on a
-  // phone), moving together or each on its own.
+  // phone), moving together or each on its own. Where the project holds an
+  // alignment of the two (made in the Patina app: automatic, or from
+  // matching points), they can move through it, and the other slide can be
+  // laid over this one or seen through a lens.
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { route } from "../lib/router.svelte.js";
   import { ui, act, keys } from "../lib/shell.svelte.js";
@@ -27,6 +30,23 @@
   }
   const arrange = (rows, cols) => act("compare.layout", { rows, cols }).then(refresh);
   const linkTo = (mode) => act("compare.link", { mode }).then(refresh);
+  // Alignments between this slide and the other one, either way round.
+  const aligned = $derived(
+    (state?.registrations ?? []).filter(
+      (r) => [r.fixed, r.moving].map(String).includes(String(route.slide)) && [r.fixed, r.moving].map(String).includes(String(other)),
+    ),
+  );
+  const best = $derived([...aligned].sort((a, b) => (a.error_um ?? 1e9) - (b.error_um ?? 1e9))[0]);
+  const overlay = $derived(state?.overlay);
+  const lens = $derived(state?.lens?.mode ?? "off");
+  const um = (v) => (v == null ? "" : v < 1000 ? `${v.toFixed(v < 10 ? 1 : 0)} µm` : `${(v / 1000).toFixed(2)} mm`);
+  let opacity = $state(0.5);
+  const lay = (on) => act("compare.overlay", on ? { slide: String(other), opacity } : { remove: true }).then((s) => s && (state = s));
+  const fade = (v) => {
+    opacity = v;
+    if (overlay) act("compare.overlay", { slide: String(other), opacity: v }).then((s) => s && (state = s));
+  };
+  const lensTo = (m) => (m === "off" ? act("compare.lens-off") : act("compare.lens", { mode: m })).then(refresh);
 </script>
 <div class="compare">
   <label>Compare with
@@ -42,9 +62,25 @@
     </div>
     <div class="seg" role="group" aria-label="How they move">
       <button aria-pressed={link === "off"} onclick={() => linkTo("off")}>Each on its own</button>
-      <button aria-pressed={link !== "off"} onclick={() => linkTo("physical")}>Together</button>
+      <button aria-pressed={link !== "off" && link !== "registered"} onclick={() => linkTo("physical")}>Together</button>
+      {#if aligned.length}<button aria-pressed={link === "registered"} onclick={() => linkTo("registered")}>Aligned</button>{/if}
     </div>
-    <p class="facts">{link === "off" ? "Each side moves on its own." : "Both move together, by position on the glass."}</p>
+    <p class="facts">{link === "off" ? "Each side moves on its own." : link === "registered" ? "Both move together through the alignment, so the same tissue stays side by side." : "Both move together, by position on the glass."}</p>
+    {#if aligned.length}
+      <h3>Aligned</h3>
+      <p class="facts">{best.method === "landmarks" ? "From matching points" : `Automatic (${best.method.replace("_", "-")})`}{best.error_um != null ? `, expected error ${um(best.error_um)}` : ""}.</p>
+      <label class="check"><input type="checkbox" checked={!!overlay} onchange={(e) => lay(e.currentTarget.checked)} /> Lay the other slide over this one</label>
+      {#if overlay}
+        <div class="opacity"><span>See through</span><input type="range" min="0" max="1" step="0.05" value={overlay.opacity ?? opacity} aria-label="Opacity" oninput={(e) => fade(Number(e.currentTarget.value))} /><span>{Math.round((overlay.opacity ?? opacity) * 100)}%</span></div>
+        <div class="seg" role="group" aria-label="Lens">
+          <button aria-pressed={lens === "off"} onclick={() => lensTo("off")}>No lens</button>
+          <button aria-pressed={lens === "registered"} onclick={() => lensTo("registered")}>Lens</button>
+          <button aria-pressed={lens === "split"} onclick={() => lensTo("split")}>Split lens</button>
+        </div>
+      {/if}
+    {:else}
+      <p class="facts">Not aligned yet. Align the two slides in the Patina app (Compare menu); the alignment then shows here, and they can move through it.</p>
+    {/if}
     <button class="quiet" onclick={() => open("")}>Stop comparing</button>
   {:else if !others.length}
     <p class="facts">This project has only one slide.</p>

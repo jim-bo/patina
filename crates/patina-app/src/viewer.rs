@@ -7472,6 +7472,9 @@ impl ViewerApp {
                 "cells_rev": sl.detections.generation(),
                 "cell": sl.detections.selected(),
                 "cells_selected": sl.detections.cell_selection().count(),
+                // Agent notes: bumped on every change, and the count.
+                "notes_rev": sl.notes.generation,
+                "notes": sl.notes.set.notes.len(),
                 "size": [sl.info().width(), sl.info().height()],
                 "mpp": sl.info().microns_per_pixel,
                 "hidden_cells": s.det_filter.hidden_classes,
@@ -8177,10 +8180,10 @@ impl ViewerApp {
                     self.auto.current = Some(((cmd, reply), 0.0));
                 }
                 cmd => {
-                    let source = if reply.is_some() {
-                        Source::Agent
-                    } else {
-                        Source::Script
+                    let (cmd, source) = match cmd {
+                        Cmd::RunAsPerson(id, args) => (Cmd::Run(id, args), Source::User),
+                        cmd if reply.is_some() => (cmd, Source::Agent),
+                        cmd => (cmd, Source::Script),
                     };
                     if let Cmd::Run(id, _) = &cmd
                         && defers(id)
@@ -8350,6 +8353,9 @@ impl ViewerApp {
             Cmd::Layer(l, on) => st.set_layer_visible(*l, *on),
             Cmd::Run(id, args) => {
                 return self.invoke(id, args, source);
+            }
+            Cmd::RunAsPerson(id, args) => {
+                return self.invoke(id, args, Source::User);
             }
             Cmd::State => return Ok(st.state_json()),
             Cmd::Commands => {
