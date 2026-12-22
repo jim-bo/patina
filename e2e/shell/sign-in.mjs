@@ -221,7 +221,7 @@ try {
     await card.getByRole("group", { name: "Class for new shapes" }).getByRole("button", { name: "Tumor" }).click();
     await waitFor(page, () => window.patina.page().slide.draw_class === "Tumor", undefined, 10000);
     await shot(page, "viewer-annotate");
-    await page.getByRole("group", { name: "Drawing tools" }).getByRole("button", { name: "Move" }).click();
+    await page.getByRole("group", { name: "Drawing tools" }).getByRole("button", { name: "Move", exact: true }).click();
     await waitFor(page, () => window.patina.page().slide.tool === "move", undefined, 10000);
 
     // Find anything: Ctrl+K, a few letters, Enter.

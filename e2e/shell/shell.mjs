@@ -183,7 +183,7 @@ try {
     await page.getByRole("button", { name: "Polygon" }).click();
     await waitFor(page, () => window.patina.page().slide.tool === "polygon");
     check((await page.getByRole("button", { name: "Polygon" }).getAttribute("aria-pressed")) === "true", "toolbar does not show the tool");
-    await page.getByRole("button", { name: "Move" }).click();
+    await page.getByRole("button", { name: "Move", exact: true }).click();
     await page.evaluate(() => window.patina.call("wait"));
     await page.screenshot({ path: join(out, "shell-viewer.png") });
 
