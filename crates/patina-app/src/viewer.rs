@@ -5842,6 +5842,21 @@ impl ViewerApp {
             .as_ref()
             .map(|s| s.associated.clone())
             .unwrap_or_default();
+        // The questions scroll on their own, so the outcome, the note and
+        // Sign off stay in sight below them, however short the window is.
+        // Signed off, there is nothing to press: the whole sheet scrolls.
+        let foot_id = ui.make_persistent_id("sheet-foot");
+        let foot: f32 = ui.data(|d| d.get_temp(foot_id)).unwrap_or(170.0);
+        let room = if sheet.signed_off.is_none() {
+            (ui.clip_rect().bottom() - ui.cursor().top() - foot - 10.0).max(200.0)
+        } else {
+            f32::INFINITY
+        };
+        egui::ScrollArea::vertical()
+            .id_salt(("sheet-items", slide.id.as_str()))
+            .max_height(room)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
         for section in Section::ALL {
             let items: Vec<_> = sheet.section(section).collect();
             let open_n = items.iter().filter(|i| i.answer.is_none()).count();
@@ -6022,6 +6037,8 @@ impl ViewerApp {
                     }
                 });
         }
+            });
+        let foot_top = ui.cursor().top();
         ui.separator();
         // Lines that come and go as items are answered keep their height
         // until the slide is opened again, so Sign off does not move under
@@ -6221,6 +6238,8 @@ impl ViewerApp {
                 }
             }
         });
+        let foot = ui.cursor().top() - foot_top;
+        ui.data_mut(|d| d.insert_temp(foot_id, foot));
         run
     }
 

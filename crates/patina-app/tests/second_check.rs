@@ -190,6 +190,9 @@ fn a_second_reviewer_sends_back_then_confirms() {
         );
     }
     settle(&mut alice);
+    // The questions scroll by themselves: Sign off is whole and in sight.
+    let button = alice.get_by_label("Sign off").rect();
+    assert!(button.bottom() < 885.0, "{button}");
     alice.get_by_label("Sign off").click();
     settle(&mut alice);
     let sheet = run(&mut alice, "review.sheet", json!({}));
