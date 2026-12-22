@@ -3154,6 +3154,129 @@ pub(crate) async fn set_detections(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// A slide's agent notes and their sessions (see docs/notes.md): the
+/// note set as the app keeps it, or 204 when there are none.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/notes",
+    tag = "annotations",
+    summary = "A slide's agent notes",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, description = "The note set: sessions, notes, seq and rev"), (status = 204, description = "No notes"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_notes(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Response> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    match h.store.load_notes(&p_id(&h), &s).await? {
+        Some(json) => Ok(([(header::CONTENT_TYPE, "application/json")], json).into_response()),
+        None => Ok(StatusCode::NO_CONTENT.into_response()),
+    }
+}
+
+/// The notes' revision, for windows checking whether they have the latest.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/notes/rev",
+    tag = "annotations",
+    summary = "A slide's notes revision",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, description = "{\"rev\": n}, 0 with no notes"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn get_notes_rev(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Json<Value>> {
+    let (_, _, h) = st.visible(&c.user, &p)?;
+    Ok(Json(
+        json!({ "rev": h.store.notes_rev(&p_id(&h), &s).await? }),
+    ))
+}
+
+/// Make one change to a slide's notes as the signed-in user: start or end
+/// a session, post, change or review a note. A window driven by an agent
+/// says so with `via: "agent"` and the agent's name; then the change is
+/// the agent's (it may not review findings, and changes only its own
+/// notes). Anyone who may annotate the project may take part.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/slides/{s}/notes",
+    tag = "annotations",
+    summary = "Change a slide's notes",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    request_body(content = Value, description = "{op: start|post|update|review|end, ...} as patina_core::notes::Op, plus via and agent"),
+    responses((status = 200, description = "{applied: {id, session}, notes: the note set}"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn change_notes(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    headers: axum::http::HeaderMap,
+    Json(mut b): Json<Value>,
+) -> ApiResult<Json<Value>> {
+    let via = b.as_object_mut().and_then(|o| o.remove("via"));
+    let agent = b.as_object_mut().and_then(|o| o.remove("agent"));
+    let by_agent = match via.as_ref().and_then(Value::as_str) {
+        Some("agent") => true,
+        None if via.is_none() => headers.contains_key(AGENT_HEADER),
+        _ => return Err(ApiError::bad("via must be agent")),
+    };
+    let op: patina_core::notes::Op =
+        serde_json::from_value(b).map_err(|e| ApiError::bad(format!("notes: {e}")))?;
+    let who = notes_author(&c.user, by_agent, agent.as_ref().and_then(Value::as_str))?;
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let pid = p_id(&h);
+    let mut set = match h.store.load_notes(&pid, &s).await? {
+        Some(json) => patina_core::notes::NoteSet::decode(&json).map_err(ApiError::internal)?,
+        None => patina_core::notes::NoteSet::new(),
+    };
+    let applied = set
+        .apply(op, &who, Some(db::now()))
+        .map_err(ApiError::bad)?;
+    let json = set.encode();
+    h.store.save_notes(&pid, &s, Some(json.clone())).await?;
+    st.notify_changed(&p, &s, json!({ "what": "notes", "rev": set.rev }));
+    Ok(Json(json!({
+        "applied": applied,
+        "notes": serde_json::from_str::<Value>(&json).map_err(ApiError::internal)?,
+    })))
+}
+
+/// Who a notes change is from: the signed-in person, or their agent.
+pub(crate) fn notes_author(
+    user: &User,
+    by_agent: bool,
+    agent: Option<&str>,
+) -> ApiResult<patina_core::notes::Author> {
+    let person = if user.display_name.trim().is_empty() {
+        user.login.clone()
+    } else {
+        user.display_name.clone()
+    };
+    Ok(if by_agent {
+        let name = agent.map(str::trim).unwrap_or("agent");
+        if name.is_empty() || name.len() > 60 {
+            return Err(ApiError::bad("agent: 1 to 60 characters"));
+        }
+        patina_core::notes::Author {
+            name: name.to_owned(),
+            by_person: false,
+            user: user.login.clone(),
+            source: "mcp".into(),
+        }
+    } else {
+        patina_core::notes::Author {
+            name: person,
+            by_person: true,
+            user: user.login.clone(),
+            source: "person".into(),
+        }
+    })
+}
+
 #[utoipa::path(
     delete,
     path = "/api/v1/projects/{p}/slides/{s}/detections",
@@ -3944,6 +4067,8 @@ pub fn api(server: Arc<Server>) -> Router {
             &format!("{slide}/annotations"),
             get(load_annotations).put(save_annotations),
         )
+        .route(&format!("{slide}/notes"), get(get_notes).post(change_notes))
+        .route(&format!("{slide}/notes/rev"), get(get_notes_rev))
         .route(
             &format!("{slide}/annotations/revisions"),
             get(annotation_revisions),

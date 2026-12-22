@@ -899,6 +899,64 @@ impl ProjectStore for ServerStore {
         Ok(r.revision)
     }
 
+    async fn load_notes(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<String>> {
+        let body = self
+            .raw_a("GET", &format!("{}/notes", Self::s(project, slide)), None)
+            .await?;
+        Ok((!body.is_empty())
+            .then(|| String::from_utf8(body).map_err(|e| PatinaError::Backend(e.to_string())))
+            .transpose()?)
+    }
+
+    /// The server changes notes one op at a time (see `apply_notes`), so
+    /// two windows posting at once don't overwrite each other.
+    async fn save_notes(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _json: Option<String>,
+    ) -> Result<()> {
+        Err(PatinaError::Unsupported(
+            "replacing a server slide's notes whole; change them one at a time".into(),
+        ))
+    }
+
+    async fn apply_notes(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        op: &patina_core::notes::Op,
+        who: &patina_core::notes::Author,
+        _now: Option<String>,
+    ) -> Result<(patina_core::notes::Applied, String)> {
+        let mut body = serde_json::to_value(op).map_err(|e| PatinaError::Backend(e.to_string()))?;
+        if !who.by_person {
+            body["via"] = json!("agent");
+            body["agent"] = json!(who.name);
+        }
+        let v: Value = self
+            .req_a(
+                "POST",
+                &format!("{}/notes", Self::s(project, slide)),
+                Some(body),
+            )
+            .await?;
+        let applied = serde_json::from_value(v["applied"].clone())
+            .map_err(|e| PatinaError::Backend(e.to_string()))?;
+        Ok((applied, v["notes"].to_string()))
+    }
+
+    async fn notes_rev(&self, project: &ProjectId, slide: &SlideId) -> Result<u64> {
+        let v: Value = self
+            .req_a(
+                "GET",
+                &format!("{}/notes/rev", Self::s(project, slide)),
+                None,
+            )
+            .await?;
+        Ok(v["rev"].as_u64().unwrap_or(0))
+    }
+
     async fn save_annotations_via(
         &self,
         project: &ProjectId,

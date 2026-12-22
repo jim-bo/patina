@@ -9,8 +9,9 @@ Notes are deliberate statements the agent chooses to post, such as "I'm checking
 "Two foci of atypical cells here" or "Is this reactive or tumour?". They are not the agent's
 hidden reasoning.
 
-This is step 1 of the plan (notes on the desktop). Notes on a server project, questions that
-wait for an answer, Pause/Stop/Follow, and the built-in assistant come in later steps.
+Notes are kept with the slide in a local project and on a Patina server, where everyone with
+the slide open sees them live. Questions that wait for an answer, Pause/Stop/Follow, and the
+built-in assistant come in later steps.
 
 ## What the person sees
 
@@ -35,6 +36,25 @@ In a project, a slide's notes are saved in the project with the slide and come b
 slide is opened again. With no project open, notes are kept until the slide closes, and the
 panel says so. Notes are not yet copied into `.patina` transfer files.
 
+### On a Patina server
+
+On a server project, notes are stored on the server and changed one at a time, so two windows
+(or a person and an agent) posting at once both land:
+
+- **Who wrote it.** The server records the signed-in account. A note from an agent driving a
+  window carries the agent's name and the account it acts for; a person's carries their name.
+  The server applies the same rules as the app: only a person reviews findings, an agent
+  changes only its own notes, and not once they are reviewed.
+- **Who may.** Anyone who can see the project can read its notes; posting, replying and
+  reviewing need the right to annotate.
+- **Live.** After each change the server tells the open desktop windows of everyone who can see
+  the project (over the viewer relay), and they take the new notes in. Other windows, and the
+  browser build, check every 10 seconds. The Notes panel opens by itself the first time an
+  agent's note arrives.
+
+The API is `GET` and `POST /api/v1/projects/{p}/slides/{s}/notes` and
+`GET .../notes/rev` (see [the API reference](api.md)).
+
 ## Tools
 
 Every tool acts on the open slide. Coordinates are level-0 slide pixels.
@@ -56,6 +76,19 @@ An `anchor` is `"view"` (the current view), `"selection"` (the selected annotati
 
 Through `patina-server`, the same tools are reached with `viewer_call`, for example
 `viewer_call {"viewer": "v1", "tool": "notes_post", "arguments": {...}}`.
+
+### With no window: patina-server's own notes tools
+
+An agent can also post to a server slide directly, without a window. Every tool takes `project`
+and `slide`, and `agent`, the name people see:
+
+| Tool | What it does |
+| --- | --- |
+| `list_notes` | The slide's sessions and notes, with people's replies and review decisions |
+| `start_notes` | Start a session (`title`, `goal`, `model`) |
+| `post_note` | Post a note (`text`, `kind`, `confidence`, `class`, `options`, `reply_to`, `session`), placed with `region` `[x, y, width, height]`, `point` `[x, y]` or `polygon` |
+| `update_note` | Change your note until a person reviews it |
+| `end_notes` | End your session, with a `summary` |
 
 ```json
 {"kind": "finding",
