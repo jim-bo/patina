@@ -65,6 +65,9 @@ pub struct ServerFile {
     /// Jobs run by workers near the data (`[jobs]`, see [`crate::worker`]).
     #[serde(default)]
     pub jobs: crate::worker::JobsConfig,
+    /// The DICOM archive (`[dicom]`, see [`crate::dicomweb`]).
+    #[serde(default)]
+    pub dicom: crate::dicomweb::DicomConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

@@ -100,6 +100,8 @@ pub struct Config {
     pub read_only: bool,
     /// Jobs run by workers near the data (`[jobs]`).
     pub jobs: crate::worker::JobsConfig,
+    /// The DICOM archive for radiology studies (`[dicom]`).
+    pub dicom: crate::dicomweb::DicomConfig,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -189,6 +191,9 @@ pub struct Server {
     /// Channel statistics of multichannel images, by file, worked out once
     /// (`GET /api/v1/images/{i}/stats`).
     pub(crate) channel_stats: moka::sync::Cache<String, Arc<Vec<patina_core::ChannelStats>>>,
+    /// The DICOM archive behind `/dicomweb` (`[dicom]`), opened when first
+    /// needed.
+    pub(crate) dicom: crate::dicomweb::Archive,
 }
 
 /// Open a slide by the URI a project stores: a file path, or a demo URI.
@@ -409,6 +414,7 @@ impl Server {
         self.db.remove_project(p)?;
         self.db.delete_project_workflows(p)?;
         self.db.delete_project_figures(p)?;
+        self.release_project_studies(p);
         let trash = self.cfg.data_dir.join("trash");
         std::fs::create_dir_all(&trash)?;
         let from = self.cfg.data_dir.join(&row.file);
@@ -626,6 +632,7 @@ impl Server {
                 .max_capacity(TILE_CACHE_BYTES)
                 .build(),
             channel_stats: moka::sync::Cache::builder().max_capacity(1000).build(),
+            dicom: Default::default(),
         };
         s.rescan_models();
         s
@@ -4256,6 +4263,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::review::routes())
         .merge(crate::workflows::routes())
         .merge(crate::figures::routes())
+        .merge(crate::dicomweb::routes())
         .layer(axum::middleware::from_fn_with_state(
             server.clone(),
             crate::limits::read_only,

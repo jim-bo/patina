@@ -7,8 +7,8 @@ in steps; see the radiology plan. Orthanc stays supported as a backup.
 | Step | What | State |
 |---|---|---|
 | S1 | Store files, index them, find, retrieve, delete (`patina-dicom-store`) | Done |
-| S2 | DICOMweb upload (STOW) and retrieve (WADO) in patina-server | Next |
-| S3 | DICOMweb search (QIDO) | Planned |
+| S2 | DICOMweb upload (STOW) and retrieve (WADO) in patina-server | Done |
+| S3 | DICOMweb search (QIDO) | Next |
 | S4 | Conformance: OHIF and 3D Slicer open studies from it | Planned |
 | S5 | Pulling from a hospital PACS (DIMSE) | Later |
 
@@ -23,16 +23,71 @@ but digits and dots is refused.
 
 Both stores implement the `DicomStore` trait: `NativeStore` and
 `OrthancStore` (an Orthanc server with the DICOMweb plugin, over HTTP).
-Permissions, PHI checks and the audit log will sit in front of the trait, so
-they work the same whichever store is used.
+Permissions, PHI checks and the audit log sit in front of the trait, so they
+work the same whichever store is used.
+
+## DICOMweb on the server
+
+patina-server has one archive for the whole server, `<data>/dicom`, opened
+the first time a study arrives. Each project's studies are under
+`/api/v1/projects/{p}/dicomweb`:
+
+| Request | What |
+|---|---|
+| `POST studies` | Store files (STOW-RS): a `multipart/related; type="application/dicom"` body, one Part 10 file per part |
+| `POST studies/{study}` | The same, refusing files of any other study |
+| `GET studies/{study}` | The study's files (WADO-RS), `multipart/related` |
+| `GET studies/{study}/series/{series}` | One series' files |
+| `GET studies/{study}/series/{series}/instances/{sop}` | One file |
+| `GET .../metadata` (at each of the three levels) | Attributes as DICOM JSON, one object per instance, without Pixel Data |
+| `DELETE studies/{study}` | Take the study out of the project and the archive |
+
+Sign in as for the rest of the API (`Authorization: Bearer <token>`).
+
+- **Permissions.** The archive knows nothing of projects; the server
+  database records which project holds which study. Retrieving needs the
+  right to see the project. Storing and deleting need the right to change
+  it, as adding slides does.
+- **One project per study.** A study belongs to the project that first
+  stored it. Another project's files for the same study are refused (failure
+  reason `0124`, not authorised), and other projects cannot see it. When a
+  project goes to the trash, its studies leave the archive.
+- **STOW answers** follow PS3.18 10.5.3: 200 when every file was stored,
+  202 when some were, 409 when none were. The DICOM JSON body lists the
+  stored instances (`00081199`) and the refused ones with a reason
+  (`00081198`): `C000` not DICOM, `C409` another study than the URL's,
+  `0124` another project's study, `0110` could not be stored.
+- **Files come back as stored.** WADO does not transcode yet; each part's
+  `Content-Type` names the file's transfer syntax.
+- **Limits.** A request body may be at most `[limits] max_request_mb`
+  (256 MB by default), so send a large study in several requests. Answers
+  are built in memory.
+- **Not yet:** search (QIDO-RS, S3); frames, rendered images, bulk data
+  and transcoding (S4).
+
+To use an Orthanc server as the archive instead, add to `server.toml`:
+
+```toml
+[dicom]
+orthanc = "http://127.0.0.1:8042"
+orthanc_user = "patina"              # when Orthanc asks for a password
+orthanc_password_env = "ORTHANC_PASSWORD"
+```
+
+Keep that Orthanc private: Patina is the only door to it.
 
 ## Testing against Orthanc
 
-`crates/patina-dicom-store/tests/side_by_side.rs` runs one scenario (store two
+Two tests compare Patina with Orthanc. `crates/patina-dicom-store/tests/side_by_side.rs` runs one scenario (store two
 series, store again, list, retrieve, delete a series, delete the study)
 against both stores and compares every answer. Orthanc is the reference: a
 difference is a bug in ours or a written-down exception in that file. It runs
-when `PATINA_TEST_ORTHANC` names an Orthanc server; CI installs Ubuntu's
+when `PATINA_TEST_ORTHANC` names an Orthanc server.
+`crates/patina-server/tests/dicomweb.rs` sends the same files to Patina's
+and Orthanc's DICOMweb and checks that the STOW answers, the metadata (every
+attribute with a value) and the retrieved files agree. Patina writes DS and
+IS values as JSON numbers, as PS3.18 F.2.3 and DICOMweb plugin 1.16 do;
+plugin 1.22 writes them as strings, so the test compares them as numbers. CI installs Ubuntu's
 `orthanc` and `orthanc-dicomweb` packages and starts one with
 `scripts/orthanc-test.json`. Locally:
 
@@ -40,6 +95,7 @@ when `PATINA_TEST_ORTHANC` names an Orthanc server; CI installs Ubuntu's
 sudo apt-get install orthanc orthanc-dicomweb
 Orthanc scripts/orthanc-test.json &
 PATINA_TEST_ORTHANC=http://localhost:8043 cargo test -p patina-dicom-store
+PATINA_TEST_ORTHANC=http://localhost:8043 cargo test -p patina-server --test dicomweb
 ```
 
 Orthanc's own DICOMweb test suite (orthanc-tests, GPLv3) is a checklist of

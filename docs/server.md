@@ -170,7 +170,8 @@ slides only from the `--slides` folders and the storage locations set up in
 `server.toml` ([storage.md](storage.md)) (administrators from anywhere the
 server can read), and the server opens each one when it is added. Clients
 see a slide's URL on the server, never its path. Deleted projects move to
-`trash/`.
+`trash/`. Radiology studies sent over DICOMweb go to `dicom/`, the server's
+DICOM archive ([dicom-server.md](dicom-server.md)).
 
 ### Images: one record per file, shared by projects
 

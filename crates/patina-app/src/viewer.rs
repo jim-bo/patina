@@ -2633,6 +2633,15 @@ impl crate::notes::NotesHost for State {
         self.follow_agent = on;
     }
 
+    fn add_annotation(&mut self, args: &serde_json::Value) -> Result<String, String> {
+        let v = crate::objects::add(self, args)?;
+        Ok(v["id"].as_str().unwrap_or_default().to_owned())
+    }
+
+    fn request_notes_file(&mut self, kind: &'static str) {
+        self.analysis_file = Some(kind.to_owned());
+    }
+
     fn visible_region(&self) -> Option<([f64; 4], f64)> {
         let vp = self.slide.as_ref()?.viewport?;
         let r = vp.visible_slide_rect(self.screen);
@@ -7874,6 +7883,16 @@ impl ViewerApp {
                     .add_filter("Gating", &["json"])
                     .pick_file()
                     .map(|p| ("multiplex.set-gating", p)),
+                "export-notes" => rfd::FileDialog::new()
+                    .add_filter("Markdown report", &["md"])
+                    .add_filter("GeoJSON", &["geojson"])
+                    .set_file_name(format!("{stem}-agent-notes.md"))
+                    .save_file()
+                    .map(|p| ("file.export-notes", p)),
+                "import-notes" => rfd::FileDialog::new()
+                    .add_filter("GeoJSON", &["geojson", "json"])
+                    .pick_file()
+                    .map(|p| ("file.import-notes", p)),
                 "load-markers" => rfd::FileDialog::new()
                     .add_filter("Markers", &["csv", "txt", "tsv"])
                     .pick_file()

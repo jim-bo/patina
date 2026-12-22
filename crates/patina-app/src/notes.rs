@@ -61,6 +61,8 @@ pub const FOCUS_SECS: f64 = 10.0;
 pub struct PanelUi {
     /// Reply text being typed, by question id.
     pub replies: std::collections::HashMap<String, String>,
+    /// The finding being amended and its text so far.
+    pub amending: Option<(String, String)>,
 }
 
 /// How a change to the notes went where the project keeps them.
@@ -88,6 +90,10 @@ pub trait NotesHost: Viewer {
     /// Whether an agent's view changes move the person's view.
     fn follow(&self) -> bool;
     fn set_follow(&mut self, on: bool);
+    /// Add an annotation as `objects.add` does; its id.
+    fn add_annotation(&mut self, args: &Value) -> Result<String, String>;
+    /// Open a file dialog for `kind`: "export-notes" or "import-notes".
+    fn request_notes_file(&mut self, kind: &'static str);
 }
 
 fn author<H: NotesHost + ?Sized>(h: &H) -> Author {
@@ -468,22 +474,151 @@ fn review<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
     let id = opt_str(args, "id")?.ok_or("id: the finding")?;
     let decision = match opt_str(args, "decision")?.as_deref() {
         None | Some("clear") => None,
-        Some("promote" | "promoted") => {
-            return Err("turning a finding into an annotation comes later; accept it and draw the annotation".into());
-        }
         Some(d) => Some(Decision::parse(d)?),
+    };
+    let mut amend = None;
+    if decision == Some(Decision::Amended) {
+        let anchor = match args.get("anchor") {
+            None => None,
+            Some(v) => anchor(h, v)?,
+        };
+        amend = Some(notes::Amend {
+            text: opt_str(args, "text")?,
+            class: opt_str(args, "class")?,
+            anchor,
+        });
+    } else if ["text", "class", "anchor"]
+        .iter()
+        .any(|k| args.get(*k).is_some())
+    {
+        return Err("text, class and anchor go with the decision amend".into());
+    }
+    let annotation = if decision == Some(Decision::Promoted) {
+        Some(promote(h, &id)?)
+    } else {
+        None
     };
     let (_, warn) = change(
         h,
         Op::Review {
             id: id.clone(),
             decision,
+            amend,
+            annotation,
         },
     )?;
     let mpp = mpp(h);
     let n = h.notes_ref().ok_or("no slide open")?;
     let note = n.set.note(&id).expect("just reviewed");
     Ok(with_warning(notes::note_json(&n.set, note, mpp), warn))
+}
+
+/// Turn finding `id` into an annotation where it is anchored, with its
+/// class and its text as the description; the annotation's id.
+fn promote<H: NotesHost + ?Sized>(h: &mut H, id: &str) -> Result<String, String> {
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let note = n
+        .set
+        .note(id)
+        .ok_or_else(|| format!("no note {id} on this slide"))?;
+    if note.kind != Kind::Finding {
+        return Err(format!(
+            "note {id} is a {}, not a finding",
+            note.kind.name()
+        ));
+    }
+    let mut args = match &note.anchor {
+        None => {
+            return Err(format!(
+                "finding {id} has no place on the slide to make an annotation of"
+            ));
+        }
+        Some(Anchor::Point { at }) => {
+            json!({ "geometry": {"type": "Point", "coordinates": at} })
+        }
+        Some(Anchor::Polygon { points }) => {
+            let mut ring = points.clone();
+            if let Some(f) = ring.first().copied()
+                && ring.last() != Some(&f)
+            {
+                ring.push(f);
+            }
+            json!({ "geometry": {"type": "Polygon", "coordinates": [ring]} })
+        }
+        Some(a) => {
+            let r = a.rect();
+            json!({ "rectangle": [r[0], r[1], r[2] - r[0], r[3] - r[1]] })
+        }
+    };
+    let pin = n.set.pin_of(id);
+    args["name"] = json!(match pin {
+        Some(p) => format!("Finding {p}"),
+        None => "Finding".to_owned(),
+    });
+    args["description"] = json!(format!("{} (from {}'s notes)", note.text, note.author));
+    if let Some(c) = &note.class {
+        // Only a class the project knows; otherwise it stays in the text.
+        if h.annotations()
+            .is_some_and(|a| a.classes().iter().any(|k| k.name.eq_ignore_ascii_case(c)))
+        {
+            args["class"] = json!(c);
+        }
+    }
+    args["select"] = json!(false);
+    h.add_annotation(&args)
+}
+
+/// The slide's notes as a markdown report.
+fn report<H: NotesHost + ?Sized>(h: &H) -> Result<String, String> {
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let title = h
+        .slide_info()
+        .map_or_else(|| "slide".to_owned(), |i| i.name.clone());
+    Ok(notes::report_markdown(&n.set, &title, mpp(h)))
+}
+
+fn export<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    let Some(path) = opt_str(args, "path")? else {
+        h.request_notes_file("export-notes");
+        return Ok(Value::Null);
+    };
+    let geojson = match opt_str(args, "format")?.as_deref() {
+        Some("geojson") => true,
+        Some("markdown") => false,
+        Some(f) => return Err(format!("unknown format {f:?}: use markdown or geojson")),
+        None => path.ends_with(".geojson") || path.ends_with(".json"),
+    };
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let count = n.set.notes.len();
+    let text = if geojson {
+        serde_json::to_string_pretty(&notes::to_geojson(&n.set)).expect("json")
+    } else {
+        report(h)?
+    };
+    crate::objects::write_file(&path, &text)?;
+    Ok(
+        json!({ "path": path, "format": if geojson { "geojson" } else { "markdown" }, "notes": count }),
+    )
+}
+
+fn import<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    if !h.by_person() {
+        return Err("only a person imports notes".into());
+    }
+    let Some(path) = opt_str(args, "path")? else {
+        h.request_notes_file("import-notes");
+        return Ok(Value::Null);
+    };
+    let text = crate::objects::read_file(&path)?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
+    let set = notes::from_geojson(&v)?;
+    let offered = set.notes.len();
+    let (made, warn) = change(h, Op::Import { set })?;
+    let added: usize = made.id.as_deref().and_then(|x| x.parse().ok()).unwrap_or(0);
+    Ok(with_warning(
+        json!({ "path": path, "added": added, "skipped": offered - added }),
+        warn,
+    ))
 }
 
 fn control<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
@@ -625,6 +760,9 @@ pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<V
         "focus" => focus(h, args),
         "end" => end(h, args),
         "review" => review(h, args),
+        "report" => Ok(json!({ "markdown": report(h)? })),
+        "export" => export(h, args),
+        "import" => import(h, args),
         "control" => control(h, args),
         "wait" => wait(h, args),
         "ask" => ask(h, args),
@@ -813,11 +951,22 @@ impl Extension for NotesCommands {
             "Review a finding",
             json!({
                 "id": {"type": "string"},
-                "decision": {"type": "string", "enum": ["accept", "reject", "clear"]}
+                "decision": {"type": "string", "enum": ["accept", "amend", "reject", "promote", "clear"], "description": "promote: make an annotation of it where it is anchored. clear: undo a decision (and an amendment)."},
+                "text": {"type": "string", "description": "amend: the finding as the person would put it."},
+                "class": {"type": "string", "description": "amend: its class; empty clears it."},
+                "anchor": {"description": "amend: where it is instead. Same forms as in notes.post."}
             }),
             &["id", "decision"],
             false,
-            "Accept or reject an agent's finding (a person only).",
+            "Accept, amend, reject or make an annotation of an agent's finding (a person only).",
+        );
+        add(
+            "notes.report",
+            "Agent notes report",
+            json!({}),
+            &[],
+            true,
+            "The open slide's notes as a markdown report: each session's summary, findings with their review, and questions with answers.",
         );
         add(
             "notes.ask",
@@ -880,6 +1029,40 @@ impl Extension for NotesCommands {
             false,
             "Show or hide the Notes panel.",
         );
+        for (id, title, props, describe) in [
+            (
+                "file.export-notes",
+                "Export agent notes…",
+                json!({
+                    "path": {"type": "string", "description": "Where to write: .md for a markdown report, .geojson for the notes as GeoJSON (anchored notes as features, which Import agent notes reads back). Without it, a file dialog opens."},
+                    "format": {"type": "string", "enum": ["markdown", "geojson"], "description": "Default: from the file's extension."}
+                }),
+                "Export the open slide's agent notes as a markdown report or as GeoJSON.",
+            ),
+            (
+                "file.import-notes",
+                "Import agent notes…",
+                json!({"path": {"type": "string", "description": "A GeoJSON file from Export agent notes. Without it, a file dialog opens."}}),
+                "Bring agent notes exported from another slide or computer into the open slide's notes; notes already here are skipped.",
+            ),
+        ] {
+            let op = if id == "file.export-notes" {
+                "export"
+            } else {
+                "import"
+            };
+            r.add(
+                Command::with_args(
+                    id,
+                    title,
+                    Menu::File,
+                    json!({"type": "object", "properties": props}),
+                    move |v: &mut dyn Viewer, args: &Value| v.notes(op, args),
+                )
+                .needs_slide()
+                .describe(describe),
+            );
+        }
     }
 }
 
@@ -894,7 +1077,7 @@ const REJECTED: egui::Color32 = egui::Color32::from_rgb(0x80, 0x87, 0x91);
 /// A note's colour on the canvas and in the panel.
 pub fn colour(n: &notes::Note) -> egui::Color32 {
     match (n.kind, n.review.as_ref().map(|r| r.decision)) {
-        (_, Some(Decision::Accepted | Decision::Promoted)) => ACCEPTED,
+        (_, Some(Decision::Accepted | Decision::Amended | Decision::Promoted)) => ACCEPTED,
         (_, Some(Decision::Rejected)) => REJECTED,
         (Kind::Finding, None) => FINDING,
         (Kind::Question, _) => AI,
@@ -1103,7 +1286,40 @@ fn note_card(
                 }
                 ui.label(egui::RichText::new(&time).small().weak());
             });
-            ui.label(&note.text);
+            let editing = st.amending.as_ref().is_some_and(|(id, _)| *id == note.id);
+            if editing {
+                let mut save = false;
+                let mut cancel = false;
+                if let Some((_, text)) = &mut st.amending {
+                    ui.add(
+                        egui::TextEdit::multiline(text)
+                            .desired_rows(2)
+                            .desired_width(f32::INFINITY),
+                    );
+                    ui.horizontal(|ui| {
+                        save = ui.button("Save").clicked();
+                        cancel = ui.button("Cancel").clicked();
+                    });
+                    if save && !text.trim().is_empty() {
+                        pending.push((
+                            "notes.review",
+                            json!({"id": note.id, "decision": "amend", "text": text.trim()}),
+                        ));
+                    }
+                }
+                if save || cancel {
+                    st.amending = None;
+                }
+            } else {
+                ui.label(&note.text);
+            }
+            if let Some(o) = note.review.as_ref().and_then(|r| r.original.as_ref()) {
+                ui.label(
+                    egui::RichText::new(format!("The agent wrote: {}", o.text))
+                        .small()
+                        .weak(),
+                );
+            }
             if let Some(a) = &note.anchor {
                 ui.horizontal(|ui| {
                     if ui
@@ -1131,10 +1347,34 @@ fn note_card(
                                 json!({"id": note.id, "decision": "reject"}),
                             ));
                         }
+                        if !editing
+                            && ui
+                                .button("Edit")
+                                .on_hover_text(
+                                    "Accept it in your own words; the agent's stay on record",
+                                )
+                                .clicked()
+                        {
+                            st.amending = Some((note.id.clone(), note.text.clone()));
+                        }
+                        if note.anchor.is_some()
+                            && ui
+                                .button("Make annotation")
+                                .on_hover_text(
+                                    "Accept it and draw it as an annotation, with its class",
+                                )
+                                .clicked()
+                        {
+                            pending.push((
+                                "notes.review",
+                                json!({"id": note.id, "decision": "promote"}),
+                            ));
+                        }
                     }
                     Some(r) => {
                         let word = match r.decision {
                             Decision::Accepted => "Accepted",
+                            Decision::Amended => "Amended",
                             Decision::Rejected => "Rejected",
                             Decision::Promoted => "Made an annotation",
                         };
