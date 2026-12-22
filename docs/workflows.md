@@ -26,7 +26,7 @@ Then one row per case:
 | Case | The case name |
 | Project | The project, and the workflow's name on a server |
 | Slides | One dot per slide coloured by stage (grey: waiting for the check, blue: to review, amber: second look, green: signed off), and signed off / total |
-| Found | The PHI check's findings across the case |
+| Found | The PHI check's findings across the case, and the riskiest tier an agent's triage gave it (**Agent: Writing**) |
 | Stage | The case's stage: the earliest of its slides that is not signed off, and the due date |
 | Continue | Opens the next slide to review (second looks first) with its decision sheet, in [review mode](review-mode.md): a bar of every case along the top, and the next slide opens after each sign-off; a finished case has **Open** |
 

@@ -25,12 +25,17 @@ thiserror.workspace = true
 # The Orthanc backup, over plain HTTP on the same machine or network.
 ureq = { version = "3", default-features = false }
 log.workspace = true
+# 12-bit JPEG (Extended, 1.2.840.10008.1.2.4.51), which DICOM-rs's pure-Rust
+# JPEG decoder does not read: libjpeg-turbo.
+patina-jpeg12 = { workspace = true, optional = true }
 
 [features]
-# JPEG-LS and JPEG 2000 decoding through C libraries (charls, OpenJPEG).
-c-codecs = ["dicom-pixeldata/charls", "dicom-pixeldata/openjpeg-sys"]
+# JPEG-LS, JPEG 2000 and 12-bit JPEG decoding through C libraries (CharLS,
+# OpenJPEG, libjpeg-turbo).
+c-codecs = ["dicom-pixeldata/charls", "dicom-pixeldata/openjpeg-sys", "dep:patina-jpeg12"]
 
 [dev-dependencies]
+patina-jpeg12.workspace = true
 patina-radiology.workspace = true
 tempfile = "3"
 
