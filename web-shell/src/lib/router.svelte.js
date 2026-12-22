@@ -6,12 +6,16 @@
 //                                       project's DICOM archive
 //   #/catalog[/DATASET[?page=N]]        the data catalog's slides, on a
 //                                       view-only site that shows them; N
-//                                       from 1
+//                                       from 1. Its filters are in the query
+//                                       too: q, and a key per filter
 //   #radiology=SOURCE[&slice=N][&window=W,L] the slice viewer on another series
 //                                       source, such as idc:<CRDC series UUID>,
 //                                       first showing slice N (from 0)
 //                                       through the window W wide, centred on L
-export const route = $state({ name: "home", project: null, slide: null, view: null, study: null, series: null, radiology: null, slice: null, window: null, dataset: null, page: 1 });
+export const route = $state({ name: "home", project: null, slide: null, view: null, study: null, series: null, radiology: null, slice: null, window: null, dataset: null, page: 1, query: "" });
+
+// The catalog's filters as last set, for the links back to it.
+let datasetFilters = "";
 
 function parse() {
   // Links made for the classic viewer (#project=P&slide=S&view=x,y,z), as
@@ -51,6 +55,8 @@ function parse() {
   if (parts[0] === "catalog" || asked) {
     route.dataset = asked?.dataset ?? parts[1] ?? null;
     route.page = asked?.page ?? Math.max(1, Math.trunc(Number(q.get("page"))) || 1);
+    route.query = query ?? "";
+    if (!route.dataset) datasetFilters = route.query;
     route.project = route.slide = route.study = route.series = route.view = null;
     route.name = "catalog";
     return;
@@ -72,7 +78,8 @@ export function catalogPage(project) {
 
 export const href = {
   home: () => "#/",
-  catalog: (dataset, page = 1) => `#/catalog${dataset ? `/${encodeURIComponent(dataset)}${page > 1 ? `?page=${page}` : ""}` : ""}`,
+  catalog: (dataset, page = 1) =>
+    dataset ? `#/catalog/${encodeURIComponent(dataset)}${page > 1 ? `?page=${page}` : ""}` : `#/catalog${datasetFilters ? `?${datasetFilters}` : ""}`,
   catalogSlide: (dataset, page, image) => `#/projects/catalog.${dataset}.${page - 1}/slides/${image}`,
   project: (p) => {
     const c = catalogPage(p);
@@ -91,6 +98,13 @@ export function replaceView(view) {
   const base = location.hash.split("?")[0];
   const v = view.map((n, i) => (i < 2 ? Math.round(n) : Number(n.toPrecision(4)))).join(",");
   history.replaceState(null, "", `${location.pathname}${base}?view=${v}`);
+}
+
+/// Keep the catalog's filters in the address, without a history entry each.
+export function replaceQuery(query) {
+  const base = location.hash.split("?")[0];
+  history.replaceState(null, "", `${location.pathname}${base}${query ? `?${query}` : ""}`);
+  parse();
 }
 
 addEventListener("hashchange", parse);

@@ -1,6 +1,7 @@
 // The data catalog on the view-only site: slides from tile packs, the tile
 // server within its monthly limit, and the daily clean-up.
 
+import { counted, filtered, readPicked, writePicked } from "../../../web-shell/src/lib/facets.js";
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -257,4 +258,21 @@ test("requests to R2 are signed as S3 asks", () => {
   const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
   const h = sign({ method: "GET", url: "https://examplebucket.s3.amazonaws.com/test.txt", id: "AKIAIOSFODNN7EXAMPLE", secret: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", now: "2013-05-24T00:00:00.000Z", region: "us-east-1", headers: { range: "bytes=0-9" }, payload: empty });
   assert.match(h.authorization, /Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41$/);
+});
+
+test("catalog filters: alternatives in a group, all groups must hold, live counts", () => {
+  const items = [
+    { text: "Lung one", has: { stain: ["H&E", "IHC"], organ: ["lung"] } },
+    { text: "Lung two", has: { stain: ["H&E"], organ: ["lung", "colon"] } },
+    { text: "Skin", has: { stain: ["Giemsa"], organ: ["skin"] } },
+  ];
+  const names = (words, picked) => filtered(items, words, picked).map((i) => i.text);
+  assert.deepEqual(names("", { stain: ["IHC", "Giemsa"], organ: [] }), ["Lung one", "Skin"]);
+  assert.deepEqual(names("LUNG", { stain: ["H&E"], organ: ["colon"] }), ["Lung two"]);
+  assert.deepEqual(counted(items, "", { stain: ["IHC"], organ: ["skin"] }, ["stain", "organ"]), {
+    stain: [["Giemsa", 1], ["IHC", 0]],
+    organ: [["lung", 1], ["skin", 0]],
+  });
+  const picked = { stain: ["H&E", "IHC"], organ: [] };
+  assert.deepEqual(readPicked(writePicked("a b", picked), ["stain", "organ"]), picked);
 });

@@ -237,7 +237,10 @@ Besides its own examples, the site shows the slides of every dataset in the
 (December 2026). Datasets for non-commercial use only and those that state no
 licence are left out, and so are scans, since a head scan can show a face and
 a third of them name no body part. `/app/#/catalog` lists the datasets, and a
-dataset's page its slides, with its licence and citation.
+dataset's page its slides, with its licence and citation. Both have filters
+(slide type, scans of the same patients, annotations, stain, organ), kept in
+the address so a filtered list can be shared. Annotations are only listed:
+the site does not draw them on catalog slides yet.
 
 Nothing about them is in the snapshot. `scripts/catalog.py` writes the lists
 from `catalog/` into `public/catalog-data/` when the site is deployed (33 MB
