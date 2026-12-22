@@ -117,13 +117,15 @@ impl Extension for Builtins {
         r.add(
             Command::new(
                 "file.open-folder",
-                "Open OME-Zarr folder…",
+                "Open folder (OME-Zarr or DICOM)…",
                 Menu::File,
                 |v| v.request_open_folder(),
             )
             // Shift+Cmd+O is Open project, as in QuPath.
             .shortcut(cmd | Modifiers::ALT, Key::O)
-            .describe("Show a folder dialog and open an OME-Zarr (.zarr) folder."),
+            .describe(
+                "Show a folder dialog and open an OME-Zarr (.zarr) folder, or a folder of CT, MR or PET DICOM files in the slice viewer.",
+            ),
         );
         r.add(
             Command::new("file.open-url", "Open from server…", Menu::File, |v| {

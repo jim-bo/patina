@@ -1,0 +1,152 @@
+//! Synthetic CT series for tests: real DICOM files (Explicit VR Little
+//! Endian) of a phantom, so tests need no downloads.
+//!
+//! The phantom is air (−1000 HU) around a water cylinder (0 HU) with a bone
+//! rod (+1000 HU) whose centre moves with the slice, so a test can tell
+//! slices apart and check they come out in patient order.
+
+use std::path::{Path, PathBuf};
+
+use dicom_core::{DataElement, PrimitiveValue, VR};
+use dicom_dictionary_std::{tags, uids};
+use dicom_object::{FileMetaTableBuilder, InMemDicomObject};
+
+/// How to write the phantom.
+#[derive(Debug, Clone)]
+pub struct Phantom {
+    pub slices: usize,
+    pub size: u32,
+    pub spacing_mm: f64,
+    pub thickness_mm: f64,
+    pub series_uid: String,
+    pub description: String,
+    /// Write files in this order of slice index, named `0001.dcm`...,
+    /// so file order is not slice order.
+    pub shuffle: bool,
+}
+
+impl Default for Phantom {
+    fn default() -> Self {
+        Self {
+            slices: 12,
+            size: 64,
+            spacing_mm: 2.5,
+            thickness_mm: 2.5,
+            series_uid: "1.2.826.0.1.3680043.10.1234.1".into(),
+            description: "Phantom".into(),
+            shuffle: true,
+        }
+    }
+}
+
+/// The phantom's value in HU at pixel (x, y) of slice `k`.
+pub fn phantom_hu(p: &Phantom, k: usize, x: u32, y: u32) -> i16 {
+    let s = f64::from(p.size);
+    let (cx, cy) = (s / 2.0, s / 2.0);
+    let (dx, dy) = (f64::from(x) + 0.5 - cx, f64::from(y) + 0.5 - cy);
+    let r = (dx * dx + dy * dy).sqrt();
+    let rod_x = s * 0.25 + (k as f64) * s * 0.5 / p.slices.max(1) as f64;
+    let (bx, by) = (f64::from(x) + 0.5 - rod_x, f64::from(y) + 0.5 - cy);
+    if (bx * bx + by * by).sqrt() < s * 0.06 {
+        1000
+    } else if r < s * 0.4 {
+        0
+    } else {
+        -1000
+    }
+}
+
+/// Write the phantom into `dir`, one file per slice. Returns the paths in
+/// slice order (foot to head along +z).
+pub fn write_phantom(dir: &Path, p: &Phantom) -> std::io::Result<Vec<PathBuf>> {
+    std::fs::create_dir_all(dir)?;
+    let order: Vec<usize> = if p.shuffle {
+        // A fixed permutation: odd slices first, then even, reversed.
+        let mut v: Vec<usize> = (0..p.slices).filter(|k| k % 2 == 1).collect();
+        v.extend((0..p.slices).filter(|k| k % 2 == 0).rev());
+        v
+    } else {
+        (0..p.slices).collect()
+    };
+    let mut paths = vec![PathBuf::new(); p.slices];
+    for (file_no, &k) in order.iter().enumerate() {
+        let path = dir.join(format!("{:04}.dcm", file_no + 1));
+        write_slice(&path, p, k).map_err(std::io::Error::other)?;
+        paths[k] = path;
+    }
+    Ok(paths)
+}
+
+fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
+    let sop = format!("{}.{}", p.series_uid, k + 1);
+    let mut obj = InMemDicomObject::new_empty();
+    let mut put = |tag, vr, v: PrimitiveValue| {
+        obj.put(DataElement::new(tag, vr, v));
+    };
+    let s = |x: &str| PrimitiveValue::from(x);
+    put(tags::SOP_CLASS_UID, VR::UI, s(uids::CT_IMAGE_STORAGE));
+    put(tags::SOP_INSTANCE_UID, VR::UI, s(&sop));
+    put(
+        tags::STUDY_INSTANCE_UID,
+        VR::UI,
+        s("1.2.826.0.1.3680043.10.1234"),
+    );
+    put(tags::SERIES_INSTANCE_UID, VR::UI, s(&p.series_uid));
+    put(tags::MODALITY, VR::CS, s("CT"));
+    put(tags::SERIES_DESCRIPTION, VR::LO, s(&p.description));
+    put(tags::BODY_PART_EXAMINED, VR::CS, s("CHEST"));
+    // Instance numbers run backwards, so sorting by them would be wrong.
+    put(
+        tags::INSTANCE_NUMBER,
+        VR::IS,
+        s(&(p.slices - k).to_string()),
+    );
+    let z = k as f64 * p.spacing_mm;
+    put(
+        tags::IMAGE_POSITION_PATIENT,
+        VR::DS,
+        s(&format!("-100\\-100\\{z}")),
+    );
+    put(
+        tags::IMAGE_ORIENTATION_PATIENT,
+        VR::DS,
+        s("1\\0\\0\\0\\1\\0"),
+    );
+    put(tags::PIXEL_SPACING, VR::DS, s("0.8\\0.8"));
+    put(
+        tags::SLICE_THICKNESS,
+        VR::DS,
+        s(&p.thickness_mm.to_string()),
+    );
+    put(tags::SAMPLES_PER_PIXEL, VR::US, PrimitiveValue::from(1u16));
+    put(tags::PHOTOMETRIC_INTERPRETATION, VR::CS, s("MONOCHROME2"));
+    put(tags::ROWS, VR::US, PrimitiveValue::from(p.size as u16));
+    put(tags::COLUMNS, VR::US, PrimitiveValue::from(p.size as u16));
+    put(tags::BITS_ALLOCATED, VR::US, PrimitiveValue::from(16u16));
+    put(tags::BITS_STORED, VR::US, PrimitiveValue::from(12u16));
+    put(tags::HIGH_BIT, VR::US, PrimitiveValue::from(11u16));
+    // Unsigned stored values with intercept −1024, as many scanners write.
+    put(
+        tags::PIXEL_REPRESENTATION,
+        VR::US,
+        PrimitiveValue::from(0u16),
+    );
+    put(tags::RESCALE_INTERCEPT, VR::DS, s("-1024"));
+    put(tags::RESCALE_SLOPE, VR::DS, s("1"));
+    put(tags::WINDOW_CENTER, VR::DS, s("40"));
+    put(tags::WINDOW_WIDTH, VR::DS, s("400"));
+    let mut bytes = Vec::with_capacity((p.size * p.size * 2) as usize);
+    for y in 0..p.size {
+        for x in 0..p.size {
+            let stored = (i32::from(phantom_hu(p, k, x, y)) + 1024) as u16;
+            bytes.extend_from_slice(&stored.to_le_bytes());
+        }
+    }
+    put(tags::PIXEL_DATA, VR::OW, PrimitiveValue::from(bytes));
+    // with_meta fills in the SOP class and instance from the dataset.
+    let meta = FileMetaTableBuilder::new().transfer_syntax(uids::EXPLICIT_VR_LITTLE_ENDIAN);
+    obj.with_meta(meta)
+        .map_err(|e| e.to_string())?
+        .write_to_file(path)
+        .map_err(|e| e.to_string())
+}

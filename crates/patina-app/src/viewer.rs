@@ -771,6 +771,9 @@ struct State {
     frame: u64,
     want_open_file: bool,
     want_open_folder: bool,
+    /// A radiology series in the slice viewer, shown instead of a slide.
+    #[cfg(not(target_arch = "wasm32"))]
+    series: Option<crate::series::SeriesView>,
     url_dialog: Option<String>,
     notice: Option<String>,
     /// Slides already said to be sent back ([`State::tell_sent_back`]).
@@ -1195,10 +1198,58 @@ impl State {
             r.clear();
         }
         self.slide = Some(OpenSlide::new(source, &self.ctx));
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.series = None;
+        }
         self.lens.reset();
         self.selected_channel = 0;
         self.readout = None;
         self.fit_detection_panels(true);
+    }
+
+    /// Open a radiology series in the slice viewer, closing the slide.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_series(&mut self, target: &str) -> Result<(), String> {
+        let view = crate::series::SeriesView::open(std::path::Path::new(target), &self.ctx)?;
+        self.project_autosave(f64::INFINITY, true);
+        if let Some(p) = &mut self.project {
+            p.open = None;
+            p.browser = false;
+        }
+        self.notice = None;
+        self.nav.home = false;
+        self.nav.work = false;
+        if let Some(r) = &mut self.renderer {
+            r.clear();
+        }
+        self.slide = None;
+        self.readout = None;
+        self.series = Some(view);
+        Ok(())
+    }
+
+    /// The open series' name, for navigation.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn series_label(&self) -> Option<String> {
+        self.series.as_ref().map(|v| v.series().label())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn series_label(&self) -> Option<String> {
+        None
+    }
+
+    /// Whether the slice viewer has a series open.
+    fn series_open(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.series.is_some()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            false
+        }
     }
 
     /// Put away the detection panels (table, Explore, gating) on a slide
@@ -1358,6 +1409,14 @@ impl State {
 
     /// Open a slide file or, for `http(s)://` targets, a server slide.
     fn open_target(&mut self, target: &str) {
+        // A CT, MR or PET series opens in the slice viewer.
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::series::is_series_target(target) {
+            if let Err(e) = self.open_series(target) {
+                self.notice = Some(format!("Could not open {target}: {e}"));
+            }
+            return;
+        }
         // A slide file goes into the library (or the library project that
         // is open), so its annotations and display settings are kept and
         // it shows up there next time.
@@ -2366,6 +2425,14 @@ impl State {
 
     fn state_json(&self) -> serde_json::Value {
         let Some(s) = &self.slide else {
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(view) = &self.series {
+                return serde_json::json!({
+                    "slide": null,
+                    "series": view.state_json(),
+                    "project": self.project_json(),
+                });
+            }
             return serde_json::json!({ "slide": null, "project": self.project_json() });
         };
         let info = s.info();
@@ -2630,6 +2697,35 @@ impl Viewer for State {
 
     fn compare_ref(&self) -> Option<&dyn patina_api::Compare> {
         Some(self)
+    }
+
+    fn series_op(&mut self, op: &str, args: &Value) -> patina_api::CommandResult {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            match op {
+                "open" => {
+                    let path = args
+                        .get("path")
+                        .and_then(Value::as_str)
+                        .ok_or("give path")?;
+                    self.open_series(path)?;
+                }
+                "close" => {
+                    self.series = None;
+                    return Ok(serde_json::json!({ "series": null }));
+                }
+                _ => {}
+            }
+            match &mut self.series {
+                Some(view) => view.op(if op == "open" { "state" } else { op }, args),
+                None => Err("no series is open; use series.open first".into()),
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (op, args);
+            Err("the browser build has no slice viewer yet".into())
+        }
     }
 
     fn has_slide(&self) -> bool {
@@ -4287,6 +4383,8 @@ impl ViewerApp {
                 frame: 0,
                 want_open_file: false,
                 want_open_folder: false,
+                #[cfg(not(target_arch = "wasm32"))]
+                series: None,
                 url_dialog: None,
                 notice: None,
                 told_sent_back: Default::default(),
@@ -4530,7 +4628,7 @@ impl ViewerApp {
     #[cfg(not(target_arch = "wasm32"))]
     fn pick_folder(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
-            .set_title("Open OME-Zarr folder")
+            .set_title("Open OME-Zarr or DICOM folder")
             .pick_folder()
         {
             let path = enclosing_zarr(&path);
@@ -7238,6 +7336,22 @@ impl ViewerApp {
         }
     }
 
+    /// The radiology slice viewer, in place of the slide canvas.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn series_screen(&mut self, ui: &mut egui::Ui) {
+        let close = self.state.series.as_mut().is_some_and(|v| v.ui(ui));
+        let loading = self.state.series.as_ref().is_some_and(|v| !v.done());
+        if close {
+            self.state.series = None;
+        }
+        // Settled (for `wait` and screenshots) once every slice has loaded.
+        self.idle_frames = if loading {
+            0
+        } else {
+            self.idle_frames.saturating_add(1)
+        };
+    }
+
     /// The open slide's display, for a page drawing its own Display
     /// panel: brightness, contrast and gamma; each channel's colour,
     /// visibility, range and gamma; the channels' statistics, which bound
@@ -9695,6 +9809,9 @@ impl eframe::App for ViewerApp {
                 if busy {
                     ctx.request_repaint_after(std::time::Duration::from_millis(50));
                 }
+            } else if self.state.series_open() {
+                #[cfg(not(target_arch = "wasm32"))]
+                self.series_screen(ui);
             } else {
                 // The drawing tools mean nothing on the start screen. In the
                 // Mac layout they are in the title bar.
@@ -10194,7 +10311,7 @@ impl State {
             Place::Work
         } else if self.project_browser_visible() {
             Place::Projects
-        } else if self.slide.is_some() {
+        } else if self.slide.is_some() || self.series_open() {
             Place::Viewer
         } else {
             Place::Home
@@ -10204,7 +10321,11 @@ impl State {
     /// What is open, beside Home and Work.
     fn shown(&self) -> crate::nav::Shown {
         crate::nav::Shown {
-            slide: self.slide.as_ref().map(|s| s.info().name.clone()),
+            slide: self
+                .slide
+                .as_ref()
+                .map(|s| s.info().name.clone())
+                .or_else(|| self.series_label()),
             project: self.project.as_ref().map(|p| p.id.to_string()),
             browser: self.project_browser_visible(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -10218,7 +10339,9 @@ impl State {
     fn place_blocked(&self, p: crate::nav::Place) -> Option<&'static str> {
         use crate::nav::Place;
         match p {
-            Place::Viewer if self.slide.is_none() => Some("No slide is open"),
+            Place::Viewer if self.slide.is_none() && !self.series_open() => {
+                Some("No slide is open")
+            }
             Place::Projects if self.project.is_none() && self.library.is_none() => {
                 Some("Open a project from Home first")
             }

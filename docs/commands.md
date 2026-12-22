@@ -159,7 +159,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `file.open` | Open slide… |  |  | not an MCP tool | Show the file dialog and open a slide file. |
-| `file.open-folder` | Open OME-Zarr folder… |  |  | not an MCP tool | Show a folder dialog and open an OME-Zarr (.zarr) folder. |
+| `file.open-folder` | Open folder (OME-Zarr or DICOM)… |  |  | not an MCP tool | Show a folder dialog and open an OME-Zarr (.zarr) folder, or a folder of CT, MR or PET DICOM files in the slice viewer. |
 | `file.open-url` | Open from server… |  |  | not an MCP tool | Ask for a Patina server or slide URL and open it. |
 | `file.demo` | Open demo slide |  |  |  | Open the generated H&E-like demo slide. |
 | `file.demo-multiplex` | Open multiplex demo slide |  |  | not an MCP tool | Open the generated 6-channel, 16-bit multiplex demo slide. |
@@ -424,6 +424,20 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `selection.clear` | Clear cell selection |  |  |  | Clear the cell selection. |
 | `selection.invert` | Invert cell selection |  |  |  | Select every cell that is not selected, and none that is. |
 | `selection.get` | Cell selection | yes | yes |  | The selected cells: count, table rows, ids, bounds and class counts. |
+
+## `series`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `series.open` | Open DICOM series | yes |  |  | Open a radiology series from DICOM files on disk in the slice viewer. Returns the series found and the view. |
+| `series.state` | Series view | yes | yes |  | The open series: modality, size, spacing, slice shown, window, loading progress. |
+| `series.slice` | Go to slice | yes |  |  | Show another slice by number, by a step, or by position in mm. |
+| `series.window` | Set window/level | yes |  |  | Set the display window by preset or by width and centre (level), in modality units (HU for CT). |
+| `series.invert` | Invert series | yes |  |  | Show the series black on white, or back. |
+| `series.zoom` | Zoom series | yes |  |  | Zoom the slice view: fit it, set a zoom (1 = fit) or multiply by a factor. |
+| `series.choose` | Choose series | yes |  |  | Show another series found at the opened path (see the state's series list). |
+| `series.probe` | Pixel value | yes | yes |  | The value at a pixel (column x, row y) of a slice: Hounsfield units for CT. |
+| `series.close` | Close series | yes |  |  | Close the slice viewer. |
 
 ## `server`
 
