@@ -152,7 +152,7 @@
   // zoom-to-annotation centre in the part you can see.
   const pad = $derived(
     seriesMode
-      ? (ui.phone ? { left: 0, right: 0, top: 64, bottom: 64 } : { left: 0, right: 0, top: stage.w < 1100 ? 150 : 104, bottom: 0 })
+      ? (ui.phone ? { left: 0, right: 0, top: 64, bottom: 116 } : { left: 0, right: 0, top: stage.w < 1100 ? 150 : 104, bottom: 0 })
       : ui.phone
       ? { left: 0, right: 0, top: 60, bottom: ui.sheet ? stage.h * 0.47 : 74 }
       : { left: ui.card ? 312 : 0, right: details ? 312 : 0, top: now === "annotate" ? 118 : 64, bottom: ui.film ? 80 : 60 },

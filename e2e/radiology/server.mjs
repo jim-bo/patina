@@ -5,7 +5,7 @@
 // Either point at a running server with the study already in a project:
 //   RAD_URL=http://127.0.0.1:7391 RAD_TOKEN=... RAD_PROJECT=... RAD_STUDY=...
 // or let this start target/debug/patina-server on a fresh data folder
-// (RAD_DATA, default a temporary folder) with crates/patina-app/dist as
+// (RAD_DATA, default a temporary folder; RAD_SERVER_BIN for a release build) with crates/patina-app/dist as
 // /app/ and pull RAD_STUDY (default below: COVID-19-NY-SBU, 6 CT series,
 // 583 images, 309 MB, CC BY 4.0) from IDC. The first pull downloads IDC's
 // index (78 MB) from Google Cloud Storage; a reused RAD_DATA skips both.
@@ -16,7 +16,7 @@ import { join } from "node:path";
 
 export const DEFAULT_STUDY = "1.3.6.1.4.1.14519.5.2.1.99.1071.83650989815800322384988554552731";
 
-export async function radiologyServer({ bin = "target/debug/patina-server", web = "crates/patina-app/dist" } = {}) {
+export async function radiologyServer({ bin = process.env.RAD_SERVER_BIN || "target/debug/patina-server", web = "crates/patina-app/dist" } = {}) {
   const study = process.env.RAD_STUDY || DEFAULT_STUDY;
   if (process.env.RAD_URL) {
     return {

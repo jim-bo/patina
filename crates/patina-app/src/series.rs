@@ -891,9 +891,11 @@ impl SeriesView {
         let n = self.len();
         // Keys work wherever the pointer is (just after a click on a window
         // preset, say), unless something else has the keyboard.
-        if ui.ctx().memory(|m| m.focused().is_none()) {
-            let keys = ui.input(|i| {
-                let k = |key| i.key_pressed(key);
+        // They are taken from the frame's input, so the slide viewer's
+        // arrow-key panning shortcuts do not also run.
+        if !ui.ctx().egui_wants_keyboard_input() {
+            let keys = ui.input_mut(|i| {
+                let mut k = |key| i.consume_key(egui::Modifiers::NONE, key);
                 (
                     k(egui::Key::ArrowUp) || k(egui::Key::PageUp),
                     k(egui::Key::ArrowDown) || k(egui::Key::PageDown),
@@ -1106,9 +1108,22 @@ impl SeriesView {
             tr.join("\n"),
         );
 
+        // Under the top corner text on a narrow view, where the bottom
+        // corners leave no room between them.
+        let (at, align) = if view.width() < 560.0 {
+            (
+                view.center_top() + Vec2::new(0.0, pad + 40.0),
+                egui::Align2::CENTER_TOP,
+            )
+        } else {
+            (
+                view.center_bottom() - Vec2::new(0.0, pad),
+                egui::Align2::CENTER_BOTTOM,
+            )
+        };
         painter.text(
-            view.center_bottom() - Vec2::new(0.0, pad),
-            egui::Align2::CENTER_BOTTOM,
+            at,
+            align,
             "Research use only, not for diagnosis",
             egui::FontId::proportional(11.0),
             Color32::from_gray(140),
