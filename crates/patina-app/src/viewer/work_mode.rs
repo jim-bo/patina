@@ -29,12 +29,7 @@ impl State {
                     .map(|l| l.work.clone())
                     .ok_or_else(|| "this computer has no slide library".to_owned())
             }
-            Some(s) => {
-                let e = self.servers.refresh(s)?;
-                e.work
-                    .clone()
-                    .ok_or_else(|| format!("{} gave no My work", e.label()))
-            }
+            Some(s) => self.servers.refresh_work(s),
         }
     }
 
@@ -54,7 +49,20 @@ impl State {
         if same {
             // Read the slides again: another reviewer, an agent or a
             // server job (a check run again) may have changed them.
-            self.project_changed();
+            // Only this case's, as a large project takes seconds.
+            let mut slides = vec![slide.to_owned()];
+            if let Some(m) = &self.review_mode
+                && let Some(i) = m.position(project, slide)
+            {
+                slides = m.cases[i]
+                    .item
+                    .case
+                    .slides
+                    .iter()
+                    .map(|s| s.id.clone())
+                    .collect();
+            }
+            self.slides_changed(&slides);
         } else {
             match server.as_deref() {
                 Some(s) => self.open_server_project(s, project)?,
@@ -151,7 +159,7 @@ impl State {
                     .map_or_else(|| m.clone(), str::to_owned),
                 e => e.to_string(),
             })?;
-        self.project_changed();
+        self.slides_changed(&slides);
         let n = out["signed"].as_u64().unwrap_or(0);
         let took = match out["accepted"].as_u64().unwrap_or(0) {
             0 => String::new(),

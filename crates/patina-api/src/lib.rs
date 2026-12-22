@@ -437,6 +437,13 @@ pub trait Viewer {
     /// thumbnails and file details read in the background.
     fn project_changed(&mut self) {}
 
+    /// Only these slides' own records changed (their answers, sign-off,
+    /// metadata): reads those again rather than the whole project, which
+    /// takes seconds with tens of thousands of slides.
+    fn slides_changed(&mut self, _slides: &[String]) {
+        self.project_changed();
+    }
+
     /// Save the open project slide's annotation edits now, if any wait for
     /// the next autosave.
     fn save_open_annotations(&mut self) {}

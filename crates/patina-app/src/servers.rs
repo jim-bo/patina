@@ -633,6 +633,32 @@ impl Servers {
         Ok(())
     }
 
+    /// My work on one server, read again: only that, for review mode, which
+    /// asks after every case.
+    pub fn refresh_work(&mut self, key: &str) -> Result<patina_core::work::MyWork, String> {
+        let e = self
+            .find_mut(key)
+            .ok_or_else(|| format!("no server {key}"))?;
+        let read = match (&e.store, &e.terms) {
+            (Some(s), None) => s.my_work().ok(),
+            _ => None,
+        };
+        match read {
+            Some(w) => {
+                e.work = Some(w.clone());
+                Ok(w)
+            }
+            // What went wrong (new terms, signed out) is the full
+            // reload's to say.
+            None => {
+                let e = self.refresh(key)?;
+                e.work
+                    .clone()
+                    .ok_or_else(|| format!("{} gave no My work", e.label()))
+            }
+        }
+    }
+
     /// Re-read a server's project list.
     pub fn refresh(&mut self, key: &str) -> Result<&ServerEntry, String> {
         let e = self

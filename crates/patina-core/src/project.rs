@@ -490,12 +490,21 @@ impl SlideQuery {
     /// Keep the slides that pass the filter, in the asked-for order. Slides
     /// without the sort key go last.
     pub fn apply(&self, slides: Vec<Slide>) -> Vec<Slide> {
-        let mut out: Vec<Slide> = slides
-            .into_iter()
-            .filter(|s| self.filter.matches(s))
+        let order = self.order(&slides);
+        let mut slides: Vec<Option<Slide>> = slides.into_iter().map(Some).collect();
+        order.into_iter().filter_map(|i| slides[i].take()).collect()
+    }
+
+    /// The places in `slides` of those that pass the filter, in the
+    /// asked-for order: what [`SlideQuery::apply`] keeps, without copying
+    /// the slides.
+    pub fn order(&self, slides: &[Slide]) -> Vec<usize> {
+        let mut out: Vec<usize> = (0..slides.len())
+            .filter(|&i| self.filter.matches(&slides[i]))
             .collect();
         let key = self.sort_by.as_deref().unwrap_or("name");
-        out.sort_by(|a, b| {
+        out.sort_by(|&a, &b| {
+            let (a, b) = (&slides[a], &slides[b]);
             let o = match key {
                 "name" => natural_cmp(&a.name, &b.name),
                 "added" => a.details.created_at.cmp(&b.details.created_at),

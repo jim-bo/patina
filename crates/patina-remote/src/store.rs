@@ -587,6 +587,13 @@ impl ServerStore {
         self.req("GET", &format!("{base}/views?grid={grid}"), None)
     }
 
+    /// `GET /projects/{p}/workflows` without the progress counts, which
+    /// take the server reading every slide.
+    pub fn workflows_brief(&self, project: &str) -> Result<Value> {
+        let base = format!("{}/workflows?brief=true", Self::p(project));
+        self.req("GET", &base, None)
+    }
+
     /// `GET /projects/{p}/workflows`, or one workflow in full.
     pub fn workflows(&self, project: &str, workflow: Option<&str>) -> Result<Value> {
         let base = format!("{}/workflows", Self::p(project));

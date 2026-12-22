@@ -4867,6 +4867,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "brief",
+            "in": "query",
+            "description": "Leave out each workflow's `summary`, which takes reading every slide.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

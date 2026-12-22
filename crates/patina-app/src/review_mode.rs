@@ -26,7 +26,7 @@ use crate::work_ui::stage_colour;
 
 /// One case in the bar: the same case can be someone's to review and
 /// another person's to second-check, so the role is part of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CaseKey {
     pub project: String,
     pub case: String,
@@ -240,8 +240,13 @@ impl ReviewMode {
             .iter()
             .filter(|i| self.workflow.as_deref().is_none_or(|w| i.workflow == w))
             .collect();
+        let mut fresh: std::collections::HashMap<CaseKey, &WorkItem> =
+            std::collections::HashMap::with_capacity(items.len());
+        for i in &items {
+            fresh.entry(CaseKey::of(i)).or_insert(i);
+        }
         for e in &mut self.cases {
-            match items.iter().find(|i| CaseKey::of(i) == e.key) {
+            match fresh.get(&e.key) {
                 Some(i) => {
                     e.item = (*i).clone();
                     e.gone = false;
@@ -249,11 +254,14 @@ impl ReviewMode {
                 None => e.gone = true,
             }
         }
+        for e in &self.cases {
+            fresh.remove(&e.key);
+        }
+        // What is left is new.
         for i in items {
-            let k = CaseKey::of(i);
-            if !self.cases.iter().any(|e| e.key == k) {
+            if let Some(i) = fresh.remove(&CaseKey::of(i)) {
                 self.cases.push(Entry {
-                    key: k,
+                    key: CaseKey::of(i),
                     item: i.clone(),
                     gone: false,
                 });
@@ -1071,6 +1079,46 @@ mod tests {
             items,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_fresh_read_updates_adds_and_retires_cases() {
+        let one = |case: &str, stage| {
+            item(
+                "p",
+                case,
+                vec![row(&case.to_lowercase(), stage)],
+                Role::Review,
+            )
+        };
+        // The same case in two workflows is listed twice.
+        let mut twice = one("A", Stage::Review);
+        twice.workflow = "w2".into();
+        let w = work(vec![
+            one("A", Stage::Review),
+            twice.clone(),
+            one("B", Stage::Review),
+        ]);
+        let mut m = ReviewMode::new(None, None, &w, "PHI review");
+        m.update(&work(vec![
+            one("A", Stage::SignedOff),
+            twice,
+            one("C", Stage::Review),
+        ]));
+        let now: Vec<_> = m
+            .cases
+            .iter()
+            .map(|e| (e.key.case.as_str(), e.item.case.stage, e.gone))
+            .collect();
+        assert_eq!(
+            now,
+            [
+                ("A", Stage::SignedOff, false),
+                ("A", Stage::SignedOff, false),
+                ("B", Stage::Review, true),
+                ("C", Stage::Review, false),
+            ]
+        );
     }
 
     #[test]

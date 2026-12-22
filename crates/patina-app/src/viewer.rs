@@ -1926,7 +1926,7 @@ impl State {
                     open.revision = rev;
                     open.saved_generation = generation;
                     open.saved_features = feature_list(&features);
-                    p.dirty = true;
+                    p.stale.push(open.slide.clone());
                 }
                 // Someone else saved since this slide was loaded (N56):
                 // merge their changes with ours and save again, rather
@@ -1942,7 +1942,7 @@ impl State {
                     ) {
                         Ok(note) => {
                             self.ann_via = None;
-                            p.dirty = true;
+                            p.stale.push(open.slide.clone());
                             merged_note = Some(note);
                         }
                         Err(e) => error = Some(format!("Could not save annotations: {e}")),
@@ -1974,7 +1974,7 @@ impl State {
                                 .to_owned(),
                         );
                     }
-                    p.dirty = true;
+                    p.stale.push(open.slide.clone());
                 }
                 Err(e) => {
                     open.saved_detections = det_generation;
@@ -3282,20 +3282,13 @@ impl Viewer for State {
     fn project_changed(&mut self) {
         let Some(p) = &mut self.project else { return };
         p.refresh();
-        // My work counts the library projects' cases: keep it current
-        // (bug 44, N28).
-        #[cfg(not(target_arch = "wasm32"))]
-        if !p.is_remote()
-            && let Some(l) = &mut self.library
-        {
-            l.refresh_work();
-        }
-        // Pixel size or channel names of the open slide may have changed.
-        if let (Some(o), Some(s)) = (&p.open, &mut self.slide)
-            && let Some(rec) = p.slides.iter().find(|r| r.id == o.slide)
-        {
-            s.apply_record(rec);
-        }
+        self.records_changed();
+    }
+
+    fn slides_changed(&mut self, slides: &[String]) {
+        let Some(p) = &mut self.project else { return };
+        p.refresh_slides(slides);
+        self.records_changed();
     }
 
     fn sync_open_detections(&mut self, slide: &str) {
@@ -9925,6 +9918,26 @@ impl eframe::App for ViewerApp {
 }
 
 impl State {
+    /// After the open project's records were read again: what else shows
+    /// them follows.
+    fn records_changed(&mut self) {
+        let Some(p) = &self.project else { return };
+        // My work counts the library projects' cases: keep it current
+        // (bug 44, N28).
+        #[cfg(not(target_arch = "wasm32"))]
+        if !p.is_remote()
+            && let Some(l) = &mut self.library
+        {
+            l.refresh_work();
+        }
+        // Pixel size or channel names of the open slide may have changed.
+        if let (Some(o), Some(s)) = (&p.open, &mut self.slide)
+            && let Some(rec) = p.slides.iter().find(|r| r.id == o.slide)
+        {
+            s.apply_record(rec);
+        }
+    }
+
     /// Say when a workflow other than PHI review sends a slide back to the
     /// person (a gate found it outside the run's limits), once per slide,
     /// from My work as last read on this computer and each server.
@@ -10054,28 +10067,34 @@ impl State {
         Ok(r)
     }
 
-    /// A project's workflow runs in full (other than PHI review when
-    /// `skip_phi`) and its slides, from a server or the library.
+    /// A project's workflow runs in full and its slides, from a server or
+    /// the library. For the checks of `one` slide: only the runs other than
+    /// PHI review, and from a server only that slide.
     fn workflow_runs(
         &self,
         server: &str,
         project: &str,
-        skip_phi: bool,
+        one: Option<&str>,
     ) -> Result<(Vec<Value>, Vec<patina_core::Slide>, String), String> {
         #[cfg(not(target_arch = "wasm32"))]
         if server == crate::local_workflows::LOCAL {
             let l = self.library.as_ref().ok_or("no slide library")?;
             let (mut full, slides, name) = crate::local_workflows::full(&l.store, project)?;
-            if skip_phi {
+            if one.is_some() {
                 full.retain(|w| w["template"] != patina_core::workflow::PHI_REVIEW);
             }
             return Ok((full, slides, name));
         }
         let store = self.servers.store(server)?;
-        let list = store.workflows(project, None).map_err(|e| e.to_string())?;
+        let list = match one {
+            // Every slide opened asks this: no progress counts.
+            Some(_) => store.workflows_brief(project),
+            None => store.workflows(project, None),
+        }
+        .map_err(|e| e.to_string())?;
         let mut full = Vec::new();
         for w in list.as_array().into_iter().flatten() {
-            if skip_phi && w["template"] == patina_core::workflow::PHI_REVIEW {
+            if one.is_some() && w["template"] == patina_core::workflow::PHI_REVIEW {
                 continue;
             }
             if let Some(id) = w["id"].as_str() {
@@ -10086,12 +10105,22 @@ impl State {
                 );
             }
         }
-        let slides = crate::loader::block_on(patina_core::ProjectStore::query_slides(
-            store.as_ref(),
-            &project.to_owned(),
-            &Default::default(),
-        ))
-        .map_err(|e| e.to_string())?;
+        let pid = project.to_owned();
+        let found = one.and_then(|s| {
+            let id = s.to_owned();
+            let read = patina_core::ProjectStore::get_slide(store.as_ref(), &pid, &id);
+            crate::loader::block_on(read).ok()
+        });
+        let slides = match found {
+            Some(s) => vec![s],
+            // Every slide, or one asked for by its name.
+            None => crate::loader::block_on(patina_core::ProjectStore::query_slides(
+                store.as_ref(),
+                &pid,
+                &Default::default(),
+            ))
+            .map_err(|e| e.to_string())?,
+        };
         let name = self
             .servers
             .find(server)
@@ -10101,7 +10130,7 @@ impl State {
     }
 
     fn load_tasks(&mut self, server: &str, project: &str, slide: &str) -> Result<Value, String> {
-        let (full, slides, _) = self.workflow_runs(server, project, true)?;
+        let (full, slides, _) = self.workflow_runs(server, project, Some(slide))?;
         let s = slides
             .iter()
             .find(|s| s.id == slide || s.name == slide)
@@ -10131,7 +10160,7 @@ impl State {
         project: &str,
         docked: Option<bool>,
     ) -> Result<Value, String> {
-        let (full, _, name) = self.workflow_runs(server, project, false)?;
+        let (full, _, name) = self.workflow_runs(server, project, None)?;
         let mut p = crate::work_ui::Progress::new(project, &name, &full);
         let out = serde_json::json!({ "project": project, "workflows": full });
         let slot = if server == "local" {

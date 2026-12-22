@@ -36,6 +36,9 @@ pub const THUMB_PX: u32 = 256;
 
 /// Slides read per background job, so thumbnails appear as they are made.
 const SCAN_BATCH: usize = 6;
+/// Up to this many changed slides are read again one by one; past it the
+/// whole project is.
+const ONE_BY_ONE: usize = 50;
 
 /// Open a slide by URI: a demo slide, a server URL or a local file.
 pub fn open_uri(uri: &str) -> Result<Arc<dyn TileSource>, String> {
@@ -239,6 +242,9 @@ pub struct Session {
     local_thumbs: HashMap<SlideId, Vec<u8>>,
     /// Data changed in the store; reload before the next frame.
     pub dirty: bool,
+    /// Slides whose own records changed in the store; read again before the
+    /// next frame.
+    pub stale: Vec<SlideId>,
     pub last_error: Option<String>,
     /// The whole slide library rather than one project: its projects show
     /// where a project's datasets do.
@@ -362,6 +368,7 @@ impl Session {
             scan: None,
             local_thumbs: HashMap::new(),
             dirty: true,
+            stale: Vec::new(),
             last_error: None,
             library_view: false,
             in_library: false,
@@ -389,6 +396,37 @@ impl Session {
         self.dirty = false;
         let r = block_on(read_listing(self.store.clone(), self.id.clone()));
         self.apply_listing(r);
+    }
+
+    /// Read some slides' records again: what a sign-off, a saved answer or
+    /// saved annotations change. The whole project is read when that is
+    /// less work, or when a slide is not listed yet or can't be read.
+    pub fn refresh_slides(&mut self, ids: &[SlideId]) {
+        if self.dirty || ids.len() > ONE_BY_ONE {
+            return self.refresh();
+        }
+        // Every read is made before any error counts, as in `read_listing`.
+        let read: Vec<_> = ids
+            .iter()
+            .map(|id| block_on(self.store.get_slide(&self.id, id)))
+            .collect();
+        let read: patina_core::Result<Vec<Slide>> = read.into_iter().collect();
+        if !read.is_ok_and(|records| self.take_records(records)) {
+            self.refresh();
+        }
+    }
+
+    /// Put fresh records in place of the listed ones; false when one is not
+    /// listed.
+    fn take_records(&mut self, records: Vec<Slide>) -> bool {
+        for r in records {
+            let Some(s) = self.slides.iter_mut().find(|s| s.id == r.id) else {
+                return false;
+            };
+            *s = r;
+        }
+        self.apply_query();
+        true
     }
 
     /// Reload in the background; [`Session::poll`] takes the lists in.
@@ -437,22 +475,7 @@ impl Session {
 
     /// Recompute which slides the browser shows.
     pub fn apply_query(&mut self) {
-        let order: Vec<SlideId> = self
-            .query
-            .apply(self.slides.clone())
-            .into_iter()
-            .map(|s| s.id)
-            .collect();
-        let pos: HashMap<&str, usize> = self
-            .slides
-            .iter()
-            .enumerate()
-            .map(|(i, s)| (s.id.as_str(), i))
-            .collect();
-        self.visible = order
-            .iter()
-            .filter_map(|id| pos.get(id.as_str()).copied())
-            .collect();
+        self.visible = self.query.order(&self.slides);
     }
 
     /// Open one of the project's slides by its URI.
@@ -564,14 +587,24 @@ impl Session {
                     Ok(Some(png)) => {
                         self.local_thumbs.insert(id, png);
                     }
-                    Ok(None) => {}
+                    // Stored: only this slide's record changed. It is read
+                    // again now, as it may have changed since by other hands.
+                    Ok(None) => self.stale.push(id),
                 }
             }
-            self.dirty = true;
         }
         if let Some(r) = self.refreshing.as_mut().and_then(Job::take) {
             self.refreshing = None;
             self.apply_listing(r);
+        }
+        let stale = std::mem::take(&mut self.stale);
+        if !stale.is_empty() && !self.dirty {
+            #[cfg(target_arch = "wasm32")]
+            {
+                self.dirty = true;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            self.refresh_slides(&stale);
         }
         if self.dirty {
             // The browser reloads without holding up the page; the lists
