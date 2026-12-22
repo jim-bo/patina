@@ -115,6 +115,44 @@ Sign in as for the rest of the API (`Authorization: Bearer <token>`).
   ignored, and `fuzzymatching` is not offered.
 - **Not yet:** opening a study in 3D Slicer itself.
 
+### Studies from the Imaging Data Commons
+
+Patina can pull public studies from the NCI
+[Imaging Data Commons](https://portal.imaging.datacommons.cancer.gov) (IDC)
+into a project's archive. It fetches them from IDC's own public copy
+(`s3://idc-open-data`) to the server, and never re-hosts them.
+
+| Request | What |
+|---|---|
+| `GET /api/v1/idc/studies?collection=&modality=&patient=&study=&body_part=&text=&limit=&offset=` | Search IDC's studies. A study matches when one of its series meets every filter; `text` looks in study and series descriptions |
+| `GET /api/v1/idc/studies/{study}/series` | One IDC study's series, with their sizes, licence and DOI |
+| `POST /api/v1/projects/{p}/dicomweb/idc` | Pull `{"studies": [...], "series": [...]}` into the project, in a background job (`GET /api/v1/jobs/{id}` follows it) |
+
+- **The index.** Searching uses IDC's own index, the `idc_index.parquet`
+  that each IDC release publishes (the file the `idc-index` Python
+  package reads, about 80 MB, 1.1 million series). The first search
+  downloads it and keeps the searchable columns in SQLite under
+  `<data>/dicom/idc/`. That takes about half a minute; after that,
+  searches are immediate. `[dicom] idc_version` picks the release
+  (default `26.0.0`).
+- **Pulling.** Each series is one folder in the bucket. The job lists the
+  folder, fetches each file (six at a time), checks its size and MD5
+  against the bucket's listing, and stores it as STOW would: the study
+  then belongs to the project, and a study another project holds is
+  refused (403) before anything is fetched. One pull may fetch at most
+  `[dicom] idc_max_gb` (20 GB by default). The job's result lists each
+  series' collection, licence and DOI, for citing.
+- **Checked:** `scripts/ohif-check/run.sh idc:<StudyInstanceUID>` pulls a
+  study and then runs the OHIF and dicomweb-client checks on it. A
+  six-series LIDC chest CT (583 files, 309 MB) came through whole, and OHIF
+  showed every series.
+
+```toml
+[dicom]
+idc_version = "26.0.0"
+idc_max_gb = 20
+```
+
 To use an Orthanc server as the archive instead, add to `server.toml`:
 
 ```toml

@@ -12877,6 +12877,278 @@
           }
         }
       }
+    },
+    "/api/v1/idc/studies": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Search the Imaging Data Commons' studies (the first search downloads IDC's index, about 80 MB)",
+        "operationId": "search_studies",
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "query",
+            "description": "IDC collection id, such as `nlst` or `tcga_luad`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "modality",
+            "in": "query",
+            "description": "A modality the study has, such as `CT` or `MR`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "patient",
+            "in": "query",
+            "description": "Patient ID.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "query",
+            "description": "Study Instance UID.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "body_part",
+            "in": "query",
+            "description": "Body part examined, such as `CHEST`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "text",
+            "in": "query",
+            "description": "Words in the study or series description.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many studies (default 50, at most 500).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "u-int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "u-int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdcStudies"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "IDC's index could not be fetched or read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/idc/studies/{study}/series": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "One Imaging Data Commons study's series",
+        "operationId": "study_series",
+        "parameters": [
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IdcSeries"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in IDC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "IDC's index could not be fetched or read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/dicomweb/idc": {
+      "post": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Pull studies or series from the Imaging Data Commons into the project's archive, in a background job",
+        "operationId": "import",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Nothing to pull, or more than [dicom] idc_max_gb",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not change the project, or another project holds a study",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or not in IDC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "IDC's index could not be fetched or read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14332,6 +14604,203 @@
             "type": "boolean"
           }
         }
+      },
+      "IdcSeries": {
+        "type": "object",
+        "description": "One IDC series.",
+        "required": [
+          "series_uid",
+          "study_uid",
+          "collection",
+          "instances",
+          "size_mb",
+          "folder"
+        ],
+        "properties": {
+          "series_uid": {
+            "type": "string"
+          },
+          "study_uid": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "patient": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "study_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "study_description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body_part": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instances": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size_mb": {
+            "type": "number",
+            "format": "double"
+          },
+          "licence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "doi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "folder": {
+            "type": "string",
+            "description": "The series' folder in `s3://idc-open-data`."
+          }
+        }
+      },
+      "IdcStudies": {
+        "type": "object",
+        "description": "Studies in the IDC index.",
+        "required": [
+          "version",
+          "studies"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The IDC release searched."
+          },
+          "studies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdcStudy"
+            }
+          }
+        }
+      },
+      "IdcStudy": {
+        "type": "object",
+        "description": "One IDC study, as search lists it.",
+        "required": [
+          "study_uid",
+          "collection",
+          "modalities",
+          "series",
+          "instances",
+          "size_mb"
+        ],
+        "properties": {
+          "study_uid": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "patient": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modalities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "series": {
+            "type": "integer",
+            "format": "u-int32",
+            "minimum": 0
+          },
+          "instances": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size_mb": {
+            "type": "number",
+            "format": "double"
+          },
+          "licence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "doi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ImportBody": {
+        "type": "object",
+        "description": "What to pull from IDC: whole studies, single series, or both.",
+        "properties": {
+          "studies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "JobStatus": {
         "type": "object",

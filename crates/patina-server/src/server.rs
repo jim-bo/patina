@@ -194,6 +194,8 @@ pub struct Server {
     /// The DICOM archive behind `/dicomweb` (`[dicom]`), opened when first
     /// needed.
     pub(crate) dicom: crate::dicomweb::Archive,
+    /// The Imaging Data Commons index, built when first searched.
+    pub(crate) idc: crate::idc::IdcIndex,
     /// Thumbnails being made (`GET .../thumbnail`).
     pub(crate) thumbs: crate::regions::Thumbs,
 }
@@ -634,6 +636,7 @@ impl Server {
                 .build(),
             channel_stats: moka::sync::Cache::builder().max_capacity(1000).build(),
             dicom: Default::default(),
+            idc: Default::default(),
             thumbs: Default::default(),
         };
         s.rescan_models();
@@ -4316,6 +4319,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::figures::routes())
         .merge(crate::regions::routes())
         .merge(crate::dicomweb::routes())
+        .merge(crate::idc::routes())
         .layer(axum::middleware::from_fn_with_state(
             server.clone(),
             crate::limits::read_only,

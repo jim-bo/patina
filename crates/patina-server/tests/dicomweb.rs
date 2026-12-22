@@ -1086,3 +1086,82 @@ fn answers_as_orthanc_does() {
     );
     let _ = patina_dicom_store::DicomStore::delete_study(&o, STUDY);
 }
+
+/// IDC search and the checks a pull makes before fetching anything, on a
+/// small stand-in for IDC's index (no network).
+#[test]
+fn idc_search_and_pull_checks() {
+    let lab = lab();
+    let dir = lab.data.path().join("dicom").join("idc");
+    std::fs::create_dir_all(&dir).unwrap();
+    patina_server::idc::build_index(
+        std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/data/idc_index_small.parquet"
+        )),
+        &dir.join(format!("idc-{}.db", patina_server::idc::DEFAULT_VERSION)),
+    )
+    .unwrap();
+    let agent = http();
+    let get = |path: &str, who: &str| {
+        let r = agent
+            .get(format!("{}{path}", lab.server.url))
+            .header("authorization", bearer(who))
+            .call()
+            .unwrap();
+        (r.status().as_u16(), r.into_body().read_to_string().unwrap())
+    };
+    let (status, body) = get("/api/v1/idc/studies?modality=CT", "carol");
+    assert_eq!(status, 200, "{body}");
+    let v: Value = serde_json::from_str(&body).unwrap();
+    let uids: Vec<&str> = v["studies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["study_uid"].as_str().unwrap())
+        .collect();
+    assert_eq!(uids, ["1.2.3.1", "1.2.3.2"]);
+    let (status, body) = get("/api/v1/idc/studies/1.2.3.1/series", "carol");
+    assert_eq!(status, 200);
+    assert_eq!(
+        serde_json::from_str::<Value>(&body)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(get("/api/v1/idc/studies/9.9/series", "carol").0, 404);
+
+    let pull = |project: &str, who: &str, body: &str| {
+        agent
+            .post(format!(
+                "{}/api/v1/projects/{project}/dicomweb/idc",
+                lab.server.url
+            ))
+            .header("authorization", bearer(who))
+            .header("content-type", "application/json")
+            .send(body)
+            .unwrap()
+            .status()
+            .as_u16()
+    };
+    assert_eq!(pull(&lab.project, "alice", "{}"), 400, "nothing named");
+    assert_eq!(pull(&lab.project, "alice", r#"{"studies":["9.9"]}"#), 404);
+    assert_eq!(pull(&lab.project, "alice", r#"{"series":["9.9"]}"#), 404);
+    assert_eq!(
+        pull(&lab.project, "bob", r#"{"studies":["1.2.3.1"]}"#),
+        403,
+        "bob may only read the project"
+    );
+    lab.server
+        .server
+        .db
+        .claim_dicom_study(&lab.other, "1.2.3.2", "alice")
+        .unwrap();
+    assert_eq!(
+        pull(&lab.project, "alice", r#"{"studies":["1.2.3.2"]}"#),
+        403,
+        "another project holds it"
+    );
+}

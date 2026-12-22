@@ -2,7 +2,7 @@
 # Check Patina's DICOMweb with real clients: OHIF (in headless Chromium)
 # and dicomweb-client (the library 3D Slicer's DICOMweb browser uses).
 #
-#   scripts/ohif-check/run.sh FOLDER_OF_DCM_FILES...
+#   scripts/ohif-check/run.sh FOLDER_OF_DCM_FILES... (or idc:<StudyInstanceUID>)
 #
 # Needs: a built patina-server (cargo build -p patina-server), npm, node
 # with Playwright, and python3 with dicomweb-client installed. Writes

@@ -38,6 +38,7 @@ pub mod error;
 pub mod figures;
 pub mod frames;
 pub mod home;
+pub mod idc;
 pub mod jobs;
 pub mod limits;
 pub mod local;

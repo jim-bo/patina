@@ -228,6 +228,9 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::qido::search_all_instances,
         crate::qido::search_study_instances,
         crate::qido::search_series_instances,
+        crate::idc::search_studies,
+        crate::idc::study_series,
+        crate::idc::import,
     ),
     tags(
         (name = "server", description = "About this server"),
