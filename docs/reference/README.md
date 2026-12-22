@@ -160,3 +160,11 @@ files, `patina catalog`, the `catalog.*` commands, the Data catalog screen
   linking to the files in the public `ome/*` GitHub repositories, with the
   source named under each image.
 - Text is our own summary. Short quotes are marked as quotes.
+
+## Institutional compute
+
+[compute-status.md](compute-status.md) is the handover note for running jobs
+on institutional clusters and clouds. It covers what is built (storage
+locations, durable jobs, Slurm, placement, launchers, compute targets), what
+is left (the cloud launchers first), the decisions taken, and how to set up
+the Google Cloud test account. The work was paused on 2026-12-22.
