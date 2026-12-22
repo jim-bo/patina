@@ -83,6 +83,9 @@ pub(crate) struct Claim {
     /// The detectors it has; empty for any.
     #[serde(default)]
     detectors: Vec<String>,
+    /// Where its networks run: `cpu`, `cuda:0`, `metal:0`.
+    #[serde(default)]
+    device: Option<String>,
 }
 
 #[utoipa::path(
@@ -100,10 +103,13 @@ pub(crate) async fn claim(
 ) -> ApiResult<Json<Value>> {
     may_work(&st, &c)?;
     let name = worker_name(&c, body.name.as_deref());
-    let Some(job) = st
-        .jobs
-        .claim(&name, &body.locations, &body.kinds, &body.detectors)
-    else {
+    let Some(job) = st.jobs.claim(
+        &name,
+        &body.locations,
+        &body.kinds,
+        &body.detectors,
+        body.device.as_deref(),
+    ) else {
         return Ok(Json(json!({ "job": null })));
     };
     st.db
@@ -264,8 +270,41 @@ pub(crate) async fn fail(
     Ok(Json(job.status()))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/workers",
+    tag = "jobs",
+    summary = "Administrators: the workers heard from since the server started",
+    responses((status = 200, body = serde_json::Value), (status = 403, description = "Not an administrator", body = crate::error::ErrorBody))
+)]
+pub(crate) async fn list_workers(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
+    if !c.user.admin {
+        return Err(ApiError::forbidden("only administrators list workers"));
+    }
+    let list: Vec<Value> = st
+        .jobs
+        .workers()
+        .into_iter()
+        .map(|w| {
+            json!({
+                "name": w.name,
+                "locations": w.locations,
+                "kinds": w.kinds,
+                "detectors": w.detectors,
+                "device": w.device,
+                "last_seen": w.last_seen,
+                "seconds_ago": w.seconds_ago().round(),
+                "live": w.seconds_ago() < crate::jobs::RECENT.as_secs_f64(),
+                "running": st.jobs.running_on(&w.name),
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "workers": list })))
+}
+
 pub(crate) fn routes() -> Router<Arc<Server>> {
     Router::new()
+        .route("/api/v1/workers", axum::routing::get(list_workers))
         .route("/api/v1/worker/claim", post(claim))
         .route("/api/v1/worker/jobs/{id}/report", post(report))
         .route("/api/v1/worker/jobs/{id}/detections", post(detections))
@@ -292,6 +331,9 @@ Options:
   --storage FILE   storage locations (server.toml or storage.toml form)
   --name NAME      what the server calls this worker (default: the host name)
   --models DIR     detection models (default: PATINA_MODELS, else ./models)
+  --device NAME    where StarDist and Cellpose-SAM run: cpu (default), cuda,
+                   cuda:N or metal; a GPU needs a build with --features cuda
+                   (or metal). Also PATINA_DEVICE.
   --once           run at most one job, then stop
   --poll SECS      seconds between asks when there is nothing to do (default 10)
   --ca-cert FILE   PEM certificate of the server's own CA, if it has one
@@ -320,6 +362,8 @@ pub struct WorkerOptions {
     pub ca_cert: Option<PathBuf>,
     /// The locations to claim jobs for; every one set up here if empty.
     pub locations: Vec<String>,
+    /// Where networks run (`cpu`, `cuda:0`), told to the server.
+    pub device: String,
     /// Run each job as a Slurm batch job instead of here.
     pub slurm: Option<crate::slurm::SlurmOptions>,
 }
@@ -343,6 +387,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
     let mut spool = PathBuf::from("patina-spool");
     let mut max_jobs = 4usize;
     let mut exe = None;
+    let mut device = None;
     if args.first().map(String::as_str) == Some("exec") {
         let file = args
             .get(1)
@@ -378,11 +423,18 @@ pub fn main(args: &[String]) -> Result<(), String> {
                     .map_err(|_| "--max-jobs takes a whole number".to_owned())?;
             }
             "--exe" => exe = Some(PathBuf::from(value()?)),
+            "--device" => device = Some(value()?),
             other => return Err(format!("unknown option {other}\n\n{USAGE}")),
         }
     }
     let server = server.ok_or_else(|| format!("--server is needed\n\n{USAGE}"))?;
     let storage = storage.ok_or_else(|| format!("--storage is needed\n\n{USAGE}"))?;
+    // The device is opened here, before any job, so a worker asked for a
+    // GPU it cannot use stops at once rather than fail every job.
+    if let Some(d) = &device {
+        patina_analysis::device::choose(d)?;
+    }
+    let device = patina_analysis::device::describe();
     let token = std::env::var("PATINA_TOKEN")
         .map_err(|_| "set PATINA_TOKEN to the worker account's API token".to_owned())?;
     let locations = patina_slide::locations::load_file(&storage).map_err(|e| e.to_string())?;
@@ -414,6 +466,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
         poll: Duration::from_secs(poll.max(1)),
         ca_cert,
         locations: Vec::new(),
+        device: device.clone(),
         slurm: if slurm {
             let exe = match exe {
                 Some(e) => e,
@@ -468,7 +521,7 @@ pub fn run(
     while !stop.load(Ordering::Relaxed) {
         let claimed = client.post_json(
             "/api/v1/worker/claim",
-            &json!({ "name": opts.name, "locations": locations, "kinds": ["detect"], "detectors": ids }),
+            &json!({ "name": opts.name, "locations": locations, "kinds": ["detect"], "detectors": ids, "device": opts.device }),
         )?;
         let job = &claimed["job"];
         if job.is_null() {
@@ -578,6 +631,7 @@ pub(crate) fn run_detect(
     let mut run = out.run;
     if let Some(o) = run.as_object_mut() {
         o.insert("worker".into(), json!(name));
+        o.insert("device".into(), json!(patina_analysis::device::describe()));
     }
     dets.runs.push(run);
     client.post_bytes(

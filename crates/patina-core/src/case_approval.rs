@@ -189,8 +189,8 @@ pub async fn load(
     case: &str,
     seen: &[SlideId],
 ) -> crate::Result<Vec<(Slide, Sheet)>> {
-    let mut now = store.query_slides(project, &SlideQuery::default()).await?;
-    now.retain(|s| crate::work::case_of(s) == case);
+    let all = store.query_slides(project, &SlideQuery::default()).await?;
+    let now = crate::work::review_slides(all, case);
     same_slides(case, &now, seen).map_err(crate::PatinaError::Forbidden)?;
     let mut out = Vec::with_capacity(now.len());
     for s in now {

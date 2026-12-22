@@ -326,6 +326,9 @@ fn an_agent_works_through_a_review_queue() {
     assert_eq!(st["counts"]["text"], 1);
     assert_eq!(st["next"]["id"], ids[1].as_str());
     assert_eq!(st["decided_slide"]["decision"], "text");
+    // The reply is about this decision, not the whole queue again.
+    assert!(st.get("slides").is_none(), "{st}");
+    let st = ok(&call(&t, at, "review_status", json!({"project": p}))).clone();
     assert_eq!(st["slides"][0]["decided_by"], "bob");
     assert_eq!(st["slides"][0]["note"], "name, top left");
     ok(&call(
@@ -342,6 +345,8 @@ fn an_agent_works_through_a_review_queue() {
         json!({"project": p, "slide": ids[0], "decision": "unsure"}),
     ))
     .clone();
+    assert_eq!(st["next"]["id"], ids[2].as_str());
+    let st = ok(&call(&t, at, "review_status", json!({"project": p}))).clone();
     assert_eq!(st["slides"][0]["decision"], "unsure");
     assert!(st["slides"][0]["note"].is_null(), "{st}");
     assert_eq!(st["slides"][0]["decided_by"], "alice");
@@ -382,6 +387,19 @@ fn an_agent_works_through_a_review_queue() {
             && kv.value == "pen-mark"),
         "{slide:?}"
     );
+
+    // A long queue comes in pages; the counts are the whole queue's.
+    let page = ok(&call(
+        &t,
+        at,
+        "review_status",
+        json!({"project": p, "limit": 1, "offset": 1}),
+    ))
+    .clone();
+    assert_eq!(page["total"], 3);
+    assert_eq!(page["slides"].as_array().unwrap().len(), 1);
+    assert_eq!(page["slides"][0]["position"], 2);
+    assert_eq!(page["page"]["next_offset"], 2, "{page}");
 
     // Starting again resumes: the order stays.
     let again = ok(&call(&t, at, "review_start", json!({"project": p}))).clone();

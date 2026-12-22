@@ -12,7 +12,9 @@
 
 mod orthanc;
 
+pub mod bulk;
 pub mod frames;
+pub use bulk::{bulk, metadata};
 pub use frames::{Frames, frames, rendered};
 
 pub use orthanc::OrthancStore;
@@ -172,16 +174,6 @@ pub fn identify(bytes: &[u8]) -> Result<Instance> {
     read(bytes).map(|p| p.instance)
 }
 
-/// One instance's attributes as DICOM JSON (PS3.18 F.2), for WADO-RS
-/// metadata. The file meta group is left out, and so is Pixel Data, which
-/// is never read; other binary values come inline.
-pub fn metadata(bytes: &[u8]) -> Result<serde_json::Value> {
-    let obj = parse(bytes)?;
-    let mut v = dicom_json::to_value(&*obj).map_err(|e| Error::NotDicom(e.to_string()))?;
-    numbers(&mut v);
-    Ok(v)
-}
-
 /// PS3.18 F.2.3: DS and IS values are JSON numbers. dicom-json gives them
 /// as the strings they were read as; turn each into a number, keeping the
 /// string when it is not one (a malformed file says what it says).
@@ -222,10 +214,6 @@ fn numbers(v: &mut serde_json::Value) {
             _ => {}
         }
     }
-}
-
-fn parse(bytes: &[u8]) -> Result<DefaultDicomObject> {
-    open(bytes, true)
 }
 
 /// Parse a Part 10 file, stopping before Pixel Data when `header_only`.

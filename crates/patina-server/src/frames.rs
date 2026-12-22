@@ -8,6 +8,10 @@
 //! to Explicit VR Little Endian, as PS3.18 makes the default. A request for
 //! another transfer syntax that is not the stored one is refused (406):
 //! Patina does not re-encode.
+//!
+//! Bulk data, the binary values WADO-RS metadata refers to by
+//! `BulkDataURI`, comes the same way, one part per value (or per fragment
+//! of encapsulated Pixel Data).
 
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -208,4 +212,71 @@ pub(crate) async fn rendered_frame(
 ) -> ApiResult<Response> {
     let frame = numbers(&list)?[0];
     render(st, c, (p, study, series, sop), frame, headers).await
+}
+
+/// `GET .../instances/{sop}/bulk/{tag}`: a binary value the metadata
+/// refers to by `BulkDataURI`.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/dicomweb/studies/{study}/series/{series}/instances/{sop}/bulk/{tag}",
+    tag = "dicom",
+    summary = "One attribute's value of an instance (WADO-RS bulkdata)",
+    params(("p" = String, Path, description = "Project id"), ("study" = String, Path, description = "Study Instance UID"), ("series" = String, Path, description = "Series Instance UID"), ("sop" = String, Path, description = "SOP Instance UID"), ("tag" = String, Path, description = "The attribute's tag as eight hex digits, such as 7fe00010")),
+    responses((status = 200, description = "multipart/related; type=\"application/octet-stream\": the value, or the offset table and each fragment of compressed Pixel Data"), (status = 400, description = "Not a tag, or a sequence", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "No such project, study, instance or attribute", body = ErrorBody), (status = 406, description = "Not application/octet-stream", body = ErrorBody))
+)]
+pub(crate) async fn get_bulk(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, study, series, sop, tag)): UrlPath<(String, String, String, String, String)>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    let single = bulk_accept(&headers)?;
+    let inst = instances(&st, &c, &p, &study, Some(&series), Some(&sop)).await?;
+    let archive = st.archive()?;
+    let sop = inst[0].sop_instance_uid.clone();
+    let mut parts = blocking(move || {
+        let bytes = archive.retrieve(&sop)?;
+        patina_dicom_store::bulk(&bytes, &tag)
+    })
+    .await?;
+    if single && parts.len() == 1 {
+        let body = parts.pop().unwrap_or_default();
+        return Ok(([(header::CONTENT_TYPE, "application/octet-stream")], body).into_response());
+    }
+    multipart_of(
+        "application/octet-stream",
+        parts
+            .into_iter()
+            .map(|b| (b, "application/octet-stream".to_owned()))
+            .collect(),
+    )
+}
+
+/// Whether bulk data may come as a bare `application/octet-stream` body
+/// (the caller asked for that and not multipart); refuses other types.
+fn bulk_accept(headers: &HeaderMap) -> ApiResult<bool> {
+    let Some(accept) = headers.get(header::ACCEPT).and_then(|v| v.to_str().ok()) else {
+        return Ok(false);
+    };
+    let (mut multi, mut single) = (false, false);
+    for a in accept.split(',') {
+        match media_type(a).as_str() {
+            "*/*" => multi = true,
+            "multipart/related" => {
+                multi |= param(a, "type").is_none_or(|t| {
+                    t.eq_ignore_ascii_case("application/octet-stream") || t == "*/*"
+                })
+            }
+            "application/octet-stream" => single = true,
+            _ => {}
+        }
+    }
+    if multi || single {
+        Ok(single && !multi)
+    } else {
+        Err(ApiError::new(
+            StatusCode::NOT_ACCEPTABLE,
+            "bulk data is served as multipart/related; type=\"application/octet-stream\"",
+        ))
+    }
 }

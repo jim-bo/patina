@@ -290,6 +290,11 @@ class = "safe"
 [[rule]]
 match = "**/OME/Plate{,/**,@*}"
 class = "check"
+# What Patina records of its own blackouts in a copy: how and where, as
+# numbers and fixed words (`deid::blackout_record`).
+[[rule]]
+match = "**/OME/StructuredAnnotations/XMLAnnotation/Value/Blackout{@Fill,@Margin,/Box@X,/Box@Y,/Box@Width,/Box@Height}"
+class = "safe"
 [[rule]]
 match = "**/OME/StructuredAnnotations/**@{ID,Namespace}"
 class = "safe"
@@ -506,6 +511,10 @@ class = "check"
 
 [[rule]]
 match = "zarr/**/{multiscales,ome/multiscales}/**"
+class = "safe"
+# Patina's record of its own blackouts in a copy (`deid::boxes`).
+[[rule]]
+match = "zarr/**/patina/blackout/{fill,margin,boxes,boxes/*}"
 class = "safe"
 [[rule]]
 match = "zarr/**/{omero,ome/omero}/{name,channels/*/label}"
