@@ -11,6 +11,7 @@
 # Projects
 
 - [The slide library and projects](projects.md)
+- [Datasets in the catalog](datasets.md)
 
 # The Viewer
 

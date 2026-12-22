@@ -8,7 +8,10 @@ Each [release](https://github.com/jim-bo/patina/releases) has:
 | --- | --- |
 | macOS (Apple silicon and Intel) | `patina-<version>-macos-universal.dmg`, or the `.app.zip` |
 | Linux (x86-64) | `patina-<version>-linux-x86_64.AppImage`, or the `.tar.gz` |
-| Windows (x86-64) | `patina-<version>-windows-x86_64.zip` |
+
+Recent releases have no Windows build; on Windows, build from source. The last
+one with a Windows `.zip` is
+[v0.1.0](https://github.com/jim-bo/patina/releases/tag/v0.1.0).
 
 `SHA256SUMS.txt` lists each file's checksum. On macOS, open the disk image
 and drag Patina to Applications ([Patina on the Mac](mac.md)).
