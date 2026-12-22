@@ -68,6 +68,7 @@ beforeEach(async () => {
     "/api/v1/server": { body: JSON.stringify({ name: "Demo", read_only: true, anonymous: true }) },
     "/api/v1/projects": { body: JSON.stringify([{ id: "p1", name: "Showcase" }]) },
     [`${P}/slides`]: { body: "[]" },
+    [`${P}/slides/s1`]: { body: JSON.stringify({ id: "s1" }) },
     [`${P}/slides/s1/detections`]: { status: 204 },
     [`${P}/slides/s2/detections`]: { body: "cells ".repeat(1000), type: "application/octet-stream" },
     [`${P}/slides/s1/thumbnail`]: { body: "PNG", type: "image/png" },
@@ -120,6 +121,14 @@ test("a published project has no workflows; others are not found", async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), []);
   assert.equal((await get("/api/v1/projects/nope/workflows")).status, 404);
+});
+
+test("a published slide has no agent notes; other slides are not found", async () => {
+  const r = await get(`${P}/slides/s1/notes`);
+  assert.equal(r.status, 204);
+  assert.equal(await r.text(), "");
+  assert.deepEqual(await (await get(`${P}/slides/s1/notes/rev`)).json(), { rev: 0 });
+  assert.equal((await get(`${P}/slides/nope/notes`)).status, 404);
 });
 
 test("unknown paths are 404 in the server's error shape", async () => {
