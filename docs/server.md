@@ -153,6 +153,8 @@ keeps up with the others:
   with how many changes wait (they stay in the window and are saved when
   the server answers again), or how many shapes are in conflict (click to
   select them). `state_json` has the same under `sync`.
+- Agent notes are changed one at a time on the server, so they never
+  conflict; windows take in the newest notes ([notes.md](notes.md)).
 - Detections are replaced whole: the newest run wins. A window showing an
   older run takes the newer one in and says so; a window whose own run is
   not saved yet replaces the other run when it saves, and says that.
