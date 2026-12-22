@@ -1469,12 +1469,14 @@ mod tests {
         write(&mut drawn, text, at.0, at.1, height, 0.5, &mut Lcg(99));
         for (p, d) in img
             .pixels
-            .chunks_exact_mut(3)
-            .zip(drawn.pixels.chunks_exact(3))
+            .as_chunks_mut::<3>()
+            .0
+            .iter_mut()
+            .zip(drawn.pixels.as_chunks::<3>().0)
         {
             if d[0] < 128 {
-                for c in 0..3 {
-                    p[c] = (f32::from(p[c]) * ink[c]) as u8;
+                for (v, t) in p.iter_mut().zip(ink) {
+                    *v = (f32::from(*v) * t) as u8;
                 }
             }
         }

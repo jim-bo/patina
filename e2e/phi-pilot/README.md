@@ -65,6 +65,23 @@ On slides the rules were not tuned on, `heldout.py` draws new writing in other
 hands: [scores](../../crates/patina-phi/eval/ink-held-out.md),
 [per slide](results/held-out.csv).
 
+## The agent step, blind (2026-12-22)
+
+A fresh Claude that had not seen the answers, the check's findings or how the
+slides were made sorted all 60, under new names, from overviews and zoomed
+views ([per slide](results/agent-blind.csv)).
+
+| | Text | Look closer | Pen | Nothing |
+| --- | --- | --- | --- | --- |
+| 30 planted | 30 | 0 | 0 | 0 |
+| 30 clean | 0 | 3 | 9 | 18 |
+
+Its boxes held all the planted ink on every slide. It used plain pictures, not
+Patina's own tools. The planted writing is large and legible, and a Claude also
+wrote the generator, so a full score here says the slides are easy for an
+agent, not that it misses nothing. It zoomed in only where something looked
+odd, so small or faint writing is the open question.
+
 ## Limits
 
 - The writing is drawn: handwriting fonts, warped, with ink that lets light
@@ -74,7 +91,7 @@ hands: [scores](../../crates/patina-phi/eval/ink-held-out.md),
   the times say nothing about full-size slides.
 - The clean slides with rings and dye were chosen by eye from TCGA slides the
   check had already looked at. They are harder than average.
-- Agents and people were not scored.
+
 
 ## Run it
 
