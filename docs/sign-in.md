@@ -247,7 +247,7 @@ docker run -d --name keycloak -p 8180:8080 \
   -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
   -v "$PWD/crates/patina-server/tests/keycloak:/opt/keycloak/data/import:ro" \
   quay.io/keycloak/keycloak:26.4 start-dev --import-realm
-PATINA_TEST_KEYCLOAK=http://127.0.0.1:8180 cargo test -p patina-server --test sso
+PATINA_TEST_KEYCLOAK=http://127.0.0.1:8180 cargo test -p patina-server --test all sso::
 ```
 
 (or unpack Keycloak's release archive and run

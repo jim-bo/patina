@@ -189,7 +189,7 @@ plugin 1.22 writes them as strings, so the test compares them as numbers. CI ins
 sudo apt-get install orthanc orthanc-dicomweb
 Orthanc scripts/orthanc-test.json &
 PATINA_TEST_ORTHANC=http://localhost:8043 cargo test -p patina-dicom-store
-PATINA_TEST_ORTHANC=http://localhost:8043 cargo test -p patina-server --test dicomweb
+PATINA_TEST_ORTHANC=http://localhost:8043 cargo test -p patina-server --test all dicomweb::
 ```
 
 Orthanc's own DICOMweb test suite (orthanc-tests, GPLv3) is a checklist of

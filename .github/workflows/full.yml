@@ -116,7 +116,7 @@ jobs:
             -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
             -v "$PWD/crates/patina-server/tests/keycloak:/opt/keycloak/data/import:ro" \
             quay.io/keycloak/keycloak:26.4 start-dev --import-realm
-      - run: cargo build -p patina-server --tests
+      - run: cargo build -p patina-server --test all
       - name: Wait for Keycloak
         run: |
           for i in $(seq 1 90); do
@@ -128,7 +128,8 @@ jobs:
       - name: Single sign-on tests
         env:
           PATINA_TEST_KEYCLOAK: http://127.0.0.1:8180
-        run: cargo test -p patina-server --test sso -- --nocapture
+        run: |
+          cargo test -p patina-server --test all sso:: -- --nocapture
       - name: Keycloak log
         if: failure()
         run: docker logs keycloak 2>&1 | tail -200

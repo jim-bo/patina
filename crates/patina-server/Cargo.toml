@@ -7,6 +7,8 @@ rust-version.workspace = true
 repository.workspace = true
 license.workspace = true
 publish.workspace = true
+# See tests/all.rs.
+autotests = false
 
 [dependencies]
 patina-core = { workspace = true, features = ["openapi"] }
@@ -66,6 +68,27 @@ rustix = { version = "1", default-features = false, features = ["std", "termios"
 cuda = ["patina-analysis/cuda"]
 # The same on Apple GPUs.
 metal = ["patina-analysis/metal"]
+
+# One program for nearly all tests (tests/all.rs), and these on their own.
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "launchers"
+path = "tests/launchers.rs"
+
+[[test]]
+name = "locations"
+path = "tests/locations.rs"
+
+[[test]]
+name = "phi_resume"
+path = "tests/phi_resume.rs"
+
+[[test]]
+name = "worker"
+path = "tests/worker.rs"
 
 [dev-dependencies]
 # A fake viewer for the relay tests.
