@@ -294,6 +294,13 @@ fn covers(channels: &[u32], displays: &[ChannelDisplay]) -> bool {
         .all(|(i, d)| !d.visible || channels.contains(&(i as u32)))
 }
 
+/// True if any of `channels` is visible.
+fn shows_any(channels: &[u32], displays: &[ChannelDisplay]) -> bool {
+    channels
+        .iter()
+        .any(|c| displays.get(*c as usize).is_some_and(|d| d.visible))
+}
+
 /// The pipelines that blend channel layers and build mips.
 struct BlendPipelines {
     u16_layout: wgpu::BindGroupLayout,
@@ -624,9 +631,11 @@ impl TileRenderer {
     /// goes up on every change). Tiles whose channel planes are on the GPU
     /// and hold every visible channel count as current: those drawn in the
     /// last frame are re-blended at once, the rest when next drawn. Tiles
-    /// without every visible channel stay as they are until the loader reads
-    /// them again. Cheap to call every frame: nothing happens unless the
-    /// displays changed.
+    /// that hold only some of the visible channels are re-blended with those
+    /// too, so the picture follows the channel list at once, but stay out of
+    /// date until the loader has read the others. Tiles that hold none keep
+    /// their picture until then, rather than go black. Cheap to call every
+    /// frame: nothing happens unless the displays changed.
     pub fn set_displays(&mut self, generation: u64, displays: &[ChannelDisplay]) {
         if generation == self.display_generation && displays == self.displays.as_slice() {
             return;
@@ -636,7 +645,7 @@ impl TileRenderer {
         let keys: Vec<TileKey> = self
             .tiles
             .iter()
-            .filter(|(_, t)| t.raw.as_ref().is_some_and(|r| r.covers(displays)))
+            .filter(|(_, t)| t.raw.is_some())
             .map(|(k, _)| *k)
             .collect();
         if keys.is_empty() {
@@ -650,7 +659,13 @@ impl TileRenderer {
         let recent = self.frame.saturating_sub(1);
         for k in keys {
             let t = self.tiles.get_mut(&k).expect("listed above");
-            t.generation = t.generation.max(generation);
+            let raw = t.raw.as_ref().expect("listed above");
+            if raw.covers(displays) {
+                t.generation = t.generation.max(generation);
+            } else if !shows_any(&raw.channels, displays) {
+                t.dirty = false;
+                continue;
+            }
             if t.last_used < recent {
                 t.dirty = true;
                 continue;
@@ -684,11 +699,11 @@ impl TileRenderer {
     }
 
     /// True if the tile is on the GPU and was blended with display
-    /// generation `generation` or later.
+    /// generation `generation` or later, with every visible channel.
     pub fn is_current(&self, key: &TileKey, generation: u64) -> bool {
-        self.tiles
-            .get(key)
-            .is_some_and(|t| t.generation >= generation)
+        self.tiles.get(key).is_some_and(|t| {
+            t.generation >= generation && t.raw.as_ref().is_none_or(|r| r.covers(&self.displays))
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -728,7 +743,9 @@ impl TileRenderer {
     /// Upload a tile read for display generation `generation`, unless a
     /// newer one is already there. Channel planes are blended here with the
     /// current displays, and count as current if they hold every visible
-    /// channel, whatever generation they were read for.
+    /// channel, whatever generation they were read for. Planes the tile
+    /// lacks are added to those it has, also when they were read for
+    /// channels that have since been hidden: showing them again is free.
     pub fn upload(&mut self, key: TileKey, tile: &TileImage, frame: u64, generation: u64) {
         match tile {
             TileImage::Rgba(d) => self.upload_rgba(key, d, frame, generation),
@@ -761,26 +778,34 @@ impl TileRenderer {
                     && r.width == w
                     && r.height == h
                     && r.channels.len() + raw.channels.len() <= MAX_GPU_CHANNELS
-                    && !raw.channels.iter().any(|c| r.channels.contains(c))
             });
         let mut channels = keep.map_or_else(Vec::new, |r| r.channels.clone());
-        channels.extend(&raw.channels);
-        let generation = if covers(&channels, &self.displays) {
-            generation.max(self.display_generation)
-        } else if self.tiles.contains_key(&key) {
-            // Fewer channels than the screen needs: keep what is drawn
-            // until a read with all of them arrives.
-            return;
-        } else {
-            generation
-        };
-        if self
-            .tiles
-            .get(&key)
-            .is_some_and(|t| t.generation > generation)
-        {
+        let kept = channels.len();
+        // The planes read that the tile does not have yet: (index in `raw`,
+        // channel).
+        let new: Vec<(usize, u32)> = raw
+            .channels
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(_, c)| !channels.contains(c))
+            .collect();
+        channels.extend(new.iter().map(|(_, c)| *c));
+        if keep.is_some() && new.is_empty() {
             return;
         }
+        let generation = if covers(&channels, &self.displays) {
+            generation.max(self.display_generation)
+        } else if self.tiles.contains_key(&key)
+            && (keep.is_none() || !shows_any(&channels, &self.displays))
+        {
+            // Nothing the screen needs: keep what is drawn until a read
+            // with it arrives.
+            return;
+        } else {
+            // Some of what the screen needs: draw it, and read the rest.
+            generation.min(self.display_generation.saturating_sub(1))
+        };
         let mips = 1 + w.max(h).max(1).ilog2();
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("patina_tile"),
@@ -823,7 +848,6 @@ impl TileRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("patina_blend"),
             });
-        let kept = keep.map_or(0, |r| r.channels.len() as u32);
         if let Some(old) = keep {
             encoder.copy_texture_to_texture(
                 old.texture.as_image_copy(),
@@ -831,11 +855,12 @@ impl TileRenderer {
                 wgpu::Extent3d {
                     width: w,
                     height: h,
-                    depth_or_array_layers: kept,
+                    depth_or_array_layers: kept as u32,
                 },
             );
         }
-        if !raw.channels.is_empty() {
+        let plane = w as usize * h as usize * raw.format.bytes();
+        for (layer, (i, _)) in new.iter().enumerate() {
             self.queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
                     texture: &raw_texture,
@@ -843,11 +868,11 @@ impl TileRenderer {
                     origin: wgpu::Origin3d {
                         x: 0,
                         y: 0,
-                        z: kept,
+                        z: (kept + layer) as u32,
                     },
                     aspect: wgpu::TextureAspect::All,
                 },
-                &raw.data,
+                &raw.data[i * plane..(i + 1) * plane],
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(w * raw.format.bytes() as u32),
@@ -856,7 +881,7 @@ impl TileRenderer {
                 wgpu::Extent3d {
                     width: w,
                     height: h,
-                    depth_or_array_layers: raw.channels.len() as u32,
+                    depth_or_array_layers: 1,
                 },
             );
         }
@@ -1646,6 +1671,97 @@ mod gpu_tests {
         assert_eq!(r.missing_channels(&key(0)), None);
         let gpu = r.tile_pixels(&key(0)).unwrap();
         assert!(max_diff(&gpu, &cpu) <= 1);
+    }
+
+    /// Switching to another group of channels changes the picture at once,
+    /// with the channels the tile holds, and reads that arrive for a group
+    /// already switched away from are kept rather than thrown away.
+    #[test]
+    fn switching_channel_groups_draws_what_is_there() {
+        let mut r = renderer();
+        let (w, h) = (32, 32);
+        let t = PixelType::U16;
+        let p = planes(t, 5, w, h);
+        let n = (w * h) as usize;
+        let group = |on: &[usize]| {
+            let mut ds = displays(t);
+            for (i, d) in ds.iter_mut().enumerate() {
+                d.visible = on.contains(&i);
+            }
+            ds
+        };
+        let read = |chs: &[u32]| {
+            let ps: Vec<Vec<u8>> = chs.iter().map(|c| p[*c as usize].clone()).collect();
+            TileImage::Channels(RawTile::new(w, h, t, chs.to_vec(), &ps))
+        };
+        let shows = |r: &TileRenderer, chs: &[u32], ds: &[ChannelDisplay]| {
+            let ps: Vec<Vec<u8>> = chs.iter().map(|c| p[*c as usize].clone()).collect();
+            let gpu = r.tile_pixels(&key(0)).unwrap();
+            max_diff(&gpu, &composite(t, chs, &ps, n, ds)) <= 1
+        };
+
+        let a = group(&[0, 1]);
+        r.set_displays(1, &a);
+        r.upload(key(0), &read(&[0, 1]), 0, 1);
+        assert!(shows(&r, &[0, 1], &a));
+
+        // Group B shares channel 0: drawn alone at once, 2 still to read.
+        let b = group(&[0, 2]);
+        r.set_displays(2, &b);
+        assert!(shows(&r, &[0], &b));
+        assert!(!r.is_current(&key(0), 2));
+        assert_eq!(r.missing_channels(&key(0)), Some(vec![2]));
+
+        // On to group C before B's read lands. B's plane is kept, the tile
+        // still lacks 3 and 4.
+        let c = group(&[0, 3, 4]);
+        r.set_displays(3, &c);
+        r.upload(key(0), &read(&[2]), 1, 2);
+        assert!(shows(&r, &[0], &c));
+        assert!(!r.is_current(&key(0), 3));
+        assert_eq!(r.missing_channels(&key(0)), Some(vec![3, 4]));
+
+        // One of C's channels is drawn as it lands; a read that repeats a
+        // plane already there adds only the other.
+        r.upload(key(0), &read(&[3]), 2, 3);
+        assert!(shows(&r, &[0, 3], &c));
+        assert!(!r.is_current(&key(0), 3));
+        r.upload(key(0), &read(&[3, 4]), 3, 3);
+        assert!(shows(&r, &[0, 3, 4], &c));
+        assert!(r.is_current(&key(0), 3));
+
+        // Back to B: everything is there, nothing to read.
+        r.set_displays(4, &b);
+        assert!(r.is_current(&key(0), 4));
+        assert!(shows(&r, &[0, 2], &b));
+    }
+
+    /// A tile with none of the channels switched to keeps its picture until
+    /// one arrives, rather than go black.
+    #[test]
+    fn a_tile_with_no_visible_channel_keeps_its_picture() {
+        let mut r = renderer();
+        let (w, h) = (16, 16);
+        let t = PixelType::U16;
+        let p = planes(t, 5, w, h);
+        let mut ds = displays(t);
+        for (i, d) in ds.iter_mut().enumerate() {
+            d.visible = i < 2;
+        }
+        r.set_displays(1, &ds);
+        let raw = RawTile::new(w, h, t, vec![0, 1], &p[..2]);
+        r.upload(key(0), &TileImage::Channels(raw), 0, 1);
+        let before = r.tile_pixels(&key(0)).unwrap();
+        for (i, d) in ds.iter_mut().enumerate() {
+            d.visible = i == 4;
+        }
+        r.set_displays(2, &ds);
+        assert_eq!(r.tile_pixels(&key(0)).unwrap(), before);
+        assert_eq!(r.missing_channels(&key(0)), Some(vec![4]));
+        let raw = RawTile::new(w, h, t, vec![4], &p[4..]);
+        r.upload(key(0), &TileImage::Channels(raw), 1, 2);
+        assert!(r.is_current(&key(0), 2));
+        assert_ne!(r.tile_pixels(&key(0)).unwrap(), before);
     }
 
     #[test]

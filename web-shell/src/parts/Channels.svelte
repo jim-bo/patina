@@ -15,8 +15,12 @@
   const adjust = $derived(display?.adjust ?? { brightness: 0, contrast: 1, gamma: 1 });
 
   let views = $state([]);
+  // Read again when channels are shown, hidden or recoloured, so the view on
+  // screen is the one marked.
+  const shown = $derived(on.map((c) => c.i + c.color).join());
   $effect(() => {
     keys.slide;
+    shown;
     if (!untrack(() => channels.length)) return void (views = []);
     run("channels.views").then((r) => (views = r.views ?? [])).catch(() => (views = []));
   });
