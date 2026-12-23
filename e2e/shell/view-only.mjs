@@ -399,9 +399,18 @@ try {
       const view = () => page.evaluate(() => JSON.stringify(window.patina.page().place.view));
       const opened = await view();
       await page.mouse.move(640, 400);
-      await page.mouse.wheel(0, -600);
+      // A view that moves over 3 s after the scroll isn't taken for the
+      // visitor's doing (track.js), and a busy machine can draw that late:
+      // scroll again until the view follows promptly.
+      for (let tries = 0; tries < 5; tries++) {
+        const from = await view();
+        const scrolled = Date.now();
+        await page.mouse.wheel(0, -300);
+        while ((await view()) === from && Date.now() - scrolled < 8000) await page.waitForTimeout(100);
+        if (Date.now() - scrolled < 1500) break;
+      }
       await page.waitForTimeout(6000);
-      moved = `${opened} to ${await view()}`;
+      moved =`${opened} to ${await view()}`;
       await page.goto(`${siteOrigin}/privacy/`); // leaving sends the totals
       await page.waitForTimeout(500);
     };
