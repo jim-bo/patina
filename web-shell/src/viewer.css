@@ -218,7 +218,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .notes .link, .notes button.link { justify-self: start; color: var(--acc); font-size: 13px; padding: 0; background: none; }
   .notes textarea { background: var(--raise); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; color: var(--text); width: 100%; font: inherit; }
   .notes .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .notes .line input { flex: 1; min-width: 120px; } .notes .grow { flex: 1; }
-  .notes .check { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; }
+  .check { display: flex; flex-direction: row; padding: 4px 0; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; }
   /* Registered overlay in Compare */
   .compare .opacity { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; }
 

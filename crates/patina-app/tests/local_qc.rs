@@ -460,3 +460,85 @@ fn the_dialog_measures_with_the_smallest_piece_picked() {
     settle(&mut h);
     assert!(h.query_by_label("Check all slides").is_none());
 }
+
+/// View > Black out background: glass turns black on screen, tissue does
+/// not, and only once slide QC has read the slide.
+#[test]
+fn the_background_is_blacked_out_on_screen_after_qc() {
+    let dir = tempfile::tempdir().unwrap();
+    let one = dir.path().join("one.svs");
+    patina_phi::synth::tissue_slide(&one, 512, 150.0, true, 8.0).unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "QC lab" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": [one.to_string_lossy()] }),
+    );
+    settle(&mut h);
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    let id = slides["slides"][0]["id"].clone();
+    run(&mut h, "project.open-slide", json!({ "slide": id }));
+    settle(&mut h);
+    let e = h
+        .state_mut()
+        .invoke("view.qc-blackout", &json!({}), Source::Agent)
+        .unwrap_err();
+    assert!(e.contains("run Slide QC first"), "{e}");
+    run(&mut h, "qc.check", json!({}));
+    settle(&mut h);
+    run(
+        &mut h,
+        "view.set",
+        json!({ "center": [256, 256], "zoom": 1 }),
+    );
+    settle(&mut h);
+    // Mean brightness of 9 x 9 screen pixels round a slide pixel.
+    let grey = |h: &mut Harness<'_, ViewerApp>, x: f64, y: f64| {
+        let state = h.state().state_json();
+        let c: Vec<f64> = state["canvas"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect();
+        let at = [
+            (c[0] + c[2]) / 2.0 + x - 256.0,
+            (c[1] + c[3]) / 2.0 + y - 256.0,
+        ];
+        let img = h.render().unwrap();
+        let mut sum = 0;
+        for i in 0..81 {
+            let p = img
+                .get_pixel(at[0] as u32 - 4 + i % 9, at[1] as u32 - 4 + i / 9)
+                .0;
+            sum += u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
+        }
+        sum / 243
+    };
+    let (glass, tissue) = ((256.0, 60.0), (256.0, 330.0));
+    let before = grey(&mut h, tissue.0, tissue.1);
+    assert!(grey(&mut h, glass.0, glass.1) > 230 && before > 100);
+    let r = run(&mut h, "view.qc-blackout", json!({}));
+    assert_eq!(r, json!({ "background": true, "flagged": false }));
+    settle(&mut h);
+    shot(&mut h, "slide-qc-blackout.png");
+    assert_eq!(grey(&mut h, glass.0, glass.1), 0);
+    assert_eq!(grey(&mut h, tissue.0, tissue.1), before);
+
+    // A person brings back what QC missed by drawing it as tissue.
+    run(
+        &mut h,
+        "objects.add",
+        json!({ "geometry": { "type": "Polygon", "coordinates": [[[200, 40], [310, 40], [310, 80], [200, 80], [200, 40]]] }, "class": "Tissue" }),
+    );
+    settle(&mut h);
+    assert!(grey(&mut h, glass.0, glass.1) > 200);
+    run(&mut h, "view.qc-blackout", json!({ "on": false }));
+    settle(&mut h);
+    assert_eq!(grey(&mut h, tissue.0, tissue.1), before);
+}

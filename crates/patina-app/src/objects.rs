@@ -636,6 +636,47 @@ pub fn register(r: &mut Registry) {
         }
         r.add(c);
     }
+    for (id, label, layer, desc) in [
+        (
+            "view.qc-blackout",
+            "Black out background",
+            Layer::Blackout,
+            "Show everything outside the tissue as black, on a slide that slide QC has read. Tissue is every annotation of class Tissue, so one drawn by hand brings back what QC missed; pale tissue such as fat can be missed. Only the view changes: the slide file, copies and exports keep every pixel. It does not remove patient details. Stays on for the next slides that QC has read.",
+        ),
+        (
+            "view.qc-blackout-flagged",
+            "Black out flagged areas too",
+            Layer::BlackoutFlagged,
+            "With the background blacked out, also show as black what slide QC outlined as out of focus, fold or pen. Those outlines are often wrong or missing. Turning this on turns view.qc-blackout on.",
+        ),
+    ] {
+        r.add(
+            Command::with_args(
+                id,
+                label,
+                Menu::View,
+                json!({"type": "object", "properties": {
+                    "on": {"type": "boolean", "description": "On or off. Without it, the other way round."}
+                }}),
+                move |v, args| {
+                    let on = args["on"].as_bool().unwrap_or(!v.layer_visible(layer));
+                    if on && !need_annotations(v)?.all().iter().any(crate::blackout::qc_tissue) {
+                        return Err("Slide QC has not outlined tissue on this slide yet: run Slide QC first (Analyze menu)".into());
+                    }
+                    v.set_layer_visible(layer, on);
+                    if on {
+                        v.set_layer_visible(Layer::Blackout, true);
+                    }
+                    Ok(json!({
+                        "background": v.layer_visible(Layer::Blackout),
+                        "flagged": v.layer_visible(Layer::BlackoutFlagged),
+                    }))
+                },
+            )
+            .needs_slide()
+            .describe(desc),
+        );
+    }
     r.add(
         Command::with_args(
             "view.set",
@@ -1463,6 +1504,8 @@ pub fn toggled_layer(id: &str) -> Option<Layer> {
         "view.density-maps" => Some(Layer::DensityMaps),
         "view.notes" => Some(Layer::Notes),
         "notes.panel" => Some(Layer::NotesPanel),
+        "view.qc-blackout" => Some(Layer::Blackout),
+        "view.qc-blackout-flagged" => Some(Layer::BlackoutFlagged),
         _ => None,
     }
 }
