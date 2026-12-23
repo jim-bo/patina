@@ -7,11 +7,15 @@
 //! than [`images::OVERVIEW_MAX`] on its longer side), averages it to about
 //! [`WORK_UM`] µm per pixel and then:
 //!
-//! - **tissue**: pixels that are coloured (the spread of R, G, B at least
-//!   [`MIN_SPREAD`]) or darker than [`MAX_GREY`], and not marker ink. Pieces
+//! - **tissue**: what a small model that reads the slide at 40 µm per pixel
+//!   calls tissue ([`tissue`]), pale tissue such as fat included. Pieces
 //!   smaller than [`Options::min_part_mm2`] are not measured; they are kept
 //!   as *ignored* outlines, so a person sees what was left out. Holes stay
 //!   holes. The area is in mm² from the slide's pixel size.
+//! - **stained tissue**: the tissue's pixels that are coloured (the spread
+//!   of R, G, B at least [`MIN_SPREAD`]) or darker than [`MAX_GREY`], and not
+//!   marker ink. Colour, brightness, contrast and focus are judged on these:
+//!   pale fat has none to judge.
 //! - **blur, folds and pen**: outlined by a small model that reads
 //!   the tissue at about 2 µm per pixel ([`artefacts`]). Each is a share of
 //!   the tissue; *usable* tissue is what none of them covers. Out-of-focus
@@ -21,7 +25,7 @@
 //!   averaging) varies less than [`SHARP_VARIANCE`], which finds badly
 //!   smeared areas.
 //! - **brightness** and **contrast**: mean and spread of grey over the
-//!   tissue; **stain**: its mean colour.
+//!   stained tissue; **stain**: its mean colour.
 //! - **pen marks**: marker-ink marks bigger than a speck ([`ink`]).
 //!
 //! [`record`] keeps the numbers as pairs under the source `qc`
@@ -41,16 +45,17 @@ use serde_json::{Value, json};
 use crate::artefacts::{self, Kind};
 use crate::images::{self, Rgb};
 use crate::ink;
+use crate::tissue;
 
 /// The QC rules' version, kept with the results.
 pub const RULES: &str =
-    "2026-12-23: tissue by colour at 8 µm; blur, folds and pen by model at 2 µm";
+    "2026-12-23b: tissue by model at 40 µm; blur, folds and pen by model at 2 µm";
 /// Working pixel size, µm.
 pub const WORK_UM: f64 = 8.0;
 /// A pixel whose largest and smallest of R, G, B differ by this much is
 /// stained.
 pub const MIN_SPREAD: u8 = 18;
-/// Grey below this is tissue even when unstained.
+/// Grey below this counts as stained even without colour.
 pub const MAX_GREY: u8 = 205;
 /// Grey below this is the slide's edge or a label, not tissue.
 pub const MIN_GREY: u8 = 25;
@@ -62,14 +67,13 @@ pub const MIN_PART_RESECTION_MM2: f64 = 0.25;
 /// Ignored pieces smaller than this (mm²) are specks: not outlined either.
 pub const SPECK_MM2: f64 = 0.002;
 /// Holes smaller than this (mm²) are closed in the outlines, which would
-/// have thousands in lung or fat. The area never counts them.
+/// have thousands in lung. The area never counts them.
 pub const MIN_HOLE_MM2: f64 = 0.01;
-/// A hole is glass when its grey varies less than this (standard deviation
-/// within [`GLASS_REACH_UM`], median over the hole). Fat, foamy tissue and
-/// mucin are as pale as glass but uneven, and stay in the outline. Chosen on
-/// the tuning slides of `e2e/qc-benchmark`.
-pub const GLASS_VARIES: f64 = 5.0;
-pub const GLASS_REACH_UM: f64 = 28.0;
+/// A stained piece up to this size (mm²) is tissue when it is mostly
+/// coloured and the model finds it at least this likely anywhere on it.
+/// Chosen on 65 of the tissue model's training images.
+pub const LOOSE_MM2: f64 = 1.0;
+pub const LOOSE_LIKELIHOOD: f32 = 0.05;
 /// Variance of the Laplacian below which a block is blurred.
 pub const SHARP_VARIANCE: f64 = 25.0;
 /// Annotation class of the tissue outline.
@@ -234,51 +238,11 @@ fn outlines(mask: &[bool], width: usize, height: usize, scale: f64, min_hole: f6
         .collect()
 }
 
-/// `mask` with the holes that are not empty glass filled in.
-fn fill_pale(mask: &[bool], work: &[[u8; 3]], width: usize, um: f64) -> Vec<bool> {
-    let height = mask.len().checked_div(width).unwrap_or(0);
-    let reach = ((GLASS_REACH_UM / um).round() as usize).max(1);
-    // How much the grey around a pixel varies, tissue left out.
-    let varies = |p: usize| {
-        let (x, y) = (p % width, p / width);
-        let (mut n, mut s, mut s2) = (0.0, 0.0, 0.0);
-        for y in y.saturating_sub(reach)..(y + reach + 1).min(height) {
-            for x in x.saturating_sub(reach)..(x + reach + 1).min(width) {
-                let q = y * width + x;
-                if !mask[q] {
-                    let g = grey(&work[q]);
-                    n += 1.0;
-                    s += g;
-                    s2 += g * g;
-                }
-            }
-        }
-        (s2 / n - (s / n) * (s / n)).max(0.0).sqrt()
-    };
-    let mut out = mask.to_vec();
-    let outside: Vec<bool> = mask.iter().map(|m| !m).collect();
-    for part in parts(&outside, width) {
-        let at_edge = part.iter().any(|p| {
-            let (x, y) = (p % width, p / width);
-            x == 0 || y == 0 || x + 1 == width || y + 1 == height
-        });
-        if at_edge {
-            continue;
-        }
-        let mut v: Vec<f64> = part.iter().map(|&p| varies(p)).collect();
-        let mid = v.len() / 2;
-        if *v.select_nth_unstable_by(mid, f64::total_cmp).1 >= GLASS_VARIES {
-            for p in part {
-                out[p] = true;
-            }
-        }
-    }
-    out
-}
-
 /// The tissue of the measured image: one flag per work pixel.
 struct Tissue {
     mask: Vec<bool>,
+    /// The part of `mask` that is stained.
+    stained: Vec<bool>,
     width: usize,
     /// Image pixels per work pixel.
     k: usize,
@@ -288,12 +252,42 @@ fn grey(p: &[u8]) -> f64 {
     0.299 * f64::from(p[0]) + 0.587 * f64::from(p[1]) + 0.114 * f64::from(p[2])
 }
 
-fn is_tissue(p: [u8; 3]) -> bool {
-    let (mx, mn) = (p[0].max(p[1]).max(p[2]), p[0].min(p[1]).min(p[2]));
+/// The difference between the largest and the smallest of R, G and B.
+fn spread(p: [u8; 3]) -> u8 {
+    p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2])
+}
+
+fn is_stained(p: [u8; 3]) -> bool {
     let g = grey(&p);
-    (mx - mn >= MIN_SPREAD || g < f64::from(MAX_GREY))
+    (spread(p) >= MIN_SPREAD || g < f64::from(MAX_GREY))
         && g >= f64::from(MIN_GREY)
         && !ink::is_ink(p)
+}
+
+/// Which work pixels are tissue: what the model calls tissue, without the
+/// slide's black edge, and small loose pieces that it only half sees. At
+/// 40 µm a piece of 0.1 mm² is a few pixels across, and the model found 23 of
+/// 53 such pieces on its own training images; with these, 35.
+fn find_tissue(work: &[[u8; 3]], stained: &[bool], width: usize, um: f64) -> Vec<bool> {
+    let p = tissue::likelihood(work, width, um).expect("the built-in tissue model runs");
+    let mut mask: Vec<bool> = p
+        .iter()
+        .zip(work)
+        .map(|(&p, c)| p >= 0.5 && grey(c) >= f64::from(MIN_GREY))
+        .collect();
+    let most = (LOOSE_MM2 / (um / 1000.0).powi(2)) as usize;
+    for part in parts(stained, width) {
+        let coloured = part.iter().filter(|&&i| spread(work[i]) >= MIN_SPREAD);
+        if part.len() <= most
+            && part.iter().any(|&i| p[i] >= LOOSE_LIKELIHOOD)
+            && coloured.count() * 2 >= part.len()
+        {
+            for i in part {
+                mask[i] = true;
+            }
+        }
+    }
+    mask
 }
 
 /// Measure an RGB image whose pixels are `um_per_px` µm: everything the
@@ -331,7 +325,8 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
             [(c[0] / n) as u8, (c[1] / n) as u8, (c[2] / n) as u8]
         })
         .collect();
-    let mut mask: Vec<bool> = work.iter().map(|&p| is_tissue(p)).collect();
+    let mut stained: Vec<bool> = work.iter().map(|&p| is_stained(p)).collect();
+    let mut mask = find_tissue(&work, &stained, ww, work_um);
     // Set pieces under the minimum aside.
     let px_mm2 = (work_um / 1000.0).powi(2);
     let min_px = (options.min_part_mm2 / px_mm2).ceil() as usize;
@@ -351,9 +346,13 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
         }
     }
     let n = mask.iter().filter(|&&m| m).count();
-    // Grey and colour over the tissue.
+    for (s, m) in stained.iter_mut().zip(&mask) {
+        *s &= *m;
+    }
+    let n_stained = stained.iter().filter(|&&m| m).count();
+    // Grey and colour over the stained tissue.
     let (mut gs, mut gs2, mut rgb) = (0.0, 0.0, [0.0f64; 3]);
-    for (p, _) in work.iter().zip(&mask).filter(|(_, m)| **m) {
+    for (p, _) in work.iter().zip(&stained).filter(|(_, m)| **m) {
         let g = grey(p);
         gs += g;
         gs2 += g * g;
@@ -361,7 +360,7 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
             rgb[c] += f64::from(p[c]);
         }
     }
-    let nf = n.max(1) as f64;
+    let nf = n_stained.max(1) as f64;
     let mean = gs / nf;
     let contrast = (gs2 / nf - mean * mean).max(0.0).sqrt();
     let stain = format!(
@@ -371,7 +370,7 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
         (rgb[2] / nf) as u8
     );
     // Blur: Laplacian variance per block of 4 × 4 work pixels that is
-    // mostly tissue, on the image as read.
+    // mostly stained tissue, on the image as read.
     let g: Vec<f64> = img
         .pixels
         .as_chunks::<3>()
@@ -388,7 +387,7 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
             for y in (by..y1).step_by(k) {
                 for x in (bx..x1).step_by(k) {
                     all += 1;
-                    if mask[(y / k) * ww + x / k] {
+                    if stained[(y / k) * ww + x / k] {
                         t += 1;
                     }
                 }
@@ -418,8 +417,7 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
         .filter(|m| m.class != ink::InkClass::Speck)
         .count();
     let min_hole = MIN_HOLE_MM2 / px_mm2;
-    let drawn = fill_pale(&mask, &work, ww, work_um);
-    let tissue = outlines(&drawn, ww, wh, k as f64, min_hole);
+    let tissue = outlines(&mask, ww, wh, k as f64, min_hole);
     let ignored = outlines(&small, ww, wh, k as f64, min_hole);
     let blur = if blocks == 0 {
         0.0
@@ -442,7 +440,13 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
         ignored,
         ..Default::default()
     };
-    (report, Tissue { mask, width: ww, k })
+    let tissue = Tissue {
+        mask,
+        stained,
+        width: ww,
+        k,
+    };
+    (report, tissue)
 }
 
 /// QC of a slide; outlines in level-0 pixels. `None` for multichannel
@@ -461,12 +465,14 @@ pub fn check_source(src: &dyn TileSource, options: &Options) -> Option<QcReport>
         *p = [p[0] * down, p[1] * down];
     }
     let side = t.k as f64 * down;
-    let is_tissue = |x: f64, y: f64| {
+    let on = |mask: &[bool], x: f64, y: f64| {
         let (x, y) = ((x / side) as usize, (y / side) as usize);
-        x < t.width && t.mask.get(y * t.width + x) == Some(&true)
+        x < t.width && mask.get(y * t.width + x) == Some(&true)
     };
+    let is_tissue = |x: f64, y: f64| on(&t.mask, x, y);
+    let is_stained = |x: f64, y: f64| on(&t.stained, x, y);
     match artefacts::find(src, &is_tissue) {
-        Ok(maps) => add_artefacts(&mut r, maps, &is_tissue, mpp),
+        Ok(maps) => add_artefacts(&mut r, maps, &is_tissue, &is_stained, mpp),
         Err(e) => r.not_outlined = Some(e),
     }
     Some(r)
@@ -478,16 +484,20 @@ fn add_artefacts(
     r: &mut QcReport,
     mut maps: artefacts::Maps,
     is_tissue: &dyn Fn(f64, f64) -> bool,
+    is_stained: &dyn Fn(f64, f64) -> bool,
     mpp: f64,
 ) {
     let (w, h, cell) = (maps.width, maps.height, maps.cell);
-    let tissue: Vec<bool> = (0..w * h)
-        .map(|i| is_tissue(((i % w) as f64 + 0.5) * cell, ((i / w) as f64 + 0.5) * cell))
-        .collect();
+    let grid = |of: &dyn Fn(f64, f64) -> bool| -> Vec<bool> {
+        (0..w * h)
+            .map(|i| of(((i % w) as f64 + 0.5) * cell, ((i / w) as f64 + 0.5) * cell))
+            .collect()
+    };
+    let tissue = grid(is_tissue);
     let total = tissue.iter().filter(|t| **t).count().max(1) as f64;
     let cell_mm2 = (cell * mpp / 1000.0).powi(2);
-    // Glass has no focus to judge.
-    for (m, t) in maps.masks[0].iter_mut().zip(&tissue) {
+    // Glass and pale fat have no focus to judge.
+    for (m, t) in maps.masks[0].iter_mut().zip(&grid(is_stained)) {
         *m &= *t;
     }
     let share = |hit: &dyn Fn(usize) -> bool| {
@@ -700,24 +710,22 @@ mod tests {
     }
 
     #[test]
-    fn a_hole_over_pale_tissue_is_filled() {
-        // Fat: as pale as glass on average, with thin cell walls.
+    fn pale_tissue_counts_but_its_colour_is_not_averaged() {
+        // Lipid-rich tissue too pale for the colour limits, inside stained tissue.
         let mut img = slide(800, 600, 250.0, true);
-        for y in 240..360 {
-            for x in 340..460 {
-                let wall = x % 9 == 0 || y % 9 == 0;
-                let p = if wall {
-                    [222, 210, 218]
-                } else {
-                    [244, 244, 246]
-                };
+        let pale = [234, 224, 232];
+        assert!(!is_stained(pale));
+        for y in 270..330usize {
+            for x in 370..430 {
                 let i = (y * 800 + x) * 3;
-                img.pixels[i..i + 3].copy_from_slice(&p);
+                img.pixels[i..i + 3].copy_from_slice(&pale);
             }
         }
+        let whole = measure(&slide(800, 600, 250.0, true), 8.0, &Options::default());
         let r = measure(&img, 8.0, &Options::default());
-        assert_eq!(r.tissue.len(), 1);
-        assert_eq!(r.tissue[0].len(), 1, "no hole over the fat");
+        assert_eq!(r.tissue[0].len(), 1, "no hole over the pale tissue");
+        assert!((r.tissue_mm2 - whole.tissue_mm2).abs() < 0.05, "{r:?}");
+        assert!((r.brightness - whole.brightness).abs() < 1.0);
     }
 
     #[test]

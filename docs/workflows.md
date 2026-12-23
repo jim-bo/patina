@@ -237,17 +237,18 @@ stop the ones outside agreed limits, and have a person accept each slide,
 ask for a rescan or exclude it.
 
 1. **Tissue and artefact masks** and **Focus, fold, pen and stain
-   metrics** (automatic, one pass). The tissue is found on the low-power
-   overview and outlined as `Tissue` annotations. Holes over empty glass are
-   left open and holes over pale tissue, such as fat, are filled;
-   glass is left out. Pieces smaller than `min_part_mm2` are outlined as
-   `Ignored` and not measured. A small built-in model then reads the tissue
+   metrics** (automatic, one pass). A small built-in model finds the tissue
+   on the low-power overview, pale tissue such as fat included, and it is
+   outlined as `Tissue` annotations. Glass is left out, and so are holes
+   over glass. Pieces smaller than `min_part_mm2` are outlined as
+   `Ignored` and not measured. A second model then reads the tissue
    at about 2 µm per pixel and outlines what spoils it: `Out of focus`,
    `Fold` and `Pen`. Kept as pairs under the source `qc`: tissue
    and usable tissue in mm² (`QC tissue mm2`, `QC usable mm2`), the share of
    the tissue under each problem (`QC blur`, `QC fold`,
    `QC pen`), brightness, contrast, mean stain colour and the number of pen
-   marks.
+   marks. Brightness, contrast, colour and focus are judged on the stained
+   tissue only, because pale fat has none to judge.
 2. **Within limits?** (gate): at least `min_tissue_mm2` of tissue (1 mm²
    unless the run's settings say otherwise). **In focus?** (gate): at most
    `max_blur` of the tissue out of focus (0.3). A slide outside a limit is
@@ -264,9 +265,9 @@ Anything ignored stays visible, so a person can see what was left out.
 on a slide that QC has read, and **Black out flagged areas too** does the
 same for the areas it outlined as out of focus, fold or pen. Only the view
 changes: the slide file, copies and exports keep every pixel. This is not the
-blackout that removes patient details from a copy. Pale tissue such as fat
-and some tumors can be hidden with the glass, because QC can miss it. Draw
-round it and give it the class `Tissue` to bring it back.
+blackout that removes patient details from a copy. Some tissue can still be
+hidden with the glass, mostly pale areas and small loose pieces that QC
+missed. Draw round it and give it the class `Tissue` to bring it back.
 
 The outlines can be wrong or missing, and some things are not looked for at
 all: read [How well slide QC works](slide-qc-evidence.md) before relying on
