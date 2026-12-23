@@ -16,6 +16,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from make import KEY_UM
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.environ.get("QC_BENCH", "/tmp/qc-bench")
 EVAL = os.environ.get("QC_EVAL", HERE + "/../../target/release/examples/qc_eval")
@@ -96,7 +98,7 @@ def planted(split):
         if k["id"] not in R:
             continue
         r, m = R[k["id"]], key(f"{ROOT}/key/{k['id']}.png") > 0
-        scale = float(k["um_per_px"]) / 8
+        scale = 1 / max(1, round(KEY_UM / float(k["um_per_px"])))  # a key cell is a whole number of pixels, as in make.py
         T = draw(r["tissue"], m.shape, scale)
         A = artefacts(r, m.shape, scale)
         g = good[k["source_slide"]]["id"]
