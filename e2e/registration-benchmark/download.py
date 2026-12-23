@@ -1,4 +1,7 @@
-"""Download the slides in sources.json at about 2 µm a pixel (.npy, with a .json beside it)."""
+"""Download the slides in sources.json at about 2 µm a pixel (.npy, with a .json beside it).
+
+    python download.py [A|A2|B|pair id ...]    # only what those pairs need, or this SHARD's (see make.py)
+"""
 import json, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
@@ -34,5 +37,7 @@ def get(s):
 
 if __name__ == '__main__':
     os.makedirs(ROOT + '/src', exist_ok=True)
+    from make import chosen
+    need = {i for j in chosen(sys.argv[1:]) for i in j['slides']}
     with ThreadPoolExecutor(4) as ex:
-        list(ex.map(get, json.load(open(HERE + '/sources.json'))))
+        list(ex.map(get, [s for s in json.load(open(HERE + '/sources.json')) if s['id'] in need]))

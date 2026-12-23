@@ -1,6 +1,8 @@
 """Fetch the public source slides in sources.json, saved at about 2 µm a pixel.
 
     python fetch.py [LIST.json]        # into $QC_BENCH/src, default sources.json
+
+With SHARD, only that share of the list (see make.py).
 """
 import json, os, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +15,7 @@ import fetch as pilot  # noqa: E402
 
 if __name__ == "__main__":
     os.makedirs(ROOT + "/src", exist_ok=True)
-    jobs = json.load(open(sys.argv[1] if len(sys.argv) > 1 else HERE + "/sources.json"))
+    from make import shard
+    jobs = shard(json.load(open(sys.argv[1] if len(sys.argv) > 1 else HERE + "/sources.json")))
     with ThreadPoolExecutor(1) as ex:  # one at a time: a slide takes up to 3 GB while it is read
         list(ex.map(pilot.get, jobs))

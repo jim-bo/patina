@@ -2,6 +2,8 @@
 
     python make.py [tune|held-out ...]
 
+SHARD=2/8 makes the second of eight shares of the source slides, for several machines.
+
 Writes $QC_BENCH/slides/<id>.tif, key/<id>.png (what was damaged, at KEY_UM) and
 key-<split>.csv.
 """
@@ -76,6 +78,12 @@ def one(job):
     return row
 
 
+def shard(L):
+    """This machine's share of a list."""
+    k, n = map(int, os.environ.get("SHARD", "1/1").split("/"))
+    return L[k - 1::n]
+
+
 def jobs(split, names):
     out = [(s, split, "good", {}) for s in names]
     # Each kind and size goes on PER_TYPE slides, dealt round so every slide gets its share.
@@ -94,7 +102,9 @@ if __name__ == "__main__":
     S = json.load(open(HERE + "/sources.json"))
     os.makedirs(ROOT + "/slides", exist_ok=True)
     os.makedirs(ROOT + "/key", exist_ok=True)
-    J = [x for sp in want for x in jobs(sp, [s["slide"] for s in S if s["split"] == sp])]
+    # By source slide: a damaged slide is scored against the good one it was made from.
+    mine = {s["slide"] for s in shard(S)}
+    J = [x for sp in want for x in jobs(sp, [s["slide"] for s in S if s["split"] == sp]) if x[0] in mine]
     with ProcessPoolExecutor(3) as ex:
         rows = list(ex.map(one, J))
     for sp in want:

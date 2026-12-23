@@ -1,4 +1,11 @@
-"""Run Patina's registration on every pair, score it, and write results/."""
+"""Run Patina's registration on every pair, score it, and write results/.
+
+    python score.py [--runs-only]
+
+--runs-only stops after the runs. Finished runs are used again, so with the
+pairs/ and runs/ folders of several machines put together, a plain
+`python score.py` scores them all.
+"""
 import csv, json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
@@ -122,6 +129,8 @@ if __name__ == '__main__':
     jobs = [(j, m) for j in sorted(PAIRS, key=lambda j: j['kind'] != 'as aligned') for m in ('similarity', 'non_rigid')]
     with ThreadPoolExecutor(int(os.environ.get('JOBS', 2))) as ex:
         rows = sorted(ex.map(lambda a: run(*a), jobs), key=lambda r: (r['id'], r['method']))
+    if '--runs-only' in sys.argv:
+        raise SystemExit
     os.makedirs(HERE + '/results', exist_ok=True)
     keys = list(dict.fromkeys(k for r in rows for k in r))
     with open(HERE + '/results/pairs.csv', 'w', newline='') as f:

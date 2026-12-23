@@ -7,6 +7,10 @@
 
 Every answer is a file of points (moving_x, moving_y, fixed_x, fixed_y) in
 full-resolution pixels, the corner of the image being (0, 0).
+
+    python make.py [A|A2|B|pair id ...]
+
+SHARD=2/6 makes the second of six shares of the pairs, for several machines.
 """
 import json, os, sys
 from concurrent.futures import ProcessPoolExecutor
@@ -284,9 +288,17 @@ def plan():
     return J
 
 
+def chosen(names):
+    """The planned pairs called for by id or part (all without names), and of those this machine's share."""
+    J = [j for j in plan() if not names or j['id'] in names or j['part'] in names]
+    k, n = map(int, os.environ.get('SHARD', '1/1').split('/'))
+    # Part A2 stays together: its score compares a moved pair with the unmoved one.
+    return [j for i, j in enumerate(J) if (0 if j['part'] == 'A2' else i % n) == k - 1]
+
+
 if __name__ == '__main__':
     os.makedirs(ROOT + '/pairs', exist_ok=True)
-    J = [j for j in plan() if len(sys.argv) < 2 or j['id'] in sys.argv[1:] or j['part'] in sys.argv[1:]]
+    J = chosen(sys.argv[1:])
     cv2.setNumThreads(1)
     with ProcessPoolExecutor(3) as ex:
         list(ex.map(job, J))
