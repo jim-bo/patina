@@ -59,7 +59,45 @@ hour (`repeat_minutes`), not one each. Refused requests are not in the
 log, and neither are public tiles read without signing in.
 
 Slides opened in the desktop app from its own library do not go through a
-server, so they are not in a server's log.
+server, so they are not in a server's log. They are in the desktop app's.
+
+## The desktop app's own log
+
+The desktop app keeps an access log too, `access.db` in its settings folder,
+with the same fields and the same tamper check. It is written as things
+happen, so it is all there after Patina quits or crashes.
+
+| Action | When |
+| --- | --- |
+| `project.browse` | A project was opened |
+| `slide.view` | A slide came on screen, however it was opened, also beside or over another |
+| `dicom.view` | A radiology study came on screen |
+| `slide.picture` | An agent was given a picture: the region, or the whole window |
+| `export` | Something was written out, or copied to the clipboard. Every one |
+| `command` | A person or an agent ran a command; `detail` names it. An agent's changes are written every time, its reads and a person's commands once each half hour |
+
+`actor` is the account on the computer, `address` the computer's name, and
+`session` tells one run of the app from another. A command's arguments are
+not written, since a note or a search can name a patient. A slide opened
+outside a project has no id, so its **path** is written; a file name can
+identify someone, so treat copies of the log with the same care as slides.
+
+```sh
+patina access-log --csv --since 2027-01-01
+patina access-log verify
+```
+
+Settings go in `settings.json` in the settings folder, where a managed
+computer can be given them. No command changes them, so an agent cannot turn
+the log off:
+
+```json
+{ "access_log": { "enabled": true, "export_dir": "/var/log/patina", "export_secs": 60 } }
+```
+
+Give each computer an export folder of its own: every log counts from 1, so
+`id` alone does not tell two computers' entries apart. If the log cannot be
+written, Patina says so on screen and carries on.
 
 ## Reading it
 
