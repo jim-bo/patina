@@ -20,16 +20,16 @@
   const SCANS = ["CT", "MR", "PET"];
   const TYPES = { brightfield: "Brightfield", multiplex: "Multiplex" };
   const MARKS = { "region-annotations": "Tumour outlines", masks: "Masks", "slide-labels": "Slide labels" };
-  const NOT_DRAWN = "Published with the dataset. This site does not draw them on the slides yet.";
+  const DRAWN = "Outlines are drawn on the slides that have them. Masks and slide labels are only in the published dataset.";
   const DATASET_GROUPS = [
     { key: "type", label: "Slide type" },
     { key: "scans", label: "Scans of the same patients", note: "In the dataset, but not shown in this catalog." },
-    { key: "marks", label: "Annotations", note: NOT_DRAWN },
+    { key: "marks", label: "Annotations", note: DRAWN },
     { key: "stain", label: "Stain" },
     { key: "organ", label: "Organ" },
   ];
   const SLIDE_GROUPS = [
-    { key: "marks", label: "Annotations", note: NOT_DRAWN },
+    { key: "marks", label: "Annotations" },
     { key: "stain", label: "Stain" },
     { key: "organ", label: "Organ" },
   ];

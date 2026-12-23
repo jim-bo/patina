@@ -13,6 +13,12 @@ import { RENDERER, versions } from "../src/renderer.js";
 import { IDLE_MS, USD_PER_SECOND } from "../tiles/cost.js";
 import { imageId, missing, version } from "../scripts/warm-catalog.mjs";
 import { sign } from "../scripts/r2.mjs";
+import { features } from "../src/outlines.js";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const utf8 = (s) => new TextEncoder().encode(s);
 
@@ -275,4 +281,46 @@ test("catalog filters: alternatives in a group, all groups must hold, live count
   });
   const picked = { stain: ["H&E", "IHC"], organ: [] };
   assert.deepEqual(readPicked(writePicked("a b", picked), ["stain", "organ"]), picked);
+});
+
+const file = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+test("published outlines become the features the apps make of them", () => {
+  const out = mkdtempSync(join(tmpdir(), "lists-"));
+  execFileSync("python3", [fileURLToPath(new URL("../scripts/catalog.py", import.meta.url)), out]);
+  const read = (p) => JSON.parse(readFileSync(join(out, p), "utf8"));
+  const layer = read("camelyon16/outlines.json");
+  assert.deepEqual(features(layer, "tumor_001", file("fixtures/outlines.xml")), JSON.parse(file("fixtures/outlines.json")));
+  assert.throws(() => features(layer, "x", "<html>"), /not ASAP/);
+  const all = ["camelyon16", "camelyon17"].map((d) => Array.from({ length: read("datasets.json").datasets.find((x) => x.id === d).pages }, (_, i) => read(`${d}/${i}.json`)).flat().filter((s) => s.outlines));
+  assert.deepEqual(all.map((s) => s.length), [160, 50]);
+  assert.match(all[0][0].outlines, /^https:\/\/camelyon-dataset\.s3\.amazonaws\.com\/CAMELYON16\/annotations\/.*\.xml$/);
+  rmSync(out, { recursive: true });
+});
+
+test("a slide's outlines are read from its dataset when it is opened", async (t) => {
+  const other = "f".repeat(20);
+  LISTS["gtex/outlines.json"] = { prefix: "p", classes: {}, properties: { patina: { description: "d" } } };
+  const page = LISTS["gtex/0.json"];
+  LISTS["gtex/0.json"] = [{ ...page[0], outlines: "https://b.s3.amazonaws.com/a.xml" }, { ...page[0], image: other }];
+  t.after(() => {
+    LISTS["gtex/0.json"] = page;
+    delete LISTS["gtex/outlines.json"];
+  });
+  const read = [];
+  let answer = () => new Response(file("fixtures/outlines.xml"));
+  t.mock.method(globalThis, "fetch", async (u) => (read.push(u), answer()));
+  const ask = (i) => get(`${PAGE}/slides/${i}/annotations`);
+  assert.equal((await (await ask(other)).json()).features.features.length, 0);
+  assert.deepEqual(read, []);
+  const got = await (await ask(IMG)).json();
+  assert.equal(got.revision, 1);
+  assert.deepEqual(got.features.features.map((f) => f.properties.name), ["Tumor 1", "Tumor 2", "Exclusion 1", "Edge & \u03b2", "Annotation 5"]);
+  assert.deepEqual(read, ["https://b.s3.amazonaws.com/a.xml"]);
+  // Not "none": the reader is told.
+  for (const bad of [() => new Response("no", { status: 503 }), () => new Response("<html>"), () => new Response("x", { headers: { "content-length": "99999999" } })]) {
+    answer = bad;
+    const r = await ask(IMG);
+    assert.deepEqual([r.status, r.headers.get("cache-control")], [503, "no-store"]);
+  }
 });
