@@ -67,7 +67,8 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             version=${GITHUB_REF_NAME#v}
             if [ "${version%%-*}" != "$crate" ]; then
-              echo "::warning::Tag $GITHUB_REF_NAME does not match workspace version $crate"
+              echo "::error::Tag $GITHUB_REF_NAME does not match the workspace version $crate in Cargo.toml. Set that version, then tag."
+              exit 1
             fi
           else
             version="$crate-dev.${GITHUB_SHA::7}"
