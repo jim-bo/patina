@@ -1,5 +1,6 @@
 rule = "UNDO-1"
 title = "Tagging a slide can be undone"
+issue = 327
 gap = { step = 2, today = "Undo covers annotations only" }
 start = "multiplex"
 

@@ -25,7 +25,6 @@ struct Behaviour {
     title: String,
     /// The issue that reported it broken, if one did.
     #[serde(default)]
-    #[allow(dead_code)]
     issue: Option<u32>,
     /// The app does not keep to the rule yet: the step that must fail, and
     /// what happens instead. Remove it with the fix.
@@ -582,6 +581,10 @@ fn every_file_is_played_and_names_a_rule() {
             .lines()
             .find(|l| l.starts_with(&format!("| {} |", b.rule)))
             .unwrap_or_else(|| panic!("{name}: docs/design.md has no rule {}", b.rule));
+        assert!(
+            b.gap.is_none() || b.issue.is_some(),
+            "{name}: a gap is a bug, so file an issue and give its number as `issue`"
+        );
         // The last column says what is missing.
         let listed = !row.trim_end_matches('|').trim().ends_with('|');
         assert!(

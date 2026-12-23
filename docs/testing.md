@@ -82,10 +82,11 @@ only = ["compare.active"]
 Where the app doesn't keep to the rule yet, the file says so:
 
 ```toml
+issue = 328
 gap = { step = 4, today = "The tag is deleted at once" }
 ```
 
-That step must then fail, and earlier ones must not. When the rule is met the
+That step must then fail, and earlier ones must not. A gap needs an `issue`. When the rule is met the
 test fails until the `gap` is taken out, along with the one in `design.md`.
 
 `every_control_has_its_own_name_and_place`, in the same file, goes over every

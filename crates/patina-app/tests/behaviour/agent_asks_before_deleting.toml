@@ -1,5 +1,6 @@
 rule = "AI-6"
 title = "An agent that deletes a tag asks in Patina first"
+issue = 330
 gap = { step = 2, today = "The tag is deleted and nobody is told" }
 start = "multiplex"
 

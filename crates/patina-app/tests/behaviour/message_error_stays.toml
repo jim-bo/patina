@@ -1,5 +1,6 @@
 rule = "MSG-4"
 title = "An error stays until it is closed"
+issue = 326
 gap = { step = 2, today = "It leaves after 12 seconds" }
 start = "multiplex"
 

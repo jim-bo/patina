@@ -1,5 +1,6 @@
 rule = "UNDO-2"
 title = "Deleting a tag asks first, as it cannot be undone"
+issue = 328
 gap = { step = 4, today = "The tag is deleted at once" }
 start = "multiplex"
 
