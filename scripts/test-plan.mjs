@@ -35,7 +35,8 @@ export const RULES = [
   { match: /^docs\/openapi\.json$/, needs: ["patina-server"] },
   // Data compiled into the crates, or read by their tests.
   { match: /^catalog\//, needs: ["patina-core", "patina-catalog", "worker"] },
-  { match: /^workflows\//, needs: ["patina-core"] },
+  { match: /^workflows\//, needs: ["patina-core", "patina-app"] },
+  { match: /^guides\//, needs: ["patina-app"] },
   { match: /^packaging\/icons\//, needs: ["patina-app"] },
   { match: /^scripts\/make-ome-fixtures\.py$/, needs: ["patina-slide"] },
   { match: /^deploy\/cloudflare\/test\/fixtures\//, needs: ["patina-catalog", "worker"] },

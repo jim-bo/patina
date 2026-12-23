@@ -180,6 +180,14 @@ Then `cargo run -p patina-app --features ext-my`.
 - Script it end to end with `patina --automation script.txt` (see
   [docs/testing.md](docs/testing.md)).
 
+## Show it with a guided demo
+
+A new workflow, or a feature with several steps, comes with guided demos: at
+least one where it goes well and one where it goes wrong. They teach it,
+test it with real pointer input, and make the animated picture for its page
+in the manual. A template in `workflows/` without one fails a test. See
+[docs/guided-demos.md](docs/guided-demos.md).
+
 ## Models instead of code
 
 A new StarDist model needs no code: put its `stardist_weights.h5` (as the

@@ -35,6 +35,8 @@ mod agents;
 #[cfg(not(target_arch = "wasm32"))]
 mod alignments;
 mod compare;
+#[cfg(not(target_arch = "wasm32"))]
+mod guide;
 mod work_mode;
 mod workspace;
 
@@ -1048,6 +1050,8 @@ struct State {
     compare: compare::CompareState,
     #[cfg(not(target_arch = "wasm32"))]
     alignments: alignments::Alignments,
+    #[cfg(not(target_arch = "wasm32"))]
+    guides: guide::Guides,
     /// The compartment measurement running in the background.
     measure: Option<crate::multiplex_ui::MeasureRun>,
     /// An embedding (UMAP) running in the background: the job, what it is
@@ -3908,6 +3912,10 @@ impl Viewer for State {
     }
 
     fn go(&mut self, place: &str) -> Result<Value, String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(op) = place.strip_prefix("guide/") {
+            return self.guide_op(op);
+        }
         if let Some(h) = place.strip_prefix("help/") {
             self.help = match h {
                 "close" => None,
@@ -5253,6 +5261,8 @@ impl ViewerApp {
         // A PHI check made under older rules counts as stale.
         #[cfg(not(target_arch = "wasm32"))]
         patina_phi::register_versions();
+        #[cfg(not(target_arch = "wasm32"))]
+        cc.egui_ctx.add_plugin(crate::guide::Controls::default());
         let renderer = cc.wgpu_render_state.as_ref().map(TileRenderer::new);
         let outlines = cc
             .wgpu_render_state
@@ -5405,6 +5415,8 @@ impl ViewerApp {
                 compare: compare::CompareState::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 alignments: alignments::Alignments::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                guides: guide::Guides::default(),
                 detectors: Vec::new(),
                 analysis: None,
                 last_analysis: Value::Null,
@@ -5958,6 +5970,10 @@ impl ViewerApp {
                     });
                 }
                 ui.menu_button("Help", |ui| {
+                    if ui.button("Guided demos…").clicked() {
+                        self.invoke_ui("guide.open", &serde_json::json!({}));
+                        ui.close();
+                    }
                     if ui.button("About Patina").clicked() {
                         self.about = true;
                         ui.close();
@@ -11178,6 +11194,8 @@ impl eframe::App for ViewerApp {
                 self.preview_csv(path, column);
             }
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.guide_frame(&ctx);
         // Keyboard shortcuts after the canvas and dialogs, so a polygon being
         // drawn takes Enter and an open dialog takes Escape first.
         self.shortcuts(&ctx, typing);
@@ -11223,7 +11241,12 @@ impl eframe::App for ViewerApp {
         }
         // Clear of the right-hand panel, where the decision sheet's Note
         // and Sign off are.
-        self.state.toasts.show(&ctx, now, self.state.side_width);
+        #[cfg(not(target_arch = "wasm32"))]
+        let below = self.state.guides.taken();
+        #[cfg(target_arch = "wasm32")]
+        let below = 0.0;
+        let side = self.state.side_width;
+        self.state.toasts.show(&ctx, now, [side, below]);
         self.state.project_autosave(now, false);
         if !self.state.put_away.is_empty() {
             self.state.fit_detection_panels(false);

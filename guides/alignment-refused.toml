@@ -1,0 +1,78 @@
+schema = 1
+id = "alignment-refused"
+title = "The wrong slide"
+area = "Alignment"
+about = "Someone else's H&E is filed with the multiplex image. Patina should refuse to line them up, and line up the right one."
+minutes = 2
+credit = "Pancreas: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. Other person: GTEx, slide GTEX-1445S-1625, NCI Imaging Data Commons, CC BY 4.0. Cut out and compressed again."
+open = "Multiplex"
+
+[[slides]]
+file = "pancreas-multiplex.ome.tif"
+name = "Multiplex"
+
+[[slides]]
+file = "other-patient-he.ome.tif"
+name = "H&E, wrong person"
+
+[[slides]]
+file = "pancreas-he.ome.tif"
+name = "H&E, right person"
+
+[[steps]]
+title = "A slide in the wrong folder"
+say = """
+Slides get mixed up. Here the multiplex image comes with two H&E slides, and one is from another person.
+
+Both show pancreas with a large duct, so at a glance either could be the match. A tool that always gives an answer would be dangerous here."""
+
+[[steps]]
+title = "Open Compare"
+do = "Press **Compare** at the top."
+click = ["Compare"]
+done = { "mode" = "compare" }
+
+[[steps]]
+title = "Add the wrong H&E"
+do = "Press **H&E, wrong person** in the list of slides."
+click = ["H&E, wrong person"]
+done = { "compare.panes.1.name" = { any = true } }
+
+[[steps]]
+title = "Try to align them"
+do = "Press **Align**."
+click = ["Align"]
+done = { "compare.last_run.state" = "done" }
+expect = { "compare.last_run.status" = "failed" }
+expect_say = "Patina should refuse this pair: the slides are from two people."
+see = "A red message: could not match. No distance is given, because any number would be made up."
+
+[[steps]]
+title = "Swap in the right H&E"
+say = "The slide on the right can be replaced by dragging another onto it."
+do = "Drag **H&E, right person** from the list onto the right-hand slide."
+drag = { from = "H&E, right person", pane = 1 }
+done = { "compare.panes.1.name" = { changed = true } }
+
+[[steps]]
+title = "Align again"
+do = "Press **Align**."
+click = ["Align"]
+done = { "compare.last_run.state" = "done", "compare.last_run" = { changed = true } }
+expect = { "compare.last_run.status" = "verified" }
+expect_say = "Patina should call this pair verified."
+see = "Registered, off by at most a micron or so."
+
+[[steps]]
+title = "Check the whole project"
+say = "With hundreds of pairs nobody opens each one. This list puts the pairs that need a person first."
+do = "In the menu bar, choose **Compare > Check alignments…**"
+command = "registration.review"
+done = { "alignments_open" = true }
+expect = { "compare.registrations" = { count = 2 } }
+expect_say = "The list should hold two pairs."
+see = "Two pairs, the failed one at the top. Press each to see its picture: on the good one the nuclei turn white where both slides agree."
+
+[[steps]]
+title = "Refusing is the feature"
+say = "Patina turned down a pair that looked plausible, said so plainly, and kept the failure where you will find it again."

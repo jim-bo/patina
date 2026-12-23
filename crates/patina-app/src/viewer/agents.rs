@@ -396,8 +396,8 @@ mod tests {
             .filter_map(|c| c.id.split('.').next())
             .collect();
         let expect = [
-            "classify", "edit", "figure", "file", "go", "library", "mapping", "project", "server",
-            "settings", "state", "study", "work", "workflow",
+            "classify", "edit", "figure", "file", "go", "guide", "library", "mapping", "project",
+            "server", "settings", "state", "study", "work", "workflow",
         ];
         assert_eq!(closed.into_iter().collect::<Vec<_>>(), expect);
         for id in ["state.get", "view.set", "notes.post"] {

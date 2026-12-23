@@ -44,6 +44,10 @@ impl Alignments {
         self.job.is_some()
     }
 
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
     fn picture(&self, key: &Key) -> Option<&Result<Picture, String>> {
         self.pictures.iter().find(|(k, _)| k == key).map(|(_, p)| p)
     }
@@ -399,7 +403,7 @@ impl State {
         }
         let before = at;
         let mut open = !crate::dialog::escape(ctx);
-        let room = ctx.content_rect().size() - egui::vec2(60.0, 130.0);
+        let room = crate::dialog::room(ctx).size() - egui::vec2(60.0, 130.0);
         crate::dialog::window("Check alignments", ctx)
             .open(&mut open)
             .resizable(false)
@@ -409,8 +413,12 @@ impl State {
                     ui.weak("Open two slides side by side and press Align in the Compare panel.");
                     return;
                 }
-                let width = (picture::WIDTH as f32).min(room.x - LIST);
-                let height = width * picture::HEIGHT as f32 / picture::WIDTH as f32;
+                let shape = picture::HEIGHT as f32 / picture::WIDTH as f32;
+                let width = (picture::WIDTH as f32)
+                    .min(room.x - LIST)
+                    .min(room.y / shape)
+                    .max(200.0);
+                let height = width * shape;
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(
                         egui::vec2(LIST, height + 60.0),
