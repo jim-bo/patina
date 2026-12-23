@@ -1338,6 +1338,57 @@ dataset = "{label}"
     let r = call(&t, at, "catalog_describe", json!({"id": "nope"}));
     assert_eq!(r["isError"], true, "{r}");
 
+    // Drafting a mapping: the names in the files, and a check of the text.
+    let r = call(
+        &t,
+        at,
+        "catalog_channels",
+        json!({"id": "demo-set", "draft": true}),
+    );
+    let c = &r["structuredContent"];
+    assert_eq!(c["dataset_slides"], 2, "{r}");
+    // This made-up dataset's slides are on disk, not at a source.
+    assert_eq!(c["failed"].as_array().unwrap().len(), 2, "{r}");
+    let draft = c["draft"].as_str().unwrap();
+    assert!(draft.contains("dataset = \"demo-set@1\""), "{draft}");
+    let bad =
+        "schema = 1\ndataset = \"other@1\"\n[[channels]]\nsource = \"x\"\nmarker = \"nope\"\n";
+    let r = call(
+        &t,
+        at,
+        "catalog_check_mapping",
+        json!({"id": "demo-set", "text": bad}),
+    );
+    let c = &r["structuredContent"];
+    assert_eq!(c["ok"], false, "{r}");
+    let problems = c["check"]["problems"].to_string();
+    assert!(problems.contains("unknown marker"), "{problems}");
+    assert!(problems.contains("dataset is demo-set@1"), "{problems}");
+    // Clean names cannot be written as plain metadata by an agent.
+    for (path, body) in [
+        (
+            "set",
+            json!({"slides": [], "source": "mapping", "pairs": [["Channel mapping", "{}"]]}),
+        ),
+        ("remove", json!({"slides": [], "keys": ["Channel mapping"]})),
+    ] {
+        let send = |by_agent: bool| {
+            let mut q = agent()
+                .post(format!("{}/api/v1/projects/{p}/metadata/{path}", t.url))
+                .header("Authorization", &auth);
+            if by_agent {
+                q = q.header("x-patina-agent", "1");
+            }
+            q.header("Content-Type", "application/json")
+                .send(body.to_string())
+                .unwrap()
+                .status()
+                .as_u16()
+        };
+        assert_eq!(send(true), 400, "{path}");
+        assert!(send(false) < 300, "{path}");
+    }
+
     let r = call(
         &t,
         at,

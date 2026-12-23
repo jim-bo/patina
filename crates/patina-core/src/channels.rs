@@ -55,6 +55,27 @@ impl PixelType {
     }
 }
 
+/// How a channel was stained, as its file records it (DICOM's specimen
+/// preparation steps). Nothing here is checked, and files do get it wrong.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(default)]
+pub struct StainRecord {
+    /// The component investigated, by its coded name (`Granzyme B`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub target: String,
+    /// The antibody's clone, maker and catalog number.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub clone: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub maker: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub catalog: String,
+    /// The staining round.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cycle: String,
+}
+
 /// What is known about one channel.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -70,6 +91,9 @@ pub struct ChannelInfo {
     /// A display colour stored in the file, when there is one.
     #[serde(default)]
     pub color: Option<[u8; 3]>,
+    /// How it was stained, as the file records it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stain: Option<Box<StainRecord>>,
     /// What a dataset's mapping says about it: the published name, dye,
     /// antibody and sources (see [`crate::mapping`]). Files never carry it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

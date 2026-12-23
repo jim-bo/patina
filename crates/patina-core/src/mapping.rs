@@ -46,6 +46,10 @@ const MAPPINGS: &[(&str, &str)] = &[
         include_str!("../../../catalog/mappings/camelyon17.toml"),
     ),
     (
+        "htan-ohsu.toml",
+        include_str!("../../../catalog/mappings/htan-ohsu.toml"),
+    ),
+    (
         "monkey.toml",
         include_str!("../../../catalog/mappings/monkey.toml"),
     ),
@@ -113,6 +117,10 @@ pub struct Mapping {
     /// Sources, by the short names the rows cite.
     #[serde(default)]
     pub evidence: BTreeMap<String, Evidence>,
+    /// The dataset's panels, where its slides do not all have the same
+    /// channels.
+    #[serde(default)]
+    pub panels: Vec<Panel>,
     #[serde(default)]
     pub channels: Vec<ChannelRow>,
     #[serde(default)]
@@ -123,12 +131,34 @@ pub struct Mapping {
     pub labels: Vec<crate::labels::LabelRow>,
 }
 
+/// One set of channels, and the slides that have it.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Panel {
+    /// Rows point to it by this name.
+    pub name: String,
+    /// The published names, as the files order them.
+    pub channels: Vec<String>,
+    /// The slides that have it, by their names in the catalog.
+    #[serde(default)]
+    pub slides: Vec<String>,
+    /// What the panel is for.
+    #[serde(default)]
+    pub about: String,
+    #[serde(default)]
+    pub evidence: Vec<String>,
+}
+
 /// One published channel.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChannelRow {
     /// The name exactly as published.
     pub source: String,
+    /// The panels it describes; every panel with this name when left out.
+    /// A row that names a panel wins there.
+    #[serde(default)]
+    pub panels: Vec<String>,
     /// The marker's id in the shared list; empty for a blank channel.
     #[serde(default)]
     pub marker: String,
@@ -161,6 +191,14 @@ pub struct ChannelRow {
     /// The cells or structures it shows.
     #[serde(default)]
     pub shows: String,
+    /// Something to know before trusting it: sources that disagree, or a
+    /// part of the name nobody explains.
+    #[serde(default)]
+    pub note: String,
+    /// What a person still has to decide. A row with a question is a
+    /// draft: the channel keeps its published name until it is settled.
+    #[serde(default)]
+    pub question: String,
     #[serde(default)]
     pub evidence: Vec<String>,
 }
@@ -220,6 +258,8 @@ pub struct ChannelCard {
     pub purpose: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub shows: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub evidence: Vec<Evidence>,
 }
@@ -264,6 +304,9 @@ impl ChannelCard {
                 "" => format!("Antibody clone {}", self.clone),
                 a => format!("Antibody clone {} ({a})", self.clone),
             });
+        }
+        if !self.note.is_empty() {
+            out.push(format!("Note: {}", self.note));
         }
         out.push(format!("Published as {}", self.published));
         for e in &self.evidence {
@@ -311,7 +354,7 @@ pub fn markers() -> &'static [Marker] {
     })
 }
 
-fn marker(id: &str) -> Option<&'static Marker> {
+pub(crate) fn marker(id: &str) -> Option<&'static Marker> {
     markers().iter().find(|m| m.id == id)
 }
 
@@ -417,7 +460,7 @@ pub fn for_dataset(id: &str, version: &str) -> Option<&'static Mapping> {
 /// names (and there are at least three, so a DAPI-only slide matches none).
 pub fn for_channels<S: AsRef<str>>(published: &[S]) -> Option<&'static Mapping> {
     (published.len() >= 3)
-        .then(|| builtin().iter().find(|m| m.uncovered(published).is_empty()))
+        .then(|| builtin().iter().find(|m| m.knows(published)))
         .flatten()
 }
 
@@ -427,15 +470,27 @@ pub(crate) fn hex(s: &str) -> Option<[u8; 3]> {
 }
 
 impl Mapping {
-    /// Parse and check a mapping.
+    /// Parse and check a finished mapping: a row that still waits for a
+    /// person is a problem here.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let m: Mapping = toml::from_str(text).map_err(|e| e.to_string())?;
-        let problems = m.check();
+        let m = Self::read(text)?;
+        let mut problems = m.check();
+        problems.extend(
+            m.channels
+                .iter()
+                .filter(|c| !c.question.is_empty())
+                .map(|c| format!("{}: still open: {}", c.source, c.question)),
+        );
         if problems.is_empty() {
             Ok(m)
         } else {
             Err(problems.join("; "))
         }
+    }
+
+    /// Read a mapping without checking it (see [`crate::mapping_draft`]).
+    pub fn read(text: &str) -> Result<Self, String> {
+        toml::from_str(text).map_err(|e| e.to_string())
     }
 
     /// What is wrong with it: unknown markers, the same name twice, a fact
@@ -474,32 +529,17 @@ impl Mapping {
             }
         };
         cites("panel", &self.panel_evidence, !self.panel.is_empty());
+        for p in &self.panels {
+            cites(&p.name, &p.evidence, !p.about.is_empty());
+        }
         for c in &self.channels {
-            cites(&c.source, &c.evidence, c.role != "blank");
+            let need = c.role != "blank" && c.question.is_empty();
+            cites(&c.source, &c.evidence, need);
         }
         for g in &self.groups {
             cites(&g.name, &g.evidence, true);
         }
-        let (mut sources, mut labels) = (BTreeSet::new(), BTreeSet::new());
-        for c in &self.channels {
-            if c.source.is_empty() || !sources.insert(&c.source) {
-                out.push(format!("channel {:?} is missing or twice", c.source));
-            }
-            if !["", "nuclear", "autofluorescence", "blank"].contains(&c.role.as_str()) {
-                out.push(format!("{}: unknown role {:?}", c.source, c.role));
-            }
-            if c.marker.is_empty() {
-                if c.label.is_empty() {
-                    out.push(format!("{}: needs a marker or a label", c.source));
-                }
-            } else if marker(&c.marker).is_none() {
-                out.push(format!("{}: unknown marker {:?}", c.source, c.marker));
-            }
-            let label = self.label(c);
-            if !label.is_empty() && !labels.insert(key(&label)) {
-                out.push(format!("two channels would be called {label:?}"));
-            }
-        }
+        self.check_channels(&mut out);
         let mut names = BTreeSet::new();
         for g in &self.groups {
             if g.name.is_empty() || !names.insert(g.name.to_lowercase()) {
@@ -513,6 +553,14 @@ impl Mapping {
                     out.push(format!("group {}: no channel is {m:?}", g.name));
                 }
             }
+            if !self.panels.is_empty()
+                && !self
+                    .panels
+                    .iter()
+                    .any(|p| self.for_panel(Some(p)).groups.contains(g))
+            {
+                out.push(format!("group {}: no panel has all its markers", g.name));
+            }
             for c in g.colors.iter().filter(|c| hex(c).is_none()) {
                 out.push(format!("group {}: colours are rrggbb, not {c:?}", g.name));
             }
@@ -521,7 +569,160 @@ impl Mapping {
         out
     }
 
-    fn label(&self, c: &ChannelRow) -> String {
+    fn check_channels(&self, out: &mut Vec<String>) {
+        let mut rows = BTreeSet::new();
+        for c in &self.channels {
+            let everywhere = [String::new()];
+            let on: &[String] = if c.panels.is_empty() {
+                &everywhere
+            } else {
+                &c.panels
+            };
+            if c.source.is_empty() || !on.iter().all(|p| rows.insert((&c.source, p.clone()))) {
+                out.push(format!("channel {:?} is missing or twice", c.source));
+            }
+            for p in &c.panels {
+                match self.panels.iter().find(|q| &q.name == p) {
+                    None => out.push(format!("{}: unknown panel {p:?}", c.source)),
+                    Some(q) if !q.channels.contains(&c.source) => {
+                        out.push(format!("{}: panel {p} has no such channel", c.source));
+                    }
+                    Some(_) => {}
+                }
+            }
+            if !["", "nuclear", "autofluorescence", "blank"].contains(&c.role.as_str()) {
+                out.push(format!("{}: unknown role {:?}", c.source, c.role));
+            }
+            if c.marker.is_empty() {
+                if c.label.is_empty() && c.question.is_empty() {
+                    out.push(format!("{}: needs a marker or a label", c.source));
+                }
+            } else if marker(&c.marker).is_none() {
+                out.push(format!("{}: unknown marker {:?}", c.source, c.marker));
+            }
+        }
+        // Two channels of one slide never get one name.
+        let mut twice = |rows: &mut dyn Iterator<Item = &ChannelRow>| {
+            let mut labels = BTreeSet::new();
+            for c in rows {
+                let label = self.label(c);
+                if !label.is_empty() && !labels.insert(key(&label)) {
+                    out.push(format!("two channels would be called {label:?}"));
+                }
+            }
+        };
+        if self.panels.is_empty() {
+            twice(&mut self.channels.iter());
+        }
+        for p in &self.panels {
+            twice(&mut p.channels.iter().filter_map(|n| self.row(n, Some(p))));
+        }
+        let mut names = BTreeSet::new();
+        let mut slides = BTreeSet::new();
+        for p in &self.panels {
+            if p.name.is_empty() || !names.insert(&p.name) {
+                out.push(format!("panel {:?} is missing or twice", p.name));
+            }
+            for n in p.channels.iter().filter(|n| self.row(n, Some(p)).is_none()) {
+                out.push(format!("panel {}: no row for channel {n:?}", p.name));
+            }
+            for s in p.slides.iter().filter(|s| !slides.insert(*s)) {
+                out.push(format!("slide {s} is in two panels"));
+            }
+        }
+        for c in &self.channels {
+            if !self.panels.is_empty()
+                && !self.panels.iter().any(|p| p.channels.contains(&c.source))
+            {
+                out.push(format!("{}: no panel has this channel", c.source));
+            }
+        }
+    }
+
+    /// The row for a published name on a panel.
+    pub(crate) fn row(&self, name: &str, panel: Option<&Panel>) -> Option<&ChannelRow> {
+        let mut rows = self.channels.iter().filter(|c| c.source == name);
+        let own = panel.and_then(|p| rows.clone().find(|c| c.panels.contains(&p.name)));
+        own.or_else(|| rows.find(|c| c.panels.is_empty()))
+    }
+
+    /// The panel with exactly these published names, in any order.
+    pub fn panel_of<S: AsRef<str>>(&self, published: &[S]) -> Option<&Panel> {
+        let mut names: Vec<&str> = published.iter().map(AsRef::as_ref).collect();
+        names.sort_unstable();
+        self.panels.iter().find(|p| {
+            let mut have: Vec<&str> = p.channels.iter().map(String::as_str).collect();
+            have.sort_unstable();
+            have == names
+        })
+    }
+
+    /// The panel of a catalog slide.
+    pub fn panel_for_slide(&self, name: &str) -> Option<&Panel> {
+        self.panels
+            .iter()
+            .find(|p| p.slides.iter().any(|s| s == name))
+    }
+
+    /// Whether it describes a slide with these published names: one of its
+    /// panels, or every name for a mapping without panels.
+    pub fn knows<S: AsRef<str>>(&self, published: &[S]) -> bool {
+        if self.panels.is_empty() {
+            self.uncovered(published).is_empty()
+        } else {
+            self.panel_of(published).is_some()
+        }
+    }
+
+    /// The mapping for one panel's slides alone. Rows that wait for a
+    /// person are left out, so those channels keep their published names,
+    /// and so are groups with a marker the panel does not have.
+    pub fn for_panel(&self, panel: Option<&Panel>) -> Mapping {
+        let mut m = self.clone();
+        m.panels.clear();
+        m.channels = match panel {
+            None => self.channels.clone(),
+            Some(p) => p
+                .channels
+                .iter()
+                .filter_map(|n| self.row(n, panel).cloned())
+                .collect(),
+        };
+        m.channels.retain(|c| c.question.is_empty());
+        m.groups.retain(|g| {
+            g.markers
+                .iter()
+                .all(|k| m.channels.iter().any(|c| &c.marker == k))
+        });
+        if let Some(p) = panel
+            && !p.about.is_empty()
+        {
+            m.panel.clone_from(&p.about);
+            m.panel_evidence.clone_from(&p.evidence);
+        }
+        m
+    }
+
+    /// The mapping for one project slide: by its stored channel names, or
+    /// by its name in the catalog when it has not been read. None when
+    /// neither says which panel it has.
+    pub fn for_slide(&self, slide: &Slide) -> Option<Mapping> {
+        if !slide.channel_names.is_empty() && self.knows(&slide.channel_names) {
+            return Some(self.for_names(&slide.channel_names));
+        }
+        if self.panels.is_empty() {
+            return Some(self.for_panel(None));
+        }
+        let p = self.panel_for_slide(&slide.name)?;
+        Some(self.for_panel(Some(p)))
+    }
+
+    /// The mapping for a slide with these published names.
+    pub fn for_names<S: AsRef<str>>(&self, published: &[S]) -> Mapping {
+        self.for_panel(self.panel_of(published))
+    }
+
+    pub(crate) fn label(&self, c: &ChannelRow) -> String {
         if c.label.is_empty() {
             marker(&c.marker)
                 .map(|m| m.label.clone())
@@ -574,6 +775,7 @@ impl Mapping {
                         antibody: c.antibody.clone(),
                         purpose: c.purpose.clone(),
                         shows: c.shows.clone(),
+                        note: c.note.clone(),
                         evidence: self.cite(&c.evidence),
                     }
                 })
@@ -806,6 +1008,11 @@ mod tests {
         for m in builtin() {
             assert_eq!(m.check(), Vec::<String>::new(), "{}", m.dataset);
         }
+        // The check a drafter runs (docs/reference/mappings.md) passes too.
+        for (f, text) in MAPPINGS {
+            let r = crate::mapping_draft::review(text, None);
+            assert_eq!(r.problems, Vec::<String>::new(), "{f}");
+        }
         // No spelling belongs to two markers.
         let mut seen = BTreeMap::new();
         for m in markers() {
@@ -911,6 +1118,39 @@ colors = ["red"]
         assert_eq!(channels(&c)[4].name, "My CD68");
         assert!(channels(&c)[4].card.is_some());
         assert_eq!(channels(&c)[5].name, "Blank (Argo 550)");
+    }
+
+    #[test]
+    fn a_dataset_with_several_panels_maps_each_slide_by_its_own() {
+        let m = for_dataset("htan-ohsu", "idc-v26").unwrap();
+        let on = |name: &str| {
+            let p = m.panels.iter().find(|p| p.name == name).unwrap();
+            assert_eq!(for_channels(&p.channels), Some(m), "{name}");
+            m.for_names(&p.channels)
+        };
+        let myeloid = on("Myeloid").applied();
+        assert_eq!(myeloid.channels.len(), 12);
+        assert_eq!(myeloid.card("CD320NKP46").unwrap().label, "CD3/CD20/NKp46");
+        assert_eq!(myeloid.card("CD45").unwrap().clone, "H130");
+        // The same name on the other method: no antibody recorded.
+        let cycif = on("CycIF, 55 channels");
+        assert_eq!(cycif.applied().card("CD45").unwrap().clone, "");
+        assert_eq!(cycif.applied().card("DAPI11").unwrap().label, "DAPI 11");
+        let groups: Vec<String> = cycif.views().into_iter().map(|v| v.name).collect();
+        assert_eq!(groups, ["Tumor and stroma", "Proliferation"]);
+        // By name in the catalog, before anyone has read the slide.
+        let slide = |name: &str| Slide {
+            name: name.into(),
+            ..Default::default()
+        };
+        assert_eq!(m.for_slide(&slide("HTA9_1_19356")), Some(on("Myeloid")));
+        assert_eq!(
+            m.for_slide(&slide("HTA9_1_19349")),
+            None,
+            "unnamed channels"
+        );
+        // Part of a panel is some other image.
+        assert!(for_channels(&["NUCLEI", "CD68", "CD45"]).is_none());
     }
 
     #[test]

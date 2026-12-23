@@ -49,7 +49,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `channels.view` | Show channel view | yes |  |  | Show a channel view: its channels on in its colours and every other channel off (ranges stay as they are). |
 | `channels.save-view` | Save channel view | yes |  |  | Save the channels shown now, with their colours, as a named view of this slide. |
 | `channels.delete-view` | Delete channel view | yes |  |  | Delete a channel view from this slide. |
-| `channels.clean-names` | Clean channel names | yes |  |  | Clean channel names and groups for a public dataset's slide, from the mapping Patina ships for it: each published name with its marker, dye, antibody, what it shows and the sources. The file and its own names never change. |
+| `channels.clean-names` | Clean channel names | yes |  |  | Clean channel names and groups for a public dataset's slide, from the mapping Patina ships for it: each published name with its marker, dye, antibody, what it shows and the sources. For slides Patina ships none for, the project's own mapping, drafted with mapping.draft. The file and its own names never change. |
 
 ## `classify`
 
@@ -239,6 +239,15 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `library.open` | Slide library | yes |  |  | Show the slide library: every slide opened or added on this computer, wherever it is, with the projects that hold them. |
+
+## `mapping`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `mapping.inspect` | Inspect channel names | yes |  |  | The channel names of the project's slides, to draft a mapping from: each name with how many slides have it, the marker it most likely is, what the open file records about its antibody, and what to look at twice; the panels (sets of channels) and their slides; and how a draft stands. Names and labels only, no pixels. |
+| `mapping.draft` | Draft clean channel names | yes |  |  | Write a project's own mapping: clean names, dyes, antibodies, purposes and groups for its channels. Without text it returns a starting draft. With text it checks it and keeps it with the slides it knows, in place of an earlier draft. Cite a source (a table, figure or page, with a link) on the row for every fact; what no source supports goes in the row's question, for a person. A draft changes nothing on screen until a person approves it in the Channel names window. |
+| `mapping.check` | Check a channel name draft | yes |  |  | Check a mapping draft against the project's slides: names it does not cover, unknown markers, two channels with one name, facts without a source, antibodies that differ from the file's record. Lists what waits for a person. |
+| `mapping.discard` | Discard a channel name draft | yes |  |  | Throw away the project's draft of clean channel names. Only a person does this. Names already approved stay on the slides. |
 
 ## `multiplex`
 

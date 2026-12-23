@@ -58,9 +58,39 @@ show the same name, and a group's markers are channels of the dataset. An
 alias in the marker list is another spelling of the *same* target: CD45RO is
 never an alias of CD45.
 
+A row can also carry a `note`, shown on hover: sources that disagree, or a
+part of a name nobody explains.
+
 A channel with no antibody has a `role` (`autofluorescence`, `blank`) and,
 where the marker's label would say too little, its own `label`
 (`Blank (Argo 550)`).
+
+### Datasets with several panels
+
+Where the slides do not all have the same channels, the file lists its
+**panels**: each set of published names, and the slides that have it.
+
+```toml
+[[panels]]
+name = "Myeloid"
+channels = ["NUCLEI", "TRYPTASE", "CD68", "CSF1R"]
+slides = ["HTA9_1_19356", "HTA9_1_19357"]     # names in the catalog
+about = "The paper's myeloid panel"
+evidence = ["ihc"]
+
+[[channels]]
+source = "CD45"
+panels = ["Myeloid", "Lymphoid"]              # left out: every panel
+marker = "cd45"
+clone = "H130"
+evidence = ["files"]
+```
+
+A slide gets the rows of its own panel, and the groups whose markers that
+panel has. So `CD45` can name one antibody on one panel and another
+elsewhere, and two spellings of a marker (`KI67`, `Ki67`) can both become
+`Ki-67`, as long as no slide has both. A slide with only part of a panel's
+channels is taken for some other image and gets nothing.
 
 ## Annotation labels
 
@@ -158,14 +188,61 @@ One thing to know: measuring compartments in Patina names its columns after
 the channel shown. With clean names on, a new `Cell: CD68 mean` replaces a
 published column of exactly that name on that slide's detections.
 
+## Drafting a mapping with an agent
+
+The steps are the same in the app, on the web, on a server and at the command
+line. An agent can do all of them but the last.
+
+| Step | For a catalog dataset | In a project |
+| --- | --- | --- |
+| **Inspect**: every channel name, how many slides have it, the marker it looks like, the antibody the file records and what to look at twice | `patina catalog names ID`, or `catalog_channels` on a server | `mapping.inspect` |
+| **Draft**: a file filled in from the marker list and the files | the same with `--draft FILE`, or `draft: true` | `mapping.draft`, without `text` to start and with it to save |
+| **Check**: names not covered, unknown markers, two channels with one name, facts with no source, antibodies that differ from the file's record | `patina catalog mapping FILE --files`, or `catalog_check_mapping` | `mapping.check` |
+| **Preview**: published and clean names side by side | the pull request | `channels.clean-names` |
+| **Approve** | a person merges the pull request | a person approves it in the Channel names window |
+
+**What an agent may write.** Every fact cites a source on its row. The source
+`files` stands for what the image files record, which can be a clone or a
+target but never what a marker shows or why it was chosen, so a check refuses
+those with no other source. Every other source needs a link. What no source
+supports goes in the row's `question`:
+
+```toml
+[[channels]]
+source = "CK5P"
+question = "Not in the marker list. The paper does not say what P stands for"
+evidence = ["files"]
+```
+
+A row with a question keeps its published name until someone settles it. A
+file in `catalog/mappings/` may not have any.
+
+**Files get things wrong.** DICOM slides can record each channel's target,
+clone, maker and catalog number, and a draft copies them. The check asks for a
+note where a row departs from them. In HTAN-OHSU, `CD320NKP46` is not CD320:
+the file records CD3, CD20 and NKp46 antibodies in one channel.
+
+**In a project** the draft is kept with the slides it knows and changes
+nothing on screen. The channel panel says "A draft of cleaner names is ready"
+to people who may organise the project. **Review…** shows each name, its
+sources on hover, notes, and the channels that are not settled. **Approve** is
+a person's, for one slide or all of them, and Patina keeps who approved it and
+when. An agent cannot approve or discard a draft, or write clean names as
+plain metadata. Inspecting reads names and staining records, never pixels.
+
+**Every night** the catalog check reads a few slides of each dataset with a
+mapping (one of each panel) and warns about names the mapping does not cover.
+
 ## Adding a mapping
 
-1. Read the channel names from the files themselves, and check that every
-   image of the dataset uses the same ones.
+1. Read the channel names from the files themselves with
+   `patina catalog names ID --draft FILE`. Read every slide: the names often
+   differ between them.
 2. Take dyes, antibodies and purposes from the paper or its tables, and cite
    them per row. Leave a field out rather than guess.
 3. Add missing markers to the shared list.
-4. List the file in `crates/patina-core/src/mapping.rs` and run
+4. Check it with `patina catalog mapping FILE --files`, list it in
+   `crates/patina-core/src/mapping.rs` and run
    `cargo test -p patina-core mapping`.
 
 For annotation labels, count the labels in every file of the layer, take what
@@ -173,5 +250,6 @@ each means from the dataset's own description, and look up the codes in a
 release of the Cell Ontology or the NCI Thesaurus. Two tests hold the rows to
 the catalog: every layer has labels, and every row names a layer it has.
 
-Agent drafting, private datasets and an export of the label rows as SSSOM are
-planned next and are not built.
+Annotation labels are not drafted by these tools yet. A panel saved for reuse
+on the next batch of private slides, and an export of the label rows as SSSOM,
+are planned and not built.

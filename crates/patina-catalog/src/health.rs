@@ -5,7 +5,8 @@
 //! it with the last lock kept (drift: files added, removed or changed),
 //! compares the slide count with the entry's, reads the first bytes of a
 //! few slides to see their sizes still match the lock, opens one slide
-//! the way Patina streams it, and counts each annotation layer's slides.
+//! the way Patina streams it, reads a few slides' channel names where the
+//! dataset has a mapping, and counts each annotation layer's slides.
 //! Problems that stop a dataset loading are **errors**; drift and counts
 //! that moved are **warnings** for a person to look at (a publisher adding
 //! files is news, not breakage). [`markdown`] writes the report the
@@ -224,6 +225,9 @@ pub fn check(
             }
             Err(e) => h.errors.push(format!("cannot open {}: {e}", row.slide)),
         }
+    }
+    if open {
+        h.warnings.extend(crate::names::drift(entry, &lock));
     }
     for l in &entry.layers {
         let c = l.coverage(&lock);

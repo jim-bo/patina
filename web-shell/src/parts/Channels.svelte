@@ -34,7 +34,7 @@
   // side, before anyone takes them, and the way back.
   let names = $state(null);
   let dialog = $state();
-  const NOTE = { offered: "Cleaner names are available.", update: "Newer names are available.", on: "Clean names, with sources." };
+  const NOTE = { offered: "Cleaner names are available.", update: "Newer names are available.", draft: "A draft of cleaner names is ready.", on: "Clean names, with sources." };
   const clean = $derived(display?.clean_names);
   const mayChange = $derived(!!clean?.may_change);
   async function review() {
@@ -45,6 +45,16 @@
     dialog.close();
     await act("channels.clean-names", { action: names.state === "on" ? "remove" : "apply", slides });
   }
+  async function discard() {
+    dialog.close();
+    await act("mapping.discard");
+  }
+  const INTRO = {
+    on: "These slides show clean names. The file keeps its own.",
+    draft: "A draft for you to review. Nothing changes until you approve it. The file keeps its own names, and you can go back.",
+  };
+  const unsettled = $derived((names?.channels ?? []).filter((c) => c.question).length);
+  const verb = $derived({ on: "Use published names", draft: "Approve for this slide" }[names?.state] ?? "Use clean names");
   const about = (c) => [c.name, ...(c.about ?? [])].join("\n");
   const viewTip = (v) => v.fits
     ? [v.markers.join(", "), v.about, v.published && v.published !== v.name ? `Published as ${v.published}` : ""].filter(Boolean).join("\n")
@@ -111,22 +121,29 @@
   <dialog class="names" bind:this={dialog} aria-label="Channel names" onclose={() => (names = null)}>
     {#if names}
       <h2>Channel names</h2>
-      <p>{names.state === "on" ? "These slides show clean names. The file keeps its own." : "Clean names for this dataset. The file keeps its own, and you can go back."}</p>
+      <p>{INTRO[names.state] ?? "Clean names for this dataset. The file keeps its own, and you can go back."}</p>
+      {#if names.draft}
+        <p><small>Drafted by {names.draft.by}, {names.draft.at.slice(0, 10)}.{names.draft.approved_by ? ` Approved by ${names.draft.approved_by}.` : ""}{unsettled ? ` ${unsettled} not settled: published name kept.` : ""}</small></p>
+      {/if}
+      {#if names.problems.length}
+        <div class="problems" role="alert"><strong>The draft has mistakes and cannot be approved yet</strong><ul>{#each names.problems as p (p)}<li>{p}</li>{/each}</ul></div>
+      {/if}
       <div class="scroll">
         <table>
           <thead><tr><th>Published</th><th>Shown as</th><th>Dye</th><th>Shows</th></tr></thead>
-          <tbody>{#each names.channels as c (c.published)}<tr title={c.lines.join("\n")}><td>{c.published}</td><td><strong>{c.label}</strong>{#if c.dye}<small>{c.dye}</small>{/if}</td><td>{c.dye ?? ""}</td><td>{c.shows ?? ""}</td></tr>{/each}</tbody>
+          <tbody>{#each names.channels as c (c.published)}{#if c.question}<tr class="open"><td>{c.published}</td><td>not changed</td><td colspan="2">{c.question}</td></tr>{:else}<tr title={c.lines.join("\n")}><td>{c.published}</td><td><strong>{c.label}</strong>{#if c.dye}<small>{c.dye}</small>{/if}</td><td>{c.dye ?? ""}</td><td>{c.shows ?? ""}{#if c.note}<small class="note">Note: {c.note}</small>{/if}</td></tr>{/if}{/each}</tbody>
         </table>
-        <h3>Views</h3>
+        {#if names.groups.length}<h3>Views</h3>{/if}
         <ul>{#each names.groups as g (g.name)}<li title={g.about}><strong>{g.name}</strong>{g.published ? (g.published === g.name ? "" : ` (was ${g.published})`) : " (new)"}: {g.markers.join(", ")}</li>{/each}</ul>
         {#if names.panel}<h3>Why these markers</h3><p>{names.panel}</p>{/if}
         <h3>Sources</h3>
-        <ul>{#each names.sources as s (s.text)}<li><a href={s.url} target="_blank" rel="noreferrer">{s.text}</a></li>{/each}</ul>
+        <ul>{#each names.sources as s (s.text)}<li>{#if s.url}<a href={s.url} target="_blank" rel="noreferrer">{s.text}</a>{:else}{s.text}{/if}</li>{/each}</ul>
       </div>
       <div class="line wrap">
         {#if mayChange}
-          <button class={names.state === "on" ? "quiet" : "primary"} onclick={() => take("open")}>{names.state === "on" ? "Use published names" : "Use clean names"}</button>
-          {#if names.slides > 1}<button class="quiet" onclick={() => take("project")}>On {names.slides} slides</button>{/if}
+          <button class={names.state === "on" ? "quiet" : "primary"} disabled={names.problems.length > 0} onclick={() => take("open")}>{verb}</button>
+          {#if names.slides > 1}<button class="quiet" disabled={names.problems.length > 0} onclick={() => take("project")}>{names.state === "draft" ? "Approve for" : "On"} {names.slides} slides</button>{/if}
+          {#if names.state === "draft"}<button class="quiet" onclick={discard}>Discard draft</button>{/if}
         {/if}
         <button class="quiet" onclick={() => dialog.close()}>Close</button>
       </div>

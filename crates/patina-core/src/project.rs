@@ -256,9 +256,14 @@ pub struct KeyValue {
 }
 
 /// Whether a pair is Patina's own record, not something to list or offer as
-/// a column: a whole PHI report, a channel mapping.
+/// a column: a whole PHI report, a channel mapping or a draft of one.
 pub fn is_internal_key(key: &str) -> bool {
-    key == KEY_PHI_REPORT || key == crate::mapping::KEY_MAPPING
+    [
+        KEY_PHI_REPORT,
+        crate::mapping::KEY_MAPPING,
+        crate::mapping_draft::KEY_DRAFT,
+    ]
+    .contains(&key)
 }
 
 /// Everything a project knows about one slide.

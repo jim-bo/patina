@@ -260,6 +260,11 @@ pub trait Viewer {
     fn clean_names(&mut self, _action: &str, _project: bool) -> CommandResult {
         Err("clean channel names are not available here".into())
     }
+    /// The project's own mapping of channel names: `inspect`, `draft`,
+    /// `check` or `discard`. Approving one is `clean_names("apply")`.
+    fn mapping(&mut self, _action: &str, _args: &Value) -> CommandResult {
+        Err("channel name drafts are not available here".into())
+    }
     /// Intensity statistics per channel, once they have been read from a
     /// low-resolution level. `None` while loading and for RGB slides.
     fn channel_stats(&self) -> Option<Vec<ChannelStats>>;

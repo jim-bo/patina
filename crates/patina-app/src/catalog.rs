@@ -1364,7 +1364,7 @@ impl CatalogPanel {
                         out.errors.join("; ")
                     ));
                 }
-                if !layers.is_empty() || entry.views.is_some() {
+                if !layers.is_empty() || patina_catalog::has_views(&entry) {
                     let listed = crate::loader::block_on(
                         patina_core::project::ProjectStore::list_slides(store.as_ref(), &pid),
                     )

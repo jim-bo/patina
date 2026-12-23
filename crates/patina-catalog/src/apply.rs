@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 
+use patina_core::mapping::Mapping;
 use patina_core::project::ProjectStore;
 use serde_json::{Value, json};
 
@@ -345,19 +346,19 @@ fn ucum(unit: &str) -> String {
 fn mapping_onto(
     store: &dyn ProjectStore,
     p: &patina_core::project::ProjectId,
-    m: &patina_core::mapping::Mapping,
-    slides: &[&String],
+    m: &Mapping,
+    slides: &[(&String, Mapping)],
 ) -> Value {
     let (mut done, mut kept) = (0usize, 0usize);
     let mut failed = Vec::new();
-    for sid in slides {
+    for (sid, own) in slides {
         let r = pollster::block_on(async {
             let has = store
                 .load_display(p, sid)
                 .await?
                 .is_some_and(|d| !d.views.is_empty());
             if !has {
-                m.put_on(store, p, std::slice::from_ref(*sid)).await?;
+                own.put_on(store, p, std::slice::from_ref(*sid)).await?;
             }
             Ok::<bool, patina_core::PatinaError>(has)
         });
@@ -377,6 +378,13 @@ fn mapping_onto(
     })
 }
 
+/// Whether [`views_onto`] has anything to put on the dataset's slides.
+pub fn has_views(entry: &Entry) -> bool {
+    entry.views.is_some()
+        || patina_core::mapping::for_dataset(&entry.id, &entry.version)
+            .is_some_and(|m| !m.panels.is_empty())
+}
+
 /// Put the dataset's channel views (see [`crate::Views`]) on project
 /// slides, given as (project slide id, slide name in the lock). A dataset
 /// with a mapping gets its clean channel names and groups; for others the
@@ -391,6 +399,17 @@ pub fn views_onto(
     lock: &Lock,
     slides: &[(String, String)],
 ) -> Option<Value> {
+    // The dataset's own mapping knows the channels and has better group
+    // names, checked by a person; nothing needs fetching then.
+    let mapping = patina_core::mapping::for_dataset(&entry.id, &entry.version);
+    if let Some(m) = mapping.filter(|m| !m.panels.is_empty()) {
+        // Each slide gets its own panel's channels.
+        let todo: Vec<(&String, Mapping)> = slides
+            .iter()
+            .filter_map(|(sid, name)| Some((sid, m.for_panel(Some(m.panel_for_slide(name)?)))))
+            .collect();
+        return (!todo.is_empty()).then(|| mapping_onto(store, p, m, &todo));
+    }
     let spec = entry.views.as_ref()?;
     let todo: Vec<&String> = slides
         .iter()
@@ -406,9 +425,8 @@ pub fn views_onto(
     if todo.is_empty() {
         return None;
     }
-    // The dataset's own mapping knows the channels and has better group
-    // names, checked by a person; nothing needs fetching then.
-    if let Some(m) = patina_core::mapping::for_dataset(&entry.id, &entry.version) {
+    if let Some(m) = mapping {
+        let todo: Vec<(&String, Mapping)> = todo.into_iter().map(|s| (s, m.clone())).collect();
         return Some(mapping_onto(store, p, m, &todo));
     }
     let views = crate::resolve::get_text(&crate::resolve::agent(), &spec.minerva, 8 << 20)

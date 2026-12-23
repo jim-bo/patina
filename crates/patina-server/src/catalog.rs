@@ -194,6 +194,111 @@ pub(crate) async fn slides(
     Ok(Json(api::slides_json(&entry, &lock, &args)))
 }
 
+/// How many slides' headers one request reads, unless it asks for more.
+const NAMES_SLIDES: u32 = 12;
+const NAMES_MOST: u32 = 200;
+
+#[derive(Deserialize)]
+pub(crate) struct NamesArgs {
+    #[serde(default)]
+    slides: Option<u32>,
+    #[serde(default)]
+    draft: bool,
+}
+
+/// Read some of a dataset's channel names, off the async threads.
+async fn read_names(
+    st: &Arc<Server>,
+    id: &str,
+    slides: Option<u32>,
+) -> ApiResult<(Entry, usize, patina_catalog::names::Names)> {
+    let (entry, lock) = st.entry_and_lock(id).await?;
+    let limit = slides.unwrap_or(NAMES_SLIDES).clamp(1, NAMES_MOST) as usize;
+    tokio::task::spawn_blocking(move || {
+        let all = patina_catalog::names::choose(&lock, usize::MAX).len();
+        let names = patina_catalog::names::read(&patina_catalog::names::choose(&lock, limit));
+        (entry, all, names)
+    })
+    .await
+    .map_err(ApiError::internal)
+}
+
+/// A dataset's channel names.
+#[utoipa::path(
+    get,
+    path = "/api/v1/catalog/{id}/channels",
+    tag = "catalog",
+    summary = "The channel names in a catalog dataset's files, to draft a mapping from",
+    params(
+        ("id" = String, Path, description = "Dataset id"),
+        ("slides" = Option<u32>, Query, description = "Read at most this many slides' headers (default 12, up to 200): one of each stain first, the rest spread over the dataset"),
+        ("draft" = Option<bool>, Query, description = "Also return a mapping file to start from")
+    ),
+    responses((status = 200, description = "slides, dataset_slides, panels, channels (name, slides, marker, recorded, look_at) and draft", body = Object), (status = 400, description = "The source could not be listed", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn channels(
+    State(st): St,
+    _c: Caller,
+    UrlPath(id): UrlPath<String>,
+    Query(a): Query<NamesArgs>,
+) -> ApiResult<Json<Value>> {
+    let (entry, all, names) = read_names(&st, &id, a.slides).await?;
+    let mut v = names.seen.report();
+    v["dataset_slides"] = all.into();
+    v["pictures"] = names.pictures.into();
+    v["failed"] = json!(names.failed);
+    if a.draft {
+        let dataset = format!("{}@{}", entry.id, entry.version);
+        v["draft"] = patina_core::mapping_draft::draft(&dataset, &names.seen).into();
+    }
+    Ok(Json(v))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct CheckBody {
+    /// The mapping file (TOML).
+    text: String,
+    /// Also compare it with the channel names in the dataset's files.
+    #[serde(default)]
+    files: bool,
+    /// Read at most this many slides for that (default 12, up to 200).
+    #[serde(default)]
+    slides: Option<u32>,
+}
+
+/// Check a mapping file. Nothing is saved.
+#[utoipa::path(
+    post,
+    path = "/api/v1/catalog/{id}/mapping/check",
+    tag = "catalog",
+    summary = "Check a mapping file for a catalog dataset, without saving it",
+    params(("id" = String, Path, description = "Dataset id")),
+    request_body = CheckBody,
+    responses((status = 200, description = "ok, and check: problems, waiting (rows for a person) and notes", body = Object), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn check_mapping(
+    State(st): St,
+    _c: Caller,
+    UrlPath(id): UrlPath<String>,
+    Json(b): Json<CheckBody>,
+) -> ApiResult<Json<Value>> {
+    let entry = st.catalog_entry(&id)?;
+    let seen = if b.files {
+        Some(read_names(&st, &id, b.slides).await?.2.seen)
+    } else {
+        None
+    };
+    let mut r = patina_core::mapping_draft::review(&b.text, seen.as_ref());
+    let want = format!("{}@{}", entry.id, entry.version);
+    if let Ok(m) = patina_core::mapping::Mapping::read(&b.text)
+        && m.dataset != want
+    {
+        r.problems
+            .push(format!("dataset is {want}, not {:?}", m.dataset));
+    }
+    Ok(Json(json!({"ok": r.ok(), "check": r})))
+}
+
 /// Which of a dataset's slides and layers to load.
 #[derive(Deserialize, Serialize, Default, utoipa::ToSchema)]
 pub(crate) struct LoadBody {
@@ -423,7 +528,7 @@ impl Server {
                 // Channel views from the publisher's Minerva story: a
                 // failure to read it leaves the slides as they are.
                 let mut views_out = None;
-                if entry.views.is_some() && !on.is_empty() && !stopped {
+                if patina_catalog::has_views(&entry) && !on.is_empty() && !stopped {
                     pr.set_message("Adding channel views");
                     if let Ok((h, _g, _)) = rt.block_on(st.writable(&user, &p, Action::Organise)) {
                         views_out = views_onto(&h.store, &p_id(&h), &entry, &lock, &on);
@@ -614,6 +719,8 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
             post(keep).patch(pause_copy).delete(delete_copy),
         )
         .route("/api/v1/catalog/{id}/slides", get(slides))
+        .route("/api/v1/catalog/{id}/channels", get(channels))
+        .route("/api/v1/catalog/{id}/mapping/check", post(check_mapping))
         .route("/api/v1/catalog/{id}/croissant", get(croissant))
         .route("/api/v1/projects/{p}/catalog/{id}/plan", post(plan))
         .route("/api/v1/projects/{p}/catalog/{id}/load", post(load))
