@@ -200,16 +200,22 @@ export function appShares(p, crates, times, machines = APP_MACHINES) {
  * programs on two machines, registration's, and all the others. Each names
  * patina-app, so that every dependency gets the features the cache on main
  * was built with; `--test` and `--lib` still decide what is compiled.
+ * Registration's machine also runs one short app program (WITH_REGISTER):
+ * with none, cargo builds the crates under every derive macro with other
+ * debug settings, misses the cache for all that use them, and takes 11
+ * minutes instead of 3.
  */
+const WITH_REGISTER = "mac";
+
 export function macShares(crates, times) {
   const programs = (name) => crates.find((c) => c.name === name).programs;
   // Two crates can have a program of the same name; cargo then runs both.
   const tests = (list) => [...new Set(list)].map((n) => `--test ${n}`).join(" ");
-  const app = share(programs("patina-app"), times, 2, []);
+  const app = share(programs("patina-app").filter((n) => n !== WITH_REGISTER), times, 2, []);
   const others = crates.filter((c) => !OWN_JOB.includes(c.name)).flatMap((c) => c.programs);
   return [
     ...app.map((s, i) => ({ name: `app ${i + 1} of ${app.length}`, args: `-p patina-app ${tests(s.programs)}` })),
-    { name: "registration", args: `-p patina-app -p patina-register ${tests(programs("patina-register"))}` },
+    { name: "registration", args: `-p patina-app -p patina-register ${tests([...programs("patina-register"), WITH_REGISTER])}` },
     { name: "other crates", args: `--workspace --lib --bins ${tests(others)}` },
   ];
 }

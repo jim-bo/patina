@@ -98,6 +98,9 @@ test("the full checks on macOS leave out no test program", () => {
   const placed = shares.flatMap((s) => [...s.args.matchAll(/--test (\S+)/g)].map((m) => m[1]));
   assert.deepEqual(new Set(placed), new Set(crates.flatMap((c) => c.programs)));
   assert.equal(shares.filter((s) => s.args.includes("--workspace --lib --bins")).length, 1);
+  // Without an app program a share cannot use the cache of main.
+  const app = crates.find((c) => c.name === "patina-app").programs;
+  assert.ok(shares.every((s) => s.args.includes("--workspace") || app.some((n) => s.args.split(" ").includes(n))));
 });
 
 test("long programs are kept apart and the shares are close", () => {
