@@ -83,6 +83,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `compare.shared-cursor` | Shared cursor in linked panes |  |  |  | Draw the pointer's matching position in every other pane. |
 | `compare.link` | Link panes | yes |  |  | Choose how panes follow the pane being moved, and turn the shared cursor on or off. |
 | `compare.nudge` | Nudge pane | yes |  |  | Shift a pane's offset in microns (offset link, or a correction on top of a registration). |
+| `compare.map-point` | Map a point to another slide | yes | yes |  | Where a point (level-0 pixels) on one slide lies on another, through the registration in use, with how far to trust it. Fails when the two are not aligned. |
 | `compare.overlay` | Registered overlay | yes |  |  | Draw another slide over pane 0 through a registration (warped for non-rigid), with an opacity. |
 | `compare.lens-registered` | Lens: registered slide |  |  |  | A circular lens at the pointer, over any pane: over the main slide it shows the second slide, over another pane the main one, with how far to trust the alignment on its rim. |
 | `compare.lens-split` | Lens: split |  |  |  | A split lens: the other slide in the right half, the pane's own in the left. |
@@ -401,7 +402,11 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `registration.status` | Registration status | yes | yes |  | The running or last registration: state, registration id, status (verified, not_verified, failed) and, only when verified, the median and p90 error in microns. fit_residual_um is how closely the fit follows its own points, not an error. |
 | `registration.list` | Registrations | yes | yes |  | Every registration in the project with its slides, method, kind, status and, only when verified, its error in microns. |
 | `registration.delete` | Delete registration | yes |  |  | Delete a registration from the project. |
-| `registration.landmark-mode` | Place landmarks |  |  |  | Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair. |
+| `registration.landmark-mode` | Place landmarks |  |  |  | Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair. The alignment is fitted to them. |
+| `registration.check-mode` | Place check points |  |  |  | Toggle placing check points: click a point in pane 0, then the same point in another pane. They measure every alignment of the two slides, and none is ever fitted to them. |
+| `registration.add-check-point` | Add check point | yes |  |  | Add one matching point (level-0 pixels) that only checks alignments. No transform changes. With 5 or more, every registration between the two slides, non-rigid ones too, gets its error measured there. Choose points by looking at the tissue, not by mapping one slide's point through the alignment being checked. |
+| `registration.remove-check-point` | Remove check point | yes |  |  | Remove a check point between two slides. |
+| `registration.check-points` | Check points | yes | yes |  | The check points between two slides, and how far off each registration of the two is at every one, in microns. |
 | `registration.add-landmark` | Add landmark pair | yes |  |  | Add a landmark pair (level-0 pixels) and refit: translation for 1 pair, similarity for 2, affine for 3+. Returns residuals in microns: how closely the fit follows these points, not its error elsewhere. |
 | `registration.remove-landmark` | Remove landmark pair | yes |  |  | Remove a landmark pair by index and refit. |
 | `registration.import` | Import registration | yes |  |  | Import landmarks (CSV: moving_x,moving_y,fixed_x,fixed_y) or a Patina transform or registration (JSON). |

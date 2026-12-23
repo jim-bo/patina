@@ -17,7 +17,9 @@ use std::collections::HashMap;
 
 use patina_api::{Compare, json};
 use patina_core::Transform;
-use patina_core::project::{RegistrationRecord, RegistrationStatus};
+#[cfg(not(target_arch = "wasm32"))]
+use patina_core::project::CheckResult;
+use patina_core::project::{CheckPoints, RegistrationRecord, RegistrationStatus};
 use patina_core::transform::PointPair;
 
 use super::*;
@@ -198,12 +200,17 @@ pub(super) struct CompareState {
     pub lens: Option<Lens>,
     /// The project's registrations, as last read.
     pub registrations: Vec<RegistrationRecord>,
+    /// Points placed to check alignments, one set for each two slides.
+    pub check_points: Vec<CheckPoints>,
     #[cfg(not(target_arch = "wasm32"))]
     pub job: Option<RegJob>,
     pub last_run: Value,
     /// Landmark mode: clicks add pairs; the pending fixed point waits for
     /// its moving partner.
     pub landmarks: bool,
+    /// In landmark mode, the pairs clicked are check points: they measure
+    /// alignments and are never fitted to.
+    pub checks: bool,
     pub pending_fixed: Option<Vec2>,
     /// The cursor in pane 0's slide space, mapped to the panes.
     hover: Option<(usize, Vec2)>,
@@ -1247,13 +1254,37 @@ impl State {
             .ok_or_else(|| "no GPU renderer".to_owned())
     }
 
+    /// A slide's pixel size in microns, from the project or an open pane.
+    fn slide_um(&self, id: &str) -> Option<f64> {
+        self.project
+            .as_ref()
+            .and_then(|p| p.slide(id))
+            .and_then(|s| s.pixel_size)
+            .map(|[x, y]| (x + y) / 2.0)
+            .or_else(|| {
+                (0..self.compare.pane_count())
+                    .find(|&k| self.pane_slide_id(k).as_deref() == Some(id))
+                    .and_then(|k| self.pane_info(k)?.microns_per_pixel)
+            })
+    }
+
     pub(super) fn refresh_registrations(&mut self) {
-        let list = self
+        let mut list = self
             .project
             .as_ref()
             .and_then(|p| block_on(p.store.list_registrations(&p.id)).ok())
             .unwrap_or_default();
+        let checks = self
+            .project
+            .as_ref()
+            .and_then(|p| block_on(p.store.list_check_points(&p.id)).ok())
+            .unwrap_or_default();
+        for r in &mut list {
+            let check = checks.iter().find(|c| c.links(&r.fixed, &r.moving));
+            r.measure_at(check, self.slide_um(&r.fixed));
+        }
         self.compare.registrations = list;
+        self.compare.check_points = checks;
         // Keep the overlay on its registration's latest transform.
         if let Some(ov) = &mut self.compare.overlay
             && let SlideMap::Path(path) = &mut ov.map
@@ -1361,6 +1392,10 @@ impl State {
             "running": running,
             "last_run": c.last_run,
             "landmark_mode": c.landmarks,
+            "check_mode": c.landmarks && c.checks,
+            "check_points": c.check_points.iter().map(|p| json!({
+                "fixed": p.fixed, "moving": p.moving, "count": p.points.len(),
+            })).collect::<Vec<_>>(),
             "pending_fixed": c.pending_fixed.map(|p| [p.x, p.y]),
         })
     }
@@ -1497,11 +1532,7 @@ impl State {
         };
         let (m, residuals) = patina_register::fit_landmarks(&rec.landmarks, model)?;
         let um = self
-            .project
-            .as_ref()
-            .and_then(|p| p.slide(&rec.fixed))
-            .and_then(|s| s.pixel_size)
-            .map(|[x, y]| (x + y) / 2.0)
+            .slide_um(&rec.fixed)
             .or_else(|| self.pane_info(0).and_then(|i| i.microns_per_pixel))
             .unwrap_or(1.0);
         let res_um: Vec<f64> = residuals.iter().map(|r| r * um).collect();
@@ -1522,6 +1553,12 @@ impl State {
         let p = self.project.as_ref().ok_or("no project is open")?;
         let saved = block_on(p.store.save_registration(&p.id, &rec)).map_err(|e| e.to_string())?;
         self.refresh_registrations();
+        // As measured at any check points.
+        let saved = self
+            .compare
+            .registration(&saved.id)
+            .cloned()
+            .unwrap_or(saved);
         Ok(json!({
             "registration": saved.id,
             "model": model.name(),
@@ -1531,6 +1568,53 @@ impl State {
             "trust": saved.trust(),
             "fit_residual_um": residual,
         }))
+    }
+
+    /// The check points between two slides, seen with `fixed` fixed.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn checks_between(&self, fixed: &str, moving: &str) -> CheckPoints {
+        self.compare
+            .check_points
+            .iter()
+            .find(|c| c.links(fixed, moving))
+            .cloned()
+            .map_or_else(
+                || CheckPoints {
+                    fixed: fixed.to_owned(),
+                    moving: moving.to_owned(),
+                    points: Vec::new(),
+                },
+                |c| c.towards(fixed),
+            )
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn save_checks(&mut self, check: &CheckPoints) -> CommandResult {
+        let p = self.project.as_ref().ok_or("no project is open")?;
+        block_on(p.store.save_check_points(&p.id, check)).map_err(|e| e.to_string())?;
+        self.refresh_registrations();
+        Ok(self.checks_json(&check.fixed, &check.moving))
+    }
+
+    /// The check points between two slides, and how far off each alignment
+    /// of the two is there.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn checks_json(&self, fixed: &str, moving: &str) -> Value {
+        let check = self.checks_between(fixed, moving);
+        let links = |r: &&RegistrationRecord| check.links(&r.fixed, &r.moving);
+        json!({
+            "fixed": fixed,
+            "moving": moving,
+            "points": check.points,
+            "needed": CheckResult::ENOUGH,
+            "registrations": self.compare.registrations.iter().filter(links).map(|r| json!({
+                "id": r.id,
+                "method": r.method,
+                "status": r.status(),
+                "trust": r.trust(),
+                "at_points": r.details.get("check_points"),
+            })).collect::<Vec<_>>(),
+        })
     }
 
     pub(super) fn pane_index(args: &Value, default: usize) -> usize {
@@ -1813,6 +1897,7 @@ impl State {
                         .ok_or(format!("no registration {id}"))?,
                     None => self.landmark_registration(&fixed, &moving),
                 };
+                only_landmarks(&rec)?;
                 rec.landmarks.push(PointPair {
                     moving: [m.x, m.y],
                     fixed: [f.x, f.y],
@@ -1830,6 +1915,7 @@ impl State {
                     .registration(id)
                     .cloned()
                     .ok_or(format!("no registration {id}"))?;
+                only_landmarks(&rec)?;
                 if i >= rec.landmarks.len() {
                     return Err(format!(
                         "registration {id} has {} landmarks",
@@ -1847,9 +1933,76 @@ impl State {
                 self.refit_landmarks(rec)
             }
             "landmark-mode" => {
-                self.compare.landmarks = args["on"].as_bool().unwrap_or(!self.compare.landmarks);
+                let checks = args["check"].as_bool() == Some(true);
+                // The same command again stops; the other one switches.
+                let on = !self.compare.landmarks || self.compare.checks != checks;
+                self.compare.landmarks = args["on"].as_bool().unwrap_or(on);
+                self.compare.checks = checks;
                 self.compare.pending_fixed = None;
-                Ok(json!({"landmark_mode": self.compare.landmarks}))
+                Ok(json!({
+                    "landmark_mode": self.compare.landmarks,
+                    "check_points": self.compare.landmarks && checks,
+                }))
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            "check-list" => {
+                let (fixed, moving) = self.fixed_moving(args)?;
+                self.refresh_registrations();
+                Ok(self.checks_json(&fixed, &moving))
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            "check-add" => {
+                let (fixed, moving) = self.fixed_moving(args)?;
+                let f = point(&args["fixed_px"]).ok_or("give fixed_px: [x, y]")?;
+                let m = point(&args["moving_px"]).ok_or("give moving_px: [x, y]")?;
+                let mut check = self.checks_between(&fixed, &moving);
+                check.points.push(PointPair {
+                    moving: [m.x, m.y],
+                    fixed: [f.x, f.y],
+                });
+                self.save_checks(&check)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            "check-remove" => {
+                let (fixed, moving) = self.fixed_moving(args)?;
+                let i = args["index"].as_u64().ok_or("give the point's index")? as usize;
+                let mut check = self.checks_between(&fixed, &moving);
+                if i >= check.points.len() {
+                    return Err(format!(
+                        "these slides have {} check points",
+                        check.points.len()
+                    ));
+                }
+                check.points.remove(i);
+                self.save_checks(&check)
+            }
+            "map-point" => {
+                let mut side = |key: &str, pane: usize| match args[key].as_str() {
+                    Some(t) => self.resolve_slide(t),
+                    None => self
+                        .pane_slide_id(pane)
+                        .ok_or(format!("give {key}: no slide in pane {pane}")),
+                };
+                let (from, to) = (side("from", 0)?, side("to", 1)?);
+                let p = point(&args["point_px"]).ok_or("give point_px: [x, y]")?;
+                self.refresh_registrations();
+                let path = self
+                    .compare
+                    .path(&from, &to)
+                    .ok_or("these slides are not aligned: run registration.run first")?;
+                let q = path
+                    .map(p)
+                    .ok_or("the alignment cannot be followed there")?;
+                Ok(json!({
+                    "from": from,
+                    "to": to,
+                    "point_px": [q.x, q.y],
+                    "point_um": self.slide_um(&to).map(|u| [q.x * u, q.y * u]),
+                    "registrations": path.ids(),
+                    "status": path.status(),
+                    "trust": path.trust(),
+                    "error_um": path.error_um(),
+                }))
             }
             #[cfg(not(target_arch = "wasm32"))]
             "import" => {
@@ -1864,6 +2017,11 @@ impl State {
                         "json"
                     });
                 match format {
+                    "csv" if args["check"].as_bool() == Some(true) => {
+                        let mut check = self.checks_between(&fixed, &moving);
+                        check.points.extend(parse_landmark_csv(&text)?);
+                        self.save_checks(&check)
+                    }
                     "csv" => {
                         let mut rec = self.landmark_registration(&fixed, &moving);
                         rec.id = String::new();
@@ -2023,12 +2181,28 @@ impl State {
                 Ok(self.compare_json())
             }
             #[cfg(target_arch = "wasm32")]
-            "run" | "status" | "landmark-add" | "landmark-remove" | "import" | "export" => {
+            "run" | "status" | "landmark-add" | "landmark-remove" | "check-list" | "check-add"
+            | "check-remove" | "import" | "export" => {
                 Err("registration is not available in the browser build yet".into())
             }
             other => Err(format!("unknown compare operation {other}")),
         }
     }
+}
+
+/// Fitting landmarks replaces the transform, so only a landmark alignment
+/// may take or lose one.
+#[cfg(not(target_arch = "wasm32"))]
+fn only_landmarks(r: &RegistrationRecord) -> Result<(), String> {
+    if r.method == "landmarks" {
+        return Ok(());
+    }
+    Err(format!(
+        "registration {} was not made from landmarks, and fitting to them would replace its \
+         alignment. To measure it use registration.add-check-point; to start a landmark \
+         alignment leave out `registration`",
+        r.id
+    ))
 }
 
 /// Landmarks from `moving_x,moving_y,fixed_x,fixed_y` rows (level-0
@@ -2306,12 +2480,16 @@ impl ViewerApp {
                             "fixed_px": [fx.x, fx.y],
                             "moving_px": [mv.x, mv.y],
                         });
-                        self.pending.push(("registration.add-landmark", args));
+                        let add = if st.compare.checks {
+                            "registration.add-check-point"
+                        } else {
+                            "registration.add-landmark"
+                        };
+                        self.pending.push((add, args));
                     }
                     None => {
                         st.notice = Some(
-                            "Landmarks: click the point in pane 0 first, then the same point here."
-                                .into(),
+                            "Click the point in pane 0 first, then the same point here.".into(),
                         );
                     }
                 }
@@ -2524,17 +2702,27 @@ fn draw_landmarks(st: &State, painter: &egui::Painter, k: usize, vp: &Viewport, 
         return;
     };
     let colour = Color32::from_rgb(255, 120, 200);
-    let mark = |p: [f64; 2], label: String| {
+    let check_colour = Color32::from_rgb(120, 230, 120);
+    let mark = |p: [f64; 2], label: String, colour: Color32| {
         let sp = vp.slide_to_screen(Vec2::new(p[0], p[1]), screen);
         let c = Pos2::new(sp.x as f32, sp.y as f32);
-        painter.circle_stroke(c, 6.0, egui::Stroke::new(2.0, colour));
-        painter.text(
-            c + EVec2::new(8.0, -8.0),
-            egui::Align2::LEFT_BOTTOM,
-            label,
-            egui::FontId::proportional(12.0),
-            colour,
+        painter.circle_stroke(
+            c,
+            7.5,
+            egui::Stroke::new(1.0, Color32::from_black_alpha(160)),
         );
+        painter.circle_stroke(c, 6.0, egui::Stroke::new(2.0, colour));
+        let text = painter.layout_no_wrap(label, egui::FontId::proportional(12.0), colour);
+        // To the right of its point, or to the left near the pane's edge.
+        let size = text.size() + EVec2::splat(4.0);
+        let left = if c.x + 8.0 + size.x > rect.max.x {
+            c.x - 8.0 - size.x
+        } else {
+            c.x + 8.0
+        };
+        let bg = ERect::from_min_size(Pos2::new(left, c.y - 6.0 - size.y), size);
+        painter.rect_filled(bg, 3.0, Color32::from_black_alpha(170));
+        painter.galley(bg.min + EVec2::splat(2.0), text, colour);
     };
     for r in st
         .compare
@@ -2550,16 +2738,48 @@ fn draw_landmarks(st: &State, painter: &egui::Painter, k: usize, vp: &Viewport, 
                 None => format!("{}", i + 1),
             };
             if k == 0 {
-                mark(lm.fixed, label);
+                mark(lm.fixed, label, colour);
             } else if st.pane_slide_id(k).as_deref() == Some(r.moving.as_str()) {
-                mark(lm.moving, label);
+                mark(lm.moving, label, colour);
             }
+        }
+    }
+    // Check points, with how far off the alignment in use is at each.
+    for c in &st.compare.check_points {
+        let other = if c.fixed == base {
+            &c.moving
+        } else if c.moving == base {
+            &c.fixed
+        } else {
+            continue;
+        };
+        if k != 0 && st.pane_slide_id(k).as_ref() != Some(other) {
+            continue;
+        }
+        let path = st.compare.path(other, &base);
+        let errors = path.as_ref().and_then(|p| match p {
+            RegPath::Forward(r) | RegPath::Inverse(r) => {
+                r.details["check_points"]["errors_um"].as_array()
+            }
+            _ => None,
+        });
+        for (i, p) in c.clone().towards(&base).points.iter().enumerate() {
+            let label = match errors.and_then(|e| e.get(i)).and_then(Value::as_f64) {
+                Some(e) => format!("Check {} ({e:.1} µm)", i + 1),
+                None => format!("Check {}", i + 1),
+            };
+            mark(if k == 0 { p.fixed } else { p.moving }, label, check_colour);
         }
     }
     if k == 0
         && let Some(p) = st.compare.pending_fixed
     {
-        mark([p.x, p.y], "?".into());
+        let c = if st.compare.checks {
+            check_colour
+        } else {
+            colour
+        };
+        mark([p.x, p.y], "?".into(), c);
     }
 }
 
