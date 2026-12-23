@@ -44,7 +44,7 @@ failed=$dir/log/$tag.failed.tsv
 blank=$dir/log/$tag.blank.tsv
 
 say() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
-free_gb() { df -Pk "$dir" | awk 'NR == 2 { print int($4 / 1e6) }'; }
+free_gb() { df -Pk "$dir" 2>/dev/null | awk 'NR == 2 { print int($4 / 1e6); ok = 1 } END { if (!ok) print 99999 }'; }
 have() { find "$dir/overview" -name '*.pack' | sed 's|.*/||; s|\.pack$||'; }
 # This part's slides not made yet and not in the file $1: version, id, address.
 todo() {
