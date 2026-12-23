@@ -7,6 +7,7 @@
 //! data folder. This file only says who owns each project, which group it
 //! is in, and keeps what a desktop project has no need for.
 
+use crate::sync::Locked;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -381,7 +382,7 @@ impl Db {
     }
 
     fn with<T>(&self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> Result<T> {
-        let mut c = self.conn.lock().expect("server db lock");
+        let mut c = self.conn.locked();
         f(&mut c).map_err(db)
     }
 

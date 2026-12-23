@@ -44,6 +44,7 @@ use crate::auth;
 use crate::db::User;
 use crate::server::{PLAIN_COOKIE, SECURE_COOKIE, Server};
 use crate::sso::Peer;
+use crate::sync::Shared;
 
 /// The policy sent with every page here: nothing from elsewhere, no inline
 /// script or style, no framing.
@@ -297,7 +298,7 @@ impl Site {
     /// On an error the pages keep the templates they had.
     pub fn reload(&self) -> Result<(), String> {
         let l = load(&self.cfg)?;
-        *self.loaded.write().expect("site") = Arc::new(l);
+        *self.loaded.writing() = Arc::new(l);
         Ok(())
     }
 
@@ -305,7 +306,7 @@ impl Site {
         if self.dev {
             return load(&self.cfg).map(Arc::new);
         }
-        Ok(self.loaded.read().expect("site").clone())
+        Ok(self.loaded.reading().clone())
     }
 
     /// Where the header's Documentation link goes: `[site] docs`, else the
@@ -330,7 +331,7 @@ impl Site {
             Ok(l) => l.terms.clone(),
             // A theme folder broken under --theme-dev: keep asking for the
             // version that is set, with the text that could be read.
-            Err(_) => self.loaded.read().expect("site").terms.clone(),
+            Err(_) => self.loaded.reading().terms.clone(),
         }
     }
 

@@ -44,6 +44,7 @@ use crate::db::User;
 use crate::oidc::{self, Identity, Provider, ProviderInfo, Started};
 use crate::server::Server;
 use crate::site::esc;
+use crate::sync::Locked;
 
 /// A one-time code handed to the desktop app lives this long.
 const CODE_SECS: u64 = 60;
@@ -564,7 +565,7 @@ pub(crate) async fn authorize(
             .user_codes
             .get(&code)
             .and_then(|h| st.sso.devices.get(&h))
-            .is_some_and(|d| d.lock().expect("device").status == DeviceStatus::Waiting);
+            .is_some_and(|d| d.locked().status == DeviceStatus::Waiting);
         if !waiting {
             return failed(
                 &st,
@@ -824,7 +825,7 @@ pub(crate) async fn token(State(st): St, Form(r): Form<TokenRequest>) -> Respons
                 return bad("expired_token", "the device code has expired");
             };
             let (status, client) = {
-                let mut d = dev.lock().expect("device");
+                let mut d = dev.locked();
                 let now = Instant::now();
                 if let Some(t) = d.last_poll
                     && now.duration_since(t) < Duration::from_secs(d.interval)
@@ -929,7 +930,7 @@ fn approve_device(st: &Server, user_code: &str, user: &User, how: &str) -> Resul
         .get(user_code)
         .and_then(|h| st.sso.devices.get(&h))
         .ok_or("This code has expired. Ask the tool for a new one.")?;
-    let mut d = dev.lock().expect("device");
+    let mut d = dev.locked();
     if d.status != DeviceStatus::Waiting {
         return Err("This code was already used.".into());
     }
@@ -986,7 +987,7 @@ pub(crate) async fn device_page(State(st): St, Query(q): Query<DevicePageQuery>)
             ),
         );
     };
-    let d = dev.lock().expect("device");
+    let d = dev.locked();
     let mut body = format!(
         r#"<p>Someone asked to sign in to this server as you:</p>
 <p class="who"><b>{client}</b><br>from {ip}<br>at {at}</p>
@@ -1055,7 +1056,7 @@ pub(crate) async fn device_post(
             .remove(&code)
             .and_then(|h| st.sso.devices.get(&h))
         {
-            let mut d = dev.lock().expect("device");
+            let mut d = dev.locked();
             if d.status == DeviceStatus::Waiting {
                 d.status = DeviceStatus::Denied;
                 let _ = st.db.audit(

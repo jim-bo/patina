@@ -14,6 +14,7 @@
 //! `sync_on_login` each sign-in adds and removes the memberships the
 //! provider manages, leaving memberships made by hand alone.
 
+use crate::sync::Locked;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -395,7 +396,7 @@ impl Provider {
 
     /// The discovery document and signing keys. Blocking.
     fn metadata(&self, fresh: bool) -> Result<CoreProviderMetadata, String> {
-        let mut m = self.meta.lock().expect("provider metadata");
+        let mut m = self.meta.locked();
         if !fresh
             && let Some((meta, at)) = m.as_ref()
             && at.elapsed() < METADATA_TTL

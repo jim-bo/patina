@@ -8,6 +8,7 @@
 //! if it did not exist.
 
 use crate::error::ErrorBody;
+use crate::sync::Locked;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -376,7 +377,7 @@ impl Server {
         };
         let hour = patina_core::time::now_secs().unwrap_or(0) / 3600;
         {
-            let mut h = self.guest_hour.lock().expect("guest count");
+            let mut h = self.guest_hour.locked();
             if h.0 != hour {
                 *h = (hour, 0);
             }
@@ -437,7 +438,7 @@ impl Server {
     /// Take a project off the server: its file moves to `trash/`.
     pub(crate) fn trash_project(&self, row: &ProjectRow) -> ApiResult<()> {
         let p = &row.uuid;
-        self.projects.lock().expect("project map").remove(p);
+        self.projects.locked().remove(p);
         self.touched.invalidate(p);
         self.db.remove_project(p)?;
         self.db.delete_project_workflows(p)?;
@@ -751,7 +752,7 @@ impl Server {
     }
 
     pub(crate) fn handle(&self, row: &ProjectRow) -> ApiResult<Arc<Handle>> {
-        let mut map = self.projects.lock().expect("project map");
+        let mut map = self.projects.locked();
         if let Some(h) = map.get(&row.uuid) {
             return Ok(h.clone());
         }

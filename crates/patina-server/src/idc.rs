@@ -34,6 +34,7 @@ use crate::error::ErrorBody;
 use crate::error::{ApiError, ApiResult};
 use crate::jobs::JobSpec;
 use crate::server::{Caller, Server, St};
+use crate::sync::Locked;
 
 /// The IDC release whose index is used unless `[dicom] idc_version` says.
 pub const DEFAULT_VERSION: &str = "26.0.0";
@@ -184,7 +185,7 @@ impl Server {
     /// The index, built on first use. Blocking: the first call downloads
     /// IDC's index file and can take a minute.
     fn idc(&self) -> Result<Arc<Mutex<Connection>>, String> {
-        let mut slot = self.idc.0.lock().expect("IDC index");
+        let mut slot = self.idc.0.locked();
         if let Some(c) = slot.as_ref() {
             return Ok(c.clone());
         }
@@ -423,7 +424,7 @@ pub(crate) async fn search_studies(
     let st2 = st.clone();
     let studies = blocking_api(move || {
         let c = st2.idc().map_err(index_error)?;
-        let c = c.lock().expect("IDC index");
+        let c = c.locked();
         search(&c, &q).map_err(index_error)
     })
     .await?;
@@ -449,7 +450,7 @@ pub(crate) async fn study_series(
 ) -> ApiResult<Json<Vec<IdcSeries>>> {
     let list = blocking_api(move || {
         let c = st.idc().map_err(index_error)?;
-        let c = c.lock().expect("IDC index");
+        let c = c.locked();
         series_of(&c, &study).map_err(index_error)
     })
     .await?;
@@ -497,7 +498,7 @@ pub(crate) async fn import(
     let st2 = st.clone();
     let picked = blocking_api(move || {
         let c = st2.idc().map_err(index_error)?;
-        let c = c.lock().expect("IDC index");
+        let c = c.locked();
         let mut out: Vec<IdcSeries> = Vec::new();
         for s in &body.studies {
             let list = series_of(&c, s.trim()).map_err(index_error)?;
@@ -665,7 +666,7 @@ fn fetch_series(
                     let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let Some(o) = objects.get(k) else { return };
                     let r = get_checked(&agent, o).and_then(|b| store(&b).map(|()| b.len()));
-                    let mut out = out.lock().expect("fetch tally");
+                    let mut out = out.locked();
                     match r {
                         Ok(n) => {
                             out.stored += 1;

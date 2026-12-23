@@ -855,8 +855,13 @@ fn archive_files(lab: &Lab) -> usize {
 }
 
 fn delete_project(lab: &Lab, project: &str) {
-    let alice =
-        ServerStore::login(&lab.server.url, "alice", PASSWORD, &ConnectOptions::default()).unwrap();
+    let alice = ServerStore::login(
+        &lab.server.url,
+        "alice",
+        PASSWORD,
+        &ConnectOptions::default(),
+    )
+    .unwrap();
     alice.delete_project(project).unwrap();
 }
 
