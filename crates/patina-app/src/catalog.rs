@@ -26,6 +26,8 @@ pub trait CatalogHost: Viewer {
     fn catalog_panel(&mut self) -> &mut CatalogPanel;
     /// The config folder, where lock files are kept.
     fn catalog_config_dir(&self) -> Option<PathBuf>;
+    /// Open a slide by itself, in no project.
+    fn open_public(&mut self, url: &str) -> Result<(), String>;
 }
 
 /// The catalog window and the locks resolved this session.
@@ -44,6 +46,8 @@ pub struct CatalogPanel {
     status: String,
     /// A slide URL the window asked to open.
     pub want_open: Option<String>,
+    /// The library slide last opened from the catalog by itself.
+    pub opened: Option<String>,
     /// `catalog.add-to-project` arguments the window asked to run.
     pub want_add: Option<Value>,
     /// The window's table, target and jobs.
@@ -373,7 +377,7 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
             if !patina_slide::is_stream_url(&url) {
                 return Err(format!("{url} is not an s3://, gs:// or object-store URL"));
             }
-            h.open(&url)?;
+            h.open_public(&url)?;
             Ok(h.state_json())
         }
         _ => Err(format!("unknown catalog operation {op}")),
@@ -1047,7 +1051,15 @@ impl Extension for CatalogCommands {
             open,
             &[],
             false,
-            "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MR or PET scan is fetched whole into the config folder in the background (follow with catalog.job), then opens in the slice viewer. Give id and slide (a scan by its key), or url.",
+            "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MR or PET scan is fetched whole into the config folder in the background (follow with catalog.job), then opens in the slice viewer. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan by its key), or url.",
+        );
+        add(
+            "catalog.add-open",
+            "Add the open catalog slide to the project",
+            json!({}),
+            &[],
+            false,
+            "Add the slide that catalog.open opened by itself to the project that was open before it, and show it there. Refused when no project is open behind it.",
         );
         let mut to_project = json!({"id": {"type": "string", "description": "A dataset id from catalog.list, such as camelyon16"}});
         to_project["slides"] = json!({"type": "array", "items": {"type": "string"}, "description": "Slide names or keys from catalog.slides; by default every slide that matches filter"});

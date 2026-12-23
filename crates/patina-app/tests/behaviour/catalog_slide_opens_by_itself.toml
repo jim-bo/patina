@@ -1,0 +1,19 @@
+rule = "NAV-3"
+title = "A slide opened from the catalog doesn't join the open project, which stays open"
+issue = 312
+start = "multiplex"
+
+[[steps]]
+run = { command = "catalog.open", args = { url = "loc://demo/pancreas-he.ome.tif" } }
+expect = { "open" = "pancreas-he.ome.tif", "project.library" = true, "place" = "viewer" }
+see = ["Add to My study", "Catalog"]
+
+[[steps]]
+click = "Projects"
+expect = { "place" = "projects", "project.name" = "My study", "slides" = ["Demo multiplex", "Demo slide"] }
+not_see = ["Add to My study"]
+
+[[steps]]
+click = "Viewer"
+expect = { "place" = "viewer", "open" = "pancreas-he.ome.tif" }
+see = ["Add to My study"]

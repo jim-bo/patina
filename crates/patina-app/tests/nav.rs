@@ -295,7 +295,7 @@ fn viewer_modes_switch_and_compare_fills_from_the_drawer() {
     h.get_all_by_label("Compare").last().unwrap().click();
     settle(&mut h);
     assert_eq!(mode(&mut h), "compare");
-    h.get_by_label_contains("Drag onto a pane");
+    h.get_by_label_contains("Click to open in the next empty pane");
     h.get_by_label("Demo multiplex").click();
     settle(&mut h);
     let c = run(&mut h, "compare.state", json!({}));

@@ -496,6 +496,21 @@ pub struct Crumb {
     pub go: Option<&'static str>,
 }
 
+/// "Add to" the open project, beside the breadcrumb of a slide that was
+/// opened from the Data catalog by itself.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn add_to_project(ui: &mut Ui, project: &str, pending: &mut Vec<Edit>) {
+    ui.add_space(8.0);
+    let r = ui.small_button(format!("Add to {}", short(project)));
+    if r.on_hover_text(format!(
+        "This slide is open by itself. Add it to {project} and carry on there."
+    ))
+    .clicked()
+    {
+        pending.push(("catalog.add-open", json!({})));
+    }
+}
+
 /// Back and forward, then the breadcrumb. Back and forward run
 /// `go.back` and `go.forward`.
 pub fn breadcrumb(

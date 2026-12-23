@@ -1,0 +1,12 @@
+rule = "NAV-3"
+title = "Add to project puts the open catalog slide in the project, and carries on there"
+issue = 312
+start = "multiplex"
+
+[[steps]]
+run = { command = "catalog.open", args = { url = "loc://demo/pancreas-he.ome.tif" } }
+
+[[steps]]
+click = "Add to My study"
+expect = { "place" = "viewer", "open" = "pancreas-he.ome.tif", "project.name" = "My study", "slides" = ["Demo multiplex", "Demo slide", "pancreas-he.ome.tif"] }
+not_see = ["Add to My study"]

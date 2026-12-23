@@ -968,6 +968,10 @@ struct State {
     readout: Option<Readout>,
     /// The open project, with its browser.
     project: Option<crate::project::Session>,
+    /// The other session, while a slide of the Data catalog is open by
+    /// itself over a project: one of the two is `project`, by what the
+    /// person is looking at, and one is here.
+    aside: Option<crate::project::Session>,
     /// A project dialog to show (`new`, `open`, `add-slides`, ...).
     project_dialog: Option<String>,
     /// See [`StartOptions::config_dir`].
@@ -1387,6 +1391,7 @@ impl State {
     }
 
     fn open_source(&mut self, source: Arc<dyn TileSource>) {
+        self.close_slide_behind();
         self.project_autosave(f64::INFINITY, true);
         if let Some(p) = &mut self.project {
             p.open = None;
@@ -1790,6 +1795,8 @@ impl State {
             }
             return;
         }
+        // The person's project, if a catalog slide is open in front of it.
+        self.project_in_front();
         // A slide file goes into the library (or the library project that
         // is open), so its annotations and display settings are kept and
         // it shows up there next time.
@@ -1835,7 +1842,133 @@ impl State {
         }
         let uri = std::fs::canonicalize(target)
             .map_or_else(|_| target.to_owned(), |p| p.to_string_lossy().into_owned());
-        let p = self.project.as_mut().expect("a library session is open");
+        self.add_and_open(uri)
+    }
+
+    /// Open a slide of the Data catalog by itself: in the slide library, so
+    /// that annotations on it are kept, and in no project. The project that
+    /// is open stays open behind it ([`State::aside`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_from_catalog(&mut self, url: &str) {
+        let streams = crate::project::is_stream_url(url);
+        let lib = self.library.clone().filter(|_| streams);
+        let Some(lib) = lib else {
+            return self.open_target(url);
+        };
+        self.project_in_front();
+        if !self.project.as_ref().is_some_and(|p| p.library_view) {
+            let mut session = match lib.session(crate::project::LIBRARY_ID) {
+                Ok(s) => s,
+                Err(e) => {
+                    self.notice = Some(format!("Could not open {url}: {e}"));
+                    return;
+                }
+            };
+            session.browser = false;
+            self.review = None;
+            self.review_mode = None;
+            self.project_autosave(f64::INFINITY, true);
+            if let Some(p) = &mut self.project {
+                p.open = None;
+            }
+            self.aside = self.project.replace(session);
+            // Its slides were the project's.
+            self.compare = Default::default();
+        }
+        match self.add_and_open(url.to_owned()) {
+            Ok(()) => {
+                let open = self.project.as_ref().and_then(|p| p.open.as_ref());
+                self.catalog.opened = open.map(|o| o.slide.to_string());
+                if let Some(dir) = &self.config_dir {
+                    self.recent_slides = crate::project::remember_slide(dir, url);
+                }
+            }
+            Err(e) => {
+                self.project_in_front();
+                self.notice = Some(format!("Could not open {url}: {e}"));
+            }
+        }
+    }
+
+    /// The catalog slide that is open by itself.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn catalog_slide(&self) -> bool {
+        let open = self.project.as_ref().filter(|p| p.library_view);
+        let open = open.and_then(|p| p.open.as_ref());
+        open.is_some_and(|o| self.catalog.opened.as_deref() == Some(&*o.slide))
+    }
+
+    /// Put the project a catalog slide was opened over back in front: for
+    /// Projects, and for whatever acts on the open project. The slide stays
+    /// open, and [`State::catalog_slide_in_front`] goes back to it.
+    fn project_in_front(&mut self) {
+        if self.aside.as_ref().is_some_and(|p| !p.library_view) {
+            self.swap_aside();
+        }
+    }
+
+    fn catalog_slide_in_front(&mut self) {
+        let behind = self.aside.as_ref();
+        if behind.is_some_and(|p| p.library_view && p.open.is_some()) {
+            self.swap_aside();
+        }
+    }
+
+    /// The Viewer shows the catalog slide, every other place the project,
+    /// however the person or an agent got there.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sync_aside(&mut self) {
+        if self.aside.is_none() {
+        } else if self.current_place() == crate::nav::Place::Viewer {
+            self.catalog_slide_in_front();
+        } else {
+            self.project_in_front();
+        }
+    }
+
+    /// Save and let go of a catalog slide that is open behind its project,
+    /// before another takes its place. Whether there was one.
+    fn close_slide_behind(&mut self) -> bool {
+        if self.aside.as_ref().is_none_or(|p| !p.library_view) {
+            return false;
+        }
+        self.catalog_slide_in_front();
+        self.project_in_front();
+        self.aside.take().is_some_and(|p| p.open.is_some())
+    }
+
+    fn swap_aside(&mut self) {
+        // Saves to the session the slide belongs to.
+        self.project_autosave(f64::INFINITY, true);
+        std::mem::swap(&mut self.project, &mut self.aside);
+        self.ann_baseline = None;
+    }
+
+    /// The name of the project the open catalog slide can be added to.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn can_add_open_to(&self) -> Option<&str> {
+        let p = self.aside.as_ref().filter(|_| self.catalog_slide())?;
+        (!p.is_remote() && p.access.allows(patina_core::Action::Organise))
+            .then_some(p.info.name.as_str())
+    }
+
+    /// `catalog.add-open`: add the open catalog slide to the project that
+    /// was open before it, and carry on there.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn add_open_to_project(&mut self) -> Result<Value, String> {
+        let name = self.can_add_open_to().map(str::to_owned);
+        let name = name.ok_or("no catalog slide is open over a project it can be added to")?;
+        let slide = self.slide.as_ref().and_then(|s| s.uri.clone());
+        let uri = slide.ok_or("the open slide has no address")?;
+        self.project_in_front();
+        self.add_and_open(uri)?;
+        self.notice = Some(format!("Added to {name}."));
+        Ok(self.project_json())
+    }
+
+    /// Add a slide to the open session, unless it has it, and open it.
+    fn add_and_open(&mut self, uri: String) -> Result<(), String> {
+        let p = self.project.as_mut().ok_or("no project is open")?;
         let name = std::path::Path::new(&uri)
             .file_name()
             .map_or_else(|| uri.clone(), |n| n.to_string_lossy().into_owned());
@@ -1857,9 +1990,11 @@ impl State {
     /// another project does this, and review mode carries on through it.
     fn close_project_quietly(&mut self) {
         self.review = None;
+        let behind = self.close_slide_behind();
         self.project_autosave(f64::INFINITY, true);
         self.refresh_library();
-        if self.project.take().is_some_and(|p| p.open.is_some()) {
+        self.aside = None;
+        if self.project.take().is_some_and(|p| p.open.is_some()) || behind {
             // The slide belonged to the project; close it too.
             self.slide = None;
             if let Some(r) = &mut self.renderer {
@@ -3111,6 +3246,12 @@ impl crate::catalog::CatalogHost for State {
     fn catalog_config_dir(&self) -> Option<std::path::PathBuf> {
         self.config_dir.clone()
     }
+
+    fn open_public(&mut self, url: &str) -> Result<(), String> {
+        self.notice = None;
+        self.open_from_catalog(url);
+        self.notice.take().map_or(Ok(()), Err)
+    }
 }
 
 impl Viewer for State {
@@ -3921,6 +4062,12 @@ impl Viewer for State {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn catalog(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        match op {
+            "add-open" => return self.add_open_to_project(),
+            // These are about the open project.
+            "browse" | "add" | "plan" | "add-layer" => self.project_in_front(),
+            _ => {}
+        }
         crate::catalog::run(self, op, args)
     }
 
@@ -5380,6 +5527,7 @@ impl ViewerApp {
                 names_window: None,
                 readout: None,
                 project: None,
+                aside: None,
                 project_dialog: None,
                 recent_slides: options
                     .config_dir
@@ -6004,6 +6152,10 @@ impl ViewerApp {
                     self.state.nav.can_go_forward(),
                     &mut self.pending,
                 );
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(project) = self.state.can_add_open_to() {
+                    crate::nav::add_to_project(ui, project, &mut self.pending);
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let compact = ui.available_width() < 190.0;
                     crate::nav::find_anything(ui, compact, &mut self.pending);
@@ -6117,6 +6269,10 @@ impl ViewerApp {
                         self.state.nav.can_go_forward(),
                         &mut self.pending,
                     );
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some(project) = self.state.can_add_open_to() {
+                        crate::nav::add_to_project(ui, project, &mut self.pending);
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let compact = ui.available_width() < 190.0;
                         crate::nav::find_anything(ui, compact, &mut self.pending);
@@ -8891,23 +9047,29 @@ impl ViewerApp {
     }
 
     /// Compare's list of the project's slides: drag one onto a pane, or
-    /// click it to fill the first empty pane.
+    /// click it to fill the first empty pane or, if it is on the canvas
+    /// already, to make its pane the active one.
     fn slides_list(&mut self, ui: &mut egui::Ui) {
         let st = &mut self.state;
+        let shown: Vec<Option<String>> = (0..st.compare.pane_count())
+            .map(|k| st.pane_slide_id(k))
+            .collect();
         let Some(p) = &mut st.project else {
             ui.weak("Open a project to compare its slides.");
             return;
         };
-        let empty = st
-            .compare
-            .panes
-            .iter()
-            .position(Option::is_none)
-            .map_or(1, |i| i + 1);
+        // With one pane, a click makes room for a second beside it.
+        let empty = match st.compare.panes.iter().position(Option::is_none) {
+            Some(i) => Some(i + 1),
+            None => (st.compare.pane_count() < 2).then_some(1),
+        };
         let pending = &mut self.pending;
         let ctx = ui.ctx().clone();
         ui.strong("Slides");
-        ui.weak("Drag onto a pane, or click to open in the next empty pane.");
+        ui.weak(match empty {
+            Some(_) => "Click to open in the next empty pane, or drag onto a pane.",
+            None => "The panes are full: drag a slide onto the pane it should replace.",
+        });
         let slides: Vec<_> = p.visible.iter().map(|&i| p.slides[i].clone()).collect();
         let row = 40.0;
         let mut budget = 2;
@@ -8958,16 +9120,38 @@ impl ViewerApp {
                     if r.drag_started() {
                         r.dnd_set_drag_payload(payload);
                     }
+                    let pane = shown.iter().position(|id| id.as_deref() == Some(&*s.id));
                     if r.clicked() {
-                        pending.push((
-                            "compare.open",
-                            serde_json::json!({ "pane": empty, "slide": s.id.to_string() }),
-                        ));
+                        // A click never takes a slide off the canvas.
+                        match (pane, empty) {
+                            (Some(k), _) => pending
+                                .push(("compare.select-pane", serde_json::json!({ "pane": k }))),
+                            (None, Some(k)) => pending.push((
+                                "compare.open",
+                                serde_json::json!({ "pane": k, "slide": s.id.to_string() }),
+                            )),
+                            (None, None) => {
+                                st.notice = Some(format!(
+                                    "The panes are full. Drag {} onto the one it should replace.",
+                                    s.name
+                                ));
+                            }
+                        }
                     }
-                    r.on_hover_text(format!(
-                        "{}: drag onto a pane, or click for pane {empty}",
-                        s.name
-                    ));
+                    r.on_hover_text(match (pane, empty) {
+                        (Some(_), _) => {
+                            format!("{}: click to make its pane the active one", s.name)
+                        }
+                        (None, Some(_)) => {
+                            format!(
+                                "{}: click to open it in the empty pane, or drag it onto one",
+                                s.name
+                            )
+                        }
+                        (None, None) => {
+                            format!("{}: drag it onto the pane it should replace", s.name)
+                        }
+                    });
                 }
             });
         if budget == 0 {
@@ -11223,10 +11407,11 @@ impl eframe::App for ViewerApp {
         self.workflow_windows(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         {
+            self.state.sync_aside();
             if let Some(url) = self.state.catalog.want_open.take() {
                 // Show the slide: leave the catalog screen.
                 self.state.catalog.open = false;
-                self.state.open_target(&url);
+                self.state.open_from_catalog(&url);
             }
             if let Some(args) = self.state.catalog.want_add.take() {
                 self.invoke_ui("catalog.add-to-project", &args);
@@ -11735,6 +11920,7 @@ impl State {
                 self.nav.work = true;
             }
             Place::Projects => {
+                self.project_in_front();
                 self.close_catalog();
                 self.nav.home = false;
                 self.nav.work = false;
@@ -11751,6 +11937,7 @@ impl State {
                 }
             }
             Place::Viewer => {
+                self.catalog_slide_in_front();
                 self.close_catalog();
                 self.nav.home = false;
                 self.nav.work = false;
@@ -12018,7 +12205,13 @@ impl State {
             },
             Place::Viewer => {
                 let mut v = Vec::new();
-                if let Some(p) = project {
+                #[cfg(not(target_arch = "wasm32"))]
+                let from_catalog = self.catalog_slide();
+                #[cfg(target_arch = "wasm32")]
+                let from_catalog = false;
+                if from_catalog {
+                    v.push(crumb("Catalog", Some("go.catalog")));
+                } else if let Some(p) = project {
                     v.push(crumb(&p, Some("go.projects")));
                 }
                 let blind = self.review.as_ref().is_some_and(|r| r.blind);

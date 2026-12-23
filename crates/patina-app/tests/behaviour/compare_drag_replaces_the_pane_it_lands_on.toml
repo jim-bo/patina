@@ -1,0 +1,9 @@
+rule = "PANE-2"
+title = "Dragging a slide onto a full pane replaces the slide in that pane only"
+issue = 308
+start = "compare-both"
+
+[[steps]]
+drag = { from = "Demo multiplex", pane = 1 }
+expect = { "compare.panes.0.name" = "Demo multiplex", "compare.panes.1.name" = "Demo multiplex" }
+only = ["compare"]

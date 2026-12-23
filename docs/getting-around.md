@@ -17,7 +17,8 @@ At the foot of the rail, **Settings** opens the viewer preferences and
 [guided demos](guided-demos.md).
 
 Opening a slide or a project from any place takes you to it: a slide to
-the Viewer, a project to Projects.
+the Viewer, a project to Projects. What you can rely on everywhere is in
+[How Patina should behave](design.md).
 
 ## A project's tabs
 
@@ -47,7 +48,7 @@ and one card on the left holds what that task needs:
 | Look | Everything on the slide: annotations, cells and catalog layers, each with its count, colours and an eye to hide it; the channels (or brightness and colour); the slide's details |
 | Annotate | The class new shapes get, how annotations are drawn, and the list of them. The drawing tools and undo sit under the tabs |
 | Cells | Detected cells by type, **Detect cells…**, the measurement table, markers and gates, and selections, populations and plots |
-| Compare | The layout, how the panes move together, alignment and the lens, and the project's slides: drag one onto a pane, or click it to fill the next empty pane; then channels, brightness and contrast for each slide on the canvas |
+| Compare | The layout, how the panes move together, alignment and the lens, and the project's slides: drag one onto the pane it should go in, or click it to fill an empty pane or to make the pane it is in the active one; then channels, brightness and contrast for each slide on the canvas |
 | Review | Review mode: work through the cases a workflow hands you |
 
 The arrows at the top of the card fold it to a button that says what is on
@@ -78,7 +79,9 @@ desktop app.
 Next to the menus (in the title bar on a Mac) are **Back** and **Forward**
 (⌘[ and ⌘]) and a breadcrumb that says where you are, such as
 `Tonsil cohort › CRC-033 H&E`. Click the project in the breadcrumb to go
-to its browser.
+to its browser. A slide opened from the Data catalog is by itself, in no
+project, and reads `Catalog › its name`; **Add to** your open project is
+beside it.
 
 ## Menus and command search
 

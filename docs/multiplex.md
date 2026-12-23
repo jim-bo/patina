@@ -34,7 +34,8 @@ picks the nuclear channel by name (the earliest cycle's DNA/DAPI channel).
 ## Channel colours and ranges
 
 Click a channel's colour to change it, and set its display range with the min
-and max fields or the two-handle slider under its histogram. Below the
+and max fields or the two-handle slider under its histogram (the handle you
+press is the one that moves). Below the
 channels, **Auto** puts black at each channel's background level and saturates
 the brightest 0.1% of pixels, and **Min/Max** and **Full range** use the
 smallest and largest values or the whole pixel range. Each applies to every channel. Ranges

@@ -14,7 +14,7 @@ ready for patient data.
 
 | Goal | Finished when | Status | Next step |
 | --- | --- | --- | --- |
-| [Consistent, dependable UX](https://github.com/jim-bo/patina/milestone/8) | The design rules are written down, and the standard flows are tested against them | Research and a draft philosophy in progress | [Agree the philosophy (#313)](https://github.com/jim-bo/patina/issues/313), then [how to test it (#314)](https://github.com/jim-bo/patina/issues/314) |
+| [Consistent, dependable UX](https://github.com/jim-bo/patina/milestone/8) | The [design rules](../docs/design.md) hold, and the standard flows are tested against them | Rules written down and four bugs fixed, with the first behaviour files; most rules for agents are still to be built | [Cover the standard flows (#314)](https://github.com/jim-bo/patina/issues/314), then close the gaps the rules list |
 | [Trustworthy alignment](alignment.md) | The stated error can be relied on, and hard pairs are handled or refused | Partly done, nothing in progress | [Fix the stated error (#294)](https://github.com/jim-bo/patina/issues/294) |
 | [PHI testing](patient-data/phi-testing.md) | People who don't know the answers have scored the PHI check | Waiting for reviewers | [Blind review of 60 slides (#281)](https://github.com/jim-bo/patina/issues/281) |
 | [Ready for patient data](patient-data/README.md) | The remaining gaps in the HIPAA review are closed | First three steps done, nothing in progress | [Decide what a deleted project leaves behind (#283)](https://github.com/jim-bo/patina/issues/283) |
@@ -38,12 +38,6 @@ Work that belongs to no goal is in the
   ([#284](https://github.com/jim-bo/patina/issues/284)).
 - **A trial run of 100 catalog slides** on a Linux server, before preparing the
   whole catalog for patina.bio ([#286](https://github.com/jim-bo/patina/issues/286)).
-
-Four bugs found while using the Mac app are on hold while the design philosophy
-is written: [#308](https://github.com/jim-bo/patina/issues/308),
-[#309](https://github.com/jim-bo/patina/issues/309),
-[#311](https://github.com/jim-bo/patina/issues/311) and
-[#312](https://github.com/jim-bo/patina/issues/312).
 
 ## Built so far
 

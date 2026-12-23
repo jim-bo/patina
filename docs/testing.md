@@ -43,6 +43,41 @@ macOS and Windows run the same interactions and render, but skip the image
 comparison. Set `PATINA_SKIP_SNAPSHOTS=1` to skip it on Linux too, for example
 on a machine with a different GPU.
 
+### Behaviour files
+
+`tests/behaviour.rs` holds the app to the rules in
+[How Patina should behave](design.md). Each file in `tests/behaviour/` is one
+expected behaviour, played with a real pointer on the real app:
+
+```toml
+rule = "PANE-2"
+title = "Clicking a slide that is already showing makes its pane the active one"
+issue = 308
+start = "compare-both"
+
+[[steps]]
+click = "Demo multiplex"
+expect = { "compare.active" = 0 }
+only = ["compare.active"]
+```
+
+- `start`: `multiplex` (one slide open), `compare-one` or `compare-both` (one
+  or both panes filled), always in a project with two demo slides.
+- Each step does one thing: `click` a control by the name a screen reader
+  says, `drag` it `by` some points or onto a `pane`, or `run` a command where a
+  pointer can't reach.
+- `expect` is what must be so afterwards, by its path in the state: what
+  `state.get` returns, plus `place`, `compare`, `slides` (the project's, by name)
+  and `open` (the one in the main pane). `see` and
+  `not_see` are words on screen.
+- `only` lists all that may change. Anything else that does fails the test,
+  which is how a click that quietly does more than it says is caught. Use it
+  wherever the step has no wider effect.
+
+A new file goes in the list in `behaviour.rs`. For a bug, write the file first
+and see it fail. A control that can't be found by name breaks CTRL-3: give it a
+name rather than a position.
+
 ## 3. End to end with `--automation`
 
 The release binary takes scripted commands, either from a file or a local

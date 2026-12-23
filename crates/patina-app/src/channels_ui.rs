@@ -354,8 +354,17 @@ fn channel_row(
             });
         });
         let width = ui.available_width();
-        touched |=
-            range_slider(ui, width, &mut d.min, &mut d.max, (lo, hi), d.color, stats).changed();
+        touched |= range_slider(
+            ui,
+            &label,
+            width,
+            &mut d.min,
+            &mut d.max,
+            (lo, hi),
+            d.color,
+            stats,
+        )
+        .changed();
     });
     if d.max <= d.min {
         d.max = d.min + if is_float(pixel_type) { 1e-3 } else { 1.0 };
@@ -380,11 +389,21 @@ fn slider_bounds(d: &ChannelDisplay, t: PixelType, stats: Option<&ChannelStats>)
     if hi > lo { (lo, hi) } else { (lo, lo + 1.0) }
 }
 
+/// What a press on a [`range_slider`] took hold of: where it began, and the
+/// upper handle or the lower one once that is known.
+#[derive(Debug, Default, Clone, Copy)]
+struct Grab {
+    from: f32,
+    upper: Option<bool>,
+}
+
 /// A slider with handles for min and max. The channel's histogram (log
 /// scale) stands on the track, and the track ramps from black to the
 /// channel's colour between the handles.
+#[allow(clippy::too_many_arguments)]
 fn range_slider(
     ui: &mut egui::Ui,
+    name: &str,
     width: f32,
     min: &mut f32,
     max: &mut f32,
@@ -401,26 +420,51 @@ fn range_slider(
     let to_x = |v: f32| rect.left() + ((v - lo) / (hi - lo)).clamp(0.0, 1.0) * rect.width();
     let to_v = |x: f32| lo + ((x - rect.left()) / rect.width()).clamp(0.0, 1.0) * (hi - lo);
 
-    // Which handle a drag moves: the nearer one when it starts.
+    // Each handle is a control of its own, so that a screen reader, a test
+    // and an agent can find it by name.
+    let track_y = rect.top() + HIST + 7.0;
+    let handles = [("black at", *min), ("white at", *max)].map(|(end, v)| {
+        let at = Rect::from_center_size(Pos2::new(to_x(v), track_y), Vec2::splat(2.0 * HANDLE));
+        let r = ui.interact(at, resp.id.with(end), Sense::DRAG);
+        r.widget_info(|| egui::WidgetInfo::slider(true, f64::from(v), format!("{name}: {end}")));
+        r
+    });
+
+    // Which handle moves is settled when the button goes down, and holds
+    // until it is let go: the nearer one. Where the two are in one place,
+    // the way the pointer goes says which.
+    let held = resp.is_pointer_button_down_on()
+        || handles
+            .iter()
+            .any(egui::Response::is_pointer_button_down_on);
     let id = resp.id.with("handle");
-    if let Some(p) = resp.interact_pointer_pos() {
-        let grab_max = if resp.drag_started() || resp.clicked() {
-            let g = (p.x - to_x(*max)).abs() < (p.x - to_x(*min)).abs();
-            ui.data_mut(|m| m.insert_temp(id, g));
-            g
-        } else {
-            ui.data(|m| m.get_temp(id)).unwrap_or(false)
-        };
-        let v = to_v(p.x);
+    if held && let Some(p) = ui.input(|i| i.pointer.interact_pos()) {
+        let grabbed: Option<Grab> = ui.data(|m| m.get_temp(id));
+        let from = grabbed.map_or(p.x, |g| g.from);
+        let (x0, x1) = (to_x(*min), to_x(*max));
+        let upper = grabbed.and_then(|g| g.upper).or_else(|| {
+            if x1 - x0 >= 1.0 {
+                Some((from - x1).abs() < (from - x0).abs())
+            } else if (p.x - from).abs() >= 1.0 {
+                Some(p.x > from)
+            } else {
+                None
+            }
+        });
+        ui.data_mut(|m| m.insert_temp(id, Grab { from, upper }));
         let before = (*min, *max);
-        if grab_max {
-            *max = v.max(*min);
-        } else {
-            *min = v.min(*max);
+        match upper {
+            // A press alone on a handle leaves it where it is.
+            _ if p.x == from && handles.iter().any(|h| h.rect.contains(p)) => {}
+            Some(true) => *max = to_v(p.x).max(*min),
+            Some(false) => *min = to_v(p.x).min(*max),
+            None => {}
         }
         if (*min, *max) != before {
             resp.mark_changed();
         }
+    } else {
+        ui.data_mut(|m| m.remove_temp::<Grab>(id));
     }
 
     let painter = ui.painter_at(full.expand(2.0));
