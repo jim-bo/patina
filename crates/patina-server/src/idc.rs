@@ -559,9 +559,34 @@ pub(crate) async fn import(
             let total: i64 = picked.iter().map(|s| s.instances).sum();
             pr.set_total(total.max(1) as usize);
             let (mut stored, mut failed, mut bytes) = (0usize, Vec::<String>::new(), 0u64);
+            let mut reused = 0usize;
+            for study in &studies {
+                if let Err(e) = st2.db.mark_dicom_public(study, "idc") {
+                    log::warn!("study {study}: {e}");
+                }
+            }
             for s in &picked {
                 if pr.cancelled() {
                     return Err(patina_core::analysis::CANCELLED.into());
+                }
+                // A series the archive already holds whole (kept by
+                // `[dicom] keep_public_studies`) is not downloaded again.
+                let have = archive
+                    .instances(&s.series_uid)
+                    .map(|v| v.len())
+                    .unwrap_or(0);
+                if s.instances > 0
+                    && have as i64 >= s.instances
+                    && !matches!(
+                        st2.db.claim_dicom_study(&p, &s.study_uid, &user.login),
+                        Ok(crate::db::Claim::Taken) | Err(_)
+                    )
+                {
+                    reused += have;
+                    for _ in 0..have {
+                        pr.step();
+                    }
+                    continue;
                 }
                 pr.set_message(format!(
                     "{} {} {}",
@@ -589,10 +614,11 @@ pub(crate) async fn import(
                 "dicom.idc_import",
                 Some(&p),
                 studies.first().map(String::as_str),
-                json!({"stored": stored, "failed": failed.len(), "studies": studies}),
+                json!({"stored": stored, "reused": reused, "failed": failed.len(), "studies": studies}),
             );
             Ok(json!({
                 "stored": stored,
+                "reused": reused,
                 "failed": failed,
                 "bytes": bytes,
                 "studies": studies,

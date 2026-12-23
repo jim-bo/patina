@@ -62,8 +62,14 @@ by a web page) also needs the `x-patina-csrf` header.
 - **One project per study.** A study belongs to the project that first
   stored it. Another project's files for the same study are refused (failure
   reason `0124`, not authorised), and other projects cannot see it. When a
-  project goes to the trash, its studies stay in the archive, still held
-  by it, so bringing the project back loses nothing.
+  project goes to the trash, it lets go of its studies, and their files
+  are deleted from the archive, so the space comes back and another
+  project may store the same study. The project file in `trash/` does not
+  hold the scans: bringing it back does not bring them back. With
+  `[dicom] keep_public_studies = true`, the files of studies pulled from
+  the Imaging Data Commons stay, and the next pull of the same series
+  uses them without downloading (the job's result counts them as
+  `reused`).
 - **Cut-off and damaged files are refused** (`C000`) before anything is
   written, so they never replace a good copy of the same instance.
 - **Retrieve URLs are absolute**, built from `[server] public_url` or the
@@ -194,6 +200,7 @@ into a project's archive. It fetches them from IDC's own public copy
 [dicom]
 idc_version = "26.0.0"
 idc_max_gb = 20
+keep_public_studies = false   # true: keep pulled studies when their project is deleted
 ```
 
 To use an Orthanc server as the archive instead, add to `server.toml`:

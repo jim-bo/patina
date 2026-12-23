@@ -449,6 +449,7 @@ impl Server {
         if let Some(name) = from.file_name() {
             std::fs::rename(&from, trash.join(name))?;
         }
+        self.release_project_dicom(p);
         Ok(())
     }
 
