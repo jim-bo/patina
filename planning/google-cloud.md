@@ -4,8 +4,8 @@
 when idle.
 
 **Status, 2026-12-23:** the design is written and its overall architecture is
-agreed. The databases and the first test are chosen, and the first two steps
-are being built. The decisions are in
+agreed. The first test on Cloud Run passed, and all the server's records go
+through the storage interface. Firestore is next. The decisions are in
 [#298](https://github.com/jim-bo/patina/issues/298).
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/7).
 
@@ -35,18 +35,25 @@ of them pass the same tests. Build order: the interface with SQLite only, then
 Firestore, then Postgres.
 
 The interface is `crates/patina-server/src/records.rs`, and the tests are
-`crates/patina-server/tests/records.rs`. It covers what is in `server.db`:
-accounts, sign-ins, groups, the list of projects, annotation history, reviews
-and the log of changes. Still tied to SQLite files on one machine:
+`crates/patina-server/tests/records.rs`. A new database has to supply four
+parts:
 
-- the contents of each project (`patina_core::ProjectStore`), which must also
-  take who made a change with each save, not set it beforehand;
-- the job list and the access log.
+| Part | What it holds | SQLite file |
+| --- | --- | --- |
+| Accounts and records | Sign-ins, groups, the list of projects, annotation history, reviews, the log of changes | `server.db` |
+| Project contents | Slides, datasets, tags, annotations and detections; who made a change goes with each change | One file a project |
+| Job list | Jobs, how far they got and how they ended | `jobs.db` |
+| Access log | Who looked at what | `access.db` |
 
-One thing to settle before Firestore: a request whose browser goes away is
-dropped at its next wait. SQLite answers without waiting, so nothing is dropped
-today. With a database across the network, a change and its line in the log must
-still both happen.
+To settle before Firestore, and before more than one copy of the API runs:
+
+- **Dropped requests.** A request whose browser goes away is dropped at its
+  next wait. SQLite answers without waiting, so nothing is dropped today. With
+  a database across the network, a change and its line in the log must still
+  both happen.
+- **What one copy keeps in memory.** The queue of jobs and which worker has
+  which job, the lock that keeps two changes to one project apart, and one-time
+  sign-in codes are in the server's memory. Several copies have to share them.
 
 | | Firestore (first after SQLite) | Postgres on Cloud SQL (fallback) |
 | --- | --- | --- |
@@ -88,7 +95,8 @@ neither says what a visitor far away or on a bad day would see.
 | 1. Common interface for places that run jobs | Done | [#222](https://github.com/jim-bo/patina/pull/222) |
 | 2. Choose the design and agree the first small test | Done | [#298](https://github.com/jim-bo/patina/issues/298) |
 | 3. Small tests on public slides, estimated at under $25 | First test passed; the others not started | |
-| 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319) |
+| 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319), PR_LINK |
+| 3b. Firestore behind the interface | Not started | |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |
 
 ## Rules

@@ -16,11 +16,10 @@ use std::sync::{Arc, Mutex};
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use patina_core::project::{ProjectStore, SlideQuery};
+use patina_core::project::SlideQuery;
 use patina_core::{Action, JobStatus, Progress};
 use patina_phi::images::{Ocrs, TextReader};
 use patina_phi::{Options, Rules};
-use pollster::block_on;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -185,7 +184,8 @@ impl Server {
             .filter_map(Value::as_str)
             .collect();
         let (_, _, h) = crate::sync::wait(self.visible(&user, &project)).ok()?;
-        let all = block_on(h.store.query_slides(&p_id(&h), &SlideQuery::default())).ok()?;
+        let all =
+            crate::sync::wait(h.store.query_slides(&p_id(&h), &SlideQuery::default())).ok()?;
         let left = all
             .into_iter()
             .filter(|s| want.contains(s.id.as_str()))
@@ -277,9 +277,8 @@ impl Server {
         let (_, _, h) = crate::sync::wait(self.visible(&user, project)).map_err(|e| e.message)?;
         let done = {
             let _guard = h.write.blocking_lock();
-            h.store.set_actor(&user.login);
-            block_on(patina_phi::record::record(
-                &h.store,
+            crate::sync::wait(patina_phi::record::record(
+                &*h.store,
                 &p_id(&h),
                 &slide.to_owned(),
                 &report,

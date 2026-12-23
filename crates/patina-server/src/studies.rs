@@ -20,7 +20,6 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use patina_core::project::ProjectStore;
 use patina_core::study::{
     AiModel, Mode, REFERENCE, Read, ReadEvent, ReadStatus, Study, StudyStatus, TrailStep, progress,
 };
@@ -299,7 +298,7 @@ pub(crate) async fn open(
         .project(&s.project)
         .await?
         .ok_or_else(|| ApiError::bad("the study's project no longer exists"))?;
-    let h = st.handle(&row)?;
+    let h = st.handle(&row, &row.owner).await?;
     for case in &s.cases {
         h.store
             .get_slide(&p_id(&h), &case.slide)
@@ -765,7 +764,7 @@ pub(crate) async fn ai_from_detections(
         .project(&s.project)
         .await?
         .ok_or_else(|| ApiError::bad("the study's project no longer exists"))?;
-    let h = st.handle(&row)?;
+    let h = st.handle(&row, &row.owner).await?;
     let (mut done, mut missing) = (Vec::new(), Vec::new());
     for case in &s.cases {
         let Some(blob) = h.store.load_detections(&p_id(&h), &case.slide).await? else {
@@ -952,7 +951,7 @@ async fn case_source(
         .project(&s.project)
         .await?
         .ok_or_else(|| ApiError::not_found("the study's project"))?;
-    let h = st.handle(&row)?;
+    let h = st.handle(&row, &row.owner).await?;
     let uri = h.store.get_slide(&p_id(&h), &slide).await?.uri;
     let sources = st.sources.clone();
     let key = uri.clone();

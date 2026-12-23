@@ -20,9 +20,10 @@
 //! - Times are RFC 3339 in UTC, set here and not by the caller, unless a
 //!   method takes one.
 //!
-//! A project's own contents (slides, datasets, annotations) are not here but
-//! behind [`patina_core::ProjectStore`]. Jobs and the access log still have
-//! SQLite files of their own ([`crate::jobs`], [`crate::access_log`]).
+//! Three more kinds of data are interfaces of their own, because each may be
+//! kept apart from the rest: the projects' contents ([`ProjectContents`]:
+//! slides, datasets, annotations), the job list ([`JobRecords`]) and the
+//! access log ([`AccessRecords`]).
 
 use std::collections::HashMap;
 use std::ops::Deref;
@@ -32,9 +33,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use patina_core::study::{Read, ReadSummary, Study};
 use patina_core::work::{Assignment, Workflow};
-use patina_core::{GroupRole, PermissionLevel, Result, RevisionInfo};
+use patina_core::{GroupRole, PermissionLevel, ProjectStore, Result, RevisionInfo};
 
+use crate::access_log::{AccessEntry, Filter};
 use crate::db::*;
+use crate::job_db::JobRow;
 
 /// The whole interface. A type that has every part has this one too.
 pub trait Records:
@@ -584,4 +587,84 @@ pub trait WorkflowRecords: Send + Sync {
         assignee: Option<&str>,
         by: &str,
     ) -> Result<usize>;
+}
+
+/// The job list, so that it outlives a restart. The server works from a copy
+/// in memory and writes each change here.
+#[async_trait]
+pub trait JobRecords: Send + Sync {
+    async fn add_job(&self, job: &JobRow) -> Result<()>;
+
+    /// Keep how far a job got and how it ended. What it is (`spec`, `seq`,
+    /// `created`) stays as added. A job that was removed stays removed, and
+    /// one that is done, failed or cancelled stays as it ended.
+    async fn save_job(&self, job: &JobRow) -> Result<()>;
+
+    async fn remove_jobs(&self, ids: &[String]) -> Result<()>;
+
+    /// Remove all finished jobs but the `keep` newest.
+    async fn forget_finished_jobs(&self, keep: usize) -> Result<()>;
+
+    /// Every job, oldest first.
+    async fn jobs(&self) -> Result<Vec<JobRow>>;
+}
+
+/// The access log: who looked at what. It only grows, and there is no way
+/// here to change or remove an entry.
+#[async_trait]
+pub trait AccessRecords: Send + Sync {
+    /// Write an entry and return it with its id, time and hash, which are
+    /// set here. Ids go up by one from 1, and each entry's hash is
+    /// [`AccessEntry::hash_after`] the one before it, also when several
+    /// copies of the server write at once.
+    async fn append(&self, entry: AccessEntry) -> Result<AccessEntry>;
+
+    /// Matching entries, newest first.
+    async fn newest(&self, f: &Filter, limit: usize) -> Result<Vec<AccessEntry>>;
+
+    /// Matching entries with an id above `id`, oldest first.
+    async fn after(&self, f: &Filter, id: i64, limit: usize) -> Result<Vec<AccessEntry>>;
+
+    /// The last entry of `log` (`access` or `audit`) copied to
+    /// `[access_log] export_dir`, 0 for none.
+    async fn shipped(&self, log: &str) -> Result<i64>;
+
+    async fn set_shipped(&self, log: &str, id: i64) -> Result<()>;
+}
+
+/// What [`ProjectContents::create`] made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewProject {
+    /// The project's id.
+    pub id: String,
+    /// Where its contents are, for [`ProjectContents::open`]. The accounts
+    /// database keeps it with the project ([`Accounts::add_project`]).
+    pub place: String,
+}
+
+/// Where the contents of projects are kept. What can be done with one
+/// project's is [`ProjectStore`], which the desktop app uses too.
+///
+/// A slide's, dataset's or registration's id is a string this gives out; only
+/// it knows what the string means.
+#[async_trait]
+pub trait ProjectContents: Send + Sync {
+    /// Make an empty project. `id`, when the caller chooses it, is a
+    /// lower-case UUID that no project has yet.
+    async fn create(
+        &self,
+        id: Option<&str>,
+        name: &str,
+        description: &str,
+        by: &str,
+    ) -> Result<NewProject>;
+
+    /// The contents at `place`, for the person `by`: changes made through
+    /// what this returns are recorded as theirs, whoever else is changing
+    /// the project. Cheap enough to call for each request.
+    async fn open(&self, place: &str, by: &str) -> Result<Arc<dyn ProjectStore>>;
+
+    /// Set a deleted project's contents aside, where an administrator can
+    /// still get at them.
+    async fn trash(&self, place: &str) -> Result<()>;
 }

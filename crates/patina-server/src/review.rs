@@ -42,7 +42,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::Action;
 use patina_core::case_approval as approval;
-use patina_core::project::{ProjectStore, Slide, SlideFilter, SlideQuery};
+use patina_core::project::{Slide, SlideFilter, SlideQuery};
 use patina_core::review::{
     self as rv, DEFAULT_TAG, Decision, KEY_AT, KEY_BY, KEY_NOTE, KEY_ORDER, SOURCE,
 };
@@ -455,7 +455,7 @@ async fn any_slide(h: &Handle, slide: &str) -> ApiResult<Slide> {
 }
 
 async fn sheet_json(h: &Handle, slide: &String) -> ApiResult<Value> {
-    let (s, sheet) = sheet::load(&h.store, &p_id(h), slide).await?;
+    let (s, sheet) = sheet::load(&*h.store, &p_id(h), slide).await?;
     let mut v = sheet.to_json();
     review_triage::add_to_sheet(&mut v, &s);
     v["slide"] = json!({ "id": s.id, "name": s.name });
@@ -561,7 +561,7 @@ pub(crate) async fn answer(
     };
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let s = any_slide(&h, &b.slide).await?;
-    let (_, built) = sheet::load(&h.store, &p_id(&h), &s.id).await?;
+    let (_, built) = sheet::load(&*h.store, &p_id(&h), &s.id).await?;
     let new = sheet::answer(&built, &sheet::answers(&s), &b.key, a).map_err(ApiError::bad)?;
     h.store
         .set_metadata(
@@ -643,7 +643,7 @@ pub(crate) async fn suggest(
     }
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let s = any_slide(&h, &b.slide).await?;
-    let (_, built) = sheet::load(&h.store, &p_id(&h), &s.id).await?;
+    let (_, built) = sheet::load(&*h.store, &p_id(&h), &s.id).await?;
     let new = sheet::suggest(&built, &sheet::suggestions(&s), &given, &c.user.login)
         .map_err(ApiError::bad)?;
     h.store
@@ -804,7 +804,7 @@ pub(crate) async fn sign_off_clean(
                 continue;
             }
         };
-        let (_, built) = sheet::load(&h.store, &p_id(&h), &s.id).await?;
+        let (_, built) = sheet::load(&*h.store, &p_id(&h), &s.id).await?;
         let changed = if sheet::clean(&built) {
             file_changed(&s).await
         } else {
@@ -894,7 +894,7 @@ pub(crate) async fn approve_case(
     }
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let pid = p_id(&h);
-    let found = approval::load(&h.store, &pid, &b.case, &b.slides)
+    let found = approval::load(&*h.store, &pid, &b.case, &b.slides)
         .await
         .map_err(|e| match e {
             patina_core::PatinaError::Forbidden(why) => ApiError::bad(why),
@@ -969,7 +969,7 @@ pub(crate) async fn sign_off(
 ) -> ApiResult<Json<Value>> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let s = any_slide(&h, &b.slide).await?;
-    let (_, built) = sheet::load(&h.store, &p_id(&h), &s.id).await?;
+    let (_, built) = sheet::load(&*h.store, &p_id(&h), &s.id).await?;
     let (state, pairs) = sheet::sign_off(&built, &c.user.login, Some(db::now()), b.note.clone())
         .map_err(ApiError::bad)?;
     if let Some(why) = file_changed(&s).await {
@@ -1087,7 +1087,7 @@ pub(crate) async fn make_copy(
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     let s = any_slide(&h, &b.slide).await?;
     let dir = st.config().data_dir.join("deidentified").join(&p);
-    let made = patina_phi::deid::make_copy(&h.store, &p_id(&h), &s.id, &dir, &c.user.login)
+    let made = patina_phi::deid::make_copy(&*h.store, &p_id(&h), &s.id, &dir, &c.user.login)
         .await
         .map_err(|e| ApiError::bad(e.to_string()))?;
     st.db

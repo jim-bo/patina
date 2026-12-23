@@ -38,7 +38,6 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
-use patina_core::project::ProjectStore;
 use patina_core::{Action, ChannelDisplay, Channels, DisplayAdjust, TileSource};
 use patina_figure::export::Format;
 use patina_figure::render::Options;

@@ -211,7 +211,7 @@ fn an_unapproved_agent_gets_only_cleared_slides() {
     // The log has who was refused, and which AI was not.
     drop(a);
     let log = AccessLog::open(dir.path(), &AccessLogConfig::default()).unwrap();
-    let all = log.list(&Filter::default(), 1000).unwrap();
+    let all = patina_server::wait(log.list(&Filter::default(), 1000)).unwrap();
     let no = all
         .iter()
         .find(|e| e.action == "agent.refused" && e.detail["command"] == "objects.get");

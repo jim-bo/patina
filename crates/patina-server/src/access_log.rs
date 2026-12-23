@@ -25,7 +25,7 @@
 //! the words of a search.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -35,15 +35,17 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, RequestExt};
 use patina_core::{Action, PatinaError};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::access_db::SqliteAccess;
 use crate::error::ErrorBody;
 use crate::error::{ApiError, ApiResult};
+use crate::records::AccessRecords;
 use crate::server::{AGENT_HEADER, Caller, Server, St, require_admin};
 use crate::sso::Peer;
+use crate::sync::wait;
 
 /// `[access_log]` in the config file.
 #[derive(Debug, Clone, Deserialize)]
@@ -314,7 +316,9 @@ impl AccessEntry {
         .join(",")
     }
 
-    fn hash_after(&self, prev: &str) -> String {
+    /// What its hash must be when it follows the entry with the hash `prev`
+    /// (empty for the first).
+    pub fn hash_after(&self, prev: &str) -> String {
         let body = json!([
             prev,
             self.id,
@@ -366,197 +370,63 @@ pub struct Verified {
     pub last_hash: Option<String>,
 }
 
-const SCHEMA: &str = r#"
-CREATE TABLE IF NOT EXISTS access (
-    id INTEGER PRIMARY KEY,
-    at TEXT NOT NULL,
-    actor TEXT NOT NULL,
-    session TEXT NOT NULL,
-    address TEXT,
-    client TEXT,
-    agent INTEGER NOT NULL,
-    action TEXT NOT NULL,
-    project TEXT,
-    target TEXT,
-    image TEXT,
-    detail TEXT NOT NULL,
-    hash TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS access_project ON access(project, id);
-CREATE INDEX IF NOT EXISTS access_target ON access(target, id);
-CREATE INDEX IF NOT EXISTS access_image ON access(image, id);
-CREATE INDEX IF NOT EXISTS access_actor ON access(actor, id);
-CREATE TRIGGER IF NOT EXISTS access_no_update BEFORE UPDATE ON access
-    BEGIN SELECT RAISE(ABORT, 'the access log is append-only'); END;
-CREATE TRIGGER IF NOT EXISTS access_no_delete BEFORE DELETE ON access
-    BEGIN SELECT RAISE(ABORT, 'the access log is append-only'); END;
--- How far each log has been copied to `export_dir`.
-CREATE TABLE IF NOT EXISTS shipped (log TEXT PRIMARY KEY, id INTEGER NOT NULL);
-"#;
-
-const COLS: &str =
-    "id, at, actor, session, address, client, agent, action, project, target, image, detail, hash";
-
-fn select() -> String {
-    format!(
-        "SELECT {COLS} FROM access
-         WHERE (?1 IS NULL OR project = ?1) AND (?2 IS NULL OR actor = ?2 COLLATE NOCASE)
-           AND (?3 IS NULL OR action = ?3) AND (?4 IS NULL OR target = ?4 OR image = ?4)
-           AND (?5 IS NULL OR at >= ?5) AND (?6 IS NULL OR at < ?6)
-           AND (?7 IS NULL OR id < ?7) AND id > ?8"
-    )
-}
-
-/// What [`select`] takes, then `LIMIT`.
-macro_rules! filter_params {
-    ($f:expr, $after:expr, $limit:expr) => {
-        params![
-            $f.project, $f.actor, $f.action, $f.target, $f.since, $f.until, $f.before, $after,
-            $limit
-        ]
-    };
-}
-
-fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AccessEntry> {
-    let detail: String = r.get(11)?;
-    Ok(AccessEntry {
-        id: r.get(0)?,
-        at: r.get(1)?,
-        actor: r.get(2)?,
-        session: r.get(3)?,
-        address: r.get(4)?,
-        client: r.get(5)?,
-        agent: r.get(6)?,
-        action: r.get(7)?,
-        project: r.get(8)?,
-        target: r.get(9)?,
-        image: r.get(10)?,
-        // An edit that breaks the JSON must break the chain, not reading.
-        detail: serde_json::from_str(&detail).unwrap_or(Value::String(detail)),
-        hash: r.get(12)?,
-    })
-}
-
-fn sql(e: rusqlite::Error) -> PatinaError {
-    PatinaError::Backend(format!("access log: {e}"))
-}
-
+/// The log: what is kept, behind [`AccessRecords`], and what was read lately,
+/// so that it is not written twice.
 pub struct AccessLog {
-    conn: Mutex<Connection>,
+    records: Box<dyn AccessRecords>,
     /// Reads written lately: who, from which sign-in, of what.
-    recent: moka::sync::Cache<String, ()>,
+    recent: moka::future::Cache<String, ()>,
     config: AccessLogConfig,
 }
 
 impl AccessLog {
     /// Open the log in the data folder, creating it if needed.
     pub fn open(dir: &Path, config: &AccessLogConfig) -> patina_core::Result<Self> {
-        std::fs::create_dir_all(dir)?;
-        let path = dir.join("access.db");
-        let conn = Connection::open(&path).map_err(sql)?;
-        // Made for this user alone; SQLite gives its side files the same mode.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
-        }
-        Self::init(conn, config)
+        Ok(Self::new(SqliteAccess::open(dir)?, config))
     }
 
     pub fn in_memory(config: &AccessLogConfig) -> patina_core::Result<Self> {
-        Self::init(Connection::open_in_memory().map_err(sql)?, config)
+        Ok(Self::new(SqliteAccess::in_memory()?, config))
     }
 
-    fn init(conn: Connection, config: &AccessLogConfig) -> patina_core::Result<Self> {
-        conn.execute_batch(
-            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;",
-        )
-        .map_err(sql)?;
-        conn.execute_batch(SCHEMA).map_err(sql)?;
-        Ok(Self {
-            conn: Mutex::new(conn),
-            recent: moka::sync::Cache::builder()
+    /// The log kept in `records`.
+    pub fn new(records: impl AccessRecords + 'static, config: &AccessLogConfig) -> Self {
+        Self {
+            records: Box::new(records),
+            recent: moka::future::Cache::builder()
                 .max_capacity(100_000)
                 .time_to_live(Duration::from_secs(config.repeat_minutes.max(1) * 60))
                 .build(),
             config: config.clone(),
-        })
+        }
     }
 
     pub fn config(&self) -> &AccessLogConfig {
         &self.config
     }
 
-    fn with<T>(
-        &self,
-        f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
-    ) -> patina_core::Result<T> {
-        let mut c = self
-            .conn
-            .lock()
-            .map_err(|_| PatinaError::Backend("access log: lock poisoned".into()))?;
-        f(&mut c).map_err(sql)
-    }
-
     /// Write an entry; its id, time and hash are filled in here.
-    pub fn write(&self, mut e: AccessEntry) -> patina_core::Result<AccessEntry> {
-        self.with(|c| {
-            // Takes the write lock before reading the last hash, so two
-            // processes on one log cannot both follow the same entry.
-            let t = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let last: Option<(i64, String)> = t
-                .query_row(
-                    "SELECT id, hash FROM access ORDER BY id DESC LIMIT 1",
-                    [],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .optional()?;
-            let (id, prev) = last.unwrap_or_default();
-            e.id = id + 1;
-            e.at = crate::db::now();
-            e.hash = e.hash_after(&prev);
-            t.execute(
-                &format!(
-                    "INSERT INTO access ({COLS})
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)"
-                ),
-                params![
-                    e.id,
-                    e.at,
-                    e.actor,
-                    e.session,
-                    e.address,
-                    e.client,
-                    e.agent,
-                    e.action,
-                    e.project,
-                    e.target,
-                    e.image,
-                    e.detail.to_string(),
-                    e.hash
-                ],
-            )?;
-            t.commit()?;
-            Ok(e)
-        })
+    pub async fn write(&self, e: AccessEntry) -> patina_core::Result<AccessEntry> {
+        self.records.append(e).await
     }
 
     /// Write an entry unless the same sign-in read the same thing lately.
     /// Of several requests at once, one writes and the rest wait for it.
-    pub fn write_once(&self, e: AccessEntry) -> Result<(), String> {
+    pub async fn write_once(&self, e: AccessEntry) -> Result<(), String> {
         let key = repeat_key(&e);
-        self.write_once_as(key, e)
+        self.write_once_as(key, e).await
     }
 
     /// [`Self::write_once`], where `key` is the entry's [`repeat_key`] from
     /// before anything was added to it.
-    fn write_once_as(&self, key: String, e: AccessEntry) -> Result<(), String> {
-        let write = || self.write(e).map(|_| ()).map_err(|e| e.to_string());
+    async fn write_once_as(&self, key: String, e: AccessEntry) -> Result<(), String> {
+        let write = async { self.write(e).await.map(|_| ()).map_err(|e| e.to_string()) };
         if self.config.repeat_minutes == 0 {
-            return write();
+            return write.await;
         }
         self.recent
             .try_get_with(key, write)
+            .await
             .map_err(|e| e.to_string())
     }
 
@@ -566,15 +436,13 @@ impl AccessLog {
     }
 
     /// Matching entries, newest first.
-    pub fn list(&self, f: &Filter, limit: usize) -> patina_core::Result<Vec<AccessEntry>> {
-        self.with(|c| {
-            c.prepare(&format!("{} ORDER BY id DESC LIMIT ?9", select()))?
-                .query_map(filter_params!(f, 0, limit as i64), row)?
-                .collect()
-        })
+    pub async fn list(&self, f: &Filter, limit: usize) -> patina_core::Result<Vec<AccessEntry>> {
+        self.records.newest(f, limit).await
     }
 
-    /// Call `each` with every matching entry, oldest first.
+    /// Call `each` with every matching entry, oldest first. This,
+    /// [`Self::verify`] and [`Self::ship`] read the whole log a page at a
+    /// time and block the thread while they do.
     pub fn each(
         &self,
         f: &Filter,
@@ -582,12 +450,7 @@ impl AccessLog {
     ) -> std::io::Result<()> {
         let mut last = 0;
         loop {
-            let page: Vec<AccessEntry> = self
-                .with(|c| {
-                    c.prepare(&format!("{} ORDER BY id LIMIT ?9", select()))?
-                        .query_map(filter_params!(f, last, 5000), row)?
-                        .collect()
-                })
+            let page = wait(self.records.after(f, last, 5000))
                 .map_err(|e| std::io::Error::other(e.to_string()))?;
             let Some(e) = page.last() else { return Ok(()) };
             last = e.id;
@@ -595,23 +458,13 @@ impl AccessLog {
         }
     }
 
-    /// Entries after `id`, oldest first.
-    fn after(&self, id: i64, limit: usize) -> patina_core::Result<Vec<AccessEntry>> {
-        self.with(|c| {
-            c.prepare(&format!(
-                "SELECT {COLS} FROM access WHERE id > ?1 ORDER BY id LIMIT ?2"
-            ))?
-            .query_map(params![id, limit as i64], row)?
-            .collect()
-        })
-    }
-
     /// Check that every entry follows from the one before it.
     pub fn verify(&self) -> patina_core::Result<Verified> {
+        let all = Filter::default();
         let (mut last, mut prev) = (0, String::new());
         loop {
             // A page at a time, so writers are not kept waiting.
-            let page = self.after(last, 5000)?;
+            let page = wait(self.records.after(&all, last, 5000))?;
             if page.is_empty() {
                 break;
             }
@@ -636,27 +489,6 @@ impl AccessLog {
         })
     }
 
-    fn shipped(&self, log: &str) -> patina_core::Result<i64> {
-        self.with(|c| {
-            Ok(
-                c.query_row("SELECT id FROM shipped WHERE log = ?1", [log], |r| r.get(0))
-                    .optional()?
-                    .unwrap_or(0),
-            )
-        })
-    }
-
-    fn set_shipped(&self, log: &str, id: i64) -> patina_core::Result<()> {
-        self.with(|c| {
-            c.execute(
-                "INSERT INTO shipped (log, id) VALUES (?1, ?2)
-                 ON CONFLICT (log) DO UPDATE SET id = ?2",
-                params![log, id],
-            )
-        })?;
-        Ok(())
-    }
-
     /// Copy the entries not yet copied into `dir`, one finished file a
     /// batch: `access-<first id>-<last id>.jsonl`, and `audit-...` for the
     /// log of changes. A file appears whole or not at all and is never
@@ -665,25 +497,32 @@ impl AccessLog {
     /// each line's `id` tells.
     pub fn ship(&self, db: Option<&crate::db::Db>, dir: &Path) -> patina_core::Result<usize> {
         const BATCH: usize = 10_000;
+        let all = Filter::default();
         std::fs::create_dir_all(dir)?;
         let mut files = 0;
         loop {
-            let rows = self.after(self.shipped("access")?, BATCH)?;
+            let rows = wait(async {
+                let from = self.records.shipped("access").await?;
+                self.records.after(&all, from, BATCH).await
+            })?;
             let Some(last) = rows.last().map(|e| e.id) else {
                 break;
             };
             write_lines(dir, "access", rows[0].id, last, &rows)?;
-            self.set_shipped("access", last)?;
+            wait(self.records.set_shipped("access", last))?;
             files += 1;
         }
         // The desktop app has no log of changes in a database.
         while let Some(db) = db {
-            let rows = crate::sync::wait(db.audit_after(self.shipped("audit")?, BATCH))?;
+            let rows = wait(async {
+                let from = self.records.shipped("audit").await?;
+                db.audit_after(from, BATCH).await
+            })?;
             let Some(last) = rows.last().map(|e| e.id) else {
                 break;
             };
             write_lines(dir, "audit", rows[0].id, last, &rows)?;
-            self.set_shipped("audit", last)?;
+            wait(self.records.set_shipped("audit", last))?;
             files += 1;
         }
         Ok(files)
@@ -881,7 +720,10 @@ pub(crate) async fn record(
         }
     };
     let written = if always {
-        log.write(entry).map(|_| ()).map_err(|e| e.to_string())
+        log.write(entry)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     } else {
         let key = repeat_key(&entry);
         if log.written_lately(&key) {
@@ -889,7 +731,7 @@ pub(crate) async fn record(
         }
         let mut entry = entry;
         complete(&mut entry).await;
-        log.write_once_as(key, entry)
+        log.write_once_as(key, entry).await
     };
     match written {
         Ok(()) => resp,
@@ -990,7 +832,7 @@ pub(crate) async fn list(
         before: q.before,
     };
     let limit = q.limit.unwrap_or(200).min(1000);
-    Ok(Json(log_of(&st)?.list(&f, limit)?))
+    Ok(Json(log_of(&st)?.list(&f, limit).await?))
 }
 
 #[utoipa::path(
@@ -1019,6 +861,7 @@ pub(crate) fn routes() -> axum::Router<Arc<Server>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::Connection;
 
     fn entry(actor: &str) -> AccessEntry {
         AccessEntry {
@@ -1036,7 +879,7 @@ mod tests {
         let cfg = AccessLogConfig::default();
         let log = AccessLog::open(dir.path(), &cfg).unwrap();
         for a in ["alice", "bob", "carol"] {
-            log.write(entry(a)).unwrap();
+            wait(log.write(entry(a))).unwrap();
         }
         let v = log.verify().unwrap();
         assert!(v.ok && v.entries == 3 && v.last_hash.is_some());
@@ -1065,33 +908,37 @@ mod tests {
 
     #[test]
     fn repeats_are_written_once_and_a_failed_write_is_tried_again() {
-        let log = AccessLog::in_memory(&AccessLogConfig::default()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let log = AccessLog::open(dir.path(), &AccessLogConfig::default()).unwrap();
+        let other = Connection::open(dir.path().join("access.db")).unwrap();
         for _ in 0..5 {
-            log.write_once(entry("alice")).unwrap();
+            wait(log.write_once(entry("alice"))).unwrap();
         }
-        assert_eq!(log.list(&Filter::default(), 10).unwrap().len(), 1);
+        assert_eq!(wait(log.list(&Filter::default(), 10)).unwrap().len(), 1);
         let mut e = entry("alice");
         e.target = Some("s2".into());
-        log.with(|c| c.execute_batch("ALTER TABLE access RENAME TO gone"))
+        other
+            .execute_batch("ALTER TABLE access RENAME TO gone")
             .unwrap();
-        assert!(log.write_once(e.clone()).is_err());
-        log.with(|c| c.execute_batch("ALTER TABLE gone RENAME TO access"))
+        assert!(wait(log.write_once(e.clone())).is_err());
+        other
+            .execute_batch("ALTER TABLE gone RENAME TO access")
             .unwrap();
-        log.write_once(e).unwrap();
-        assert_eq!(log.list(&Filter::default(), 10).unwrap().len(), 2);
+        wait(log.write_once(e)).unwrap();
+        assert_eq!(wait(log.list(&Filter::default(), 10)).unwrap().len(), 2);
     }
 
     #[test]
     fn copies_come_as_whole_files_and_go_on_where_they_stopped() {
         let dir = tempfile::tempdir().unwrap();
         let db = crate::db::Db::in_memory().unwrap();
-        crate::sync::wait(db.audit("alice", "login", None, None, json!({}))).unwrap();
+        wait(db.audit("alice", "login", None, None, json!({}))).unwrap();
         let log = AccessLog::in_memory(&AccessLogConfig::default()).unwrap();
-        log.write(entry("alice")).unwrap();
-        log.write(entry("bob")).unwrap();
+        wait(log.write(entry("alice"))).unwrap();
+        wait(log.write(entry("bob"))).unwrap();
         assert_eq!(log.ship(Some(&db), dir.path()).unwrap(), 2);
         assert_eq!(log.ship(Some(&db), dir.path()).unwrap(), 0);
-        log.write(entry("carol")).unwrap();
+        wait(log.write(entry("carol"))).unwrap();
         assert_eq!(log.ship(Some(&db), dir.path()).unwrap(), 1);
         let mut names: Vec<String> = std::fs::read_dir(dir.path())
             .unwrap()
