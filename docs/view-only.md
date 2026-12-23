@@ -295,11 +295,42 @@ stopped with Ctrl+C, with some of every large dataset done, and started
 again. It stops at the storage limit. A trial on 105 slides (December 2026, 4
 cores) took 59 seconds and downloaded 1.4 GB; for the whole catalog that
 comes to about 213 GB of packs, 1 TB of downloads and 11 hours. A full pack
-is far larger, about 370 MB for one breast cancer slide. Slides that fail, and those
-with a few blank tiles because the file could not be read there, are listed in
+is far larger, about 370 MB for one breast cancer slide. Slides that fail, and
+those with a few blank tiles because the file could not be read there, are listed in
 `warm-catalog-failed.log`. `--list FILE --redo` makes chosen slides again.
 `--popular 20` instead makes full packs of the 20 catalog slides opened most
 in the last 30 days, from the usage counts.
+
+### On a server
+
+`deploy/cloudflare/warm-server/warm.sh` makes the same packs on a Linux
+server, into a folder, with no key for the bucket. It needs bash, internet
+access and about 220 GB of disk; no admin rights, no other software.
+`scripts/warm-bundle.sh OUT_DIR` builds the archive to copy there: the script,
+the list of slides, and a `patina-server` that runs on glibc 2.17 or newer.
+
+```sh
+tar xzf patina-warm-linux-x86_64.tar.gz && cd patina-warm
+./warm.sh test     # 100 slides, and what all of them would take
+./warm.sh start    # in the background; you can log out
+./warm.sh status
+./warm.sh stop     # start goes on from there
+```
+
+It waits out a lost connection and stops when 10 GB of disk is left.
+`WARM_DIR=/big/disk/packs` puts the packs elsewhere. Under Slurm, use
+`./warm.sh run` as the job's command; `PART=1/4` to `PART=4/4` let four jobs
+that share the folder split the work.
+
+Later, from any computer that sees the folder and has the bucket's key (Node
+22, Python 3.11 and this repository):
+
+```sh
+node scripts/warm-catalog.mjs --bucket patina-public --from /big/disk/packs
+```
+
+It uploads only what R2 does not have, and only whole packs of the current
+renderer that belong to slides the site shows, up to the storage limit.
 
 ### Limits
 
