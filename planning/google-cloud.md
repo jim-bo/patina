@@ -32,8 +32,13 @@ One container image, run on Cloud Run as three parts:
 | Harder | Clean-up, moving projects between servers, SQL reports | Paying while nobody uses it |
 | To confirm | That Google's HIPAA agreement covers its MongoDB-compatible form | |
 
-Prices are estimates from 2026-12-23. Either choice starts with one storage
-interface in the server, tested the same way against each database.
+Prices are estimates from 2026-12-23.
+
+**Proposed, not agreed:** one storage interface in the server, so each server
+picks SQLite, Firestore or Postgres when it is set up. The SQLite code stays.
+One new version that stores documents would serve both Firestore and Postgres
+through small drivers. Build order: the interface with SQLite only, then
+Firestore, then Postgres, all passing the same tests.
 
 ## Steps
 
