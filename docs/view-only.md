@@ -159,7 +159,9 @@ row's slides (`tour/normal_108.geojson` is the annotation tour: one of
 each drawing tool, labelled as a demonstration), and the project's
 description. Multiplex slides are saved with the quick look's four
 channels as their display, so the web viewer opens them the same way
-rather than with every channel on.
+rather than with every channel on. Brightfield slides get
+[slide QC](workflows.md#slide-qc)'s outlines, so visitors can black out the
+background; the annotation tour is left out, to show only its own shapes.
 
 Shared links (`/app/#/projects/ID/slides/ID`, the older
 `/app/#project=ID&slide=ID`, `/look/#ID/ID`) hold those

@@ -26,7 +26,8 @@ mkdir -p "$data"
 pass="$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
 
 PATINA_PASSWORD="$pass" "$server" --data "$data" user add publisher --admin >/dev/null
-"$server" --data "$data" --addr "127.0.0.1:$port" --no-web --no-docs >"$work/server.log" 2>&1 &
+# Slide QC (showcase.mjs runs it) is still an experimental workflow.
+PATINA_EXPERIMENTAL_WORKFLOWS=1 "$server" --data "$data" --addr "127.0.0.1:$port" --no-web --no-docs >"$work/server.log" 2>&1 &
 pid=$!
 trap 'kill $pid 2>/dev/null || true; rm -rf "$work"' EXIT
 for _ in $(seq 60); do curl -fs "$url/api/v1/server" >/dev/null && break; sleep 1; done
