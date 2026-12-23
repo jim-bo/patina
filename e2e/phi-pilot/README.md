@@ -49,6 +49,39 @@ After #239 was changed because of those false alarms (`3a281cc`), all 5
 planted multiplex slides are still flagged and none of the 5 clean ones is.
 That second score is not independent: these slides prompted the change.
 
+### With the ink rules of 2026-12-22
+
+The rules for brightfield slides were changed because of these results, so this
+score is what they were tuned to, not an independent one:
+
+- **Planted:** all 30 flagged as writing (10 at first, 15 with the multiplex check).
+- **Clean:** 4 of the 10 slides with rings, dots or arrows are now called
+  writing. In each a stroke runs off the edge of the scan, where it cannot be
+  told from the end of a word. The other 20 are unchanged.
+- **Blackout with only Patina's own boxes:** at most 0.01% of the ink is left in
+  any of the 25 brightfield copies. The worst kept 61% before.
+
+On slides the rules were not tuned on, `heldout.py` draws new writing in other
+hands: [scores](../../crates/patina-phi/eval/ink-held-out.md),
+[per slide](results/held-out.csv).
+
+## The agent step, blind (2026-12-22)
+
+A fresh Claude that had not seen the answers, the check's findings or how the
+slides were made sorted all 60, under new names, from overviews and zoomed
+views ([per slide](results/agent-blind.csv)).
+
+| | Text | Look closer | Pen | Nothing |
+| --- | --- | --- | --- | --- |
+| 30 planted | 30 | 0 | 0 | 0 |
+| 30 clean | 0 | 3 | 9 | 18 |
+
+Its boxes held all the planted ink on every slide. It used plain pictures, not
+Patina's own tools. The planted writing is large and legible, and a Claude also
+wrote the generator, so a full score here says the slides are easy for an
+agent, not that it misses nothing. It zoomed in only where something looked
+odd, so small or faint writing is the open question.
+
 ## Limits
 
 - The writing is drawn: handwriting fonts, warped, with ink that lets light
@@ -58,7 +91,7 @@ That second score is not independent: these slides prompted the change.
   the times say nothing about full-size slides.
 - The clean slides with rings and dye were chosen by eye from TCGA slides the
   check had already looked at. They are harder than average.
-- Agents and people were not scored.
+
 
 ## Run it
 
