@@ -208,13 +208,4 @@ impl Db {
         )
         .map(|n| u64::try_from(n).unwrap_or(0))
     }
-
-    /// Forget a deleted project's activity and annotation sizes.
-    pub fn forget_project_usage(&self, project: &str) -> Result<()> {
-        self.with(|c| {
-            c.execute("DELETE FROM project_activity WHERE project = ?1", [project])?;
-            c.execute("DELETE FROM annotation_usage WHERE project = ?1", [project])
-        })?;
-        Ok(())
-    }
 }

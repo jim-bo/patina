@@ -646,7 +646,7 @@ fn agent_shot(
     let (tx, rx) = std::sync::mpsc::channel();
     let ask = h.state_mut().agent_channel();
     let cmd = patina_app::mcp::to_cmd("screenshot", &args, &[]).unwrap();
-    ask.send((cmd, Some(tx))).unwrap();
+    ask.send((cmd, Some(tx.into()))).unwrap();
     let mut drawn = Some(drawn);
     for _ in 0..4000 {
         h.step();

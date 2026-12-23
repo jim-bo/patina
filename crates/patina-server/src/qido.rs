@@ -21,7 +21,6 @@ use patina_dicom_store::{Instance, SeriesRow, StudyRow};
 use serde_json::{Value, json};
 
 use crate::dicomweb::{base, blocking, check_accept, dicom_json, held, uid, ur};
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use crate::error::{ApiError, ApiResult};
 use crate::server::{Caller, Server, St};

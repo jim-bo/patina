@@ -33,7 +33,6 @@
 //! someone else's candidate boxes needs the right to edit others'
 //! annotations), the annotation history and the audit log.
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::collections::BTreeMap;
 use std::sync::Arc;

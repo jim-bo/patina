@@ -43,6 +43,7 @@ use crate::auth;
 use crate::db::User;
 use crate::oidc::{self, Identity, Provider, ProviderInfo, Started};
 use crate::server::Server;
+use crate::site::esc;
 
 /// A one-time code handed to the desktop app lives this long.
 const CODE_SECS: u64 = 60;
@@ -171,14 +172,6 @@ impl<S: Send + Sync> FromRequestParts<S> for Peer {
 type St = State<Arc<Server>>;
 
 // ---- small helpers ----
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-}
 
 /// A short page in the site's frame (`message.html`): the deployer's
 /// header, notice, footer and stylesheet, with the site's CSP.

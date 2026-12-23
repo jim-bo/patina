@@ -869,6 +869,21 @@ impl Annotations {
         n
     }
 
+    /// Give an annotation the property `key`, here and in every undo and
+    /// redo step (a mark about it, not an edit of it). Not an undo step.
+    pub fn mark(&mut self, id: &str, key: &str, value: &serde_json::Value) {
+        let steps = self.undo.iter_mut().chain(self.redo.iter_mut());
+        for a in self
+            .items
+            .iter_mut()
+            .chain(steps.flat_map(|s| s.items.iter_mut()))
+            .filter(|a| a.id == id)
+        {
+            a.extra.insert(key.to_owned(), value.clone());
+        }
+        self.generation += 1;
+    }
+
     /// Add many annotations as one undo step, adding unknown classes to the
     /// class list. Returns the ids.
     pub fn add_many(

@@ -170,6 +170,25 @@ fn schema() -> u32 {
 }
 
 impl Figure {
+    /// The figure's name as a file name stem: lower-case ASCII letters and
+    /// digits, everything else a hyphen, `figure` when nothing is left.
+    pub fn file_stem(&self) -> String {
+        let s: String = self
+            .name
+            .trim()
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        let s = s.trim_matches('-').to_owned();
+        if s.is_empty() { "figure".into() } else { s }
+    }
+
     /// An empty figure, double column at 300 dpi, two panels a row, text
     /// at 7 pt and letters at 8 pt (Nature's sizes).
     pub fn new(name: &str) -> Self {
@@ -458,6 +477,16 @@ pub fn format_length(um: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_stem_is_safe_in_a_file_name() {
+        assert_eq!(
+            Figure::new(" Fig 1: CD8/CD3 ").file_stem(),
+            "fig-1--cd8-cd3"
+        );
+        assert_eq!(Figure::new("../").file_stem(), "figure");
+        assert_eq!(Figure::new("").file_stem(), "figure");
+    }
 
     #[test]
     fn nice_lengths_are_round_and_not_longer() {

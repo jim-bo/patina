@@ -376,10 +376,18 @@ mod tests {
             assert_eq!(f.sha256.len(), 64);
         }
         let names: Vec<&str> = c.models.iter().map(|o| o.name.as_str()).collect();
-        assert_eq!(names, ["stardist-he", "stardist-fluo", "cellpose-sam"]);
+        assert_eq!(
+            names,
+            [
+                "stardist-he",
+                "stardist-fluo",
+                "cellpose-sam",
+                "dinov2-small"
+            ]
+        );
         // A folder without models.json is a mirror of the catalogue.
         let mirror = temp("mirror");
-        assert_eq!(manifest(mirror.to_str().unwrap()).unwrap().models.len(), 3);
+        assert_eq!(manifest(mirror.to_str().unwrap()).unwrap().models.len(), 4);
         std::fs::remove_dir_all(mirror).ok();
     }
 

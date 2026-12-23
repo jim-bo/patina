@@ -60,13 +60,16 @@ mode.
 - **Encrypting the disk**, and the backups. Patina stores slides, DICOM files
   and its databases as they are, and cannot tell whether the disk is
   encrypted.
-- **Backups that are tried.** `deploy/backup.sh` copies the databases, not
-  the `dicom/` and `deidentified/` folders.
+- **Backups that are tried.** `deploy/backup.sh` copies the databases, the
+  DICOM files and the de-identified copies, not slides kept in folders of
+  their own.
 - **The proxy**, with `--https-proxy`: Patina takes your word that it is
   there and that nobody can reach the server around it.
 - **Two-step sign-in**, at the identity provider.
 - **Reading the access log**, and keeping a copy of it elsewhere (`export_dir`).
-- **The desktop app.** Files opened from someone's own computer, and AI
-  agents connected to the app itself (`patina --mcp`), do not go through the
-  server.
+- **The desktop app.** Files opened from someone's own computer do not go
+  through the server. An AI agent connected to the app itself
+  (`patina --mcp`) is kept from this server's slides, and from files on that
+  computer only where [its own setting](ai-approval.md#the-desktop-app) says
+  so.
 - Agreements, risk analysis, training and the rest of the rule.

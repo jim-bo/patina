@@ -69,6 +69,8 @@ pub struct Access {
     /// Who asked for a study whose listing has not arrived yet.
     waiting: Option<Source>,
     failed: Option<String>,
+    /// The approved AI connection whose call is running.
+    ai: Option<i64>,
 }
 
 impl Access {
@@ -99,7 +101,23 @@ impl Access {
             on_screen: HashSet::new(),
             waiting: None,
             failed: None,
+            ai: None,
         }))
+    }
+
+    /// Whose agent's call runs next: an approved AI connection's id.
+    pub fn acting(&mut self, ai: Option<i64>) {
+        self.ai = ai;
+    }
+
+    /// An agent asked for something it may not see.
+    pub fn refused(&mut self, what: &str, at: Shown) {
+        let at = Shown {
+            action: "agent.refused",
+            ..at
+        };
+        let e = self.entry(Source::Agent, at, json!({ "command": what }));
+        self.write(e, false);
     }
 
     /// Why the last entry could not be written, once.
@@ -110,6 +128,11 @@ impl Access {
     fn entry(&self, source: Source, at: Shown, mut detail: Value) -> AccessEntry {
         if let Some(s) = at.server {
             detail["server"] = s.into();
+        }
+        if source == Source::Agent
+            && let Some(id) = self.ai
+        {
+            detail["ai"] = id.into();
         }
         if source == Source::Script {
             detail["script"] = true.into();

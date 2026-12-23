@@ -400,6 +400,8 @@ pub struct Task {
     pub facts: Vec<String>,
     /// Why it came back, when a reviewer sent it back.
     pub note: String,
+    /// The automatic step waiting to be run on this slide, if any.
+    pub due: Option<String>,
 }
 
 /// The open slide's tasks, and which slide they are for.
@@ -407,9 +409,47 @@ pub struct Task {
 pub struct Tasks {
     pub slide: Option<String>,
     pub list: Vec<Task>,
+    /// The example areas on the slide now, for a sheet that asks about
+    /// them.
+    pub examples: String,
 }
 
 impl Tasks {
+    /// Count the slide's example areas, when a sheet asks about them.
+    pub fn count_examples(&mut self, set: &patina_core::Annotations) {
+        self.examples.clear();
+        let Some(classes) = self
+            .list
+            .iter()
+            .flat_map(|t| &t.items)
+            .find(|i| i["type"] == "examples")
+            .map(|i| workflow::class_list(&i["classes"]))
+        else {
+            return;
+        };
+        let mut drafts = 0;
+        let mut n = vec![0usize; classes.len()];
+        for a in set.all().iter().filter(|a| a.shape.is_area()) {
+            // A classifier's map is not an example.
+            if a.extra.contains_key("pixelClassifier") {
+                continue;
+            }
+            if let Some(i) = classes.iter().position(|c| a.class.as_ref() == Some(c)) {
+                n[i] += 1;
+                drafts += usize::from(a.extra.contains_key(patina_core::pixel_classifier::DRAFT));
+            }
+        }
+        let parts: Vec<String> = classes
+            .iter()
+            .zip(&n)
+            .map(|(c, n)| format!("{n} {c}"))
+            .collect();
+        self.examples = match drafts {
+            0 => parts.join(", "),
+            d => format!("{}. Still drafts: {d}", parts.join(", ")),
+        };
+    }
+
     /// The person's steps of every run on the slide that has an inline
     /// sheet and is open (ready, sent back) or done. `full` are workflow
     /// details as the server returns them (with `grid`).
@@ -427,7 +467,14 @@ impl Tasks {
             let Some(t) = workflow::template_of(&wf) else {
                 continue;
             };
-            for (step, state) in workflow::slide_states(&t, &wf, slide) {
+            let states = workflow::slide_states(&t, &wf, slide);
+            let due = states
+                .iter()
+                .filter(|(_, st)| matches!(st, TaskState::Ready | TaskState::Stale))
+                .filter_map(|(i, _)| t.step(i))
+                .find(|s| s.kind == StepKind::Auto)
+                .map(|s| s.title().to_owned());
+            for (step, state) in states {
                 let Some(s) = t.step(&step) else { continue };
                 let items = match s.kind {
                     StepKind::Human => match s.sheet["items"].as_array() {
@@ -454,6 +501,8 @@ impl Tasks {
                         let parts: Vec<String> = r
                             .outputs
                             .iter()
+                            // Its own bookkeeping, nothing to read.
+                            .filter(|(k, _)| !k.starts_with('_'))
                             .map(|(k, v)| match v {
                                 serde_json::Value::String(s) => format!("{k} {s}"),
                                 v => format!("{k} {v}"),
@@ -493,6 +542,7 @@ impl Tasks {
                         })
                         .unwrap_or_default(),
                     facts,
+                    due: due.clone(),
                 });
             }
         }
@@ -507,6 +557,7 @@ impl Tasks {
         Self {
             slide: Some(slide.id.clone()),
             list,
+            examples: String::new(),
         }
     }
 }
@@ -523,11 +574,11 @@ pub fn tasks_window(ctx: &egui::Context, tasks: &mut Tasks, right: f32, pending:
             .default_pos(ctx.content_rect().right_top() + egui::vec2(-16.0 - right, 80.0))
             .default_width(300.0)
             .resizable(false)
-            .show(ctx, |ui| task_sheet(ui, task, pending));
+            .show(ctx, |ui| task_sheet(ui, task, &tasks.examples, pending));
     }
 }
 
-fn task_sheet(ui: &mut Ui, task: &mut Task, pending: &mut Vec<Edit>) {
+fn task_sheet(ui: &mut Ui, task: &mut Task, examples: &str, pending: &mut Vec<Edit>) {
     match task.state {
         TaskState::SentBack if !task.note.is_empty() => {
             ui.colored_label(tokens::WARNING, &task.note);
@@ -585,7 +636,10 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, pending: &mut Vec<Edit>) {
             options
         };
         // Items the slide answers itself, when the sheet is saved.
-        let counted = matches!(item["type"].as_str(), Some("annotations" | "thresholds"));
+        let counted = matches!(
+            item["type"].as_str(),
+            Some("annotations" | "thresholds" | "examples")
+        );
         match item["type"].as_str().unwrap_or_default() {
             "annotations" => {
                 let class = item["class"].as_str().unwrap_or("area");
@@ -599,6 +653,9 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, pending: &mut Vec<Edit>) {
                 if let Some(n) = cur.as_u64() {
                     ui.weak(format!("{n} when last saved"));
                 }
+            }
+            "examples" => {
+                ui.label(examples);
             }
             "thresholds" => {
                 let markers: Vec<&str> = item["markers"]
@@ -673,6 +730,23 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, pending: &mut Vec<Edit>) {
         ui.add_space(4.0);
     }
     ui.separator();
+    if task.state == TaskState::Done
+        && let Some(due) = &task.due
+    {
+        ui.label(format!(
+            "Next: {due}, an automatic step. Run it now, or do more slides first and run it once for all of them."
+        ));
+        if ui
+            .add(crate::theme::primary_button("Run automatic steps"))
+            .clicked()
+        {
+            pending.push((
+                "workflow.run",
+                json!({ "server": task.server, "project": task.project, "workflow": task.workflow }),
+            ));
+        }
+        ui.add_space(4.0);
+    }
     ui.horizontal(|ui| {
         let r = ui.add_enabled(missing.is_empty(), egui::Button::new("Save"));
         let r = if missing.is_empty() {
