@@ -94,7 +94,33 @@ project can be applied to another.
 
 ## Scores
 
-SCORES_HERE
+Measured on breast H&E, for research use. Both classifiers learned from the
+same draft areas: an agent, not a pathologist, drew them on 16 slides of
+TCGA-BRCA. They were scored against the outlines of the BCSS study
+([Amgad et al. 2019](https://doi.org/10.1093/bioinformatics/btz083)) on 45
+slides from six hospitals that gave no teaching slides. Each number is Dice
+(1 is a perfect match) over all scored tissue, with a 95% interval from
+resampling the slides.
+
+| | Stain colour and texture | DINOv2 small, agent's drafts | DINOv2 small, experts' outlines |
+| --- | --- | --- | --- |
+| Tumor | 0.55 (0.47 to 0.61) | 0.78 (0.74 to 0.81) | 0.80 (0.76 to 0.83) |
+| Stroma | 0.38 (0.30 to 0.46) | 0.76 (0.70 to 0.81) | 0.78 (0.73 to 0.83) |
+| Immune cells | 0.34 (0.24 to 0.42) | 0.57 (0.52 to 0.62) | 0.61 (0.55 to 0.66) |
+| Necrosis | 0.12 (0.06 to 0.20) | 0.47 (0.32 to 0.56) | 0.53 (0.37 to 0.67) |
+| Pixels right | 40% (35 to 46) | 72% (69 to 75) | 75% (71 to 78) |
+
+The last column was taught on the experts' outlines of the same 16 slides,
+which cover far more tissue than the drafts. It suggests what correcting the
+drafts could add. Necrosis stays the weakest class: a little over half of
+what the starter calls necrosis is something else.
+
+The model and its settings were picked on other slides. The held-out slides
+were scored twice: the first time their image files had been written with
+wrong colours, and nothing about the classifiers changed in between. The 16
+teaching slides were picked with the help of the experts' class shares,
+mostly to have enough necrosis; the areas on them were drawn from the images
+alone. Glass and tissue outside the four classes are not scored.
 
 Not built yet: classifying only inside an annotation, ONNX tissue models,
 and running classifiers on the server. A workflow step that runs a
