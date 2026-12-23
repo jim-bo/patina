@@ -401,6 +401,59 @@ impl Extension for CompareCommands {
             "Write a registration (transform, landmarks, error) as JSON.",
         ));
 
+        r.add(
+            Command::new("registration.review", "Check alignments…", Menu::Compare, |v: &mut dyn Viewer| {
+                if let Err(e) = op(v, "review", &json!({})) {
+                    v.notify(e);
+                }
+            })
+            .needs_project()
+            .describe("Go through the project's alignments in one window: failed and unverified pairs first, with a picture of each to judge it by."),
+        );
+        r.add(
+            Command::with_args(
+                "registration.worklist",
+                "Alignments to check",
+                Menu::Compare,
+                obj(json!({"status": {"type": "string", "enum": ["failed", "not_verified", "verified"], "description": "Only these"}}), &[]),
+                |v, a| op(v, "worklist", a),
+            )
+            .needs_project()
+            .read_only()
+            .hidden()
+            .describe("Every pair of slides that has been aligned, once each with the alignment in use, in the order to check them: failed, then not verified, then verified: those with part of the tissue unmatched, then the largest error first. Counts say how many of each there are. See one with registration.picture."),
+        );
+        r.add(
+            with_args(
+                "registration.picture",
+                "Picture of an alignment",
+                Menu::Compare,
+                "picture",
+                obj(
+                    json!({"registration": {"type": "string"},
+                           "path": {"type": "string", "description": "PNG file to write"}}),
+                    &["registration", "path"],
+                ),
+                "Write one picture to judge an alignment by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is.",
+            )
+            .needs_project(),
+        );
+        r.add(
+            with_args(
+                "registration.show",
+                "Show an alignment",
+                Menu::Compare,
+                "show",
+                obj(
+                    json!({"registration": {"type": "string"},
+                           "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "Go to this place on the fixed slide, level-0 pixels"}}),
+                    &["registration"],
+                ),
+                "Open an alignment's two slides side by side, moving together by tissue.",
+            )
+            .needs_project(),
+        );
+
         // ---- Overlay and lens ----
         r.add(with_args(
             "compare.overlay",

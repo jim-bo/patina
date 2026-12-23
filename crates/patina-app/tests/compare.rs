@@ -205,6 +205,10 @@ fn landmarks_auto_registration_overlay_and_lens() {
     // for, also when the slides are no longer being compared.
     let started = run(&mut h, "registration.run", json!({"method": "similarity"}));
     assert_eq!(started["state"], "running");
+    // Seen at once: a message, and the pane being aligned says so.
+    h.step();
+    let note = h.state().notice().unwrap_or_default().to_owned();
+    assert!(note.starts_with("Aligning "), "{note}");
     run(&mut h, "compare.layout", json!({"rows": 1, "cols": 1}));
     settle(&mut h);
     let status = run(&mut h, "registration.status", json!({}));
@@ -618,4 +622,72 @@ fn lens_shows_the_other_slide_from_either_pane() {
     assert_eq!(s["lens"]["pane"], 1);
     settle(&mut h);
     snapshot(&mut h, "compare_lens_second_pane");
+}
+
+/// Check alignments: the pairs in the order to look at them, a picture of
+/// each, and from there to the slides themselves.
+#[test]
+fn alignments_are_checked_from_one_list() {
+    let dir = temp_dir("compare-list");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let (fixed, moving) = two_panes(&mut h, &dir);
+    let import = |h: &mut Harness<'_, ViewerApp>, status: &str| {
+        let file = dir.join("r.json");
+        let rec = json!({
+            "fixed": fixed, "moving": moving, "method": "similarity",
+            "transform": patina_core::Transform::affine(SyntheticSource::DEMO_MOVED),
+            "details": {"status": status, "places_matched": 3, "places_checked": 40},
+        });
+        std::fs::write(&file, rec.to_string()).unwrap();
+        let r = run(
+            h,
+            "registration.import",
+            json!({"path": file.to_string_lossy()}),
+        );
+        r["registration"].as_str().unwrap().to_owned()
+    };
+    let good = import(&mut h, "not_verified");
+    import(&mut h, "failed");
+
+    // One line for the two alignments of one pair: the usable one.
+    let list = run(&mut h, "registration.worklist", json!({}));
+    assert_eq!(list["counts"]["not_verified"], 1, "{list}");
+    assert_eq!(list["counts"]["failed"], 0, "{list}");
+    assert_eq!(list["pairs"][0]["registration"], good.as_str());
+    assert_eq!(list["pairs"][0]["other_alignments"], 1);
+    let none = run(
+        &mut h,
+        "registration.worklist",
+        json!({"status": "verified"}),
+    );
+    assert!(none["pairs"].as_array().unwrap().is_empty());
+
+    // The first call starts the picture, a later one writes it.
+    let png = dir.join("pair.png");
+    let args = json!({"registration": good, "path": png.to_string_lossy()});
+    let first = run(&mut h, "registration.picture", args.clone());
+    assert_eq!(first["state"], "drawing");
+    assert!(!png.exists());
+    settle(&mut h);
+    let done = run(&mut h, "registration.picture", args);
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(done["places"].as_array().unwrap().len(), 4, "{done}");
+    // The true transform: what matched is not off.
+    assert!(done["places"][0]["off"].as_f64().unwrap() < 5.0, "{done}");
+    assert!(std::fs::metadata(&png).unwrap().len() > 100_000);
+
+    // The window has the pair and its picture; from there to the slides.
+    run(&mut h, "compare.layout", json!({"rows": 1, "cols": 1}));
+    run(&mut h, "registration.review", json!({}));
+    h.run_steps(3);
+    settle(&mut h);
+    snapshot(&mut h, "compare_check_alignments");
+    h.get_by_label("Open side by side").click();
+    h.run_steps(3);
+    settle(&mut h);
+    let s = run(&mut h, "compare.state", json!({}));
+    assert_eq!(s["layout"], json!([1, 2]));
+    assert_eq!(s["link"]["mode"], "registered");
+    assert!(h.query_by_label("Open side by side").is_none());
 }

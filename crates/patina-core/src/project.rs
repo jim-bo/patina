@@ -278,15 +278,14 @@ impl RegistrationRecord {
                 None => "checked, but the slides have no pixel size".into(),
             },
             RegistrationStatus::NotVerified => {
-                match self.details["error_before_warp"]
-                    .as_f64()
-                    .filter(|_| self.details["error_unit"] != "px")
-                {
-                    Some(e) => format!("not verified (±{e:.1} µm before the warp)"),
-                    None if self.method == "landmarks" => {
-                        format!("from {} landmarks, not verified", self.landmarks.len())
-                    }
-                    None => "alignment not verified".into(),
+                // The error before a bend says nothing about the bent result,
+                // so it stays in the details.
+                if self.details["error_before_warp"].is_number() {
+                    "bent to follow the tissue, not verified".into()
+                } else if self.method == "landmarks" {
+                    format!("from {} landmarks, not verified", self.landmarks.len())
+                } else {
+                    "alignment not verified".into()
                 }
             }
         }
@@ -1766,7 +1765,7 @@ mod tests {
             json!({"status": "not_verified", "error_before_warp": 0.6}),
             None,
         );
-        assert_eq!(new.trust(), "not verified (±0.6 µm before the warp)");
+        assert_eq!(new.trust(), "bent to follow the tissue, not verified");
     }
 
     fn check(points: &[([f64; 2], [f64; 2])]) -> CheckPoints {
