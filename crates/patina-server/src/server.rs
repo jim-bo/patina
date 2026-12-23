@@ -106,6 +106,8 @@ pub struct Config {
     pub dicom: crate::dicomweb::DicomConfig,
     /// The log of who looked at what (`[access_log]`).
     pub access_log: crate::access_log::AccessLogConfig,
+    /// What AI agents may see (`[agents]`).
+    pub agents: crate::agents::AgentsConfig,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -916,7 +918,7 @@ pub(crate) type St = State<Arc<Server>>;
 /// token as the password.
 pub struct Caller {
     pub user: User,
-    token_hash: String,
+    pub(crate) token_hash: String,
 }
 
 impl Caller {
@@ -1105,6 +1107,11 @@ pub struct ServerInfo {
     /// published read-only snapshot): clients hide editing and analysis.
     #[serde(default)]
     pub read_only: bool,
+    /// What AI agents may see here: `any` (what their user may),
+    /// `approved` (slides that can hold patient data only for approved AI
+    /// connections) or `off`.
+    #[serde(default = "any")]
+    pub agents: String,
     /// Nobody signs in: every request is anonymous (a published read-only
     /// snapshot, `patina-server publish-static`). Clients skip sign-in.
     #[serde(default)]
@@ -1118,6 +1125,10 @@ pub struct PhiRulesVersion {
     pub rules: String,
     /// The ink rules, starting with their date.
     pub ink: String,
+}
+
+fn any() -> String {
+    "any".into()
 }
 
 fn files() -> String {
@@ -1171,6 +1182,7 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
             crate::limits::SlideSources::Catalog => "catalog".into(),
         },
         read_only: st.cfg.read_only,
+        agents: st.cfg.agents.name().into(),
         anonymous: false,
     })
 }
@@ -4422,10 +4434,15 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::dicomweb::routes())
         .merge(crate::idc::routes())
         .merge(crate::access_log::routes())
+        .merge(crate::agents::routes())
         // Innermost of the two, and around /mcp's own copy of the API too.
         .layer(axum::middleware::from_fn_with_state(
             server.clone(),
             crate::access_log::record,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            server.clone(),
+            crate::agents::gate,
         ))
         .layer(axum::middleware::from_fn_with_state(
             server.clone(),
@@ -4471,6 +4488,10 @@ pub fn app(server: Arc<Server>) -> Router {
                 .layer(axum::middleware::from_fn_with_state(
                     server.clone(),
                     crate::access_log::record,
+                ))
+                .layer(axum::middleware::from_fn_with_state(
+                    server.clone(),
+                    crate::agents::gate,
                 )),
         )
         .merge(crate::openapi::routes(server.clone()))

@@ -34,7 +34,7 @@ data.
 | `action` | What was read, below |
 | `project`, `target` | The project's id, and the slide's, study's or figure's |
 | `image` | The slide file's id, the same in every project that uses the file |
-| `detail` | The label or macro image, the kind of export, the reader study |
+| `detail` | The label or macro image, the kind of export, the reader study, the [approved AI connection](ai-approval.md) |
 | `hash` | Ties the entry to the one before it |
 
 Entries hold ids, not names: a slide or case name can itself identify
@@ -52,11 +52,12 @@ someone, and so can the words of a DICOM search, so neither is written.
 | `dicom.search`, `dicom.view` | A search of a project's radiology studies; a study's files, metadata or images |
 | `export` | A figure, a reader study's data, review decisions or a PHI certificate. Every one is written, however soon after the last |
 | `viewer.agent` | An agent drove or photographed someone's open window |
+| `agent.refused` | An AI agent asked for something it [may not see](ai-approval.md) |
 | `home.browse`, `files.browse`, `log.read` | The home page, the server's file picker, either log |
 
 A viewer reads a slide in hundreds of tiles. They make one entry each half
 hour (`repeat_minutes`), not one each. Refused requests are not in the
-log, and neither are public tiles read without signing in.
+log, except an agent's, and neither are public tiles read without signing in.
 
 Slides opened in the desktop app from its own library do not go through a
 server, so they are not in a server's log. They are in the desktop app's.

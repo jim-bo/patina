@@ -29,6 +29,7 @@
 //! * [`cli`]: `patina-server` and `patina serve`.
 
 pub mod access_log;
+pub mod agents;
 pub mod analysis;
 pub mod annotations;
 pub mod auth;
