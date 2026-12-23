@@ -11,18 +11,20 @@ scoring, and there is no hidden set. It shows weak spots, not a certified error 
 ## Scores (2026-12-23)
 
 Full tables: [`results/summary.md`](results/summary.md), every pair:
-[`results/pairs.csv`](results/pairs.csv). "Before" is Patina at `622607f`, the
-first run; "after" adds the second, finer rigid fit. The pairs and the limits
-did not change in between.
+[`results/pairs.csv`](results/pairs.csv). The first run is Patina at `622607f`.
+The pairs and the limits did not change in between, but the bend rule was
+designed on 21 of the 52 pairs that match. On the other 31 it behaves alike
+(median 1.2 to 0.7 µm; worse than rigid in 2, was 6).
 
-| | Before | After |
-| --- | --- | --- |
-| Pairs that do not match, refused | 40 of 40 | 40 of 40 |
-| True error, rigid, 40 known-answer pairs (median) | 9.8 µm | 2.7 µm |
-| Usable, of 52 pairs that match | 42 | 45 |
-| True error after the warp, 40 known-answer pairs (median) | 1.8 µm | 1.6 µm |
-| Stated error at or above the true one, of 52 | 32 | 36 |
-| Stated error at least 80% of the true one, of 52 | 51 | 49 |
+| | First run | Finer rigid fit | Bend only where it helps |
+| --- | --- | --- | --- |
+| Pairs that do not match, refused | 40 of 40 | 40 of 40 | 40 of 40 |
+| True error, rigid, 40 known-answer pairs (median) | 9.8 µm | 2.7 µm | 2.7 µm |
+| True error, non-rigid, same pairs (median) | 1.8 µm | 1.6 µm | 1.3 µm |
+| Non-rigid worse than rigid, of 52 pairs that match | 1 | 13 | 4 |
+| Usable (rigid), of 52 | 42 | 45 | 45 |
+| Stated error at or above the true one, of 52 | 32 | 36 | 36 |
+| Stated error at least 80% of the true one, of 52 | 51 | 49 | 49 |
 
 - **Refusing:** 0 of 40 wrongly verified fits a true rate of up to 7%; showing
   under 1% takes 300 pairs.
@@ -33,13 +35,16 @@ did not change in between.
   now within 0.01 µm. That is the best case: a copy shares its pixels with its
   source. What is left on the other pairs is mostly bending, which a rigid fit
   cannot follow.
-- **Warps:** the non-rigid step still helps on bent slides, but it now makes 13
-  of 52 pairs worse, by up to 2.6 µm: those that needed no bending, where the
-  rigid fit is already better than the warp. Before, one was. Its own checks threw it away in
-  10 of 52 pairs, before and after. On real neighbouring sections (HTAN SARDANA)
-  it makes things worse.
-- **Tears:** half of a torn slide aligns well and the other half can be 800 µm
-  off. Patina calls that verified and says the rest is unknown.
+- **Warps:** Patina keeps a bend only in the parts of the slide where cells
+  clearly line up better with it. Of the 4 pairs still worse than rigid, 3
+  differ by 0.25 µm or less, which is finer than their authors' own alignment
+  can tell, and one is a torn slide, 0.16 against 0.03 µm. On real
+  neighbouring sections (HTAN SARDANA) the result now stays rigid, 7.8 µm from
+  the authors' alignment.
+- **Tears:** the rigid fit follows one half and leaves the other up to 800 µm
+  off, and calls that verified while saying the rest is unknown. The non-rigid
+  step brings most of the other half in: 90% of points within 5 to 74 µm on
+  four of the five torn slides, 225 µm on the fifth.
 
 ## The pairs
 

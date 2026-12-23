@@ -117,6 +117,12 @@ impl ValidateOptions {
     pub fn reach(&self, fixed: &dyn TileSource, moving: &dyn TileSource) -> f64 {
         (self.patch - 2 * self.search) as f64 * sizes(fixed, moving, self).0
     }
+
+    /// The size of a patch pixel at the finest scale, in the unit of
+    /// [`Check::error`].
+    pub fn finest(&self, fixed: &dyn TileSource, moving: &dyn TileSource) -> f64 {
+        sizes(fixed, moving, self).2
+    }
 }
 
 impl Default for ValidateOptions {

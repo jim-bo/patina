@@ -15,6 +15,7 @@
 //! All transforms map level-0 pixels of the **moving** slide onto level-0
 //! pixels of the **fixed** slide (see [`patina_core::Transform`]).
 
+pub mod bend;
 pub mod features;
 pub mod fit;
 pub mod gray;
@@ -337,9 +338,9 @@ pub fn register(
     let check_of =
         |t: &Transform| validate::check(fixed, moving, t, &inside, &points, modalities, &vopts);
     let mut check = check_of(&Transform::affine(rigid_l0))?;
+    let candidates: Vec<Vec2> = at_features.iter().map(|(p, _)| *p).collect();
+    let places = refine::places(&candidates, &points, vopts.reach(fixed, moving));
     if opts.refine && n_in > 0 {
-        let candidates: Vec<Vec2> = at_features.iter().map(|(p, _)| *p).collect();
-        let places = refine::places(&candidates, &points, vopts.reach(fixed, moving));
         let finer = refine::refine(
             fixed, moving, &rigid_l0, model, &inside, &places, modalities, &vopts,
         )?;
@@ -398,33 +399,36 @@ pub fn register(
         let flow = nonrigid::flow(&f2.image, &moving_rigid, opts.flow);
         // Keep the field where there is tissue in either image; fade to
         // zero over glass, where there is nothing to match.
-        let field = to_field(&flow, dsf, 128);
+        let mut field = to_field(&flow, dsf, 128);
+        // Bending a rough guess was asked for: there is nothing to compare.
+        let mut helps = true;
+        if status != RegistrationStatus::Failed {
+            let warp = Transform::Warp {
+                affine: rigid_l0,
+                field: field.clone(),
+            };
+            let all: Vec<Vec2> = points.iter().chain(&places).copied().collect();
+            let shifts_of = |t: &Transform| {
+                validate::shifts(fixed, moving, t, &inside, &all, modalities, &vopts)
+            };
+            let finest = vopts.finest(fixed, moving);
+            let votes = bend::votes(
+                &all,
+                &shifts_of(&rigid_t)?,
+                &shifts_of(&warp)?,
+                finest,
+                &vopts,
+            );
+            helps = bend::helps(&votes, all.len());
+            bend::keep_where_better(&mut field, &votes, finest);
+        }
         let warp = Transform::Warp {
             affine: rigid_l0,
             field,
         };
         let nr_err = errors(&warp);
-        let worse_features =
-            !inlier_pairs.is_empty() && fit::median(&nr_err) > fit::median(&rigid_err) * 1.05;
-        // The check reads the detail the field was fitted to, so it cannot
-        // confirm a warp, but it can catch one that made things worse.
-        let worse_check = match (error, check_of(&warp)?.median()) {
-            (Some(before), Some(after)) => after > before * 1.05,
-            (Some(_), None) => true,
-            _ => false,
-        };
-        if worse_features {
-            notes.push(format!(
-                "the non-rigid field made matched features worse (median {:.2} vs {:.2}); \
-                 kept the rigid result",
-                fit::median(&nr_err),
-                fit::median(&rigid_err)
-            ));
-        } else if worse_check {
-            notes.push(
-                "the non-rigid field made the checked tissue patches worse; kept the rigid result"
-                    .into(),
-            );
+        if !helps {
+            notes.push(NOT_BENT.into());
         } else {
             transform = warp;
             final_err = nr_err;
@@ -472,6 +476,10 @@ pub fn register(
         notes,
     })
 }
+
+/// Why a non-rigid registration can come back rigid.
+const NOT_BENT: &str = "kept the rigid result: bending the slide did not clearly bring \
+     the cells closer together";
 
 /// Places in the tissue [`register`] checks its result at.
 const CHECK_PLACES: usize = 40;
