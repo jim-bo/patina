@@ -63,6 +63,51 @@ To settle before Firestore, and before more than one copy of the API runs:
 
 Prices are estimates from 2026-12-23. There is no patient data at the start.
 
+## Caching
+
+Designed, not built, except where the table says so. For a server on Google
+Cloud whose viewers may be in a data centre of their own:
+
+| Job | On patina.bio (Cloudflare) | On Google Cloud | When |
+| --- | --- | --- | --- |
+| Keep every drawn tile | R2 | A private Cloud Storage bucket all copies share | From the start |
+| Repeat requests | Edge cache | A small cache in each copy's memory (built) | From the start |
+| Tiles near the viewer | Edge cache | An on-premise server, or Cloud CDN for viewers on the internet | When distance slows viewing |
+| Faster slide reads for jobs | Not used | Rapid Cache, fast disks in front of a bucket | When many jobs read the same slides |
+| Small data shared by copies | Not used | Memorystore, Google's Redis | Optional, later |
+
+- **Tiles can always be drawn again**, so old ones may expire. Deleting a slide
+  deletes its tiles too.
+- **Jobs read the original slides, not the tiles**, which are compressed for
+  viewing. Slides stay in the same region as the jobs. Results that take long
+  to make, such as cell outlines, are kept.
+- **Cloud CDN does not fit a closed network**: it needs a load balancer that
+  faces the internet. With patient data, images would also sit in Google's edge
+  caches, so the hospital has to agree first.
+- **Rapid Cache is untested with Cloud Run.** Google describes it for virtual
+  machines in the same zone.
+- **Redis is not where tiles go.** Memory for 213 GB of tiles, the estimate for
+  the public catalog zoomed out, lists at about $2,400 a month, against about $4
+  in a bucket.
+
+### An on-premise server
+
+A small Patina server inside the site's network, with a tile cache on its disk:
+
+1. A viewer asks it for a tile. If it has the tile, nothing crosses to Google.
+2. If not, it fetches the tile once and keeps it. For a slide stored on site it
+   draws the tile itself, and nothing leaves the building.
+3. When the disk is full, the least used tiles go first.
+
+Cached tiles are still patient images: the disk is encrypted, access checks and
+the access log are the same as on the main server, and a deleted slide's tiles
+are cleared. Several such servers could share a Redis cache, as an option. Jobs
+on slides that may not leave the site run next to them.
+
+Prices are list prices for Iowa from 2026-12-23
+([storage](https://cloud.google.com/storage/pricing),
+[Memorystore](https://cloud.google.com/memorystore/valkey/pricing)).
+
 ## The first test
 
 `scripts/gcp-tile-test.mjs` runs the tiles-only server on Cloud Run, sends it
@@ -97,6 +142,7 @@ neither says what a visitor far away or on a bad day would see.
 | 3. Small tests on public slides, estimated at under $25 | First test passed; the others not started | |
 | 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319), PR_LINK |
 | 3b. Firestore behind the interface | Not started | |
+| 3c. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |
 
 ## Rules
