@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Spike: an HTML shell (Svelte) around Patina's wasm slide canvas.",
+  "description": "The HTML shell (Svelte) around Patina's wasm slide canvas.",
   "scripts": {
     "dev": "vite",
     "build": "vite build"

@@ -14,7 +14,6 @@
 //! audited and recorded before it is sent: if the record can't be kept, no
 //! picture goes out.
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::sync::Arc;
 

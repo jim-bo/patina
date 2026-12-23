@@ -39,7 +39,6 @@
 //! do all of this over MCP, and answer the steps a template opens to
 //! agents; only a person signs a slide off or reviews.
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::sync::Arc;
 
