@@ -161,6 +161,23 @@ fn mcp_over_http_with_a_token() {
         401
     );
 
+    // An approved AI connection's token works too, until it is ended.
+    {
+        let db = patina_server::db::Db::open(&dir.path().join("server")).unwrap();
+        db.create_user("me", "me", None, true).unwrap();
+        let new = patina_server::db::NewAiConnection {
+            name: "Helper".into(),
+            ..Default::default()
+        };
+        let id = db.add_ai_connection(&new, "me").unwrap().id;
+        let (ai, _) = patina_server::agents::issue(&db, id, "me", 1).unwrap();
+        let ai = format!("Bearer {ai}");
+        let h = [("Authorization", ai.as_str())];
+        assert_eq!(post(&url, &h, &ping).unwrap().0, 200);
+        db.end_ai_connection(id, "me").unwrap();
+        assert_eq!(post(&url, &h, &ping).unwrap().0, 401);
+    }
+
     // Another site's page: refused even with the token.
     let (s, _) = post(
         &url,

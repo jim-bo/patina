@@ -325,7 +325,7 @@ pub async fn patina_act(id: String, args_json: String) -> Result<String, JsValue
 /// Queue `cmd` for the viewer and wait for its reply, as an MCP result.
 async fn send(name: &str, tx: AgentSender, cmd: Cmd) -> Result<String, JsValue> {
     let (rtx, rrx) = std::sync::mpsc::channel();
-    tx.send((cmd, Some(rtx)))
+    tx.send((cmd, Some(rtx.into())))
         .map_err(|_| JsValue::from_str("the viewer has closed"))?;
     BRIDGE.with(|b| {
         if let Some(b) = b.borrow().as_ref() {

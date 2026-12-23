@@ -358,6 +358,11 @@ pub fn serve_stdio(
     });
 }
 
+/// The environment variable with an approved AI connection's token, for
+/// `--mcp` (over HTTP the token is the bearer token itself).
+#[cfg(not(target_arch = "wasm32"))]
+pub const AI_TOKEN: &str = "PATINA_AI_TOKEN";
+
 /// The default address for `--mcp-http`.
 #[cfg(not(target_arch = "wasm32"))]
 pub const HTTP_DEFAULT: &str = "127.0.0.1:7273";
@@ -373,7 +378,9 @@ pub fn new_token() -> Result<String, String> {
 /// stateless Streamable HTTP one `patina-server` uses: a POST carries one
 /// JSON-RPC message or a batch and gets a JSON reply; notifications get
 /// 202 Accepted and no body; GET is 405 because there is no event stream.
-/// Every request needs `Authorization: Bearer <token>`, and requests a
+/// Every request needs `Authorization: Bearer <token>`: `token`, or that of
+/// an AI connection approved on this computer. `call` is given the one that
+/// came. Requests a
 /// browser sends from another site (a foreign `Origin`) are refused.
 ///
 /// Unlike stdio, a client going away does not quit the viewer: several
@@ -383,8 +390,9 @@ pub fn new_token() -> Result<String, String> {
 pub fn serve_http(
     addr: std::net::SocketAddr,
     token: String,
+    approvals: Option<std::sync::Arc<patina_server::agents::Local>>,
     commands: Vec<Value>,
-    call: impl FnMut(Cmd) -> Result<String, String> + Send + 'static,
+    call: impl FnMut(Cmd, &str) -> Result<String, String> + Send + 'static,
 ) -> std::io::Result<std::net::SocketAddr> {
     use std::sync::{Arc, Mutex};
 
@@ -399,6 +407,7 @@ pub fn serve_http(
     let bound = listener.local_addr()?;
     let state = Arc::new(HttpState {
         token,
+        approvals,
         commands,
         call: Mutex::new(Box::new(call)),
     });
@@ -435,11 +444,12 @@ pub fn serve_http(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-type BoxedCall = Box<dyn FnMut(Cmd) -> Result<String, String> + Send>;
+type BoxedCall = Box<dyn FnMut(Cmd, &str) -> Result<String, String> + Send>;
 
 #[cfg(not(target_arch = "wasm32"))]
 struct HttpState {
     token: String,
+    approvals: Option<std::sync::Arc<patina_server::agents::Local>>,
     commands: Vec<Value>,
     /// Calls wait for the UI thread; one at a time, whoever is calling.
     call: std::sync::Mutex<BoxedCall>,
@@ -477,17 +487,21 @@ fn http_origin_ok(headers: &axum::http::HeaderMap) -> bool {
         .is_some_and(|o| o == host)
 }
 
-/// Whether the request carries the token, compared in constant time.
+/// The request's bearer token.
 #[cfg(not(target_arch = "wasm32"))]
-fn http_token_ok(headers: &axum::http::HeaderMap, token: &str) -> bool {
-    let Some(given) = headers
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|h| h.to_str().ok())
-        .and_then(|h| h.strip_prefix("Bearer "))
-    else {
-        return false;
-    };
-    let (a, b) = (given.trim().as_bytes(), token.as_bytes());
+fn http_bearer(headers: &axum::http::HeaderMap) -> Option<&str> {
+    headers
+        .get(axum::http::header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
+        .map(str::trim)
+}
+
+/// Whether `given` is the token, compared in constant time.
+#[cfg(not(target_arch = "wasm32"))]
+fn http_token_ok(given: &str, token: &str) -> bool {
+    let (a, b) = (given.as_bytes(), token.as_bytes());
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
 }
 
@@ -507,7 +521,14 @@ async fn http_post(
         )
             .into_response();
     }
-    if !http_token_ok(&headers, &state.token) {
+    let given = http_bearer(&headers).unwrap_or_default().to_owned();
+    if !http_token_ok(&given, &state.token)
+        && state
+            .approvals
+            .as_ref()
+            .and_then(|a| a.approved(&given))
+            .is_none()
+    {
         return (
             StatusCode::UNAUTHORIZED,
             [(header::WWW_AUTHENTICATE, "Bearer realm=\"patina-desktop\"")],
@@ -528,15 +549,16 @@ async fn http_post(
     // Tool calls block until the UI thread has run them.
     let answer = tokio::task::spawn_blocking(move || {
         let mut call = state.call.lock().unwrap_or_else(|p| p.into_inner());
+        let mut call = |cmd| call(cmd, &given);
         match msg {
             Value::Array(batch) => {
                 let out: Vec<Value> = batch
                     .iter()
-                    .filter_map(|m| handle(m, &state.commands, &mut *call))
+                    .filter_map(|m| handle(m, &state.commands, &mut call))
                     .collect();
                 (!out.is_empty()).then_some(Value::Array(out))
             }
-            msg => handle(&msg, &state.commands, &mut *call),
+            msg => handle(&msg, &state.commands, &mut call),
         }
     })
     .await;

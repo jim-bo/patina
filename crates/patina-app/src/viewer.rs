@@ -30,6 +30,8 @@ use crate::readout::{self, Readout};
 use crate::render::TileRenderer;
 use crate::wand::WandReader;
 
+#[cfg(not(target_arch = "wasm32"))]
+mod agents;
 mod compare;
 mod work_mode;
 mod workspace;
@@ -135,7 +137,8 @@ fn start_mcp_http(
     addr: std::net::SocketAddr,
     config_dir: Option<&std::path::Path>,
     commands: Vec<serde_json::Value>,
-    call: impl FnMut(Cmd) -> Result<String, String> + Send + 'static,
+    approvals: Option<Arc<patina_server::agents::Local>>,
+    call: impl FnMut(Cmd, &str) -> Result<String, String> + Send + 'static,
 ) -> Result<(), String> {
     // The token is kept between runs, so `claude mcp add` (which copies it
     // into Claude's settings) is needed once. Delete the file for a new one.
@@ -156,8 +159,8 @@ fn start_mcp_http(
         }
         None => None,
     };
-    let bound =
-        crate::mcp::serve_http(addr, token.clone(), commands, call).map_err(|e| e.to_string())?;
+    let bound = crate::mcp::serve_http(addr, token.clone(), approvals, commands, call)
+        .map_err(|e| e.to_string())?;
     println!("patina-desktop MCP on http://{bound}/mcp");
     match token_file {
         Some(f) => {
@@ -178,7 +181,42 @@ fn start_mcp_http(
 }
 
 /// An automation command and where to send its reply (socket clients).
-type AutoJob = (Cmd, Option<Sender<String>>);
+type AutoJob = (Cmd, Option<Reply>);
+
+/// Whether the AI behind an agent's call is approved for patient data, and
+/// by whom.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Approval {
+    #[default]
+    None,
+    /// On this computer (`patina ai`), with the connection's id.
+    Here(i64),
+    /// By the server at this address, through which the call came.
+    Server(String, i64),
+}
+
+/// Where an agent's reply goes, and which AI is asking.
+pub struct Reply {
+    to: Sender<String>,
+    pub from: Approval,
+}
+
+impl Reply {
+    pub fn new(to: Sender<String>, from: Approval) -> Self {
+        Self { to, from }
+    }
+
+    pub fn send(&self, line: String) -> Result<(), std::sync::mpsc::SendError<String>> {
+        self.to.send(line)
+    }
+}
+
+/// From an AI nobody has approved.
+impl From<Sender<String>> for Reply {
+    fn from(to: Sender<String>) -> Self {
+        Self::new(to, Approval::None)
+    }
+}
 
 /// A command waiting, in the browser, for the replies its reads need; it
 /// runs again once they are here (see `patina_remote::http::deferring`).
@@ -209,7 +247,7 @@ fn runs_while_held(cmd: &Cmd) -> bool {
 
 /// Sends automation commands, each with a channel for its reply, to the
 /// viewer (see [`ViewerApp::agent_channel`]).
-pub type AgentSender = Sender<(Cmd, Option<Sender<String>>)>;
+pub type AgentSender = Sender<(Cmd, Option<Reply>)>;
 
 #[derive(Default)]
 struct Automation {
@@ -5168,6 +5206,9 @@ pub struct ViewerApp {
     /// This window in Patina servers' viewer relays.
     #[cfg(not(target_arch = "wasm32"))]
     relays: crate::relay::Relays,
+    /// Which AI may see slides that can hold patient data.
+    #[cfg(not(target_arch = "wasm32"))]
+    agents: agents::Gate,
 }
 
 /// What a web page around the viewer shows: the open project, slide and
@@ -5382,6 +5423,8 @@ impl ViewerApp {
             agent_tx: None,
             #[cfg(not(target_arch = "wasm32"))]
             relays: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            agents: Default::default(),
         };
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(dir) = &app.options.config_dir {
@@ -5389,6 +5432,9 @@ impl ViewerApp {
                 Ok(a) => app.state.access = a,
                 Err(e) => app.state.access_log_failed(&e),
             }
+            let (gate, why) = agents::Gate::load(dir);
+            app.agents = gate;
+            app.state.notice = why;
         }
         #[cfg(target_os = "macos")]
         if options.mac_native && !options.headless {
@@ -5428,24 +5474,34 @@ impl ViewerApp {
                 app.agent_tx = Some(tx.clone());
             }
             let ctx = cc.egui_ctx.clone();
+            let approvals = app.agents.approvals();
             let caller = move || {
-                let (tx, ctx) = (tx.clone(), ctx.clone());
-                move |cmd| {
+                let (tx, ctx, approvals) = (tx.clone(), ctx.clone(), approvals.clone());
+                move |cmd, token: &str| {
+                    let from = match approvals.as_ref().and_then(|a| a.approved(token)) {
+                        Some(id) => Approval::Here(id),
+                        None => Approval::None,
+                    };
                     let (rtx, rrx) = std::sync::mpsc::channel();
-                    tx.send((cmd, Some(rtx)))
+                    tx.send((cmd, Some(Reply::new(rtx, from))))
                         .map_err(|_| "the viewer has closed".to_owned())?;
                     ctx.request_repaint();
                     rrx.recv().map_err(|_| "the viewer has closed".to_owned())
                 }
             };
             if options.mcp {
-                crate::mcp::serve_stdio(app.registry_snapshot(), caller());
+                let call = caller();
+                let token = std::env::var(crate::mcp::AI_TOKEN).unwrap_or_default();
+                crate::mcp::serve_stdio(app.registry_snapshot(), move |cmd| {
+                    call(cmd, token.trim())
+                });
             }
             if let Some(addr) = options.mcp_http {
                 match start_mcp_http(
                     addr,
                     options.config_dir.as_deref(),
                     app.registry_snapshot(),
+                    app.agents.approvals(),
                     caller(),
                 ) {
                     Ok(()) => {}
@@ -9193,6 +9249,13 @@ impl ViewerApp {
             let Some((cmd, reply)) = self.auto.queue.pop_front() else {
                 break;
             };
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(r) = &reply
+                && let Err(e) = self.may(&cmd, &r.from)
+            {
+                self.refuse(&cmd, reply, e);
+                continue;
+            }
             self.idle_frames = 0;
             let frames = automation::input_frames(&cmd);
             if !frames.is_empty() {
@@ -9346,9 +9409,20 @@ impl ViewerApp {
         &mut self,
         ctx: &egui::Context,
         cmd: &Cmd,
-        reply: Option<Sender<String>>,
+        reply: Option<Reply>,
         result: Result<serde_json::Value, String>,
     ) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let result = match &reply {
+            Some(r) => match self.may_tell(cmd, &r.from, result) {
+                Ok(result) => result,
+                Err(e) => {
+                    self.log_shown(Source::Agent);
+                    return self.refuse(cmd, reply, e);
+                }
+            },
+            None => result,
+        };
         #[cfg(not(target_arch = "wasm32"))]
         {
             // Before the answer goes out: what the agent opened, then the
@@ -10523,7 +10597,7 @@ fn spawn_automation_server(port: u16, ctx: egui::Context) -> Receiver<AutoJob> {
                         Err(e) => automation::reply(Err(e)),
                         Ok(Some(cmd)) => {
                             let (rtx, rrx) = std::sync::mpsc::channel();
-                            if tx.send((cmd, Some(rtx))).is_err() {
+                            if tx.send((cmd, Some(rtx.into()))).is_err() {
                                 break;
                             }
                             ctx.request_repaint();

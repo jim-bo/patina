@@ -273,7 +273,7 @@ fn call(
         patina_app::AutomationCmd::Run(tool.replacen('_', ".", 1), args.clone())
     });
     let (rtx, rrx) = std::sync::mpsc::channel();
-    tx.send((cmd, Some(rtx))).unwrap();
+    tx.send((cmd, Some(rtx.into()))).unwrap();
     for i in 0..3000 {
         h.step();
         if let Ok(r) = rrx.try_recv() {
