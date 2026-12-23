@@ -20,6 +20,7 @@ pub mod features;
 pub mod fit;
 pub mod gray;
 pub mod nonrigid;
+pub mod picture;
 pub mod preprocess;
 pub mod refine;
 pub mod validate;
@@ -191,6 +192,11 @@ fn scale_affine(ds: f64) -> Affine {
     [ds, 0.0, 0.5 * ds, 0.0, ds, 0.5 * ds]
 }
 
+/// The level-0 position of processed pixel centre `p`.
+fn lift(p: Vec2, ds: f64) -> Vec2 {
+    Vec2::new((p.x + 0.5) * ds, (p.y + 0.5) * ds)
+}
+
 /// Downsamples (level-0 pixels per processed pixel) for both slides so the
 /// longer of the two fits `dim` and, when both have pixel sizes, processed
 /// pixels are the same size in microns.
@@ -229,6 +235,58 @@ fn prepare_pair(
     f.image = preprocess::norm_img_stats(&f.image, &f.mask, &target);
     m.image = preprocess::norm_img_stats(&m.image, &m.mask, &target);
     Ok((f, m))
+}
+
+/// Where a pair is checked, and how.
+struct Checkable {
+    vopts: validate::ValidateOptions,
+    inside: validate::Inside,
+    /// Every place that could be compared.
+    candidates: Vec<Vec2>,
+    /// Those that are: up to [`CHECK_PLACES`], spread out.
+    points: Vec<Vec2>,
+}
+
+impl Checkable {
+    /// Every fixed-slide feature `kf` of `f` counts, not only the matches a
+    /// fit kept: those are by definition where the fit is good (N31).
+    fn new(
+        fixed: &dyn TileSource,
+        moving: &dyn TileSource,
+        f: &Prepared,
+        kf: &[features::Keypoint],
+    ) -> Self {
+        let um = match (
+            fixed.info().microns_per_pixel,
+            moving.info().microns_per_pixel,
+        ) {
+            (Some(u), Some(_)) if u > 0.0 => u,
+            _ => 1.0,
+        };
+        let vopts = validate::ValidateOptions {
+            um_per_px: (um * f.downsample / 12.0).max(0.25),
+            ..Default::default()
+        };
+        // Not at the very edge of the tissue, where only its outline could
+        // match.
+        let inside = validate::Inside::new(f);
+        let candidates: Vec<Vec2> = kf
+            .iter()
+            .map(|k| lift(k.pos, f.downsample))
+            .filter(|p| validate::can_check(fixed, moving, &inside, *p, &vopts))
+            .collect();
+        let pairs: Vec<(Vec2, Vec2)> = candidates.iter().map(|p| (*p, *p)).collect();
+        let points = spread(&pairs, CHECK_PLACES)
+            .iter()
+            .map(|p| Vec2::new(p.fixed[0], p.fixed[1]))
+            .collect();
+        Self {
+            vopts,
+            inside,
+            candidates,
+            points,
+        }
+    }
 }
 
 /// Automatically register `moving` onto `fixed`.
@@ -274,7 +332,6 @@ pub fn register(
 
     // Matched features in level-0 pixels, for the error estimate and as
     // landmarks.
-    let lift = |p: Vec2, ds: f64| Vec2::new((p.x + 0.5) * ds, (p.y + 0.5) * ds);
     let inlier_pairs: Vec<(Vec2, Vec2)> = src
         .iter()
         .zip(&dst)
@@ -315,30 +372,16 @@ pub fn register(
     let correlation_before =
         gray::correlation(&f.image, &warp_moving(&identity_like), Some(&f.mask));
 
-    // Check at every fixed-slide feature, not only the matches the fit
-    // kept: those are by definition where the fit is good (N31).
-    let processed_um = unit_scale.map_or(f.downsample, |u| u * f.downsample);
-    let vopts = validate::ValidateOptions {
-        um_per_px: (processed_um / 12.0).max(0.25),
-        ..Default::default()
-    };
-    // Not at the very edge of the tissue, where only its outline could match.
-    let inside = validate::Inside::new(&f);
-    let at_features: Vec<(Vec2, Vec2)> = kf
-        .iter()
-        .map(|k| lift(k.pos, f.downsample))
-        .filter(|p| validate::can_check(fixed, moving, &inside, *p, &vopts))
-        .map(|p| (p, p))
-        .collect();
-    let points: Vec<Vec2> = spread(&at_features, CHECK_PLACES)
-        .iter()
-        .map(|p| Vec2::new(p.fixed[0], p.fixed[1]))
-        .collect();
+    let Checkable {
+        vopts,
+        inside,
+        candidates,
+        points,
+    } = Checkable::new(fixed, moving, &f, &kf);
     let modalities = (f.modality, m.modality);
     let check_of =
         |t: &Transform| validate::check(fixed, moving, t, &inside, &points, modalities, &vopts);
     let mut check = check_of(&Transform::affine(rigid_l0))?;
-    let candidates: Vec<Vec2> = at_features.iter().map(|(p, _)| *p).collect();
     let places = refine::places(&candidates, &points, vopts.reach(fixed, moving));
     if opts.refine && n_in > 0 {
         let finer = refine::refine(

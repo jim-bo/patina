@@ -184,6 +184,18 @@ impl Inside {
         }
     }
 
+    /// How much of the square of `side` level-0 pixels around `c` is tissue,
+    /// 0 to 1.
+    pub(crate) fn share(&self, c: Vec2, side: f64) -> f64 {
+        const N: i32 = 9;
+        let at = |i: i32| (f64::from(i) + 0.5) / f64::from(N) - 0.5;
+        let n = (0..N)
+            .flat_map(|y| (0..N).map(move |x| (x, y)))
+            .filter(|(x, y)| self.at(Vec2::new(c.x + at(*x) * side, c.y + at(*y) * side)))
+            .count();
+        n as f64 / f64::from(N * N)
+    }
+
     fn at(&self, p: Vec2) -> bool {
         let (x, y) = (p.x / self.downsample, p.y / self.downsample);
         x >= 0.0
@@ -244,6 +256,23 @@ fn read_mapped(
     map: &dyn Fn(f64, f64) -> Option<Vec2>,
     ds: f64,
 ) -> Result<Option<Gray>, PatinaError> {
+    let Some((data, n)) = read_raw(source, modality, w, map, ds)? else {
+        return Ok(None);
+    };
+    let gray = Gray::from_fn(w, w, |x, y| data[(y * w + x) * n]);
+    let rgb = (n == 3).then_some((data.as_slice(), 3usize));
+    Ok(Some(process(gray, rgb, modality)))
+}
+
+/// [`read_mapped`] before processing: the values, and how many there are to
+/// a pixel (3 for colour, 1 for one channel).
+pub(crate) fn read_raw(
+    source: &dyn TileSource,
+    modality: Modality,
+    w: usize,
+    map: &dyn Fn(f64, f64) -> Option<Vec2>,
+    ds: f64,
+) -> Result<Option<(Vec<f32>, usize)>, PatinaError> {
     // Bounding box of the mapped patch, read once, then resampled.
     let mut pts = Vec::with_capacity(w * w);
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
@@ -288,10 +317,7 @@ fn read_mapped(
             data.push(sample_channel(&img.data, bw, bh, c, k, sx, sy, fill));
         }
     }
-    let n = c.min(3);
-    let gray = Gray::from_fn(w, w, |x, y| data[(y * w + x) * n]);
-    let rgb = (n == 3).then_some((data.as_slice(), 3usize));
-    Ok(Some(process(gray, rgb, modality)))
+    Ok(Some((data, c.min(3))))
 }
 
 #[allow(clippy::too_many_arguments)]

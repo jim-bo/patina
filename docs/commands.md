@@ -413,6 +413,10 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `registration.remove-landmark` | Remove landmark pair | yes |  |  | Remove a landmark pair by index and refit. |
 | `registration.import` | Import registration | yes |  |  | Import landmarks (CSV: moving_x,moving_y,fixed_x,fixed_y) or a Patina transform or registration (JSON). |
 | `registration.export` | Export registration | yes |  |  | Write a registration (transform, landmarks, error) as JSON. |
+| `registration.review` | Check alignments… |  |  |  | Go through the project's alignments in one window: failed and unverified pairs first, with a picture of each to judge it by. |
+| `registration.worklist` | Alignments to check | yes | yes |  | Every pair of slides that has been aligned, once each with the alignment in use, in the order to check them: failed, then not verified, then verified: those with part of the tissue unmatched, then the largest error first. Counts say how many of each there are. See one with registration.picture. |
+| `registration.picture` | Picture of an alignment | yes |  |  | Write one picture to judge an alignment by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is. |
+| `registration.show` | Show an alignment | yes |  |  | Open an alignment's two slides side by side, moving together by tissue. |
 
 ## `review`
 

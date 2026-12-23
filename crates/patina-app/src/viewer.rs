@@ -32,6 +32,8 @@ use crate::wand::WandReader;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod agents;
+#[cfg(not(target_arch = "wasm32"))]
+mod alignments;
 mod compare;
 mod work_mode;
 mod workspace;
@@ -1040,6 +1042,8 @@ struct State {
     notes_pushed: bool,
     /// Phase 7: more panes, links, registrations, overlay and lens.
     compare: compare::CompareState,
+    #[cfg(not(target_arch = "wasm32"))]
+    alignments: alignments::Alignments,
     /// The compartment measurement running in the background.
     measure: Option<crate::multiplex_ui::MeasureRun>,
     /// An embedding (UMAP) running in the background: the job, what it is
@@ -1441,9 +1445,11 @@ impl State {
             all.insert(project("project.browse", None));
             let compared = self.compare.panes.iter().flatten().map(|p| &p.slide_id);
             let laid_over = self.compare.overlay.iter().map(|o| &o.slide_id);
+            let pictured = self.pictured();
             all.extend(
                 compared
                     .chain(laid_over)
+                    .chain(&pictured)
                     .map(|s| project("slide.view", Some(s.clone()))),
             );
         }
@@ -5383,6 +5389,8 @@ impl ViewerApp {
                 sheet_values: Default::default(),
                 for_agent: false,
                 compare: compare::CompareState::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                alignments: alignments::Alignments::default(),
                 detectors: Vec::new(),
                 analysis: None,
                 last_analysis: Value::Null,
@@ -7727,6 +7735,8 @@ impl ViewerApp {
             crate::qc_ui::dialog(ctx, &mut st.slide_qc, targets, blackout, pending);
         }
         #[cfg(not(target_arch = "wasm32"))]
+        st.alignments_window(ctx, &mut self.pending);
+        #[cfg(not(target_arch = "wasm32"))]
         crate::figure::window(ctx, &mut st.figures, &mut self.pending);
         st.tell_sent_back();
         // The open slide's workflow tasks, on a server or in a library
@@ -8334,6 +8344,7 @@ impl ViewerApp {
         if self.state.download.is_some()
             || self.state.compare.job.is_some()
             || self.state.slide_qc.running()
+            || self.state.alignments.busy()
             || self.state.local_run.is_some()
         {
             return false;
