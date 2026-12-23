@@ -29,6 +29,7 @@
 - [My work and review workflows](workflows.md)
 - [Review queues](review.md)
 - [PHI check](phi.md)
+    - [How well the PHI check works](phi-evidence.md)
 
 # Server and browser
 

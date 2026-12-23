@@ -11,7 +11,8 @@ de-identified. Only a person can certify that, by signing off the slide's
 decision sheet in the review panel
 ([review.md](review.md#the-phi-decision-sheet)): every finding becomes a
 question, and the answers set the status to `contains_phi` or
-`deidentified`.
+`deidentified`. How often the check is right, what it misses and what is
+still untested are in [How well the PHI check works](phi-evidence.md).
 
 ## Running it
 
