@@ -1,0 +1,77 @@
+schema = 1
+id = "phi-review-writing"
+title = "A name on the glass"
+area = "PHI review"
+workflow = "phi-review"
+library = true
+phi_check = true
+about = "A made-up patient's name is in the file, on the label and in pen on the glass. Find all three and make a copy that is safe to share."
+minutes = 3
+credit = "Pituitary gland: GTEx, slide GTEX-11WQK, from the NCI Imaging Data Commons, CC BY 4.0. The writing, label, name, numbers and date are made up."
+open = "demo-slide-2"
+
+[[slides]]
+file = "demo-slide-2.svs"
+name = "demo-slide-2"
+
+[[steps]]
+title = "A slide that names someone"
+say = """
+Somebody wrote the patient's name on the glass before this slide was scanned. The same name is also in two places you cannot see on the slide.
+
+The patient does not exist: every detail here is made up."""
+done = { "sheet.checked" = true }
+
+[[steps]]
+title = "The hidden fields"
+say = "Scanners write details into the file. Here that is a name and a case number."
+do = "Under 1.1, press **PHI: strip**."
+click = ["PHI: strip"]
+done = { "sheet.outcome.answered" = 1 }
+
+[[steps]]
+title = "The date"
+say = "An exact date can point to a person too. Only the year on its own is safe."
+do = "Under 1.2, press **PHI: strip**."
+click = ["PHI: strip #2"]
+done = { "sheet.outcome.answered" = 2 }
+
+[[steps]]
+title = "The label"
+say = "Scanners also photograph the paper label. Patina shows you the photo it found in the file."
+do = "Read the label, then press **Has PHI: drop**."
+click = ["Has PHI: drop"]
+done = { "sheet.outcome.answered" = 3 }
+
+[[steps]]
+title = "The pen"
+say = "Patina saw marks the size and shape of letters, and put a box round them."
+do = "Check that the box covers every letter, then press **Writing: redact**."
+click = ["Writing: redact"]
+done = { "sheet.outcome.answered" = 4 }
+
+[[steps]]
+title = "Sign off"
+do = "Press **Sign off**."
+click = ["Sign off"]
+done = { "sheet.signed_off" = { any = true } }
+expect = { "sheet.signed_off.outcome" = "contains_phi" }
+expect_say = "The slide should count as holding patient details."
+see = "Signed off: it contains PHI and needs a de-identified copy. The slide itself is not changed."
+
+[[steps]]
+title = "Make a safe copy"
+do = "Press **Make de-identified copy** and wait a moment."
+click = ["Make de-identified copy"]
+done = { "copy.made" = { any = true } }
+
+[[steps]]
+title = "Look at the copy"
+do = "Press **Open copy**."
+click = ["Open copy"]
+done = { "copy.is_one" = true }
+see = "The name is gone, with black where the pen was. The fields and the label photo are not in this file at all."
+
+[[steps]]
+title = "Safe, once someone else agrees"
+say = "Patina asks for a second person to look at a copy with something blacked out before it is shared. The original stays as it was, on this computer."

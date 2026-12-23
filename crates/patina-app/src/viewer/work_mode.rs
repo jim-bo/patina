@@ -176,7 +176,7 @@ impl State {
         Ok(out)
     }
 
-    fn mode_json(&self) -> Value {
+    pub(super) fn mode_json(&self) -> Value {
         let Some(m) = &self.review_mode else {
             return json!({ "active": false });
         };

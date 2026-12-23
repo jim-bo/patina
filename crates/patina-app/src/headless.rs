@@ -68,6 +68,14 @@ pub fn record_guide(id: &str, out: &std::path::Path, size: [f32; 2]) -> Result<(
     let start = patina_api::json!({ "guide": id, "play": true });
     h.state_mut()
         .invoke("guide.start", &start, crate::Source::Agent)?;
+    // Its slides are on their way.
+    while h.state().guide_step().is_none() {
+        if let Some(Err(e)) = h.state().guide_finished() {
+            return Err(e);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.step();
+    }
     let mut gif = Gif::new(out, size)?;
     let (mut waited, mut after) = (0.0, 0);
     let end = loop {

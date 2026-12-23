@@ -1,0 +1,62 @@
+schema = 1
+id = "slide-qc-damaged"
+title = "A damaged slide"
+area = "Slide QC"
+about = "Blur, a fold and pen on one slide. Patina finds all three, and you check that it is right."
+minutes = 2
+credit = "Heart muscle: GTEx, slide GTEX-1J8Q3, from the NCI Imaging Data Commons, CC BY 4.0. Cut out; the blur, folds and pen were drawn on for this demo."
+open = "Muscle"
+
+[[slides]]
+file = "muscle-he-damaged.ome.tif"
+name = "Muscle"
+
+[[steps]]
+title = "What is wrong here?"
+say = """
+The blue pen and the dark fold are easy to see. A third problem is not: from this far out, you cannot tell that part of the slide is out of focus.
+
+We spoiled this public slide on purpose, so we know what should be found."""
+
+[[steps]]
+title = "Open Slide QC"
+do = "In the menu bar, choose **Analyze > Slide QC…**"
+command = "qc.dialog"
+done = { "qc.dialog" = true }
+
+[[steps]]
+title = "Check it"
+do = "Press **Check this slide** and wait a few seconds."
+click = ["Check this slide"]
+done = { "qc.running" = false, "qc.done" = 1 }
+expect = { "qc.slides.0.blur" = { min = 0.25, max = 0.5 }, "qc.slides.0.fold" = { min = 0.005 }, "qc.slides.0.pen" = { min = 0.01 } }
+expect_say = "Patina should find about a third of the tissue out of focus, a fold and pen."
+see = "Red round the folds, blue round the pen, and purple round the large area that is out of focus."
+
+[[steps]]
+title = "Put the dialog away"
+do = "Press **Close**."
+click = ["Close"]
+done = { "qc.dialog" = false }
+
+[[steps]]
+title = "Check the blur by eye"
+say = "Patina can be wrong, so look for yourself. The purple line is where it says the focus goes."
+do = "Point at the purple line and scroll to zoom in."
+on_slide = { how = "zoom", at = [0.36, 0.62], by = 1400.0 }
+done = { "zoom" = { changed = true } }
+see = "Crisp muscle fibres on one side of the line and soft ones on the other."
+
+[[steps]]
+title = "Keep only what is usable"
+say = "The areas Patina marked can be hidden along with the glass. Nothing is taken out of the file."
+do = "In the menu bar, choose **View > Black out flagged areas too**."
+command = "view.qc-blackout-flagged"
+done = { "layers.blackout_flagged" = true }
+
+[[steps]]
+title = "Found, checked, hidden"
+say = """
+Patina found the problem you could not see from afar. What to do about it is still your decision.
+
+Bubbles and dust are not looked for yet. **Sort slides: use, rescan or leave out** shows how a whole project is checked."""

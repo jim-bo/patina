@@ -187,6 +187,9 @@ impl State {
             step(self.card_open() && wide, CARD),
             if headless { 0.0 } else { f64::from(BAR + GAP) },
             step(self.reviewing() && wide, SIDE) + step(self.notes_open() && wide, SIDE),
+            #[cfg(not(target_arch = "wasm32"))]
+            self.guides.reserved(),
+            #[cfg(target_arch = "wasm32")]
             0.0,
         ];
         self.cover_details = step(self.details_float() && wide, DETAILS);
@@ -658,13 +661,7 @@ impl ViewerApp {
             #[cfg(not(target_arch = "wasm32"))]
             if !st.guides.running() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let link = ui.link("Show me how");
-                    if link
-                        .on_hover_text("Guided demos: line up slides step by step")
-                        .clicked()
-                    {
-                        pending.push(("guide.open", json!({})));
-                    }
+                    crate::guide::show_me(ui, "Alignment", pending);
                 });
             }
         });

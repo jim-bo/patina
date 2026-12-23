@@ -1,6 +1,9 @@
 # Slides for the guided demos
 
-Small cut-outs of public slides, made by [`../make-slides.py`](../make-slides.py).
+Small cut-outs of public slides, made by [`../make-slides.py`](../make-slides.py)
+and [`../make-check-slides.py`](../make-check-slides.py). The app downloads
+them from here on `main` and checks them against [`index.toml`](index.toml):
+never change one that is there, give the new one a new name.
 All may be shared with attribution (CC BY 4.0).
 
 | File | What it is | Source | Changed |
@@ -9,6 +12,11 @@ All may be shared with attribution (CC BY 4.0).
 | `pancreas-he.ome.tif` | The same section, H&E | the same | half size (0.5 µm a pixel), compressed again |
 | `pancreas-he-stretched.ome.tif` | The same H&E | the same | **bent on purpose** by up to 60 µm, slight noise |
 | `other-patient-he.ome.tif` | Another person's pancreas, H&E | GTEx, slide GTEX-1445S-1625, from the NCI Imaging Data Commons | cut out, compressed again |
+| `artery-he.ome.tif` | Artery of the leg, H&E | GTEx, slide GTEX-1MJK2-0125, from the NCI Imaging Data Commons | cut out, 2 µm a pixel, compressed again |
+| `muscle-he-damaged.ome.tif` | Heart muscle, H&E | GTEx, slide GTEX-1J8Q3-1225, from the same | cut out, 2 µm a pixel; **blur, folds and pen drawn on** |
+| `demo-slide-1.svs` | Artery of the leg, H&E | GTEx, slide GTEX-1HBPI-1625, from the same | 2 µm a pixel, saved as a scanner would |
+| `demo-slide-2.svs` | Pituitary gland, H&E | GTEx, slide GTEX-11WQK-3225, from the same | 2 µm a pixel; **a made-up name, numbers, date, label and handwriting added** |
 
 Everyone in them had already been given a study code by the publisher. No
-slide here holds patient details.
+slide here holds a real person's details: the patient on `demo-slide-2.svs`
+does not exist.

@@ -432,6 +432,12 @@ fn sheet_reply(v: &dyn Viewer, s: &Slide, built: &sheet::Sheet) -> Value {
     out
 }
 
+/// The open slide's decision sheet, as `review.sheet` gives it; null
+/// without one.
+pub fn open_sheet(v: &dyn Viewer) -> Value {
+    sheet_of(v, &Value::Null).map_or(Value::Null, |(_, s, built)| sheet_reply(v, &s, &built))
+}
+
 fn person_only(v: &dyn Viewer, what: &str) -> Result<(), String> {
     if v.by_person() {
         Ok(())
