@@ -29,6 +29,7 @@ use patina_core::{PatinaError, Result, TileSource};
 
 pub mod copies;
 mod dicom;
+mod jpeg2000;
 pub mod locations;
 mod ome_tiff;
 mod ome_zarr;
