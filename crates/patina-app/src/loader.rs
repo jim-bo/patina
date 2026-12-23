@@ -24,7 +24,9 @@ pub type Loaded = (TileKey, u64, Result<TileImage, String>);
 
 /// Tiles that could not be read, and when to try each again: 2 s after the
 /// first failure, then twice as long each time, up to a minute. A server
-/// that was away for a while then fills in the picture by itself.
+/// that was away for a while then fills in the picture by itself. A tile
+/// that is due but not read again, as when the view has moved away from it,
+/// is forgotten, so its error does not stay on screen.
 #[derive(Debug, Default)]
 pub struct FailedTiles {
     /// Failures in a row, and when to try again.
@@ -35,10 +37,13 @@ pub struct FailedTiles {
 impl FailedTiles {
     const FIRST_WAIT: f64 = 2.0;
     const LONGEST_WAIT: f64 = 60.0;
+    /// How long after its next try is due a tile is forgotten.
+    const FORGET: f64 = 10.0;
 
     /// Set the time, in seconds. Call it every frame.
     pub fn tick(&mut self, now: f64) {
         self.now = now;
+        self.tiles.retain(|_, (_, at)| *at + Self::FORGET > now);
     }
 
     pub fn failed(&mut self, key: TileKey) {
@@ -56,12 +61,12 @@ impl FailedTiles {
         self.tiles.get(key).is_some_and(|(_, at)| *at > self.now)
     }
 
-    /// How long until the next tile is due, in seconds.
-    pub fn next_try(&self) -> Option<f64> {
+    /// How long until the next tile is due or forgotten, in seconds.
+    pub fn next_change(&self) -> Option<f64> {
         self.tiles
             .values()
             .map(|(_, at)| at - self.now)
-            .filter(|d| *d > 0.0)
+            .map(|d| if d > 0.0 { d } else { d + Self::FORGET })
             .min_by(f64::total_cmp)
     }
 
@@ -960,19 +965,38 @@ mod tests {
             f.tick(now);
             f.failed(k);
             assert!(f.waiting(&k));
-            let d = f.next_try().unwrap();
+            let d = f.next_change().unwrap();
             waits.push(d);
             now += d;
             f.tick(now);
             assert!(!f.waiting(&k), "due now");
-            // Due, but perhaps off screen: nothing to wake up for.
-            assert_eq!(f.next_try(), None);
+            assert_eq!(f.next_change(), Some(FailedTiles::FORGET));
         }
         assert_eq!(waits, [2.0, 4.0, 8.0, 16.0, 32.0, 60.0, 60.0]);
         assert_eq!(f.len(), 1);
         f.loaded(&k);
         assert!(f.is_empty());
         f.failed(k);
-        assert_eq!(f.next_try(), Some(2.0), "starts over after a success");
+        assert_eq!(f.next_change(), Some(2.0), "starts over after a success");
+    }
+
+    #[test]
+    fn a_failed_tile_nobody_asks_for_again_is_forgotten() {
+        let mut f = FailedTiles::default();
+        f.tick(100.0);
+        f.failed(TileKey {
+            level: 1,
+            col: 0,
+            row: 3,
+        });
+        let mut now = 100.0;
+        for _ in 0..2 {
+            assert_eq!(f.len(), 1);
+            now += f.next_change().unwrap();
+            f.tick(now);
+        }
+        assert_eq!(now, 112.0);
+        assert!(f.is_empty());
+        assert_eq!(f.next_change(), None, "nothing to wake up for");
     }
 }

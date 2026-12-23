@@ -399,9 +399,18 @@ try {
       const view = () => page.evaluate(() => JSON.stringify(window.patina.page().place.view));
       const opened = await view();
       await page.mouse.move(640, 400);
-      await page.mouse.wheel(0, -600);
+      // A view that moves over 3 s after the scroll isn't taken for the
+      // visitor's doing (track.js), and a busy machine can draw that late:
+      // scroll again until the view follows promptly.
+      for (let tries = 0; tries < 5; tries++) {
+        const from = await view();
+        const scrolled = Date.now();
+        await page.mouse.wheel(0, -300);
+        while ((await view()) === from && Date.now() - scrolled < 8000) await page.waitForTimeout(100);
+        if (Date.now() - scrolled < 1500) break;
+      }
       await page.waitForTimeout(6000);
-      moved = `${opened} to ${await view()}`;
+      moved =`${opened} to ${await view()}`;
       await page.goto(`${siteOrigin}/privacy/`); // leaving sends the totals
       await page.waitForTimeout(500);
     };
@@ -450,15 +459,17 @@ try {
   }
 
   // ---- the tile server is away for a while: tiles that failed load by
-  // themselves once it is back ----
+  // themselves once it is back, and those the view has left meanwhile are
+  // no longer counted as errors ----
   {
     const { page, context, errors } = await freshPage();
+    held.failing = true;
     await page.goto(`${siteOrigin}/app/#/projects/${pid}/slides/${M}`);
     await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, M);
-    await waitFor(page, async () => !(await window.patina.state()).tiles_loading);
-    held.failing = true;
+    // The whole slide's tiles fail first, then those of a closer view.
+    const whole = await waitFor(page, async () => { const s = await window.patina.state(); return !s.tiles_loading && s.tile_errors; });
     await page.evaluate(() => window.patina.run("view.set", { center: [2000, 1500], zoom: 0.8 }));
-    await waitFor(page, async () => (await window.patina.state()).tile_errors > 0);
+    await waitFor(page, async (n) => (await window.patina.state()).tile_errors > n, whole);
     held.failing = false;
     check(held.failed > 0, "no tile failed, so nothing was tested");
     await waitFor(page, async () => { const s = await window.patina.state(); return s.tile_errors === 0 && !s.tiles_loading; }, undefined, 30000)

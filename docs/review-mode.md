@@ -78,6 +78,10 @@ stops listing (a second check confirmed, a case taken back) stays as done.
 A case is done when every slide is signed off (or waits only for someone
 else's second check). A slide sent for a second look keeps its case open.
 
+A slide of a PHI review case that has not been checked yet shows the PHI
+review panel too, with **Check for PHI** in place of the questions. The
+button checks the open slide only, whatever is selected in the project.
+
 ## The case view
 
 **Case view** (Alt+G; `work.case-view {show}`) puts every slide of the open
@@ -115,8 +119,9 @@ named with its reason, if any slide:
   crop): approving certifies the images as they stand, so that slide needs
   its own sign-off and a de-identified copy;
 - waits for a second look, or was sent back by its second checker;
-- has not been checked, was checked under older rules, or its file changed
-  since;
+- has not been checked (given first, whatever else is in the way: open the
+  slide and choose **Check for PHI** on its sheet), was checked under older
+  rules, or its file changed since;
 - joined the case after it was shown to you;
 - was put in a risky tier by an agent (`look` or `text`):
   open it and sign it off on its own, then approve the rest.

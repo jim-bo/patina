@@ -24,7 +24,11 @@ add up to the slide's PHI status when the reviewer signs off.
 
 The sheet has four sections, in the order a reviewer works. A section with
 nothing in it says so ("No macro image"), so the reviewer sees it was
-looked at; a finished section folds away and lists its answers.
+looked at. Under its items each section says how far it is ("2 of 4
+answered"); once finished, "Done: 4 of 4 answered" and what is next
+(another section, or **Sign off**), and its heading gets a tick and lists
+its answers. A finished section stays open, so nothing moves under the
+pointer, and is folded the next time the slide opens.
 
 | Section | Question | Answers |
 | --- | --- | --- |
