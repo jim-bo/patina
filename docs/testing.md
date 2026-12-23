@@ -201,7 +201,8 @@ patina-app's tests: the kittest UI snapshot tests and GPU blend tests on Mesa, t
 single sign-on against Keycloak, the core corpus, real-window screenshots and
 the end-to-end run (release app under Xvfb, browser build in Chromium). The
 extended corpus, OpenSlide parity and the tile benchmarks are in
-[weekly.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/weekly.yml), which also runs weekly.
+[weekly.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/weekly.yml), which also runs weekly
+and checks that Patina still builds with the minimum Rust (`rust-version` in `Cargo.toml`).
 They run:
 
 - on a staging or release tag: `git tag staging-2026-12-14 && git push origin staging-2026-12-14`,
