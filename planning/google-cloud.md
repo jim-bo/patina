@@ -3,8 +3,9 @@
 **Goal:** Patina runs on Google Cloud, grows quickly when busy and costs little
 when idle.
 
-**Status, 2026-12-23:** the overall design is agreed, the database is not
-decided, and nothing is being built.
+**Status, 2026-12-23:** the design is written and its overall architecture is
+agreed. The database is not decided, and nothing is being built. The open
+decisions are listed in [#298](https://github.com/jim-bo/patina/issues/298).
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/7).
 
 ## The design
@@ -45,7 +46,7 @@ Firestore, then Postgres, all passing the same tests.
 | Step | Status | Work |
 | --- | --- | --- |
 | 1. Common interface for places that run jobs | Done | [#222](https://github.com/jim-bo/patina/pull/222) |
-| 2. Choose the design and agree the first small test | In progress | [#298](https://github.com/jim-bo/patina/issues/298) |
+| 2. Choose the design and agree the first small test | Waiting for decisions | [#298](https://github.com/jim-bo/patina/issues/298) |
 | 3. Small tests on public slides, estimated at under $25 | Not agreed | |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |
 

@@ -7,19 +7,21 @@ AI agents use the same tools. It is for research use only, not for diagnosis.
 **Status, 2026-12-23:** the viewer, analysis, server and browser version are
 built, and [patina.bio](https://patina.bio) is live. The latest
 release is v0.2.1. The work now is less about new features than about showing
-that the results can be trusted, and getting ready for patient data.
+that the results can be trusted, making the app consistent to use, and getting
+ready for patient data.
 
 ## Goals
 
 | Goal | Finished when | Status | Next step |
 | --- | --- | --- | --- |
+| [Consistent, dependable UX](https://github.com/jim-bo/patina/milestone/8) | The design rules are written down, and the standard flows are tested against them | Research and a draft philosophy in progress | [Agree the philosophy (#313)](https://github.com/jim-bo/patina/issues/313), then [how to test it (#314)](https://github.com/jim-bo/patina/issues/314) |
 | [Trustworthy alignment](alignment.md) | The stated error can be relied on, and hard pairs are handled or refused | Partly done, nothing in progress | [Fix the stated error (#294)](https://github.com/jim-bo/patina/issues/294) |
 | [PHI testing](patient-data/phi-testing.md) | People who don't know the answers have scored the PHI check | Waiting for reviewers | [Blind review of 60 slides (#281)](https://github.com/jim-bo/patina/issues/281) |
 | [Ready for patient data](patient-data/README.md) | The remaining gaps in the HIPAA review are closed | First three steps done, nothing in progress | [Decide what a deleted project leaves behind (#283)](https://github.com/jim-bo/patina/issues/283) |
 | [Guided demos](../docs/guided-demos.md) | A new user can learn the main workflows inside the app | Eight demos: alignment, slide QC and PHI review | Choose which workflows get a demo next |
 | [Slide QC and tissue maps](slide-qc-and-tissue.md) | Results have been compared with people's judgement | Built, waiting for reviewers | [Review of 96 slides (#280)](https://github.com/jim-bo/patina/issues/280) |
 | [Scans and slides together](scans-and-slides.md) | You can move between a patient's CT and slide as one case | Two of three steps done | [Zoom from the CT into the slide (#297)](https://github.com/jim-bo/patina/issues/297) |
-| [Google Cloud](google-cloud.md) | Patina runs on Google Cloud and costs little when idle | Design in progress, nothing being built | [Choose the design (#298)](https://github.com/jim-bo/patina/issues/298) |
+| [Google Cloud](google-cloud.md) | Patina runs on Google Cloud and costs little when idle | Design written, waiting for decisions, nothing being built | [Agree the first step (#298)](https://github.com/jim-bo/patina/issues/298) |
 
 Faster checks before a release, and benchmarks spread over many machines, are
 also in progress. Work that belongs to no goal is in the
@@ -35,6 +37,16 @@ also in progress. Work that belongs to no goal is in the
   ([#299](https://github.com/jim-bo/patina/issues/299)).
 - **An Apple Developer certificate**, to sign the Mac app
   ([#284](https://github.com/jim-bo/patina/issues/284)).
+- **Decisions on the Google Cloud design**, the database above all
+  ([#298](https://github.com/jim-bo/patina/issues/298)).
+- **A trial run of 100 catalog slides** on a Linux server, before preparing the
+  whole catalog for patina.bio ([#286](https://github.com/jim-bo/patina/issues/286)).
+
+Four bugs found while using the Mac app are on hold while the design philosophy
+is written: [#308](https://github.com/jim-bo/patina/issues/308),
+[#309](https://github.com/jim-bo/patina/issues/309),
+[#311](https://github.com/jim-bo/patina/issues/311) and
+[#312](https://github.com/jim-bo/patina/issues/312).
 
 ## Built so far
 

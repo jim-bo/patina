@@ -20,6 +20,7 @@ labelled by people outside this project it finds 53% of the out-of-focus area,
 | 3. Black out the background, or the flagged areas | Done | [#273](https://github.com/jim-bo/patina/pull/273) |
 | 4. Two or three people judge 96 slides: accept, rescan or exclude | Waiting for people | [#280](https://github.com/jim-bo/patina/issues/280) |
 | 5. Stop calling dark blood and cartilage a fold | Not agreed | |
+| 6. Clean tissue outline under pen strokes | Not started | [#307](https://github.com/jim-bo/patina/issues/307) |
 
 The current held-out slides have been looked at, so the next change to the
 model needs fresh ones.
@@ -32,8 +33,8 @@ and necrosis on breast H&E slides.
 | Step | Status | Work |
 | --- | --- | --- |
 | 1. A classifier built on DINOv2, and a workflow to teach it | Done | [#269](https://github.com/jim-bo/patina/pull/269) |
-| 2. Teach it on published expert outlines (105 slides) | Done: agrees with the experts on 77% of the tissue in 45 other slides | Not in this repository yet |
-| 3. A pathologist checks the maps, necrosis above all | Not agreed | |
+| 2. Teach it on published expert outlines (105 slides) | Done: agrees with the experts on 77% of the tissue in 45 other slides (75% when taught on 16) | The trained classifier is not in this repository |
+| 3. A pathologist checks the maps, necrosis above all | Not agreed. Maps of 8 slides are ready to look at | |
 
 About half of what it marks as necrosis is something else. Fat, ducts and blood
 have no class of their own.
