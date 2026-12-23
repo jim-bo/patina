@@ -1494,7 +1494,15 @@ impl State {
             reg.check.patches.len(),
             reg.check.sampled
         );
-        match (reg.status, reg.error, reg.error_before_warp) {
+        let rigid_kept = reg.method == patina_register::Method::NonRigid
+            && reg.status != RegistrationStatus::Failed
+            && reg.transform.kind() != "warp";
+        let bend = if rigid_kept {
+            ". Bending did not clearly bring the cells closer, so the slide was kept straight"
+        } else {
+            ""
+        };
+        let text = match (reg.status, reg.error, reg.error_before_warp) {
             (RegistrationStatus::Failed, ..) => format!(
                 "Registration failed: could not match {pair}. What is saved is a rough guess \
                  only; place landmarks to align them"
@@ -1517,7 +1525,8 @@ impl State {
                 "Registered {pair}, not verified: only {places} could be matched to check it. \
                  Compare the slides by eye"
             ),
-        }
+        };
+        text + bend
     }
 
     /// Fit and store a landmark registration from its pairs.

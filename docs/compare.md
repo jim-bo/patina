@@ -211,8 +211,13 @@ VALIS is MIT licensed; its copyright notice and credit are kept in
    (VALIS's default size). VALIS uses OpenCV's DeepFlow optical flow; Patina
    uses coarse-to-fine symmetric demons on locally normalised images, with
    Gaussian regularisation and a confidence weight, so regions with no
-   structure in one stain (fat in DAPI) follow their neighbours. If the
-   field makes matched features worse, the rigid result is kept.
+   structure in one stain (fat in DAPI) follow their neighbours. **The bend is
+   kept only where it clearly beats the rigid result.** Patina measures the
+   shift each leaves at up to 120 places, at the scale of single cells, and
+   fades the field out around the places where rigid is better. So a slide with
+   a torn-off part is bent in that part only. When fewer than a tenth of the
+   places gain, the whole result stays rigid and says so. Neighbouring sections
+   share few cells, so they nearly always stay rigid.
 6. **The check.** VALIS reports the distance between matched features (rTRE).
    That is how well the fit follows its own points, so Patina keeps it only as
    the fit residual. To measure the error it looks at 40 places spread over
