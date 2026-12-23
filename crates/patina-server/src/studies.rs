@@ -1063,9 +1063,3 @@ pub fn routes(server: Arc<Server>) -> Router {
         .route(&format!("{case}/associated/{{name}}"), get(case_associated))
         .with_state(server)
 }
-
-/// The URL a client opens a study case at; `patina-remote`'s `HttpSource`
-/// appends `/info`, `/tiles/...` and `/associated/...`.
-pub fn case_url(study: &str, case: &str) -> String {
-    format!("/api/v1/studies/{study}/slides/{case}")
-}

@@ -123,15 +123,6 @@ impl DisplacementField {
         };
         Vec2::new(s(&self.dx), s(&self.dy))
     }
-
-    /// The largest displacement magnitude on the grid.
-    pub fn max_norm(&self) -> f64 {
-        self.dx
-            .iter()
-            .zip(&self.dy)
-            .map(|(x, y)| f64::from(x.hypot(*y)))
-            .fold(0.0, f64::max)
-    }
 }
 
 /// A matched point on two slides, in level-0 pixels: a landmark.

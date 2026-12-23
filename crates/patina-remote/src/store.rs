@@ -560,11 +560,6 @@ impl ServerStore {
         self.unit("POST", "/terms/accept", Some(json!({ "version": version })))
     }
 
-    pub fn refresh_me(&mut self) -> Result<&Me> {
-        self.me = self.req("GET", "/me", None)?;
-        Ok(&self.me)
-    }
-
     /// Projects with their group, owner and the user's access.
     pub fn server_projects(&self) -> Result<Vec<ServerProject>> {
         self.req("GET", "/projects", None)
@@ -738,11 +733,6 @@ impl ServerStore {
     pub fn detectors(&self) -> Result<Vec<Value>> {
         let v: Value = self.req("GET", "/analysis/detectors", None)?;
         Ok(v["detectors"].as_array().cloned().unwrap_or_default())
-    }
-
-    /// Models on offer and installed on the server.
-    pub fn analysis_models(&self) -> Result<Value> {
-        self.req("GET", "/analysis/models", None)
     }
 
     /// (Administrators) download models onto the server; returns the job.

@@ -835,11 +835,6 @@ impl Mapping {
         out
     }
 
-    /// Whether a slide already has this mapping as it is now.
-    pub fn is_on(&self, slide: &Slide) -> bool {
-        Applied::of(slide).is_some_and(|a| a == self.applied())
-    }
-
     /// Put the mapping on project slides: the cards with each slide, and
     /// the groups as its views. Files and stored channel names stay.
     pub async fn put_on(

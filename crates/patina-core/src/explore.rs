@@ -650,12 +650,6 @@ pub struct Histogram {
     pub highlighted: Vec<u32>,
 }
 
-impl Histogram {
-    pub fn bin_width(&self) -> f64 {
-        (self.max - self.min) / self.counts.len().max(1) as f64
-    }
-}
-
 /// Histogram of column `c` over `scope` with `bins` bins between the
 /// scope's 0.5 and 99.5 percentiles (outliers fall in the end bins), or
 /// over `range` when given.
