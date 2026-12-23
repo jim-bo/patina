@@ -683,3 +683,4 @@ fn alignments_are_checked_from_one_list() {
     assert_eq!(s["link"]["mode"], "registered");
     assert!(h.query_by_label("Open side by side").is_none());
 }
+// diagnose

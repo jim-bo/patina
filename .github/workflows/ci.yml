@@ -226,7 +226,48 @@ jobs:
       # The whole workspace, as in full.yml, so that dependencies get the
       # features the cache was built with. The other crates' tests are
       # quick once compiled.
-      - run: cargo test --profile ci --workspace --no-fail-fast
+      - name: DIAGNOSE machine
+        run: |
+          nproc; free -g | head -2; rustc --version
+          dpkg -l | grep -E "mesa-vulkan|libvulkan1|libllvm" | awk '{print $2,$3}'
+          sudo apt-get install -y gdb > /dev/null
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
+      - name: DIAGNOSE snapshots
+        continue-on-error: true
+        run: cargo test --profile ci --workspace --no-fail-fast --test clean_names --test compare -- --skip landmarks_auto
+      - name: DIAGNOSE pictures
+        if: always()
+        run: |
+          cd crates/patina-app/tests/snapshots
+          python3 - <<'PY'
+          import glob, base64, io
+          from PIL import Image, ImageChops
+          for new in sorted(glob.glob('*.new.png')):
+              name = new[:-8]
+              a = Image.open(name + '.png').convert('RGB'); b = Image.open(new).convert('RGB')
+              print('PICTURE', name, a.size, b.size)
+              if a.size != b.size:
+                  continue
+              box = ImageChops.difference(a, b).getbbox()
+              print('BBOX', name, box)
+              if not box:
+                  continue
+              x0, y0, x1, y1 = box
+              box = (max(0, x0 - 40), max(0, y0 - 20), min(a.width, x1 + 40), min(a.height, y1 + 20))
+              for tag, im in (('old', a), ('new', b)):
+                  buf = io.BytesIO(); im.crop(box).save(buf, 'JPEG', quality=70)
+                  print('B64', name, tag, base64.b64encode(buf.getvalue()).decode())
+          PY
+      - name: DIAGNOSE the test that does not settle
+        if: always()
+        continue-on-error: true
+        run: |
+          (cargo test --profile ci --workspace --test compare landmarks_auto -- --nocapture 2>&1 | cut -c1-600) &
+          sleep 25
+          pid=$(pgrep -f 'deps/compare-' | head -1)
+          echo "test pid $pid"; top -H -b -n 1 -p "$pid" | head -30
+          sudo gdb -p "$pid" -batch -ex "thread apply all bt 25" 2>&1 | grep -v "^\[New\|^warning" | cut -c1-240 | head -400
+          wait
       - name: Upload snapshot diffs
         if: failure()
         uses: actions/upload-artifact@v4
