@@ -89,6 +89,12 @@ fn main() -> eframe::Result {
         ));
     }
 
+    // `patina access-log`: who opened, exported or changed what here.
+    if std::env::args().nth(1).as_deref() == Some("access-log") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(patina_app::access::main(&args));
+    }
+
     // `patina phi`: the local PHI check (Phase 10a).
     if std::env::args().nth(1).as_deref() == Some("phi") {
         std::process::exit(patina_phi::cli::main(std::env::args().skip(2).collect()));

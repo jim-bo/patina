@@ -898,6 +898,9 @@ struct State {
     actor: Source,
     user: String,
     log: ActionLog,
+    /// What was shown, exported and done here, kept after Patina quits.
+    #[cfg(not(target_arch = "wasm32"))]
+    access: Option<crate::access::Access>,
     /// The channel the histogram shows: the last one changed or clicked.
     selected_channel: usize,
     /// Narrows the channel list by name, for slides with many channels.
@@ -1336,6 +1339,74 @@ impl State {
         self.selected_channel = 0;
         self.readout = None;
         self.fit_detection_panels(true);
+    }
+
+    /// The open slide, as the access log names it: its id in a project,
+    /// else where it was opened from.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn slide_shown(&self) -> Option<crate::access::Shown> {
+        let s = self.slide.as_ref()?;
+        let p = self.project.as_ref().filter(|p| p.open.is_some());
+        Some(crate::access::Shown {
+            action: "slide.view",
+            server: p.and_then(|p| p.server_url.clone()),
+            project: p.map(|p| p.id.clone()),
+            target: match p.and_then(|p| p.open.as_ref()) {
+                Some(o) => Some(o.slide.clone()),
+                None => s.uri.clone().or_else(|| Some(s.info().name.clone())),
+            },
+        })
+    }
+
+    /// Where a command ran: on the open slide, else in the open project.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn command_at(&self) -> crate::access::Shown {
+        self.slide_shown().unwrap_or_else(|| crate::access::Shown {
+            project: self.project.as_ref().map(|p| p.id.clone()),
+            server: self.project_server_url(),
+            ..Default::default()
+        })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn access_log_failed(&mut self, why: &str) {
+        let now = self.ctx.input(|i| i.time);
+        self.toasts.push(
+            format!("Patina cannot write its access log, so what is opened here is not being recorded: {why}"),
+            now,
+        );
+    }
+
+    /// Everything on screen the access log is about: the project, the open
+    /// slide, those compared with it, and the open radiology series.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn all_shown(&self) -> HashSet<crate::access::Shown> {
+        use crate::access::Shown;
+        let mut all: HashSet<Shown> = self.slide_shown().into_iter().collect();
+        if let Some(p) = &self.project {
+            let project = |action, target| Shown {
+                action,
+                server: p.server_url.clone(),
+                project: Some(p.id.clone()),
+                target,
+            };
+            all.insert(project("project.browse", None));
+            let compared = self.compare.panes.iter().flatten().map(|p| &p.slide_id);
+            let laid_over = self.compare.overlay.iter().map(|o| &o.slide_id);
+            all.extend(
+                compared
+                    .chain(laid_over)
+                    .map(|s| project("slide.view", Some(s.clone()))),
+            );
+        }
+        if let Some(v) = &self.series {
+            all.insert(Shown {
+                action: "dicom.view",
+                target: Some(v.series().study_instance_uid.clone()),
+                ..Default::default()
+            });
+        }
+        all
     }
 
     /// Open a radiology series from disk in the slice viewer, closing the
@@ -5167,6 +5238,8 @@ impl ViewerApp {
                 actor: Source::User,
                 user: actions::user_name(),
                 log: ActionLog::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                access: None,
 
                 selected_channel: 0,
                 channel_filter: String::new(),
@@ -5272,6 +5345,13 @@ impl ViewerApp {
             #[cfg(not(target_arch = "wasm32"))]
             relays: Default::default(),
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(dir) = &app.options.config_dir {
+            match crate::access::Access::open(dir, &app.state.user) {
+                Ok(a) => app.state.access = a,
+                Err(e) => app.state.access_log_failed(&e),
+            }
+        }
         #[cfg(target_os = "macos")]
         if options.mac_native && !options.headless {
             crate::theme::use_system_look(&cc.egui_ctx);
@@ -5525,6 +5605,13 @@ impl ViewerApp {
         if !c.read_only {
             let time = actions::now_rfc3339();
             self.state.log.push(source, id, args, &result, time);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (read_only, at) = (c.read_only, self.state.command_at());
+            if let Some(a) = &mut self.state.access {
+                a.ran(source, id, read_only, at, result.is_ok());
+            }
         }
         result
     }
@@ -9193,6 +9280,22 @@ impl ViewerApp {
         true
     }
 
+    /// Write what has come on screen since the last call to the access log.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn log_shown(&mut self, source: Source) {
+        if self.state.access.is_none() {
+            return;
+        }
+        let (now, waiting) = (self.state.all_shown(), self.state.series_pending.is_some());
+        let Some(a) = &mut self.state.access else {
+            return;
+        };
+        a.shown(now, waiting, source);
+        if let Some(e) = a.take_failure() {
+            self.state.access_log_failed(&e);
+        }
+    }
+
     fn finish(
         &mut self,
         ctx: &egui::Context,
@@ -9200,6 +9303,22 @@ impl ViewerApp {
         reply: Option<Sender<String>>,
         result: Result<serde_json::Value, String>,
     ) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // Before the answer goes out: what the agent opened, then the
+            // picture it is about to get.
+            let agent = reply.is_some();
+            self.log_shown(if agent { Source::Agent } else { Source::Script });
+            if agent
+                && result.is_ok()
+                && let Cmd::Capture { region, window, .. } = cmd
+            {
+                let at = self.state.command_at();
+                if let Some(a) = &mut self.state.access {
+                    a.picture(at, *region, *window);
+                }
+            }
+        }
         if let Err(e) = &result {
             log::error!("automation: {cmd:?}: {e}");
             if reply.is_none() {
@@ -10606,6 +10725,9 @@ impl eframe::App for ViewerApp {
             let now = ctx.input(|i| i.time);
             self.state.poll_registration(now);
         }
+        // What the person opened in the last frame, before agents act.
+        #[cfg(not(target_arch = "wasm32"))]
+        self.log_shown(Source::User);
         self.step_automation(&ctx);
         self.publish_page_state();
         self.handle_drops(&ctx);

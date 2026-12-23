@@ -543,7 +543,7 @@ impl AccessLog {
     /// Write an entry unless the same sign-in read the same thing lately.
     /// Of several requests at once, one writes and the rest wait for it.
     /// `complete` adds what costs a lookup, only when an entry is written.
-    fn write_once(
+    pub fn write_once(
         &self,
         e: AccessEntry,
         complete: impl FnOnce(&mut AccessEntry),
@@ -662,7 +662,7 @@ impl AccessLog {
     /// added to, as Snowflake and other loaders expect. After a crash
     /// between writing a file and noting it, a batch may be copied twice:
     /// each line's `id` tells.
-    pub fn ship(&self, db: &crate::db::Db, dir: &Path) -> patina_core::Result<usize> {
+    pub fn ship(&self, db: Option<&crate::db::Db>, dir: &Path) -> patina_core::Result<usize> {
         const BATCH: usize = 10_000;
         std::fs::create_dir_all(dir)?;
         let mut files = 0;
@@ -675,7 +675,8 @@ impl AccessLog {
             self.set_shipped("access", last)?;
             files += 1;
         }
-        loop {
+        // The desktop app has no log of changes in a database.
+        while let Some(db) = db {
             let rows = db.audit_after(self.shipped("audit")?, BATCH)?;
             let Some(last) = rows.last().map(|e| e.id) else {
                 break;
@@ -738,7 +739,7 @@ pub(crate) fn start_shipping(st: &Arc<Server>) {
         .spawn(move || {
             while let Some(s) = st.upgrade() {
                 // Nothing is lost: the next round starts where this one did.
-                if let Err(e) = log.ship(&s.db, &dir) {
+                if let Err(e) = log.ship(Some(&s.db), &dir) {
                     log::error!("copying the access log: {e}");
                 }
                 drop(s);
@@ -1065,10 +1066,10 @@ mod tests {
         let log = AccessLog::in_memory(&AccessLogConfig::default()).unwrap();
         log.write(entry("alice")).unwrap();
         log.write(entry("bob")).unwrap();
-        assert_eq!(log.ship(&db, dir.path()).unwrap(), 2);
-        assert_eq!(log.ship(&db, dir.path()).unwrap(), 0);
+        assert_eq!(log.ship(Some(&db), dir.path()).unwrap(), 2);
+        assert_eq!(log.ship(Some(&db), dir.path()).unwrap(), 0);
         log.write(entry("carol")).unwrap();
-        assert_eq!(log.ship(&db, dir.path()).unwrap(), 1);
+        assert_eq!(log.ship(Some(&db), dir.path()).unwrap(), 1);
         let mut names: Vec<String> = std::fs::read_dir(dir.path())
             .unwrap()
             .map(|f| f.unwrap().file_name().into_string().unwrap())

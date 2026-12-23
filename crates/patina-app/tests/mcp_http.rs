@@ -4,6 +4,7 @@
 use std::time::{Duration, Instant};
 
 use patina_app::{StartOptions, run_headless};
+use patina_server::access_log::{AccessLog, AccessLogConfig, Filter};
 use serde_json::{Value, json};
 
 /// A port nobody is listening on just now.
@@ -175,4 +176,32 @@ fn mcp_over_http_with_a_token() {
     // Clients come and go; the viewer stays up for the next one.
     let (s, _) = post(&url, &h, &init).unwrap();
     assert_eq!(s, 200);
+
+    // What the agent did is in the access log, which outlives the viewer.
+    let (_, body) = post(
+        &url,
+        &h,
+        &json!({"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                "params": {"name": "screenshot", "arguments": {"region": [0, 0, 500, 500]}}}),
+    )
+    .unwrap();
+    assert!(
+        body.contains("\"image\""),
+        "{}",
+        &body[..body.len().min(300)]
+    );
+    let log = AccessLog::open(dir.path(), &AccessLogConfig::default()).unwrap();
+    let mut all = log.list(&Filter::default(), 100).unwrap();
+    all.reverse();
+    let opened = all.iter().find(|e| e.action == "slide.view").unwrap();
+    assert!(!opened.agent, "the person started Patina with the slide");
+    assert!(opened.target.is_some());
+    let read = all.iter().find(|e| e.action == "command").unwrap();
+    assert!(read.agent);
+    assert_eq!(read.detail["command"], "state.get");
+    let picture = all.iter().find(|e| e.action == "slide.picture").unwrap();
+    assert!(picture.agent);
+    assert_eq!(picture.target, opened.target);
+    assert_eq!(picture.detail["region"], json!([0.0, 0.0, 500.0, 500.0]));
+    assert!(log.verify().unwrap().ok);
 }

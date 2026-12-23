@@ -370,8 +370,14 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `access-log verify`, or the entries as JSON Lines or CSV.
-fn access_log(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
+const ACCESS_LOG_USAGE: &str = "Usage:
+  access-log [--csv] [--user LOGIN] [--project ID] [--target ID] [--action NAME]
+             [--since DATE] [--until DATE]    print who looked at what, oldest first
+  access-log verify                           check that no entry was changed or removed";
+
+/// `access-log verify`, or the entries as JSON Lines or CSV. The desktop
+/// app has the same command for its own log.
+pub fn access_log(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
     use crate::access_log::{AccessLog, Filter, time};
     use std::io::Write;
     if !data.join("access.db").is_file() {
@@ -413,7 +419,7 @@ fn access_log(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
             "--action" => f.action = Some(value()?),
             "--since" => f.since = Some(time(&value()?)?),
             "--until" => f.until = Some(time(&value()?)?),
-            _ => return Err(SERVER_USAGE.into()),
+            _ => return Err(ACCESS_LOG_USAGE.into()),
         }
     }
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());

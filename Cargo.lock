@@ -5935,6 +5935,7 @@ dependencies = [
  "egui_kittest",
  "env_logger",
  "geo",
+ "gethostname",
  "image",
  "js-sys",
  "keyring-core",
