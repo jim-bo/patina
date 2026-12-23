@@ -21,8 +21,7 @@ that the results can be trusted, and getting ready for patient data.
 | [Scans and slides together](scans-and-slides.md) | You can move between a patient's CT and slide as one case | Two of three steps done | [Zoom from the CT into the slide (#297)](https://github.com/jim-bo/patina/issues/297) |
 | [Google Cloud](google-cloud.md) | Patina runs on Google Cloud and costs little when idle | Design in progress, nothing being built | [Choose the design (#298)](https://github.com/jim-bo/patina/issues/298) |
 
-Faster checks before a release, and benchmarks spread over many machines, are
-also in progress. Work that belongs to no goal is in the
+Work that belongs to no goal is in the
 [backlog](https://github.com/jim-bo/patina/issues?q=is%3Aissue+is%3Aopen+no%3Amilestone).
 
 ## Waiting for a person
@@ -46,6 +45,7 @@ also in progress. Work that belongs to no goal is in the
 | Projects and data | Local and server projects, and a catalog of public slides and scans |
 | Review | Reader studies, slide QC, PHI review, figures |
 | Server and browser | Accounts, groups, single sign-on, access log, DICOM archive, jobs on Slurm |
+| Testing | Checks chosen by what a change touches, full checks before a release, and the alignment and slide QC [benchmarks](../docs/testing.md), all spread over many machines |
 | AI agents | Nearly every action is an MCP tool; notes; approval of AI connections |
 
 The [README](../README.md) and the [manual](https://jim-bo.github.io/patina/)
