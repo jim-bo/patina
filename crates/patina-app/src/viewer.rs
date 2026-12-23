@@ -11235,6 +11235,7 @@ impl State {
 
     /// When the automatic steps a person started are over, say what they
     /// did and show it.
+    #[cfg(not(target_arch = "wasm32"))]
     fn poll_local_run(&mut self) {
         let Some(r) = self.local_run.as_ref().and_then(|j| j.poll()) else {
             return;
@@ -11257,6 +11258,7 @@ impl State {
     }
 
     /// Read again what `workflow.<op>` on a library project changed.
+    #[cfg(not(target_arch = "wasm32"))]
     fn after_local_workflow(&mut self, project: &str, op: &str) {
         use crate::local_workflows::LOCAL;
         if matches!(op, "create" | "delete") {
