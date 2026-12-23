@@ -340,18 +340,20 @@ server it is one command, below.
 
 An agent can load any amount from the catalog without asking first.
 Streamed slides cost nothing to add; annotation layers can be large (the
-TCGA-UVM nuclei are 12.7 GB). So when an agent's `catalog.add-to-project` or
-`catalog.add-layer` has more than 1 GB of layer files still to fetch, the
-layers are fetched and added in the background: the call returns at once
-with `{"background": true, "job": …}`, and while the Data catalog is closed a
-strip across the top of the window shows the job ("Adding Nuclei to 62
-tcga-uvm slides (started by an agent)"), its progress in slides, and
-**Stop**. `background: true` or `false` overrides the rule, for people too.
+TCGA-UVM nuclei are 12.7 GB, one ORION cell table is 634 MB). So layers a
+person adds, and an agent's `catalog.add-to-project` or `catalog.add-layer`
+with more than 20 MB of layer files, are fetched and added in the background
+while the window stays usable. The slides themselves are added at once; the
+call returns with `{"background": true, "job": …}` for the layers. The bar of
+the Data catalog, or a strip across the top of the window while the catalog
+is closed, shows the job ("Adding Nuclei to 62 tcga-uvm slides (started by an
+agent)"), how much of the files is here, and **Stop**. `background: true` or
+`false` overrides the rule.
 
 | Command | What it does |
 | --- | --- |
 | `catalog.job` | the running job (`running`, `label`, `done`, `total`, `unit`), or the last one's `result` or `error` |
-| `catalog.stop` | stop it after the slide or file in hand; what is done stays, and adding again picks up the rest |
+| `catalog.stop` | stop it, also in the middle of a file; what is done stays, and adding again picks up the rest |
 
 When the job ends its outcome shows as a notice, and if the open slide got
 shapes or detections the viewer reloads them. Downloads still check the free

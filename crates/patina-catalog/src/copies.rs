@@ -199,12 +199,21 @@ pub fn opens(row: &LockRow) -> bool {
     row.action == "stream" || (row.role == "slide" && held(row).is_some())
 }
 
-/// [`crate::fetch`] into `dir`, unless a local copy of the file is there
-/// already.
-pub(crate) fn fetch_or_held(row: &LockRow, dir: &Path) -> Result<PathBuf, String> {
+/// [`crate::fetch_watched`] into `dir`, unless a local copy of the file is
+/// there already.
+pub(crate) fn fetch_or_held(
+    row: &LockRow,
+    dir: &Path,
+    w: crate::Watch<'_>,
+) -> Result<PathBuf, String> {
     match held(row) {
-        Some(p) => Ok(p),
-        None => crate::fetch(row, dir).map(|o| o.path),
+        Some(p) => {
+            (w.bytes)(row.size);
+            Ok(p)
+        }
+        None => crate::fetch_watched(row, dir, w)
+            .map(|o| o.path)
+            .map_err(|e| e.to_string()),
     }
 }
 
