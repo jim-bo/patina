@@ -27,8 +27,8 @@ pub(crate) async fn summary(st: &Server, user: &User, origin: &str) -> ApiResult
     // Projects the user may see, with their names and slide counts.
     let mut projects = Vec::new();
     let mut names = HashMap::new();
-    for row in st.db.projects()? {
-        let Ok((row, _, h)) = st.visible(user, &row.uuid) else {
+    for row in st.db.projects().await? {
+        let Ok((row, _, h)) = st.visible(user, &row.uuid).await else {
             continue;
         };
         let info = h
@@ -53,7 +53,7 @@ pub(crate) async fn summary(st: &Server, user: &User, origin: &str) -> ApiResult
 
     // Recent slides that still exist and are still visible.
     let mut recent = Vec::new();
-    for (project, slide, at) in st.db.recent_opens(user.id)? {
+    for (project, slide, at) in st.db.recent_opens(user.id).await? {
         if let Some(p) = projects.iter_mut().find(|p| p.id == project)
             && p.last_opened.is_none()
         {
@@ -95,8 +95,8 @@ pub(crate) async fn summary(st: &Server, user: &User, origin: &str) -> ApiResult
 
     let admin = if user.admin {
         Some(HomeAdmin {
-            users: st.db.list_users()?.len(),
-            groups: st.db.list_groups()?.len(),
+            users: st.db.list_users().await?.len(),
+            groups: st.db.list_groups().await?.len(),
             providers: st.sso.providers().into_iter().map(|p| p.id).collect(),
         })
     } else {
@@ -112,7 +112,7 @@ pub(crate) async fn summary(st: &Server, user: &User, origin: &str) -> ApiResult
         },
         continue_with,
         work: crate::workflows::my_work_for(st, user).await?,
-        studies: crate::studies::studies_for(st, user)?,
+        studies: crate::studies::studies_for(st, user).await?,
         jobs,
         projects,
         recent,
@@ -174,9 +174,9 @@ pub(crate) async fn opened(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<StatusCode> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     h.store.get_slide(&h.store.id().to_owned(), &s).await?;
-    st.db.record_open(c.user.id, &p, &s)?;
+    st.db.record_open(c.user.id, &p, &s).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

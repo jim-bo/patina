@@ -191,6 +191,11 @@ impl Viewers {
         }
     }
 
+    /// Everyone with a viewer connected, each once.
+    pub fn users(&self) -> std::collections::HashSet<i64> {
+        self.list.locked().iter().map(|v| v.user).collect()
+    }
+
     /// The user's viewers, oldest first.
     pub fn of(&self, user: i64) -> Vec<Arc<Viewer>> {
         self.list
@@ -298,7 +303,8 @@ async fn start_for(st: &Server, c: &Caller, wait: Duration) -> ApiResult<(Arc<Vi
         }
         if !opened {
             launch(&exe)?;
-            st.audit(&c.user, "viewer-start", None, None, json!({}));
+            st.audit(&c.user, "viewer-start", None, None, json!({}))
+                .await;
             opened = true;
         }
         let left = deadline.saturating_duration_since(Instant::now());
@@ -374,7 +380,7 @@ pub(crate) async fn connect(
             "another site's page may not connect a viewer",
         ));
     }
-    if st.db.is_guest(c.user.id)? {
+    if st.db.is_guest(c.user.id).await? {
         return Err(ApiError::forbidden("guests cannot connect a viewer"));
     }
     if st.viewers.of(c.user.id).len() >= MAX_PER_USER {
@@ -485,7 +491,7 @@ async fn run(st: Arc<Server>, user: i64, token_hash: String, mut sock: WebSocket
             },
             _ = ping.tick() => {
                 // A signed-out or disabled account loses its viewers too.
-                let still = matches!(st.db.user_for_token(&token_hash), Ok(Some(u)) if u.id == user);
+                let still = matches!(st.db.user_for_token(&token_hash).await, Ok(Some(u)) if u.id == user);
                 alive = still
                     && last_heard.elapsed() < IDLE
                     && sock.send(Message::Ping(Vec::new().into())).await.is_ok();

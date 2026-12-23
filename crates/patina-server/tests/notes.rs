@@ -33,24 +33,28 @@ fn lab() -> Lab {
         .unwrap(),
     );
     let hash = auth::hash_password(PASSWORD).unwrap();
-    let lab = server
-        .db
-        .create_group("lab", "", PermissionLevel::ReadAnnotate)
-        .unwrap();
-    for login in ["alice", "bob", "carol"] {
-        let u = server
-            .db
-            .create_user(login, &format!("{login} (display)"), Some(&hash), false)
-            .unwrap();
+    let lab = patina_server::wait(
         server
             .db
-            .add_token(u.id, &auth::token_hash(&token(login)), "test")
-            .unwrap();
-        if login != "carol" {
+            .create_group("lab", "", PermissionLevel::ReadAnnotate),
+    )
+    .unwrap();
+    for login in ["alice", "bob", "carol"] {
+        let u = patina_server::wait(server.db.create_user(
+            login,
+            &format!("{login} (display)"),
+            Some(&hash),
+            false,
+        ))
+        .unwrap();
+        patina_server::wait(
             server
                 .db
-                .set_member(lab.id, u.id, GroupRole::Member)
-                .unwrap();
+                .add_token(u.id, &auth::token_hash(&token(login)), "test"),
+        )
+        .unwrap();
+        if login != "carol" {
+            patina_server::wait(server.db.set_member(lab.id, u.id, GroupRole::Member)).unwrap();
         }
     }
     let server = patina_server::spawn(server).unwrap();

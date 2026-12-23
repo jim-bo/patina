@@ -7,6 +7,7 @@
 //! data folder. This file only says who owns each project, which group it
 //! is in, and keeps what a desktop project has no need for.
 
+use crate::records::Accounts;
 use crate::sync::Locked;
 use std::path::Path;
 use std::sync::Mutex;
@@ -134,6 +135,7 @@ mod study_db;
 mod view_db;
 #[path = "workflow_db.rs"]
 mod workflow_db;
+pub use crate::records::Db;
 pub use ai_db::{AiConnection, AiToken, NewAiConnection};
 pub use dicom_db::Claim;
 pub use figure_db::FigureRow;
@@ -165,7 +167,7 @@ CREATE TABLE IF NOT EXISTS terms_accepted (
 );
 ";
 
-/// How many slides [`Db::recent_opens`] remembers per person.
+/// How many slides [`Accounts::recent_opens`] remembers per person.
 pub const RECENT_KEPT: usize = 50;
 
 fn db(e: rusqlite::Error) -> PatinaError {
@@ -231,8 +233,9 @@ pub struct AuditEntry {
     pub detail: serde_json::Value,
 }
 
-/// The server database.
-pub struct Db {
+/// The server database in SQLite (`server.db`), behind the interface in
+/// [`crate::records`].
+pub struct SqliteDb {
     conn: Mutex<Connection>,
     /// This start created the image tables (`image_db`).
     images_new: bool,
@@ -288,7 +291,7 @@ fn audit_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AuditEntry> {
 
 const USER_COLS: &str = "id, login, display_name, is_admin, disabled";
 
-impl Db {
+impl SqliteDb {
     /// Open the database in `dir`, creating it if needed.
     pub fn open(dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
@@ -386,13 +389,29 @@ impl Db {
         f(&mut c).map_err(db)
     }
 
+    const PROJECT_SELECT: &str =
+        "SELECT p.uuid, p.file, u.login, g.id, g.name, g.description, g.level
+         FROM project p JOIN user u ON u.id = p.owner_id JOIN grp g ON g.id = p.group_id";
+
+    fn project_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectRow> {
+        Ok(ProjectRow {
+            uuid: r.get(0)?,
+            file: r.get(1)?,
+            owner: r.get(2)?,
+            group: group_row(r, 3)?,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl Accounts for SqliteDb {
     // ---- users ----
 
-    pub fn user_count(&self) -> Result<i64> {
+    async fn user_count(&self) -> Result<i64> {
         self.with(|c| c.query_row("SELECT count(*) FROM user", [], |r| r.get(0)))
     }
 
-    pub fn create_user(
+    async fn create_user(
         &self,
         login: &str,
         display_name: &str,
@@ -424,10 +443,10 @@ impl Db {
                 }
                 e => e,
             })?;
-        self.user_by_id(id)
+        self.user_by_id(id).await
     }
 
-    pub fn user_by_id(&self, id: i64) -> Result<User> {
+    async fn user_by_id(&self, id: i64) -> Result<User> {
         self.with(|c| {
             c.query_row(
                 &format!("SELECT {USER_COLS} FROM user WHERE id = ?1"),
@@ -439,7 +458,7 @@ impl Db {
         .ok_or_else(|| PatinaError::NotFound(format!("user {id}")))
     }
 
-    pub fn user_by_login(&self, login: &str) -> Result<User> {
+    async fn user_by_login(&self, login: &str) -> Result<User> {
         self.with(|c| {
             c.query_row(
                 &format!("SELECT {USER_COLS} FROM user WHERE login = ?1"),
@@ -451,14 +470,14 @@ impl Db {
         .ok_or_else(|| PatinaError::NotFound(format!("user {login}")))
     }
 
-    pub fn list_users(&self) -> Result<Vec<User>> {
+    async fn list_users(&self) -> Result<Vec<User>> {
         self.with(|c| {
             let mut s = c.prepare(&format!("SELECT {USER_COLS} FROM user ORDER BY login"))?;
             s.query_map([], user_row)?.collect()
         })
     }
 
-    pub fn password_hash(&self, login: &str) -> Result<Option<(User, Option<String>)>> {
+    async fn password_hash(&self, login: &str) -> Result<Option<(User, Option<String>)>> {
         self.with(|c| {
             c.query_row(
                 &format!("SELECT {USER_COLS}, password_hash FROM user WHERE login = ?1"),
@@ -469,9 +488,7 @@ impl Db {
         })
     }
 
-    /// Change a password and end every sign-in of the account but `keep`
-    /// (a token hash).
-    pub fn set_password_hash(&self, user: i64, hash: &str, keep: Option<&str>) -> Result<()> {
+    async fn set_password_hash(&self, user: i64, hash: &str, keep: Option<&str>) -> Result<()> {
         self.with(|c| {
             let t = c.transaction()?;
             t.execute(
@@ -486,8 +503,7 @@ impl Db {
         })
     }
 
-    /// End the sign-ins that would never end by themselves; how many.
-    pub fn end_endless_tokens(&self) -> Result<usize> {
+    async fn end_endless_tokens(&self) -> Result<usize> {
         self.with(|c| {
             c.execute(
                 "DELETE FROM token WHERE expires_at IS NULL AND idle_secs IS NULL",
@@ -496,7 +512,7 @@ impl Db {
         })
     }
 
-    pub fn set_disabled(&self, user: i64, disabled: bool) -> Result<()> {
+    async fn set_disabled(&self, user: i64, disabled: bool) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "UPDATE user SET disabled = ?2 WHERE id = ?1",
@@ -511,8 +527,7 @@ impl Db {
 
     // ---- single sign-on ----
 
-    /// The user signed in through `issuer` as `subject`, if any.
-    pub fn user_by_oidc(&self, issuer: &str, subject: &str) -> Result<Option<User>> {
+    async fn user_by_oidc(&self, issuer: &str, subject: &str) -> Result<Option<User>> {
         self.with(|c| {
             c.query_row(
                 &format!(
@@ -525,8 +540,7 @@ impl Db {
         })
     }
 
-    /// Is this login taken?
-    pub fn login_exists(&self, login: &str) -> Result<bool> {
+    async fn login_exists(&self, login: &str) -> Result<bool> {
         self.with(|c| {
             c.query_row("SELECT count(*) FROM user WHERE login = ?1", [login], |r| {
                 r.get::<_, i64>(0)
@@ -535,9 +549,7 @@ impl Db {
         .map(|n| n > 0)
     }
 
-    /// Tie a user to a single sign-on identity. Refused if another user
-    /// already has it.
-    pub fn link_oidc(&self, user: i64, issuer: &str, subject: &str) -> Result<()> {
+    async fn link_oidc(&self, user: i64, issuer: &str, subject: &str) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "UPDATE user SET oidc_issuer = ?2, oidc_subject = ?3 WHERE id = ?1",
@@ -553,7 +565,7 @@ impl Db {
         Ok(())
     }
 
-    pub fn set_display_name(&self, user: i64, name: &str) -> Result<()> {
+    async fn set_display_name(&self, user: i64, name: &str) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "UPDATE user SET display_name = ?2 WHERE id = ?1",
@@ -563,9 +575,7 @@ impl Db {
         Ok(())
     }
 
-    /// Who made the user an administrator: `None` by hand (or not an
-    /// administrator), `Some(provider)` through that provider's mapping.
-    pub fn admin_managed_by(&self, user: i64) -> Result<Option<String>> {
+    async fn admin_managed_by(&self, user: i64) -> Result<Option<String>> {
         self.with(|c| {
             c.query_row(
                 "SELECT admin_managed_by FROM user WHERE id = ?1",
@@ -575,9 +585,7 @@ impl Db {
         })
     }
 
-    /// Make the user an administrator or not, recording which provider's
-    /// mapping did it (`None`: by hand).
-    pub fn set_admin(&self, user: i64, admin: bool, managed_by: Option<&str>) -> Result<()> {
+    async fn set_admin(&self, user: i64, admin: bool, managed_by: Option<&str>) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "UPDATE user SET is_admin = ?2, admin_managed_by = ?3 WHERE id = ?1",
@@ -587,8 +595,11 @@ impl Db {
         Ok(())
     }
 
-    /// The membership's role and whether a provider manages it.
-    pub fn membership(&self, group: i64, user: i64) -> Result<Option<(GroupRole, Option<String>)>> {
+    async fn membership(
+        &self,
+        group: i64,
+        user: i64,
+    ) -> Result<Option<(GroupRole, Option<String>)>> {
         self.with(|c| {
             c.query_row(
                 "SELECT role, managed_by FROM member WHERE group_id = ?1 AND user_id = ?2",
@@ -599,8 +610,7 @@ impl Db {
         })
     }
 
-    /// Add or change a membership on behalf of a provider's mapping.
-    pub fn set_managed_member(
+    async fn set_managed_member(
         &self,
         group: i64,
         user: i64,
@@ -617,8 +627,7 @@ impl Db {
         Ok(())
     }
 
-    /// The groups whose membership `provider` manages for `user`.
-    pub fn managed_groups(&self, user: i64, provider: &str) -> Result<Vec<i64>> {
+    async fn managed_groups(&self, user: i64, provider: &str) -> Result<Vec<i64>> {
         self.with(|c| {
             let mut s = c.prepare(
                 "SELECT group_id FROM member WHERE user_id = ?1 AND managed_by = ?2 ORDER BY group_id",
@@ -629,13 +638,11 @@ impl Db {
 
     // ---- tokens ----
 
-    pub fn add_token(&self, user: i64, hash: &str, name: &str) -> Result<()> {
-        self.add_session(user, hash, name, None, None)
+    async fn add_token(&self, user: i64, hash: &str, name: &str) -> Result<()> {
+        self.add_session(user, hash, name, None, None).await
     }
 
-    /// A token that ends at `expires_at` (RFC 3339), or after `idle_secs`
-    /// unused, such as a browser session.
-    pub fn add_session(
+    async fn add_session(
         &self,
         user: i64,
         hash: &str,
@@ -660,10 +667,7 @@ impl Db {
         Ok(())
     }
 
-    /// The user a token hash belongs to, if the token is valid.
-    /// Whether a token with this hash was ever issued and not yet removed,
-    /// expired or not: tells a wrong token from an expired one.
-    pub fn token_known(&self, hash: &str) -> Result<bool> {
+    async fn token_known(&self, hash: &str) -> Result<bool> {
         self.with(|c| {
             Ok(
                 c.query_row("SELECT 1 FROM token WHERE hash = ?1", params![hash], |_| {
@@ -675,7 +679,7 @@ impl Db {
         })
     }
 
-    pub fn user_for_token(&self, hash: &str) -> Result<Option<User>> {
+    async fn user_for_token(&self, hash: &str) -> Result<Option<User>> {
         let t = now();
         self.with(|c| {
             let user = c
@@ -702,14 +706,14 @@ impl Db {
         })
     }
 
-    pub fn revoke_token(&self, hash: &str) -> Result<()> {
+    async fn revoke_token(&self, hash: &str) -> Result<()> {
         self.with(|c| c.execute("DELETE FROM token WHERE hash = ?1", [hash]))?;
         Ok(())
     }
 
     // ---- groups ----
 
-    pub fn create_group(
+    async fn create_group(
         &self,
         name: &str,
         description: &str,
@@ -729,10 +733,10 @@ impl Db {
                 }
                 e => e,
             })?;
-        self.group(id)
+        self.group(id).await
     }
 
-    pub fn group(&self, id: i64) -> Result<Group> {
+    async fn group(&self, id: i64) -> Result<Group> {
         self.with(|c| {
             c.query_row(
                 "SELECT id, name, description, level FROM grp WHERE id = ?1",
@@ -744,7 +748,7 @@ impl Db {
         .ok_or_else(|| PatinaError::NotFound(format!("group {id}")))
     }
 
-    pub fn group_by_name(&self, name: &str) -> Result<Group> {
+    async fn group_by_name(&self, name: &str) -> Result<Group> {
         self.with(|c| {
             c.query_row(
                 "SELECT id, name, description, level FROM grp WHERE name = ?1",
@@ -756,14 +760,14 @@ impl Db {
         .ok_or_else(|| PatinaError::NotFound(format!("group {name}")))
     }
 
-    pub fn list_groups(&self) -> Result<Vec<Group>> {
+    async fn list_groups(&self) -> Result<Vec<Group>> {
         self.with(|c| {
             let mut s = c.prepare("SELECT id, name, description, level FROM grp ORDER BY name")?;
             s.query_map([], |r| group_row(r, 0))?.collect()
         })
     }
 
-    pub fn update_group(
+    async fn update_group(
         &self,
         id: i64,
         name: Option<&str>,
@@ -771,6 +775,7 @@ impl Db {
         level: Option<PermissionLevel>,
     ) -> Result<Group> {
         self.with(|c| {
+            let c = c.transaction()?;
             if let Some(n) = name {
                 c.execute("UPDATE grp SET name = ?2 WHERE id = ?1", params![id, n])?;
             }
@@ -786,12 +791,12 @@ impl Db {
                     params![id, l.as_str()],
                 )?;
             }
-            Ok(())
+            c.commit()
         })?;
-        self.group(id)
+        self.group(id).await
     }
 
-    pub fn set_member(&self, group: i64, user: i64, role: GroupRole) -> Result<()> {
+    async fn set_member(&self, group: i64, user: i64, role: GroupRole) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "INSERT INTO member (group_id, user_id, role) VALUES (?1, ?2, ?3)
@@ -802,7 +807,7 @@ impl Db {
         Ok(())
     }
 
-    pub fn remove_member(&self, group: i64, user: i64) -> Result<bool> {
+    async fn remove_member(&self, group: i64, user: i64) -> Result<bool> {
         Ok(self.with(|c| {
             c.execute(
                 "DELETE FROM member WHERE group_id = ?1 AND user_id = ?2",
@@ -811,7 +816,7 @@ impl Db {
         })? > 0)
     }
 
-    pub fn members(&self, group: i64) -> Result<Vec<Member>> {
+    async fn members(&self, group: i64) -> Result<Vec<Member>> {
         self.with(|c| {
             let mut s = c.prepare(
                 "SELECT u.login, u.display_name, m.role FROM member m JOIN user u ON u.id = m.user_id
@@ -829,7 +834,7 @@ impl Db {
         })
     }
 
-    pub fn memberships(&self, user: i64) -> Result<Vec<Membership>> {
+    async fn memberships(&self, user: i64) -> Result<Vec<Membership>> {
         self.with(|c| {
             let mut s = c.prepare(
                 "SELECT g.id, g.name, g.description, g.level, m.role
@@ -847,7 +852,7 @@ impl Db {
         })
     }
 
-    pub fn role(&self, group: i64, user: i64) -> Result<Option<GroupRole>> {
+    async fn role(&self, group: i64, user: i64) -> Result<Option<GroupRole>> {
         let r: Option<String> = self.with(|c| {
             c.query_row(
                 "SELECT role FROM member WHERE group_id = ?1 AND user_id = ?2",
@@ -861,7 +866,7 @@ impl Db {
 
     // ---- projects ----
 
-    pub fn add_project(&self, uuid: &str, group: i64, owner: i64, file: &str) -> Result<()> {
+    async fn add_project(&self, uuid: &str, group: i64, owner: i64, file: &str) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "INSERT INTO project (uuid, group_id, owner_id, file, created_at)
@@ -872,8 +877,7 @@ impl Db {
         Ok(())
     }
 
-    /// When `user` accepted `version` of the terms of use, if they have.
-    pub fn terms_accepted(&self, user: i64, version: &str) -> Result<Option<String>> {
+    async fn terms_accepted(&self, user: i64, version: &str) -> Result<Option<String>> {
         self.with(|c| {
             c.query_row(
                 "SELECT at FROM terms_accepted WHERE user_id = ?1 AND version = ?2",
@@ -884,9 +888,7 @@ impl Db {
         })
     }
 
-    /// `user` accepts `version` of the terms of use now. Returns when (the
-    /// first time, if they had already).
-    pub fn accept_terms(&self, user: i64, version: &str) -> Result<String> {
+    async fn accept_terms(&self, user: i64, version: &str) -> Result<String> {
         let at = now();
         self.with(|c| {
             c.execute(
@@ -902,9 +904,7 @@ impl Db {
         })
     }
 
-    /// `user` opened `slide` of `project` now. Keeps the newest
-    /// [`RECENT_KEPT`] per person.
-    pub fn record_open(&self, user: i64, project: &str, slide: &str) -> Result<()> {
+    async fn record_open(&self, user: i64, project: &str, slide: &str) -> Result<()> {
         let at = now();
         self.with(|c| {
             let tx = c.transaction()?;
@@ -922,8 +922,7 @@ impl Db {
         })
     }
 
-    /// `(project, slide, at)` that `user` opened, newest first.
-    pub fn recent_opens(&self, user: i64) -> Result<Vec<(String, String, String)>> {
+    async fn recent_opens(&self, user: i64) -> Result<Vec<(String, String, String)>> {
         self.with(|c| {
             let mut s = c.prepare(
                 "SELECT project, slide, at FROM recent_open WHERE user_id = ?1
@@ -934,18 +933,19 @@ impl Db {
         })
     }
 
-    pub fn remove_project(&self, uuid: &str) -> Result<()> {
+    async fn remove_project(&self, uuid: &str) -> Result<()> {
         self.with(|c| {
+            let c = c.transaction()?;
             c.execute("DELETE FROM recent_open WHERE project = ?1", [uuid])?;
             c.execute("DELETE FROM image_link WHERE project = ?1", [uuid])?;
             c.execute("DELETE FROM project_activity WHERE project = ?1", [uuid])?;
             c.execute("DELETE FROM annotation_usage WHERE project = ?1", [uuid])?;
-            c.execute("DELETE FROM project WHERE uuid = ?1", [uuid])
-        })?;
-        Ok(())
+            c.execute("DELETE FROM project WHERE uuid = ?1", [uuid])?;
+            c.commit()
+        })
     }
 
-    pub fn move_project(&self, uuid: &str, group: i64) -> Result<()> {
+    async fn move_project(&self, uuid: &str, group: i64) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "UPDATE project SET group_id = ?2 WHERE uuid = ?1",
@@ -955,20 +955,7 @@ impl Db {
         Ok(())
     }
 
-    const PROJECT_SELECT: &str =
-        "SELECT p.uuid, p.file, u.login, g.id, g.name, g.description, g.level
-         FROM project p JOIN user u ON u.id = p.owner_id JOIN grp g ON g.id = p.group_id";
-
-    fn project_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectRow> {
-        Ok(ProjectRow {
-            uuid: r.get(0)?,
-            file: r.get(1)?,
-            owner: r.get(2)?,
-            group: group_row(r, 3)?,
-        })
-    }
-
-    pub fn project(&self, uuid: &str) -> Result<Option<ProjectRow>> {
+    async fn project(&self, uuid: &str) -> Result<Option<ProjectRow>> {
         self.with(|c| {
             c.query_row(
                 &format!("{} WHERE p.uuid = ?1", Self::PROJECT_SELECT),
@@ -979,7 +966,7 @@ impl Db {
         })
     }
 
-    pub fn projects(&self) -> Result<Vec<ProjectRow>> {
+    async fn projects(&self) -> Result<Vec<ProjectRow>> {
         self.with(|c| {
             let mut s = c.prepare(&format!("{} ORDER BY p.created_at", Self::PROJECT_SELECT))?;
             s.query_map([], Self::project_row)?.collect()
@@ -989,7 +976,7 @@ impl Db {
     // ---- annotation history ----
 
     #[allow(clippy::too_many_arguments)]
-    pub fn add_revision(
+    async fn add_revision(
         &self,
         project: &str,
         slide: &str,
@@ -1019,8 +1006,7 @@ impl Db {
         Ok(())
     }
 
-    /// Keep only the newest `keep` saved versions of a slide's annotations.
-    pub fn prune_revisions(&self, project: &str, slide: &str, keep: usize) -> Result<()> {
+    async fn prune_revisions(&self, project: &str, slide: &str, keep: usize) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "DELETE FROM annotation_revision WHERE project = ?1 AND slide = ?2
@@ -1032,7 +1018,7 @@ impl Db {
         Ok(())
     }
 
-    pub fn revisions(&self, project: &str, slide: &str) -> Result<Vec<RevisionInfo>> {
+    async fn revisions(&self, project: &str, slide: &str) -> Result<Vec<RevisionInfo>> {
         self.with(|c| {
             let mut s = c.prepare(
                 "SELECT revision, saved_by, saved_at, features, via FROM annotation_revision
@@ -1051,7 +1037,7 @@ impl Db {
         })
     }
 
-    pub fn revision(&self, project: &str, slide: &str, revision: u64) -> Result<Option<String>> {
+    async fn revision(&self, project: &str, slide: &str, revision: u64) -> Result<Option<String>> {
         self.with(|c| {
             c.query_row(
                 "SELECT geojson FROM annotation_revision
@@ -1065,10 +1051,7 @@ impl Db {
 
     // ---- slide flags ----
 
-    /// A slide's PHI status: its image's, once the slide is linked to one
-    /// (`image_db`), else what was recorded for the slide; `unknown` until
-    /// someone sets it.
-    pub fn phi(&self, project: &str, slide: &str) -> Result<String> {
+    async fn phi(&self, project: &str, slide: &str) -> Result<String> {
         Ok(self
             .with(|c| {
                 c.query_row(
@@ -1083,9 +1066,10 @@ impl Db {
             .unwrap_or_else(|| "unknown".to_owned()))
     }
 
-    /// Every PHI status recorded in a project, by slide id. Slides with no
-    /// row are `unknown`.
-    pub fn phi_states(&self, project: &str) -> Result<std::collections::HashMap<String, PhiFlag>> {
+    async fn phi_states(
+        &self,
+        project: &str,
+    ) -> Result<std::collections::HashMap<String, PhiFlag>> {
         self.with(|c| {
             let mut out = std::collections::HashMap::new();
             let mut st = c.prepare(
@@ -1111,10 +1095,7 @@ impl Db {
         })
     }
 
-    /// Set slides' PHI status, returning each slide's previous state. A
-    /// slide linked to an image sets the image's status, which every
-    /// project using that image shares.
-    pub fn set_phi(
+    async fn set_phi(
         &self,
         project: &str,
         slides: &[String],
@@ -1168,7 +1149,7 @@ impl Db {
 
     // ---- audit ----
 
-    pub fn audit(
+    async fn audit(
         &self,
         actor: &str,
         action: &str,
@@ -1186,8 +1167,7 @@ impl Db {
         Ok(())
     }
 
-    /// Entries after `id`, oldest first, for copying the log elsewhere.
-    pub fn audit_after(&self, id: i64, limit: usize) -> Result<Vec<AuditEntry>> {
+    async fn audit_after(&self, id: i64, limit: usize) -> Result<Vec<AuditEntry>> {
         self.with(|c| {
             c.prepare(
                 "SELECT id, at, actor, action, project, target, detail FROM audit
@@ -1198,8 +1178,7 @@ impl Db {
         })
     }
 
-    /// Newest first. `project` narrows to one project; `before` pages back.
-    pub fn audit_log(
+    async fn audit_log(
         &self,
         project: Option<&str>,
         before: Option<i64>,
@@ -1223,28 +1202,17 @@ mod tests {
 
     #[test]
     fn audit_log_is_append_only() {
-        let d = Db::in_memory().unwrap();
-        d.audit("a", "test", None, None, serde_json::json!({}))
-            .unwrap();
+        let d = SqliteDb::in_memory().unwrap();
+        crate::sync::wait(d.audit("a", "test", None, None, serde_json::json!({}))).unwrap();
         let r = d.with(|c| c.execute("DELETE FROM audit", []));
         assert!(r.is_err());
         let r = d.with(|c| c.execute("UPDATE audit SET actor = 'b'", []));
         assert!(r.is_err());
-        assert_eq!(d.audit_log(None, None, 10).unwrap().len(), 1);
-    }
-
-    #[test]
-    fn memberships_and_roles() {
-        let d = Db::in_memory().unwrap();
-        let u = d.create_user("alice", "Alice", None, false).unwrap();
-        let g = d
-            .create_group("lab", "", PermissionLevel::ReadAnnotate)
-            .unwrap();
-        d.set_member(g.id, u.id, GroupRole::Member).unwrap();
-        d.set_member(g.id, u.id, GroupRole::Owner).unwrap();
-        assert_eq!(d.role(g.id, u.id).unwrap(), Some(GroupRole::Owner));
-        assert_eq!(d.memberships(u.id).unwrap()[0].group.name, "lab");
-        assert!(d.create_user("alice", "", None, false).is_err());
-        assert!(d.create_user("bad login", "", None, false).is_err());
+        assert_eq!(
+            crate::sync::wait(d.audit_log(None, None, 10))
+                .unwrap()
+                .len(),
+            1
+        );
     }
 }

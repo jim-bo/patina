@@ -9,7 +9,8 @@ use patina_core::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use super::{Db, now};
+use super::{SqliteDb, now};
+use crate::records::AiRecords;
 
 pub(super) fn create(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
@@ -109,8 +110,9 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AiConnection> {
     })
 }
 
-impl Db {
-    pub fn add_ai_connection(&self, c: &NewAiConnection, by: &str) -> Result<AiConnection> {
+#[async_trait::async_trait]
+impl AiRecords for SqliteDb {
+    async fn add_ai_connection(&self, c: &NewAiConnection, by: &str) -> Result<AiConnection> {
         let id = self.with(|db| {
             db.execute(
                 "INSERT INTO ai_connection
@@ -129,18 +131,18 @@ impl Db {
             )?;
             Ok(db.last_insert_rowid())
         })?;
-        self.ai_connection(id)
+        self.ai_connection(id).await
     }
 
-    pub fn ai_connection(&self, id: i64) -> Result<AiConnection> {
-        self.ai_connections()?
+    async fn ai_connection(&self, id: i64) -> Result<AiConnection> {
+        self.ai_connections()
+            .await?
             .into_iter()
             .find(|c| c.id == id)
             .ok_or_else(|| patina_core::PatinaError::NotFound(format!("AI connection {id}")))
     }
 
-    /// Every connection ever approved, newest first, with its tokens.
-    pub fn ai_connections(&self) -> Result<Vec<AiConnection>> {
+    async fn ai_connections(&self) -> Result<Vec<AiConnection>> {
         self.with(|c| {
             let mut all: Vec<AiConnection> = c
                 .prepare(&format!(
@@ -169,8 +171,7 @@ impl Db {
         })
     }
 
-    /// End an approval: its tokens stop working at once.
-    pub fn end_ai_connection(&self, id: i64, by: &str) -> Result<()> {
+    async fn end_ai_connection(&self, id: i64, by: &str) -> Result<()> {
         self.with(|c| {
             let t = c.transaction()?;
             t.execute(
@@ -186,8 +187,7 @@ impl Db {
         })
     }
 
-    /// A token with which this connection acts for `user`.
-    pub fn add_ai_token(
+    async fn add_ai_token(
         &self,
         connection: i64,
         user: i64,
@@ -210,8 +210,7 @@ impl Db {
         })
     }
 
-    /// The connection a token belongs to, and whether it is still approved.
-    pub fn ai_of_token(&self, hash: &str) -> Result<Option<(i64, bool)>> {
+    async fn ai_of_token(&self, hash: &str) -> Result<Option<(i64, bool)>> {
         self.with(|c| {
             c.query_row(
                 "SELECT c.id, c.ended_at IS NULL AND (c.expires_at IS NULL OR c.expires_at > ?2)

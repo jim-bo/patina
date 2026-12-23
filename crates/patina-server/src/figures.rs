@@ -70,9 +70,10 @@ fn parse(row: &FigureRow) -> ApiResult<Figure> {
     serde_json::from_str(&row.definition).map_err(ApiError::internal)
 }
 
-fn row_of(st: &Server, p: &str, f: &str) -> ApiResult<FigureRow> {
+async fn row_of(st: &Server, p: &str, f: &str) -> ApiResult<FigureRow> {
     st.db
-        .figure(p, f)?
+        .figure(p, f)
+        .await?
         .ok_or_else(|| ApiError::not_found(format!("figure {f}")))
 }
 
@@ -255,7 +256,7 @@ async fn change(
     apply: impl FnOnce(&mut Figure) -> Result<(), String>,
 ) -> ApiResult<Json<Value>> {
     let (_h, _guard, access) = st.writable(&c.user, p, Action::Annotate).await?;
-    let row = row_of(st, p, f)?;
+    let row = row_of(st, p, f).await?;
     if row.owner != c.user.login {
         access
             .check(Action::EditOthersAnnotations)
@@ -281,7 +282,8 @@ async fn change(
     let text = serde_json::to_string(&fig).map_err(ApiError::internal)?;
     let rev = st
         .db
-        .update_figure(f, row.revision, &fig.name, &text)?
+        .update_figure(f, row.revision, &fig.name, &text)
+        .await?
         .ok_or_else(|| conflict(format!("figure {f} changed meanwhile; read it again")))?;
     let row = FigureRow {
         revision: rev,
@@ -311,10 +313,11 @@ pub(crate) async fn list(
     c: Caller,
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<Value>> {
-    st.visible(&c.user, &p)?;
+    st.visible(&c.user, &p).await?;
     let figures: Vec<Value> = st
         .db
-        .figures(&p)?
+        .figures(&p)
+        .await?
         .iter()
         .map(|r| {
             let panels = parse(r).map(|f| f.panels.len()).unwrap_or(0);
@@ -356,15 +359,17 @@ pub(crate) async fn create(
     );
     let text = serde_json::to_string(&fig).map_err(ApiError::internal)?;
     st.db
-        .insert_figure(&id, &p, &fig.name, &c.user.login, &text)?;
+        .insert_figure(&id, &p, &fig.name, &c.user.login, &text)
+        .await?;
     st.audit(
         &c.user,
         "figure_create",
         Some(&p),
         Some(&id),
         json!({ "name": fig.name }),
-    );
-    let row = row_of(&st, &p, &id)?;
+    )
+    .await;
+    let row = row_of(&st, &p, &id).await?;
     Ok(Json(detail(&row, &fig)))
 }
 
@@ -381,8 +386,8 @@ pub(crate) async fn get_one(
     c: Caller,
     UrlPath((p, f)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<Value>> {
-    st.visible(&c.user, &p)?;
-    let row = row_of(&st, &p, &f)?;
+    st.visible(&c.user, &p).await?;
+    let row = row_of(&st, &p, &f).await?;
     let fig = parse(&row)?;
     let mut v = detail(&row, &fig);
     v["methods"] = json!(patina_figure::legend::methods(&fig, None));
@@ -421,20 +426,21 @@ pub(crate) async fn delete(
     UrlPath((p, f)): UrlPath<(String, String)>,
 ) -> ApiResult<StatusCode> {
     let (_h, _guard, access) = st.writable(&c.user, &p, Action::Annotate).await?;
-    let row = row_of(&st, &p, &f)?;
+    let row = row_of(&st, &p, &f).await?;
     if row.owner != c.user.login {
         access
             .check(Action::EditOthersAnnotations)
             .map_err(ApiError::forbidden)?;
     }
-    st.db.delete_figure(&f)?;
+    st.db.delete_figure(&f).await?;
     st.audit(
         &c.user,
         "figure_delete",
         Some(&p),
         Some(&f),
         json!({ "name": row.name, "figure": row.definition }),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -469,7 +475,7 @@ pub(crate) async fn add_panel(
         .as_str()
         .filter(|s| !s.is_empty())
         .ok_or_else(|| ApiError::bad("slide is required (or inset_of for an inset)"))?;
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     let (sref, display) = panel_source(&st, &h, slide, &b["channels"]).await?;
     let region = region.unwrap_or([0.0, 0.0, sref.width as f64, sref.height as f64]);
     change(&st, &c, &p, &f, base_revision(&b), |fig| {
@@ -575,8 +581,8 @@ async fn rendered(
     patina_figure::Rendered,
     Option<patina_figure::Deficiency>,
 )> {
-    let (_, _, h) = st.visible(&c.user, p)?;
-    let row = row_of(st, p, f)?;
+    let (_, _, h) = st.visible(&c.user, p).await?;
+    let row = row_of(st, p, f).await?;
     let fig = parse(&row)?;
     if fig.panels.is_empty() {
         return Err(ApiError::bad("the figure has no panels"));
@@ -692,7 +698,7 @@ pub(crate) async fn export(
         Some(&p),
         Some(&f),
         json!({ "format": format.extension(), "dpi": r.dpi, "width_px": r.width, "height_px": r.height }),
-    );
+    ).await;
     if q.embed == Some(true) {
         record["mime"] = json!(mime(format));
         record["bytes"] = json!(bytes.len());

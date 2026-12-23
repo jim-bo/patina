@@ -118,10 +118,7 @@ fn start() -> T {
         slow: true,
     }));
     let hash = auth::hash_password(PASSWORD).unwrap();
-    server
-        .db
-        .create_user("admin", "Admin", Some(&hash), true)
-        .unwrap();
+    patina_server::wait(server.db.create_user("admin", "Admin", Some(&hash), true)).unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let listener = rt
         .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))

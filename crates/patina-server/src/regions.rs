@@ -705,7 +705,7 @@ pub(crate) async fn slide_region(
     if b.region.is_some() && b.annotation.is_some() {
         return Err(ApiError::bad("give region or annotation, not both"));
     }
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     let pid = p_id(&h);
     let slide = h.store.get_slide(&pid, &s).await?;
     let (uri, src) = open_cached(&st, slide.uri.clone()).await?;
@@ -761,19 +761,21 @@ pub(crate) async fn slide_region(
         channels,
         via: "region".into(),
     };
-    st.db.add_view(&p, &slide.id, &view)?;
-    st.db.audit(
-        &c.user.login,
-        "slide_region",
-        Some(&p),
-        Some(&slide.id),
-        json!({ "region": region, "downsample": ds, "agent": view.agent }),
-    )?;
+    st.db.add_view(&p, &slide.id, &view).await?;
+    st.db
+        .audit(
+            &c.user.login,
+            "slide_region",
+            Some(&p),
+            Some(&slide.id),
+            json!({ "region": region, "downsample": ds, "agent": view.agent }),
+        )
+        .await?;
     Ok(Json(out))
 }
 
 /// Record that an agent read one tile, as [`slide_region`] does a region.
-pub(crate) fn record_tile(
+pub(crate) async fn record_tile(
     st: &Server,
     c: &Caller,
     (p, s): (&str, &str),
@@ -785,19 +787,21 @@ pub(crate) fn record_tile(
     };
     let t = f64::from(info.tile_size) * l.downsample;
     let region = clip([col as f64 * t, row as f64 * t, t, t], info)?;
-    st.db.add_view(
-        p,
-        s,
-        &ViewRow {
-            at: String::new(),
-            by: c.user.login.clone(),
-            agent: true,
-            region,
-            downsample: l.downsample,
-            channels: Value::Null,
-            via: "tile".into(),
-        },
-    )?;
+    st.db
+        .add_view(
+            p,
+            s,
+            &ViewRow {
+                at: String::new(),
+                by: c.user.login.clone(),
+                agent: true,
+                region,
+                downsample: l.downsample,
+                channels: Value::Null,
+                via: "tile".into(),
+            },
+        )
+        .await?;
     Ok(())
 }
 
@@ -830,7 +834,7 @@ pub(crate) async fn slide_views(
     UrlPath((p, s)): UrlPath<(String, String)>,
     Query(q): Query<ViewsQuery>,
 ) -> ApiResult<Json<Value>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     let slide = h.store.get_slide(&p_id(&h), &s).await?;
     let (_, src) = open_cached(&st, slide.uri.clone()).await?;
     let info = src.info().clone();
@@ -881,7 +885,7 @@ pub(crate) async fn slide_views(
         return Err(ApiError::bad(format!("grid is 1 to {GRID_MAX}")));
     }
     let long = q.grid;
-    let mut rows = st.db.views(&p, &slide.id)?;
+    let mut rows = st.db.views(&p, &slide.id).await?;
     if let Some(since) = since.map(patina_core::time::rfc3339) {
         rows.retain(|r| r.at.as_str() >= since.as_str());
     }

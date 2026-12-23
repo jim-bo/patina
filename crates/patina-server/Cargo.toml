@@ -24,6 +24,7 @@ patina-figure.workspace = true
 # decode JPEG 2000 frames for viewers that need it.
 patina-dicom-store = { workspace = true, features = ["c-codecs"] }
 pollster.workspace = true
+async-trait.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query", "form", "ws", "matched-path"] }
 axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

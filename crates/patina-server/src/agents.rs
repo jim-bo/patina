@@ -123,7 +123,7 @@ impl Local {
     /// The approved AI connection `token` belongs to, while the approval
     /// and the token last. Looked up at every call, so ending one works at
     /// once.
-    pub fn approved(&self, token: &str) -> Option<i64> {
+    pub async fn approved(&self, token: &str) -> Option<i64> {
         if self.db.get().is_none() {
             if !self.dir.join("server.db").is_file() {
                 return None;
@@ -135,9 +135,11 @@ impl Local {
         }
         let db = self.db.get()?;
         let hash = auth::token_hash(token);
-        let found = db
-            .user_for_token(&hash)
-            .and_then(|u| Ok(u.and(db.ai_of_token(&hash)?)));
+        let found = match db.user_for_token(&hash).await {
+            Ok(Some(_)) => db.ai_of_token(&hash).await,
+            Ok(None) => Ok(None),
+            Err(e) => Err(e),
+        };
         match found {
             Ok(Some((id, true))) => Some(id),
             Ok(_) => None,
@@ -239,9 +241,12 @@ pub(crate) async fn gate(
     next: Next,
 ) -> Response {
     let hash = crate::server::request_token_hash(req.headers(), req.uri().path());
-    let ai = match hash.as_deref().map(|h| st.db.ai_of_token(h)).transpose() {
-        Ok(a) => a.flatten(),
-        Err(e) => return ApiError::from(e).into_response(),
+    let ai = match hash.as_deref() {
+        Some(h) => match st.db.ai_of_token(h).await {
+            Ok(a) => a,
+            Err(e) => return ApiError::from(e).into_response(),
+        },
+        None => None,
     };
     if ai.is_none() && !req.headers().contains_key(AGENT_HEADER) {
         return next.run(req).await;
@@ -266,7 +271,7 @@ pub(crate) async fn gate(
         // Who was told no, and about what, for whoever reviews the log.
         if let Some(h) = hash
             && let Some(log) = &st.access
-            && let Ok(Some(user)) = st.db.user_for_token(&h)
+            && let Ok(Some(user)) = st.db.user_for_token(&h).await
         {
             let param = |k: &str| params.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
             let entry = AccessEntry {
@@ -280,7 +285,7 @@ pub(crate) async fn gate(
                 detail: json!({ "route": route, "ai": ai.map(|(id, _)| id) }),
                 ..AccessEntry::default()
             };
-            if let Err(e) = log.write_once(entry, |_| {}) {
+            if let Err(e) = log.write_once(entry) {
                 log::error!("{e}");
             }
         }
@@ -343,9 +348,9 @@ async fn unapproved(
     };
     match scope(method, route) {
         Scope::Open => Ok(()),
-        Scope::Slide => slide_ok(st, param("p"), param("s")),
+        Scope::Slide => slide_ok(st, param("p"), param("s")).await,
         Scope::Project => project_ok(st, param("p")).await,
-        Scope::Image => match st.db.image(param("i"))? {
+        Scope::Image => match st.db.image(param("i")).await? {
             Some(i) if cfg.cleared(&i.phi) => Ok(()),
             _ => Err(ApiError::forbidden(format!(
                 "this image may hold patient data. {HOW}"
@@ -353,7 +358,7 @@ async fn unapproved(
         },
         Scope::Job => match st.jobs.get(param("id")) {
             Some(j) => match (&j.spec.project, &j.spec.slide) {
-                (Some(p), Some(s)) => slide_ok(st, p, s),
+                (Some(p), Some(s)) => slide_ok(st, p, s).await,
                 (Some(p), None) => project_ok(st, p).await,
                 // Downloads of models and public studies.
                 (None, _) => Ok(()),
@@ -367,8 +372,8 @@ async fn unapproved(
     }
 }
 
-fn slide_ok(st: &Server, p: &str, s: &str) -> ApiResult<()> {
-    let phi = st.db.phi(p, s)?;
+async fn slide_ok(st: &Server, p: &str, s: &str) -> ApiResult<()> {
+    let phi = st.db.phi(p, s).await?;
     if st.config().agents.cleared(&phi) {
         return Ok(());
     }
@@ -379,12 +384,12 @@ fn slide_ok(st: &Server, p: &str, s: &str) -> ApiResult<()> {
 
 /// A project's lists name its slides and cases, so every slide counts.
 async fn project_ok(st: &Arc<Server>, p: &str) -> ApiResult<()> {
-    let Some(row) = st.db.project(p)? else {
+    let Some(row) = st.db.project(p).await? else {
         // The route says it is not there.
         return Ok(());
     };
     let h = st.handle(&row)?;
-    let states = st.db.phi_states(p)?;
+    let states = st.db.phi_states(p).await?;
     let slides = h.store.list_slides(&p_id(&h)).await?;
     let held = slides
         .iter()
@@ -432,16 +437,16 @@ pub(crate) fn check(mut c: NewAiConnection) -> Result<NewAiConnection, String> {
 
 /// Issue a token with which connection `id` acts for `login`. Only its hash
 /// is kept.
-pub fn issue(db: &Db, id: i64, login: &str, days: u32) -> Result<(String, String), String> {
+pub async fn issue(db: &Db, id: i64, login: &str, days: u32) -> Result<(String, String), String> {
     let e = |e: patina_core::PatinaError| e.to_string();
     if !(1..=MAX_DAYS).contains(&days) {
         return Err(format!("days must be 1 to {MAX_DAYS}"));
     }
-    let c = db.ai_connection(id).map_err(e)?;
+    let c = db.ai_connection(id).await.map_err(e)?;
     if !c.active {
         return Err(format!("the approval of {} has ended", c.name));
     }
-    let user = db.user_by_login(login).map_err(e)?;
+    let user = db.user_by_login(login).await.map_err(e)?;
     if user.disabled {
         return Err(format!("the account {login} is disabled"));
     }
@@ -458,6 +463,7 @@ pub fn issue(db: &Db, id: i64, login: &str, days: u32) -> Result<(String, String
         &format!("AI: {}", c.name),
         &until,
     )
+    .await
     .map_err(e)?;
     Ok((token, until))
 }
@@ -471,7 +477,7 @@ pub fn issue(db: &Db, id: i64, login: &str, days: u32) -> Result<(String, String
 )]
 pub(crate) async fn list(State(st): St, c: Caller) -> ApiResult<Json<Vec<AiConnection>>> {
     require_admin(&c.user)?;
-    Ok(Json(st.db.ai_connections()?))
+    Ok(Json(st.db.ai_connections().await?))
 }
 
 #[utoipa::path(
@@ -489,14 +495,15 @@ pub(crate) async fn add(
 ) -> ApiResult<Json<AiConnection>> {
     require_admin(&c.user)?;
     let b = check(b).map_err(ApiError::bad)?;
-    let a = st.db.add_ai_connection(&b, &c.user.login)?;
+    let a = st.db.add_ai_connection(&b, &c.user.login).await?;
     st.audit(
         &c.user,
         "ai_approve",
         None,
         Some(&a.id.to_string()),
         json!(b),
-    );
+    )
+    .await;
     Ok(Json(a))
 }
 
@@ -537,14 +544,17 @@ pub(crate) async fn add_token(
     Json(b): Json<NewAiToken>,
 ) -> ApiResult<Json<IssuedAiToken>> {
     require_admin(&c.user)?;
-    let (token, expires_at) = issue(&st.db, id, &b.login, b.days).map_err(ApiError::bad)?;
+    let (token, expires_at) = issue(&st.db, id, &b.login, b.days)
+        .await
+        .map_err(ApiError::bad)?;
     st.audit(
         &c.user,
         "ai_token",
         None,
         Some(&id.to_string()),
         json!({ "login": b.login, "expires_at": expires_at }),
-    );
+    )
+    .await;
     Ok(Json(IssuedAiToken { token, expires_at }))
 }
 
@@ -562,10 +572,11 @@ pub(crate) async fn end(
     UrlPath(id): UrlPath<i64>,
 ) -> ApiResult<Json<AiConnection>> {
     require_admin(&c.user)?;
-    st.db.ai_connection(id)?;
-    st.db.end_ai_connection(id, &c.user.login)?;
-    st.audit(&c.user, "ai_end", None, Some(&id.to_string()), json!({}));
-    Ok(Json(st.db.ai_connection(id)?))
+    st.db.ai_connection(id).await?;
+    st.db.end_ai_connection(id, &c.user.login).await?;
+    st.audit(&c.user, "ai_end", None, Some(&id.to_string()), json!({}))
+        .await;
+    Ok(Json(st.db.ai_connection(id).await?))
 }
 
 pub(crate) fn routes() -> Router<Arc<Server>> {
@@ -576,11 +587,11 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
 }
 
 /// Refuse `/mcp` itself, before any tool runs.
-pub(crate) fn mcp_refusal(st: &Server, token_hash: &str) -> Option<Response> {
+pub(crate) async fn mcp_refusal(st: &Server, token_hash: &str) -> Option<Response> {
     let e = if !st.config().agents.enabled {
         off()
     } else {
-        match st.db.ai_of_token(token_hash) {
+        match st.db.ai_of_token(token_hash).await {
             Ok(Some((_, false))) => ApiError::new(
                 StatusCode::FORBIDDEN,
                 "the approval of this AI connection has ended; ask the server's administrator",

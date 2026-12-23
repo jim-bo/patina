@@ -349,7 +349,7 @@ pub(crate) async fn plan(
     body: Option<Json<LoadBody>>,
 ) -> ApiResult<Json<Value>> {
     let body = body.map(|b| b.0).unwrap_or_default();
-    let (_, access, _) = st.visible(&c.user, &p)?;
+    let (_, access, _) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
@@ -382,7 +382,7 @@ pub(crate) async fn load(
     body: Option<Json<LoadBody>>,
 ) -> ApiResult<Json<JobStatus>> {
     let body = body.map(|b| b.0).unwrap_or_default();
-    let (_, access, _) = st.visible(&c.user, &p)?;
+    let (_, access, _) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
@@ -546,7 +546,7 @@ impl Server {
                     "views": views_out,
                     "stopped": stopped,
                 });
-                st.audit(&user, "catalog_load", Some(&p), None, result.clone());
+                crate::sync::wait(st.audit(&user, "catalog_load", Some(&p), None, result.clone()));
                 Ok(result)
             }),
         );
@@ -654,7 +654,8 @@ pub(crate) async fn keep(
     .map_err(ApiError::internal)?
     .map_err(ApiError::bad)?;
     let status = json!(status);
-    st.audit(&c.user, "catalog_keep_copy", None, None, status.clone());
+    st.audit(&c.user, "catalog_keep_copy", None, None, status.clone())
+        .await;
     Ok(Json(status))
 }
 
@@ -680,7 +681,8 @@ pub(crate) async fn pause_copy(
         .pause(&id, b.paused)
         .map_err(ApiError::not_found)?;
     let what = json!({"id": id, "paused": b.paused});
-    st.audit(&c.user, "catalog_pause_copy", None, None, what);
+    st.audit(&c.user, "catalog_pause_copy", None, None, what)
+        .await;
     Ok(Json(json!(s)))
 }
 
@@ -705,7 +707,8 @@ pub(crate) async fn delete_copy(
         )));
     };
     st.copies.remove(&id, true).map_err(ApiError::bad)?;
-    st.audit(&c.user, "catalog_delete_copy", None, None, json!(s));
+    st.audit(&c.user, "catalog_delete_copy", None, None, json!(s))
+        .await;
     Ok(Json(json!({"deleted": id})))
 }
 

@@ -33,10 +33,7 @@ fn start() -> TestServer {
     };
     let server = Arc::new(Server::new(cfg).unwrap());
     let hash = auth::hash_password(PASSWORD).unwrap();
-    server
-        .db
-        .create_user("admin", "Admin", Some(&hash), true)
-        .unwrap();
+    patina_server::wait(server.db.create_user("admin", "Admin", Some(&hash), true)).unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let listener = rt
         .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
@@ -268,10 +265,12 @@ fn only_public_images_are_published() {
     .unwrap();
     // Point the slide at a file of the server's own, as if added from a
     // slide folder (no such file is needed to refuse it).
-    t.server
-        .db
-        .sync_image_links(&p, &[(s, "/data/slides/case-1.svs".into())])
-        .unwrap();
+    patina_server::wait(
+        t.server
+            .db
+            .sync_image_links(&p, &[(s, "/data/slides/case-1.svs".into())]),
+    )
+    .unwrap();
     let out = t.dir.path().join("site");
     let e = publish::publish(
         t.server.clone(),

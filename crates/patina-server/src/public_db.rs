@@ -8,7 +8,8 @@
 use patina_core::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{Db, Group, group_row, now};
+use super::{Group, SqliteDb, group_row, now};
+use crate::records::GuestRecords;
 
 pub(super) const TABLES: &str = r#"
 -- When anyone last opened, viewed or changed each project.
@@ -42,9 +43,20 @@ pub(super) fn create(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(TABLES)
 }
 
-impl Db {
-    /// Record that `user` is a guest.
-    pub fn add_guest(&self, user: i64) -> Result<()> {
+impl SqliteDb {
+    fn usage_total(c: &Connection, login: &str) -> rusqlite::Result<u64> {
+        c.query_row(
+            "SELECT COALESCE(SUM(bytes), 0) FROM annotation_usage WHERE login = ?1",
+            [login],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|n| u64::try_from(n).unwrap_or(0))
+    }
+}
+
+#[async_trait::async_trait]
+impl GuestRecords for SqliteDb {
+    async fn add_guest(&self, user: i64) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "INSERT OR IGNORE INTO guest_user (user_id, created_at) VALUES (?1, ?2)",
@@ -54,7 +66,7 @@ impl Db {
         Ok(())
     }
 
-    pub fn is_guest(&self, user: i64) -> Result<bool> {
+    async fn is_guest(&self, user: i64) -> Result<bool> {
         self.with(|c| {
             c.query_row(
                 "SELECT count(*) FROM guest_user WHERE user_id = ?1",
@@ -65,9 +77,7 @@ impl Db {
         .map(|n| n > 0)
     }
 
-    /// Guests still enabled whose every sign-in has ended (expired, or
-    /// signed out) and who were made before `before`.
-    pub fn finished_guests(&self, before: &str) -> Result<Vec<i64>> {
+    async fn finished_guests(&self, before: &str) -> Result<Vec<i64>> {
         let at = now();
         self.with(|c| {
             let mut s = c.prepare(
@@ -81,8 +91,7 @@ impl Db {
         })
     }
 
-    /// Note that someone used project `p` now.
-    pub fn touch_project(&self, project: &str) -> Result<()> {
+    async fn touch_project(&self, project: &str) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "INSERT INTO project_activity (project, at) VALUES (?1, ?2)
@@ -93,8 +102,7 @@ impl Db {
         Ok(())
     }
 
-    /// When project `p` was last used (or made, if never since).
-    pub fn last_activity(&self, project: &str) -> Result<Option<String>> {
+    async fn last_activity(&self, project: &str) -> Result<Option<String>> {
         self.with(|c| {
             c.query_row(
                 "SELECT COALESCE(a.at, p.created_at) FROM project p
@@ -106,8 +114,7 @@ impl Db {
         })
     }
 
-    /// Projects in personal groups last used before `cutoff` (RFC 3339).
-    pub fn idle_personal_projects(&self, cutoff: &str) -> Result<Vec<String>> {
+    async fn idle_personal_projects(&self, cutoff: &str) -> Result<Vec<String>> {
         self.with(|c| {
             let mut st = c.prepare(
                 "SELECT p.uuid FROM project p
@@ -120,8 +127,7 @@ impl Db {
         })
     }
 
-    /// Whether group `g` is someone's own.
-    pub fn is_personal_group(&self, group: i64) -> Result<bool> {
+    async fn is_personal_group(&self, group: i64) -> Result<bool> {
         self.with(|c| {
             c.query_row(
                 "SELECT count(*) FROM personal_group WHERE group_id = ?1",
@@ -132,8 +138,7 @@ impl Db {
         .map(|n| n > 0)
     }
 
-    /// The person's own group, if they have one.
-    pub fn personal_group(&self, user: i64) -> Result<Option<Group>> {
+    async fn personal_group(&self, user: i64) -> Result<Option<Group>> {
         self.with(|c| {
             c.query_row(
                 "SELECT g.id, g.name, g.description, g.level FROM grp g
@@ -145,8 +150,7 @@ impl Db {
         })
     }
 
-    /// Record group `g` as `user`'s own.
-    pub fn set_personal_group(&self, group: i64, user: i64) -> Result<()> {
+    async fn set_personal_group(&self, group: i64, user: i64) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "INSERT OR IGNORE INTO personal_group (group_id, user_id) VALUES (?1, ?2)",
@@ -156,8 +160,7 @@ impl Db {
         Ok(())
     }
 
-    /// Projects `login` owns.
-    pub fn owned_projects(&self, owner_id: i64) -> Result<usize> {
+    async fn owned_projects(&self, owner_id: i64) -> Result<usize> {
         self.with(|c| {
             c.query_row(
                 "SELECT count(*) FROM project WHERE owner_id = ?1",
@@ -168,9 +171,7 @@ impl Db {
         .map(|n| usize::try_from(n).unwrap_or(0))
     }
 
-    /// Record the size of `login`'s annotations on one slide, and return
-    /// their total on the whole server.
-    pub fn set_annotation_usage(
+    async fn set_annotation_usage(
         &self,
         login: &str,
         project: &str,
@@ -187,8 +188,12 @@ impl Db {
         })
     }
 
-    /// `login`'s annotations on the whole server, leaving out one slide.
-    pub fn annotation_usage_except(&self, login: &str, project: &str, slide: &str) -> Result<u64> {
+    async fn annotation_usage_except(
+        &self,
+        login: &str,
+        project: &str,
+        slide: &str,
+    ) -> Result<u64> {
         self.with(|c| {
             c.query_row(
                 "SELECT COALESCE(SUM(bytes), 0) FROM annotation_usage
@@ -197,15 +202,6 @@ impl Db {
                 |r| r.get::<_, i64>(0),
             )
         })
-        .map(|n| u64::try_from(n).unwrap_or(0))
-    }
-
-    fn usage_total(c: &Connection, login: &str) -> rusqlite::Result<u64> {
-        c.query_row(
-            "SELECT COALESCE(SUM(bytes), 0) FROM annotation_usage WHERE login = ?1",
-            [login],
-            |r| r.get::<_, i64>(0),
-        )
         .map(|n| u64::try_from(n).unwrap_or(0))
     }
 }

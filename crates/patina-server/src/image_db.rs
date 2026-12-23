@@ -11,7 +11,7 @@
 //!
 //! The tables are added with `CREATE TABLE IF NOT EXISTS` when the
 //! database opens, like the study tables. A server that had projects
-//! before them fills them in on its first start ([`Db::images_are_new`]).
+//! before them fills them in on its first start ([`ImageRecords::images_are_new`]).
 
 use std::collections::HashMap;
 
@@ -19,7 +19,8 @@ use patina_core::Result;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use sha2::{Digest, Sha256};
 
-use super::{Db, PhiFlag, now};
+use super::{PhiFlag, SqliteDb, now};
+use crate::records::ImageRecords;
 
 pub(super) const TABLES: &str = r#"
 CREATE TABLE IF NOT EXISTS image (
@@ -143,16 +144,13 @@ fn link_one(
     Ok(())
 }
 
-impl Db {
-    /// True when this start created the image tables, so projects made
-    /// before them still need linking.
-    pub fn images_are_new(&self) -> bool {
+#[async_trait::async_trait]
+impl ImageRecords for SqliteDb {
+    async fn images_are_new(&self) -> bool {
         self.images_new
     }
 
-    /// Make a project's links match its slides: `(slide id, uri)` for every
-    /// slide it holds now. Links to slides it no longer holds go.
-    pub fn sync_image_links(&self, project: &str, slides: &[(String, String)]) -> Result<()> {
+    async fn sync_image_links(&self, project: &str, slides: &[(String, String)]) -> Result<()> {
         let at = now();
         self.with(|c| {
             let tx = c.transaction()?;
@@ -176,9 +174,7 @@ impl Db {
         })
     }
 
-    /// Link slides just added to a project, leaving its other links alone:
-    /// unlike [`Db::sync_image_links`], no slower in a large project.
-    pub fn link_images(&self, project: &str, slides: &[(String, String)]) -> Result<()> {
+    async fn link_images(&self, project: &str, slides: &[(String, String)]) -> Result<()> {
         let at = now();
         self.with(|c| {
             let tx = c.transaction()?;
@@ -189,12 +185,11 @@ impl Db {
         })
     }
 
-    /// The image for a URI, if the server has one.
-    pub fn image_by_uri(&self, uri: &str) -> Result<Option<ImageRow>> {
-        self.image(&image_id(uri))
+    async fn image_by_uri(&self, uri: &str) -> Result<Option<ImageRow>> {
+        self.image(&image_id(uri)).await
     }
 
-    pub fn image(&self, id: &str) -> Result<Option<ImageRow>> {
+    async fn image(&self, id: &str) -> Result<Option<ImageRow>> {
         self.with(|c| {
             c.query_row(
                 "SELECT id, uri, info, phi FROM image WHERE id = ?1",
@@ -212,8 +207,7 @@ impl Db {
         })
     }
 
-    /// Keep an image's info (JSON) once the server has opened it.
-    pub fn set_image_info(&self, uri: &str, info: &str) -> Result<()> {
+    async fn set_image_info(&self, uri: &str, info: &str) -> Result<()> {
         let id = image_id(uri);
         self.with(|c| {
             c.execute(
@@ -225,8 +219,7 @@ impl Db {
         Ok(())
     }
 
-    /// The image each of a project's slides links to, by slide id.
-    pub fn image_links(&self, project: &str) -> Result<HashMap<String, String>> {
+    async fn image_links(&self, project: &str) -> Result<HashMap<String, String>> {
         self.with(|c| {
             let mut st = c.prepare("SELECT slide, image FROM image_link WHERE project = ?1")?;
             let rows = st.query_map([project], |r| Ok((r.get(0)?, r.get(1)?)))?;
@@ -234,8 +227,7 @@ impl Db {
         })
     }
 
-    /// The image one project slide links to.
-    pub fn image_of(&self, project: &str, slide: &str) -> Result<Option<String>> {
+    async fn image_of(&self, project: &str, slide: &str) -> Result<Option<String>> {
         self.with(|c| {
             c.query_row(
                 "SELECT image FROM image_link WHERE project = ?1 AND slide = ?2",
@@ -246,8 +238,7 @@ impl Db {
         })
     }
 
-    /// Every `(project, slide)` that links to an image.
-    pub fn image_users(&self, image: &str) -> Result<Vec<(String, String)>> {
+    async fn image_users(&self, image: &str) -> Result<Vec<(String, String)>> {
         self.with(|c| {
             let mut st = c.prepare(
                 "SELECT project, slide FROM image_link WHERE image = ?1 ORDER BY project, slide",

@@ -36,10 +36,7 @@ fn start(edit: impl FnOnce(&mut Config)) -> TestServer {
     edit(&mut cfg);
     let server = Arc::new(Server::new(cfg).unwrap());
     let hash = auth::hash_password(PASSWORD).unwrap();
-    server
-        .db
-        .create_user("admin", "Admin", Some(&hash), true)
-        .unwrap();
+    patina_server::wait(server.db.create_user("admin", "Admin", Some(&hash), true)).unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let listener = rt
         .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
@@ -232,7 +229,7 @@ fn personal_projects_expire_when_unused() {
             .is_none()
     );
     // Nothing is idle yet.
-    assert!(t.server.expire_idle_projects().is_empty());
+    assert!(patina_server::wait(t.server.expire_idle_projects()).is_empty());
     // Both were last used long ago.
     {
         let c = rusqlite::Connection::open(t.dir.path().join("server.db")).unwrap();
@@ -244,14 +241,17 @@ fn personal_projects_expire_when_unused() {
         c.execute("UPDATE project SET created_at = '2000-01-01T00:00:00Z'", [])
             .unwrap();
     }
-    assert_eq!(t.server.expire_idle_projects(), vec![mine.info.id.clone()]);
+    assert_eq!(
+        patina_server::wait(t.server.expire_idle_projects()),
+        vec![mine.info.id.clone()]
+    );
     assert!(alice.server_projects().unwrap().is_empty());
     assert_eq!(
         admin.server_projects().unwrap().len(),
         1,
         "the shared one stays"
     );
-    let log = t.server.db.audit_log(None, None, 100).unwrap();
+    let log = patina_server::wait(t.server.db.audit_log(None, None, 100)).unwrap();
     assert!(log.iter().any(|e| e.action == "project_expired"));
 }
 
@@ -449,7 +449,11 @@ fn guests_try_the_server_without_an_account() {
     assert!(r.headers().contains_key("retry-after"));
 
     // Signed out, a guest can never come back: the account is closed.
-    assert_eq!(t.server.close_finished_guests(), 0, "both still signed in");
+    assert_eq!(
+        patina_server::wait(t.server.close_finished_guests()),
+        0,
+        "both still signed in"
+    );
     drop(second);
     g.logout().unwrap();
     {
@@ -460,7 +464,7 @@ fn guests_try_the_server_without_an_account() {
         )
         .unwrap();
     }
-    assert_eq!(t.server.close_finished_guests(), 1);
+    assert_eq!(patina_server::wait(t.server.close_finished_guests()), 1);
     let users = login(&t, "admin").users().unwrap();
     let closed = users.iter().find(|u| u.login == name).unwrap();
     assert!(closed.disabled);

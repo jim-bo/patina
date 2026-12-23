@@ -74,13 +74,11 @@ fn lab(level: PermissionLevel) -> Lab {
         .unwrap(),
     );
     let hash = auth::hash_password(PASSWORD).unwrap();
-    let g = server.db.create_group("lab", "", level).unwrap();
+    let g = patina_server::wait(server.db.create_group("lab", "", level)).unwrap();
     for login in ["alice", "bob"] {
-        let u = server
-            .db
-            .create_user(login, login, Some(&hash), false)
-            .unwrap();
-        server.db.set_member(g.id, u.id, GroupRole::Member).unwrap();
+        let u =
+            patina_server::wait(server.db.create_user(login, login, Some(&hash), false)).unwrap();
+        patina_server::wait(server.db.set_member(g.id, u.id, GroupRole::Member)).unwrap();
     }
     let server = patina_server::spawn(server).unwrap();
     let alice =
@@ -572,9 +570,8 @@ fn new_project_from_the_start_screen() {
     let lab = lab(PermissionLevel::ReadOnly);
     let hash = auth::hash_password(PASSWORD).unwrap();
     let db = &lab.server.server.db;
-    db.create_user("carol", "carol", Some(&hash), false)
-        .unwrap();
-    db.create_user("root", "root", Some(&hash), true).unwrap();
+    patina_server::wait(db.create_user("carol", "carol", Some(&hash), false)).unwrap();
+    patina_server::wait(db.create_user("root", "root", Some(&hash), true)).unwrap();
 
     let create = |h: &mut Harness<'_, ViewerApp>, name: &str| {
         h.get_by_role_and_label(Role::TextInput, "New project")
@@ -626,7 +623,7 @@ fn new_project_from_the_start_screen() {
     create(&mut h, "Admin's slides");
     let state = h.state().state_json();
     assert_eq!(state["project"]["name"], "Admin's slides", "{state}");
-    let row = db.list_groups().unwrap();
+    let row = patina_server::wait(db.list_groups()).unwrap();
     assert_eq!(row.len(), 1, "no new group when the server has one");
 }
 
@@ -656,15 +653,14 @@ fn a_servers_terms_are_accepted_before_its_projects_show() {
         .unwrap(),
     );
     let hash = auth::hash_password(PASSWORD).unwrap();
-    let g = server
-        .db
-        .create_group("lab", "", PermissionLevel::ReadWrite)
-        .unwrap();
-    let u = server
-        .db
-        .create_user("dana", "Dana", Some(&hash), false)
-        .unwrap();
-    server.db.set_member(g.id, u.id, GroupRole::Member).unwrap();
+    let g = patina_server::wait(
+        server
+            .db
+            .create_group("lab", "", PermissionLevel::ReadWrite),
+    )
+    .unwrap();
+    let u = patina_server::wait(server.db.create_user("dana", "Dana", Some(&hash), false)).unwrap();
+    patina_server::wait(server.db.set_member(g.id, u.id, GroupRole::Member)).unwrap();
     let server = patina_server::spawn(server).unwrap();
 
     let config = tempfile::tempdir().unwrap();
@@ -701,12 +697,9 @@ fn a_servers_terms_are_accepted_before_its_projects_show() {
     let list = run(&mut h, "server.list", json!({}));
     assert!(list[0]["terms"].is_null(), "{list}");
     run(&mut h, "server.projects", json!({ "server": server.url }));
-    let dana = server.server.db.user_by_login("dana").unwrap();
+    let dana = patina_server::wait(server.server.db.user_by_login("dana")).unwrap();
     assert!(
-        server
-            .server
-            .db
-            .terms_accepted(dana.id, "v1")
+        patina_server::wait(server.server.db.terms_accepted(dana.id, "v1"))
             .unwrap()
             .is_some()
     );

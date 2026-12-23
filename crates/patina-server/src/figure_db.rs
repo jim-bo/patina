@@ -9,7 +9,8 @@ use patina_core::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
-use super::{Db, now};
+use super::{SqliteDb, now};
+use crate::records::FigureRecords;
 
 pub(super) const TABLES: &str = r#"
 CREATE TABLE IF NOT EXISTS figure (
@@ -59,8 +60,9 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<FigureRow> {
 
 const COLUMNS: &str = "id, project, name, owner, definition, revision, created_at, updated_at";
 
-impl Db {
-    pub fn insert_figure(
+#[async_trait::async_trait]
+impl FigureRecords for SqliteDb {
+    async fn insert_figure(
         &self,
         id: &str,
         project: &str,
@@ -79,9 +81,7 @@ impl Db {
         Ok(())
     }
 
-    /// Replace a figure if it is still at `revision`; returns the new
-    /// revision, or `None` when someone changed it first.
-    pub fn update_figure(
+    async fn update_figure(
         &self,
         id: &str,
         revision: u64,
@@ -99,7 +99,7 @@ impl Db {
         Ok((n == 1).then_some(revision + 1))
     }
 
-    pub fn figure(&self, project: &str, id: &str) -> Result<Option<FigureRow>> {
+    async fn figure(&self, project: &str, id: &str) -> Result<Option<FigureRow>> {
         self.with(|c| {
             c.query_row(
                 &format!("SELECT {COLUMNS} FROM figure WHERE project = ?1 AND id = ?2"),
@@ -110,8 +110,7 @@ impl Db {
         })
     }
 
-    /// The project's figures, oldest first.
-    pub fn figures(&self, project: &str) -> Result<Vec<FigureRow>> {
+    async fn figures(&self, project: &str) -> Result<Vec<FigureRow>> {
         self.with(|c| {
             let mut s = c.prepare(&format!(
                 "SELECT {COLUMNS} FROM figure WHERE project = ?1 ORDER BY created_at, id"
@@ -120,32 +119,13 @@ impl Db {
         })
     }
 
-    pub fn delete_figure(&self, id: &str) -> Result<()> {
+    async fn delete_figure(&self, id: &str) -> Result<()> {
         self.with(|c| c.execute("DELETE FROM figure WHERE id = ?1", [id]))
             .map(|_| ())
     }
 
-    /// Remove a deleted project's figures.
-    pub fn delete_project_figures(&self, project: &str) -> Result<()> {
+    async fn delete_project_figures(&self, project: &str) -> Result<()> {
         self.with(|c| c.execute("DELETE FROM figure WHERE project = ?1", [project]))
             .map(|_| ())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_stale_revision_is_refused() {
-        let d = Db::in_memory().unwrap();
-        d.insert_figure("f1", "p", "Figure 1", "alice", "{}")
-            .unwrap();
-        assert_eq!(d.update_figure("f1", 1, "F", "{}").unwrap(), Some(2));
-        assert_eq!(d.update_figure("f1", 1, "G", "{}").unwrap(), None);
-        assert_eq!(d.figure("p", "f1").unwrap().unwrap().name, "F");
-        assert!(d.figure("q", "f1").unwrap().is_none());
-        d.delete_project_figures("p").unwrap();
-        assert!(d.figures("p").unwrap().is_empty());
     }
 }

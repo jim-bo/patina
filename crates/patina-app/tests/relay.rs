@@ -18,15 +18,9 @@ fn server() -> (patina_server::Background, String, tempfile::TempDir) {
         })
         .unwrap(),
     );
-    let u = server
-        .db
-        .create_user("alice", "Alice", None, false)
-        .unwrap();
+    let u = patina_server::wait(server.db.create_user("alice", "Alice", None, false)).unwrap();
     let token = "alices-test-token-0123456789".to_owned();
-    server
-        .db
-        .add_token(u.id, &auth::token_hash(&token), "test")
-        .unwrap();
+    patina_server::wait(server.db.add_token(u.id, &auth::token_hash(&token), "test")).unwrap();
     (patina_server::spawn(server).unwrap(), token, dir)
 }
 
@@ -150,7 +144,9 @@ fn a_window_in_the_relay_runs_agents_calls_without_file_access() {
         let n = bg
             .server
             .viewers
-            .of(bg.server.db.user_by_login("alice").unwrap().id);
+            .of(patina_server::wait(bg.server.db.user_by_login("alice"))
+                .unwrap()
+                .id);
         if n.is_empty() {
             return;
         }
@@ -217,12 +213,11 @@ fn windows_hear_when_a_slide_is_saved() {
     use patina_core::project::{NewSlide, ProjectStore};
     let (bg, token, _dir) = server();
     let db = &bg.server.db;
-    let g = db
-        .create_group("lab", "", patina_core::PermissionLevel::ReadWrite)
-        .unwrap();
-    let alice = db.user_by_login("alice").unwrap();
-    db.set_member(g.id, alice.id, patina_core::GroupRole::Member)
-        .unwrap();
+    let g =
+        patina_server::wait(db.create_group("lab", "", patina_core::PermissionLevel::ReadWrite))
+            .unwrap();
+    let alice = patina_server::wait(db.user_by_login("alice")).unwrap();
+    patina_server::wait(db.set_member(g.id, alice.id, patina_core::GroupRole::Member)).unwrap();
     let (agent, _seen) = ui_thread();
     let (woke_tx, woke) = std::sync::mpsc::channel();
     let r = relay::spawn(
@@ -375,16 +370,16 @@ fn the_window_hears_which_ai_the_server_approved() {
     );
     wait_connected(&r);
     let db = &bg.server.db;
-    let ai = db
-        .add_ai_connection(
-            &patina_server::db::NewAiConnection {
-                name: "Helper".into(),
-                ..Default::default()
-            },
-            "root",
-        )
-        .unwrap();
-    let (approved, _) = patina_server::agents::issue(db, ai.id, "alice", 1).unwrap();
+    let ai = patina_server::wait(db.add_ai_connection(
+        &patina_server::db::NewAiConnection {
+            name: "Helper".into(),
+            ..Default::default()
+        },
+        "root",
+    ))
+    .unwrap();
+    let (approved, _) =
+        patina_server::wait(patina_server::agents::issue(db, ai.id, "alice", 1)).unwrap();
     for (token, expect) in [
         (&token, patina_app::Approval::None),
         (

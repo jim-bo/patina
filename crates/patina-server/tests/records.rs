@@ -1,0 +1,811 @@
+//! What every database behind `patina_server::records` must do.
+//!
+//! Each function below takes an empty database and knows nothing else about
+//! it. A new database gets all of them by adding a line at the end of this
+//! file, and may be offered as a setting only when all of them pass.
+
+use std::sync::Arc;
+
+use patina_core::study::{Read, ReadStatus, Study};
+use patina_core::work::Workflow;
+use patina_core::{GroupRole, PatinaError, PermissionLevel};
+use patina_server::db::{Claim, Db, Group, NewAiConnection, User, ViewRow, image_id};
+use serde_json::{Value, json};
+
+const PAST: &str = "2000-01-01T00:00:00Z";
+const FUTURE: &str = "2999-01-01T00:00:00Z";
+
+async fn person(db: &Db, login: &str) -> User {
+    db.create_user(login, login, None, false).await.unwrap()
+}
+
+async fn group(db: &Db, name: &str) -> Group {
+    db.create_group(name, "", PermissionLevel::ReadAnnotate)
+        .await
+        .unwrap()
+}
+
+/// A project `p1` of alice's in the group `lab`.
+async fn project(db: &Db) -> (User, Group) {
+    let (u, g) = (person(db, "alice").await, group(db, "lab").await);
+    db.add_project("p1", g.id, u.id, "projects/p1.db")
+        .await
+        .unwrap();
+    (u, g)
+}
+
+fn is_not_found<T>(r: patina_core::Result<T>) -> bool {
+    matches!(r, Err(PatinaError::NotFound(_)))
+}
+
+/// Ask for the same thing `n` times at once and return the answers.
+async fn at_once<T, F>(n: usize, f: impl Fn(usize) -> F) -> Vec<T>
+where
+    T: Send + 'static,
+    F: Future<Output = T> + Send + 'static,
+{
+    let start = Arc::new(tokio::sync::Barrier::new(n));
+    let all: Vec<_> = (0..n)
+        .map(|i| {
+            let (f, start) = (f(i), start.clone());
+            tokio::spawn(async move {
+                start.wait().await;
+                f.await
+            })
+        })
+        .collect();
+    let mut out = Vec::new();
+    for t in all {
+        out.push(t.await.unwrap());
+    }
+    out
+}
+
+// ---- people ----
+
+async fn users_are_found_by_id_and_by_login_in_any_case(db: Db) {
+    assert_eq!(db.user_count().await.unwrap(), 0);
+    let u = db
+        .create_user(" Alice ", "Alice A.", Some("hash"), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        (u.login.as_str(), u.admin, u.disabled),
+        ("Alice", true, false)
+    );
+    assert_eq!(db.user_by_id(u.id).await.unwrap(), u);
+    assert_eq!(db.user_by_login("aLICE").await.unwrap(), u);
+    assert!(db.login_exists("ALICE").await.unwrap());
+    assert!(!db.login_exists("bob").await.unwrap());
+    assert!(is_not_found(db.user_by_login("bob").await));
+    assert!(is_not_found(db.user_by_id(u.id + 1).await));
+    person(&db, "bob").await;
+    person(&db, "Aaron").await;
+    let all: Vec<String> = db
+        .list_users()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|u| u.login)
+        .collect();
+    assert_eq!(all, ["Aaron", "Alice", "bob"]);
+    assert_eq!(db.user_count().await.unwrap(), 3);
+}
+
+async fn a_login_is_taken_once_and_must_be_plain(db: Db) {
+    person(&db, "alice").await;
+    let e = db.create_user("ALICE", "", None, false).await.unwrap_err();
+    assert!(e.to_string().contains("already exists"), "{e}");
+    for bad in ["", "bad login", "a/b"] {
+        assert!(db.create_user(bad, "", None, false).await.is_err(), "{bad}");
+    }
+    assert_eq!(db.user_count().await.unwrap(), 1);
+}
+
+async fn only_one_of_many_gets_a_new_login(db: Db) {
+    let won = at_once(8, |_| {
+        let db = db.clone();
+        async move { db.create_user("alice", "", None, false).await.is_ok() }
+    })
+    .await;
+    assert_eq!(won.iter().filter(|w| **w).count(), 1);
+    assert_eq!(db.user_count().await.unwrap(), 1);
+}
+
+async fn a_new_password_ends_the_other_sign_ins(db: Db) {
+    let u = person(&db, "alice").await;
+    assert_eq!(db.password_hash("alice").await.unwrap().unwrap().1, None);
+    assert!(db.password_hash("bob").await.unwrap().is_none());
+    db.add_token(u.id, "here", "browser").await.unwrap();
+    db.add_token(u.id, "there", "phone").await.unwrap();
+    db.set_password_hash(u.id, "new", Some("here"))
+        .await
+        .unwrap();
+    let (who, hash) = db.password_hash("Alice").await.unwrap().unwrap();
+    assert_eq!((who.id, hash.as_deref()), (u.id, Some("new")));
+    assert!(db.user_for_token("here").await.unwrap().is_some());
+    assert!(db.user_for_token("there").await.unwrap().is_none());
+}
+
+async fn a_single_sign_on_identity_belongs_to_one_person(db: Db) {
+    let (a, b) = (person(&db, "alice").await, person(&db, "bob").await);
+    db.link_oidc(a.id, "https://idp", "1").await.unwrap();
+    assert!(db.link_oidc(b.id, "https://idp", "1").await.is_err());
+    db.link_oidc(b.id, "https://other", "1").await.unwrap();
+    let who = db.user_by_oidc("https://idp", "1").await.unwrap();
+    assert_eq!(who.unwrap().id, a.id);
+    assert!(db.user_by_oidc("https://idp", "2").await.unwrap().is_none());
+
+    db.set_display_name(a.id, "Dr A").await.unwrap();
+    db.set_admin(a.id, true, Some("idp")).await.unwrap();
+    let a = db.user_by_id(a.id).await.unwrap();
+    assert_eq!((a.display_name.as_str(), a.admin), ("Dr A", true));
+    let by = db.admin_managed_by(a.id).await.unwrap();
+    assert_eq!(by.as_deref(), Some("idp"));
+    db.set_admin(a.id, false, None).await.unwrap();
+    assert_eq!(db.admin_managed_by(a.id).await.unwrap(), None);
+}
+
+// ---- sign-ins ----
+
+async fn a_token_works_until_it_ends(db: Db) {
+    let u = person(&db, "alice").await;
+    db.add_token(u.id, "forever", "").await.unwrap();
+    db.add_session(u.id, "later", "", Some(FUTURE), Some(3600))
+        .await
+        .unwrap();
+    db.add_session(u.id, "over", "", Some(PAST), None)
+        .await
+        .unwrap();
+    db.add_session(u.id, "unused", "", None, Some(0))
+        .await
+        .unwrap();
+    for (hash, works) in [
+        ("forever", true),
+        ("later", true),
+        ("over", false),
+        ("unused", false),
+    ] {
+        let who = db.user_for_token(hash).await.unwrap();
+        assert_eq!(who.is_some(), works, "{hash}");
+        // An ended token is still told apart from a wrong one.
+        assert!(db.token_known(hash).await.unwrap(), "{hash}");
+    }
+    assert!(!db.token_known("wrong").await.unwrap());
+    assert!(db.user_for_token("wrong").await.unwrap().is_none());
+
+    db.set_disabled(u.id, true).await.unwrap();
+    assert!(db.user_for_token("later").await.unwrap().is_none());
+    db.set_disabled(u.id, false).await.unwrap();
+
+    db.revoke_token("later").await.unwrap();
+    assert!(!db.token_known("later").await.unwrap());
+    db.end_endless_tokens().await.unwrap();
+    assert!(db.user_for_token("forever").await.unwrap().is_none());
+}
+
+// ---- groups ----
+
+async fn groups_and_who_is_in_them(db: Db) {
+    let (a, b) = (person(&db, "alice").await, person(&db, "bob").await);
+    let lab = group(&db, "Lab").await;
+    assert_eq!(db.group_by_name("lab").await.unwrap(), lab);
+    assert!(
+        db.create_group("LAB", "", PermissionLevel::Private)
+            .await
+            .is_err()
+    );
+    assert!(is_not_found(db.group_by_name("other").await));
+    assert!(is_not_found(db.group(lab.id + 1).await));
+
+    db.set_member(lab.id, a.id, GroupRole::Member)
+        .await
+        .unwrap();
+    db.set_member(lab.id, a.id, GroupRole::Owner).await.unwrap();
+    db.set_member(lab.id, b.id, GroupRole::Member)
+        .await
+        .unwrap();
+    assert_eq!(db.role(lab.id, a.id).await.unwrap(), Some(GroupRole::Owner));
+    let members = db.members(lab.id).await.unwrap();
+    let logins: Vec<&str> = members.iter().map(|m| m.login.as_str()).collect();
+    assert_eq!(logins, ["alice", "bob"]);
+
+    let before = group(&db, "a first one").await;
+    db.set_member(before.id, a.id, GroupRole::Member)
+        .await
+        .unwrap();
+    let mine = db.memberships(a.id).await.unwrap();
+    let names: Vec<&str> = mine.iter().map(|m| m.group.name.as_str()).collect();
+    assert_eq!(names, ["a first one", "Lab"]);
+
+    assert!(db.remove_member(lab.id, b.id).await.unwrap());
+    assert!(!db.remove_member(lab.id, b.id).await.unwrap());
+    assert_eq!(db.role(lab.id, b.id).await.unwrap(), None);
+
+    let g = db
+        .update_group(lab.id, None, Some("ours"), Some(PermissionLevel::Private))
+        .await
+        .unwrap();
+    assert_eq!(
+        (g.name.as_str(), g.description.as_str(), g.level),
+        ("Lab", "ours", PermissionLevel::Private)
+    );
+    assert_eq!(db.list_groups().await.unwrap().len(), 2);
+}
+
+async fn a_provider_manages_only_the_memberships_it_made(db: Db) {
+    let u = person(&db, "alice").await;
+    let (g, h) = (group(&db, "g").await, group(&db, "h").await);
+    db.set_managed_member(g.id, u.id, GroupRole::Member, "idp")
+        .await
+        .unwrap();
+    db.set_member(h.id, u.id, GroupRole::Owner).await.unwrap();
+    assert_eq!(db.managed_groups(u.id, "idp").await.unwrap(), [g.id]);
+    assert_eq!(
+        db.membership(g.id, u.id).await.unwrap(),
+        Some((GroupRole::Member, Some("idp".into())))
+    );
+    // Set by hand, it is no longer the provider's.
+    db.set_member(g.id, u.id, GroupRole::Owner).await.unwrap();
+    assert!(db.managed_groups(u.id, "idp").await.unwrap().is_empty());
+    assert_eq!(
+        db.membership(g.id, u.id).await.unwrap(),
+        Some((GroupRole::Owner, None))
+    );
+}
+
+// ---- projects ----
+
+async fn a_removed_project_takes_what_hangs_on_it(db: Db) {
+    let (u, g) = project(&db).await;
+    let row = db.project("p1").await.unwrap().unwrap();
+    assert_eq!((row.owner.as_str(), &row.group), ("alice", &g));
+    assert!(db.project("p2").await.unwrap().is_none());
+    assert!(
+        db.add_project("p1", g.id, u.id, "again").await.is_err(),
+        "an id is used once"
+    );
+    let other = group(&db, "other").await;
+    db.move_project("p1", other.id).await.unwrap();
+    assert_eq!(db.projects().await.unwrap()[0].group.id, other.id);
+    assert_eq!(db.owned_projects(u.id).await.unwrap(), 1);
+
+    db.record_open(u.id, "p1", "s1").await.unwrap();
+    db.link_images("p1", &[("s1".into(), "/a.svs".into())])
+        .await
+        .unwrap();
+    db.set_annotation_usage("alice", "p1", "s1", 10)
+        .await
+        .unwrap();
+    db.remove_project("p1").await.unwrap();
+    assert!(db.project("p1").await.unwrap().is_none());
+    assert!(db.recent_opens(u.id).await.unwrap().is_empty());
+    assert!(db.image_links("p1").await.unwrap().is_empty());
+    let used = db.annotation_usage_except("alice", "", "").await.unwrap();
+    assert_eq!(used, 0);
+    // The image itself stays: its PHI status must outlive the project.
+    assert!(db.image_by_uri("/a.svs").await.unwrap().is_some());
+}
+
+async fn the_newest_opened_slides_are_kept(db: Db) {
+    let (u, _) = project(&db).await;
+    let kept = patina_server::db::RECENT_KEPT;
+    for i in 0..kept + 3 {
+        db.record_open(u.id, "p1", &format!("s{i}")).await.unwrap();
+    }
+    let opened = db.recent_opens(u.id).await.unwrap();
+    assert_eq!(opened.len(), kept);
+    assert_eq!(opened[0].1, format!("s{}", kept + 2));
+}
+
+async fn terms_keep_the_first_time_they_were_accepted(db: Db) {
+    let u = person(&db, "alice").await;
+    assert_eq!(db.terms_accepted(u.id, "1").await.unwrap(), None);
+    let at = db.accept_terms(u.id, "1").await.unwrap();
+    assert_eq!(db.accept_terms(u.id, "1").await.unwrap(), at);
+    assert_eq!(db.terms_accepted(u.id, "1").await.unwrap(), Some(at));
+    assert_eq!(db.terms_accepted(u.id, "2").await.unwrap(), None);
+}
+
+async fn annotation_versions_newest_first(db: Db) {
+    for r in 1..=4u64 {
+        let text = format!("v{r}");
+        db.add_revision("p1", "s1", r, "alice", Some("api"), r as usize, &text)
+            .await
+            .unwrap();
+    }
+    db.add_revision("p1", "s2", 1, "bob", None, 0, "other")
+        .await
+        .unwrap();
+    db.prune_revisions("p1", "s1", 2).await.unwrap();
+    let left = db.revisions("p1", "s1").await.unwrap();
+    let left: Vec<(u64, usize)> = left.iter().map(|r| (r.revision, r.features)).collect();
+    assert_eq!(left, [(4, 4), (3, 3)]);
+    assert_eq!(
+        db.revision("p1", "s1", 4).await.unwrap().as_deref(),
+        Some("v4")
+    );
+    assert_eq!(db.revision("p1", "s1", 1).await.unwrap(), None);
+    assert_eq!(db.revisions("p1", "s2").await.unwrap().len(), 1);
+}
+
+async fn a_large_annotation_version_is_kept_whole(db: Db) {
+    // More than one document may hold in some databases (1 to 16 MB).
+    let text = "x".repeat(20 << 20);
+    db.add_revision("p1", "s1", 1, "alice", None, 1, &text)
+        .await
+        .unwrap();
+    let back = db.revision("p1", "s1", 1).await.unwrap().unwrap();
+    assert!(back == text, "{} bytes came back", back.len());
+}
+
+// ---- images and PHI ----
+
+async fn a_phi_status_is_the_files_wherever_it_is_shown(db: Db) {
+    let one = |s: &str| vec![(s.to_owned(), "/a.svs".to_owned())];
+    db.sync_image_links("p1", &one("s1")).await.unwrap();
+    db.sync_image_links("p2", &one("t1")).await.unwrap();
+    assert_eq!(db.phi("p1", "s1").await.unwrap(), "unknown");
+    let was = db
+        .set_phi("p1", &["s1".into()], "flagged", "alice")
+        .await
+        .unwrap();
+    assert_eq!(was, ["unknown"]);
+    assert_eq!(db.phi("p2", "t1").await.unwrap(), "flagged");
+    let (state, by, at) = db.phi_states("p2").await.unwrap()["t1"].clone();
+    assert_eq!((state.as_str(), by.as_deref()), ("flagged", Some("alice")));
+    assert!(at.is_some());
+    let id = image_id("/a.svs");
+    assert_eq!(db.image(&id).await.unwrap().unwrap().phi, "flagged");
+    assert_eq!(
+        db.image_users(&id).await.unwrap(),
+        [("p1".into(), "s1".into()), ("p2".into(), "t1".into())]
+    );
+}
+
+async fn the_more_careful_phi_status_wins_when_a_slide_is_linked(db: Db) {
+    let link = |s: &str, uri: &str| vec![(s.to_owned(), uri.to_owned())];
+    // Recorded for the slides before either was linked to the file.
+    db.set_phi("p1", &["s1".into()], "contains_phi", "a")
+        .await
+        .unwrap();
+    db.set_phi("p2", &["t1".into()], "no_findings", "b")
+        .await
+        .unwrap();
+    db.link_images("p1", &link("s1", "/a.svs")).await.unwrap();
+    db.link_images("p2", &link("t1", "/a.svs")).await.unwrap();
+    assert_eq!(db.phi("p2", "t1").await.unwrap(), "contains_phi");
+    // A slide whose file moved keeps its status.
+    db.link_images("p1", &link("s1", "/moved.svs"))
+        .await
+        .unwrap();
+    assert_eq!(db.phi("p1", "s1").await.unwrap(), "contains_phi");
+}
+
+async fn image_links_follow_the_projects_slides(db: Db) {
+    let l = |s: &str, u: &str| (s.to_owned(), u.to_owned());
+    db.sync_image_links("p1", &[l("s1", "/a.svs"), l("s2", "/b.svs")])
+        .await
+        .unwrap();
+    db.link_images("p1", &[l("s3", "/c.svs")]).await.unwrap();
+    assert_eq!(db.image_links("p1").await.unwrap().len(), 3);
+    db.sync_image_links("p1", &[l("s2", "/b.svs")])
+        .await
+        .unwrap();
+    assert_eq!(db.image_of("p1", "s1").await.unwrap(), None);
+    assert_eq!(
+        db.image_of("p1", "s2").await.unwrap(),
+        Some(image_id("/b.svs"))
+    );
+    db.set_image_info("/b.svs", "{}").await.unwrap();
+    let row = db.image_by_uri("/b.svs").await.unwrap().unwrap();
+    assert_eq!(
+        (row.uri.as_str(), row.info.as_deref()),
+        ("/b.svs", Some("{}"))
+    );
+}
+
+// ---- the audit log ----
+
+async fn the_audit_log_pages_both_ways(db: Db) {
+    for i in 0..5 {
+        let p = if i % 2 == 0 { "p1" } else { "p2" };
+        db.audit("alice", "did", Some(p), None, json!({ "n": i }))
+            .await
+            .unwrap();
+    }
+    let all = db.audit_log(None, None, 3).await.unwrap();
+    let n = |e: &patina_server::db::AuditEntry| e.detail["n"].as_i64().unwrap();
+    assert_eq!(all.iter().map(n).collect::<Vec<_>>(), [4, 3, 2]);
+    let older = db.audit_log(None, Some(all[2].id), 10).await.unwrap();
+    assert_eq!(older.iter().map(n).collect::<Vec<_>>(), [1, 0]);
+    let of_p2 = db.audit_log(Some("p2"), None, 10).await.unwrap();
+    assert_eq!(of_p2.iter().map(n).collect::<Vec<_>>(), [3, 1]);
+    // For copying the log elsewhere: oldest first, going on after an id.
+    let first = db.audit_after(0, 2).await.unwrap();
+    assert_eq!(first.iter().map(n).collect::<Vec<_>>(), [0, 1]);
+    let rest = db.audit_after(first[1].id, 10).await.unwrap();
+    assert_eq!(rest.iter().map(n).collect::<Vec<_>>(), [2, 3, 4]);
+}
+
+async fn no_audit_entry_is_lost_when_many_write_at_once(db: Db) {
+    at_once(20, |i| {
+        let db = db.clone();
+        async move {
+            db.audit("alice", "did", None, None, json!({ "n": i }))
+                .await
+                .unwrap();
+        }
+    })
+    .await;
+    let mut ids: Vec<i64> = db
+        .audit_after(0, 100)
+        .await
+        .unwrap()
+        .iter()
+        .map(|e| e.id)
+        .collect();
+    assert_eq!(ids.len(), 20);
+    ids.dedup();
+    assert_eq!(ids.len(), 20, "every entry has an id of its own");
+}
+
+// ---- agents ----
+
+async fn ending_an_ai_approval_ends_its_tokens(db: Db) {
+    let u = person(&db, "alice").await;
+    let new = NewAiConnection {
+        name: "assistant".into(),
+        ..Default::default()
+    };
+    let a = db.add_ai_connection(&new, "admin").await.unwrap();
+    assert!(a.active && a.tokens.is_empty());
+    db.add_ai_token(a.id, u.id, "hash", "assistant", FUTURE)
+        .await
+        .unwrap();
+    db.add_token(u.id, "mine", "browser").await.unwrap();
+    assert_eq!(db.ai_of_token("hash").await.unwrap(), Some((a.id, true)));
+    assert_eq!(db.ai_of_token("mine").await.unwrap(), None);
+    let tokens = db.ai_connection(a.id).await.unwrap().tokens;
+    assert_eq!((tokens.len(), tokens[0].login.as_str()), (1, "alice"));
+
+    db.end_ai_connection(a.id, "admin").await.unwrap();
+    assert!(db.user_for_token("hash").await.unwrap().is_none());
+    assert!(!db.token_known("hash").await.unwrap());
+    assert!(db.user_for_token("mine").await.unwrap().is_some());
+    let a = db.ai_connection(a.id).await.unwrap();
+    assert_eq!((a.active, a.ended_by.as_deref()), (false, Some("admin")));
+    assert!(is_not_found(db.ai_connection(a.id + 1).await));
+
+    let old = NewAiConnection {
+        expires_at: Some(PAST.into()),
+        ..new
+    };
+    let b = db.add_ai_connection(&old, "admin").await.unwrap();
+    assert!(!b.active);
+    // An approval that ran out still says whose token it is.
+    db.add_ai_token(b.id, u.id, "late", "assistant", FUTURE)
+        .await
+        .unwrap();
+    assert_eq!(db.ai_of_token("late").await.unwrap(), Some((b.id, false)));
+    let all = db.ai_connections().await.unwrap();
+    assert_eq!(all.iter().map(|c| c.id).collect::<Vec<_>>(), [b.id, a.id]);
+}
+
+// ---- DICOM ----
+
+async fn a_dicom_study_has_one_first_holder(db: Db) {
+    let claims = at_once(8, |i| {
+        let db = db.clone();
+        async move {
+            let p = format!("p{i}");
+            db.claim_dicom_study(&p, "1.2.3", "alice").await.unwrap()
+        }
+    })
+    .await;
+    assert_eq!(claims.iter().filter(|c| **c == Claim::New).count(), 1);
+    assert_eq!(claims.iter().filter(|c| **c == Claim::Taken).count(), 7);
+    let p = format!("p{}", claims.iter().position(|c| *c == Claim::New).unwrap());
+    let again = db.claim_dicom_study(&p, "1.2.3", "alice").await.unwrap();
+    assert_eq!(again, Claim::Held);
+    assert!(db.holds_dicom_study(&p, "1.2.3").await.unwrap());
+    assert!(db.dicom_study_holder_other("px", "1.2.3").await.unwrap());
+    assert!(!db.dicom_study_holder_other(&p, "1.2.3").await.unwrap());
+
+    db.claim_dicom_study(&p, "1.2.4", "alice").await.unwrap();
+    assert_eq!(db.dicom_studies(&p).await.unwrap(), ["1.2.3", "1.2.4"]);
+    assert!(!db.release_dicom_study(&p, "1.2.3").await.unwrap());
+    assert_eq!(db.release_project_dicom(&p).await.unwrap(), ["1.2.4"]);
+    assert!(db.dicom_studies(&p).await.unwrap().is_empty());
+}
+
+async fn a_public_dicom_study_is_remembered(db: Db) {
+    assert!(!db.dicom_study_is_public("1.2.3").await.unwrap());
+    db.mark_dicom_public("1.2.3", "idc").await.unwrap();
+    db.mark_dicom_public("1.2.3", "idc").await.unwrap();
+    assert!(db.dicom_study_is_public("1.2.3").await.unwrap());
+    db.forget_dicom_public("1.2.3").await.unwrap();
+    assert!(!db.dicom_study_is_public("1.2.3").await.unwrap());
+}
+
+// ---- figures and findings ----
+
+async fn a_stale_figure_is_refused(db: Db) {
+    db.insert_figure("f1", "p", "Figure 1", "alice", "{}")
+        .await
+        .unwrap();
+    assert_eq!(db.update_figure("f1", 1, "F", "{}").await.unwrap(), Some(2));
+    assert_eq!(db.update_figure("f1", 1, "G", "{}").await.unwrap(), None);
+    assert_eq!(db.figure("p", "f1").await.unwrap().unwrap().name, "F");
+    assert!(db.figure("q", "f1").await.unwrap().is_none());
+    // Of several saves from the same revision, one is kept.
+    let saved = at_once(8, |i| {
+        let db = db.clone();
+        async move {
+            let name = format!("n{i}");
+            db.update_figure("f1", 2, &name, "{}").await.unwrap()
+        }
+    })
+    .await;
+    assert_eq!(saved.iter().filter(|r| **r == Some(3)).count(), 1);
+    assert_eq!(saved.iter().filter(|r| r.is_none()).count(), 7);
+
+    db.insert_figure("f2", "p", "Figure 2", "alice", "{}")
+        .await
+        .unwrap();
+    let ids = |v: Vec<patina_server::db::FigureRow>| -> Vec<String> {
+        v.into_iter().map(|f| f.id).collect()
+    };
+    assert_eq!(ids(db.figures("p").await.unwrap()), ["f1", "f2"]);
+    db.delete_figure("f1").await.unwrap();
+    assert_eq!(ids(db.figures("p").await.unwrap()), ["f2"]);
+    db.delete_project_figures("p").await.unwrap();
+    assert!(db.figures("p").await.unwrap().is_empty());
+}
+
+async fn a_stale_finding_is_refused(db: Db) {
+    db.insert_finding("f1", "p", "alice", "one").await.unwrap();
+    assert!(db.update_finding("f1", 1, "two").await.unwrap());
+    assert!(!db.update_finding("f1", 1, "three").await.unwrap());
+    let row = db.finding("p", "f1").await.unwrap().unwrap();
+    assert_eq!((row.body.as_str(), row.revision), ("two", 2));
+    assert!(db.finding("q", "f1").await.unwrap().is_none());
+    db.insert_finding("f2", "p", "alice", "x").await.unwrap();
+    db.delete_finding("f1").await.unwrap();
+    assert_eq!(db.findings("p").await.unwrap().len(), 1);
+    db.delete_project_findings("p").await.unwrap();
+    assert!(db.findings("p").await.unwrap().is_empty());
+}
+
+// ---- guests and limits ----
+
+async fn guests_are_finished_when_no_sign_in_is_left(db: Db) {
+    let (g, h) = (person(&db, "g1").await, person(&db, "g2").await);
+    let member = person(&db, "alice").await;
+    for u in [&g, &h] {
+        db.add_guest(u.id).await.unwrap();
+    }
+    assert!(db.is_guest(g.id).await.unwrap());
+    assert!(!db.is_guest(member.id).await.unwrap());
+    db.add_session(g.id, "g", "", Some(FUTURE), None)
+        .await
+        .unwrap();
+    db.add_session(h.id, "h", "", Some(PAST), None)
+        .await
+        .unwrap();
+    assert_eq!(db.finished_guests(FUTURE).await.unwrap(), [h.id]);
+    assert!(db.finished_guests(PAST).await.unwrap().is_empty());
+    db.set_disabled(h.id, true).await.unwrap();
+    assert!(db.finished_guests(FUTURE).await.unwrap().is_empty());
+}
+
+async fn only_personal_projects_expire(db: Db) {
+    let (u, _) = project(&db).await;
+    let own = group(&db, "alice's own").await;
+    db.set_personal_group(own.id, u.id).await.unwrap();
+    assert!(db.is_personal_group(own.id).await.unwrap());
+    assert_eq!(db.personal_group(u.id).await.unwrap(), Some(own.clone()));
+    db.add_project("p2", own.id, u.id, "projects/p2.db")
+        .await
+        .unwrap();
+    db.touch_project("p2").await.unwrap();
+    assert!(db.last_activity("p1").await.unwrap().is_some());
+    assert!(db.last_activity("p2").await.unwrap().is_some());
+    assert!(db.last_activity("p3").await.unwrap().is_none());
+    assert_eq!(db.idle_personal_projects(FUTURE).await.unwrap(), ["p2"]);
+    assert!(db.idle_personal_projects(PAST).await.unwrap().is_empty());
+}
+
+async fn annotation_sizes_add_up_per_person(db: Db) {
+    let set = async |who: &str, slide: &str, n: u64| {
+        db.set_annotation_usage(who, "p1", slide, n).await.unwrap()
+    };
+    assert_eq!(set("alice", "s1", 10).await, 10);
+    assert_eq!(set("alice", "s2", 5).await, 15);
+    assert_eq!(set("alice", "s1", 1).await, 6);
+    assert_eq!(set("bob", "s1", 100).await, 100);
+    let others = db.annotation_usage_except("alice", "p1", "s1").await;
+    assert_eq!(others.unwrap(), 5);
+}
+
+// ---- studies, views and workflows ----
+
+fn study(id: &str) -> Study {
+    serde_json::from_value(json!({ "id": id, "title": "T", "project": "p1" })).unwrap()
+}
+
+fn read(status: &str, revision: u32) -> Read {
+    serde_json::from_value(json!({
+        "reader": "bob", "arm": "a", "case": "c1", "status": status,
+        "revision": revision, "answers": { "q": revision },
+    }))
+    .unwrap()
+}
+
+async fn studies_and_their_reads(db: Db) {
+    db.save_study(&study("st1")).await.unwrap();
+    db.save_study(&study("st2")).await.unwrap();
+    let mut changed = study("st1");
+    changed.title = "New".into();
+    db.save_study(&changed).await.unwrap();
+    assert_eq!(db.study("st1").await.unwrap().unwrap().title, "New");
+    let ids: Vec<String> = db
+        .studies()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|s| s.id)
+        .collect();
+    assert_eq!(ids, ["st1", "st2"]);
+
+    for (status, revision) in [("draft", 0), ("submitted", 0), ("submitted", 1)] {
+        db.put_study_read("st1", &read(status, revision))
+            .await
+            .unwrap();
+    }
+    let mut seeded = read("draft", 0);
+    seeded.seeded = true;
+    db.put_study_read("st1", &seeded).await.unwrap();
+    let one = async |seeded| {
+        db.study_read("st1", "bob", "a", "c1", seeded)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let r = one(false).await;
+    assert_eq!((r.status, r.revision), (ReadStatus::Submitted, 1));
+    assert_eq!(one(true).await.status, ReadStatus::Draft);
+    assert!(
+        db.study_read("st1", "bob", "a", "c2", false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(db.study_reads("st1").await.unwrap().len(), 2);
+    assert_eq!(db.study_read_summaries("st1").await.unwrap().len(), 2);
+
+    db.delete_study("st1").await.unwrap();
+    assert!(db.study("st1").await.unwrap().is_none());
+    assert!(db.study_reads("st1").await.unwrap().is_empty());
+}
+
+async fn views_come_back_oldest_first(db: Db) {
+    let view = |x: f64| ViewRow {
+        at: String::new(),
+        by: "alice".into(),
+        agent: x > 1.0,
+        region: [x, 2.0, 30.5, 40.0],
+        downsample: 4.0,
+        channels: if x > 1.0 { json!([1, 2]) } else { Value::Null },
+        via: "tile".into(),
+    };
+    for x in [1.0, 2.0] {
+        db.add_view("p1", "s1", &view(x)).await.unwrap();
+    }
+    let mut back = db.views("p1", "s1").await.unwrap();
+    for v in &mut back {
+        assert!(!std::mem::take(&mut v.at).is_empty(), "the time is set");
+    }
+    assert_eq!(back, [view(1.0), view(2.0)]);
+    assert!(db.views("p1", "s2").await.unwrap().is_empty());
+}
+
+fn workflow(id: &str, project: &str, reviewers: &[&str]) -> Workflow {
+    serde_json::from_value(json!({
+        "id": id, "project": project, "name": id, "reviewers": reviewers,
+    }))
+    .unwrap()
+}
+
+async fn workflows_and_who_has_which_case(db: Db) {
+    db.save_workflow(&workflow("w1", "p1", &["bob"]))
+        .await
+        .unwrap();
+    db.save_workflow(&workflow("w2", "p2", &[])).await.unwrap();
+    let cases = ["c1".to_owned(), "c2".to_owned()];
+    let give = async |to| db.assign("w1", &cases, to, "alice").await.unwrap();
+    assert_eq!(give(Some("bob")).await, 2);
+    assert_eq!(give(Some("bob")).await, 0, "nothing changed");
+    let a = db.assignments("w1").await.unwrap();
+    assert_eq!(
+        (a[0].case.as_str(), a[0].assignee.as_str(), a.len()),
+        ("c1", "bob", 2)
+    );
+    let ids = |v: Vec<Workflow>| -> Vec<String> { v.into_iter().map(|w| w.id).collect() };
+    assert_eq!(ids(db.workflows_for("bob").await.unwrap()), ["w1"]);
+    assert!(db.workflows_for("carol").await.unwrap().is_empty());
+    assert_eq!(give(None).await, 2);
+    // In a PHI review a case is someone's only once it is given to them.
+    assert!(db.workflows_for("bob").await.unwrap().is_empty());
+
+    give(Some("bob")).await;
+    db.delete_project_workflows("p1").await.unwrap();
+    assert!(db.workflow("w1").await.unwrap().is_none());
+    assert!(db.assignments("w1").await.unwrap().is_empty());
+    assert_eq!(ids(db.workflows("p2").await.unwrap()), ["w2"]);
+    db.delete_workflow("w2").await.unwrap();
+    assert!(db.workflow("w2").await.unwrap().is_none());
+}
+
+/// Every test above, each on an empty database from `$open`, an async
+/// function that returns the `Db` and what must live as long as it.
+macro_rules! every_database_must {
+    ($open:path: $($test:ident),+ $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                let rt = tokio::runtime::Runtime::new().unwrap();
+                rt.block_on(async {
+                    let (db, _keep) = $open().await;
+                    super::$test(db).await;
+                });
+            }
+        )+
+    };
+    ($open:path) => {
+        every_database_must!($open:
+            users_are_found_by_id_and_by_login_in_any_case,
+            a_login_is_taken_once_and_must_be_plain,
+            only_one_of_many_gets_a_new_login,
+            a_new_password_ends_the_other_sign_ins,
+            a_single_sign_on_identity_belongs_to_one_person,
+            a_token_works_until_it_ends,
+            groups_and_who_is_in_them,
+            a_provider_manages_only_the_memberships_it_made,
+            a_removed_project_takes_what_hangs_on_it,
+            the_newest_opened_slides_are_kept,
+            terms_keep_the_first_time_they_were_accepted,
+            annotation_versions_newest_first,
+            a_large_annotation_version_is_kept_whole,
+            a_phi_status_is_the_files_wherever_it_is_shown,
+            the_more_careful_phi_status_wins_when_a_slide_is_linked,
+            image_links_follow_the_projects_slides,
+            the_audit_log_pages_both_ways,
+            no_audit_entry_is_lost_when_many_write_at_once,
+            ending_an_ai_approval_ends_its_tokens,
+            a_dicom_study_has_one_first_holder,
+            a_public_dicom_study_is_remembered,
+            a_stale_figure_is_refused,
+            a_stale_finding_is_refused,
+            guests_are_finished_when_no_sign_in_is_left,
+            only_personal_projects_expire,
+            annotation_sizes_add_up_per_person,
+            studies_and_their_reads,
+            views_come_back_oldest_first,
+            workflows_and_who_has_which_case,
+        );
+    };
+}
+
+// ---- the databases ----
+
+mod sqlite {
+    use super::*;
+
+    async fn open() -> (Db, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        (Db::open(dir.path()).unwrap(), dir)
+    }
+
+    every_database_must!(open);
+}

@@ -103,16 +103,16 @@ fn a_second_reviewer_sends_back_then_confirms() {
         .unwrap(),
     );
     let hash = auth::hash_password(PASSWORD).unwrap();
-    let g = server
-        .db
-        .create_group("lab", "", PermissionLevel::ReadAnnotate)
-        .unwrap();
-    for login in ["alice", "bob"] {
-        let u = server
+    let g = patina_server::wait(
+        server
             .db
-            .create_user(login, login, Some(&hash), false)
-            .unwrap();
-        server.db.set_member(g.id, u.id, GroupRole::Member).unwrap();
+            .create_group("lab", "", PermissionLevel::ReadAnnotate),
+    )
+    .unwrap();
+    for login in ["alice", "bob"] {
+        let u =
+            patina_server::wait(server.db.create_user(login, login, Some(&hash), false)).unwrap();
+        patina_server::wait(server.db.set_member(g.id, u.id, GroupRole::Member)).unwrap();
     }
     let bg = patina_server::spawn(server).unwrap();
     let url = bg.url.clone();

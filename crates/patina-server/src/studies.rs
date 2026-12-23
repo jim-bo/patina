@@ -50,11 +50,11 @@ fn not_found(id: &str) -> ApiError {
 
 /// The study and the caller's role. Anyone who is neither coordinator nor
 /// (once it is open) reader gets 404, as if it did not exist.
-fn load(st: &Server, user: &User, id: &str) -> ApiResult<(Study, Role)> {
-    let s = st.db.study(id)?.ok_or_else(|| not_found(id))?;
+async fn load(st: &Server, user: &User, id: &str) -> ApiResult<(Study, Role)> {
+    let s = st.db.study(id).await?.ok_or_else(|| not_found(id))?;
     let mut coordinator = user.admin || s.coordinator == user.login;
-    if !coordinator && let Some(row) = st.db.project(&s.project)? {
-        coordinator = st.access(user, &row)?.allows(Action::Manage);
+    if !coordinator && let Some(row) = st.db.project(&s.project).await? {
+        coordinator = st.access(user, &row).await?.allows(Action::Manage);
     }
     let reader = s.status != StudyStatus::Draft && s.readers.contains(&user.login);
     if !coordinator && !reader {
@@ -119,15 +119,15 @@ fn summary(s: &Study, role: &Role) -> Value {
     responses((status = 200, body = Vec<serde_json::Value>), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
 pub(crate) async fn list(State(st): St, c: Caller) -> ApiResult<Json<Vec<Value>>> {
-    Ok(Json(studies_for(&st, &c.user)?))
+    Ok(Json(studies_for(&st, &c.user).await?))
 }
 
 /// The studies `user` reads or coordinates, as `GET /api/v1/studies`
 /// lists them.
-pub(crate) fn studies_for(st: &Server, user: &crate::db::User) -> ApiResult<Vec<Value>> {
+pub(crate) async fn studies_for(st: &Server, user: &crate::db::User) -> ApiResult<Vec<Value>> {
     let mut out = Vec::new();
-    for s in st.db.studies()? {
-        if let Ok((s, role)) = load(st, user, &s.id) {
+    for s in st.db.studies().await? {
+        if let Ok((s, role)) = load(st, user, &s.id).await {
             out.push(summary(&s, &role));
         }
     }
@@ -149,7 +149,7 @@ pub(crate) async fn create(
     UrlPath(p): UrlPath<String>,
     Json(mut s): Json<Study>,
 ) -> ApiResult<Json<Study>> {
-    let (_, access, _) = st.visible(&c.user, &p)?;
+    let (_, access, _) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
@@ -163,14 +163,15 @@ pub(crate) async fn create(
     s.created = db::now();
     s.opened = None;
     s.normalise();
-    st.db.save_study(&s)?;
+    st.db.save_study(&s).await?;
     st.audit(
         &c.user,
         "study_create",
         Some(&p),
         Some(&s.id),
         json!({"title": s.title}),
-    );
+    )
+    .await;
     Ok(Json(s))
 }
 
@@ -187,7 +188,7 @@ pub(crate) async fn get_study(
     c: Caller,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<Value>> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     if role.coordinator {
         let mut v = serde_json::to_value(&s).map_err(ApiError::internal)?;
         v["role"] = json!("coordinator");
@@ -213,7 +214,7 @@ pub(crate) async fn update(
     UrlPath(id): UrlPath<String>,
     Json(mut new): Json<Study>,
 ) -> ApiResult<Json<Study>> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_coordinator(&role)?;
     if s.status != StudyStatus::Draft {
         return Err(ApiError::bad(
@@ -229,14 +230,15 @@ pub(crate) async fn update(
         new.design.seed = s.design.seed.clone();
     }
     new.normalise();
-    st.db.save_study(&new)?;
+    st.db.save_study(&new).await?;
     st.audit(
         &c.user,
         "study_update",
         Some(&s.project),
         Some(&id),
         json!({}),
-    );
+    )
+    .await;
     Ok(Json(new))
 }
 
@@ -253,21 +255,22 @@ pub(crate) async fn delete(
     c: Caller,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<StatusCode> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_coordinator(&role)?;
     if s.status != StudyStatus::Draft {
         return Err(ApiError::bad(
             "only a draft study can be deleted; lock it instead",
         ));
     }
-    st.db.delete_study(&id)?;
+    st.db.delete_study(&id).await?;
     st.audit(
         &c.user,
         "study_delete",
         Some(&s.project),
         Some(&id),
         json!({}),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -285,7 +288,7 @@ pub(crate) async fn open(
     c: Caller,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<Study>> {
-    let (mut s, role) = load(&st, &c.user, &id)?;
+    let (mut s, role) = load(&st, &c.user, &id).await?;
     need_coordinator(&role)?;
     if s.status != StudyStatus::Draft {
         return Err(ApiError::bad("the study is already open"));
@@ -293,7 +296,8 @@ pub(crate) async fn open(
     s.validate().map_err(ApiError::bad)?;
     let row = st
         .db
-        .project(&s.project)?
+        .project(&s.project)
+        .await?
         .ok_or_else(|| ApiError::bad("the study's project no longer exists"))?;
     let h = st.handle(&row)?;
     for case in &s.cases {
@@ -310,18 +314,20 @@ pub(crate) async fn open(
     for r in &s.readers {
         st.db
             .user_by_login(r)
+            .await
             .map_err(|_| ApiError::bad(format!("reader {r} has no account on this server")))?;
     }
     s.status = StudyStatus::Open;
     s.opened = Some(db::now());
-    st.db.save_study(&s)?;
+    st.db.save_study(&s).await?;
     st.audit(
         &c.user,
         "study_open",
         Some(&s.project),
         Some(&id),
         json!({"protocol": s, "cases": s.cases.len(), "readers": s.readers}),
-    );
+    )
+    .await;
     Ok(Json(s))
 }
 
@@ -338,20 +344,21 @@ pub(crate) async fn lock(
     c: Caller,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<Study>> {
-    let (mut s, role) = load(&st, &c.user, &id)?;
+    let (mut s, role) = load(&st, &c.user, &id).await?;
     need_coordinator(&role)?;
     if s.status != StudyStatus::Open {
         return Err(ApiError::bad("only an open study can be locked"));
     }
     s.status = StudyStatus::Locked;
-    st.db.save_study(&s)?;
+    st.db.save_study(&s).await?;
     st.audit(
         &c.user,
         "study_lock",
         Some(&s.project),
         Some(&id),
         json!({}),
-    );
+    )
+    .await;
     Ok(Json(s))
 }
 
@@ -369,12 +376,13 @@ pub(crate) async fn worklist(
     c: Caller,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<Value>> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_reader(&role)?;
     let me = &c.user.login;
     let mine: Vec<_> = st
         .db
-        .study_read_summaries(&id)?
+        .study_read_summaries(&id)
+        .await?
         .into_iter()
         .filter(|r| &r.reader == me)
         .collect();
@@ -426,12 +434,13 @@ pub(crate) async fn get_read(
     c: Caller,
     UrlPath((id, arm, case)): UrlPath<(String, String, String)>,
 ) -> ApiResult<Json<Read>> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_reader(&role)?;
     check_item(&s, &c.user.login, &arm, &case)?;
     let r = st
         .db
-        .study_read(&id, &c.user.login, &arm, &case, false)?
+        .study_read(&id, &c.user.login, &arm, &case, false)
+        .await?
         .unwrap_or_else(|| Read {
             reader: c.user.login.clone(),
             arm,
@@ -475,14 +484,14 @@ pub(crate) async fn save_read(
     UrlPath((id, arm, case)): UrlPath<(String, String, String)>,
     Json(b): Json<SaveRead>,
 ) -> ApiResult<Json<Value>> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_reader(&role)?;
     if s.status != StudyStatus::Open {
         return Err(ApiError::forbidden("the study is locked: no more reads"));
     }
     let me = c.user.login.clone();
     let mode = check_item(&s, &me, &arm, &case)?;
-    let mine = st.db.study_read_summaries(&id)?;
+    let mine = st.db.study_read_summaries(&id).await?;
     if let Some(t) = s.washout_until(&mine, &me, &arm, &case) {
         return Err(ApiError::forbidden(format!(
             "washout: this case opens for you in this arm on {}",
@@ -491,7 +500,8 @@ pub(crate) async fn save_read(
     }
     let mut r = st
         .db
-        .study_read(&id, &me, &arm, &case, false)?
+        .study_read(&id, &me, &arm, &case, false)
+        .await?
         .unwrap_or_else(|| Read {
             reader: me.clone(),
             arm: arm.clone(),
@@ -529,7 +539,7 @@ pub(crate) async fn save_read(
             stage = "submitted";
         }
     }
-    st.db.put_study_read(&id, &r)?;
+    st.db.put_study_read(&id, &r).await?;
     if stage != "saved" {
         st.audit(
             &c.user,
@@ -537,7 +547,8 @@ pub(crate) async fn save_read(
             Some(&s.project),
             Some(&id),
             json!({"arm": arm, "case": case, "revision": r.revision}),
-        );
+        )
+        .await;
     }
     Ok(Json(json!({
         "stage": stage,
@@ -562,12 +573,13 @@ pub(crate) async fn ai_output(
     c: Caller,
     UrlPath((id, arm, case)): UrlPath<(String, String, String)>,
 ) -> ApiResult<Json<Value>> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_reader(&role)?;
     let mode = check_item(&s, &c.user.login, &arm, &case)?;
     let locked = st
         .db
-        .study_read(&id, &c.user.login, &arm, &case, false)?
+        .study_read(&id, &c.user.login, &arm, &case, false)
+        .await?
         .is_some_and(|r| r.first_answers.is_some() || r.status == ReadStatus::Submitted);
     if !mode.ai_visible(locked) {
         return Err(ApiError::forbidden(match mode {
@@ -578,14 +590,17 @@ pub(crate) async fn ai_output(
     let model = s.ai.clone().unwrap_or_default();
     let seeded = s.case(&case).is_some_and(|c| c.seeded_ai_error);
     let read = match seeded {
-        true => st
-            .db
-            .study_read(&id, &model.reader(), &ai_arm(&s), &case, true)?,
+        true => {
+            st.db
+                .study_read(&id, &model.reader(), &ai_arm(&s), &case, true)
+                .await?
+        }
         false => None,
     }
     .or(st
         .db
-        .study_read(&id, &model.reader(), &ai_arm(&s), &case, false)?)
+        .study_read(&id, &model.reader(), &ai_arm(&s), &case, false)
+        .await?)
     .ok_or_else(|| ApiError::not_found("no AI output for this case yet"))?;
     st.audit(
         &c.user,
@@ -593,7 +608,8 @@ pub(crate) async fn ai_output(
         Some(&s.project),
         Some(&id),
         json!({"arm": arm, "case": case, "model": model.model, "version": read.model_version}),
-    );
+    )
+    .await;
     // The reader sees the model's answers, not whether this case is seeded.
     Ok(Json(json!({
         "model": model.model,
@@ -631,13 +647,16 @@ pub(crate) async fn set_reference(
     UrlPath((id, case)): UrlPath<(String, String)>,
     Json(b): Json<Answers>,
 ) -> ApiResult<Json<Read>> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_coordinator(&role)?;
     s.case(&case)
         .ok_or_else(|| ApiError::not_found(format!("case {case}")))?;
     let mut answers = b.answers;
     derive_answers(&s.form, &mut answers);
-    let prev = st.db.study_read(&id, REFERENCE, REFERENCE, &case, false)?;
+    let prev = st
+        .db
+        .study_read(&id, REFERENCE, REFERENCE, &case, false)
+        .await?;
     let r = Read {
         reader: REFERENCE.into(),
         arm: REFERENCE.into(),
@@ -650,14 +669,15 @@ pub(crate) async fn set_reference(
         ..Default::default()
     };
     r.check(&s.form, false).map_err(ApiError::bad)?;
-    st.db.put_study_read(&id, &r)?;
+    st.db.put_study_read(&id, &r).await?;
     st.audit(
         &c.user,
         "study_reference_set",
         Some(&s.project),
         Some(&id),
         json!({"case": case}),
-    );
+    )
+    .await;
     Ok(Json(r))
 }
 
@@ -686,7 +706,7 @@ pub(crate) async fn put_ai_read(
     UrlPath(id): UrlPath<String>,
     Json(b): Json<AiRead>,
 ) -> ApiResult<Json<Value>> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_coordinator(&role)?;
     let model =
         s.ai.clone()
@@ -708,14 +728,15 @@ pub(crate) async fn put_ai_read(
         ..Default::default()
     };
     r.check(&s.form, false).map_err(ApiError::bad)?;
-    st.db.put_study_read(&id, &r)?;
+    st.db.put_study_read(&id, &r).await?;
     st.audit(
         &c.user,
         "study_ai_read",
         Some(&s.project),
         Some(&id),
         json!({"case": b.case, "seeded": b.seeded, "model": model.model, "version": model.version}),
-    );
+    )
+    .await;
     Ok(Json(json!({"case": b.case, "seeded": b.seeded})))
 }
 
@@ -734,14 +755,15 @@ pub(crate) async fn ai_from_detections(
     c: Caller,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<Value>> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_coordinator(&role)?;
     let model: AiModel =
         s.ai.clone()
             .ok_or_else(|| ApiError::bad("the study has no AI model"))?;
     let row = st
         .db
-        .project(&s.project)?
+        .project(&s.project)
+        .await?
         .ok_or_else(|| ApiError::bad("the study's project no longer exists"))?;
     let h = st.handle(&row)?;
     let (mut done, mut missing) = (Vec::new(), Vec::new());
@@ -752,7 +774,7 @@ pub(crate) async fn ai_from_detections(
         };
         let dets = Detections::decode(&blob).map_err(ApiError::internal)?;
         let r = ai_read_from_detections(&s, case, &dets, &model).map_err(ApiError::bad)?;
-        st.db.put_study_read(&id, &r)?;
+        st.db.put_study_read(&id, &r).await?;
         done.push(case.id.clone());
     }
     st.audit(
@@ -761,7 +783,8 @@ pub(crate) async fn ai_from_detections(
         Some(&s.project),
         Some(&id),
         json!({"model": model.model, "version": model.version, "cases": done, "missing": missing}),
-    );
+    )
+    .await;
     Ok(Json(json!({"cases": done, "missing_detections": missing})))
 }
 
@@ -780,9 +803,9 @@ pub(crate) async fn get_progress(
     c: Caller,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<Value>> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_coordinator(&role)?;
-    Ok(Json(progress(&s, &st.db.study_read_summaries(&id)?)))
+    Ok(Json(progress(&s, &st.db.study_read_summaries(&id).await?)))
 }
 
 #[derive(Deserialize)]
@@ -814,9 +837,9 @@ pub(crate) async fn get_results(
     UrlPath(id): UrlPath<String>,
     Query(q): Query<ResultsQuery>,
 ) -> ApiResult<Json<Value>> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_unblinded(&s, &role)?;
-    let reads = st.db.study_reads(&id)?;
+    let reads = st.db.study_reads(&id).await?;
     let reps = q.reps.min(10_000);
     let out = tokio::task::spawn_blocking(move || results(&s, &reads, reps, q.adjudicate_above))
         .await
@@ -846,9 +869,9 @@ pub(crate) async fn export(
     UrlPath((id, kind)): UrlPath<(String, String)>,
     Query(q): Query<ExportQuery>,
 ) -> ApiResult<Response> {
-    let (s, role) = load(&st, &c.user, &id)?;
+    let (s, role) = load(&st, &c.user, &id).await?;
     need_unblinded(&s, &role)?;
-    let reads = st.db.study_reads(&id)?;
+    let reads = st.db.study_reads(&id).await?;
     let (mime, body) = match kind.as_str() {
         "reads.csv" => ("text/csv; charset=utf-8", reads_csv(&s, &reads)),
         "shapes.geojson" => (
@@ -883,7 +906,8 @@ pub(crate) async fn export(
         "audit.json" => {
             let log: Vec<_> = st
                 .db
-                .audit_log(Some(&s.project), None, 100_000)?
+                .audit_log(Some(&s.project), None, 100_000)
+                .await?
                 .into_iter()
                 .filter(|e| e.target.as_deref() == Some(id.as_str()))
                 .collect();
@@ -904,7 +928,8 @@ pub(crate) async fn export(
         Some(&s.project),
         Some(&id),
         json!({"kind": kind}),
-    );
+    )
+    .await;
     Ok(([(header::CONTENT_TYPE, mime)], body).into_response())
 }
 
@@ -916,7 +941,7 @@ async fn case_source(
     id: &str,
     case: &str,
 ) -> ApiResult<(Study, String, Arc<dyn TileSource>)> {
-    let (s, _) = load(st, &c.user, id)?;
+    let (s, _) = load(st, &c.user, id).await?;
     let slide = s
         .case(case)
         .ok_or_else(|| ApiError::not_found(format!("case {case}")))?
@@ -924,7 +949,8 @@ async fn case_source(
         .clone();
     let row = st
         .db
-        .project(&s.project)?
+        .project(&s.project)
+        .await?
         .ok_or_else(|| ApiError::not_found("the study's project"))?;
     let h = st.handle(&row)?;
     let uri = h.store.get_slide(&p_id(&h), &slide).await?.uri;
