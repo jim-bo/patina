@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<ASAP_Annotations>
+  <Annotations>
+    <Annotation Name="Annotation 0" Type="Polygon" PartOfGroup="Tumor" Color="#F4FA58">
+      <Coordinates>
+        <Coordinate Order="1" X="200" Y="100" />
+        <Coordinate Order="0" X="100" Y="100" />
+        <Coordinate Order="2" X="200" Y="200.5" />
+      </Coordinates>
+    </Annotation>
+    <Annotation Name="Annotation 1" Type="Spline" PartOfGroup="Tumor" Color="#F4FA58">
+      <Coordinates>
+        <Coordinate Order="0" X="1" Y="1" />
+        <Coordinate Order="1" X="2" Y="1" />
+        <Coordinate Order="2" X="2" Y="2" />
+        <Coordinate Order="3" X="1" Y="1" />
+      </Coordinates>
+    </Annotation>
+    <Annotation Name="Annotation 2" Type="Polygon" PartOfGroup="Exclusion" Color="#64FE2E">
+      <Coordinates>
+        <Coordinate Order="0" X="120" Y="120" />
+        <Coordinate Order="1" X="150" Y="120" />
+        <Coordinate Order="2" X="150" Y="150" />
+      </Coordinates>
+    </Annotation>
+    <Annotation Name="A line, not an area" Type="Polygon" PartOfGroup="Tumor">
+      <Coordinates><Coordinate Order="0" X="1" Y="1" /><Coordinate Order="1" X="2" Y="2" /></Coordinates>
+    </Annotation>
+    <Annotation Name="Edge &amp; &#x3B2;" Type="PointSet" PartOfGroup="Not mapped">
+      <Coordinates><Coordinate Order="0" X="1" Y="1" /><Coordinate Order="1" X="2" Y="2" /></Coordinates>
+    </Annotation>
+    <Annotation Name="Annotation 5" Type="Dot" PartOfGroup="None">
+      <Coordinates><Coordinate Order="0" X="5" Y="6" /></Coordinates>
+    </Annotation>
+  </Annotations>
+  <AnnotationGroups>
+    <Group Name="Tumor" PartOfGroup="None" Color="#FF0000"><Attributes /></Group>
+  </AnnotationGroups>
+</ASAP_Annotations>

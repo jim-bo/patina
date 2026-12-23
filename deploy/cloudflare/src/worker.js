@@ -27,7 +27,7 @@
 //                counts (src/usage.js); without it nothing is counted
 
 import { LEASE_SLACK_MS } from "./books.js";
-import { JSON_NULL, catalogAnswer, catalogImage, catalogProject, forgetLists } from "./catalog.js";
+import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, forgetLists } from "./catalog.js";
 import { cleanup } from "./cleanup.js";
 import { forgetPacks, openPack, packKey, packThumbnail, packTile } from "./packs.js";
 import { kind, tilePrefix, versions } from "./renderer.js";
@@ -299,6 +299,10 @@ async function catalog(request, env, ctx, path) {
     if (c) return catalogSlide(request, env, ctx, slide[1], c.uri, slide[2]);
   }
   if (!p) return null;
+  const drawn = await catalogOutlines(env, p, of[2] ?? "");
+  if (drawn === null) return error(503, "unavailable", "the slide's outlines could not be read from its dataset; try again in a minute", { "cache-control": "no-store" });
+  // They change only with a new release of the dataset.
+  if (drawn) return json(200, drawn, { "cache-control": "public, max-age=3600" });
   const answer = catalogAnswer(p, of[2] ?? "");
   if (answer === null) return null;
   const headers = { "cache-control": API_CACHE };
