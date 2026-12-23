@@ -763,7 +763,9 @@ fn an_agents_window_picture_covers_label_images() {
     let covered = |h: &Harness<'_, ViewerApp>| h.query_all_by_label("Covered for agents").count();
     assert_eq!(covered(&h), 0);
     agent_shot(&mut h, json!({ "window": true }), |h| {
-        assert_eq!(covered(h), 2, "the label and the macro");
+        // Each shows twice: under the slide's details, and in the check's
+        // sheet, which asks about them once the slide has been read.
+        assert_eq!(covered(h), 4, "the label and the macro, in both places");
     });
     settle(&mut h);
     assert_eq!(covered(&h), 0, "back for the person");

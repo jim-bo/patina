@@ -25,7 +25,11 @@ fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
 }
 
 fn settle(h: &mut Harness<'_, ViewerApp>) {
-    for _ in 0..6000 {
+    // An automatic alignment of the demo pair takes about 30 s in a test
+    // build on four fast cores, and longer on a shared machine, so the wait
+    // is three minutes by the clock.
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_secs(180) {
         h.step();
         if h.state().is_settled() && !h.state().automation_busy() {
             h.run_steps(4);
@@ -37,6 +41,10 @@ fn settle(h: &mut Harness<'_, ViewerApp>) {
 }
 
 fn snapshot(h: &mut Harness<'_, ViewerApp>, name: &str) {
+    // A message about what a command did stays up for five seconds, and a
+    // slow machine takes more steps to settle than a fast one. Five seconds
+    // of steps puts every machine past it.
+    h.run_steps(20);
     if cfg!(target_os = "linux") && std::env::var_os("PATINA_SKIP_SNAPSHOTS").is_none() {
         let opts = SnapshotOptions::new()
             .threshold(2.0)
