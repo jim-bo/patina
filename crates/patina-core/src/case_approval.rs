@@ -132,6 +132,13 @@ fn slide_plan(
     at: Option<String>,
     note: Option<String>,
 ) -> Result<Approved, String> {
+    // First: without a check there is no sheet, so nothing else that is in
+    // the way (a second look, say) can be settled yet.
+    if !sh.checked {
+        return Err(
+            "it has not been checked for PHI: open it and choose Check for PHI first".into(),
+        );
+    }
     // Someone asked for a closer look at this slide; one key does not
     // answer that.
     match slide_stage(s) {
@@ -316,15 +323,17 @@ mod tests {
             assert!(b[0].why.contains(what), "{what}: {}", b[0].why);
             assert!(refusal("C", &b).contains("x.tif"));
         }
-        let unchecked = (
-            Slide::default(),
-            sheet::build(&Slide::default(), &json!({})),
-        );
-        assert!(
-            go(&[unchecked]).unwrap_err()[0]
-                .why
-                .contains("not been checked")
-        );
+        // Unchecked comes first, even on a slide sent for a second look:
+        // it has no sheet to be signed off on.
+        for review in [vec![], vec![(review::KEY_DECISION, "unsure")]] {
+            let mut s = Slide::default();
+            for (k, v) in review {
+                s.metadata.push(pair(review::SOURCE, k, v.to_owned()));
+            }
+            let sh = sheet::build(&s, &json!({}));
+            let b = go(&[(s, sh)]).unwrap_err();
+            assert!(b[0].why.contains("not been checked"), "{}", b[0].why);
+        }
         let changed = BTreeMap::from([("ok".to_owned(), "its file changed".to_owned())]);
         let b = plan(&[clean], &changed, "ann", None, None).unwrap_err();
         assert_eq!(b[0].why, "its file changed");

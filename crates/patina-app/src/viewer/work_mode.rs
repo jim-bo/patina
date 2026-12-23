@@ -428,17 +428,19 @@ impl State {
         (!i.protocol.trim().is_empty()).then_some((i.workflow_name, i.protocol))
     }
 
-    /// How to check the open slide for PHI again: on this computer
-    /// `phi.check`; on a server, its workflow's `check` step for this slide
-    /// alone (`workflow.run`), since the server checks its own slides.
+    /// How to check the open slide for PHI, the first time or again: on
+    /// this computer `phi.check`, naming the slide so that slides selected
+    /// in the project are not checked instead; on a server, its workflow's
+    /// `check` step for this slide alone (`workflow.run`), since the server
+    /// checks its own slides.
     /// `None` on a server slide in no workflow of the person's.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(super) fn recheck_command(&self) -> Option<(&'static str, Value)> {
         let p = self.project.as_ref()?;
-        let Some(server) = p.server_url.clone() else {
-            return Some(("phi.check", json!({})));
-        };
         let slide = p.open.as_ref()?.slide.clone();
+        let Some(server) = p.server_url.clone() else {
+            return Some(("phi.check", json!({ "slides": [slide] })));
+        };
         let i = self.open_work_item().filter(|i| !i.workflow.is_empty())?;
         Some((
             "workflow.run",

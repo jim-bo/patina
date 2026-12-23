@@ -4,6 +4,8 @@
 // each row's own annotations file, if it has one, added to its slides, and
 // multiplex slides given the quick look's channels (nuclei, epithelium,
 // immune cells, stroma) as their saved display, rather than all at once.
+// Brightfield slides get slide QC's outlines, so visitors can black out the
+// background.
 //
 //   node scripts/showcase.mjs URL TOKEN showcase.tsv
 //
@@ -64,7 +66,11 @@ async function display(p, s) {
   const image = /\/api\/v1\/images\/([0-9a-f]{20})/.exec(s.uri ?? "")?.[1];
   if (!image) return;
   const info = await api("GET", `/api/v1/images/${image}/info`);
-  if (isRgb(info)) return;
+  if (isRgb(info)) {
+    if (!brightfield.has(p)) brightfield.set(p, new Set());
+    brightfield.get(p).add(s.id);
+    return;
+  }
   const look = await multiplexLook(url, image, info, { authorization: `Bearer ${token}` });
   const all = info.channels.Multi.channels;
   // Every channel gets levels from the coarsest tile, so one switched on
@@ -91,6 +97,28 @@ async function display(p, s) {
   console.log(`  display of ${s.name}: ${look.names.join(", ")}${had?.views?.length ? `; views ${had.views.map((v) => v.name).join(", ")}` : ""}`);
 }
 
+/** Slide QC on a project's brightfield slides: outlines of the tissue and of
+ * what spoils it, so the viewer can black out the background. */
+async function slideQc(p, slides) {
+  const w = await api("POST", `/api/v1/projects/${enc(p)}/workflows`, { name: "Slide QC", template: "slide-qc" });
+  const id = w.id ?? w.workflow?.id;
+  const { jobs } = await api("POST", `/api/v1/projects/${enc(p)}/workflows/${enc(id)}/run`, { slides });
+  const measured = [];
+  for (const j of jobs) {
+    const done = await finished(j);
+    if (done.state !== "done") throw new Error(`slide QC: ${done.error ?? done.state}`);
+    measured.push(...(done.result?.slides ?? []));
+  }
+  for (const s of slides) {
+    const m = measured.find((x) => x.slide === s);
+    if (!m || m.error) {
+      console.error(`  slide QC of slide ${s}: ${m?.error ?? "not measured"}`);
+      failures += 1;
+    } else console.log(`  slide QC of slide ${s}: ${JSON.stringify(m)}`);
+  }
+}
+
+const brightfield = new Map(); // project id -> its RGB slides' ids
 const rows = readRows(readFileSync(tsv, "utf8"));
 let failures = 0;
 for (const row of rows) {
@@ -127,6 +155,13 @@ for (const row of rows) {
     });
     console.log(`  ${fc.features.length} annotations from ${row.annotations} on ${s.name}`);
   }
+}
+// Not where the showcase draws its own annotations: the tour shows those.
+const drawn = new Set(rows.filter((r) => r.annotations).map((r) => r.id));
+for (const [p, slides] of brightfield) {
+  if (drawn.has(p)) continue;
+  console.log(`slide QC -> ${projects.get(p)}`);
+  await slideQc(p, [...slides]);
 }
 for (const [id, name] of projects) {
   for (const problem of linkProblems(rows.filter((r) => r.id === id), await api("GET", `/api/v1/projects/${enc(id)}/slides`))) {

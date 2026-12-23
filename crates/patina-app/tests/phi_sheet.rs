@@ -199,14 +199,29 @@ fn a_person_clicks_through_the_decision_sheet() {
     let w = run(&mut h, "work.list", json!({ "refresh": true }));
     assert_eq!(w["local"]["items"][0]["stage"], "second_look", "{w}");
 
-    // Settle the unsure item, then Sign off.
+    // Settle the unsure item, then Sign off. Under its items the section
+    // says how far it is: unsure, still open, then done and what is next.
     let last = items.last().unwrap();
-    person(
-        &mut h,
-        "review.answer",
-        json!({"key": last["key"], "answer": last["choices"][1]}),
+    let n = items
+        .iter()
+        .filter(|i| i["section"] == last["section"])
+        .count();
+    assert!(
+        h.query_by_label(&format!("{n} of {n} answered, 1 unsure"))
+            .is_some()
     );
-    settle(&mut h);
+    let answer = |h: &mut Harness<'_, ViewerApp>, a: Value| {
+        person(h, "review.answer", json!({"key": last["key"], "answer": a}));
+        settle(h);
+    };
+    answer(&mut h, Value::Null);
+    assert!(h.query_by_label_contains("Done: ").is_none());
+    answer(&mut h, last["choices"][1].clone());
+    assert!(
+        h.query_by_label(&format!("Done: {n} of {n} answered"))
+            .is_some()
+    );
+    assert!(h.query_by_label("Next: Sign off").is_some());
     h.get_by_label("Sign off").click();
     settle(&mut h);
     assert!(h.query_by_label("Signed off:").is_some());
@@ -763,7 +778,9 @@ fn an_agents_window_picture_covers_label_images() {
     let covered = |h: &Harness<'_, ViewerApp>| h.query_all_by_label("Covered for agents").count();
     assert_eq!(covered(&h), 0);
     agent_shot(&mut h, json!({ "window": true }), |h| {
-        assert_eq!(covered(h), 2, "the label and the macro");
+        // Each shows twice: under the slide's details, and in the check's
+        // sheet, which asks about them once the slide has been read.
+        assert_eq!(covered(h), 4, "the label and the macro, in both places");
     });
     settle(&mut h);
     assert_eq!(covered(&h), 0, "back for the person");
