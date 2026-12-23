@@ -181,16 +181,33 @@ OpenSlide reads them as RGB.
 **Every pull request and every push to main** runs
 [ci.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/ci.yml), Linux only, no GPU and no release
 build: fmt and clippy over the whole workspace, dependency licences, the
-wasm32 check, and the tests of every crate except patina-app (its tests
-are mostly UI/GPU, and building it for tests is the slowest compile in the
-workspace; clippy still compiles it on every PR). Its last job,
+wasm32 check, the web shell, the view-only Worker, and the tests of every
+crate except patina-app (its tests are mostly UI/GPU, and building it for
+tests is the slowest compile in the workspace; clippy still compiles it).
+Registration's tests need as much computing as all the other crates'
+together, so they have a machine of their own. The last job,
 **`checks passed`**, is the one check required on main and the one
-auto-merge waits for. A docs-only PR skips the build and `checks passed`
-still reports success. The tests run with
+auto-merge waits for. The tests run with
 [cargo-nextest](https://nexte.st), all crates side by side and each test in
 its own process; `cargo test` runs the same tests, more slowly. Orthanc and
 Slurm, which a few tests need, are installed while the tests compile
 (`scripts/ci-test-services.sh`).
+
+**A pull request runs only the checks its files can affect**; main runs all
+of them. `scripts/test-plan.mjs` picks: a crate's tests run when the change
+touches that crate or one it is built on, as `cargo metadata` reports them.
+Files outside the crates follow the rules at the top of the script, and a
+file no rule knows runs everything. So does any change to `Cargo.lock`, the
+root `Cargo.toml` or `.github/`. The run's page on GitHub shows what was
+picked and because of which file. To see it before pushing:
+
+    node scripts/test-plan.mjs              # this branch against origin/main
+    node --test scripts/test-plan.test.mjs  # the script's own tests
+
+When a crate starts reading a file outside its folder, the script's tests
+fail until that file has a rule that runs the crate's tests. They find
+files named by a relative path in the Rust code (`include_str!`,
+`CARGO_MANIFEST_DIR`), not paths put together some other way.
 
 A pull request that changes `crates/patina-app`, `crates/patina-core` or
 `crates/patina-api` also gets the **app tests** job: all of patina-app's

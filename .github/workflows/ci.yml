@@ -6,10 +6,15 @@ name: CI
 #     every crate, the app included, in under a minute on a warm cache);
 #   - dependency licences;
 #   - the wasm32 browser build compiles;
-#   - the tests of every crate except patina-app;
+#   - the tests of every crate except patina-app, registration's on a
+#     machine of their own;
 #   - the app's tests (kittest/GPU on Mesa), only when the pull request
 #     changes patina-app, patina-core or patina-api. They are slow to
 #     compile, so other pull requests skip them; full.yml runs them all.
+#
+# A pull request runs only the checks its files can affect:
+# scripts/test-plan.mjs decides, and the run's page shows what it picked
+# and why. Main runs everything.
 #
 # Everything slower (UI snapshots, macOS, Keycloak, corpus, screenshots,
 # end to end) is in full.yml, which runs on staging and release tags, by
@@ -30,48 +35,44 @@ concurrency:
 # Build caches (Swatinem/rust-cache) are saved only by runs on main; PRs
 # restore main's. The repository has 10 GB of Actions cache: when main ran
 # every job, its caches pushed each other out and PR builds ran cold
-# (14 min to build instead of 2). Main now saves only these three jobs'
+# (14 min to build instead of 2). Main now saves only these four jobs'
 # caches, and full-cache.yml two kinds for full.yml, which saves none.
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
 
 jobs:
-  # A PR that only changes documentation skips the jobs below, and the
-  # `checks passed` job still reports success, so auto-merge is not stuck
-  # waiting for a check that never runs.
+  # Picks the jobs below from the files that changed. A job it does not pick
+  # is skipped, and `checks passed` still reports success, so auto-merge is
+  # not stuck waiting for a check that never runs.
   changes:
-    name: what changed
+    name: what to test
     runs-on: ubuntu-latest
     outputs:
-      code: ${{ steps.filter.outputs.code }}
-      app: ${{ steps.app.outputs.app }}
+      rust: ${{ steps.plan.outputs.rust }}
+      core: ${{ steps.plan.outputs.core }}
+      register: ${{ steps.plan.outputs.register }}
+      app: ${{ steps.plan.outputs.app }}
+      wasm: ${{ steps.plan.outputs.wasm }}
+      licences: ${{ steps.plan.outputs.licences }}
+      web_shell: ${{ steps.plan.outputs.web_shell }}
+      worker: ${{ steps.plan.outputs.worker }}
     steps:
+      # A pull request is checked out as its merge into main, so the merge's
+      # first parent is main and the difference is the pull request.
       - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
-        id: filter
         with:
-          predicate-quantifier: every
-          filters: |
-            code:
-              - "**"
-              - "!**/*.md"
-              - "!docs/**"
-              - "!LICENSE"
-      # Changes that can break the app's own tests (the `app tests` job).
-      - uses: dorny/paths-filter@v3
-        id: app
-        with:
-          filters: |
-            app:
-              - "crates/patina-app/**"
-              - "crates/patina-core/**"
-              - "crates/patina-api/**"
+          fetch-depth: 2
+      - name: Check the script that picks
+        run: node --test scripts/test-plan.test.mjs
+      - name: Pick
+        id: plan
+        run: node scripts/test-plan.mjs ${{ github.event_name == 'pull_request' && '--base HEAD^1' || '--all' }}
 
   lint:
     name: fmt and clippy
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     # Building Patina must not need cmake: a dependency whose build script
     # runs it fails here. The `cmake` crate reads this variable.
@@ -87,11 +88,19 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # A test of patina-core that reads every crate's code, so it belongs to
+      # any change. It uses only the standard library and builds in a second.
+      - name: Documentation the code names exists
+        env:
+          CARGO_MANIFEST_DIR: ${{ github.workspace }}/crates/patina-core
+        run: |
+          rustc --edition 2024 --test crates/patina-core/tests/doc_links.rs -o "$RUNNER_TEMP/doc_links"
+          "$RUNNER_TEMP/doc_links"
 
   licences:
     name: dependency licences
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.licences == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -109,7 +118,7 @@ jobs:
   wasm:
     name: wasm32 check
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.wasm == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -127,7 +136,7 @@ jobs:
   web-shell:
     name: web shell build
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.web_shell == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -142,9 +151,9 @@ jobs:
         working-directory: web-shell
 
   test:
-    name: test (all crates but the app)
+    name: test (all crates but the app and registration)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.core != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -183,18 +192,55 @@ jobs:
           tool: nextest
       # The ci profile (Cargo.toml) optimises dependencies; see there.
       - name: Compile the tests
-        run: cargo nextest run --cargo-profile ci --workspace --exclude patina-app --no-run
+        run: cargo nextest run --cargo-profile ci --workspace --exclude patina-app --exclude patina-register --no-run
       - name: Wait for Orthanc and Slurm
         run: |
           for _ in $(seq 600); do [ -f "$RUNNER_TEMP/services.exit" ] && break; sleep 1; done
           cat "$RUNNER_TEMP/services.log"
           [ "$(cat "$RUNNER_TEMP/services.exit")" = 0 ]
-      - name: Test every crate but the app
-        run: cargo nextest run --cargo-profile ci --workspace --exclude patina-app --no-fail-fast
+      # Always compiled as one set, so that main's cache fits; the filter
+      # leaves out the crates this change cannot affect.
+      - name: Test the crates this change affects
+        env:
+          CRATES: ${{ needs.changes.outputs.core }}
+        run: cargo nextest run --cargo-profile ci --workspace --exclude patina-app --exclude patina-register --no-fail-fast -E "$CRATES"
       # nextest does not run documentation examples. Asked of the same crates
       # as above: a different set changes features, and compiles afresh.
       - name: Documentation examples
-        run: cargo test --profile ci --workspace --exclude patina-app --doc
+        run: cargo test --profile ci --workspace --exclude patina-app --exclude patina-register --doc
+
+  # Registration's tests align whole synthetic slides and take as much
+  # computing as all the other crates' together, so they have their own
+  # machine, and only when registration or a crate it is built on changes.
+  register:
+    name: registration tests
+    needs: changes
+    if: needs.changes.outputs.register == 'true'
+    runs-on: ubuntu-latest
+    # Patina's own image code runs unoptimised in the ci profile; optimised,
+    # these tests take a third less time. Only here: elsewhere compiling it
+    # so costs more than it saves.
+    env:
+      FAST: >-
+        --config profile.ci.package.patina-core.opt-level=2
+        --config profile.ci.package.patina-analysis.opt-level=2
+        --config profile.ci.package.patina-slide.opt-level=2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ci-profile
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - name: Compile the tests
+        run: cargo nextest run --cargo-profile ci -p patina-register $FAST --no-run
+      - name: Test registration
+        run: cargo nextest run --cargo-profile ci -p patina-register $FAST --no-fail-fast
+      - name: Documentation examples
+        run: cargo test --profile ci -p patina-register $FAST --doc
 
   # The app's own tests (kittest UI snapshots and GPU tests on Mesa's
   # software Vulkan), only when a pull request touches the app or the two
@@ -240,7 +286,7 @@ jobs:
   worker:
     name: view-only Worker
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.worker == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -251,10 +297,10 @@ jobs:
         working-directory: deploy/cloudflare
 
   # The one check to require on main and for auto-merge: passes when every
-  # job above passed or was skipped for a docs-only change.
+  # job above passed or was not needed for this change.
   ok:
     name: checks passed
-    needs: [changes, lint, licences, wasm, web-shell, test, worker]
+    needs: [changes, lint, licences, wasm, web-shell, test, register, worker]
     if: always()
     runs-on: ubuntu-latest
     steps:
