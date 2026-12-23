@@ -302,10 +302,7 @@ impl CompareState {
             self.registrations
                 .iter()
                 .filter(|r| f(r))
-                .max_by(|a, b| {
-                    let key = |r: &RegistrationRecord| (!failed(r), r.updated_at.clone());
-                    key(a).cmp(&key(b))
-                })
+                .max_by(|a, b| preference(a).cmp(&preference(b)))
                 .cloned()
         };
         let mut found = Vec::new();
@@ -323,6 +320,12 @@ impl CompareState {
         let good = found.iter().position(|p| !p.records().any(failed));
         (!found.is_empty()).then(|| found.swap_remove(good.unwrap_or(0)))
     }
+}
+
+/// Which of several alignments of two slides is used: the greatest. The
+/// newest, but one that failed only when there is no other.
+pub(super) fn preference(r: &RegistrationRecord) -> (bool, &str) {
+    (r.status() != RegistrationStatus::Failed, &r.updated_at)
 }
 
 /// A chain of registrations from one slide to another.
@@ -2203,11 +2206,12 @@ impl State {
                 self.compare.lens = Some(lens);
                 Ok(self.compare_json())
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            "review" | "worklist" | "picture" | "show" => self.alignments_op(op, args),
             #[cfg(target_arch = "wasm32")]
-            "run" | "status" | "landmark-add" | "landmark-remove" | "check-list" | "check-add"
-            | "check-remove" | "import" | "export" => {
-                Err("registration is not available in the browser build yet".into())
-            }
+            "run" | "status" | "review" | "worklist" | "picture" | "show" | "landmark-add"
+            | "landmark-remove" | "check-list" | "check-add" | "check-remove" | "import"
+            | "export" => Err("registration is not available in the browser build yet".into()),
             other => Err(format!("unknown compare operation {other}")),
         }
     }
