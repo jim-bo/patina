@@ -27,6 +27,8 @@ mod local;
 mod notes;
 #[path = "openapi.rs"]
 mod openapi;
+#[path = "phi_mode.rs"]
+mod phi_mode;
 #[path = "public.rs"]
 mod public;
 #[path = "publish.rs"]
