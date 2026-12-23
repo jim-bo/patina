@@ -176,6 +176,10 @@ fn clean_names_are_offered_taken_and_given_back() {
         shown["shown"],
         json!(["Hoechst", "CD68", "PD-L1", "CD163", "Ki-67"])
     );
+    // The status bar says "Saved" for 4 s (a frame is 0.25 s here): let it
+    // go, or the picture depends on how many frames the tiles took.
+    h.run_steps(20);
+    assert!(h.query_by_label("Saved").is_none());
     snapshot(&mut h, "clean_names_on");
     let m = run(&mut h, "multiplex.markers", json!({}));
     assert_eq!(m["markers"][4]["about"]["dye"], "ArgoFluor 535", "{m}");
