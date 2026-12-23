@@ -520,6 +520,7 @@ impl Server {
                         Ctl {
                             cancel: Some(&stop),
                             progress: Some(&step),
+                            bytes: None,
                         },
                     );
                     stopped = pr.cancelled();

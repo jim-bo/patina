@@ -5622,6 +5622,15 @@ impl ViewerApp {
             .as_ref()
             .filter(|s| !s.library_view)
             .map_or("the slide library".to_owned(), |s| s.info.name.clone());
+        // The layers' files are on their way: the bar shows the job, and its
+        // outcome will say this first.
+        if let (Ok(v), Some(job)) = (&out, &mut self.state.catalog.browse.job)
+            && v["layers"]["background"] == true
+        {
+            let added = v["added"].as_u64().unwrap_or(n as u64);
+            job.before = format!("Added {added} slides to {where_}. ");
+            return;
+        }
         self.state.catalog.browse.message = Some(out.map(|v| {
             let added = v["added"].as_u64().unwrap_or(n as u64);
             let layers = v["layers"]
