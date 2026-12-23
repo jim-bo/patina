@@ -12,6 +12,7 @@ use std::sync::Arc;
 use patina_api::{Command, Menu, Registry, Viewer};
 use patina_core::mapping::{Applied, Mapping};
 use patina_core::mapping_draft::{self, Draft, Seen, SeenSlide};
+use patina_core::saved_panel;
 use patina_core::{ChannelInfo, Slide};
 use serde_json::{Value, json};
 
@@ -24,6 +25,8 @@ pub enum State {
     Update,
     /// A draft written in this project waits for a person.
     Draft,
+    /// A panel approved on other slides of the project fits this one.
+    Panel,
     On,
 }
 
@@ -33,15 +36,43 @@ impl State {
             State::Offered => "offered",
             State::Update => "update",
             State::Draft => "draft",
+            State::Panel => "panel",
             State::On => "on",
         }
     }
 }
 
+/// A draft for a slide from a panel approved on others in `slides`, when
+/// one fits. The same channels take the panel as it is; otherwise the
+/// channels it does not have are listed as new.
+pub fn from_panel(published: &[ChannelInfo], slide: &Slide, slides: &[Slide]) -> Option<Draft> {
+    let names: Vec<&str> = published.iter().map(|c| c.name.as_str()).collect();
+    let mut saved = saved_panel::saved(slides);
+    let best = saved_panel::fit(&saved, &names)?.clone();
+    let seen = Seen {
+        slides: vec![SeenSlide {
+            slide: slide.id.clone(),
+            channels: published.to_vec(),
+        }],
+    };
+    saved.retain(|s| s.draft.text == best.draft.text);
+    let mut d = saved_panel::carry(&best.mapping.dataset, &seen, &saved);
+    if d.new.is_empty() && best.mapping.knows(&names) {
+        d.text.clone_from(&best.draft.text);
+    }
+    d.by.clone_from(&best.draft.by);
+    d.at.clone_from(&best.draft.at);
+    Some(d)
+}
+
 /// The mapping for a slide whose file names its channels `published`, and
 /// how the slide stands with it. The project's own comes before the one
-/// Patina ships.
-pub fn standing(published: &[ChannelInfo], slide: &Slide) -> Option<(State, Arc<Mapping>)> {
+/// Patina ships, and a panel approved on other slides comes last.
+pub fn standing(
+    published: &[ChannelInfo],
+    slide: &Slide,
+    slides: &[Slide],
+) -> Option<(State, Arc<Mapping>)> {
     let names: Vec<&str> = published.iter().map(|c| c.name.as_str()).collect();
     let on = Applied::of(slide);
     if let Some(d) = Draft::of(slide)
@@ -51,7 +82,13 @@ pub fn standing(published: &[ChannelInfo], slide: &Slide) -> Option<(State, Arc<
         let taken = d.approved() && on == Some(m.for_names(&names).applied());
         return Some((if taken { State::On } else { State::Draft }, Arc::new(m)));
     }
-    let m = patina_core::mapping::for_channels(&names)?;
+    let Some(m) = patina_core::mapping::for_channels(&names) else {
+        if on.is_some() || Draft::of(slide).is_some() {
+            return None;
+        }
+        let d = from_panel(published, slide, slides)?;
+        return Some((State::Panel, Arc::new(Mapping::read(&d.text).ok()?)));
+    };
     let state = match on {
         None => State::Offered,
         Some(a) if a == m.for_names(&names).applied() => State::On,
@@ -61,7 +98,8 @@ pub fn standing(published: &[ChannelInfo], slide: &Slide) -> Option<(State, Arc<
 }
 
 /// The channel names of a project's slides: as stored with each, and as the
-/// file says for the open one. Slides nobody has read yet have none.
+/// file says for the open one. Slides nobody has read yet have none. They
+/// go by their ids: a private slide's name can hold a patient's.
 pub fn seen(slides: &[Slide], open: &Slide, published: &[ChannelInfo]) -> Seen {
     let slides = slides
         .iter()
@@ -84,7 +122,7 @@ pub fn seen(slides: &[Slide], open: &Slide, published: &[ChannelInfo]) -> Seen {
                 s.channel_names.iter().map(named).collect()
             };
             Some(SeenSlide {
-                slide: s.name.clone(),
+                slide: s.id.clone(),
                 channels,
             })
         })
@@ -152,14 +190,19 @@ pub fn preview(
 ) -> Value {
     let names: Vec<&str> = published.iter().map(|c| c.name.as_str()).collect();
     let report = draft
-        .map(|d| mapping_draft::review(&d.text, None))
+        .map(|d| mapping_draft::review_own(&d.text, None))
         .unwrap_or_default();
     let mut v = mapping_draft::sheet(m, &names, &report);
     v["state"] = state.name().into();
     v["slides"] = slides.into();
     if let Some(d) = draft {
+        for c in v["channels"].as_array_mut().into_iter().flatten() {
+            if d.new.iter().any(|n| c["published"] == n.as_str()) {
+                c["new"] = true.into();
+            }
+        }
         v["draft"] = json!({
-            "by": d.by, "at": d.at,
+            "name": d.name, "from": d.from, "new": d.new.len(), "by": d.by, "at": d.at,
             "approved_by": d.approved_by, "approved_at": d.approved_at,
         });
     }
@@ -174,12 +217,13 @@ pub fn register(r: &mut Registry) {
             Menu::View,
             json!({"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["preview", "apply", "remove"], "description": "preview (default) shows what would change; apply takes the clean names, which approves a draft; remove goes back to the published ones. Only a person applies or removes"},
-                "slides": {"type": "string", "enum": ["open", "project"], "description": "The open slide (default), or every slide of the project with the same channels"}
+                "slides": {"type": "string", "enum": ["open", "project"], "description": "The open slide (default), or every slide of the project with the same channels"},
+                "panel": {"type": "string", "description": "With apply on a draft: the name to save it under as a panel, which the next slides with these channels can start from. The project's name when left out"}
             }}),
             |v: &mut dyn Viewer, args: &Value| {
                 let action = args["action"].as_str().unwrap_or("preview");
                 let project = args["slides"].as_str() == Some("project");
-                v.clean_names(action, project)
+                v.clean_names(action, project, args["panel"].as_str())
             },
         )
         .needs_slide()
@@ -206,7 +250,10 @@ pub fn register(r: &mut Registry) {
             "The channel names of the project's slides, to draft a mapping from: each name with \
              how many slides have it, the marker it most likely is, what the open file records \
              about its antibody, and what to look at twice; the panels (sets of channels) and \
-             their slides; and how a draft stands. Names and labels only, no pixels.",
+             the ids of their slides; the panels saved in this project; the open slide's \
+             annotation classes, counted; and how a draft stands. Names and labels only, no \
+             pixels. Agents and scripts get a name that looks like it holds a patient detail as \
+             withheld-1, and can use that word in a draft.",
         ),
     );
     r.add(
@@ -215,7 +262,7 @@ pub fn register(r: &mut Registry) {
             "Draft clean channel names",
             Menu::View,
             json!({"type": "object", "properties": {
-                "text": {"type": "string", "description": "The whole mapping file (TOML, as docs/reference/mappings.md describes). Left out: returns one to start from, filled in from the marker list and the files, and saves nothing"},
+                "text": {"type": "string", "description": "The whole mapping file (TOML, as docs/reference/mappings.md describes). Left out: returns one to start from, filled in from the project's saved panels, the marker list and the files, and saves nothing"},
                 "dataset": {"type": "string", "description": "<id>@<version> to put in the starting draft"}
             }}),
             |v: &mut dyn Viewer, args: &Value| v.mapping("draft", args),
@@ -230,6 +277,23 @@ pub fn register(r: &mut Registry) {
              (a table, figure or page, with a link) on the row for every fact; what no source \
              supports goes in the row's question, for a person. A draft changes nothing on \
              screen until a person approves it in the Channel names window.",
+        ),
+    );
+    r.add(
+        Command::with_args(
+            "mapping.reuse",
+            "Use channel names from another project",
+            Menu::View,
+            json!({"type": "object", "properties": {}}),
+            |v: &mut dyn Viewer, _: &Value| v.mapping("reuse", &Value::Null),
+        )
+        .needs_slide()
+        .needs_project()
+        .describe(
+            "Look through your other projects for a saved panel that knows this slide's channels, \
+             and start a draft from the one that knows most of them. Channels it does not know, \
+             or that were stained with another antibody, are marked. A person approves the draft \
+             in the Channel names window; the other project does not change.",
         ),
     );
     r.add(
@@ -274,8 +338,9 @@ pub enum Pick {
     Close,
     /// Throw the draft away.
     Discard,
-    /// Run the command: action, and whether for the whole project.
-    Run(&'static str, bool),
+    /// Run the command: action, whether for the whole project, and the name
+    /// to save a panel under.
+    Run(&'static str, bool, String),
 }
 
 /// Published names beside clean ones, the groups and the sources.
@@ -297,6 +362,9 @@ pub fn window(ctx: &egui::Context, p: &Value, may_change: bool) -> Option<Pick> 
             ui.add(
                 egui::Label::new(if state == "on" {
                     "These slides show clean names. The file keeps its own."
+                } else if state == "panel" {
+                    "Names from a panel approved in this project. Nothing changes until you \
+                     approve them here too. The file keeps its own names, and you can go back."
                 } else if state == "draft" {
                     "A draft for you to review. Nothing changes until you approve it. The file \
                      keeps its own names, and you can go back."
@@ -315,6 +383,14 @@ pub fn window(ctx: &egui::Context, p: &Value, may_change: bool) -> Option<Pick> 
                 match text(&p["draft"]["approved_by"]) {
                     a if a.is_empty() => {}
                     a => line += &format!(" Approved by {a}."),
+                }
+                match (text(&p["draft"]["from"]), p["draft"]["new"].as_u64()) {
+                    (f, _) if f.is_empty() => {}
+                    (f, None | Some(0)) => line += &format!(" From the panel {f}."),
+                    (f, Some(1)) => line += &format!(" From the panel {f}; 1 channel to look at."),
+                    (f, Some(n)) => {
+                        line += &format!(" From the panel {f}; {n} channels to look at.")
+                    }
                 }
                 if open_rows > 0 {
                     line += &format!(
@@ -357,7 +433,12 @@ pub fn window(ctx: &egui::Context, p: &Value, may_change: bool) -> Option<Pick> 
                             for c in list(&p["channels"]) {
                                 let lines: Vec<String> =
                                     list(&c["lines"]).iter().map(&text).collect();
-                                ui.weak(text(&c["published"]));
+                                if c["new"] == true {
+                                    ui.strong(format!("{} (new)", text(&c["published"])))
+                                        .on_hover_text("Not in the saved panel, or stained with another antibody");
+                                } else {
+                                    ui.weak(text(&c["published"]));
+                                }
                                 if let Some(q) = c["question"].as_str() {
                                     ui.weak("not changed");
                                     ui.label("");
@@ -417,6 +498,26 @@ pub fn window(ctx: &egui::Context, p: &Value, may_change: bool) -> Option<Pick> 
                 ui.weak("You can look at this project but not change it.");
                 return;
             }
+            // An approved draft is a saved panel; this is what to call it.
+            let waiting = state == "draft" || state == "panel";
+            let id = egui::Id::unique(("panel-name", text(&p["draft"]["at"])));
+            let mut name = ui
+                .data(|d| d.get_temp::<String>(id))
+                .unwrap_or_else(|| text(&p["draft"]["name"]));
+            if waiting {
+                ui.horizontal(|ui| {
+                    let l = ui.label("Save as panel");
+                    if ui
+                        .add(egui::TextEdit::singleline(&mut name).desired_width(240.0))
+                        .labelled_by(l.id)
+                        .on_hover_text("The next slides with these channels can start from it")
+                        .changed()
+                    {
+                        ui.data_mut(|d| d.insert_temp(id, name.clone()));
+                    }
+                });
+                ui.add_space(4.0);
+            }
             ui.horizontal_wrapped(|ui| {
                 let (action, one, all) = if state == "on" {
                     (
@@ -424,7 +525,7 @@ pub fn window(ctx: &egui::Context, p: &Value, may_change: bool) -> Option<Pick> 
                         "Use published names",
                         format!("Use published names on {slides} slides"),
                     )
-                } else if state == "draft" {
+                } else if waiting {
                     (
                         "apply",
                         "Approve for this slide",
@@ -442,15 +543,15 @@ pub fn window(ctx: &egui::Context, p: &Value, may_change: bool) -> Option<Pick> 
                 } else {
                     crate::theme::primary_button(one)
                 };
-                let ready = state != "draft" || problems.is_empty();
+                let ready = !waiting || problems.is_empty();
                 if state == "draft" && ui.button("Discard draft").clicked() {
                     pick = Some(Pick::Discard);
                 }
                 if ui.add_enabled(ready, b).clicked() {
-                    pick = Some(Pick::Run(action, false));
+                    pick = Some(Pick::Run(action, false, name.clone()));
                 }
                 if slides > 1 && ui.add_enabled(ready, egui::Button::new(all)).clicked() {
-                    pick = Some(Pick::Run(action, true));
+                    pick = Some(Pick::Run(action, true, name.clone()));
                 }
             });
         });

@@ -256,12 +256,18 @@ pub trait Viewer {
         Err("channel views are not available here".into())
     }
     /// Clean channel names from the dataset's mapping: `preview`, `apply` or
-    /// `remove`, on the open slide or the project's like it.
-    fn clean_names(&mut self, _action: &str, _project: bool) -> CommandResult {
+    /// `remove`, on the open slide or the project's like it. `panel` names
+    /// the saved panel an approved draft becomes.
+    fn clean_names(
+        &mut self,
+        _action: &str,
+        _project: bool,
+        _panel: Option<&str>,
+    ) -> CommandResult {
         Err("clean channel names are not available here".into())
     }
     /// The project's own mapping of channel names: `inspect`, `draft`,
-    /// `check` or `discard`. Approving one is `clean_names("apply")`.
+    /// `reuse`, `check` or `discard`. Approving one is `clean_names("apply")`.
     fn mapping(&mut self, _action: &str, _args: &Value) -> CommandResult {
         Err("channel name drafts are not available here".into())
     }
