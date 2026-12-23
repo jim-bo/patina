@@ -28,7 +28,6 @@
 //! other people's annotations. Every change needs the revision the caller
 //! read (`base_revision`, optional): a newer one is a conflict.
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -668,7 +667,7 @@ pub(crate) async fn export(
         ));
     }
     let (fig, r, simulate) = rendered(&st, &c, &p, &f, q.dpi, q.simulate.as_deref()).await?;
-    let file = format!("{}.{}", slug(&fig.name), format.extension());
+    let file = format!("{}.{}", fig.file_stem(), format.extension());
     let mut record = edit::sidecar(&fig, &r, format, simulate, Some(file.clone()));
     if record_only {
         if let Some(f) = &q.size_of {
@@ -680,7 +679,7 @@ pub(crate) async fn export(
             }
             record["format"] = json!(f.extension());
             let bytes = patina_figure::export::encode(&r, f).map_err(ApiError::internal)?;
-            record["file"] = json!(format!("{}.{}", slug(&fig.name), f.extension()));
+            record["file"] = json!(format!("{}.{}", fig.file_stem(), f.extension()));
             record["mime"] = json!(mime(f));
             record["bytes"] = json!(bytes.len());
         }
@@ -718,22 +717,6 @@ fn mime(f: Format) -> &'static str {
         Format::Tiff => "image/tiff",
         Format::Svg => "image/svg+xml",
     }
-}
-
-fn slug(s: &str) -> String {
-    let s: String = s
-        .trim()
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    let s = s.trim_matches('-').to_owned();
-    if s.is_empty() { "figure".into() } else { s }
 }
 
 pub(crate) fn routes() -> Router<Arc<Server>> {
