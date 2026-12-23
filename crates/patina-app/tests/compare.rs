@@ -204,8 +204,8 @@ fn landmarks_auto_registration_overlay_and_lens() {
     assert_eq!(status["status"], "verified", "{status}");
     run(&mut h, "compare.layout", json!({"rows": 1, "cols": 2}));
     run(&mut h, "compare.open", json!({"pane": 1, "slide": moving}));
-    // Checked at near-cell resolution; the true error is about 5 µm.
-    assert!(status["error_um"].as_f64().unwrap() < 15.0, "{status}");
+    // Checked at near-cell resolution; the second fit is under 1 µm off.
+    assert!(status["error_um"].as_f64().unwrap() < 5.0, "{status}");
     let auto_id = status["registration"].as_str().unwrap().to_owned();
     // It found the true transform to within a few pixels of the overview.
     let regs = run(&mut h, "registration.list", json!({}));

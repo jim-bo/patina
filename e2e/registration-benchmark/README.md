@@ -8,27 +8,37 @@ that must be refused.
 The same Claude session wrote the check being tested, the pairs and the
 scoring, and there is no hidden set. It shows weak spots, not a certified error rate.
 
-## Scores (2026-12-23, Patina at `622607f`)
+## Scores (2026-12-23)
 
 Full tables: [`results/summary.md`](results/summary.md), every pair:
-[`results/pairs.csv`](results/pairs.csv).
+[`results/pairs.csv`](results/pairs.csv). "Before" is Patina at `622607f`, the
+first run; "after" adds the second, finer rigid fit. The pairs and the limits
+did not change in between.
 
-- **Refusing:** all 40 pairs that do not match were refused. That fits a true
-  rate of up to 7%; showing under 1% takes 300 pairs.
-- **Honesty:** the stated error follows the true one closely, 0.6 µm apart in the
-  median known-answer pair. It is an estimate, not an upper limit: it was at or
-  above the true error in 32 of 52 pairs, and at least 80% of it in 51. **The
-  target set beforehand, at or above in 90% of pairs, was missed.** The worst
-  is a torn slide, stated 128 µm and truly 172.
-- **Rigid accuracy:** a slide that was only turned, where a perfect answer
-  exists, still ends 7 to 18 µm off. The fit works at about 20 µm a pixel and
-  nothing refines it afterwards.
-- **Warps:** adding the non-rigid step brings the median true error from 9.8 to
-  1.8 µm, and made no known-answer pair worse. Two caveats: these bends are
-  smooth, as the warp assumes, and on real neighbouring sections
-  (HTAN SARDANA) it made things worse. It was also thrown away by its own checks
-  in 10 of 52 pairs, where the rigid result was kept.
-- **Tears:** half of a torn slide aligns well and the other half can be 700 µm
+| | Before | After |
+| --- | --- | --- |
+| Pairs that do not match, refused | 40 of 40 | 40 of 40 |
+| True error, rigid, 40 known-answer pairs (median) | 9.8 µm | 2.7 µm |
+| Usable, of 52 pairs that match | 42 | 45 |
+| True error after the warp, 40 known-answer pairs (median) | 1.8 µm | 1.6 µm |
+| Stated error at or above the true one, of 52 | 32 | 36 |
+| Stated error at least 80% of the true one, of 52 | 51 | 49 |
+
+- **Refusing:** 0 of 40 wrongly verified fits a true rate of up to 7%; showing
+  under 1% takes 300 pairs.
+- **Honesty:** the stated error is an estimate, not an upper limit. **The
+  target set beforehand, at or above the true error in 90% of pairs, is still
+  missed.** The worst is a torn slide, stated 2.3 µm and truly 6.9.
+- **Rigid accuracy:** a slide that was only turned was 7 to 18 µm off and is
+  now within 0.01 µm. That is the best case: a copy shares its pixels with its
+  source. What is left on the other pairs is mostly bending, which a rigid fit
+  cannot follow.
+- **Warps:** the non-rigid step still helps on bent slides, but it now makes 13
+  of 52 pairs worse, by up to 2.6 µm: those that needed no bending, where the
+  rigid fit is already better than the warp. Before, one was. Its own checks threw it away in
+  10 of 52 pairs, before and after. On real neighbouring sections (HTAN SARDANA)
+  it makes things worse.
+- **Tears:** half of a torn slide aligns well and the other half can be 800 µm
   off. Patina calls that verified and says the rest is unknown.
 
 ## The pairs
@@ -46,8 +56,8 @@ before the first run.
 
 **Part A2 cannot see errors smaller than the authors' own.** So the score also
 compares Patina's answer for the moved H&E with its answer for the unmoved one,
-where the authors' error drops out. After a turn alone the two differ by 0.1 to
-1 µm on the two pairs at cell resolution. After a bend they must differ, as a
+where the authors' error drops out. After a turn alone the two differ by 0.1 µm
+on all three pairs (10 µm on the whole ORION slide before the second fit). After a bend they must differ, as a
 rigid fit cannot follow it.
 
 ## Limits
@@ -76,8 +86,10 @@ mkdir -p $REG_BENCH/aligned/phenocycler && cd $REG_BENCH/aligned/phenocycler
 for f in he-cutout.ome.tif if-cutout.ome.tif he-matrix.csv if-matrix.csv; do
   curl -L -o $f https://zenodo.org/api/records/15757766/files/$f/content; done; cd -
 python make.py       # or: python make.py A B, or some pair ids
-python score.py
+python score.py      # PATINA_NO_REFINE=1 scores without the second fit
 ```
+
+`score.py` reuses finished runs: empty `$REG_BENCH/runs` after a rebuild.
 
 The ORION pairs need the local copy that `scripts/make-registration-pairs.py`
 makes, named by `PATINA_REGISTRATION_DATA`. Without it, run

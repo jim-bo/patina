@@ -195,14 +195,25 @@ VALIS is MIT licensed; its copyright notice and credit are kept in
    ORB-style features (Harris corners, intensity-centroid orientation,
    rotated BRIEF). If too few matches agree, it falls back to aligning the
    tissue's centre and principal axes and says so.
-4. **Non-rigid step:** a dense displacement field between the processed
+4. **Second, finer fit:** one matching pixel of a whole slide is about 20 µm,
+   so the first fit is easily 10 µm off. Patina then measures the shift left at
+   up to 80 places at close to cell resolution, as the check below does, and
+   fits the same kind of transform to those shifts, twice. The fit minimises
+   distances rather than their squares, so a torn-off piece pulls on it less.
+   At the finest scale these places share no tissue with the checked ones (at
+   coarser scales they can), and the first fit is kept when the check finds
+   the second one worse. A small image has no room for
+   both sets of places; it is matched near its full resolution anyway and is
+   not fitted again. VALIS's micro-registration measures similar patches, but
+   to bend the image.
+5. **Non-rigid step:** a dense displacement field between the processed
    fixed image and the rigidly aligned moving one, about 2048 pixels across
    (VALIS's default size). VALIS uses OpenCV's DeepFlow optical flow; Patina
    uses coarse-to-fine symmetric demons on locally normalised images, with
    Gaussian regularisation and a confidence weight, so regions with no
    structure in one stain (fat in DAPI) follow their neighbours. If the
    field makes matched features worse, the rigid result is kept.
-5. **The check.** VALIS reports the distance between matched features (rTRE).
+6. **The check.** VALIS reports the distance between matched features (rTRE).
    That is how well the fit follows its own points, so Patina keeps it only as
    the fit residual. To measure the error it looks at 40 places spread over
    the tissue and finds the shift left in each by normalised
@@ -230,10 +241,10 @@ pairs, against the identity at the landmarks' positions), with the defaults
 | --- | --- | --- | --- | --- | --- | --- |
 | Tile (0.325 µm/px), H&E ← warped H&E | non-rigid | 0.65 µm | 0.03 µm | 0.04 µm | not verified | 16 s |
 | Tile, IF ← warped H&E | non-rigid | 1.3 µm | 0.56 µm | 1.21 µm | not verified | 16 s |
-| Tile, IF ← H&E (same section) | similarity | 2 µm | 0.57 µm | 0.70 µm | 0.60 µm | 1 s |
+| Tile, IF ← H&E (same section) | similarity | 2 µm | 0.20 µm | 0.32 µm | 0.38 µm | 6 s |
 | Whole slide (10.4 µm/px), H&E ← warped H&E | non-rigid | 20.8 µm | 0.88 µm | 2.4 µm | not verified | 12 s |
 | Whole, IF ← warped H&E | non-rigid | 41.6 µm | 1.14 µm | 5.3 µm | not verified | 12 s |
-| Whole, IF ← H&E (same section) | similarity | 20.8 µm | 1.50 µm | 2.0 µm | 10.4 µm (one pixel) | 1 s |
+| Whole, IF ← H&E (same section) | similarity | 20.8 µm | 0.40 µm | 0.43 µm | 10.4 µm (one pixel) | 6 s |
 
 Targets are from the script's `pairs.json`: two pixels for the synthetic
 warps, 2 µm for the same section. The same-section "truth" is the released
@@ -250,7 +261,13 @@ section next to its multiplex one, already aligned by its authors. At
 from theirs. The check matches 26 of 40 places and reports 28 µm: the
 sections themselves differ, so it reads high rather than low. The non-rigid
 step makes this pair worse (11.5 µm from theirs), which is why a warp is never
-called verified.
+called verified. These figures are from before the second, finer fit. With
+another DNA channel of the same pair (cycle 10), that fit brings the similarity
+result from 13.7 to 7.8 µm of the authors' alignment, and 21 of 40 places match
+instead of 18.
+
+The [registration benchmark](https://github.com/jim-bo/patina/tree/main/e2e/registration-benchmark)
+scores 92 public pairs with known answers or no match.
 
 Shifts put in on purpose, as measured by the check on the places that match:
 
@@ -320,10 +337,8 @@ wait on `registration.status`, `compare.link registered`, `compare.overlay`,
 
 ## Not yet
 
-- **Micro-registration:** VALIS can refine a whole-slide result on
-  high-resolution tiles. Patina measures there but does not refine yet, so
-  on large slides the rigid result is good to about 1/6 of a matching pixel
-  (5 µm on the 30 x 20 mm demo).
+- **Micro-registration:** VALIS can refine a warp on high-resolution tiles.
+  Patina refines only the rigid step there, not the warp.
 - **Rotated panes:** followers keep north up (above).
 - **Annotations across slides:** drawing in one pane does not yet appear in
   the others through the registration.
