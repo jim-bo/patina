@@ -181,6 +181,10 @@ pub enum Layer {
     Notes,
     /// The Notes panel: agents' notes, findings and questions.
     NotesPanel,
+    /// Black over everything outside the tissue slide QC outlined.
+    Blackout,
+    /// Black over what slide QC flagged too, while [`Layer::Blackout`] is on.
+    BlackoutFlagged,
 }
 
 /// The viewer as commands see it.

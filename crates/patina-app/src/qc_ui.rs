@@ -180,8 +180,17 @@ fn summary(slides: &[Value]) -> (bool, String) {
     (true, text)
 }
 
-/// `targets`: how many slides are selected, or one when only one is open.
-pub fn dialog(ctx: &egui::Context, qc: &mut SlideQc, targets: usize, pending: &mut Vec<Edit>) {
+/// The dialog. `targets`: how many slides are selected, or one when only one
+/// is open.
+/// `blackout` is whether the open slide's background is blacked out, or
+/// `None` when it has no QC outlines to do that with.
+pub fn dialog(
+    ctx: &egui::Context,
+    qc: &mut SlideQc,
+    targets: usize,
+    blackout: Option<bool>,
+    pending: &mut Vec<Edit>,
+) {
     let running = qc.running();
     if running {
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
@@ -256,6 +265,16 @@ pub fn dialog(ctx: &egui::Context, qc: &mut SlideQc, targets: usize, pending: &m
                     let (ok, msg) = summary(&j.rows);
                     let colour = if ok { crate::theme::tokens::SUCCESS } else { crate::theme::tokens::WARNING };
                     ui.colored_label(colour, msg);
+                }
+            }
+            if let Some(mut on) = blackout {
+                ui.add_space(4.0);
+                if ui
+                    .checkbox(&mut on, "Black out the background of the open slide")
+                    .on_hover_text("On screen only: the slide file keeps every pixel. Pale tissue such as fat can be hidden too.")
+                    .changed()
+                {
+                    pending.push(("view.qc-blackout", json!({ "on": on })));
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

@@ -436,6 +436,7 @@ struct OpenSlide {
     detections: Detections,
     /// Explore plots and density layers (view state, not saved).
     explore: patina_core::explore::ExploreState,
+    blackout: crate::blackout::Blackout,
     /// Agents' notes on this slide (Phase 15).
     notes: crate::notes::Notes,
     /// The mapping that knows this slide's published channel names, and
@@ -492,6 +493,7 @@ impl OpenSlide {
             annotations: Annotations::new(actions::id_seed()),
             detections: Detections::new(),
             explore: Default::default(),
+            blackout: Default::default(),
             notes: Default::default(),
             generation: 0,
             overview_dirty: false,
@@ -5252,6 +5254,7 @@ impl ViewerApp {
         hidden.insert(Layer::ExplorePanel);
         // The Notes panel opens for an agent's first note on a slide.
         hidden.insert(Layer::NotesPanel);
+        hidden.extend([Layer::Blackout, Layer::BlackoutFlagged]);
         if options.headless {
             // Agents read state as JSON; give the canvas the whole window.
             hidden.extend([Layer::Overview, Layer::AnnotationPanel]);
@@ -7714,7 +7717,14 @@ impl ViewerApp {
                 0 => usize::from(st.open_project_slide_id().is_some()),
                 n => n,
             };
-            crate::qc_ui::dialog(ctx, &mut st.slide_qc, targets, &mut self.pending);
+            // The switch is for the slide on the canvas, once QC has read it.
+            let blackout = st
+                .slide
+                .as_ref()
+                .is_some_and(|s| crate::blackout::ready(&s.annotations))
+                .then(|| !st.hidden.contains(&Layer::Blackout));
+            let pending = &mut self.pending;
+            crate::qc_ui::dialog(ctx, &mut st.slide_qc, targets, blackout, pending);
         }
         #[cfg(not(target_arch = "wasm32"))]
         crate::figure::window(ctx, &mut st.figures, &mut self.pending);
@@ -8182,6 +8192,19 @@ impl ViewerApp {
         let Some(s) = &mut st.slide else { return };
 
         let painter = painter.with_clip_rect(screen_e);
+        let blackout =
+            !st.hidden.contains(&Layer::Blackout) && crate::blackout::ready(&s.annotations);
+        let flagged = !st.hidden.contains(&Layer::BlackoutFlagged);
+        if blackout {
+            let size = [info.width() as f64, info.height() as f64];
+            let at = |x: f64, y: f64| {
+                let p = vp.slide_to_screen(Vec2::new(x, y), screen);
+                Pos2::new(p.x as f32, p.y as f32)
+            };
+            let slide = ERect::from_min_max(at(0.0, 0.0), at(size[0], size[1]));
+            let set = &s.annotations;
+            crate::blackout::paint(&painter, &mut s.blackout, set, size, slide, flagged);
+        }
         let opts = annotate::PaintOptions {
             show: !st.hidden.contains(&Layer::Annotations),
             fill: !st.hidden.contains(&Layer::AnnotationFill),
@@ -8236,6 +8259,9 @@ impl ViewerApp {
             if crate::notes::paint(&painter, &mut s.notes, &to_screen, hover, now) {
                 ctx.request_repaint_after(std::time::Duration::from_millis(200));
             }
+        }
+        if blackout {
+            crate::blackout::label(&painter, to_erect(clear), flagged);
         }
         let mut lens_busy = false;
         if !st.hidden.contains(&Layer::Lens) {

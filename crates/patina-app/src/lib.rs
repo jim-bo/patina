@@ -7,6 +7,7 @@ mod actions;
 mod analysis;
 mod annotate;
 mod automation;
+mod blackout;
 mod builtin;
 mod case_view;
 #[cfg(not(target_arch = "wasm32"))]

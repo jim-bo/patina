@@ -260,6 +260,14 @@ ask for a rescan or exclude it.
 millimetre across) suits resections, where such pieces are usually debris.
 Anything ignored stays visible, so a person can see what was left out.
 
+**View > Black out background** shows everything outside the tissue as black
+on a slide that QC has read, and **Black out flagged areas too** does the
+same for the areas it outlined as out of focus, fold or pen. Only the view
+changes: the slide file, copies and exports keep every pixel. This is not the
+blackout that removes patient details from a copy. Pale tissue such as fat
+and some tumors can be hidden with the glass, because QC can miss it. Draw
+round it and give it the class `Tissue` to bring it back.
+
 The outlines can be wrong or missing, and some things are not looked for at
 all: read [How well slide QC works](slide-qc-evidence.md) before relying on
 them. On a slide with no pixels of 2.6 µm or finer the three problems are not
