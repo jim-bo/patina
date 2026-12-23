@@ -939,6 +939,10 @@ struct State {
     /// The last text this app put on the clipboard, for Paste where the
     /// system clipboard can't be read (the browser, Linux).
     copied: Option<String>,
+    /// The Mac pasteboard's change count when `copied` was set: until it
+    /// moves on, nothing newer is there.
+    #[cfg(target_os = "macos")]
+    copied_at: i64,
     /// Who is running the current command.
     actor: Source,
     user: String,
@@ -3394,12 +3398,20 @@ impl Viewer for State {
 
     fn copy_text(&mut self, text: String) {
         self.copied = Some(text.clone());
+        #[cfg(target_os = "macos")]
+        {
+            self.copied_at = patina_macos::pasteboard_change_count();
+        }
         self.clipboard = Some(text);
     }
 
     fn clipboard_text(&mut self) -> Option<String> {
+        // Copied text reaches the pasteboard with the next frame (and never
+        // in a windowless test). Until then what is there is older.
         #[cfg(target_os = "macos")]
-        if let Some(t) = patina_macos::pasteboard_text() {
+        if (self.copied.is_none() || patina_macos::pasteboard_change_count() != self.copied_at)
+            && let Some(t) = patina_macos::pasteboard_text()
+        {
             return Some(t);
         }
         self.copied.clone()
@@ -5332,6 +5344,8 @@ impl ViewerApp {
                 want_export: false,
                 clipboard: None,
                 copied: None,
+                #[cfg(target_os = "macos")]
+                copied_at: 0,
                 actor: Source::User,
                 user: actions::user_name(),
                 log: ActionLog::default(),
