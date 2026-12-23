@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { test } from "node:test";
-import { outputs, plan, readWorkspace, ROOT, run } from "./test-plan.mjs";
+import { appShares, learn, outputs, plan, readTimes, readWorkspace, ROOT, run, share } from "./test-plan.mjs";
 
 const crates = readWorkspace();
 const names = crates.map((c) => c.name);
@@ -79,6 +79,36 @@ test("every crate has exactly one test job", () => {
   assert.deepEqual(placed, [...names].sort());
 });
 
+test("every app test program lands on exactly one machine", () => {
+  const { programs } = crates.find((c) => c.name === "patina-app");
+  assert.ok(programs.length > 30);
+  // With the times on file, and with none: a program without a time runs too.
+  for (const times of [readTimes(), {}]) {
+    const shares = appShares(plan(null, crates), crates, times);
+    assert.equal(shares.length, 3);
+    const placed = shares.flatMap((s) => [...s.args.matchAll(/--test (\S+)/g)].map((m) => m[1]));
+    assert.deepEqual(placed.sort(), [...programs].sort());
+    assert.equal(shares.filter((s) => s.unit && s.args.includes("--lib --bins")).length, 1);
+  }
+});
+
+test("long programs are kept apart and the shares are close", () => {
+  const shares = share(["a", "b", "c", "d"], { a: 90, b: 60, c: 30, d: 20, unit: 5 }, 2);
+  assert.deepEqual(shares.map((s) => s.programs), [["a", "d"], ["b", "c", "unit"]]);
+});
+
+test("times are read from a log of cargo test", () => {
+  const log = [
+    "2026 \x1b[1m\x1b[92m     Running\x1b[0m unittests src/lib.rs (target/ci/build/patina-app/4db2e47e7eef2aef/out/patina_app-4db2e47e7eef2aef)",
+    "2026 test result: ok. 27 passed; 0 failed; finished in 4.09s",
+    "2026      Running unittests src/main.rs (target/ci/deps/patina-7e6ccfae4b4d77ce)",
+    "2026 test result: ok. 0 passed; 0 failed; finished in 9.00s",
+    "2026      Running tests/explore.rs (target/ci/deps/explore-7e6ccfae4b4d77ce)",
+    "2026 test result: FAILED. 1 passed; 1 failed; finished in 81.24s",
+  ].join("\n");
+  assert.deepEqual(learn(log, "patina-app", ["explore"]), { unit: 4.09, explore: 81.24 });
+});
+
 test("the web parts run their own checks only", () => {
   assert.deepEqual(jobs(planned("web-shell/src/App.svelte")), ["web_shell", "worker"]);
   assert.deepEqual(jobs(planned("deploy/cloudflare/src/worker.js")), ["worker"]);
@@ -90,7 +120,9 @@ test("a crate's manifest gets the licence check", () => {
 });
 
 test("job outputs are what ci.yml reads", () => {
-  const out = outputs(planned("crates/patina-server/src/lib.rs"));
+  const p = planned("crates/patina-server/src/lib.rs");
+  const out = outputs(p, appShares(p, crates, {}));
+  assert.ok(out.includes("app=[]"));
   assert.ok(out.includes("core=package(=patina-server)"));
   assert.ok(out.includes("register=false"));
   const ci = readFileSync(`${ROOT}/.github/workflows/ci.yml`, "utf8");
