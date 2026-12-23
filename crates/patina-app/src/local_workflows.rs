@@ -591,7 +591,9 @@ fn run_classify(
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case(&tumour))
         .map_or(0.0, |(_, v)| *v);
-    outputs.insert("tumour_mm2".into(), json!(round3(tumour_mm2)));
+    if !tumour.is_empty() {
+        outputs.insert("tumour_mm2".into(), json!(round3(tumour_mm2)));
+    }
     outputs.insert("classifier".into(), json!(c.name));
     let step = step_of(t, "classify.pixels")?;
     record_step(store, t, w, project, slide, step, outputs)?;
@@ -663,7 +665,7 @@ fn run_train(
     // Which examples it learnt from, so that training again within the
     // same second still counts as new.
     let examples: Vec<String> = teach.iter().map(|s| wft::inputs_of(t, w, s, step)).collect();
-    outputs.insert("examples".to_owned(), json!(wft::digest(&examples.concat())));
+    outputs.insert("_examples".to_owned(), json!(wft::digest(&examples.concat())));
     let held_out = c.held_out.as_ref().map(crate::pixels::score_json);
     if let Some(s) = held_out.as_ref().and_then(crate::pixels::score_text) {
         outputs.insert("held_out_dice".to_owned(), json!(s));

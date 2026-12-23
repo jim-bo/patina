@@ -501,6 +501,8 @@ impl Tasks {
                         let parts: Vec<String> = r
                             .outputs
                             .iter()
+                            // Its own bookkeeping, nothing to read.
+                            .filter(|(k, _)| !k.starts_with('_'))
                             .map(|(k, v)| match v {
                                 serde_json::Value::String(s) => format!("{k} {s}"),
                                 v => format!("{k} {v}"),

@@ -792,7 +792,8 @@ fn draw_annotation(
                     let pts: Vec<Pos2> = ring.0.iter().map(|c| map(&[c.x, c.y])).collect();
                     // Drafts nobody has approved are dashed.
                     if a.extra.contains_key(patina_core::pixel_classifier::DRAFT) {
-                        painter.extend(egui::Shape::dashed_line(&pts, stroke, 8.0, 5.0));
+                        let bold = Stroke::new(stroke.width + 1.0, stroke.color);
+                        painter.extend(egui::Shape::dashed_line(&pts, bold, 8.0, 5.0));
                     } else {
                         painter.add(egui::Shape::closed_line(pts, stroke));
                     }
