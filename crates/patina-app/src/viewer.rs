@@ -565,7 +565,7 @@ impl OpenSlide {
         }
         if self.failed.is_empty() {
             self.first_error = None;
-        } else if let Some(d) = self.failed.next_try() {
+        } else if let Some(d) = self.failed.next_change() {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(d));
         }
     }

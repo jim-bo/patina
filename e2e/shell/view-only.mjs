@@ -459,15 +459,17 @@ try {
   }
 
   // ---- the tile server is away for a while: tiles that failed load by
-  // themselves once it is back ----
+  // themselves once it is back, and those the view has left meanwhile are
+  // no longer counted as errors ----
   {
     const { page, context, errors } = await freshPage();
+    held.failing = true;
     await page.goto(`${siteOrigin}/app/#/projects/${pid}/slides/${M}`);
     await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, M);
-    await waitFor(page, async () => !(await window.patina.state()).tiles_loading);
-    held.failing = true;
+    // The whole slide's tiles fail first, then those of a closer view.
+    const whole = await waitFor(page, async () => { const s = await window.patina.state(); return !s.tiles_loading && s.tile_errors; });
     await page.evaluate(() => window.patina.run("view.set", { center: [2000, 1500], zoom: 0.8 }));
-    await waitFor(page, async () => (await window.patina.state()).tile_errors > 0);
+    await waitFor(page, async (n) => (await window.patina.state()).tile_errors > n, whole);
     held.failing = false;
     check(held.failed > 0, "no tile failed, so nothing was tested");
     await waitFor(page, async () => { const s = await window.patina.state(); return s.tile_errors === 0 && !s.tiles_loading; }, undefined, 30000)
