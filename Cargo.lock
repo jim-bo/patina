@@ -3603,6 +3603,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hayro-jpeg2000"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a290bb5f51468fc428edf8099674e85ce10fdf5257d9b3cc144a3b7eb94f1776"
+dependencies = [
+ "fearless_simd 1.0.0",
+]
+
+[[package]]
 name = "hdf5-core"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6231,6 +6240,7 @@ dependencies = [
  "async-trait",
  "criterion",
  "flate2",
+ "hayro-jpeg2000",
  "hmac 0.12.1",
  "image",
  "j2k",

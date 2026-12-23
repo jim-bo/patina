@@ -10,6 +10,7 @@
 //                   Account Analytics: Read)
 //   --limit N       at most N slides this time
 //   --list FILE     only the slide addresses in FILE, one per line
+//   --redo          with --list: make those slides again even if R2 has them
 //   --max-gb N      stop when R2 holds this much of what is being made
 //                   (default 300, or 100 with --popular)
 //   --slides N      slides made at once (default 4)
@@ -71,6 +72,7 @@ async function main() {
       popular: { type: "string" },
       limit: { type: "string" },
       list: { type: "string" },
+      redo: { type: "boolean", default: false },
       "max-gb": { type: "string" },
       slides: { type: "string", default: "4" },
       server: { type: "string", default: resolve(here, "../../../target/release/patina-server") },
@@ -79,6 +81,7 @@ async function main() {
     },
   });
   if (!o.bucket && !o.keep) throw new Error("usage: warm-catalog.mjs --bucket NAME [--popular N] [--limit N] [--dry-run]");
+  if (o.redo && !o.list) throw new Error("--redo needs --list");
   const which = o.popular ? "full" : "overview";
   const cap = Number(o["max-gb"] ?? (o.popular ? 100 : 300)) * 1e9;
   const work = mkdtempSync(join(tmpdir(), "warm-catalog-"));
@@ -104,7 +107,7 @@ async function main() {
   const store = o.keep ? null : r2(o.bucket);
   const held = store ? await store.list(`packs/${which}/`) : [];
   let bytes = held.reduce((n, h) => n + h.size, 0);
-  let todo = missing(uris, which, new Set(held.map((h) => h.key)));
+  let todo = missing(uris, which, new Set(o.redo ? [] : held.map((h) => h.key)));
   console.log(`${uris.length} slides, ${todo.length} to prepare; R2 holds ${(bytes / 1e9).toFixed(1)} GB of these packs, limit ${cap / 1e9} GB`);
   if (o.limit) todo = todo.slice(0, Number(o.limit));
   if (o["dry-run"] || !todo.length) return;
@@ -134,6 +137,7 @@ async function main() {
   let done = 0;
   let made = 0;
   let failed = 0;
+  let damaged = 0;
   let refused = 0;
   const uploads = new Set();
   const log = join(o.keep ? out : process.cwd(), "warm-catalog-failed.log");
@@ -146,6 +150,11 @@ async function main() {
       feed();
     } else {
       made += r.bytes;
+      // Shown with those tiles blank.
+      if (r.damaged) {
+        damaged++;
+        appendFileSync(log, `${r.uri}\t${r.damaged} of ${r.tiles} tiles could not be read and are blank\n`);
+      }
       const finish = async () => {
         if (!store) return;
         if (r.bytes > MAX_FILE) throw new Error(`${(r.bytes / 1e9).toFixed(1)} GB is over one upload's limit`);
@@ -175,7 +184,7 @@ async function main() {
     }
   }
   await Promise.all(uploads);
-  console.log(`${done - failed} slides prepared, ${failed} failed${failed ? ` (see ${log})` : ""}, ${(made / 1e9).toFixed(2)} GB in ${((Date.now() - start) / 60_000).toFixed(1)} min`);
+  console.log(`${done - failed} slides prepared, ${failed} failed, ${damaged} with blank tiles${failed || damaged ? ` (see ${log})` : ""}, ${(made / 1e9).toFixed(2)} GB in ${((Date.now() - start) / 60_000).toFixed(1)} min`);
   if (stop) console.log(`stopped early: ${stop}`);
   if (stop && failed) process.exitCode = 1;
 }

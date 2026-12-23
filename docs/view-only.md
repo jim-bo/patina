@@ -237,7 +237,10 @@ Besides its own examples, the site shows the slides of every dataset in the
 (December 2026). Datasets for non-commercial use only and those that state no
 licence are left out, and so are scans, since a head scan can show a face and
 a third of them name no body part. `/app/#/catalog` lists the datasets, and a
-dataset's page its slides, with its licence and citation.
+dataset's page its slides, with its licence and citation. Both have filters
+(slide type, scans of the same patients, annotations, stain, organ), kept in
+the address so a filtered list can be shared. Annotations are only listed:
+the site does not draw them on catalog slides yet.
 
 Nothing about them is in the snapshot. `scripts/catalog.py` writes the lists
 from `catalog/` into `public/catalog-data/` when the site is deployed (33 MB
@@ -292,8 +295,9 @@ stopped with Ctrl+C, with some of every large dataset done, and started
 again. It stops at the storage limit. A trial on 105 slides (December 2026, 4
 cores) took 59 seconds and downloaded 1.4 GB; for the whole catalog that
 comes to about 213 GB of packs, 1 TB of downloads and 11 hours. A full pack
-is far larger, about 370 MB for one breast cancer slide. Slides that fail are
-listed in `warm-catalog-failed.log`; some published files are damaged.
+is far larger, about 370 MB for one breast cancer slide. Slides that fail, and those
+with a few blank tiles because the file could not be read there, are listed in
+`warm-catalog-failed.log`. `--list FILE --redo` makes chosen slides again.
 `--popular 20` instead makes full packs of the 20 catalog slides opened most
 in the last 30 days, from the usage counts.
 

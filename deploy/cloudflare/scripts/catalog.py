@@ -9,7 +9,8 @@ static files the Worker (src/catalog.js), the web shell and the warm-up
 
     OUT/datasets.json          the datasets that may be shown, with credits
     OUT/<dataset>/<page>.json  the slides of one page, with what is known
-    OUT/<dataset>/all.tsv      every slide in short, for the page's filter
+    OUT/<dataset>/all.tsv      every slide in short, for the page's filters
+    OUT/<dataset>/facets.json  the filters' values: [value, slides], most first
     OUT/images/<xx>.json       image id -> [dataset, page, address], by the
                                id's first two digits
 
@@ -21,6 +22,7 @@ Needs Python 3.11 and nothing else.
 """
 
 import argparse
+import collections
 import hashlib
 import json
 import re
@@ -51,7 +53,8 @@ def read_tsv(path):
 
 
 def slides(entry):
-    """The entry's slides, as dicts with `uri`, `case`, `slide` and FIELDS."""
+    """The entry's slides, as dicts with `uri`, `case`, `slide`, FIELDS and,
+    where the publisher drew on some, `marks`."""
     source = entry["source"]
     if source["adapter"] == "idc":
         default = source.get("bucket") or "idc-open-data"
@@ -62,10 +65,13 @@ def slides(entry):
     lock = ROOT / "locks" / f"{entry['id']}@{entry['version']}.lock.tsv"
     if not lock.exists():
         raise SystemExit(f"{entry['id']} has no lock: patina catalog resolve {entry['id']} -o {lock}")
-    for r in read_tsv(lock):
+    rows = read_tsv(lock)
+    drawn = {(r["case"], r["slide"]) for r in rows if r["role"] == "annotation"}
+    for r in rows:
         # The rest are masks, outlines and files that must be downloaded.
         if r["role"] == "slide" and r["action"] == "stream":
-            yield r | {"uri": r["url"]}
+            marks = "Tumour outlines" if (r["case"], r["slide"]) in drawn else ""
+            yield r | {"uri": r["url"], "marks": marks}
 
 
 def image_id(uri):
@@ -100,7 +106,8 @@ def main():
             rows.append((image, s))
         rows.sort(key=lambda r: (r[1]["case"], r[1]["slide"], r[0]))
         base = args.out / entry["id"]
-        short = ["image\tcase\tslide\tstain\torgan"]
+        short = ["image\tcase\tslide\tstain\torgan\tmarks"]
+        counts = {f: collections.Counter() for f in ("stain", "organ", "marks")}
         for at in range(0, len(rows), PAGE):
             page = []
             for image, s in rows[at : at + PAGE]:
@@ -113,8 +120,11 @@ def main():
                     "fields": {label: s[f] for f, label in FIELDS.items() if s.get(f)},
                 })
                 uris.append(s["uri"])
-                short.append("\t".join([image, s["case"], s["slide"], s["stain"], s.get("organ", "")]))
+                short.append("\t".join([image, s["case"], s["slide"], s["stain"], s.get("organ", ""), s.get("marks", "")]))
+                for f, c in counts.items():
+                    c.update([s[f]] if s.get(f) else [])
             write(base / f"{at // PAGE}.json", page)
+        write(base / "facets.json", {f: c.most_common() for f, c in counts.items()})
         (base / "all.tsv").write_text("\n".join(short) + "\n")
         datasets.append({
             "id": entry["id"],
@@ -125,6 +135,9 @@ def main():
             "licence": entry["licence"],
             "organs": entry.get("organs", []),
             "stains": entry.get("stains", []),
+            # What the slides are, and the scans the same patients have.
+            "modalities": entry.get("modalities", []),
+            "contents": entry.get("contents", []),
             "slides": len(rows),
             "pages": (len(rows) + PAGE - 1) // PAGE,
         })

@@ -1396,20 +1396,13 @@ fn decode_jpeg(mut data: Vec<u8>, samples: u32, rgb: bool) -> Result<(Vec<u8>, u
 /// `YBR_FULL*` the samples are YCbCr; unless the codestream applies its own
 /// colour transform they are turned into RGB here.
 fn decode_j2k(raw: &[u8], inst: &Instance) -> Result<Vec<u8>> {
-    let mut dec = j2k::J2kDecoder::new(raw).map_err(|e| bad(format!("JPEG 2000: {e}")))?;
-    let (w, h) = {
-        let info = dec.info();
-        (info.dimensions.0 as usize, info.dimensions.1 as usize)
+    let format = match (inst.samples, inst.bits) {
+        (1, 16) => j2k_core::PixelFormat::Gray16,
+        (1, _) => j2k_core::PixelFormat::Gray8,
+        _ => j2k_core::PixelFormat::Rgb8,
     };
-    let (fmt, n) = match (inst.samples, inst.bits) {
-        (1, 16) => (j2k_core::PixelFormat::Gray16, 2),
-        (1, _) => (j2k_core::PixelFormat::Gray8, 1),
-        _ => (j2k_core::PixelFormat::Rgb8, 3),
-    };
-    let mut px = vec![0u8; w * h * n];
-    dec.decode_into(&mut px, w * n, fmt)
-        .map_err(|e| bad(format!("JPEG 2000: {e}")))?;
-    if n == 3 && inst.ybr_j2k && !crate::tiff::codestream_mct(raw) {
+    let (mut px, ..) = crate::jpeg2000::decode(raw, format)?;
+    if format == j2k_core::PixelFormat::Rgb8 && inst.ybr_j2k && !crate::tiff::codestream_mct(raw) {
         crate::tiff::ycbcr_to_rgb(&mut px);
     }
     Ok(px)

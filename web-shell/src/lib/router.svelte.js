@@ -12,7 +12,8 @@
 //                                       through the window W wide, centred on L
 //   #/catalog[/DATASET[?page=N]]        the data catalog's slides, on a
 //                                       view-only site that shows them; N
-//                                       from 1
+//                                       from 1. Its filters are in the query
+//                                       too: q, and a key per filter
 //   #radiology=idc:UUID[&slice=N][&window=W,L] the same series, without
 //                                       saying which project it is in
 export const route = $state({
@@ -28,7 +29,12 @@ export const route = $state({
   window: null,
   dataset: null,
   page: 1,
+  /// The catalog's query, as written.
+  query: "",
 });
+
+// The catalog's filters as last set, for the links back to it.
+let datasetFilters = "";
 
 /// A link's slice and window: N from 0 in patient order; the window
 /// (width, centre) to start with, not the file's.
@@ -69,6 +75,8 @@ function parse() {
   if (parts[0] === "catalog" || asked) {
     route.dataset = asked?.dataset ?? parts[1] ?? null;
     route.page = asked?.page ?? Math.max(1, Math.trunc(Number(q.get("page"))) || 1);
+    route.query = query ?? "";
+    if (!route.dataset) datasetFilters = route.query;
     route.project = route.slide = route.scan = route.series = route.view = null;
     route.name = "catalog";
     return;
@@ -94,7 +102,8 @@ export function catalogPage(project) {
 
 export const href = {
   home: () => "#/",
-  catalog: (dataset, page = 1) => `#/catalog${dataset ? `/${encodeURIComponent(dataset)}${page > 1 ? `?page=${page}` : ""}` : ""}`,
+  catalog: (dataset, page = 1) =>
+    dataset ? `#/catalog/${encodeURIComponent(dataset)}${page > 1 ? `?page=${page}` : ""}` : `#/catalog${datasetFilters ? `?${datasetFilters}` : ""}`,
   catalogSlide: (dataset, page, image) => `#/projects/catalog.${dataset}.${page - 1}/slides/${image}`,
   project: (p) => {
     const c = catalogPage(p);
@@ -127,6 +136,13 @@ export const go = (to) => (location.hash = to.replace(/^#/, ""));
 /// The same place under another address, without a history entry.
 export function readdress(to) {
   history.replaceState(null, "", location.pathname + location.search + to);
+  parse();
+}
+
+/// Keep the catalog's filters in the address, without a history entry each.
+export function replaceQuery(query) {
+  const base = location.hash.split("?")[0];
+  history.replaceState(null, "", `${location.pathname}${base}${query ? `?${query}` : ""}`);
   parse();
 }
 

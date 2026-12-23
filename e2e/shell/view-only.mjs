@@ -124,9 +124,10 @@ const list = (path, value) => {
   mkdirSync(join(site, "catalog-data", path, ".."), { recursive: true });
   writeFileSync(join(site, "catalog-data", path), typeof value === "string" ? value : JSON.stringify(value));
 };
-list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: "Made-up tissue", description: "One generated slide.", homepage: "https://example.org", citation: "doi:10.0/none", licence: "CC-BY-4.0", organs: ["skin"], stains: ["H&E"], slides: 1, pages: 1 }] });
+list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: "Made-up tissue", description: "One generated slide.", homepage: "https://example.org", citation: "doi:10.0/none", licence: "CC-BY-4.0", organs: ["skin"], stains: ["H&E", "IHC"], modalities: ["brightfield", "CT"], contents: ["slides", "scans", "region-annotations"], slides: 1, pages: 1 }] });
 list("made-up/0.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: { Stain: "H&E", Organ: "skin" } }]);
-list("made-up/all.tsv", `image\tcase\tslide\tstain\torgan\n${packed.image}\tCASE-1\tMADE-UP-1\tH&E\tskin\n`);
+list("made-up/all.tsv", `image\tcase\tslide\tstain\torgan\tmarks\n${packed.image}\tCASE-1\tMADE-UP-1\tH&E\tskin\tTumour outlines\n`);
+list("made-up/facets.json", { stain: [["H&E", 1]], organ: [["skin", 1]], marks: [["Tumour outlines", 1]] });
 list(`images/${packed.image.slice(0, 2)}.json`, { [packed.image]: ["made-up", 0, PACKED] });
 
 // R2, from a folder: what the Worker reads. Tiles not in it come from the
@@ -468,6 +469,19 @@ try {
     await page.getByPlaceholder("Filter datasets").fill("liver");
     check(await page.getByText("0 of 1 datasets").isVisible(), "the dataset filter does not filter");
     await page.getByPlaceholder("Filter datasets").fill("skin");
+    // The filters: a sheet on a phone, a column beside the list else.
+    const pick = async (name) => {
+      if (phone) await page.getByRole("button", { name: /^Filters/ }).click();
+      await page.locator(phone ? "dialog" : "aside.filters").getByRole("button", { name }).click();
+      if (phone) await page.locator("dialog").getByRole("button", { name: /^Show 1 / }).click();
+    };
+    await pick(/^CT 1/);
+    check(page.url().includes("scans=CT"), "a picked filter is not in the address");
+    await page.reload();
+    await page.getByRole("button", { name: "Remove CT" }).waitFor({ timeout: 10000 });
+    check(await page.getByText("1 of 1 datasets").isVisible(), "a dataset with CT is not found by it");
+    await shot(page, phone ? "catalog-filters-phone" : "catalog-filters");
+    await page.getByRole("button", { name: "Remove CT" }).click();
     await page.getByRole("link", { name: /Made-up tissue/ }).click();
     await page.getByRole("heading", { name: "Made-up tissue" }).waitFor({ timeout: 10000 });
     check(await page.getByText(/CC-BY-4\.0 · doi:10\.0\/none/).isVisible(), "a dataset's page has no credit");
@@ -475,6 +489,8 @@ try {
     await search.fill("nothing-like-it");
     await page.getByText("0 found").waitFor({ timeout: 10000 });
     await search.fill("case-1 skin");
+    await page.getByText("1 found").waitFor({ timeout: 10000 });
+    await pick(/^Tumour outlines 1/);
     await page.getByText("1 found").waitFor({ timeout: 10000 });
     await waitFor(page, () => document.querySelector(".grid img")?.naturalWidth > 100);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "the catalog scrolls sideways");

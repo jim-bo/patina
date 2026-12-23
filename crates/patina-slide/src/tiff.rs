@@ -881,14 +881,7 @@ fn decode_jp2k(img: &Image, raw: &[u8]) -> Result<Vec<u8>> {
     if img.sample != SampleKind::U8 || img.samples_per_pixel != 3 {
         return Err(unsupported("JPEG 2000 other than 8-bit RGB"));
     }
-    let mut dec = j2k::J2kDecoder::new(raw).map_err(|e| bad(format!("JPEG 2000: {e}")))?;
-    let (w, h) = {
-        let info = dec.info();
-        (info.dimensions.0 as usize, info.dimensions.1 as usize)
-    };
-    let mut px = vec![0u8; w * h * 3];
-    dec.decode_into(&mut px, w * 3, j2k_core::PixelFormat::Rgb8)
-        .map_err(|e| bad(format!("JPEG 2000: {e}")))?;
+    let (mut px, w, h) = crate::jpeg2000::decode(raw, j2k_core::PixelFormat::Rgb8)?;
     if !codestream_mct(raw) {
         ycbcr_to_rgb(&mut px);
     }

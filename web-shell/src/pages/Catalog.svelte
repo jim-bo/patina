@@ -1,31 +1,80 @@
 <script>
   // The data catalog on a view-only site: its datasets, and a dataset's
-  // slides page by page. Plain HTML from static lists; opening a slide
-  // starts the viewer.
-  import { route, href } from "../lib/router.svelte.js";
+  // slides page by page, both with filters. Plain HTML from static lists;
+  // opening a slide starts the viewer.
+  import { untrack } from "svelte";
+  import { route, href, replaceQuery } from "../lib/router.svelte.js";
   import { catalog, loadCatalog, list, allSlides, cover } from "../lib/catalog.svelte.js";
+  import { filtered, counted, readPicked, writePicked } from "../lib/facets.js";
+  import Filters from "../parts/Filters.svelte";
 
   const SHOWN = 60;
-  let filter = $state("");
-  let organ = $state("");
-  let slides = $state(null);
-  let everything = $state(null);
-  let error = $state(null);
-  let words = $state("");
+  const n = (x) => x.toLocaleString();
+  const count = (x, one) => `${n(x)} ${x === 1 ? one : `${one}s`}`;
 
   $effect(() => { loadCatalog(); });
   const data = $derived(catalog.data);
   const dataset = $derived(data?.datasets.find((d) => d.id === route.dataset));
 
-  const organs = $derived([...new Set((data?.datasets ?? []).flatMap((d) => d.organs))].sort());
-  const matches = (text, q) => q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => text.toLowerCase().includes(w));
+  // ---- the filters, kept in the address ----
+  const SCANS = ["CT", "MR", "PET"];
+  const TYPES = { brightfield: "Brightfield", multiplex: "Multiplex" };
+  const MARKS = { "region-annotations": "Tumour outlines", masks: "Masks", "slide-labels": "Slide labels" };
+  const NOT_DRAWN = "Published with the dataset. This site does not draw them on the slides yet.";
+  const DATASET_GROUPS = [
+    { key: "type", label: "Slide type" },
+    { key: "scans", label: "Scans of the same patients", note: "In the dataset, but not shown in this catalog." },
+    { key: "marks", label: "Annotations", note: NOT_DRAWN },
+    { key: "stain", label: "Stain" },
+    { key: "organ", label: "Organ" },
+  ];
+  const SLIDE_GROUPS = [
+    { key: "marks", label: "Annotations", note: NOT_DRAWN },
+    { key: "stain", label: "Stain" },
+    { key: "organ", label: "Organ" },
+  ];
+  const groups = $derived(route.dataset ? SLIDE_GROUPS : DATASET_GROUPS);
+  const keys = $derived(groups.map((g) => g.key));
+  const picked = $derived(readPicked(route.query, keys));
+  // What is typed, ahead of the address by a keystroke at most.
+  let words = $state("");
+  $effect(() => {
+    const q = new URLSearchParams(route.query).get("q") ?? "";
+    untrack(() => { if (q.trim() !== words.trim()) words = q; });
+  });
+  const filtering = $derived(!!words.trim() || keys.some((k) => picked[k].length));
+  function pick(key, value) {
+    const has = picked[key].includes(value);
+    replaceQuery(writePicked(words, { ...picked, [key]: has ? picked[key].filter((v) => v !== value) : [...picked[key], value] }));
+  }
+  const clear = () => replaceQuery(writePicked(words, {}));
+  const typed = () => replaceQuery(writePicked(words, picked));
+
+  // ---- the datasets ----
+  let sort = $state("name");
+  const items = $derived((data?.datasets ?? []).map((d) => ({
+    d,
+    text: [d.id, d.title, d.description, ...d.organs, ...d.stains].join(" "),
+    has: {
+      type: d.modalities.map((m) => TYPES[m]).filter(Boolean),
+      scans: d.modalities.filter((m) => SCANS.includes(m)),
+      marks: d.contents.map((c) => MARKS[c]).filter(Boolean),
+      stain: d.stains,
+      organ: d.organs,
+    },
+  })));
   const datasets = $derived(
-    (data?.datasets ?? []).filter(
-      (d) => (!organ || d.organs.includes(organ)) && matches([d.id, d.title, d.description, ...d.organs, ...d.stains].join(" "), filter),
-    ),
+    (route.dataset ? [] : filtered(items, words, picked)).sort((a, b) => (sort === "slides" && b.d.slides - a.d.slides) || a.d.title.localeCompare(b.d.title)),
   );
 
-  // One page of a dataset.
+  // ---- a dataset's slides ----
+  let slides = $state(null);
+  let everything = $state.raw(null);
+  let values = $state.raw({});
+  let error = $state(null);
+  let most = $state(SHOWN);
+
+  // One page of it.
   $effect(() => {
     const [d, page] = [route.dataset, route.page];
     slides = null;
@@ -35,32 +84,46 @@
       .then((s) => { if (route.dataset === d && route.page === page) slides = s; })
       .catch(() => (error = "This page of the catalog could not be read."));
   });
-  // A new dataset starts with no filter; the whole list is read only when
-  // someone types.
   $effect(() => {
-    route.dataset;
-    words = "";
-    everything = null;
-  });
-  async function search() {
     const d = route.dataset;
-    if (!words.trim() || everything) return;
-    const all = await allSlides(d).catch((e) => (error = e.message, []));
-    if (route.dataset === d) everything = all;
-  }
-  const found = $derived(
-    words.trim() && everything
-      ? everything
-          .map((s, i) => ({ image: s.image, name: s.slide || s.case, page: Math.floor(i / data.page) + 1, text: `${s.case} ${s.slide} ${s.stain} ${s.organ}`, note: [s.organ, s.stain].filter(Boolean).join(", ") }))
-          .filter((s) => matches(s.text, words))
-      : null,
-  );
+    everything = null;
+    values = {};
+    if (d) list(`${d}/facets.json`).then((f) => { if (route.dataset === d) values = f; }).catch(() => {});
+  });
+  // The whole list is read only once something filters it.
+  $effect(() => {
+    const d = route.dataset;
+    if (!d || !filtering || everything || !data) return;
+    allSlides(d)
+      .then((all) => {
+        if (route.dataset !== d) return;
+        everything = all.map((s, i) => ({
+          image: s.image,
+          name: s.slide || s.case,
+          page: Math.floor(i / data.page) + 1,
+          text: `${s.case} ${s.slide} ${s.stain} ${s.organ}`,
+          note: [s.organ, s.stain].filter(Boolean).join(", "),
+          has: Object.fromEntries(SLIDE_GROUPS.map(({ key }) => [key, s[key] ? [s[key]] : []])),
+        }));
+      })
+      .catch((e) => (error = e.message));
+  });
+  $effect(() => { route.dataset; route.query; most = SHOWN; });
+  const found = $derived(route.dataset && filtering && everything ? filtered(everything, words, picked) : null);
   const shown = $derived(
     found
-      ? found.slice(0, SHOWN)
+      ? found.slice(0, most)
       : (slides ?? []).map((s) => ({ image: s.image, name: s.name, page: route.page, note: [s.fields.Organ, s.fields.Stain].filter(Boolean).join(", ") })),
   );
-  const n = (x) => x.toLocaleString();
+
+  const options = $derived(
+    !route.dataset ? counted(items, words, picked, keys) : everything && filtering ? counted(everything, words, picked, keys) : values,
+  );
+  const result = $derived(
+    !route.dataset ? count(datasets.length, "dataset") : count(found?.length ?? dataset?.slides ?? 0, "slide"),
+  );
+  // A lone value filters only when some slides are without it.
+  const offered = $derived(groups.map((g) => ({ ...g, options: options[g.key] ?? [], alone: g.key !== "stain" && g.key !== "organ" })));
 </script>
 
 <main class="page">
@@ -68,65 +131,99 @@
     <p class="muted" role="status">{catalog.asked ? "This site shows no catalog." : "Loading the catalog…"}</p>
   {:else if !route.dataset}
     <h1>Data catalog</h1>
-    <p class="muted">{n(data.slides)} slides from {data.datasets.length} public datasets, under licences that let anyone show them with credit (CC0 and CC BY). They stream from where their owners publish them. The first close-up of a slide nobody has opened yet can take several seconds.</p>
-    <div class="bar">
-      <label><span class="sr-only">Filter datasets</span><input type="search" placeholder="Filter datasets" bind:value={filter} /></label>
-      <label><span class="sr-only">Organ</span>
-        <select bind:value={organ}><option value="">Any organ</option>{#each organs as o (o)}<option>{o}</option>{/each}</select></label>
-      <span class="muted">{datasets.length} of {data.datasets.length} datasets</span>
+    <p class="muted">{n(data.slides)} slides from {data.datasets.length} public datasets, free to show with credit (CC0 and CC BY).</p>
+    <div class="with-filters">
+      <Filters groups={offered} {picked} {result} onpick={pick} onclear={clear} />
+      <div class="bar">
+        <label class="find"><span class="sr-only">Filter datasets</span><input type="search" placeholder="Filter datasets" bind:value={words} oninput={typed} /></label>
+        <label><span class="sr-only">Order</span>
+          <select bind:value={sort}><option value="name">By name</option><option value="slides">Most slides first</option></select></label>
+        <span class="muted" role="status">{datasets.length} of {data.datasets.length} datasets</span>
+      </div>
+      <ul class="sets">
+        {#each datasets as { d, has } (d.id)}
+          <li><a class="tile set" href={href.catalog(d.id)}>
+            <strong>{d.title}</strong>
+            <span class="muted">{count(d.slides, "slide")} · {d.licence}</span>
+            <span class="muted">{[d.organs.slice(0, 4).join(", ") + (d.organs.length > 4 ? ` and ${d.organs.length - 4} more` : ""), d.stains.slice(0, 3).join(", ")].filter(Boolean).join(" · ")}</span>
+            {#if has.marks.length || has.scans.length}
+              <span class="tags">
+                {#each has.marks as m (m)}<span>{m}</span>{/each}
+                {#if has.scans.length}<span>Also has {has.scans.join(", ")}</span>{/if}
+              </span>
+            {/if}
+          </a></li>
+        {:else}
+          <li class="muted">No dataset fits. Remove a filter or change the words.</li>
+        {/each}
+      </ul>
     </div>
-    <ul class="sets">
-      {#each datasets as d (d.id)}
-        <li><a class="tile set" href={href.catalog(d.id)}>
-          <strong>{d.title}</strong>
-          <span class="muted">{n(d.slides)} {d.slides === 1 ? "slide" : "slides"} · {d.licence}</span>
-          <span class="muted">{[d.organs.slice(0, 4).join(", "), d.stains.slice(0, 3).join(", ")].filter(Boolean).join(" · ")}</span>
-        </a></li>
-      {/each}
-    </ul>
   {:else if !dataset}
     <p class="error" role="alert">This site has no dataset called {route.dataset}. <a href={href.catalog()}>All datasets</a></p>
   {:else}
     <h1>{dataset.title}</h1>
     <p class="muted">{dataset.description}</p>
     <p class="credit muted">{dataset.licence} · {dataset.citation}{#if dataset.homepage}{" · "}<a href={dataset.homepage} target="_blank" rel="noopener">Dataset page</a>{/if}</p>
-    <div class="bar">
-      <label><span class="sr-only">Find slides</span><input type="search" placeholder="Find a case, slide, organ or stain" bind:value={words} oninput={search} /></label>
-      <span class="muted" role="status">
-        {#if found}{n(found.length)} found{found.length > SHOWN ? `, the first ${SHOWN} shown` : ""}
-        {:else if words.trim()}Searching…
-        {:else}{n(dataset.slides)} slides{/if}
-      </span>
+    <div class="with-filters">
+      <Filters groups={offered} {picked} {result} onpick={pick} onclear={clear} />
+      <div class="bar">
+        <label class="find"><span class="sr-only">Find slides</span><input type="search" placeholder="Find a case, slide, organ or stain" bind:value={words} oninput={typed} /></label>
+        <span class="muted" role="status">
+          {#if found}{n(found.length)} found
+          {:else if filtering}Searching…
+          {:else}{count(dataset.slides, "slide")}{/if}
+        </span>
+      </div>
+      <div class="results">
+        {#if error}
+          <p class="error" role="alert">{error}</p>
+        {:else}
+          <ul class="grid">
+            {#each shown as s (s.image)}
+              <li><a class="tile" href={href.catalogSlide(dataset.id, s.page, s.image)}>
+                <img src={cover(s.image)} alt="" loading="lazy" onerror={(e) => e.currentTarget.classList.add("none")} />
+                <span class="name">{s.name}</span>
+                {#if s.note}<span class="muted small">{s.note}</span>{/if}
+              </a></li>
+            {/each}
+          </ul>
+          {#if found && found.length > most}
+            <p class="pages"><button type="button" onclick={() => (most += SHOWN)}>Show more ({n(found.length - most)} left)</button></p>
+          {:else if !filtering && dataset.pages > 1}
+            <nav class="pages" aria-label="Pages">
+              {#if route.page > 1}<a href={href.catalog(dataset.id, route.page - 1)}>Previous</a>{/if}
+              <span class="muted">Page {route.page} of {dataset.pages}</span>
+              {#if route.page < dataset.pages}<a href={href.catalog(dataset.id, route.page + 1)}>Next</a>{/if}
+            </nav>
+          {/if}
+        {/if}
+      </div>
     </div>
-    {#if error}
-      <p class="error" role="alert">{error}</p>
-    {:else}
-      <ul class="grid">
-        {#each shown as s (s.image)}
-          <li><a class="tile" href={href.catalogSlide(dataset.id, s.page, s.image)}>
-            <img src={cover(s.image)} alt="" loading="lazy" onerror={(e) => e.currentTarget.classList.add("none")} />
-            <span class="name">{s.name}</span>
-            {#if s.note}<span class="muted small">{s.note}</span>{/if}
-          </a></li>
-        {/each}
-      </ul>
-      {#if !found && dataset.pages > 1}
-        <nav class="pages" aria-label="Pages">
-          {#if route.page > 1}<a href={href.catalog(dataset.id, route.page - 1)}>Previous</a>{/if}
-          <span class="muted">Page {route.page} of {dataset.pages}</span>
-          {#if route.page < dataset.pages}<a href={href.catalog(dataset.id, route.page + 1)}>Next</a>{/if}
-        </nav>
-      {/if}
-    {/if}
   {/if}
 </main>
 
 <style>
-  .sets { list-style: none; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); }
-  .set { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; height: 100%; box-sizing: border-box; }
+  .sets { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); }
+  .set { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; height: 100%; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; font-size: 13px; }
+  .tags span { background: var(--raised); border-radius: 4px; padding: 1px 7px; }
   .credit { overflow-wrap: anywhere; }
   .pages { display: flex; gap: 16px; align-items: center; justify-content: center; margin: 20px 0; }
-  .pages a { padding: 10px 14px; }
-  img:global(.none) { visibility: hidden; }
+  .pages a, .pages button { padding: 10px 14px; }
+  select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  /* No picture yet: the card is its text, not an empty box. */
+  img:global(.none) { display: none; }
   .grid .small { padding: 0 10px 8px; }
+  @media (min-width: 900px) {
+    .with-filters { display: grid; grid-template-columns: 240px minmax(0, 1fr); column-gap: 28px; align-content: start; }
+    .with-filters > :global(*) { grid-column: 2; }
+    .with-filters > :global(.filters) { grid-column: 1; grid-row: 1 / span 20; }
+  }
+  @media (max-width: 899px) {
+    .bar { gap: 10px; }
+    .find { flex: 1 1 100%; }
+    .find input { width: 100%; min-height: 44px; font-size: 16px; }
+    select { min-height: 40px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  }
 </style>
