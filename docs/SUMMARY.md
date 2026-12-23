@@ -48,6 +48,7 @@
 # AI and agents
 
 - [Driving Patina from an AI agent (MCP)](mcp.md)
+- [Which AI may see patient data](ai-approval.md)
 - [Agent notes](notes.md)
 - [Claude Code](claude-code.md)
 

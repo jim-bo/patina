@@ -115,6 +115,8 @@ CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
     BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
 "#;
 
+#[path = "ai_db.rs"]
+mod ai_db;
 #[path = "dicom_db.rs"]
 mod dicom_db;
 #[path = "figure_db.rs"]
@@ -129,6 +131,7 @@ mod study_db;
 mod view_db;
 #[path = "workflow_db.rs"]
 mod workflow_db;
+pub use ai_db::{AiConnection, AiToken, NewAiConnection};
 pub use dicom_db::Claim;
 pub use figure_db::FigureRow;
 pub use image_db::{ImageRow, image_id};
@@ -360,6 +363,7 @@ impl Db {
         study_db::create(&conn).map_err(db)?;
         workflow_db::create(&conn).map_err(db)?;
         figure_db::create(&conn).map_err(db)?;
+        ai_db::create(&conn).map_err(db)?;
         view_db::create(&conn).map_err(db)?;
         dicom_db::create(&conn).map_err(db)?;
         let images_new = image_db::create(&conn).map_err(db)?;
