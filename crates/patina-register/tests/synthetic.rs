@@ -116,6 +116,22 @@ fn non_rigid_recovers_a_bump() {
     assert_eq!(reg.error_before_warp, rigid.error);
 }
 
+/// A slide that was only turned has nothing to bend: the rigid result is
+/// kept, with its error.
+#[test]
+fn a_slide_that_was_only_turned_is_not_bent() {
+    let (fixed, moving, _) = pair(false);
+    let opts = Options {
+        method: Method::NonRigid,
+        ..Options::default()
+    };
+    let r = register(&fixed, &moving, &opts).unwrap();
+    assert_eq!(r.transform.kind(), "affine", "{:?}", r.notes);
+    assert_eq!(r.status, RegistrationStatus::Verified, "{r:?}");
+    assert!(r.error.is_some() && r.error_before_warp.is_none());
+    assert!(r.notes.iter().any(|n| n.contains("kept the rigid result")));
+}
+
 /// Two different tissues with the same outline, which the rough guess lines
 /// up: no error is invented, and nothing is bent to fit
 /// unless asked.
