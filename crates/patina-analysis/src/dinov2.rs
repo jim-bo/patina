@@ -118,7 +118,8 @@ impl Dinov2 {
                 .to_dtype(DType::F32)
                 .map_err(e)
         };
-        let norm = |p: &str| Ok::<_, String>((get(&format!("{p}.weight"))?, get(&format!("{p}.bias"))?));
+        let norm =
+            |p: &str| Ok::<_, String>((get(&format!("{p}.weight"))?, get(&format!("{p}.bias"))?));
         let linear = |p: &str| {
             let (w, b) = norm(p)?;
             Ok::<_, String>(Linear::new(w, Some(b)))
@@ -217,11 +218,7 @@ impl Encoder for Dinov2 {
         PATCH
     }
 
-    fn embed(
-        &self,
-        img: &Rgb,
-        want: &(dyn Fn(usize, usize) -> bool + Sync),
-    ) -> Result<Embedding> {
+    fn embed(&self, img: &Rgb, want: &(dyn Fn(usize, usize) -> bool + Sync)) -> Result<Embedding> {
         let (cols, rows) = (img.width.div_ceil(PATCH), img.height.div_ceil(PATCH));
         let mut data = vec![0f32; cols * rows * self.dim];
         let mut tiles = Vec::new();
@@ -252,10 +249,7 @@ impl Encoder for Dinov2 {
                 }
             }
             let out = self.forward(x, batch.len()).map_err(e)?;
-            for ((tx, ty), v) in batch
-                .iter()
-                .zip(out.chunks_exact(GRID * GRID * self.dim))
-            {
+            for ((tx, ty), v) in batch.iter().zip(out.chunks_exact(GRID * GRID * self.dim)) {
                 for r in 0..GRID.min(rows - ty) {
                     let n = GRID.min(cols - tx) * self.dim;
                     data[((ty + r) * cols + tx) * self.dim..][..n]

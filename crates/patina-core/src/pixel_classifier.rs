@@ -551,8 +551,8 @@ impl Head {
             for (r, c) in z.iter().zip(y) {
                 softmax(&ahead, r, &mut p);
                 for (j, gj) in g.iter_mut().enumerate() {
-                    let d = (p[j] - f32::from(u8::from(usize::from(*c) == j)))
-                        * share[usize::from(*c)];
+                    let d =
+                        (p[j] - f32::from(u8::from(usize::from(*c) == j))) * share[usize::from(*c)];
                     axpy(&mut gj[..dim], d, r);
                     gj[dim] += d;
                 }
@@ -894,7 +894,9 @@ impl PixelClassifier {
             .filter(|(x, y)| forest.predict(x) == **y)
             .count();
         let accuracy = share_right(right, vx.len());
-        Ok(Self::new(name, classes, um_per_px, forest, None, &ys, accuracy))
+        Ok(Self::new(
+            name, classes, um_per_px, forest, None, &ys, accuracy,
+        ))
     }
 
     /// Learn `classes` from what `encoder` sees in the examples' cells. At

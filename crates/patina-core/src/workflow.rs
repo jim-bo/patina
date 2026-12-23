@@ -2577,7 +2577,12 @@ mod tests {
         assert_eq!(states(&s), [Ready, Waiting, Waiting, Waiting]);
         put(&mut s, "examples", Done, areas("1"));
         assert_eq!(states(&s), [Done, Ready, Waiting, Waiting]);
-        put(&mut s, "learn", Done, serde_json::json!({"trained_at": "1"}));
+        put(
+            &mut s,
+            "learn",
+            Done,
+            serde_json::json!({"trained_at": "1"}),
+        );
         put(&mut s, "map", Done, serde_json::json!({"tumor_mm2": 1.0}));
         assert_eq!(states(&s), [Done, Done, Done, Ready]);
         // Sent back: the examples are open again and the map waits.
@@ -2587,10 +2592,20 @@ mod tests {
         // map again.
         put(&mut s, "examples", Done, areas("2"));
         assert_eq!(states(&s), [Done, Stale, Waiting, Waiting]);
-        put(&mut s, "learn", Done, serde_json::json!({"trained_at": "2"}));
+        put(
+            &mut s,
+            "learn",
+            Done,
+            serde_json::json!({"trained_at": "2"}),
+        );
         assert_eq!(states(&s)[1..], [Done, Stale, Waiting]);
         put(&mut s, "map", Done, serde_json::json!({"tumor_mm2": 1.2}));
-        put(&mut s, "check", Done, serde_json::json!({"verdict": "approve"}));
+        put(
+            &mut s,
+            "check",
+            Done,
+            serde_json::json!({"verdict": "approve"}),
+        );
         assert_eq!(states(&s), [Done; 4]);
         // A held-out slide has nothing to do.
         let held = slide("h", &[("study", "Classifier use", "held out")]);
@@ -2605,7 +2620,8 @@ mod tests {
     #[test]
     fn example_areas_are_counted_with_a_digest_of_their_shapes() {
         let f = |id: &str, class: &str, x: f64, extra: serde_json::Value| {
-            let mut p = serde_json::json!({"objectType": "annotation", "classification": {"name": class}});
+            let mut p =
+                serde_json::json!({"objectType": "annotation", "classification": {"name": class}});
             for (k, v) in extra.as_object().unwrap() {
                 p[k] = v.clone();
             }
@@ -2624,7 +2640,12 @@ mod tests {
             f("1", "Tumor", 0.0, draft),
             f("2", "Stroma", 20.0, none.clone()),
             f("3", "Other", 40.0, none.clone()),
-            f("4", "Tumor", 0.0, serde_json::json!({"pixelClassifier": "x"})),
+            f(
+                "4",
+                "Tumor",
+                0.0,
+                serde_json::json!({"pixelClassifier": "x"}),
+            ),
         ]);
         assert_eq!(a["areas"], serde_json::json!({"Tumor": 1, "Stroma": 1}));
         // Approving a draft does not change what is taught; moving it does.

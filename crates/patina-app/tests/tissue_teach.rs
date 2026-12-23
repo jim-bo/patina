@@ -229,8 +229,7 @@ fn a_person_corrects_approves_and_retrains() {
     assert!(h.query_by_label("1 Tumor, 1 Stroma").is_some());
     let f = run(&mut h, "objects.get", json!({}));
     assert_eq!(
-        f["features"][0]["properties"]["approved"]["drafted_by"],
-        "agent",
+        f["features"][0]["properties"]["approved"]["drafted_by"], "agent",
         "{f}"
     );
 

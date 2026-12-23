@@ -56,9 +56,11 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `classify.dialog` | Pixel classifier… | yes |  |  | Open the pixel classifier dialog: the open slide's annotation classes to learn from, and the classifiers kept. Returns both. |
-| `classify.train` | Train pixel classifier | yes |  |  | Train a pixel classifier on the area annotations of the given classes on slides (default the open slide): a random forest on stain, texture and edge features at one resolution. Kept in the settings folder; returns its accuracy on held-back example pixels. |
+| `classify.train` | Train pixel classifier | yes |  |  | Train a pixel classifier on the area annotations of the given classes on slides (default the open slide): a random forest on stain, texture and edge features at one resolution, or with a model, a classifier on what the model sees. Slides with the pair Classifier use = held out are never learnt from; the areas drawn on them score the result. Kept in the settings folder; returns its accuracy on held-back examples and its score on the held-out slides. |
 | `classify.pixels` | Apply pixel classifier | yes |  |  | Label every pixel of slides with a pixel classifier: one annotation per class (replacing the classifier's earlier ones) and each class's area in mm² as pairs under source classify. Glass is left out. |
-| `classify.list` | List pixel classifiers | yes | yes |  | The pixel classifiers kept: name, classes, resolution, accuracy, example pixels per class. |
+| `classify.score` | Score pixel classifier | yes |  |  | Compare a pixel classifier's map with the areas people drew on the project's held-out slides (pair Classifier use = held out): dice, precision and recall per class, and the share of labelled pixels it gets right. Kept with the classifier. |
+| `classify.approve-drafts` | Approve drafted example areas | yes |  |  | Approve the example areas an agent drafted (objects.add with draft) on slides, so classifiers learn from them. A person's to do: refused to agents. |
+| `classify.list` | List pixel classifiers | yes | yes |  | The pixel classifiers kept: name, classes, resolution, accuracy, examples per class, the pretrained model it learnt from, whether unapproved drafts were learnt from, and its score on held-out slides. |
 | `classify.delete` | Delete pixel classifier | yes |  |  | Delete a kept pixel classifier. Annotations it made stay. |
 
 ## `compare`

@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use patina_core::project::{ProjectStore, SlideQuery};
 use patina_core::pixel_classifier as pc;
+use patina_core::project::{ProjectStore, SlideQuery};
 use patina_core::work::{self, Workflow};
 use patina_core::workflow::{self as wft, TemplateSummary};
 use patina_core::{Detector, Slide};
@@ -664,8 +664,14 @@ fn run_train(
     outputs.insert("slides".to_owned(), json!(teach.len()));
     // Which examples it learnt from, so that training again within the
     // same second still counts as new.
-    let examples: Vec<String> = teach.iter().map(|s| wft::inputs_of(t, w, s, step)).collect();
-    outputs.insert("_examples".to_owned(), json!(wft::digest(&examples.concat())));
+    let examples: Vec<String> = teach
+        .iter()
+        .map(|s| wft::inputs_of(t, w, s, step))
+        .collect();
+    outputs.insert(
+        "_examples".to_owned(),
+        json!(wft::digest(&examples.concat())),
+    );
     let held_out = c.held_out.as_ref().map(crate::pixels::score_json);
     if let Some(s) = held_out.as_ref().and_then(crate::pixels::score_text) {
         outputs.insert("held_out_dice".to_owned(), json!(s));

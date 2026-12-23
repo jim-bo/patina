@@ -637,7 +637,8 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, examples: &str, pending: &mut Vec<Ed
         };
         // Items the slide answers itself, when the sheet is saved.
         let counted = matches!(
-            item["type"].as_str(), Some("annotations" | "thresholds" | "examples")
+            item["type"].as_str(),
+            Some("annotations" | "thresholds" | "examples")
         );
         match item["type"].as_str().unwrap_or_default() {
             "annotations" => {

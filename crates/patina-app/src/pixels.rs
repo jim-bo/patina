@@ -266,7 +266,11 @@ pub fn run<H: PixelHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, Str
                     v["trained_on"]
                         .as_object()
                         .map_or(0, |m| m.values().filter_map(Value::as_u64).sum::<u64>()),
-                    if v["model"].is_null() { "pixels" } else { "patches" },
+                    if v["model"].is_null() {
+                        "pixels"
+                    } else {
+                        "patches"
+                    },
                     v["accuracy"].as_f64().unwrap_or(0.0) * 100.0,
                     score_text(&v["held_out"]).map_or_else(String::new, |s| format!(
                         " On held-out slides (1 is perfect): {s}."
@@ -329,7 +333,11 @@ fn open_dialog<H: PixelHost>(h: &mut H, args: &Value) -> Result<Value, String> {
         .collect();
     let d = Dialog {
         name: "Tissue".into(),
-        um: if models.is_empty() { DEFAULT_UM } else { MODEL_UM },
+        um: if models.is_empty() {
+            DEFAULT_UM
+        } else {
+            MODEL_UM
+        },
         model: models.first().map(|m| m.0.clone()).unwrap_or_default(),
         models,
         drafts,
