@@ -129,11 +129,11 @@ fn slide_qc_runs_on_a_library_project() {
     settle(&mut h);
     assert_eq!(
         states(&mut h, &project, &wid, "big.svs"),
-        ["done", "done", "done", "ready"]
+        ["done", "done", "done", "done", "ready"]
     );
     assert_eq!(
         states(&mut h, &project, &wid, "thin.svs"),
-        ["done", "done", "failed", "sent_back"]
+        ["done", "done", "failed", "done", "sent_back"]
     );
     shot(&mut h, "local-qc-progress.png");
     run(
@@ -188,7 +188,7 @@ fn slide_qc_runs_on_a_library_project() {
     assert!(h.query_by_label_contains("Done by").is_some());
     assert_eq!(
         states(&mut h, &project, &wid, "thin.svs"),
-        ["done", "done", "failed", "done"]
+        ["done", "done", "failed", "done", "done"]
     );
     shot(&mut h, "local-qc-check.png");
 
@@ -228,7 +228,7 @@ fn slide_qc_runs_on_a_library_project() {
     settle(&mut h);
     assert_eq!(
         states(&mut h, &project, &wid, "thin.svs"),
-        ["done", "done", "failed", "done"]
+        ["done", "done", "failed", "done", "done"]
     );
 }
 
@@ -409,4 +409,54 @@ fn slide_qc_cases_go_through_review_mode() {
             "QC check {qc:?} over the PHI sheet {sheet:?}"
         );
     }
+}
+
+/// Analyze > Slide QC… on a project: the smallest piece that counts is
+/// picked, the slides are measured with it, and the dialog says so.
+#[test]
+fn the_dialog_measures_with_the_smallest_piece_picked() {
+    let dir = tempfile::tempdir().unwrap();
+    let one = dir.path().join("one.svs");
+    patina_phi::synth::tissue_slide(&one, 512, 200.0, true, 8.0).unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "QC lab" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": [one.to_string_lossy()] }),
+    );
+    settle(&mut h);
+    run(&mut h, "qc.dialog", json!({}));
+    settle(&mut h);
+    h.get_by_label("Resections").click();
+    h.run_steps(2);
+    h.get_by_label("Check all slides").click();
+    settle(&mut h);
+    // 8 µm pixels are too coarse for the outlines of folds and the rest.
+    assert!(
+        h.query_by_label_contains("mm² of tissue").is_some()
+            && h.query_by_label_contains("were not outlined").is_some()
+    );
+    shot(&mut h, "slide-qc-dialog.png");
+    let r = run(&mut h, "qc.check", json!({ "all": true }));
+    assert_eq!(r["slides"][0]["min_part_mm2"], 0.02, "{r}");
+    let s = run(&mut h, "qc.status", json!({}));
+    assert_eq!(s["running"], false, "{s}");
+    assert_eq!(s["slides"][0]["min_part_mm2"], 0.25, "{s}");
+    let e = h
+        .state_mut()
+        .invoke(
+            "qc.check",
+            &json!({ "all": true, "min_part_mm2": -1 }),
+            Source::Agent,
+        )
+        .unwrap_err();
+    assert!(e.contains("mm²"), "{e}");
+    h.get_by_label("Close").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Check all slides").is_none());
 }

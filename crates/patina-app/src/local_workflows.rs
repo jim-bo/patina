@@ -303,7 +303,7 @@ fn run(
                 any = true;
                 let s = all.iter().find(|s| &s.id == slide).ok_or("slide gone")?;
                 let r = match job.as_str() {
-                    "qc" => run_qc(store, project, slide, uri),
+                    "qc" => run_qc(store, &t, &w, project, slide, uri),
                     "classify.pixels" => run_classify(store, tools, &t, &w, project, s),
                     "analysis.detect" => run_detect(store, tools, &t, &w, project, s),
                     "multiplex.score" => run_score(store, &t, &w, project, s),
@@ -336,8 +336,16 @@ fn run(
     Ok(json!({ "jobs": [], "slides": out.len(), "measured": out, "sent_back": sent_back }))
 }
 
-fn run_qc(store: &LocalStore, project: &str, slide: &str, uri: &str) -> Result<Value, String> {
-    let r = patina_phi::qc::check_path(std::path::Path::new(uri))?;
+fn run_qc(
+    store: &LocalStore,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &str,
+    uri: &str,
+) -> Result<Value, String> {
+    let options = patina_phi::qc::Options::from_value(&wft::setting(t, w, "min_part_mm2"))?;
+    let r = patina_phi::qc::check_path(std::path::Path::new(uri), &options)?;
     block_on(patina_phi::qc::record(
         store,
         &project.to_owned(),
@@ -347,6 +355,7 @@ fn run_qc(store: &LocalStore, project: &str, slide: &str, uri: &str) -> Result<V
     .map_err(|e| e.to_string())?;
     Ok(json!({
         "tissue_mm2": r.tissue_mm2,
+        "usable_mm2": r.usable_mm2,
         "blur": r.blur,
         "pen_marks": r.pen_marks,
     }))
@@ -354,13 +363,7 @@ fn run_qc(store: &LocalStore, project: &str, slide: &str, uri: &str) -> Result<V
 
 /// A run's setting as text, or the template's default.
 fn setting(t: &wft::Template, w: &Workflow, name: &str) -> String {
-    let v = w
-        .settings
-        .get(name)
-        .cloned()
-        .or_else(|| t.setting_default(name))
-        .unwrap_or_default();
-    match v {
+    match wft::setting(t, w, name) {
         Value::String(s) => s,
         Value::Null => String::new(),
         v => v.to_string(),

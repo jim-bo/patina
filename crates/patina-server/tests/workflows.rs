@@ -588,10 +588,14 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
             .map(|x| x.as_str().unwrap().to_owned())
             .collect()
     };
-    assert_eq!(states(&s, "A"), ["done", "done", "done", "ready"], "{s}");
+    assert_eq!(
+        states(&s, "A"),
+        ["done", "done", "done", "done", "ready"],
+        "{s}"
+    );
     assert_eq!(
         states(&s, "B"),
-        ["done", "done", "failed", "sent_back"],
+        ["done", "done", "failed", "done", "sent_back"],
         "{s}"
     );
     // The tissue is outlined.
@@ -678,7 +682,7 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
         json!({"slide": ids[1], "step": "review", "answers": {"verdict": "rescan", "reasons": ["too little tissue"]}}),
     );
     assert_eq!(code, 200, "{r}");
-    assert_eq!(r["states"][3]["state"], "done", "{r}");
+    assert_eq!(r["states"][4]["state"], "done", "{r}");
     // The admin is not a reviewer of this run.
     let (code, _) = post(
         &t,
@@ -694,7 +698,7 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
         json!({"project": p, "workflow": wid}),
     ))
     .clone();
-    assert_eq!(s["grid"]["steps"][3]["counts"]["done"], 1, "{s}");
+    assert_eq!(s["grid"]["steps"][4]["counts"]["done"], 1, "{s}");
     assert_eq!(alice.my_work().unwrap().tasks.len(), 1);
 
     // Measured again with other numbers, the answer goes stale and comes
@@ -713,7 +717,7 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
         json!({"project": p, "workflow": wid}),
     ))
     .clone();
-    assert_eq!(states(&s, "B")[3], "stale", "{s}");
+    assert_eq!(states(&s, "B")[4], "stale", "{s}");
     let mine = alice.my_work().unwrap();
     assert!(
         mine.tasks
@@ -728,7 +732,7 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
         json!({"slide": ids[1], "step": "review", "answers": {"verdict": "exclude"}}),
     );
     assert_eq!(code, 200, "{r}");
-    assert_eq!(r["states"][3]["state"], "done", "{r}");
+    assert_eq!(r["states"][4]["state"], "done", "{r}");
     let audit = alice.audit_log(Some(&p), 50).unwrap();
     for a in ["workflow_run", "slide_qc", "workflow_answer"] {
         assert!(audit.iter().any(|e| e.action == a), "{a}");

@@ -124,7 +124,7 @@ fn qc_says_what_it_did_to_the_annotations() {
         },
     ))
     .unwrap();
-    let square = |x: f64| vec![[x, 0.0], [x + 50.0, 0.0], [x + 50.0, 50.0], [x, 50.0]];
+    let square = |x: f64| vec![vec![[x, 0.0], [x + 50.0, 0.0], [x + 50.0, 50.0], [x, 50.0]]];
     let mut r = QcReport {
         tissue: vec![square(0.0), square(100.0), square(200.0)],
         stain: "#d096be".into(),
