@@ -45,6 +45,8 @@ Patina is in early development and for research use only, not for diagnosis.
   tool](docs/mcp.md), and agents can leave [notes on a slide](docs/notes.md)
   for you to review.
 
+Where Patina is going, and how far it is, is in [the plan](planning/README.md).
+
 [Getting around](docs/getting-around.md) shows where each of these is in the
 app. The full manual is at
 [jim-bo.github.io/patina](https://jim-bo.github.io/patina/), built from
