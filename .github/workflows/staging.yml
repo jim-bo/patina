@@ -1,0 +1,92 @@
+# A staging copy of patina.bio (docs/view-only.md, "Staging"), to look at web
+# work before it goes live. main's copy follows main; a pull request that
+# changes the web side gets a copy of its own, linked from the pull request
+# ("View deployment"), renewed at every push and deleted when it closes.
+#
+# These are previews of a Worker of their own, patina-staging. Nothing here
+# deploys or changes patina.bio: that stays with view-only.yml, by hand.
+#
+# Uses the same secrets as view-only.yml.
+name: Staging
+
+on:
+  push:
+    branches: [main]
+    # What the site is built from: the shell and the pages, the Worker, and
+    # the crates in the browser build.
+    paths:
+      - web-shell/**
+      - deploy/cloudflare/**
+      - catalog/**
+      - crates/patina-app/**
+      - crates/patina-api/**
+      - crates/patina-core/**
+      - crates/patina-radiology/**
+      - crates/patina-remote/**
+      - crates/patina-stats/**
+      - .github/actions/site/**
+      - .github/workflows/staging.yml
+  workflow_dispatch:
+
+concurrency:
+  group: staging-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Previews are in open beta, so a new Wrangler is taken on purpose.
+  WRANGLER: wrangler@4.177.0
+  # The copy's name, and the start of its address.
+  COPY: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}
+
+jobs:
+  deploy:
+    name: staging copy
+    # A fork's pull request has no secrets to deploy with.
+    if: >-
+      github.event.action != 'closed' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event_name == 'pull_request' && 'preview' || 'staging' }}
+      url: ${{ steps.copy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/site
+      - name: Put up the copy
+        id: copy
+        working-directory: deploy/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
+        run: |
+          node scripts/config.mjs --staging
+          npx --yes "$WRANGLER" preview --config wrangler.generated.json --name "$COPY"
+          url=$(jq -er 'select(.type == "preview") | .preview_urls[0]' "$WRANGLER_OUTPUT_FILE_PATH")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Staging copy \`$COPY\`: $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the copy
+        working-directory: deploy/cloudflare
+        env:
+          URL: ${{ steps.copy.outputs.url }}
+        run: node scripts/check-live.mjs "$URL"
+
+  delete:
+    name: delete the copy
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete it
+        working-directory: deploy/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node scripts/config.mjs --staging
+          npx --yes "$WRANGLER" preview delete --config wrangler.generated.json --name "$COPY" --skip-confirmation

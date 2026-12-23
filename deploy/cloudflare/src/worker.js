@@ -173,7 +173,8 @@ async function limited(limiter, request) {
 async function ask(request, env, image, uri, path) {
   // The tile server has no database: it is told the image's slide URI.
   const headers = uri ? { "x-patina-uri": uri } : {};
-  if (env.TILE_ORIGIN) return fetch(`${env.TILE_ORIGIN.replace(/\/$/, "")}${path}`, { headers });
+  // dnt: a Patina site asked this way must not count it as a visitor.
+  if (env.TILE_ORIGIN) return fetch(`${env.TILE_ORIGIN.replace(/\/$/, "")}${path}`, { headers: { ...headers, dnt: "1" } });
   if (!env.TILE_SERVER || !uri) return error(404, "not_found", "this tile is not cached yet");
   const over = await limited(env.RENDER_LIMIT, request);
   if (over) return over;

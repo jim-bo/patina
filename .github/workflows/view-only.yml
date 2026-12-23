@@ -32,61 +32,12 @@ concurrency:
   group: view-only-deploy
   cancel-in-progress: false
 
-env:
-  TRUNK_VERSION: "0.22.2"
-  MDBOOK_VERSION: "0.5.3"
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: view-only-web
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install trunk and mdbook
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          curl -fsSL --retry 3 "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$HOME/.local/bin"
-          curl -fsSL --retry 3 "https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Test the Worker
-        run: npm test
-        working-directory: deploy/cloudflare
-      # The finished wasm viewer, under a hash of everything it is built
-      # from: a change to only the shell, the docs' pages or the Worker
-      # skips the compile.
-      - name: Hash the viewer's code
-        id: wasm
-        run: echo "hash=$(scripts/wasm-inputs.sh)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: viewer
-        with:
-          path: crates/patina-app/dist
-          key: web-viewer-${{ steps.wasm.outputs.hash }}
-      - name: Build the web viewer
-        run: scripts/build-web.sh ${{ steps.viewer.outputs.cache-hit == 'true' && '--shell-only' || '' }}
-      - uses: actions/cache/save@v4
-        if: steps.viewer.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        with:
-          path: crates/patina-app/dist
-          key: web-viewer-${{ steps.wasm.outputs.hash }}
-      - name: Build the docs and lay out the site
-        run: |
-          mdbook build
-          rm -rf deploy/cloudflare/public/docs
-          deploy/cloudflare/scripts/app.sh crates/patina-app/dist deploy/cloudflare/public/app
-          cp -r target/book deploy/cloudflare/public/docs
-          # The data catalog's slide lists, for the slides anyone may show.
-          rm -rf deploy/cloudflare/public/catalog-data
-          python3 deploy/cloudflare/scripts/catalog.py deploy/cloudflare/public/catalog-data
+      - uses: ./.github/actions/site
       - name: Configure
         working-directory: deploy/cloudflare
         run: |
