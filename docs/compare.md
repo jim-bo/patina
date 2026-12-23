@@ -140,6 +140,33 @@ command instead.
 `compare.map-point {"point_px": [x, y]}` gives the matching place on the other
 slide, with how far to trust it.
 
+### Checking many alignments
+
+**Compare > Check alignments…** goes through every aligned pair of the
+project in one window. The list has each pair once, with the alignment that is
+in use, in the order to look at them: failed, not verified (the least matched
+first), then verified, starting with those where some of the tissue matched
+nowhere. Up and down arrows move through it.
+
+Each pair has one picture, drawn in the background from the slides themselves:
+
+- **Left, large:** the whole tissue with the nuclei of the first slide in
+  magenta and of the second, moved onto it, in green. Where they agree they are
+  white, so a tear, a missing piece or the wrong slide shows at once.
+- **Left, small:** each slide alone. The dots are the places checked: blue
+  within 5 µm, yellow within 30 µm, red further off, a ring where nothing
+  matched.
+- **Right:** four places up close, picked by rule and not for looks. The first
+  is the worst match, the second a place with no match if there is one, and the
+  others are spread out. Click one to open both slides there.
+
+A bent slide matches the checked places too easily, because it was bent to
+them, so judge it by the nuclei. The picture changes no status: to verify a
+pair, place [check points](#check-points-measuring-any-alignment). Agents get
+the same list from `registration.worklist` and the picture as a PNG file from
+`registration.picture`. All of this is in the desktop app; the browser has no
+registrations yet.
+
 ## Overlay and lens
 
 `compare.overlay {"slide": "<id>", "opacity": 0.5}` draws another slide over
