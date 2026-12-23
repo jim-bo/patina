@@ -29,7 +29,7 @@ cite = "GrandQC: tissue and multi-class artefact segmentation"
 
 [[step]]
 id = "metrics"
-name = "Focus, fold, bubble, pen and stain metrics"
+name = "Focus, fold, pen and stain metrics"
 kind = "auto"
 on = "slide"
 needs = ["masks"]

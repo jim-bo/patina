@@ -1,4 +1,4 @@
-//! Blur, folds, air bubbles and pen on H&E tissue, outlined by a small
+//! Blur, folds and pen on H&E tissue, outlined by a small
 //! built-in model.
 //!
 //! The model is a U-Net of 0.9 million weights that reads the slide at about
@@ -34,7 +34,8 @@ const KEEP: usize = WINDOW - 2 * MARGIN;
 
 static WEIGHTS: &[u8] = include_bytes!("../models/qc-artefacts.onnx");
 
-/// What the model looks for, in the order of its answers.
+/// What the model looks for, in the order of its answers. Its bubbles are
+/// not used ([`Kind::outlined`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -46,6 +47,12 @@ pub enum Kind {
 
 impl Kind {
     pub const ALL: [Kind; 4] = [Kind::Blur, Kind::Fold, Kind::Bubble, Kind::Pen];
+
+    /// Whether slide QC outlines it. Bubbles are off: on slides that people
+    /// labelled, five in six of the outlines were wrong.
+    pub fn outlined(self) -> bool {
+        self != Kind::Bubble
+    }
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -106,7 +113,7 @@ fn reading(src: &dyn TileSource) -> Result<(usize, u32, f64), String> {
         .ok_or("the slide has no pixel size")?;
     if mpp > COARSEST_UM {
         return Err(format!(
-            "the slide's finest pixels are {mpp:.1} µm; blur, folds, bubbles and pen need {COARSEST_UM} µm or finer"
+            "the slide's finest pixels are {mpp:.1} µm; blur, folds and pen need {COARSEST_UM} µm or finer"
         ));
     }
     let full = info.width() as f64;
@@ -187,6 +194,9 @@ pub fn find(src: &dyn TileSource, tissue: &dyn Fn(f64, f64) -> bool) -> Result<M
             };
             let m = MARGIN / CELL;
             for (c, (kind, mask)) in Kind::ALL.iter().zip(&mut masks).enumerate() {
+                if !kind.outlined() {
+                    continue;
+                }
                 let p = kind.limits().0;
                 let logit = (p / (1.0 - p)).ln();
                 for y in 0..side.min(height - wy * side) {

@@ -168,7 +168,7 @@ fn check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
 const MIN_PART_HELP: &str = "Pieces of tissue smaller than this many mm² are ignored: 0.02 (the default) suits biopsies, 0.25 resections";
 
 /// Slide QC on slide files on this computer: tissue area and outline,
-/// blur, folds, bubbles, pen, brightness, contrast and stain, kept with
+/// blur, folds, pen, brightness, contrast and stain, kept with
 /// each slide.
 fn qc_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     if args["background"].as_bool() == Some(true) {
@@ -222,7 +222,6 @@ pub fn qc_one(
         "usable_mm2": r.usable_mm2,
         "blur": r.blur,
         "fold": r.fold,
-        "bubble": r.bubble,
         "pen": r.pen,
         "not_outlined": r.not_outlined,
         "brightness": r.brightness,
@@ -238,7 +237,7 @@ pub fn qc_one(
             "added": rec.added,
             "removed": rec.removed,
             "note": format!(
-                "added {} annotation(s): {} Tissue, {} Ignored, {} of blur, folds, bubbles or pen{}",
+                "added {} annotation(s): {} Tissue, {} Ignored, {} of blur, folds or pen{}",
                 rec.added,
                 r.tissue.len(),
                 r.ignored.len(),
@@ -381,7 +380,7 @@ impl Extension for PhiCommands {
             .hidden()
             .needs_project()
             .requires(Permission::Annotate)
-            .describe("Slide QC on slide files on this computer. Outlines as annotations, replacing those of an earlier QC run (the reply says how many): the tissue (Tissue, holes left open), pieces too small to count (Ignored), and Out of focus, Fold, Bubble and Pen areas. Measures tissue and usable tissue (mm²), the share of the tissue each problem covers, brightness, contrast, mean stain colour and pen marks. On a slide without pixels of 2.6 µm or finer the problems are not outlined, and not_outlined says why. Kept with each slide as pairs under source qc, which slide QC workflows read. Outlines can be wrong or missing: a person decides. Brightfield slides only."),
+            .describe("Slide QC on slide files on this computer. Outlines as annotations, replacing those of an earlier QC run (the reply says how many): the tissue (Tissue, holes over empty glass left open), pieces too small to count (Ignored), and Out of focus, Fold and Pen areas. Measures tissue and usable tissue (mm²), the share of the tissue each problem covers, brightness, contrast, mean stain colour and pen marks. On a slide without pixels of 2.6 µm or finer the problems are not outlined, and not_outlined says why. Kept with each slide as pairs under source qc, which slide QC workflows read. Bubbles are not looked for. Outlines can be wrong or missing: a person decides. Brightfield slides only."),
         );
         r.add(
             Command::with_args(

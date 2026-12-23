@@ -12,7 +12,7 @@
 //!   smaller than [`Options::min_part_mm2`] are not measured; they are kept
 //!   as *ignored* outlines, so a person sees what was left out. Holes stay
 //!   holes. The area is in mm² from the slide's pixel size.
-//! - **blur, folds, bubbles and pen**: outlined by a small model that reads
+//! - **blur, folds and pen**: outlined by a small model that reads
 //!   the tissue at about 2 µm per pixel ([`artefacts`]). Each is a share of
 //!   the tissue; *usable* tissue is what none of them covers. Out-of-focus
 //!   areas too slight to show at 2 µm are not found.
@@ -44,7 +44,7 @@ use crate::ink;
 
 /// The QC rules' version, kept with the results.
 pub const RULES: &str =
-    "2026-12-23: tissue by colour at 8 µm; blur, folds, bubbles and pen by model at 2 µm";
+    "2026-12-23: tissue by colour at 8 µm; blur, folds and pen by model at 2 µm";
 /// Working pixel size, µm.
 pub const WORK_UM: f64 = 8.0;
 /// A pixel whose largest and smallest of R, G, B differ by this much is
@@ -64,6 +64,12 @@ pub const SPECK_MM2: f64 = 0.002;
 /// Holes smaller than this (mm²) are closed in the outlines, which would
 /// have thousands in lung or fat. The area never counts them.
 pub const MIN_HOLE_MM2: f64 = 0.01;
+/// A hole is glass when its grey varies less than this (standard deviation
+/// within [`GLASS_REACH_UM`], median over the hole). Fat, foamy tissue and
+/// mucin are as pale as glass but uneven, and stay in the outline. Chosen on
+/// the tuning slides of `e2e/qc-benchmark`.
+pub const GLASS_VARIES: f64 = 5.0;
+pub const GLASS_REACH_UM: f64 = 28.0;
 /// Variance of the Laplacian below which a block is blurred.
 pub const SHARP_VARIANCE: f64 = 25.0;
 /// Annotation class of the tissue outline.
@@ -110,7 +116,7 @@ impl Options {
     }
 }
 
-/// One outlined patch of blur, fold, bubble or pen.
+/// One outlined patch of blur, fold or pen.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Artefact {
     pub kind: Kind,
@@ -133,18 +139,16 @@ pub struct QcReport {
     /// Mean colour of the tissue, `#rrggbb`.
     pub stain: String,
     pub pen_marks: usize,
-    /// Shares of the tissue under a fold, a bubble or pen.
+    /// Shares of the tissue under a fold or pen.
     #[serde(default)]
     pub fold: f64,
     #[serde(default)]
-    pub bubble: f64,
-    #[serde(default)]
     pub pen: f64,
-    /// Tissue that none of blur, folds, bubbles and pen covers.
+    /// Tissue that none of blur, folds and pen covers.
     #[serde(default)]
     pub usable_mm2: f64,
-    /// Why blur, folds, bubbles and pen were not outlined, when they were
-    /// not. `fold`, `bubble` and `pen` then say nothing.
+    /// Why blur, folds and pen were not outlined, when they were
+    /// not. `fold` and `pen` then say nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_outlined: Option<String>,
     /// Pieces smaller than this were ignored, and their total area.
@@ -228,6 +232,48 @@ fn outlines(mask: &[bool], width: usize, height: usize, scale: f64, min_hole: f6
                 .collect()
         })
         .collect()
+}
+
+/// `mask` with the holes that are not empty glass filled in.
+fn fill_pale(mask: &[bool], work: &[[u8; 3]], width: usize, um: f64) -> Vec<bool> {
+    let height = mask.len().checked_div(width).unwrap_or(0);
+    let reach = ((GLASS_REACH_UM / um).round() as usize).max(1);
+    // How much the grey around a pixel varies, tissue left out.
+    let varies = |p: usize| {
+        let (x, y) = (p % width, p / width);
+        let (mut n, mut s, mut s2) = (0.0, 0.0, 0.0);
+        for y in y.saturating_sub(reach)..(y + reach + 1).min(height) {
+            for x in x.saturating_sub(reach)..(x + reach + 1).min(width) {
+                let q = y * width + x;
+                if !mask[q] {
+                    let g = grey(&work[q]);
+                    n += 1.0;
+                    s += g;
+                    s2 += g * g;
+                }
+            }
+        }
+        (s2 / n - (s / n) * (s / n)).max(0.0).sqrt()
+    };
+    let mut out = mask.to_vec();
+    let outside: Vec<bool> = mask.iter().map(|m| !m).collect();
+    for part in parts(&outside, width) {
+        let at_edge = part.iter().any(|p| {
+            let (x, y) = (p % width, p / width);
+            x == 0 || y == 0 || x + 1 == width || y + 1 == height
+        });
+        if at_edge {
+            continue;
+        }
+        let mut v: Vec<f64> = part.iter().map(|&p| varies(p)).collect();
+        let mid = v.len() / 2;
+        if *v.select_nth_unstable_by(mid, f64::total_cmp).1 >= GLASS_VARIES {
+            for p in part {
+                out[p] = true;
+            }
+        }
+    }
+    out
 }
 
 /// The tissue of the measured image: one flag per work pixel.
@@ -372,7 +418,8 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
         .filter(|m| m.class != ink::InkClass::Speck)
         .count();
     let min_hole = MIN_HOLE_MM2 / px_mm2;
-    let tissue = outlines(&mask, ww, wh, k as f64, min_hole);
+    let drawn = fill_pale(&mask, &work, ww, work_um);
+    let tissue = outlines(&drawn, ww, wh, k as f64, min_hole);
     let ignored = outlines(&small, ww, wh, k as f64, min_hole);
     let blur = if blocks == 0 {
         0.0
@@ -448,7 +495,6 @@ fn add_artefacts(
     };
     r.blur = share(&|i| maps.masks[0][i]);
     r.fold = share(&|i| maps.masks[1][i]);
-    r.bubble = share(&|i| maps.masks[2][i]);
     r.pen = share(&|i| maps.masks[3][i]);
     r.usable_mm2 = r.tissue_mm2 * (1.0 - share(&|i| maps.masks.iter().any(|m| m[i])));
     for (kind, mask) in Kind::ALL.iter().zip(&maps.masks) {
@@ -503,7 +549,6 @@ pub fn pairs(r: &QcReport) -> Vec<(String, String)> {
         ("QC contrast".into(), round(r.contrast, 1)),
         ("QC pen marks".into(), r.pen_marks.to_string()),
         ("QC fold".into(), share(r.fold)),
-        ("QC bubble".into(), share(r.bubble)),
         ("QC pen".into(), share(r.pen)),
         ("QC usable mm2".into(), round(r.usable_mm2, 2)),
         ("QC ignored mm2".into(), round(r.ignored_mm2, 3)),
@@ -652,6 +697,27 @@ mod tests {
             features(&r)[0]["properties"]["classification"]["name"],
             TISSUE_CLASS
         );
+    }
+
+    #[test]
+    fn a_hole_over_pale_tissue_is_filled() {
+        // Fat: as pale as glass on average, with thin cell walls.
+        let mut img = slide(800, 600, 250.0, true);
+        for y in 240..360 {
+            for x in 340..460 {
+                let wall = x % 9 == 0 || y % 9 == 0;
+                let p = if wall {
+                    [222, 210, 218]
+                } else {
+                    [244, 244, 246]
+                };
+                let i = (y * 800 + x) * 3;
+                img.pixels[i..i + 3].copy_from_slice(&p);
+            }
+        }
+        let r = measure(&img, 8.0, &Options::default());
+        assert_eq!(r.tissue.len(), 1);
+        assert_eq!(r.tissue[0].len(), 1, "no hole over the fat");
     }
 
     #[test]

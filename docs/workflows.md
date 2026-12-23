@@ -234,15 +234,16 @@ the sign-offs for people:
 stop the ones outside agreed limits, and have a person accept each slide,
 ask for a rescan or exclude it.
 
-1. **Tissue and artefact masks** and **Focus, fold, bubble, pen and stain
+1. **Tissue and artefact masks** and **Focus, fold, pen and stain
    metrics** (automatic, one pass). The tissue is found on the low-power
-   overview and outlined as `Tissue` annotations with its holes left open;
+   overview and outlined as `Tissue` annotations. Holes over empty glass are
+   left open and holes over pale tissue, such as fat, are filled;
    glass is left out. Pieces smaller than `min_part_mm2` are outlined as
    `Ignored` and not measured. A small built-in model then reads the tissue
    at about 2 µm per pixel and outlines what spoils it: `Out of focus`,
-   `Fold`, `Bubble` and `Pen`. Kept as pairs under the source `qc`: tissue
+   `Fold` and `Pen`. Kept as pairs under the source `qc`: tissue
    and usable tissue in mm² (`QC tissue mm2`, `QC usable mm2`), the share of
-   the tissue under each problem (`QC blur`, `QC fold`, `QC bubble`,
+   the tissue under each problem (`QC blur`, `QC fold`,
    `QC pen`), brightness, contrast, mean stain colour and the number of pen
    marks.
 2. **Within limits?** (gate): at least `min_tissue_mm2` of tissue (1 mm²
@@ -259,7 +260,7 @@ Anything ignored stays visible, so a person can see what was left out.
 
 The outlines can be wrong or missing, and some things are not looked for at
 all: read [How well slide QC works](slide-qc-evidence.md) before relying on
-them. On a slide with no pixels of 2.6 µm or finer the four problems are not
+them. On a slide with no pixels of 2.6 µm or finer the three problems are not
 outlined, the pairs say `not measured`, and blur is judged on the overview,
 which finds only badly smeared areas.
 

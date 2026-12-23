@@ -68,7 +68,7 @@ pub const STEP_COMMANDS: [(&str, &str); 14] = [
     ("qc.tissue", "Find the tissue and measure it (slide QC)"),
     (
         "qc.metrics",
-        "Focus, folds, bubbles, pen, brightness and stain (slide QC)",
+        "Focus, folds, pen, brightness and stain (slide QC)",
     ),
     (
         "phi.check",
@@ -649,7 +649,7 @@ pub const QC_SOURCE: &str = "qc";
 
 /// Slide QC's pairs and the step outputs they become: the first is
 /// `qc.tissue`'s, all of them `qc.metrics`'s.
-pub const QC_KEYS: [(&str, &str); 11] = [
+pub const QC_KEYS: [(&str, &str); 10] = [
     ("QC tissue mm2", "tissue_mm2"),
     ("QC blur", "blur"),
     ("QC brightness", "brightness"),
@@ -657,7 +657,6 @@ pub const QC_KEYS: [(&str, &str); 11] = [
     ("QC pen marks", "pen_marks"),
     ("QC stain", "stain"),
     ("QC fold", "fold"),
-    ("QC bubble", "bubble"),
     ("QC pen", "pen"),
     ("QC usable mm2", "usable_mm2"),
     ("QC ignored mm2", "ignored_mm2"),

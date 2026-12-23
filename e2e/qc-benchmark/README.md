@@ -42,6 +42,9 @@ the damage. **Other kind** means a quarter was outlined, but as something else.
 **Number only** means nothing was outlined but the slide's blur or pen number
 moved.
 
+Patina does not outline bubbles: on GrandQC's set five in six of those outlines
+were wrong. The bubble rows stay, so a better model can be compared.
+
 ## Files
 
 - `damage.py` draws the damage, `make.py` applies it and keeps the answer key.
