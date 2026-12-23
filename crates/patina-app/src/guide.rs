@@ -1,5 +1,5 @@
 //! Guided demos: a workflow walked through step by step in the real app, on
-//! public slides that ship with Patina.
+//! public slides that are downloaded the first time.
 //!
 //! A demo is a TOML file in `guides/`. Each step says what is going on, what
 //! to do and what should then be seen, names the control to press the way a
@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use egui::{Key, KeyboardShortcut, Modifiers};
+use patina_analysis::fetch::FileEntry;
 use patina_api::{Command, Extension, Menu, Registry, Value, json};
 use serde::Deserialize;
 
@@ -30,28 +31,68 @@ const FILES: &[(&str, &str)] = &[
         "alignment-bent",
         include_str!("../../../guides/alignment-bent.toml"),
     ),
+    (
+        "slide-qc-good",
+        include_str!("../../../guides/slide-qc-good.toml"),
+    ),
+    (
+        "slide-qc-damaged",
+        include_str!("../../../guides/slide-qc-damaged.toml"),
+    ),
+    (
+        "slide-qc-sort",
+        include_str!("../../../guides/slide-qc-sort.toml"),
+    ),
+    (
+        "phi-review-clean",
+        include_str!("../../../guides/phi-review-clean.toml"),
+    ),
+    (
+        "phi-review-writing",
+        include_str!("../../../guides/phi-review-writing.toml"),
+    ),
 ];
 
-/// The slides the demos open, written to the settings folder when a demo
-/// starts. See `guides/slides/README.md` for where they come from.
-pub const SLIDES: &[(&str, &[u8])] = &[
-    (
-        "pancreas-multiplex.ome.tif",
-        include_bytes!("../../../guides/slides/pancreas-multiplex.ome.tif"),
-    ),
-    (
-        "pancreas-he.ome.tif",
-        include_bytes!("../../../guides/slides/pancreas-he.ome.tif"),
-    ),
-    (
-        "pancreas-he-stretched.ome.tif",
-        include_bytes!("../../../guides/slides/pancreas-he-stretched.ome.tif"),
-    ),
-    (
-        "other-patient-he.ome.tif",
-        include_bytes!("../../../guides/slides/other-patient-he.ome.tif"),
-    ),
-];
+/// Every slide the demos open, with its size and checksum. The app does not
+/// carry the slides: a demo's own are downloaded when it is first started.
+/// See `guides/slides/README.md` for where they come from.
+const SLIDES: &str = include_str!("../../../guides/slides/index.toml");
+
+/// Where the slides are published: this repository.
+const PUBLISHED: &str = "https://raw.githubusercontent.com/jim-bo/patina/main/guides/slides";
+
+/// Where to get the slides: `PATINA_GUIDE_SLIDES` (a folder or a URL that
+/// holds them, for a computer without internet access) or the repository.
+pub fn slide_source() -> String {
+    std::env::var("PATINA_GUIDE_SLIDES")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| PUBLISHED.to_owned())
+}
+
+fn slide_index() -> &'static [FileEntry] {
+    #[derive(Deserialize)]
+    struct Index {
+        slides: Vec<FileEntry>,
+    }
+    static ALL: OnceLock<Vec<FileEntry>> = OnceLock::new();
+    ALL.get_or_init(|| match toml::from_str::<Index>(SLIDES) {
+        Ok(i) => i.slides,
+        Err(e) => {
+            log::error!("guides/slides/index.toml: {e}");
+            Vec::new()
+        }
+    })
+}
+
+/// The files `g` opens.
+pub fn slide_files(g: &Guide) -> Result<Vec<FileEntry>, String> {
+    let find = |s: &GuideSlide| slide_index().iter().find(|f| f.name == s.file).cloned();
+    g.slides
+        .iter()
+        .map(|s| find(s).ok_or(format!("no demo slide {}", s.file)))
+        .collect()
+}
 
 /// Workflow templates that were there before demos were asked for. Take a
 /// line out when its demo is written; do not add one for a new workflow.
@@ -61,8 +102,6 @@ const NO_DEMO_YET: &[&str] = &[
     "debris-cleanup",
     "he-tumour",
     "mif-immunoprofile",
-    "phi-review",
-    "slide-qc",
     "tissue-teach",
 ];
 
@@ -88,6 +127,13 @@ pub struct Guide {
     /// Where the slides come from, and their licence.
     pub credit: String,
     pub slides: Vec<GuideSlide>,
+    /// Its project is in a slide library of the demo's own rather than in a
+    /// file: My work, PHI review and workflow runs are for library projects.
+    #[serde(default)]
+    pub library: bool,
+    /// Check the slides for PHI, as Patina does with every slide added.
+    #[serde(default)]
+    pub phi_check: bool,
     /// The name of the slide open at the start.
     pub open: String,
     pub steps: Vec<Step>,
@@ -111,7 +157,8 @@ pub struct Step {
     #[serde(default, rename = "do")]
     pub act: String,
     /// The controls to press, in order, by name. The last one on screen is
-    /// pointed at, so a menu comes first and its entry after it.
+    /// pointed at, so a menu comes first and its entry after it. Where
+    /// several have one name, "Keep #2" is the second from the top.
     #[serde(default)]
     pub click: Vec<String>,
     #[serde(default)]
@@ -165,6 +212,9 @@ pub struct OnSlide {
     pub at: [f32; 2],
     #[serde(default)]
     pub to: Option<[f32; 2]>,
+    /// How far to scroll for `zoom`, in points; 250 without it.
+    #[serde(default)]
+    pub by: Option<f32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -252,8 +302,13 @@ pub struct Control {
 pub struct Controls(Vec<Control>);
 
 impl Controls {
+    /// The control called `name`; `name #2` is the second one of that name.
     pub fn find(&self, name: &str) -> Option<&Control> {
-        self.0.iter().find(|c| c.name == name)
+        let (name, n) = match name.rsplit_once(" #") {
+            Some((name, n)) => (name, n.parse().unwrap_or(1)),
+            None => (name, 1),
+        };
+        self.0.iter().filter(|c| c.name == name).nth(n - 1)
     }
 }
 
@@ -300,6 +355,17 @@ impl egui::Plugin for Controls {
     }
 }
 
+/// "Show me how", which opens the list of demos at those about `area`.
+pub fn show_me(ui: &mut egui::Ui, area: &str, pending: &mut Vec<crate::annotate::Edit>) {
+    let link = ui.link("Show me how");
+    if link
+        .on_hover_text(format!("Guided demos: {area}, step by step"))
+        .clicked()
+    {
+        pending.push(("guide.open", json!({ "area": area })));
+    }
+}
+
 pub struct GuideCommands;
 
 impl Extension for GuideCommands {
@@ -313,8 +379,10 @@ impl Extension for GuideCommands {
                 "guide.open",
                 "Guided demos…",
                 Menu::Go,
-                json!({"type": "object", "properties": {}}),
-                |v, _| v.go("guide/open"),
+                json!({"type": "object", "properties": {
+                    "area": {"type": "string", "description": "List these first: Alignment, Slide QC or PHI review"}
+                }}),
+                |v, args| v.go(&format!("guide/open/{}", args["area"].as_str().unwrap_or(""))),
             )
             .describe("Open the list of guided demos: a workflow walked through step by step in Patina, on public slides, with the control to press pointed out."),
         );
@@ -428,9 +496,14 @@ mod tests {
         for (g, (id, _)) in all().iter().zip(FILES) {
             assert_eq!(g.id, *id);
             assert!(g.slides.iter().any(|s| s.name == g.open), "{id}: open");
-            for s in &g.slides {
-                assert!(SLIDES.iter().any(|(f, _)| *f == s.file), "{}", s.file);
-            }
+            slide_files(g).unwrap();
+            let of_area = all().iter().filter(|o| o.area == g.area).count();
+            let runs = all().chunk_by(|a, b| a.area == b.area);
+            assert!(
+                runs.into_iter()
+                    .any(|r| r[0].area == g.area && r.len() == of_area),
+                "{id}: keep an area's demos together"
+            );
             assert!(
                 g.credit.contains("CC BY"),
                 "{id}: say whose slides they are"
@@ -448,6 +521,33 @@ mod tests {
                 let words = |t: &str| t.split_whitespace().count();
                 assert!(words(&s.act) <= 20, "{at}: `do` is too long");
                 assert!(words(&s.say) <= 60, "{at}: `say` is too long");
+            }
+        }
+    }
+
+    /// A slide that was published stays as it is: an app that is out there
+    /// checks it against the index it was built with. Give a changed slide a
+    /// new name.
+    #[test]
+    fn the_slides_are_what_the_index_says() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../guides/slides");
+        for f in slide_index() {
+            let path = dir.join(&f.name);
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().len(),
+                f.size,
+                "{}",
+                f.name
+            );
+            let sha = patina_analysis::fetch::sha256_file(&path).unwrap();
+            assert_eq!(sha, f.sha256, "{}", f.name);
+        }
+        let used = |n: &str| all().iter().any(|g| g.slides.iter().any(|s| s.file == n));
+        for f in std::fs::read_dir(dir).unwrap() {
+            let name = f.unwrap().file_name().to_string_lossy().into_owned();
+            if name.ends_with(".tif") || name.ends_with(".svs") {
+                assert!(slide_index().iter().any(|f| f.name == name), "{name}");
+                assert!(used(&name), "no demo opens {name}");
             }
         }
     }

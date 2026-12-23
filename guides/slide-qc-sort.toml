@@ -1,0 +1,107 @@
+schema = 1
+id = "slide-qc-sort"
+title = "Sort slides: use, rescan or leave out"
+area = "Slide QC"
+workflow = "slide-qc"
+library = true
+about = "Two slides go through the slide QC workflow. Patina measures them, puts the bad one first, and you decide."
+minutes = 3
+credit = "Artery and heart muscle: GTEx, slides GTEX-1MJK2 and GTEX-1J8Q3, from the NCI Imaging Data Commons, CC BY 4.0. Cut out; the damage was drawn on for this demo."
+open = "Artery"
+
+[[slides]]
+file = "artery-he.ome.tif"
+name = "Artery"
+
+[[slides]]
+file = "muscle-he-damaged.ome.tif"
+name = "Muscle"
+
+[[steps]]
+title = "From one slide to a project"
+say = """
+A workflow runs the same checks on every slide of a project, and brings you only the decisions.
+
+This one is still being tested, so outside this demo Patina does not offer it yet."""
+
+[[steps]]
+title = "Go to the project"
+do = "Press **Projects** on the left."
+click = ["Projects"]
+done = { "place" = "projects" }
+
+[[steps]]
+title = "Set up the workflow"
+do = "Press **Details**, then **Set up workflow…**, then **Set up**. The usual limits are filled in."
+click = ["Details", "Set up workflow…", "Set up"]
+done = { "work.setup.slides" = 2 }
+
+[[steps]]
+title = "Open its progress"
+do = "Press **Workflow progress…**"
+click = ["Workflow progress…"]
+done = { "work.progress" = true }
+see = "Five steps. Patina does the first four; the last, the QC check, is yours."
+
+[[steps]]
+title = "Let Patina do its part"
+say = "It measures both slides, then compares them with the limits: at least 1 mm² of tissue, at most 30% of it out of focus."
+do = "Press **Run automatic steps** and wait a few seconds."
+click = ["Run automatic steps"]
+done = { "work.running" = false, "work.setup.counts.review" = 1 }
+expect = { "work.setup.counts.sent_back" = 1 }
+expect_say = "One slide should be within the limits and one sent back."
+see = "One slide within the limits, one sent back for being too blurred."
+
+[[steps]]
+title = "Close the window"
+do = "Press **Close**."
+click = ["Close"]
+done = { "work.progress" = false }
+
+[[steps]]
+title = "Go to your work"
+say = "Everything that waits for your decision, from every project, is in one list."
+do = "Press **Work** on the left."
+click = ["Work"]
+done = { "work.open" = true }
+see = "Two slides, with the one that was sent back at the top."
+
+[[steps]]
+title = "Start with the bad one"
+do = "Press **Continue** in the first row."
+click = ["Continue"]
+done = { "work.case.active" = true }
+expect = { "work.case.current.case" = "Muscle" }
+expect_say = "The damaged slide should come first."
+see = "The muscle with its problems outlined, and the QC check beside it."
+
+[[steps]]
+title = "Ask for a new scan"
+say = "Blur comes from the scanner, not the tissue, so a new scan can fix it."
+do = "Choose **rescan**."
+click = ["rescan"]
+done = { "work.answers.verdict" = "rescan" }
+
+[[steps]]
+title = "Say why"
+do = "Tick **out of focus**."
+click = ["out of focus"]
+done = { "work.answers.reasons" = { count = 1 } }
+
+[[steps]]
+title = "Save your decision"
+do = "Press **Save**."
+click = ["Save"]
+done = { "work.case.cases_done" = 1 }
+see = "Patina kept your decision and moved on to the next slide."
+
+[[steps]]
+title = "Accept the good one"
+do = "Choose **accept** and press **Save**."
+click = ["accept", "Save"]
+done = { "work.case.cases_done" = 2 }
+
+[[steps]]
+title = "Sorted"
+say = "Two slides, two decisions, each kept with who made it and why. With two hundred slides it goes the same way: the ones outside the limits come first."

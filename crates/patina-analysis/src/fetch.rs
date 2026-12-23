@@ -236,6 +236,32 @@ pub fn install(
     Ok(chosen)
 }
 
+/// Download the `files` that `dest` does not hold yet from `source` (a folder
+/// or a URL with the files by name), each checked against its size and
+/// SHA-256 before it gets its name.
+pub fn fetch_files(
+    source: &str,
+    dest: &Path,
+    files: &[FileEntry],
+    progress: &Progress,
+) -> Result<(), String> {
+    std::fs::create_dir_all(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    for f in files.iter().filter(|f| !has_file(dest, f)) {
+        progress.set_message(format!("Downloading {}", f.name));
+        let tmp = dest.join(format!(".{}.part", f.name));
+        download(source, f, &tmp, progress)?;
+        let path = dest.join(&f.name);
+        std::fs::rename(&tmp, &path).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
+/// Whether `dest` holds `f`, by its size: it was checked in full when it
+/// was downloaded.
+pub fn has_file(dest: &Path, f: &FileEntry) -> bool {
+    std::fs::metadata(dest.join(&f.name)).is_ok_and(|m| m.len() == f.size)
+}
+
 fn download(source: &str, f: &FileEntry, tmp: &Path, progress: &Progress) -> Result<(), String> {
     let mut r = open(source, f)?;
     let mut out = std::fs::File::create(tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
@@ -307,6 +333,32 @@ mod tests {
         std::fs::remove_dir_all(&d).ok();
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn single_files_are_checked_and_not_fetched_twice() {
+        let (src, dest) = (temp("files-src"), temp("files-dest"));
+        std::fs::write(src.join("a.bin"), b"hello").unwrap();
+        let mut f = FileEntry {
+            name: "a.bin".into(),
+            url: None,
+            size: 5,
+            sha256: sha256_file(&src.join("a.bin")).unwrap(),
+        };
+        let from = src.to_string_lossy();
+        let get =
+            |f: &FileEntry| fetch_files(&from, &dest, std::slice::from_ref(f), &Progress::new());
+        std::fs::write(src.join("a.bin"), b"jello").unwrap();
+        assert!(get(&f).unwrap_err().contains("checksum"));
+        assert!(!has_file(&dest, &f));
+        std::fs::write(src.join("a.bin"), b"hello").unwrap();
+        get(&f).unwrap();
+        assert!(has_file(&dest, &f));
+        // There already: the source is not asked.
+        std::fs::remove_file(src.join("a.bin")).unwrap();
+        get(&f).unwrap();
+        f.size = 6;
+        assert!(get(&f).is_err());
     }
 
     /// A source folder with the tiny test model and a manifest.

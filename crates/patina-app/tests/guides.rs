@@ -13,7 +13,14 @@ use serde_json::{Value, json};
 
 fn harness(name: &str) -> Harness<'static, ViewerApp> {
     let dir = std::env::temp_dir().join(format!("patina-guides-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    // The slides, as if they had been downloaded.
+    let slides = dir.join("guides/slides");
+    std::fs::create_dir_all(&slides).unwrap();
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../guides/slides");
+    for f in std::fs::read_dir(repo).unwrap() {
+        let f = f.unwrap();
+        std::fs::copy(f.path(), slides.join(f.file_name())).unwrap();
+    }
     let options = StartOptions {
         config_dir: Some(dir),
         ..Default::default()
@@ -42,8 +49,9 @@ fn shot(h: &mut Harness<'_, ViewerApp>, guide: &str, step: usize) {
 fn play(id: &str) {
     let mut h = harness(id);
     h.run_steps(4);
+    run(&mut h, "project.new", json!({"name": "My own"}));
     run(&mut h, "guide.start", json!({"guide": id, "play": true}));
-    let (mut step, mut timed) = (0, 0);
+    let (mut step, mut timed, mut stills) = (0, 0, 0);
     let start = std::time::Instant::now();
     loop {
         // The picture of a step is its last frame.
@@ -70,6 +78,11 @@ fn play(id: &str) {
             );
             timed = now;
         }
+        // Where it is while a step takes long, to see what holds it up.
+        if start.elapsed().as_secs() / 10 > stills {
+            stills += 1;
+            shot(&mut h, &format!("{id}-now"), step);
+        }
         if let Some(end) = h.state().guide_finished() {
             shot(&mut h, id, step);
             end.unwrap();
@@ -84,6 +97,11 @@ fn play(id: &str) {
     run(&mut h, "guide.next", json!({}));
     h.run_steps(2);
     assert!(h.state().guide_step().is_none(), "Finish closes the demo");
+    // The person's library is back, and the demo is not in it.
+    let mine = run(&mut h, "project.recent", json!({}));
+    let mine = mine.as_array().unwrap();
+    assert_eq!(mine.len(), 1, "{mine:?}");
+    assert_eq!(mine[0]["name"], "My own");
 }
 
 #[test]
@@ -99,6 +117,31 @@ fn alignment_refused() {
 #[test]
 fn alignment_bent() {
     play("alignment-bent");
+}
+
+#[test]
+fn slide_qc_good() {
+    play("slide-qc-good");
+}
+
+#[test]
+fn slide_qc_damaged() {
+    play("slide-qc-damaged");
+}
+
+#[test]
+fn slide_qc_sort() {
+    play("slide-qc-sort");
+}
+
+#[test]
+fn phi_review_clean() {
+    play("phi-review-clean");
+}
+
+#[test]
+fn phi_review_writing() {
+    play("phi-review-writing");
 }
 
 /// The ways in: Home, the Compare panel and Help lead to the demos, and

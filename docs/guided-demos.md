@@ -1,7 +1,7 @@
 # Guided demos
 
 A guided demo walks you through a workflow in the real app, on public
-slides that come with Patina. A card over the window says what is going on
+slides. A card over the window says what is going on
 and what to do, a yellow ring shows where, and once you have done it the
 card says what you should now see.
 
@@ -12,7 +12,8 @@ card says what you should now see.
 Any of these leads to the same demos:
 
 - **Home**, under **Learn Patina**
-- **Show me how** in the Compare panel
+- **Show me how** in the Compare panel, the Slide QC dialog and the PHI
+  review
 - **Help**, or **Go > Guided demos…**
 - Find a command (⌘K), then "guided demos"
 
@@ -20,11 +21,34 @@ A demo opens a project of its own and starts fresh each time. Your own
 project is saved and closed first, and your slide library is left alone.
 Demos are part of the desktop app; the browser does not have them yet.
 
-| Demo | What it shows |
+The app does not carry the slides. When you pick a demo, Patina downloads
+the ones it needs from its [public repository](https://github.com/jim-bo/patina/tree/main/guides/slides)
+(3 to 11 MB), checks that they arrived intact, and keeps them for next time.
+For a computer without internet access, copy that folder over and point
+`PATINA_GUIDE_SLIDES` at it.
+
+| Alignment | What it shows |
 |---|---|
 | Line up an H&E with its multiplex image | A good alignment: how close it is, and how to check it by eye |
 | The wrong slide | Patina refuses a slide from another person, then lines up the right one |
 | A stretched section | What Align cannot fix, and what Align finely does about it |
+
+| Slide QC | What it shows |
+|---|---|
+| A good slide | How much tissue there is, and hiding the glass |
+| A damaged slide | Blur, a fold and pen are found, and how to check that by eye |
+| Sort slides: use, rescan or leave out | The slide QC workflow on a project: the slide outside the limits comes first, and you decide |
+
+| PHI review | What it shows |
+|---|---|
+| A clean slide with a false alarm | Clearing something harmless, and signing off |
+| A name on the glass | Patient details in the file, on the label and in pen, and a copy that is safe to share |
+
+The damage and the patient in these are made up; the tissue is real and
+public.
+
+The slide QC workflow is still being tested, so outside its demo it is not
+offered unless `PATINA_EXPERIMENTAL_WORKFLOWS=1` is set.
 
 ## During a demo
 
@@ -68,11 +92,19 @@ see = "What should be on screen now."
   place on the slide, given as fractions of its size.
 - `done` and `expect` look at the state that the `state` command returns.
   A condition is a value, or `any`, `changed`, `min`, `max` or `count`. A
-  step without `done` waits for **Next**.
+  step without `done` waits for **Next**; one with `done` but nothing to do
+  waits for Patina.
+- Where several controls have one name, `"PHI: strip #2"` is the second.
+- `library = true` gives the demo a slide library of its own, which My
+  work, PHI review and workflow runs need. `phi_check = true` lets Patina
+  check its slides for PHI, as it does with slides people add.
 - `command` does the step for **Do it for me** where the control is in the
   Mac's menu bar, which cannot be ringed.
 - Slides go in `guides/slides`. Keep them to a few MB, with a licence that
-  allows reposting, and say where they come from in the README there.
+  allows reposting, say where they come from in the README there, and list
+  them in `index.toml` with their size and SHA-256 (the scripts in `guides/`
+  do). Never change a slide that is on `main`: apps that are out there check
+  it against the list they were built with. Give the new one a new name.
 
 `cargo test -p patina-app --test guides` plays every demo with real pointer
 input and fails if a control is gone, a step does nothing, or the result is
@@ -82,12 +114,22 @@ each step.
 ## Record one
 
 ```sh
-patina --record-guide alignment alignment.gif --size 1280x800
+PATINA_GUIDE_SLIDES=guides/slides patina --record-guide alignment alignment.gif --size 1280x800
 ```
 
 plays the demo offscreen and saves an animated GIF, with the waiting cut
 out. `gifsicle -O3 --lossy=80 --colors 256` makes it about half the size.
 The ones on this page are kept in `docs/img`.
+
+![A demo in which slide QC finds blur, a fold and pen](img/guide-slide-qc-damaged.gif)
+
+![A demo of the slide QC workflow on a project](img/guide-slide-qc-sort.gif)
+
+![A demo in which a good slide passes slide QC](img/guide-slide-qc-good.gif)
+
+![A demo of clearing a false alarm in a PHI review](img/guide-phi-review-clean.gif)
+
+![A demo of a name on the glass, blacked out in the copy](img/guide-phi-review-writing.gif)
 
 ![A demo in which Patina refuses the wrong person's slide](img/guide-alignment-refused.gif)
 

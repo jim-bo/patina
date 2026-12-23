@@ -6,17 +6,22 @@
 use egui::{
     Modifiers, PointerButton, Pos2, Rect as ERect, RichText, Stroke, StrokeKind, Vec2 as EVec2,
 };
+use patina_core::analysis::Progress;
 use patina_core::project::NewSlide;
 use serde_json::json;
 
 use super::*;
-use crate::guide::{Controls, Guide, How, SLIDES, Step};
+use crate::guide::{Controls, Guide, How, OnSlide, Step};
 use crate::theme::tokens;
 
 const WIDTH: f32 = 760.0;
+/// The room most steps need.
+const CARD_ROOM: f32 = 212.0;
 /// How long a step may take after it was done for the person, by the clock
 /// on the wall: work in the background does not wait for frames.
 const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(240);
+/// How long a control may be missing before the demo gives up on it.
+const LOST: std::time::Duration = std::time::Duration::from_secs(10);
 /// Seconds a finished step with nothing to look at stays up.
 const MOVE_ON: f64 = 0.9;
 
@@ -42,6 +47,7 @@ enum Play {
 
 pub(super) struct Run {
     guide: &'static Guide,
+    project: String,
     step: usize,
     phase: Phase,
     play: Play,
@@ -51,6 +57,12 @@ pub(super) struct Run {
     acted: (usize, f64),
     acted_wall: std::time::Instant,
     checked: f64,
+    /// The control to press is not on screen, since then.
+    lost: Option<std::time::Instant>,
+    tallest: f32,
+    /// Where the control to press is, and since when: a window that has just
+    /// opened still moves.
+    resting: (ERect, f64),
     /// What the person writes under "This looks wrong", while it is open.
     note: Option<String>,
 }
@@ -69,6 +81,7 @@ impl Run {
         self.phase = Phase::Waiting;
         self.began = None;
         self.acted = (0, 0.0);
+        self.lost = None;
         self.note = None;
         if self.play == Play::Step {
             self.play = Play::Person;
@@ -76,10 +89,34 @@ impl Run {
     }
 }
 
+/// A demo's slides on their way here: the first time only.
+struct Fetch {
+    guide: &'static Guide,
+    play: bool,
+    mb: f64,
+    progress: std::sync::Arc<Progress>,
+    done: std::sync::mpsc::Receiver<Result<(), String>>,
+}
+
+impl Drop for Fetch {
+    fn drop(&mut self) {
+        self.progress.cancel();
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Guides {
     pub(super) run: Option<Run>,
+    fetch: Option<Fetch>,
+    /// The person's own library, while a demo runs in one of its own.
+    own_library: Option<Option<crate::project::Library>>,
+    /// Whether untested workflows were offered, while a demo shows one.
+    were_offered: Option<bool>,
+    /// The layers and cards that were hidden before the demo.
+    were_hidden: Option<HashSet<Layer>>,
     list: bool,
+    /// The area listed first.
+    area: String,
     folded: bool,
     /// How tall the card was drawn.
     height: f32,
@@ -88,6 +125,19 @@ pub(super) struct Guides {
 impl Guides {
     pub(super) fn running(&self) -> bool {
         self.run.is_some()
+    }
+
+    pub(super) fn fetching(&self) -> bool {
+        self.fetch.is_some()
+    }
+
+    /// How much of the bottom to keep the slide clear of: the tallest the
+    /// card has been, so that the slide does not move from step to step.
+    pub(super) fn reserved(&self) -> f64 {
+        match &self.run {
+            Some(r) if !self.folded => f64::from(r.tallest),
+            _ => 0.0,
+        }
     }
 
     /// How much of the bottom of the window the guide takes.
@@ -121,21 +171,62 @@ impl State {
     fn guide_state(&self) -> Value {
         let mut s = self.state_json();
         s["mode"] = self.current_mode().id().into();
+        s["place"] = self.current_place().id().into();
         s["alignments_open"] = self.alignments.is_open().into();
+        s["qc"] = self.slide_qc.state();
+        s["layers"] = json!({
+            "blackout": !self.hidden.contains(&Layer::Blackout),
+            "blackout_flagged": !self.hidden.contains(&Layer::BlackoutFlagged),
+        });
+        s["sheet"] = crate::review::open_sheet(self);
+        let open = self.open_project_slide_id();
+        if let Some(rec) = open.and_then(|id| {
+            let p = self.project.as_ref()?;
+            p.slides.iter().find(|r| r.id == id)
+        }) {
+            use patina_core::review::pair;
+            s["copy"] = json!({
+                "made": pair(rec, patina_core::review_sheet::KEY_COPY_SLIDE),
+                "is_one": pair(rec, "review.copy_profile").is_some(),
+            });
+        }
+        let w = &self.workflow_windows;
+        s["work"] = json!({
+            "open": w.my_work || self.nav.work,
+            "progress": w.local_progress.is_some(),
+            "running": self.local_run.is_some(),
+            "setup": self.guide_run_summary(),
+            "case": self.review_mode.as_ref().map(|_| self.mode_json()),
+            "answers": w.tasks.list.first().map(|t| &t.answers),
+        });
         s
+    }
+
+    /// The first workflow run in the demo's own library, summed up.
+    fn guide_run_summary(&self) -> Value {
+        let (Some(_), Some(l), Some(p)) = (&self.guides.own_library, &self.library, &self.project)
+        else {
+            return Value::Null;
+        };
+        crate::local_workflows::full(&l.store, &p.id)
+            .ok()
+            .and_then(|(runs, ..)| runs.first().map(|r| r["summary"].clone()))
+            .unwrap_or_default()
     }
 
     pub(super) fn guide_op(&mut self, op: &str) -> Result<Value, String> {
         let (op, id) = op.split_once('/').unwrap_or((op, ""));
         match op {
-            "open" => self.guides.list = true,
+            "open" => {
+                self.guides.list = true;
+                self.guides.area = id.to_owned();
+            }
             "fold" => self.guides.folded = !self.guides.folded,
             "start" | "play" => {
                 let g = crate::guide::find(id)?;
-                self.start_guide(g)?;
-                if op == "play" {
-                    self.guides.run.as_mut().expect("just started").play = Play::All;
-                }
+                self.guide_ready_to_start()?;
+                self.guides.list = false;
+                self.fetch_or_start(g, op == "play")?;
             }
             "state" => {}
             _ => {
@@ -158,6 +249,9 @@ impl State {
             }
         }
         self.ctx.request_repaint();
+        if let Some(f) = &self.guides.fetch {
+            return Ok(json!({ "running": false, "downloading": f.guide.id }));
+        }
         let Some(run) = &self.guides.run else {
             return Ok(json!({ "running": false }));
         };
@@ -179,38 +273,98 @@ impl State {
         }))
     }
 
-    /// A fresh project with the demo's slides, in a file of its own: the
-    /// person's library never sees it.
-    fn start_guide(&mut self, g: &'static Guide) -> Result<(), String> {
-        if self.compare.busy() {
-            return Err("an alignment is still running: start the demo when it is done".into());
+    fn guide_ready_to_start(&self) -> Result<(), String> {
+        if self.compare.busy() || self.slide_qc.running() || self.local_run.is_some() {
+            return Err("work is still going on: start the demo when it is done".into());
         }
+        Ok(())
+    }
+
+    /// Start `g`, once its slides are here.
+    fn fetch_or_start(&mut self, g: &'static Guide, play: bool) -> Result<(), String> {
+        use patina_analysis::fetch::{fetch_files, has_file};
+        let files = crate::guide::slide_files(g)?;
+        let dir = self.guide_dir().join("slides");
+        self.guides.fetch = None;
+        let missing: u64 = files
+            .iter()
+            .filter(|f| !has_file(&dir, f))
+            .map(|f| f.size)
+            .sum();
+        if missing == 0 {
+            self.start_guide(g)?;
+            if play {
+                self.guides.run.as_mut().expect("just started").play = Play::All;
+            }
+            return Ok(());
+        }
+        let (tx, done) = std::sync::mpsc::channel();
+        let progress = std::sync::Arc::new(Progress::new());
+        let (p, ctx) = (progress.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let r = fetch_files(&crate::guide::slide_source(), &dir, &files, &p);
+            let _ = tx.send(r);
+            ctx.request_repaint();
+        });
+        self.guides.fetch = Some(Fetch {
+            guide: g,
+            play,
+            mb: missing as f64 / 1e6,
+            progress,
+            done,
+        });
+        Ok(())
+    }
+
+    /// Start the demo whose slides have arrived.
+    fn poll_guide_fetch(&mut self) {
+        let Some(r) = self
+            .guides
+            .fetch
+            .as_ref()
+            .and_then(|f| f.done.try_recv().ok())
+        else {
+            return;
+        };
+        let f = self.guides.fetch.take().expect("a download");
+        let r = r
+            .map_err(|e| {
+                format!(
+                    "Could not get the slides for this demo. It needs the internet the first time. {e}"
+                )
+            })
+            .and_then(|()| self.guide_ready_to_start())
+            .and_then(|()| self.fetch_or_start(f.guide, f.play));
+        if let Err(e) = r {
+            self.notice = Some(e);
+        }
+    }
+
+    /// A fresh project with the demo's slides, in a file or a library of its
+    /// own: the person's library never sees it.
+    fn start_guide(&mut self, g: &'static Guide) -> Result<(), String> {
         // Ends a demo that is running, and lets go of its file.
         self.close_guide();
         let dir = self.guide_dir();
         let slides = dir.join("slides");
-        std::fs::create_dir_all(&slides).map_err(|e| format!("{}: {e}", slides.display()))?;
-        for s in &g.slides {
-            let (_, bytes) = SLIDES
-                .iter()
-                .find(|(f, _)| *f == s.file)
-                .ok_or(format!("no demo slide {}", s.file))?;
-            let path = slides.join(&s.file);
-            if std::fs::metadata(&path).is_ok_and(|m| m.len() == bytes.len() as u64) {
-                continue;
-            }
-            std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        let own = dir.join(&g.id);
+        if own.exists() {
+            std::fs::remove_dir_all(&own).map_err(|e| format!("{}: {e}", own.display()))?;
         }
-        let file = dir.join(format!("{}.patina", g.id));
-        for end in ["", "-wal", "-shm"] {
-            let old = dir.join(format!("{}.patina{end}", g.id));
-            if old.exists() {
-                std::fs::remove_file(&old).map_err(|e| format!("{}: {e}", old.display()))?;
-            }
-        }
+        std::fs::create_dir_all(&own).map_err(|e| format!("{}: {e}", own.display()))?;
         let title = format!("Demo: {}", g.title);
-        let session =
-            crate::project::open_local(&file.to_string_lossy(), Some(&title), &self.actor())?;
+        let library = match g.library {
+            true => Some(crate::project::Library::open(&own, &self.actor())?.0),
+            false => None,
+        };
+        let mut session = match &library {
+            Some(l) => l.session(&l.create(&title)?)?,
+            None => {
+                let file = own.join("demo.patina");
+                crate::project::open_local(&file.to_string_lossy(), Some(&title), &self.actor())?
+            }
+        };
+        session.check_phi = g.phi_check;
         let mut open = None;
         for s in &g.slides {
             let new = NewSlide {
@@ -226,8 +380,25 @@ impl State {
         }
         self.compare_op_inner("layout", &json!({ "rows": 1, "cols": 1 }))?;
         self.close_project();
+        if library.is_some() {
+            let own = std::mem::replace(&mut self.library, library);
+            self.guides.own_library = Some(own);
+            use patina_core::workflow as wft;
+            if g.workflow
+                .as_ref()
+                .is_some_and(|w| !wft::offered_id(w, false))
+            {
+                self.guides.were_offered = Some(wft::experimental());
+                wft::set_experimental(true);
+            }
+        }
+        let id = session.id.clone();
         self.project = Some(session);
         self.project_changed();
+        self.slide_qc = Default::default();
+        self.guides.were_hidden = Some(self.hidden.clone());
+        self.hidden
+            .extend([Layer::Blackout, Layer::BlackoutFlagged]);
         self.compare.last_run = Value::Null;
         self.compare.lens = None;
         self.compare_op_inner("link", &json!({ "mode": "off" }))?;
@@ -236,10 +407,12 @@ impl State {
         self.nav.work = false;
         self.catalog.open = false;
         self.set_mode(crate::nav::Mode::Slide)?;
+        self.hidden.insert(Layer::AnnotationPanel);
         self.guides.list = false;
         self.guides.folded = false;
         self.guides.run = Some(Run {
             guide: g,
+            project: id,
             step: 0,
             phase: Phase::Waiting,
             play: Play::Person,
@@ -247,6 +420,9 @@ impl State {
             acted: (0, 0.0),
             acted_wall: std::time::Instant::now(),
             checked: 0.0,
+            lost: None,
+            tallest: CARD_ROOM,
+            resting: (ERect::NOTHING, 0.0),
             note: None,
         });
         Ok(())
@@ -257,12 +433,29 @@ impl State {
             return;
         };
         // Only the demo's own project, if the person has not opened another.
-        let own = self.guide_dir().join(format!("{}.patina", run.guide.id));
-        let open = self.project.as_ref().and_then(|p| p.path.clone());
-        if open.is_some_and(|p| std::path::Path::new(&p) == own) {
+        if self.project.as_ref().is_some_and(|p| p.id == run.project) {
             self.alignments = Default::default();
             self.close_project();
             self.compare = Default::default();
+        }
+        self.put_back_after_guide();
+    }
+
+    /// Give the person their own library and layers back.
+    fn put_back_after_guide(&mut self) {
+        if let Some(hidden) = self.guides.were_hidden.take() {
+            self.hidden = hidden;
+        }
+        let Some(own) = self.guides.own_library.take() else {
+            return;
+        };
+        self.library = own;
+        self.refresh_library();
+        self.workflow_windows = Default::default();
+        self.slide_qc = Default::default();
+        self.review_mode = None;
+        if let Some(were) = self.guides.were_offered.take() {
+            patina_core::workflow::set_experimental(were);
         }
     }
 }
@@ -278,14 +471,19 @@ impl ViewerApp {
         };
         let mut op = None;
         let mut report = None;
-        let frame = egui::Frame::window(&ctx.global_style())
-            .fill(tokens::BG_APP)
-            .stroke(Stroke::new(1.0, crate::theme::accent()))
-            .corner_radius(tokens::RADIUS_LARGE)
-            .inner_margin(egui::Margin::symmetric(14, 10));
-        let width = (ctx.content_rect().width() - 24.0).min(WIDTH);
+        let frame = card_frame(ctx);
+        // Clear of the panel on the right, where there is room: its buttons
+        // are at the bottom.
+        let window = ctx.content_rect().width();
+        let side = self.state.side_width;
+        let side = if window - side > WIDTH + 24.0 {
+            side
+        } else {
+            0.0
+        };
+        let width = (window - 24.0).min(WIDTH);
         let card = egui::Area::new(egui::Id::unique("guide-card"))
-            .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -12.0])
+            .anchor(egui::Align2::CENTER_BOTTOM, [-side / 2.0, -12.0])
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 frame.show(ui, |ui| {
@@ -310,7 +508,11 @@ impl ViewerApp {
                     card_foot(ui, run, &mut op, &mut report);
                 });
             });
-        self.state.guides.height = card.response.rect.height();
+        let guides = &mut self.state.guides;
+        guides.height = card.response.rect.height();
+        if let Some(run) = guides.run.as_mut().filter(|_| !folded) {
+            run.tallest = run.tallest.max(guides.height + 12.0);
+        }
         if let Some(text) = report {
             self.guide_report(&text);
         }
@@ -363,6 +565,33 @@ impl ViewerApp {
         });
     }
 
+    /// While a demo's slides are downloading: how far it is, and a way out.
+    fn guide_fetch_card(&mut self, ctx: &egui::Context) {
+        let Some(f) = &self.state.guides.fetch else {
+            return;
+        };
+        let mut cancel = false;
+        egui::Area::new(egui::Id::unique("guide-fetch"))
+            .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -12.0])
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                card_frame(ctx).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(format!(
+                            "Downloading the slides for “{}” ({:.0} MB, only this once)",
+                            f.guide.title, f.mb
+                        ));
+                        cancel = ui.button("Cancel").clicked();
+                    });
+                });
+            });
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        if cancel {
+            self.state.guides.fetch = None;
+        }
+    }
+
     /// The list of demos, when open.
     fn guide_list(&mut self, ctx: &egui::Context) {
         if !self.state.guides.list {
@@ -370,6 +599,7 @@ impl ViewerApp {
         }
         let mut open = !crate::dialog::escape(ctx);
         let mut start = None;
+        let first = self.state.guides.area.clone();
         crate::dialog::window("Guided demos", ctx)
             .open(&mut open)
             .resizable(false)
@@ -379,40 +609,50 @@ impl ViewerApp {
                     "Walk through a workflow in the real app, on public slides. Your own \
                      project is saved and closed first, and a demo changes nothing in it.",
                 );
+                let mut demos: Vec<&Guide> = crate::guide::all().iter().collect();
+                demos.sort_by_key(|g| g.area != first);
                 let mut area = "";
-                for g in crate::guide::all() {
-                    if g.area != area {
-                        area = &g.area;
-                        ui.add_space(10.0);
-                        ui.strong(area);
-                    }
-                    ui.add_space(4.0);
-                    boxed(ui, tokens::BG_APP, tokens::BORDER, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.strong(&g.title);
-                            ui.weak(format!("{} steps, about {} min", g.steps.len(), g.minutes));
-                        });
-                        ui.label(&g.about);
-                        ui.horizontal(|ui| {
-                            let b = ui.add(crate::theme::primary_button("Start"));
-                            let name = format!("Start {}", g.title);
-                            b.widget_info(|| {
-                                egui::WidgetInfo::labeled(
-                                    egui::accesskit::Role::Button,
-                                    true,
-                                    &name,
-                                )
+                let room = (ctx.content_rect().height() - 220.0).max(200.0);
+                let list = egui::ScrollArea::vertical().max_height(room);
+                list.show(ui, |ui| {
+                    for g in demos {
+                        if g.area != area {
+                            area = &g.area;
+                            ui.add_space(10.0);
+                            ui.strong(area);
+                        }
+                        ui.add_space(4.0);
+                        boxed(ui, tokens::BG_APP, tokens::BORDER, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.strong(&g.title);
+                                ui.weak(format!(
+                                    "{} steps, about {} min",
+                                    g.steps.len(),
+                                    g.minutes
+                                ));
                             });
-                            if b.clicked() {
-                                start = Some(format!("start/{}", g.id));
-                            }
-                            let watch = ui.button("Watch it");
-                            if watch.on_hover_text("The guide does every step").clicked() {
-                                start = Some(format!("play/{}", g.id));
-                            }
+                            ui.label(&g.about);
+                            ui.horizontal(|ui| {
+                                let b = ui.add(crate::theme::primary_button("Start"));
+                                let name = format!("Start {}", g.title);
+                                b.widget_info(|| {
+                                    egui::WidgetInfo::labeled(
+                                        egui::accesskit::Role::Button,
+                                        true,
+                                        &name,
+                                    )
+                                });
+                                if b.clicked() {
+                                    start = Some(format!("start/{}", g.id));
+                                }
+                                let watch = ui.button("Watch it");
+                                if watch.on_hover_text("The guide does every step").clicked() {
+                                    start = Some(format!("play/{}", g.id));
+                                }
+                            });
                         });
-                    });
-                }
+                    }
+                });
             });
         self.state.guides.list = open;
         if let Some(op) = start
@@ -425,6 +665,8 @@ impl ViewerApp {
     /// After the window is drawn: point at the control, notice what was
     /// done, and act when it is the guide's turn.
     pub(super) fn guide_frame(&mut self, ctx: &egui::Context) {
+        self.state.poll_guide_fetch();
+        self.guide_fetch_card(ctx);
         self.guide_list(ctx);
         self.guide_card(ctx);
         crate::dialog::keep_clear(ctx, self.state.guides.taken());
@@ -434,12 +676,8 @@ impl ViewerApp {
         ctx.enable_accesskit();
         // The demo's own project was closed, or another opened.
         let run = self.state.guides.run.as_ref().expect("a run");
-        let own = self
-            .state
-            .guide_dir()
-            .join(format!("{}.patina", run.guide.id));
-        let path = self.state.project.as_ref().and_then(|p| p.path.as_ref());
-        if path.is_none_or(|p| std::path::Path::new(p) != own) {
+        if (self.state.project.as_ref()).is_none_or(|p| p.id != run.project) {
+            self.state.put_back_after_guide();
             self.state.guides.run = None;
             self.state.notice = Some("The guided demo ended: its project was closed".into());
             return;
@@ -531,6 +769,7 @@ impl ViewerApp {
         // Nothing to look at: the next step follows by itself.
         if let Phase::Done(at) = run.phase
             && step.see.is_empty()
+            && step.acts()
             && !run.last()
             && now - at > MOVE_ON
             && !self.auto.active()
@@ -552,12 +791,16 @@ impl ViewerApp {
         match &run.phase {
             Phase::Wrong(_) => {}
             Phase::Done(at) => {
-                if play == Play::All && now - at > looking(step) {
+                let look = match step.acts() {
+                    true => looking(step),
+                    false => reading(step),
+                };
+                if play == Play::All && now - at > look {
                     self.guide_go_on();
                 }
             }
             Phase::Waiting if !step.acts() => {
-                if now - began > reading(step) && !run.last() {
+                if step.done.is_empty() && now - began > reading(step) && !run.last() {
                     self.guide_go_on();
                 }
             }
@@ -581,6 +824,15 @@ impl ViewerApp {
                 if (!quick && now - since < pause) || !self.is_settled() {
                     return;
                 }
+                if let Some((_, r)) = target {
+                    let run = self.state.guides.run.as_mut().expect("a run");
+                    if (run.resting.0.min - r.min).length() > 0.5 {
+                        run.resting = (r, now);
+                    }
+                    if now - run.resting.1 < 0.3 {
+                        return;
+                    }
+                }
                 let frames = match target {
                     Some((i, r)) if !step.click.is_empty() && i == acted => {
                         Some(press(ctx, r.center()))
@@ -594,19 +846,21 @@ impl ViewerApp {
                     Some((_, r)) if step.on_slide.is_some() => {
                         let on = step.on_slide.as_ref().expect("on the slide");
                         let to = on.to.and_then(|p| self.slide_point(on.pane, p));
-                        Some(on_slide(ctx, on.how, r.center(), to))
+                        Some(on_slide(ctx, on, r.center(), to))
                     }
                     _ => None,
                 };
                 let run = self.state.guides.run.as_mut().expect("a run");
                 run.acted_wall = std::time::Instant::now();
+                let lost = *run.lost.get_or_insert(run.acted_wall);
                 if let Some(frames) = frames {
                     run.acted = (acted + 1, now);
+                    run.lost = None;
                     self.auto.input.extend(frames);
                 } else if let Some(c) = &step.command {
                     run.acted = (all, now);
                     self.invoke_ui(c, &json!({}));
-                } else if now - since > pause + 10.0 {
+                } else if lost.elapsed() > LOST {
                     let name = step.click.get(acted).map_or("the slide", String::as_str);
                     wrong(
                         &mut self.state,
@@ -629,6 +883,9 @@ impl ViewerApp {
     /// A demo that plays by itself has ended: `Some(Ok)` when every step
     /// did what it should.
     pub fn guide_finished(&self) -> Option<Result<(), String>> {
+        if self.state.guides.fetching() {
+            return None;
+        }
         let Some(run) = &self.state.guides.run else {
             return Some(Err("no guided demo is running".into()));
         };
@@ -648,6 +905,14 @@ impl ViewerApp {
     pub fn guide_step(&self) -> Option<usize> {
         self.state.guides.run.as_ref().map(|r| r.step)
     }
+}
+
+fn card_frame(ctx: &egui::Context) -> egui::Frame {
+    egui::Frame::window(&ctx.global_style())
+        .fill(tokens::BG_APP)
+        .stroke(Stroke::new(1.0, crate::theme::accent()))
+        .corner_radius(tokens::RADIUS_LARGE)
+        .inner_margin(egui::Margin::symmetric(14, 10))
 }
 
 fn fold_hint(ui: &egui::Ui, what: &str) -> String {
@@ -785,8 +1050,13 @@ fn card_foot(
                 *op = Some("next");
             }
             if !ready && run.play == Play::Person {
-                let b = ui.button("Do it for me");
-                if b.on_hover_text("Watch the guide do this step").clicked() {
+                if !run.at().acts() {
+                    ui.spinner();
+                } else if ui
+                    .button("Do it for me")
+                    .on_hover_text("Watch the guide do this step")
+                    .clicked()
+                {
                     *op = Some("do");
                 }
                 if ui.button("Skip").clicked() {
@@ -905,9 +1175,9 @@ fn drag(ctx: &egui::Context, a: Pos2, b: Pos2) -> Frames {
     f
 }
 
-fn on_slide(ctx: &egui::Context, how: How, a: Pos2, b: Option<Pos2>) -> Frames {
+fn on_slide(ctx: &egui::Context, on: &OnSlide, a: Pos2, b: Option<Pos2>) -> Frames {
     let mut f = from_here(ctx, a);
-    match how {
+    match on.how {
         How::Point => {
             let b = b.unwrap_or(a);
             f.extend(glide(ctx, a, b, 3.0));
@@ -915,10 +1185,11 @@ fn on_slide(ctx: &egui::Context, how: How, a: Pos2, b: Option<Pos2>) -> Frames {
         }
         How::Zoom => {
             let n = frames(ctx, 1.2);
+            let by = on.by.unwrap_or(250.0);
             for _ in 0..n {
                 f.push(vec![egui::Event::MouseWheel {
                     unit: egui::MouseWheelUnit::Point,
-                    delta: EVec2::new(0.0, 250.0 / n as f32),
+                    delta: EVec2::new(0.0, by / n as f32),
                     phase: egui::TouchPhase::Move,
                     modifiers: Modifiers::NONE,
                     source: egui::MouseWheelSource::Wheel,
