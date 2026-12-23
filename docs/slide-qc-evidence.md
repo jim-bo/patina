@@ -54,18 +54,18 @@ The scoring script had a fault when these slides were first scored: it shifted o
 
 ### Good slides with something outlined
 
-On the same 20 slides with nothing drawn on them, 5 had more than 1% of their tissue outlined:
+On the same 20 slides with nothing drawn on them, 3 had more than 1% of their tissue outlined (5 before the tissue model):
 
 - dark cartilage and blood called folds,
 - a blood clot called pen, on one of those slides,
-- patches called blur on three slides, one of them coarse tissue.
+- patches called blur on one slide of coarse tissue.
 
 A very dark, overstained slide was also partly called fold and pen when the model was being built.
 
 ## What is not looked for
 
 - **Air bubbles and the edge of the cover glass.** The model can outline drawn bubbles but not real ones, so its bubble outlines are off. Some large bubbles are outlined as `Out of focus` instead.
-- **Stain that is too pale, too dark or off colour.** The mean colour is reported, but nothing judges it. Very pale eosin can also make tissue go missing: in the worst try 56% was kept.
+- **Stain that is too pale, too dark or off colour.** The mean colour is reported, but nothing judges it. Extreme stain can also make tissue go missing: in the worst try, on a very dark slide, 72% was kept.
 - **Dust, threads, tears, knife marks and dark spots.**
 - **Fine focus.** The model reads 2 µm pixels, so a slide that is only slightly soft at 40x passes.
 - **Multiplex slides.** Only brightfield H&E was tested.
@@ -76,4 +76,4 @@ Whether the numbers agree with a person's decision to accept, rescan or exclude 
 
 ## Time
 
-The check now reads the tissue at 2 µm instead of only the overview. Half of the test slides took more than 14 seconds, with four being checked at once on a 4-core machine; the longest took 75. The old check took under a second. The tissue model takes about half a second of it.
+The check now reads the tissue at 2 µm instead of only the overview. In the first version, half of the test slides took more than 14 seconds, with four being checked at once on a 4-core machine; the longest took 75. The old check took under a second. The tissue model takes about half a second of it.
