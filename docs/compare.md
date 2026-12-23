@@ -74,7 +74,7 @@ Every registration has a **status**, and only a verified one carries an error:
 
 | Status | Meaning |
 | --- | --- |
-| `verified` | An independent check matched the tissue in at least half of the places it looked at; the error is what it measured |
+| `verified` | An independent check matched the tissue in at least half of the places it looked at, or five or more check points were placed; the error is what was measured |
 | `not_verified` | No error is known. Too few places matched, the result is non-rigid (a warp is fitted to the same detail the check reads), or it comes from landmarks or an import |
 | `failed` | The slides could not be matched. What is saved is a rough guess, and no distance is given |
 
@@ -91,7 +91,8 @@ Three ways to make one:
   two a similarity, three or more an affine. Each landmark shows its
   residual in microns; the median is saved as the fit residual (from the
   fourth pair, when it means something). The status stays not verified, as
-  nothing but the landmarks themselves was compared.
+  nothing but the landmarks themselves was compared. Check points (below) can
+  verify it.
   `registration.add-landmark {"fixed_px": [x, y], "moving_px": [x, y]}`
   does the same for agents.
 - **Automatic.** **Compare > Register panes (rigid)** or **(non-rigid)**, or
@@ -106,6 +107,38 @@ Three ways to make one:
   (`moving_x,moving_y,fixed_x,fixed_y`, level-0 pixels, as written by
   `scripts/make-registration-pairs.py`) and Patina's own JSON (a transform or
   a whole registration, as written by `registration.export`).
+
+### Check points: measuring any alignment
+
+A warp cannot be checked automatically, and a landmark fit cannot be judged by
+its own landmarks. **Check points** can judge both: matching points that no
+alignment is ever fitted to.
+
+- **Place them:** **Compare > Place check points**, click a point in pane 0
+  and the same point in another pane, and repeat. Choosing the command again
+  stops. Agents use `registration.add-check-point`, and
+  `registration.import {"path": "points.csv", "check": true}` reads a file.
+- **They belong to the two slides**, not to one alignment. They can be placed
+  before anything is aligned, and every alignment of the pair is measured
+  against the same points, also when the alignment runs the other way round.
+- **With five or more**, an alignment's status becomes `verified` and its
+  error is the median and 90th percentile at the points, in place of Patina's
+  own check. A failed alignment stays failed unless the points put it within
+  30 µm. With fewer, each point's distance is shown but no error is given.
+- **Points it was fitted to do not count:** a check point within 5 µm of a
+  landmark of a landmark fit is left out for that fit.
+
+Each point shows how far off the alignment in use is there. Pick points by
+looking at the tissue in both slides. A point found by mapping it through the
+alignment being checked only confirms that alignment. Five points say little
+about folds and edges: spread them, and use 20 or more when the number matters.
+
+Fitting a landmark replaces the whole alignment, so `registration.add-landmark`
+refuses an automatic or imported registration and names the check point
+command instead.
+
+`compare.map-point {"point_px": [x, y]}` gives the matching place on the other
+slide, with how far to trust it.
 
 ## Overlay and lens
 
@@ -257,6 +290,9 @@ skip without them, and CI runs the synthetic tests instead.
 | `registration.list` / `registration.delete` | `registration` | registrations with status, error and details |
 | `registration.add-landmark` | `fixed_px`, `moving_px`, optional `fixed`, `moving`, `registration` | model, residuals in µm, status |
 | `registration.remove-landmark` | `registration`, `index` | as above |
+| `registration.add-check-point` / `registration.remove-check-point` | `fixed_px`, `moving_px` / `index`; optional `fixed`, `moving` | the points, and how far off each registration of the two is at every one |
+| `registration.check-points` | optional `fixed`, `moving` | as above |
+| `compare.map-point` | `point_px`, optional `from`, `to` | the point on the other slide in pixels and µm, status, trust, error |
 | `registration.import` / `registration.export` | `path`, `format` / `registration`, `path` | registration id |
 | `compare.overlay` | `slide`, `registration`, `opacity`, `visible`, `remove` | compare state |
 | `compare.lens` | `mode`, `radius`, `magnification`, `at`, `pane`, `off` | compare state |

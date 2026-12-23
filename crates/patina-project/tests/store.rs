@@ -475,6 +475,7 @@ fn detections_survive_reopening_and_go_with_their_slide() {
 
 #[test]
 fn registrations_round_trip_revise_and_follow_slide_deletion() {
+    use patina_core::CheckPoints;
     use patina_core::Transform;
     use patina_core::project::RegistrationRecord;
     use patina_core::transform::{PointPair, similarity};
@@ -522,9 +523,29 @@ fn registrations_round_trip_revise_and_follow_slide_deletion() {
     assert_eq!(all[0].landmarks, rec.landmarks);
     assert_eq!(all[0].method, "affine");
 
-    // Removing a slide removes its registrations.
+    // Check points belong to the pair, one set whichever way round.
+    let check = |fixed: &str, moving: &str, n: usize| CheckPoints {
+        fixed: fixed.into(),
+        moving: moving.into(),
+        points: vec![rec.landmarks[0]; n],
+    };
+    for (c, sets) in [
+        (check(&he, &cd8, 2), 1),
+        (check(&cd8, &he, 3), 1),
+        (check(&he, &cd8, 0), 0),
+        (check(&he, &cd8, 1), 1),
+    ] {
+        block_on(store.save_check_points(&p, &c)).unwrap();
+        let all = block_on(store.list_check_points(&p)).unwrap();
+        assert_eq!(all.len(), sets);
+        assert!(all.first().is_none_or(|a| *a == c));
+    }
+    assert!(block_on(store.save_check_points(&p, &check(&he, "999", 1))).is_err());
+
+    // Removing a slide removes its registrations and check points.
     block_on(store.remove_slides(&p, std::slice::from_ref(&cd8))).unwrap();
     assert!(block_on(store.list_registrations(&p)).unwrap().is_empty());
+    assert!(block_on(store.list_check_points(&p)).unwrap().is_empty());
 }
 
 #[test]
