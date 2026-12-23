@@ -70,10 +70,10 @@ impl Kind {
     /// the benchmark's tuning slides.
     fn limits(self) -> (f32, f64) {
         match self {
-            Kind::Blur => (0.5, 0.05),
-            Kind::Fold => (0.5, 0.01),
-            Kind::Bubble => (0.5, 0.05),
-            Kind::Pen => (0.5, 0.02),
+            Kind::Blur => (0.6, 0.2),
+            Kind::Fold => (0.5, 0.03),
+            Kind::Bubble => (0.4, 0.2),
+            Kind::Pen => (0.5, 0.05),
         }
     }
 }

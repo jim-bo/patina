@@ -75,7 +75,7 @@ def add_blur(p, g):
 def add_fold(p, g):
     n = len(p)
     D = damage.od(np.clip(p, 0, 255))
-    w = math.exp(g.uniform(math.log(9), math.log(170)))
+    w = math.exp(g.uniform(math.log(6), math.log(170)))
     d = strip(g, n, w, g.uniform(3, 14) * w + 60, g.uniform(.02, .25))
     m = np.clip((1.05 - d) / g.uniform(.08, .35), 0, 1)
     s = int(w * g.uniform(.6, 1.6)) + 2
@@ -132,6 +132,8 @@ def look(p, g):
     D = damage.od(p)
     M = damage.HE / np.linalg.norm(damage.HE, axis=1, keepdims=True)
     T = np.linalg.inv(M) @ np.diag(np.exp(g.normal(0, [.3, .3, .2]))) @ (M + g.normal(0, .025, (3, 3)))
+    if g.random() < .2:
+        D = D * g.uniform(1.3, 2.4)  # thick or overstained sections are dark but not folded
     p = damage.light(np.maximum(D @ T.astype(np.float32), -.03)) * g.uniform(.9, 1.04, 3) ** (g.random() < .5)
     u = g.random()
     if u < .3:
@@ -262,7 +264,7 @@ if __name__ == "__main__":
             q["lr"] = lr * min(1, (step + 1) / 200) * (.5 + .5 * math.cos(math.pi * u))
         x, y, _ = next(dl)
         x = x.permute(0, 3, 1, 2).float().to(memory_format=torch.channels_last)
-        L = loss(net(x), y.permute(0, 3, 1, 2), step, 3000 if len(sys.argv) <= 3 else 0)
+        L = loss(net(x), y.permute(0, 3, 1, 2), step, 3000 if len(sys.argv) <= 3 else 1500)
         opt.zero_grad()
         L.backward()
         nn.utils.clip_grad_norm_(net.parameters(), 5)
