@@ -68,7 +68,8 @@ tasks, card, strip of images and zoom buttons around them.
   the first time. **×** or **Esc** closes the hint, and no more of them come. The
   browser remembers the choice.
 
-Drawing, cells and review are for slides only so far. The desktop app shows
+Findings (below) can be drawn on both; the other annotation tools, cells and
+review are for slides only so far. The desktop app shows
 one at a time.
 
 ### Findings
@@ -152,7 +153,8 @@ screenshot chest-lung.png
 
 - Colour images (ultrasound, screenshots) and multi-frame (enhanced) objects:
   only the first frame of a multi-frame file shows.
-- No MPR, measurements, SEG or SR yet; those are later steps of the plan.
+- No MPR, SEG or SR yet; those are later steps of the plan. Outlines and
+  ruler lines are kept as findings, in the browser only, and not exported.
 - On the desktop, a series from a server's archive or IDC opens from
   **series.open** only (no menu item yet).
 
@@ -164,6 +166,8 @@ screenshot chest-lung.png
 - `node e2e/radiology/together.mjs SNAPSHOT` works the project page, the
   switch, side by side and the scroll and drag choices on a copy of the
   view-only site, at both sizes.
+- `node e2e/radiology/findings.mjs` draws, picks, renames and deletes findings
+  on a real CT and a slide of the same patient, at both sizes.
 - `node e2e/radiology/series-perf.mjs [--phone] [--mbps 50]` times opening,
   fast scrolling to the end and back before slices load, flicking back and
   forth, zoom, pan, window drags, presets and the corner text on a throttled
