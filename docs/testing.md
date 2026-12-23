@@ -192,6 +192,10 @@ its own process; `cargo test` runs the same tests, more slowly. Orthanc and
 Slurm, which a few tests need, are installed while the tests compile
 (`scripts/ci-test-services.sh`).
 
+A pull request that changes `crates/patina-app`, `crates/patina-core` or
+`crates/patina-api` also gets the **app tests** job: all of patina-app's
+tests on Linux, with Mesa's software Vulkan. Other pull requests skip it.
+
 **The full checks**, [full.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/full.yml), add all of
 patina-app's tests: the kittest UI snapshot tests and GPU blend tests on Mesa, the macOS test run,
 single sign-on against Keycloak, the core corpus, real-window screenshots and
