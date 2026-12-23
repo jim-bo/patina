@@ -1,0 +1,5 @@
+#!/bin/sh
+# Refuse to push a commit that holds a private key (scripts/check-secrets.mjs).
+# Turn it on in a checkout with: git config core.hooksPath .githooks
+# (scripts/dev-setup.sh does so).
+exec node "$(git rev-parse --show-toplevel)/scripts/check-secrets.mjs" --push "$1"

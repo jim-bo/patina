@@ -53,7 +53,7 @@ export const RULES = [
   // Nothing in the quick checks reads these. The end-to-end scripts run in
   // full.yml.
   { match: /\.md$/, needs: [] },
-  { match: /^(docs|brand|e2e|mockups|packaging|scripts|spikes|theme|deploy|test-corpus)\//, needs: [] },
+  { match: /^(docs|brand|e2e|mockups|packaging|scripts|spikes|theme|deploy|test-corpus|\.githooks)\//, needs: [] },
   { match: /^(LICENSE|book\.toml|\.gitignore|\.gitattributes)$/, needs: [] },
 ];
 

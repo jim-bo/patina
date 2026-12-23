@@ -43,6 +43,24 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  # Private keys, above all the Google key cloud sessions hold, in any commit
+  # of the pull request. The pre-push hook (.githooks) should have stopped
+  # them; what this finds is already public, so the key has to be revoked.
+  keys:
+    name: no private keys
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+      - run: node --test scripts/check-secrets.test.mjs scripts/gcp-tile-test.test.mjs
+      - run: node scripts/check-secrets.mjs
+      - if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-secrets.mjs --range "$BASE..$HEAD"
+
   # Picks the jobs below from the files that changed. A job it does not pick
   # is skipped, and `checks passed` still reports success, so auto-merge is
   # not stuck waiting for a check that never runs.
@@ -306,7 +324,7 @@ jobs:
   # job above passed or was not needed for this change.
   ok:
     name: checks passed
-    needs: [changes, lint, licences, wasm, web-shell, test, register, app, worker]
+    needs: [keys, changes, lint, licences, wasm, web-shell, test, register, app, worker]
     if: always()
     runs-on: ubuntu-latest
     steps:
