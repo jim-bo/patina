@@ -7,6 +7,8 @@
 //! the storage locations in use) goes in a file listed as its own `[[test]]`
 //! in Cargo.toml instead.
 
+#[path = "access_log.rs"]
+mod access_log;
 #[path = "agent_triage.rs"]
 mod agent_triage;
 #[path = "analysis.rs"]

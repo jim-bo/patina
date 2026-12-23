@@ -34,6 +34,7 @@
 # Server and browser
 
 - [The Patina server](server.md)
+- [The access log](access-log.md)
 - [Storage locations](storage.md)
 - [Compute: Slurm, clouds and other backends](compute.md)
 - [The DICOM archive (in progress)](dicom-server.md)

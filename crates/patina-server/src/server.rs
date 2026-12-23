@@ -104,6 +104,8 @@ pub struct Config {
     pub jobs: crate::worker::JobsConfig,
     /// The DICOM archive for radiology studies (`[dicom]`).
     pub dicom: crate::dicomweb::DicomConfig,
+    /// The log of who looked at what (`[access_log]`).
+    pub access_log: crate::access_log::AccessLogConfig,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -156,6 +158,8 @@ pub(crate) type TileBytes = Arc<(&'static str, Vec<u8>)>;
 
 pub struct Server {
     pub db: Db,
+    /// Who looked at what; `None` when `[access_log]` turns it off.
+    pub access: Option<Arc<crate::access_log::AccessLog>>,
     cfg: Config,
     projects: Mutex<HashMap<String, Arc<Handle>>>,
     pub(crate) sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
@@ -267,7 +271,15 @@ impl Server {
         crate::compute::check(&cfg.jobs.compute).map_err(PatinaError::Backend)?;
         let db = Db::open(&cfg.data_dir)?;
         std::fs::create_dir_all(cfg.data_dir.join("projects"))?;
-        let s = Self::with_db(cfg, db, sso, site);
+        let access = if cfg.access_log.enabled {
+            let log = crate::access_log::AccessLog::open(&cfg.data_dir, &cfg.access_log)?;
+            Some(Arc::new(log))
+        } else {
+            log::warn!("no access log is kept ([access_log] enabled = false)");
+            None
+        };
+        let mut s = Self::with_db(cfg, db, sso, site);
+        s.access = access;
         if s.db.images_are_new() {
             s.link_all_images();
         }
@@ -607,6 +619,7 @@ impl Server {
         patina_phi::register_versions();
         let workers = cfg.analysis_workers.max(1);
         let s = Self {
+            access: None,
             jobs: Arc::new({
                 let j = open_jobs(workers, &cfg.data_dir);
                 j.set_targets(cfg.jobs.compute.clone());
@@ -941,22 +954,30 @@ fn is_dicomweb(path: &str) -> bool {
 /// (the session cookie, or remembered Basic credentials), so that changes
 /// need the CSRF check.
 fn token_of(parts: &Parts) -> Option<(Cow<'_, str>, bool)> {
-    if let Some(v) = parts.headers.get(header::AUTHORIZATION)
+    find_token(&parts.headers, parts.uri.path())
+}
+
+/// The hash of the token a request carries, if it carries one.
+pub(crate) fn request_token_hash(headers: &axum::http::HeaderMap, path: &str) -> Option<String> {
+    find_token(headers, path).map(|(t, _)| auth::token_hash(&t))
+}
+
+fn find_token<'a>(headers: &'a axum::http::HeaderMap, path: &str) -> Option<(Cow<'a, str>, bool)> {
+    if let Some(v) = headers.get(header::AUTHORIZATION)
         && let Ok(s) = v.to_str()
     {
         if let Some(t) = s.strip_prefix("Bearer ") {
             return Some((t.trim().into(), false));
         }
-        if is_dicomweb(parts.uri.path())
+        if is_dicomweb(path)
             && let Some(t) = basic_token(s)
         {
             // Browsers name the page's origin on every change they send;
             // DICOM programs never do.
-            return Some((t.into(), parts.headers.contains_key(header::ORIGIN)));
+            return Some((t.into(), headers.contains_key(header::ORIGIN)));
         }
     }
-    parts
-        .headers
+    headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
@@ -992,6 +1013,7 @@ impl FromRequestParts<Arc<Server>> for Caller {
             check_csrf(parts)?;
         }
         let hash = auth::token_hash(&token);
+        let who = parts.extensions.get::<crate::access_log::Who>().cloned();
         let Some(user) = st.db.user_for_token(&hash)? else {
             // A token the server never issued is a typo or a token for
             // another server, not an expired sign-in (N41).
@@ -1005,6 +1027,9 @@ impl FromRequestParts<Arc<Server>> for Caller {
             && let Some(t) = st.terms_pending(&user)?
         {
             return Err(ApiError::terms_required(&t.title));
+        }
+        if let Some(w) = who {
+            w.set(&user.login, &hash);
         }
         Ok(Caller {
             user,
@@ -1555,7 +1580,7 @@ impl Server {
 
 // ---- users and groups ----
 
-fn require_admin(u: &User) -> ApiResult<()> {
+pub(crate) fn require_admin(u: &User) -> ApiResult<()> {
     if u.admin {
         Ok(())
     } else {
@@ -4396,6 +4421,12 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::regions::routes())
         .merge(crate::dicomweb::routes())
         .merge(crate::idc::routes())
+        .merge(crate::access_log::routes())
+        // Innermost of the two, and around /mcp's own copy of the API too.
+        .layer(axum::middleware::from_fn_with_state(
+            server.clone(),
+            crate::access_log::record,
+        ))
         .layer(axum::middleware::from_fn_with_state(
             server.clone(),
             crate::limits::read_only,
@@ -4414,6 +4445,7 @@ pub fn app(server: Arc<Server>) -> Router {
     let site = server.clone();
     let docs = server.cfg.docs_dir.clone();
     let server_for_layers = server.clone();
+    crate::access_log::start_shipping(&server);
     if (server.cfg.limits.idle().is_some() || server.cfg.guests.enabled)
         && let Ok(rt) = tokio::runtime::Handle::try_current()
     {
@@ -4432,10 +4464,16 @@ pub fn app(server: Arc<Server>) -> Router {
     }
     let mut router = api(server.clone())
         .merge(crate::mcp::routes(server.clone()))
-        .merge(crate::site::routes(server.clone()))
-        .merge(crate::home::routes(server.clone()))
+        .merge(
+            crate::site::routes(server.clone())
+                .merge(crate::home::routes(server.clone()))
+                .merge(crate::studies::routes(server.clone()))
+                .layer(axum::middleware::from_fn_with_state(
+                    server.clone(),
+                    crate::access_log::record,
+                )),
+        )
         .merge(crate::openapi::routes(server.clone()))
-        .merge(crate::studies::routes(server))
         .merge(pixels::legacy_routes().with_state(open));
     if let Some(dir) = web {
         router = router.merge(crate::site::app_routes(site, dir));
