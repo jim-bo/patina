@@ -25,7 +25,10 @@ fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
 }
 
 fn settle(h: &mut Harness<'_, ViewerApp>) {
-    for _ in 0..6000 {
+    // Long enough for an automatic registration on a slow CI machine: its
+    // second, finer fit reads the slides at close to cell resolution.
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_secs(180) {
         h.step();
         // The slide list's thumbnails come from the background read of the
         // project's slides, which "settled" does not cover.
