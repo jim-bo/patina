@@ -15,8 +15,6 @@ name: Benchmarks
 # No slide leaves the machines: GrandQC's labelled set may not be passed on,
 # and the others have licences of their own (see the two READMEs).
 on:
-  push: # TRIAL, removed before merging
-    branches: [claude/project-thread-m63svc]
   workflow_dispatch:
     inputs:
       which:
@@ -134,7 +132,7 @@ jobs:
         run: |
           python -m pip install --quiet numpy
           cd e2e/registration-benchmark
-          python score.py > /dev/null
+          python score.py | sed -n '/^### /,$p' # the summary, after a line per pair
           { echo "## Registration"; cat results/summary.md; } >> "$GITHUB_STEP_SUMMARY"
           git diff --stat -- results
       - uses: actions/upload-artifact@v4
@@ -217,7 +215,7 @@ jobs:
           path: bench/out
       - name: Add up
         run: |
-          python -m pip install --quiet numpy opencv-python-headless pillow tifffile
+          python -m pip install --quiet $PIP
           cd e2e/qc-benchmark
           {
             python score.py planted tune --sum "$QC_BENCH"/out/*.planted-tune.csv
@@ -225,7 +223,7 @@ jobs:
             python score.py labelled grandqc --sum "$QC_BENCH"/out/*.labelled-grandqc.csv
             echo "tissue outlines:"
             cat "$QC_BENCH"/out/*.tissue.txt
-          } > "$QC_BENCH/out/summary.txt"
+          } | tee "$QC_BENCH/out/summary.txt"
           { echo "## Slide QC"; echo '```'; cat "$QC_BENCH/out/summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
