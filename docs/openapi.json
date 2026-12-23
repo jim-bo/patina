@@ -17989,6 +17989,10 @@
             "type": "boolean",
             "description": "The server refuses every change (`[server] read_only`, or a\npublished read-only snapshot): clients hide editing and analysis."
           },
+          "phi_mode": {
+            "type": "boolean",
+            "description": "The server is set up for patient data (`[server] phi_mode`)."
+          },
           "agents": {
             "type": "string",
             "description": "What AI agents may see here: `any` (what their user may),\n`approved` (slides that can hold patient data only for approved AI\nconnections) or `off`."

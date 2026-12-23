@@ -464,14 +464,31 @@ impl Db {
         })
     }
 
-    pub fn set_password_hash(&self, user: i64, hash: &str) -> Result<()> {
+    /// Change a password and end every sign-in of the account but `keep`
+    /// (a token hash).
+    pub fn set_password_hash(&self, user: i64, hash: &str, keep: Option<&str>) -> Result<()> {
         self.with(|c| {
-            c.execute(
+            let t = c.transaction()?;
+            t.execute(
                 "UPDATE user SET password_hash = ?2 WHERE id = ?1",
                 params![user, hash],
+            )?;
+            t.execute(
+                "DELETE FROM token WHERE user_id = ?1 AND hash IS NOT ?2",
+                params![user, keep],
+            )?;
+            t.commit()
+        })
+    }
+
+    /// End the sign-ins that would never end by themselves; how many.
+    pub fn end_endless_tokens(&self) -> Result<usize> {
+        self.with(|c| {
+            c.execute(
+                "DELETE FROM token WHERE expires_at IS NULL AND idle_secs IS NULL",
+                [],
             )
-        })?;
-        Ok(())
+        })
     }
 
     pub fn set_disabled(&self, user: i64, disabled: bool) -> Result<()> {

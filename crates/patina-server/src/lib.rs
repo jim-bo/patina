@@ -52,6 +52,7 @@ pub mod oidc;
 pub mod openapi;
 pub mod packs;
 pub mod phi;
+pub mod phi_mode;
 pub mod pixels;
 pub mod publish;
 pub mod qido;
