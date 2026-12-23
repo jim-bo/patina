@@ -868,7 +868,7 @@ impl State {
                 && changed.contains(&pane.slide_id)
                 && let Some((rec, views)) = read(&pane.slide_id)
             {
-                pane.slide.apply_record(&rec);
+                pane.slide.apply_record(&rec, &[]);
                 pane.slide.views = views;
                 pane.saved = Some(pane.display_settings());
             }
@@ -877,7 +877,7 @@ impl State {
             && changed.contains(&ov.slide_id)
             && let Some((rec, views)) = read(&ov.slide_id)
         {
-            ov.slide.apply_record(&rec);
+            ov.slide.apply_record(&rec, &[]);
             ov.slide.views = views;
         }
     }
@@ -1226,7 +1226,7 @@ impl State {
             .open_slide(&record.uri)
             .map_err(|e| format!("Could not open {}: {e}", record.name))?;
         let mut s = OpenSlide::new(source, &self.ctx);
-        s.apply_record(&record);
+        s.apply_record(&record, &[]);
         let saved = block_on(p.store.load_display(&p.id, &id.to_owned()))
             .ok()
             .flatten();

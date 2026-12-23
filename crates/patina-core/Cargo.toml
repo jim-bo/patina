@@ -15,6 +15,8 @@ serde.workspace = true
 serde_json.workspace = true
 geo.workspace = true
 toml = "1"
+# Small, and builds for the browser: patient details in names and labels.
+regex-lite = "0.1"
 patina-stats.workspace = true
 # Only for the server's OpenAPI description (feature `openapi`).
 utoipa = { version = "6", optional = true }

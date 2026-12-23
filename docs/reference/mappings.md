@@ -233,6 +233,53 @@ plain metadata. Inspecting reads names and staining records, never pixels.
 **Every night** the catalog check reads a few slides of each dataset with a
 mapping (one of each panel) and warns about names the mapping does not cover.
 
+## Private slides: saved panels
+
+For your own slides the mapping stays with the project, on your computer or
+your server. It never goes to GitHub. The draft, the check and the review sheet
+are the same as above, with these differences.
+
+**An approved draft is a saved panel.** The review sheet asks what to call it.
+Approving it is for anyone who may organise the project, never for an agent.
+
+**The next slides start from it.**
+
+- In the same project, a slide with the same channels says "A saved panel fits
+  these channels". Review it and approve.
+- In another project, run **Use channel names from another project** (View menu,
+  or Find anything). It looks through the projects you can open, takes the
+  panel that has most of the slide's channels, and starts a draft from it.
+- `mapping.draft` without `text` starts from the project's saved panels too.
+
+A panel fits when it has at least half of the slide's channels, and three of
+them where there are that many. Channels it does not have are marked "new". So
+is a channel whose file records another antibody clone than the panel's, and
+that one waits with a question. Reusing a panel copies it: a later change in
+one project does not reach the other.
+
+If an agent writes a new draft over approved names, the approved ones stay on
+screen and stay a saved panel until a person approves the new draft. Discarding
+it brings them back.
+
+**A source needs no link.** "Panel sheet, version 3" is enough. The agent asks
+for the panel sheet or antibody list, and what neither says stays a question.
+
+**What an agent sees.** `mapping.inspect` gives channel names, what the files
+record about each stain, slide ids and the annotation classes of the open
+slide with their counts. It gives no slide names, shape names or descriptions,
+and no pixels. Text is checked first for the shapes the [PHI check](../phi.md)
+looks for: dates, accession and record numbers, phone numbers, e-mail addresses
+and social security numbers.
+
+- A channel name with one reaches the agent as `withheld-1`. The agent can use
+  that word in a draft, and Patina puts the real name back when it saves it.
+- An annotation class with one is counted and not named.
+- A draft whose own words hold one cannot be approved until they are gone.
+
+Two limits. The check knows shapes, so it does not notice a patient's name
+written in letters alone. And it covers these mapping commands only: other
+commands an agent may use, such as the slide list, show what the project holds.
+
 ## Adding a mapping
 
 1. Read the channel names from the files themselves with
@@ -250,6 +297,5 @@ each means from the dataset's own description, and look up the codes in a
 release of the Cell Ontology or the NCI Thesaurus. Two tests hold the rows to
 the catalog: every layer has labels, and every row names a layer it has.
 
-Annotation labels are not drafted by these tools yet. A panel saved for reuse
-on the next batch of private slides, and an export of the label rows as SSSOM,
-are planned and not built.
+Annotation labels are not drafted by these tools yet, and an export of the
+label rows as SSSOM is planned and not built.
