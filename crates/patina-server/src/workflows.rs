@@ -745,7 +745,9 @@ pub(crate) async fn run(
     let phi = due.remove("phi.check").unwrap_or_default();
     let mut jobs = Vec::new();
     if !qc.is_empty() {
-        jobs.push(st.start_qc(&c.user, &p, qc.clone()));
+        let options = patina_phi::qc::Options::from_value(&wft::setting(&t, &w, "min_part_mm2"))
+            .map_err(ApiError::bad)?;
+        jobs.push(st.start_qc(&c.user, &p, qc.clone(), options));
     }
     if !phi.is_empty() {
         jobs.push(st.start_phi_check(&c.user, &p, phi.clone()));
@@ -784,6 +786,7 @@ impl Server {
         user: &crate::db::User,
         project: &str,
         slides: Vec<(String, String)>,
+        options: patina_phi::qc::Options,
     ) -> JobStatus {
         let spec = crate::jobs::JobSpec {
             kind: "slide_qc".into(),
@@ -808,7 +811,7 @@ impl Server {
                         return Err(patina_core::analysis::CANCELLED.into());
                     }
                     pr.set_message("Measuring tissue and focus");
-                    out.push(match server.qc_one(&login, &proj, id, uri) {
+                    out.push(match server.qc_one(&login, &proj, id, uri, &options) {
                         Ok(v) => v,
                         Err(e) => json!({ "slide": id, "error": e }),
                     });
@@ -820,11 +823,18 @@ impl Server {
         job.status()
     }
 
-    fn qc_one(&self, login: &str, project: &str, slide: &str, uri: &str) -> Result<Value, String> {
+    fn qc_one(
+        &self,
+        login: &str,
+        project: &str,
+        slide: &str,
+        uri: &str,
+        options: &patina_phi::qc::Options,
+    ) -> Result<Value, String> {
         if !patina_slide::is_stream_url(uri) && !std::path::Path::new(uri).exists() {
             return Err("not a file on this server".into());
         }
-        let r = patina_phi::qc::check_path(std::path::Path::new(uri))?;
+        let r = patina_phi::qc::check_path(std::path::Path::new(uri), options)?;
         let user = self.db.user_by_login(login).map_err(|e| e.to_string())?;
         let (_, _, h) = self.visible(&user, project).map_err(|e| e.message)?;
         {
@@ -848,6 +858,7 @@ impl Server {
         Ok(json!({
             "slide": slide,
             "tissue_mm2": r.tissue_mm2,
+            "usable_mm2": r.usable_mm2,
             "blur": r.blur,
             "pen_marks": r.pen_marks,
         }))

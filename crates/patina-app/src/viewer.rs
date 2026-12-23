@@ -1012,6 +1012,8 @@ struct State {
     #[cfg(not(target_arch = "wasm32"))]
     pixel_dialog: Option<crate::pixels::Dialog>,
     #[cfg(not(target_arch = "wasm32"))]
+    slide_qc: crate::qc_ui::SlideQc,
+    #[cfg(not(target_arch = "wasm32"))]
     figures: crate::figure::Figures,
     /// The open server slide's annotations as last accepted, to undo
     /// changes the user's access does not allow.
@@ -3734,13 +3736,13 @@ impl Viewer for State {
         // stays as it is in the viewer, unsaved edits included.
         // So are a catalog layer's shapes (`catalog-<dataset>-<layer>-<n>`),
         // a pixel classifier's (`px-<classifier>-<class>`) and slide QC's
-        // tissue outlines (`qc-tissue-<n>`), and what a workflow step
+        // outlines (`qc-<what>-<n>`), and what a workflow step
         // drew (`wf-<run>-<what>`).
         let ours = |a: &patina_core::Annotation| {
             (a.id.starts_with("phi-") && a.class.as_deref() == Some("Candidate"))
                 || a.id.starts_with("catalog-")
                 || a.id.starts_with("px-")
-                || a.id.starts_with("qc-tissue-")
+                || a.id.starts_with("qc-")
                 || a.id.starts_with("wf-")
         };
         let clean = s.annotations.generation() == open.saved_generation;
@@ -3955,6 +3957,15 @@ impl Viewer for State {
 
     fn place(&self) -> Value {
         self.place_json()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn slide_qc(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        if op == "start" {
+            let plan = crate::phi::qc_plan(self, args)?;
+            return self.slide_qc.start(plan);
+        }
+        self.slide_qc.run(op, args)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -5346,6 +5357,8 @@ impl ViewerApp {
                 help: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 pixel_dialog: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                slide_qc: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 figures: Default::default(),
                 ann_baseline: None,
@@ -7694,6 +7707,16 @@ impl ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         crate::pixels::dialog(ctx, &mut st.pixel_dialog, &mut self.pending);
         #[cfg(not(target_arch = "wasm32"))]
+        {
+            let done = st.slide_qc.poll();
+            crate::qc_ui::take_in(st, &done);
+            let targets = match st.project_selection().len() {
+                0 => usize::from(st.open_project_slide_id().is_some()),
+                n => n,
+            };
+            crate::qc_ui::dialog(ctx, &mut st.slide_qc, targets, &mut self.pending);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         crate::figure::window(ctx, &mut st.figures, &mut self.pending);
         st.tell_sent_back();
         // The open slide's workflow tasks, on a server or in a library
@@ -8284,6 +8307,7 @@ impl ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         if self.state.download.is_some()
             || self.state.compare.job.is_some()
+            || self.state.slide_qc.running()
             || self.state.local_run.is_some()
         {
             return false;

@@ -159,7 +159,7 @@ fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
     let wid = w["id"].as_str().unwrap().to_owned();
     assert_eq!(
         states(&mut h, &url, &project, &wid, "A"),
-        ["ready", "waiting", "waiting", "waiting"]
+        ["ready", "waiting", "waiting", "waiting", "waiting"]
     );
 
     // Progress… shows the steps; Run automatic steps measures both slides.
@@ -183,10 +183,10 @@ fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    assert_eq!(a, ["done", "done", "done", "ready"]);
+    assert_eq!(a, ["done", "done", "done", "done", "ready"]);
     assert_eq!(
         states(&mut h, &url, &project, &wid, "B"),
-        ["done", "done", "failed", "sent_back"]
+        ["done", "done", "failed", "done", "sent_back"]
     );
     run(
         &mut h,
@@ -245,7 +245,7 @@ fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
     // Saved, review mode moves on to the other case, as after a sign-off.
     assert_eq!(
         states(&mut h, &url, &project, &wid, "B"),
-        ["done", "done", "failed", "done"]
+        ["done", "done", "failed", "done", "done"]
     );
     let m = run(&mut h, "work.position", json!({}));
     assert_eq!(m["current"]["case"], "A", "{m}");

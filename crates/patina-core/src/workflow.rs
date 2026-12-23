@@ -72,7 +72,7 @@ pub const STEP_COMMANDS: [(&str, &str); 15] = [
     ("qc.tissue", "Find the tissue and measure it (slide QC)"),
     (
         "qc.metrics",
-        "Focus, brightness, stain and pen metrics (slide QC)",
+        "Focus, folds, pen, brightness and stain (slide QC)",
     ),
     (
         "phi.check",
@@ -660,13 +660,17 @@ pub const QC_SOURCE: &str = "qc";
 
 /// Slide QC's pairs and the step outputs they become: the first is
 /// `qc.tissue`'s, all of them `qc.metrics`'s.
-pub const QC_KEYS: [(&str, &str); 6] = [
+pub const QC_KEYS: [(&str, &str); 10] = [
     ("QC tissue mm2", "tissue_mm2"),
     ("QC blur", "blur"),
     ("QC brightness", "brightness"),
     ("QC contrast", "contrast"),
     ("QC pen marks", "pen_marks"),
     ("QC stain", "stain"),
+    ("QC fold", "fold"),
+    ("QC pen", "pen"),
+    ("QC usable mm2", "usable_mm2"),
+    ("QC ignored mm2", "ignored_mm2"),
 ];
 
 /// A person's answers to a step's inline sheet, checked against its
@@ -1699,6 +1703,15 @@ fn operand(text: &str) -> Result<Operand, String> {
     }
 }
 
+/// A run's setting, or the template's default; null when it has neither.
+pub fn setting(t: &Template, wf: &Workflow, name: &str) -> Value {
+    wf.settings
+        .get(name)
+        .cloned()
+        .or_else(|| t.setting_default(name))
+        .unwrap_or_default()
+}
+
 /// What a run's rules can look up about a slide: the slide itself, its
 /// pairs, the run's settings and earlier steps' outputs.
 fn lookup(
@@ -1730,11 +1743,7 @@ fn lookup(
         "settings" => match rest {
             "second_check" => Some(serde_json::json!(wf.second_check)),
             "protocol" => Some(Value::String(wf.protocol.clone())),
-            _ => wf
-                .settings
-                .get(rest)
-                .cloned()
-                .or_else(|| t.setting_default(rest)),
+            _ => Some(setting(t, wf, rest)).filter(|v| !v.is_null()),
         },
         _ => outputs.get(r).cloned(),
     }
@@ -2238,7 +2247,7 @@ mod tests {
         let a = slide("a", &[]);
         assert_eq!(
             ids(slide_states(&t, &wf, &a)),
-            [Ready, Waiting, Waiting, Waiting]
+            [Ready, Waiting, Waiting, Waiting, Waiting]
         );
         // Enough tissue: the gate passes and the review is ready.
         fn metrics(mm2: &str) -> Vec<(&str, &str, &str)> {
@@ -2248,12 +2257,27 @@ mod tests {
             ]
         }
         let b = slide("b", &metrics("12.5"));
-        assert_eq!(ids(slide_states(&t, &wf, &b)), [Done, Done, Done, Ready]);
+        assert_eq!(
+            ids(slide_states(&t, &wf, &b)),
+            [Done, Done, Done, Done, Ready]
+        );
         // Too little tissue: the gate stops it and sends it to the reviewer.
         let c = slide("c", &metrics("0.2"));
         assert_eq!(
             ids(slide_states(&t, &wf, &c)),
-            [Done, Done, Failed, SentBack]
+            [Done, Done, Failed, Done, SentBack]
+        );
+        // Enough tissue, but too much of it out of focus.
+        let blurred = slide(
+            "d",
+            &[
+                (QC_SOURCE, "QC tissue mm2", "12.5"),
+                (QC_SOURCE, "QC blur", "0.4"),
+            ],
+        );
+        assert_eq!(
+            ids(slide_states(&t, &wf, &blurred)),
+            [Done, Done, Done, Failed, SentBack]
         );
         // The run's own limit wins over the template's default.
         let mut strict = wf.clone();
@@ -2299,7 +2323,10 @@ mod tests {
         let key = record_key("q1", "review");
         pairs.push((SOURCE, &key, &rec));
         let c = slide("c", &pairs);
-        assert_eq!(ids(slide_states(&t, &wf, &c)), [Done, Done, Failed, Done]);
+        assert_eq!(
+            ids(slide_states(&t, &wf, &c)),
+            [Done, Done, Failed, Done, Done]
+        );
     }
 
     /// N81, N82: a QC run's cases are counted by its own steps, so its
@@ -2712,15 +2739,15 @@ mod tests {
         };
         // Same measurements: done. Measured again with other numbers:
         // the answer is stale.
-        assert_eq!(slide_states(&t, &wf, &answered("5"))[3].1, TaskState::Done);
-        assert_eq!(slide_states(&t, &wf, &answered("7"))[3].1, TaskState::Stale);
+        assert_eq!(slide_states(&t, &wf, &answered("5"))[4].1, TaskState::Done);
+        assert_eq!(slide_states(&t, &wf, &answered("7"))[4].1, TaskState::Stale);
         // A change to the run's limits makes it stale too.
         let mut strict = wf.clone();
         strict
             .settings
             .insert("min_tissue_mm2".into(), serde_json::json!(2));
         assert_eq!(
-            slide_states(&t, &strict, &answered("5"))[3].1,
+            slide_states(&t, &strict, &answered("5"))[4].1,
             TaskState::Stale
         );
 

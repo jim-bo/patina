@@ -390,7 +390,9 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `qc.check` | Slide QC | yes |  |  | Slide QC on slide files on this computer, from the overview: tissue area (mm²) and its outline as Tissue annotations (replacing those of an earlier QC run; the reply says how many), the share of the tissue that is blurred, brightness, contrast, mean stain colour and pen marks. Kept with each slide as pairs under source qc, which slide QC workflows read. Brightfield slides only. |
+| `qc.dialog` | Slide QC… | yes |  |  | Open the Slide QC dialog: pick the smallest piece of tissue that counts, then check this slide, the selected ones or all of them (qc.check). |
+| `qc.check` | Run slide QC | yes |  |  | Slide QC on slide files on this computer. Outlines as annotations, replacing those of an earlier QC run (the reply says how many): the tissue (Tissue, holes over empty glass left open), pieces too small to count (Ignored), and Out of focus, Fold and Pen areas. Measures tissue and usable tissue (mm²), the share of the tissue each problem covers, brightness, contrast, mean stain colour and pen marks. On a slide without pixels of 2.6 µm or finer the problems are not outlined, and not_outlined says why. Kept with each slide as pairs under source qc, which slide QC workflows read. Bubbles are not looked for. Outlines can be wrong or missing: a person decides. Brightfield slides only. |
+| `qc.status` | Slide QC progress | yes |  |  | The slide QC running in the background, or the last one: whether it runs, how many slides are done, and each one's reply as qc.check gives it. |
 
 ## `registration`
 

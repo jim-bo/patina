@@ -762,6 +762,14 @@ pub trait Viewer {
         Err("public datasets are not available here".into())
     }
 
+    /// Slide QC beside the viewer: `dialog` opens or closes its dialog,
+    /// `start` measures in the background and `status` tells how that goes
+    /// (see `qc.dialog`, `qc.check` and `qc.status`).
+    fn slide_qc(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("slide QC is not available here".into())
+    }
+
     /// Run a pixel classifier operation (`dialog`, `train`, `apply`,
     /// `list`, `delete`; see the `classify.*` commands).
     fn pixel_classifier(&mut self, op: &str, args: &Value) -> Result<Value, String> {

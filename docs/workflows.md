@@ -236,19 +236,35 @@ the sign-offs for people:
 stop the ones outside agreed limits, and have a person accept each slide,
 ask for a rescan or exclude it.
 
-1. **Tissue and artefact masks** and **Focus, stain and pen metrics**
-   (automatic, one pass on the overview): tissue area in mm² and its
-   outline as `Tissue` annotations, the share of the tissue that is
-   blurred, brightness, contrast, mean stain colour and pen marks. Kept as
-   pairs under the source `qc` (`QC tissue mm2`, `QC blur`, ...). The
-   thresholds are in `patina_phi::qc`; blur is judged on the low-power
-   overview, so it finds smeared or badly out-of-focus areas, not fine
-   focus.
+1. **Tissue and artefact masks** and **Focus, fold, pen and stain
+   metrics** (automatic, one pass). The tissue is found on the low-power
+   overview and outlined as `Tissue` annotations. Holes over empty glass are
+   left open and holes over pale tissue, such as fat, are filled;
+   glass is left out. Pieces smaller than `min_part_mm2` are outlined as
+   `Ignored` and not measured. A small built-in model then reads the tissue
+   at about 2 µm per pixel and outlines what spoils it: `Out of focus`,
+   `Fold` and `Pen`. Kept as pairs under the source `qc`: tissue
+   and usable tissue in mm² (`QC tissue mm2`, `QC usable mm2`), the share of
+   the tissue under each problem (`QC blur`, `QC fold`,
+   `QC pen`), brightness, contrast, mean stain colour and the number of pen
+   marks.
 2. **Within limits?** (gate): at least `min_tissue_mm2` of tissue (1 mm²
-   unless the run's settings say otherwise). A slide below it is not
-   dropped: it goes to the reviewer marked *sent back*.
+   unless the run's settings say otherwise). **In focus?** (gate): at most
+   `max_blur` of the tissue out of focus (0.3). A slide outside a limit is
+   not dropped: it goes to the reviewer marked *sent back*.
 3. **QC check** (the reviewer): accept, rescan or exclude, with reasons
    and a note. Rescan and exclude stop the slide.
+
+`min_part_mm2` depends on the specimen. 0.02 mm² (the default, about
+0.15 mm across) suits biopsies, where a small core counts; 0.25 mm² (half a
+millimetre across) suits resections, where such pieces are usually debris.
+Anything ignored stays visible, so a person can see what was left out.
+
+The outlines can be wrong or missing, and some things are not looked for at
+all: read [How well slide QC works](slide-qc-evidence.md) before relying on
+them. On a slide with no pixels of 2.6 µm or finer the three problems are not
+outlined, the pairs say `not measured`, and blur is judged on the overview,
+which finds only badly smeared areas.
 
 On a server project, **Set up review…** offers the workflow to follow;
 **Progress…** shows each step's counts and **Run automatic steps** runs
@@ -256,8 +272,13 @@ the measurements as a server job (`workflow.run`, MCP
 `run_workflow_steps`). Opening a slide shows its QC check in a window
 beside it; **Save** keeps the answers (`workflow.answer`, a person only).
 On a library project, **Set up workflow…** starts the same run (see
-[On this computer](#on-this-computer)); **Analyze > Slide QC** (`qc.check`)
-measures library slides without a run.
+[On this computer](#on-this-computer)); **Analyze > Slide QC…** measures
+library slides without a run: pick the smallest piece that counts, then
+check this slide, the selected ones or all of them. It runs in the
+background; the automatic steps of a run on a library project do not yet,
+so the window waits for them.
+
+![The Slide QC dialog](screenshots/slide-qc-dialog.png)
 
 ![Setting up Slide QC on a library project](screenshots/local-qc-setup.png)
 
@@ -505,7 +526,9 @@ the templates.
 | `workflow.run` | Run a run's automatic steps (on the server, or here for a library project) where they are ready (`step`, `slides` optional). A step that is not run in bulk (the PHI review's `copy`) is refused with where it is done; with no `step`, such steps ready on some slides are listed under `elsewhere` |
 | `workflow.tasks` | The person steps of a project's runs on a slide, with their sheets and answers |
 | `workflow.answer` | `answers` to a step's sheet on a slide; agents only on steps with `sign_off = "any"`, recorded as an agent's |
-| `qc.check` | Slide QC on library slides on this computer |
+| `qc.dialog` | Open the Slide QC dialog |
+| `qc.check` | Slide QC on library slides on this computer (`min_part_mm2`, `background`) |
+| `qc.status` | How a background check is going; `stop: true` stops it |
 | `workflow.my-work` | Open the My work window (`close: true` closes it) |
 | `workflow.templates` | Open the Templates window, showing `template` first; returns every template's summary |
 | `workflow.template` | One template in full: steps, run order, problems and TOML |

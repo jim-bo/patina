@@ -58,6 +58,8 @@ mod project;
 mod project_cmds;
 mod project_tabs;
 mod project_ui;
+#[cfg(not(target_arch = "wasm32"))]
+mod qc_ui;
 mod readout;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod relay;

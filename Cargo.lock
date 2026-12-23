@@ -6101,6 +6101,7 @@ dependencies = [
  "regex",
  "roxmltree",
  "rten",
+ "rten-tensor",
  "rxing",
  "serde",
  "serde_json",
