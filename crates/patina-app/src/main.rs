@@ -35,6 +35,7 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
                         127.0.0.1:7273), with a bearer token in <config dir>/mcp-token;
                         keeps running when clients disconnect
   --headless            no window: render offscreen (with --mcp, --mcp-http or --automation)
+  --record-guide ID OUT.gif  play a guided demo (guides/) offscreen and save it as a GIF
   --size WxH            headless canvas size in points (default 1280x800)";
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -121,6 +122,7 @@ fn main() -> eframe::Result {
         ..StartOptions::default()
     };
     let mut headless = false;
+    let mut record: Option<(String, std::path::PathBuf)> = None;
     let mut size = [1280.0f32, 800.0];
     let mut adjust = patina_core::DisplayAdjust::default();
     let mut args = std::env::args_os().skip(1).peekable();
@@ -197,6 +199,15 @@ fn main() -> eframe::Result {
                 }));
             }
             Some("--headless") => headless = true,
+            Some("--record-guide") => match (args.next(), args.next()) {
+                (Some(id), Some(out)) => {
+                    record = Some((id.to_string_lossy().into_owned(), out.into()));
+                }
+                _ => {
+                    eprintln!("--record-guide needs a demo's id and a .gif file");
+                    std::process::exit(2);
+                }
+            },
             Some("--size") => {
                 let v = args
                     .next()
@@ -222,6 +233,20 @@ fn main() -> eframe::Result {
     }
     opts.adjust = Some(adjust);
     opts.config_dir = patina_app::default_config_dir();
+
+    #[cfg(feature = "headless")]
+    if let Some((id, out)) = record {
+        if let Err(e) = patina_app::record_guide(&id, &out, size) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    #[cfg(not(feature = "headless"))]
+    if record.is_some() {
+        eprintln!("this build cannot record (the `headless` feature is off)");
+        std::process::exit(2);
+    }
 
     if headless {
         opts.headless = true;

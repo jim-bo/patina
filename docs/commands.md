@@ -191,6 +191,19 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `go.forward` | Forward | yes |  |  | Go forward again after going back. |
 | `go.where` | Where am I | yes | yes |  | The place shown (home, projects, viewer, catalog or work), the places that can be gone to now, and whether back and forward lead anywhere. |
 
+## `guide`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `guide.open` | Guided demos… | yes |  |  | Open the list of guided demos: a workflow walked through step by step in Patina, on public slides, with the control to press pointed out. |
+| `guide.list` | List guided demos | yes | yes |  | The guided demos: id, title, what each shows, minutes and number of steps. |
+| `guide.start` | Start a guided demo | yes |  |  | Start a guided demo from its first step, in a fresh project of its own with public slides. The open project is saved and closed. A card over the app says what to do and waits for the person to do it. |
+| `guide.next` | Next step | yes |  |  | Go to the guided demo's next step, whether or not this one was done. |
+| `guide.do-step` | Do this step | yes |  |  | Let the guided demo do the current step itself, with a pointer the person can follow. |
+| `guide.close` | Close the guided demo | yes |  |  | End the guided demo and close its project. |
+| `guide.fold` | Fold or unfold the guide | yes |  |  | Fold the guided demo's card to one line, or open it again. |
+| `guide.state` | Guided demo state | yes | yes |  | The guided demo that is running: its step, and whether the step is waiting, done or went wrong (with why). |
+
 ## `help`
 
 | Command | Label | Args | Read | Notes | What it does |

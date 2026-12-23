@@ -99,7 +99,7 @@ impl Toasts {
 
     /// Show the messages in the bottom-right corner, `right` points in
     /// from the edge so they keep clear of a panel there.
-    pub fn show(&mut self, ctx: &egui::Context, now: f64, right: f32) {
+    pub fn show(&mut self, ctx: &egui::Context, now: f64, [right, below]: [f32; 2]) {
         self.items.retain(|t| {
             let life = match t.kind {
                 Kind::Info => INFO_SECS,
@@ -113,7 +113,10 @@ impl Toasts {
         let mut close = None;
         let mut hovered = Vec::new();
         egui::Area::new(egui::Id::unique("toasts"))
-            .anchor(Align2::RIGHT_BOTTOM, [-16.0 - right.max(0.0), -44.0])
+            .anchor(
+                Align2::RIGHT_BOTTOM,
+                [-16.0 - right.max(0.0), -44.0 - below],
+            )
             .order(egui::Order::Foreground)
             .interactable(true)
             .show(ctx, |ui| {

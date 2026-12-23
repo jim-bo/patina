@@ -147,6 +147,21 @@ pub fn start_screen(
             ui.add_space(16.0);
             crate::work_ui::my_work(ui, &lib.work, None, pending);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            ui.add_space(16.0);
+            heading(ui, "Learn Patina", crate::guide::all().len());
+            ui.weak("Guided demos on public slides: you do the steps, the guide shows where.");
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                for g in crate::guide::all() {
+                    let b = ui.button(format!("{} ({} min)", g.title, g.minutes));
+                    if b.on_hover_text(&g.about).clicked() {
+                        pending.push(("guide.start", json!({ "guide": g.id })));
+                    }
+                }
+            });
+        }
     });
 }
 

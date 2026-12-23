@@ -103,6 +103,9 @@ all = { level = "warn", priority = -1 }
 # slow even for tests.
 [profile.dev.package.patina-register]
 opt-level = 3
+# Reads the slide regions registration compares, pixel by pixel.
+[profile.dev.package.patina-analysis]
+opt-level = 3
 
 # Runs slide QC's models, for the same reason.
 [profile.dev.package.rten]

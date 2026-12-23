@@ -27,6 +27,8 @@ mod explore_ui;
 mod extensions;
 #[cfg(not(target_arch = "wasm32"))]
 mod figure;
+#[cfg(not(target_arch = "wasm32"))]
+mod guide;
 mod help;
 mod home_ui;
 mod icons;
@@ -103,7 +105,7 @@ pub use project::{Changed, note_changed, take_changed};
 #[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
 mod headless;
 #[cfg(all(not(target_arch = "wasm32"), feature = "headless"))]
-pub use headless::run_headless;
+pub use headless::{record_guide, run_headless};
 #[cfg(not(target_arch = "wasm32"))]
 pub use viewer::profile_name;
 pub use viewer::{

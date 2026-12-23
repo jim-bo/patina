@@ -1,0 +1,71 @@
+schema = 1
+id = "alignment-bent"
+title = "A stretched section"
+area = "Alignment"
+about = "Tissue stretches on its way to the glass. Align gets close, Align finely bends the slide the rest of the way."
+minutes = 2
+credit = "Pancreas: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. The H&E was bent by up to 60 µm for this demo."
+open = "Multiplex"
+
+[[slides]]
+file = "pancreas-multiplex.ome.tif"
+name = "Multiplex"
+
+[[slides]]
+file = "pancreas-he-stretched.ome.tif"
+name = "H&E, stretched"
+
+[[steps]]
+title = "Tissue is soft"
+say = """
+A section floats on water before it is picked up on the glass, and it can stretch or shrink on the way.
+
+We bent this H&E by up to 60 µm, about ten nuclei, to show what that does. The slide itself is real."""
+
+[[steps]]
+title = "Open Compare"
+do = "Press **Compare** at the top."
+click = ["Compare"]
+done = { "mode" = "compare" }
+
+[[steps]]
+title = "Add the stretched H&E"
+do = "Press **H&E, stretched** in the list of slides."
+click = ["H&E, stretched"]
+done = { "compare.panes.1.name" = { any = true } }
+
+[[steps]]
+title = "Align first"
+say = "Align turns and moves the slide, and nothing else."
+do = "Press **Align**."
+click = ["Align"]
+done = { "compare.last_run.state" = "done" }
+expect = { "compare.last_run.status" = "verified", "compare.last_run.error_um" = { min = 3.0 } }
+expect_say = "Patina should find the match but admit it is several µm off."
+see = "Registered, but off by several microns or more. The right tissue is found; single cells do not line up."
+
+[[steps]]
+title = "Now bend it"
+say = "Align finely starts from the same match, then bends the slide where the cells clearly line up better for it."
+do = "Press **Align finely**. It takes a little longer."
+click = ["Align finely"]
+done = { "compare.last_run.state" = "done", "compare.last_run" = { changed = true } }
+expect = { "compare.last_run.status" = "not_verified" }
+expect_say = "Patina should bend the slide and say the result is not verified."
+see = "Bent, not verified yet. Patina will not vouch for a bent slide: the bend was fitted to the same nuclei its check would look at."
+
+[[steps]]
+title = "So check it yourself"
+do = "Press **Lens**."
+click = ["Lens"]
+done = { "compare.lens" = { any = true } }
+
+[[steps]]
+title = "Judge it by eye"
+do = "Move the pointer over the ducts on the left, then press **Next**."
+on_slide = { pane = 0, how = "point", at = [0.34, 0.545], to = [0.62, 0.36] }
+see = "Ducts that carry on across the edge of the circle."
+
+[[steps]]
+title = "When to bend"
+say = "Align is enough for finding the same region. Use Align finely when you compare cells, and look at the result before you trust it."

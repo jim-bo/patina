@@ -655,6 +655,18 @@ impl ViewerApp {
                     pending.push(("compare.layout", json!({ "rows": r, "cols": c })));
                 }
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            if !st.guides.running() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let link = ui.link("Show me how");
+                    if link
+                        .on_hover_text("Guided demos: line up slides step by step")
+                        .clicked()
+                    {
+                        pending.push(("guide.open", json!({})));
+                    }
+                });
+            }
         });
         const LINKS: [(compare::LinkMode, &str, &str); 5] = [
             (compare::LinkMode::Off, "Not at all", "compare.link-off"),

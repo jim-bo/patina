@@ -13,7 +13,8 @@ and project you have open stay open while you visit the others.
 | Work | ⌘5 | My work: every case handed to you, on this computer and on each signed-in server |
 
 At the foot of the rail, **Settings** opens the viewer preferences and
-**Help** opens this manual.
+**Help** opens this manual, and the way into the
+[guided demos](guided-demos.md).
 
 Opening a slide or a project from any place takes you to it: a slide to
 the Viewer, a project to Projects.

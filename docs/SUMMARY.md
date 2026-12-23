@@ -7,6 +7,7 @@
 - [Install](install.md)
 - [Patina on the Mac](mac.md)
 - [Getting around](getting-around.md)
+- [Guided demos](guided-demos.md)
 
 # Projects
 

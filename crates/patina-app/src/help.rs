@@ -117,6 +117,14 @@ pub fn panel(ui: &mut Ui, page: &Page, pending: &mut Vec<Edit>) -> bool {
                 {
                     pending.push(("go.find-command", json!({})));
                 }
+                #[cfg(not(target_arch = "wasm32"))]
+                if ui
+                    .small_button("Guided demos")
+                    .on_hover_text("Walk through a workflow step by step, on public slides")
+                    .clicked()
+                {
+                    pending.push(("guide.open", json!({})));
+                }
             });
             ui.separator();
             egui::ScrollArea::vertical()
