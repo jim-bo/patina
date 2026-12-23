@@ -51,7 +51,8 @@ source again** refreshes it). **‹ Data catalog** goes back to the search. The
 table sorts by case, slide, label or size, filters by text and by the fields
 in the column on the left, groups by case, and has a tick box per row; with
 nothing ticked the actions apply to every row shown. **Open** streams one
-slide into the viewer.
+slide into the viewer, by itself: it joins an open project only when you press
+**Add to** beside the breadcrumb.
 
 A dataset can also hold **CT, MRI and PET scans**, one row per DICOM series.
 **Open** on a scan fetches its folder into
@@ -92,7 +93,8 @@ patina catalog fetch tcga-chol@2026-12-13.lock.tsv --all --filter DX1 --to data/
 | `catalog.show` | One dataset, with its file rules and last resolve |
 | `catalog.resolve` | List the source, save the lock file, report drift since the last one |
 | `catalog.slides` | Slides of a resolved dataset, with a filter |
-| `catalog.open` | Stream a slide (`id` and `slide`, or `url`), or fetch a scan in the background and open it |
+| `catalog.open` | Stream a slide (`id` and `slide`, or `url`), or fetch a scan in the background and open it. A slide opens by itself, with an open project kept behind it |
+| `catalog.add-open` | Add the slide `catalog.open` opened to that project, and show it there |
 | `catalog.add-to-project` | Add a resolved dataset's slides (all, a `filter`, or named `slides`) to the open project, streamed, with catalog info, a dataset per label and its annotation layers |
 | `catalog.add-layer` | Put a dataset's annotation layers on the project's slides from it (see below) |
 | `catalog.keep-copy` | Keep a [local copy](#keep-a-local-copy) of a study, or of chosen slides, downloading in the background |

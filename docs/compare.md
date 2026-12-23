@@ -22,6 +22,11 @@ or path>"}`; a file path is added to the project (or to the scratch project
 when none is open). Each pane keeps its own view, its saved display settings
 and its own GPU tiles. Drag to pan and scroll to zoom in any pane.
 
+In the Compare card's list of slides, a click opens a slide in an empty pane, or
+makes the pane it is already in the active one. It never replaces a slide: drag
+one onto a full pane to do that. `compare.select-pane {"pane": 1}` makes a pane
+active.
+
 ### Channels and brightness of each slide
 
 The Compare card has a section for every slide on the canvas ("Left:

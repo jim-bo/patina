@@ -1,0 +1,15 @@
+rule = "PANE-2"
+title = "Clicking a slide that is already showing makes its pane the active one"
+issue = 308
+start = "compare-both"
+
+[[steps]]
+click = "Demo slide"
+expect = { "compare.active" = 1 }
+only = ["compare.active"]
+
+[[steps]]
+click = "Demo multiplex"
+expect = { "compare.active" = 0 }
+only = ["compare.active"]
+see = ["drag a slide onto the pane it should replace"]

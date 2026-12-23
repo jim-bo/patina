@@ -85,7 +85,11 @@ fn command_shows(id: &str) -> Shows {
         | "analysis.download-models"
         | "analysis.download-status" => return Shows::Nothing,
         // These name projects.
-        "catalog.plan" | "catalog.add-to-project" | "catalog.add-layer" | "catalog.job" => {
+        "catalog.plan"
+        | "catalog.add-open"
+        | "catalog.add-to-project"
+        | "catalog.add-layer"
+        | "catalog.job" => {
             return Shows::Project;
         }
         // The clipboard, the log of earlier commands and other projects.
@@ -259,11 +263,26 @@ impl ViewerApp {
                 return Err(why);
             }
         }
-        // Even cleared slides are not for agents on a server without any.
-        if let Some(url) = open.and_then(|p| p.server_url.as_deref())
-            && self.server_rule(url) == "off"
+        // The project behind a catalog slide, which project commands bring
+        // back in front.
+        if project
+            && let Some(p) = &self.state.aside
+            && let Err(why) = self.barred(p.server_url.as_deref(), from)
         {
-            return self.barred(Some(url), from);
+            let s = self.agents.statuses(p);
+            let known = |x: &patina_core::Slide| s.get(&*x.id).is_some_and(|s| cfg.cleared(s));
+            if !p.slides.iter().all(known) || !s.values().all(|s| cfg.cleared(s)) {
+                return Err(why);
+            }
+        }
+        // Even cleared slides are not for agents on a server without any.
+        let behind = self.state.aside.as_ref().filter(|_| project);
+        for p in open.into_iter().chain(behind) {
+            if let Some(url) = p.server_url.as_deref()
+                && self.server_rule(url) == "off"
+            {
+                return self.barred(Some(url), from);
+            }
         }
         Ok(())
     }

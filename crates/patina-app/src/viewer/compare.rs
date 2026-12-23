@@ -1705,6 +1705,14 @@ impl State {
                 self.make_room_for_panes();
                 Ok(self.compare_json())
             }
+            "select-pane" => {
+                let k = Self::pane_index(args, 0);
+                if self.on_canvas(OnCanvas::Pane(k)).is_none() {
+                    return Err(format!("no slide in pane {k}"));
+                }
+                self.compare.active = k;
+                Ok(self.compare_json())
+            }
             "open" => {
                 let k = Self::pane_index(args, 1);
                 let target = args["slide"].as_str().ok_or("give a slide")?;

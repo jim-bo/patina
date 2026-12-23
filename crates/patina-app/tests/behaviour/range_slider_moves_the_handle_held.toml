@@ -1,0 +1,12 @@
+rule = "CTRL-1"
+title = "Dragging one end of a channel's range moves that end only"
+issue = 309
+start = "multiplex"
+
+[[steps]]
+drag = { from = "DAPI: white at", by = [-60, 0] }
+only = ["channels.0.max"]
+
+[[steps]]
+drag = { from = "DAPI: black at", by = [40, 0] }
+only = ["channels.0.min"]

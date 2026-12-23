@@ -222,6 +222,51 @@ fn an_unapproved_agent_gets_only_cleared_slides() {
     );
 }
 
+/// A catalog slide opens by itself with the person's project behind it. An
+/// agent that may see the slide still learns nothing about that project.
+#[test]
+fn a_project_behind_a_catalog_slide_stays_hidden() {
+    let slides = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../guides/slides");
+    let text = format!(
+        "[[storage]]\nname = \"demo\"\nkind = \"posix\"\nroot = {:?}\n",
+        slides.canonicalize().unwrap()
+    );
+    patina_slide::locations::set(patina_slide::locations::parse(&text).unwrap());
+    let dir = strict("checked_is_enough = true\n");
+    let mut a = app(dir.path());
+    open_unchecked(&mut a);
+    let url = "loc://demo/pancreas-he.ome.tif";
+    a.person("catalog.open", json!({ "url": url }));
+    let shown = a.person("compare.state", json!({}));
+    let slide = shown["panes"][0]["slide"].as_str().unwrap().to_owned();
+    let lib = patina_project::LocalStore::open_library(
+        dir.path().join(patina_project::LIBRARY_FILE),
+        "test",
+    )
+    .unwrap();
+    pollster::block_on(lib.record_phi_check(&"library".to_owned(), &slide, false)).unwrap();
+
+    let v = a.agent("state.get", json!({}), &NONE).unwrap();
+    assert!(v["slide"].is_string(), "{v}");
+    assert!(!v.to_string().contains("Roe"), "{v}");
+    for (id, args) in [
+        ("catalog.add-open", json!({})),
+        ("catalog.plan", json!({ "id": "cptac-ccrcc" })),
+        ("go.projects", json!({})),
+    ] {
+        let r = a.agent(id, args, &NONE);
+        let said = format!("{r:?}");
+        assert!(!said.contains("Roe"), "{id}: {said}");
+        if id != "go.projects" {
+            assert!(said.contains("patina ai"), "{id}: {said}");
+        }
+    }
+    // Nor did it change the project.
+    a.person("go.projects", json!({}));
+    let list = a.person("project.list-slides", json!({}));
+    assert_eq!(list["slides"].as_array().unwrap().len(), 2, "{list}");
+}
+
 #[test]
 fn agents_can_be_turned_off_and_a_broken_file_is_strict() {
     let dir = strict("enabled = false\n");

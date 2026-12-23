@@ -50,6 +50,12 @@ way as in any project, so opening the same file again later brings them
 back, and it shows in File > Slide library (Ctrl/Cmd+Shift+L) under "Not in
 a project" until you put it in one.
 
+A slide opened from the [Data catalog](reference/catalog.md) opens by itself,
+in the library, even while a project is open. The project stays open behind it:
+**Projects** in the rail goes to it, and **Viewer** back to the slide. **Add to**
+the project, beside the breadcrumb, puts the slide in the project and carries on
+there. The button is there for projects on this computer.
+
 ### Upgrading from an older Patina
 
 Before the library, each project was its own file, slides opened on their

@@ -27,6 +27,16 @@ fn px(level: u32, x: u64, y: u64) -> [u8; 3] {
 /// the main IFD chain (the last padded to whole tiles, as ASAP writes
 /// CAMELYON), then an untiled thumbnail.
 fn write_tiff() -> Vec<u8> {
+    write_tiff_with(1, 2, |tile| tile)
+}
+
+/// The same, its tiles stored as `encode` makes them, under the TIFF's
+/// numbers for that `compression` and `photometric`.
+fn write_tiff_with(
+    compression: u32,
+    photometric: u32,
+    encode: impl Fn(Vec<u8>) -> Vec<u8>,
+) -> Vec<u8> {
     struct Ifd {
         w: u32,
         h: u32,
@@ -79,6 +89,7 @@ fn write_tiff() -> Vec<u8> {
             for ty in 0..down {
                 for tx in 0..across {
                     let start = out.len() as u32;
+                    let mut tile = Vec::new();
                     for y in 0..TILE {
                         for x in 0..TILE {
                             let (gx, gy) = (tx * TILE + x, ty * TILE + y);
@@ -87,9 +98,10 @@ fn write_tiff() -> Vec<u8> {
                             } else {
                                 [0, 0, 0]
                             };
-                            out.extend_from_slice(&p);
+                            tile.extend_from_slice(&p);
                         }
                     }
+                    out.extend(encode(tile));
                     chunks.push((start, out.len() as u32 - start));
                 }
             }
@@ -135,8 +147,8 @@ fn write_tiff() -> Vec<u8> {
             (256, 4, 1, ifd.stored_w),
             (257, 4, 1, ifd.stored_h),
             (258, 3, 3, bps_at),
-            (259, 3, 1, 1),
-            (262, 3, 1, 2),
+            (259, 3, 1, if ifd.tiled { compression } else { 1 }),
+            (262, 3, 1, if ifd.tiled { photometric } else { 2 }),
             (277, 3, 1, 3),
             (284, 3, 1, 1),
         ];
@@ -327,6 +339,55 @@ fn streamed_tiff_reads_the_same_pixels_as_the_file() {
     assert_eq!(again.stats().requests, 0);
     assert!(again.stats().disk_hits > 0);
     assert_eq!(requests.load(Ordering::SeqCst), before + 1);
+}
+
+fn jpeg(tile: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut e = jpeg_encoder::Encoder::new(&mut out, 90);
+    e.set_optimized_huffman_tables(false);
+    let side = TILE as u16;
+    e.encode(tile, side, side, jpeg_encoder::ColorType::Rgb)
+        .unwrap();
+    out
+}
+
+/// `jpeg` without its Huffman tables (DHT segments).
+fn without_huffman_tables(jpeg: &[u8]) -> Vec<u8> {
+    let mut out = jpeg[..2].to_vec();
+    let mut i = 2;
+    while jpeg[i + 1] != 0xDA {
+        let end = i + 2 + usize::from(u16::from_be_bytes([jpeg[i + 2], jpeg[i + 3]]));
+        if jpeg[i + 1] != 0xC4 {
+            out.extend(&jpeg[i..end]);
+        }
+        i = end;
+    }
+    assert!(out.len() < i, "it had tables");
+    out.extend(&jpeg[i..]);
+    out
+}
+
+/// The TIGER challenge's slides leave the Huffman tables out of the tiles
+/// of their smaller levels, and out of the shared tables too: the standard
+/// ones are meant (issue 311).
+#[test]
+fn jpeg_tiles_without_huffman_tables_read_with_the_standard_ones() {
+    let open = |bytes: Vec<u8>| {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.tif");
+        std::fs::write(&path, bytes).unwrap();
+        OmeTiffSlide::open_source(Arc::new(FileSource::open(&path).unwrap())).unwrap()
+    };
+    let whole = open(write_tiff_with(7, 6, |t| jpeg(&t)));
+    let bare = open(write_tiff_with(7, 6, |t| without_huffman_tables(&jpeg(&t))));
+    let info = whole.info();
+    for level in 0..info.levels.len() as u32 {
+        let (cols, rows) = info.tile_grid(level).unwrap();
+        for key in (0..rows).flat_map(|r| (0..cols).map(move |c| TileKey::new(level, c, r))) {
+            let (a, b) = (whole.read_tile(key), bare.read_tile(key));
+            assert_eq!(rgba(&a.unwrap()), rgba(&b.unwrap()), "tile {key:?}");
+        }
+    }
 }
 
 #[test]

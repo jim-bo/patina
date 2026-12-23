@@ -39,6 +39,7 @@ export const RULES = [
   { match: /^scripts\/(test-plan.*|ci-test-services\.sh|orthanc-test\.json|slurm-test-cluster\.sh)$/, needs: ["everything"] },
   // Pages that tests compare with the code.
   { match: /^docs\/commands\.md$/, needs: ["patina-app"] },
+  { match: /^docs\/design\.md$/, needs: ["patina-app"] },
   { match: /^docs\/datasets\.md$/, needs: ["patina-catalog"] },
   { match: /^docs\/openapi\.json$/, needs: ["patina-server"] },
   // Data compiled into the crates, or read by their tests.

@@ -111,6 +111,20 @@ impl Extension for CompareCommands {
             ),
             "Show a slide in a pane, growing the layout if needed. Links and registrations apply at once.",
         ));
+        r.add(
+            with_args(
+                "compare.select-pane",
+                "Make a pane the active one",
+                Menu::Compare,
+                "select-pane",
+                obj(
+                    json!({"pane": {"type": "integer", "minimum": 0}}),
+                    &["pane"],
+                ),
+                "Make a pane the active one, as pressing it does: the person's display keys and menu commands then act on its slide.",
+            )
+            .hidden(),
+        );
         r.add(with_args(
             "compare.close",
             "Close pane",
