@@ -1,0 +1,80 @@
+# Patina: the plan
+
+Patina is an open cancer imaging platform: pathology slides and radiology
+scans in one place, on the desktop, in the browser and on a server. People and
+AI agents use the same tools. It is for research use only, not for diagnosis.
+
+**Status, 2026-12-23:** the viewer, analysis, server and browser version are
+built, and [patina.bio](https://patina.bio) is live. The latest
+release is v0.2.1. The work now is less about new features than about showing
+that the results can be trusted, and getting ready for patient data.
+
+## Goals
+
+| Goal | Finished when | Status | Next step |
+| --- | --- | --- | --- |
+| [Trustworthy alignment](alignment.md) | The stated error can be relied on, and hard pairs are handled or refused | Partly done, nothing in progress | [Fix the stated error (#294)](https://github.com/jim-bo/patina/issues/294) |
+| [PHI testing](patient-data/phi-testing.md) | People who don't know the answers have scored the PHI check | Waiting for reviewers | [Blind review of 60 slides (#281)](https://github.com/jim-bo/patina/issues/281) |
+| [Ready for patient data](patient-data/README.md) | The remaining gaps in the HIPAA review are closed | First three steps done, nothing in progress | [Decide what a deleted project leaves behind (#283)](https://github.com/jim-bo/patina/issues/283) |
+| [Guided demos](../docs/guided-demos.md) | A new user can learn the main workflows inside the app | Alignment done, slide QC and PHI review in progress | Merge those five demos |
+| [Slide QC and tissue maps](slide-qc-and-tissue.md) | Results have been compared with people's judgement | Built, waiting for reviewers | [Review of 96 slides (#280)](https://github.com/jim-bo/patina/issues/280) |
+| [Scans and slides together](scans-and-slides.md) | You can move between a patient's CT and slide as one case | Two of three steps done | [Zoom from the CT into the slide (#297)](https://github.com/jim-bo/patina/issues/297) |
+| [Google Cloud](google-cloud.md) | Patina runs on Google Cloud and costs little when idle | Design in progress, nothing being built | [Choose the design (#298)](https://github.com/jim-bo/patina/issues/298) |
+
+Faster checks before a release, and benchmarks spread over many machines, are
+also in progress. Work that belongs to no goal is in the
+[backlog](https://github.com/jim-bo/patina/issues?q=is%3Aissue+is%3Aopen+no%3Amilestone).
+
+## Waiting for a person
+
+- **Someone to look at 60 slides** for writing, without knowing the answers
+  ([#281](https://github.com/jim-bo/patina/issues/281)).
+- **Two or three people who can judge H&E slides**, for slide QC
+  ([#280](https://github.com/jim-bo/patina/issues/280)).
+- **One try of single sign-on from the Mac app**
+  ([#299](https://github.com/jim-bo/patina/issues/299)).
+- **An Apple Developer certificate**, to sign the Mac app
+  ([#284](https://github.com/jim-bo/patina/issues/284)).
+
+## Built so far
+
+| Area | What there is |
+| --- | --- |
+| Viewer | Slides, multiplex images, and CT, MR and PET series |
+| Annotation and analysis | QuPath's tools and format, cell detection, tissue classes, gating, linked plots |
+| Compare | Linked panes, automatic alignment, overlay and lens |
+| Projects and data | Local and server projects, and a catalog of public slides and scans |
+| Review | Reader studies, slide QC, PHI review, figures |
+| Server and browser | Accounts, groups, single sign-on, access log, DICOM archive, jobs on Slurm |
+| AI agents | Nearly every action is an MCP tool; notes; approval of AI connections |
+
+The [README](../README.md) and the [manual](https://jim-bo.github.io/patina/)
+describe these in full.
+
+## Later, not scheduled
+
+- Bulk import of whole studies. Agents can already register many slides.
+- A built-in AI assistant.
+- Search by meaning across slides, annotations and metadata.
+- 3D volumes, and channel mixing on the server for weak devices.
+- Other clouds and Kubernetes, after Google Cloud.
+
+## How planning works here
+
+- **This page** says where the project is going and where it stands. Keep it to
+  about one screen of text around its tables.
+- **A plan** in this folder covers one goal: why, what is done, what is next and
+  what is undecided. One file is enough for most. A goal with several plans
+  gets a folder whose `README.md` is the overview.
+- **[Issues](https://github.com/jim-bo/patina/issues)** hold the tasks, and
+  [milestones](https://github.com/jim-bo/patina/milestones) group them by goal.
+  Where a plan and an issue disagree about a task, the issue is right.
+- **The [manual](../docs/README.md)** describes what exists, never what is
+  planned.
+
+A pull request that finishes a step updates the plan's steps, this page's
+status and the date. "Not agreed" in a plan marks an idea the project owner
+has not approved: don't start it or file it as an issue before asking.
+
+This folder is public. Leave out patient data, private cases, people,
+employers and server addresses.
