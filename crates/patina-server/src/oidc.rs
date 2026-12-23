@@ -68,6 +68,9 @@ pub struct ServerFile {
     /// The DICOM archive (`[dicom]`, see [`crate::dicomweb`]).
     #[serde(default)]
     pub dicom: crate::dicomweb::DicomConfig,
+    /// Who looked at what (`[access_log]`, see [`crate::access_log`]).
+    #[serde(default)]
+    pub access_log: crate::access_log::AccessLogConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

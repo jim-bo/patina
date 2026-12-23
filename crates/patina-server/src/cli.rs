@@ -18,6 +18,10 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR group add NAME --level LEVEL
   patina-server --data DIR group member GROUP LOGIN [--owner | --remove]
   patina-server --data DIR group list
+  patina-server --data DIR access-log [--csv] [--user LOGIN] [--project ID] [--target ID]
+                 [--action NAME] [--since DATE] [--until DATE]
+                                                   print who looked at what, oldest first
+  patina-server --data DIR access-log verify       check that no entry was changed or removed
   patina-server --data DIR models list
   patina-server --data DIR models download [NAME...]
   patina-server --data DIR publish-static --out DIR --project ID...
@@ -364,6 +368,76 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
         _ => return Err(SERVER_USAGE.into()),
     }
     Ok(())
+}
+
+/// `access-log verify`, or the entries as JSON Lines or CSV.
+fn access_log(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
+    use crate::access_log::{AccessLog, Filter, time};
+    use std::io::Write;
+    if !data.join("access.db").is_file() {
+        return Err(format!("no access log in {}", data.display()));
+    }
+    let log = AccessLog::open(data, &Default::default()).map_err(|e| e.to_string())?;
+    if rest.first().map(String::as_str) == Some("verify") {
+        let v = log.verify().map_err(|e| e.to_string())?;
+        return match v.broken_at {
+            None => {
+                println!(
+                    "{} entries, none changed or missing. Last hash: {}",
+                    v.entries,
+                    v.last_hash.as_deref().unwrap_or("-")
+                );
+                Ok(())
+            }
+            Some(id) => Err(format!(
+                "the log was changed: entry {id} does not follow from the one before it"
+            )),
+        };
+    }
+    let (mut f, mut csv) = (Filter::default(), false);
+    let mut args = rest.iter();
+    while let Some(a) = args.next() {
+        if a == "--csv" {
+            csv = true;
+            continue;
+        }
+        let mut value = || {
+            args.next()
+                .cloned()
+                .ok_or_else(|| format!("{a} needs a value"))
+        };
+        match a.as_str() {
+            "--user" => f.actor = Some(value()?),
+            "--project" => f.project = Some(value()?),
+            "--target" => f.target = Some(value()?),
+            "--action" => f.action = Some(value()?),
+            "--since" => f.since = Some(time(&value()?)?),
+            "--until" => f.until = Some(time(&value()?)?),
+            _ => return Err(SERVER_USAGE.into()),
+        }
+    }
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    let mut print = || -> std::io::Result<()> {
+        if csv {
+            writeln!(
+                out,
+                "id,at,actor,session,address,client,agent,action,project,target,image,detail,hash"
+            )?;
+        }
+        log.each(&f, |e| {
+            if csv {
+                writeln!(out, "{}", e.csv())
+            } else {
+                writeln!(out, "{}", serde_json::to_string(e)?)
+            }
+        })?;
+        out.flush()
+    };
+    match print() {
+        // `| head` closes the pipe early; that is not a failure.
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        r => r.map_err(|e| e.to_string()),
+    }
 }
 
 /// `models list` and `models download [NAME...]`, into `dir`.
@@ -717,6 +791,9 @@ fn server(args: Vec<String>) -> Result<(), String> {
     if matches!(a.rest.first().map(String::as_str), Some("user" | "group")) {
         return admin(&data, &a.rest);
     }
+    if a.rest.first().map(String::as_str) == Some("access-log") {
+        return access_log(&data, &a.rest[1..]);
+    }
     if a.rest.first().map(String::as_str) == Some("models") {
         return models(
             &a.models.clone().unwrap_or_else(|| data.join("models")),
@@ -763,6 +840,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         read_only: file.server.read_only,
         jobs: file.jobs,
         dicom: file.dicom,
+        access_log: file.access_log,
     };
     for p in &cfg.auth.oidc {
         println!("Single sign-on: {} ({})", p.id, p.issuer);

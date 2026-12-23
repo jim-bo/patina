@@ -266,6 +266,19 @@ fn user_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
     })
 }
 
+fn audit_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AuditEntry> {
+    let detail: String = r.get(6)?;
+    Ok(AuditEntry {
+        id: r.get(0)?,
+        at: r.get(1)?,
+        actor: r.get(2)?,
+        action: r.get(3)?,
+        project: r.get(4)?,
+        target: r.get(5)?,
+        detail: serde_json::from_str(&detail).unwrap_or_default(),
+    })
+}
+
 const USER_COLS: &str = "id, login, display_name, is_admin, disabled";
 
 impl Db {
@@ -1147,6 +1160,18 @@ impl Db {
         Ok(())
     }
 
+    /// Entries after `id`, oldest first, for copying the log elsewhere.
+    pub fn audit_after(&self, id: i64, limit: usize) -> Result<Vec<AuditEntry>> {
+        self.with(|c| {
+            c.prepare(
+                "SELECT id, at, actor, action, project, target, detail FROM audit
+                 WHERE id > ?1 ORDER BY id LIMIT ?2",
+            )?
+            .query_map(params![id, limit as i64], audit_row)?
+            .collect()
+        })
+    }
+
     /// Newest first. `project` narrows to one project; `before` pages back.
     pub fn audit_log(
         &self,
@@ -1160,19 +1185,8 @@ impl Db {
                  WHERE (?1 IS NULL OR project = ?1) AND (?2 IS NULL OR id < ?2)
                  ORDER BY id DESC LIMIT ?3",
             )?;
-            s.query_map(params![project, before, limit as i64], |r| {
-                let detail: String = r.get(6)?;
-                Ok(AuditEntry {
-                    id: r.get(0)?,
-                    at: r.get(1)?,
-                    actor: r.get(2)?,
-                    action: r.get(3)?,
-                    project: r.get(4)?,
-                    target: r.get(5)?,
-                    detail: serde_json::from_str(&detail).unwrap_or_default(),
-                })
-            })?
-            .collect()
+            s.query_map(params![project, before, limit as i64], audit_row)?
+                .collect()
         })
     }
 }
