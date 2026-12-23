@@ -56,6 +56,14 @@ export async function restore() {
   }
 }
 
+/// Close the hint. Whoever closes one has got the idea, so the others stay
+/// away too; the switches by the zoom buttons are still there.
+export function dismiss() {
+  for (const [kind, all] of Object.entries(CHOICES)) for (const gesture of Object.keys(all)) seen(kind, gesture);
+  clearTimeout(timer);
+  ui.hint = null;
+}
+
 function seen(kind, gesture) {
   kept.hinted = [...new Set([...(kept.hinted ?? []), `${kind} ${gesture}`])];
   save();

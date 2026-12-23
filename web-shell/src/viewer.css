@@ -240,6 +240,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .beside:not(.phone) .corner.scan { bottom: 80px; }
   .contrast { display: grid; gap: 10px; padding-top: 4px; } .contrast label { font-size: 13px; color: var(--soft); } .contrast select { margin-top: 5px; } .contrast .adjust label { grid-template-columns: 52px 1fr 44px; } .contrast .switch { padding: 4px 0; } .phone .contrast .switch { min-height: 44px; }
   .toast.ask { display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 16px; } .toast.ask button { flex: none; background: #1d4a40; color: #fff; border-radius: 7px; padding: 8px 12px; min-height: 40px; font-weight: 600; } .toast.ask button:hover { background: #275d51; }
+  .toast.ask .shut { display: grid; place-items: center; width: 40px; padding: 0; margin-left: -8px; background: none; color: #15191d; } .toast.ask .shut:hover { background: #15191d1a; }
   .canvas.phone.flips .toast { bottom: 142px; width: calc(100% - 24px); max-width: none; justify-content: space-between; }
   .canvas.phone.flips .float.usage { bottom: 142px; }
   .beside:not(.phone) .float.usage { top: 68px; bottom: auto; }

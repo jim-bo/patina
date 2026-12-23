@@ -114,6 +114,9 @@ async function laptop() {
   await page.mouse.up();
   await page.waitForTimeout(200);
   check(String((await seriesState(page)).window) !== String(w0), "dragging sets the contrast");
+  check((await hint.innerText()).startsWith("Dragging changes the contrast"), "the first drag says so");
+  await page.keyboard.press("Escape");
+  check(!(await hint.count()), "Esc closes the hint");
   const ct = await seriesState(page);
 
   // To the slide and back: each as it was left.
@@ -128,6 +131,7 @@ async function laptop() {
   await page.mouse.wheel(0, -480);
   await until(page, (z) => window.patina.page().place.view[2] > z * 1.5, z0, 5000);
   await page.waitForTimeout(500);
+  check(!(await hint.count()), "with one closed, no more hints come");
   const he = (await state(page)).place.view;
   let t = Date.now();
   await flip(page, "CT").click();
@@ -225,6 +229,10 @@ async function phone() {
   check((await page.locator(".toast.ask").innerText()).startsWith("Swiping moves through the slices"), "and the first one says so");
   await tidy(page, "phone hint");
   await shot(page, "phone-hint");
+  await page.getByRole("button", { name: "Close hint" }).tap();
+  check(!(await page.locator(".toast.ask").count()), "a tap on × closes it");
+  await swipe(at, 60);
+  check(!(await page.locator(".toast.ask").count()), "and it stays away");
   await page.getByRole("group", { name: "Swipe on a scan" }).getByRole("button", { name: "Contrast" }).tap();
   a = await seriesState(page);
   await swipe(at, -100);
