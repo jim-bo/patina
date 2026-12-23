@@ -468,10 +468,9 @@ fn chosen_rows<H: CatalogHost>(
 }
 
 /// Put `chosen` layers on project slides `on` (project slide id, slide
-/// name): now, or in the background when `args` says so (`background`) or
-/// when an agent's load has more than [`BACKGROUND_BYTES`] of layer files
-/// to fetch. In the background a strip across the window shows it with
-/// Stop, and `catalog.job` / `catalog.stop` follow and stop it.
+/// name): now, or in the background, see [`layer_load`]. In the background
+/// a strip across the window shows it with Stop, and `catalog.job` /
+/// `catalog.stop` follow and stop it.
 fn run_layers<H: CatalogHost>(
     h: &mut H,
     entry: &Entry,
@@ -481,25 +480,10 @@ fn run_layers<H: CatalogHost>(
     config: Option<&std::path::Path>,
     args: &Value,
 ) -> Result<Value, String> {
-    // Layer files still to fetch. An agent's large load runs in the
-    // background, with a strip across the window that can stop it.
-    let dir = files_dir(config, &entry.id);
-    let files: Vec<patina_catalog::LockRow> = chosen
-        .iter()
-        .flat_map(|l| on.iter().filter_map(|(_, name)| l.row_for(lock, name)))
-        .collect();
-    let refs: Vec<&patina_catalog::LockRow> = files
-        .iter()
-        .filter(|r| patina_catalog::copies::held(r).is_none())
-        .collect();
-    let need = patina_catalog::bytes_needed(&refs, &dir);
-    let background = args["background"]
-        .as_bool()
-        .unwrap_or(!h.by_person() && need > BACKGROUND_BYTES);
-    if background && !chosen.is_empty() && !files.is_empty() {
-        if h.catalog_panel().browse.job.is_some() {
-            return Err("a Data catalog job is running: wait for it (catalog.job) or stop it (catalog.stop)".into());
-        }
+    let names: Vec<&str> = on.iter().map(|(_, name)| name.as_str()).collect();
+    let load = layer_load(h, entry, lock, chosen, &names, config, args)?;
+    if load.background {
+        let dir = files_dir(config, &entry.id);
         h.save_open_annotations();
         let (store, p) = h.project().ok_or("no project is open")?;
         let who = if h.by_person() { "you" } else { "an agent" };
@@ -522,13 +506,13 @@ fn run_layers<H: CatalogHost>(
             on.to_vec(),
             dir,
             label.clone(),
-            files.len() as u64,
+            load.size,
         );
         Ok(json!({
             "background": true,
             "job": label,
-            "slides": files.len(),
-            "bytes_to_fetch": need,
+            "slides": load.files,
+            "bytes_to_fetch": load.need,
             "status": "catalog.job shows progress; catalog.stop stops it",
         }))
     } else {
@@ -536,9 +520,66 @@ fn run_layers<H: CatalogHost>(
     }
 }
 
-/// Layer files above this size, still to fetch, make an agent's load run
-/// in the background (1 GB).
-const BACKGROUND_BYTES: u64 = 1 << 30;
+/// Layer files above this size in all, fetched already or not, make an
+/// agent's load run in the background (20 MB): fetching, reading and storing
+/// them would hold up the window. Smaller ones are done before the reply, so
+/// it can say what was added.
+const BACKGROUND_BYTES: u64 = 20_000_000;
+
+/// The files a layer load takes, and whether it runs in the background.
+struct LayerLoad {
+    files: usize,
+    /// Their size in all, and what is still to fetch.
+    size: u64,
+    need: u64,
+    background: bool,
+}
+
+/// What putting `chosen` layers on the slides `names` takes. It runs in the
+/// background when `args` says so (`background`), else whenever a person asks
+/// (the window must stay usable) and when an agent's load has more than
+/// [`BACKGROUND_BYTES`] of files. Refused when a job is in the way or the
+/// files do not fit, so callers ask before they change anything.
+fn layer_load<H: CatalogHost>(
+    h: &mut H,
+    entry: &Entry,
+    lock: &Lock,
+    chosen: &[patina_catalog::Layer],
+    names: &[&str],
+    config: Option<&std::path::Path>,
+    args: &Value,
+) -> Result<LayerLoad, String> {
+    let dir = files_dir(config, &entry.id);
+    let files: Vec<patina_catalog::LockRow> = chosen
+        .iter()
+        .flat_map(|l| names.iter().filter_map(|name| l.row_for(lock, name)))
+        .collect();
+    let refs: Vec<&patina_catalog::LockRow> = files
+        .iter()
+        .filter(|r| patina_catalog::copies::held(r).is_none())
+        .collect();
+    let need = patina_catalog::bytes_needed(&refs, &dir);
+    let size = files.iter().map(|r| r.size).sum();
+    let background = !files.is_empty()
+        && args["background"]
+            .as_bool()
+            .unwrap_or(h.by_person() || size > BACKGROUND_BYTES);
+    if background && h.catalog_panel().browse.job.is_some() {
+        return Err(
+            "a Data catalog job is running: wait for it (catalog.job) or stop it (catalog.stop)"
+                .into(),
+        );
+    }
+    if need > 0 {
+        patina_catalog::check_space(need, &dir)?;
+    }
+    Ok(LayerLoad {
+        files: files.len(),
+        size,
+        need,
+        background,
+    })
+}
 
 /// `catalog.plan`: what `catalog.add-to-project` with the same arguments
 /// would do, without doing it: the slides (streamed, nothing copied) and
@@ -586,7 +627,7 @@ fn add_to_project<H: CatalogHost>(
     // Public data is not checked for PHI unless asked (the slides are
     // marked public_source instead).
     let phi_check = args["phi_check"].as_bool().unwrap_or(false);
-    let (_, lock, picked) = chosen_rows(h, args, config)?;
+    let (listed, lock, picked) = chosen_rows(h, args, config)?;
     let picked: Vec<&patina_catalog::LockRow> = picked.iter().collect();
     let (rows, skipped): (Vec<_>, Vec<_>) = picked
         .into_iter()
@@ -601,6 +642,10 @@ fn add_to_project<H: CatalogHost>(
             "those {id} slides are download-only; keep a local copy of them first (catalog.keep-copy)"
         ));
     }
+    // Whether the layers can be loaded, before any slide is added.
+    let chosen = pick_layers(&listed, args)?;
+    let names: Vec<&str> = rows.iter().map(|r| r.slide.as_str()).collect();
+    layer_load(h, &listed, &lock, &chosen, &names, config, args)?;
     if h.project().is_none() {
         h.open_library()?;
     }
@@ -1010,7 +1055,7 @@ impl Extension for CatalogCommands {
         to_project["where"] = json!({"type": "string", "description": "Field terms, as for catalog.slides: organ:prostate fixative:formalin"});
         to_project["group"] = json!({"type": "boolean", "description": "Put slides in a dataset per catalog label, such as Normal and Tumor (default true)"});
         to_project["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Annotation layers to add with the slides, by id from catalog.show (default: all the dataset has; [] for none)"});
-        to_project["background"] = json!({"type": "boolean", "description": "Fetch and add the annotation layers in the background, with a strip across the window that can stop them; follow with catalog.job, stop with catalog.stop. Default: in the background when an agent asks and more than 1 GB of layer files is still to fetch"});
+        to_project["background"] = json!({"type": "boolean", "description": "Fetch and add the annotation layers in the background, with a strip across the window that can stop them; follow with catalog.job, stop with catalog.stop. Default: in the background when a person asks, or when the layer files are more than 20 MB in all"});
         to_project["phi_check"] = json!({"type": "boolean", "description": "Check the slides for PHI as they are added (default false: a public dataset's slides were released by their publisher, so they are marked public_source instead)"});
         r.add(
             Command::with_args(
@@ -1022,7 +1067,7 @@ impl Extension for CatalogCommands {
             )
             .hidden()
             .read_only()
-            .describe("The Data catalog's background job, if one runs: an agent's large load (annotation layers being fetched and added), an add to a server, or a scan being fetched. {running, label, done, total, unit} while it runs; {running: false, result or error} once it ends."),
+            .describe("The Data catalog's background job, if one runs: annotation layers being fetched and added, an add to a server, or a scan being fetched. {running, label, done, total, unit} while it runs; {running: false, result or error} once it ends."),
         );
         r.add(
             Command::with_args(
@@ -1033,7 +1078,7 @@ impl Extension for CatalogCommands {
                 |v: &mut dyn Viewer, _: &Value| v.catalog("stop", &json!({})),
             )
             .hidden()
-            .describe("Stop the Data catalog's background job after the slide or file in hand. What is done stays; adding again picks up the rest."),
+            .describe("Stop the Data catalog's background job. What is done stays; adding again picks up the rest."),
         );
         r.add(
             Command::with_args(
@@ -1110,7 +1155,7 @@ impl Extension for CatalogCommands {
             json!({"id": {"type": "string", "description": "A dataset id, such as camelyon16"}});
         layer["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Layer ids from catalog.show (default: all)"});
         layer["slides"] = json!({"type": "array", "items": {"type": "string"}, "description": "Slide names, keys or project slide ids (default: every slide of the dataset in the project)"});
-        layer["background"] = json!({"type": "boolean", "description": "Fetch and add the annotation layers in the background, with a strip across the window that can stop them; follow with catalog.job, stop with catalog.stop. Default: in the background when an agent asks and more than 1 GB of layer files is still to fetch"});
+        layer["background"] = json!({"type": "boolean", "description": "Fetch and add the annotation layers in the background, with a strip across the window that can stop them; follow with catalog.job, stop with catalog.stop. Default: in the background when a person asks, or when the layer files are more than 20 MB in all"});
         r.add(
             Command::with_args(
                 "catalog.add-layer",
@@ -1175,6 +1220,8 @@ pub struct CatalogJob {
     pub label: String,
     progress: std::sync::Arc<std::sync::Mutex<JobProgress>>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// What was done before the job began, said again with its outcome.
+    pub before: String,
 }
 
 #[derive(Default, Clone)]
@@ -1183,6 +1230,8 @@ struct JobProgress {
     total: u64,
     /// Bytes or slides: how `done` and `total` read.
     bytes: bool,
+    /// Work goes on after the last byte (reading and storing the files).
+    then_reads: bool,
     current: Option<PathBuf>,
     finished: Option<Result<String, String>>,
     /// A server project changed; the app reloads it.
@@ -1204,6 +1253,7 @@ impl CatalogJob {
                 ..Default::default()
             })),
             cancel: Default::default(),
+            before: String::new(),
         }
     }
 
@@ -1237,7 +1287,9 @@ impl CatalogJob {
         } else {
             (done as f32 / p.total as f32).clamp(0.0, 1.0)
         };
-        let text = if p.bytes {
+        let text = if p.bytes && p.then_reads && done >= p.total {
+            format!("{}: downloaded, reading {}", self.label, gb(p.total))
+        } else if p.bytes {
             format!("{}: {} of {}", self.label, gb(done), gb(p.total))
         } else {
             format!("{}: {done} of {}", self.label, p.total)
@@ -1382,6 +1434,18 @@ impl CatalogPanel {
                     {
                         msg.push_str(&views_message(&v));
                     }
+                    // The layers' files come now: the bar follows them.
+                    let size: u64 = layers
+                        .iter()
+                        .flat_map(|l| on.iter().filter_map(|(_, name)| l.row_for(&lock, name)))
+                        .map(|r| r.size)
+                        .sum();
+                    if size > 0 {
+                        set(&|p| {
+                            (p.done, p.total) = (0, size);
+                            (p.bytes, p.then_reads) = (true, true);
+                        });
+                    }
                     let (out, _) = layers_onto(
                         store.as_ref(),
                         &pid,
@@ -1393,6 +1457,7 @@ impl CatalogPanel {
                         Ctl {
                             cancel: Some(&|| cancel.load(std::sync::atomic::Ordering::Relaxed)),
                             progress: None,
+                            bytes: Some(&|n| set(&|p| p.done += n)),
                         },
                     );
                     msg.push_str(&layer_message(&out));
@@ -1440,8 +1505,8 @@ impl CatalogPanel {
         label
     }
 
-    /// Put annotation layers on project slides in the background (an
-    /// agent's large load), stoppable between slides.
+    /// Put annotation layers on project slides in the background, with
+    /// progress in bytes of their files (`total`), stoppable at any time.
     #[allow(clippy::too_many_arguments)]
     pub fn start_layer_job(
         &mut self,
@@ -1455,10 +1520,13 @@ impl CatalogPanel {
         label: String,
         total: u64,
     ) {
-        let job = CatalogJob::new(label, false, total);
+        let job = CatalogJob::new(label, true, total);
         let (progress, cancel) = (job.progress.clone(), job.cancel.clone());
+        if let Ok(mut p) = progress.lock() {
+            p.then_reads = true;
+        }
         std::thread::spawn(move || {
-            let step = |n: u64| {
+            let bytes = |n: u64| {
                 if let Ok(mut p) = progress.lock() {
                     p.done += n;
                 }
@@ -1473,7 +1541,8 @@ impl CatalogPanel {
                 &dir,
                 Ctl {
                     cancel: Some(&|| cancel.load(std::sync::atomic::Ordering::Relaxed)),
-                    progress: Some(&step),
+                    progress: None,
+                    bytes: Some(&bytes),
                 },
             );
             let stopped = cancel.load(std::sync::atomic::Ordering::Relaxed);
@@ -1527,7 +1596,7 @@ impl CatalogPanel {
         }
     }
 
-    /// Stop the running job (after the slide or file in hand).
+    /// Stop the running job.
     pub fn stop_job(&mut self) -> bool {
         match &self.browse.job {
             Some(job) => {
@@ -1550,11 +1619,17 @@ impl CatalogPanel {
                 self.want_open = Some(folder.to_string_lossy().into_owned());
             }
             self.browse.want_reload |= p.reload;
-            self.browse.message = Some(done);
+            let before = &job.before;
+            self.browse.message = Some(match done {
+                Ok(m) => Ok(format!("{before}{m}")),
+                Err(m) => Err(format!("{before}{m}")),
+            });
             self.browse.job = None;
         }
     }
 }
+
+const STOP_HINT: &str = "What is done stays, and adding again picks up the rest";
 
 /// While the Data catalog is closed, its running job (an agent's load, an
 /// add to a server, a scan) as a strip across the top of the window,
@@ -1575,11 +1650,7 @@ pub fn job_strip(ui: &mut egui::Ui, panel: &mut CatalogPanel) {
             let stopping = job.cancel.load(std::sync::atomic::Ordering::Relaxed);
             if stopping {
                 ui.weak("Stopping…");
-            } else if ui
-                .button("Stop")
-                .on_hover_text("Stops after the slide or file in hand; what is done stays")
-                .clicked()
-            {
+            } else if ui.button("Stop").on_hover_text(STOP_HINT).clicked() {
                 job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
             }
         });
@@ -2910,11 +2981,9 @@ fn action_bar(
                     .text(text)
                     .desired_width(ui.available_width() - 80.0),
             );
-            if ui
-                .button("Stop")
-                .on_hover_text("Stops after the slide or file in hand; what is done stays, and adding again picks up the rest")
-                .clicked()
-            {
+            if job.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                ui.weak("Stopping…");
+            } else if ui.button("Stop").on_hover_text(STOP_HINT).clicked() {
                 job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
             }
         });

@@ -15,7 +15,11 @@ use crate::{Entry, Lock};
 
 /// Fetch small files (layer files), eight at a time, checked against the
 /// lock; files already there and intact are read, not fetched again.
-fn fetch_texts(rows: &[&crate::LockRow], dir: &std::path::Path) -> Vec<Result<String, String>> {
+fn fetch_texts(
+    rows: &[&crate::LockRow],
+    dir: &std::path::Path,
+    ctl: Ctl<'_>,
+) -> Vec<Result<String, String>> {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
     let next = AtomicUsize::new(0);
@@ -26,7 +30,10 @@ fn fetch_texts(rows: &[&crate::LockRow], dir: &std::path::Path) -> Vec<Result<St
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(row) = rows.get(i) else { break };
-                    let r = crate::copies::fetch_or_held(row, dir).and_then(|p| {
+                    if ctl.stopped() {
+                        break;
+                    }
+                    let r = ctl.fetch(row, dir).and_then(|p| {
                         std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))
                     });
                     if let Ok(mut v) = out.lock() {
@@ -43,13 +50,18 @@ fn fetch_texts(rows: &[&crate::LockRow], dir: &std::path::Path) -> Vec<Result<St
         .collect()
 }
 
-/// How a layer run is watched: Stop between slides, and slides done so far.
+/// How a layer run is watched: Stop, slides done so far, and bytes of layer
+/// files as they land.
 #[derive(Default, Clone, Copy)]
 pub struct Ctl<'a> {
-    /// Says to stop; asked between slides.
+    /// Says to stop; asked between slides, while a file downloads and while
+    /// a cell table is read. What was downloaded stays, to carry on from.
     pub cancel: Option<&'a (dyn Fn() -> bool + Sync)>,
     /// Hears how many more slides are done.
     pub progress: Option<&'a (dyn Fn(u64) + Sync)>,
+    /// Hears how many more bytes of the layers' files are here (all of a
+    /// file's at once when it was fetched before).
+    pub bytes: Option<&'a (dyn Fn(u64) + Sync)>,
 }
 
 impl Ctl<'_> {
@@ -61,6 +73,34 @@ impl Ctl<'_> {
         if let Some(p) = self.progress {
             p(n);
         }
+    }
+
+    fn fetch(&self, row: &crate::LockRow, dir: &std::path::Path) -> Result<PathBuf, String> {
+        let bytes = |n: u64| {
+            if let Some(b) = self.bytes {
+                b(n);
+            }
+        };
+        let w = crate::Watch {
+            stop: &|| self.stopped(),
+            bytes: &bytes,
+        };
+        crate::copies::fetch_or_held(row, dir, w)
+    }
+}
+
+/// A reader that fails once told to stop, so a long read can be given up.
+struct Stoppable<'a, R> {
+    inner: R,
+    ctl: Ctl<'a>,
+}
+
+impl<R: std::io::Read> std::io::Read for Stoppable<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.ctl.stopped() {
+            return Err(std::io::Error::other("stopped"));
+        }
+        self.inner.read(buf)
     }
 }
 
@@ -97,12 +137,18 @@ pub fn layers_onto(
             .filter_map(|(sid, name)| layer.row_for(lock, name).map(|r| (sid, r)))
             .collect();
         let rows: Vec<&crate::LockRow> = todo.iter().map(|(_, r)| r).collect();
-        let texts = fetch_texts(&rows, dir);
+        let texts = fetch_texts(&rows, dir, ctl);
         ctl.step(rows.len() as u64);
         let tag = layer.tag(&entry.id);
         let (mut done, mut shapes) = (0usize, 0usize);
         let mut failed = Vec::new();
+        let mut stopped = false;
         for ((sid, row), text) in todo.iter().zip(texts) {
+            // Files a stop cut short did not fail: adding again fetches them.
+            if text.is_err() && ctl.stopped() {
+                stopped = true;
+                continue;
+            }
             let saved = text
                 .and_then(|t| layer.features(entry, &row.slide, &t))
                 .and_then(|fc| {
@@ -127,6 +173,7 @@ pub fn layers_onto(
             "layer": layer.id,
             "title": layer.title,
             "maker": layer.maker,
+            "stopped": stopped,
             "slides": done,
             "shapes": shapes,
             "without": slides.len() - todo.len(),
@@ -167,7 +214,11 @@ fn detection_layer_onto(
             stopped = true;
             break;
         }
-        let r = detection_layer_slide(store, p, entry, layer, &tag, sid, row, dir);
+        let r = detection_layer_slide(store, p, entry, layer, &tag, sid, row, dir, ctl);
+        if r.is_err() && ctl.stopped() {
+            stopped = true;
+            break;
+        }
         ctl.step(1);
         match r {
             Ok(n) => {
@@ -204,14 +255,20 @@ fn detection_layer_slide(
     sid: &str,
     row: &crate::LockRow,
     dir: &std::path::Path,
+    ctl: Ctl<'_>,
 ) -> Result<usize, String> {
-    let got = crate::copies::fetch_or_held(row, dir)?;
+    let got = ctl.fetch(row, dir)?;
     let (columns, rows) = if layer.format == "cell-table" {
         let f = std::fs::File::open(&got).map_err(|e| format!("{}: {e}", got.display()))?;
-        crate::layers::read_cell_table(std::io::BufReader::new(f), tag)?
+        let f = Stoppable { inner: f, ctl };
+        crate::layers::read_cell_table(std::io::BufReader::with_capacity(1 << 20, f), tag)?
     } else {
         dicom_detections(&got, row, tag)?
     };
+    // Last chance to stop: from here the slide's detections change.
+    if ctl.stopped() {
+        return Err("stopped".into());
+    }
     let n = rows.len();
     let mut dets = match pollster::block_on(store.load_detections(p, &sid.to_owned()))
         .map_err(|e| e.to_string())?

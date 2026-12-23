@@ -7,8 +7,12 @@
 //! the storage locations in use) goes in a file listed as its own `[[test]]`
 //! in Cargo.toml instead.
 
+#[path = "access_log.rs"]
+mod access_log;
 #[path = "agent_triage.rs"]
 mod agent_triage;
+#[path = "agents.rs"]
+mod agents;
 #[path = "analysis.rs"]
 mod analysis;
 #[path = "dicomweb.rs"]
@@ -23,6 +27,8 @@ mod local;
 mod notes;
 #[path = "openapi.rs"]
 mod openapi;
+#[path = "phi_mode.rs"]
+mod phi_mode;
 #[path = "public.rs"]
 mod public;
 #[path = "publish.rs"]

@@ -2545,6 +2545,9 @@ async fn handle(State(m): State<Arc<McpState>>, req: Request) -> Response {
             return r;
         }
     };
+    if let Some(r) = crate::agents::mcp_refusal(&m.server, &caller.token_hash) {
+        return r;
+    }
     let Ok(bytes) = axum::body::to_bytes(body, 256 << 20).await else {
         return (StatusCode::PAYLOAD_TOO_LARGE, "request too large").into_response();
     };
@@ -2583,6 +2586,9 @@ async fn handle(State(m): State<Arc<McpState>>, req: Request) -> Response {
 struct Credentials {
     authorization: Option<header::HeaderValue>,
     cookie: Option<header::HeaderValue>,
+    /// The agent's own program and address, for the access log.
+    user_agent: Option<header::HeaderValue>,
+    peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
     /// This server as the caller reached it, for download links.
     origin: String,
 }
@@ -2592,6 +2598,8 @@ impl From<&axum::http::request::Parts> for Credentials {
         Self {
             authorization: p.headers.get(header::AUTHORIZATION).cloned(),
             cookie: p.headers.get(header::COOKIE).cloned(),
+            user_agent: p.headers.get(header::USER_AGENT).cloned(),
+            peer: p.extensions.get().copied(),
             origin: String::new(),
         }
     }
@@ -2671,12 +2679,19 @@ async fn call_tool(
         .uri(&call.path)
         // The outer request passed the CSRF check already.
         .header(CSRF_HEADER, "1")
-        .header(crate::server::AGENT_HEADER, "1");
+        .header(crate::server::AGENT_HEADER, "1")
+        .extension(crate::agents::ViaMcp);
     if let Some(a) = &creds.authorization {
         req = req.header(header::AUTHORIZATION, a);
     }
     if let Some(c) = &creds.cookie {
         req = req.header(header::COOKIE, c);
+    }
+    if let Some(u) = &creds.user_agent {
+        req = req.header(header::USER_AGENT, u);
+    }
+    if let Some(p) = creds.peer {
+        req = req.extension(p);
     }
     let req = match call.body {
         Some(b) => req

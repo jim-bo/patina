@@ -13,6 +13,7 @@
 //!
 //! * [`server`]: the state and the `/api/v1` routes.
 //! * [`db`]: users, tokens, groups, the project index, history, audit.
+//! * [`access_log`]: who looked at, downloaded or exported what.
 //! * [`auth`]: password hashing and sign-in tokens.
 //! * [`throttle`]: slowing down password guessing.
 //! * [`oidc`], [`sso`]: single sign-on through OpenID Connect providers,
@@ -27,6 +28,8 @@
 //!   a theme folder, and the browser build at `/app/`.
 //! * [`cli`]: `patina-server` and `patina serve`.
 
+pub mod access_log;
+pub mod agents;
 pub mod analysis;
 pub mod annotations;
 pub mod auth;
@@ -49,6 +52,7 @@ pub mod oidc;
 pub mod openapi;
 pub mod packs;
 pub mod phi;
+pub mod phi_mode;
 pub mod pixels;
 pub mod publish;
 pub mod qido;

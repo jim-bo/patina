@@ -34,6 +34,7 @@
 # Server and browser
 
 - [The Patina server](server.md)
+- [The access log](access-log.md)
 - [Storage locations](storage.md)
 - [Compute: Slurm, clouds and other backends](compute.md)
 - [The DICOM archive (in progress)](dicom-server.md)
@@ -47,6 +48,8 @@
 # AI and agents
 
 - [Driving Patina from an AI agent (MCP)](mcp.md)
+- [Which AI may see patient data](ai-approval.md)
+- [PHI mode](phi-mode.md)
 - [Agent notes](notes.md)
 - [Claude Code](claude-code.md)
 

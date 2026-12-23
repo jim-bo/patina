@@ -204,7 +204,8 @@ the pixels:
 
 Passwords are hashed with Argon2id. Sign-in returns a random 256-bit token;
 only its SHA-256 is stored. The audit log is append-only: the database
-refuses updates and deletes of its rows.
+refuses updates and deletes of its rows. A second log records reads: who
+opened, searched, downloaded or exported what ([access-log.md](access-log.md)).
 
 ## A server open to the public
 

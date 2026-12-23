@@ -913,7 +913,7 @@ fn tcga_uvm_nuclei_come_as_detections() {
     let r = run(
         &mut h,
         "catalog.add-to-project",
-        json!({ "id": "tcga-uvm", "slides": [slide, "TCGA-WC-A885-01A-01-TS1"] }),
+        json!({ "id": "tcga-uvm", "slides": [slide, "TCGA-WC-A885-01A-01-TS1"], "background": false }),
     );
     assert_eq!(r["added"], 2, "{r}");
     let l = &r["layers"][0];
@@ -1031,7 +1031,11 @@ fn tcga_uvm_nuclei_come_as_detections() {
         )],
     );
     pollster::block_on(store.save_detections(&pid, &sid, Some(mine.encode()))).unwrap();
-    let again = run(&mut h, "catalog.add-layer", json!({ "id": "tcga-uvm" }));
+    let again = run(
+        &mut h,
+        "catalog.add-layer",
+        json!({ "id": "tcga-uvm", "background": false }),
+    );
     assert_eq!(again["layers"][0]["shapes"].as_u64(), Some(want), "{again}");
     let d = read(&store);
     assert_eq!(d.len() as u64, want + 1);
@@ -1370,4 +1374,169 @@ fn a_local_copy_is_used_by_the_slides_already_in_the_project() {
         run(&mut h, "catalog.copies", json!({}))["copies"],
         json!([])
     );
+}
+
+/// Serve `body` at any path, a little at a time while `slow` is set, taking
+/// up a download where a Range header says. Gives the address and where each
+/// request started.
+fn file_server(
+    body: Vec<u8>,
+    slow: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> (String, std::sync::Arc<std::sync::Mutex<Vec<usize>>>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let starts = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = starts.clone();
+    std::thread::spawn(move || {
+        for s in listener.incoming() {
+            let Ok(mut s) = s else { continue };
+            let mut req = Vec::new();
+            let mut b = [0u8; 1024];
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                match s.read(&mut b) {
+                    Ok(n) if n > 0 => req.extend_from_slice(&b[..n]),
+                    _ => break,
+                }
+            }
+            let req = String::from_utf8_lossy(&req).to_lowercase();
+            let from: usize = req
+                .split("range: bytes=")
+                .nth(1)
+                .and_then(|r| r.split('-').next()?.parse().ok())
+                .unwrap_or(0);
+            seen.lock().unwrap().push(from);
+            let status = if from > 0 {
+                "206 Partial Content"
+            } else {
+                "200 OK"
+            };
+            let head = format!(
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len() - from
+            );
+            if s.write_all(head.as_bytes()).is_err() {
+                continue;
+            }
+            for c in body[from..].chunks(16 << 10) {
+                if s.write_all(c).is_err() {
+                    break;
+                }
+                if slow.load(std::sync::atomic::Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }
+        }
+    });
+    (url, starts)
+}
+
+/// The Add button with a large cell table: the slide is there at once, the
+/// window goes on while the table downloads, Stop ends the download part way,
+/// and adding again carries on from there.
+#[test]
+fn a_cell_table_downloads_while_the_window_goes_on() {
+    use egui_kittest::kittest::Queryable;
+    use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
+    let mut table = String::from(
+        "CellID,DNA,X_centroid,Y_centroid,Area,MajorAxisLength,MinorAxisLength,Eccentricity,Solidity,Orientation\n",
+    );
+    let cells = 40_000;
+    for i in 0..cells {
+        table.push_str(&format!(
+            "{i},100.5,{}.5,{}.5,50,10,8,0.5,0.9,0.1\n",
+            i % 500,
+            i / 500
+        ));
+    }
+    let size = table.len();
+    let slow = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (url, starts) = file_server(table.into_bytes(), slow.clone());
+
+    let config = temp_dir("cells");
+    std::fs::create_dir_all(config.join("catalog")).unwrap();
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    std::fs::write(
+        config.join("catalog/ours.toml"),
+        "schema = 1\nid = \"ours\"\nversion = \"1\"\ntitle = \"Our study\"\nlicence = \"CC0-1.0\"\nterms = \"none\"\nslides = 1\n\n[source]\nadapter = \"s3\"\nbucket = \"patina-no-such-bucket\"\nprefix = \"\"\n\n[[files]]\nmatch = \"wsi/{name}.tif\"\nrole = \"slide\"\nslide = \"{name}\"\n\n[[files]]\nmatch = \"cells/{name}.csv\"\nrole = \"cells\"\nslide = \"{name}\"\n\n[[layers]]\nid = \"cells\"\ntitle = \"Cells\"\nmaker = \"Us\"\nrole = \"cells\"\nformat = \"cell-table\"\nbecomes = \"detections\"\ndescription = \"Every cell\"\nmethod = \"By hand\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        config.join("catalog-locks/ours@1.lock.tsv"),
+        format!(
+            "# patina-lock 1\n# catalog ours 1\n# source s3://patina-no-such-bucket/\n# resolved 2026-12-22T00:00:00Z\n# checksums none\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\nwsi/a.tif\ts3://patina-no-such-bucket/wsi/a.tif\t1000\t\tcase-a\ta\tslide\t\tH&E\tCC0-1.0\tstream\ncells/a.csv\t{url}/a.csv\t{size}\t\tcase-a\ta\tcells\t\t\tCC0-1.0\tdownload\n"
+        ),
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "catalog.browse", json!({"id": "ours"}));
+    h.run_steps(6);
+
+    // At this pace the table takes over five seconds; the click must not.
+    let t = Instant::now();
+    h.get_by_label("Add 1 slide").click();
+    h.run_steps(4);
+    assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+    let st = h.state().state_json();
+    assert_eq!(st["project"]["slides"], 1, "{st}");
+    let part = config.join("catalog-files/ours/a.csv.part");
+    let end = Instant::now() + Duration::from_secs(20);
+    let job = loop {
+        h.step();
+        let job = run(&mut h, "catalog.job", json!({}));
+        assert_eq!(job["running"], true, "{job}");
+        if job["done"].as_u64().unwrap() > 0 {
+            break job;
+        }
+        assert!(Instant::now() < end, "{job}");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(job["unit"], "bytes", "{job}");
+    assert_eq!(job["total"].as_u64(), Some(size as u64), "{job}");
+    // A second load has to wait, and says so before it adds anything.
+    let e = fails(
+        &mut h,
+        "catalog.add-to-project",
+        json!({"id": "ours", "background": true}),
+    );
+    assert!(e.contains("job is running"), "{e}");
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR").map(std::path::PathBuf::from) {
+        std::fs::create_dir_all(&out).unwrap();
+        h.render()
+            .unwrap()
+            .save(out.join("cells-downloading.png"))
+            .unwrap();
+    }
+
+    let wait = |h: &mut Harness<'_, ViewerApp>| {
+        let end = Instant::now() + Duration::from_secs(60);
+        while h.state().catalog_busy() {
+            assert!(Instant::now() < end, "the job goes on");
+            h.step();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        h.state().catalog_message().expect("an outcome in the bar")
+    };
+    h.get_by_label("Stop").click();
+    let msg = wait(&mut h);
+    assert!(
+        msg.contains("Added 1 slides to") && msg.contains("Stopped. Nothing was added."),
+        "{msg}"
+    );
+    let have = std::fs::metadata(&part).expect("kept to carry on").len() as usize;
+    assert!(have > 0 && have < size, "stopped part way: {have}");
+
+    slow.store(false, Ordering::Relaxed);
+    h.run_steps(2);
+    h.get_by_label("Add 1 slide").click();
+    h.run_steps(2);
+    let msg = wait(&mut h);
+    assert!(msg.contains("(40,000 detections)"), "{msg}");
+    assert_eq!(*starts.lock().unwrap(), [0, have], "carried on, not again");
+    assert!(!part.exists());
 }

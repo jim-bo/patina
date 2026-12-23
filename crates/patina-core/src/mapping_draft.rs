@@ -51,7 +51,7 @@ pub struct SeenPanel {
 }
 
 /// Whether a file gave the channel no name of its own.
-fn unnamed(name: &str) -> bool {
+pub(crate) fn unnamed(name: &str) -> bool {
     let n = name.trim();
     n.is_empty()
         || n.strip_prefix("Channel ")
@@ -350,6 +350,17 @@ impl Report {
 /// recorded, and no claim that cites only the files for something files do
 /// not say.
 pub fn review(text: &str, seen: Option<&Seen>) -> Report {
+    check(text, seen, false)
+}
+
+/// The same for a project's own draft. A panel sheet in a drawer is a
+/// source too, so a link is not asked for, panels need not list their
+/// slides, and no words of the drafter's may hold a patient detail.
+pub fn review_own(text: &str, seen: Option<&Seen>) -> Report {
+    check(text, seen, true)
+}
+
+fn check(text: &str, seen: Option<&Seen>, own: bool) -> Report {
     let mut out = Report::default();
     let m = match Mapping::read(text) {
         Ok(m) => m,
@@ -359,8 +370,11 @@ pub fn review(text: &str, seen: Option<&Seen>) -> Report {
         }
     };
     out.problems = m.check();
+    if own {
+        out.problems.extend(crate::saved_panel::personal_words(&m));
+    }
     for (k, e) in &m.evidence {
-        if k != FILES && e.url.is_empty() {
+        if !own && k != FILES && e.url.is_empty() {
             out.problems.push(format!(
                 "evidence {k}: a source needs a link people can open"
             ));
@@ -390,12 +404,12 @@ pub fn review(text: &str, seen: Option<&Seen>) -> Report {
         }
     }
     if let Some(seen) = seen {
-        against(&m, seen, &mut out);
+        against(&m, seen, own, &mut out);
     }
     out
 }
 
-fn against(m: &Mapping, seen: &Seen, out: &mut Report) {
+fn against(m: &Mapping, seen: &Seen, own: bool, out: &mut Report) {
     let panels = seen.panels();
     for p in &panels {
         if !m.panels.is_empty() && m.panel_of(&p.channels).is_none() {
@@ -411,10 +425,10 @@ fn against(m: &Mapping, seen: &Seen, out: &mut Report) {
                 .push(format!("no row for {}", missing.join(", ")));
         }
         // A panel's slides are the ones that have its channels.
-        if let Some(own) = m.panel_of(&p.channels) {
-            for s in p.slides.iter().filter(|s| !own.slides.contains(s)) {
+        if let Some(at) = m.panel_of(&p.channels).filter(|_| !own) {
+            for s in p.slides.iter().filter(|s| !at.slides.contains(s)) {
                 out.problems
-                    .push(format!("panel {}: slide {s} is not listed", own.name));
+                    .push(format!("panel {}: slide {s} is not listed", at.name));
             }
         }
     }
@@ -510,6 +524,15 @@ pub fn groups(m: &Mapping) -> Value {
 pub struct Draft {
     /// The mapping file's text.
     pub text: String,
+    /// What people call the panel, once it is approved and saved.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// The saved panel it started from, and the channels that panel does not
+    /// have, or has with another antibody.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub from: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub new: Vec<String>,
     /// Who wrote it, and when.
     pub by: String,
     pub at: String,
@@ -518,6 +541,10 @@ pub struct Draft {
     pub approved_by: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub approved_at: String,
+    /// The approved mapping it would replace on this slide. It stays in
+    /// force, and a saved panel, until this one is approved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Box<Draft>>,
 }
 
 impl Draft {
@@ -528,6 +555,16 @@ impl Draft {
             .iter()
             .find(|kv| kv.source == SOURCE_DRAFT && kv.key == KEY_DRAFT)?;
         serde_json::from_str(&kv.value).ok()
+    }
+
+    /// The mapping approved for the slide: this one, or the one it waits to
+    /// replace.
+    pub fn in_force(self) -> Option<Self> {
+        if self.approved() {
+            Some(self)
+        } else {
+            self.before.and_then(|b| b.in_force())
+        }
     }
 
     pub fn approved(&self) -> bool {

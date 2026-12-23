@@ -360,3 +360,153 @@ fn an_agent_drafts_names_and_a_person_approves_them() {
     let seen = run(&mut h, "mapping.inspect", json!({}));
     assert_eq!(seen["draft"], Value::Null, "{seen}");
 }
+
+/// The approved names of one project are a saved panel: offered on the next
+/// slides there, and to start from in another project, where only what is
+/// new needs a look. What looks like a patient detail never reaches an
+/// agent.
+#[test]
+fn a_saved_panel_starts_the_next_batch() {
+    const NEXT: [&str; 6] = ["DAPI1", "cd8 #2", "XQ7", "KI67-001", "CD45", "CD3"];
+    const PRIVATE: [&str; 6] = [
+        "DAPI1",
+        "cd8 #2",
+        "XQ7",
+        "KI67-001",
+        "CD45",
+        "CD20 S24-01234",
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let file = |n: &str, names: &[&str]| {
+        let f = dir.path().join(format!("{n}.ome.tif"));
+        slide(&f, names);
+        f
+    };
+    let (a, b) = (file("a", &OURS), file("b", &OURS));
+    let (c, d) = (file("c", &NEXT), file("d", &PRIVATE));
+    let options = StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    };
+    let mut h = Harness::builder()
+        .with_size(SIZE)
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe(move |cc| ViewerApp::new(cc, options));
+    settle(&mut h);
+    run(&mut h, "project.new", json!({"name": "Batch 1"}));
+    let ids = slide_ids(&run(&mut h, "project.add-slides", json!({"paths": [a, b]})));
+    run(&mut h, "project.open-slide", json!({"slide": ids[0]}));
+    let e = by(&mut h, Source::User, "mapping.reuse", json!({})).unwrap_err();
+    assert!(e.contains("no other project has a saved panel"), "{e}");
+
+    // An agent drafts from the lab's panel sheet, which has no link.
+    let start = by(&mut h, Source::Agent, "mapping.draft", json!({})).unwrap();
+    let text = start["text"].as_str().unwrap().replace(
+        "[evidence.files]",
+        "[evidence.sheet]\ntext = \"Panel sheet, row 5\"\n\n[evidence.files]",
+    );
+    let text = text.replace(
+        "source = \"CD45\"\nmarker = \"cd45\"\nevidence = [\"files\"]",
+        "source = \"CD45\"\nmarker = \"cd45\"\nshows = \"Immune cells\"\nevidence = [\"sheet\"]",
+    );
+    let saved = by(
+        &mut h,
+        Source::Agent,
+        "mapping.draft",
+        json!({"text": text}),
+    )
+    .unwrap();
+    assert_eq!(saved["ok"], true, "{saved}");
+    run(
+        &mut h,
+        "channels.clean-names",
+        json!({"action": "apply", "panel": "Immune panel"}),
+    );
+    assert_eq!(names(&h)[0], "DAPI 1");
+
+    // The other slide had the draft too. Without it, the panel is offered.
+    run(&mut h, "project.open-slide", json!({"slide": ids[1]}));
+    run(&mut h, "mapping.discard", json!({}));
+    let p = run(&mut h, "channels.clean-names", json!({}));
+    assert_eq!(p["state"], "panel", "{p}");
+    assert_eq!(p["draft"]["from"], "Immune panel", "{p}");
+    assert_eq!(p["draft"]["new"], 0, "{p}");
+    assert_eq!(names(&h), OURS);
+    let e = by(
+        &mut h,
+        Source::Agent,
+        "channels.clean-names",
+        json!({"action": "apply"}),
+    )
+    .unwrap_err();
+    assert!(e.contains("person's"), "{e}");
+    run(&mut h, "channels.clean-names", json!({"action": "apply"}));
+    assert_eq!(names(&h)[0], "DAPI 1");
+
+    // A newer draft waits beside the approved names, and going back to them
+    // is one step.
+    let newer = text.replace("Immune cells", "All immune cells");
+    by(
+        &mut h,
+        Source::Agent,
+        "mapping.draft",
+        json!({"text": newer}),
+    )
+    .unwrap();
+    let seen = run(&mut h, "mapping.inspect", json!({}));
+    assert_eq!(seen["saved_panels"].as_array().unwrap().len(), 1, "{seen}");
+    run(&mut h, "mapping.discard", json!({}));
+    let p = run(&mut h, "channels.clean-names", json!({}));
+    assert_eq!(p["state"], "on", "{p}");
+
+    // The next batch, in a project of its own, has one more channel.
+    run(&mut h, "project.new", json!({"name": "Batch 2"}));
+    let ids = slide_ids(&run(&mut h, "project.add-slides", json!({"paths": [c, d]})));
+    run(&mut h, "project.open-slide", json!({"slide": ids[0]}));
+    let e = run_err(&mut h, "channels.clean-names");
+    assert!(e.contains("no mapping"), "{e}");
+    let r = run(&mut h, "mapping.reuse", json!({}));
+    assert_eq!(r["panel"], "Immune panel", "{r}");
+    assert_eq!(r["project"], "Batch 1", "{r}");
+    assert_eq!(r["new_channels"], json!(["CD3"]), "{r}");
+    let p = run(&mut h, "channels.clean-names", json!({}));
+    assert_eq!(p["state"], "draft", "{p}");
+    assert_eq!(p["channels"][4]["shows"], "Immune cells", "{p}");
+    assert_eq!(p["channels"][5]["new"], true, "{p}");
+    h.get_by_label("Review…").click();
+    settle(&mut h);
+    snapshot(&mut h, "mapping_panel_window");
+    h.get_by_label("Approve for this slide").click();
+    settle(&mut h);
+    assert_eq!(names(&h)[5], "CD3");
+
+    // An accession number in a channel's name: the agent gets a word for
+    // it, and its draft is saved under the real one.
+    run(&mut h, "project.open-slide", json!({"slide": ids[1]}));
+    let seen = by(&mut h, Source::Agent, "mapping.inspect", json!({})).unwrap();
+    assert_eq!(seen["withheld_names"], 1, "{seen}");
+    let start = by(&mut h, Source::Agent, "mapping.draft", json!({})).unwrap();
+    assert_eq!(start["from_panel"], "Immune panel", "{start}");
+    let text = start["text"].as_str().unwrap().replace(
+        "source = \"withheld-1\"\n",
+        "source = \"withheld-1\"\nmarker = \"cd20\"\n",
+    );
+    let saved = by(
+        &mut h,
+        Source::Agent,
+        "mapping.draft",
+        json!({"text": text}),
+    )
+    .unwrap();
+    let sheet = by(&mut h, Source::Agent, "channels.clean-names", json!({})).unwrap();
+    for v in [&seen, &start, &saved, &sheet] {
+        assert!(!v.to_string().contains("01234"), "{v}");
+    }
+    let p = run(&mut h, "channels.clean-names", json!({}));
+    assert_eq!(p["channels"][5]["published"], "CD20 S24-01234", "{p}");
+}
+
+fn run_err(h: &mut Harness<'_, ViewerApp>, id: &str) -> String {
+    by(h, Source::User, id, json!({})).unwrap_err()
+}

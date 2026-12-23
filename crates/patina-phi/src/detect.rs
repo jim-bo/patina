@@ -27,49 +27,16 @@ struct Detector {
     re: Regex,
 }
 
+/// The shapes are shared with the app's own look at names and labels
+/// ([`patina_core::personal`]).
 static DETECTORS: LazyLock<Vec<Detector>> = LazyLock::new(|| {
-    let d = |kind, re: &str| Detector {
-        kind,
-        re: Regex::new(re).expect("detector regex"),
-    };
-    vec![
-        // 2024-03-05, 2024/3/5, 20240305 (with a plausible year and month).
-        d(
-            "date",
-            r"(?x)\b(?:19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])(?:[T\s]\d{1,2}:\d{2}(?::\d{2})?)?\b
-               |\b(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\b",
-        ),
-        // 03/05/2024, 3-5-24, 05.03.2024.
-        d(
-            "date",
-            r"\b(?:0?[1-9]|[12]\d|3[01])[-/.](?:0?[1-9]|[12]\d|3[01])[-/.](?:(?:19|20)\d{2}|\d{2})\b",
-        ),
-        // 5 Mar 2024, March 5, 2024, 05-MAR-2024.
-        d(
-            "date",
-            r"(?ix)\b(?:\d{1,2}[\s\-]?)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?[\s\-]?(?:\d{1,2},?[\s\-]?)?(?:19|20)\d{2}\b",
-        ),
-        // Surgical-pathology accession numbers: S24-01234, SP-24-1234,
-        // CS2401234, AB24-123456.
-        d(
-            "accession",
-            r"(?i)\b[A-Z]{1,4}-?\d{2}-\d{3,7}\b|\b[A-Z]{1,3}\d{2}-?\d{4,7}\b|\b[A-Z]{2,4}-\d{2}-\d{3,7}\b",
-        ),
-        // US social security numbers.
-        d("ssn", r"\b\d{3}-\d{2}-\d{4}\b"),
-        // Phone numbers: (617) 555-0134, 617-555-0134, +1 617 555 0134.
-        d(
-            "phone",
-            r"(?:\+\d{1,3}[\s.-]?)?\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b",
-        ),
-        d("email", r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"),
-        // Medical record numbers: a run of 6 to 10 digits standing alone (with
-        // an optional MRN prefix).
-        d(
-            "mrn",
-            r"(?i)\bMRN[:#\s]*\d{4,12}\b|(?:^|[^\d.,])(\d{6,10})(?:$|[^\d.,])",
-        ),
-    ]
+    patina_core::personal::PATTERNS
+        .iter()
+        .map(|(kind, re)| Detector {
+            kind,
+            re: Regex::new(re).expect("detector regex"),
+        })
+        .collect()
 });
 
 /// Every detector hit in `value`, site patterns included, in order, with

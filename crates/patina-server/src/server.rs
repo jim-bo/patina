@@ -104,6 +104,12 @@ pub struct Config {
     pub jobs: crate::worker::JobsConfig,
     /// The DICOM archive for radiology studies (`[dicom]`).
     pub dicom: crate::dicomweb::DicomConfig,
+    /// The log of who looked at what (`[access_log]`).
+    pub access_log: crate::access_log::AccessLogConfig,
+    /// Set by [`crate::phi_mode::apply`].
+    pub phi_mode: bool,
+    /// What AI agents may see (`[agents]`).
+    pub agents: crate::agents::AgentsConfig,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -115,6 +121,9 @@ pub struct SessionPolicy {
     pub idle_secs: u64,
     /// A session ends this long after sign-in, used or not.
     pub max_secs: u64,
+    /// Tokens from `POST /auth/login` end by the same rules. Off: they last
+    /// until signed out, which scripts and workers rely on.
+    pub password_tokens_end: bool,
     /// Mark the cookie `Secure` and use the `__Host-` name. Needed for
     /// anything but plain HTTP on this computer.
     pub secure: bool,
@@ -125,6 +134,7 @@ impl Default for SessionPolicy {
         Self {
             idle_secs: 12 * 3600,
             max_secs: 7 * 24 * 3600,
+            password_tokens_end: false,
             secure: false,
         }
     }
@@ -156,6 +166,8 @@ pub(crate) type TileBytes = Arc<(&'static str, Vec<u8>)>;
 
 pub struct Server {
     pub db: Db,
+    /// Who looked at what; `None` when `[access_log]` turns it off.
+    pub access: Option<Arc<crate::access_log::AccessLog>>,
     cfg: Config,
     projects: Mutex<HashMap<String, Arc<Handle>>>,
     pub(crate) sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
@@ -267,7 +279,15 @@ impl Server {
         crate::compute::check(&cfg.jobs.compute).map_err(PatinaError::Backend)?;
         let db = Db::open(&cfg.data_dir)?;
         std::fs::create_dir_all(cfg.data_dir.join("projects"))?;
-        let s = Self::with_db(cfg, db, sso, site);
+        let access = if cfg.access_log.enabled {
+            let log = crate::access_log::AccessLog::open(&cfg.data_dir, &cfg.access_log)?;
+            Some(Arc::new(log))
+        } else {
+            log::warn!("no access log is kept ([access_log] enabled = false)");
+            None
+        };
+        let mut s = Self::with_db(cfg, db, sso, site);
+        s.access = access;
         if s.db.images_are_new() {
             s.link_all_images();
         }
@@ -607,6 +627,7 @@ impl Server {
         patina_phi::register_versions();
         let workers = cfg.analysis_workers.max(1);
         let s = Self {
+            access: None,
             jobs: Arc::new({
                 let j = open_jobs(workers, &cfg.data_dir);
                 j.set_targets(cfg.jobs.compute.clone());
@@ -903,7 +924,7 @@ pub(crate) type St = State<Arc<Server>>;
 /// token as the password.
 pub struct Caller {
     pub user: User,
-    token_hash: String,
+    pub(crate) token_hash: String,
 }
 
 impl Caller {
@@ -941,22 +962,30 @@ fn is_dicomweb(path: &str) -> bool {
 /// (the session cookie, or remembered Basic credentials), so that changes
 /// need the CSRF check.
 fn token_of(parts: &Parts) -> Option<(Cow<'_, str>, bool)> {
-    if let Some(v) = parts.headers.get(header::AUTHORIZATION)
+    find_token(&parts.headers, parts.uri.path())
+}
+
+/// The hash of the token a request carries, if it carries one.
+pub(crate) fn request_token_hash(headers: &axum::http::HeaderMap, path: &str) -> Option<String> {
+    find_token(headers, path).map(|(t, _)| auth::token_hash(&t))
+}
+
+fn find_token<'a>(headers: &'a axum::http::HeaderMap, path: &str) -> Option<(Cow<'a, str>, bool)> {
+    if let Some(v) = headers.get(header::AUTHORIZATION)
         && let Ok(s) = v.to_str()
     {
         if let Some(t) = s.strip_prefix("Bearer ") {
             return Some((t.trim().into(), false));
         }
-        if is_dicomweb(parts.uri.path())
+        if is_dicomweb(path)
             && let Some(t) = basic_token(s)
         {
             // Browsers name the page's origin on every change they send;
             // DICOM programs never do.
-            return Some((t.into(), parts.headers.contains_key(header::ORIGIN)));
+            return Some((t.into(), headers.contains_key(header::ORIGIN)));
         }
     }
-    parts
-        .headers
+    headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
@@ -992,6 +1021,7 @@ impl FromRequestParts<Arc<Server>> for Caller {
             check_csrf(parts)?;
         }
         let hash = auth::token_hash(&token);
+        let who = parts.extensions.get::<crate::access_log::Who>().cloned();
         let Some(user) = st.db.user_for_token(&hash)? else {
             // A token the server never issued is a typo or a token for
             // another server, not an expired sign-in (N41).
@@ -1005,6 +1035,9 @@ impl FromRequestParts<Arc<Server>> for Caller {
             && let Some(t) = st.terms_pending(&user)?
         {
             return Err(ApiError::terms_required(&t.title));
+        }
+        if let Some(w) = who {
+            w.set(&user.login, &hash);
         }
         Ok(Caller {
             user,
@@ -1080,6 +1113,14 @@ pub struct ServerInfo {
     /// published read-only snapshot): clients hide editing and analysis.
     #[serde(default)]
     pub read_only: bool,
+    /// The server is set up for patient data (`[server] phi_mode`).
+    #[serde(default)]
+    pub phi_mode: bool,
+    /// What AI agents may see here: `any` (what their user may),
+    /// `approved` (slides that can hold patient data only for approved AI
+    /// connections) or `off`.
+    #[serde(default = "any")]
+    pub agents: String,
     /// Nobody signs in: every request is anonymous (a published read-only
     /// snapshot, `patina-server publish-static`). Clients skip sign-in.
     #[serde(default)]
@@ -1093,6 +1134,10 @@ pub struct PhiRulesVersion {
     pub rules: String,
     /// The ink rules, starting with their date.
     pub ink: String,
+}
+
+fn any() -> String {
+    "any".into()
 }
 
 fn files() -> String {
@@ -1146,6 +1191,8 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
             crate::limits::SlideSources::Catalog => "catalog".into(),
         },
         read_only: st.cfg.read_only,
+        phi_mode: st.cfg.phi_mode,
+        agents: st.cfg.agents.name().into(),
         anonymous: false,
     })
 }
@@ -1237,9 +1284,14 @@ pub(crate) async fn login(
     Json(b): Json<Login>,
 ) -> ApiResult<Json<LoginReply>> {
     let user = check_password(&st, &b.login, b.password, peer.map(|p| p.ip())).await?;
-    let token = auth::new_token()?;
-    st.db
-        .add_token(user.id, &auth::token_hash(&token), &b.client)?;
+    let token = if st.cfg.sessions.password_tokens_end {
+        st.new_session(&user, &b.client)?
+    } else {
+        let token = auth::new_token()?;
+        st.db
+            .add_token(user.id, &auth::token_hash(&token), &b.client)?;
+        token
+    };
     st.audit(&user, "login", None, None, json!({ "client": b.client }));
     Ok(Json(LoginReply { token, user }))
 }
@@ -1555,7 +1607,7 @@ impl Server {
 
 // ---- users and groups ----
 
-fn require_admin(u: &User) -> ApiResult<()> {
+pub(crate) fn require_admin(u: &User) -> ApiResult<()> {
     if u.admin {
         Ok(())
     } else {
@@ -1645,7 +1697,10 @@ pub(crate) async fn update_user(
     }
     if let Some(p) = &b.password {
         let hash = auth::hash_password(p).map_err(ApiError::bad)?;
-        st.db.set_password_hash(target.id, &hash)?;
+        // Whoever knew the old password may be signed in with it. The
+        // person changing their own stays signed in here.
+        let keep = (target.id == c.user.id).then_some(c.token_hash.as_str());
+        st.db.set_password_hash(target.id, &hash, keep)?;
         st.audit(
             &c.user,
             "user_password",
@@ -4396,6 +4451,17 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::regions::routes())
         .merge(crate::dicomweb::routes())
         .merge(crate::idc::routes())
+        .merge(crate::access_log::routes())
+        .merge(crate::agents::routes())
+        // Innermost of the two, and around /mcp's own copy of the API too.
+        .layer(axum::middleware::from_fn_with_state(
+            server.clone(),
+            crate::access_log::record,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            server.clone(),
+            crate::agents::gate,
+        ))
         .layer(axum::middleware::from_fn_with_state(
             server.clone(),
             crate::limits::read_only,
@@ -4414,6 +4480,7 @@ pub fn app(server: Arc<Server>) -> Router {
     let site = server.clone();
     let docs = server.cfg.docs_dir.clone();
     let server_for_layers = server.clone();
+    crate::access_log::start_shipping(&server);
     if (server.cfg.limits.idle().is_some() || server.cfg.guests.enabled)
         && let Ok(rt) = tokio::runtime::Handle::try_current()
     {
@@ -4432,10 +4499,20 @@ pub fn app(server: Arc<Server>) -> Router {
     }
     let mut router = api(server.clone())
         .merge(crate::mcp::routes(server.clone()))
-        .merge(crate::site::routes(server.clone()))
-        .merge(crate::home::routes(server.clone()))
+        .merge(
+            crate::site::routes(server.clone())
+                .merge(crate::home::routes(server.clone()))
+                .merge(crate::studies::routes(server.clone()))
+                .layer(axum::middleware::from_fn_with_state(
+                    server.clone(),
+                    crate::access_log::record,
+                ))
+                .layer(axum::middleware::from_fn_with_state(
+                    server.clone(),
+                    crate::agents::gate,
+                )),
+        )
         .merge(crate::openapi::routes(server.clone()))
-        .merge(crate::studies::routes(server))
         .merge(pixels::legacy_routes().with_state(open));
     if let Some(dir) = web {
         router = router.merge(crate::site::app_routes(site, dir));

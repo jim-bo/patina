@@ -409,6 +409,8 @@ struct OpenSlide {
     /// What the slide was opened from (a file path, URL or demo URI), when
     /// known; figure panels keep it so they can read the slide again.
     uri: Option<String>,
+    /// Its saved annotations could not be read: none shown is not none.
+    annotations_unread: bool,
 }
 
 /// An embedding computing on a worker thread.
@@ -472,6 +474,7 @@ impl OpenSlide {
             associated: Vec::new(),
             clean_names: None,
             uri: None,
+            annotations_unread: false,
         }
     }
 
@@ -481,10 +484,12 @@ impl OpenSlide {
 
     /// Apply a project's pixel size and channel names to the slide's
     /// details.
-    fn apply_record(&mut self, slide: &patina_core::Slide) {
+    fn apply_record(&mut self, slide: &patina_core::Slide, slides: &[patina_core::Slide]) {
         self.info = slide.apply_to(self.source.info());
         self.clean_names = match &self.source.info().channels {
-            Channels::Multi { channels, .. } => crate::clean_names::standing(channels, slide),
+            Channels::Multi { channels, .. } => {
+                crate::clean_names::standing(channels, slide, slides)
+            }
             Channels::Rgb => None,
         };
         self.follow_names();
@@ -896,6 +901,9 @@ struct State {
     actor: Source,
     user: String,
     log: ActionLog,
+    /// What was shown, exported and done here, kept after Patina quits.
+    #[cfg(not(target_arch = "wasm32"))]
+    access: Option<crate::access::Access>,
     /// The channel the histogram shows: the last one changed or clicked.
     selected_channel: usize,
     /// Narrows the channel list by name, for slides with many channels.
@@ -1334,6 +1342,74 @@ impl State {
         self.selected_channel = 0;
         self.readout = None;
         self.fit_detection_panels(true);
+    }
+
+    /// The open slide, as the access log names it: its id in a project,
+    /// else where it was opened from.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn slide_shown(&self) -> Option<crate::access::Shown> {
+        let s = self.slide.as_ref()?;
+        let p = self.project.as_ref().filter(|p| p.open.is_some());
+        Some(crate::access::Shown {
+            action: "slide.view",
+            server: p.and_then(|p| p.server_url.clone()),
+            project: p.map(|p| p.id.clone()),
+            target: match p.and_then(|p| p.open.as_ref()) {
+                Some(o) => Some(o.slide.clone()),
+                None => s.uri.clone().or_else(|| Some(s.info().name.clone())),
+            },
+        })
+    }
+
+    /// Where a command ran: on the open slide, else in the open project.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn command_at(&self) -> crate::access::Shown {
+        self.slide_shown().unwrap_or_else(|| crate::access::Shown {
+            project: self.project.as_ref().map(|p| p.id.clone()),
+            server: self.project_server_url(),
+            ..Default::default()
+        })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn access_log_failed(&mut self, why: &str) {
+        let now = self.ctx.input(|i| i.time);
+        self.toasts.push(
+            format!("Patina cannot write its access log, so what is opened here is not being recorded: {why}"),
+            now,
+        );
+    }
+
+    /// Everything on screen the access log is about: the project, the open
+    /// slide, those compared with it, and the open radiology series.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn all_shown(&self) -> HashSet<crate::access::Shown> {
+        use crate::access::Shown;
+        let mut all: HashSet<Shown> = self.slide_shown().into_iter().collect();
+        if let Some(p) = &self.project {
+            let project = |action, target| Shown {
+                action,
+                server: p.server_url.clone(),
+                project: Some(p.id.clone()),
+                target,
+            };
+            all.insert(project("project.browse", None));
+            let compared = self.compare.panes.iter().flatten().map(|p| &p.slide_id);
+            let laid_over = self.compare.overlay.iter().map(|o| &o.slide_id);
+            all.extend(
+                compared
+                    .chain(laid_over)
+                    .map(|s| project("slide.view", Some(s.clone()))),
+            );
+        }
+        if let Some(v) = &self.series {
+            all.insert(Shown {
+                action: "dicom.view",
+                target: Some(v.series().study_instance_uid.clone()),
+                ..Default::default()
+            });
+        }
+        all
     }
 
     /// Open a radiology series from disk in the slice viewer, closing the
@@ -3394,7 +3470,6 @@ impl Viewer for State {
         let p = self.project.as_ref().ok_or("no project is open")?;
         let (store, id) = (p.store.clone(), p.id.clone());
         // Where nothing is saved back, measurements can wait until wanted.
-        #[cfg(target_arch = "wasm32")]
         let read_only = !p.access.allows(patina_core::Action::Annotate);
         let slide = slide.to_owned();
         let record =
@@ -3407,7 +3482,17 @@ impl Viewer for State {
         let display = crate::loader::block_on(store.load_display(&id, &slide)).unwrap_or(None);
         let notes = crate::loader::block_on(store.load_notes(&id, &slide));
         let source = source.map_err(|e| format!("Could not open {}: {e}", record.name))?;
-        let saved = saved.map_err(|e| e.to_string())?;
+        let mut unread = false;
+        let saved = match saved {
+            // With no edits to lose, the slide opens without them. A reply
+            // still on its way is not a failure.
+            Err(e) if read_only && !e.to_string().contains(patina_remote::http::WAITING) => {
+                log::warn!("annotations of {}: {e}", record.name);
+                unread = true;
+                patina_core::AnnotationSet::empty()
+            }
+            saved => saved.map_err(|e| e.to_string())?,
+        };
         // The browser fetches detections after the slide shows: the page
         // would otherwise wait on them with nothing drawn.
         #[cfg(target_arch = "wasm32")]
@@ -3436,7 +3521,8 @@ impl Viewer for State {
         self.open_source(source);
         let s = self.slide.as_mut().expect("just opened");
         s.uri = Some(record.uri.clone());
-        s.apply_record(&record);
+        let others = self.project.as_ref().map_or(&[][..], |p| &p.slides);
+        s.apply_record(&record, others);
         let features = &saved.features;
         if features["features"]
             .as_array()
@@ -3459,6 +3545,14 @@ impl Viewer for State {
         }
         let generation = s.annotations.generation();
         let saved_detections = s.detections.generation();
+        s.annotations_unread = unread;
+        if unread {
+            let now = self.ctx.input(|i| i.time);
+            self.toasts.push(
+                "This slide's annotations could not be loaded. Open it again to retry.".into(),
+                now,
+            );
+        }
         self.fit_detection_panels(true);
         let restored = display.is_some();
         self.apply_display(display);
@@ -4504,7 +4598,7 @@ impl Viewer for State {
         Ok(())
     }
 
-    fn clean_names(&mut self, action: &str, project: bool) -> CommandResult {
+    fn clean_names(&mut self, action: &str, project: bool, panel: Option<&str>) -> CommandResult {
         let published = match self.slide.as_ref().map(|s| &s.source.info().channels) {
             Some(Channels::Multi { channels, .. }) => channels.clone(),
             _ => return Err("this slide has no separate channels".into()),
@@ -4520,19 +4614,31 @@ impl Viewer for State {
         let p = self.project.as_ref().ok_or("no project is open")?;
         let open = p.open.as_ref().ok_or("no project slide is open")?;
         let like = p.slide(&open.slide).ok_or("the slide is not listed")?;
-        let mut draft = Draft::of(like).filter(|d| Mapping::read(&d.text).as_ref() == Ok(m));
+        let mut draft = if state == crate::clean_names::State::Panel {
+            crate::clean_names::from_panel(&published, like, &p.slides)
+        } else {
+            Draft::of(like).filter(|d| Mapping::read(&d.text).as_ref() == Ok(m))
+        };
+        if let Some(d) = &mut draft
+            && d.name.is_empty()
+        {
+            d.name = match patina_core::personal::looks_like(&p.info.name) {
+                None => p.info.name.clone(),
+                Some(_) => "Saved panel".into(),
+            };
+        }
         let mut slides = match &draft {
             Some(_) => crate::clean_names::drafted(m, &p.slides, like),
             None => crate::clean_names::covered(m, &p.slides, like),
         };
         if action == "preview" {
-            return Ok(crate::clean_names::preview(
-                state,
-                m,
-                &published,
-                slides.len(),
-                draft.as_ref(),
-            ));
+            let mut v =
+                crate::clean_names::preview(state, m, &published, slides.len(), draft.as_ref());
+            if !self.by_person() {
+                let seen = crate::clean_names::seen(&p.slides, like, &published);
+                patina_core::saved_panel::Veil::over(&seen).hide_all(&mut v);
+            }
+            return Ok(v);
         }
         if !self.by_person() {
             return Err(
@@ -4561,7 +4667,7 @@ impl Viewer for State {
             })
             .collect();
         if let Some(d) = &mut draft {
-            let report = patina_core::mapping_draft::review(&d.text, None);
+            let report = patina_core::mapping_draft::review_own(&d.text, None);
             if action == "apply" && !report.ok() {
                 return Err(format!(
                     "the draft has mistakes: {}",
@@ -4569,6 +4675,15 @@ impl Viewer for State {
                 ));
             }
             let on = action == "apply";
+            if let Some(name) = panel.map(str::trim).filter(|n| on && !n.is_empty()) {
+                if let Some(kind) = patina_core::personal::looks_like(name) {
+                    return Err(format!("the panel's name looks like it holds {kind}"));
+                }
+                name.clone_into(&mut d.name);
+            }
+            if on {
+                d.before = None;
+            }
             d.approved_by = if on { self.actor() } else { String::new() };
             d.approved_at = if on {
                 crate::clean_names::clock()
@@ -4617,51 +4732,111 @@ impl Viewer for State {
         let like = p.slide(&open.slide).ok_or("the slide is not listed")?;
         let seen = crate::clean_names::seen(&p.slides, like, &published);
         let draft = Draft::of(like);
-        let text = args["text"].as_str();
+        // What goes to an agent or a script goes through the veil, and what
+        // it writes comes back through it.
+        let veil = match self.by_person() {
+            true => patina_core::saved_panel::Veil::default(),
+            false => patina_core::saved_panel::Veil::over(&seen),
+        };
+        let shown = match self.by_person() {
+            true => seen.clone(),
+            false => veil.seen(&seen),
+        };
+        let saved = patina_core::saved_panel::saved(&p.slides);
+        let text = args["text"].as_str().map(|t| veil.show(t));
+        let text = text.as_deref();
         if action == "inspect" {
-            let mut v = seen.report();
+            let mut v = shown.report();
+            v["withheld_names"] = veil.len().into();
+            v["saved_panels"] = saved
+                .iter()
+                .map(|s| serde_json::json!({"name": s.name(), "approved_at": s.draft.approved_at}))
+                .collect();
+            v["annotations"] = self.slide.as_ref().map_or(Value::Null, |s| {
+                let all = s.annotations.all().iter().map(|a| a.class.as_deref());
+                patina_core::saved_panel::labels(all)
+            });
             v["unread_slides"] = (p.slides.len() - seen.slides.len()).into();
             v["draft"] = draft.as_ref().map_or(Value::Null, |d| {
-                let r = mapping_draft::review(&d.text, Some(&seen));
+                let r = mapping_draft::review_own(&d.text, Some(&seen));
                 serde_json::json!({
                     "by": d.by, "at": d.at, "approved_by": d.approved_by,
                     "text": d.text, "check": r,
                 })
             });
+            veil.hide_all(&mut v["draft"]);
             return Ok(v);
         }
         if action == "check" {
             let text = text
                 .or(draft.as_ref().map(|d| d.text.as_str()))
                 .ok_or("there is no draft here; mapping.draft starts one")?;
-            let r = mapping_draft::review(text, Some(&seen));
-            return Ok(serde_json::json!({"ok": r.ok(), "check": r}));
+            let r = mapping_draft::review_own(text, Some(&seen));
+            let mut v = serde_json::json!({"ok": r.ok(), "check": r});
+            veil.hide_all(&mut v);
+            return Ok(v);
         }
         if action == "draft" && text.is_none() {
             let named = args["dataset"].as_str().unwrap_or("project@1");
+            let d = patina_core::saved_panel::carry(named, &shown, &saved);
             return Ok(serde_json::json!({
                 "saved": false,
-                "text": mapping_draft::draft(named, &seen),
+                "text": d.text,
+                "from_panel": d.from,
+                "new_channels": if d.from.is_empty() { Value::Null } else { d.new.into() },
             }));
         }
         p.check(patina_core::Action::Annotate)?;
         let (store, pid) = (p.store.clone(), p.id.clone());
         let out;
         let slides: Vec<String>;
+        // Slides that share the draft, and what the open one gets.
+        let write = |d: &Draft, slides: &[String]| {
+            let rest: Vec<String> = slides
+                .iter()
+                .filter(|s| **s != open.slide)
+                .cloned()
+                .collect();
+            let mut own = d.clone();
+            own.before = draft.clone().and_then(Draft::in_force).map(Box::new);
+            crate::loader::block_on(async {
+                own.save(store.as_ref(), &pid, std::slice::from_ref(&open.slide))
+                    .await?;
+                if rest.is_empty() {
+                    return Ok(());
+                }
+                d.save(store.as_ref(), &pid, &rest).await
+            })
+            .map_err(|e: patina_core::PatinaError| e.to_string())
+        };
+        // A mapping approved on another slide stays there until a person
+        // puts another in its place.
+        let shared = |m: &Mapping| -> Vec<String> {
+            let mut ids = crate::clean_names::drafted(m, &p.slides, like);
+            ids.retain(|id| {
+                *id == open.slide
+                    || p.slide(id)
+                        .and_then(Draft::of)
+                        .and_then(Draft::in_force)
+                        .is_none()
+            });
+            ids
+        };
         if let ("draft", Some(text)) = (action, text) {
-            let m = Mapping::read(text)?;
+            let m = Mapping::read(text).map_err(|e| veil.hide(&e))?;
             let names: Vec<&str> = published.iter().map(|c| c.name.as_str()).collect();
             if !m.knows(&names) {
                 return Err(match m.panels.is_empty() {
-                    true => format!(
+                    true => veil.hide(&format!(
                         "the draft has no row for {} on the open slide",
                         m.uncovered(&names).join(", ")
-                    ),
+                    )),
                     false => "the draft has no panel with the open slide's channels".into(),
                 });
             }
-            let check = mapping_draft::review(text, Some(&seen));
-            slides = crate::clean_names::drafted(&m, &p.slides, like);
+            let check = mapping_draft::review_own(text, Some(&seen));
+            slides = shared(&m);
+            let start = patina_core::saved_panel::carry(&m.dataset, &seen, &saved);
             let d = Draft {
                 text: text.to_owned(),
                 by: match self.actor() {
@@ -4672,27 +4847,107 @@ impl Viewer for State {
                     who => who,
                 },
                 at: crate::clean_names::clock(),
-                ..Default::default()
+                ..start
             };
-            crate::loader::block_on(d.save(store.as_ref(), &pid, &slides))
-                .map_err(|e| e.to_string())?;
-            out = serde_json::json!({
+            write(&d, &slides)?;
+            let mut v = serde_json::json!({
                 "saved": true, "slides": slides.len(), "ok": check.ok(), "check": check,
+            });
+            veil.hide_all(&mut v);
+            out = v;
+        } else if action == "reuse" {
+            if draft.as_ref().is_some_and(|d| !d.approved()) {
+                return Err("a draft waits here already; review or discard it first".into());
+            }
+            let names: Vec<&str> = published.iter().map(|c| c.name.as_str()).collect();
+            // Every project is asked before any answer counts: the browser
+            // runs this again until all of them are here.
+            let read = |e: patina_core::PatinaError| e.to_string();
+            let projects = crate::loader::block_on(store.list_projects()).map_err(read)?;
+            let all = patina_core::SlideQuery::default();
+            let answers: Vec<_> = projects
+                .iter()
+                // The library lists every slide on this computer; the
+                // project a panel was approved in says more.
+                .filter(|o| o.id != pid && o.id != crate::project::LIBRARY_ID)
+                .map(|o| (o, crate::loader::block_on(store.query_slides(&o.id, &all))))
+                .collect();
+            let (mut found, mut unread) = (Vec::new(), 0);
+            for (o, slides) in answers {
+                match slides {
+                    Ok(s) => found.extend(
+                        patina_core::saved_panel::saved(&s)
+                            .into_iter()
+                            .map(|s| (o.name.clone(), s)),
+                    ),
+                    Err(_) => unread += 1,
+                }
+            }
+            let panels: Vec<_> = found.iter().map(|(_, s)| s.clone()).collect();
+            let Some(best) = patina_core::saved_panel::fit(&panels, &names) else {
+                return Err(match (panels.len(), unread) {
+                    (0, 0) => "no other project has a saved panel yet".into(),
+                    (n, 0) => format!("none of the {n} saved panels knows these channels"),
+                    (_, u) => format!("no saved panel found; {u} projects could not be read"),
+                });
+            };
+            let from = found
+                .iter()
+                .find(|(_, s)| s.draft == best.draft)
+                .map_or("", |(o, _)| o.as_str());
+            // Slides with other channels start from a panel of their own.
+            let mut this = seen.clone();
+            this.slides.retain(|s| s.slide == open.slide);
+            let d = Draft {
+                by: self.actor(),
+                at: crate::clean_names::clock(),
+                ..patina_core::saved_panel::carry(
+                    &best.mapping.dataset,
+                    &this,
+                    std::slice::from_ref(best),
+                )
+            };
+            let m = Mapping::read(&d.text)?;
+            slides = shared(&m);
+            write(&d, &slides)?;
+            let mut v = serde_json::json!({
+                "panel": best.name(), "project": from, "slides": slides.len(),
+                "new_channels": d.new,
+            });
+            veil.hide_all(&mut v);
+            out = v;
+            self.notice = Some(match d.new.len() {
+                0 => format!("The panel {} fits. Review it under Channels", best.name()),
+                n => format!(
+                    "Started from the panel {}; {n} channels to look at. Review it under Channels",
+                    best.name()
+                ),
             });
         } else {
             if !self.by_person() {
                 return Err("throwing a draft away is a person's to do".into());
             }
             p.check(patina_core::Action::Organise)?;
-            let d = draft.ok_or("there is no draft here")?;
+            let d = draft.clone().ok_or("there is no draft here")?;
+            if d.approved() {
+                return Err("these names are approved; go back to the published ones first".into());
+            }
             slides = p
                 .slides
                 .iter()
-                .filter(|s| Draft::of(s).is_some_and(|o| o.text == d.text))
+                .filter(|s| Draft::of(s).is_some_and(|o| !o.approved() && o.text == d.text))
                 .map(|s| s.id.clone())
                 .collect();
             crate::loader::block_on(Draft::discard(store.as_ref(), &pid, &slides))
                 .map_err(|e| e.to_string())?;
+            if let Some(b) = d.in_force() {
+                crate::loader::block_on(b.save(
+                    store.as_ref(),
+                    &pid,
+                    std::slice::from_ref(&open.slide),
+                ))
+                .map_err(|e| e.to_string())?;
+            }
             out = serde_json::json!({"discarded": slides.len()});
         }
         // The slide's record says how it stands; the display is untouched.
@@ -5003,6 +5258,8 @@ impl ViewerApp {
                 actor: Source::User,
                 user: actions::user_name(),
                 log: ActionLog::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                access: None,
 
                 selected_channel: 0,
                 channel_filter: String::new(),
@@ -5108,6 +5365,13 @@ impl ViewerApp {
             #[cfg(not(target_arch = "wasm32"))]
             relays: Default::default(),
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(dir) = &app.options.config_dir {
+            match crate::access::Access::open(dir, &app.state.user) {
+                Ok(a) => app.state.access = a,
+                Err(e) => app.state.access_log_failed(&e),
+            }
+        }
         #[cfg(target_os = "macos")]
         if options.mac_native && !options.headless {
             crate::theme::use_system_look(&cc.egui_ctx);
@@ -5362,6 +5626,13 @@ impl ViewerApp {
             let time = actions::now_rfc3339();
             self.state.log.push(source, id, args, &result, time);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (read_only, at) = (c.read_only, self.state.command_at());
+            if let Some(a) = &mut self.state.access {
+                a.ran(source, id, read_only, at, result.is_ok());
+            }
+        }
         result
     }
 
@@ -5458,6 +5729,15 @@ impl ViewerApp {
             .as_ref()
             .filter(|s| !s.library_view)
             .map_or("the slide library".to_owned(), |s| s.info.name.clone());
+        // The layers' files are on their way: the bar shows the job, and its
+        // outcome will say this first.
+        if let (Ok(v), Some(job)) = (&out, &mut self.state.catalog.browse.job)
+            && v["layers"]["background"] == true
+        {
+            let added = v["added"].as_u64().unwrap_or(n as u64);
+            job.before = format!("Added {added} slides to {where_}. ");
+            return;
+        }
         self.state.catalog.browse.message = Some(out.map(|v| {
             let added = v["added"].as_u64().unwrap_or(n as u64);
             let layers = v["layers"]
@@ -5921,7 +6201,7 @@ impl ViewerApp {
                     .on_hover_text("Published and clean names side by side")
                     .clicked()
                 {
-                    names_window = Some(("preview", false));
+                    names_window = Some(("preview", false, String::new()));
                 }
             });
             ui.add_space(4.0);
@@ -5935,6 +6215,9 @@ impl ViewerApp {
             }
             Some(crate::clean_names::State::Draft) if may_change => {
                 clean_line(ui, "A draft of cleaner names is ready.", "Review…");
+            }
+            Some(crate::clean_names::State::Panel) if may_change => {
+                clean_line(ui, "A saved panel fits these channels.", "Review…");
             }
             _ => {}
         }
@@ -5963,9 +6246,9 @@ impl ViewerApp {
                     st.names_window = None;
                     discard_names = true;
                 }
-                Some(crate::clean_names::Pick::Run(a, all)) => {
+                Some(crate::clean_names::Pick::Run(a, all, name)) => {
                     st.names_window = None;
-                    names_window = Some((a, all));
+                    names_window = Some((a, all, name));
                 }
                 None => {}
             }
@@ -5994,9 +6277,9 @@ impl ViewerApp {
         {
             self.state.notice = Some(e);
         }
-        if let Some((action, all)) = names_window {
+        if let Some((action, all, name)) = names_window {
             let args = serde_json::json!({
-                "action": action, "slides": if all { "project" } else { "open" }
+                "action": action, "slides": if all { "project" } else { "open" }, "panel": name
             });
             match self
                 .registry
@@ -8139,6 +8422,7 @@ impl ViewerApp {
             serde_json::json!({
                 "tool": s.tool.name(),
                 "annotations": sl.annotations.len(),
+                "annotations_unread": sl.annotations_unread,
                 "selected": sl.annotations.selected_ids(),
                 "undo": sl.annotations.undo_label(),
                 "redo": sl.annotations.redo_label(),
@@ -9017,6 +9301,22 @@ impl ViewerApp {
         true
     }
 
+    /// Write what has come on screen since the last call to the access log.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn log_shown(&mut self, source: Source) {
+        if self.state.access.is_none() {
+            return;
+        }
+        let (now, waiting) = (self.state.all_shown(), self.state.series_pending.is_some());
+        let Some(a) = &mut self.state.access else {
+            return;
+        };
+        a.shown(now, waiting, source);
+        if let Some(e) = a.take_failure() {
+            self.state.access_log_failed(&e);
+        }
+    }
+
     fn finish(
         &mut self,
         ctx: &egui::Context,
@@ -9024,6 +9324,22 @@ impl ViewerApp {
         reply: Option<Sender<String>>,
         result: Result<serde_json::Value, String>,
     ) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // Before the answer goes out: what the agent opened, then the
+            // picture it is about to get.
+            let agent = reply.is_some();
+            self.log_shown(if agent { Source::Agent } else { Source::Script });
+            if agent
+                && result.is_ok()
+                && let Cmd::Capture { region, window, .. } = cmd
+            {
+                let at = self.state.command_at();
+                if let Some(a) = &mut self.state.access {
+                    a.picture(at, *region, *window);
+                }
+            }
+        }
         if let Err(e) = &result {
             log::error!("automation: {cmd:?}: {e}");
             if reply.is_none() {
@@ -10430,6 +10746,9 @@ impl eframe::App for ViewerApp {
             let now = ctx.input(|i| i.time);
             self.state.poll_registration(now);
         }
+        // What the person opened in the last frame, before agents act.
+        #[cfg(not(target_arch = "wasm32"))]
+        self.log_shown(Source::User);
         self.step_automation(&ctx);
         self.publish_page_state();
         self.handle_drops(&ctx);
@@ -10763,7 +11082,7 @@ impl State {
         if let (Some(o), Some(s)) = (&p.open, &mut self.slide)
             && let Some(rec) = p.slides.iter().find(|r| r.id == o.slide)
         {
-            s.apply_record(rec);
+            s.apply_record(rec, &p.slides);
         }
     }
 

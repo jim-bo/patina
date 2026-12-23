@@ -115,6 +115,8 @@ CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
     BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
 "#;
 
+#[path = "ai_db.rs"]
+mod ai_db;
 #[path = "dicom_db.rs"]
 mod dicom_db;
 #[path = "figure_db.rs"]
@@ -129,6 +131,7 @@ mod study_db;
 mod view_db;
 #[path = "workflow_db.rs"]
 mod workflow_db;
+pub use ai_db::{AiConnection, AiToken, NewAiConnection};
 pub use dicom_db::Claim;
 pub use figure_db::FigureRow;
 pub use image_db::{ImageRow, image_id};
@@ -266,6 +269,19 @@ fn user_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
     })
 }
 
+fn audit_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AuditEntry> {
+    let detail: String = r.get(6)?;
+    Ok(AuditEntry {
+        id: r.get(0)?,
+        at: r.get(1)?,
+        actor: r.get(2)?,
+        action: r.get(3)?,
+        project: r.get(4)?,
+        target: r.get(5)?,
+        detail: serde_json::from_str(&detail).unwrap_or_default(),
+    })
+}
+
 const USER_COLS: &str = "id, login, display_name, is_admin, disabled";
 
 impl Db {
@@ -347,6 +363,7 @@ impl Db {
         study_db::create(&conn).map_err(db)?;
         workflow_db::create(&conn).map_err(db)?;
         figure_db::create(&conn).map_err(db)?;
+        ai_db::create(&conn).map_err(db)?;
         view_db::create(&conn).map_err(db)?;
         dicom_db::create(&conn).map_err(db)?;
         let images_new = image_db::create(&conn).map_err(db)?;
@@ -447,14 +464,31 @@ impl Db {
         })
     }
 
-    pub fn set_password_hash(&self, user: i64, hash: &str) -> Result<()> {
+    /// Change a password and end every sign-in of the account but `keep`
+    /// (a token hash).
+    pub fn set_password_hash(&self, user: i64, hash: &str, keep: Option<&str>) -> Result<()> {
         self.with(|c| {
-            c.execute(
+            let t = c.transaction()?;
+            t.execute(
                 "UPDATE user SET password_hash = ?2 WHERE id = ?1",
                 params![user, hash],
+            )?;
+            t.execute(
+                "DELETE FROM token WHERE user_id = ?1 AND hash IS NOT ?2",
+                params![user, keep],
+            )?;
+            t.commit()
+        })
+    }
+
+    /// End the sign-ins that would never end by themselves; how many.
+    pub fn end_endless_tokens(&self) -> Result<usize> {
+        self.with(|c| {
+            c.execute(
+                "DELETE FROM token WHERE expires_at IS NULL AND idle_secs IS NULL",
+                [],
             )
-        })?;
-        Ok(())
+        })
     }
 
     pub fn set_disabled(&self, user: i64, disabled: bool) -> Result<()> {
@@ -1147,6 +1181,18 @@ impl Db {
         Ok(())
     }
 
+    /// Entries after `id`, oldest first, for copying the log elsewhere.
+    pub fn audit_after(&self, id: i64, limit: usize) -> Result<Vec<AuditEntry>> {
+        self.with(|c| {
+            c.prepare(
+                "SELECT id, at, actor, action, project, target, detail FROM audit
+                 WHERE id > ?1 ORDER BY id LIMIT ?2",
+            )?
+            .query_map(params![id, limit as i64], audit_row)?
+            .collect()
+        })
+    }
+
     /// Newest first. `project` narrows to one project; `before` pages back.
     pub fn audit_log(
         &self,
@@ -1160,19 +1206,8 @@ impl Db {
                  WHERE (?1 IS NULL OR project = ?1) AND (?2 IS NULL OR id < ?2)
                  ORDER BY id DESC LIMIT ?3",
             )?;
-            s.query_map(params![project, before, limit as i64], |r| {
-                let detail: String = r.get(6)?;
-                Ok(AuditEntry {
-                    id: r.get(0)?,
-                    at: r.get(1)?,
-                    actor: r.get(2)?,
-                    action: r.get(3)?,
-                    project: r.get(4)?,
-                    target: r.get(5)?,
-                    detail: serde_json::from_str(&detail).unwrap_or_default(),
-                })
-            })?
-            .collect()
+            s.query_map(params![project, before, limit as i64], audit_row)?
+                .collect()
         })
     }
 }

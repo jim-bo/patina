@@ -6902,6 +6902,430 @@
         }
       }
     },
+    "/api/v1/access-log": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Who looked at, searched, downloaded or exported what, newest first: all of it for administrators, a project's for its owners",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Only this project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "description": "Only this login",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "description": "Only this action, such as slide.view or export",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "description": "Only this slide, study, figure or image id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "At or after this date or time (UTC)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Before this date or time (UTC)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Entries before this id, for paging",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (default 200, at most 1000)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccessEntry"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No access log is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/access-log/verify": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Check that no entry of the access log was changed or taken out (administrators)",
+        "operationId": "verify",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verified"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No access log is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai-connections": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "AI connections approved for patient data, ended ones included (administrators)",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AiConnection"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Record that an AI connection is approved for patient data (administrators)",
+        "operationId": "add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAiConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai-connections/{id}/tokens": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Issue a token with which an approved AI connection acts for a person at /mcp (administrators)",
+        "operationId": "add_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "AI connection id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAiToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedAiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai-connections/{id}/end": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "End an AI connection's approval: its tokens stop working at once (administrators)",
+        "operationId": "end",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "AI connection id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/studies": {
       "get": {
         "tags": [
@@ -13685,6 +14109,158 @@
           }
         }
       },
+      "AccessEntry": {
+        "type": "object",
+        "description": "One read, as written and as exported.",
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "session",
+          "agent",
+          "action",
+          "detail",
+          "hash"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "at": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "description": "The account's login."
+          },
+          "session": {
+            "type": "string",
+            "description": "Tells one sign-in from another: the start of its token's hash,\nwhich cannot be turned back into the token."
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address the request came from."
+          },
+          "client": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The program, as it names itself (`User-Agent`)."
+          },
+          "agent": {
+            "type": "boolean",
+            "description": "Whether an AI agent asked, through `/mcp`."
+          },
+          "action": {
+            "type": "string",
+            "description": "`slide.view`, `slide.label`, `slide.data`, `slide.identifiers`,\n`project.browse`, `dicom.view`, `dicom.search`, `study.case`,\n`export` and so on (docs/access-log.md lists them)."
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the slide, study, figure or image."
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the image file, which stays the same when several\nprojects use one slide file."
+          },
+          "detail": {
+            "type": "object"
+          },
+          "hash": {
+            "type": "string",
+            "description": "SHA-256 over this entry and the hash of the one before it."
+          }
+        }
+      },
+      "AiConnection": {
+        "type": "object",
+        "description": "An approved AI connection.",
+        "required": [
+          "id",
+          "name",
+          "service",
+          "agreement",
+          "approved_by",
+          "note",
+          "added_by",
+          "added_at",
+          "active",
+          "tokens"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "agreement": {
+            "type": "string"
+          },
+          "approved_by": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "added_by": {
+            "type": "string",
+            "description": "The administrator who recorded it."
+          },
+          "added_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Whether its tokens work now."
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiToken"
+            }
+          }
+        }
+      },
       "AiModel": {
         "type": "object",
         "description": "The AI model used for AI arms.",
@@ -13719,6 +14295,35 @@
           },
           "seeded": {
             "type": "boolean"
+          }
+        }
+      },
+      "AiToken": {
+        "type": "object",
+        "description": "A token of an AI connection, without the token itself.",
+        "required": [
+          "login",
+          "created_at"
+        ],
+        "properties": {
+          "login": {
+            "type": "string",
+            "description": "Whom the AI acts for."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -15435,6 +16040,22 @@
         },
         "additionalProperties": false
       },
+      "IssuedAiToken": {
+        "type": "object",
+        "required": [
+          "token",
+          "expires_at"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Shown this once."
+          },
+          "expires_at": {
+            "type": "string"
+          }
+        }
+      },
       "JobStatus": {
         "type": "object",
         "description": "A background analysis job on a Patina server, as its API reports it.\nThe desktop app, the browser build and agents read the same shape.",
@@ -15869,6 +16490,63 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "NewAiConnection": {
+        "type": "object",
+        "description": "An AI connection as an administrator records it. Patina keeps the\nstatement; it cannot check that it is true.",
+        "required": [
+          "name",
+          "service",
+          "agreement",
+          "approved_by"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Such as `Claude for the pathology group`."
+          },
+          "service": {
+            "type": "string",
+            "description": "The AI and how it is reached, such as `Claude Opus through our AWS\nBedrock account`."
+          },
+          "agreement": {
+            "type": "string",
+            "description": "What allows it to receive patient data: the business associate\nagreement or the internal approval, with its number or date."
+          },
+          "approved_by": {
+            "type": "string",
+            "description": "Who at the institution approved it."
+          },
+          "note": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approval ends then (a date or time, UTC)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewAiToken": {
+        "type": "object",
+        "required": [
+          "login"
+        ],
+        "properties": {
+          "login": {
+            "type": "string",
+            "description": "Whom the AI acts for: it can do only what this person may."
+          },
+          "days": {
+            "type": "integer",
+            "format": "u-int32",
+            "description": "How long the token works (default 90, at most 366). It never\noutlasts the approval.",
+            "minimum": 0
           }
         }
       },
@@ -17311,6 +17989,14 @@
             "type": "boolean",
             "description": "The server refuses every change (`[server] read_only`, or a\npublished read-only snapshot): clients hide editing and analysis."
           },
+          "phi_mode": {
+            "type": "boolean",
+            "description": "The server is set up for patient data (`[server] phi_mode`)."
+          },
+          "agents": {
+            "type": "string",
+            "description": "What AI agents may see here: `any` (what their user may),\n`approved` (slides that can hold patient data only for approved AI\nconnections) or `off`."
+          },
           "anonymous": {
             "type": "boolean",
             "description": "Nobody signs in: every request is anonymous (a published read-only\nsnapshot, `patina-server publish-static`). Clients skip sign-in."
@@ -18500,6 +19186,39 @@
           }
         }
       },
+      "Verified": {
+        "type": "object",
+        "description": "What [`AccessLog::verify`] found.",
+        "required": [
+          "ok",
+          "entries"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Entries checked."
+          },
+          "broken_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The first entry that does not follow from the one before it."
+          },
+          "last_hash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last entry's hash. Keep it elsewhere: the same log checked later\nmust still hold it."
+          }
+        }
+      },
       "ViewChannel": {
         "type": "object",
         "description": "One channel of a view: its marker and colour.",
@@ -18649,6 +19368,10 @@
     {
       "name": "phi",
       "description": "Protected health information status"
+    },
+    {
+      "name": "agents",
+      "description": "AI connections approved for patient data (administrators)"
     },
     {
       "name": "files",
