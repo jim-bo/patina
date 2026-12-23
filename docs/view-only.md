@@ -493,9 +493,10 @@ Web work can be looked at on Cloudflare before patina.bio changes. The
 site:
 
 - `main`'s copy follows `main`, so it shows what the next deploy would.
-- A pull request that changes the web side gets a copy of its own, behind
-  **View deployment** on the pull request. Every push renews it, and closing
-  the pull request deletes it.
+- A pull request gets a copy of its own when it has the **`staging`** label:
+  add it when somebody wants to try the change. The copy is behind **View
+  deployment** on the pull request. Every push renews it; removing the label
+  or closing the pull request deletes it. Other pull requests skip all this.
 
 A copy is a [Worker preview](https://developers.cloudflare.com/workers/previews/)
 of `patina-staging`, a Worker apart from the live one, at
