@@ -339,6 +339,19 @@ node scripts/warm-catalog.mjs --bucket patina-public --from /big/disk/packs
 It uploads only what R2 does not have, and only whole packs of the current
 renderer that belong to slides the site shows, up to the storage limit.
 
+### On Google Cloud
+
+`scripts/gcp-warm-catalog.mjs` tries the same work on Google Cloud Run: many
+machines at once, each making its share of the slides
+(`deploy/cloudflare/warm-cloud-run/task.sh`) into a private bucket. So far it
+is a trial of 100 slides that measures the time and works out the cost of all
+of them. It then removes everything it made, and uploads nothing to the site.
+
+```sh
+node scripts/gcp-warm-catalog.mjs          # what it would do and cost
+node scripts/gcp-warm-catalog.mjs --run    # costs money: ask the owner first
+```
+
 ### Limits
 
 Set in `wrangler.jsonc`:

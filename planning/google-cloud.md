@@ -81,6 +81,16 @@ and removes everything. It costs at most about $2 at list prices. It passes if:
 All visitors ran on one machine, and the first tile was timed once, so
 neither says what a visitor far away or on a bad day would see.
 
+## Preparing the catalog
+
+The zoomed-out views of the 78,976 catalog slides on patina.bio could be made
+on Cloud Run instead of on one computer. An estimate from 100 slides on 4 cores
+elsewhere, at list prices of 2026-12-23: about 7 machine hours, so under an hour
+on 50 machines; $2 to $5 of computing, and about $26 to send 213 GB to
+Cloudflare. A trial of 100 slides, at most $0.50, would replace the computing
+figure with a measured one. The trial, the full run and the upload each need
+the owner's approval.
+
 ## Steps
 
 | Step | Status | Work |
@@ -89,6 +99,7 @@ neither says what a visitor far away or on a bad day would see.
 | 2. Choose the design and agree the first small test | Done | [#298](https://github.com/jim-bo/patina/issues/298) |
 | 3. Small tests on public slides, estimated at under $25 | First test passed; the others not started | |
 | 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319) |
+| 3b. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Built, not run | [#286](https://github.com/jim-bo/patina/issues/286) |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |
 
 ## Rules
