@@ -31,6 +31,7 @@ pub mod qc;
 pub mod record;
 pub mod rules;
 pub mod synth;
+pub mod tissue;
 
 use std::path::Path;
 

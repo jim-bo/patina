@@ -1,6 +1,6 @@
 # Slide QC benchmark
 
-How well does Patina's slide QC outline what spoils a slide? Three sets answer
+How well does Patina's slide QC outline what spoils a slide? Four sets answer
 different parts of that. The scores, and what they do and do not show, are in
 [How well slide QC works](../../docs/slide-qc-evidence.md); per-slide results
 are in [`results/`](results/).
@@ -9,6 +9,7 @@ are in [`results/`](results/).
 | --- | --- | --- |
 | Planted damage | 40 good public slides, each kind of damage drawn on 8 slides per half | Which size and kind is found. Exact answers, but made up |
 | GrandQC's test set | 281 cases whose problems people outlined | Real folds, bubbles and blur, from labs Patina never saw |
+| Tissue outlines | 48 TCGA images whose tissue people outlined (Conflux, CC0) | Tissue missed, and glass taken for tissue |
 | People's verdicts | 96 public slides, waiting for reviewers | Whether the numbers agree with accept, rescan or exclude |
 
 The planted set has two halves of 20 slides, with no patient in both. `tune` is
@@ -31,6 +32,9 @@ python score.py planted held-out
 # MPP20.tar from https://zenodo.org/records/14039591, unpacked
 python labelled.py grandqc MPP20
 python score.py labelled grandqc
+
+python tissue.py fetch                       # Conflux's 48 test images, about 200 MB
+python tissue.py score
 ```
 
 `QC_EVAL` scores another build of the `qc_eval` example, such as an older
@@ -55,6 +59,10 @@ were wrong. The bubble rows stay, so a better model can be compared.
   `python fetch.py training.json && python patches.py && python train.py 45 OUT.onnx`,
   then again for 40 minutes with the first round's `.pt` as a third argument.
   It takes a 4-core machine and no GPU.
+- `tissue.py` scores the tissue outline alone. The tissue model Patina ships
+  (`crates/patina-phi/models/tissue-conflux.onnx`) is Conflux's, made from the
+  other 194 images of the same set. `qc.rs`'s rule for small loose pieces was
+  chosen on 65 of those 194, never on the 48.
 - `review.py` makes the folder for reviewers and scores their sheets.
 
 ## Data left out
