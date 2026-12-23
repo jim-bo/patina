@@ -52,13 +52,28 @@ and removes everything. It costs at most about $2 at list prices. It passes if:
 - later tiles come in under 1 second;
 - no copy is left once the visitors are gone.
 
+**Result, 2026-12-23: passed.** One run in `us-east4`, at most 100 copies of
+2 CPUs and 4 GB, four requests at a time each.
+
+| Measured | Result |
+| --- | --- |
+| First tile, with nothing running | 4.6 s (3.9 s to start and open the slide, 0.6 s for the tile) |
+| Tiles sent in two minutes | 182,693, none failed; 1,522 a second, 7.1 GB |
+| Time per tile | Half under 0.23 s, 95% under 0.39 s |
+| Most copies at once | 93 |
+| Back to no copies | About 16 minutes after the last visitor; idle copies are not billed |
+| Cost | About $1.50, worked out from list prices, not read from a bill; more than half is traffic |
+
+All visitors ran on one machine, and the first tile was timed once, so
+neither says what a visitor far away or on a bad day would see.
+
 ## Steps
 
 | Step | Status | Work |
 | --- | --- | --- |
 | 1. Common interface for places that run jobs | Done | [#222](https://github.com/jim-bo/patina/pull/222) |
 | 2. Choose the design and agree the first small test | Done | [#298](https://github.com/jim-bo/patina/issues/298) |
-| 3. Small tests on public slides, estimated at under $25 | First script written, waiting for access to a test project | |
+| 3. Small tests on public slides, estimated at under $25 | First test passed; the others not started | |
 | 3a. The storage interface, with SQLite only | In progress | |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |
 
