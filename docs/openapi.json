@@ -3334,6 +3334,150 @@
         }
       }
     },
+    "/api/v1/catalog/{id}/channels": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "The channel names in a catalog dataset's files, to draft a mapping from",
+        "operationId": "channels",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Dataset id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slides",
+            "in": "query",
+            "description": "Read at most this many slides' headers (default 12, up to 200): one of each stain first, the rest spread over the dataset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "u-int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "description": "Also return a mapping file to start from",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "slides, dataset_slides, panels, channels (name, slides, marker, recorded, look_at) and draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The source could not be listed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/{id}/mapping/check": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Check a mapping file for a catalog dataset, without saving it",
+        "operationId": "check_mapping",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Dataset id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ok, and check: problems, waiting (rows for a person) and notes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/catalog/{id}/plan": {
       "post": {
         "tags": [
@@ -14107,6 +14251,10 @@
             "type": "string",
             "default": ""
           },
+          "note": {
+            "type": "string",
+            "default": ""
+          },
           "evidence": {
             "type": "array",
             "items": {
@@ -14226,6 +14374,17 @@
               "minimum": 0
             },
             "description": "A display colour stored in the file, when there is one."
+          },
+          "stain": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StainRecord",
+                "description": "How it was stained, as the file records it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "card": {
             "oneOf": [
@@ -14370,12 +14529,26 @@
       },
       "CheckBody": {
         "type": "object",
+        "required": [
+          "text"
+        ],
         "properties": {
+          "text": {
+            "type": "string",
+            "description": "The mapping file (TOML)."
+          },
+          "files": {
+            "type": "boolean",
+            "description": "Also compare it with the channel names in the dataset's files."
+          },
           "slides": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "u-int32",
+            "description": "Read at most this many slides for that (default 12, up to 200).",
+            "minimum": 0
           }
         }
       },
@@ -17711,6 +17884,35 @@
           "second_check",
           "signed_off"
         ]
+      },
+      "StainRecord": {
+        "type": "object",
+        "description": "How a channel was stained, as its file records it (DICOM's specimen\npreparation steps). Nothing here is checked, and files do get it wrong.",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "The component investigated, by its coded name (`Granzyme B`).",
+            "default": ""
+          },
+          "clone": {
+            "type": "string",
+            "description": "The antibody's clone, maker and catalog number.",
+            "default": ""
+          },
+          "maker": {
+            "type": "string",
+            "default": ""
+          },
+          "catalog": {
+            "type": "string",
+            "default": ""
+          },
+          "cycle": {
+            "type": "string",
+            "description": "The staining round.",
+            "default": ""
+          }
+        }
       },
       "StartBody": {
         "type": "object",

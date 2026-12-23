@@ -489,13 +489,16 @@ For each dataset it:
 3. reads the first 16 bytes of `--probes` slides (default 3: first, middle,
    last) and checks each file's size against the lock;
 4. opens the first slide as Patina streams it (skip with `--no-open`);
-5. counts the slides each annotation layer covers.
+5. counts the slides each annotation layer covers;
+6. reads the channel names of a few slides, one of each panel, where the
+   dataset has a [mapping](mappings.md).
 
 **Errors** fail the run: a source that cannot be listed or lists no slides, a
 slide that cannot be read or has changed size, a slide that will not open, a
 layer that covers no slides, an entry with no licence. **Warnings** are for a
 person to look at: files added, removed or changed since the last run (the
-first 20 of each are listed), or a slide count that moved. The report
+first 20 of each are listed), a slide count that moved, or a channel name the
+mapping does not cover. The report
 (`health.md`) goes to the run's summary; the report, the JSON, the locks and
 a Croissant file per dataset are kept as the run's artifact, and the locks
 are cached for the next night's drift check.

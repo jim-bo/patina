@@ -36,8 +36,12 @@ const ORION: [&str; 19] = [
 ];
 
 fn orion(path: &std::path::Path) {
+    slide(path, &ORION);
+}
+
+fn slide(path: &std::path::Path, names: &[&str]) {
     let (w, h) = (512u32, 512u32);
-    let channels: Vec<(&str, Vec<u8>)> = ORION
+    let channels: Vec<(&str, Vec<u8>)> = names
         .iter()
         .enumerate()
         .map(|(k, n)| {
@@ -85,6 +89,16 @@ fn names(h: &Harness<'_, ViewerApp>) -> Vec<String> {
         .collect()
 }
 
+fn slide_ids(added: &Value) -> Vec<String> {
+    added["slides"]
+        .as_array()
+        .or(added["ids"].as_array())
+        .unwrap_or_else(|| panic!("{added}"))
+        .iter()
+        .map(|s| s.as_str().or(s["id"].as_str()).unwrap().to_owned())
+        .collect()
+}
+
 fn snapshot(h: &mut Harness<'_, ViewerApp>, name: &str) {
     if cfg!(target_os = "linux") && std::env::var_os("PATINA_SKIP_SNAPSHOTS").is_none() {
         let opts = SnapshotOptions::new()
@@ -116,13 +130,7 @@ fn clean_names_are_offered_taken_and_given_back() {
     settle(&mut h);
     run(&mut h, "project.new", json!({"name": "ORION"}));
     let added = run(&mut h, "project.add-slides", json!({"paths": files}));
-    let ids: Vec<String> = added["slides"]
-        .as_array()
-        .or(added["ids"].as_array())
-        .unwrap_or_else(|| panic!("{added}"))
-        .iter()
-        .map(|s| s.as_str().or(s["id"].as_str()).unwrap().to_owned())
-        .collect();
+    let ids = slide_ids(&added);
     run(&mut h, "project.open-slide", json!({"slide": ids[0]}));
     assert_eq!(names(&h), ORION, "nothing changes by itself");
 
@@ -217,4 +225,138 @@ fn clean_names_are_offered_taken_and_given_back() {
     assert_eq!(names(&h), ORION);
     let v = run(&mut h, "channels.views", json!({})).to_string();
     assert!(!v.contains("Checkpoint"), "{v}");
+}
+
+/// A panel no shipped mapping knows, in one lab's own spelling.
+const OURS: [&str; 5] = ["DAPI1", "cd8 #2", "XQ7", "KI67-001", "CD45"];
+
+#[test]
+fn an_agent_drafts_names_and_a_person_approves_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let files: Vec<std::path::PathBuf> = ["a", "b"]
+        .iter()
+        .map(|n| dir.path().join(format!("{n}.ome.tif")))
+        .collect();
+    files.iter().for_each(|f| slide(f, &OURS));
+    let options = StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    };
+    let mut h = Harness::builder()
+        .with_size(SIZE)
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe(move |cc| ViewerApp::new(cc, options));
+    settle(&mut h);
+    run(&mut h, "project.new", json!({"name": "Ours"}));
+    let added = run(&mut h, "project.add-slides", json!({"paths": files}));
+    let ids = slide_ids(&added);
+    run(&mut h, "project.open-slide", json!({"slide": ids[0]}));
+    let agent = |h: &mut Harness<'_, ViewerApp>, id: &str, args: Value| {
+        by(h, Source::Agent, id, args).unwrap_or_else(|e| panic!("{id}: {e}"))
+    };
+
+    // The agent looks, and starts from what is known.
+    let seen = agent(&mut h, "mapping.inspect", json!({}));
+    assert_eq!(seen["channels"].as_array().unwrap().len(), 5, "{seen}");
+    assert_eq!(seen["channels"][4]["marker"]["id"], "cd45", "{seen}");
+    assert_eq!(seen["draft"], Value::Null);
+    let start = agent(&mut h, "mapping.draft", json!({"dataset": "ours@1"}));
+    assert_eq!(start["saved"], false);
+    let text = start["text"].as_str().unwrap().to_owned();
+    let e = by(&mut h, Source::Agent, "channels.clean-names", json!({})).unwrap_err();
+    assert!(e.contains("no mapping"), "{e}");
+
+    // A claim without a source is kept from being approved.
+    let claim = text.replace(
+        "source = \"CD45\"\n",
+        "source = \"CD45\"\nshows = \"Immune cells\"\n",
+    );
+    let saved = agent(&mut h, "mapping.draft", json!({"text": claim}));
+    assert_eq!(saved["saved"], true, "{saved}");
+    assert_eq!(saved["ok"], false, "{saved}");
+    assert_eq!(names(&h), OURS, "a draft changes nothing on screen");
+    let e = by(
+        &mut h,
+        Source::User,
+        "channels.clean-names",
+        json!({"action": "apply"}),
+    )
+    .unwrap_err();
+    assert!(e.contains("shows needs a source"), "{e}");
+
+    // The agent cites the panel sheet, settles one name and leaves two.
+    let good = claim
+        .replace(
+            "[evidence.files]",
+            "[evidence.sheet]\ntext = \"Panel sheet, row 5\"\nurl = \"https://example.org/panel\"\n\n[evidence.files]",
+        )
+        .replace(
+            "shows = \"Immune cells\"\nmarker = \"cd45\"\nevidence = [\"files\"]",
+            "shows = \"Immune cells\"\nmarker = \"cd45\"\nevidence = [\"sheet\"]",
+        )
+        .replace(
+            "source = \"KI67-001\"\n",
+            "source = \"KI67-001\"\nmarker = \"ki67\"\n",
+        );
+    let before = good.matches("question = ").count();
+    let at = good.find("KI67-001").unwrap();
+    let q = at + good[at..].find("question = ").unwrap();
+    let end = q + good[q..].find('\n').unwrap() + 1;
+    let good = format!("{}{}", &good[..q], &good[end..]);
+    assert_eq!(good.matches("question = ").count(), before - 1);
+    let saved = agent(&mut h, "mapping.draft", json!({"text": good}));
+    assert_eq!(saved["ok"], true, "{saved}");
+    let waiting: Vec<&str> = saved["check"]["waiting"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["channel"].as_str().unwrap())
+        .collect();
+    assert_eq!(waiting, ["cd8 #2", "XQ7"]);
+
+    // Approving, and going around it, are not the agent's.
+    for (id, args) in [
+        ("channels.clean-names", json!({"action": "apply"})),
+        ("mapping.discard", json!({})),
+        (
+            "project.set-metadata",
+            json!({"pairs": {"Channel mapping": "{}"}, "source": "mapping"}),
+        ),
+    ] {
+        let e = by(&mut h, Source::Agent, id, args).unwrap_err();
+        assert!(
+            e.contains("person's") || e.contains("are set with"),
+            "{id}: {e}"
+        );
+    }
+    assert_eq!(names(&h), OURS);
+
+    // A person reads the sheet and approves it. What is not settled keeps
+    // its published name.
+    let p = run(&mut h, "channels.clean-names", json!({}));
+    assert_eq!(p["state"], "draft", "{p}");
+    h.get_by_label("Review…").click();
+    settle(&mut h);
+    snapshot(&mut h, "mapping_draft_window");
+    h.get_by_label("Approve for this slide").click();
+    settle(&mut h);
+    assert_eq!(names(&h), ["DAPI 1", "cd8 #2", "XQ7", "Ki-67", "CD45"]);
+    let p = run(&mut h, "channels.clean-names", json!({}));
+    assert_eq!(p["state"], "on", "{p}");
+    assert_eq!(p["draft"]["by"], "agent", "{p}");
+    assert_ne!(p["draft"]["approved_by"], "", "{p}");
+    run(&mut h, "project.open-slide", json!({"slide": ids[1]}));
+    assert_eq!(names(&h), OURS, "the other slide was not approved");
+
+    // And back.
+    run(&mut h, "project.open-slide", json!({"slide": ids[0]}));
+    assert_eq!(names(&h)[3], "Ki-67");
+    run(&mut h, "channels.clean-names", json!({"action": "remove"}));
+    assert_eq!(names(&h), OURS);
+    let p = run(&mut h, "channels.clean-names", json!({}));
+    assert_eq!(p["state"], "draft", "it can be approved again: {p}");
+    run(&mut h, "mapping.discard", json!({}));
+    let seen = run(&mut h, "mapping.inspect", json!({}));
+    assert_eq!(seen["draft"], Value::Null, "{seen}");
 }

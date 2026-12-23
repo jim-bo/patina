@@ -33,7 +33,16 @@ pub struct ChannelLabel {
     pub background: bool,
 }
 
-const NUCLEAR: [&str; 7] = ["dapi", "hoechst", "dna", "nucle", "h3342", "draq", "sytox"];
+const NUCLEAR: [&str; 8] = [
+    "dapi",
+    "hoechst",
+    "dna",
+    "nucle",
+    "h3342",
+    "draq",
+    "sytox",
+    "hematoxylin",
+];
 const BACKGROUND: [&str; 5] = ["background", "autofluor", "blank", "empty", "_bg"];
 
 /// Whether a marker name is a nuclear stain.

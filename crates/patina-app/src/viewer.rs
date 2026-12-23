@@ -11,6 +11,8 @@ use patina_api::{
     Annotations, CommandResult, Detections, Detector, Layer, Menu, Region, Registry, Tool, Value,
     Viewer,
 };
+use patina_core::mapping::Mapping;
+use patina_core::mapping_draft::Draft;
 use patina_core::{
     ChannelDisplay, ChannelStats, Channels, DisplayAdjust, RangePreset, Rect, SlideInfo,
     SyntheticSource, Tile, TileKey, TileSource, Vec2, Viewport,
@@ -402,7 +404,7 @@ struct OpenSlide {
     /// whether the slide shows its clean ones.
     clean_names: Option<(
         crate::clean_names::State,
-        &'static patina_core::mapping::Mapping,
+        Arc<patina_core::mapping::Mapping>,
     )>,
     /// What the slide was opened from (a file path, URL or demo URI), when
     /// known; figure panels keep it so they can read the slide again.
@@ -4510,18 +4512,26 @@ impl Viewer for State {
         let (state, m) = self
             .slide
             .as_ref()
-            .and_then(|s| s.clean_names)
-            .ok_or("Patina has no mapping for this slide's channel names")?;
+            .and_then(|s| s.clean_names.clone())
+            .ok_or(
+                "Patina has no mapping for this slide's channel names; mapping.draft makes one",
+            )?;
+        let m = m.as_ref();
         let p = self.project.as_ref().ok_or("no project is open")?;
         let open = p.open.as_ref().ok_or("no project slide is open")?;
         let like = p.slide(&open.slide).ok_or("the slide is not listed")?;
-        let mut slides = crate::clean_names::covered(m, &p.slides, like);
+        let mut draft = Draft::of(like).filter(|d| Mapping::read(&d.text).as_ref() == Ok(m));
+        let mut slides = match &draft {
+            Some(_) => crate::clean_names::drafted(m, &p.slides, like),
+            None => crate::clean_names::covered(m, &p.slides, like),
+        };
         if action == "preview" {
             return Ok(crate::clean_names::preview(
                 state,
                 m,
                 &published,
                 slides.len(),
+                draft.as_ref(),
             ));
         }
         if !self.by_person() {
@@ -4535,27 +4545,162 @@ impl Viewer for State {
         if !project {
             slides = vec![open.slide.clone()];
         }
+        // Each slide gets the names of its own panel.
+        let names: Vec<&str> = published.iter().map(|c| c.name.as_str()).collect();
+        let own: Vec<(String, Mapping)> = p
+            .slides
+            .iter()
+            .filter(|s| slides.contains(&s.id))
+            .filter_map(|s| {
+                let own = if s.id == open.slide {
+                    m.for_names(&names)
+                } else {
+                    m.for_slide(s)?
+                };
+                Some((s.id.clone(), own))
+            })
+            .collect();
+        if let Some(d) = &mut draft {
+            let report = patina_core::mapping_draft::review(&d.text, None);
+            if action == "apply" && !report.ok() {
+                return Err(format!(
+                    "the draft has mistakes: {}",
+                    report.problems.join("; ")
+                ));
+            }
+            let on = action == "apply";
+            d.approved_by = if on { self.actor() } else { String::new() };
+            d.approved_at = if on {
+                crate::clean_names::clock()
+            } else {
+                String::new()
+            };
+        }
         // What is on screen is saved first: the display is read, changed
         // and read back below.
         let now = self.ctx.input(|i| i.time);
         self.project_autosave(now, true);
         self.save_pane_displays(now, true);
         crate::loader::block_on(async {
-            match action {
-                "apply" => m.put_on(store.as_ref(), &pid, &slides).await,
-                _ => m.take_off(store.as_ref(), &pid, &slides).await,
+            if let Some(d) = &draft {
+                d.save(store.as_ref(), &pid, &slides).await?;
             }
+            if action != "apply" {
+                return m.take_off(store.as_ref(), &pid, &slides).await;
+            }
+            for (sid, own) in &own {
+                own.put_on(store.as_ref(), &pid, std::slice::from_ref(sid))
+                    .await?;
+            }
+            Ok(())
         })
         .map_err(|e| e.to_string())?;
         patina_api::Viewer::slides_changed(self, &slides);
         patina_api::Viewer::reload_display(self);
         self.refresh_pane_names(&slides);
-        let state = self.slide.as_ref().and_then(|s| s.clean_names);
+        let state = self.slide.as_ref().and_then(|s| s.clean_names.as_ref());
         Ok(serde_json::json!({
             "dataset": m.dataset,
             "state": state.map(|s| s.0.name()),
             "slides": slides.len(),
         }))
+    }
+
+    fn mapping(&mut self, action: &str, args: &Value) -> CommandResult {
+        use patina_core::mapping_draft;
+        let published = match self.slide.as_ref().map(|s| &s.source.info().channels) {
+            Some(Channels::Multi { channels, .. }) => channels.clone(),
+            _ => return Err("this slide has no separate channels".into()),
+        };
+        let p = self.project.as_ref().ok_or("no project is open")?;
+        let open = p.open.as_ref().ok_or("no project slide is open")?;
+        let like = p.slide(&open.slide).ok_or("the slide is not listed")?;
+        let seen = crate::clean_names::seen(&p.slides, like, &published);
+        let draft = Draft::of(like);
+        let text = args["text"].as_str();
+        if action == "inspect" {
+            let mut v = seen.report();
+            v["unread_slides"] = (p.slides.len() - seen.slides.len()).into();
+            v["draft"] = draft.as_ref().map_or(Value::Null, |d| {
+                let r = mapping_draft::review(&d.text, Some(&seen));
+                serde_json::json!({
+                    "by": d.by, "at": d.at, "approved_by": d.approved_by,
+                    "text": d.text, "check": r,
+                })
+            });
+            return Ok(v);
+        }
+        if action == "check" {
+            let text = text
+                .or(draft.as_ref().map(|d| d.text.as_str()))
+                .ok_or("there is no draft here; mapping.draft starts one")?;
+            let r = mapping_draft::review(text, Some(&seen));
+            return Ok(serde_json::json!({"ok": r.ok(), "check": r}));
+        }
+        if action == "draft" && text.is_none() {
+            let named = args["dataset"].as_str().unwrap_or("project@1");
+            return Ok(serde_json::json!({
+                "saved": false,
+                "text": mapping_draft::draft(named, &seen),
+            }));
+        }
+        p.check(patina_core::Action::Annotate)?;
+        let (store, pid) = (p.store.clone(), p.id.clone());
+        let out;
+        let slides: Vec<String>;
+        if let ("draft", Some(text)) = (action, text) {
+            let m = Mapping::read(text)?;
+            let names: Vec<&str> = published.iter().map(|c| c.name.as_str()).collect();
+            if !m.knows(&names) {
+                return Err(match m.panels.is_empty() {
+                    true => format!(
+                        "the draft has no row for {} on the open slide",
+                        m.uncovered(&names).join(", ")
+                    ),
+                    false => "the draft has no panel with the open slide's channels".into(),
+                });
+            }
+            let check = mapping_draft::review(text, Some(&seen));
+            slides = crate::clean_names::drafted(&m, &p.slides, like);
+            let d = Draft {
+                text: text.to_owned(),
+                by: match self.actor() {
+                    // A server knows only who is signed in.
+                    who if !self.by_person() && who != self.actor.name() => {
+                        format!("{who} ({})", self.actor.name())
+                    }
+                    who => who,
+                },
+                at: crate::clean_names::clock(),
+                ..Default::default()
+            };
+            crate::loader::block_on(d.save(store.as_ref(), &pid, &slides))
+                .map_err(|e| e.to_string())?;
+            out = serde_json::json!({
+                "saved": true, "slides": slides.len(), "ok": check.ok(), "check": check,
+            });
+        } else {
+            if !self.by_person() {
+                return Err("throwing a draft away is a person's to do".into());
+            }
+            p.check(patina_core::Action::Organise)?;
+            let d = draft.ok_or("there is no draft here")?;
+            slides = p
+                .slides
+                .iter()
+                .filter(|s| Draft::of(s).is_some_and(|o| o.text == d.text))
+                .map(|s| s.id.clone())
+                .collect();
+            crate::loader::block_on(Draft::discard(store.as_ref(), &pid, &slides))
+                .map_err(|e| e.to_string())?;
+            out = serde_json::json!({"discarded": slides.len()});
+        }
+        // The slide's record says how it stands; the display is untouched.
+        let now = self.ctx.input(|i| i.time);
+        self.project_autosave(now, true);
+        patina_api::Viewer::slides_changed(self, &slides);
+        patina_api::Viewer::reload_display(self);
+        Ok(out)
     }
 
     fn set_channel_displays(&mut self, displays: Vec<ChannelDisplay>) -> Result<(), String> {
@@ -5760,12 +5905,13 @@ impl ViewerApp {
         let shown_view = crate::channel_views::current(&views, &names, &displays);
         let mut view_pick = None;
         // Offered for the main slide, which the command is about.
-        let clean = s.clean_names.filter(|_| main).map(|c| c.0);
+        let clean = s.clean_names.as_ref().filter(|_| main).map(|c| c.0);
         let may_change = st
             .project
             .as_ref()
             .is_some_and(|p| p.access.allows(patina_core::Action::Organise));
         let mut names_window = None;
+        let mut discard_names = false;
         // An offer stands above the channels; once taken, a quiet line below.
         let mut clean_line = |ui: &mut egui::Ui, text: &str, button: &str| {
             ui.horizontal_wrapped(|ui| {
@@ -5786,6 +5932,9 @@ impl ViewerApp {
             }
             Some(crate::clean_names::State::Update) if may_change => {
                 clean_line(ui, "Newer names are available.", "Review…");
+            }
+            Some(crate::clean_names::State::Draft) if may_change => {
+                clean_line(ui, "A draft of cleaner names is ready.", "Review…");
             }
             _ => {}
         }
@@ -5810,6 +5959,10 @@ impl ViewerApp {
         if main && let Some(p) = &st.names_window {
             match crate::clean_names::window(ui.ctx(), p, may_change) {
                 Some(crate::clean_names::Pick::Close) => st.names_window = None,
+                Some(crate::clean_names::Pick::Discard) => {
+                    st.names_window = None;
+                    discard_names = true;
+                }
                 Some(crate::clean_names::Pick::Run(a, all)) => {
                     st.names_window = None;
                     names_window = Some((a, all));
@@ -5831,6 +5984,13 @@ impl ViewerApp {
                 &mut self.state,
                 &serde_json::json!({"name": name}),
             )
+        {
+            self.state.notice = Some(e);
+        }
+        if discard_names
+            && let Err(e) = self
+                .registry
+                .call("mapping.discard", &mut self.state, &Value::Null)
         {
             self.state.notice = Some(e);
         }
@@ -7968,7 +8128,7 @@ impl ViewerApp {
             let mut display = display_json(sl, s.adjust);
             display["selected_channel"] = s.selected_channel.into();
             // Clean names from the dataset's mapping: offered, update, on.
-            display["clean_names"] = sl.clean_names.map_or(Value::Null, |c| {
+            display["clean_names"] = sl.clean_names.as_ref().map_or(Value::Null, |c| {
                 serde_json::json!({
                     "state": c.0.name(),
                     "may_change": project.is_some_and(|p| {

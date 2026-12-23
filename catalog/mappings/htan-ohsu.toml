@@ -1,0 +1,886 @@
+# How Patina shows the HTAN-OHSU slides (Johnson, Creason, Stommel et al.
+# 2022): one metastatic breast cancer, imaged over several biopsies.
+#
+# Drafted with `patina catalog names htan-ohsu --draft` from the headers of
+# all 61 slides (2026-12-22), then filled in from the paper. 48 slides name
+# their channels, in nine different sets, so the mapping has panels. The
+# other 13 slides have three channels without names and are left as they are.
+#
+# Clones and catalog numbers are the files' own record. RRIDs are the
+# paper's, matched by catalog number. Where the paper lists another product
+# for the same target, the row says so in a note. The files hold no
+# antibodies for the cyclic immunofluorescence; those rows have one only
+# where the paper lists a single antibody for the target.
+#
+# Merging a change to this file is how it is approved. The format is
+# described in docs/reference/mappings.md.
+schema = 1
+dataset = "htan-ohsu@idc-v26"
+
+[evidence.files]
+text = "The image files' own record of each channel (DICOM specimen preparation)"
+url = "https://doi.org/10.5281/zenodo.12689950"
+
+[evidence.antibodies]
+text = "Johnson, Creason, Stommel et al., Cell Reports Medicine 2022, Key resources table"
+url = "https://doi.org/10.1016/j.xcrm.2022.100525"
+
+[evidence.ihc]
+text = "Johnson, Creason, Stommel et al., Cell Reports Medicine 2022, STAR Methods, Multiplex immunohistochemistry"
+url = "https://doi.org/10.1016/j.xcrm.2022.100525"
+
+[evidence.cycif]
+text = "Johnson, Creason, Stommel et al., Cell Reports Medicine 2022, STAR Methods, Cyclic immunofluorescence"
+url = "https://doi.org/10.1016/j.xcrm.2022.100525"
+
+[evidence.fig4]
+text = "Johnson, Creason, Stommel et al., Cell Reports Medicine 2022, Figure 4 and its legend"
+url = "https://doi.org/10.1016/j.xcrm.2022.100525"
+
+[evidence.results]
+text = "Johnson, Creason, Stommel et al., Cell Reports Medicine 2022, Results, on the immune microenvironment and on tumour and stroma"
+url = "https://doi.org/10.1016/j.xcrm.2022.100525"
+
+[[panels]]
+name = "Myeloid"
+channels = ["NUCLEI", "TRYPTASE", "CD68", "CSF1R", "DCSIGN", "CD66B", "DCLAMP", "MHCII", "CD163", "PDL1", "CD320NKP46", "CD45"]
+slides = ["HTA9_1_19356", "HTA9_1_19357", "HTA9_1_19363", "HTA9_1_19380", "HTA9_1_19384", "HTA9_1_19385", "HTA9_1_19386", "HTA9_1_19388", "HTA9_1_19392", "HTA9_1_19393", "HTA9_1_19395", "HTA9_1_19396", "HTA9_1_19402"]
+about = "Twelve cycles of immunohistochemistry on one section, each stained with AEC, scanned and stripped. The files call these channels fluorescent; the paper describes a chromogen. The paper's myeloid panel. Its PD-L1 and CSF1R did not pass the authors' quality control on every slide."
+evidence = ["ihc"]
+
+[[panels]]
+name = "Lymphoid"
+channels = ["NUCLEI", "PD1", "CD3", "RORGT", "NKP46", "CD8", "TBET", "GATA3", "FOXP3", "PDL1", "CD20", "CD45"]
+slides = ["HTA9_1_19358", "HTA9_1_19362", "HTA9_1_19369", "HTA9_1_19370", "HTA9_1_19382", "HTA9_1_19389", "HTA9_1_19390", "HTA9_1_19399", "HTA9_1_19405"]
+about = "Twelve cycles of immunohistochemistry on one section, each stained with AEC, scanned and stripped. The files call these channels fluorescent; the paper describes a chromogen. The paper's lymphoid panel."
+evidence = ["ihc"]
+
+[[panels]]
+name = "Functional, IDO"
+channels = ["NUCLEI", "CD4", "CD3", "PD1", "KI67", "CD8", "EOMES", "GRZB", "IDO", "TBET", "CD68", "CD45"]
+slides = ["HTA9_1_19367", "HTA9_1_19375", "HTA9_1_19381", "HTA9_1_19397", "HTA9_1_19403", "HTA9_1_19406", "HTA9_1_19407"]
+about = "Twelve cycles of immunohistochemistry on one section, each stained with AEC, scanned and stripped. The files call these channels fluorescent; the paper describes a chromogen. One of the paper's functional panels, the one with IDO."
+evidence = ["ihc"]
+
+[[panels]]
+name = "Functional, IL-10"
+channels = ["NUCLEI", "CD4", "CD3", "PD1", "KI67", "CD8", "GRZB", "IL10", "ICOS", "CD68", "EOMES", "CD45"]
+slides = ["HTA9_1_19347", "HTA9_1_19353", "HTA9_1_19355", "HTA9_1_19383", "HTA9_1_19400", "HTA9_1_19401"]
+about = "Twelve cycles of immunohistochemistry on one section, each stained with AEC, scanned and stripped. The files call these channels fluorescent; the paper describes a chromogen. One of the paper's functional panels, the one with IL-10 and ICOS. Its CD68 and ICOS did not pass the authors' quality control on every slide."
+evidence = ["ihc"]
+
+[[panels]]
+name = "IHC, 14 antibodies"
+channels = ["NUCLEI", "PD1", "PDL1", "GATA3", "CD4", "CD56", "CD3", "CD45", "TBET", "CD68", "CD8", "FOXP3", "CD20", "RORGT", "PANCK"]
+slides = ["HTA9_1_19351", "HTA9_1_19372", "HTA9_1_19378", "HTA9_1_19387"]
+about = "Twelve cycles of immunohistochemistry on one section, each stained with AEC, scanned and stripped. The files call these channels fluorescent; the paper describes a chromogen. The paper says it used variations of its panels but does not name this one."
+evidence = ["ihc"]
+
+[[panels]]
+name = "CycIF, 55 channels"
+channels = ["DAPI1", "pHH3", "CK14", "Ki67", "CK19", "DAPI2", "CK5", "HER2", "ER", "Ecad", "DAPI3", "PCNA", "AR", "PgR", "CD44", "DAPI4", "aSMA", "EGFR", "BCL2", "CD3", "DAPI5", "CK17", "PDPN", "CD45", "FoxP3", "DAPI6", "CK7", "CD68", "CD31", "CD20", "DAPI7", "Vim", "CD8", "CD4", "GRNZB", "DAPI8", "CK8", "pS6RP", "PD1", "LamAC", "DAPI9", "H3K27", "H3K4", "pRB", "CSF1R", "DAPI10", "Glut1", "CoxIV", "ColIV", "ColI", "DAPI11", "CAV1", "CD8R", "gH2AX", "Rad51"]
+slides = ["HTA9_1_19352", "HTA9_1_19354", "HTA9_1_19404"]
+about = "Cyclic immunofluorescence: several rounds of four directly labelled antibodies and DAPI, for the make-up of the tumour and its stroma."
+evidence = ["cycif"]
+
+[[panels]]
+name = "CycIF, 30 channels"
+channels = ["DAPI1", "CD20", "CD8", "CD4", "CK19", "DAPI2", "PCNA", "HER2", "ER", "CD45", "DAPI3", "pHH3", "CK14", "CD44", "CK5", "DAPI4", "Vim", "CK7", "PD1", "LamAC", "DAPI5", "aSMA", "CD68", "Ki67", "Ecad", "DAPI6", "CK17", "PDPN", "CD31", "CD3"]
+slides = ["HTA9_1_19361", "HTA9_1_19371", "HTA9_1_19391"]
+about = "Cyclic immunofluorescence: several rounds of four directly labelled antibodies and DAPI, for the make-up of the tumour and its stroma."
+evidence = ["cycif"]
+
+[[panels]]
+name = "Discovery"
+channels = ["NUCLEI", "PDL1", "CD45", "CD8-002", "CCR2", "GRZB", "CD20", "CD68", "TBET", "EOMES", "FOXP3", "DSDNA", "PD1", "HLAII", "DCLAMP", "CD3-001", "CD66B", "CD11C", "CD163", "HLAI-001", "CD169", "CD11B", "KI67-001", "PANCK"]
+slides = ["HTA9_1_19348", "HTA9_1_19398"]
+about = "Twelve cycles of immunohistochemistry on one section, each stained with AEC, scanned and stripped. The files call these channels fluorescent; the paper describes a chromogen. The paper's discovery panel, 23 antibodies on one section."
+evidence = ["ihc"]
+
+[[panels]]
+name = "CycIF, 40 channels"
+channels = ["DAPI1", "CD20", "CD8", "CD4", "CK19", "DAPI2", "PCNA", "HER2", "ER", "CD45", "DAPI3", "pHH3", "CK14", "CD44", "CK5", "DAPI4", "Vim", "CK7", "PD1", "LamAC", "DAPI5", "aSMA", "CD68", "Ki67", "Ecad", "DAPI6", "CK17", "PDPN", "CD31", "CD3", "DAPI7", "CK5P", "CD8R", "CD4R", "CD20P", "DAPI8", "LamB1", "AR", "ColIV", "ColI"]
+slides = ["HTA9_1_19373"]
+about = "Cyclic immunofluorescence: several rounds of four directly labelled antibodies and DAPI, for the make-up of the tumour and its stroma."
+evidence = ["cycif"]
+
+[[channels]]
+source = "NUCLEI"
+marker = "hematoxylin"
+role = "nuclear"
+antibody = "Dako S330130-2"
+shows = "Nuclei"
+evidence = ["files", "ihc", "antibodies"]
+
+[[channels]]
+source = "TRYPTASE"
+marker = "tryptase"
+dye = "AEC"
+clone = "AA1"
+antibody = "Abcam ab2378 (RRID:AB_303023)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "CD68"
+panels = ["Myeloid", "Functional, IDO", "Functional, IL-10", "IHC, 14 antibodies", "Discovery"]
+marker = "cd68"
+dye = "AEC"
+clone = "PG-M1"
+antibody = "Abcam ab783 (RRID:AB_306119)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "CD68"
+panels = ["CycIF, 55 channels", "CycIF, 30 channels", "CycIF, 40 channels"]
+marker = "cd68"
+shows = "Macrophages"
+evidence = ["files", "results"]
+
+[[channels]]
+source = "CSF1R"
+panels = ["CycIF, 55 channels"]
+marker = "csf1r"
+evidence = ["files"]
+
+[[channels]]
+source = "CSF1R"
+panels = ["Myeloid"]
+marker = "csf1r"
+dye = "AEC"
+clone = "SP211"
+antibody = "Abcam ab183316 (RRID:AB_2885197)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "DCSIGN"
+marker = "dc-sign"
+dye = "AEC"
+clone = "DC-28"
+antibody = "Santa Cruz sc-65740 (RRID:AB_1121347)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "CD66B"
+marker = "cd66b"
+dye = "AEC"
+clone = "G10F5"
+antibody = "eBioscience BDB555723 (RRID:AB_396066)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "DCLAMP"
+marker = "dc-lamp"
+dye = "AEC"
+clone = "1010E1.01"
+antibody = "Novus Biological DDX0191P-100 (RRID:AB_2827532)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "MHCII"
+marker = "hla-class-ii"
+dye = "AEC"
+clone = "SPM288"
+antibody = "Novus Biological NBP2-45312"
+note = "The paper lists Abcam ab157210 for this target, not the antibody in the file"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "CD163"
+marker = "cd163"
+dye = "AEC"
+clone = "10D6"
+antibody = "Thermo Scientific MA5-11458 (RRID:AB_10982556)"
+shows = "Macrophages and monocytes in an alternatively activated (M2-type) state"
+evidence = ["files", "antibodies", "ihc", "results"]
+
+[[channels]]
+source = "PDL1"
+marker = "pd-l1"
+dye = "AEC"
+clone = "E1L3N"
+antibody = "Cell Signaling Technology 13684 (RRID:AB_2687655)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "CD320NKP46"
+label = "CD3/CD20/NKp46"
+dye = "AEC"
+clone = "SP7/SP32/195314"
+antibody = "Thermo/Abcam/R&D Bio MA1-90582/ab64088/MAB1850500"
+note = "Three antibodies in one channel, so a stained cell is a T, B or NK cell. The published name reads like CD320, which is another protein"
+evidence = ["files", "ihc"]
+
+[[channels]]
+source = "CD45"
+panels = ["Myeloid", "Lymphoid", "Functional, IDO", "Functional, IL-10", "IHC, 14 antibodies", "Discovery"]
+marker = "cd45"
+dye = "AEC"
+clone = "H130"
+antibody = "Invitrogen 14045982 (RRID:AB_467274)"
+shows = "Immune cells"
+evidence = ["files", "antibodies", "ihc", "fig4"]
+
+[[channels]]
+source = "CD45"
+panels = ["CycIF, 55 channels", "CycIF, 30 channels", "CycIF, 40 channels"]
+marker = "cd45"
+shows = "Immune cells"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "PD1"
+panels = ["Lymphoid", "Functional, IDO", "Functional, IL-10", "IHC, 14 antibodies", "Discovery"]
+marker = "pd-1"
+dye = "AEC"
+clone = "NAT105"
+antibody = "Abcam ab52587 (RRID:AB_881954)"
+shows = "Activated T cells, typically"
+evidence = ["files", "antibodies", "ihc", "results"]
+
+[[channels]]
+source = "PD1"
+panels = ["CycIF, 55 channels", "CycIF, 30 channels", "CycIF, 40 channels"]
+marker = "pd-1"
+evidence = ["files"]
+
+[[channels]]
+source = "CD3"
+panels = ["Lymphoid", "Functional, IDO", "Functional, IL-10", "IHC, 14 antibodies"]
+marker = "cd3"
+dye = "AEC"
+clone = "SP7"
+antibody = "Thermo Fisher MA1-90582 (RRID:AB_1956722)"
+shows = "T cells"
+evidence = ["files", "antibodies", "ihc", "fig4"]
+
+[[channels]]
+source = "CD3"
+panels = ["CycIF, 55 channels", "CycIF, 30 channels", "CycIF, 40 channels"]
+marker = "cd3"
+evidence = ["files"]
+
+[[channels]]
+source = "RORGT"
+marker = "rorgt"
+dye = "AEC"
+clone = "6F3.1"
+antibody = "EMD Millipore MABF81 (RRID:AB_11205416)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "NKP46"
+marker = "nkp46"
+dye = "AEC"
+clone = "195314"
+antibody = "R&D Systems MAB1850500 (RRID:AB_2149153)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "CD8"
+panels = ["Lymphoid", "Functional, IDO", "Functional, IL-10", "IHC, 14 antibodies"]
+marker = "cd8"
+dye = "AEC"
+clone = "C8/144B"
+antibody = "Invitrogen MA513473 (RRID:AB_11000353)"
+shows = "CD8 T cells, with CD3"
+evidence = ["files", "antibodies", "ihc", "fig4"]
+
+[[channels]]
+source = "CD8"
+panels = ["CycIF, 55 channels", "CycIF, 30 channels", "CycIF, 40 channels"]
+marker = "cd8"
+evidence = ["files"]
+
+[[channels]]
+source = "TBET"
+marker = "tbet"
+dye = "AEC"
+clone = "D6N8B"
+antibody = "Cell signaling technology 13232 (RRID:AB_2616022)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "GATA3"
+marker = "gata3"
+dye = "AEC"
+clone = "L50-823"
+antibody = "BioCare Medical CM405A (RRID:AB_10895444)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "FOXP3"
+marker = "foxp3"
+dye = "AEC"
+clone = "236A/E7"
+antibody = "Invitrogen 14477782 (RRID:AB_467556)"
+shows = "Regulatory T cells, with CD4"
+evidence = ["files", "antibodies", "ihc", "results"]
+
+[[channels]]
+source = "CD20"
+panels = ["Lymphoid", "IHC, 14 antibodies", "Discovery"]
+marker = "cd20"
+dye = "AEC"
+clone = "SP32"
+antibody = "Abcam ab64088"
+shows = "B cells"
+note = "The paper lists Abcam ab9475 and Santa Cruz sc-70582 for this target, not the antibody in the file"
+evidence = ["files", "antibodies", "ihc", "results"]
+
+[[channels]]
+source = "CD20"
+panels = ["CycIF, 55 channels", "CycIF, 30 channels", "CycIF, 40 channels"]
+marker = "cd20"
+evidence = ["files"]
+
+[[channels]]
+source = "CD4"
+panels = ["Functional, IDO", "Functional, IL-10", "IHC, 14 antibodies"]
+marker = "cd4"
+dye = "AEC"
+clone = "SP35"
+antibody = "Abcam ab227709"
+shows = "CD4 T cells, with CD3"
+note = "The paper lists Thermo Fisher MA5-12259 and Abcam ab213215 for this target, not the antibody in the file"
+evidence = ["files", "antibodies", "ihc", "fig4"]
+
+[[channels]]
+source = "CD4"
+panels = ["CycIF, 55 channels", "CycIF, 30 channels", "CycIF, 40 channels"]
+marker = "cd4"
+evidence = ["files"]
+
+[[channels]]
+source = "KI67"
+marker = "ki67"
+dye = "AEC"
+clone = "SP6"
+antibody = "Abcam ab15580"
+note = "The paper lists Abcam ab16667 for this target, not the antibody in the file"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "EOMES"
+marker = "eomes"
+dye = "AEC"
+clone = "polyclonal"
+antibody = "EMD Millipore AB2283 (RRID:AB_10806889)"
+shows = "State of CD8 T cells, with PD-1"
+evidence = ["files", "antibodies", "ihc", "fig4"]
+
+[[channels]]
+source = "GRZB"
+marker = "granzyme-b"
+dye = "AEC"
+clone = "EP230"
+antibody = "Sigma Aldrich 262R (RRID:AB_2889344)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "IDO"
+marker = "ido1"
+dye = "AEC"
+clone = "1F8.2"
+antibody = "EMD Millipore MAB10009 (RRID:AB_1977068)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "IL10"
+marker = "il-10"
+dye = "AEC"
+clone = "LS-B7411"
+antibody = "LifeSpan Bio LS-B7411 (RRID:AB_11233179)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "ICOS"
+marker = "icos"
+dye = "AEC"
+clone = "SP98"
+antibody = "LifeSpan Bio LS-C210350 (RRID:AB_2827535)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "CD56"
+marker = "cd56"
+dye = "AEC"
+clone = "123C3"
+antibody = "Santa Cruz sc-7326"
+note = "The paper lists Thermo Fisher 07-5603 for this target, not the antibody in the file"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "PANCK"
+marker = "panck"
+dye = "AEC"
+clone = "AE1/AE3"
+antibody = "Abcam ab27988 (RRID:AB_777047)"
+shows = "Epithelial cells"
+evidence = ["files", "antibodies", "ihc", "fig4"]
+
+[[channels]]
+source = "DAPI1"
+marker = "dapi"
+label = "DAPI 1"
+role = "nuclear"
+number = 1
+dye = "DAPI"
+shows = "Nuclei"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "pHH3"
+marker = "phospho-h3"
+antibody = "Cell Signaling Technology 3465 (RRID:AB_10695860)"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "CK14"
+marker = "ck14"
+antibody = "Abcam ab7800 (RRID:AB_306091)"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "Ki67"
+marker = "ki67"
+shows = "Proliferating cells"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "CK19"
+marker = "ck19"
+antibody = "BioLegend 628502 (RRID:AB_439773)"
+shows = "Tumour cells"
+evidence = ["files", "antibodies", "results"]
+
+[[channels]]
+source = "DAPI2"
+marker = "dapi"
+label = "DAPI 2"
+role = "nuclear"
+number = 2
+dye = "DAPI"
+shows = "Nuclei"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "CK5"
+marker = "ck5"
+antibody = "Abcam ab193894"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "HER2"
+marker = "her2"
+antibody = "Santa Cruz sc-33684 (RRID:AB_627996)"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "ER"
+marker = "er"
+antibody = "Abcam ab205851 (RRID:AB_2728817)"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "Ecad"
+marker = "e-cadherin"
+antibody = "Abcam ab201499"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "DAPI3"
+marker = "dapi"
+label = "DAPI 3"
+role = "nuclear"
+number = 3
+dye = "DAPI"
+shows = "Nuclei"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "PCNA"
+marker = "pcna"
+antibody = "Cell Signaling Technology 8580 (RRID:AB_11178664)"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "AR"
+marker = "ar"
+evidence = ["files"]
+
+[[channels]]
+source = "PgR"
+marker = "pr"
+evidence = ["files"]
+
+[[channels]]
+source = "CD44"
+marker = "cd44"
+antibody = "Abcam ab216647 (RRID:AB_764499)"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "DAPI4"
+marker = "dapi"
+label = "DAPI 4"
+role = "nuclear"
+number = 4
+dye = "DAPI"
+shows = "Nuclei"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "aSMA"
+marker = "sma"
+antibody = "Santa Cruz sc-32251 (RRID:AB_262054)"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "EGFR"
+marker = "egfr"
+antibody = "Cell Signaling Technology 5108 (RRID:AB_10694337)"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "BCL2"
+marker = "bcl2"
+evidence = ["files"]
+
+[[channels]]
+source = "DAPI5"
+marker = "dapi"
+label = "DAPI 5"
+role = "nuclear"
+number = 5
+dye = "DAPI"
+shows = "Nuclei"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "CK17"
+marker = "ck17"
+antibody = "Abcam ab185032 (RRID:AB_2889195)"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "PDPN"
+marker = "podoplanin"
+evidence = ["files"]
+
+[[channels]]
+source = "FoxP3"
+marker = "foxp3"
+evidence = ["files"]
+
+[[channels]]
+source = "DAPI6"
+marker = "dapi"
+label = "DAPI 6"
+role = "nuclear"
+number = 6
+dye = "DAPI"
+shows = "Nuclei"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "CK7"
+marker = "ck7"
+antibody = "Abcam ab203434"
+shows = "Tumour cells"
+evidence = ["files", "antibodies", "results"]
+
+[[channels]]
+source = "CD31"
+marker = "cd31"
+antibody = "Abcam ab218582 (RRID:AB_2857973)"
+shows = "Endothelial cells"
+evidence = ["files", "antibodies", "cycif"]
+
+[[channels]]
+source = "DAPI7"
+marker = "dapi"
+label = "DAPI 7"
+role = "nuclear"
+number = 7
+dye = "DAPI"
+shows = "Nuclei"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "Vim"
+marker = "vimentin"
+antibody = "Cell Signaling Technology 9854 (RRID:AB_10829352)"
+shows = "Fibroblast-like cells, at different levels"
+evidence = ["files", "antibodies", "results"]
+
+[[channels]]
+source = "GRNZB"
+marker = "granzyme-b"
+evidence = ["files"]
+
+[[channels]]
+source = "DAPI8"
+marker = "dapi"
+label = "DAPI 8"
+role = "nuclear"
+number = 8
+dye = "DAPI"
+shows = "Nuclei"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "CK8"
+marker = "ck8"
+antibody = "Abcam ab192467 (RRID:AB_2864346)"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "pS6RP"
+marker = "phospho-s6"
+evidence = ["files"]
+
+[[channels]]
+source = "LamAC"
+marker = "lamin-ac"
+note = "The file records no target; read from the name"
+evidence = ["files"]
+
+[[channels]]
+source = "DAPI9"
+marker = "dapi"
+label = "DAPI 9"
+role = "nuclear"
+number = 9
+dye = "DAPI"
+shows = "Nuclei"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "H3K27"
+label = "H3K27"
+note = "Histone H3 at lysine 27. Which modification is not said; the file's own target reads lysine 28"
+evidence = ["files"]
+
+[[channels]]
+source = "H3K4"
+label = "H3K4"
+note = "Histone H3 at lysine 4. Which modification is not said"
+evidence = ["files"]
+
+[[channels]]
+source = "pRB"
+marker = "phospho-rb"
+note = "The p is read as phosphorylated. The file records the protein only, and no site is given"
+evidence = ["files"]
+
+[[channels]]
+source = "DAPI10"
+marker = "dapi"
+label = "DAPI 10"
+role = "nuclear"
+number = 10
+dye = "DAPI"
+shows = "Nuclei"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "Glut1"
+marker = "glut1"
+evidence = ["files"]
+
+[[channels]]
+source = "CoxIV"
+marker = "cox-iv"
+evidence = ["files"]
+
+[[channels]]
+source = "ColIV"
+marker = "collagen-iv"
+antibody = "Thermo Fisher 51-9871-82 (RRID:AB_10853027)"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "ColI"
+marker = "collagen-i"
+antibody = "Abcam ab215969"
+evidence = ["files", "antibodies"]
+
+[[channels]]
+source = "DAPI11"
+marker = "dapi"
+label = "DAPI 11"
+role = "nuclear"
+number = 11
+dye = "DAPI"
+shows = "Nuclei"
+evidence = ["files", "cycif"]
+
+[[channels]]
+source = "CAV1"
+marker = "caveolin-1"
+evidence = ["files"]
+
+[[channels]]
+source = "CD8R"
+marker = "cd8"
+label = "CD8R"
+note = "A second CD8 channel on the slide. What the R stands for is not said in the file or the paper"
+evidence = ["files"]
+
+[[channels]]
+source = "gH2AX"
+marker = "phospho-h2ax"
+evidence = ["files"]
+
+[[channels]]
+source = "Rad51"
+marker = "rad51"
+evidence = ["files"]
+
+[[channels]]
+source = "CD8-002"
+marker = "cd8"
+dye = "AEC"
+clone = "C8/144B"
+antibody = "Invitrogen MA513473 (RRID:AB_11000353)"
+shows = "CD8 T cells, with CD3"
+evidence = ["files", "antibodies", "ihc", "fig4"]
+
+[[channels]]
+source = "CCR2"
+marker = "ccr2"
+dye = "AEC"
+clone = "48607"
+antibody = "R&D Bio MAB150-100 (RRID:AB_2247178)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "DSDNA"
+marker = "dsdna"
+dye = "AEC"
+clone = "DSD/958"
+antibody = "Abcam ab215896"
+note = "The paper's antibody table does not list one for this target"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "HLAII"
+marker = "hla-class-ii"
+dye = "AEC"
+clone = "WR18"
+antibody = "LS Bio LS-B10162"
+note = "The paper lists LifeSpan LS-C58506-200 for this target, not the antibody in the file"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "CD3-001"
+marker = "cd3"
+dye = "AEC"
+clone = "SP7"
+antibody = "Thermo Fisher MA1-90582 (RRID:AB_1956722)"
+shows = "T cells"
+evidence = ["files", "antibodies", "ihc", "fig4"]
+
+[[channels]]
+source = "CD11C"
+marker = "cd11c"
+dye = "AEC"
+clone = "EP1347Y"
+antibody = "Abcam ab52632 (RRID:AB_2129793)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "HLAI-001"
+marker = "hla-class-i"
+dye = "AEC"
+clone = "EPR1394Y"
+antibody = "Abcam ab134189"
+note = "The paper lists Abcam 2307-1 for this target, not the antibody in the file"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "CD169"
+marker = "cd169"
+dye = "AEC"
+clone = "HSn 7D2"
+antibody = "Novus Biological NB600-534 (RRID:AB_526814)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "CD11B"
+marker = "cd11b"
+dye = "AEC"
+clone = "EPR1334"
+antibody = "Abcam ab133357 (RRID:AB_2650514)"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "KI67-001"
+marker = "ki67"
+dye = "AEC"
+clone = "SP6"
+antibody = "Abcam ab15580"
+note = "The paper lists Abcam ab16667 for this target, not the antibody in the file"
+evidence = ["files", "antibodies", "ihc"]
+
+[[channels]]
+source = "CK5P"
+marker = "ck5"
+label = "CK5P"
+note = "A second CK5 channel on the slide. What the P stands for is not said in the file or the paper"
+evidence = ["files"]
+
+[[channels]]
+source = "CD4R"
+marker = "cd4"
+label = "CD4R"
+note = "A second CD4 channel on the slide. What the R stands for is not said in the file or the paper"
+evidence = ["files"]
+
+[[channels]]
+source = "CD20P"
+marker = "cd20"
+label = "CD20P"
+note = "A second CD20 channel on the slide. What the P stands for is not said in the file or the paper"
+evidence = ["files"]
+
+[[channels]]
+source = "LamB1"
+marker = "lamin-b1"
+evidence = ["files"]
+
+[[groups]]
+name = "Tumor and immune"
+markers = ["hematoxylin", "panck", "cd45"]
+colors = ["ffffff", "00ff00", "ff0000"]
+about = "The two compartments the authors measure first: epithelial cells by PanCK, immune cells by CD45"
+evidence = ["fig4"]
+
+[[groups]]
+name = "T cells"
+markers = ["hematoxylin", "cd3", "cd4", "cd8"]
+colors = ["ffffff", "ffff00", "00ff00", "ff0000"]
+about = "CD3 T cells, divided by CD4 and CD8 as in the authors' figure"
+evidence = ["fig4"]
+
+[[groups]]
+name = "Macrophages"
+markers = ["hematoxylin", "cd45", "cd68", "cd163"]
+colors = ["ffffff", "0000ff", "00ff00", "ff00ff"]
+about = "Macrophages and monocytes, with and without CD163"
+evidence = ["results"]
+
+[[groups]]
+name = "Tumor and stroma"
+markers = ["dapi", "ck19", "vimentin", "cd31", "cd45"]
+colors = ["0000ff", "00ff00", "ff00ff", "ff0000", "ffff00"]
+about = "Tumour cells by cytokeratin, fibroblast-like cells by vimentin, vessels by CD31 and immune cells by CD45"
+evidence = ["cycif"]
+
+[[groups]]
+name = "Proliferation"
+markers = ["dapi", "ck19", "ki67", "pcna"]
+colors = ["0000ff", "808080", "ff0000", "00ff00"]
+about = "The markers of the authors' proliferating cluster, with a tumour marker"
+evidence = ["results"]
+

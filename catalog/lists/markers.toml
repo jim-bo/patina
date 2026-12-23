@@ -133,3 +133,351 @@ label = "α-SMA"
 name = "Smooth muscle actin, alpha"
 genes = ["ACTA2"]
 aliases = ["SMA", "alpha-SMA", "aSMA", "ACTA2", "alphaSMA"]
+
+[[markers]]
+id = "hematoxylin"
+label = "Hematoxylin"
+name = "Hematoxylin nuclear stain"
+aliases = ["Haematoxylin"]
+
+[[markers]]
+id = "dsdna"
+label = "dsDNA"
+name = "Double-stranded DNA, by antibody"
+aliases = ["DNA, Double-Stranded", "double-stranded DNA"]
+
+[[markers]]
+id = "cd11b"
+label = "CD11b"
+name = "Integrin alpha-M"
+genes = ["ITGAM"]
+aliases = ["ITGAM"]
+
+[[markers]]
+id = "cd11c"
+label = "CD11c"
+name = "Integrin alpha-X"
+genes = ["ITGAX"]
+aliases = ["ITGAX"]
+
+[[markers]]
+id = "cd44"
+label = "CD44"
+name = "CD44 antigen"
+genes = ["CD44"]
+
+[[markers]]
+id = "cd56"
+label = "CD56"
+name = "Neural cell adhesion molecule 1"
+genes = ["NCAM1"]
+aliases = ["NCAM1", "NCAM"]
+
+[[markers]]
+id = "cd66b"
+label = "CD66b"
+name = "Cell adhesion molecule CEACAM8"
+genes = ["CEACAM8"]
+aliases = ["CEACAM8"]
+
+[[markers]]
+id = "cd169"
+label = "CD169"
+name = "Sialoadhesin"
+genes = ["SIGLEC1"]
+aliases = ["SIGLEC1", "Siglec-1"]
+
+[[markers]]
+id = "ccr2"
+label = "CCR2"
+name = "C-C chemokine receptor type 2"
+genes = ["CCR2"]
+aliases = ["CD192"]
+
+[[markers]]
+id = "csf1r"
+label = "CSF1R"
+name = "Macrophage colony-stimulating factor 1 receptor"
+genes = ["CSF1R"]
+aliases = ["CD115"]
+
+[[markers]]
+id = "dc-sign"
+label = "DC-SIGN"
+name = "CD209 antigen"
+genes = ["CD209"]
+aliases = ["CD209"]
+
+[[markers]]
+id = "dc-lamp"
+label = "DC-LAMP"
+name = "Lysosome-associated membrane glycoprotein 3"
+genes = ["LAMP3"]
+aliases = ["CD208", "LAMP3"]
+
+[[markers]]
+id = "tryptase"
+label = "Tryptase"
+name = "Mast cell tryptase"
+genes = ["TPSAB1"]
+aliases = ["TPSAB1"]
+
+[[markers]]
+id = "nkp46"
+label = "NKp46"
+name = "Natural cytotoxicity triggering receptor 1"
+genes = ["NCR1"]
+aliases = ["NCR1", "CD335"]
+
+[[markers]]
+id = "hla-class-i"
+label = "HLA class I"
+name = "HLA class I histocompatibility antigens"
+genes = ["HLA-A", "HLA-B", "HLA-C"]
+aliases = ["MHC class I", "MHCI", "HLAI"]
+
+[[markers]]
+id = "hla-class-ii"
+label = "HLA class II"
+name = "HLA class II histocompatibility antigens"
+aliases = ["MHC class II", "MHCII", "HLAII"]
+
+[[markers]]
+id = "tbet"
+label = "T-bet"
+name = "T-box transcription factor TBX21"
+genes = ["TBX21"]
+aliases = ["TBX21"]
+
+[[markers]]
+id = "eomes"
+label = "EOMES"
+name = "Eomesodermin homolog"
+genes = ["EOMES"]
+aliases = ["Tbr2"]
+
+[[markers]]
+id = "gata3"
+label = "GATA3"
+name = "Trans-acting T-cell-specific transcription factor GATA-3"
+genes = ["GATA3"]
+
+[[markers]]
+id = "rorgt"
+label = "RORγt"
+name = "Nuclear receptor ROR-gamma, T cell isoform"
+genes = ["RORC"]
+aliases = ["RORgT"]
+
+[[markers]]
+id = "granzyme-b"
+label = "Granzyme B"
+name = "Granzyme B"
+genes = ["GZMB"]
+aliases = ["GZMB", "GRZB", "GrzB"]
+
+[[markers]]
+id = "icos"
+label = "ICOS"
+name = "Inducible T-cell costimulator"
+genes = ["ICOS"]
+aliases = ["CD278", "Inducible T-Cell Costimulator"]
+
+[[markers]]
+id = "ido1"
+label = "IDO1"
+name = "Indoleamine 2,3-dioxygenase 1"
+genes = ["IDO1"]
+aliases = ["IDO"]
+
+[[markers]]
+id = "il-10"
+label = "IL-10"
+name = "Interleukin-10"
+genes = ["IL10"]
+aliases = ["Interleukin-10"]
+
+[[markers]]
+id = "pcna"
+label = "PCNA"
+name = "Proliferating cell nuclear antigen"
+genes = ["PCNA"]
+
+[[markers]]
+id = "phospho-h3"
+label = "Phospho-H3"
+name = "Histone H3, phosphorylated"
+aliases = ["pHH3", "phospho-histone H3"]
+
+[[markers]]
+id = "ck5"
+label = "CK5"
+name = "Keratin, type II cytoskeletal 5"
+genes = ["KRT5"]
+aliases = ["KRT5", "Cytokeratin 5"]
+
+[[markers]]
+id = "ck7"
+label = "CK7"
+name = "Keratin, type II cytoskeletal 7"
+genes = ["KRT7"]
+aliases = ["KRT7", "Cytokeratin 7"]
+
+[[markers]]
+id = "ck8"
+label = "CK8"
+name = "Keratin, type II cytoskeletal 8"
+genes = ["KRT8"]
+aliases = ["KRT8", "Cytokeratin 8"]
+
+[[markers]]
+id = "ck14"
+label = "CK14"
+name = "Keratin, type I cytoskeletal 14"
+genes = ["KRT14"]
+aliases = ["KRT14", "Cytokeratin 14"]
+
+[[markers]]
+id = "ck17"
+label = "CK17"
+name = "Keratin, type I cytoskeletal 17"
+genes = ["KRT17"]
+aliases = ["KRT17", "Cytokeratin 17"]
+
+[[markers]]
+id = "ck19"
+label = "CK19"
+name = "Keratin, type I cytoskeletal 19"
+genes = ["KRT19"]
+aliases = ["KRT19", "Cytokeratin 19"]
+
+[[markers]]
+id = "er"
+label = "ER"
+name = "Estrogen receptor alpha"
+genes = ["ESR1"]
+aliases = ["ESR1", "ER alpha"]
+
+[[markers]]
+id = "pr"
+label = "PR"
+name = "Progesterone receptor"
+genes = ["PGR"]
+aliases = ["PGR", "Progesterone Receptor"]
+
+[[markers]]
+id = "ar"
+label = "AR"
+name = "Androgen receptor"
+genes = ["AR"]
+aliases = ["Androgen Receptor"]
+
+[[markers]]
+id = "her2"
+label = "HER2"
+name = "Receptor tyrosine-protein kinase erbB-2"
+genes = ["ERBB2"]
+aliases = ["ERBB2"]
+
+[[markers]]
+id = "egfr"
+label = "EGFR"
+name = "Epidermal growth factor receptor"
+genes = ["EGFR"]
+
+[[markers]]
+id = "bcl2"
+label = "BCL2"
+name = "Apoptosis regulator Bcl-2"
+genes = ["BCL2"]
+aliases = ["BCL-2"]
+
+[[markers]]
+id = "podoplanin"
+label = "Podoplanin"
+name = "Podoplanin"
+genes = ["PDPN"]
+aliases = ["PDPN", "D2-40"]
+
+[[markers]]
+id = "vimentin"
+label = "Vimentin"
+name = "Vimentin"
+genes = ["VIM"]
+aliases = ["Vim"]
+
+[[markers]]
+id = "collagen-i"
+label = "Collagen I"
+name = "Collagen, type I"
+genes = ["COL1A1", "COL1A2"]
+aliases = ["ColI", "Collagen type I"]
+
+[[markers]]
+id = "collagen-iv"
+label = "Collagen IV"
+name = "Collagen, type IV"
+genes = ["COL4A1", "COL4A2"]
+aliases = ["ColIV", "Collagen type IV"]
+
+[[markers]]
+id = "lamin-ac"
+label = "Lamin A/C"
+name = "Prelamin-A/C"
+genes = ["LMNA"]
+aliases = ["LamAC", "LMNA"]
+
+[[markers]]
+id = "lamin-b1"
+label = "Lamin B1"
+name = "Lamin-B1"
+genes = ["LMNB1"]
+aliases = ["LamB1", "LMNB1"]
+
+[[markers]]
+id = "phospho-s6"
+label = "Phospho-S6"
+name = "Ribosomal protein S6, phosphorylated"
+genes = ["RPS6"]
+aliases = ["pS6RP", "pS6", "Phospho-S6 ribosomal protein"]
+
+[[markers]]
+id = "phospho-rb"
+label = "Phospho-RB"
+name = "Retinoblastoma protein, phosphorylated"
+genes = ["RB1"]
+aliases = ["pRB"]
+
+[[markers]]
+id = "glut1"
+label = "GLUT1"
+name = "Solute carrier family 2, facilitated glucose transporter member 1"
+genes = ["SLC2A1"]
+aliases = ["SLC2A1", "Glucose Transporter Type 1"]
+
+[[markers]]
+id = "cox-iv"
+label = "COX IV"
+name = "Cytochrome c oxidase subunit 4"
+genes = ["COX4I1"]
+aliases = ["CoxIV", "COX4"]
+
+[[markers]]
+id = "caveolin-1"
+label = "Caveolin-1"
+name = "Caveolin-1"
+genes = ["CAV1"]
+aliases = ["CAV1"]
+
+[[markers]]
+id = "phospho-h2ax"
+label = "Phospho-H2AX"
+name = "Histone H2AX, phosphorylated"
+genes = ["H2AX"]
+aliases = ["gH2AX", "gamma-H2AX", "gamma-H2AX protein"]
+
+[[markers]]
+id = "rad51"
+label = "RAD51"
+name = "DNA repair protein RAD51 homolog 1"
+genes = ["RAD51"]

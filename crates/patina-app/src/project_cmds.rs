@@ -1160,6 +1160,9 @@ impl Extension for ProjectCommands {
                         _ => return Err("pairs is an object or a list of [key, value]".into()),
                     };
                     let source = opt_str(args, "source").unwrap_or_else(|| SOURCE_USER.into());
+                    if patina_core::mapping_draft::reserved(&source) {
+                        return Err("clean channel names are set with channels.clean-names and mapping.draft".into());
+                    }
                     block_on(ctx.0.set_metadata(&ctx.1, &ids, &source, &pairs)).map_err(e)?;
                     changed(v, json!({ "slides": ids.len(), "pairs": pairs.len() }))
                 },
@@ -1183,6 +1186,9 @@ impl Extension for ProjectCommands {
                     let ids = slides(v, &ctx, args)?;
                     let keys = str_list(&args["keys"]);
                     let source = opt_str(args, "source");
+                    if keys.iter().any(|k| patina_core::mapping_draft::reserved_key(k)) {
+                        return Err("clean channel names are taken off with channels.clean-names".into());
+                    }
                     let n = block_on(ctx.0.remove_metadata(&ctx.1, &ids, source.as_deref(), &keys)).map_err(e)?;
                     changed(v, json!({ "removed": n }))
                 },

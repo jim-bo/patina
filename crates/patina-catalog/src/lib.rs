@@ -29,6 +29,7 @@ pub(crate) mod fetch;
 pub mod health;
 pub mod layers;
 mod lock;
+pub mod names;
 mod resolve;
 pub mod search;
 pub mod slides;
@@ -36,7 +37,7 @@ pub mod table;
 
 pub mod cli;
 
-pub use apply::{Ctl, layers_onto, views_onto};
+pub use apply::{Ctl, has_views, layers_onto, views_onto};
 pub use copies::{Copies, CopyState, CopyStatus};
 pub use fetch::{
     FetchError, FetchOutcome, Watch, bytes_needed, check_space, complete, destination, fetch,

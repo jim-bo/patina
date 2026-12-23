@@ -38,6 +38,14 @@ pub const USAGE: &str = "Usage: patina catalog <command> [options]
                              DIR (and keep the new one), read the first bytes
                              of N slides (default 3), open one, count each
                              layer's slides; exits 1 if a dataset has errors
+  names ID [--slides N] [--draft FILE] [--json FILE]
+                             the channel names in the dataset's files, with
+                             the markers they look like and what to look at
+                             twice; --draft writes a mapping file to start
+                             from; --slides reads only N slides
+  mapping FILE [--files] [--slides N]
+                             check a mapping file: its rules, and with --files
+                             against the channel names in the dataset's files
   croissant ID [--lock FILE] [-o FILE]
                              the dataset as Croissant 1.0 JSON-LD (MLCommons),
                              its files listed when a lock is given
@@ -313,6 +321,8 @@ fn run(args: &mut Vec<String>, config: Option<&Path>) -> Result<(), String> {
             }
             Ok(())
         }
+        "names" => names(args, &entries),
+        "mapping" => mapping(args, &entries),
         "keep" => keep(args, &entries, config),
         "copies" => copies(args, config),
         "croissant" => {
@@ -405,6 +415,109 @@ fn run(args: &mut Vec<String>, config: Option<&Path>) -> Result<(), String> {
             Ok(())
         }
         other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
+    }
+}
+
+/// Read the channel names of a dataset's slides, saying how far it got.
+fn read_names(entry: &Entry, limit: usize) -> Result<crate::names::Names, String> {
+    let lock = match crate::builtin_lock(entry) {
+        Some(l) => l,
+        None => resolve(entry)?,
+    };
+    let rows = crate::names::choose(&lock, limit);
+    eprintln!("reading the headers of {} slides …", rows.len());
+    let names = crate::names::read(&rows);
+    for (s, e) in &names.failed {
+        eprintln!("warning: {s}: {e}");
+    }
+    Ok(names)
+}
+
+fn slide_limit(args: &mut Vec<String>) -> Result<usize, String> {
+    take_opt(args, &["--slides"])
+        .map(|n| n.parse::<usize>().map_err(|e| format!("--slides: {e}")))
+        .transpose()
+        .map(|n| n.unwrap_or(usize::MAX).max(1))
+}
+
+fn names(args: &mut Vec<String>, entries: &[Entry]) -> Result<(), String> {
+    let limit = slide_limit(args)?;
+    let draft = take_opt(args, &["--draft"]);
+    let json = take_opt(args, &["--json"]);
+    let id = args.first().ok_or("names needs a dataset id")?;
+    let entry = find(entries, id)?;
+    let names = read_names(entry, limit)?;
+    let report = names.seen.report();
+    let words = |v: &serde_json::Value| -> String {
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|w| w.as_str())
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    println!(
+        "{} slides read, {} of them plain pictures, {} with unnamed channels",
+        names.read,
+        names.pictures,
+        names.seen.unnamed().len()
+    );
+    for p in report["panels"].as_array().into_iter().flatten() {
+        println!(
+            "{}: {} channels, {} slides",
+            p["name"].as_str().unwrap_or_default(),
+            p["channels"].as_array().map_or(0, Vec::len),
+            p["slides"].as_array().map_or(0, Vec::len)
+        );
+    }
+    for c in report["channels"].as_array().into_iter().flatten() {
+        println!(
+            "{}\t{}\t{}\t{}",
+            c["name"].as_str().unwrap_or_default(),
+            c["slides"],
+            c["marker"]["id"].as_str().unwrap_or("?"),
+            words(&c["look_at"])
+        );
+    }
+    if let Some(f) = json {
+        let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+        std::fs::write(&f, text).map_err(|e| format!("{f}: {e}"))?;
+    }
+    if let Some(f) = draft {
+        let dataset = format!("{}@{}", entry.id, entry.version);
+        let text = patina_core::mapping_draft::draft(&dataset, &names.seen);
+        std::fs::write(&f, text).map_err(|e| format!("{f}: {e}"))?;
+        println!("draft written to {f}");
+    }
+    Ok(())
+}
+
+fn mapping(args: &mut Vec<String>, entries: &[Entry]) -> Result<(), String> {
+    let limit = slide_limit(args)?;
+    let files = take_flag(args, "--files");
+    let path = args.first().ok_or("mapping needs a file")?;
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let seen = if files {
+        let m = patina_core::mapping::Mapping::read(&text)?;
+        let id = m.dataset.split('@').next().unwrap_or_default();
+        Some(read_names(find(entries, id)?, limit)?.seen)
+    } else {
+        None
+    };
+    let r = patina_core::mapping_draft::review(&text, seen.as_ref());
+    for (what, rows) in [("waits for a person", &r.waiting), ("note", &r.notes)] {
+        for w in rows {
+            println!("{what}: {}: {}", w.channel, w.question);
+        }
+    }
+    for p in &r.problems {
+        println!("problem: {p}");
+    }
+    if r.ok() {
+        println!("{path}: sound, {} rows wait for a person", r.waiting.len());
+        Ok(())
+    } else {
+        Err(format!("{} problems", r.problems.len()))
     }
 }
 

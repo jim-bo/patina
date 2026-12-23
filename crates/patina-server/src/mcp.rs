@@ -1325,6 +1325,57 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "catalog_channels",
+        title: "A catalog dataset's channel names",
+        description: "The channel names in a multiplex dataset's files, to draft a mapping (clean names) from: each name with how many slides have it, the marker it most likely is, the antibody the file records and what to look at twice; and the panels (sets of channels) with their slides. Reads slide headers at the source, a second or two per slide, no pixels. With draft, also returns a mapping file to start from: fill in dyes, purposes and groups from the paper, cite a table, figure or page for each fact, and leave what no source supports in the row's question. Then catalog_check_mapping.",
+        schema: || {
+            props(
+                json!({
+                    "id": { "type": "string", "description": "Dataset id." },
+                    "slides": { "type": "integer", "description": "Slides to read (default 12, up to 200). Read them all before finishing a mapping." },
+                    "draft": { "type": "boolean", "description": "Also return a mapping file to start from." }
+                }),
+                &["id"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut q = vec![format!("draft={}", a["draft"].as_bool().unwrap_or(false))];
+            if let Some(n) = a["slides"].as_u64() {
+                q.push(format!("slides={n}"));
+            }
+            Ok(ApiCall::get(format!(
+                "/api/v1/catalog/{}/channels?{}",
+                seg(&text(a, "id")?),
+                q.join("&")
+            )))
+        },
+    },
+    Tool {
+        name: "catalog_check_mapping",
+        title: "Check a dataset's mapping file",
+        description: "Check a mapping file (TOML, docs/reference/mappings.md) for a catalog dataset: names it does not cover, unknown markers, two channels of a slide with one name, facts without a source, antibodies that differ from the file's record; and the rows that wait for a person. Nothing is saved. A finished file goes to catalog/mappings/ in a pull request, and a person merging it is the approval.",
+        schema: || {
+            props(
+                json!({
+                    "id": { "type": "string", "description": "Dataset id." },
+                    "text": { "type": "string", "description": "The whole mapping file." },
+                    "files": { "type": "boolean", "description": "Also compare with the channel names in the dataset's files (default false)." },
+                    "slides": { "type": "integer", "description": "Slides to read for that (default 12, up to 200)." }
+                }),
+                &["id", "text"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("/api/v1/catalog/{}/mapping/check", seg(&text(a, "id")?)),
+                rest(a, &["id"]),
+            ))
+        },
+    },
+    Tool {
         name: "catalog_plan",
         title: "Plan a catalog load",
         description: "What catalog_load with the same arguments would do, without doing it: slides and cases, the project datasets they go into (one per catalog label), bytes streamed (nothing is copied), download-only slides left out, each annotation layer's slides and the bytes still to fetch against the server's free space, and the PHI state the slides get (public_source unless phi_check).",

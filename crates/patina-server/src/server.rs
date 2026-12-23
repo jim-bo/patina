@@ -3015,8 +3015,10 @@ pub(crate) async fn set_metadata(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
+    headers: axum::http::HeaderMap,
     Json(b): Json<SetMetadata>,
 ) -> ApiResult<StatusCode> {
+    not_by_agent(&headers, patina_core::mapping_draft::reserved(&b.source))?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     h.store
         .set_metadata(&p_id(&h), &b.slides, &b.source, &b.pairs)
@@ -3029,6 +3031,17 @@ pub(crate) async fn set_metadata(
         json!({ "slides": b.slides, "source": b.source, "keys": b.pairs.iter().map(|p| &p.0).collect::<Vec<_>>() }),
     );
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Clean channel names are a person's to approve, so an agent cannot write
+/// or remove them as plain key-value pairs.
+fn not_by_agent(headers: &axum::http::HeaderMap, names: bool) -> ApiResult<()> {
+    if names && headers.contains_key(AGENT_HEADER) {
+        return Err(ApiError::bad(
+            "clean channel names are drafted with mapping.draft and approved by a person",
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -3052,8 +3065,14 @@ pub(crate) async fn remove_metadata(
     State(st): St,
     c: Caller,
     UrlPath(p): UrlPath<String>,
+    headers: axum::http::HeaderMap,
     Json(b): Json<RemoveMetadata>,
 ) -> ApiResult<Json<Count>> {
+    let names = b
+        .keys
+        .iter()
+        .any(|k| patina_core::mapping_draft::reserved_key(k));
+    not_by_agent(&headers, names)?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let count = h
         .store

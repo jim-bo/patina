@@ -30,8 +30,8 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use async_trait::async_trait;
 use patina_core::{
-    ChannelInfo, Channels, LevelInfo, PatinaError, PixelType, Result, SlideInfo, Tile, TileData,
-    TileKey, TileSource,
+    ChannelInfo, Channels, LevelInfo, PatinaError, PixelType, Result, SlideInfo, StainRecord, Tile,
+    TileData, TileKey, TileSource,
 };
 
 use crate::source::ByteSource;
@@ -260,6 +260,49 @@ fn us(elems: &[Elem], tag: Tag) -> Option<u32> {
     }
 }
 
+fn fl(elems: &[Elem], tag: Tag) -> Option<f64> {
+    match find(elems, tag)? {
+        Value::Bytes(b) => Some(f32::from_le_bytes(b.get(..4)?.try_into().ok()?).into()),
+        Value::Items(_) => None,
+    }
+}
+
+/// The staining step of the specimen's preparation: the target by its coded
+/// name, and the antibody where the maker of the file wrote it down.
+fn stain_record(ds: &[Elem]) -> Option<Box<StainRecord>> {
+    let coded = |e: &[Elem], seq: Tag| {
+        items(e, seq)
+            .first()
+            .and_then(|c| text(c, (0x0008, 0x0104)))
+            .map(|s| s.trim().to_owned())
+    };
+    let mut out = StainRecord::default();
+    let mut staining = false;
+    for specimen in items(ds, (0x0040, 0x0560)) {
+        for step in items(specimen, (0x0040, 0x0610)) {
+            for item in items(step, (0x0040, 0x0612)) {
+                let Some(what) = coded(item, (0x0040, 0xA043)) else {
+                    continue;
+                };
+                let code = coded(item, (0x0040, 0xA168));
+                let words = text(item, (0x0040, 0xA160))
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty() && s != "NA");
+                match (what.as_str(), code, words) {
+                    ("Processing type", Some(c), _) => staining = c == "Staining",
+                    ("Component investigated", Some(c), _) if staining => out.target = c,
+                    ("Clone", _, Some(w)) if staining => out.clone = w,
+                    ("Manufacturer Name", _, Some(w)) if staining => out.maker = w,
+                    ("Brand Name", _, Some(w)) if staining => out.catalog = w,
+                    ("Cycle", _, Some(w)) if staining => out.cycle = w,
+                    _ => {}
+                }
+            }
+        }
+    }
+    (out != StainRecord::default()).then(|| Box::new(out))
+}
+
 fn sl(elems: &[Elem], tag: Tag) -> Option<i64> {
     match find(elems, tag)? {
         Value::Bytes(b) if b.len() >= 4 => {
@@ -298,6 +341,10 @@ struct Instance {
     /// multiplexed imaging).
     path: String,
     path_name: Option<String>,
+    /// How the path's stain was made, and its light, where recorded.
+    stain: Option<Box<StainRecord>>,
+    excitation_nm: Option<f64>,
+    emission_nm: Option<f64>,
     /// Instance Number: the order the maker wrote the files in.
     number: u64,
     tile_w: u32,
@@ -473,6 +520,14 @@ impl Instance {
             path_name: optical
                 .and_then(|o| text(o, (0x0048, 0x0107)))
                 .filter(|s| !s.is_empty()),
+            stain: stain_record(&ds),
+            excitation_nm: optical
+                .and_then(|o| fl(o, (0x0022, 0x0055)))
+                .filter(|v| *v > 0.0),
+            emission_nm: optical
+                .and_then(|o| us(o, (0x0022, 0x0001)))
+                .filter(|v| *v > 0)
+                .map(f64::from),
             number: int_string(&ds, (0x0020, 0x0013)).unwrap_or(0),
             tile_w,
             tile_h,
@@ -1014,7 +1069,7 @@ fn pyramid(mut volumes: Vec<File>) -> Pyramid {
                 && i.tile_h <= base.tile_h)
     };
     // The channels are the optical paths of the largest size.
-    let mut paths: Vec<(String, Option<String>)> = Vec::new();
+    let mut paths: Vec<(String, ChannelInfo)> = Vec::new();
     if base.samples == 1 {
         for (_, i) in &volumes {
             if i.width == base.width
@@ -1023,7 +1078,17 @@ fn pyramid(mut volumes: Vec<File>) -> Pyramid {
                 && i.bits == base.bits
                 && !paths.iter().any(|(p, _)| *p == i.path)
             {
-                paths.push((i.path.clone(), i.path_name.clone()));
+                let info = ChannelInfo {
+                    name: i
+                        .path_name
+                        .clone()
+                        .unwrap_or_else(|| format!("Channel {}", paths.len() + 1)),
+                    excitation_nm: i.excitation_nm,
+                    emission_nm: i.emission_nm,
+                    stain: i.stain.clone(),
+                    ..Default::default()
+                };
+                paths.push((i.path.clone(), info));
             }
         }
     }
@@ -1063,14 +1128,7 @@ fn pyramid(mut volumes: Vec<File>) -> Pyramid {
         .into_iter()
         .filter_map(|l| l.into_iter().collect::<Option<Vec<_>>>())
         .collect();
-    let names = paths
-        .into_iter()
-        .enumerate()
-        .map(|(n, (_, name))| ChannelInfo {
-            name: name.unwrap_or_else(|| format!("Channel {}", n + 1)),
-            ..Default::default()
-        })
-        .collect();
+    let names = paths.into_iter().map(|(_, info)| info).collect();
     (levels, Some(names))
 }
 

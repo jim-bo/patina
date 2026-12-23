@@ -30,6 +30,7 @@ pub mod histogram;
 pub mod home;
 pub mod labels;
 pub mod mapping;
+pub mod mapping_draft;
 pub mod markers;
 pub mod metadata_csv;
 pub mod multiplex;
@@ -60,8 +61,8 @@ pub use analysis::{Detector, DetectorOutput, JobStatus, Progress, Region};
 pub use annotation::{Annotation, Annotations, PathClass, Shape};
 pub use cache::{CacheStats, CachedSource, LruCache, Weigh};
 pub use channels::{
-    ChannelDisplay, ChannelInfo, Channels, PixelType, composite, hidden_channels, hidden_note,
-    is_mask_channel,
+    ChannelDisplay, ChannelInfo, Channels, PixelType, StainRecord, composite, hidden_channels,
+    hidden_note, is_mask_channel,
 };
 pub use detection::{Detection, Detections, Ring};
 pub use display::DisplayAdjust;
