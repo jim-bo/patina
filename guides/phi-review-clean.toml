@@ -1,0 +1,54 @@
+schema = 1
+id = "phi-review-clean"
+title = "A clean slide with a false alarm"
+area = "PHI review"
+workflow = "phi-review"
+library = true
+phi_check = true
+about = "Patina checks a slide for patient details, flags something harmless, and you clear it."
+minutes = 1
+credit = "Artery: GTEx, slide GTEX-1HBPI, from the NCI Imaging Data Commons, CC BY 4.0. Saved again as a scanner would."
+open = "demo-slide-1"
+
+[[slides]]
+file = "demo-slide-1.svs"
+name = "demo-slide-1"
+
+[[steps]]
+title = "May this slide be shared?"
+say = """
+A slide file can give away who the patient is: in its hidden fields, on the photo of its label, or in pen on the glass. PHI is short for these protected health details.
+
+Patina checks each slide when you add it. It is doing so now, which takes a few seconds."""
+done = { "sheet.checked" = true }
+
+[[steps]]
+title = "Read what it found"
+say = "The review is on the right. Three of its four parts have a green tick: nothing in the fields, and no photo of a label."
+do = "Look at the box on the slide, then press **Next**."
+on_slide = { how = "point", at = [0.62, 0.28], to = [0.78, 0.28] }
+see = "Patina took part of this ring of tissue for a pen mark. It is not ink: Patina would rather ask once too often than miss a name."
+
+[[steps]]
+title = "Say it is not ink"
+do = "Press **Not ink: dismiss**."
+click = ["Not ink: dismiss"]
+done = { "sheet.outcome.answered" = 1 }
+see = "1 of 1 answered, and **Sign off** can be pressed."
+
+[[steps]]
+title = "Sign off"
+say = "Patina never clears a slide by itself. A person does, and their name is kept with it."
+do = "Press **Sign off**."
+click = ["Sign off"]
+done = { "sheet.signed_off" = { any = true } }
+expect = { "sheet.signed_off.outcome" = "deidentified" }
+expect_say = "The slide should count as holding no patient details."
+see = "Signed off: de-identified as it stands."
+
+[[steps]]
+title = "Cleared"
+say = """
+The slide can be shared as it is, and it is on record who decided so.
+
+Next, try **A name on the glass**, where there is something to catch."""

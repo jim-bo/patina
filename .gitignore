@@ -1,5 +1,7 @@
 /target
 *.svs
+# The guided demos' own slides.
+!guides/slides/*.svs
 *.ndpi
 *.mrxs
 /test-data/

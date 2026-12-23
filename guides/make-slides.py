@@ -96,3 +96,4 @@ for n, frame in enumerate(generate_frames(d.PixelData, number_of_frames=int(d.Nu
         j, i = want[n]
         other[j * R:(j + 1) * R, i * C:(i + 1) * C] = imagecodecs.jpeg_decode(frame)
 pyramid(f'{OUT}/other-patient-he.ome.tif', other, um)
+print('Now run make-check-slides.py WORK_FOLDER index, which lists every slide in index.toml')

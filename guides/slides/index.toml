@@ -1,0 +1,43 @@
+# Every slide the guided demos open. The app downloads them from this folder on
+# main and checks them against this list. Written by the scripts in guides/;
+# never change a published slide, give it a new name.
+
+[[slides]]
+name = "artery-he.ome.tif"
+size = 3317071
+sha256 = "aa69d9588e507d626bad8aadd3ea9c79d154c6c674dfa857725049bca0f05e12"
+
+[[slides]]
+name = "demo-slide-1.svs"
+size = 4444267
+sha256 = "61c504ce666d86e82b44fba76a7989ddae431eb12de1f8447490c9574973a8eb"
+
+[[slides]]
+name = "demo-slide-2.svs"
+size = 4541127
+sha256 = "b3220c298a58077321509eba9085a32b96c1b18b5f825cb9e978d774958f6fc2"
+
+[[slides]]
+name = "muscle-he-damaged.ome.tif"
+size = 5624051
+sha256 = "40ae917e3b5396a46dd460861558e366dc0ff1a695f3af44bef6d9903c076184"
+
+[[slides]]
+name = "other-patient-he.ome.tif"
+size = 2793197
+sha256 = "2939c1188b22c4f036c762fd99afa22ab072e71b9388765cf267f4b5e966de78"
+
+[[slides]]
+name = "pancreas-he-stretched.ome.tif"
+size = 2696359
+sha256 = "6159381437016fa20f61d9e6e6f4cc9b37a47dd62c67e242dcf1d4870d002fea"
+
+[[slides]]
+name = "pancreas-he.ome.tif"
+size = 2685339
+sha256 = "3e1372667034a7e724488455f3be88f012e22a5ccc9dc05f761a5e830e31acbe"
+
+[[slides]]
+name = "pancreas-multiplex.ome.tif"
+size = 5087962
+sha256 = "1765fb7790c1e792d946568ced3147610bc1cd2ef7c2f8d5da0358da1bd1c7d4"

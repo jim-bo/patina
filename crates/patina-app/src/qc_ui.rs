@@ -65,6 +65,13 @@ impl SlideQc {
             .collect()
     }
 
+    /// The background check, and whether the dialog is open, for the demos.
+    pub fn state(&self) -> Value {
+        let mut s = self.status();
+        s["dialog"] = self.dialog.is_some().into();
+        s
+    }
+
     fn status(&self) -> Value {
         match &self.job {
             None => json!({ "running": false, "done": 0, "total": 0, "slides": [] }),
@@ -183,12 +190,14 @@ fn summary(slides: &[Value]) -> (bool, String) {
 /// The dialog. `targets`: how many slides are selected, or one when only one
 /// is open.
 /// `blackout` is whether the open slide's background is blacked out, or
-/// `None` when it has no QC outlines to do that with.
+/// `None` when it has no QC outlines to do that with. `learn` offers the
+/// guided demos.
 pub fn dialog(
     ctx: &egui::Context,
     qc: &mut SlideQc,
     targets: usize,
     blackout: Option<bool>,
+    learn: bool,
     pending: &mut Vec<Edit>,
 ) {
     let running = qc.running();
@@ -280,6 +289,9 @@ pub fn dialog(
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Close").clicked() {
                     open = false;
+                }
+                if learn {
+                    crate::guide::show_me(ui, "Slide QC", pending);
                 }
             });
         });

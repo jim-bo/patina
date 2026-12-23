@@ -6677,7 +6677,14 @@ impl ViewerApp {
             });
             ui.add_space(4.0);
         }
-        ui.heading("PHI review");
+        ui.horizontal(|ui| {
+            ui.heading("PHI review");
+            if !self.state.guides.running() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    crate::guide::show_me(ui, "PHI review", &mut self.pending);
+                });
+            }
+        });
         // What an agent's triage said, before the check's own findings. In
         // review mode the case's line is in the case bar.
         let call = patina_core::review_triage::of(slide);
@@ -6933,7 +6940,7 @@ impl ViewerApp {
         let next_id = ui.make_persistent_id(("sheet-next", slide.id.as_str()));
         let next_moved = ui
             .data(|d| d.get_temp::<Option<String>>(next_id))
-            .is_some_and(|k| k != open_key);
+            .is_none_or(|k| k != open_key);
         ui.data_mut(|d| d.insert_temp(next_id, open_key.clone()));
         let textures: Vec<(String, egui::TextureHandle)> = self
             .state
@@ -7166,6 +7173,11 @@ impl ViewerApp {
                 });
         }
             });
+        // Whether it was still open when last drawn.
+        let open_id = ui.make_persistent_id(("sheet-open", slide.id.as_str()));
+        let open_now = sheet.signed_off.is_none();
+        let was_open = ui.data(|d| d.get_temp(open_id)).unwrap_or(open_now);
+        ui.data_mut(|d| d.insert_temp(open_id, open_now));
         let foot_top = ui.cursor().top();
         ui.separator();
         // Lines that come and go as items are answered keep their height
@@ -7268,7 +7280,13 @@ impl ViewerApp {
                 } else {
                     "Make de-identified copy"
                 };
-                if ui.button(label).clicked() {
+                let b = ui.button(label);
+                // Just signed off: this is what comes next, below all the
+                // answers.
+                if was_open {
+                    b.scroll_to_me(None);
+                }
+                if b.clicked() {
                     run = Some(("review.make-copy", serde_json::json!({})));
                 }
             }
@@ -7814,7 +7832,8 @@ impl ViewerApp {
                 .is_some_and(|s| crate::blackout::ready(&s.annotations))
                 .then(|| !st.hidden.contains(&Layer::Blackout));
             let pending = &mut self.pending;
-            crate::qc_ui::dialog(ctx, &mut st.slide_qc, targets, blackout, pending);
+            let learn = !st.guides.running();
+            crate::qc_ui::dialog(ctx, &mut st.slide_qc, targets, blackout, learn, pending);
         }
         #[cfg(not(target_arch = "wasm32"))]
         st.alignments_window(ctx, &mut self.pending);
@@ -7867,12 +7886,16 @@ impl ViewerApp {
                 if let Some(s) = &st.slide {
                     st.workflow_windows.tasks.count_examples(&s.annotations);
                 }
-                crate::workflows_ui::tasks_window(
-                    ctx,
-                    &mut st.workflow_windows.tasks,
-                    st.side_width,
-                    &mut self.pending,
-                );
+                // Beside the slide it is about, not over a project page or
+                // My work.
+                if st.current_place() == crate::nav::Place::Viewer {
+                    crate::workflows_ui::tasks_window(
+                        ctx,
+                        &mut st.workflow_windows.tasks,
+                        st.side_width,
+                        &mut self.pending,
+                    );
+                }
             }
             _ => {
                 st.workflow_windows.tasks = Default::default();
@@ -8426,6 +8449,7 @@ impl ViewerApp {
         if self.state.download.is_some()
             || self.state.compare.job.is_some()
             || self.state.slide_qc.running()
+            || self.state.guides.fetching()
             || self.state.alignments.busy()
             || self.state.local_run.is_some()
         {

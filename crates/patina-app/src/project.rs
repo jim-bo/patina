@@ -214,6 +214,9 @@ pub struct CsvDialog {
 
 /// An open project.
 pub struct Session {
+    /// Check new local slides for PHI as they are read. Off only for a
+    /// guided demo about something else.
+    pub check_phi: bool,
     pub store: Arc<dyn ProjectStore>,
     pub id: ProjectId,
     /// The project file.
@@ -368,6 +371,7 @@ impl Session {
             dirty: true,
             stale: Vec::new(),
             last_error: None,
+            check_phi: true,
             library_view: false,
             in_library: false,
             export: None,
@@ -624,6 +628,7 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             let check_phi = |s: &Slide| {
                 store_results
+                    && self.check_phi
                     && self.opener.is_none()
                     && patina_phi::record::status(s).is_none()
                     && crate::phi::is_local_file(&s.uri)
