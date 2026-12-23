@@ -45,6 +45,10 @@ fn settle(h: &mut Harness<'_, ViewerApp>) {
 }
 
 fn snapshot(h: &mut Harness<'_, ViewerApp>, name: &str) {
+    // A message about what a command did stays up for five seconds, and a
+    // slow machine takes more steps to settle than a fast one. Five seconds
+    // of steps puts every machine past it.
+    h.run_steps(20);
     if cfg!(target_os = "linux") && std::env::var_os("PATINA_SKIP_SNAPSHOTS").is_none() {
         let opts = SnapshotOptions::new()
             .threshold(2.0)

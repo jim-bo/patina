@@ -100,6 +100,10 @@ fn slide_ids(added: &Value) -> Vec<String> {
 }
 
 fn snapshot(h: &mut Harness<'_, ViewerApp>, name: &str) {
+    // The status bar says "Saved" for four seconds after a change, and a
+    // slow machine takes more steps to settle than a fast one. Five seconds
+    // of steps puts every machine past it.
+    h.run_steps(20);
     if cfg!(target_os = "linux") && std::env::var_os("PATINA_SKIP_SNAPSHOTS").is_none() {
         let opts = SnapshotOptions::new()
             .threshold(2.0)
@@ -120,6 +124,7 @@ fn clean_names_are_offered_taken_and_given_back() {
     files.iter().for_each(|f| orion(f));
     let options = StartOptions {
         config_dir: Some(dir.path().join("config")),
+        user: Some("user".into()),
         ..Default::default()
     };
     let mut h = Harness::builder()
@@ -244,6 +249,7 @@ fn an_agent_drafts_names_and_a_person_approves_them() {
     files.iter().for_each(|f| slide(f, &OURS));
     let options = StartOptions {
         config_dir: Some(dir.path().join("config")),
+        user: Some("user".into()),
         ..Default::default()
     };
     let mut h = Harness::builder()
@@ -390,6 +396,7 @@ fn a_saved_panel_starts_the_next_batch() {
     let (c, d) = (file("c", &NEXT), file("d", &PRIVATE));
     let options = StartOptions {
         config_dir: Some(dir.path().join("config")),
+        user: Some("user".into()),
         ..Default::default()
     };
     let mut h = Harness::builder()

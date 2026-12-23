@@ -439,6 +439,10 @@ fn an_agent_asks_waits_and_can_be_paused_or_stopped() {
     person(&mut h, "notes.panel", json!({ "open": true }));
     settle(&mut h);
     let _ = h.query_by_label("Follow").expect("Follow checkbox");
+    // The agent's "looking here" box fades after ten seconds, and how many
+    // steps have passed by now depends on the machine. Twelve seconds of
+    // steps leaves only the trail on every machine.
+    h.run_steps(48);
     snapshot(&mut h, "notes_controls");
 }
 

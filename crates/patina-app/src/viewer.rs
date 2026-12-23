@@ -90,6 +90,11 @@ pub struct StartOptions {
     /// collections of them. `None` (the default, and what most tests use)
     /// has no library: projects are files opened on their own.
     pub config_dir: Option<std::path::PathBuf>,
+    /// The name of the person at the keyboard, recorded as the author of
+    /// what they draw and draft. `None` uses the computer account's name.
+    /// Tests that picture a name set it, so the picture is the same on
+    /// every machine.
+    pub user: Option<String>,
     /// More folders to look in for model cards (`--models`), before
     /// `PATINA_MODELS` and the per-user model folder.
     pub models: Vec<std::path::PathBuf>,
@@ -5355,7 +5360,7 @@ impl ViewerApp {
                 #[cfg(target_os = "macos")]
                 copied_at: 0,
                 actor: Source::User,
-                user: actions::user_name(),
+                user: options.user.clone().unwrap_or_else(actions::user_name),
                 log: ActionLog::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 access: None,
@@ -8408,6 +8413,10 @@ impl ViewerApp {
             || self.state.alignments.busy()
             || self.state.local_run.is_some()
         {
+            return false;
+        }
+        // Slides just added are still being read, and their thumbnails made.
+        if self.state.project.as_ref().is_some_and(|p| p.busy()) {
             return false;
         }
         self.idle_frames >= 3 && !crate::home_ui::covers_busy()

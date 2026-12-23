@@ -212,8 +212,15 @@ files named by a relative path in the Rust code (`include_str!`,
 A pull request that changes `crates/patina-app`, `crates/patina-core` or
 `crates/patina-api` also gets the **app tests** job: all of patina-app's
 tests on Linux, with Mesa's software Vulkan. Other pull requests skip it.
-It reports but does not yet block a merge: four tests in `clean_names.rs`
-and `compare.rs` fail on GitHub's runners while passing elsewhere.
+It is part of `checks passed`, so a failing app test blocks the merge.
+
+A picture in these tests must not depend on how fast the machine is. The
+test clock moves a quarter of a second with every step, and a slower
+machine takes more steps to settle, so anything shown for a few seconds (a
+message, the status bar's "Saved", an agent's "looking here" box) is in the
+picture on one machine and gone on another. Step past it before the picture
+(`h.run_steps(20)` is five seconds), and set `StartOptions::user` when a
+picture shows who did something.
 
 **The full checks**, [full.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/full.yml), add all of
 patina-app's tests: the kittest UI snapshot tests and GPU blend tests on Mesa, the macOS test run,
