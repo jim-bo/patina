@@ -279,6 +279,116 @@ fn landmarks_auto_registration_overlay_and_lens() {
     );
 }
 
+/// Check points measure every alignment of the two slides and change none.
+#[test]
+fn check_points_measure_alignments_and_points_map_across() {
+    let dir = temp_dir("compare-checks");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let (fixed, moving) = two_panes(&mut h, &dir);
+    let m = SyntheticSource::DEMO_MOVED;
+    let on_fixed = |p: [f64; 2]| apply(&m, Vec2::new(p[0], p[1]));
+    let places = [
+        [10_000.0, 12_000.0],
+        [90_000.0, 20_000.0],
+        [50_000.0, 70_000.0],
+        [100_000.0, 60_000.0],
+        [60_000.0, 40_000.0],
+    ];
+
+    // Placed before anything is aligned. The points are 40 px (10 µm) to
+    // the right of where the true transform puts them.
+    let mut last = Value::Null;
+    for p in places {
+        let q = on_fixed(p);
+        last = run(
+            &mut h,
+            "registration.add-check-point",
+            json!({"fixed_px": [q.x + 40.0, q.y], "moving_px": p}),
+        );
+    }
+    assert_eq!(last["points"].as_array().unwrap().len(), 5, "{last}");
+    assert!(last["registrations"].as_array().unwrap().is_empty());
+    assert!(
+        h.state_mut()
+            .invoke(
+                "compare.map-point",
+                &json!({"point_px": [1.0, 2.0]}),
+                Source::Agent
+            )
+            .is_err(),
+        "nothing to map through yet"
+    );
+
+    // An alignment made elsewhere is measured at once, and stays as it was.
+    let file = dir.join("true.json");
+    let t = patina_core::Transform::affine(m);
+    std::fs::write(&file, serde_json::to_string(&t).unwrap()).unwrap();
+    let imp = run(
+        &mut h,
+        "registration.import",
+        json!({"path": file.to_string_lossy()}),
+    );
+    let regs = run(&mut h, "registration.list", json!({}));
+    assert_eq!(regs[0]["status"], "verified", "{regs}");
+    assert!(
+        (regs[0]["error_um"].as_f64().unwrap() - 10.0).abs() < 0.01,
+        "{regs}"
+    );
+    assert_eq!(
+        regs[0]["trust"],
+        "±10.0 µm at 5 check points (worst 10.0 µm), a few cells"
+    );
+
+    // A landmark would replace that alignment with a fit to one point.
+    let refused = h.state_mut().invoke(
+        "registration.add-landmark",
+        &json!({"registration": imp["registration"], "fixed_px": [1.0, 2.0], "moving_px": [3.0, 4.0]}),
+        Source::Agent,
+    );
+    assert!(refused.unwrap_err().contains("add-check-point"));
+
+    // Both ways through it.
+    let p = [30_000.0, 25_000.0];
+    let q = run(
+        &mut h,
+        "compare.map-point",
+        json!({"from": moving, "to": fixed, "point_px": p}),
+    );
+    let want = on_fixed(p);
+    assert!(
+        (q["point_px"][0].as_f64().unwrap() - want.x).abs() < 0.01,
+        "{q}"
+    );
+    let back = run(
+        &mut h,
+        "compare.map-point",
+        json!({"point_px": q["point_px"]}),
+    );
+    assert!(
+        (back["point_px"][1].as_f64().unwrap() - p[1]).abs() < 0.01,
+        "{back}"
+    );
+    assert_eq!(back["status"], "verified");
+
+    // With one taken away there are too few to give an error.
+    let left = run(
+        &mut h,
+        "registration.remove-check-point",
+        json!({"index": 0}),
+    );
+    assert_eq!(left["registrations"][0]["at_points"]["count"], 4, "{left}");
+    assert_eq!(left["registrations"][0]["status"], "not_verified");
+
+    // Clicking them in: the same command again stops.
+    run(&mut h, "registration.check-mode", json!({}));
+    settle(&mut h);
+    assert_eq!(h.state().state_json()["compare"]["check_mode"], true);
+    snapshot(&mut h, "compare_check_points");
+    run(&mut h, "registration.check-mode", json!({}));
+    assert_eq!(h.state().state_json()["compare"]["landmark_mode"], false);
+}
+
 /// N33: side panels fold away while there is more than one pane, and the
 /// ones folded come back with one pane.
 #[test]

@@ -224,6 +224,23 @@ impl Extension for CompareCommands {
             "Shift a pane's offset in microns (offset link, or a correction on top of a registration).",
         ));
 
+        r.add(
+            with_args(
+                "compare.map-point",
+                "Map a point to another slide",
+                Menu::Compare,
+                "map-point",
+                obj(
+                    json!({"from": {"type": "string", "description": "Slide the point is on; default pane 0"},
+                           "to": {"type": "string", "description": "Default pane 1"},
+                           "point_px": point()}),
+                    &["point_px"],
+                ),
+                "Where a point (level-0 pixels) on one slide lies on another, through the registration in use, with how far to trust it. Fails when the two are not aligned.",
+            )
+            .read_only(),
+        );
+
         // ---- Registrations ----
         r.add(preset(
             "registration.run-similarity",
@@ -285,8 +302,55 @@ impl Extension for CompareCommands {
             Menu::Compare,
             "landmark-mode",
             json!({}),
-            "Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair.",
+            "Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair. The alignment is fitted to them.",
         ));
+        r.add(preset(
+            "registration.check-mode",
+            "Place check points",
+            Menu::Compare,
+            "landmark-mode",
+            json!({"check": true}),
+            "Toggle placing check points: click a point in pane 0, then the same point in another pane. They measure every alignment of the two slides, and none is ever fitted to them.",
+        ));
+        r.add(with_args(
+            "registration.add-check-point",
+            "Add check point",
+            Menu::Compare,
+            "check-add",
+            obj(
+                json!({"fixed": {"type": "string", "description": "Default pane 0"},
+                       "moving": {"type": "string", "description": "Default pane 1, or the overlay slide"},
+                       "fixed_px": point(), "moving_px": point()}),
+                &["fixed_px", "moving_px"],
+            ),
+            "Add one matching point (level-0 pixels) that only checks alignments. No transform changes. With 5 or more, every registration between the two slides, non-rigid ones too, gets its error measured there. Choose points by looking at the tissue, not by mapping one slide's point through the alignment being checked.",
+        ));
+        r.add(with_args(
+            "registration.remove-check-point",
+            "Remove check point",
+            Menu::Compare,
+            "check-remove",
+            obj(
+                json!({"fixed": {"type": "string"}, "moving": {"type": "string"},
+                       "index": {"type": "integer", "minimum": 0, "description": "Counted from 0, in the order placed"}}),
+                &["index"],
+            ),
+            "Remove a check point between two slides.",
+        ));
+        r.add(
+            with_args(
+                "registration.check-points",
+                "Check points",
+                Menu::Compare,
+                "check-list",
+                obj(
+                    json!({"fixed": {"type": "string"}, "moving": {"type": "string"}}),
+                    &[],
+                ),
+                "The check points between two slides, and how far off each registration of the two is at every one, in microns.",
+            )
+            .read_only(),
+        );
         r.add(with_args(
             "registration.add-landmark",
             "Add landmark pair",
@@ -319,6 +383,7 @@ impl Extension for CompareCommands {
             obj(
                 json!({"path": {"type": "string"},
                        "format": {"type": "string", "enum": ["csv", "json"]},
+                       "check": {"type": "boolean", "description": "Read the CSV's points as check points: measured against, never fitted to"},
                        "fixed": {"type": "string"}, "moving": {"type": "string"}}),
                 &["path"],
             ),

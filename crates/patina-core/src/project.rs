@@ -57,6 +57,54 @@ pub struct RegistrationRecord {
     pub updated_at: String,
 }
 
+/// Matching points on two slides that only check alignments: none is fitted
+/// to them. They belong to the pair, so they can be placed before anything
+/// is aligned and every alignment of the pair is measured against the same
+/// ones. A project keeps one set for each two slides.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CheckPoints {
+    pub fixed: SlideId,
+    pub moving: SlideId,
+    pub points: Vec<crate::transform::PointPair>,
+}
+
+impl CheckPoints {
+    /// Whether these are the points between `a` and `b`, either way round.
+    pub fn links(&self, a: &str, b: &str) -> bool {
+        (self.fixed == a && self.moving == b) || (self.fixed == b && self.moving == a)
+    }
+
+    /// The same points with `fixed` as the fixed slide.
+    pub fn towards(mut self, fixed: &str) -> Self {
+        if self.fixed != fixed {
+            std::mem::swap(&mut self.fixed, &mut self.moving);
+            for p in &mut self.points {
+                std::mem::swap(&mut p.fixed, &mut p.moving);
+            }
+        }
+        self
+    }
+}
+
+/// How far an alignment is off at the points placed to check it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CheckResult {
+    /// Points compared. Ones the alignment was itself fitted to are left out.
+    pub count: usize,
+    pub median_um: f64,
+    pub p90_um: f64,
+    pub worst_um: f64,
+    /// Each point's distance, in the order placed; `None` for one left out.
+    pub errors_um: Vec<Option<f64>>,
+}
+
+impl CheckResult {
+    /// Fewer points than this say little about a whole slide.
+    pub const ENOUGH: usize = 5;
+    /// A failed alignment this close at the points was right after all.
+    const RESCUED_UM: f64 = 30.0;
+}
+
 /// Whether a registration was checked, and held up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -81,9 +129,80 @@ impl RegistrationStatus {
 }
 
 impl RegistrationRecord {
-    /// How far to trust it. Records saved before the status was kept are
-    /// judged by what their check found then.
+    /// Measure it at the pair's check points and keep the result with it
+    /// (`details.check_points`). `um` is the fixed slide's pixel size.
+    pub fn measure_at(&mut self, check: Option<&CheckPoints>, um: Option<f64>) {
+        if let Some(d) = self.details.as_object_mut() {
+            d.remove("check_points");
+        }
+        let Some(um) = um else { return };
+        let Some(check) = check.filter(|c| c.links(&self.fixed, &self.moving)) else {
+            return;
+        };
+        let distance = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+        let fitted: &[_] = if self.method == "landmarks" {
+            &self.landmarks
+        } else {
+            &[]
+        };
+        let errors_um: Vec<Option<f64>> = check
+            .clone()
+            .towards(&self.fixed)
+            .points
+            .iter()
+            .map(|p| {
+                // A point the fit was made from cannot check it.
+                if fitted.iter().any(|l| distance(l.fixed, p.fixed) * um < 5.0) {
+                    return None;
+                }
+                let q = self
+                    .transform
+                    .forward(crate::Vec2::new(p.moving[0], p.moving[1]));
+                Some(distance([q.x, q.y], p.fixed) * um)
+            })
+            .collect();
+        let mut v: Vec<f64> = errors_um.iter().copied().flatten().collect();
+        let Some(last) = v.len().checked_sub(1) else {
+            return;
+        };
+        v.sort_by(f64::total_cmp);
+        let at = |q: f64| v[(q * last as f64).ceil() as usize];
+        let result = CheckResult {
+            count: v.len(),
+            median_um: at(0.5),
+            p90_um: at(0.9),
+            worst_um: at(1.0),
+            errors_um,
+        };
+        if !self.details.is_object() {
+            self.details = serde_json::json!({});
+        }
+        self.details["check_points"] = serde_json::to_value(result).unwrap_or_default();
+    }
+
+    /// What [`Self::measure_at`] found, when there were enough points.
+    pub fn checked(&self) -> Option<CheckResult> {
+        serde_json::from_value::<CheckResult>(self.details.get("check_points")?.clone())
+            .ok()
+            .filter(|c| c.count >= CheckResult::ENOUGH)
+    }
+
+    /// How far to trust it: by its check points when there are enough, or
+    /// else by Patina's own check.
     pub fn status(&self) -> RegistrationStatus {
+        match (self.checked(), self.own_status()) {
+            // A rough guess stays one, unless the points say it was right.
+            (Some(c), RegistrationStatus::Failed) if c.median_um > CheckResult::RESCUED_UM => {
+                RegistrationStatus::Failed
+            }
+            (Some(_), _) => RegistrationStatus::Verified,
+            (None, own) => own,
+        }
+    }
+
+    /// The status from Patina's own check. Records saved before it was kept
+    /// are judged by what their check found then.
+    fn own_status(&self) -> RegistrationStatus {
         let d = &self.details;
         if let Ok(s) = serde_json::from_value(d["status"].clone()) {
             return s;
@@ -98,12 +217,15 @@ impl RegistrationRecord {
     }
 
     /// Its error in microns, median and 90th percentile, only when a check
-    /// supports one.
+    /// supports one. Points placed by hand count over Patina's own check.
     pub fn verified_error_um(&self) -> Option<(f64, Option<f64>)> {
-        (self.status() == RegistrationStatus::Verified)
-            .then_some(self.error_um)
-            .flatten()
-            .map(|e| (e, self.error_p90_um))
+        if self.status() != RegistrationStatus::Verified {
+            return None;
+        }
+        if let Some(c) = self.checked() {
+            return Some((c.median_um, Some(c.p90_um)));
+        }
+        self.error_um.map(|e| (e, self.error_p90_um))
     }
 
     /// How closely the fit follows its own points, in microns. Not an
@@ -126,7 +248,13 @@ impl RegistrationRecord {
     /// The trust in words, for the lens, pane headers and lists.
     pub fn trust(&self) -> String {
         match self.status() {
-            RegistrationStatus::Failed => "alignment failed, a rough guess only".into(),
+            RegistrationStatus::Failed => match self.checked() {
+                Some(c) => format!(
+                    "alignment failed, {:.0} µm off at {} check points",
+                    c.median_um, c.count
+                ),
+                None => "alignment failed, a rough guess only".into(),
+            },
             RegistrationStatus::Verified => match self.verified_error_um() {
                 Some((e, p90)) => {
                     let level = if e <= 5.0 {
@@ -136,6 +264,12 @@ impl RegistrationRecord {
                     } else {
                         "region level only"
                     };
+                    if let Some(c) = self.checked() {
+                        return format!(
+                            "±{e:.1} µm at {} check points (worst {:.1} µm), {level}",
+                            c.count, c.worst_um
+                        );
+                    }
                     match p90 {
                         Some(p) => format!("±{e:.1} µm (p90 {p:.1} µm), {level}"),
                         None => format!("±{e:.1} µm in half the tissue, the rest unknown, {level}"),
@@ -1196,6 +1330,17 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("registrations")
     }
 
+    /// Every set of check points in the project.
+    async fn list_check_points(&self, _project: &ProjectId) -> Result<Vec<CheckPoints>> {
+        Ok(Vec::new())
+    }
+
+    /// Replace the check points between two slides, whichever way round they
+    /// were saved. Saving none removes the set.
+    async fn save_check_points(&self, _project: &ProjectId, _check: &CheckPoints) -> Result<()> {
+        unsupported("check points")
+    }
+
     // ---- study setup (crate::setup) ----
 
     /// Register a set of slide files with their cases, dataset and tags.
@@ -1358,6 +1503,7 @@ struct MemoryProject {
     notes: BTreeMap<SlideId, String>,
     registrations: BTreeMap<u64, RegistrationRecord>,
     next_registration: u64,
+    check_points: Vec<CheckPoints>,
 }
 
 /// An in-memory [`ProjectStore`] for tests and for the viewer before local
@@ -1561,6 +1707,27 @@ impl ProjectStore for MemoryStore {
             .map(|_| ())
             .ok_or_else(|| PatinaError::NotFound(format!("registration {id}")))
     }
+
+    async fn list_check_points(&self, project: &ProjectId) -> Result<Vec<CheckPoints>> {
+        let projects = self.projects.lock().expect("store lock");
+        projects
+            .get(project)
+            .map(|p| p.check_points.clone())
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))
+    }
+
+    async fn save_check_points(&self, project: &ProjectId, check: &CheckPoints) -> Result<()> {
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        p.check_points
+            .retain(|c| !c.links(&check.fixed, &check.moving));
+        if !check.points.is_empty() {
+            p.check_points.push(check.clone());
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -1600,6 +1767,77 @@ mod tests {
             None,
         );
         assert_eq!(new.trust(), "not verified (±0.6 µm before the warp)");
+    }
+
+    fn check(points: &[([f64; 2], [f64; 2])]) -> CheckPoints {
+        CheckPoints {
+            fixed: "a".into(),
+            moving: "b".into(),
+            points: points
+                .iter()
+                .map(|&(moving, fixed)| crate::PointPair { moving, fixed })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn check_points_measure_an_alignment_without_changing_it() {
+        use serde_json::json;
+        // Off by 1 to 6 pixels of 0.5 µm at six places.
+        let off = |n: usize| {
+            let v: Vec<_> = (1..=n)
+                .map(|i| ([100.0 * i as f64, 0.0], [100.0 * i as f64, i as f64]))
+                .collect();
+            check(&v)
+        };
+        let mut warp = registration(json!({"status": "not_verified"}), None);
+        let before = warp.transform.clone();
+        // Too few to give an error, but each one's distance is kept.
+        warp.measure_at(Some(&off(4)), Some(0.5));
+        assert_eq!(warp.status(), RegistrationStatus::NotVerified);
+        assert_eq!(warp.details["check_points"]["count"], 4);
+        warp.measure_at(Some(&off(6)), Some(0.5));
+        assert_eq!(warp.transform, before);
+        assert_eq!(warp.verified_error_um(), Some((2.0, Some(3.0))));
+        assert_eq!(
+            warp.trust(),
+            "±2.0 µm at 6 check points (worst 3.0 µm), cell level"
+        );
+        // The same points saved the other way round say the same.
+        warp.measure_at(Some(&off(6).towards("b")), Some(0.5));
+        assert_eq!(warp.checked().unwrap().median_um, 2.0);
+        // Taken away again, the points leave nothing behind.
+        warp.measure_at(None, Some(0.5));
+        assert_eq!(warp.status(), RegistrationStatus::NotVerified);
+
+        // They count over Patina's own check, for better and for worse.
+        let mut own = registration(json!({"status": "verified"}), Some(400.0));
+        own.measure_at(Some(&off(6)), Some(0.5));
+        assert_eq!(own.verified_error_um().unwrap().0, 2.0);
+        let mut failed = registration(json!({"status": "failed"}), None);
+        failed.measure_at(Some(&off(6)), Some(100.0));
+        assert_eq!(failed.status(), RegistrationStatus::Failed);
+        assert_eq!(
+            failed.trust(),
+            "alignment failed, 400 µm off at 6 check points"
+        );
+        failed.measure_at(Some(&off(6)), Some(0.5));
+        assert_eq!(failed.status(), RegistrationStatus::Verified);
+    }
+
+    /// Points an alignment was fitted to say nothing about its error.
+    #[test]
+    fn fitted_landmarks_do_not_check_their_own_fit() {
+        let points: Vec<_> = (0..6)
+            .map(|i| ([100.0 * f64::from(i), 0.0], [100.0 * f64::from(i), 0.0]))
+            .collect();
+        let mut r = registration(serde_json::Value::Null, None);
+        r.method = "landmarks".into();
+        r.landmarks = check(&points[..3]).points;
+        r.measure_at(Some(&check(&points)), Some(0.5));
+        let e = &r.details["check_points"]["errors_um"];
+        assert!(e[0].is_null() && e[3].is_number(), "{e}");
+        assert_eq!(r.status(), RegistrationStatus::NotVerified);
     }
 
     #[test]
