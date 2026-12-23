@@ -108,6 +108,37 @@
         "source": "https://huggingface.co/mouseland/cellpose-sam",
         "citation": "Pachitariu, Rariden, Stringer. Cellpose-SAM: superhuman generalization for cellular segmentation. bioRxiv 2025."
       }
+    },
+    {
+      "name": "dinov2-small",
+      "title": "DINOv2 small, for tissue classifiers",
+      "licence": "Apache-2.0",
+      "training_data_licence": "LVD-142M: photographs gathered from the web by Meta, not published",
+      "files": [
+        {
+          "name": "dinov2-small.safetensors",
+          "url": "https://huggingface.co/facebook/dinov2-small/resolve/ed25f3a31f01632728cabb09d1542f84ab7b0056/model.safetensors",
+          "size": 88249960,
+          "sha256": "ae1e99fcefd534ed978cdeb8326f08030c96e28b7a81ffcbc98a857c84d14be1"
+        }
+      ],
+      "card": {
+        "name": "dinov2-small",
+        "title": "DINOv2 small, for tissue classifiers",
+        "kind": "dinov2",
+        "file": "dinov2-small.safetensors",
+        "format": "safetensors",
+        "input": "rgb",
+        "channels_in": 3,
+        "pixel_size_um": 2.0,
+        "tile_size": 224,
+        "tile_overlap": 0,
+        "licence": "Apache-2.0",
+        "training_data": "LVD-142M, 142 million photographs; no pathology images",
+        "training_data_licence": "photographs gathered from the web by Meta, not published",
+        "source": "https://huggingface.co/facebook/dinov2-small",
+        "citation": "Oquab, Darcet, Moutakanni et al. DINOv2: Learning Robust Visual Features without Supervision. TMLR 2024."
+      }
     }
   ]
 }

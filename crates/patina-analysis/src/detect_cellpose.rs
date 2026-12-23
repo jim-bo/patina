@@ -114,9 +114,9 @@ impl CellposeDetector {
                 self.card.channels_in,
             )?),
             WeightsFormat::Pytorch => Arc::new(CpSam::load(&path)?),
-            WeightsFormat::KerasH5 => {
+            WeightsFormat::KerasH5 | WeightsFormat::Safetensors => {
                 return Err(format!(
-                    "{}: Cellpose weights are PyTorch or ONNX, not Keras",
+                    "{}: Cellpose weights are PyTorch or ONNX files",
                     self.card.title
                 ));
             }

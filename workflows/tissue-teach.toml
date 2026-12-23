@@ -1,0 +1,76 @@
+# Teach a tissue classifier: an agent (or anyone) drafts example areas, a
+# person corrects and approves them, Patina trains a classifier on the
+# approved areas and maps each slide with it, and the person checks the
+# map. A map sent back reopens its slide's examples; after they change,
+# the classifier is trained again. Slides held out for scoring (pair
+# "Classifier use" = "held out") only score it.
+id = "tissue-teach"
+version = 1
+name = "Teach a tissue classifier (H&E)"
+description = "Correct and approve example areas, train a classifier on them, check its map of each slide, and send back the slides it gets wrong until it is good enough."
+unit = "slide"
+roles = ["pathologist"]
+
+[settings]
+classifier = { type = "text", default = "Tissue", help = "The name to keep the classifier under" }
+classes = { type = "text", default = "Tumor, Stroma, Immune cells, Necrosis", help = "The annotation classes to learn, separated by commas" }
+model = { type = "text", default = "dinov2-small", help = "The pretrained model it learns from (Analyze > Download models…); blank learns from color and texture alone" }
+um_per_px = { type = "number", default = 2.0, help = "Resolution to read slides at, µm per pixel" }
+
+[[step]]
+id = "examples"
+name = "Correct the example areas"
+kind = "human"
+on = "slide"
+role = "pathologist"
+sign_off = "person"
+when = "pairs['Classifier use'] != 'held out'"
+basis = "patina"
+help = "Areas with a dashed outline are drafts nobody has approved. Fix their outline or class, delete the wrong ones and draw what is missing. They need not cover the slide: a few clear areas of each class teach more than one careful outline. Saving approves the areas on the slide."
+
+[step.sheet]
+items = [
+  { id = "areas", type = "examples", question = "Example areas on this slide", classes = "settings.classes" },
+  { id = "use", type = "choice", question = "Teach the classifier with them?", options = ["yes", "leave this slide out"] },
+  { id = "note", type = "text", optional = true },
+]
+outcome = { from = "use", stop_on = ["leave this slide out"] }
+
+[[step]]
+id = "learn"
+name = "Train the classifier"
+kind = "auto"
+on = "slide"
+needs = ["examples"]
+when = "pairs['Classifier use'] != 'held out'"
+command = "classify.train"
+rerun = "changed"
+outputs = ["pairs:workflow"]
+basis = "patina"
+help = "Trains once on the approved areas of every slide of the run, and scores the classifier on the held-out slides."
+
+[[step]]
+id = "map"
+name = "Map the slide"
+kind = "auto"
+on = "slide"
+needs = ["learn"]
+when = "pairs['Classifier use'] != 'held out'"
+command = "classify.pixels"
+rerun = "changed"
+outputs = ["annotations:tissue-classes", "pairs:classify"]
+basis = "patina"
+help = "Labels the whole slide with the classifier just trained."
+
+[[step]]
+id = "check"
+name = "Check the map"
+kind = "review"
+on = "slide"
+needs = ["examples", "learn", "map"]
+reviews = "examples"
+role = "pathologist"
+sign_off = "person"
+when = "pairs['Classifier use'] != 'held out'"
+basis = "patina"
+help = "Compare the map with the tissue. Approve it if it is good enough. If not, send it back with a note, add or fix example areas where it is wrong, and run the automatic steps again."
