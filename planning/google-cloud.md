@@ -140,7 +140,7 @@ neither says what a visitor far away or on a bad day would see.
 | 1. Common interface for places that run jobs | Done | [#222](https://github.com/jim-bo/patina/pull/222) |
 | 2. Choose the design and agree the first small test | Done | [#298](https://github.com/jim-bo/patina/issues/298) |
 | 3. Small tests on public slides, estimated at under $25 | First test passed; the others not started | |
-| 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319), PR_LINK |
+| 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319), [#337](https://github.com/jim-bo/patina/pull/337) |
 | 3b. Firestore behind the interface | Not started | |
 | 3c. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |
