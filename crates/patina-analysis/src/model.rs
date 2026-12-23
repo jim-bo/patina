@@ -35,6 +35,8 @@ pub enum WeightsFormat {
     KerasH5,
     /// A PyTorch state dict; for `cellpose` models, Cellpose-SAM.
     Pytorch,
+    /// A safetensors file; for `dinov2` models, DINOv2.
+    Safetensors,
 }
 
 /// `<name>.json` beside the model's weights. Patina writes the cards of the
@@ -44,7 +46,7 @@ pub enum WeightsFormat {
 pub struct ModelCard {
     pub name: String,
     pub title: String,
-    /// `stardist` or `cellpose`.
+    /// `stardist`, `cellpose` or `dinov2`.
     pub kind: String,
     /// The weights file, relative to the card.
     pub file: String,

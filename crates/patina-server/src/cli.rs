@@ -1081,6 +1081,57 @@ fn running_server_link(data: &std::path::Path, addr: SocketAddr) -> Result<Optio
     Ok(Some(format!("{base}{path}")))
 }
 
+/// The one account of a `patina serve` server: this computer's user.
+fn local_login() -> String {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .ok()
+        .map(|u| {
+            u.chars()
+                .filter(|c| c.is_alphanumeric() || "._-".contains(*c))
+                .collect::<String>()
+        })
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| "me".into())
+}
+
+const LOCAL_AI_USAGE: &str = "Usage:
+  patina ai list                              the AI connections approved on this computer
+  patina ai approve NAME --service WHAT --agreement WHICH --approved-by WHO
+                         [--note TEXT] [--until DATE]
+  patina ai token ID [--days N]               a token for one, shown once (default 90 days)
+  patina ai end ID                            end an approval; its tokens stop at once
+
+Which slides need an approved AI is set under [agents] in server/server.toml
+in Patina's settings folder. See docs/ai-approval.md.";
+
+/// `patina ai`: AI connections approved on this computer, for the desktop
+/// app and for `patina serve`, whose data folder is `data`.
+pub fn local_ai(data: &std::path::Path, args: &[String]) -> Result<(), String> {
+    let mut rest = vec!["ai".to_owned()];
+    rest.extend_from_slice(args);
+    match args.first().map(String::as_str) {
+        Some("list" | "approve") => {}
+        Some("end" | "token") if args.len() > 1 => {}
+        _ => return Err(LOCAL_AI_USAGE.into()),
+    }
+    if args[0] == "token" {
+        // The app may be used without its server ever having run.
+        let login = local_login();
+        let db = Db::open(data).map_err(|e| e.to_string())?;
+        match db.user_by_login(&login) {
+            Ok(_) => {}
+            Err(patina_core::PatinaError::NotFound(_)) => {
+                db.create_user(&login, &login, None, true)
+                    .map_err(|e| e.to_string())?;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+        rest.insert(3, login);
+    }
+    admin(data, &rest)
+}
+
 fn serve(args: Vec<String>) -> Result<(), String> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{SERVE_USAGE}");
@@ -1097,16 +1148,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         .clone()
         .or_else(|| default_config_dir().map(|d| d.join("server")))
         .ok_or("no settings folder: pass --data DIR")?;
-    let login = std::env::var("USER")
-        .or_else(|_| std::env::var("USERNAME"))
-        .ok()
-        .map(|u| {
-            u.chars()
-                .filter(|c| c.is_alphanumeric() || "._-".contains(*c))
-                .collect::<String>()
-        })
-        .filter(|u| !u.is_empty())
-        .unwrap_or_else(|| "me".into());
+    let login = local_login();
     // The settings folder's server: 7272, or a profile's own port. A
     // --data folder keeps 7272 unless --addr says otherwise.
     let addr = a.addr.unwrap_or_else(|| match a.data {
@@ -1169,7 +1211,12 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         println!("Open Patina in a browser: {link}");
         return Ok(());
     }
+    let (local, why) = crate::agents::Local::load(&data);
+    if let Some(e) = why {
+        log::error!("{e}; only approved AI connections see slides that may hold patient data");
+    }
     let cfg = Config {
+        agents: local.config,
         data_dir: data.clone(),
         name: "This computer's server".into(),
         slide_roots: a.slides_roots.clone(),

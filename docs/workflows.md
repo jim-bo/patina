@@ -159,6 +159,7 @@ lists the templates Patina ships with:
 | `phi-review` | slide | yes |
 | `slide-qc` | slide | experimental |
 | `he-tumour` | slide | experimental; classifier and detection steps on library projects only |
+| `tissue-teach` | slide | experimental; training and mapping on library projects only |
 | `mif-immunoprofile` | case | experimental, on unmixed images; detection, scoring and report on library projects only |
 | `cyclic-multiplex` | slide | experimental, on registered images; automatic steps on library projects only |
 | `debris-cleanup` | slide | experimental; automatic steps on library projects only |
@@ -212,8 +213,8 @@ tool `answer_step`; the record then carries `agent: true` beside the
 account, and the task sheet shows "Done by alice (an agent)". Who answers
 comes from where the call came from, never from an argument. `review`
 steps are always a person's, and a template that marks one `any` does not
-load. Counts that the slide answers itself (`annotations` and `thresholds`
-items) are counted from the slide, on the server too, so an agent draws or
+load. Counts that the slide answers itself (`annotations`, `examples` and
+`thresholds` items) are counted from the slide, on the server too, so an agent draws or
 gates first and then answers.
 
 The built-in templates open the analyst's working steps to agents and keep
@@ -224,6 +225,7 @@ the sign-offs for people:
 | PHI review | | decision sheet and sign-off, second check |
 | Slide QC | | QC check |
 | H&E tumour | | tumour region, counts |
+| Teach a tissue classifier | | example areas, map check |
 | ImmunoProfile mIF | ROIs, classifier training | H&E check, ROI approval (review), sign-out |
 | Cyclic multiplex | channel check, gates | verify phenotypes |
 | Debris clean-up | artefact areas, cut-offs, cycle correlation | check what was removed |
@@ -362,6 +364,46 @@ there.
 ![The tumour region check](screenshots/he-tumour-region.png)
 
 ![Checking the counts](screenshots/he-tumour-counts.png)
+
+## Teach a tissue classifier (H&E)
+
+`tissue-teach@1` turns a few corrected areas into a classifier that maps
+tumor, stroma, immune cells and necrosis, or any classes you name. An
+agent can prepare it by drafting example areas; the decisions are a
+person's.
+
+1. **Correct the example areas** (a person, signed off): drafts have a
+   dashed outline. Fix outlines and classes, delete wrong ones, draw what
+   is missing. The areas need not cover the slide. Saving with *yes*
+   approves the areas on the slide; *leave this slide out* finishes it.
+2. **Train the classifier** (automatic): once, on the approved areas of
+   every slide so far, then scored on the
+   [held-out slides](pixel-classifier.md#drafts-and-held-out-slides).
+3. **Map the slide** (automatic): the new classifier labels the slide.
+4. **Check the map** (a person): *approve* it, or *send back* with a note.
+   A slide sent back reopens its examples. Once they change and are saved,
+   the classifier is due for training again, and every slide whose map
+   nobody has approved yet is mapped again with the new one. Slides you
+   approved keep the map you approved.
+
+You can train after one slide, as long as the approved areas cover every
+class, or do several first: **Run automatic steps** (in the check beside
+the slide, or in Progress) trains once for all of them. It runs in the
+background, so you can go on to the next slide.
+
+Settings: the `classifier` name to keep, the `classes`, the pretrained
+`model` (blank for color and texture) and the resolution `um_per_px`.
+Slides with the pair `Classifier use` = `held out` have nothing to do in
+the run; they only score it.
+
+![The drafted areas and their check](screenshots/tissue-teach-examples.png)
+
+![Checking the map](screenshots/tissue-teach-check.png)
+
+A step's `rerun = "changed"` is what makes training and mapping due again:
+an automatic step with it goes stale when what it was done from changes,
+as a person's answer does. Use it only for results nobody edits, since
+running again replaces them.
 
 ## ImmunoProfile mIF
 

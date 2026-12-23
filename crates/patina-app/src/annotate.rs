@@ -837,7 +837,13 @@ fn draw_annotation(
             for poly in mp.iter() {
                 for ring in std::iter::once(poly.exterior()).chain(poly.interiors()) {
                     let pts: Vec<Pos2> = ring.0.iter().map(|c| map(&[c.x, c.y])).collect();
-                    outline(painter, &pts, true, stroke);
+                    // Drafts nobody has approved are dashed.
+                    if a.extra.contains_key(patina_core::pixel_classifier::DRAFT) {
+                        let bold = Stroke::new(stroke.width + 1.0, stroke.color);
+                        painter.extend(egui::Shape::dashed_line(&pts, bold, 8.0, 5.0));
+                    } else {
+                        outline(painter, &pts, true, stroke);
+                    }
                 }
             }
         }

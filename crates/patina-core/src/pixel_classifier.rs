@@ -9,10 +9,20 @@
 //! forest (Breiman 2001) learns the classes from pixels inside the
 //! examples. Glass is left unlabelled. Pure Rust and deterministic, so a
 //! classifier trained on one machine gives the same layer on another.
+//!
+//! A classifier can instead learn from what a pretrained image network
+//! ([`Encoder`]) sees in each small square of the slide ([`Head`]): slower,
+//! and it needs the network's weights, but it carries over far better to
+//! slides it was not taught on.
+//!
+//! Example areas an agent drafted ([`is_draft`]) are not learnt from until
+//! a person approves them ([`approve_drafts`]), and a slide held out for
+//! checking ([`held_out`]) is never learnt from; [`Score`] says how well a
+//! classifier's map agrees with the areas people drew there.
 
 use std::collections::BTreeMap;
 
-use geo::{Contains, Coord, MultiPolygon, Point};
+use geo::MultiPolygon;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -55,7 +65,17 @@ pub struct PixelClassifier {
     pub classes: Vec<ClassInfo>,
     /// The resolution it reads slides at.
     pub um_per_px: f64,
+    #[serde(default)]
     pub forest: Forest,
+    /// Set when it learnt from a pretrained network; the forest is empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<Head>,
+    /// Example areas nobody had approved were learnt from.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_drafts: bool,
+    /// Its agreement with people's areas on slides held out for that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_out: Option<Score>,
     /// Example pixels per class it learnt from.
     #[serde(default)]
     pub trained_on: BTreeMap<String, usize>,
@@ -249,7 +269,7 @@ fn each_pixel(
 // ----------------------------------------------------------- random forest
 
 /// A small random forest.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Forest {
     pub n_classes: usize,
     pub trees: Vec<Tree>,
@@ -425,7 +445,381 @@ fn grow(
     me
 }
 
+// ------------------------------------------------------- pretrained networks
+
+/// What a network sees: `dim` numbers for each square cell of an image,
+/// row by row. Cells that were not asked for are zeros.
+pub struct Embedding {
+    pub cols: usize,
+    pub rows: usize,
+    pub dim: usize,
+    pub data: Vec<f32>,
+}
+
+/// A pretrained image network that describes each `cell` x `cell` pixel
+/// square of an image in numbers a classifier can learn from.
+pub trait Encoder: Send + Sync {
+    /// Its model's name, kept with each classifier that uses it.
+    fn id(&self) -> &str;
+    /// Cell side, pixels.
+    fn cell(&self) -> usize;
+    /// Describe the cells `want(col, row)` asks for.
+    fn embed(
+        &self,
+        img: &Rgb,
+        want: &(dyn Fn(usize, usize) -> bool + Sync),
+    ) -> Result<Embedding, String>;
+}
+
+/// Classes learnt from an [`Encoder`]'s numbers by multinomial logistic
+/// regression.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Head {
+    /// The encoder's model name.
+    pub encoder: String,
+    pub cell: usize,
+    pub mean: Vec<f32>,
+    pub sd: Vec<f32>,
+    /// One row per class: a weight per number, then the bias.
+    pub weights: Vec<Vec<f32>>,
+}
+
+/// Strength of the pull of the weights towards zero, per example. Chosen
+/// on slides from hospitals other than the ones the docs' scores are from.
+const RIDGE: f64 = 1000.0;
+const HEAD_STEPS: usize = 300;
+
+impl Head {
+    /// Learn from rows of `x` with classes `y`; each class weighs the same
+    /// however many examples it has.
+    fn train(encoder: &dyn Encoder, x: &[Vec<f32>], y: &[u8], k: usize) -> Self {
+        let (n, dim) = (x.len().max(1), x.first().map_or(0, Vec::len));
+        let mut mean = vec![0f64; dim];
+        let mut sd = vec![0f64; dim];
+        for r in x {
+            for (m, v) in mean.iter_mut().zip(r) {
+                *m += f64::from(*v) / n as f64;
+            }
+        }
+        for r in x {
+            for ((s, m), v) in sd.iter_mut().zip(&mean).zip(r) {
+                *s += (f64::from(*v) - m).powi(2) / n as f64;
+            }
+        }
+        let mean: Vec<f32> = mean.iter().map(|v| *v as f32).collect();
+        let sd: Vec<f32> = sd.iter().map(|v| v.sqrt().max(1e-6) as f32).collect();
+        let z: Vec<Vec<f32>> = x
+            .iter()
+            .map(|r| {
+                r.iter()
+                    .zip(&mean)
+                    .zip(&sd)
+                    .map(|((v, m), s)| (v - m) / s)
+                    .collect()
+            })
+            .collect();
+        let mut count = vec![0usize; k];
+        for c in y {
+            count[usize::from(*c)] += 1;
+        }
+        let share: Vec<f32> = count
+            .iter()
+            .map(|c| 1.0 / (k * (*c).max(1)) as f32)
+            .collect();
+        let ridge = (RIDGE / n as f64) as f32;
+        // The gradient's steepness (half the largest eigenvalue of the
+        // examples' covariance, with the bias) sets a step that always
+        // converges; momentum after Nesterov.
+        let mut v = vec![1f32; dim + 1];
+        let mut top = 1f32;
+        for _ in 0..30 {
+            let mut u = vec![0f32; dim + 1];
+            for (r, c) in z.iter().zip(y) {
+                let d = (dot(r, &v[..dim]) + v[dim]) * share[usize::from(*c)];
+                axpy(&mut u[..dim], d, r);
+                u[dim] += d;
+            }
+            top = dot(&u, &u).sqrt().max(1e-12);
+            v = u.iter().map(|x| x / top).collect();
+        }
+        let step = 1.0 / (0.5 * top * 1.05 + ridge);
+        let mut w = vec![vec![0f32; dim + 1]; k];
+        let mut ahead = w.clone();
+        let mut p = vec![0f32; k];
+        for it in 0..HEAD_STEPS {
+            let mut g = vec![vec![0f32; dim + 1]; k];
+            for (r, c) in z.iter().zip(y) {
+                softmax(&ahead, r, &mut p);
+                for (j, gj) in g.iter_mut().enumerate() {
+                    let d =
+                        (p[j] - f32::from(u8::from(usize::from(*c) == j))) * share[usize::from(*c)];
+                    axpy(&mut gj[..dim], d, r);
+                    gj[dim] += d;
+                }
+            }
+            let m = it as f32 / (it as f32 + 3.0);
+            for j in 0..k {
+                for i in 0..=dim {
+                    let pull = if i < dim { ridge * ahead[j][i] } else { 0.0 };
+                    let new = ahead[j][i] - step * (g[j][i] + pull);
+                    ahead[j][i] = new + m * (new - w[j][i]);
+                    w[j][i] = new;
+                }
+            }
+        }
+        Head {
+            encoder: encoder.id().to_owned(),
+            cell: encoder.cell(),
+            mean,
+            sd,
+            weights: w,
+        }
+    }
+
+    /// Each class's probability for one cell's numbers.
+    fn predict(&self, x: &[f32], p: &mut [f32]) {
+        let z: Vec<f32> = x
+            .iter()
+            .zip(&self.mean)
+            .zip(&self.sd)
+            .map(|((v, m), s)| (v - m) / s)
+            .collect();
+        softmax(&self.weights, &z, p);
+    }
+
+    /// Label every pixel that is not glass: the cells' probabilities,
+    /// blended between cell centres so outlines are not stepped.
+    fn classify(&self, img: &Rgb, enc: &dyn Encoder, glass: &[bool]) -> Result<Vec<u8>, String> {
+        let k = self.weights.len();
+        let (w, h, cell) = (img.width, img.height, self.cell);
+        let tissue = tissue_cells(w, h, cell, glass);
+        let cols = w.div_ceil(cell);
+        let e = enc.embed(img, &|c, r| tissue[r * cols + c] > 0)?;
+        if e.dim != self.mean.len() || e.cols != cols {
+            return Err(format!(
+                "{} gives {} numbers a cell, the classifier learnt from {}",
+                enc.id(),
+                e.dim,
+                self.mean.len()
+            ));
+        }
+        let mut prob = vec![0f32; e.cols * e.rows * k];
+        for (i, x) in e.data.chunks_exact(e.dim.max(1)).enumerate() {
+            if tissue[i] > 0 {
+                self.predict(x, &mut prob[i * k..(i + 1) * k]);
+            }
+        }
+        // Cells of pure glass are zeros, so they do not vote.
+        let near = |i: usize, n: usize| {
+            let f = (i as f32 + 0.5) / cell as f32 - 0.5;
+            let a = f.floor().max(0.0) as usize;
+            let b = (a + 1).min(n - 1);
+            (a.min(n - 1), b, (f - a as f32).clamp(0.0, 1.0))
+        };
+        let mut out = vec![NONE; w * h];
+        let mut p = vec![0f32; k];
+        for y in 0..h {
+            let (r0, r1, fy) = near(y, e.rows);
+            for x in 0..w {
+                if glass[y * w + x] {
+                    continue;
+                }
+                let (c0, c1, fx) = near(x, cols);
+                p.fill(0.0);
+                for (r, c, a) in [
+                    (r0, c0, (1.0 - fy) * (1.0 - fx)),
+                    (r0, c1, (1.0 - fy) * fx),
+                    (r1, c0, fy * (1.0 - fx)),
+                    (r1, c1, fy * fx),
+                ] {
+                    let i = (r * cols + c) * k;
+                    axpy(&mut p, a, &prob[i..i + k]);
+                }
+                out[y * w + x] = (0..k)
+                    .max_by(|&a, &b| p[a].total_cmp(&p[b]).then(b.cmp(&a)))
+                    .unwrap_or(0) as u8;
+            }
+        }
+        Ok(out)
+    }
+}
+
+fn dot(a: &[f32], b: &[f32]) -> f32 {
+    // Eight running sums, so the compiler can use wide registers.
+    let mut s = [0f32; 8];
+    let (ca, cb) = (a.as_chunks::<8>(), b.as_chunks::<8>());
+    for (x, y) in ca.0.iter().zip(cb.0) {
+        for i in 0..8 {
+            s[i] += x[i] * y[i];
+        }
+    }
+    s.iter().sum::<f32>() + ca.1.iter().zip(cb.1).map(|(x, y)| x * y).sum::<f32>()
+}
+
+fn axpy(y: &mut [f32], a: f32, x: &[f32]) {
+    for (y, x) in y.iter_mut().zip(x) {
+        *y += a * x;
+    }
+}
+
+fn softmax(w: &[Vec<f32>], x: &[f32], p: &mut [f32]) {
+    let mut top = f32::MIN;
+    for (p, w) in p.iter_mut().zip(w) {
+        *p = dot(&w[..x.len()], x) + w[x.len()];
+        top = top.max(*p);
+    }
+    let mut s = 0.0;
+    for p in p.iter_mut() {
+        *p = (*p - top).exp();
+        s += *p;
+    }
+    for p in p.iter_mut() {
+        *p /= s;
+    }
+}
+
+/// How many pixels of each cell are not glass.
+fn tissue_cells(w: usize, h: usize, cell: usize, glass: &[bool]) -> Vec<u32> {
+    let cols = w.div_ceil(cell);
+    let mut out = vec![0u32; cols * h.div_ceil(cell)];
+    for y in 0..h {
+        for x in 0..w {
+            out[y / cell * cols + x / cell] += u32::from(!glass[y * w + x]);
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------- drafts and held-out slides
+
+/// The feature property of an example an agent drafted and no person has
+/// approved: `{"by": who}`.
+pub const DRAFT: &str = "draft";
+
+pub fn is_draft(f: &Value) -> bool {
+    !f["properties"][DRAFT].is_null()
+}
+
+/// Mark every draft in a feature list as approved by `who` (who drafted it
+/// stays with it as `approved.drafted_by`). Returns how many there were.
+pub fn approve_drafts(features: &mut [Value], who: &str, at: &str) -> usize {
+    let mut n = 0;
+    for f in features {
+        if let Some(p) = f["properties"].as_object_mut()
+            && let Some(d) = p.remove(DRAFT)
+        {
+            p.insert(
+                "approved".into(),
+                json!({ "by": who, "at": at, "drafted_by": d["by"] }),
+            );
+            n += 1;
+        }
+    }
+    n
+}
+
+/// The slide pair that keeps a slide out of training: `Classifier use` =
+/// `held out`, under any source.
+pub const KEY_USE: &str = "Classifier use";
+pub const HELD_OUT: &str = "held out";
+
+pub fn held_out(slide: &crate::Slide) -> bool {
+    slide
+        .metadata
+        .iter()
+        .any(|kv| kv.key.eq_ignore_ascii_case(KEY_USE) && kv.value.eq_ignore_ascii_case(HELD_OUT))
+}
+
+/// How a classifier did on one class: `dice` weighs what it missed and
+/// what it wrongly added together, 1 being perfect agreement.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ClassScore {
+    pub dice: f64,
+    /// Of the area it called this class, the share people did too.
+    pub precision: f64,
+    /// Of the area people called this class, the share it found.
+    pub recall: f64,
+}
+
+/// A classifier's map against the areas people drew, over held-out slides.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Score {
+    pub slides: usize,
+    pub classes: BTreeMap<String, ClassScore>,
+    /// Share of the labelled pixels it labels as people did.
+    pub accuracy: f64,
+    /// Pixels by people's class (row) and its class (column), in the
+    /// classifier's class order.
+    pub pixels: Vec<Vec<u64>>,
+}
+
+impl Score {
+    /// From one [`PixelClassifier::tally`] per slide.
+    pub fn of(classes: &[ClassInfo], tallies: &[Vec<Vec<u64>>]) -> Self {
+        let k = classes.len();
+        let mut m = vec![vec![0u64; k]; k];
+        for t in tallies {
+            for (a, b) in m.iter_mut().flatten().zip(t.iter().flatten()) {
+                *a += b;
+            }
+        }
+        let share = |a: u64, b: u64| if b == 0 { 0.0 } else { a as f64 / b as f64 };
+        let out = classes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| {
+                let truth: u64 = m[i].iter().sum();
+                let called: u64 = m.iter().map(|r| r[i]).sum();
+                // A class nobody drew on these slides has no score.
+                (truth > 0).then(|| {
+                    let s = ClassScore {
+                        dice: share(2 * m[i][i], truth + called),
+                        precision: share(m[i][i], called),
+                        recall: share(m[i][i], truth),
+                    };
+                    (c.name.clone(), s)
+                })
+            })
+            .collect();
+        let right = (0..k).map(|i| m[i][i]).sum();
+        Score {
+            slides: tallies.len(),
+            classes: out,
+            accuracy: share(right, m.iter().flatten().sum()),
+            pixels: m,
+        }
+    }
+}
+
 // ------------------------------------------------------------- the classifier
+
+/// Most example cells kept per class and image, for a pretrained network.
+pub const MAX_CELLS: usize = 400;
+
+fn check_classes(classes: &[ClassInfo]) -> Result<(), String> {
+    match classes.len() {
+        0 | 1 => Err("a pixel classifier needs at least two classes".into()),
+        2..=32 => Ok(()),
+        _ => Err("a pixel classifier takes at most 32 classes".into()),
+    }
+}
+
+fn share_right(right: usize, of: usize) -> f64 {
+    if of == 0 {
+        1.0
+    } else {
+        right as f64 / of as f64
+    }
+}
+
+fn glass_of(img: &Rgb) -> Vec<bool> {
+    img.pixels
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| is_glass(p))
+        .collect()
+}
 
 /// A person's examples on one image: the image and, per class index,
 /// the regions they drew in its pixels.
@@ -445,12 +839,7 @@ impl PixelClassifier {
         um_per_px: f64,
         examples: &[Examples],
     ) -> Result<Self, String> {
-        if classes.len() < 2 {
-            return Err("a pixel classifier needs at least two classes".into());
-        }
-        if classes.len() > 32 {
-            return Err("a pixel classifier takes at most 32 classes".into());
-        }
+        check_classes(&classes)?;
         // Count each class's example pixels first, to thin them evenly.
         let mut total = vec![0usize; classes.len()];
         for ex in examples {
@@ -504,38 +893,173 @@ impl PixelClassifier {
             .zip(&vy)
             .filter(|(x, y)| forest.predict(x) == **y)
             .count();
-        let accuracy = if vx.is_empty() {
-            1.0
-        } else {
-            right as f64 / vx.len() as f64
+        let accuracy = share_right(right, vx.len());
+        Ok(Self::new(
+            name, classes, um_per_px, forest, None, &ys, accuracy,
+        ))
+    }
+
+    /// Learn `classes` from what `encoder` sees in the examples' cells. At
+    /// most [`MAX_CELLS`] cells per class and image are kept, spread
+    /// evenly; one in five is held back to measure the accuracy.
+    pub fn train_with(
+        name: &str,
+        classes: Vec<ClassInfo>,
+        um_per_px: f64,
+        examples: &[Examples],
+        encoder: &dyn Encoder,
+    ) -> Result<Self, String> {
+        check_classes(&classes)?;
+        let (k, cell) = (classes.len(), encoder.cell());
+        let (mut xs, mut ys): (Vec<Vec<f32>>, Vec<u8>) = Default::default();
+        for ex in examples {
+            let (cols, rows) = (
+                ex.image.width.div_ceil(cell),
+                ex.image.height.div_ceil(cell),
+            );
+            let mut votes = vec![0u32; cols * rows * k];
+            for (c, region) in &ex.regions {
+                for (x, y) in inside(&ex.image, region) {
+                    votes[(y / cell * cols + x / cell) * k + c] += 1;
+                }
+            }
+            // A cell is an example when half of it is of one class.
+            let half = (cell * cell).div_ceil(2) as u32;
+            let mut of: Vec<Vec<usize>> = vec![Vec::new(); k];
+            for (i, v) in votes.chunks_exact(k).enumerate() {
+                if let Some(c) = v.iter().position(|n| *n >= half) {
+                    of[c].push(i);
+                }
+            }
+            let mut want: BTreeMap<usize, u8> = BTreeMap::new();
+            for (c, cells) in of.iter().enumerate() {
+                let n = cells.len().min(MAX_CELLS);
+                want.extend((0..n).map(|j| (cells[j * cells.len() / n], c as u8)));
+            }
+            if want.is_empty() {
+                continue;
+            }
+            let e = encoder.embed(&ex.image, &|c, r| want.contains_key(&(r * cols + c)))?;
+            for (i, c) in want {
+                xs.push(e.data[i * e.dim..(i + 1) * e.dim].to_vec());
+                ys.push(c);
+            }
+        }
+        for (i, c) in classes.iter().enumerate() {
+            if !ys.contains(&(i as u8)) {
+                return Err(format!(
+                    "draw some {} first: the classifier learns each class from annotations of it, at least {:.0} µm across",
+                    c.name,
+                    cell as f64 * um_per_px
+                ));
+            }
+        }
+        let held = |i: usize| i % 5 == 4;
+        let pick = |back: bool| -> (Vec<Vec<f32>>, Vec<u8>) {
+            (0..xs.len())
+                .filter(|i| held(*i) == back)
+                .map(|i| (xs[i].clone(), ys[i]))
+                .unzip()
         };
+        let ((tx, ty), (vx, vy)) = (pick(false), pick(true));
+        let head = Head::train(encoder, &tx, &ty, k);
+        let mut p = vec![0f32; k];
+        let right = vx
+            .iter()
+            .zip(&vy)
+            .filter(|(x, y)| {
+                head.predict(x, &mut p);
+                p.iter().all(|q| *q <= p[usize::from(**y)])
+            })
+            .count();
+        let accuracy = share_right(right, vx.len());
+        Ok(Self::new(
+            name,
+            classes,
+            um_per_px,
+            Forest::default(),
+            Some(head),
+            &ys,
+            accuracy,
+        ))
+    }
+
+    fn new(
+        name: &str,
+        classes: Vec<ClassInfo>,
+        um_per_px: f64,
+        forest: Forest,
+        head: Option<Head>,
+        ys: &[u8],
+        accuracy: f64,
+    ) -> Self {
         let mut trained_on = BTreeMap::new();
-        for y in &ys {
+        for y in ys {
             *trained_on
                 .entry(classes[usize::from(*y)].name.clone())
                 .or_insert(0) += 1;
         }
-        Ok(PixelClassifier {
+        PixelClassifier {
             name: name.trim().to_owned(),
             classes,
             um_per_px,
             forest,
+            head,
+            from_drafts: false,
+            held_out: None,
             trained_on,
             accuracy,
             created_at: crate::time::now_rfc3339().unwrap_or_default(),
-        })
+        }
     }
 
-    /// Each pixel's class index, or [`NONE`] for glass.
+    /// The name of the pretrained network it needs, if any.
+    pub fn encoder(&self) -> Option<&str> {
+        self.head.as_ref().map(|h| h.encoder.as_str())
+    }
+
+    /// Each pixel's class index, or [`NONE`] for glass, with the network
+    /// it learnt from ([`PixelClassifier::encoder`]) if it did from one.
+    pub fn classify_with(&self, img: &Rgb, enc: Option<&dyn Encoder>) -> Result<Vec<u8>, String> {
+        let Some(head) = &self.head else {
+            return Ok(self.classify(img));
+        };
+        let enc = enc
+            .filter(|e| e.id() == head.encoder)
+            .ok_or_else(|| format!("{} needs the model {}", self.name, head.encoder))?;
+        head.classify(img, enc, &glass_of(img))
+    }
+
+    /// Pixels by people's class (row) and this classifier's (column), where
+    /// `map` has a class and `reference` areas say what is there. Where
+    /// areas of two classes overlap, the later one counts.
+    pub fn tally(
+        &self,
+        map: &[u8],
+        img: &Rgb,
+        reference: &[(usize, MultiPolygon<f64>)],
+    ) -> Vec<Vec<u64>> {
+        let k = self.classes.len();
+        let mut truth = vec![NONE; map.len()];
+        for (c, region) in reference {
+            for (x, y) in inside(img, region) {
+                truth[y * img.width + x] = *c as u8;
+            }
+        }
+        let mut out = vec![vec![0u64; k]; k];
+        for (t, m) in truth.iter().zip(map) {
+            if usize::from(*t) < k && usize::from(*m) < k {
+                out[usize::from(*t)][usize::from(*m)] += 1;
+            }
+        }
+        out
+    }
+
+    /// Each pixel's class index, or [`NONE`] for glass, for a classifier
+    /// that learnt from colour and texture.
     pub fn classify(&self, img: &Rgb) -> Vec<u8> {
         let mut out = vec![NONE; img.width * img.height];
-        let glass: Vec<bool> = img
-            .pixels
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|p| is_glass(p))
-            .collect();
+        let glass = glass_of(img);
         each_pixel(img, &|x, y| !glass[y * img.width + x], &mut |x, y, f| {
             out[y * img.width + x] = self.forest.predict(f);
         });
@@ -653,29 +1177,56 @@ pub fn is_classifier_feature(f: &Value, name: Option<&str>) -> bool {
     }
 }
 
-/// The non-glass pixels of `img` inside `region` (in its pixels).
+/// The non-glass pixels of `img` whose centres are inside `region` (in its
+/// pixels), row by row. Each part is filled on its own, so parts that
+/// overlap count once.
 fn inside(img: &Rgb, region: &MultiPolygon<f64>) -> Vec<(usize, usize)> {
     let Some(b) = geo::BoundingRect::bounding_rect(region) else {
         return Vec::new();
     };
-    let x0 = b.min().x.floor().max(0.0) as usize;
     let y0 = b.min().y.floor().max(0.0) as usize;
-    let x1 = (b.max().x.ceil().max(0.0) as usize).min(img.width);
     let y1 = (b.max().y.ceil().max(0.0) as usize).min(img.height);
+    // Where each part's outline crosses each row's centre line.
+    let rows = y1.saturating_sub(y0);
+    let mut spans: Vec<Vec<(f64, f64)>> = vec![Vec::new(); rows];
+    for part in region {
+        let mut cross: Vec<Vec<f64>> = vec![Vec::new(); rows];
+        for ring in std::iter::once(part.exterior()).chain(part.interiors()) {
+            for l in ring.lines() {
+                let (a, b) = if l.start.y <= l.end.y {
+                    (l.start, l.end)
+                } else {
+                    (l.end, l.start)
+                };
+                // Rows whose centre is in [a.y, b.y).
+                let first = ((a.y - 0.5).ceil().max(y0 as f64)) as usize;
+                let last = ((b.y - 0.5).ceil().clamp(y0 as f64, y1 as f64)) as usize;
+                for y in first..last {
+                    let t = (y as f64 + 0.5 - a.y) / (b.y - a.y);
+                    cross[y - y0].push(a.x + t * (b.x - a.x));
+                }
+            }
+        }
+        for (row, mut c) in cross.into_iter().enumerate() {
+            c.sort_by(f64::total_cmp);
+            spans[row].extend(c.as_chunks::<2>().0.iter().map(|p| (p[0], p[1])));
+        }
+    }
     let mut out = Vec::new();
-    for y in y0..y1 {
-        for x in x0..x1 {
-            let i = (y * img.width + x) * 3;
-            if is_glass(&img.pixels[i..i + 3]) {
-                continue;
+    for (row, mut spans) in spans.into_iter().enumerate() {
+        let y = y0 + row;
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut next = 0usize;
+        for (a, b) in spans {
+            let from = ((a - 0.5).ceil().max(0.0) as usize).max(next);
+            let to = ((b - 0.5).ceil().max(0.0) as usize).min(img.width);
+            for x in from..to {
+                let i = (y * img.width + x) * 3;
+                if !is_glass(&img.pixels[i..i + 3]) {
+                    out.push((x, y));
+                }
             }
-            let c = Point::from(Coord {
-                x: x as f64 + 0.5,
-                y: y as f64 + 0.5,
-            });
-            if region.contains(&c) {
-                out.push((x, y));
-            }
+            next = next.max(to);
         }
     }
     out
@@ -715,6 +1266,123 @@ mod tests {
         MultiPolygon(vec![
             Rect::new(coord! { x: x0, y: y0 }, coord! { x: x1, y: y1 }).to_polygon(),
         ])
+    }
+
+    fn two_classes() -> Vec<ClassInfo> {
+        [("Tumor", "#c83232"), ("Stroma", "#96c896")]
+            .map(|(name, color)| ClassInfo {
+                name: name.into(),
+                color: color.into(),
+            })
+            .to_vec()
+    }
+
+    /// Stands in for a pretrained network: each cell's mean colour.
+    struct Mean;
+
+    impl Encoder for Mean {
+        fn id(&self) -> &str {
+            "mean"
+        }
+
+        fn cell(&self) -> usize {
+            10
+        }
+
+        fn embed(
+            &self,
+            img: &Rgb,
+            want: &(dyn Fn(usize, usize) -> bool + Sync),
+        ) -> Result<Embedding, String> {
+            let (cols, rows) = (img.width.div_ceil(10), img.height.div_ceil(10));
+            let mut data = vec![0f32; cols * rows * 3];
+            for r in 0..rows {
+                for c in 0..cols {
+                    if !want(c, r) {
+                        continue;
+                    }
+                    let mut n = 0f32;
+                    let o = &mut data[(r * cols + c) * 3..][..3];
+                    for y in r * 10..((r + 1) * 10).min(img.height) {
+                        for x in c * 10..((c + 1) * 10).min(img.width) {
+                            n += 1.0;
+                            for (o, v) in o.iter_mut().zip(&img.pixels[(y * img.width + x) * 3..]) {
+                                *o += f32::from(*v);
+                            }
+                        }
+                    }
+                    o.iter_mut().for_each(|o| *o /= n);
+                }
+            }
+            Ok(Embedding {
+                cols,
+                rows,
+                dim: 3,
+                data,
+            })
+        }
+    }
+
+    #[test]
+    fn learns_from_a_pretrained_network_and_scores_against_people() {
+        let (w, h) = (200, 140);
+        let px = tissue(w, h);
+        let img = || Rgb {
+            width: w,
+            height: h,
+            pixels: &px,
+        };
+        let ex = Examples {
+            image: img(),
+            regions: vec![
+                (0, rect(10.0, 40.0, 60.0, 90.0)),
+                (1, rect(130.0, 60.0, 190.0, 120.0)),
+            ],
+        };
+        let c = PixelClassifier::train_with("tissue", two_classes(), 2.0, &[ex], &Mean).unwrap();
+        assert_eq!(c.encoder(), Some("mean"));
+        assert_eq!(c.trained_on["Tumor"], 25);
+        assert!(c.accuracy > 0.99);
+        // It needs the network it learnt from.
+        assert!(c.classify_with(&img(), None).unwrap_err().contains("mean"));
+        let map = c.classify_with(&img(), Some(&Mean)).unwrap();
+        assert!(map[..16 * w].iter().all(|&m| m == NONE));
+        // What people drew: tumour on the left but for a strip they called
+        // stroma, which the classifier gets wrong.
+        let truth = [
+            (0, rect(0.0, 0.0, 100.0, 140.0)),
+            (1, rect(100.0, 0.0, 200.0, 140.0)),
+            (1, rect(0.0, 40.0, 20.0, 60.0)),
+        ];
+        let s = Score::of(&c.classes, &[c.tally(&map, &img(), &truth)]);
+        assert_eq!(s.slides, 1);
+        // Glass is not scored; the strip is 400 of 24,800 pixels.
+        assert_eq!(s.pixels.iter().flatten().sum::<u64>(), 200 * 124);
+        // Cells half on the glass may go either way.
+        assert_eq!(s.pixels[1][0], 400);
+        assert!(s.pixels[0][1] < 600, "{s:?}");
+        let right = (s.pixels[0][0] + s.pixels[1][1]) as f64;
+        assert!((s.accuracy - right / 24800.0).abs() < 1e-9);
+        let t = &s.classes["Tumor"];
+        assert!((t.recall - s.pixels[0][0] as f64 / 12000.0).abs() < 1e-9);
+        assert!(t.precision > t.recall && t.dice > t.recall && t.dice < t.precision);
+        // Kept as JSON and read back the same.
+        let j = serde_json::to_string(&c).unwrap();
+        assert_eq!(serde_json::from_str::<PixelClassifier>(&j).unwrap(), c);
+    }
+
+    #[test]
+    fn drafts_wait_for_a_person_and_held_out_slides_are_marked() {
+        let mut f = vec![
+            json!({"properties": {"draft": {"by": "agent"}}}),
+            json!({"properties": {}}),
+        ];
+        assert!(is_draft(&f[0]) && !is_draft(&f[1]));
+        assert_eq!(approve_drafts(&mut f, "ann", "now"), 1);
+        assert!(!is_draft(&f[0]));
+        assert_eq!(f[0]["properties"]["approved"]["by"], "ann");
+        assert_eq!(f[0]["properties"]["approved"]["drafted_by"], "agent");
+        assert!(f[1]["properties"]["approved"].is_null());
     }
 
     #[test]

@@ -229,7 +229,8 @@ and agents can check that a display change read nothing.
   `PATINA_TEST_CYCIF` (MCMICRO `exemplar-001-cycle-06.ome.tiff`, keep its
   file name: the OME-XML refers to it), `PATINA_TEST_CYCIF_MARKERS`
   (`markers.csv`) and `PATINA_TEST_MODELS` (and `PATINA_MODELS`, a folder
-  with `stardist-fluo` from `scripts/export-stardist-onnx.py`) are set. On
+  with the `stardist-fluo` model, downloaded as
+  [Installing the models](analysis.md#installing-the-models) describes) are set. On
   2026-12-12 it detected 2,278 nuclei on `DNA_6` in 2.8 s, measured 16 values
   per cell in 0.2 s (release build, cloud CPU), and Otsu-log called 35% ELANE+,
   14% CD57+ and 41% CD45+.

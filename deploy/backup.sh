@@ -8,6 +8,15 @@
 # docs/deploy.md shows how). Run it from cron, for example:
 #   17 3 * * * /opt/patina/deploy/backup.sh /opt/patina/data r2:patina-backups/nightly
 # Keeps one folder per weekday, so a week of history, overwritten weekly.
+#
+# DICOM files and de-identified copies are too big to keep seven times. They
+# go to files/ once, and each night only what is new is sent. What was
+# deleted or replaced on the server since the night before moves to
+# files-removed/<weekday>/ and is gone a week later, so a file deleted here
+# does not stay in the backup for good.
+#
+# Slides that Patina reads where they lie (slide folders, buckets) are not in
+# the data folder, and not in this backup.
 set -euo pipefail
 
 DATA=${1:?data folder}
@@ -33,6 +42,21 @@ fi
 cp "$DATA"/server.toml "$SNAP/" 2>/dev/null || true
 [ -d "$DATA/theme" ] && cp -r "$DATA/theme" "$SNAP/"
 
+# The archive's index. The files it lists are sent below.
+if [ -f "$DATA/dicom/index.db" ]; then
+  mkdir -p "$SNAP/dicom"
+  sqlite3 "$DATA/dicom/index.db" ".backup '$SNAP/dicom/index.db'"
+fi
+
 DAY=$(date -u +%a)
+# Files after the databases were copied, so that every file a database names
+# is there. Half-written files and the public IDC index are left out.
+rclone delete "$DEST/files-removed/$DAY" --s3-no-check-bucket 2>/dev/null || true
+for d in dicom deidentified; do
+  [ -d "$DATA/$d" ] || continue
+  rclone sync "$DATA/$d" "$DEST/files/$d" --s3-no-check-bucket \
+    --backup-dir "$DEST/files-removed/$DAY/$d" \
+    --exclude '/index.db*' --exclude '/idc/**' --exclude '*.part'
+done
 rclone sync "$SNAP" "$DEST/$DAY" --s3-no-check-bucket
 echo "Backed up $DATA to $DEST/$DAY"

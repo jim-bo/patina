@@ -105,6 +105,8 @@ mod headless;
 pub use headless::run_headless;
 #[cfg(not(target_arch = "wasm32"))]
 pub use viewer::profile_name;
-pub use viewer::{AgentSender, PageState, StartOptions, ViewerApp, automation_failed};
+pub use viewer::{
+    AgentSender, Approval, PageState, Reply, StartOptions, ViewerApp, automation_failed,
+};
 #[cfg(target_arch = "wasm32")]
 pub mod web;

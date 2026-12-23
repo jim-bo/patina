@@ -215,6 +215,14 @@
   async function registerWebMcp(tools) {
     const mc = document.modelContext || navigator.modelContext;
     if (!mc || typeof mc.registerTool !== "function") return 0;
+    // Nobody can tell which AI the browser's agent is, so a server that
+    // shows patient data only to AI it approved offers it nothing here.
+    try {
+      const r = await fetch("/api/v1/server");
+      if (r.ok && ["approved", "off"].includes((await r.json()).agents)) return 0;
+    } catch {
+      // No server behind the page (a published view-only site).
+    }
     const done = [];
     for (const t of tools) {
       const tool = {
