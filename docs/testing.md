@@ -193,6 +193,15 @@ its own process; `cargo test` runs the same tests, more slowly. Orthanc and
 Slurm, which a few tests need, are installed while the tests compile
 (`scripts/ci-test-services.sh`).
 
+**No private key may reach the repository**, which is public. A hook refuses
+a push whose commits hold one, as text or in base64, and the `no private
+keys` check looks again on every pull request. `scripts/dev-setup.sh` turns
+the hook on; without it, run `git config core.hooksPath .githooks` once per
+checkout. If the check on GitHub finds a key, it is already public: revoke
+it, because deleting it is not enough.
+
+    node scripts/check-secrets.mjs          # look through the files now
+
 **A pull request runs only the checks its files can affect**; main runs all
 of them. `scripts/test-plan.mjs` picks: a crate's tests run when the change
 touches that crate or one it is built on, as `cargo metadata` reports them.

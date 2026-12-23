@@ -16,6 +16,7 @@
 #   - Playwright for Node, only if `require("playwright")` fails (cloud
 #     sessions come with it and a matching Chromium);
 #   - numpy/tifffile/imagecodecs for the OME fixtures.
+# It also turns on the hook that refuses to push a private key.
 # Then it builds, without debug info (debug info fills a cloud session's
 # disk): the native app and server, the browser bundle, and the synthetic
 # test data in test-data/synthetic (scripts/make-synthetic-data.mjs).
@@ -28,6 +29,9 @@ tools_only=0
 SUDO=""
 [ "$(id -u)" = 0 ] || SUDO="sudo"
 say() { printf '== %s\n' "$*"; }
+
+# Refuse to push a private key (scripts/check-secrets.mjs).
+git config core.hooksPath .githooks
 
 rust_version="$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 if ! command -v rustup >/dev/null; then

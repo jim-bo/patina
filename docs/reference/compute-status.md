@@ -26,7 +26,7 @@ The implementer's guide is [docs/compute.md](../compute.md).
 - GCP is the first cloud: the only one with personal credentials today. The
   sandbox project is `google-agentic`.
 - Access to it is meant to be a service account key saved as the environment
-  variable `GCP_SA_KEY_JSON` in the project's cloud environment settings
+  variable `GCP_SA_KEY_B64`, in base64, in the project's cloud environment settings
   (never pasted into chat, never in a file in the repo). A session started
   after the key is saved can use it.
 - Nothing that costs money runs without the owner's OK. Only public slides go
@@ -92,8 +92,8 @@ gcloud iam service-accounts keys create patina-tests-key.json --iam-account=$SA
 
 Then:
 
-1. Save the key file's contents as `GCP_SA_KEY_JSON` in the cloud
-   environment's settings.
+1. Save the key file in base64 (`base64 < patina-tests-key.json`) as
+   `GCP_SA_KEY_B64` in the cloud environment's settings.
 2. Delete the file.
 3. Set a budget alert of about $20.
 
