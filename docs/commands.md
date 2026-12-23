@@ -223,7 +223,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `layers.list` | List layers | yes | yes |  | The layers on the open slide, as the layer panel shows them: each source of detections, each catalog annotation layer, and the annotations drawn here, with title, description, who made it, method, licence, citation, count and classes. Use the id with layers.describe for the measurement columns. |
+| `layers.list` | List layers | yes | yes |  | The layers on the open slide, as the layer panel shows them: each source of detections, each catalog annotation layer, and the annotations drawn here, with title, description, who made it, method, licence, citation, count and classes. A catalog layer's classes list the published labels behind them, each with what it marks (an area, single cells, or no type of tissue), its standard term, how closely it fits that term, its meaning and sources; for cells without classes, `each` says what every shape is. Compare datasets only where both labels fit the same term. Use the id with layers.describe for the measurement columns. |
 | `layers.describe` | Describe layer | yes | yes |  | One layer's full record: what it is, who made it and how, licence and citation, its classes with counts and meanings, and (for detections) the measurement columns each object carries. |
 
 ## `lens`

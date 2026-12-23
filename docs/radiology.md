@@ -65,7 +65,8 @@ tasks, card, strip of images and zoom buttons around them.
 - Over a scan scrolling moves through slices and dragging sets the contrast;
   over a slide scrolling zooms. **Scroll** and **Drag** by the zoom buttons
   (**Swipe** on a phone) switch either to what the other does, and a hint says so
-  the first time. The browser remembers the choice.
+  the first time. **×** or **Esc** closes the hint, and no more of them come. The
+  browser remembers the choice.
 
 Drawing, cells and review are for slides only so far. The desktop app shows
 one at a time.

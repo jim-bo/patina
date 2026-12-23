@@ -43,7 +43,7 @@
   import Gestures from "../parts/Gestures.svelte";
   import { images, loadImages, siteScan } from "../lib/images.svelte.js";
   import { flip, remember, next, sideBySide } from "../lib/flip.svelte.js";
-  import { WORD, choose, noticed, restore } from "../lib/gestures.svelte.js";
+  import { WORD, choose, dismiss, noticed, restore } from "../lib/gestures.svelte.js";
 
   let { projects } = $props();
   let canvas, root;
@@ -240,6 +240,12 @@
       ui.palette = !ui.palette;
       return;
     }
+    if (e.key === "Escape" && ui.hint && !ui.palette && !e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) {
+      e.preventDefault();
+      e.stopPropagation();
+      dismiss();
+      return;
+    }
     // X: the patient's next kind of image. Backslash: side by side.
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || route.name !== "viewer" || ui.palette || !flips) return;
     if (e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) return;
@@ -389,7 +395,7 @@
     {/if}
     {#if ui.notice}<div class="toast" role="status">{ui.notice}</div>{/if}
     {#if ui.hint && !opening}
-      <div class="toast ask" role="status"><span>{ui.hint.text}</span><button onclick={() => choose(ui.hint.kind, ui.hint.gesture, ui.hint.other).catch(say)}>{WORD[ui.hint.other]} instead</button></div>
+      <div class="toast ask" role="status"><span>{ui.hint.text}</span><button onclick={() => choose(ui.hint.kind, ui.hint.gesture, ui.hint.other).catch(say)}>{WORD[ui.hint.other]} instead</button><button class="shut" aria-label="Close hint" title="Close (Esc)" onclick={() => { dismiss(); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
     {/if}
     {#if paused && !scanOnly && !opening}
       <section class="float usage" aria-label="Close-ups paused">

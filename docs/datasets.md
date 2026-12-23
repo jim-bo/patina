@@ -206,8 +206,8 @@ Patina can add these to a project along with the slides.
 
 | Dataset | Annotations | Made by |
 | --- | --- | --- |
-| `camelyon16` | Tumour contours | Pathologists at Radboud UMC and UMC Utrecht |
-| `camelyon17` | Tumour contours | Pathologists of the CAMELYON17 challenge |
+| `camelyon16` | Tumour contours | The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists |
+| `camelyon17` | Tumour contours | The CAMELYON17 team at Radboud UMC |
 | `monkey` | Monocytes and lymphocytes | The MONKEY challenge team |
 | `orion-crc` | Cells (MCMICRO single-cell table) | Lin, Chen, Campton et al. 2023 (Laboratory of Systems Pharmacology, Harvard Medical School) |
 | `tcga-uvm` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |

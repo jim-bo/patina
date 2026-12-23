@@ -2,9 +2,11 @@
   // The slide's annotations: click to select one and go to it.
   import { ui, selectedIds, pick, featureName, featureClass, classColor, area } from "../lib/shell.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
+  import Labels from "./Labels.svelte";
   let { done = () => {} } = $props();
   const sel = $derived(selectedIds());
 </script>
+<Labels />
 {#if ui.features.length}
   <ul class="anns" aria-label="Annotations">
     {#each ui.features as f (f.id)}

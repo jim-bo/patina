@@ -643,7 +643,19 @@ fn catalog_layers_get_their_own_card_and_shift_digits_pick_a_class() {
     assert_eq!(c16["title"], "Tumour contours");
     assert_eq!(c16["licence"], "CC0-1.0");
     assert!(c16["method"].as_str().unwrap().contains("by hand"), "{c16}");
-    assert_eq!(c16["classes"][0]["meaning"], "Metastatic tumour region");
+    // What the mapping says about the published label. These shapes carry
+    // only their class, as ones loaded before mappings do.
+    let label = &c16["classes"][0]["published"][0];
+    assert_eq!(label["published"], "Tumor", "{c16}");
+    assert_eq!(
+        (&label["count"], &label["kind"]),
+        (&json!(2), &json!("region"))
+    );
+    assert_eq!(
+        (&label["code"], &label["fit"]),
+        (&json!("C9305"), &json!("narrower"))
+    );
+    assert!(!label["sources"].as_array().unwrap().is_empty());
     assert_eq!(layers[1]["title"], "My annotations");
     assert_eq!(layers[1]["count"], 1);
     let err = h
@@ -656,7 +668,15 @@ fn catalog_layers_get_their_own_card_and_shift_digits_pick_a_class() {
     h.run_steps(10);
     assert!(h.query_by_label("About this layer").is_some());
     assert!(
-        h.query_by_label_contains("Drawn by hand by pathologists")
+        h.query_by_label_contains("Drawn by hand by a lab technician")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label_contains("Published as \"Tumor\" (2)")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label("Malignant Neoplasm (NCI Thesaurus C9305), the label is narrower")
             .is_some()
     );
     assert!(h.query_by_label("Copy citation").is_some());

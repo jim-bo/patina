@@ -1315,7 +1315,15 @@ fn card_note(ui: &mut egui::Ui, text: &str) {
 
 /// One legend row: eye (switches the class everywhere), swatch, name,
 /// count. Returns true when the eye was clicked.
-fn legend_row(ui: &mut egui::Ui, shown: bool, color: [u8; 3], label: &str, n: usize) -> bool {
+/// `hint` is what the class means, on hover; empty for nothing to say.
+fn legend_row(
+    ui: &mut egui::Ui,
+    shown: bool,
+    color: [u8; 3],
+    label: &str,
+    n: usize,
+    hint: &str,
+) -> bool {
     let mut clicked = false;
     ui.horizontal(|ui| {
         clicked = eye(ui, shown, label);
@@ -1323,7 +1331,10 @@ fn legend_row(ui: &mut egui::Ui, shown: bool, color: [u8; 3], label: &str, n: us
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.weak(thousands(n)).on_hover_text("How many on the slide");
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add(egui::Label::new(label).truncate());
+                let r = ui.add(egui::Label::new(label).truncate());
+                if !hint.is_empty() {
+                    r.on_hover_text(hint);
+                }
             });
         });
     });
@@ -1363,9 +1374,13 @@ fn detection_card(
             format!("{} · {} {what}", d.maker, thousands(d.count))
         };
         card_note(ui, &line);
+        let every = patina_core::labels::card(&d.tag, patina_core::labels::EVERY)
+            .map(|c| c.lines().join("\n"))
+            .unwrap_or_default();
         for (class, color, n) in &d.classes {
             let shown = !layers.filter.hidden_classes.contains(class);
-            if legend_row(ui, shown, *color, class_label(class, true), *n) {
+            let hint = if class.is_empty() { &every } else { "" };
+            if legend_row(ui, shown, *color, class_label(class, true), *n, hint) {
                 flip(&mut layers.filter.hidden_classes, class);
             }
         }
@@ -1455,9 +1470,11 @@ fn catalog_card(
         if let Some(d) = &first.description {
             ui.label(egui::RichText::new(d).small()).on_hover_text(tag);
         }
+        let hints = crate::layer_info::class_hints(shapes.iter().copied(), tag);
         for (class, color, n) in annotation_legend(set, shapes.iter().copied()) {
             let shown = !layers.filter.hidden_classes.contains(&class);
-            if legend_row(ui, shown, color, class_label(&class, false), n) {
+            let hint = hints.get(&class).map_or("", String::as_str);
+            if legend_row(ui, shown, color, class_label(&class, false), n, hint) {
                 flip(&mut layers.filter.hidden_classes, &class);
             }
         }
@@ -1519,6 +1536,43 @@ pub fn layers(
         }
     }
     run
+}
+
+/// What the dataset's mapping says about one published label, under its
+/// class in the details window.
+fn label_facts(ui: &mut egui::Ui, card: &Value) {
+    let small = |s: &str| egui::RichText::new(s).small();
+    ui.indent(card["published"].as_str().unwrap_or(""), |ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let mut line = |s: String| ui.add(egui::Label::new(small(&s)).wrap());
+        if let Some(m) = card["meaning"].as_str() {
+            line(m.to_owned());
+        }
+        let marks = card["marks"].as_str().unwrap_or("");
+        match card["published"].as_str().filter(|p| !p.is_empty()) {
+            Some(p) => {
+                let n = thousands(card["count"].as_u64().unwrap_or(0) as usize);
+                line(format!("Published as \"{p}\" ({n}). {marks}."));
+            }
+            None => {
+                line(format!("{marks}."));
+            }
+        }
+        if let (Some(s), Some(url)) = (card["standard"].as_str(), card["url"].as_str()) {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(small("Standard term:"));
+                ui.hyperlink_to(small(s), url);
+            });
+        }
+        for s in card["sources"].as_array().into_iter().flatten() {
+            if let (Some(t), Some(url)) = (s["text"].as_str(), s["url"].as_str()) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(small("Source:"));
+                    ui.hyperlink_to(small(t), url);
+                });
+            }
+        }
+    });
 }
 
 /// The details window of one layer (its [`crate::layer_info`] record).
@@ -1588,10 +1642,13 @@ fn layer_details(ctx: &egui::Context, info: &Value, at: egui::Pos2, open: &mut b
                                             c["label"].as_str().unwrap_or(""),
                                             thousands(n)
                                         ));
-                                        if let Some(m) = c["meaning"].as_str() {
-                                            ui.weak(m);
-                                        }
                                     });
+                                    for p in c["published"].as_array().into_iter().flatten() {
+                                        label_facts(ui, p);
+                                    }
+                                }
+                                if info["each"].is_object() {
+                                    label_facts(ui, &info["each"]);
                                 }
                             });
                             ui.end_row();
@@ -1672,7 +1729,7 @@ fn my_annotations_card(
         }
         for (class, color, n) in annotation_legend(set, mine.iter().copied()) {
             let shown = !layers.filter.hidden_classes.contains(&class);
-            if legend_row(ui, shown, color, class_label(&class, false), n) {
+            if legend_row(ui, shown, color, class_label(&class, false), n, "") {
                 flip(&mut layers.filter.hidden_classes, &class);
             }
         }

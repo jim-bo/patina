@@ -67,10 +67,8 @@ role = "sidecar"
 [[layers]]
 id = "tumour-contours"
 title = "Tumour contours"
-maker = "Pathologists at Radboud UMC and UMC Utrecht"
+maker = "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists"
 role = "annotation"
 format = "asap-xml"
 description = "Tumour regions outlined by hand on the training and test slides with metastases; exclusion regions mark areas inside a contour that are not tumour."
-method = "Drawn by hand by pathologists in ASAP, the challenge's annotation tool"
-meanings = { "Tumor" = "Metastatic tumour region", "Exclusion" = "Area inside a tumour contour that is not tumour" }
-classes = { "Tumor" = "Tumor", "_0" = "Tumor", "_1" = "Tumor", "_2" = "Exclusion", "Exclusion" = "Exclusion" }
+method = "Drawn by hand by a lab technician and a clinical PhD student, helped by a cytokeratin stain; each one inspected by one of two breast pathologists"

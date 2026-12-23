@@ -23,6 +23,7 @@
 //! publishes it. Each cell is drawn as the ellipse its axes describe, and
 //! its markers become `Cell: <marker> mean` columns for gating.
 
+use patina_core::labels;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -52,10 +53,6 @@ pub struct Layer {
     /// `dicom-ann` and `cell-table` layers.
     #[serde(default = "annotations")]
     pub becomes: String,
-    /// The source's group or class names mapped to Patina classes; names
-    /// not listed keep their own name.
-    #[serde(default)]
-    pub classes: std::collections::BTreeMap<String, String>,
     /// Licence when it differs from the dataset's.
     #[serde(default)]
     pub licence: String,
@@ -68,9 +65,6 @@ pub struct Layer {
     /// The paper to cite for the labels when it differs from the dataset's.
     #[serde(default)]
     pub citation: String,
-    /// What each Patina class means in this layer, by class name.
-    #[serde(default)]
-    pub meanings: std::collections::BTreeMap<String, String>,
 }
 
 fn annotations() -> String {
@@ -201,7 +195,6 @@ impl Layer {
             "citation": or(&self.citation, &entry.citation),
             "homepage": entry.homepage,
             "dataset": format!("{} {}", entry.title, entry.version),
-            "meanings": self.meanings,
         })
     }
 
@@ -242,10 +235,10 @@ impl Layer {
             .into_iter()
             .enumerate()
             .map(|(i, s)| {
-                let class = s
-                    .group
-                    .as_deref()
-                    .map(|g| self.classes.get(g).cloned().unwrap_or_else(|| g.to_owned()));
+                // The dataset's mapping names the class; a label it does
+                // not list keeps its own name.
+                let known = s.group.as_deref().and_then(|g| labels::shown(&tag, g));
+                let class = known.map(|l| l.label.clone()).or_else(|| s.group.clone());
                 let mut props = json!({
                     "objectType": "annotation",
                     "isLocked": true,
@@ -266,7 +259,11 @@ impl Layer {
                     n.strip_prefix("Annotation ")
                         .is_some_and(|d| d.chars().all(|c| c.is_ascii_digit()))
                 });
+                // Hundreds of single cells need no numbers, which would
+                // cover the slide with name tags: their class says it all.
+                let numbered = known.is_none_or(|l| l.kind != "cell");
                 match (&s.name, &class) {
+                    (_, Some(_)) if generic && !numbered => {}
                     (_, Some(c)) if generic => {
                         let k = seen.entry(c.clone()).or_insert(0);
                         *k += 1;
@@ -276,7 +273,11 @@ impl Layer {
                     _ => {}
                 }
                 if let Some(c) = class {
-                    props["classification"] = json!({"name": c, "color": class_color(&c)});
+                    let color = known.map_or([255, 200, 0], |l| l.rgb());
+                    props["classification"] = json!({"name": c, "color": color});
+                }
+                if let Some(g) = &s.group {
+                    props["catalogLabel"] = labels::stamp(&tag, g);
                 }
                 json!({
                     "type": "Feature",
@@ -287,19 +288,6 @@ impl Layer {
             })
             .collect();
         Ok(json!({"type": "FeatureCollection", "features": features}))
-    }
-}
-
-/// Patina's colour for the classes layers use, so they match the defaults.
-fn class_color(name: &str) -> [u8; 3] {
-    match name {
-        "Tumor" => [200, 0, 0],
-        "Stroma" => [150, 200, 150],
-        // Dark grey vanished against H&E (N66); teal stands out on pink
-        // and purple.
-        "Necrosis" => [0, 180, 180],
-        "Exclusion" => [0, 120, 200],
-        _ => [255, 200, 0],
     }
 }
 
@@ -530,10 +518,6 @@ mod tests {
         let c16 = info("camelyon16", "tumour-contours");
         assert_eq!(c16["licence"], "CC0-1.0");
         assert_eq!(c16["citation"], "doi:10.1001/jama.2017.14585");
-        assert_eq!(
-            c16["meanings"]["Exclusion"],
-            "Area inside a tumour contour that is not tumour"
-        );
         let uvm = info("tcga-uvm", "nuclei");
         assert_eq!(uvm["licence"], "CC-BY-4.0");
         assert!(
@@ -558,7 +542,7 @@ mod tests {
         <Coordinate Order="2" X="200" Y="200.5" />
       </Coordinates>
     </Annotation>
-    <Annotation Name="Annotation 1" Type="Polygon" PartOfGroup="_2" Color="#64FE2E">
+    <Annotation Name="Annotation 1" Type="Polygon" PartOfGroup="Exclusion" Color="#64FE2E">
       <Coordinates>
         <Coordinate Order="0" X="120" Y="120" />
         <Coordinate Order="1" X="150" Y="120" />
@@ -613,6 +597,11 @@ mod tests {
         assert_eq!(f[0]["properties"]["name"], "Tumor 1");
         assert_eq!(f[1]["properties"]["name"], "Exclusion 1");
         assert_eq!(f[0]["properties"]["isLocked"], true);
+        // The published label stays on the shape, with its standard term.
+        assert_eq!(f[0]["properties"]["catalogLabel"]["published"], "Tumor");
+        assert_eq!(f[0]["properties"]["catalogLabel"]["code"], "C9305");
+        assert_eq!(f[1]["properties"]["catalogLabel"]["kind"], "cut-out");
+        assert!(f[2]["properties"]["catalogLabel"].is_null());
         assert_eq!(
             f[0]["properties"]["catalogLayer"],
             "camelyon16/tumour-contours"
@@ -626,6 +615,59 @@ mod tests {
         assert!(layer.row_for(&lock, "normal_001").is_none());
         let n = layer.coverage(&lock);
         assert!(n > 100 && n < 399, "{n}");
+    }
+
+    /// Labels that look alike keep apart, and one nobody mapped keeps its
+    /// name.
+    #[test]
+    fn tiger_labels_get_clean_classes() {
+        let e = crate::builtin()
+            .into_iter()
+            .find(|e| e.id == "tiger")
+            .unwrap();
+        let of = |g: &str| {
+            let xml = XML.replace("PartOfGroup=\"Tumor\"", &format!("PartOfGroup=\"{g}\""));
+            let fc = e.layers[0].features(&e, "s", &xml).unwrap();
+            fc["features"][0]["properties"]["classification"]["name"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(of("invasive tumor"), "Tumor");
+        assert_eq!(of("tumor-bulk"), "Tumor bulk");
+        assert_eq!(of("tumor-associated stroma"), "Stroma");
+        assert_eq!(of("inflamed stroma"), "Inflamed stroma");
+        assert_eq!(of("something new"), "something new");
+        // Single cells get no number.
+        let xml = XML.replace("=\"Tumor\"", "=\"lymphocytes and plasma cells\"");
+        let fc = e.layers[0].features(&e, "s", &xml).unwrap();
+        assert!(fc["features"][0]["properties"]["name"].is_null(), "{fc}");
+    }
+
+    /// Every label row is about a layer the catalog has, at its version.
+    #[test]
+    fn label_rows_name_real_layers() {
+        let all = crate::builtin();
+        for m in patina_core::mapping::builtin() {
+            let (id, version) = m.dataset.split_once('@').unwrap();
+            let e = all.iter().find(|e| e.id == id).unwrap();
+            assert_eq!(e.version, version, "{id}");
+            for r in &m.labels {
+                let l = e.layers.iter().find(|l| l.id == r.layer);
+                let l = l.unwrap_or_else(|| panic!("{id}: no layer {}", r.layer));
+                assert_eq!(l.detections(), r.source == labels::EVERY, "{id}/{}", l.id);
+            }
+        }
+        for e in &all {
+            for l in &e.layers {
+                let tag = l.tag(&e.id);
+                let mapped = patina_core::mapping::builtin().iter().any(|m| {
+                    m.dataset.split('@').next() == Some(&e.id)
+                        && m.labels.iter().any(|r| r.layer == l.id)
+                });
+                assert!(mapped, "{tag}: no labels in catalog/mappings/");
+            }
+        }
     }
 
     #[test]

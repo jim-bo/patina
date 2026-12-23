@@ -1,4 +1,5 @@
-//! Clean names for published channels and channel groups.
+//! Clean names for published channels and channel groups. A dataset's
+//! mapping also holds its annotation labels: see [`crate::labels`].
 //!
 //! A dataset's files name their channels however the publisher did
 //! (`06_CD68_Argo535`). A **mapping** (`catalog/mappings/<dataset>.toml`)
@@ -35,10 +36,32 @@ pub const KEY_MAPPING: &str = "Channel mapping";
 
 const MARKERS: &str = include_str!("../../../catalog/lists/markers.toml");
 /// Every file in `catalog/mappings/` (a test checks none is missing).
-const MAPPINGS: &[(&str, &str)] = &[(
-    "orion-crc.toml",
-    include_str!("../../../catalog/mappings/orion-crc.toml"),
-)];
+const MAPPINGS: &[(&str, &str)] = &[
+    (
+        "camelyon16.toml",
+        include_str!("../../../catalog/mappings/camelyon16.toml"),
+    ),
+    (
+        "camelyon17.toml",
+        include_str!("../../../catalog/mappings/camelyon17.toml"),
+    ),
+    (
+        "monkey.toml",
+        include_str!("../../../catalog/mappings/monkey.toml"),
+    ),
+    (
+        "orion-crc.toml",
+        include_str!("../../../catalog/mappings/orion-crc.toml"),
+    ),
+    (
+        "tcga-uvm.toml",
+        include_str!("../../../catalog/mappings/tcga-uvm.toml"),
+    ),
+    (
+        "tiger.toml",
+        include_str!("../../../catalog/mappings/tiger.toml"),
+    ),
+];
 
 /// A marker in the shared list.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -94,6 +117,10 @@ pub struct Mapping {
     pub channels: Vec<ChannelRow>,
     #[serde(default)]
     pub groups: Vec<GroupRow>,
+    /// The published labels of its annotation layers (see
+    /// [`crate::labels`]).
+    #[serde(default)]
+    pub labels: Vec<crate::labels::LabelRow>,
 }
 
 /// One published channel.
@@ -378,11 +405,12 @@ pub fn builtin() -> &'static [Mapping] {
     })
 }
 
-/// The shipped mapping of a catalog dataset at one version.
+/// The shipped mapping of a catalog dataset's channels at one version. A
+/// mapping of its annotation labels alone is not one.
 pub fn for_dataset(id: &str, version: &str) -> Option<&'static Mapping> {
     builtin()
         .iter()
-        .find(|m| m.dataset.split_once('@') == Some((id, version)))
+        .find(|m| !m.channels.is_empty() && m.dataset.split_once('@') == Some((id, version)))
 }
 
 /// The shipped mapping that knows every one of these published channel
@@ -393,7 +421,7 @@ pub fn for_channels<S: AsRef<str>>(published: &[S]) -> Option<&'static Mapping> 
         .flatten()
 }
 
-fn hex(s: &str) -> Option<[u8; 3]> {
+pub(crate) fn hex(s: &str) -> Option<[u8; 3]> {
     let v = u32::from_str_radix(s, 16).ok()?;
     (s.len() == 6).then_some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
 }
@@ -489,6 +517,7 @@ impl Mapping {
                 out.push(format!("group {}: colours are rrggbb, not {c:?}", g.name));
             }
         }
+        out.extend(crate::labels::check(self));
         out
     }
 
@@ -502,7 +531,7 @@ impl Mapping {
         }
     }
 
-    fn cite(&self, keys: &[String]) -> Vec<Evidence> {
+    pub(crate) fn cite(&self, keys: &[String]) -> Vec<Evidence> {
         keys.iter()
             .filter_map(|k| self.evidence.get(k).cloned())
             .collect()
