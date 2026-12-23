@@ -74,7 +74,7 @@ Every registration has a **status**, and only a verified one carries an error:
 
 | Status | Meaning |
 | --- | --- |
-| `verified` | An independent check matched the tissue in at least half of the places it looked at; the error is what it measured |
+| `verified` | An independent check matched the tissue in at least half of the places it looked at, or five or more check points were placed; the error is what was measured |
 | `not_verified` | No error is known. Too few places matched, the result is non-rigid (a warp is fitted to the same detail the check reads), or it comes from landmarks or an import |
 | `failed` | The slides could not be matched. What is saved is a rough guess, and no distance is given |
 
@@ -91,7 +91,8 @@ Three ways to make one:
   two a similarity, three or more an affine. Each landmark shows its
   residual in microns; the median is saved as the fit residual (from the
   fourth pair, when it means something). The status stays not verified, as
-  nothing but the landmarks themselves was compared.
+  nothing but the landmarks themselves was compared. Check points (below) can
+  verify it.
   `registration.add-landmark {"fixed_px": [x, y], "moving_px": [x, y]}`
   does the same for agents.
 - **Automatic.** **Compare > Register panes (rigid)** or **(non-rigid)**, or
@@ -106,6 +107,38 @@ Three ways to make one:
   (`moving_x,moving_y,fixed_x,fixed_y`, level-0 pixels, as written by
   `scripts/make-registration-pairs.py`) and Patina's own JSON (a transform or
   a whole registration, as written by `registration.export`).
+
+### Check points: measuring any alignment
+
+A warp cannot be checked automatically, and a landmark fit cannot be judged by
+its own landmarks. **Check points** can judge both: matching points that no
+alignment is ever fitted to.
+
+- **Place them:** **Compare > Place check points**, click a point in pane 0
+  and the same point in another pane, and repeat. Choosing the command again
+  stops. Agents use `registration.add-check-point`, and
+  `registration.import {"path": "points.csv", "check": true}` reads a file.
+- **They belong to the two slides**, not to one alignment. They can be placed
+  before anything is aligned, and every alignment of the pair is measured
+  against the same points, also when the alignment runs the other way round.
+- **With five or more**, an alignment's status becomes `verified` and its
+  error is the median and 90th percentile at the points, in place of Patina's
+  own check. A failed alignment stays failed unless the points put it within
+  30 µm. With fewer, each point's distance is shown but no error is given.
+- **Points it was fitted to do not count:** a check point within 5 µm of a
+  landmark of a landmark fit is left out for that fit.
+
+Each point shows how far off the alignment in use is there. Pick points by
+looking at the tissue in both slides. A point found by mapping it through the
+alignment being checked only confirms that alignment. Five points say little
+about folds and edges: spread them, and use 20 or more when the number matters.
+
+Fitting a landmark replaces the whole alignment, so `registration.add-landmark`
+refuses an automatic or imported registration and names the check point
+command instead.
+
+`compare.map-point {"point_px": [x, y]}` gives the matching place on the other
+slide, with how far to trust it.
 
 ## Overlay and lens
 
@@ -162,14 +195,30 @@ VALIS is MIT licensed; its copyright notice and credit are kept in
    ORB-style features (Harris corners, intensity-centroid orientation,
    rotated BRIEF). If too few matches agree, it falls back to aligning the
    tissue's centre and principal axes and says so.
-4. **Non-rigid step:** a dense displacement field between the processed
+4. **Second, finer fit:** one matching pixel of a whole slide is about 20 µm,
+   so the first fit is easily 10 µm off. Patina then measures the shift left at
+   up to 80 places at close to cell resolution, as the check below does, and
+   fits the same kind of transform to those shifts, twice. The fit minimises
+   distances rather than their squares, so a torn-off piece pulls on it less.
+   At the finest scale these places share no tissue with the checked ones (at
+   coarser scales they can), and the first fit is kept when the check finds
+   the second one worse. A small image has no room for
+   both sets of places; it is matched near its full resolution anyway and is
+   not fitted again. VALIS's micro-registration measures similar patches, but
+   to bend the image.
+5. **Non-rigid step:** a dense displacement field between the processed
    fixed image and the rigidly aligned moving one, about 2048 pixels across
    (VALIS's default size). VALIS uses OpenCV's DeepFlow optical flow; Patina
    uses coarse-to-fine symmetric demons on locally normalised images, with
    Gaussian regularisation and a confidence weight, so regions with no
-   structure in one stain (fat in DAPI) follow their neighbours. If the
-   field makes matched features worse, the rigid result is kept.
-5. **The check.** VALIS reports the distance between matched features (rTRE).
+   structure in one stain (fat in DAPI) follow their neighbours. **The bend is
+   kept only where it clearly beats the rigid result.** Patina measures the
+   shift each leaves at up to 120 places, at the scale of single cells, and
+   fades the field out around the places where rigid is better. So a slide with
+   a torn-off part is bent in that part only. When fewer than a tenth of the
+   places gain, the whole result stays rigid and says so. Neighbouring sections
+   share few cells, so they nearly always stay rigid.
+6. **The check.** VALIS reports the distance between matched features (rTRE).
    That is how well the fit follows its own points, so Patina keeps it only as
    the fit residual. To measure the error it looks at 40 places spread over
    the tissue and finds the shift left in each by normalised
@@ -197,10 +246,10 @@ pairs, against the identity at the landmarks' positions), with the defaults
 | --- | --- | --- | --- | --- | --- | --- |
 | Tile (0.325 µm/px), H&E ← warped H&E | non-rigid | 0.65 µm | 0.03 µm | 0.04 µm | not verified | 16 s |
 | Tile, IF ← warped H&E | non-rigid | 1.3 µm | 0.56 µm | 1.21 µm | not verified | 16 s |
-| Tile, IF ← H&E (same section) | similarity | 2 µm | 0.57 µm | 0.70 µm | 0.60 µm | 1 s |
+| Tile, IF ← H&E (same section) | similarity | 2 µm | 0.20 µm | 0.32 µm | 0.38 µm | 6 s |
 | Whole slide (10.4 µm/px), H&E ← warped H&E | non-rigid | 20.8 µm | 0.88 µm | 2.4 µm | not verified | 12 s |
 | Whole, IF ← warped H&E | non-rigid | 41.6 µm | 1.14 µm | 5.3 µm | not verified | 12 s |
-| Whole, IF ← H&E (same section) | similarity | 20.8 µm | 1.50 µm | 2.0 µm | 10.4 µm (one pixel) | 1 s |
+| Whole, IF ← H&E (same section) | similarity | 20.8 µm | 0.40 µm | 0.43 µm | 10.4 µm (one pixel) | 6 s |
 
 Targets are from the script's `pairs.json`: two pixels for the synthetic
 warps, 2 µm for the same section. The same-section "truth" is the released
@@ -217,7 +266,13 @@ section next to its multiplex one, already aligned by its authors. At
 from theirs. The check matches 26 of 40 places and reports 28 µm: the
 sections themselves differ, so it reads high rather than low. The non-rigid
 step makes this pair worse (11.5 µm from theirs), which is why a warp is never
-called verified.
+called verified. These figures are from before the second, finer fit. With
+another DNA channel of the same pair (cycle 10), that fit brings the similarity
+result from 13.7 to 7.8 µm of the authors' alignment, and 21 of 40 places match
+instead of 18.
+
+The [registration benchmark](https://github.com/jim-bo/patina/tree/main/e2e/registration-benchmark)
+scores 92 public pairs with known answers or no match.
 
 Shifts put in on purpose, as measured by the check on the places that match:
 
@@ -257,6 +312,9 @@ skip without them, and CI runs the synthetic tests instead.
 | `registration.list` / `registration.delete` | `registration` | registrations with status, error and details |
 | `registration.add-landmark` | `fixed_px`, `moving_px`, optional `fixed`, `moving`, `registration` | model, residuals in µm, status |
 | `registration.remove-landmark` | `registration`, `index` | as above |
+| `registration.add-check-point` / `registration.remove-check-point` | `fixed_px`, `moving_px` / `index`; optional `fixed`, `moving` | the points, and how far off each registration of the two is at every one |
+| `registration.check-points` | optional `fixed`, `moving` | as above |
+| `compare.map-point` | `point_px`, optional `from`, `to` | the point on the other slide in pixels and µm, status, trust, error |
 | `registration.import` / `registration.export` | `path`, `format` / `registration`, `path` | registration id |
 | `compare.overlay` | `slide`, `registration`, `opacity`, `visible`, `remove` | compare state |
 | `compare.lens` | `mode`, `radius`, `magnification`, `at`, `pane`, `off` | compare state |
@@ -284,10 +342,8 @@ wait on `registration.status`, `compare.link registered`, `compare.overlay`,
 
 ## Not yet
 
-- **Micro-registration:** VALIS can refine a whole-slide result on
-  high-resolution tiles. Patina measures there but does not refine yet, so
-  on large slides the rigid result is good to about 1/6 of a matching pixel
-  (5 µm on the 30 x 20 mm demo).
+- **Micro-registration:** VALIS can refine a warp on high-resolution tiles.
+  Patina refines only the rigid step there, not the warp.
 - **Rotated panes:** followers keep north up (above).
 - **Annotations across slides:** drawing in one pane does not yet appear in
   the others through the registration.

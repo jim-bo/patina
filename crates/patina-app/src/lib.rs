@@ -1,10 +1,13 @@
 //! The Patina viewer as a library, so the desktop binary and a future browser
 //! build share it.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod access;
 mod actions;
 mod analysis;
 mod annotate;
 mod automation;
+mod blackout;
 mod builtin;
 mod case_view;
 #[cfg(not(target_arch = "wasm32"))]
@@ -56,6 +59,8 @@ mod project;
 mod project_cmds;
 mod project_tabs;
 mod project_ui;
+#[cfg(not(target_arch = "wasm32"))]
+mod qc_ui;
 mod readout;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod relay;
@@ -64,6 +69,7 @@ mod render;
 mod review;
 mod review_mode;
 mod series;
+mod series_marks;
 mod series_web;
 mod server_analysis;
 mod server_cmds;
@@ -100,6 +106,8 @@ mod headless;
 pub use headless::run_headless;
 #[cfg(not(target_arch = "wasm32"))]
 pub use viewer::profile_name;
-pub use viewer::{AgentSender, PageState, StartOptions, ViewerApp, automation_failed};
+pub use viewer::{
+    AgentSender, Approval, PageState, Reply, StartOptions, ViewerApp, automation_failed,
+};
 #[cfg(target_arch = "wasm32")]
 pub mod web;

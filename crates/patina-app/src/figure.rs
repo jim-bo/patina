@@ -68,22 +68,6 @@ pub fn folder(config_dir: &Path) -> PathBuf {
     config_dir.join("figures")
 }
 
-fn slug(s: &str) -> String {
-    let s: String = s
-        .trim()
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    let s = s.trim_matches('-').to_owned();
-    if s.is_empty() { "figure".into() } else { s }
-}
-
 // ---------------------------------------------------------------- reading
 
 /// Reads panels from the sources a host has open or can open.
@@ -174,7 +158,7 @@ fn autosave<H: FigureHost + ?Sized>(h: &mut H) -> Result<Option<PathBuf>, String
         return Ok(None);
     };
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let f = dir.join(format!("{}.json", slug(&fig.name)));
+    let f = dir.join(format!("{}.json", fig.file_stem()));
     let text = serde_json::to_string_pretty(&fig).map_err(|e| e.to_string())?;
     std::fs::write(&f, text).map_err(|e| format!("{}: {e}", f.display()))?;
     Ok(Some(f))
@@ -1024,7 +1008,7 @@ pub fn window(ctx: &egui::Context, f: &mut Figures, pending: &mut Vec<Edit>) {
                 for (label, ext) in [("Export PNG…", "png"), ("Export TIFF…", "tif"), ("Export SVG…", "svg")] {
                     if ui.add_enabled(!fig.panels.is_empty(), egui::Button::new(label)).clicked()
                         && let Some(path) = rfd::FileDialog::new()
-                            .set_file_name(format!("{}.{ext}", slug(&fig.name)))
+                            .set_file_name(format!("{}.{ext}", fig.file_stem()))
                             .add_filter(ext, &[ext])
                             .save_file()
                     {

@@ -125,7 +125,17 @@ const list = (path, value) => {
   writeFileSync(join(site, "catalog-data", path), typeof value === "string" ? value : JSON.stringify(value));
 };
 list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: "Made-up tissue", description: "One generated slide.", homepage: "https://example.org", citation: "doi:10.0/none", licence: "CC-BY-4.0", organs: ["skin"], stains: ["H&E", "IHC"], modalities: ["brightfield", "CT"], contents: ["slides", "scans", "region-annotations"], slides: 1, pages: 1 }] });
-list("made-up/0.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: { Stain: "H&E", Organ: "skin" } }]);
+list("made-up/0.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: { Stain: "H&E", Organ: "skin" }, outlines: "https://made-up.s3.amazonaws.com/outlines.xml" }]);
+list("made-up/outlines.json", { prefix: "catalog-made-up-l", classes: { Tumor: { name: "Tumor", color: [200, 0, 0], cell: false, stamp: { published: "Tumor" } } }, properties: { objectType: "annotation", isLocked: true, catalogLayer: "made-up/l", catalogInfo: { title: "Outlines of the publisher", maker: "Someone" }, patina: { author: "Someone", description: "Outlines" } } });
+// The dataset's bucket, which can be away.
+let bucketAway = false;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  if (String(url) !== "https://made-up.s3.amazonaws.com/outlines.xml") return realFetch(url, init);
+  if (bucketAway) return new Response("away", { status: 503 });
+  const corners = [[5000, 5000], [15000, 5000], [15000, 12000]].map(([x, y], i) => `<Coordinate Order="${i}" X="${x}" Y="${y}" />`).join("");
+  return new Response(`<ASAP_Annotations><Annotations><Annotation Name="Annotation 0" Type="Polygon" PartOfGroup="Tumor"><Coordinates>${corners}</Coordinates></Annotation></Annotations></ASAP_Annotations>`);
+};
 list("made-up/all.tsv", `image\tcase\tslide\tstain\torgan\tmarks\n${packed.image}\tCASE-1\tMADE-UP-1\tH&E\tskin\tTumour outlines\n`);
 list("made-up/facets.json", { stain: [["H&E", 1]], organ: [["skin", 1]], marks: [["Tumour outlines", 1]] });
 list(`images/${packed.image.slice(0, 2)}.json`, { [packed.image]: ["made-up", 0, PACKED] });
@@ -499,8 +509,20 @@ try {
     await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, packed.image);
     await page.getByText(/zoomed-out view only.*back on/).waitFor({ timeout: 10000 });
     await waitFor(page, async () => { const s = await window.patina.state(); return !s.tiles_loading && s.tile_errors === 0; });
-    await shot(page, phone ? "catalog-slide-phone" : "catalog-slide");
     await page.getByRole("button", { name: "OK", exact: true }).click();
+    if (phone) await page.locator("nav.dock").getByRole("button", { name: /Look/ }).click();
+    await page.getByText("Tumor 1", { exact: true }).first().waitFor({ timeout: 10000 });
+    await shot(page, phone ? "catalog-slide-phone" : "catalog-slide");
+    // Without the publisher's file the slide still opens, and says so.
+    // (A new visitor: this one's browser keeps the file for an hour.)
+    bucketAway = true;
+    const other = await freshPage(viewport);
+    await other.page.goto(`${siteOrigin}/app/#/projects/catalog.made-up.0/slides/${packed.image}`);
+    await waitFor(other.page, (s) => window.patina?.page?.()?.place?.slide === s, packed.image);
+    if (phone) await other.page.locator("nav.dock").getByRole("button", { name: /Look/ }).click();
+    await other.page.getByText(/annotations could not be loaded/).waitFor({ timeout: 10000 });
+    await other.context.close();
+    bucketAway = false;
     await page.getByRole("link", { name: /Back to Made-up tissue/ }).click();
     await page.getByRole("heading", { name: "Made-up tissue" }).waitFor({ timeout: 10000 });
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);

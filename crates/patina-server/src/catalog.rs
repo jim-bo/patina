@@ -21,7 +21,6 @@
 //! ([`keep`], [`patina_catalog::copies`]): it downloads in the background,
 //! and slides already loaded from it are read there once their file is in.
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -520,6 +519,7 @@ impl Server {
                         Ctl {
                             cancel: Some(&stop),
                             progress: Some(&step),
+                            bytes: None,
                         },
                     );
                     stopped = pr.cancelled();

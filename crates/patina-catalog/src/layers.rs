@@ -617,6 +617,31 @@ mod tests {
         assert!(n > 100 && n < 399, "{n}");
     }
 
+    /// The view-only site makes the same features in its Worker
+    /// (deploy/cloudflare/src/outlines.js); its tests read this file too.
+    /// After a change here, change it there and run this with
+    /// `PATINA_UPDATE_DOCS=1`.
+    #[test]
+    fn the_view_only_site_makes_the_same_features() {
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../deploy/cloudflare/test/fixtures"
+        );
+        let xml = std::fs::read_to_string(format!("{dir}/outlines.xml")).unwrap();
+        let c16 = crate::builtin()
+            .into_iter()
+            .find(|e| e.id == "camelyon16")
+            .unwrap();
+        let made = c16.layers[0].features(&c16, "tumor_001", &xml).unwrap();
+        let path = format!("{dir}/outlines.json");
+        if std::env::var_os("PATINA_UPDATE_DOCS").is_some() {
+            let text = serde_json::to_string_pretty(&made).unwrap();
+            std::fs::write(&path, text + "\n").unwrap();
+        }
+        let want: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(made, want);
+    }
+
     /// Labels that look alike keep apart, and one nobody mapped keeps its
     /// name.
     #[test]

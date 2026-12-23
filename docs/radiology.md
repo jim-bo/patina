@@ -68,8 +68,31 @@ tasks, card, strip of images and zoom buttons around them.
   the first time. **×** or **Esc** closes the hint, and no more of them come. The
   browser remembers the choice.
 
-Drawing, cells and review are for slides only so far. The desktop app shows
+Findings (below) can be drawn on both; the other annotation tools, cells and
+review are for slides only so far. The desktop app shows
 one at a time.
+
+### Findings
+
+A finding is something seen in a patient, kept as one entry with an outline
+on each image that shows it: the nodule on the CT and the tumour on the H&E.
+When a patient has a scan, **Look** starts with their findings.
+
+- Pick a shape (ellipse, box, freehand or ruler) and press **New finding on
+  the CT** or **on the H&E**, then drag over the image. Esc stops.
+- The open finding offers **Outline it on the H&E** (or the CT) until it has
+  an outline there.
+- Each outline is a button that goes to it: the right slice of the scan, or
+  the place on the slide. A click on either outline picks both.
+- An annotation already on the slide becomes a finding with **Make it a
+  finding**, or joins the open one.
+
+An outline on a slide is an ordinary annotation, so it exports and is
+measured like any other. An outline on a scan is on one slice, and its size
+is the longest distance across it. A finding says that two outlines are the
+same thing, not that the images are aligned. Anyone who can annotate in the
+project can add findings; a view-only site shows them. The desktop app does
+not show them yet.
 
 ## Moving around
 
@@ -130,7 +153,8 @@ screenshot chest-lung.png
 
 - Colour images (ultrasound, screenshots) and multi-frame (enhanced) objects:
   only the first frame of a multi-frame file shows.
-- No MPR, measurements, SEG or SR yet; those are later steps of the plan.
+- No MPR, SEG or SR yet; those are later steps of the plan. Outlines and
+  ruler lines are kept as findings, in the browser only, and not exported.
 - On the desktop, a series from a server's archive or IDC opens from
   **series.open** only (no menu item yet).
 
@@ -142,6 +166,8 @@ screenshot chest-lung.png
 - `node e2e/radiology/together.mjs SNAPSHOT` works the project page, the
   switch, side by side and the scroll and drag choices on a copy of the
   view-only site, at both sizes.
+- `node e2e/radiology/findings.mjs` draws, picks, renames and deletes findings
+  on a real CT and a slide of the same patient, at both sizes.
 - `node e2e/radiology/series-perf.mjs [--phone] [--mbps 50]` times opening,
   fast scrolling to the end and back before slices load, flicking back and
   forth, zoom, pan, window drags, presets and the corner text on a throttled

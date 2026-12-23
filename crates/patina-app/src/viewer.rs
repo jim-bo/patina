@@ -30,6 +30,8 @@ use crate::readout::{self, Readout};
 use crate::render::TileRenderer;
 use crate::wand::WandReader;
 
+#[cfg(not(target_arch = "wasm32"))]
+mod agents;
 mod compare;
 mod work_mode;
 mod workspace;
@@ -135,7 +137,8 @@ fn start_mcp_http(
     addr: std::net::SocketAddr,
     config_dir: Option<&std::path::Path>,
     commands: Vec<serde_json::Value>,
-    call: impl FnMut(Cmd) -> Result<String, String> + Send + 'static,
+    approvals: Option<Arc<patina_server::agents::Local>>,
+    call: impl FnMut(Cmd, &str) -> Result<String, String> + Send + 'static,
 ) -> Result<(), String> {
     // The token is kept between runs, so `claude mcp add` (which copies it
     // into Claude's settings) is needed once. Delete the file for a new one.
@@ -156,8 +159,8 @@ fn start_mcp_http(
         }
         None => None,
     };
-    let bound =
-        crate::mcp::serve_http(addr, token.clone(), commands, call).map_err(|e| e.to_string())?;
+    let bound = crate::mcp::serve_http(addr, token.clone(), approvals, commands, call)
+        .map_err(|e| e.to_string())?;
     println!("patina-desktop MCP on http://{bound}/mcp");
     match token_file {
         Some(f) => {
@@ -178,7 +181,42 @@ fn start_mcp_http(
 }
 
 /// An automation command and where to send its reply (socket clients).
-type AutoJob = (Cmd, Option<Sender<String>>);
+type AutoJob = (Cmd, Option<Reply>);
+
+/// Whether the AI behind an agent's call is approved for patient data, and
+/// by whom.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Approval {
+    #[default]
+    None,
+    /// On this computer (`patina ai`), with the connection's id.
+    Here(i64),
+    /// By the server at this address, through which the call came.
+    Server(String, i64),
+}
+
+/// Where an agent's reply goes, and which AI is asking.
+pub struct Reply {
+    to: Sender<String>,
+    pub from: Approval,
+}
+
+impl Reply {
+    pub fn new(to: Sender<String>, from: Approval) -> Self {
+        Self { to, from }
+    }
+
+    pub fn send(&self, line: String) -> Result<(), std::sync::mpsc::SendError<String>> {
+        self.to.send(line)
+    }
+}
+
+/// From an AI nobody has approved.
+impl From<Sender<String>> for Reply {
+    fn from(to: Sender<String>) -> Self {
+        Self::new(to, Approval::None)
+    }
+}
 
 /// A command waiting, in the browser, for the replies its reads need; it
 /// runs again once they are here (see `patina_remote::http::deferring`).
@@ -209,7 +247,7 @@ fn runs_while_held(cmd: &Cmd) -> bool {
 
 /// Sends automation commands, each with a channel for its reply, to the
 /// viewer (see [`ViewerApp::agent_channel`]).
-pub type AgentSender = Sender<(Cmd, Option<Sender<String>>)>;
+pub type AgentSender = Sender<(Cmd, Option<Reply>)>;
 
 #[derive(Default)]
 struct Automation {
@@ -398,6 +436,7 @@ struct OpenSlide {
     detections: Detections,
     /// Explore plots and density layers (view state, not saved).
     explore: patina_core::explore::ExploreState,
+    blackout: crate::blackout::Blackout,
     /// Agents' notes on this slide (Phase 15).
     notes: crate::notes::Notes,
     /// The mapping that knows this slide's published channel names, and
@@ -409,6 +448,8 @@ struct OpenSlide {
     /// What the slide was opened from (a file path, URL or demo URI), when
     /// known; figure panels keep it so they can read the slide again.
     uri: Option<String>,
+    /// Its saved annotations could not be read: none shown is not none.
+    annotations_unread: bool,
 }
 
 /// An embedding computing on a worker thread.
@@ -452,6 +493,7 @@ impl OpenSlide {
             annotations: Annotations::new(actions::id_seed()),
             detections: Detections::new(),
             explore: Default::default(),
+            blackout: Default::default(),
             notes: Default::default(),
             generation: 0,
             overview_dirty: false,
@@ -472,6 +514,7 @@ impl OpenSlide {
             associated: Vec::new(),
             clean_names: None,
             uri: None,
+            annotations_unread: false,
         }
     }
 
@@ -898,6 +941,9 @@ struct State {
     actor: Source,
     user: String,
     log: ActionLog,
+    /// What was shown, exported and done here, kept after Patina quits.
+    #[cfg(not(target_arch = "wasm32"))]
+    access: Option<crate::access::Access>,
     /// The channel the histogram shows: the last one changed or clicked.
     selected_channel: usize,
     /// Narrows the channel list by name, for slides with many channels.
@@ -928,6 +974,9 @@ struct State {
     last_analysis: Value,
     /// Analysis running on the open slide's server.
     server_job: Option<crate::server_analysis::ServerJob>,
+    /// A library run's automatic steps, going on in the background.
+    #[cfg(not(target_arch = "wasm32"))]
+    local_run: Option<crate::local_workflows::Job>,
     /// The detectors of the open project's server, by server URL.
     server_detectors: Option<(String, Vec<Arc<dyn Detector>>)>,
     /// The cell detection dialog, when open.
@@ -964,6 +1013,8 @@ struct State {
     help: Option<bool>,
     #[cfg(not(target_arch = "wasm32"))]
     pixel_dialog: Option<crate::pixels::Dialog>,
+    #[cfg(not(target_arch = "wasm32"))]
+    slide_qc: crate::qc_ui::SlideQc,
     #[cfg(not(target_arch = "wasm32"))]
     figures: crate::figure::Figures,
     /// The open server slide's annotations as last accepted, to undo
@@ -1346,6 +1397,74 @@ impl State {
         self.fit_detection_panels(true);
     }
 
+    /// The open slide, as the access log names it: its id in a project,
+    /// else where it was opened from.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn slide_shown(&self) -> Option<crate::access::Shown> {
+        let s = self.slide.as_ref()?;
+        let p = self.project.as_ref().filter(|p| p.open.is_some());
+        Some(crate::access::Shown {
+            action: "slide.view",
+            server: p.and_then(|p| p.server_url.clone()),
+            project: p.map(|p| p.id.clone()),
+            target: match p.and_then(|p| p.open.as_ref()) {
+                Some(o) => Some(o.slide.clone()),
+                None => s.uri.clone().or_else(|| Some(s.info().name.clone())),
+            },
+        })
+    }
+
+    /// Where a command ran: on the open slide, else in the open project.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn command_at(&self) -> crate::access::Shown {
+        self.slide_shown().unwrap_or_else(|| crate::access::Shown {
+            project: self.project.as_ref().map(|p| p.id.clone()),
+            server: self.project_server_url(),
+            ..Default::default()
+        })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn access_log_failed(&mut self, why: &str) {
+        let now = self.ctx.input(|i| i.time);
+        self.toasts.push(
+            format!("Patina cannot write its access log, so what is opened here is not being recorded: {why}"),
+            now,
+        );
+    }
+
+    /// Everything on screen the access log is about: the project, the open
+    /// slide, those compared with it, and the open radiology series.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn all_shown(&self) -> HashSet<crate::access::Shown> {
+        use crate::access::Shown;
+        let mut all: HashSet<Shown> = self.slide_shown().into_iter().collect();
+        if let Some(p) = &self.project {
+            let project = |action, target| Shown {
+                action,
+                server: p.server_url.clone(),
+                project: Some(p.id.clone()),
+                target,
+            };
+            all.insert(project("project.browse", None));
+            let compared = self.compare.panes.iter().flatten().map(|p| &p.slide_id);
+            let laid_over = self.compare.overlay.iter().map(|o| &o.slide_id);
+            all.extend(
+                compared
+                    .chain(laid_over)
+                    .map(|s| project("slide.view", Some(s.clone()))),
+            );
+        }
+        if let Some(v) = &self.series {
+            all.insert(Shown {
+                action: "dicom.view",
+                target: Some(v.series().study_instance_uid.clone()),
+                ..Default::default()
+            });
+        }
+        all
+    }
+
     /// Open a radiology series from disk in the slice viewer, closing the
     /// slide.
     #[cfg(not(target_arch = "wasm32"))]
@@ -1420,7 +1539,7 @@ impl State {
         start: Option<usize>,
     ) -> Result<(), String> {
         match crate::series::SeriesView::open_source(source, start, &self.ctx)? {
-            crate::series::Opened::Ready(view) => self.show_series(view),
+            crate::series::Opened::Ready(view) => self.show_series(*view),
             crate::series::Opened::Pending(p) => {
                 self.series = None;
                 self.series_pending = Some(p);
@@ -3404,7 +3523,6 @@ impl Viewer for State {
         let p = self.project.as_ref().ok_or("no project is open")?;
         let (store, id) = (p.store.clone(), p.id.clone());
         // Where nothing is saved back, measurements can wait until wanted.
-        #[cfg(target_arch = "wasm32")]
         let read_only = !p.access.allows(patina_core::Action::Annotate);
         let slide = slide.to_owned();
         let record =
@@ -3417,7 +3535,17 @@ impl Viewer for State {
         let display = crate::loader::block_on(store.load_display(&id, &slide)).unwrap_or(None);
         let notes = crate::loader::block_on(store.load_notes(&id, &slide));
         let source = source.map_err(|e| format!("Could not open {}: {e}", record.name))?;
-        let saved = saved.map_err(|e| e.to_string())?;
+        let mut unread = false;
+        let saved = match saved {
+            // With no edits to lose, the slide opens without them. A reply
+            // still on its way is not a failure.
+            Err(e) if read_only && !e.to_string().contains(patina_remote::http::WAITING) => {
+                log::warn!("annotations of {}: {e}", record.name);
+                unread = true;
+                patina_core::AnnotationSet::empty()
+            }
+            saved => saved.map_err(|e| e.to_string())?,
+        };
         // The browser fetches detections after the slide shows: the page
         // would otherwise wait on them with nothing drawn.
         #[cfg(target_arch = "wasm32")]
@@ -3470,6 +3598,14 @@ impl Viewer for State {
         }
         let generation = s.annotations.generation();
         let saved_detections = s.detections.generation();
+        s.annotations_unread = unread;
+        if unread {
+            let now = self.ctx.input(|i| i.time);
+            self.toasts.push(
+                "This slide's annotations could not be loaded. Open it again to retry.".into(),
+                now,
+            );
+        }
         self.fit_detection_panels(true);
         let restored = display.is_some();
         self.apply_display(display);
@@ -3610,13 +3746,13 @@ impl Viewer for State {
         // stays as it is in the viewer, unsaved edits included.
         // So are a catalog layer's shapes (`catalog-<dataset>-<layer>-<n>`),
         // a pixel classifier's (`px-<classifier>-<class>`) and slide QC's
-        // tissue outlines (`qc-tissue-<n>`), and what a workflow step
+        // outlines (`qc-<what>-<n>`), and what a workflow step
         // drew (`wf-<run>-<what>`).
         let ours = |a: &patina_core::Annotation| {
             (a.id.starts_with("phi-") && a.class.as_deref() == Some("Candidate"))
                 || a.id.starts_with("catalog-")
                 || a.id.starts_with("px-")
-                || a.id.starts_with("qc-tissue-")
+                || a.id.starts_with("qc-")
                 || a.id.starts_with("wf-")
         };
         let clean = s.annotations.generation() == open.saved_generation;
@@ -3635,8 +3771,21 @@ impl Viewer for State {
                 s.annotations.set_class_color(&c.name, c.color);
             }
         }
-        for a in stored.into_iter().filter(|a| ours(a)) {
-            s.annotations.add(a);
+        for a in stored {
+            if ours(&a) {
+                s.annotations.add(a);
+            } else if let Some(who) = a.extra.get("approved")
+                && !a.extra.contains_key(patina_core::pixel_classifier::DRAFT)
+            {
+                // A draft approved since it was opened.
+                let id = [a.id.clone()];
+                if s.annotations
+                    .unmark(&id, patina_core::pixel_classifier::DRAFT)
+                    > 0
+                {
+                    s.annotations.mark(&a.id, "approved", who);
+                }
+            }
         }
         open.revision = saved.revision;
         if clean {
@@ -3818,6 +3967,15 @@ impl Viewer for State {
 
     fn place(&self) -> Value {
         self.place_json()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn slide_qc(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        if op == "start" {
+            let plan = crate::phi::qc_plan(self, args)?;
+            return self.slide_qc.start(plan);
+        }
+        self.slide_qc.run(op, args)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -5069,6 +5227,9 @@ pub struct ViewerApp {
     /// This window in Patina servers' viewer relays.
     #[cfg(not(target_arch = "wasm32"))]
     relays: crate::relay::Relays,
+    /// Which AI may see slides that can hold patient data.
+    #[cfg(not(target_arch = "wasm32"))]
+    agents: agents::Gate,
 }
 
 /// What a web page around the viewer shows: the open project, slide and
@@ -5101,6 +5262,7 @@ impl ViewerApp {
         hidden.insert(Layer::ExplorePanel);
         // The Notes panel opens for an agent's first note on a slide.
         hidden.insert(Layer::NotesPanel);
+        hidden.extend([Layer::Blackout, Layer::BlackoutFlagged]);
         if options.headless {
             // Agents read state as JSON; give the canvas the whole window.
             hidden.extend([Layer::Overview, Layer::AnnotationPanel]);
@@ -5175,6 +5337,8 @@ impl ViewerApp {
                 actor: Source::User,
                 user: actions::user_name(),
                 log: ActionLog::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                access: None,
 
                 selected_channel: 0,
                 channel_filter: String::new(),
@@ -5205,6 +5369,8 @@ impl ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 pixel_dialog: None,
                 #[cfg(not(target_arch = "wasm32"))]
+                slide_qc: Default::default(),
+                #[cfg(not(target_arch = "wasm32"))]
                 figures: Default::default(),
                 ann_baseline: None,
                 ann_via: None,
@@ -5229,6 +5395,8 @@ impl ViewerApp {
                 analysis: None,
                 last_analysis: Value::Null,
                 server_job: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                local_run: None,
                 server_detectors: None,
                 analysis_dialog: None,
                 analysis_file: None,
@@ -5279,7 +5447,19 @@ impl ViewerApp {
             agent_tx: None,
             #[cfg(not(target_arch = "wasm32"))]
             relays: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            agents: Default::default(),
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(dir) = &app.options.config_dir {
+            match crate::access::Access::open(dir, &app.state.user) {
+                Ok(a) => app.state.access = a,
+                Err(e) => app.state.access_log_failed(&e),
+            }
+            let (gate, why) = agents::Gate::load(dir);
+            app.agents = gate;
+            app.state.notice = why;
+        }
         #[cfg(target_os = "macos")]
         if options.mac_native && !options.headless {
             crate::theme::use_system_look(&cc.egui_ctx);
@@ -5318,24 +5498,34 @@ impl ViewerApp {
                 app.agent_tx = Some(tx.clone());
             }
             let ctx = cc.egui_ctx.clone();
+            let approvals = app.agents.approvals();
             let caller = move || {
-                let (tx, ctx) = (tx.clone(), ctx.clone());
-                move |cmd| {
+                let (tx, ctx, approvals) = (tx.clone(), ctx.clone(), approvals.clone());
+                move |cmd, token: &str| {
+                    let from = match approvals.as_ref().and_then(|a| a.approved(token)) {
+                        Some(id) => Approval::Here(id),
+                        None => Approval::None,
+                    };
                     let (rtx, rrx) = std::sync::mpsc::channel();
-                    tx.send((cmd, Some(rtx)))
+                    tx.send((cmd, Some(Reply::new(rtx, from))))
                         .map_err(|_| "the viewer has closed".to_owned())?;
                     ctx.request_repaint();
                     rrx.recv().map_err(|_| "the viewer has closed".to_owned())
                 }
             };
             if options.mcp {
-                crate::mcp::serve_stdio(app.registry_snapshot(), caller());
+                let call = caller();
+                let token = std::env::var(crate::mcp::AI_TOKEN).unwrap_or_default();
+                crate::mcp::serve_stdio(app.registry_snapshot(), move |cmd| {
+                    call(cmd, token.trim())
+                });
             }
             if let Some(addr) = options.mcp_http {
                 match start_mcp_http(
                     addr,
                     options.config_dir.as_deref(),
                     app.registry_snapshot(),
+                    app.agents.approvals(),
                     caller(),
                 ) {
                     Ok(()) => {}
@@ -5534,6 +5724,13 @@ impl ViewerApp {
             let time = actions::now_rfc3339();
             self.state.log.push(source, id, args, &result, time);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (read_only, at) = (c.read_only, self.state.command_at());
+            if let Some(a) = &mut self.state.access {
+                a.ran(source, id, read_only, at, result.is_ok());
+            }
+        }
         result
     }
 
@@ -5630,6 +5827,15 @@ impl ViewerApp {
             .as_ref()
             .filter(|s| !s.library_view)
             .map_or("the slide library".to_owned(), |s| s.info.name.clone());
+        // The layers' files are on their way: the bar shows the job, and its
+        // outcome will say this first.
+        if let (Ok(v), Some(job)) = (&out, &mut self.state.catalog.browse.job)
+            && v["layers"]["background"] == true
+        {
+            let added = v["added"].as_u64().unwrap_or(n as u64);
+            job.before = format!("Added {added} slides to {where_}. ");
+            return;
+        }
         self.state.catalog.browse.message = Some(out.map(|v| {
             let added = v["added"].as_u64().unwrap_or(n as u64);
             let layers = v["layers"]
@@ -7551,6 +7757,23 @@ impl ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         crate::pixels::dialog(ctx, &mut st.pixel_dialog, &mut self.pending);
         #[cfg(not(target_arch = "wasm32"))]
+        {
+            let done = st.slide_qc.poll();
+            crate::qc_ui::take_in(st, &done);
+            let targets = match st.project_selection().len() {
+                0 => usize::from(st.open_project_slide_id().is_some()),
+                n => n,
+            };
+            // The switch is for the slide on the canvas, once QC has read it.
+            let blackout = st
+                .slide
+                .as_ref()
+                .is_some_and(|s| crate::blackout::ready(&s.annotations))
+                .then(|| !st.hidden.contains(&Layer::Blackout));
+            let pending = &mut self.pending;
+            crate::qc_ui::dialog(ctx, &mut st.slide_qc, targets, blackout, pending);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         crate::figure::window(ctx, &mut st.figures, &mut self.pending);
         st.tell_sent_back();
         // The open slide's workflow tasks, on a server or in a library
@@ -7580,6 +7803,7 @@ impl ViewerApp {
                 st.workflow_windows.tasks = crate::workflows_ui::Tasks {
                     slide: Some(slide.clone()),
                     list: Vec::new(),
+                    examples: String::new(),
                 };
             }
         }
@@ -7595,6 +7819,9 @@ impl ViewerApp {
                 ));
             }
             Some(_) if st.slide.is_some() => {
+                if let Some(s) = &st.slide {
+                    st.workflow_windows.tasks.count_examples(&s.annotations);
+                }
                 crate::workflows_ui::tasks_window(
                     ctx,
                     &mut st.workflow_windows.tasks,
@@ -8012,6 +8239,19 @@ impl ViewerApp {
         let Some(s) = &mut st.slide else { return };
 
         let painter = painter.with_clip_rect(screen_e);
+        let blackout =
+            !st.hidden.contains(&Layer::Blackout) && crate::blackout::ready(&s.annotations);
+        let flagged = !st.hidden.contains(&Layer::BlackoutFlagged);
+        if blackout {
+            let size = [info.width() as f64, info.height() as f64];
+            let at = |x: f64, y: f64| {
+                let p = vp.slide_to_screen(Vec2::new(x, y), screen);
+                Pos2::new(p.x as f32, p.y as f32)
+            };
+            let slide = ERect::from_min_max(at(0.0, 0.0), at(size[0], size[1]));
+            let set = &s.annotations;
+            crate::blackout::paint(&painter, &mut s.blackout, set, size, slide, flagged);
+        }
         let opts = annotate::PaintOptions {
             show: !st.hidden.contains(&Layer::Annotations),
             fill: !st.hidden.contains(&Layer::AnnotationFill),
@@ -8066,6 +8306,9 @@ impl ViewerApp {
             if crate::notes::paint(&painter, &mut s.notes, &to_screen, hover, now) {
                 ctx.request_repaint_after(std::time::Duration::from_millis(200));
             }
+        }
+        if blackout {
+            crate::blackout::label(&painter, to_erect(clear), flagged);
         }
         let mut lens_busy = false;
         if !st.hidden.contains(&Layer::Lens) {
@@ -8135,7 +8378,11 @@ impl ViewerApp {
             return false;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if self.state.download.is_some() || self.state.compare.job.is_some() {
+        if self.state.download.is_some()
+            || self.state.compare.job.is_some()
+            || self.state.slide_qc.running()
+            || self.state.local_run.is_some()
+        {
             return false;
         }
         self.idle_frames >= 3 && !crate::home_ui::covers_busy()
@@ -8353,6 +8600,7 @@ impl ViewerApp {
             serde_json::json!({
                 "tool": s.tool.name(),
                 "annotations": sl.annotations.len(),
+                "annotations_unread": sl.annotations_unread,
                 "selected": sl.annotations.selected_ids(),
                 "undo": sl.annotations.undo_label(),
                 "redo": sl.annotations.redo_label(),
@@ -9098,6 +9346,13 @@ impl ViewerApp {
             let Some((cmd, reply)) = self.auto.queue.pop_front() else {
                 break;
             };
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(r) = &reply
+                && let Err(e) = self.may(&cmd, &r.from)
+            {
+                self.refuse(&cmd, reply, e);
+                continue;
+            }
             self.idle_frames = 0;
             let frames = automation::input_frames(&cmd);
             if !frames.is_empty() {
@@ -9231,13 +9486,56 @@ impl ViewerApp {
         true
     }
 
+    /// Write what has come on screen since the last call to the access log.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn log_shown(&mut self, source: Source) {
+        if self.state.access.is_none() {
+            return;
+        }
+        let (now, waiting) = (self.state.all_shown(), self.state.series_pending.is_some());
+        let Some(a) = &mut self.state.access else {
+            return;
+        };
+        a.shown(now, waiting, source);
+        if let Some(e) = a.take_failure() {
+            self.state.access_log_failed(&e);
+        }
+    }
+
     fn finish(
         &mut self,
         ctx: &egui::Context,
         cmd: &Cmd,
-        reply: Option<Sender<String>>,
+        reply: Option<Reply>,
         result: Result<serde_json::Value, String>,
     ) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let result = match &reply {
+            Some(r) => match self.may_tell(cmd, &r.from, result) {
+                Ok(result) => result,
+                Err(e) => {
+                    self.log_shown(Source::Agent);
+                    return self.refuse(cmd, reply, e);
+                }
+            },
+            None => result,
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // Before the answer goes out: what the agent opened, then the
+            // picture it is about to get.
+            let agent = reply.is_some();
+            self.log_shown(if agent { Source::Agent } else { Source::Script });
+            if agent
+                && result.is_ok()
+                && let Cmd::Capture { region, window, .. } = cmd
+            {
+                let at = self.state.command_at();
+                if let Some(a) = &mut self.state.access {
+                    a.picture(at, *region, *window);
+                }
+            }
+        }
         if let Err(e) = &result {
             log::error!("automation: {cmd:?}: {e}");
             if reply.is_none() {
@@ -10396,7 +10694,7 @@ fn spawn_automation_server(port: u16, ctx: egui::Context) -> Receiver<AutoJob> {
                         Err(e) => automation::reply(Err(e)),
                         Ok(Some(cmd)) => {
                             let (rtx, rrx) = std::sync::mpsc::channel();
-                            if tx.send((cmd, Some(rtx))).is_err() {
+                            if tx.send((cmd, Some(rtx.into()))).is_err() {
                                 break;
                             }
                             ctx.request_repaint();
@@ -10644,6 +10942,9 @@ impl eframe::App for ViewerApp {
             let now = ctx.input(|i| i.time);
             self.state.poll_registration(now);
         }
+        // What the person opened in the last frame, before agents act.
+        #[cfg(not(target_arch = "wasm32"))]
+        self.log_shown(Source::User);
         self.step_automation(&ctx);
         self.publish_page_state();
         self.handle_drops(&ctx);
@@ -10871,6 +11172,8 @@ impl eframe::App for ViewerApp {
         self.state.poll_analysis();
         self.state.poll_measure();
         self.state.poll_server_job();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.state.poll_local_run();
         self.state.poll_embed();
         #[cfg(target_arch = "wasm32")]
         self.state.poll_detections();
@@ -11081,9 +11384,54 @@ impl State {
                     detectors: self.detectors.clone(),
                     classifiers: self.config_dir.as_deref().map(crate::pixels::folder),
                 };
+                if op == "run" {
+                    if self.local_run.is_some() {
+                        return Err("the automatic steps are running already".into());
+                    }
+                    // An agent waits for the answer; a person's window
+                    // stays usable.
+                    if self.by_person() {
+                        self.local_run =
+                            Some(lw::Job::start(store, tools, &project, args, &self.ctx));
+                        self.notice = Some("Running the automatic steps…".into());
+                        return Ok(serde_json::json!({ "running": true }));
+                    }
+                }
                 lw::request(&store, &tools, &project, op, args)?
             }
         };
+        self.after_local_workflow(&project, op);
+        Ok(r)
+    }
+
+    /// When the automatic steps a person started are over, say what they
+    /// did and show it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn poll_local_run(&mut self) {
+        let Some(r) = self.local_run.as_ref().and_then(|j| j.poll()) else {
+            return;
+        };
+        let Some(job) = self.local_run.take() else {
+            return;
+        };
+        self.notice = Some(match &r {
+            Ok(v) => crate::local_workflows::told(v),
+            Err(e) => e.clone(),
+        });
+        self.after_local_workflow(&job.project, "run");
+        self.log.push(
+            self.actor,
+            "workflow.finished",
+            &serde_json::json!({ "project": job.project }),
+            &r,
+            actions::now_rfc3339(),
+        );
+    }
+
+    /// Read again what `workflow.<op>` on a library project changed.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn after_local_workflow(&mut self, project: &str, op: &str) {
+        use crate::local_workflows::LOCAL;
         if matches!(op, "create" | "delete") {
             // The open slide's checks change with the runs.
             self.workflow_windows.tasks = Default::default();
@@ -11093,7 +11441,7 @@ impl State {
             if let Some(o) = self.open_project_slide_id() {
                 self.sync_open_annotations(&o);
                 self.sync_open_detections(&o);
-                let _ = self.load_tasks(LOCAL, &project, &o);
+                let _ = self.load_tasks(LOCAL, project, &o);
             }
         }
         if !matches!(op, "list" | "status") {
@@ -11104,10 +11452,9 @@ impl State {
                 .as_ref()
                 .is_some_and(|p| p.project == project);
             if open {
-                let _ = self.load_progress(LOCAL, &project, None);
+                let _ = self.load_progress(LOCAL, project, None);
             }
         }
-        Ok(r)
     }
 
     /// A project's workflow runs in full and its slides, from a server or

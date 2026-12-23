@@ -15,6 +15,7 @@
 //! `no_findings` is not a certificate: only a person can say a slide is
 //! de-identified (Phase 10b).
 
+pub mod artefacts;
 pub mod cli;
 pub mod corpus;
 pub mod deid;

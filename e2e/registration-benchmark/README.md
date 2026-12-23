@@ -1,0 +1,111 @@
+# Registration benchmark: 92 pairs
+
+Does Patina align slides well, does it say honestly how well, and does it
+refuse slides that do not match? This is the small first round: 40 pairs whose
+answer is known, 12 real H&E and multiplex pairs moved on purpose, and 40 pairs
+that must be refused.
+
+The same Claude session wrote the check being tested, the pairs and the
+scoring, and there is no hidden set. It shows weak spots, not a certified error rate.
+
+## Scores (2026-12-23)
+
+Full tables: [`results/summary.md`](results/summary.md), every pair:
+[`results/pairs.csv`](results/pairs.csv). The first run is Patina at `622607f`.
+The pairs and the limits did not change in between, but the bend rule was
+designed on 21 of the 52 pairs that match. On the other 31 it behaves alike
+(median 1.2 to 0.7 µm; worse than rigid in 2, was 6).
+
+| | First run | Finer rigid fit | Bend only where it helps |
+| --- | --- | --- | --- |
+| Pairs that do not match, refused | 40 of 40 | 40 of 40 | 40 of 40 |
+| True error, rigid, 40 known-answer pairs (median) | 9.8 µm | 2.7 µm | 2.7 µm |
+| True error, non-rigid, same pairs (median) | 1.8 µm | 1.6 µm | 1.3 µm |
+| Non-rigid worse than rigid, of 52 pairs that match | 1 | 13 | 4 |
+| Usable (rigid), of 52 | 42 | 45 | 45 |
+| Stated error at or above the true one, of 52 | 32 | 36 | 36 |
+| Stated error at least 80% of the true one, of 52 | 51 | 49 | 49 |
+
+- **Refusing:** 0 of 40 wrongly verified fits a true rate of up to 7%; showing
+  under 1% takes 300 pairs.
+- **Honesty:** the stated error is an estimate, not an upper limit. **The
+  target set beforehand, at or above the true error in 90% of pairs, is still
+  missed.** The worst is a torn slide, stated 2.3 µm and truly 6.9.
+- **Rigid accuracy:** a slide that was only turned was 7 to 18 µm off and is
+  now within 0.01 µm. That is the best case: a copy shares its pixels with its
+  source. What is left on the other pairs is mostly bending, which a rigid fit
+  cannot follow.
+- **Warps:** Patina keeps a bend only in the parts of the slide where cells
+  clearly line up better with it. Of the 4 pairs still worse than rigid, 3
+  differ by 0.25 µm or less, which is finer than their authors' own alignment
+  can tell, and one is a torn slide, 0.16 against 0.03 µm. On real
+  neighbouring sections (HTAN SARDANA) the result now stays rigid, 7.8 µm from
+  the authors' alignment.
+- **Tears:** the rigid fit follows one half and leaves the other up to 800 µm
+  off, and calls that verified while saying the rest is unknown. The non-rigid
+  step brings most of the other half in: 90% of points within 5 to 74 µm on
+  four of the five torn slides, 225 µm on the fifth.
+
+## The pairs
+
+| Part | Pairs | What they are | Where the answer comes from |
+| --- | --- | --- | --- |
+| A | 40 | A slide against a copy that was turned, rescanned at another pixel size, bent, torn, recoloured or blurred; 5 are multiplex | Exact |
+| A2 | 12 | 3 real H&E and multiplex pairs that their authors aligned, each as it is and moved three ways | The authors' alignment plus a known move |
+| B | 40 | Two people, a mirrored slide, unrelated round cores, two samples from one donor, H&E and multiplex of two people | No match exists |
+
+Every changed copy also gets new noise, other brightness and new JPEG
+compression. True error is the median over 300 points spread over the tissue.
+An alignment counts as usable when that is 25 µm or less. Both limits were set
+before the first run.
+
+**Part A2 cannot see errors smaller than the authors' own.** So the score also
+compares Patina's answer for the moved H&E with its answer for the unmoved one,
+where the authors' error drops out. After a turn alone the two differ by 0.1 µm
+on all three pairs (10 µm on the whole ORION slide before the second fit). After a bend they must differ, as a
+rigid fit cannot follow it.
+
+## Limits
+
+- Parts A and B compare a slide with itself or with something plainly
+  different. Real pairs lie in between: other stains, neighbouring sections,
+  folds. Good scores here are needed, not sufficient.
+- Slides are kept at about 2 µm a pixel (2.6 for multiplex).
+- Four of the 12 A2 pairs come from one small region of pancreas and eight from
+  one ORION slide. The check was tuned on that ORION slide, so those eight
+  prove nothing about it.
+- No other tool was run on the same pairs yet.
+
+## Run it
+
+About 35 GB of disk and an hour on 4 cores. Delete `$REG_BENCH/src/*.npy` once
+the pairs are made to free most of it.
+
+```sh
+export REG_BENCH=/tmp/registration-benchmark
+pip install numpy scipy opencv-python-headless tifffile imagecodecs pydicom requests fsspec aiohttp
+cargo build --release -p patina-register --example register
+cd e2e/registration-benchmark
+python download.py
+mkdir -p $REG_BENCH/aligned/phenocycler && cd $REG_BENCH/aligned/phenocycler
+for f in he-cutout.ome.tif if-cutout.ome.tif he-matrix.csv if-matrix.csv; do
+  curl -L -o $f https://zenodo.org/api/records/15757766/files/$f/content; done; cd -
+python make.py       # or: python make.py A B, or some pair ids
+python score.py      # PATINA_NO_REFINE=1 scores without the second fit
+```
+
+`score.py` reuses finished runs: empty `$REG_BENCH/runs` after a rebuild.
+
+The ORION pairs need the local copy that `scripts/make-registration-pairs.py`
+makes, named by `PATINA_REGISTRATION_DATA`. Without it, run
+`python make.py A B M01 M02 M03 M04`.
+
+## Sources
+
+[`sources.json`](sources.json) lists 88 slides from 80 people, picked at random
+within each group by [`choose.py`](choose.py): GTEx, CPTAC and HTAN-HMS, all
+CC BY 4.0 in the NCI Imaging Data Commons. The aligned PhenoCycler and H&E
+region is [doi 10.5281/zenodo.15757766](https://doi.org/10.5281/zenodo.15757766),
+CC BY 4.0; the same nuclei are visible in both images. ORION CRC01
+([Lin et al. 2023](https://doi.org/10.1038/s43018-023-00576-1)) states no licence
+for its images, so only its scores are here. No image is stored in this repository.

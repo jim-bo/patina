@@ -159,6 +159,7 @@ lists the templates Patina ships with:
 | `phi-review` | slide | yes |
 | `slide-qc` | slide | experimental |
 | `he-tumour` | slide | experimental; classifier and detection steps on library projects only |
+| `tissue-teach` | slide | experimental; training and mapping on library projects only |
 | `mif-immunoprofile` | case | experimental, on unmixed images; detection, scoring and report on library projects only |
 | `cyclic-multiplex` | slide | experimental, on registered images; automatic steps on library projects only |
 | `debris-cleanup` | slide | experimental; automatic steps on library projects only |
@@ -212,8 +213,8 @@ tool `answer_step`; the record then carries `agent: true` beside the
 account, and the task sheet shows "Done by alice (an agent)". Who answers
 comes from where the call came from, never from an argument. `review`
 steps are always a person's, and a template that marks one `any` does not
-load. Counts that the slide answers itself (`annotations` and `thresholds`
-items) are counted from the slide, on the server too, so an agent draws or
+load. Counts that the slide answers itself (`annotations`, `examples` and
+`thresholds` items) are counted from the slide, on the server too, so an agent draws or
 gates first and then answers.
 
 The built-in templates open the analyst's working steps to agents and keep
@@ -224,6 +225,7 @@ the sign-offs for people:
 | PHI review | | decision sheet and sign-off, second check |
 | Slide QC | | QC check |
 | H&E tumour | | tumour region, counts |
+| Teach a tissue classifier | | example areas, map check |
 | ImmunoProfile mIF | ROIs, classifier training | H&E check, ROI approval (review), sign-out |
 | Cyclic multiplex | channel check, gates | verify phenotypes |
 | Debris clean-up | artefact areas, cut-offs, cycle correlation | check what was removed |
@@ -234,19 +236,43 @@ the sign-offs for people:
 stop the ones outside agreed limits, and have a person accept each slide,
 ask for a rescan or exclude it.
 
-1. **Tissue and artefact masks** and **Focus, stain and pen metrics**
-   (automatic, one pass on the overview): tissue area in mm² and its
-   outline as `Tissue` annotations, the share of the tissue that is
-   blurred, brightness, contrast, mean stain colour and pen marks. Kept as
-   pairs under the source `qc` (`QC tissue mm2`, `QC blur`, ...). The
-   thresholds are in `patina_phi::qc`; blur is judged on the low-power
-   overview, so it finds smeared or badly out-of-focus areas, not fine
-   focus.
+1. **Tissue and artefact masks** and **Focus, fold, pen and stain
+   metrics** (automatic, one pass). The tissue is found on the low-power
+   overview and outlined as `Tissue` annotations. Holes over empty glass are
+   left open and holes over pale tissue, such as fat, are filled;
+   glass is left out. Pieces smaller than `min_part_mm2` are outlined as
+   `Ignored` and not measured. A small built-in model then reads the tissue
+   at about 2 µm per pixel and outlines what spoils it: `Out of focus`,
+   `Fold` and `Pen`. Kept as pairs under the source `qc`: tissue
+   and usable tissue in mm² (`QC tissue mm2`, `QC usable mm2`), the share of
+   the tissue under each problem (`QC blur`, `QC fold`,
+   `QC pen`), brightness, contrast, mean stain colour and the number of pen
+   marks.
 2. **Within limits?** (gate): at least `min_tissue_mm2` of tissue (1 mm²
-   unless the run's settings say otherwise). A slide below it is not
-   dropped: it goes to the reviewer marked *sent back*.
+   unless the run's settings say otherwise). **In focus?** (gate): at most
+   `max_blur` of the tissue out of focus (0.3). A slide outside a limit is
+   not dropped: it goes to the reviewer marked *sent back*.
 3. **QC check** (the reviewer): accept, rescan or exclude, with reasons
    and a note. Rescan and exclude stop the slide.
+
+`min_part_mm2` depends on the specimen. 0.02 mm² (the default, about
+0.15 mm across) suits biopsies, where a small core counts; 0.25 mm² (half a
+millimetre across) suits resections, where such pieces are usually debris.
+Anything ignored stays visible, so a person can see what was left out.
+
+**View > Black out background** shows everything outside the tissue as black
+on a slide that QC has read, and **Black out flagged areas too** does the
+same for the areas it outlined as out of focus, fold or pen. Only the view
+changes: the slide file, copies and exports keep every pixel. This is not the
+blackout that removes patient details from a copy. Pale tissue such as fat
+and some tumors can be hidden with the glass, because QC can miss it. Draw
+round it and give it the class `Tissue` to bring it back.
+
+The outlines can be wrong or missing, and some things are not looked for at
+all: read [How well slide QC works](slide-qc-evidence.md) before relying on
+them. On a slide with no pixels of 2.6 µm or finer the three problems are not
+outlined, the pairs say `not measured`, and blur is judged on the overview,
+which finds only badly smeared areas.
 
 On a server project, **Set up review…** offers the workflow to follow;
 **Progress…** shows each step's counts and **Run automatic steps** runs
@@ -254,8 +280,13 @@ the measurements as a server job (`workflow.run`, MCP
 `run_workflow_steps`). Opening a slide shows its QC check in a window
 beside it; **Save** keeps the answers (`workflow.answer`, a person only).
 On a library project, **Set up workflow…** starts the same run (see
-[On this computer](#on-this-computer)); **Analyze > Slide QC** (`qc.check`)
-measures library slides without a run.
+[On this computer](#on-this-computer)); **Analyze > Slide QC…** measures
+library slides without a run: pick the smallest piece that counts, then
+check this slide, the selected ones or all of them. It runs in the
+background; the automatic steps of a run on a library project do not yet,
+so the window waits for them.
+
+![The Slide QC dialog](screenshots/slide-qc-dialog.png)
 
 ![Setting up Slide QC on a library project](screenshots/local-qc-setup.png)
 
@@ -341,6 +372,46 @@ there.
 ![The tumour region check](screenshots/he-tumour-region.png)
 
 ![Checking the counts](screenshots/he-tumour-counts.png)
+
+## Teach a tissue classifier (H&E)
+
+`tissue-teach@1` turns a few corrected areas into a classifier that maps
+tumor, stroma, immune cells and necrosis, or any classes you name. An
+agent can prepare it by drafting example areas; the decisions are a
+person's.
+
+1. **Correct the example areas** (a person, signed off): drafts have a
+   dashed outline. Fix outlines and classes, delete wrong ones, draw what
+   is missing. The areas need not cover the slide. Saving with *yes*
+   approves the areas on the slide; *leave this slide out* finishes it.
+2. **Train the classifier** (automatic): once, on the approved areas of
+   every slide so far, then scored on the
+   [held-out slides](pixel-classifier.md#drafts-and-held-out-slides).
+3. **Map the slide** (automatic): the new classifier labels the slide.
+4. **Check the map** (a person): *approve* it, or *send back* with a note.
+   A slide sent back reopens its examples. Once they change and are saved,
+   the classifier is due for training again, and every slide whose map
+   nobody has approved yet is mapped again with the new one. Slides you
+   approved keep the map you approved.
+
+You can train after one slide, as long as the approved areas cover every
+class, or do several first: **Run automatic steps** (in the check beside
+the slide, or in Progress) trains once for all of them. It runs in the
+background, so you can go on to the next slide.
+
+Settings: the `classifier` name to keep, the `classes`, the pretrained
+`model` (blank for color and texture) and the resolution `um_per_px`.
+Slides with the pair `Classifier use` = `held out` have nothing to do in
+the run; they only score it.
+
+![The drafted areas and their check](screenshots/tissue-teach-examples.png)
+
+![Checking the map](screenshots/tissue-teach-check.png)
+
+A step's `rerun = "changed"` is what makes training and mapping due again:
+an automatic step with it goes stale when what it was done from changes,
+as a person's answer does. Use it only for results nobody edits, since
+running again replaces them.
 
 ## ImmunoProfile mIF
 
@@ -463,7 +534,9 @@ the templates.
 | `workflow.run` | Run a run's automatic steps (on the server, or here for a library project) where they are ready (`step`, `slides` optional). A step that is not run in bulk (the PHI review's `copy`) is refused with where it is done; with no `step`, such steps ready on some slides are listed under `elsewhere` |
 | `workflow.tasks` | The person steps of a project's runs on a slide, with their sheets and answers |
 | `workflow.answer` | `answers` to a step's sheet on a slide; agents only on steps with `sign_off = "any"`, recorded as an agent's |
-| `qc.check` | Slide QC on library slides on this computer |
+| `qc.dialog` | Open the Slide QC dialog |
+| `qc.check` | Slide QC on library slides on this computer (`min_part_mm2`, `background`) |
+| `qc.status` | How a background check is going; `stop: true` stops it |
 | `workflow.my-work` | Open the My work window (`close: true` closes it) |
 | `workflow.templates` | Open the Templates window, showing `template` first; returns every template's summary |
 | `workflow.template` | One template in full: steps, run order, problems and TOML |

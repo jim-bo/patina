@@ -134,7 +134,7 @@ fn a_person_trains_a_pixel_classifier_and_applies_it() {
     h.get_by_label("Train").click();
     settle(&mut h);
     assert!(
-        h.query_by_label_contains("of held-back pixels right")
+        h.query_by_label_contains("of held-back ones right")
             .is_some(),
         "no training result"
     );

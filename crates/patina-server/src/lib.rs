@@ -29,6 +29,7 @@
 //! * [`cli`]: `patina-server` and `patina serve`.
 
 pub mod access_log;
+pub mod agents;
 pub mod analysis;
 pub mod annotations;
 pub mod auth;
@@ -39,6 +40,7 @@ pub mod db;
 pub mod dicomweb;
 pub mod error;
 pub mod figures;
+pub mod findings;
 pub mod frames;
 pub mod home;
 pub mod idc;
@@ -51,6 +53,7 @@ pub mod oidc;
 pub mod openapi;
 pub mod packs;
 pub mod phi;
+pub mod phi_mode;
 pub mod pixels;
 pub mod publish;
 pub mod qido;

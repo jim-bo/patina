@@ -7,7 +7,6 @@
 //! slide), and the slide's PHI status becomes `flagged` or `no_findings`,
 //! unless a person already set `contains_phi` or `deidentified`.
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};

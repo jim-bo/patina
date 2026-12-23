@@ -189,12 +189,6 @@ impl Db {
         })
     }
 
-    /// Forget a deleted project's links.
-    pub fn unlink_project(&self, project: &str) -> Result<()> {
-        self.with(|c| c.execute("DELETE FROM image_link WHERE project = ?1", [project]))?;
-        Ok(())
-    }
-
     /// The image for a URI, if the server has one.
     pub fn image_by_uri(&self, uri: &str) -> Result<Option<ImageRow>> {
         self.image(&image_id(uri))

@@ -474,6 +474,59 @@ fn stitch(src: &dyn TileSource, level: usize, max: u64) -> Option<Rgb> {
     })
 }
 
+/// A part of one level of an RGB slide: `w` x `h` pixels from `(x, y)`,
+/// which may lie past the slide's edge. White where there is no tile.
+pub fn region(src: &dyn TileSource, level: usize, x: i64, y: i64, w: u32, h: u32) -> Rgb {
+    let info = src.info();
+    let (wi, hi) = (i64::from(w), i64::from(h));
+    let mut out = vec![255u8; w as usize * h as usize * 3];
+    let blank = |pixels| Rgb {
+        width: w,
+        height: h,
+        pixels,
+    };
+    let Some((cols, rows)) = info.tile_grid(level as u32) else {
+        return blank(out);
+    };
+    let side = i64::from(info.tile_size.max(1));
+    let range = |from: i64, len: i64, n: u64| {
+        let first = from.div_euclid(side).max(0) as u64;
+        let last = (from + len - 1).div_euclid(side);
+        first..if last < 0 {
+            0
+        } else {
+            (last as u64 + 1).min(n)
+        }
+    };
+    for row in range(y, hi, rows) {
+        for col in range(x, wi, cols) {
+            let key = TileKey::new(level as u32, col, row);
+            let Some((tx, ty, _, _)) = info.tile_bounds(key) else {
+                continue;
+            };
+            let Some(t) = pollster::block_on(src.tile(key))
+                .ok()
+                .as_ref()
+                .and_then(tile_rgb)
+            else {
+                continue;
+            };
+            let (dx, dy) = (tx as i64 - x, ty as i64 - y);
+            let (x0, x1) = (dx.max(0), (dx + i64::from(t.width)).min(wi));
+            if x1 <= x0 {
+                continue;
+            }
+            for oy in dy.max(0)..(dy + i64::from(t.height)).min(hi) {
+                let from = (((oy - dy) * i64::from(t.width) + x0 - dx) * 3) as usize;
+                let to = ((oy * wi + x0) * 3) as usize;
+                let n = ((x1 - x0) * 3) as usize;
+                out[to..to + n].copy_from_slice(&t.pixels[from..from + n]);
+            }
+        }
+    }
+    blank(out)
+}
+
 /// Largest side [`at_resolution`] reads.
 pub const RESOLUTION_MAX: u32 = 12_000;
 

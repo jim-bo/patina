@@ -31,7 +31,6 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::db::Claim;
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use crate::error::{ApiError, ApiResult};
 use crate::server::{Caller, Server, St};

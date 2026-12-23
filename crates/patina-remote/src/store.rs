@@ -57,6 +57,13 @@ pub struct ServerInfo {
     /// The server refuses every change: hide editing and analysis.
     #[serde(default)]
     pub read_only: bool,
+    /// The server is set up for patient data.
+    #[serde(default)]
+    pub phi_mode: bool,
+    /// What AI agents may see there: `any`, `approved` or `off` (empty on
+    /// older servers).
+    #[serde(default)]
+    pub agents: String,
     /// Nobody signs in (a published view-only site): connect with
     /// [`ServerStore::anonymous`].
     #[serde(default)]
@@ -246,6 +253,8 @@ pub struct ServerStore {
     phi_rules: Option<patina_core::phi_rules::Current>,
     /// The server takes no changes ([`ServerInfo::read_only`]).
     read_only: bool,
+    /// [`ServerInfo::agents`], as it was when signing in.
+    agents: String,
     /// Nobody is signed in ([`ServerInfo::anonymous`]).
     anonymous: bool,
 }
@@ -416,6 +425,7 @@ impl ServerStore {
             agent,
             phi_rules: info.phi_rules,
             read_only: info.read_only || info.anonymous,
+            agents: info.agents,
             anonymous: info.anonymous,
         })
     }
@@ -423,6 +433,12 @@ impl ServerStore {
     /// The server takes no changes: editing and analysis are hidden.
     pub fn read_only(&self) -> bool {
         self.read_only
+    }
+
+    /// What AI agents may see there ([`ServerInfo::agents`]): `any`,
+    /// `approved` or `off`, as it was when signing in.
+    pub fn agents(&self) -> &str {
+        &self.agents
     }
 
     /// A view-only site: nobody is signed in.

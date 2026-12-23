@@ -14,6 +14,8 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR user add LOGIN [--admin] [--name NAME]
   patina-server --data DIR user password LOGIN
   patina-server --data DIR user list
+  patina-server --data DIR user token LOGIN --days N
+                                                   a token for a script or worker
   patina-server --data DIR user link LOGIN ISSUER SUBJECT
   patina-server --data DIR group add NAME --level LEVEL
   patina-server --data DIR group member GROUP LOGIN [--owner | --remove]
@@ -22,6 +24,13 @@ pub const SERVER_USAGE: &str = "Usage:
                  [--action NAME] [--since DATE] [--until DATE]
                                                    print who looked at what, oldest first
   patina-server --data DIR access-log verify       check that no entry was changed or removed
+  patina-server --data DIR ai approve NAME --service TEXT --agreement TEXT
+                 --approved-by TEXT [--until DATE] [--note TEXT]
+                                                   let an AI connection see patient data
+  patina-server --data DIR ai token ID LOGIN [--days N]
+                                                   a token it uses at /mcp for one person
+  patina-server --data DIR ai list | ai end ID     list approvals, or end one
+  patina-server --data DIR [options] phi-mode      what PHI mode does, and what it still needs
   patina-server --data DIR models list
   patina-server --data DIR models download [NAME...]
   patina-server --data DIR publish-static --out DIR --project ID...
@@ -282,10 +291,36 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
             .map_err(e)?;
             println!("{login} now signs in as {subject} at {issuer}");
         }
+        ["user", "token", login, ..] => {
+            let u = db.user_by_login(login).map_err(e)?;
+            if u.disabled {
+                return Err(format!("the account {login} is disabled"));
+            }
+            let days: i64 = opt("--days")
+                .and_then(|d| d.parse().ok())
+                .filter(|d| (1..=366).contains(d))
+                .ok_or("give --days 1 to 366")?;
+            let until = patina_core::time::rfc3339(
+                patina_core::time::now_secs().unwrap_or(0) + days * 86_400,
+            );
+            let token = auth::new_token().map_err(e)?;
+            db.add_session(u.id, &auth::token_hash(&token), "cli", Some(&until), None)
+                .map_err(e)?;
+            db.audit(
+                "cli",
+                "user_token",
+                None,
+                Some(login),
+                serde_json::json!({ "expires_at": until }),
+            )
+            .map_err(e)?;
+            eprintln!("Works as {login} until {until}. Shown this once:");
+            println!("{token}");
+        }
         ["user", "password", login, ..] => {
             let u = db.user_by_login(login).map_err(e)?;
             let hash = auth::hash_password(&read_password()?).map_err(e)?;
-            db.set_password_hash(u.id, &hash).map_err(e)?;
+            db.set_password_hash(u.id, &hash, None).map_err(e)?;
             db.audit(
                 "cli",
                 "user_password",
@@ -294,7 +329,81 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 serde_json::json!({}),
             )
             .map_err(e)?;
-            println!("password changed for {login}");
+            println!("password changed for {login}; they are signed out everywhere");
+        }
+        ["ai", "list", ..] => {
+            for a in db.ai_connections().map_err(e)? {
+                println!(
+                    "{}\t{}\t{}\t{}\tapproved by {} on {}\t{}",
+                    a.id,
+                    a.name,
+                    a.service,
+                    a.agreement,
+                    a.approved_by,
+                    a.added_at.get(..10).unwrap_or(&a.added_at),
+                    match (&a.ended_at, &a.expires_at) {
+                        (Some(t), _) => format!("ended {t}"),
+                        (None, Some(t)) if !a.active => format!("expired {t}"),
+                        (None, t) => format!(
+                            "{} tokens, until {}",
+                            a.tokens.len(),
+                            t.as_deref().unwrap_or("ended by hand")
+                        ),
+                    }
+                );
+            }
+        }
+        ["ai", "approve", name, ..] => {
+            let need = |f: &str| opt(f).ok_or_else(|| format!("{f} is missing"));
+            let c = crate::agents::check(crate::db::NewAiConnection {
+                name: (*name).to_owned(),
+                service: need("--service")?,
+                agreement: need("--agreement")?,
+                approved_by: need("--approved-by")?,
+                note: opt("--note").unwrap_or_default(),
+                expires_at: opt("--until"),
+            })?;
+            let a = db.add_ai_connection(&c, "cli").map_err(e)?;
+            db.audit(
+                "cli",
+                "ai_approve",
+                None,
+                Some(&a.id.to_string()),
+                serde_json::json!(c),
+            )
+            .map_err(e)?;
+            println!("approved {} as AI connection {}", a.name, a.id);
+        }
+        ["ai", "token", id, login, ..] => {
+            let id: i64 = id.parse().map_err(|_| format!("{id} is not an id"))?;
+            let days = opt("--days").map_or(Ok(90), |d| {
+                d.parse().map_err(|_| format!("--days {d}: not a number"))
+            })?;
+            let (token, until) = crate::agents::issue(&db, id, login, days)?;
+            db.audit(
+                "cli",
+                "ai_token",
+                None,
+                Some(&id.to_string()),
+                serde_json::json!({ "login": login, "expires_at": until }),
+            )
+            .map_err(e)?;
+            eprintln!("Works at /mcp until {until}. Shown this once:");
+            println!("{token}");
+        }
+        ["ai", "end", id, ..] => {
+            let id: i64 = id.parse().map_err(|_| format!("{id} is not an id"))?;
+            let a = db.ai_connection(id).map_err(e)?;
+            db.end_ai_connection(id, "cli").map_err(e)?;
+            db.audit(
+                "cli",
+                "ai_end",
+                None,
+                Some(&id.to_string()),
+                serde_json::json!({}),
+            )
+            .map_err(e)?;
+            println!("ended {}: its tokens no longer work", a.name);
         }
         ["group", "list", ..] => {
             for g in db.list_groups().map_err(e)? {
@@ -370,8 +479,14 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `access-log verify`, or the entries as JSON Lines or CSV.
-fn access_log(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
+const ACCESS_LOG_USAGE: &str = "Usage:
+  access-log [--csv] [--user LOGIN] [--project ID] [--target ID] [--action NAME]
+             [--since DATE] [--until DATE]    print who looked at what, oldest first
+  access-log verify                           check that no entry was changed or removed";
+
+/// `access-log verify`, or the entries as JSON Lines or CSV. The desktop
+/// app has the same command for its own log.
+pub fn access_log(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
     use crate::access_log::{AccessLog, Filter, time};
     use std::io::Write;
     if !data.join("access.db").is_file() {
@@ -413,7 +528,7 @@ fn access_log(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
             "--action" => f.action = Some(value()?),
             "--since" => f.since = Some(time(&value()?)?),
             "--until" => f.until = Some(time(&value()?)?),
-            _ => return Err(SERVER_USAGE.into()),
+            _ => return Err(ACCESS_LOG_USAGE.into()),
         }
     }
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
@@ -788,7 +903,10 @@ fn server(args: Vec<String>) -> Result<(), String> {
             .block_on(crate::serve(slides, addr))
             .map_err(|e| format!("server error: {e}"));
     };
-    if matches!(a.rest.first().map(String::as_str), Some("user" | "group")) {
+    if matches!(
+        a.rest.first().map(String::as_str),
+        Some("user" | "group" | "ai")
+    ) {
         return admin(&data, &a.rest);
     }
     if a.rest.first().map(String::as_str) == Some("access-log") {
@@ -813,12 +931,14 @@ fn server(args: Vec<String>) -> Result<(), String> {
     if file.site.name.is_none() {
         file.site.name = a.name.clone();
     }
-    let cfg = Config {
+    let about_phi_mode = a.rest.first().map(String::as_str) == Some("phi-mode");
+    let phi_mode = file.server.phi_mode;
+    let mut cfg = Config {
         data_dir: data.clone(),
         name,
         slide_roots: a.slides_roots.clone(),
         single_user: None,
-        open_slides: if publishing {
+        open_slides: if publishing || about_phi_mode {
             Slides::default()
         } else {
             open_slides(&a, &a.rest)?
@@ -841,13 +961,53 @@ fn server(args: Vec<String>) -> Result<(), String> {
         jobs: file.jobs,
         dicom: file.dicom,
         access_log: file.access_log,
+        agents: file.agents,
+        phi_mode: false,
     };
+    if let Some(m) = cfg.auth.idle_minutes {
+        cfg.sessions.idle_secs = m * 60;
+    }
+    if phi_mode || about_phi_mode {
+        crate::phi_mode::apply(&mut cfg);
+        let problems = crate::phi_mode::problems(&cfg);
+        if about_phi_mode {
+            println!("PHI mode is {}.\n", if phi_mode { "on" } else { "off" });
+            println!("With [server] phi_mode = true:");
+            for p in crate::phi_mode::PROTECTIONS {
+                println!("- {p}");
+            }
+        }
+        if !problems.is_empty() {
+            return Err(format!(
+                "\nPHI mode cannot start until this is set:\n- {}",
+                problems.join("\n- ")
+            ));
+        }
+        if about_phi_mode {
+            println!("\nNothing PHI mode needs is missing.");
+            return Ok(());
+        }
+        if publishing {
+            return Err("publish-static makes slides public, so PHI mode refuses it".into());
+        }
+    }
     for p in &cfg.auth.oidc {
         println!("Single sign-on: {} ({})", p.id, p.issuer);
     }
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
     if publishing {
         return crate::publish::main(Arc::new(server), &a.rest[1..]);
+    }
+    if phi_mode {
+        let ended = server.db.end_endless_tokens().map_err(|e| e.to_string())?;
+        if ended > 0 {
+            println!("PHI mode: ended {ended} sign-ins that had no end");
+        }
+        println!("PHI mode is on");
+        log::warn!(
+            "PHI mode: Patina cannot tell whether the disk under {} is encrypted, or whether it is backed up",
+            data.display()
+        );
     }
     log_models(&server);
     if server.db.user_count().map_err(|e| e.to_string())? == 0 {
@@ -921,6 +1081,57 @@ fn running_server_link(data: &std::path::Path, addr: SocketAddr) -> Result<Optio
     Ok(Some(format!("{base}{path}")))
 }
 
+/// The one account of a `patina serve` server: this computer's user.
+fn local_login() -> String {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .ok()
+        .map(|u| {
+            u.chars()
+                .filter(|c| c.is_alphanumeric() || "._-".contains(*c))
+                .collect::<String>()
+        })
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| "me".into())
+}
+
+const LOCAL_AI_USAGE: &str = "Usage:
+  patina ai list                              the AI connections approved on this computer
+  patina ai approve NAME --service WHAT --agreement WHICH --approved-by WHO
+                         [--note TEXT] [--until DATE]
+  patina ai token ID [--days N]               a token for one, shown once (default 90 days)
+  patina ai end ID                            end an approval; its tokens stop at once
+
+Which slides need an approved AI is set under [agents] in server/server.toml
+in Patina's settings folder. See docs/ai-approval.md.";
+
+/// `patina ai`: AI connections approved on this computer, for the desktop
+/// app and for `patina serve`, whose data folder is `data`.
+pub fn local_ai(data: &std::path::Path, args: &[String]) -> Result<(), String> {
+    let mut rest = vec!["ai".to_owned()];
+    rest.extend_from_slice(args);
+    match args.first().map(String::as_str) {
+        Some("list" | "approve") => {}
+        Some("end" | "token") if args.len() > 1 => {}
+        _ => return Err(LOCAL_AI_USAGE.into()),
+    }
+    if args[0] == "token" {
+        // The app may be used without its server ever having run.
+        let login = local_login();
+        let db = Db::open(data).map_err(|e| e.to_string())?;
+        match db.user_by_login(&login) {
+            Ok(_) => {}
+            Err(patina_core::PatinaError::NotFound(_)) => {
+                db.create_user(&login, &login, None, true)
+                    .map_err(|e| e.to_string())?;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+        rest.insert(3, login);
+    }
+    admin(data, &rest)
+}
+
 fn serve(args: Vec<String>) -> Result<(), String> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{SERVE_USAGE}");
@@ -937,16 +1148,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         .clone()
         .or_else(|| default_config_dir().map(|d| d.join("server")))
         .ok_or("no settings folder: pass --data DIR")?;
-    let login = std::env::var("USER")
-        .or_else(|_| std::env::var("USERNAME"))
-        .ok()
-        .map(|u| {
-            u.chars()
-                .filter(|c| c.is_alphanumeric() || "._-".contains(*c))
-                .collect::<String>()
-        })
-        .filter(|u| !u.is_empty())
-        .unwrap_or_else(|| "me".into());
+    let login = local_login();
     // The settings folder's server: 7272, or a profile's own port. A
     // --data folder keeps 7272 unless --addr says otherwise.
     let addr = a.addr.unwrap_or_else(|| match a.data {
@@ -1009,7 +1211,12 @@ fn serve(args: Vec<String>) -> Result<(), String> {
         println!("Open Patina in a browser: {link}");
         return Ok(());
     }
+    let (local, why) = crate::agents::Local::load(&data);
+    if let Some(e) = why {
+        log::error!("{e}; only approved AI connections see slides that may hold patient data");
+    }
     let cfg = Config {
+        agents: local.config,
         data_dir: data.clone(),
         name: "This computer's server".into(),
         slide_roots: a.slides_roots.clone(),

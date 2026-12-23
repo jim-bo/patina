@@ -3,7 +3,6 @@
 //! `POST /api/v1/projects/{p}/slides/{s}/opened` so the page can offer
 //! them again.
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::collections::HashMap;
 use std::sync::Arc;

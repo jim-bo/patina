@@ -13,8 +13,8 @@
 //! scale does. Coarser scales also search further. A patch that matches at
 //! no scale is not evidence of anything: [`Outcome`] counts it as unknown,
 //! never leaves it out of the median.
-//! (VALIS's micro-registration looks at the same kind of high-resolution
-//! patches to refine its result; here they are only measured.)
+//! [`crate::refine`] measures shifts the same way to improve the fit, at
+//! places of its own that are kept away from the checked ones.
 
 use patina_analysis::image::{Bands, read_region};
 use patina_core::{PatinaError, TileSource, Transform, Vec2};
@@ -74,6 +74,16 @@ impl Outcome {
         self.quantile(0.5)
     }
 
+    /// Whether this says less, or worse, of an alignment than `other` does.
+    pub fn worse_than(&self, other: &Self) -> bool {
+        match (self.median(), other.median()) {
+            (Some(new), Some(old)) => new > old * 1.05,
+            (Some(_), None) => false,
+            (None, Some(_)) => true,
+            (None, None) => self.patches.len() < other.patches.len(),
+        }
+    }
+
     /// The typical size of a patch pixel among the matched patches.
     pub fn resolution(&self) -> f64 {
         fit::median(
@@ -95,13 +105,24 @@ pub struct ValidateOptions {
     pub search: usize,
     /// Patch resolution, microns per pixel (never finer than the slides).
     pub um_per_px: f64,
-    /// Correlation below which a patch counts as unmatched. Of 3,380
-    /// patches compared with the wrong tissue on purpose (two ORION pairs
-    /// and HTAN SARDANA, neighbouring sections), none scored above 0.194.
     /// Correlation below which a patch counts as unmatched. Unrelated tissue
     /// passes it at well under 1 place in 50, and half the places must match
     /// before an error is given.
     pub min_score: f64,
+}
+
+impl ValidateOptions {
+    /// The side of the finest compared area, in the fixed slide's level-0
+    /// pixels.
+    pub fn reach(&self, fixed: &dyn TileSource, moving: &dyn TileSource) -> f64 {
+        (self.patch - 2 * self.search) as f64 * sizes(fixed, moving, self).0
+    }
+
+    /// The size of a patch pixel at the finest scale, in the unit of
+    /// [`Check::error`].
+    pub fn finest(&self, fixed: &dyn TileSource, moving: &dyn TileSource) -> f64 {
+        sizes(fixed, moving, self).2
+    }
 }
 
 impl Default for ValidateOptions {
@@ -389,13 +410,39 @@ pub fn check(
     modalities: (Modality, Modality),
     opts: &ValidateOptions,
 ) -> Result<Outcome, PatinaError> {
-    let one = |p: Vec2| -> Result<Option<Check>, PatinaError> {
+    let found = shifts(fixed, moving, transform, inside, points, modalities, opts)?;
+    Ok(Outcome {
+        sampled: points.len(),
+        patches: found.into_iter().map(|s| s.check).collect(),
+    })
+}
+
+/// A checked patch, and which way it is off.
+#[derive(Debug, Clone, Copy)]
+pub struct Shift {
+    pub check: Check,
+    /// What lies at `check.at` on the fixed slide is drawn this much further
+    /// on by the transform, in fixed level-0 pixels.
+    pub by: Vec2,
+}
+
+/// The remaining shift at each of `points` that matches, as in [`check`].
+pub fn shifts(
+    fixed: &dyn TileSource,
+    moving: &dyn TileSource,
+    transform: &Transform,
+    inside: &Inside,
+    points: &[Vec2],
+    modalities: (Modality, Modality),
+    opts: &ValidateOptions,
+) -> Result<Vec<Shift>, PatinaError> {
+    let one = |p: Vec2| -> Result<Option<Shift>, PatinaError> {
         for k in SCALES {
             let o = ValidateOptions {
                 um_per_px: opts.um_per_px * k,
                 ..*opts
             };
-            if let Some(c) = measure_at(fixed, moving, transform, inside, p, modalities, &o)? {
+            if let Some(c) = shift_at(fixed, moving, transform, inside, p, modalities, &o)? {
                 return Ok(Some(c));
             }
         }
@@ -403,7 +450,7 @@ pub fn check(
     };
     let n = crate::gray::threads().clamp(1, points.len().max(1));
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let mut found: Vec<(usize, Check)> = std::thread::scope(|s| {
+    let mut found: Vec<(usize, Shift)> = std::thread::scope(|s| {
         let workers: Vec<_> = (0..n)
             .map(|_| {
                 s.spawn(|| {
@@ -430,10 +477,7 @@ pub fn check(
         Ok::<_, PatinaError>(all)
     })?;
     found.sort_by_key(|(i, _)| *i);
-    Ok(Outcome {
-        sampled: points.len(),
-        patches: found.into_iter().map(|(_, c)| c).collect(),
-    })
+    Ok(found.into_iter().map(|(_, s)| s).collect())
 }
 
 /// Level-0 pixels per patch pixel of the fixed and the moving slide, and the
@@ -492,9 +536,22 @@ pub fn measure_at(
     transform: &Transform,
     inside: &Inside,
     c: Vec2,
-    (fm, mm): (Modality, Modality),
+    modalities: (Modality, Modality),
     opts: &ValidateOptions,
 ) -> Result<Option<Check>, PatinaError> {
+    let s = shift_at(fixed, moving, transform, inside, c, modalities, opts)?;
+    Ok(s.map(|s| s.check))
+}
+
+fn shift_at(
+    fixed: &dyn TileSource,
+    moving: &dyn TileSource,
+    transform: &Transform,
+    inside: &Inside,
+    c: Vec2,
+    (fm, mm): (Modality, Modality),
+    opts: &ValidateOptions,
+) -> Result<Option<Shift>, PatinaError> {
     let (ds_f, ds_m, unit) = sizes(fixed, moving, opts);
     let w = opts.patch;
     let half = w as f64 / 2.0;
@@ -517,11 +574,14 @@ pub fn measure_at(
     if score < opts.min_score || dx.abs() >= edge || dy.abs() >= edge {
         return Ok(None);
     }
-    Ok(Some(Check {
-        at: [c.x, c.y],
-        error: dx.hypot(dy) * unit,
-        score,
-        resolution: unit,
+    Ok(Some(Shift {
+        check: Check {
+            at: [c.x, c.y],
+            error: dx.hypot(dy) * unit,
+            score,
+            resolution: unit,
+        },
+        by: Vec2::new(dx * ds_f, dy * ds_f),
     }))
 }
 

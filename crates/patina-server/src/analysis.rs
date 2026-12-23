@@ -28,7 +28,6 @@
 //! * `GET  /api/v1/jobs`, `GET /api/v1/jobs/{id}`,
 //!   `POST /api/v1/jobs/{id}/cancel`.
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::path::PathBuf;
 use std::sync::Arc;

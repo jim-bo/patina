@@ -181,6 +181,10 @@ pub enum Layer {
     Notes,
     /// The Notes panel: agents' notes, findings and questions.
     NotesPanel,
+    /// Black over everything outside the tissue slide QC outlined.
+    Blackout,
+    /// Black over what slide QC flagged too, while [`Layer::Blackout`] is on.
+    BlackoutFlagged,
 }
 
 /// The viewer as commands see it.
@@ -760,6 +764,14 @@ pub trait Viewer {
     fn catalog(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         let _ = (op, args);
         Err("public datasets are not available here".into())
+    }
+
+    /// Slide QC beside the viewer: `dialog` opens or closes its dialog,
+    /// `start` measures in the background and `status` tells how that goes
+    /// (see `qc.dialog`, `qc.check` and `qc.status`).
+    fn slide_qc(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("slide QC is not available here".into())
     }
 
     /// Run a pixel classifier operation (`dialog`, `train`, `apply`,

@@ -15,6 +15,7 @@ sources = [
 [settings]
 min_tissue_mm2 = { type = "number", default = 1.0, help = "Less tissue than this stops the slide" }
 max_blur = { type = "number", default = 0.3, help = "Share of the tissue that may be out of focus" }
+min_part_mm2 = { type = "number", default = 0.02, help = "Tissue pieces smaller than this are ignored, in mm²: 0.02 suits biopsies, 0.25 resections" }
 
 [[step]]
 id = "masks"
@@ -28,7 +29,7 @@ cite = "GrandQC: tissue and multi-class artefact segmentation"
 
 [[step]]
 id = "metrics"
-name = "Focus, stain and pen metrics"
+name = "Focus, fold, pen and stain metrics"
 kind = "auto"
 on = "slide"
 needs = ["masks"]
@@ -49,11 +50,22 @@ basis = "assumed"
 help = "Limits are the run's settings; the paper leaves them to each lab."
 
 [[step]]
+id = "focus"
+name = "In focus?"
+kind = "gate"
+on = "slide"
+needs = ["metrics"]
+when = "metrics.blur <= settings.max_blur"
+on_fail = "send_back:review"
+basis = "assumed"
+help = "The run's max_blur setting."
+
+[[step]]
 id = "review"
 name = "QC check"
 kind = "human"
 on = "slide"
-needs = ["gate"]
+needs = ["gate", "focus"]
 role = "reviewer"
 sign_off = "person"
 basis = "sourced"

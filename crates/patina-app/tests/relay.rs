@@ -40,7 +40,7 @@ fn commands() -> Vec<Value> {
 
 /// A stand-in UI thread: answers each command with what it was.
 fn ui_thread() -> (patina_app::AgentSender, std::sync::mpsc::Receiver<String>) {
-    let (tx, rx) = std::sync::mpsc::channel::<(Cmd, Option<std::sync::mpsc::Sender<String>>)>();
+    let (tx, rx) = std::sync::mpsc::channel::<(Cmd, Option<patina_app::Reply>)>();
     let (seen_tx, seen) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for (cmd, reply) in rx {
@@ -287,7 +287,7 @@ fn windows_hear_when_a_slide_is_saved() {
 fn the_claude_code_mirror_hook_posts_chat_text_into_the_window() {
     use patina_app::claude_kit;
     let (bg, token, _dir) = server();
-    let (tx, rx) = std::sync::mpsc::channel::<(Cmd, Option<std::sync::mpsc::Sender<String>>)>();
+    let (tx, rx) = std::sync::mpsc::channel::<(Cmd, Option<patina_app::Reply>)>();
     let (posted_tx, posted) = std::sync::mpsc::channel::<Value>();
     std::thread::spawn(move || {
         for (cmd, reply) in rx {
@@ -346,4 +346,65 @@ fn the_claude_code_mirror_hook_posts_chat_text_into_the_window() {
     assert_eq!(args["text"], "Checking the subcapsular sinus.", "{args}");
     assert_eq!(args["kind"], "narration");
     assert_eq!(args["session"], "s1");
+}
+
+/// A server's approval of an AI reaches the window with each call, and only
+/// from the approved AI's own token.
+#[test]
+fn the_window_hears_which_ai_the_server_approved() {
+    let (bg, token, _dir) = server();
+    let (agent, rx) = std::sync::mpsc::channel::<(Cmd, Option<patina_app::Reply>)>();
+    let (seen_tx, seen) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for (_, reply) in rx {
+            let r = reply.unwrap();
+            seen_tx.send(r.from.clone()).unwrap();
+            let _ = r.send(json!({"ok": true, "result": {}}).to_string());
+        }
+    });
+    let r = relay::spawn(
+        Target {
+            url: bg.url.clone(),
+            token: token.clone(),
+            files: false,
+            name: "Patina on test".into(),
+        },
+        commands(),
+        agent,
+        || {},
+    );
+    wait_connected(&r);
+    let db = &bg.server.db;
+    let ai = db
+        .add_ai_connection(
+            &patina_server::db::NewAiConnection {
+                name: "Helper".into(),
+                ..Default::default()
+            },
+            "root",
+        )
+        .unwrap();
+    let (approved, _) = patina_server::agents::issue(db, ai.id, "alice", 1).unwrap();
+    for (token, expect) in [
+        (&token, patina_app::Approval::None),
+        (
+            &approved,
+            patina_app::Approval::Server(bg.url.clone(), ai.id),
+        ),
+    ] {
+        let (status, v) = post(
+            &bg.url,
+            token,
+            "/mcp",
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                "name": "viewer_call",
+                "arguments": {"tool": "view_set", "arguments": {}}}}),
+        );
+        assert_eq!(status, 200, "{v}");
+        assert_eq!(
+            seen.recv_timeout(Duration::from_secs(5)).unwrap(),
+            expect,
+            "{v}"
+        );
+    }
 }

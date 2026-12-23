@@ -30,6 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(d) = std::env::var("PATINA_NR_DIM") {
         opts.non_rigid_dim = d.parse()?;
     }
+    opts.refine = std::env::var("PATINA_NO_REFINE").is_err();
     let reg = register(fixed.as_ref(), moving.as_ref(), &opts)?;
     let mut out = serde_json::json!({
         "method": reg.method,

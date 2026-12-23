@@ -16,6 +16,7 @@
 //!   extensions implement too.
 //! * [`threshold`]: [`threshold::ThresholdDetector`], nuclei by
 //!   haematoxylin threshold, built in and needing no model.
+//! * [`dinov2`]: a pretrained network tissue classifiers learn from.
 //! * [`cellpose`] and [`detect_cellpose`]: Cellpose's flow following and
 //!   mask step, ported from Python, and [`CellposeDetector`] for whole
 //!   cells.
@@ -32,6 +33,7 @@ pub mod cpsam;
 pub mod detect;
 pub mod detect_cellpose;
 pub mod device;
+pub mod dinov2;
 pub mod fetch;
 pub mod image;
 pub mod measure;

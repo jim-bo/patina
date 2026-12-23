@@ -116,6 +116,13 @@ test("large binary blobs are gzipped for browsers that take it", async () => {
   assert.equal(await plain.text(), want);
 });
 
+test("a project published before findings has none", async () => {
+  const r = await get(`${P}/findings`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { findings: [], can_add: false });
+  assert.equal((await get("/api/v1/projects/nope/findings")).status, 404);
+});
+
 test("a published project has no workflows; others are not found", async () => {
   const r = await get(`${P}/workflows`);
   assert.equal(r.status, 200);

@@ -142,12 +142,20 @@ sudo chmod +x /opt/patina/backup.sh
 ```
 
 The script takes consistent copies of `server.db` and every project file
-while the server runs, and keeps one folder per weekday.
+while the server runs, and keeps one folder per weekday. DICOM files and
+de-identified copies are kept once, in `files/`, and only new ones are sent
+each night. One deleted on the server stays in `files-removed/` for a week.
+Slides Patina reads from slide folders or buckets are not in the backup.
+
+The backup holds patient data when the server does: give the bucket the same
+protection.
 
 To restore:
 
 1. Set `read_only = true`, or stop the server.
-2. Copy a day's folder back into `data/`.
+2. Copy a day's folder back into `data/`, then what is in `files/`
+   (`dicom/` and `deidentified/`) beside it. For an older day, add the files
+   under `files-removed/` for the days since.
 3. Start the server again.
 
 ## Upgrading

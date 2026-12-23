@@ -27,6 +27,7 @@
 # Work and review
 
 - [My work and review workflows](workflows.md)
+    - [How well slide QC works](slide-qc-evidence.md)
 - [Review queues](review.md)
 - [PHI check](phi.md)
     - [How well the PHI check works](phi-evidence.md)
@@ -48,6 +49,8 @@
 # AI and agents
 
 - [Driving Patina from an AI agent (MCP)](mcp.md)
+- [Which AI may see patient data](ai-approval.md)
+- [PHI mode](phi-mode.md)
 - [Agent notes](notes.md)
 - [Claude Code](claude-code.md)
 

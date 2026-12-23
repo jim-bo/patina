@@ -8,20 +8,26 @@
 //! [`WORK_UM`] µm per pixel and then:
 //!
 //! - **tissue**: pixels that are coloured (the spread of R, G, B at least
-//!   [`MIN_SPREAD`]) or darker than [`MAX_GREY`], and not marker ink; parts
-//!   smaller than [`MIN_PART_MM2`] are dropped. The area is in mm² from
-//!   the slide's pixel size.
-//! - **blur**: the share of tissue blocks whose Laplacian (on the
-//!   overview, before averaging) varies less than [`SHARP_VARIANCE`]. An
-//!   overview is a low-power image, so this finds smeared or badly
-//!   out-of-focus areas, not the fine focus a 40× field needs.
+//!   [`MIN_SPREAD`]) or darker than [`MAX_GREY`], and not marker ink. Pieces
+//!   smaller than [`Options::min_part_mm2`] are not measured; they are kept
+//!   as *ignored* outlines, so a person sees what was left out. Holes stay
+//!   holes. The area is in mm² from the slide's pixel size.
+//! - **blur, folds and pen**: outlined by a small model that reads
+//!   the tissue at about 2 µm per pixel ([`artefacts`]). Each is a share of
+//!   the tissue; *usable* tissue is what none of them covers. Out-of-focus
+//!   areas too slight to show at 2 µm are not found.
+//! - on a slide with no pixels that fine, only **blur** is measured: the
+//!   share of tissue blocks whose Laplacian (on the overview, before
+//!   averaging) varies less than [`SHARP_VARIANCE`], which finds badly
+//!   smeared areas.
 //! - **brightness** and **contrast**: mean and spread of grey over the
 //!   tissue; **stain**: its mean colour.
 //! - **pen marks**: marker-ink marks bigger than a speck ([`ink`]).
 //!
 //! [`record`] keeps the numbers as pairs under the source `qc`
-//! ([`patina_core::workflow::QC_KEYS`]) and the tissue as `Tissue`
-//! annotations, replacing those of an earlier run.
+//! ([`patina_core::workflow::QC_KEYS`]) and the outlines as annotations
+//! (`Tissue`, `Ignored` and one class per artefact), replacing those of an
+//! earlier run.
 
 use std::path::Path;
 
@@ -32,11 +38,13 @@ use patina_core::workflow::QC_SOURCE;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::artefacts::{self, Kind};
 use crate::images::{self, Rgb};
 use crate::ink;
 
 /// The QC rules' version, kept with the results.
-pub const RULES: &str = "2026-12-16: tissue by colour, blur by Laplacian at 8 µm";
+pub const RULES: &str =
+    "2026-12-23: tissue by colour at 8 µm; blur, folds and pen by model at 2 µm";
 /// Working pixel size, µm.
 pub const WORK_UM: f64 = 8.0;
 /// A pixel whose largest and smallest of R, G, B differ by this much is
@@ -46,13 +54,75 @@ pub const MIN_SPREAD: u8 = 18;
 pub const MAX_GREY: u8 = 205;
 /// Grey below this is the slide's edge or a label, not tissue.
 pub const MIN_GREY: u8 = 25;
-/// Tissue parts smaller than this (mm²) are dust.
+/// Tissue pieces smaller than this (mm²) are ignored unless the options say
+/// otherwise: about 0.15 mm across, which suits biopsies.
 pub const MIN_PART_MM2: f64 = 0.02;
+/// A minimum that suits large resections, about 0.5 mm across.
+pub const MIN_PART_RESECTION_MM2: f64 = 0.25;
+/// Ignored pieces smaller than this (mm²) are specks: not outlined either.
+pub const SPECK_MM2: f64 = 0.002;
+/// Holes smaller than this (mm²) are closed in the outlines, which would
+/// have thousands in lung or fat. The area never counts them.
+pub const MIN_HOLE_MM2: f64 = 0.01;
+/// A hole is glass when its grey varies less than this (standard deviation
+/// within [`GLASS_REACH_UM`], median over the hole). Fat, foamy tissue and
+/// mucin are as pale as glass but uneven, and stay in the outline. Chosen on
+/// the tuning slides of `e2e/qc-benchmark`.
+pub const GLASS_VARIES: f64 = 5.0;
+pub const GLASS_REACH_UM: f64 = 28.0;
 /// Variance of the Laplacian below which a block is blurred.
 pub const SHARP_VARIANCE: f64 = 25.0;
 /// Annotation class of the tissue outline.
 pub const TISSUE_CLASS: &str = "Tissue";
-const TISSUE_COLOR: &str = "#3fb950";
+const TISSUE_COLOR: [u8; 3] = [63, 185, 80];
+/// Annotation class of the pieces too small to count.
+pub const IGNORED_CLASS: &str = "Ignored";
+const IGNORED_COLOR: [u8; 3] = [139, 148, 158];
+
+/// A polygon: its outer ring, then its holes.
+pub type Rings = Vec<Vec<[f64; 2]>>;
+
+/// What a lab can set.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Options {
+    /// Tissue pieces smaller than this (mm²) are ignored.
+    pub min_part_mm2: f64,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            min_part_mm2: MIN_PART_MM2,
+        }
+    }
+}
+
+impl Options {
+    /// From a command's or a run's `min_part_mm2`; the default when there is
+    /// none.
+    pub fn from_value(v: &Value) -> Result<Self, String> {
+        let n = match v {
+            Value::Null => return Ok(Self::default()),
+            Value::Number(n) => n.as_f64(),
+            Value::String(s) => s.trim().parse().ok(),
+            _ => None,
+        };
+        match n {
+            Some(n) if (0.0..=100.0).contains(&n) => Ok(Self { min_part_mm2: n }),
+            _ => Err(format!(
+                "min_part_mm2 is an area in mm² from 0 to 100, not {v}"
+            )),
+        }
+    }
+}
+
+/// One outlined patch of blur, fold or pen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Artefact {
+    pub kind: Kind,
+    pub area_mm2: f64,
+    pub outline: Rings,
+}
 
 /// What slide QC measured.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -69,10 +139,149 @@ pub struct QcReport {
     /// Mean colour of the tissue, `#rrggbb`.
     pub stain: String,
     pub pen_marks: usize,
+    /// Shares of the tissue under a fold or pen.
+    #[serde(default)]
+    pub fold: f64,
+    #[serde(default)]
+    pub pen: f64,
+    /// Tissue that none of blur, folds and pen covers.
+    #[serde(default)]
+    pub usable_mm2: f64,
+    /// Why blur, folds and pen were not outlined, when they were
+    /// not. `fold` and `pen` then say nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_outlined: Option<String>,
+    /// Pieces smaller than this were ignored, and their total area.
+    #[serde(default)]
+    pub min_part_mm2: f64,
+    #[serde(default)]
+    pub ignored_mm2: f64,
     /// Tissue outlines, in the measured image's pixels (level 0 after
     /// [`check_source`]).
     #[serde(default)]
-    pub tissue: Vec<Vec<[f64; 2]>>,
+    pub tissue: Vec<Rings>,
+    /// Outlines of the ignored pieces, specks left out.
+    #[serde(default)]
+    pub ignored: Vec<Rings>,
+    #[serde(default)]
+    pub artefacts: Vec<Artefact>,
+}
+
+/// The connected parts of a mask, as lists of pixel indices.
+pub(crate) fn parts(mask: &[bool], width: usize) -> Vec<Vec<usize>> {
+    let height = mask.len().checked_div(width).unwrap_or(0);
+    let mut seen = vec![false; mask.len()];
+    let mut out = Vec::new();
+    for start in 0..mask.len() {
+        if !mask[start] || seen[start] {
+            continue;
+        }
+        let mut part = vec![start];
+        seen[start] = true;
+        let mut i = 0;
+        while i < part.len() {
+            let p = part[i];
+            i += 1;
+            let (x, y) = (p % width, p / width);
+            let mut push = |q: usize| {
+                if mask[q] && !seen[q] {
+                    seen[q] = true;
+                    part.push(q);
+                }
+            };
+            if x > 0 {
+                push(p - 1);
+            }
+            if x + 1 < width {
+                push(p + 1);
+            }
+            if y > 0 {
+                push(p - width);
+            }
+            if y + 1 < height {
+                push(p + width);
+            }
+        }
+        out.push(part);
+    }
+    out
+}
+
+/// A mask's outlines with their holes, one polygon per piece, with a mask
+/// pixel `scale` units wide. Holes under `min_hole` mask pixels are closed.
+fn outlines(mask: &[bool], width: usize, height: usize, scale: f64, min_hole: f64) -> Vec<Rings> {
+    let ring = |l: &geo::LineString<f64>| l.0.iter().map(|c| [c.x, c.y]).collect::<Vec<_>>();
+    patina_core::wand::mask_to_polygons(mask, width, height)
+        .simplify(1.0)
+        .map_coords(|c| geo::Coord {
+            x: c.x * scale,
+            y: c.y * scale,
+        })
+        .0
+        .iter()
+        .filter(|p| p.unsigned_area() > 0.0)
+        .map(|p| {
+            let holes = p.interiors().iter().filter(|h| {
+                h.0.len() > 3
+                    && geo::Polygon::new((*h).clone(), vec![]).unsigned_area()
+                        >= min_hole * scale * scale
+            });
+            std::iter::once(p.exterior())
+                .chain(holes)
+                .map(ring)
+                .collect()
+        })
+        .collect()
+}
+
+/// `mask` with the holes that are not empty glass filled in.
+fn fill_pale(mask: &[bool], work: &[[u8; 3]], width: usize, um: f64) -> Vec<bool> {
+    let height = mask.len().checked_div(width).unwrap_or(0);
+    let reach = ((GLASS_REACH_UM / um).round() as usize).max(1);
+    // How much the grey around a pixel varies, tissue left out.
+    let varies = |p: usize| {
+        let (x, y) = (p % width, p / width);
+        let (mut n, mut s, mut s2) = (0.0, 0.0, 0.0);
+        for y in y.saturating_sub(reach)..(y + reach + 1).min(height) {
+            for x in x.saturating_sub(reach)..(x + reach + 1).min(width) {
+                let q = y * width + x;
+                if !mask[q] {
+                    let g = grey(&work[q]);
+                    n += 1.0;
+                    s += g;
+                    s2 += g * g;
+                }
+            }
+        }
+        (s2 / n - (s / n) * (s / n)).max(0.0).sqrt()
+    };
+    let mut out = mask.to_vec();
+    let outside: Vec<bool> = mask.iter().map(|m| !m).collect();
+    for part in parts(&outside, width) {
+        let at_edge = part.iter().any(|p| {
+            let (x, y) = (p % width, p / width);
+            x == 0 || y == 0 || x + 1 == width || y + 1 == height
+        });
+        if at_edge {
+            continue;
+        }
+        let mut v: Vec<f64> = part.iter().map(|&p| varies(p)).collect();
+        let mid = v.len() / 2;
+        if *v.select_nth_unstable_by(mid, f64::total_cmp).1 >= GLASS_VARIES {
+            for p in part {
+                out[p] = true;
+            }
+        }
+    }
+    out
+}
+
+/// The tissue of the measured image: one flag per work pixel.
+struct Tissue {
+    mask: Vec<bool>,
+    width: usize,
+    /// Image pixels per work pixel.
+    k: usize,
 }
 
 fn grey(p: &[u8]) -> f64 {
@@ -87,8 +296,13 @@ fn is_tissue(p: [u8; 3]) -> bool {
         && !ink::is_ink(p)
 }
 
-/// Measure an RGB image whose pixels are `um_per_px` µm.
-pub fn measure(img: &Rgb, um_per_px: f64) -> QcReport {
+/// Measure an RGB image whose pixels are `um_per_px` µm: everything the
+/// overview shows. Blur is the overview's.
+pub fn measure(img: &Rgb, um_per_px: f64, options: &Options) -> QcReport {
+    measure_tissue(img, um_per_px, options).0
+}
+
+fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Tissue) {
     let um = if um_per_px.is_finite() && um_per_px > 0.0 {
         um_per_px
     } else {
@@ -118,43 +332,21 @@ pub fn measure(img: &Rgb, um_per_px: f64) -> QcReport {
         })
         .collect();
     let mut mask: Vec<bool> = work.iter().map(|&p| is_tissue(p)).collect();
-    // Drop dust: parts smaller than MIN_PART_MM2.
+    // Set pieces under the minimum aside.
     let px_mm2 = (work_um / 1000.0).powi(2);
-    let min_px = (MIN_PART_MM2 / px_mm2).ceil() as usize;
-    let mut seen = vec![false; mask.len()];
-    for start in 0..mask.len() {
-        if !mask[start] || seen[start] {
-            continue;
-        }
-        let mut part = vec![start];
-        seen[start] = true;
-        let mut i = 0;
-        while i < part.len() {
-            let p = part[i];
-            i += 1;
-            let (x, y) = (p % ww, p / ww);
-            let mut push = |q: usize| {
-                if mask[q] && !seen[q] {
-                    seen[q] = true;
-                    part.push(q);
-                }
-            };
-            if x > 0 {
-                push(p - 1);
-            }
-            if x + 1 < ww {
-                push(p + 1);
-            }
-            if y > 0 {
-                push(p - ww);
-            }
-            if y + 1 < wh {
-                push(p + ww);
-            }
-        }
+    let min_px = (options.min_part_mm2 / px_mm2).ceil() as usize;
+    let speck_px = (SPECK_MM2 / px_mm2).ceil() as usize;
+    let mut small = vec![false; mask.len()];
+    let mut ignored_px = 0;
+    for part in parts(&mask, ww) {
         if part.len() < min_px {
+            let shown = part.len() >= speck_px;
+            if shown {
+                ignored_px += part.len();
+            }
             for p in part {
                 mask[p] = false;
+                small[p] = shown;
             }
         }
     }
@@ -225,110 +417,200 @@ pub fn measure(img: &Rgb, um_per_px: f64) -> QcReport {
         .iter()
         .filter(|m| m.class != ink::InkClass::Speck)
         .count();
-    // Outlines in the image's pixels, simplified to about a work pixel.
-    let polys = patina_core::wand::mask_to_polygons(&mask, ww, wh)
-        .simplify(1.0)
-        .map_coords(|c| geo::Coord {
-            x: c.x * k as f64,
-            y: c.y * k as f64,
-        });
-    let tissue = polys
-        .0
-        .iter()
-        .filter(|p| p.unsigned_area() > 0.0)
-        .map(|p| p.exterior().0.iter().map(|c| [c.x, c.y]).collect())
-        .collect();
-    QcReport {
-        tissue_mm2: n as f64 * px_mm2,
+    let min_hole = MIN_HOLE_MM2 / px_mm2;
+    let drawn = fill_pale(&mask, &work, ww, work_um);
+    let tissue = outlines(&drawn, ww, wh, k as f64, min_hole);
+    let ignored = outlines(&small, ww, wh, k as f64, min_hole);
+    let blur = if blocks == 0 {
+        0.0
+    } else {
+        blurred as f64 / blocks as f64
+    };
+    let tissue_mm2 = n as f64 * px_mm2;
+    let report = QcReport {
+        tissue_mm2,
         tissue_share: n as f64 / (ww * wh).max(1) as f64,
-        blur: if blocks == 0 {
-            0.0
-        } else {
-            blurred as f64 / blocks as f64
-        },
+        blur,
         brightness: mean,
         contrast,
         stain,
         pen_marks,
+        usable_mm2: tissue_mm2 * (1.0 - blur),
+        min_part_mm2: options.min_part_mm2,
+        ignored_mm2: ignored_px as f64 * px_mm2,
         tissue,
-    }
+        ignored,
+        ..Default::default()
+    };
+    (report, Tissue { mask, width: ww, k })
 }
 
-/// QC of a slide from its overview; outlines in level-0 pixels. `None`
-/// for multichannel slides (no overview to read).
-pub fn check_source(src: &dyn TileSource) -> Option<QcReport> {
+/// QC of a slide; outlines in level-0 pixels. `None` for multichannel
+/// slides (no overview to read).
+pub fn check_source(src: &dyn TileSource, options: &Options) -> Option<QcReport> {
     let (img, down) = images::overview(src)?;
     let mpp = src.info().microns_per_pixel.unwrap_or(ink::ASSUMED_MPP);
-    let mut r = measure(&img, mpp * down);
-    for poly in &mut r.tissue {
-        for p in poly.iter_mut() {
-            *p = [p[0] * down, p[1] * down];
-        }
+    let (mut r, t) = measure_tissue(&img, mpp * down, options);
+    for p in r
+        .tissue
+        .iter_mut()
+        .chain(&mut r.ignored)
+        .flatten()
+        .flatten()
+    {
+        *p = [p[0] * down, p[1] * down];
+    }
+    let side = t.k as f64 * down;
+    let is_tissue = |x: f64, y: f64| {
+        let (x, y) = ((x / side) as usize, (y / side) as usize);
+        x < t.width && t.mask.get(y * t.width + x) == Some(&true)
+    };
+    match artefacts::find(src, &is_tissue) {
+        Ok(maps) => add_artefacts(&mut r, maps, &is_tissue, mpp),
+        Err(e) => r.not_outlined = Some(e),
     }
     Some(r)
 }
 
-/// QC of a slide file.
-pub fn check_path(path: &Path) -> Result<QcReport, String> {
-    let src = patina_slide::open(path).map_err(|e| e.to_string())?;
-    check_source(src.as_ref()).ok_or_else(|| "slide QC reads brightfield (RGB) slides only".into())
+/// Put what the model found into the report: outlines, and shares of the
+/// tissue, which it is judged on.
+fn add_artefacts(
+    r: &mut QcReport,
+    mut maps: artefacts::Maps,
+    is_tissue: &dyn Fn(f64, f64) -> bool,
+    mpp: f64,
+) {
+    let (w, h, cell) = (maps.width, maps.height, maps.cell);
+    let tissue: Vec<bool> = (0..w * h)
+        .map(|i| is_tissue(((i % w) as f64 + 0.5) * cell, ((i / w) as f64 + 0.5) * cell))
+        .collect();
+    let total = tissue.iter().filter(|t| **t).count().max(1) as f64;
+    let cell_mm2 = (cell * mpp / 1000.0).powi(2);
+    // Glass has no focus to judge.
+    for (m, t) in maps.masks[0].iter_mut().zip(&tissue) {
+        *m &= *t;
+    }
+    let share = |hit: &dyn Fn(usize) -> bool| {
+        (0..w * h).filter(|&i| tissue[i] && hit(i)).count() as f64 / total
+    };
+    r.blur = share(&|i| maps.masks[0][i]);
+    r.fold = share(&|i| maps.masks[1][i]);
+    r.pen = share(&|i| maps.masks[3][i]);
+    r.usable_mm2 = r.tissue_mm2 * (1.0 - share(&|i| maps.masks.iter().any(|m| m[i])));
+    for (kind, mask) in Kind::ALL.iter().zip(&maps.masks) {
+        for outline in outlines(mask, w, h, cell, MIN_HOLE_MM2 / cell_mm2) {
+            let area = |ring: &Vec<[f64; 2]>| {
+                geo::Polygon::new(
+                    ring.iter().map(|p| (p[0], p[1])).collect::<Vec<_>>().into(),
+                    vec![],
+                )
+                .unsigned_area()
+            };
+            let px: f64 = area(&outline[0]) - outline[1..].iter().map(area).sum::<f64>();
+            let area_mm2 = px * (mpp / 1000.0).powi(2);
+            // Slivers left where glass was cut away.
+            if area_mm2 >= SPECK_MM2 {
+                r.artefacts.push(Artefact {
+                    kind: *kind,
+                    area_mm2,
+                    outline,
+                });
+            }
+        }
+    }
 }
+
+/// QC of a slide file.
+pub fn check_path(path: &Path, options: &Options) -> Result<QcReport, String> {
+    let src = patina_slide::open(path).map_err(|e| e.to_string())?;
+    check_source(src.as_ref(), options)
+        .ok_or_else(|| "slide QC reads brightfield (RGB) slides only".into())
+}
+
+/// A pair's value when a slide has no pixels fine enough to measure it.
+pub const NOT_MEASURED: &str = "not measured";
 
 fn round(v: f64, places: i32) -> String {
     let f = 10f64.powi(places);
     format!("{}", (v * f).round() / f)
 }
 
-/// The pairs QC keeps (source `qc`).
+/// The pairs QC keeps (source `qc`). What was not measured says so, so an
+/// earlier run's number does not stay.
 pub fn pairs(r: &QcReport) -> Vec<(String, String)> {
+    let share = |v: f64| match &r.not_outlined {
+        None => round(v, 3),
+        Some(_) => NOT_MEASURED.to_owned(),
+    };
     vec![
         ("QC tissue mm2".into(), round(r.tissue_mm2, 2)),
         ("QC blur".into(), round(r.blur, 3)),
         ("QC brightness".into(), round(r.brightness, 1)),
         ("QC contrast".into(), round(r.contrast, 1)),
         ("QC pen marks".into(), r.pen_marks.to_string()),
+        ("QC fold".into(), share(r.fold)),
+        ("QC pen".into(), share(r.pen)),
+        ("QC usable mm2".into(), round(r.usable_mm2, 2)),
+        ("QC ignored mm2".into(), round(r.ignored_mm2, 3)),
+        ("QC smallest piece mm2".into(), round(r.min_part_mm2, 4)),
         ("QC stain".into(), r.stain.clone()),
         ("QC rules".into(), RULES.into()),
     ]
 }
 
-/// The tissue outlines as annotations.
-pub fn tissue_features(r: &QcReport) -> Vec<Value> {
-    r.tissue
-        .iter()
-        .enumerate()
-        .map(|(i, ring)| {
-            json!({
-                "type": "Feature",
-                "id": format!("qc-tissue-{i}"),
-                "geometry": { "type": "Polygon", "coordinates": [ring] },
-                "properties": {
-                    "objectType": "annotation",
-                    "name": "Tissue",
-                    "classification": { "name": TISSUE_CLASS, "color": TISSUE_COLOR },
-                    "qc": true,
-                },
-            })
-        })
-        .collect()
+fn feature(id: String, class: &str, color: [u8; 3], outline: &Rings) -> Value {
+    json!({
+        "type": "Feature",
+        "id": id,
+        "geometry": { "type": "Polygon", "coordinates": outline },
+        "properties": {
+            "objectType": "annotation",
+            "classification": { "name": class, "color": color },
+            "qc": true,
+        },
+    })
 }
 
-/// True for a tissue outline an earlier QC run added.
+/// The tissue, the ignored pieces and the artefacts as annotations.
+pub fn features(r: &QcReport) -> Vec<Value> {
+    let tissue = r
+        .tissue
+        .iter()
+        .enumerate()
+        .map(|(i, o)| feature(format!("qc-tissue-{i}"), TISSUE_CLASS, TISSUE_COLOR, o));
+    let ignored = r
+        .ignored
+        .iter()
+        .enumerate()
+        .map(|(i, o)| feature(format!("qc-ignored-{i}"), IGNORED_CLASS, IGNORED_COLOR, o));
+    let artefacts = r.artefacts.iter().enumerate().map(|(i, a)| {
+        let (class, color) = a.kind.class();
+        feature(
+            format!("qc-{}-{i}", a.kind.as_str()),
+            class,
+            color,
+            &a.outline,
+        )
+    });
+    tissue.chain(ignored).chain(artefacts).collect()
+}
+
+/// True for an outline an earlier QC run added.
 pub fn is_qc_feature(f: &Value) -> bool {
     f["properties"]["qc"].as_bool() == Some(true)
 }
 
-/// Keep `r` with `slide`: the pairs, and the tissue outlines in place of
-/// an earlier run's.
 /// What [`record`] changed on the slide's annotations.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Recorded {
-    /// Tissue annotations from an earlier QC run, taken away.
+    /// Annotations from an earlier QC run, taken away.
     pub removed: usize,
-    /// Tissue annotations added, one per piece of tissue.
+    /// Annotations added, one per outline.
     pub added: usize,
 }
 
+/// Keep `r` with `slide`: the pairs, and the outlines in place of an earlier
+/// run's.
 pub async fn record(
     store: &dyn ProjectStore,
     project: &ProjectId,
@@ -347,9 +629,9 @@ pub async fn record(
     let before = all.len();
     all.retain(|f| !is_qc_feature(f));
     let removed = before - all.len();
-    let tissue = tissue_features(r);
-    let added = tissue.len();
-    all.extend(tissue);
+    let ours = features(r);
+    let added = ours.len();
+    all.extend(ours);
     store
         .save_annotations(
             project,
@@ -392,7 +674,7 @@ mod tests {
     #[test]
     fn finds_and_measures_the_tissue() {
         // 8 µm pixels: a disc of radius 250 px has a 2 mm radius, π (2 mm)² ≈ 12.6 mm².
-        let r = measure(&slide(800, 600, 250.0, true), 8.0);
+        let r = measure(&slide(800, 600, 250.0, true), 8.0, &Options::default());
         let want = std::f64::consts::PI * 2.0f64.powi(2);
         assert!((r.tissue_mm2 - want).abs() < 0.3, "{r:?}");
         assert!(r.blur < 0.1, "sharp tissue is not blurred: {}", r.blur);
@@ -400,20 +682,71 @@ mod tests {
         assert_eq!(r.pen_marks, 0);
         assert_eq!(r.tissue.len(), 1);
         // A smooth disc has no texture: all blurred.
-        let s = measure(&slide(800, 600, 250.0, false), 8.0);
+        let s = measure(&slide(800, 600, 250.0, false), 8.0, &Options::default());
         assert!(s.blur > 0.9, "{}", s.blur);
         // Bare glass.
-        let g = measure(&slide(400, 300, 0.0, false), 8.0);
+        let g = measure(&slide(400, 300, 0.0, false), 8.0, &Options::default());
         assert_eq!(g.tissue_mm2, 0.0);
         assert!(g.tissue.is_empty());
         // Coarser pixels average down to the same area.
-        let c = measure(&slide(200, 150, 62.5, true), 32.0);
+        let c = measure(&slide(200, 150, 62.5, true), 32.0, &Options::default());
         assert!((c.tissue_mm2 - want).abs() < 0.6, "{c:?}");
         let p = pairs(&r);
         assert_eq!(p[0].0, "QC tissue mm2");
         assert_eq!(
-            tissue_features(&r)[0]["properties"]["classification"]["name"],
+            features(&r)[0]["properties"]["classification"]["name"],
             TISSUE_CLASS
         );
+    }
+
+    #[test]
+    fn a_hole_over_pale_tissue_is_filled() {
+        // Fat: as pale as glass on average, with thin cell walls.
+        let mut img = slide(800, 600, 250.0, true);
+        for y in 240..360 {
+            for x in 340..460 {
+                let wall = x % 9 == 0 || y % 9 == 0;
+                let p = if wall {
+                    [222, 210, 218]
+                } else {
+                    [244, 244, 246]
+                };
+                let i = (y * 800 + x) * 3;
+                img.pixels[i..i + 3].copy_from_slice(&p);
+            }
+        }
+        let r = measure(&img, 8.0, &Options::default());
+        assert_eq!(r.tissue.len(), 1);
+        assert_eq!(r.tissue[0].len(), 1, "no hole over the fat");
+    }
+
+    #[test]
+    fn small_pieces_are_ignored_but_shown_and_holes_stay_open() {
+        // 8 µm pixels: a ring of tissue round a 1 mm hole, and a loose piece
+        // of 40 x 40 pixels (0.1 mm²).
+        let mut img = slide(800, 600, 250.0, true);
+        let mut paint = |x0: u32, y0: u32, n: u32, p: [u8; 3]| {
+            for y in y0..y0 + n {
+                for x in x0..x0 + n {
+                    let i = ((y * 800 + x) * 3) as usize;
+                    img.pixels[i..i + 3].copy_from_slice(&p);
+                }
+            }
+        };
+        paint(340, 240, 120, [244, 244, 246]);
+        paint(20, 20, 40, [222, 150, 190]);
+        let r = measure(&img, 8.0, &Options::default());
+        assert_eq!((r.tissue.len(), r.ignored.len()), (2, 0), "{r:?}");
+        assert!(r.tissue.iter().any(|p| p.len() == 2), "the hole is kept");
+        let o = Options::from_value(&json!(MIN_PART_RESECTION_MM2)).unwrap();
+        let big = measure(&img, 8.0, &o);
+        assert_eq!((big.tissue.len(), big.ignored.len()), (1, 1));
+        assert!((big.ignored_mm2 - 0.1024).abs() < 1e-6, "{big:?}");
+        assert!((r.tissue_mm2 - big.tissue_mm2 - 0.1024).abs() < 1e-6);
+        let f = features(&big);
+        assert_eq!(f[1]["properties"]["classification"]["name"], IGNORED_CLASS);
+        assert_eq!(f[0]["geometry"]["coordinates"].as_array().unwrap().len(), 2);
+        assert!(Options::from_value(&json!("a lot")).is_err());
+        assert!(Options::from_value(&json!(-1)).is_err());
     }
 }

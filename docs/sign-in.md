@@ -27,6 +27,8 @@ public_url = "https://patina.example.org"
 [auth]
 # Refuse passwords for everyone but server administrators (default false).
 disable_passwords = false
+# A sign-in unused this long ends (default 720; 60 in PHI mode).
+# idle_minutes = 60
 
 [[auth.oidc]]
 id = "hospital"                          # used in URLs and the audit log

@@ -7,6 +7,7 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
        patina catalog [--help] public datasets: list, resolve to a lock file, fetch,
                                keep a local copy
        patina phi [--help]     check slides for PHI (metadata, file names, label images)
+       patina ai [--help]      approve AI connections for patient data on this computer
        patina claude-code [--help] add the Claude Code skill (and the optional mirror hook)
 
   SLIDE                 a slide file (SVS, NDPI, MRXS, Philips TIFF, OME-TIFF, DICOM, ...)
@@ -87,6 +88,27 @@ fn main() -> eframe::Result {
         std::process::exit(patina_app::claude_kit::main(
             std::env::args().skip(2).collect(),
         ));
+    }
+
+    // `patina access-log`: who opened, exported or changed what here.
+    if std::env::args().nth(1).as_deref() == Some("access-log") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(patina_app::access::main(&args));
+    }
+
+    // `patina ai`: AI connections approved for patient data here.
+    if std::env::args().nth(1).as_deref() == Some("ai") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        let r = patina_app::default_config_dir()
+            .ok_or_else(|| "no settings folder".to_owned())
+            .and_then(|d| patina_server::cli::local_ai(&d.join("server"), &args));
+        std::process::exit(match r {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("{e}");
+                2
+            }
+        });
     }
 
     // `patina phi`: the local PHI check (Phase 10a).
