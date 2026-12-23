@@ -19,12 +19,38 @@ only.
 3. Pick a resolution. 4 µm per pixel suits tissue classes; 2 µm sees finer
    texture but is slower; 8 or 16 µm is for coarse regions on large
    slides.
-4. Name it and click **Train**. It reports how many example pixels it
-   learnt from, and the share of held-back example pixels it labels right.
+4. Pick what it learns from. **Color and texture** needs nothing else.
+   **DINOv2 small**, a pretrained image model, is slower and carries over
+   far better to slides it was not taught on; download it once with
+   **Analyze > Download models…** (88 MB). See [the scores](#scores).
+5. Name it and click **Train**. It reports how many example pixels (or,
+   with a model, patches) it learnt from, and the share of held-back
+   examples it labels right.
    A low share means the classes look alike at that resolution: draw more
    examples, or try another resolution.
 
 Training again with the same name replaces the classifier.
+
+## Drafts and held-out slides
+
+An agent can draft example areas for you: `objects.add` with `draft: true`
+marks an area as a draft, drawn with a dashed outline. Classifiers do not
+learn from a draft until a person approves it, with **Approve** in this
+dialog or by saving the examples step of
+[the teaching workflow](workflows.md#teach-a-tissue-classifier-he). An
+agent can't approve. `classify.train` with `drafts: true` learns from
+them anyway and marks the classifier *Learnt from drafts nobody has
+approved*.
+
+The held-back examples come from the same slides as the others, so their
+share flatters a classifier. To measure it honestly, keep some slides out:
+give each the pair `Classifier use` = `held out` and draw what is there.
+Training skips those slides, and then compares the new classifier's map
+with your areas on them. The dialog and `classify.list` show the result
+for each class as a Dice score: 1 is perfect agreement, 0 none. Keep whole
+patients (better, whole hospitals) on one side or the other. If you pick
+between many classifiers by their held-out score, that score starts to
+flatter them too.
 
 ## Apply it
 
@@ -53,9 +79,22 @@ up to 4,000 example pixels per class, with one in five held back to
 measure the accuracy. Training is deterministic, so the same examples give
 the same classifier.
 
+With a pretrained model, the slide is read in 224 x 224 pixel tiles and
+each 14 x 14 pixel patch (28 µm at 2 µm per pixel) is described by the
+384 numbers DINOv2 (Oquab et al. 2024) gives it in the light of its tile.
+A logistic regression learns the classes from up to 400 patches per class
+and slide, each class weighing the same, and its probabilities are
+blended between patches. Only that small part is trained; the model's own
+weights stay as Meta published them. A classifier keeps the model's name,
+not its weights, and needs the model installed to run.
+
 Classifiers are kept as JSON files in the settings folder, under
 `pixel-classifiers/`. They are not tied to a project, so one trained on one
 project can be applied to another.
+
+## Scores
+
+SCORES_HERE
 
 Not built yet: classifying only inside an annotation, ONNX tissue models,
 and running classifiers on the server. A workflow step that runs a
@@ -66,7 +105,9 @@ classifier comes with the H&E tumour segmentation workflow.
 | Command | What it does |
 | --- | --- |
 | `classify.dialog` | Open the dialog; returns the open slide's classes and the classifiers kept (`close: true` closes it) |
-| `classify.train` | Train `name` on `classes` at `um_per_px` (default 4) from `slides` (default the open slide) |
+| `classify.train` | Train `name` on `classes` at `um_per_px` (default 4, or 2 with a model) from `slides` (default the open slide); `model` learns from a pretrained model, `drafts` includes unapproved areas |
+| `classify.score` | Score `classifier` on the project's held-out slides |
+| `classify.approve-drafts` | Approve the drafted areas on `slides`; a person only |
 | `classify.pixels` | Apply `classifier` to `slides` (or `all`); `min_area_um2` drops small parts |
-| `classify.list` | The classifiers kept, with their classes, resolution and accuracy |
+| `classify.list` | The classifiers kept, with their classes, resolution, accuracy and held-out score |
 | `classify.delete` | Delete a classifier; its annotations stay |

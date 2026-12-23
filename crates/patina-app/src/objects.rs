@@ -24,6 +24,13 @@ pub(crate) fn add(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     a.author = Some(author);
     a.created = created;
     apply_props(&mut a, args, set.classes())?;
+    if args["draft"].as_bool() == Some(true) {
+        let by = a.author.clone();
+        a.extra.insert(
+            patina_core::pixel_classifier::DRAFT.into(),
+            json!({ "by": by }),
+        );
+    }
     let id = set.add(a);
     if args["select"].as_bool().unwrap_or(true) {
         set.select(std::slice::from_ref(&id));
@@ -757,7 +764,8 @@ pub fn register(r: &mut Registry) {
             Menu::Annotate,
             schema(
                 &[SHAPE_SCHEMA, PROPS_SCHEMA],
-                json!({"select": {"type": "boolean", "description": "Select the new annotation (default true)."}}),
+                json!({"select": {"type": "boolean", "description": "Select the new annotation (default true)."},
+                    "draft": {"type": "boolean", "description": "Mark it as a draft for a person to check, drawn dashed: classifiers do not learn from it until a person approves it."}}),
                 &[],
             ),
             add,

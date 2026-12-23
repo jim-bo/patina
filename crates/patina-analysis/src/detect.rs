@@ -103,9 +103,9 @@ impl StarDistDetector {
                 self.card.channels_in,
             )?),
             WeightsFormat::KerasH5 => Arc::new(StarDistNet::load(&path, self.card.grid)?),
-            WeightsFormat::Pytorch => {
+            WeightsFormat::Pytorch | WeightsFormat::Safetensors => {
                 return Err(format!(
-                    "{}: StarDist weights are Keras or ONNX, not PyTorch",
+                    "{}: StarDist weights are Keras or ONNX files",
                     self.card.title
                 ));
             }

@@ -919,6 +919,9 @@ pub(crate) async fn answer(
         b.agent,
     )
     .map_err(ApiError::bad)?;
+    wft::approve_examples(&h.store, &t, &p_id(&h), s, &b.step, &rec)
+        .await
+        .map_err(ApiError::bad)?;
     let value = serde_json::to_string(&rec).map_err(|e| ApiError::bad(e.to_string()))?;
     h.store
         .set_metadata(

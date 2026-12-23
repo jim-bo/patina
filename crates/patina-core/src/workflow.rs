@@ -38,7 +38,7 @@ pub const PHI_REVIEW: &str = "phi-review";
 pub const SOURCE: &str = "workflow";
 
 /// The built-in templates, as shipped in `workflows/`.
-const BUILTIN: [(&str, &str); 6] = [
+const BUILTIN: [(&str, &str); 7] = [
     (
         "phi-review",
         include_str!("../../../workflows/phi-review.toml"),
@@ -47,6 +47,10 @@ const BUILTIN: [(&str, &str); 6] = [
     (
         "he-tumour",
         include_str!("../../../workflows/he-tumour.toml"),
+    ),
+    (
+        "tissue-teach",
+        include_str!("../../../workflows/tissue-teach.toml"),
     ),
     (
         "mif-immunoprofile",
@@ -64,7 +68,7 @@ const BUILTIN: [(&str, &str); 6] = [
 
 /// Commands a step may run today, with what they do. A step naming any
 /// other command is a step of a workflow that cannot run yet.
-pub const STEP_COMMANDS: [(&str, &str); 14] = [
+pub const STEP_COMMANDS: [(&str, &str); 15] = [
     ("qc.tissue", "Find the tissue and measure it (slide QC)"),
     (
         "qc.metrics",
@@ -78,6 +82,10 @@ pub const STEP_COMMANDS: [(&str, &str); 14] = [
     (
         "classify.pixels",
         "Classify tissue with a trained pixel classifier",
+    ),
+    (
+        "classify.train",
+        "Train a tissue classifier on the run's approved example areas",
     ),
     (
         "analysis.detect",
@@ -203,6 +211,9 @@ pub enum Rerun {
     Auto,
     Ask,
     Never,
+    /// The step is stale, and due again, once what it was done from
+    /// changes. For results no person edits: running again replaces them.
+    Changed,
 }
 
 /// A sampled second look at a human step by someone with another role.
@@ -738,6 +749,13 @@ pub fn answer(
                     ));
                 }
             }
+            // The slide's example areas, as the caller described them
+            // ([`examples_of`]).
+            "examples" => {
+                if !v.is_object() {
+                    return Err(format!("{id} is read from the slide"));
+                }
+            }
             // The markers with a threshold, as the caller found them.
             "thresholds" => {
                 let have: Vec<&str> = v
@@ -901,6 +919,13 @@ pub async fn count_items(
                     .count();
                 answers[id] = serde_json::json!(n);
             }
+            Some("examples") => {
+                let saved = store
+                    .load_annotations(&p, &slide.id)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                answers[id] = examples_of(&saved.features, &class_list(&i["classes"]));
+            }
             Some("thresholds") => {
                 let dets = match store
                     .load_detections(&p, &slide.id)
@@ -920,6 +945,89 @@ pub async fn count_items(
         }
     }
     Ok(())
+}
+
+/// Class names from a list, or from text separated by commas (a run's
+/// setting).
+pub fn class_list(v: &Value) -> Vec<String> {
+    let names: Vec<&str> = match v {
+        Value::String(s) => s.split(',').collect(),
+        Value::Array(a) => a.iter().filter_map(Value::as_str).collect(),
+        _ => Vec::new(),
+    };
+    names
+        .into_iter()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// A slide's example areas of `classes`: how many of each, and a digest of
+/// their shapes that changes when one is added, removed, reshaped or given
+/// another class. A pixel classifier's own areas are not examples.
+pub fn examples_of(features: &Value, classes: &[String]) -> Value {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut shapes = Vec::new();
+    for f in features["features"].as_array().into_iter().flatten() {
+        if crate::pixel_classifier::is_classifier_feature(f, None) {
+            continue;
+        }
+        let Ok((a, _)) = crate::geojson::from_feature(f) else {
+            continue;
+        };
+        if let Some(c) = a.class.filter(|c| classes.contains(c))
+            && a.shape.is_area()
+        {
+            shapes.push(format!("{c} {}", f["geometry"]));
+            *counts.entry(c).or_default() += 1;
+        }
+    }
+    shapes.sort();
+    serde_json::json!({ "areas": counts, "digest": digest(&shapes.join("\n")) })
+}
+
+/// Once a person has answered a step whose sheet asks about example areas
+/// (and did not leave the slide out), approve the areas an agent drafted
+/// there. Returns how many there were.
+pub async fn approve_examples(
+    store: &dyn crate::project::ProjectStore,
+    t: &Template,
+    project: &str,
+    slide: &Slide,
+    step: &str,
+    rec: &StepRecord,
+) -> Result<usize, String> {
+    let Some(s) = t.step(step) else { return Ok(0) };
+    let asks = s.sheet["items"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|i| i["type"] == "examples"));
+    let out = s.sheet["outcome"]["from"]
+        .as_str()
+        .and_then(|from| rec.outputs.get(from))
+        .is_some_and(|v| {
+            s.sheet["outcome"]["stop_on"]
+                .as_array()
+                .is_some_and(|a| a.contains(v))
+        });
+    if !asks || out || rec.agent || rec.state != TaskState::Done {
+        return Ok(0);
+    }
+    let p = project.to_owned();
+    let saved = store
+        .load_annotations(&p, &slide.id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut all = saved.features;
+    let n = all["features"].as_array_mut().map_or(0, |a| {
+        crate::pixel_classifier::approve_drafts(a, &rec.by, &rec.at)
+    });
+    if n > 0 {
+        store
+            .save_annotations(&p, &slide.id, all, saved.revision)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(n)
 }
 
 /// The verdicts of a review step, which checks an earlier step's work.
@@ -1112,6 +1220,11 @@ fn inputs_digest(
         "settings": wf.settings,
     })
     .to_string();
+    digest(&text)
+}
+
+/// A short digest of `text`.
+pub fn digest(text: &str) -> String {
     // FNV-1a: stable across builds and platforms.
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in text.bytes() {
@@ -1128,12 +1241,13 @@ pub const SHEET_KINDS: [&str; 1] = ["phi-decision"];
 pub const ACCEPT_OBJECTS: [&str; 2] = ["accepted", "edited"];
 
 /// Item types of an inline sheet.
-pub const ITEM_TYPES: [&str; 8] = [
+pub const ITEM_TYPES: [&str; 9] = [
     "choice",
     "checklist",
     "number",
     "text",
     "annotations",
+    "examples",
     "accept-objects",
     "thresholds",
     "table",
@@ -1695,14 +1809,21 @@ fn states_and_outputs(
                 Some(r) => r,
             }
         };
-        // A person's answer given from other inputs is stale.
+        // A person's answer given from other inputs is stale, and so is
+        // the work of an automatic step that asks for it.
         let st = if st == TaskState::Done
-            && matches!(s.kind, StepKind::Human | StepKind::Review)
+            && (matches!(s.kind, StepKind::Human | StepKind::Review)
+                || (s.kind == StepKind::Auto && s.rerun == Rerun::Changed))
             && let Some(r) = record(slide, &wf.id, &s.id)
             && !r.inputs.is_empty()
             && r.inputs != inputs_digest(t, wf, &outputs, &s.id)
         {
-            TaskState::Stale
+            // An automatic step waits for the ones before it to run again.
+            if s.kind == StepKind::Auto && blocked {
+                TaskState::Waiting
+            } else {
+                TaskState::Stale
+            }
         } else {
             st
         };
@@ -2276,6 +2397,7 @@ mod tests {
         for id in [
             "slide-qc",
             "he-tumour",
+            "tissue-teach",
             "mif-immunoprofile",
             "cyclic-multiplex",
             "debris-cleanup",
@@ -2408,6 +2530,117 @@ mod tests {
     }
 
     #[test]
+    fn tissue_teach_trains_again_when_examples_change() {
+        use TaskState::*;
+        let t = find("tissue-teach", Some(1)).unwrap();
+        assert!(t.runnable(), "{:?}", t.check(&command_known));
+        let wf = Workflow {
+            id: "t1".into(),
+            template: "tissue-teach".into(),
+            ..Workflow::phi("p")
+        };
+        let states = |s: &Slide| -> Vec<TaskState> {
+            slide_states(&t, &wf, s)
+                .into_iter()
+                .map(|(_, x)| x)
+                .collect()
+        };
+        // Keeps a step's record on the slide, given from what is there.
+        let put = |s: &mut Slide, step: &str, state: TaskState, out: serde_json::Value| {
+            let r = StepRecord {
+                state,
+                by: "ann".into(),
+                at: String::new(),
+                template: t.key(),
+                outputs: serde_json::from_value(out).unwrap(),
+                note: String::new(),
+                inputs: inputs_of(&t, &wf, s, step),
+                agent: false,
+            };
+            let v = serde_json::to_string(&r).unwrap();
+            let k = record_key("t1", step);
+            let kept: Vec<(String, String, String)> = s
+                .metadata
+                .iter()
+                .filter(|kv| kv.key != k)
+                .map(|kv| (kv.source.clone(), kv.key.clone(), kv.value.clone()))
+                .chain([(SOURCE.to_owned(), k.clone(), v)])
+                .collect();
+            let refs: Vec<(&str, &str, &str)> = kept
+                .iter()
+                .map(|(a, b, c)| (a.as_str(), b.as_str(), c.as_str()))
+                .collect();
+            *s = slide("a", &refs);
+        };
+        let areas = |d: &str| serde_json::json!({"areas": {"digest": d}, "use": "yes"});
+        let mut s = slide("a", &[]);
+        assert_eq!(states(&s), [Ready, Waiting, Waiting, Waiting]);
+        put(&mut s, "examples", Done, areas("1"));
+        assert_eq!(states(&s), [Done, Ready, Waiting, Waiting]);
+        put(&mut s, "learn", Done, serde_json::json!({"trained_at": "1"}));
+        put(&mut s, "map", Done, serde_json::json!({"tumor_mm2": 1.0}));
+        assert_eq!(states(&s), [Done, Done, Done, Ready]);
+        // Sent back: the examples are open again and the map waits.
+        put(&mut s, "examples", SentBack, areas("1"));
+        assert_eq!(states(&s), [SentBack, Done, Done, Waiting]);
+        // Corrected: train again before anyone checks the old map, then
+        // map again.
+        put(&mut s, "examples", Done, areas("2"));
+        assert_eq!(states(&s), [Done, Stale, Waiting, Waiting]);
+        put(&mut s, "learn", Done, serde_json::json!({"trained_at": "2"}));
+        assert_eq!(states(&s)[1..], [Done, Stale, Waiting]);
+        put(&mut s, "map", Done, serde_json::json!({"tumor_mm2": 1.2}));
+        put(&mut s, "check", Done, serde_json::json!({"verdict": "approve"}));
+        assert_eq!(states(&s), [Done; 4]);
+        // A held-out slide has nothing to do.
+        let held = slide("h", &[("study", "Classifier use", "held out")]);
+        assert_eq!(states(&held), [Skipped; 4]);
+        // Left out, a slide is finished.
+        let mut out = slide("a", &[]);
+        let leave = serde_json::json!({"areas": {}, "use": "leave this slide out"});
+        put(&mut out, "examples", Done, leave);
+        assert_eq!(states(&out), [Done, Skipped, Skipped, Skipped]);
+    }
+
+    #[test]
+    fn example_areas_are_counted_with_a_digest_of_their_shapes() {
+        let f = |id: &str, class: &str, x: f64, extra: serde_json::Value| {
+            let mut p = serde_json::json!({"objectType": "annotation", "classification": {"name": class}});
+            for (k, v) in extra.as_object().unwrap() {
+                p[k] = v.clone();
+            }
+            serde_json::json!({"type": "Feature", "id": id, "properties": p, "geometry": {
+                "type": "Polygon", "coordinates": [[[x, 0.0], [x + 9.0, 0.0], [x + 9.0, 9.0], [x, 0.0]]]}})
+        };
+        let none = serde_json::json!({});
+        let draft = serde_json::json!({"draft": {"by": "agent"}});
+        let of = |list: Vec<serde_json::Value>| {
+            examples_of(
+                &serde_json::json!({ "features": list }),
+                &class_list(&serde_json::json!("Tumor, Stroma")),
+            )
+        };
+        let a = of(vec![
+            f("1", "Tumor", 0.0, draft),
+            f("2", "Stroma", 20.0, none.clone()),
+            f("3", "Other", 40.0, none.clone()),
+            f("4", "Tumor", 0.0, serde_json::json!({"pixelClassifier": "x"})),
+        ]);
+        assert_eq!(a["areas"], serde_json::json!({"Tumor": 1, "Stroma": 1}));
+        // Approving a draft does not change what is taught; moving it does.
+        let approved = of(vec![
+            f("2", "Stroma", 20.0, none.clone()),
+            f("1", "Tumor", 0.0, none.clone()),
+        ]);
+        assert_eq!(a, approved);
+        let moved = of(vec![
+            f("1", "Tumor", 1.0, none.clone()),
+            f("2", "Stroma", 20.0, none),
+        ]);
+        assert_ne!(a["digest"], moved["digest"]);
+    }
+
+    #[test]
     fn answers_go_stale_and_my_tasks_list_open_steps() {
         let t = find("slide-qc", Some(1)).unwrap();
         let wf = Workflow {
@@ -2486,7 +2719,7 @@ mod tests {
     #[test]
     fn builtins_parse_and_the_runnable_ones_run() {
         let all = builtin();
-        assert_eq!(all.len(), 6);
+        assert_eq!(all.len(), 7);
         for t in &all {
             let errors: Vec<_> = t
                 .check(&command_known)

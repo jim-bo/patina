@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use patina_core::project::{ProjectStore, SlideQuery};
+use patina_core::pixel_classifier as pc;
 use patina_core::work::{self, Workflow};
 use patina_core::workflow::{self as wft, TemplateSummary};
 use patina_core::{Detector, Slide};
@@ -22,9 +23,10 @@ use crate::loader::block_on;
 pub const LOCAL: &str = "local";
 
 /// The automatic steps this computer runs itself.
-const RUNS_HERE: [&str; 9] = [
+const RUNS_HERE: [&str; 10] = [
     "qc.tissue",
     "qc.metrics",
+    "classify.train",
     "classify.pixels",
     "analysis.detect",
     "multiplex.score",
@@ -164,6 +166,73 @@ pub fn my_work(store: &LocalStore, me: &str) -> (Vec<work::WorkItem>, Vec<wft::T
     (items, out)
 }
 
+/// A run's automatic steps, going on in the background so the window stays
+/// usable: training and mapping can take a minute or more.
+pub struct Job {
+    pub project: String,
+    rx: std::sync::mpsc::Receiver<Result<Value, String>>,
+}
+
+impl Job {
+    pub fn start(
+        store: Arc<LocalStore>,
+        tools: Tools,
+        project: &str,
+        args: &Value,
+        ctx: &egui::Context,
+    ) -> Self {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (p, args, ctx) = (project.to_owned(), args.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(request(&store, &tools, &p, "run", &args));
+            ctx.request_repaint();
+        });
+        Job {
+            project: project.to_owned(),
+            rx,
+        }
+    }
+
+    /// What it did, once it is over.
+    pub fn poll(&self) -> Option<Result<Value, String>> {
+        use std::sync::mpsc::TryRecvError;
+        match self.rx.try_recv() {
+            Ok(r) => Some(r),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => {
+                Some(Err("the automatic steps stopped unexpectedly".into()))
+            }
+        }
+    }
+}
+
+/// What a run of the automatic steps did, for the status line: the first
+/// thing that went wrong, or how the classifier it trained scores.
+pub fn told(out: &Value) -> String {
+    let all = out["measured"].as_array().cloned().unwrap_or_default();
+    let failed: Vec<&str> = all.iter().filter_map(|v| v["error"].as_str()).collect();
+    if let Some(e) = failed.first() {
+        return match failed.len() {
+            1 => format!("An automatic step could not run: {e}"),
+            n => format!("{n} automatic steps could not run. The first: {e}"),
+        };
+    }
+    if let Some(t) = all.iter().find(|v| v["job"] == "classify.train") {
+        let score = crate::pixels::score_text(&t["held_out"])
+            .map(|s| format!(" On held-out slides (1 is perfect): {s}."))
+            .unwrap_or_default();
+        return format!(
+            "Trained {} on {} slide(s).{score}",
+            t["classifier"].as_str().unwrap_or_default(),
+            t["slides"]
+        );
+    }
+    match all.len() {
+        0 => "No automatic step was ready. Finish the open checks first.".into(),
+        n => format!("Automatic steps done: {n}"),
+    }
+}
+
 /// `workflow.<op>` on a library project. `progress` and `tasks` are the
 /// viewer's, which builds its windows from [`full`].
 pub fn request(
@@ -296,6 +365,26 @@ fn run(
             wft::due_runs(&t, &w, &all, &[], step, &only, &RUNS_HERE).map_err(|e| e.to_string())?;
         let mut any = false;
         for (job, list) in &due {
+            // One classifier for all the slides due, not one each.
+            if job == "classify.train" {
+                let mine: Vec<&Slide> = list
+                    .iter()
+                    .filter(|(s, _)| tried.insert((job.clone(), s.clone())))
+                    .filter_map(|(s, _)| all.iter().find(|x| &x.id == s))
+                    .collect();
+                if mine.is_empty() {
+                    continue;
+                }
+                any = true;
+                {
+                    let mut v = run_train(store, tools, &t, &w, project, &all, &mine)
+                        .unwrap_or_else(|e| json!({ "error": e }));
+                    v["job"] = json!(job);
+                    out.push(v);
+                }
+                // The slides it changed are read again before the rest.
+                break;
+            }
             for (slide, uri) in list {
                 if !tried.insert((job.clone(), slide.clone())) {
                     continue;
@@ -509,6 +598,84 @@ fn run_classify(
     Ok(json!({ "classifier": c.name, "areas_mm2": areas, "tumour_mm2": round3(tumour_mm2) }))
 }
 
+/// Train the run's classifier on every slide whose example areas a person
+/// has approved in it, and note the result on the slides `due` it and on
+/// those whose map nobody has approved yet, so they are mapped again. A
+/// slide whose map was approved keeps that map.
+fn run_train(
+    store: &LocalStore,
+    tools: &Tools,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    all: &[Slide],
+    due: &[&Slide],
+) -> Result<Value, String> {
+    let dir = tools
+        .classifiers
+        .as_ref()
+        .ok_or("no settings folder to keep pixel classifiers in")?;
+    let step = step_of(t, "classify.train")?;
+    let needs = t.step(step).map(|s| s.needs.clone()).unwrap_or_default();
+    let um: f64 = setting(t, w, "um_per_px")
+        .parse()
+        .map_err(|_| "the run's resolution (um_per_px) is not a number")?;
+    if !(0.25..=64.0).contains(&um) {
+        return Err("the run's resolution (um_per_px) is between 0.25 and 64".into());
+    }
+    let mut teach = Vec::new();
+    let mut open = Vec::new();
+    for s in all {
+        if !w.covers(&work::case_of(s)) || work::is_copy(s) || pc::held_out(s) {
+            continue;
+        }
+        let states = wft::slide_states(t, w, s);
+        let done = |id: &str| {
+            states
+                .iter()
+                .any(|(i, st)| i == id && *st == wft::TaskState::Done)
+        };
+        // Its examples approved, and the slide not left out.
+        let trained = states
+            .iter()
+            .any(|(i, st)| i == step && *st != wft::TaskState::Skipped);
+        if !needs.iter().all(|n| done(n)) || !trained {
+            continue;
+        }
+        teach.push(s.clone());
+        if !states.iter().all(|(_, st)| st.finished()) {
+            open.push(s);
+        }
+    }
+    let spec = crate::pixels::Spec {
+        name: setting(t, w, "classifier"),
+        classes: wft::class_list(&json!(setting(t, w, "classes"))),
+        um,
+        model: setting(t, w, "model"),
+        drafts: false,
+    };
+    let c = crate::pixels::train_on(store, project, &teach, all, &spec)?;
+    crate::pixels::keep(dir, &c)?;
+    let mut outputs = BTreeMap::new();
+    outputs.insert("classifier".to_owned(), json!(c.name));
+    outputs.insert("trained_at".to_owned(), json!(c.created_at));
+    outputs.insert("slides".to_owned(), json!(teach.len()));
+    // Which examples it learnt from, so that training again within the
+    // same second still counts as new.
+    let examples: Vec<String> = teach.iter().map(|s| wft::inputs_of(t, w, s, step)).collect();
+    outputs.insert("examples".to_owned(), json!(wft::digest(&examples.concat())));
+    let held_out = c.held_out.as_ref().map(crate::pixels::score_json);
+    if let Some(s) = held_out.as_ref().and_then(crate::pixels::score_text) {
+        outputs.insert("held_out_dice".to_owned(), json!(s));
+    }
+    for s in all {
+        if due.iter().any(|d| d.id == s.id) || open.iter().any(|o| o.id == s.id) {
+            record_step(store, t, w, project, s, step, outputs.clone())?;
+        }
+    }
+    Ok(json!({ "classifier": c.name, "slides": teach.len(), "held_out": held_out }))
+}
+
 /// The union of a slide's area annotations of `class`, in level-0 pixels.
 fn class_area(
     store: &LocalStore,
@@ -663,7 +830,10 @@ fn answer(
                 .map_err(|e| e.to_string())?;
             }
         }
-        None => keep(store, &t, &w, project, s, step, &rec)?,
+        None => {
+            block_on(wft::approve_examples(store, &t, project, s, step, &rec))?;
+            keep(store, &t, &w, project, s, step, &rec)?;
+        }
     }
     let s = slides(store, project)?
         .into_iter()

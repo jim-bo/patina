@@ -928,6 +928,9 @@ struct State {
     last_analysis: Value,
     /// Analysis running on the open slide's server.
     server_job: Option<crate::server_analysis::ServerJob>,
+    /// A library run's automatic steps, going on in the background.
+    #[cfg(not(target_arch = "wasm32"))]
+    local_run: Option<crate::local_workflows::Job>,
     /// The detectors of the open project's server, by server URL.
     server_detectors: Option<(String, Vec<Arc<dyn Detector>>)>,
     /// The cell detection dialog, when open.
@@ -3627,8 +3630,21 @@ impl Viewer for State {
                 s.annotations.set_class_color(&c.name, c.color);
             }
         }
-        for a in stored.into_iter().filter(|a| ours(a)) {
-            s.annotations.add(a);
+        for a in stored {
+            if ours(&a) {
+                s.annotations.add(a);
+            } else if let Some(who) = a.extra.get("approved")
+                && !a.extra.contains_key(patina_core::pixel_classifier::DRAFT)
+            {
+                // A draft approved since it was opened.
+                let id = [a.id.clone()];
+                if s.annotations
+                    .unmark(&id, patina_core::pixel_classifier::DRAFT)
+                    > 0
+                {
+                    s.annotations.mark(&a.id, "approved", who);
+                }
+            }
         }
         open.revision = saved.revision;
         if clean {
@@ -5221,6 +5237,8 @@ impl ViewerApp {
                 analysis: None,
                 last_analysis: Value::Null,
                 server_job: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                local_run: None,
                 server_detectors: None,
                 analysis_dialog: None,
                 analysis_file: None,
@@ -7542,6 +7560,7 @@ impl ViewerApp {
                 st.workflow_windows.tasks = crate::workflows_ui::Tasks {
                     slide: Some(slide.clone()),
                     list: Vec::new(),
+                    examples: String::new(),
                 };
             }
         }
@@ -7557,6 +7576,9 @@ impl ViewerApp {
                 ));
             }
             Some(_) if st.slide.is_some() => {
+                if let Some(s) = &st.slide {
+                    st.workflow_windows.tasks.count_examples(&s.annotations);
+                }
                 crate::workflows_ui::tasks_window(
                     ctx,
                     &mut st.workflow_windows.tasks,
@@ -8097,7 +8119,10 @@ impl ViewerApp {
             return false;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if self.state.download.is_some() || self.state.compare.job.is_some() {
+        if self.state.download.is_some()
+            || self.state.compare.job.is_some()
+            || self.state.local_run.is_some()
+        {
             return false;
         }
         self.idle_frames >= 3 && !crate::home_ui::covers_busy()
@@ -10833,6 +10858,8 @@ impl eframe::App for ViewerApp {
         self.state.poll_analysis();
         self.state.poll_measure();
         self.state.poll_server_job();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.state.poll_local_run();
         self.state.poll_embed();
         #[cfg(target_arch = "wasm32")]
         self.state.poll_detections();
@@ -11043,9 +11070,52 @@ impl State {
                     detectors: self.detectors.clone(),
                     classifiers: self.config_dir.as_deref().map(crate::pixels::folder),
                 };
+                if op == "run" {
+                    if self.local_run.is_some() {
+                        return Err("the automatic steps are running already".into());
+                    }
+                    // An agent waits for the answer; a person's window
+                    // stays usable.
+                    if self.by_person() {
+                        self.local_run =
+                            Some(lw::Job::start(store, tools, &project, args, &self.ctx));
+                        self.notice = Some("Running the automatic steps…".into());
+                        return Ok(serde_json::json!({ "running": true }));
+                    }
+                }
                 lw::request(&store, &tools, &project, op, args)?
             }
         };
+        self.after_local_workflow(&project, op);
+        Ok(r)
+    }
+
+    /// When the automatic steps a person started are over, say what they
+    /// did and show it.
+    fn poll_local_run(&mut self) {
+        let Some(r) = self.local_run.as_ref().and_then(|j| j.poll()) else {
+            return;
+        };
+        let Some(job) = self.local_run.take() else {
+            return;
+        };
+        self.notice = Some(match &r {
+            Ok(v) => crate::local_workflows::told(v),
+            Err(e) => e.clone(),
+        });
+        self.after_local_workflow(&job.project, "run");
+        self.log.push(
+            self.actor,
+            "workflow.finished",
+            &serde_json::json!({ "project": job.project }),
+            &r,
+            actions::now_rfc3339(),
+        );
+    }
+
+    /// Read again what `workflow.<op>` on a library project changed.
+    fn after_local_workflow(&mut self, project: &str, op: &str) {
+        use crate::local_workflows::LOCAL;
         if matches!(op, "create" | "delete") {
             // The open slide's checks change with the runs.
             self.workflow_windows.tasks = Default::default();
@@ -11055,7 +11125,7 @@ impl State {
             if let Some(o) = self.open_project_slide_id() {
                 self.sync_open_annotations(&o);
                 self.sync_open_detections(&o);
-                let _ = self.load_tasks(LOCAL, &project, &o);
+                let _ = self.load_tasks(LOCAL, project, &o);
             }
         }
         if !matches!(op, "list" | "status") {
@@ -11066,10 +11136,9 @@ impl State {
                 .as_ref()
                 .is_some_and(|p| p.project == project);
             if open {
-                let _ = self.load_progress(LOCAL, &project, None);
+                let _ = self.load_progress(LOCAL, project, None);
             }
         }
-        Ok(r)
     }
 
     /// A project's workflow runs in full and its slides, from a server or
