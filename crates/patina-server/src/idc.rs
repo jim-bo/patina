@@ -30,7 +30,6 @@ use serde_json::{Value, json};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::dicomweb::{blocking_api, store_one};
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use crate::error::{ApiError, ApiResult};
 use crate::jobs::JobSpec;

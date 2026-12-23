@@ -12,7 +12,6 @@
 //!
 //! The rules themselves are in `patina_core::study`, shared with the app.
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::sync::Arc;
 

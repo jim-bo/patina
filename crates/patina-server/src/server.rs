@@ -7,7 +7,6 @@
 //! out what is forbidden. A project the caller may not see answers 404, as
 //! if it did not exist.
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::borrow::Cow;
 use std::collections::HashMap;

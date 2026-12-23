@@ -21,7 +21,6 @@
 //! ([`keep`], [`patina_catalog::copies`]): it downloads in the background,
 //! and slides already loaded from it are read there once their file is in.
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use std::path::PathBuf;
 use std::sync::Arc;
