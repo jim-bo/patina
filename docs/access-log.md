@@ -76,6 +76,7 @@ happen, so it is all there after Patina quits or crashes.
 | `slide.picture` | An agent was given a picture: the region, or the whole window |
 | `export` | Something was written out, or copied to the clipboard. Every one |
 | `command` | A person or an agent ran a command; `detail` names it. An agent's changes are written every time, its reads and a person's commands once each half hour |
+| `agent.refused` | An AI agent asked for something it [may not see](ai-approval.md#the-desktop-app); `detail.command` names the command |
 
 `actor` is the account on the computer, `address` the computer's name, and
 `session` tells one run of the app from another. A command's arguments are

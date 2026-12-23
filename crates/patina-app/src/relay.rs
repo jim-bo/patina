@@ -25,7 +25,7 @@ use tungstenite::Message;
 use tungstenite::client::IntoClientRequest;
 
 use crate::automation::Cmd;
-use crate::viewer::AgentSender;
+use crate::viewer::{AgentSender, Approval, Reply};
 
 /// Where a relay stands, for the window to show.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +95,7 @@ pub fn spawn(
             .collect()
     };
     let shared = Shared {
+        url: target.url.clone(),
         commands: Arc::new(commands),
         agent,
         wake: Arc::new(wake),
@@ -116,6 +117,8 @@ pub fn spawn(
 
 #[derive(Clone)]
 struct Shared {
+    /// The server's address.
+    url: String,
     commands: Arc<Vec<Value>>,
     agent: AgentSender,
     wake: Arc<dyn Fn() + Send + Sync>,
@@ -248,7 +251,12 @@ fn on_message(text: &str, sh: &Shared, results: &Sender<Value>) {
             // socket keeps answering pings meanwhile.
             std::thread::spawn(move || {
                 let tool = v["tool"].as_str().unwrap_or("");
-                let result = call(tool, &v["arguments"], &sh);
+                // The server says so of an AI connection it has approved.
+                let from = match v["ai"].as_i64() {
+                    Some(id) => Approval::Server(sh.url.clone(), id),
+                    None => Approval::None,
+                };
+                let result = call(tool, &v["arguments"], from, &sh);
                 let _ = results.send(json!({ "type": "result", "id": id, "result": result }));
             });
         }
@@ -274,14 +282,14 @@ fn on_message(text: &str, sh: &Shared, results: &Sender<Value>) {
 }
 
 /// Run one tool on the UI thread and return its MCP result.
-fn call(tool: &str, args: &Value, sh: &Shared) -> Value {
+fn call(tool: &str, args: &Value, from: Approval, sh: &Shared) -> Value {
     let err = |m: String| json!({ "content": [{ "type": "text", "text": m }], "isError": true });
     let cmd: Cmd = match crate::mcp::to_cmd(tool, args, &sh.commands) {
         Ok(c) => c,
         Err(e) => return err(e),
     };
     let (tx, rx): (Sender<String>, Receiver<String>) = channel();
-    if sh.agent.send((cmd, Some(tx))).is_err() {
+    if sh.agent.send((cmd, Some(Reply::new(tx, from)))).is_err() {
         return err("the window has closed".into());
     }
     (sh.wake)();

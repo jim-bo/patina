@@ -22,6 +22,10 @@ claude mcp add patina-desktop -- /path/to/patina --mcp
 Logs go to stderr; stdout carries only MCP messages. When the client closes
 stdin, Patina quits.
 
+Where only approved AI may see patient data, Patina refuses other agents
+anything about slides that may hold it. An approved one gives its token in
+`PATINA_AI_TOKEN`: see [Which AI may see patient data](ai-approval.md#the-desktop-app).
+
 ## Over HTTP on this computer (`--mcp-http`)
 
 Where MCP servers on stdio are not allowed (some managed computers allow

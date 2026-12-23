@@ -28,15 +28,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use axum::Json;
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
+use axum::{Extension, Json};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 
+use crate::agents::Ai;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::server::{Caller, Server};
 
@@ -128,8 +129,14 @@ impl From<CallError> for ApiError {
 }
 
 impl Viewer {
-    /// Run `tool` in the window and return its MCP result.
-    pub async fn call(&self, tool: &str, arguments: Value) -> Result<Value, CallError> {
+    /// Run `tool` in the window and return its MCP result. `ai` is the
+    /// approved AI connection asking, which the window holds the call to.
+    pub(crate) async fn call(
+        &self,
+        tool: &str,
+        arguments: Value,
+        ai: Option<Ai>,
+    ) -> Result<Value, CallError> {
         if !self.tools.iter().any(|t| t["name"] == tool) {
             return Err(CallError::UnknownTool(tool.to_owned()));
         }
@@ -137,7 +144,7 @@ impl Viewer {
         let id = self.next_call.fetch_add(1, Ordering::Relaxed) + 1;
         let (tx, rx) = oneshot::channel();
         self.pending.lock().expect("pending").insert(id, tx);
-        let msg = json!({ "type": "call", "id": id, "tool": tool, "arguments": arguments });
+        let msg = json!({ "type": "call", "id": id, "tool": tool, "arguments": arguments, "ai": ai.map(|a| a.0) });
         if self.tx.send(Message::Text(msg.to_string().into())).is_err() {
             self.pending.lock().expect("pending").remove(&id);
             return Err(CallError::Disconnected);
@@ -584,6 +591,7 @@ pub(crate) struct CallBody {
 pub(crate) async fn call(
     State(st): St,
     c: Caller,
+    ai: Option<Extension<Ai>>,
     Json(b): Json<CallBody>,
 ) -> ApiResult<Json<Value>> {
     let v = pick_or_start(&st, &c, b.viewer.as_deref()).await?;
@@ -592,7 +600,7 @@ pub(crate) async fn call(
     } else {
         b.arguments
     };
-    Ok(Json(v.call(&b.tool, args).await?))
+    Ok(Json(v.call(&b.tool, args, ai.map(|a| a.0)).await?))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -623,6 +631,7 @@ pub(crate) struct OpenBody {
 pub(crate) async fn open(
     State(st): St,
     c: Caller,
+    ai: Option<Extension<Ai>>,
     Json(b): Json<OpenBody>,
 ) -> ApiResult<Json<Value>> {
     let region = match b.region {
@@ -648,7 +657,7 @@ pub(crate) async fn open(
     }
     let mut last = Value::Null;
     for (tool, args) in steps {
-        last = v.call(tool, args).await?;
+        last = v.call(tool, args, ai.as_ref().map(|a| a.0)).await?;
         if last["isError"] == true {
             return Ok(Json(last));
         }

@@ -82,10 +82,86 @@ impl AgentsConfig {
     }
 
     /// Whether a slide with this PHI status is safe for any agent.
-    fn cleared(&self, phi: &str) -> bool {
+    pub fn cleared(&self, phi: &str) -> bool {
         matches!(phi, "deidentified" | patina_core::setup::PUBLIC_SOURCE)
             || (self.checked_is_enough && phi == "no_findings")
     }
+}
+
+/// `[agents]` and the approvals kept in one computer's data folder, for the
+/// desktop app: it and `patina serve` go by the same file and the same
+/// database, so an AI is approved once for both.
+pub struct Local {
+    dir: std::path::PathBuf,
+    pub config: AgentsConfig,
+    db: std::sync::OnceLock<Db>,
+}
+
+impl Local {
+    /// The settings in `dir`. With a `server.toml` that cannot be read, no
+    /// agent counts as approved for less than it asks: the strict setting
+    /// holds, and the second value says why.
+    pub fn load(dir: &std::path::Path) -> (Self, Option<String>) {
+        let (config, why) = match local_config(dir) {
+            Ok(c) => (c, None),
+            Err(e) => (
+                AgentsConfig {
+                    phi: AgentPhi::Approved,
+                    ..Default::default()
+                },
+                Some(e),
+            ),
+        };
+        let local = Self {
+            dir: dir.to_owned(),
+            config,
+            db: std::sync::OnceLock::new(),
+        };
+        (local, why)
+    }
+
+    /// The approved AI connection `token` belongs to, while the approval
+    /// and the token last. Looked up at every call, so ending one works at
+    /// once.
+    pub fn approved(&self, token: &str) -> Option<i64> {
+        if self.db.get().is_none() {
+            if !self.dir.join("server.db").is_file() {
+                return None;
+            }
+            match Db::open(&self.dir) {
+                Ok(db) => drop(self.db.set(db)),
+                Err(e) => log::error!("AI approvals: {e}"),
+            }
+        }
+        let db = self.db.get()?;
+        let hash = auth::token_hash(token);
+        let found = db
+            .user_for_token(&hash)
+            .and_then(|u| Ok(u.and(db.ai_of_token(&hash)?)));
+        match found {
+            Ok(Some((id, true))) => Some(id),
+            Ok(_) => None,
+            Err(e) => {
+                log::error!("AI approvals: {e}");
+                None
+            }
+        }
+    }
+}
+
+/// `[agents]` in the `server.toml` of a data folder. PHI mode asks for
+/// approval whatever the rest says.
+pub(crate) fn local_config(dir: &std::path::Path) -> Result<AgentsConfig, String> {
+    let f = dir.join("server.toml");
+    if !f.is_file() {
+        return Ok(AgentsConfig::default());
+    }
+    let file = crate::oidc::ServerFile::load(&f)?;
+    let mut agents = file.agents;
+    if file.server.phi_mode {
+        agents.phi = AgentPhi::Approved;
+    }
+    Ok(agents)
 }
 
 /// Marks the requests `/mcp` makes for an agent. It lives beside the
@@ -356,7 +432,7 @@ pub(crate) fn check(mut c: NewAiConnection) -> Result<NewAiConnection, String> {
 
 /// Issue a token with which connection `id` acts for `login`. Only its hash
 /// is kept.
-pub(crate) fn issue(db: &Db, id: i64, login: &str, days: u32) -> Result<(String, String), String> {
+pub fn issue(db: &Db, id: i64, login: &str, days: u32) -> Result<(String, String), String> {
     let e = |e: patina_core::PatinaError| e.to_string();
     if !(1..=MAX_DAYS).contains(&days) {
         return Err(format!("days must be 1 to {MAX_DAYS}"));

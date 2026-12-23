@@ -57,6 +57,52 @@ says which connection made each read. The token works at `/mcp`, and for
 downloading files from the projects its user can see; it cannot sign in as
 that person or approve another connection.
 
+## The desktop app
+
+The desktop app has a connection for agents of its own
+([`patina --mcp`](mcp.md)), and it goes by two rules.
+
+**The server's.** While a project from a server that asks for approval is
+open, an agent connected to the app sees nothing of it but cleared slides.
+An approved AI drives the window through that server's own MCP
+(`viewer_call`), with the token the administrator issued.
+
+**This computer's.** Slides on the computer follow `[agents]` in
+`server/server.toml` in Patina's settings folder (on the Mac
+`~/Library/Application Support/Patina/`), the same three settings as above.
+`patina serve` reads them too. Restart both after changing it. Approvals work
+the same way, with `patina ai`:
+
+```sh
+patina ai approve "Pathology assistant" --service "Claude through our own cloud account" \
+  --agreement "BAA 2026-114" --approved-by "Privacy office"
+patina ai token 1 --days 90
+```
+
+The token goes in `PATINA_AI_TOKEN` for `patina --mcp`, or is the bearer token
+for `patina --mcp-http` and for `patina serve`'s `/mcp`:
+
+```sh
+claude mcp add patina-desktop -e PATINA_AI_TOKEN=<the token> -- /path/to/patina --mcp
+```
+
+An agent without one still works on public and de-identified slides. It is
+refused:
+
+- everything about a slide on screen that is not cleared, and radiology;
+- a project's lists, while any slide in it is not cleared;
+- pictures of the whole window, clicks and keys, figures, reader studies, My
+  work and other projects, because any of them can name a patient.
+
+A public slide opened straight from the catalog has not been checked, so add
+it to a project first: there it is marked as public. The app asks a server
+for its rule when it signs in. Each refusal is in the
+[access log](access-log.md#the-desktop-apps-own-log).
+
+Whoever can change files in the settings folder can change the setting and
+approve an AI, and so can an agent allowed to run commands there. On a managed
+computer, make `server.toml` read-only for the person.
+
 ## What this does not do
 
 - It does not check that the agreement exists or covers what the AI does.
@@ -64,5 +110,6 @@ that person or approve another connection.
 - An agent given a person's **own** sign-in and told to call the API instead
   of `/mcp` looks like that person. So does a person pasting a picture into a
   chat. Those need rules for people.
-- The desktop app has its own connection for agents (`patina --mcp`), which
-  this setting does not reach.
+- A browser tab offers its tools to the page and to the browser's own agent
+  ([WebMCP](web.md)). A server that asks for approval keeps WebMCP off, but a
+  browser extension or a script typed into the page acts as the person.
