@@ -9,7 +9,7 @@
 // Prints a JSON timing table and writes screenshots to e2e-out/shell-*.png.
 // MBPS (default 50) and LATENCY_MS (default 20) set the link.
 import { spawn } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -66,12 +66,16 @@ const he = (await api("POST", `/projects/${pid}/slides`, { name: "Synthetic H&E"
 const mif = (await api("POST", `/projects/${pid}/slides`, { name: "Synthetic multiplex", uri: "patina:demo-multiplex" })).id;
 await api("POST", "/projects", { name: "Empty project", description: "Nothing here yet." });
 
-const browser = await chromium.launch({
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
-});
+const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+const browser = await chromium.launch({ args });
+// A browser with a profile on disk, as visitors have. `browser`'s contexts
+// are private windows, whose cache is in memory and keeps no file over
+// 6.55 MB (an eighth of 50 MiB): less than the viewer's wasm.
+const profile = mkdtempSync(join(tmpdir(), "patina-shell-profile-"));
+let onDisk = null;
 
-async function freshPage(viewport = { width: 1280, height: 800 }) {
-  const context = await browser.newContext({ viewport });
+async function freshPage(viewport = { width: 1280, height: 800 }, own = null) {
+  const context = own ?? (await browser.newContext({ viewport }));
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
@@ -259,7 +263,9 @@ try {
   // first slide opens without that wait; a second visit takes the wasm
   // from the browser's cache (the server marks it immutable).
   {
-    const { page, bytes } = await freshPage();
+    const viewport = { width: 1280, height: 800 };
+    onDisk = await chromium.launchPersistentContext(profile, { args, viewport });
+    const { page, bytes } = await freshPage(viewport, onDisk);
     const t0 = performance.now();
     await page.goto(`${origin}/app/#sign-in=${await signInCode()}`);
     await page.getByRole("link", { name: /^Shell spike/ }).waitFor({ timeout: 60000 });
@@ -308,7 +314,9 @@ try {
   if (last) await last.screenshot({ path: join(out, "shell-failed.png") }).catch(() => {});
   process.exitCode = 1;
 } finally {
+  await onDisk?.close();
   await browser.close();
+  rmSync(profile, { recursive: true, force: true });
   server.kill();
 }
 

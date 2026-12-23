@@ -565,7 +565,7 @@ impl OpenSlide {
         }
         if self.failed.is_empty() {
             self.first_error = None;
-        } else if let Some(d) = self.failed.next_try() {
+        } else if let Some(d) = self.failed.next_change() {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(d));
         }
     }
@@ -1223,7 +1223,8 @@ impl State {
 
     /// The PHI decision sheet for `slide` (the open project slide), when
     /// the PHI check has seen it and it calls for one: it is in a running
-    /// review, tagged for review, flagged, or already answered.
+    /// review, tagged for review, flagged, or already answered. In review
+    /// mode a slide still to be checked has one too, to offer the check.
     #[cfg(not(target_arch = "wasm32"))]
     fn open_sheet(&self, slide: &patina_core::Slide) -> Option<patina_core::review_sheet::Sheet> {
         use patina_core::project::{KEY_PHI_CHECK, KEY_PHI_REPORT, SOURCE_PHI};
@@ -1235,7 +1236,6 @@ impl State {
                 .find(|kv| kv.source == SOURCE_PHI && kv.key == key)
                 .map(|kv| kv.value.as_str())
         };
-        phi(KEY_PHI_REPORT)?;
         // In review mode every checked slide of a PHI review case is signed
         // off, findings or none ("de-identified as it stands"). A slide
         // the mode holds only for another workflow (slide QC) shows that
@@ -1249,6 +1249,14 @@ impl State {
             })
         };
         if in_mode(false) && !in_mode(true) {
+            return None;
+        }
+        // Not checked yet: in a PHI review case the sheet says so and
+        // offers the check, as the case can't be finished without it.
+        // Elsewhere there is no sheet until the slide is checked.
+        if phi(KEY_PHI_REPORT).is_none()
+            && (!in_mode(true) || patina_core::review::pair(slide, sheet::KEY_OUTCOME).is_some())
+        {
             return None;
         }
         let wanted = self.review.is_some()
@@ -6719,9 +6727,23 @@ impl ViewerApp {
             ui.add_space(4.0);
         }
         if !sheet.checked {
-            ui.label("This slide has not been checked for PHI yet.");
-            if ui.button("Check for PHI").clicked() {
-                run = Some(("phi.check", serde_json::json!({})));
+            ui.label("This slide has not been checked for PHI yet. Check it first; then answer what the check finds and sign it off here.");
+            match self.state.recheck_command() {
+                Some(cmd) => {
+                    let on_server = cmd.0 == "workflow.run";
+                    let b = ui.add(crate::theme::primary_button("Check for PHI"));
+                    let b = if on_server {
+                        b.on_hover_text("The server checks this slide in the background; it comes to review when done")
+                    } else {
+                        b
+                    };
+                    if b.clicked() {
+                        run = Some(cmd);
+                    }
+                }
+                None => {
+                    ui.weak("Ask the project's owner to run its automatic steps (Run automatic steps in Progress…).");
+                }
             }
             return run;
         }
@@ -6916,12 +6938,16 @@ impl ViewerApp {
         for section in Section::ALL {
             let items: Vec<_> = sheet.section(section).collect();
             let open_n = items.iter().filter(|i| i.answer.is_none()).count();
-            let unsure = items.iter().any(|i| i.answer == Some(Answer::Unsure));
+            let total = items.len();
+            let unsure = items
+                .iter()
+                .filter(|i| i.answer == Some(Answer::Unsure))
+                .count();
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if items.is_empty() || open_n == 0 && !unsure {
+                if items.is_empty() || open_n == 0 && unsure == 0 {
                     ui.label(crate::icons::icon(crate::icons::CHECK).color(SUCCESS));
-                } else if unsure && open_n == 0 {
+                } else if unsure > 0 && open_n == 0 {
                     ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
                 } else {
                     ui.colored_label(
@@ -7095,6 +7121,27 @@ impl ViewerApp {
                             ui.scroll_to_rect(shown.response.rect.expand(6.0), None);
                         }
                     }
+                    // How far the section is, where the last answer is
+                    // clicked: its heading may be scrolled out of sight. One
+                    // line, always there, so finishing moves nothing.
+                    ui.horizontal(|ui| {
+                        let answered = total - open_n;
+                        let count = format!("{answered} of {total} answered");
+                        if open_n > 0 {
+                            ui.weak(count);
+                        } else if unsure > 0 {
+                            ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                            ui.colored_label(WARNING, format!("{count}, {unsure} unsure"));
+                        } else {
+                            ui.label(crate::icons::icon(crate::icons::CHECK).color(SUCCESS));
+                            ui.colored_label(SUCCESS, format!("Done: {count}"));
+                            if let Some(next) = sheet.next_open() {
+                                ui.weak(format!("Next: section {}", next.section.number()));
+                            } else if sheet.signed_off.is_none() && o.unsure == 0 && stale.is_none() {
+                                ui.weak("Next: Sign off");
+                            }
+                        }
+                    });
                 });
         }
             });
