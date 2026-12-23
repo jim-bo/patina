@@ -429,6 +429,92 @@ fn review_mode_walks_the_cases_on_this_computer() {
     assert!(h.query_by_label("My work").is_some());
 }
 
+/// A slide sent for a second look but never checked: the sheet offers the
+/// check, Approve case names the missing check rather than the second
+/// look, and once checked the slide can be signed off.
+#[test]
+fn an_unchecked_slide_offers_the_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let mut h = harness(&dir.path().join("config"));
+    settle(&mut h);
+    let ids = project(
+        &mut h,
+        files.path(),
+        "Alpha",
+        &[("A", "s1.svs"), ("B", "s2.svs")],
+    );
+    run(&mut h, "project.open", json!({ "path": "Alpha" }));
+    run(
+        &mut h,
+        "project.remove-metadata",
+        json!({"slides": [ids["s1"]], "source": "phi",
+               "keys": ["PHI check", "PHI findings", "PHI report"]}),
+    );
+    run(
+        &mut h,
+        "project.set-metadata",
+        json!({"slides": [ids["s1"]], "source": "review", "pairs": {"review.decision": "unsure"}}),
+    );
+    run(&mut h, "project.close", json!({}));
+    settle(&mut h);
+
+    run(&mut h, "work.list", json!({}));
+    h.query_all_by_label("Continue").next().unwrap().click();
+    settle(&mut h);
+    run(&mut h, "work.open-case", json!({ "case": "A" }));
+    settle(&mut h);
+    assert_eq!(open_slide(&h), ids["s1"]);
+    assert!(h.query_by_label("PHI review").is_some(), "no panel");
+    assert!(h.query_by_label("Sign off").is_none());
+    shot(&mut h, "review-mode-unchecked.png");
+
+    let e = h
+        .state_mut()
+        .invoke("work.approve-case", &json!({}), Source::User)
+        .unwrap_err();
+    assert!(e.contains("not been checked for PHI"), "{e}");
+    assert!(!e.contains("second look"), "{e}");
+
+    // The button checks the open slide, not the one selected in the project.
+    run(&mut h, "project.select", json!({ "slides": [ids["s2"]] }));
+    settle(&mut h);
+    h.get_by_label("Check for PHI").click();
+    settle(&mut h);
+    let report = |h: &mut Harness<'_, ViewerApp>, n: &str| {
+        run(h, "phi.report", json!({ "slides": [ids[n]] }))
+    };
+    let r = report(&mut h, "s1");
+    assert!(r["checked_at"].is_string(), "{r}");
+    // s2 still has the made-up report, too short for phi.report to read; a
+    // check would have replaced it with a whole one.
+    let r = report(&mut h, "s2");
+    assert_eq!(r["status"], "unchecked", "{r}");
+
+    // Now the sheet has its questions; answered, it signs off, which
+    // settles the second look.
+    assert!(h.query_by_label("Sign off").is_some());
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    for i in sheet["items"].as_array().unwrap() {
+        let keep = if i["section"] == "marks" {
+            "pen-mark"
+        } else {
+            "keep"
+        };
+        person(
+            &mut h,
+            "review.answer",
+            json!({"key": i["key"], "answer": keep}),
+        );
+    }
+    settle(&mut h);
+    shot(&mut h, "review-mode-now-checked.png");
+    h.get_by_label("Sign off").click();
+    settle(&mut h);
+    let p = position(&mut h);
+    assert_eq!(p["cases_done"], 1, "{p}");
+}
+
 #[test]
 fn review_mode_on_a_server_with_a_second_checker() {
     // alice reviews both cases of a server workflow, every sign-off gets
