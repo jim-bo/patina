@@ -43,6 +43,8 @@
   import Gestures from "../parts/Gestures.svelte";
   import { images, loadImages, siteScan } from "../lib/images.svelte.js";
   import { flip, remember, next, sideBySide } from "../lib/flip.svelte.js";
+  import Findings from "../parts/Findings.svelte";
+  import { findings, mine, SHAPES, loadFindings, onScan, pick as pickFinding, findingOf, scanDrawn, slideDrawn, arrive, settled, stop as stopFinding } from "../lib/findings.svelte.js";
   import { WORD, choose, dismiss, noticed, restore } from "../lib/gestures.svelte.js";
 
   let { projects } = $props();
@@ -52,7 +54,7 @@
   let acctOpen = $state(false);
   // The slide name opens a menu: the way out, and the project's other slides.
   let slideMenu = $state(false);
-  let open = $state({ scan: true, ann: true, cells: true, image: true });
+  let open = $state({ find: true, scan: true, ann: true, cells: true, image: true });
 
   // What is on screen: a slide, a scan, or a scan with a slide beside it.
   const both = $derived(!!(route.slide && route.scan));
@@ -126,6 +128,53 @@
   $effect(() => {
     if (route.name === "viewer" && route.project) loadImages(route.project);
   });
+  // Findings, read again on coming back to the window: others add to them.
+  const readFindings = () => route.name === "viewer" && route.project && !findings.drawing && loadFindings(route.project);
+  $effect(() => {
+    route.name, route.project;
+    untrack(readFindings);
+  });
+  $effect(() => {
+    route.slide, route.scan;
+    untrack(() => findings.drawing && stopFinding());
+  });
+  // Their outlines on the scan, once it is up.
+  const scanUp = $derived(!opening && !!route.scan && !!viewer.page?.series && !viewer.page.series.opening);
+  const outlines = $derived(scanUp ? JSON.stringify([route.scan, onScan()]) : "");
+  $effect(() => {
+    if (outlines) run("series.marks", { marks: JSON.parse(outlines)[1] }).catch(say);
+  });
+  // What was drawn or clicked, on either image.
+  const scanMarks = $derived(viewer.page?.series?.marks);
+  const drawnNow = $derived(scanMarks?.drawn?.n), pickedNow = $derived(scanMarks?.picked?.n);
+  $effect(() => {
+    if (drawnNow) untrack(() => scanDrawn(scanMarks.drawn));
+  });
+  $effect(() => {
+    if (pickedNow) untrack(() => pickFinding(scanMarks.picked.id?.split("/")[0] ?? null));
+  });
+  $effect(() => {
+    ui.features;
+    untrack(slideDrawn);
+  });
+  const selKey = $derived(selectedFeature()?.id);
+  $effect(() => {
+    if (!selKey) return;
+    const f = findingOf(selKey);
+    if (f) findings.picked = f.id;
+  });
+  // The image a finding's button led to is up.
+  $effect(() => {
+    ui.featuresOf, findings.list.length;
+    if (!opening && (scanUp || route.slide)) untrack(() => { arrive(); settled(); });
+  });
+  // The slide's tool was put away: the finding is not being drawn any more.
+  $effect(() => {
+    const d = findings.drawing;
+    if (d?.on !== "slide" || drawing) return;
+    const t = setTimeout(() => findings.drawing === d && (findings.drawing = null), 1500);
+    return () => clearTimeout(t);
+  });
   $effect(() => {
     images.patients, route.slide, route.scan;
     untrack(remember);
@@ -149,15 +198,21 @@
 
   // Re-read annotations and classes only when the viewer says they changed.
   const s = $derived(viewer.page?.slide);
-  const annKey = $derived(s ? `${route.slide}|${s.annotations}|${s.undo}|${s.redo}|${s.selected?.join(",")}` : "");
+  const annKey = $derived(s ? `${route.slide}|${viewer.page?.place?.slide}|${s.annotations}|${s.undo}|${s.redo}|${s.selected?.join(",")}` : "");
   // (Each effect below depends on its key alone: page() is a new object on
   // every change, so reading it directly would re-run them as you pan.)
   $effect(() => {
     if (!annKey || viewer.status !== "ready") {
       ui.features = [];
+      ui.featuresOf = null;
       return;
     }
-    run("objects.get").then((fc) => (ui.features = fc.features || [])).catch(() => {});
+    const of = untrack(() => viewer.page?.place?.slide);
+    run("objects.get").then((fc) => {
+      if (of !== viewer.page?.place?.slide) return;
+      ui.features = fc.features || [];
+      ui.featuresOf = of;
+    }).catch(() => {});
     run("objects.classes").then((c) => (ui.classes = c)).catch(() => {});
   });
   // The cells' summary (classes, colours, measurements) when they change.
@@ -222,11 +277,13 @@
   const flips = $derived(flip.kinds.length > 1);
 
   // Tell the canvas which part of it the floating cards cover, so fit and
-  // zoom-to-annotation centre in the part you can see.
+  // zoom-to-annotation centre in the part you can see. Side by side, the
+  // details card lies over the slide instead: making room for it would move
+  // the scan from under the pointer that picked an outline there.
   const pad = $derived(
     ui.phone
       ? { left: 0, right: 0, top: route.scan ? 114 : 60, bottom: ui.sheet ? stage.h * 0.47 : flips ? 128 : 74 }
-      : { left: ui.card ? 312 : 0, right: details ? 312 : 0, top: now === "annotate" || (route.scan && !ui.card) ? 118 : 64, bottom: ui.film ? 80 : 60 },
+      : { left: ui.card ? 312 : 0, right: details && !both ? 312 : 0, top: now === "annotate" || (route.scan && !ui.card) ? 118 : 64, bottom: ui.film ? 80 : 60 },
   );
   $effect(() => {
     const p = { ...pad };
@@ -244,6 +301,12 @@
       e.preventDefault();
       e.stopPropagation();
       dismiss();
+      return;
+    }
+    if (e.key === "Escape" && findings.drawing && !ui.palette) {
+      e.preventDefault();
+      e.stopPropagation();
+      stopFinding();
       return;
     }
     // X: the patient's next kind of image. Backslash: side by side.
@@ -271,7 +334,7 @@
   let from = null;
   const down = (e) => (from = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null);
   function move(e) {
-    if (!from || !e.buttons || Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 12) return;
+    if (!from || !e.buttons || findings.drawing || Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 12) return;
     from = null;
     if (!drawing || over(e) === "scan") notice(e, e.pointerType === "touch" ? "swipe" : "drag");
   }
@@ -281,6 +344,7 @@
   };
 
   const sections = $derived([
+    ...(mine.here ? [["find", "Findings", `${mine.list.length}`, null]] : []),
     ...(route.scan ? [["scan", both ? `${flip.scan?.label ?? "Scan"} contrast` : "Contrast", viewer.page?.series?.preset ?? "", null]] : []),
     ...(scanOnly ? [] : slideSections()),
   ]);
@@ -308,6 +372,13 @@
   // Drawing, cells, comparing and review work on slides only so far.
   const NOT_YET = "On slides only, for now";
   const onlySlides = (id) => scanOnly && id !== "look";
+  const drawTip = $derived.by(() => {
+    const d = findings.drawing;
+    if (!d) return "";
+    const label = d.on === "scan" ? flip.scan?.label ?? "scan" : flip.slide?.label ?? "slide";
+    const what = findings.list.find((f) => f.id === d.id)?.name ?? "a new finding";
+    return `${SHAPES.find((x) => x.id === findings.shape).name} on the ${label}: ${what}`;
+  });
   const drawClass = $derived(s?.draw_class ?? null);
   const toolName = $derived({ rectangle: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", brush: "Brush", points: "Points", line: "Line", polyline: "Polyline", wand: "Wand" }[tool] ?? tool);
 </script>
@@ -322,7 +393,7 @@
           <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
           {#if toggle}<Eye on={isOn(toggle)} label={name.toLowerCase()} flip={() => act(toggle)} />{/if}
         </div>
-        {#if open[id]}{#if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
+        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
       </div>
     {/each}
   {:else}
@@ -489,18 +560,21 @@
           <div class="line"><Zoom /><button class="icon" aria-pressed={ui.map} aria-label="Overview map" title="Overview map" onclick={() => (ui.map = !ui.map)}><Icon name="map" /></button></div>
         </div>
       {/if}
-      {#if drawing}<div class="stage-tip" role="status">Drawing: {toolName}{drawClass ? `, labelled ${drawClass}` : ""}. Press Esc or pick Move to stop.</div>{/if}
+      {#if findings.drawing}<div class="stage-tip" role="status">{drawTip}. Press Esc to stop.</div>
+      {:else if drawing}<div class="stage-tip" role="status">Drawing: {toolName}{drawClass ? `, labelled ${drawClass}` : ""}. Press Esc or pick Move to stop.</div>{/if}
     {:else}
       {#if route.scan}<div class="float swipe"><Gestures kind="scan" /></div>{/if}
-      {#if flips && !ui.sheet && !drawing}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
-      {#if !drawing && (ui.sheet || details)}
+      {#if flips && !ui.sheet && !drawing && !findings.drawing}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
+      {#if !drawing && !findings.drawing && (ui.sheet || details)}
         <section class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? title : "Selected"}>
           <button class="grab" aria-label="Close panel" onclick={() => { if (!ui.sheet) act("objects.select", { ids: [] }); ui.sheet = false; }}></button>
           <div class="scroll">{#if ui.sheet}{@render body()}{:else}<div class="pad"><Details /></div>{/if}</div>
         </section>
       {/if}
       <nav class="float dock" aria-label="Task">
-        {#if drawing}
+        {#if findings.drawing}
+          <button class="wide" onclick={stopFinding}><Icon name="close" />{drawTip}</button>
+        {:else if drawing}
           <button class="wide" onclick={() => act("tools.move")}><Icon name="close" />Stop drawing: {toolName}</button>
         {:else}
           {#each tasks() as [id, n, icon]}

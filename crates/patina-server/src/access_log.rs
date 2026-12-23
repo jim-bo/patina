@@ -179,6 +179,7 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/projects/{p}/review"
         | "/api/v1/projects/{p}/workflows"
         | "/api/v1/projects/{p}/workflows/{w}"
+        | "/api/v1/projects/{p}/findings"
         | "/api/v1/projects/{p}/figures"
         | "/home/thumbnails/{p}/{s}" => log("project.browse", Nothing),
         "/api/v1/projects/{p}/review/sheet" => log("slide.data", SlideQuery),

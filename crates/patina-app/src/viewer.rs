@@ -409,6 +409,8 @@ struct OpenSlide {
     /// What the slide was opened from (a file path, URL or demo URI), when
     /// known; figure panels keep it so they can read the slide again.
     uri: Option<String>,
+    /// Its saved annotations could not be read: none shown is not none.
+    annotations_unread: bool,
 }
 
 /// An embedding computing on a worker thread.
@@ -472,6 +474,7 @@ impl OpenSlide {
             associated: Vec::new(),
             clean_names: None,
             uri: None,
+            annotations_unread: false,
         }
     }
 
@@ -1485,7 +1488,7 @@ impl State {
         start: Option<usize>,
     ) -> Result<(), String> {
         match crate::series::SeriesView::open_source(source, start, &self.ctx)? {
-            crate::series::Opened::Ready(view) => self.show_series(view),
+            crate::series::Opened::Ready(view) => self.show_series(*view),
             crate::series::Opened::Pending(p) => {
                 self.series = None;
                 self.series_pending = Some(p);
@@ -3469,7 +3472,6 @@ impl Viewer for State {
         let p = self.project.as_ref().ok_or("no project is open")?;
         let (store, id) = (p.store.clone(), p.id.clone());
         // Where nothing is saved back, measurements can wait until wanted.
-        #[cfg(target_arch = "wasm32")]
         let read_only = !p.access.allows(patina_core::Action::Annotate);
         let slide = slide.to_owned();
         let record =
@@ -3482,7 +3484,17 @@ impl Viewer for State {
         let display = crate::loader::block_on(store.load_display(&id, &slide)).unwrap_or(None);
         let notes = crate::loader::block_on(store.load_notes(&id, &slide));
         let source = source.map_err(|e| format!("Could not open {}: {e}", record.name))?;
-        let saved = saved.map_err(|e| e.to_string())?;
+        let mut unread = false;
+        let saved = match saved {
+            // With no edits to lose, the slide opens without them. A reply
+            // still on its way is not a failure.
+            Err(e) if read_only && !e.to_string().contains(patina_remote::http::WAITING) => {
+                log::warn!("annotations of {}: {e}", record.name);
+                unread = true;
+                patina_core::AnnotationSet::empty()
+            }
+            saved => saved.map_err(|e| e.to_string())?,
+        };
         // The browser fetches detections after the slide shows: the page
         // would otherwise wait on them with nothing drawn.
         #[cfg(target_arch = "wasm32")]
@@ -3535,6 +3547,14 @@ impl Viewer for State {
         }
         let generation = s.annotations.generation();
         let saved_detections = s.detections.generation();
+        s.annotations_unread = unread;
+        if unread {
+            let now = self.ctx.input(|i| i.time);
+            self.toasts.push(
+                "This slide's annotations could not be loaded. Open it again to retry.".into(),
+                now,
+            );
+        }
         self.fit_detection_panels(true);
         let restored = display.is_some();
         self.apply_display(display);
@@ -8428,6 +8448,7 @@ impl ViewerApp {
             serde_json::json!({
                 "tool": s.tool.name(),
                 "annotations": sl.annotations.len(),
+                "annotations_unread": sl.annotations_unread,
                 "selected": sl.annotations.selected_ids(),
                 "undo": sl.annotations.undo_label(),
                 "redo": sl.annotations.redo_label(),

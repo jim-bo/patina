@@ -1,0 +1,269 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "catalog-camelyon16-tumour-contours-0",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              100.0,
+              100.0
+            ],
+            [
+              200.0,
+              100.0
+            ],
+            [
+              200.0,
+              200.5
+            ],
+            [
+              100.0,
+              100.0
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "objectType": "annotation",
+        "isLocked": true,
+        "catalogLayer": "camelyon16/tumour-contours",
+        "catalogInfo": {
+          "title": "Tumour contours",
+          "maker": "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists",
+          "description": "Tumour regions outlined by hand on the training and test slides with metastases; exclusion regions mark areas inside a contour that are not tumour.",
+          "method": "Drawn by hand by a lab technician and a clinical PhD student, helped by a cytokeratin stain; each one inspected by one of two breast pathologists",
+          "licence": "CC0-1.0",
+          "citation": "doi:10.1001/jama.2017.14585",
+          "homepage": "https://camelyon16.grand-challenge.org",
+          "dataset": "CAMELYON16: lymph node metastases in breast cancer 2016.1"
+        },
+        "patina": {
+          "author": "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists",
+          "description": "Tumour contours from CAMELYON16: lymph node metastases in breast cancer 2016.1 (CC0-1.0), slide tumor_001"
+        },
+        "name": "Tumor 1",
+        "classification": {
+          "name": "Tumor",
+          "color": [
+            200,
+            0,
+            0
+          ]
+        },
+        "catalogLabel": {
+          "published": "Tumor",
+          "kind": "region",
+          "system": "NCI Thesaurus",
+          "term": "Malignant Neoplasm",
+          "code": "C9305",
+          "fit": "narrower"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "catalog-camelyon16-tumour-contours-1",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              1.0,
+              1.0
+            ],
+            [
+              2.0,
+              1.0
+            ],
+            [
+              2.0,
+              2.0
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "objectType": "annotation",
+        "isLocked": true,
+        "catalogLayer": "camelyon16/tumour-contours",
+        "catalogInfo": {
+          "title": "Tumour contours",
+          "maker": "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists",
+          "description": "Tumour regions outlined by hand on the training and test slides with metastases; exclusion regions mark areas inside a contour that are not tumour.",
+          "method": "Drawn by hand by a lab technician and a clinical PhD student, helped by a cytokeratin stain; each one inspected by one of two breast pathologists",
+          "licence": "CC0-1.0",
+          "citation": "doi:10.1001/jama.2017.14585",
+          "homepage": "https://camelyon16.grand-challenge.org",
+          "dataset": "CAMELYON16: lymph node metastases in breast cancer 2016.1"
+        },
+        "patina": {
+          "author": "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists",
+          "description": "Tumour contours from CAMELYON16: lymph node metastases in breast cancer 2016.1 (CC0-1.0), slide tumor_001"
+        },
+        "name": "Tumor 2",
+        "classification": {
+          "name": "Tumor",
+          "color": [
+            200,
+            0,
+            0
+          ]
+        },
+        "catalogLabel": {
+          "published": "Tumor",
+          "kind": "region",
+          "system": "NCI Thesaurus",
+          "term": "Malignant Neoplasm",
+          "code": "C9305",
+          "fit": "narrower"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "catalog-camelyon16-tumour-contours-2",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              120.0,
+              120.0
+            ],
+            [
+              150.0,
+              120.0
+            ],
+            [
+              150.0,
+              150.0
+            ],
+            [
+              120.0,
+              120.0
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "objectType": "annotation",
+        "isLocked": true,
+        "catalogLayer": "camelyon16/tumour-contours",
+        "catalogInfo": {
+          "title": "Tumour contours",
+          "maker": "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists",
+          "description": "Tumour regions outlined by hand on the training and test slides with metastases; exclusion regions mark areas inside a contour that are not tumour.",
+          "method": "Drawn by hand by a lab technician and a clinical PhD student, helped by a cytokeratin stain; each one inspected by one of two breast pathologists",
+          "licence": "CC0-1.0",
+          "citation": "doi:10.1001/jama.2017.14585",
+          "homepage": "https://camelyon16.grand-challenge.org",
+          "dataset": "CAMELYON16: lymph node metastases in breast cancer 2016.1"
+        },
+        "patina": {
+          "author": "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists",
+          "description": "Tumour contours from CAMELYON16: lymph node metastases in breast cancer 2016.1 (CC0-1.0), slide tumor_001"
+        },
+        "name": "Exclusion 1",
+        "classification": {
+          "name": "Exclusion",
+          "color": [
+            0,
+            120,
+            200
+          ]
+        },
+        "catalogLabel": {
+          "published": "Exclusion",
+          "kind": "cut-out"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "catalog-camelyon16-tumour-contours-3",
+      "geometry": {
+        "type": "MultiPoint",
+        "coordinates": [
+          [
+            1.0,
+            1.0
+          ],
+          [
+            2.0,
+            2.0
+          ]
+        ]
+      },
+      "properties": {
+        "objectType": "annotation",
+        "isLocked": true,
+        "catalogLayer": "camelyon16/tumour-contours",
+        "catalogInfo": {
+          "title": "Tumour contours",
+          "maker": "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists",
+          "description": "Tumour regions outlined by hand on the training and test slides with metastases; exclusion regions mark areas inside a contour that are not tumour.",
+          "method": "Drawn by hand by a lab technician and a clinical PhD student, helped by a cytokeratin stain; each one inspected by one of two breast pathologists",
+          "licence": "CC0-1.0",
+          "citation": "doi:10.1001/jama.2017.14585",
+          "homepage": "https://camelyon16.grand-challenge.org",
+          "dataset": "CAMELYON16: lymph node metastases in breast cancer 2016.1"
+        },
+        "patina": {
+          "author": "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists",
+          "description": "Tumour contours from CAMELYON16: lymph node metastases in breast cancer 2016.1 (CC0-1.0), slide tumor_001"
+        },
+        "name": "Edge & β",
+        "classification": {
+          "name": "Not mapped",
+          "color": [
+            255,
+            200,
+            0
+          ]
+        },
+        "catalogLabel": {
+          "published": "Not mapped"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "catalog-camelyon16-tumour-contours-4",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          5.0,
+          6.0
+        ]
+      },
+      "properties": {
+        "objectType": "annotation",
+        "isLocked": true,
+        "catalogLayer": "camelyon16/tumour-contours",
+        "catalogInfo": {
+          "title": "Tumour contours",
+          "maker": "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists",
+          "description": "Tumour regions outlined by hand on the training and test slides with metastases; exclusion regions mark areas inside a contour that are not tumour.",
+          "method": "Drawn by hand by a lab technician and a clinical PhD student, helped by a cytokeratin stain; each one inspected by one of two breast pathologists",
+          "licence": "CC0-1.0",
+          "citation": "doi:10.1001/jama.2017.14585",
+          "homepage": "https://camelyon16.grand-challenge.org",
+          "dataset": "CAMELYON16: lymph node metastases in breast cancer 2016.1"
+        },
+        "patina": {
+          "author": "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists",
+          "description": "Tumour contours from CAMELYON16: lymph node metastases in breast cancer 2016.1 (CC0-1.0), slide tumor_001"
+        },
+        "name": "Annotation 5"
+      }
+    }
+  ]
+}

@@ -239,8 +239,13 @@ licence are left out, and so are scans, since a head scan can show a face and
 a third of them name no body part. `/app/#/catalog` lists the datasets, and a
 dataset's page its slides, with its licence and citation. Both have filters
 (slide type, scans of the same patients, annotations, stain, organ), kept in
-the address so a filtered list can be shared. Annotations are only listed:
-the site does not draw them on catalog slides yet.
+the address so a filtered list can be shared.
+
+Tumour outlines that a dataset's publisher drew (210 slides of CAMELYON16 and
+17) are drawn on the slides, with their class, maker and licence. Nothing is
+stored for them: when such a slide is opened, the Worker (`src/outlines.js`)
+reads the published file from the dataset's bucket and answers with the same
+features the apps make. Masks and slide labels are only listed.
 
 Nothing about them is in the snapshot. `scripts/catalog.py` writes the lists
 from `catalog/` into `public/catalog-data/` when the site is deployed (33 MB

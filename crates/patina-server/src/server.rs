@@ -106,6 +106,8 @@ pub struct Config {
     pub dicom: crate::dicomweb::DicomConfig,
     /// The log of who looked at what (`[access_log]`).
     pub access_log: crate::access_log::AccessLogConfig,
+    /// Set by [`crate::phi_mode::apply`].
+    pub phi_mode: bool,
     /// What AI agents may see (`[agents]`).
     pub agents: crate::agents::AgentsConfig,
 }
@@ -119,6 +121,9 @@ pub struct SessionPolicy {
     pub idle_secs: u64,
     /// A session ends this long after sign-in, used or not.
     pub max_secs: u64,
+    /// Tokens from `POST /auth/login` end by the same rules. Off: they last
+    /// until signed out, which scripts and workers rely on.
+    pub password_tokens_end: bool,
     /// Mark the cookie `Secure` and use the `__Host-` name. Needed for
     /// anything but plain HTTP on this computer.
     pub secure: bool,
@@ -129,6 +134,7 @@ impl Default for SessionPolicy {
         Self {
             idle_secs: 12 * 3600,
             max_secs: 7 * 24 * 3600,
+            password_tokens_end: false,
             secure: false,
         }
     }
@@ -437,6 +443,7 @@ impl Server {
         self.db.remove_project(p)?;
         self.db.delete_project_workflows(p)?;
         self.db.delete_project_figures(p)?;
+        self.db.delete_project_findings(p)?;
         let trash = self.cfg.data_dir.join("trash");
         std::fs::create_dir_all(&trash)?;
         let from = self.cfg.data_dir.join(&row.file);
@@ -1107,6 +1114,9 @@ pub struct ServerInfo {
     /// published read-only snapshot): clients hide editing and analysis.
     #[serde(default)]
     pub read_only: bool,
+    /// The server is set up for patient data (`[server] phi_mode`).
+    #[serde(default)]
+    pub phi_mode: bool,
     /// What AI agents may see here: `any` (what their user may),
     /// `approved` (slides that can hold patient data only for approved AI
     /// connections) or `off`.
@@ -1182,6 +1192,7 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
             crate::limits::SlideSources::Catalog => "catalog".into(),
         },
         read_only: st.cfg.read_only,
+        phi_mode: st.cfg.phi_mode,
         agents: st.cfg.agents.name().into(),
         anonymous: false,
     })
@@ -1274,9 +1285,14 @@ pub(crate) async fn login(
     Json(b): Json<Login>,
 ) -> ApiResult<Json<LoginReply>> {
     let user = check_password(&st, &b.login, b.password, peer.map(|p| p.ip())).await?;
-    let token = auth::new_token()?;
-    st.db
-        .add_token(user.id, &auth::token_hash(&token), &b.client)?;
+    let token = if st.cfg.sessions.password_tokens_end {
+        st.new_session(&user, &b.client)?
+    } else {
+        let token = auth::new_token()?;
+        st.db
+            .add_token(user.id, &auth::token_hash(&token), &b.client)?;
+        token
+    };
     st.audit(&user, "login", None, None, json!({ "client": b.client }));
     Ok(Json(LoginReply { token, user }))
 }
@@ -1682,7 +1698,10 @@ pub(crate) async fn update_user(
     }
     if let Some(p) = &b.password {
         let hash = auth::hash_password(p).map_err(ApiError::bad)?;
-        st.db.set_password_hash(target.id, &hash)?;
+        // Whoever knew the old password may be signed in with it. The
+        // person changing their own stays signed in here.
+        let keep = (target.id == c.user.id).then_some(c.token_hash.as_str());
+        st.db.set_password_hash(target.id, &hash, keep)?;
         st.audit(
             &c.user,
             "user_password",
@@ -4430,6 +4449,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::review::routes())
         .merge(crate::workflows::routes())
         .merge(crate::figures::routes())
+        .merge(crate::findings::routes())
         .merge(crate::regions::routes())
         .merge(crate::dicomweb::routes())
         .merge(crate::idc::routes())

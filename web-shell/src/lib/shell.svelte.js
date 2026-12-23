@@ -54,6 +54,8 @@ export const ui = $state({
   hint: null,
   /// Read from the viewer:
   features: [],
+  /// The slide `features` were read from.
+  featuresOf: null,
   classes: [],
   slides: [],
   summary: null,

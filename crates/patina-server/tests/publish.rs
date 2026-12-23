@@ -184,6 +184,7 @@ fn a_snapshot_matches_the_live_server() {
         "/api/v1/projects".to_owned(),
         base.clone(),
         format!("{base}/access"),
+        format!("{base}/findings"),
     ];
     for (path, e) in &m.routes {
         if rewritten.contains(path) {
@@ -210,6 +211,10 @@ fn a_snapshot_matches_the_live_server() {
     assert_eq!(parsed[0].info.name, "Showcase");
     let live_info = patina_remote::server_info(&t.url, &ConnectOptions::default()).unwrap();
     assert_eq!(live_info.name, info["name"].as_str().unwrap());
+
+    let found: Value =
+        serde_json::from_slice(&body(&out, &m, &format!("{base}/findings"))).unwrap();
+    assert_eq!(found, json!({"findings": [], "can_add": false}));
 
     // The publishing token is gone.
     assert!(!m.routes.keys().any(|k| k.contains("token")));

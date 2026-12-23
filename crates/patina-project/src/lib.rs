@@ -30,9 +30,9 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use patina_core::project::{
-    AnnotationSet, Dataset, DatasetId, Details, DisplaySettings, KeyValue, NewSlide, ProjectId,
-    ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Slide, SlideId, SlideQuery,
-    SlideRef, SlideUpdate, Tag, TrashEntry,
+    AnnotationSet, CheckPoints, Dataset, DatasetId, Details, DisplaySettings, KeyValue, NewSlide,
+    ProjectId, ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Slide, SlideId,
+    SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
 };
 use patina_core::setup::{PhiStatus, phi_after_check, phi_by_hand};
 use patina_core::{PatinaError, Result};
@@ -475,6 +475,13 @@ impl LocalStore {
                 revision INTEGER NOT NULL,
                 created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS check_points (
+                fixed_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
+                moving_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
+                json TEXT NOT NULL,
+                updated_by TEXT NOT NULL, updated_at TEXT NOT NULL,
+                PRIMARY KEY (fixed_id, moving_id)
+            );
             CREATE TABLE IF NOT EXISTS slide_phi (
                 slide_id INTEGER PRIMARY KEY REFERENCES slide(id) ON DELETE CASCADE,
                 state TEXT NOT NULL,
@@ -759,6 +766,23 @@ impl LocalStore {
         })?
         .map(Within::Project)
         .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))
+    }
+
+    /// Refuse to link slides unless both are in this project.
+    fn both_in_project(&self, w: &Within, slides: [i64; 2]) -> Result<()> {
+        let sql = format!(
+            "SELECT COUNT(*) FROM slide WHERE id = ?1 AND {}",
+            w.slides("id")
+        );
+        for slide in slides {
+            let n: i64 = self.with(|c| c.query_row(&sql, [slide], |r| r.get(0)))?;
+            if n == 0 {
+                return Err(PatinaError::NotFound(format!(
+                    "slide {slide} in this project"
+                )));
+            }
+        }
+        Ok(())
     }
 
     fn with<T>(&self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> Result<T> {
@@ -2510,18 +2534,7 @@ impl ProjectStore for LocalStore {
         let w = self.within(project)?;
         let fixed = parse_id(&record.fixed, "slide")?;
         let moving = parse_id(&record.moving, "slide")?;
-        for slide in [fixed, moving] {
-            let sql = format!(
-                "SELECT COUNT(*) FROM slide WHERE id = ?1 AND {}",
-                w.slides("id")
-            );
-            let n: i64 = self.with(|c| c.query_row(&sql, [slide], |r| r.get(0)))?;
-            if n == 0 {
-                return Err(PatinaError::NotFound(format!(
-                    "slide {slide} in this project"
-                )));
-            }
-        }
+        self.both_in_project(&w, [fixed, moving])?;
         let (actor, t) = (self.actor(), now());
         let mut stored = record.clone();
         stored.id = String::new();
@@ -2571,6 +2584,57 @@ impl ProjectStore for LocalStore {
             return Err(PatinaError::NotFound(format!("registration {id}")));
         }
         Ok(())
+    }
+
+    async fn list_check_points(&self, project: &ProjectId) -> Result<Vec<CheckPoints>> {
+        let w = self.within(project)?;
+        let sql = format!(
+            "SELECT fixed_id, moving_id, json FROM check_points WHERE {} AND {}",
+            w.slides("fixed_id"),
+            w.slides("moving_id")
+        );
+        let rows: Vec<(i64, i64, String)> = self.with(|c| {
+            let mut st = c.prepare(&sql)?;
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
+        })?;
+        rows.into_iter()
+            .map(|(fixed, moving, json)| {
+                Ok(CheckPoints {
+                    fixed: fixed.to_string(),
+                    moving: moving.to_string(),
+                    points: serde_json::from_str(&json).map_err(|e| {
+                        PatinaError::Backend(format!("the check points are unreadable: {e}"))
+                    })?,
+                })
+            })
+            .collect()
+    }
+
+    async fn save_check_points(&self, project: &ProjectId, check: &CheckPoints) -> Result<()> {
+        let w = self.within(project)?;
+        let fixed = parse_id(&check.fixed, "slide")?;
+        let moving = parse_id(&check.moving, "slide")?;
+        self.both_in_project(&w, [fixed, moving])?;
+        let (actor, t) = (self.actor(), now());
+        let json = serde_json::to_string(&check.points)
+            .map_err(|e| PatinaError::Backend(format!("check points: {e}")))?;
+        self.with(|c| {
+            let tx = c.transaction()?;
+            tx.execute(
+                "DELETE FROM check_points WHERE (fixed_id = ?1 AND moving_id = ?2)
+                 OR (fixed_id = ?2 AND moving_id = ?1)",
+                [fixed, moving],
+            )?;
+            if !check.points.is_empty() {
+                tx.execute(
+                    "INSERT INTO check_points (fixed_id, moving_id, json, updated_by, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![fixed, moving, json, actor, t],
+                )?;
+            }
+            tx.commit()
+        })
     }
 }
 

@@ -6,6 +6,8 @@
 // To the viewer a page of a dataset is a read-only project, with the id
 // `catalog.<dataset>.<page>`, and a slide's id is its image id.
 
+import { outlines } from "./outlines.js";
+
 const LISTS = "/catalog-data/";
 const PROJECT = /^catalog\.([a-z0-9][a-z0-9-]*)\.(\d{1,4})$/;
 /** Lists kept in one isolate. */
@@ -118,6 +120,18 @@ export function catalogAnswer(p, rest) {
     default:
       return undefined;
   }
+}
+
+/** The outlines published with a catalog slide, as the viewer reads a
+ * slide's annotations; undefined when it has none, null when they cannot be
+ * read now. */
+export async function catalogOutlines(env, p, rest) {
+  const image = rest.match(/^\/slides\/([0-9a-f]{20})\/annotations$/)?.[1];
+  const slide = image && p.slides.find((s) => s.image === image);
+  const layer = slide?.outlines && (await list(env, `${p.dataset.id}/outlines.json`));
+  if (!layer) return undefined;
+  const features = await outlines(layer, slide);
+  return features && { revision: 1, features };
 }
 
 /** `null` as the answer itself, not as "not here". */

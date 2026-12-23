@@ -14,6 +14,8 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR user add LOGIN [--admin] [--name NAME]
   patina-server --data DIR user password LOGIN
   patina-server --data DIR user list
+  patina-server --data DIR user token LOGIN --days N
+                                                   a token for a script or worker
   patina-server --data DIR user link LOGIN ISSUER SUBJECT
   patina-server --data DIR group add NAME --level LEVEL
   patina-server --data DIR group member GROUP LOGIN [--owner | --remove]
@@ -28,6 +30,7 @@ pub const SERVER_USAGE: &str = "Usage:
   patina-server --data DIR ai token ID LOGIN [--days N]
                                                    a token it uses at /mcp for one person
   patina-server --data DIR ai list | ai end ID     list approvals, or end one
+  patina-server --data DIR [options] phi-mode      what PHI mode does, and what it still needs
   patina-server --data DIR models list
   patina-server --data DIR models download [NAME...]
   patina-server --data DIR publish-static --out DIR --project ID...
@@ -288,10 +291,36 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
             .map_err(e)?;
             println!("{login} now signs in as {subject} at {issuer}");
         }
+        ["user", "token", login, ..] => {
+            let u = db.user_by_login(login).map_err(e)?;
+            if u.disabled {
+                return Err(format!("the account {login} is disabled"));
+            }
+            let days: i64 = opt("--days")
+                .and_then(|d| d.parse().ok())
+                .filter(|d| (1..=366).contains(d))
+                .ok_or("give --days 1 to 366")?;
+            let until = patina_core::time::rfc3339(
+                patina_core::time::now_secs().unwrap_or(0) + days * 86_400,
+            );
+            let token = auth::new_token().map_err(e)?;
+            db.add_session(u.id, &auth::token_hash(&token), "cli", Some(&until), None)
+                .map_err(e)?;
+            db.audit(
+                "cli",
+                "user_token",
+                None,
+                Some(login),
+                serde_json::json!({ "expires_at": until }),
+            )
+            .map_err(e)?;
+            eprintln!("Works as {login} until {until}. Shown this once:");
+            println!("{token}");
+        }
         ["user", "password", login, ..] => {
             let u = db.user_by_login(login).map_err(e)?;
             let hash = auth::hash_password(&read_password()?).map_err(e)?;
-            db.set_password_hash(u.id, &hash).map_err(e)?;
+            db.set_password_hash(u.id, &hash, None).map_err(e)?;
             db.audit(
                 "cli",
                 "user_password",
@@ -300,7 +329,7 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 serde_json::json!({}),
             )
             .map_err(e)?;
-            println!("password changed for {login}");
+            println!("password changed for {login}; they are signed out everywhere");
         }
         ["ai", "list", ..] => {
             for a in db.ai_connections().map_err(e)? {
@@ -902,12 +931,14 @@ fn server(args: Vec<String>) -> Result<(), String> {
     if file.site.name.is_none() {
         file.site.name = a.name.clone();
     }
-    let cfg = Config {
+    let about_phi_mode = a.rest.first().map(String::as_str) == Some("phi-mode");
+    let phi_mode = file.server.phi_mode;
+    let mut cfg = Config {
         data_dir: data.clone(),
         name,
         slide_roots: a.slides_roots.clone(),
         single_user: None,
-        open_slides: if publishing {
+        open_slides: if publishing || about_phi_mode {
             Slides::default()
         } else {
             open_slides(&a, &a.rest)?
@@ -931,13 +962,52 @@ fn server(args: Vec<String>) -> Result<(), String> {
         dicom: file.dicom,
         access_log: file.access_log,
         agents: file.agents,
+        phi_mode: false,
     };
+    if let Some(m) = cfg.auth.idle_minutes {
+        cfg.sessions.idle_secs = m * 60;
+    }
+    if phi_mode || about_phi_mode {
+        crate::phi_mode::apply(&mut cfg);
+        let problems = crate::phi_mode::problems(&cfg);
+        if about_phi_mode {
+            println!("PHI mode is {}.\n", if phi_mode { "on" } else { "off" });
+            println!("With [server] phi_mode = true:");
+            for p in crate::phi_mode::PROTECTIONS {
+                println!("- {p}");
+            }
+        }
+        if !problems.is_empty() {
+            return Err(format!(
+                "\nPHI mode cannot start until this is set:\n- {}",
+                problems.join("\n- ")
+            ));
+        }
+        if about_phi_mode {
+            println!("\nNothing PHI mode needs is missing.");
+            return Ok(());
+        }
+        if publishing {
+            return Err("publish-static makes slides public, so PHI mode refuses it".into());
+        }
+    }
     for p in &cfg.auth.oidc {
         println!("Single sign-on: {} ({})", p.id, p.issuer);
     }
     let server = Server::new(cfg).map_err(|e| e.to_string())?;
     if publishing {
         return crate::publish::main(Arc::new(server), &a.rest[1..]);
+    }
+    if phi_mode {
+        let ended = server.db.end_endless_tokens().map_err(|e| e.to_string())?;
+        if ended > 0 {
+            println!("PHI mode: ended {ended} sign-ins that had no end");
+        }
+        println!("PHI mode is on");
+        log::warn!(
+            "PHI mode: Patina cannot tell whether the disk under {} is encrypted, or whether it is backed up",
+            data.display()
+        );
     }
     log_models(&server);
     if server.db.user_count().map_err(|e| e.to_string())? == 0 {
