@@ -9,8 +9,9 @@ name: CI
 #   - the tests of every crate except patina-app, registration's on a
 #     machine of their own;
 #   - the app's tests (kittest/GPU on Mesa), only when the pull request
-#     changes patina-app, patina-core or patina-api. They are slow to
-#     compile, so other pull requests skip them; full.yml runs them all.
+#     changes patina-app, patina-core or patina-api, on three machines.
+#     They are slow to compile, so other pull requests skip them; full.yml
+#     runs them all.
 #
 # A pull request runs only the checks its files can affect:
 # scripts/test-plan.mjs decides, and the run's page shows what it picked
@@ -244,13 +245,19 @@ jobs:
 
   # The app's own tests (kittest UI snapshots and GPU tests on Mesa's
   # software Vulkan), only when a pull request touches the app or the two
-  # crates it is built on. Linux only; macOS stays in full.yml. It restores
-  # the cache full-cache.yml keeps on main, so its build commands match
-  # full.yml's `test with GPU/UI` job.
+  # crates it is built on. Linux only; macOS stays in full.yml. Several
+  # machines share the test programs (scripts/test-plan.mjs), and each
+  # compiles only its own. They restore the cache full-cache.yml keeps on
+  # main: patina-app alone needs the same features of every dependency as
+  # the whole workspace, which that cache was built for.
   app:
-    name: app tests
+    name: app tests (${{ matrix.share }})
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.app) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -265,16 +272,18 @@ jobs:
           sudo apt-get install -y mesa-vulkan-drivers libvulkan1
       - name: Get the test slide
         uses: ./.github/actions/test-slide
-      - run: cargo build --profile ci --workspace --all-targets
-      # The whole workspace, as in full.yml, so that dependencies get the
-      # features the cache was built with. The other crates' tests are
-      # quick once compiled.
-      - run: cargo test --profile ci --workspace --no-fail-fast
+      - name: Compile this machine's tests
+        run: cargo test --profile ci -p patina-app ${{ matrix.args }} --no-run
+      - name: Test the app
+        run: cargo test --profile ci -p patina-app ${{ matrix.args }} --no-fail-fast
+      - name: Documentation examples
+        if: matrix.unit && !cancelled()
+        run: cargo test --profile ci -p patina-app --doc
       - name: Upload snapshot diffs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: snapshot-diffs-app
+          name: snapshot-diffs-app-${{ matrix.id }}
           path: crates/patina-app/tests/snapshots/
           if-no-files-found: ignore
 
