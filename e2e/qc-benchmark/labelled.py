@@ -15,7 +15,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image
 
-from make import KEY_UM, ROOT, save
+from make import KEY_UM, ROOT, save, shard
 
 CLASSES = ["background", "tissue", "fold", "dark spot", "pen", "bubble", "blur", "artefact"]
 NONE = 255
@@ -58,4 +58,4 @@ if __name__ == "__main__":
     out(which)
     if which == "grandqc":
         with ProcessPoolExecutor(3) as ex:
-            print(len([n for n in ex.map(grandqc_slide, sorted(glob.glob(folder + "/*/*"))) if n]), "slides")
+            print(len([n for n in ex.map(grandqc_slide, shard(sorted(glob.glob(folder + "/*/*")))) if n]), "slides")

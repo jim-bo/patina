@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { test } from "node:test";
-import { appShares, learn, outputs, plan, readTimes, readWorkspace, ROOT, run, share } from "./test-plan.mjs";
+import { appShares, learn, macShares, outputs, plan, readTimes, readWorkspace, ROOT, run, share } from "./test-plan.mjs";
 
 const crates = readWorkspace();
 const names = crates.map((c) => c.name);
@@ -90,6 +90,17 @@ test("every app test program lands on exactly one machine", () => {
     assert.deepEqual(placed.sort(), [...programs].sort());
     assert.equal(shares.filter((s) => s.unit && s.args.includes("--lib --bins")).length, 1);
   }
+});
+
+test("the full checks on macOS leave out no test program", () => {
+  const shares = macShares(crates, readTimes());
+  assert.equal(shares.length, 4);
+  const placed = shares.flatMap((s) => [...s.args.matchAll(/--test (\S+)/g)].map((m) => m[1]));
+  assert.deepEqual(new Set(placed), new Set(crates.flatMap((c) => c.programs)));
+  assert.equal(shares.filter((s) => s.args.includes("--workspace --lib --bins")).length, 1);
+  // Without an app program a share cannot use the cache of main.
+  const app = crates.find((c) => c.name === "patina-app").programs;
+  assert.ok(shares.every((s) => s.args.includes("--workspace") || app.some((n) => s.args.split(" ").includes(n))));
 });
 
 test("long programs are kept apart and the shares are close", () => {

@@ -4,6 +4,8 @@
     python score.py labelled grandqc [OUT.csv]
 
 --few scores one slide per planted damage, for a quick look while tuning.
+--sum FILE.csv ... adds up the per-slide results of several machines (SHARD, see make.py)
+instead of scoring.
 
 Run from anywhere, with $QC_BENCH as for make.py. QC_EVAL names another build of the
 qc_eval example, to score an older Patina. Reports are kept in $QC_BENCH/reports/<name>.jsonl
@@ -131,6 +133,11 @@ def planted(split):
         rows.append(row)
     F = list(dict.fromkeys(x for r in rows for x in r))
     rows = [{f: r.get(f, "") for f in F} for r in rows]
+    show_planted(split, rows)
+    write(rows, f"{ROOT}/planted-{split}.csv")
+
+
+def show_planted(split, rows):
     by = defaultdict(list)
     for r in rows:
         by[r["size"]].append(r)
@@ -148,7 +155,6 @@ def planted(split):
         print(f"    {a:7} {np.median(v):.2%} / {max(v):.2%}; {sum(x > .01 for x in v)}")
     print(f"    blur number: median {np.median([r['blur'] for r in G]):.3f}, worst {max(r['blur'] for r in G):.3f}; pen marks on {sum(r['pen_marks'] > 0 for r in G)}")
     print(f"  seconds a slide: median {np.median([r['seconds'] for r in rows]):.1f}, longest {max(r['seconds'] for r in rows):.1f}")
-    write(rows, f"{ROOT}/planted-{split}.csv")
 
 
 def labelled(name):
@@ -158,7 +164,7 @@ def labelled(name):
     D = f"{ROOT}/{name}"
     S = sorted(f[:-4] for f in os.listdir(D + "/slides") if f.endswith(".tif"))
     R = reports(name, [f"{D}/slides/{s}.tif" for s in S])
-    rows, tot = [], defaultdict(lambda: np.zeros(3))
+    rows = []
     for s in S:
         if s not in R:
             continue
@@ -173,12 +179,20 @@ def labelled(name):
         pairs["tissue"] = (T, (K == 1) | (art & T))
         for a, (p, t) in pairs.items():
             p = p & seen
-            v = np.array([(p & t).sum(), t.sum(), p.sum()], float)
-            tot[a] += v
-            row[a + "_marked"], row[a + "_outlined"], row[a + "_both"] = int(v[1]), int(v[2]), int(v[0])
-            if t.sum() >= 80 and a != "tissue":  # 0.005 mm²
-                tot[a + " slides"] += [v[0] >= FOUND * v[1], 1, 0]
+            row[a + "_marked"], row[a + "_outlined"], row[a + "_both"] = int(t.sum()), int(p.sum()), int((p & t).sum())
         rows.append(row)
+    show_labelled(name, rows)
+    write(rows, f"{ROOT}/labelled-{name}.csv")
+
+
+def show_labelled(name, rows):
+    tot = defaultdict(lambda: np.zeros(3))
+    for row in rows:
+        for a in KINDS + ["any artefact", "tissue"]:
+            b, t, p = (row[f"{a}_{x}"] for x in ("both", "marked", "outlined"))
+            tot[a] += [b, t, p]
+            if t >= 80 and a != "tissue":  # 0.005 mm²
+                tot[a + " slides"] += [b >= FOUND * t, 1, 0]
     print(f"{name}: {len(rows)} slides")
     for a in KINDS + ["any artefact", "tissue"]:
         b, t, p = tot[a]
@@ -187,8 +201,21 @@ def labelled(name):
         sl = tot.get(a + " slides", np.zeros(3))
         print(f"  {a:13} marked {t * 64e-6:7.1f} mm²: found {b / t:5.1%}, right {b / max(p, 1):5.1%}, Dice {2 * b / max(t + p, 1):.3f}"
               + (f"; slides with a quarter of it found {int(sl[0])} of {int(sl[1])}" if sl[1] else ""))
-    write(rows, f"{ROOT}/labelled-{name}.csv")
+
+
+def parts(paths):
+    """Per-slide results written by several machines, in one list."""
+    def value(v):
+        try:
+            return float(v)
+        except ValueError:
+            return v
+    return [{k: value(v) for k, v in r.items()} for p in paths for r in csv.DictReader(open(p))]
 
 
 if __name__ == "__main__":
-    dict(planted=planted, labelled=labelled)[sys.argv[1]](sys.argv[2])
+    what, which = sys.argv[1:3]
+    if "--sum" in sys.argv:
+        dict(planted=show_planted, labelled=show_labelled)[what](which, parts(sys.argv[sys.argv.index("--sum") + 1:]))
+    else:
+        dict(planted=planted, labelled=labelled)[what](which)

@@ -3,19 +3,21 @@
 // Chromium. Meant for cloud sessions and CI alike: no GPU, no downloads.
 //
 //   node e2e/layout/run.mjs [--quick] [--sizes laptop,phone] [--only NAME]
-//                           [--server target/debug/patina-server]
+//                           [--server target/debug/patina-server] [--no-flows]
 //                           [--web crates/patina-app/dist]
 //
 // For each window size it signs in through the HTML form, then walks the
-// key screens: the landing page, sign-in, Home, the project browser, the
-// viewer on a 20-channel slide with 490,000 cells (panels shut and open),
-// the H&E slide with its annotations, and the HTML shell at /app/shell/
-// when the build has one. On each HTML screen it runs the layout lint
+// key screens: the landing page, sign-in, Home, then a project and a slide in
+// the HTML shell (/app/, where Home's cards lead), then the classic viewer
+// (/app/classic.html): the project browser, a 20-channel slide with 490,000
+// cells (panels shut and open) and the H&E slide with its annotations. On
+// each HTML screen it runs the layout lint
 // (e2e/layout/lint.mjs: sideways scrolling, clipped, off-screen and
 // overlapping text, small tap targets); the wasm canvas cannot be read that
 // way, so viewer screens get window.patina checks and a screenshot.
 // Functional flows (open, channels, annotate and save, address bar, sign
-// out) run once, at the laptop size.
+// out) run once, at the first size given, in the classic viewer; --no-flows
+// leaves them out.
 //
 // Out: e2e-out/layout/ with a PNG per screen and size, report.json,
 // report.md, and index.html, a contact sheet to look over in one go.
@@ -63,6 +65,7 @@ mkdirSync(out, { recursive: true });
 // ---- server ----
 const port = 7900 + Math.floor(Math.random() * 90);
 const origin = `http://127.0.0.1:${port}`;
+const CLASSIC = `${origin}/app/classic.html`;
 const server = spawn(serverBin, ["--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--no-docs", "--name", "Synthetic Lab"], {
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -163,14 +166,28 @@ try {
       return `${seed.projects.length} projects`;
     });
 
-    // The viewer, from Home's project card, as a person gets there.
+    // The HTML shell, from Home's project card, as a person gets there.
+    await flow(`${size}: a project and its H&E slide in the shell`, async () => {
+      await Promise.all([page.waitForURL((u) => u.pathname === "/app/", { timeout: 30000 }), page.click(`a[href$="#project=${seed.main.project}"]`)]);
+      const link = page.locator(`a.tile[href$="/slides/${seed.main.he}"]`);
+      await link.waitFor({ timeout: 60000 });
+      await page.waitForLoadState("networkidle").catch(() => {});
+      await shot(page, size, "shell-project", { touch });
+      const t = Date.now();
+      await link.click();
+      await waitFor(page, () => window.patina?.page?.()?.place?.slide_name, undefined, 180000);
+      await settle(page);
+      await shot(page, size, "shell-slide", { touch, note: `slide shown ${Date.now() - t} ms after the click` });
+    });
+
+    // The classic viewer, which draws everything on its canvas.
     let t = Date.now();
-    await Promise.all([page.waitForURL((u) => u.pathname === "/app/", { timeout: 30000 }), page.click(`a[href$="#project=${seed.main.project}"]`)]);
+    await page.goto(`${CLASSIC}#project=${seed.main.project}`);
     await appReady(page);
     await waitFor(page, async () => (await window.patina.page?.())?.mode !== undefined || (await window.patina.state()) !== null);
     await settle(page);
     const appMs = Date.now() - t;
-    await shot(page, size, "project", { touch, note: `viewer ready ${appMs} ms after the click` });
+    await shot(page, size, "project", { touch, note: `viewer ready after ${appMs} ms` });
     await shot(page, size, "project-canvas", { lint: false });
 
     const slides = quick ? [["he", seed.main.he]] : [["mif", seed.main.mif], ["he", seed.main.he]];
@@ -198,15 +215,7 @@ try {
       check(f.sx <= f.vw + 1 && f.sy <= f.vh + 1, `page scrolls: ${f.sx} x ${f.sy}`);
     });
 
-    // The Svelte shell, where the build has one (draft PR 174 onward).
-    const shell = await page.request.get(origin + "/app/shell/");
-    if (shell.ok()) {
-      await page.goto(origin + "/app/shell/");
-      await page.waitForLoadState("networkidle").catch(() => {});
-      await shot(page, size, "shell-home", { touch });
-    }
-
-    if (size === sizes[0]) await functionalFlows(page);
+    if (size === sizes[0] && !args.includes("--no-flows")) await functionalFlows(page);
     } catch (e) {
       flows.push({ name: `${size}: walking the screens`, ok: false, ms: 0, detail: String(e.message || e).slice(0, 600) });
       console.log(`  FAIL ${size}: ${e.message}`);
@@ -221,7 +230,7 @@ try {
 
 async function functionalFlows(page) {
   console.log("== flows");
-  await page.goto(origin + "/app/");
+  await page.goto(CLASSIC);
   await appReady(page);
   const id = quick ? seed.main.he : seed.main.mif;
   const annotationsOnServer = async () =>

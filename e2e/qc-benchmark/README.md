@@ -37,6 +37,10 @@ python tissue.py fetch                       # Conflux's 48 test images, about 2
 python tissue.py score
 ```
 
+On GitHub, Actions > Benchmarks does all this on twelve machines. `SHARD=2/8`
+is how one of them takes its share, and `score.py ... --sum` adds up the
+per-slide results.
+
 `QC_EVAL` scores another build of the `qc_eval` example, such as an older
 Patina's, and `QC_TAG` keeps its reports apart.
 

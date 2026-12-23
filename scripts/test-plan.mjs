@@ -5,6 +5,7 @@
 //   node scripts/test-plan.mjs --base REF     compared with REF instead of origin/main
 //   node scripts/test-plan.mjs --all          everything, as on main
 //   node scripts/test-plan.mjs --json         the plan as JSON
+//   node scripts/test-plan.mjs --mac          the shares of the full checks' macOS tests
 //   node scripts/test-plan.mjs --learn LOG... new times for the app's test
 //                                             programs, from logs of `cargo test`
 //
@@ -101,14 +102,15 @@ function inTestsOf(name, byName) {
 
 /**
  * Shares out test programs: the longest first, each to the machine with the
- * least to do so far. "unit" is the crate's own unit and documentation tests.
+ * least to do so far. "unit" is the crate's own unit and documentation tests,
+ * which go along unless `also` says otherwise.
  */
-export function share(programs, times, machines) {
+export function share(programs, times, machines, also = ["unit"]) {
   const known = Object.values(times).sort((a, b) => a - b);
   const usual = known[known.length >> 1] ?? 0;
   const cost = (p) => (times[p] ?? usual) + COMPILE_S;
   const shares = Array.from({ length: machines }, () => ({ programs: [], seconds: 0 }));
-  for (const p of ["unit", ...programs].sort((a, b) => cost(b) - cost(a) || (a < b ? -1 : 1))) {
+  for (const p of [...also, ...programs].sort((a, b) => cost(b) - cost(a) || (a < b ? -1 : 1))) {
     const least = shares.reduce((a, b) => (b.seconds < a.seconds ? b : a));
     least.programs.push(p);
     least.seconds += cost(p);
@@ -193,6 +195,31 @@ export function appShares(p, crates, times, machines = APP_MACHINES) {
   }));
 }
 
+/**
+ * full.yml's matrix for macOS, where every crate's tests run: the app's
+ * programs on two machines, registration's, and all the others. Each names
+ * patina-app, so that every dependency gets the features the cache on main
+ * was built with; `--test` and `--lib` still decide what is compiled.
+ * Registration's machine also runs one short app program (WITH_REGISTER):
+ * with none, cargo builds the crates under every derive macro with other
+ * debug settings, misses the cache for all that use them, and takes 11
+ * minutes instead of 3.
+ */
+const WITH_REGISTER = "mac";
+
+export function macShares(crates, times) {
+  const programs = (name) => crates.find((c) => c.name === name).programs;
+  // Two crates can have a program of the same name; cargo then runs both.
+  const tests = (list) => [...new Set(list)].map((n) => `--test ${n}`).join(" ");
+  const app = share(programs("patina-app").filter((n) => n !== WITH_REGISTER), times, 2, []);
+  const others = crates.filter((c) => !OWN_JOB.includes(c.name)).flatMap((c) => c.programs);
+  return [
+    ...app.map((s, i) => ({ name: `app ${i + 1} of ${app.length}`, args: `-p patina-app ${tests(s.programs)}` })),
+    { name: "registration", args: `-p patina-app -p patina-register ${tests([...programs("patina-register"), WITH_REGISTER])}` },
+    { name: "other crates", args: `--workspace --lib --bins ${tests(others)}` },
+  ];
+}
+
 const TITLES = {
   rust: "fmt and clippy",
   core: "tests of the crates",
@@ -256,6 +283,7 @@ function relearn(logs, crates) {
 function main(args) {
   const crates = readWorkspace();
   if (args[0] === "--learn") return relearn(args.slice(1), crates);
+  if (args[0] === "--mac") return console.log(JSON.stringify(macShares(crates, readTimes())));
   const at = args.indexOf("--base");
   const base = at >= 0 ? args[at + 1] : "origin/main";
   const p = plan(args.includes("--all") ? null : changedFiles(base), crates);

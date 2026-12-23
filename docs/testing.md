@@ -227,10 +227,14 @@ picture on one machine and gone on another. Step past it before the picture
 (`h.run_steps(20)` is five seconds), and set `StartOptions::user` when a
 picture shows who did something.
 
-**The full checks**, [full.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/full.yml), add all of
-patina-app's tests: the kittest UI snapshot tests and GPU blend tests on Mesa, the macOS test run,
-single sign-on against Keycloak, the core corpus, real-window screenshots and
-the end-to-end run (release app under Xvfb, browser build in Chromium). The
+**The full checks**, [full.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/full.yml), run every
+quick check for everything, whatever changed, and add the slow ones: all
+tests on macOS, single sign-on against Keycloak, the core corpus,
+real-window screenshots, the end-to-end run (release app under Xvfb, browser
+build in Chromium) and the layout check at laptop, tablet and phone sizes.
+Each is split over machines where it was slow; the macOS shares come from
+`node scripts/test-plan.mjs --mac`. The layout check reports without
+blocking: its findings are on the run's page. The
 extended corpus, OpenSlide parity and the tile benchmarks are in
 [weekly.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/weekly.yml), which also runs weekly
 and checks that Patina still builds with the minimum Rust (`rust-version` in `Cargo.toml`).
@@ -283,6 +287,13 @@ other and PRs built from cold (about 14 min instead of 2). After each CI
 run on main, [cache-tidy.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/cache-tidy.yml)
 deletes the build caches a newer one has replaced, so they do not push out
 the test slides.
+
+
+**The benchmarks**, [benchmarks.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/benchmarks.yml), score
+registration and slide QC against known answers, by hand only (Actions >
+Benchmarks > Run workflow). Several machines each fetch, make and score a
+share, and the last job puts the scores on the run's page. See
+`e2e/registration-benchmark` and `e2e/qc-benchmark`.
 
 ## 5. The documentation site
 

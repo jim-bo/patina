@@ -1,9 +1,9 @@
 name: Full checks
 
-# The slow checks: GPU/UI snapshot tests (kittest on Mesa's software Vulkan),
-# macOS, single sign-on against Keycloak, the core slide corpus, real-window
-# screenshots and the end-to-end run of the release app and the browser
-# build. They do not run on every pull request (ci.yml has the quick ones).
+# Every quick check (ci.yml) for everything, and the slow ones: macOS, single
+# sign-on against Keycloak, the core slide corpus, real-window screenshots,
+# the end-to-end run of the release app and the browser build, and their
+# layout. The slow ones do not run on every pull request.
 # They run:
 #   - on a staging or release tag: staging, staging-*, v1.2.3, v1.2.3-rc.1
 #     (release.yml builds the release from the same v* tags);
@@ -44,21 +44,32 @@ jobs:
     name: should run
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    outputs:
+      mac: ${{ steps.shares.outputs.mac }}
     steps:
-      - run: echo "event ${{ github.event_name }} on ${{ github.ref }}"
+      - uses: actions/checkout@v4
+      - name: Share out the macOS tests
+        id: shares
+        run: echo "mac=$(node scripts/test-plan.mjs --mac)" >> "$GITHUB_OUTPUT"
 
-  test:
-    name: test with GPU/UI (${{ matrix.os }})
+  # All tests on Linux, the app's on three machines, and the other quick checks.
+  quick:
+    name: quick
+    needs: gate
+    uses: ./.github/workflows/ci.yml
+    with:
+      everything: true
+
+  # The tests of every crate on macOS, on four machines (GitHub gives a free
+  # account five at a time). scripts/test-plan.mjs shares them out.
+  mac:
+    name: macOS tests (${{ matrix.name }})
     needs: gate
     strategy:
       fail-fast: false
       matrix:
-        # Windows is off for now: it was the slowest job (~28 min vs ~16 for
-        # macOS). To turn it back on, set the repository variable CI_OS to
-        # ["ubuntu-latest","macos-latest","windows-latest"] (Settings >
-        # Secrets and variables > Actions > Variables).
-        os: ${{ fromJSON(vars.CI_OS || '["ubuntu-latest","macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
+        include: ${{ fromJSON(needs.gate.outputs.mac) }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -66,37 +77,76 @@ jobs:
         with:
           shared-key: full-tests
           save-if: false
-      # The UI tests (crates/patina-app/tests/ui.rs) render with wgpu. On
-      # Linux that is Mesa's software Vulkan, which is also what the
-      # committed snapshots were made with.
-      - name: Install Mesa
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y mesa-vulkan-drivers libvulkan1
       - name: Get the test slide
         uses: ./.github/actions/test-slide
       - uses: actions/setup-python@v5
+        if: matrix.name == 'other crates'
         with:
           python-version: "3.12"
       - name: Make OME fixtures
-        shell: bash
+        if: matrix.name == 'other crates'
         run: |
           python -m pip install --quiet numpy tifffile imagecodecs "zarr>=3"
           python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
           echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
-      - run: cargo build --profile ci --workspace --all-targets
-      # Every failure in one run, not only the first crate's.
-      - run: cargo test --profile ci --workspace --no-fail-fast
+      - name: Compile this machine's tests
+        run: cargo test --profile ci ${{ matrix.args }} --no-run
+      # Every failure in one run, not only the first program's.
+      - name: Test
+        run: cargo test --profile ci ${{ matrix.args }} --no-fail-fast
+      - name: Documentation examples
+        if: matrix.name == 'other crates' && !cancelled()
+        run: cargo test --profile ci --workspace --doc
       # The example extension compiled into the app, as EXTENDING.md describes.
-      - run: cargo test --profile ci -p patina-app --features ext-example --test analysis
+      - name: Example extension
+        if: matrix.name == 'registration' && !cancelled()
+        run: cargo test --profile ci -p patina-app --features ext-example --test analysis
+      # A real window on macOS. Its runners have no reliable GPU, so this is
+      # best effort. The app is the one the tests above were built with; a
+      # release build took 20 minutes of its own.
+      - name: Screenshots
+        if: matrix.name == 'app 1 of 2' && !cancelled()
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          mkdir -p screenshots
+          target/ci/patina --demo --screenshot screenshots/demo-fit.png
+          if [ -n "$PATINA_TEST_SLIDE" ]; then
+            target/ci/patina test-data/CMU-1-Small-Region.svs --screenshot screenshots/svs-fit.png
+            target/ci/patina test-data/CMU-1-Small-Region.svs --zoom 4 --screenshot screenshots/svs-zoomed.png
+          fi
+          ls -la screenshots
+      - uses: actions/upload-artifact@v4
+        if: matrix.name == 'app 1 of 2' && !cancelled()
+        with:
+          name: screenshots-macos-latest
+          path: screenshots/
+          if-no-files-found: warn
       - name: Upload snapshot diffs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: snapshot-diffs-${{ matrix.os }}
+          name: snapshot-diffs-macos-${{ strategy.job-index }}
           path: crates/patina-app/tests/snapshots/
           if-no-files-found: ignore
+
+  # The example extension compiled into the app, as EXTENDING.md describes.
+  extension:
+    name: example extension
+    needs: gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: full-tests
+          save-if: false
+      - name: Install Mesa
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+      - run: cargo test --profile ci -p patina-app --features ext-example --test analysis
 
   # Single sign-on against a real Keycloak: the desktop loopback flow, the
   # browser's cookie session and device codes, group mapping and the
@@ -188,51 +238,28 @@ jobs:
           if-no-files-found: warn
 
   # The Phase 0 gate: open the public SVS sample in a real eframe window and
-  # save what it draws. Linux renders with Mesa's software Vulkan under Xvfb.
-  # macOS and Windows runners have no reliable GPU, so their screenshots are
-  # best effort and do not fail the build.
+  # save what it draws, with Mesa's software Vulkan under Xvfb. The macOS
+  # tests take theirs on the way, best effort.
   screenshot:
-    needs: gate
-    name: screenshot (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Windows is off for now: it was the slowest job (~28 min vs ~16 for
-        # macOS). To turn it back on, set the repository variable CI_OS to
-        # ["ubuntu-latest","macos-latest","windows-latest"] (Settings >
-        # Secrets and variables > Actions > Variables).
-        os: ${{ fromJSON(vars.CI_OS || '["ubuntu-latest","macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
+    needs: release-app
+    name: screenshot (ubuntu-latest)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
         with:
-          # Linux only; full-cache.yml keeps no macOS release build.
-          shared-key: full-release
-          save-if: false
+          name: release-app
+      - run: tar xzf release-app.tar.gz
       - name: Install Xvfb and Mesa
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb mesa-vulkan-drivers libegl1 libegl-mesa0 libvulkan1 libxkbcommon-x11-0
       - name: Get the test slide
         uses: ./.github/actions/test-slide
-      - run: cargo build --release -p patina-app
       - name: Capture screenshots
-        shell: bash
         run: |
           mkdir -p screenshots
-          run() {
-            if [ "$RUNNER_OS" = "Linux" ]; then
-              timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina "$@"
-            elif command -v timeout >/dev/null; then
-              timeout 120 target/release/patina "$@"
-            else
-              target/release/patina "$@"
-            fi
-          }
+          run() { timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina "$@"; }
           run --demo --screenshot screenshots/demo-fit.png
           # Unset when the slide is neither cached nor downloadable.
           if [ -n "$PATINA_TEST_SLIDE" ]; then
@@ -245,15 +272,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-${{ matrix.os }}
+          name: screenshots-ubuntu-latest
           path: screenshots/
           if-no-files-found: warn
 
-  # What the two jobs below drive: the release app, the server and the
-  # browser build, compiled once.
-  release-build:
+  # What the jobs below drive, compiled once: the release app and server,
+  # and beside them the browser build.
+  release-app:
     needs: gate
-    name: release build (ubuntu-latest)
+    name: release build (app)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -264,9 +291,29 @@ jobs:
           save-if: false
       - run: cargo build --release -p patina-app -p patina-server
       - run: cargo build --release -p patina-core --example synthetic_data
-      # The browser build, served by `patina serve` and driven in headless
-      # Chromium (e2e/web.mjs): sign-in link, cookie session, window.patina,
-      # WebMCP, the accessible layer, viewing and saving to the server.
+      # A tar keeps the programs executable.
+      - run: tar czf release-app.tar.gz target/release/patina target/release/patina-server target/release/examples/synthetic_data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-app
+          path: release-app.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  # The browser build, served by `patina serve` and driven in headless
+  # Chromium (e2e/web.mjs): sign-in link, cookie session, window.patina,
+  # WebMCP, the accessible layer, viewing and saving to the server.
+  release-web:
+    needs: gate
+    name: release build (browser)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: full-release
+          save-if: false
       - name: Add the wasm32 target
         run: rustup target add wasm32-unknown-unknown
       - name: Install trunk
@@ -282,15 +329,11 @@ jobs:
       # /app/shell/).
       - name: Build the browser version
         run: scripts/build-web.sh
-      # A tar keeps the programs executable.
-      - name: Pack
-        run: |
-          tar czf release-build.tar.gz target/release/patina target/release/patina-server \
-            target/release/examples/synthetic_data crates/patina-app/dist
+      - run: tar czf release-web.tar.gz crates/patina-app/dist
       - uses: actions/upload-artifact@v4
         with:
-          name: release-build
-          path: release-build.tar.gz
+          name: release-web
+          path: release-web.tar.gz
           compression-level: 0
           retention-days: 1
 
@@ -300,16 +343,22 @@ jobs:
   # the pan benchmark (software rendering, so the numbers are only a smoke
   # test; run `patina --bench` on real hardware for the 60 fps gate).
   e2e:
-    needs: release-build
-    name: end to end (ubuntu-latest)
+    needs: [release-app, release-web]
+    name: end to end (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app and browser, view-only site]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: release-build
-      - run: tar xzf release-build.tar.gz
+          pattern: release-*
+          merge-multiple: true
+      - run: tar xzf release-app.tar.gz && tar xzf release-web.tar.gz
       - name: Install Xvfb and Mesa
+        if: matrix.part == 'app and browser'
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb mesa-vulkan-drivers libegl1 libegl-mesa0 libvulkan1 libxkbcommon-x11-0
@@ -321,22 +370,27 @@ jobs:
           npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
       - name: Browser end to end
+        if: matrix.part == 'app and browser'
         run: timeout 600 node e2e/web.mjs target/release/patina crates/patina-app/dist
       # The HTML shell: Home, project grid, viewer toolbar and panels, timed
       # against /app/ on a throttled link.
       - name: HTML shell end to end
+        if: matrix.part == 'app and browser'
         run: timeout 900 node e2e/shell/shell.mjs target/release/patina crates/patina-app/dist crates/patina-app/dist/shell
       # The HTML shell on a shared server: sign-in, guests, terms of use,
       # Home, Sign out, and the viewer's Layers tray at laptop and phone
       # sizes.
       - name: HTML shell sign-in and tray
+        if: matrix.part == 'app and browser'
         run: timeout 600 node e2e/shell/sign-in.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
       # The view-only site (patina.bio) as deployed: a published snapshot,
       # the Worker, and /app/ laid out by deploy/cloudflare/scripts/app.sh,
       # at laptop and phone sizes.
       - name: View-only site end to end
+        if: matrix.part == 'view-only site'
         run: timeout 600 node e2e/shell/view-only.mjs target/release/patina-server crates/patina-app/dist target/release/examples/synthetic_data
       - name: Run the automation script
+        if: matrix.part == 'app and browser'
         run: |
           target/release/patina-server --demo &
           for i in $(seq 1 50); do curl -fs http://127.0.0.1:7171/slides >/dev/null && break; sleep 0.2; done
@@ -345,25 +399,30 @@ jobs:
           timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --models crates/patina-analysis/tests/fixtures --automation e2e/analysis.txt
           ls -la e2e-out
       - name: Pan benchmark
+        if: matrix.part == 'app and browser'
         run: timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" target/release/patina --demo --bench
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-screenshots
+          name: e2e-screenshots-${{ strategy.job-index }}
           path: e2e-out/
           if-no-files-found: warn
 
-  # Beside the end-to-end job and not in it: it takes about 10 minutes.
   layout:
-    needs: release-build
-    name: layout (ubuntu-latest)
+    needs: [release-app, release-web]
+    name: layout (${{ matrix.size }})
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [laptop, tablet, phone]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: release-build
-      - run: tar xzf release-build.tar.gz
+          pattern: release-*
+          merge-multiple: true
+      - run: tar xzf release-app.tar.gz && tar xzf release-web.tar.gz
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -371,10 +430,19 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
-      # Layout at laptop and phone sizes on synthetic data at real scale
+      # Layout at one window size on synthetic data at real scale
       # (e2e/layout/run.mjs): clipped, off-screen and overlapping text,
       # plus a few flows. Not blocking yet: it reports known phone layout
       # problems; make it blocking once those are fixed.
-      - name: Layout at laptop and phone sizes
+      - name: Layout
         continue-on-error: true
-        run: timeout 900 node e2e/layout/run.mjs --server target/release/patina-server --web crates/patina-app/dist --sizes laptop,tablet,phone
+        run: timeout 900 node e2e/layout/run.mjs --server target/release/patina-server --web crates/patina-app/dist --sizes ${{ matrix.size }} ${{ matrix.size != 'laptop' && '--no-flows' || '' }}
+      - name: Publish the report
+        if: always()
+        run: cat e2e-out/layout/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layout-${{ matrix.size }}
+          path: e2e-out/layout/
+          if-no-files-found: warn

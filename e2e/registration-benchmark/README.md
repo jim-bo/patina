@@ -94,6 +94,9 @@ python make.py       # or: python make.py A B, or some pair ids
 python score.py      # PATINA_NO_REFINE=1 scores without the second fit
 ```
 
+On GitHub, Actions > Benchmarks does all this on six machines, without the
+ORION pairs. `SHARD=2/6` is how one of them makes and scores its share.
+
 `score.py` reuses finished runs: empty `$REG_BENCH/runs` after a rebuild.
 
 The ORION pairs need the local copy that `scripts/make-registration-pairs.py`
