@@ -1,0 +1,13 @@
+rule = "PANE-1"
+title = "The zoom bar zooms the active pane only"
+issue = 322
+gap = { step = 2, today = "It always zooms the left pane" }
+start = "compare-both"
+
+[[steps]]
+click = "Demo slide"
+expect = { "compare.active" = 1 }
+
+[[steps]]
+click = "Zoom in a step"
+only = ["compare.panes.1", "gpu_tiles"]

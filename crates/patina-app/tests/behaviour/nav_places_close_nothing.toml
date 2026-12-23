@@ -1,0 +1,18 @@
+rule = "NAV-1"
+title = "The rail switches places and closes nothing"
+start = "multiplex"
+
+[[steps]]
+click = "Catalog"
+expect = { "place" = "catalog" }
+only = ["place", "mode", "overview_rect"]
+
+[[steps]]
+click = "Work"
+expect = { "place" = "work" }
+only = ["place", "mode", "overview_rect"]
+
+[[steps]]
+click = "Viewer"
+expect = { "place" = "viewer" }
+only = ["place", "mode", "overview_rect"]

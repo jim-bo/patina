@@ -1,0 +1,13 @@
+rule = "VIEW-2"
+title = "Changing task changes the card, not the slide, its view or the data"
+start = "multiplex"
+
+[[steps]]
+click = "Cells"
+expect = { "mode" = "explore" }
+only = ["mode", "clear", "hidden_layers"]
+
+[[steps]]
+click = "Look"
+expect = { "mode" = "slide" }
+only = ["mode", "clear", "hidden_layers"]

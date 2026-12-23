@@ -25,10 +25,20 @@ struct Behaviour {
     title: String,
     /// The issue that reported it broken, if one did.
     #[serde(default)]
-    #[allow(dead_code)]
     issue: Option<u32>,
+    /// The app does not keep to the rule yet: the step that must fail, and
+    /// what happens instead. Remove it with the fix.
+    #[serde(default)]
+    gap: Option<Gap>,
     start: Start,
     steps: Vec<Step>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Gap {
+    step: usize,
+    today: String,
 }
 
 /// What is open at the start: always a project, "My study", with the H&E and
@@ -47,9 +57,34 @@ enum Start {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Step {
-    /// Press the control of this name, as a screen reader says it.
+    /// Press the control of this name, as a screen reader says it. Where a
+    /// menu has the same name as a button, the menu is `Compare` and the
+    /// button `Compare #2`, counting from the top.
     #[serde(default)]
     click: Option<String>,
+    #[serde(default)]
+    double_click: Option<String>,
+    #[serde(default)]
+    right_click: Option<String>,
+    /// Press the slide at this part of the pane (0, 0 is the top left of
+    /// what the cards leave free; 1, 1 the bottom right).
+    #[serde(default)]
+    click_slide: Option<[f32; 2]>,
+    /// Press the middle of a pane.
+    #[serde(default)]
+    click_pane: Option<usize>,
+    /// Drag over the slide between two such places.
+    #[serde(default)]
+    drag_slide: Option<[[f32; 2]; 2]>,
+    /// Press a key, such as `Escape` or `Cmd+Z`.
+    #[serde(default)]
+    key: Option<String>,
+    /// Drop a file of this path on the window.
+    #[serde(default)]
+    drop: Option<PathBuf>,
+    /// Let this many seconds pass.
+    #[serde(default)]
+    wait: Option<f32>,
     #[serde(default)]
     drag: Option<Drag>,
     /// Run a command, for what a pointer can't reach here.
@@ -87,6 +122,12 @@ struct Run {
     command: String,
     #[serde(default)]
     args: BTreeMap<String, toml::Value>,
+    /// As an AI agent would, instead of the person.
+    #[serde(default)]
+    agent: bool,
+    /// Words of the refusal, if it must be refused.
+    #[serde(default)]
+    refused: Option<String>,
 }
 
 type App = Harness<'static, ViewerApp>;
@@ -173,15 +214,21 @@ fn look(h: &mut App) -> Value {
     ] {
         state.remove(own);
     }
-    s["place"] = run(h, "go.where", json!({}))["place"].take();
+    let at = run(h, "go.where", json!({}));
+    s["place"] = at["place"].clone();
+    s["mode"] = at["mode"].clone();
     let mut names = BTreeMap::new();
     s["slides"] = json!([]);
+    s["tags"] = json!([]);
     if !s["project"].is_null() {
         let list = run(h, "project.list-slides", json!({}));
         for x in list["slides"].as_array().unwrap() {
             names.insert(x["id"].to_string(), x["name"].clone());
             s["slides"].as_array_mut().unwrap().push(x["name"].clone());
         }
+        let tags = run(h, "project.tags", json!({}));
+        let tags = tags.as_array().unwrap().iter();
+        s["tags"] = tags.map(|t| t["name"].clone()).collect();
     }
     let sorted = s["slides"].as_array_mut().unwrap();
     sorted.sort_by_key(ToString::to_string);
@@ -241,21 +288,31 @@ fn at<'a>(state: &'a Value, path: &str) -> &'a Value {
 }
 
 /// The middle of the control called `name`.
-fn control(h: &App, name: &str) -> egui::Pos2 {
+fn control(h: &App, name: &str) -> Result<egui::Pos2, String> {
+    let (name, nth) = match name.rsplit_once(" #") {
+        Some((n, k)) if k.parse::<usize>().is_ok() => (n, k.parse::<usize>().unwrap()),
+        _ => (name, 1),
+    };
+    let mut found = Vec::new();
     let mut names = Vec::new();
     for n in h.root().children_recursive() {
         let a = n.accesskit_node();
         let role = format!("{:?}", a.role());
-        if ["Label", "Window", "GenericContainer", "Unknown"].contains(&&*role) {
+        if ["Label", "Window", "GenericContainer", "Unknown", "TextRun"].contains(&&*role) {
             continue;
         }
         let Some(label) = a.label() else { continue };
-        if label == name {
-            return n.rect().center();
+        if label == name && a.bounding_box().is_some() {
+            if a.is_disabled() {
+                return Err(format!("{name:?} is greyed out"));
+            }
+            found.push(n.rect().center());
         }
         names.push(label.to_string());
     }
-    panic!("no control called {name:?}; there are {names:?}");
+    found.sort_by(|a, b| a.y.total_cmp(&b.y));
+    let missing = || format!("no control called {name:?} #{nth}; there are {names:?}");
+    found.get(nth - 1).copied().ok_or_else(missing)
 }
 
 fn on_screen(h: &App, words: &str) -> bool {
@@ -268,16 +325,16 @@ fn on_screen(h: &App, words: &str) -> bool {
     })
 }
 
-fn press(h: &mut App, from: egui::Pos2, to: egui::Pos2) {
-    let button = |pos, pressed| egui::Event::PointerButton {
+fn press(h: &mut App, button: egui::PointerButton, from: egui::Pos2, to: egui::Pos2) {
+    let event = |pos, pressed| egui::Event::PointerButton {
         pos,
-        button: egui::PointerButton::Primary,
+        button,
         pressed,
         modifiers: egui::Modifiers::NONE,
     };
     h.event(egui::Event::PointerMoved(from));
     h.run_steps(3);
-    h.event(button(from, true));
+    h.event(event(from, true));
     // A hand holds still for a moment before it moves.
     h.run_steps(3);
     if to != from {
@@ -286,8 +343,160 @@ fn press(h: &mut App, from: egui::Pos2, to: egui::Pos2) {
             h.step();
         }
     }
-    h.event(button(to, false));
+    h.event(event(to, false));
     h.run_steps(3);
+}
+
+#[derive(Debug)]
+struct Dropped(PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+fn double_click(h: &mut App, pos: egui::Pos2) {
+    h.event(egui::Event::PointerMoved(pos));
+    h.run_steps(3);
+    // `Harness::event` gives every event a frame of its own, and frames are
+    // too far apart here for a double click.
+    for frame in [&[true][..], &[false, true], &[false]] {
+        for &pressed in frame {
+            h.input_mut().events.push(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        h.step();
+    }
+    h.run_steps(3);
+}
+
+fn key(h: &mut App, name: &str) -> Result<(), String> {
+    let (modifiers, name) = match name.strip_prefix("Cmd+") {
+        Some(rest) => (egui::Modifiers::COMMAND, rest),
+        None => (egui::Modifiers::NONE, name),
+    };
+    let key = egui::Key::from_name(name).ok_or_else(|| format!("no key {name:?}"))?;
+    h.key_press_modifiers(modifiers, key);
+    h.run_steps(3);
+    Ok(())
+}
+
+fn middle_of_pane(state: &Value, k: usize) -> Result<egui::Pos2, String> {
+    let r = &state["compare"]["panes"][k]["rect"];
+    let r: [f32; 4] = serde_json::from_value(r.clone())
+        .map_err(|_| format!("no pane {k}: {}", state["compare"]))?;
+    Ok(egui::pos2(r[0] + r[2] / 2.0, r[1] + r[3] / 2.0))
+}
+
+/// A place on the slide, as a part of what the cards leave free.
+fn on_slide(state: &Value, [x, y]: [f32; 2]) -> egui::Pos2 {
+    let r: [f32; 4] = serde_json::from_value(state["clear"].clone()).unwrap();
+    egui::pos2(r[0] + x * (r[2] - r[0]), r[1] + y * (r[3] - r[1]))
+}
+
+fn act(h: &mut App, s: &Step, before: &Value) -> Result<(), String> {
+    use egui::PointerButton::{Primary, Secondary};
+    if let Some(name) = &s.click {
+        let p = control(h, name)?;
+        press(h, Primary, p, p);
+    }
+    if let Some(name) = &s.right_click {
+        let p = control(h, name)?;
+        press(h, Secondary, p, p);
+    }
+    if let Some(name) = &s.double_click {
+        let p = control(h, name)?;
+        double_click(h, p);
+    }
+    if let Some(at) = s.click_slide {
+        let p = on_slide(before, at);
+        press(h, Primary, p, p);
+    }
+    if let Some(k) = s.click_pane {
+        let p = middle_of_pane(before, k)?;
+        press(h, Primary, p, p);
+    }
+    if let Some([from, to]) = s.drag_slide {
+        press(h, Primary, on_slide(before, from), on_slide(before, to));
+    }
+    if let Some(d) = &s.drag {
+        let from = control(h, &d.from)?;
+        let to = match (d.by, d.pane) {
+            (Some([x, y]), _) => from + egui::vec2(x, y),
+            (None, Some(k)) => middle_of_pane(before, k)?,
+            _ => return Err("drag needs `by` or `pane`".into()),
+        };
+        press(h, Primary, from, to);
+    }
+    if let Some(name) = &s.key {
+        key(h, name)?;
+    }
+    if let Some(r) = &s.run {
+        let args = serde_json::to_value(&r.args).unwrap();
+        let from = if r.agent { Source::Agent } else { Source::User };
+        match (h.state_mut().invoke(&r.command, &args, from), &r.refused) {
+            (Ok(_), None) => {}
+            (Ok(_), Some(_)) => return Err(format!("{} was not refused", r.command)),
+            (Err(e), Some(words)) if e.contains(&**words) => {}
+            (Err(e), _) => return Err(format!("{}: {e}", r.command)),
+        }
+    }
+    if let Some(path) = &s.drop {
+        let file = std::sync::Arc::new(Dropped(path.clone()));
+        h.input_mut().dropped_files.push(file);
+        h.run_steps(3);
+    }
+    if let Some(seconds) = s.wait {
+        let start = h.ctx.input(|i| i.time);
+        while h.ctx.input(|i| i.time) < start + f64::from(seconds) {
+            h.step();
+        }
+    }
+    Ok(())
+}
+
+fn step(h: &mut App, s: &Step) -> Result<(), String> {
+    let before = look(h);
+    act(h, s, &before)?;
+    settle(h);
+    let after = look(h);
+    for (path, want) in &s.expect {
+        let want = serde_json::to_value(want).unwrap();
+        let is = at(&after, path);
+        if *is != want {
+            return Err(format!("{path} is {is}, not {want}"));
+        }
+    }
+    if let Some(only) = &s.only {
+        let mut changed = Vec::new();
+        differences(&before, &after, "", &mut changed);
+        changed.retain(|c| {
+            let path = c.split(": ").next().unwrap();
+            !only
+                .iter()
+                .any(|o| path == o || path.starts_with(&format!("{o}.")))
+        });
+        if !changed.is_empty() {
+            let changed = changed.join("\n  ");
+            return Err(format!("only {only:?} may change, but so did\n  {changed}"));
+        }
+    }
+    if let Some(w) = s.see.iter().find(|w| !on_screen(h, w)) {
+        return Err(format!("{w:?} is not on screen"));
+    }
+    if let Some(w) = s.not_see.iter().find(|w| on_screen(h, w)) {
+        return Err(format!("{w:?} is on screen"));
+    }
+    Ok(())
 }
 
 fn play(file: &str) {
@@ -296,57 +505,24 @@ fn play(file: &str) {
     let b: Behaviour = toml::from_str(&text).unwrap_or_else(|e| panic!("{file}: {e}"));
     let dir = tempfile::tempdir().unwrap();
     let mut h = begin(b.start, dir.path());
+    let gap = b.gap.as_ref().map(|g| g.step);
     for (i, s) in b.steps.iter().enumerate() {
-        let step = format!("{} ({}: {}), step {}", b.rule, file, b.title, i + 1);
-        let before = look(&mut h);
-        if let Some(name) = &s.click {
-            let p = control(&h, name);
-            press(&mut h, p, p);
+        let i = i + 1;
+        match step(&mut h, s) {
+            Ok(()) => {}
+            Err(why) if gap == Some(i) => {
+                println!("{} is a known gap: {why}", b.rule);
+                return;
+            }
+            Err(why) => panic!("{} ({file}: {}), step {i}: {why}", b.rule, b.title),
         }
-        if let Some(d) = &s.drag {
-            let from = control(&h, &d.from);
-            let to = match (d.by, d.pane) {
-                (Some([x, y]), _) => from + egui::vec2(x, y),
-                (None, Some(k)) => {
-                    let r = &before["compare"]["panes"][k]["rect"];
-                    let r: Vec<f32> = serde_json::from_value(r.clone())
-                        .unwrap_or_else(|_| panic!("{step}: no pane {k}: {}", before["compare"]));
-                    egui::pos2(r[0] + r[2] / 2.0, r[1] + r[3] / 2.0)
-                }
-                _ => panic!("{step}: drag needs `by` or `pane`"),
-            };
-            press(&mut h, from, to);
-        }
-        if let Some(r) = &s.run {
-            run(&mut h, &r.command, serde_json::to_value(&r.args).unwrap());
-        }
-        settle(&mut h);
-        let after = look(&mut h);
-        for (path, want) in &s.expect {
-            let want = serde_json::to_value(want).unwrap();
-            assert_eq!(*at(&after, path), want, "{step}: {path}");
-        }
-        if let Some(only) = &s.only {
-            let mut changed = Vec::new();
-            differences(&before, &after, "", &mut changed);
-            changed.retain(|c| {
-                let path = c.split(": ").next().unwrap();
-                !only
-                    .iter()
-                    .any(|o| path == o || path.starts_with(&format!("{o}.")))
-            });
-            assert!(
-                changed.is_empty(),
-                "{step}: only {only:?} may change, but so did\n  {}",
-                changed.join("\n  ")
-            );
-        }
-        for w in &s.see {
-            assert!(on_screen(&h, w), "{step}: {w:?} is not on screen");
-        }
-        for w in &s.not_see {
-            assert!(!on_screen(&h, w), "{step}: {w:?} is on screen");
-        }
+    }
+    if let Some(g) = b.gap {
+        panic!(
+            "{} holds now in {file}, which says it does not ({}). Remove its `gap`, and the gap \
+             in docs/design.md.",
+            b.rule, g.today
+        );
     }
 }
 
@@ -364,6 +540,28 @@ behaviours! {
     compare_drag_replaces_the_pane_it_lands_on
     compare_click_on_a_shown_slide_selects_its_pane
     range_slider_moves_the_handle_held
+    nav_places_close_nothing
+    nav_breadcrumb_goes_to_the_project
+    nav_click_selects_double_click_opens
+    nav_strip_click_opens
+    nav_back_undoes_the_move_only
+    nav_back_returns_to_the_task
+    view_stays_where_it_was_put
+    view_task_changes_only_the_card
+    view_leaving_a_task_puts_its_tool_down
+    view_escape_steps_back_one_level
+    ctrl_channel_button_toggles_that_channel
+    pane_press_makes_it_active
+    pane_zoom_bar_acts_on_the_active_pane
+    pane_controls_change_their_own_slide
+    undo_brings_back_a_shape
+    undo_takes_back_a_tag
+    undo_deleting_a_tag_asks_first
+    dialog_escape_cancels
+    message_error_stays
+    agent_moves_the_view_only_with_follow
+    agent_keeps_your_slide_without_follow
+    agent_asks_before_deleting
 }
 
 /// Every file is played, and names a rule of the manual.
@@ -379,10 +577,127 @@ fn every_file_is_played_and_names_a_rule() {
             "{name}.toml is not in behaviours!"
         );
         let b: Behaviour = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let row = rules
+            .lines()
+            .find(|l| l.starts_with(&format!("| {} |", b.rule)))
+            .unwrap_or_else(|| panic!("{name}: docs/design.md has no rule {}", b.rule));
         assert!(
-            rules.contains(&format!("| {} |", b.rule)),
-            "{name}: docs/design.md has no rule {}",
+            b.gap.is_none() || b.issue.is_some(),
+            "{name}: a gap is a bug, so file an issue and give its number as `issue`"
+        );
+        // The last column says what is missing.
+        let listed = !row.trim_end_matches('|').trim().ends_with('|');
+        assert!(
+            b.gap.is_none() || listed,
+            "{name}: docs/design.md lists no gap for {}",
             b.rule
         );
     }
+}
+
+/// The controls on screen: role, name, and where.
+fn controls(h: &App) -> Vec<(String, String, egui::Rect)> {
+    let pressable = [
+        "Button",
+        "CheckBox",
+        "ComboBox",
+        "Link",
+        "MultilineTextInput",
+        "RadioButton",
+        "Slider",
+        "SpinButton",
+        "TextInput",
+    ];
+    let mut all = Vec::new();
+    for n in h.root().children_recursive() {
+        let a = n.accesskit_node();
+        let role = format!("{:?}", a.role());
+        if pressable.contains(&&*role) && a.bounding_box().is_some() {
+            all.push((role, a.label().unwrap_or_default(), n.rect()));
+        }
+    }
+    all
+}
+
+/// CTRL-3 and CTRL-4 on every screen: each control has a name made of words,
+/// no two in one part of the window share it, and none lies half under
+/// another. `KNOWN` lists what breaks this today: a new one fails, and so
+/// does a line here that has been put right.
+#[test]
+fn every_control_has_its_own_name_and_place() {
+    const KNOWN: &[&str] = &[
+        "Annotate: Button \"\\u{e220}\" has no name in words",
+        "Catalog: TextInput \"\" has no name in words",
+        "Look: Button \"\\u{e220}\" has no name in words",
+        "Look: two controls are called \"Display maximum: drag or double-click to type\"",
+        "Look: two controls are called \"Display minimum: drag or double-click to type\"",
+        "Projects: Button \"+\" has no name in words",
+        "Projects: MultilineTextInput \"\" has no name in words",
+        "Projects: TextInput \"\" has no name in words",
+    ];
+    let screens: [(&str, Start, &str, Value); 8] = [
+        (
+            "Look",
+            Start::Multiplex,
+            "view.mode",
+            json!({ "mode": "look" }),
+        ),
+        (
+            "Annotate",
+            Start::Multiplex,
+            "view.mode",
+            json!({ "mode": "annotate" }),
+        ),
+        (
+            "Cells",
+            Start::Multiplex,
+            "view.mode",
+            json!({ "mode": "cells" }),
+        ),
+        (
+            "Compare",
+            Start::CompareBoth,
+            "view.mode",
+            json!({ "mode": "compare" }),
+        ),
+        ("Home", Start::Multiplex, "go.home", json!({})),
+        ("Projects", Start::Multiplex, "go.projects", json!({})),
+        ("Catalog", Start::Multiplex, "go.catalog", json!({})),
+        ("Work", Start::Multiplex, "go.work", json!({})),
+    ];
+    let mut found = Vec::new();
+    for (screen, start, command, args) in screens {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = begin(start, dir.path());
+        run(&mut h, command, args);
+        settle(&mut h);
+        let all = controls(&h);
+        for (i, (role, name, r)) in all.iter().enumerate() {
+            if !name.chars().any(|c| c.is_ascii_alphanumeric()) {
+                found.push(format!("{screen}: {role} {name:?} has no name in words"));
+            }
+            for (other_role, other, o) in &all[i + 1..] {
+                // The same name in a menu and on a button is one idea.
+                let bar = |r: &egui::Rect| r.max.y < 31.0;
+                if !name.is_empty() && name == other && role == other_role && bar(r) == bar(o) {
+                    found.push(format!("{screen}: two controls are called {name:?}"));
+                }
+                let both = r.intersect(*o);
+                let inside = r.contains_rect(*o) || o.contains_rect(*r);
+                if both.is_positive() && both.width() > 3.0 && both.height() > 3.0 && !inside {
+                    found.push(format!("{screen}: {name:?} and {other:?} overlap"));
+                }
+            }
+        }
+    }
+    found.sort();
+    found.dedup();
+    let known: Vec<String> = KNOWN.iter().map(ToString::to_string).collect();
+    let new: Vec<_> = found.iter().filter(|f| !known.contains(f)).collect();
+    let fixed: Vec<_> = known.iter().filter(|k| !found.contains(k)).collect();
+    assert!(new.is_empty(), "these break CTRL-3 or CTRL-4: {new:#?}");
+    assert!(
+        fixed.is_empty(),
+        "put right, so take out of KNOWN: {fixed:#?}"
+    );
 }

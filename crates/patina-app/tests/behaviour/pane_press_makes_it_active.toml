@@ -1,0 +1,8 @@
+rule = "PANE-1"
+title = "Pressing a pane makes it the active one and moves nothing"
+start = "compare-both"
+
+[[steps]]
+click_pane = 1
+expect = { "compare.active" = 1 }
+only = ["compare.active", "compare.link.driver"]

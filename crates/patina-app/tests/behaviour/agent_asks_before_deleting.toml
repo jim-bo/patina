@@ -1,0 +1,12 @@
+rule = "AI-6"
+title = "An agent that deletes a tag asks in Patina first"
+issue = 330
+gap = { step = 2, today = "The tag is deleted and nobody is told" }
+start = "multiplex"
+
+[[steps]]
+run = { command = "project.tag", args = { slides = ["Demo slide"], add = ["Rescan"] } }
+
+[[steps]]
+run = { command = "project.delete-tag", args = { tag = "Rescan" }, agent = true }
+expect = { "tags" = ["Rescan"] }
