@@ -1,0 +1,16 @@
+rule = "NAV-4"
+title = "In the project, a click selects a slide and a double-click opens it"
+start = "multiplex"
+
+[[steps]]
+click = "Projects"
+expect = { "place" = "projects" }
+
+[[steps]]
+click = "Demo slide"
+expect = { "open" = "Demo multiplex" }
+only = ["project.selected"]
+
+[[steps]]
+double_click = "Demo slide"
+expect = { "place" = "viewer", "open" = "Demo slide" }

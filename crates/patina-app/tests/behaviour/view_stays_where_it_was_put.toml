@@ -1,0 +1,16 @@
+rule = "VIEW-1"
+title = "A slide stays where you left it while you visit another place"
+start = "multiplex"
+
+[[steps]]
+click = "Zoom in a step"
+only = ["center", "zoom", "level", "visible_rect", "compare.panes.0", "gpu_tiles"]
+
+[[steps]]
+click = "Projects"
+expect = { "place" = "projects" }
+
+[[steps]]
+click = "Viewer"
+expect = { "place" = "viewer" }
+only = ["place", "mode", "overview_rect", "project.browser"]

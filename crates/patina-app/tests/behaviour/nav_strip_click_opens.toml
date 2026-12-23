@@ -1,0 +1,10 @@
+rule = "NAV-4"
+title = "In the strip that only switches slides, one click opens"
+start = "multiplex"
+
+[[steps]]
+click = "Show the slides"
+
+[[steps]]
+click = "Demo slide"
+expect = { "place" = "viewer", "open" = "Demo slide" }

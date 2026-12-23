@@ -48,7 +48,7 @@ ones.
 | NAV-2 | The breadcrumb shows what is open, and each part takes you there. | |
 | NAV-3 | Opening a slide never adds it to a project unless you asked. A catalog slide opens by itself, with an **Add to** button for the open project. | A file opened from disk still joins the open library project. The button is missing while a server's project is open |
 | NAV-4 | In a list you can select from, a click selects and a double-click opens. In a strip that only switches slides, one click opens. | Nothing says which kind of list you are in |
-| NAV-5 | Back undoes a move between places or tasks, never a change to your data. | |
+| NAV-5 | Back undoes a move between places or tasks, never a change to your data. | Back knows only places: after a change of task it leaves the slide ([#323](https://github.com/jim-bo/patina/issues/323)) |
 
 ## Menus
 
@@ -67,7 +67,7 @@ ones.
 | VIEW-1 | A slide opens fitted to the space beside the cards, and stays where you put it after that. | |
 | VIEW-2 | The task decides what the one left card holds. Changing task never changes the slide or your data. | |
 | VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. | Esc cancels the shape and clears the selection at once, and keeps the tool |
-| PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin, the active pane shows no name, and the zoom bar sits over the right pane whichever it zooms |
+| PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin, the active pane shows no name, and the zoom bar always zooms the left one ([#322](https://github.com/jim-bo/patina/issues/322)) |
 | PANE-2 | Clicking a slide in the list fills an empty pane. If the slide is already showing, its pane becomes active. When the panes are full, you drag a slide onto the pane it should replace, and the card says so. A click never replaces a slide. | |
 | PANE-3 | A control for one pane changes that pane only, and says which. | |
 
@@ -77,7 +77,7 @@ ones.
 | --- | --- | --- |
 | CTRL-1 | You move the handle you grabbed, and only that. | |
 | CTRL-2 | A number says what it is: a unit, or words such as "black at". | Channel ranges ([#310](https://github.com/jim-bo/patina/issues/310)) |
-| CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | The eye buttons are named by a symbol, and the search fields have no name |
+| CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | The eye buttons are named by a symbol, the search fields and those in the slide details have no name, and every channel's number boxes share one |
 | CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279), [#316](https://github.com/jim-bo/patina/issues/316) |
 
 ## Messages
@@ -158,5 +158,10 @@ panel to talk in, marks on the thing itself, and what it just did.
 
 - A bug in how the app behaves gets a [behaviour file](testing.md#behaviour-files)
   that fails first, then the fix.
+- A rule with a gap can have its behaviour file already, marked as a `gap`. The
+  test fails on the day the gap closes, so this page is updated with it.
+- A new feature's interface starts on the web, then the phone, then the Mac app.
+  The engine behind it, such as a model, can be built at the same time: until it
+  is ready the web runs on results labelled as examples, which never ship.
 - A new feature names the rules it touches and brings its behaviour files.
 - A change that closes a gap, or opens one, updates this page.

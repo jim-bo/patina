@@ -1,0 +1,19 @@
+rule = "VIEW-3"
+title = "Esc puts the tool down first, and clears the selection only after that"
+gap = { step = 4, today = "Esc clears the selection and keeps the tool" }
+start = "multiplex"
+
+[[steps]]
+click = "Annotate #2"
+
+[[steps]]
+click = "Rectangle"
+
+[[steps]]
+drag_slide = [[0.3, 0.3], [0.5, 0.5]]
+expect = { "annotations" = 1, "tool" = "rectangle" }
+
+[[steps]]
+key = "Escape"
+expect = { "tool" = "move" }
+only = ["tool"]

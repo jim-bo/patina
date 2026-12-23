@@ -1,0 +1,12 @@
+rule = "MSG-4"
+title = "An error stays until it is closed"
+gap = { step = 2, today = "It leaves after 12 seconds" }
+start = "multiplex"
+
+[[steps]]
+drop = "/no/such/slide.svs"
+see = ["/no/such/slide.svs"]
+
+[[steps]]
+wait = 30
+see = ["/no/such/slide.svs"]

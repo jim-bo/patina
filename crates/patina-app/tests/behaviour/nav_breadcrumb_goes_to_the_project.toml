@@ -1,0 +1,9 @@
+rule = "NAV-2"
+title = "The project in the breadcrumb leads to its slides"
+start = "multiplex"
+
+[[steps]]
+click = "My study"
+expect = { "place" = "projects" }
+only = ["place", "mode", "overview_rect", "project.browser"]
+see = ["Slide library"]

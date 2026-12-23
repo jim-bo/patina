@@ -1,0 +1,11 @@
+rule = "AI-4"
+title = "With Follow off, an agent cannot switch your slide"
+gap = { step = 2, today = "Follow covers moving the view only" }
+start = "multiplex"
+
+[[steps]]
+run = { command = "notes.follow", args = { on = false } }
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" }, agent = true }
+expect = { "open" = "Demo multiplex" }

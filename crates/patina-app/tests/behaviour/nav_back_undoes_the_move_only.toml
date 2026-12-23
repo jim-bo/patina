@@ -1,0 +1,20 @@
+rule = "NAV-5"
+title = "Back returns to the place before, and keeps what was done since"
+start = "multiplex"
+
+[[steps]]
+click = "Projects"
+expect = { "place" = "projects" }
+
+[[steps]]
+click = "Viewer"
+expect = { "place" = "viewer" }
+
+[[steps]]
+click = "CD3"
+expect = { "channels.1.visible" = false }
+
+[[steps]]
+click = "Back"
+expect = { "place" = "projects", "channels.1.visible" = false }
+only = ["place", "mode", "overview_rect", "project.browser"]

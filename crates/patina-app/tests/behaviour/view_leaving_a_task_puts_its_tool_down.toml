@@ -1,0 +1,14 @@
+rule = "VIEW-3"
+title = "Leaving Annotate puts the drawing tool down"
+start = "multiplex"
+
+[[steps]]
+click = "Annotate #2"
+
+[[steps]]
+click = "Polygon"
+expect = { "tool" = "polygon" }
+
+[[steps]]
+click = "Look"
+expect = { "mode" = "slide", "tool" = "move" }
