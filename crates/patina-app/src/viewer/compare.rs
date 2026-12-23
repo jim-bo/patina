@@ -177,6 +177,18 @@ pub(super) struct RegJob {
     pub started: f64,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl RegJob {
+    /// The work under way, in the words of the button that starts it.
+    pub fn doing(&self) -> &'static str {
+        if self.method == patina_register::Method::NonRigid {
+            "Aligning finely…"
+        } else {
+            "Aligning…"
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct CompareState {
     pub rows: usize,
@@ -1517,10 +1529,7 @@ impl State {
                 reg.error_p90
                     .map_or_else(String::new, |p| format!("; 90% within {p:.2}"))
             ),
-            (_, None, Some(e)) => format!(
-                "Registered {pair}, not verified: {e:.2} {unit} off before the warp, and a warp \
-                 cannot be checked automatically. Compare the slides by eye"
-            ),
+            (_, None, Some(_)) => bent_notice(&pair),
             _ => format!(
                 "Registered {pair}, not verified: only {places} could be matched to check it. \
                  Compare the slides by eye"
@@ -1888,6 +1897,11 @@ impl State {
                     job,
                     started: now,
                 });
+                self.notice = Some(format!(
+                    "Aligning {} to {}…",
+                    self.slide_name(&moving),
+                    self.slide_name(&fixed)
+                ));
                 self.compare.last_run = json!({"state": "running", "fixed": fixed, "moving": moving, "method": method.name()});
                 Ok(self.compare.last_run.clone())
             }
@@ -2675,9 +2689,26 @@ fn paint_lens(st: &mut State, ui: &egui::Ui, rects: &[ERect], hover: Option<Pos2
     loaded
 }
 
+/// What a bent result says once saved. The error before the bend is left
+/// out: it reads as the result's own, which nothing has measured.
+#[cfg(not(target_arch = "wasm32"))]
+fn bent_notice(pair: &str) -> String {
+    format!(
+        "Registered {pair} and bent it where that brought the cells closer. Not verified: some \
+         places may still be well off. Look it over with the lens, or place check points to \
+         measure it"
+    )
+}
+
 fn pane_header(st: &State, k: usize) -> String {
     let name = st.pane_info(k).map_or(String::new(), |i| i.name.clone());
     let c = &st.compare;
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(j) = &c.job
+        && st.pane_slide_id(k).as_deref() == Some(j.moving.as_str())
+    {
+        return format!("{k}: {name}  ·  {}", j.doing());
+    }
     let link = match c.link {
         LinkMode::Registered => {
             let path = st
@@ -2795,6 +2826,14 @@ fn draw_landmarks(st: &State, painter: &egui::Painter, k: usize, vp: &Viewport, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A good bend used to come up red, with the error from before it.
+    #[test]
+    fn a_bent_result_is_news_not_an_error() {
+        let n = bent_notice("a onto b");
+        assert_eq!(crate::toasts::Kind::of(&n), crate::toasts::Kind::Info);
+        assert!(n.contains("Not verified"));
+    }
 
     /// A failed run never stands in for a good one, however new it is, and
     /// whichever way round either was made.

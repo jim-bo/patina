@@ -197,6 +197,10 @@ fn landmarks_auto_registration_overlay_and_lens() {
     // for, also when the slides are no longer being compared.
     let started = run(&mut h, "registration.run", json!({"method": "similarity"}));
     assert_eq!(started["state"], "running");
+    // Seen at once: a message, and the pane being aligned says so.
+    h.step();
+    let note = h.state().notice().unwrap_or_default().to_owned();
+    assert!(note.starts_with("Aligning "), "{note}");
     run(&mut h, "compare.layout", json!({"rows": 1, "cols": 1}));
     settle(&mut h);
     let status = run(&mut h, "registration.status", json!({}));

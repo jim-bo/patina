@@ -693,6 +693,10 @@ impl ViewerApp {
                 .response
                 .labelled_by(l.id);
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        let running = self.state.compare.job.as_ref().map(compare::RegJob::doing);
+        #[cfg(target_arch = "wasm32")]
+        let running: Option<&str> = None;
         ui.horizontal_wrapped(|ui| {
             for (name, id, tip) in [
                 (
@@ -719,6 +723,10 @@ impl ViewerApp {
                     .registry
                     .get(id)
                     .and_then(|c| c.disabled_reason(&self.state));
+                let why = why.or_else(|| {
+                    (running.is_some() && id.starts_with("registration."))
+                        .then(|| "An alignment is already running".into())
+                });
                 let on = lens && name == "Lens";
                 let r = ui.add_enabled(
                     why.is_none(),
@@ -733,6 +741,12 @@ impl ViewerApp {
                 }
             }
         });
+        if let Some(doing) = running {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(doing);
+            });
+        }
         ui.add_space(6.0);
         self.slides_list(ui);
         self.display_section(ui);
