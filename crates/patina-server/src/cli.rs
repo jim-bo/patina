@@ -22,6 +22,12 @@ pub const SERVER_USAGE: &str = "Usage:
                  [--action NAME] [--since DATE] [--until DATE]
                                                    print who looked at what, oldest first
   patina-server --data DIR access-log verify       check that no entry was changed or removed
+  patina-server --data DIR ai approve NAME --service TEXT --agreement TEXT
+                 --approved-by TEXT [--until DATE] [--note TEXT]
+                                                   let an AI connection see patient data
+  patina-server --data DIR ai token ID LOGIN [--days N]
+                                                   a token it uses at /mcp for one person
+  patina-server --data DIR ai list | ai end ID     list approvals, or end one
   patina-server --data DIR models list
   patina-server --data DIR models download [NAME...]
   patina-server --data DIR publish-static --out DIR --project ID...
@@ -295,6 +301,80 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
             )
             .map_err(e)?;
             println!("password changed for {login}");
+        }
+        ["ai", "list", ..] => {
+            for a in db.ai_connections().map_err(e)? {
+                println!(
+                    "{}\t{}\t{}\t{}\tapproved by {} on {}\t{}",
+                    a.id,
+                    a.name,
+                    a.service,
+                    a.agreement,
+                    a.approved_by,
+                    a.added_at.get(..10).unwrap_or(&a.added_at),
+                    match (&a.ended_at, &a.expires_at) {
+                        (Some(t), _) => format!("ended {t}"),
+                        (None, Some(t)) if !a.active => format!("expired {t}"),
+                        (None, t) => format!(
+                            "{} tokens, until {}",
+                            a.tokens.len(),
+                            t.as_deref().unwrap_or("ended by hand")
+                        ),
+                    }
+                );
+            }
+        }
+        ["ai", "approve", name, ..] => {
+            let need = |f: &str| opt(f).ok_or_else(|| format!("{f} is missing"));
+            let c = crate::agents::check(crate::db::NewAiConnection {
+                name: (*name).to_owned(),
+                service: need("--service")?,
+                agreement: need("--agreement")?,
+                approved_by: need("--approved-by")?,
+                note: opt("--note").unwrap_or_default(),
+                expires_at: opt("--until"),
+            })?;
+            let a = db.add_ai_connection(&c, "cli").map_err(e)?;
+            db.audit(
+                "cli",
+                "ai_approve",
+                None,
+                Some(&a.id.to_string()),
+                serde_json::json!(c),
+            )
+            .map_err(e)?;
+            println!("approved {} as AI connection {}", a.name, a.id);
+        }
+        ["ai", "token", id, login, ..] => {
+            let id: i64 = id.parse().map_err(|_| format!("{id} is not an id"))?;
+            let days = opt("--days").map_or(Ok(90), |d| {
+                d.parse().map_err(|_| format!("--days {d}: not a number"))
+            })?;
+            let (token, until) = crate::agents::issue(&db, id, login, days)?;
+            db.audit(
+                "cli",
+                "ai_token",
+                None,
+                Some(&id.to_string()),
+                serde_json::json!({ "login": login, "expires_at": until }),
+            )
+            .map_err(e)?;
+            eprintln!("Works at /mcp until {until}. Shown this once:");
+            println!("{token}");
+        }
+        ["ai", "end", id, ..] => {
+            let id: i64 = id.parse().map_err(|_| format!("{id} is not an id"))?;
+            let a = db.ai_connection(id).map_err(e)?;
+            db.end_ai_connection(id, "cli").map_err(e)?;
+            db.audit(
+                "cli",
+                "ai_end",
+                None,
+                Some(&id.to_string()),
+                serde_json::json!({}),
+            )
+            .map_err(e)?;
+            println!("ended {}: its tokens no longer work", a.name);
         }
         ["group", "list", ..] => {
             for g in db.list_groups().map_err(e)? {
@@ -794,7 +874,10 @@ fn server(args: Vec<String>) -> Result<(), String> {
             .block_on(crate::serve(slides, addr))
             .map_err(|e| format!("server error: {e}"));
     };
-    if matches!(a.rest.first().map(String::as_str), Some("user" | "group")) {
+    if matches!(
+        a.rest.first().map(String::as_str),
+        Some("user" | "group" | "ai")
+    ) {
         return admin(&data, &a.rest);
     }
     if a.rest.first().map(String::as_str) == Some("access-log") {
@@ -847,6 +930,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         jobs: file.jobs,
         dicom: file.dicom,
         access_log: file.access_log,
+        agents: file.agents,
     };
     for p in &cfg.auth.oidc {
         println!("Single sign-on: {} ({})", p.id, p.issuer);

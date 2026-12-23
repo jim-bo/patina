@@ -2545,6 +2545,9 @@ async fn handle(State(m): State<Arc<McpState>>, req: Request) -> Response {
             return r;
         }
     };
+    if let Some(r) = crate::agents::mcp_refusal(&m.server, &caller.token_hash) {
+        return r;
+    }
     let Ok(bytes) = axum::body::to_bytes(body, 256 << 20).await else {
         return (StatusCode::PAYLOAD_TOO_LARGE, "request too large").into_response();
     };
@@ -2676,7 +2679,8 @@ async fn call_tool(
         .uri(&call.path)
         // The outer request passed the CSRF check already.
         .header(CSRF_HEADER, "1")
-        .header(crate::server::AGENT_HEADER, "1");
+        .header(crate::server::AGENT_HEADER, "1")
+        .extension(crate::agents::ViaMcp);
     if let Some(a) = &creds.authorization {
         req = req.header(header::AUTHORIZATION, a);
     }

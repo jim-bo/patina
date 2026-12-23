@@ -11,6 +11,8 @@
 mod access_log;
 #[path = "agent_triage.rs"]
 mod agent_triage;
+#[path = "agents.rs"]
+mod agents;
 #[path = "analysis.rs"]
 mod analysis;
 #[path = "dicomweb.rs"]

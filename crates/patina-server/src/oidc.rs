@@ -71,6 +71,9 @@ pub struct ServerFile {
     /// Who looked at what (`[access_log]`, see [`crate::access_log`]).
     #[serde(default)]
     pub access_log: crate::access_log::AccessLogConfig,
+    /// What AI agents may see (`[agents]`, see [`crate::agents`]).
+    #[serde(default)]
+    pub agents: crate::agents::AgentsConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

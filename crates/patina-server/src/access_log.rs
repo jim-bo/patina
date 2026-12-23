@@ -232,7 +232,8 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/viewers/{v}"
         | "/api/v1/openapi.json"
         | "/api/v1/workflow-templates"
-        | "/api/v1/workflow-templates/{t}" => Rule::Skip,
+        | "/api/v1/workflow-templates/{t}"
+        | "/api/v1/ai-connections" => Rule::Skip,
         r if r.starts_with("/api/v1/catalog")
             || r.starts_with("/api/v1/idc/")
             || r.starts_with("/api/v1/analysis/")
@@ -797,11 +798,6 @@ pub(crate) async fn record(
     };
     let param = |k: &str| params.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
     let peer = req.extract_parts::<Peer>().await.ok().and_then(|p| p.0);
-    let text = |h: &axum::http::HeaderMap, name: header::HeaderName| {
-        h.get(name)
-            .and_then(|v| v.to_str().ok())
-            .map(|v| v.chars().take(200).collect::<String>())
-    };
     let mut detail = serde_json::Map::new();
     for k in ["name", "kind", "id"] {
         if target != Target::Param(k)
@@ -811,12 +807,15 @@ pub(crate) async fn record(
             detail.insert(if k == "id" { "study" } else { k }.into(), json!(v));
         }
     }
+    if let Some(ai) = req.extensions().get::<crate::agents::Ai>() {
+        detail.insert("ai".into(), json!(ai.0));
+    }
     if action == "api.read" {
         detail.insert("route".into(), json!(route));
     }
     let entry = AccessEntry {
         address: peer.map(|p| p.ip().to_canonical().to_string()),
-        client: text(req.headers(), header::USER_AGENT),
+        client: client(req.headers()),
         agent: req.headers().contains_key(AGENT_HEADER),
         action: action.to_owned(),
         project: param("p"),
@@ -891,6 +890,13 @@ pub(crate) async fn record(
             }
         }
     }
+}
+
+/// The program, as it names itself.
+pub(crate) fn client(h: &axum::http::HeaderMap) -> Option<String> {
+    h.get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.chars().take(200).collect())
 }
 
 /// A query parameter, percent-decoded.
