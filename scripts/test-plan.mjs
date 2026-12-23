@@ -5,6 +5,8 @@
 //   node scripts/test-plan.mjs --base REF     compared with REF instead of origin/main
 //   node scripts/test-plan.mjs --all          everything, as on main
 //   node scripts/test-plan.mjs --json         the plan as JSON
+//   node scripts/test-plan.mjs --learn LOG... new times for the app's test
+//                                             programs, from logs of `cargo test`
 //
 // A crate's tests run when a changed file belongs to that crate or to one it
 // is built on; cargo says which those are, so the map is never out of date.
@@ -12,10 +14,15 @@
 // everything runs, so forgetting a rule costs minutes, never a missed test.
 // Main always runs everything.
 //
+// The app's test programs are shared out over APP_MACHINES machines by how
+// long each took before (.github/app-test-times.json). Whole programs, not
+// single tests: a program's tests share one graphics device. Old times make
+// the shares uneven, and a program without a time still runs.
+//
 // On GitHub it also writes the job outputs and a table on the run's page.
 // Tests: node --test scripts/test-plan.test.mjs
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -49,13 +56,19 @@ export const RULES = [
   { match: /^(LICENSE|book\.toml|\.gitignore|\.gitattributes)$/, needs: [] },
 ];
 
-// The app's tests take 15 minutes, so for now they run only for changes in
+// The app's tests take the most computing, so they run only for changes in
 // these crates themselves, not in everything the app is built on.
 const APP_TRIGGERS = ["patina-app", "patina-core", "patina-api"];
 // Crates with a test job of their own; the `test` job has all the others.
 const OWN_JOB = ["patina-app", "patina-register"];
 // Crates the browser build compiles by name (ci.yml's `wasm` job).
 const WASM = ["patina-core", "patina-api", "patina-remote", "patina-app"];
+
+// How many machines share the app's tests, and what a program costs besides
+// running: compiling it, in seconds.
+const APP_MACHINES = 3;
+const COMPILE_S = 4;
+const TIMES = `${ROOT}/.github/app-test-times.json`;
 
 /** The workspace's crates from `cargo metadata`: directory and dependencies. */
 export function workspace(metadata) {
@@ -67,6 +80,7 @@ export function workspace(metadata) {
       dir: relative(metadata.workspace_root, dirname(p.manifest_path)).replaceAll("\\", "/"),
       builtOn: deps.filter((d) => d.kind !== "dev").map((d) => d.name),
       testedWith: deps.filter((d) => d.kind === "dev").map((d) => d.name),
+      programs: (p.targets ?? []).filter((t) => t.kind.includes("test")).map((t) => t.name),
     };
   });
 }
@@ -82,6 +96,40 @@ function inTestsOf(name, byName) {
     todo.push(...byName.get(next).builtOn);
   }
   return seen;
+}
+
+/**
+ * Shares out test programs: the longest first, each to the machine with the
+ * least to do so far. "unit" is the crate's own unit and documentation tests.
+ */
+export function share(programs, times, machines) {
+  const known = Object.values(times).sort((a, b) => a - b);
+  const usual = known[known.length >> 1] ?? 0;
+  const cost = (p) => (times[p] ?? usual) + COMPILE_S;
+  const shares = Array.from({ length: machines }, () => ({ programs: [], seconds: 0 }));
+  for (const p of ["unit", ...programs].sort((a, b) => cost(b) - cost(a) || (a < b ? -1 : 1))) {
+    const least = shares.reduce((a, b) => (b.seconds < a.seconds ? b : a));
+    least.programs.push(p);
+    least.seconds += cost(p);
+  }
+  return shares.filter((s) => s.programs.length);
+}
+
+/** Seconds per test program of `crate`, from the output of `cargo test`. */
+export function learn(log, crate, programs) {
+  const unit = crate.replaceAll("-", "_");
+  const times = {};
+  let now;
+  for (const line of log.replace(/\x1b\[[0-9;]*m/g, "").split("\n")) {
+    const name = /Running (?:unittests )?\S+ \(\S*\/([\w-]+)-[0-9a-f]{16}\)/.exec(line)?.[1];
+    if (name) now = name === unit ? "unit" : programs.includes(name) ? name : undefined;
+    const took = /^.*test result: .* finished in ([\d.]+)s/.exec(line)?.[1];
+    if (took && now) {
+      times[now] = Number(took);
+      now = undefined;
+    }
+  }
+  return times;
 }
 
 /**
@@ -132,6 +180,18 @@ export function plan(files, crates) {
   };
 }
 
+/** ci.yml's matrix for the app's tests: a share and its cargo arguments each. */
+export function appShares(p, crates, times, machines = APP_MACHINES) {
+  if (!p.jobs.app) return [];
+  const { programs } = crates.find((c) => c.name === "patina-app");
+  return share(programs, times, machines).map((s, i, all) => ({
+    share: `${i + 1} of ${all.length}`,
+    id: i + 1,
+    unit: s.programs.includes("unit"),
+    args: s.programs.map((n) => (n === "unit" ? "--lib --bins" : `--test ${n}`)).join(" "),
+  }));
+}
+
 const TITLES = {
   rust: "fmt and clippy",
   core: "tests of the crates",
@@ -153,9 +213,9 @@ export function table(p) {
 }
 
 /** The lines for GitHub's job outputs. */
-export function outputs(p) {
-  const { core, ...jobs } = p.jobs;
-  return [`core=${p.core}`, ...Object.entries(jobs).map(([job, why]) => `${job}=${Boolean(why)}`)];
+export function outputs(p, shares) {
+  const { core, app, ...jobs } = p.jobs;
+  return [`core=${p.core}`, `app=${JSON.stringify(shares)}`, ...Object.entries(jobs).map(([job, why]) => `${job}=${Boolean(why)}`)];
 }
 
 export const run = (cmd, ...args) =>
@@ -173,12 +233,36 @@ function changedFiles(base) {
   return (names + untracked).split("\0").filter(Boolean);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2);
+export const readTimes = () => JSON.parse(readFileSync(TIMES, "utf8"));
+
+/** Replaces the times of the programs in `logs`; the slowest log counts. */
+function relearn(logs, crates) {
+  const { programs } = crates.find((c) => c.name === "patina-app");
+  const learned = {};
+  for (const file of logs) {
+    for (const [name, s] of Object.entries(learn(readFileSync(file, "utf8"), "patina-app", programs))) {
+      learned[name] = Math.max(learned[name] ?? 0, Math.round(s));
+    }
+  }
+  const all = { ...readTimes(), ...learned };
+  // Programs that no longer exist go.
+  const kept = Object.entries(all).filter(([name]) => name === "unit" || programs.includes(name));
+  const sorted = Object.fromEntries(kept.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)));
+  writeFileSync(TIMES, `${JSON.stringify(sorted, null, 2)}\n`);
+  console.log(`${Object.keys(learned).length} of ${programs.length + 1} times are new`);
+}
+
+function main(args) {
+  const crates = readWorkspace();
+  if (args[0] === "--learn") return relearn(args.slice(1), crates);
   const at = args.indexOf("--base");
   const base = at >= 0 ? args[at + 1] : "origin/main";
-  const p = plan(args.includes("--all") ? null : changedFiles(base), readWorkspace());
-  console.log(args.includes("--json") ? JSON.stringify(p, null, 2) : table(p));
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputs(p).join("\n")}\n`);
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table(p)}\n`);
+  const p = plan(args.includes("--all") ? null : changedFiles(base), crates);
+  const shares = appShares(p, crates, readTimes());
+  const { GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env;
+  console.log(args.includes("--json") ? JSON.stringify({ ...p, app: shares }, null, 2) : table(p));
+  if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `${outputs(p, shares).join("\n")}\n`);
+  if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, `${table(p)}\n`);
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));
