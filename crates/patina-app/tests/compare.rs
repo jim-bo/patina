@@ -27,7 +27,12 @@ fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
 fn settle(h: &mut Harness<'_, ViewerApp>) {
     for _ in 0..6000 {
         h.step();
-        if h.state().is_settled() && !h.state().automation_busy() {
+        // The slide list's thumbnails come from the background read of the
+        // project's slides, which "settled" does not cover.
+        if h.state().is_settled()
+            && !h.state().automation_busy()
+            && h.state().state_json()["project"]["reading"] != true
+        {
             h.run_steps(4);
             return;
         }
