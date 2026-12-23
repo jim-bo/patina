@@ -333,15 +333,20 @@ async fn blocking<T: Send + 'static>(
 impl Server {
     /// Find or create the user for a verified sign-in, and apply the
     /// provider's group mapping. Every change is audited.
-    pub(crate) fn sign_in_identity(&self, p: &Provider, id: &Identity) -> Result<User, String> {
+    pub(crate) async fn sign_in_identity(
+        &self,
+        p: &Provider,
+        id: &Identity,
+    ) -> Result<User, String> {
         let cfg = &p.cfg;
         let pid = cfg.id.as_str();
         let e = |e: PatinaError| e.to_string();
-        let audit = |actor: &str, action: &str, target: Option<&str>, detail| {
-            if let Err(err) = self.db.audit(actor, action, None, target, detail) {
-                log::error!("audit log: {err}");
-            }
-        };
+        let audit =
+            async |actor: &str, action: &str, target: Option<&str>, detail: serde_json::Value| {
+                if let Err(err) = self.db.audit(actor, action, None, target, detail).await {
+                    log::error!("audit log: {err}");
+                }
+            };
         if !cfg.required_groups.is_empty()
             && !id.groups.iter().any(|g| cfg.required_groups.contains(g))
         {
@@ -350,22 +355,29 @@ impl Server {
                 "login_refused",
                 None,
                 json!({ "provider": pid, "reason": "not in a required group" }),
-            );
+            )
+            .await;
             return Err("Your account is not in a group allowed to use this server.".into());
         }
-        let user = match self.db.user_by_oidc(&id.issuer, &id.subject).map_err(e)? {
+        let user = match self
+            .db
+            .user_by_oidc(&id.issuer, &id.subject)
+            .await
+            .map_err(e)?
+        {
             Some(u) if u.disabled => {
                 audit(
                     &u.login,
                     "login_refused",
                     None,
                     json!({ "provider": pid, "reason": "disabled" }),
-                );
+                )
+                .await;
                 return Err("This Patina account is disabled.".into());
             }
             Some(u) => {
                 if !id.name.is_empty() && id.name != u.display_name {
-                    self.db.set_display_name(u.id, &id.name).map_err(e)?;
+                    self.db.set_display_name(u.id, &id.name).await.map_err(e)?;
                 }
                 u
             }
@@ -375,7 +387,8 @@ impl Server {
                     "login_refused",
                     None,
                     json!({ "provider": pid, "reason": "no account" }),
-                );
+                )
+                .await;
                 return Err(
                     "There is no Patina account for this sign-in. Ask an administrator to add you."
                         .into(),
@@ -385,35 +398,40 @@ impl Server {
                 let base = oidc::clean_login(&id.login);
                 let mut login = base.clone();
                 let mut n = 2;
-                while self.db.login_exists(&login).map_err(e)? {
+                while self.db.login_exists(&login).await.map_err(e)? {
                     login = format!("{base}-{n}");
                     n += 1;
                 }
                 let u = self
                     .db
                     .create_user(&login, &id.name, None, false)
+                    .await
                     .map_err(e)?;
                 self.db
                     .link_oidc(u.id, &id.issuer, &id.subject)
+                    .await
                     .map_err(e)?;
                 audit(
                     pid,
                     "user_create",
                     Some(&login),
                     json!({ "provider": pid, "subject": id.subject }),
-                );
+                )
+                .await;
                 u
             }
         };
 
         // Their own group for their own projects, on a public server.
-        self.ensure_personal_group(&user).map_err(|e| e.message)?;
+        self.ensure_personal_group(&user)
+            .await
+            .map_err(|e| e.message)?;
 
         // Groups and roles from the mapping rules.
         let grants = oidc::grants(&cfg.map, &id.groups);
         let mut wanted = Vec::new();
         for g in grants.groups.values() {
-            let group = match self.db.group_by_name(&g.group) {
+            let group = match self.db.group_by_name(&g.group).await {
                 Ok(group) => group,
                 Err(PatinaError::NotFound(_)) => match g.create {
                     Some(level) => {
@@ -424,13 +442,15 @@ impl Server {
                                 &format!("Made by sign-in through {pid}"),
                                 level,
                             )
+                            .await
                             .map_err(e)?;
                         audit(
                             pid,
                             "group_create",
                             Some(&g.group),
                             json!({ "provider": pid, "level": level }),
-                        );
+                        )
+                        .await;
                         group
                     }
                     None => {
@@ -445,7 +465,7 @@ impl Server {
                 Err(err) => return Err(err.to_string()),
             };
             wanted.push(group.id);
-            let current = self.db.membership(group.id, user.id).map_err(e)?;
+            let current = self.db.membership(group.id, user.id).await.map_err(e)?;
             let change = match &current {
                 None => true,
                 Some((role, Some(by))) => by == pid && *role != g.role,
@@ -455,52 +475,60 @@ impl Server {
             if change {
                 self.db
                     .set_managed_member(group.id, user.id, g.role, pid)
+                    .await
                     .map_err(e)?;
                 audit(
                     pid,
                     "member_set",
                     Some(&group.name),
                     json!({ "user": user.login, "role": g.role, "provider": pid }),
-                );
+                )
+                .await;
             }
         }
         if cfg.sync_on_login {
-            for gid in self.db.managed_groups(user.id, pid).map_err(e)? {
+            for gid in self.db.managed_groups(user.id, pid).await.map_err(e)? {
                 if !wanted.contains(&gid) {
-                    self.db.remove_member(gid, user.id).map_err(e)?;
-                    let name = self.db.group(gid).map(|g| g.name).unwrap_or_default();
+                    self.db.remove_member(gid, user.id).await.map_err(e)?;
+                    let name = self.db.group(gid).await.map(|g| g.name).unwrap_or_default();
                     audit(
                         pid,
                         "member_remove",
                         Some(&name),
                         json!({ "user": user.login, "provider": pid }),
-                    );
+                    )
+                    .await;
                 }
             }
         }
-        let admin_by = self.db.admin_managed_by(user.id).map_err(e)?;
+        let admin_by = self.db.admin_managed_by(user.id).await.map_err(e)?;
         if grants.admin && !user.admin {
-            self.db.set_admin(user.id, true, Some(pid)).map_err(e)?;
+            self.db
+                .set_admin(user.id, true, Some(pid))
+                .await
+                .map_err(e)?;
             audit(
                 pid,
                 "user_admin",
                 Some(&user.login),
                 json!({ "admin": true, "provider": pid }),
-            );
+            )
+            .await;
         } else if !grants.admin
             && user.admin
             && cfg.sync_on_login
             && admin_by.as_deref() == Some(pid)
         {
-            self.db.set_admin(user.id, false, None).map_err(e)?;
+            self.db.set_admin(user.id, false, None).await.map_err(e)?;
             audit(
                 pid,
                 "user_admin",
                 Some(&user.login),
                 json!({ "admin": false, "provider": pid }),
-            );
+            )
+            .await;
         }
-        self.db.user_by_id(user.id).map_err(e)
+        self.db.user_by_id(user.id).await.map_err(e)
     }
 }
 
@@ -648,7 +676,7 @@ pub(crate) async fn callback(
             })
             .await
             {
-                Ok(id) => st.sign_in_identity(&pending.provider, &id),
+                Ok(id) => st.sign_in_identity(&pending.provider, &id).await,
                 Err(e) => Err(e),
             }
         }
@@ -657,13 +685,16 @@ pub(crate) async fn callback(
         Ok(u) => u,
         Err(m) => {
             log::warn!("single sign-on through {pid} failed: {m}");
-            let _ = st.db.audit(
-                &pid,
-                "login_failed",
-                None,
-                None,
-                json!({ "provider": pid, "reason": m }),
-            );
+            let _ = st
+                .db
+                .audit(
+                    &pid,
+                    "login_failed",
+                    None,
+                    None,
+                    json!({ "provider": pid, "reason": m }),
+                )
+                .await;
             return match &pending.target {
                 Target::Desktop {
                     redirect_uri,
@@ -712,7 +743,7 @@ pub(crate) async fn callback(
         }
         Target::Browser { client, next } => {
             let name = format!("browser: {client}");
-            let token = match st.new_session(&user, &name) {
+            let token = match st.new_session(&user, &name).await {
                 Ok(t) => t,
                 Err(e) => return failed(&st, StatusCode::INTERNAL_SERVER_ERROR, &e.message),
             };
@@ -720,10 +751,11 @@ pub(crate) async fn callback(
                 &user,
                 "login",
                 json!({ "client": client, "session": "browser", "provider": pid }),
-            );
+            )
+            .await;
             redirect(next, &[clear, st.session_cookie(Some(&token))])
         }
-        Target::Device { user_code } => match approve_device(&st, user_code, &user, &pid) {
+        Target::Device { user_code } => match approve_device(&st, user_code, &user, &pid).await {
             Ok(client) => {
                 let mut r = page(
                     &st,
@@ -801,11 +833,14 @@ pub(crate) async fn token(State(st): St, Form(r): Form<TokenRequest>) -> Respons
             if !(43..=128).contains(&verifier.len()) || s256(&verifier) != issued.challenge {
                 return bad("invalid_grant", "the PKCE verifier does not match");
             }
-            let user = match st.db.user_by_id(issued.user) {
+            let user = match st.db.user_by_id(issued.user).await {
                 Ok(u) if !u.disabled => u,
                 _ => return bad("invalid_grant", "this account is disabled"),
             };
-            let token = match st.new_session(&user, &format!("desktop: {}", issued.client)) {
+            let token = match st
+                .new_session(&user, &format!("desktop: {}", issued.client))
+                .await
+            {
                 Ok(t) => t,
                 Err(e) => return oauth_error(e.status, "server_error", &e.message),
             };
@@ -813,7 +848,8 @@ pub(crate) async fn token(State(st): St, Form(r): Form<TokenRequest>) -> Respons
                 &user,
                 "login",
                 json!({ "client": issued.client, "provider": issued.provider }),
-            );
+            )
+            .await;
             token_reply(&st, &user, &token)
         }
         DEVICE_GRANT => {
@@ -848,11 +884,11 @@ pub(crate) async fn token(State(st): St, Form(r): Form<TokenRequest>) -> Respons
                 }
                 DeviceStatus::Approved(uid) => {
                     st.sso.devices.remove(&key);
-                    let user = match st.db.user_by_id(uid) {
+                    let user = match st.db.user_by_id(uid).await {
                         Ok(u) if !u.disabled => u,
                         _ => return bad("access_denied", "this account is disabled"),
                     };
-                    let token = match st.new_session(&user, &format!("device: {client}")) {
+                    let token = match st.new_session(&user, &format!("device: {client}")).await {
                         Ok(t) => t,
                         Err(e) => return oauth_error(e.status, "server_error", &e.message),
                     };
@@ -923,25 +959,34 @@ pub(crate) async fn device_start(
         .into_response()
 }
 
-fn approve_device(st: &Server, user_code: &str, user: &User, how: &str) -> Result<String, String> {
+async fn approve_device(
+    st: &Server,
+    user_code: &str,
+    user: &User,
+    how: &str,
+) -> Result<String, String> {
     let dev = st
         .sso
         .user_codes
         .get(user_code)
         .and_then(|h| st.sso.devices.get(&h))
         .ok_or("This code has expired. Ask the tool for a new one.")?;
-    let mut d = dev.locked();
-    if d.status != DeviceStatus::Waiting {
-        return Err("This code was already used.".into());
-    }
-    d.status = DeviceStatus::Approved(user.id);
+    let (client, ip) = {
+        let mut d = dev.locked();
+        if d.status != DeviceStatus::Waiting {
+            return Err("This code was already used.".into());
+        }
+        d.status = DeviceStatus::Approved(user.id);
+        (d.client.clone(), d.ip.clone())
+    };
     st.sso.user_codes.remove(user_code);
     st.audit_as(
         user,
         "device_approve",
-        json!({ "client": d.client, "ip": d.ip, "provider": how }),
-    );
-    Ok(d.client.clone())
+        json!({ "client": client, "ip": ip, "provider": how }),
+    )
+    .await;
+    Ok(client)
 }
 
 #[derive(Deserialize)]
@@ -1056,16 +1101,16 @@ pub(crate) async fn device_post(
             .remove(&code)
             .and_then(|h| st.sso.devices.get(&h))
         {
-            let mut d = dev.locked();
-            if d.status == DeviceStatus::Waiting {
-                d.status = DeviceStatus::Denied;
-                let _ = st.db.audit(
-                    "-",
-                    "device_deny",
-                    None,
-                    None,
-                    json!({ "client": d.client, "ip": d.ip }),
-                );
+            let waiting = {
+                let mut d = dev.locked();
+                let waiting = d.status == DeviceStatus::Waiting;
+                if waiting {
+                    d.status = DeviceStatus::Denied;
+                }
+                waiting.then(|| json!({ "client": d.client, "ip": d.ip }))
+            };
+            if let Some(detail) = waiting {
+                let _ = st.db.audit("-", "device_deny", None, None, detail).await;
             }
         }
         return page(
@@ -1093,7 +1138,7 @@ pub(crate) async fn device_post(
             );
         }
     };
-    match approve_device(&st, &code, &user, "password") {
+    match approve_device(&st, &code, &user, "password").await {
         Ok(client) => page(
             &st,
             StatusCode::OK,

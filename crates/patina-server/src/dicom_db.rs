@@ -8,7 +8,8 @@
 use patina_core::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{Db, now};
+use super::{SqliteDb, now};
+use crate::records::DicomRecords;
 
 const TABLES: &str = "
 CREATE TABLE IF NOT EXISTS dicom_study (
@@ -30,7 +31,7 @@ pub(super) fn create(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch(TABLES)
 }
 
-/// What [`Db::claim_dicom_study`] found.
+/// What [`DicomRecords::claim_dicom_study`] found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Claim {
     /// The project already held the study.
@@ -41,11 +42,9 @@ pub enum Claim {
     Taken,
 }
 
-impl Db {
-    /// Let `project` store instances of `study`: it may if it already
-    /// holds the study, or if no project does (then it holds it from now
-    /// on). One transaction, so two projects cannot both claim a new study.
-    pub fn claim_dicom_study(&self, project: &str, study: &str, login: &str) -> Result<Claim> {
+#[async_trait::async_trait]
+impl DicomRecords for SqliteDb {
+    async fn claim_dicom_study(&self, project: &str, study: &str, login: &str) -> Result<Claim> {
         self.with(|c| {
             let tx = c.transaction()?;
             let holders: Vec<String> = {
@@ -70,8 +69,7 @@ impl Db {
         })
     }
 
-    /// Does `project` hold `study`?
-    pub fn holds_dicom_study(&self, project: &str, study: &str) -> Result<bool> {
+    async fn holds_dicom_study(&self, project: &str, study: &str) -> Result<bool> {
         self.with(|c| {
             c.query_row(
                 "SELECT 1 FROM dicom_study WHERE project = ?1 AND study_uid = ?2",
@@ -83,8 +81,7 @@ impl Db {
         })
     }
 
-    /// Whether a project other than `project` holds `study`.
-    pub fn dicom_study_holder_other(&self, project: &str, study: &str) -> Result<bool> {
+    async fn dicom_study_holder_other(&self, project: &str, study: &str) -> Result<bool> {
         self.with(|c| {
             c.query_row(
                 "SELECT 1 FROM dicom_study WHERE project <> ?1 AND study_uid = ?2",
@@ -96,8 +93,7 @@ impl Db {
         })
     }
 
-    /// The studies `project` holds, oldest first.
-    pub fn dicom_studies(&self, project: &str) -> Result<Vec<String>> {
+    async fn dicom_studies(&self, project: &str) -> Result<Vec<String>> {
         self.with(|c| {
             let mut q = c.prepare(
                 "SELECT study_uid FROM dicom_study WHERE project = ?1 ORDER BY added_at, rowid",
@@ -106,9 +102,7 @@ impl Db {
         })
     }
 
-    /// Let go of every study `project` holds. Returns the studies no
-    /// project holds any more, for the caller to delete from the archive.
-    pub fn release_project_dicom(&self, project: &str) -> Result<Vec<String>> {
+    async fn release_project_dicom(&self, project: &str) -> Result<Vec<String>> {
         self.with(|c| {
             let tx = c.transaction()?;
             let held: Vec<String> = {
@@ -135,9 +129,7 @@ impl Db {
         })
     }
 
-    /// Note that `study` came from a public source (`source`, such as
-    /// `idc`), so `[dicom] keep_public_studies` may keep its files.
-    pub fn mark_dicom_public(&self, study: &str, source: &str) -> Result<()> {
+    async fn mark_dicom_public(&self, study: &str, source: &str) -> Result<()> {
         self.with(|c| {
             c.execute(
                 "INSERT OR IGNORE INTO dicom_public (study_uid, source, added_at)
@@ -148,8 +140,7 @@ impl Db {
         Ok(())
     }
 
-    /// Did `study` come from a public source?
-    pub fn dicom_study_is_public(&self, study: &str) -> Result<bool> {
+    async fn dicom_study_is_public(&self, study: &str) -> Result<bool> {
         self.with(|c| {
             c.query_row(
                 "SELECT 1 FROM dicom_public WHERE study_uid = ?1",
@@ -161,15 +152,12 @@ impl Db {
         })
     }
 
-    /// Forget that `study` came from a public source: its files are gone.
-    pub fn forget_dicom_public(&self, study: &str) -> Result<()> {
+    async fn forget_dicom_public(&self, study: &str) -> Result<()> {
         self.with(|c| c.execute("DELETE FROM dicom_public WHERE study_uid = ?1", [study]))?;
         Ok(())
     }
 
-    /// Take `study` out of `project`. Returns whether any project still
-    /// holds it, so the caller knows when to delete it from the archive.
-    pub fn release_dicom_study(&self, project: &str, study: &str) -> Result<bool> {
+    async fn release_dicom_study(&self, project: &str, study: &str) -> Result<bool> {
         self.with(|c| {
             c.execute(
                 "DELETE FROM dicom_study WHERE project = ?1 AND study_uid = ?2",

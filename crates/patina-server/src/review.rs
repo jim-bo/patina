@@ -150,7 +150,7 @@ pub(crate) async fn get_status(
     Query(q): Query<TagQuery>,
 ) -> ApiResult<Json<Value>> {
     let tag = tag_or_default(q.tag);
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     Ok(Json(status(&tag, &tagged(&h, &p, &tag).await?)))
 }
 
@@ -207,7 +207,8 @@ pub(crate) async fn start(
             Some(&p),
             None,
             json!({ "tag": tag, "ordered": plan.len(), "reshuffle": b.reshuffle }),
-        );
+        )
+        .await;
     }
     Ok(Json(status(&tag, &tagged(&h, &p, &tag).await?)))
 }
@@ -268,7 +269,8 @@ pub(crate) async fn decide(
         Some(&p),
         Some(&s.id),
         json!({ "tag": tag, "decision": d.id(), "note": b.note }),
-    );
+    )
+    .await;
     let mut out = status(&tag, &tagged(&h, &p, &tag).await?);
     out["decided_slide"] = json!({ "id": s.id, "name": s.name, "decision": d.id() });
     Ok(Json(out))
@@ -290,7 +292,7 @@ pub(crate) async fn export(
     Query(q): Query<TagQuery>,
 ) -> ApiResult<Json<Value>> {
     let tag = tag_or_default(q.tag);
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     let slides = tagged(&h, &p, &tag).await?;
     let queue = rv::queue(&slides, &tag);
     let mut features = Vec::new();
@@ -387,8 +389,9 @@ pub(crate) async fn candidates(
                 .save_annotations(&pid, &s.id, features, saved.revision)
                 .await?;
             st.db
-                .add_revision(&p, &s.id, revision, &c.user.login, None, count, &json_text)?;
-            st.prune_revisions(&p, &s.id);
+                .add_revision(&p, &s.id, revision, &c.user.login, None, count, &json_text)
+                .await?;
+            st.prune_revisions(&p, &s.id).await;
             st.audit(
                 &c.user,
                 "review_candidates",
@@ -400,7 +403,8 @@ pub(crate) async fn candidates(
                     "changed": changes.changed,
                     "deleted": changes.deleted,
                 }),
-            );
+            )
+            .await;
             Ok::<_, ApiError>(json!({
                 "slide": key,
                 "id": s.id,
@@ -474,7 +478,7 @@ pub(crate) async fn get_sheet(
     UrlPath(p): UrlPath<String>,
     Query(q): Query<SlideQueryArg>,
 ) -> ApiResult<Json<Value>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     let s = any_slide(&h, &q.slide).await?;
     Ok(Json(sheet_json(&h, &s.id).await?))
 }
@@ -497,7 +501,7 @@ pub(crate) async fn get_values(
     UrlPath(p): UrlPath<String>,
     Query(q): Query<SlideQueryArg>,
 ) -> ApiResult<Json<Value>> {
-    let (_, access, h) = st.visible(&c.user, &p)?;
+    let (_, access, h) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Annotate)
         .map_err(ApiError::forbidden)?;
@@ -516,7 +520,8 @@ pub(crate) async fn get_values(
         Some(&p),
         Some(&s.id),
         json!({ "fields": values.len() }),
-    );
+    )
+    .await;
     Ok(Json(json!({ "slide": s.id, "values": values })))
 }
 
@@ -572,7 +577,8 @@ pub(crate) async fn answer(
         Some(&p),
         Some(&s.id),
         json!({ "key": b.key, "answer": b.answer }),
-    );
+    )
+    .await;
     Ok(Json(sheet_json(&h, &s.id).await?))
 }
 
@@ -659,7 +665,8 @@ pub(crate) async fn suggest(
                 .map(|(k, a, _)| (k.clone(), a.map(sheet::Answer::id)))
                 .collect::<BTreeMap<_, _>>(),
         }),
-    );
+    )
+    .await;
     Ok(Json(sheet_json(&h, &s.id).await?))
 }
 
@@ -716,7 +723,7 @@ pub(crate) async fn triage(
             Some(&p),
             Some(&s.id),
             json!({ "tier": x.tier, "why": x.why, "agent": author.agent, "model": author.model, "prompt_version": author.prompt_version }),
-        );
+        ).await;
     }
     let mut out = json!({
         "slides": found.iter().zip(&b.slides).map(|(s, x)| json!({ "slide": s.id, "name": s.name, "tier": x.tier })).collect::<Value>(),
@@ -740,7 +747,7 @@ pub(crate) async fn triage(
             Some(&p),
             Some(case),
             json!({ "tier": tier, "set": b.case_tier, "summary": b.summary, "agent": author.agent, "model": author.model, "prompt_version": author.prompt_version }),
-        );
+        ).await;
         out["case"] = json!({ "case": case, "tier": tier, "summary": call.map(|c| c.summary), "slides": now.len(), "without_triage": missing });
     }
     Ok(Json(out))
@@ -816,7 +823,8 @@ pub(crate) async fn sign_off_clean(
             .await?;
         let old = st
             .db
-            .set_phi(&p, std::slice::from_ref(&s.id), state, &c.user.login)?;
+            .set_phi(&p, std::slice::from_ref(&s.id), state, &c.user.login)
+            .await?;
         st.audit(
             &c.user,
             "review_sign_off",
@@ -829,7 +837,8 @@ pub(crate) async fn sign_off_clean(
                 "clean": true,
                 "note": b.note,
             }),
-        );
+        )
+        .await;
         signed.push(json!({ "slide": s.id, "name": s.name, "phi": state }));
     }
     Ok(Json(json!({
@@ -910,7 +919,7 @@ pub(crate) async fn approve_case(
     for a in &done {
         let one = std::slice::from_ref(&a.slide);
         h.store.set_metadata(&pid, one, SOURCE, &a.pairs).await?;
-        let old = st.db.set_phi(&p, one, a.status, &c.user.login)?;
+        let old = st.db.set_phi(&p, one, a.status, &c.user.login).await?;
         st.audit(
             &c.user,
             "review_sign_off",
@@ -926,7 +935,7 @@ pub(crate) async fn approve_case(
                 "suggestions_accepted": a.accepted,
                 "note": b.note,
             }),
-        );
+        ).await;
     }
     Ok(Json(approval::reply(&b.case, &done, found.len())))
 }
@@ -971,7 +980,8 @@ pub(crate) async fn sign_off(
         .await?;
     let old = st
         .db
-        .set_phi(&p, std::slice::from_ref(&s.id), state, &c.user.login)?;
+        .set_phi(&p, std::slice::from_ref(&s.id), state, &c.user.login)
+        .await?;
     let outcome = built.outcome();
     st.audit(
         &c.user,
@@ -985,7 +995,7 @@ pub(crate) async fn sign_off(
             "answers": sheet::answers(&s).into_iter().map(|(k, a)| (k, a.id())).collect::<BTreeMap<_, _>>(),
             "note": b.note,
         }),
-    );
+    ).await;
     let mut v = sheet_json(&h, &s.id).await?;
     v["phi"] = json!(state);
     Ok(Json(v))
@@ -1034,7 +1044,7 @@ pub(crate) async fn second_check(
     }
     let mut old = Vec::new();
     if let Some(state) = status {
-        old = st.db.set_phi(&p, ids, state, &c.user.login)?;
+        old = st.db.set_phi(&p, ids, state, &c.user.login).await?;
     }
     st.audit(
         &c.user,
@@ -1042,7 +1052,8 @@ pub(crate) async fn second_check(
         Some(&p),
         Some(&s.id),
         json!({ "verdict": verdict.id(), "note": b.note, "from": old.first(), "to": status }),
-    );
+    )
+    .await;
     let mut v = sheet_json(&h, &s.id).await?;
     v["phi"] = json!(status);
     v["second_check"] = json!(verdict.id());
@@ -1079,12 +1090,14 @@ pub(crate) async fn make_copy(
     let made = patina_phi::deid::make_copy(&h.store, &p_id(&h), &s.id, &dir, &c.user.login)
         .await
         .map_err(|e| ApiError::bad(e.to_string()))?;
-    st.db.set_phi(
-        &p,
-        std::slice::from_ref(&made.slide),
-        "deidentified",
-        &c.user.login,
-    )?;
+    st.db
+        .set_phi(
+            &p,
+            std::slice::from_ref(&made.slide),
+            "deidentified",
+            &c.user.login,
+        )
+        .await?;
     st.audit(
         &c.user,
         "review_copy",
@@ -1098,7 +1111,8 @@ pub(crate) async fn make_copy(
             "tiles_redacted": made.report.tiles_redacted,
             "blackouts": made.report.blackouts,
         }),
-    );
+    )
+    .await;
     let mut v = json!(made);
     v["report"]["path"] = json!(made.name);
     Ok(Json(v))

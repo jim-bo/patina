@@ -283,7 +283,7 @@ async fn find_studies(
 ) -> ApiResult<Vec<(StudyRow, Record)>> {
     let held = match only {
         Some(study) => vec![study.to_owned()],
-        None => st.db.dicom_studies(p)?,
+        None => st.db.dicom_studies(p).await?,
     };
     let archive = st.archive()?;
     let rows = blocking(move || {
@@ -462,7 +462,7 @@ pub(crate) async fn search_studies(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     check_accept(&headers, false)?;
-    st.visible(&c.user, &p)?;
+    st.visible(&c.user, &p).await?;
     let s = search(&params, Level::Study)?;
     let base = base(&st, &headers, &p);
     let rows = find_studies(&st, &p, &s, None).await?;
@@ -491,7 +491,7 @@ pub(crate) async fn search_all_series(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     check_accept(&headers, false)?;
-    st.visible(&c.user, &p)?;
+    st.visible(&c.user, &p).await?;
     let s = search(&params, Level::Series)?;
     let studies = find_studies(&st, &p, &s, None).await?;
     let studies = studies
@@ -518,7 +518,7 @@ pub(crate) async fn search_study_series(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     check_accept(&headers, false)?;
-    held(&st, &c, &p, &study)?;
+    held(&st, &c, &p, &study).await?;
     let s = search(&params, Level::Series)?;
     let studies = find_studies(&st, &p, &s, Some(&study)).await?;
     let studies = studies
@@ -545,7 +545,7 @@ pub(crate) async fn search_all_instances(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     check_accept(&headers, false)?;
-    st.visible(&c.user, &p)?;
+    st.visible(&c.user, &p).await?;
     let s = search(&params, Level::Instance)?;
     instances_in(&st, &headers, &p, None, None, &s).await
 }
@@ -567,7 +567,7 @@ pub(crate) async fn search_study_instances(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     check_accept(&headers, false)?;
-    held(&st, &c, &p, &study)?;
+    held(&st, &c, &p, &study).await?;
     let s = search(&params, Level::Instance)?;
     instances_in(&st, &headers, &p, Some(&study), None, &s).await
 }
@@ -589,7 +589,7 @@ pub(crate) async fn search_series_instances(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     check_accept(&headers, false)?;
-    held(&st, &c, &p, &study)?;
+    held(&st, &c, &p, &study).await?;
     uid(&series)?;
     let s = search(&params, Level::Instance)?;
     instances_in(&st, &headers, &p, Some(&study), Some(&series), &s).await

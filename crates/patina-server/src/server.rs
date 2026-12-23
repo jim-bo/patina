@@ -288,31 +288,33 @@ impl Server {
         };
         let mut s = Self::with_db(cfg, db, sso, site);
         s.access = access;
-        if s.db.images_are_new() {
-            s.link_all_images();
-        }
+        crate::sync::wait(async {
+            if s.db.images_are_new().await {
+                s.link_all_images().await;
+            }
+        });
         Ok(s)
     }
 
     /// Note that someone used project `p`, at most once an hour.
-    pub(crate) fn touch(&self, project: &str) {
+    pub(crate) async fn touch(&self, project: &str) {
         if self.touched.contains_key(project) {
             return;
         }
         self.touched.insert(project.to_owned(), ());
-        if let Err(e) = self.db.touch_project(project) {
+        if let Err(e) = self.db.touch_project(project).await {
             log::warn!("project activity: {e}");
         }
     }
 
     /// When a personal project will be deleted for want of use
     /// (`[limits] idle_days`), if it will.
-    pub(crate) fn expires_at(&self, row: &ProjectRow) -> Option<String> {
+    pub(crate) async fn expires_at(&self, row: &ProjectRow) -> Option<String> {
         let idle = self.cfg.limits.idle()?;
-        if !self.db.is_personal_group(row.group.id).ok()? {
+        if !self.db.is_personal_group(row.group.id).await.ok()? {
             return None;
         }
-        let last = self.db.last_activity(&row.uuid).ok()??;
+        let last = self.db.last_activity(&row.uuid).await.ok()??;
         let at = patina_core::time::parse_rfc3339(&last)?;
         Some(patina_core::time::rfc3339(
             at + i64::try_from(idle.as_secs()).ok()?,
@@ -322,7 +324,7 @@ impl Server {
     /// Delete personal projects unused for `[limits] idle_days`: each goes
     /// to the server's trash, as a deleted project does, and the audit log
     /// says why. Returns the projects deleted.
-    pub fn expire_idle_projects(&self) -> Vec<String> {
+    pub async fn expire_idle_projects(&self) -> Vec<String> {
         let Some(idle) = self.cfg.limits.idle() else {
             return Vec::new();
         };
@@ -332,17 +334,23 @@ impl Server {
         let cutoff =
             patina_core::time::rfc3339(now - i64::try_from(idle.as_secs()).unwrap_or(i64::MAX));
         let mut gone = Vec::new();
-        for p in self.db.idle_personal_projects(&cutoff).unwrap_or_default() {
-            let Ok(Some(row)) = self.db.project(&p) else {
+        for p in self
+            .db
+            .idle_personal_projects(&cutoff)
+            .await
+            .unwrap_or_default()
+        {
+            let Ok(Some(row)) = self.db.project(&p).await else {
                 continue;
             };
-            match self.trash_project(&row) {
+            match self.trash_project(&row).await {
                 Ok(()) => {
                     let detail =
                         json!({ "file": row.file, "idle_days": self.cfg.limits.idle_days });
-                    if let Err(e) =
-                        self.db
-                            .audit("patina-server", "project_expired", Some(&p), None, detail)
+                    if let Err(e) = self
+                        .db
+                        .audit("patina-server", "project_expired", Some(&p), None, detail)
+                        .await
                     {
                         log::error!("audit log: {e}");
                     }
@@ -356,7 +364,7 @@ impl Server {
 
     /// Make a guest account (`[guests]`): no password, a personal group
     /// when the server gives them, limited per address and per hour.
-    pub(crate) fn new_guest(&self, peer: Option<std::net::IpAddr>) -> ApiResult<User> {
+    pub(crate) async fn new_guest(&self, peer: Option<std::net::IpAddr>) -> ApiResult<User> {
         let g = &self.cfg.guests;
         if !g.enabled {
             return Err(ApiError::forbidden("This server has no guest access"));
@@ -398,25 +406,27 @@ impl Server {
         let user = self
             .db
             .create_user(&login, "Guest", None, false)
+            .await
             .map_err(ApiError::bad)?;
-        self.db.add_guest(user.id)?;
-        self.ensure_personal_group(&user)?;
-        self.audit(&user, "guest_created", None, None, json!({}));
+        self.db.add_guest(user.id).await?;
+        self.ensure_personal_group(&user).await?;
+        self.audit(&user, "guest_created", None, None, json!({}))
+            .await;
         Ok(user)
     }
 
     /// Switch off guest accounts whose sign-ins have all ended: they have
     /// no password, so nobody can use them again. Their projects expire
     /// like anyone's. Returns how many.
-    pub fn close_finished_guests(&self) -> usize {
+    pub async fn close_finished_guests(&self) -> usize {
         let Some(now) = patina_core::time::now_secs() else {
             return 0;
         };
         // Give a new guest a minute to finish signing in.
         let before = patina_core::time::rfc3339(now - 60);
         let mut n = 0;
-        for id in self.db.finished_guests(&before).unwrap_or_default() {
-            match self.db.set_disabled(id, true) {
+        for id in self.db.finished_guests(&before).await.unwrap_or_default() {
+            match self.db.set_disabled(id, true).await {
                 Ok(()) => n += 1,
                 Err(e) => log::warn!("could not close guest {id}: {e}"),
             }
@@ -426,72 +436,76 @@ impl Server {
 
     /// Drop the oldest saved annotation versions beyond
     /// `[limits] max_revisions_per_slide`.
-    pub(crate) fn prune_revisions(&self, project: &str, slide: &str) {
+    pub(crate) async fn prune_revisions(&self, project: &str, slide: &str) {
         let keep = self.cfg.limits.max_revisions_per_slide;
         if keep > 0
-            && let Err(e) = self.db.prune_revisions(project, slide, keep)
+            && let Err(e) = self.db.prune_revisions(project, slide, keep).await
         {
             log::warn!("annotation history: {e}");
         }
     }
 
     /// Take a project off the server: its file moves to `trash/`.
-    pub(crate) fn trash_project(&self, row: &ProjectRow) -> ApiResult<()> {
+    pub(crate) async fn trash_project(&self, row: &ProjectRow) -> ApiResult<()> {
         let p = &row.uuid;
         self.projects.locked().remove(p);
         self.touched.invalidate(p);
-        self.db.remove_project(p)?;
-        self.db.delete_project_workflows(p)?;
-        self.db.delete_project_figures(p)?;
-        self.db.delete_project_findings(p)?;
+        self.db.remove_project(p).await?;
+        self.db.delete_project_workflows(p).await?;
+        self.db.delete_project_figures(p).await?;
+        self.db.delete_project_findings(p).await?;
         let trash = self.cfg.data_dir.join("trash");
         std::fs::create_dir_all(&trash)?;
         let from = self.cfg.data_dir.join(&row.file);
         if let Some(name) = from.file_name() {
             std::fs::rename(&from, trash.join(name))?;
         }
-        self.release_project_dicom(p);
+        self.release_project_dicom(p).await;
         Ok(())
     }
 
     /// The person's own group (`[limits] personal_groups`), made the
     /// first time it is needed. Administrators have none: what they make
     /// is the server's own, shared and kept.
-    pub(crate) fn ensure_personal_group(&self, user: &User) -> ApiResult<Option<Group>> {
+    pub(crate) async fn ensure_personal_group(&self, user: &User) -> ApiResult<Option<Group>> {
         if !self.cfg.limits.personal_groups || user.admin {
             return Ok(None);
         }
-        if let Some(g) = self.db.personal_group(user.id)? {
+        if let Some(g) = self.db.personal_group(user.id).await? {
             return Ok(Some(g));
         }
         let base = crate::limits::personal_group_name(&user.login);
         let mut name = base.clone();
         let mut n = 2;
-        while self.db.group_by_name(&name).is_ok() {
+        while self.db.group_by_name(&name).await.is_ok() {
             name = format!("{base}-{n}");
             n += 1;
         }
-        let g = self.db.create_group(
-            &name,
-            &format!("{}'s own projects", user.login),
-            PermissionLevel::Private,
-        )?;
-        self.db.set_member(g.id, user.id, GroupRole::Owner)?;
-        self.db.set_personal_group(g.id, user.id)?;
+        let g = self
+            .db
+            .create_group(
+                &name,
+                &format!("{}'s own projects", user.login),
+                PermissionLevel::Private,
+            )
+            .await?;
+        self.db.set_member(g.id, user.id, GroupRole::Owner).await?;
+        self.db.set_personal_group(g.id, user.id).await?;
         self.audit(
             user,
             "group_create",
             None,
             Some(&g.name),
             json!({ "personal": true }),
-        );
+        )
+        .await;
         Ok(Some(g))
     }
 
     /// Check the annotations `user` would own on a slide after a save
     /// against `[limits]`. Returns their size when the server keeps count
     /// of it, to record once the save is done.
-    pub(crate) fn check_annotation_limits(
+    pub(crate) async fn check_annotation_limits(
         &self,
         user: &User,
         project: &str,
@@ -521,7 +535,8 @@ impl Server {
         let bytes: u64 = mine.iter().map(|f| f.to_string().len() as u64).sum();
         let others = self
             .db
-            .annotation_usage_except(&user.login, project, slide)?;
+            .annotation_usage_except(&user.login, project, slide)
+            .await?;
         let cap = l.max_annotation_mb_per_user << 20;
         if others + bytes > cap {
             return Err(ApiError::forbidden(format!(
@@ -535,13 +550,16 @@ impl Server {
 
     /// Link every project's slides to their images: once, on the first
     /// start of a server that had projects before images existed.
-    fn link_all_images(&self) {
-        let Ok(rows) = self.db.projects() else { return };
+    async fn link_all_images(&self) {
+        let Ok(rows) = self.db.projects().await else {
+            return;
+        };
         for row in rows {
-            let linked = self.handle(&row).map_err(|e| e.message).and_then(|h| {
-                pixels::pollster_block_on(self.sync_images(&row.uuid, &h)).map_err(|e| e.message)
-            });
-            if let Err(e) = linked {
+            let linked = match self.handle(&row) {
+                Ok(h) => self.sync_images(&row.uuid, &h).await,
+                Err(e) => Err(e),
+            };
+            if let Err(ApiError { message: e, .. }) = linked {
                 eprintln!(
                     "patina-server: could not link project {} to images: {e}",
                     row.uuid
@@ -560,7 +578,7 @@ impl Server {
             .into_iter()
             .map(|s| (s.id, s.uri))
             .collect();
-        self.db.sync_image_links(p, &pairs)?;
+        self.db.sync_image_links(p, &pairs).await?;
         Ok(())
     }
 
@@ -568,7 +586,7 @@ impl Server {
     /// image when the server has opened it before, else by opening it now
     /// (and keeping the answer on the image).
     pub(crate) async fn known_info(&self, uri: &str) -> Result<SlideInfo, String> {
-        if let Ok(Some(img)) = self.db.image_by_uri(uri)
+        if let Ok(Some(img)) = self.db.image_by_uri(uri).await
             && let Some(info) = img
                 .info
                 .as_deref()
@@ -582,7 +600,7 @@ impl Server {
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
         if let Ok(j) = serde_json::to_string(&info) {
-            let _ = self.db.set_image_info(uri, &j);
+            let _ = self.db.set_image_info(uri, &j).await;
         }
         Ok(info)
     }
@@ -604,19 +622,19 @@ impl Server {
 
     /// May `user` see `image`? Yes when it is linked from a project they
     /// can see. Server administrators see every image.
-    pub(crate) fn image_visible(&self, user: &User, image: &str) -> ApiResult<db::ImageRow> {
+    pub(crate) async fn image_visible(&self, user: &User, image: &str) -> ApiResult<db::ImageRow> {
         let not_found = || ApiError::not_found(format!("image {image}"));
-        let row = self.db.image(image)?.ok_or_else(not_found)?;
+        let row = self.db.image(image).await?.ok_or_else(not_found)?;
         if user.admin {
             return Ok(row);
         }
         let mut seen = std::collections::HashSet::new();
-        for (p, _) in self.db.image_users(image)? {
+        for (p, _) in self.db.image_users(image).await? {
             if !seen.insert(p.clone()) {
                 continue;
             }
-            if let Some(prow) = self.db.project(&p)?
-                && self.access(user, &prow)?.allows(Action::View)
+            if let Some(prow) = self.db.project(&p).await?
+                && self.access(user, &prow).await?.allows(Action::View)
             {
                 return Ok(row);
             }
@@ -695,43 +713,48 @@ impl Server {
     /// exist, and write the token to `local-token` in the data folder, so
     /// the desktop app on the same computer can sign in without a password.
     /// Returns the token.
-    pub fn setup_single_user(&self, login: &str) -> patina_core::Result<String> {
-        let user = match self.db.user_by_login(login) {
+    pub async fn setup_single_user(&self, login: &str) -> patina_core::Result<String> {
+        let user = match self.db.user_by_login(login).await {
             Ok(u) => u,
-            Err(PatinaError::NotFound(_)) => self.db.create_user(login, login, None, true)?,
+            Err(PatinaError::NotFound(_)) => self.db.create_user(login, login, None, true).await?,
             Err(e) => return Err(e),
         };
-        let group = match self.db.group_by_name("Personal") {
+        let group = match self.db.group_by_name("Personal").await {
             Ok(g) => g,
             Err(PatinaError::NotFound(_)) => {
                 self.db
-                    .create_group("Personal", "Your own projects", PermissionLevel::Private)?
+                    .create_group("Personal", "Your own projects", PermissionLevel::Private)
+                    .await?
             }
             Err(e) => return Err(e),
         };
-        self.db.set_member(group.id, user.id, GroupRole::Owner)?;
+        self.db
+            .set_member(group.id, user.id, GroupRole::Owner)
+            .await?;
         // Agents get a token of their own, so `claude mcp add` keeps
         // working across restarts and the app's token can change alone.
-        self.token_file(user.id, "mcp-token", "agents")?;
-        self.token_file(user.id, "local-token", "local")
+        self.token_file(user.id, "mcp-token", "agents").await?;
+        self.token_file(user.id, "local-token", "local").await
     }
 
     /// The token in `file` in the data folder, kept while it still signs
     /// in as `user`; otherwise a new one, written there (readable by the
     /// user only). Delete the file for a new token.
-    fn token_file(&self, user: i64, file: &str, name: &str) -> patina_core::Result<String> {
+    async fn token_file(&self, user: i64, file: &str, name: &str) -> patina_core::Result<String> {
         let path = self.cfg.data_dir.join(file);
         if let Ok(old) = std::fs::read_to_string(&path) {
             let old = old.trim();
             if !old.is_empty()
-                && let Some(u) = self.db.user_for_token(&auth::token_hash(old))?
+                && let Some(u) = self.db.user_for_token(&auth::token_hash(old)).await?
                 && u.id == user
             {
                 return Ok(old.to_owned());
             }
         }
         let token = auth::new_token()?;
-        self.db.add_token(user, &auth::token_hash(&token), name)?;
+        self.db
+            .add_token(user, &auth::token_hash(&token), name)
+            .await?;
         patina_core::files::write_private(&path, &token)?;
         Ok(token)
     }
@@ -744,8 +767,8 @@ impl Server {
 
     /// A one-time code that signs a browser in as `login` within ten
     /// minutes, for a sign-in link (`/app/#sign-in=CODE`).
-    pub fn sign_in_code(&self, login: &str) -> patina_core::Result<String> {
-        let user = self.db.user_by_login(login)?;
+    pub async fn sign_in_code(&self, login: &str) -> patina_core::Result<String> {
+        let user = self.db.user_by_login(login).await?;
         let code = auth::new_token()?;
         self.codes.insert(auth::token_hash(&code), user.id);
         Ok(code)
@@ -766,13 +789,13 @@ impl Server {
         Ok(h)
     }
 
-    pub(crate) fn access(&self, user: &User, row: &ProjectRow) -> ApiResult<Access> {
+    pub(crate) async fn access(&self, user: &User, row: &ProjectRow) -> ApiResult<Access> {
         Ok(Access {
             user: user.login.clone(),
             owner: row.owner.clone(),
             group: Some(row.group.name.clone()),
             level: Some(row.group.level),
-            role: self.db.role(row.group.id, user.id)?,
+            role: self.db.role(row.group.id, user.id).await?,
             admin: user.admin,
         })
     }
@@ -781,33 +804,34 @@ impl Server {
     /// Live sync: tell the open windows of everyone who can see project
     /// `p` that slide `s` changed (`what` and details in `note`), so they
     /// look again rather than at their next check.
-    pub(crate) fn notify_changed(&self, p: &str, s: &str, mut note: Value) {
+    pub(crate) async fn notify_changed(&self, p: &str, s: &str, mut note: Value) {
         note["type"] = "changed".into();
         note["project"] = p.into();
         note["slide"] = s.into();
-        self.viewers.broadcast(
-            |uid| {
-                self.db
-                    .user_by_id(uid)
-                    .is_ok_and(|u| self.visible(&u, p).is_ok())
-            },
-            &note,
-        );
+        let mut may = std::collections::HashSet::new();
+        for uid in self.viewers.users() {
+            if let Ok(u) = self.db.user_by_id(uid).await
+                && self.visible(&u, p).await.is_ok()
+            {
+                may.insert(uid);
+            }
+        }
+        self.viewers.broadcast(|uid| may.contains(&uid), &note);
     }
 
-    pub(crate) fn visible(
+    pub(crate) async fn visible(
         &self,
         user: &User,
         project: &str,
     ) -> ApiResult<(ProjectRow, Access, Arc<Handle>)> {
         let not_found = || ApiError::not_found(format!("project {project}"));
-        let row = self.db.project(project)?.ok_or_else(not_found)?;
-        let access = self.access(user, &row)?;
+        let row = self.db.project(project).await?.ok_or_else(not_found)?;
+        let access = self.access(user, &row).await?;
         if !access.allows(Action::View) {
             return Err(not_found());
         }
         let h = self.handle(&row)?;
-        self.touch(project);
+        self.touch(project).await;
         Ok((row, access, h))
     }
 
@@ -819,15 +843,15 @@ impl Server {
         project: &str,
         action: Action,
     ) -> ApiResult<(Arc<Handle>, tokio::sync::OwnedMutexGuard<()>, Access)> {
-        let (_, access, h) = self.visible(user, project)?;
+        let (_, access, h) = self.visible(user, project).await?;
         access.check(action).map_err(ApiError::forbidden)?;
         let guard = h.write.clone().lock_owned().await;
         h.store.set_actor(&user.login);
         Ok((h, guard, access))
     }
 
-    pub(crate) fn audit_as(&self, user: &User, action: &str, detail: Value) {
-        self.audit(user, action, None, None, detail);
+    pub(crate) async fn audit_as(&self, user: &User, action: &str, detail: Value) {
+        self.audit(user, action, None, None, detail).await;
     }
 
     /// May people sign in with a password? Administrators always may.
@@ -837,18 +861,20 @@ impl Server {
 
     /// A new session token for `user`: it ends after the session policy's
     /// idle time unused, and at its maximum age.
-    pub(crate) fn new_session(&self, user: &User, name: &str) -> ApiResult<String> {
+    pub(crate) async fn new_session(&self, user: &User, name: &str) -> ApiResult<String> {
         let token = auth::new_token()?;
         let p = &self.cfg.sessions;
         let expires = patina_core::time::now_secs()
             .map(|now| patina_core::time::rfc3339(now + p.max_secs as i64));
-        self.db.add_session(
-            user.id,
-            &auth::token_hash(&token),
-            name,
-            expires.as_deref(),
-            Some(p.idle_secs),
-        )?;
+        self.db
+            .add_session(
+                user.id,
+                &auth::token_hash(&token),
+                name,
+                expires.as_deref(),
+                Some(p.idle_secs),
+            )
+            .await?;
         Ok(token)
     }
 
@@ -861,7 +887,7 @@ impl Server {
         check_password(self, login, password, peer).await
     }
 
-    pub(crate) fn audit(
+    pub(crate) async fn audit(
         &self,
         user: &User,
         action: &str,
@@ -869,7 +895,11 @@ impl Server {
         target: Option<&str>,
         detail: Value,
     ) {
-        if let Err(e) = self.db.audit(&user.login, action, project, target, detail) {
+        if let Err(e) = self
+            .db
+            .audit(&user.login, action, project, target, detail)
+            .await
+        {
             log::error!("audit log: {e}");
         }
     }
@@ -1024,17 +1054,17 @@ impl FromRequestParts<Arc<Server>> for Caller {
         }
         let hash = auth::token_hash(&token);
         let who = parts.extensions.get::<crate::access_log::Who>().cloned();
-        let Some(user) = st.db.user_for_token(&hash)? else {
+        let Some(user) = st.db.user_for_token(&hash).await? else {
             // A token the server never issued is a typo or a token for
             // another server, not an expired sign-in (N41).
-            return Err(ApiError::unauthorized(if st.db.token_known(&hash)? {
+            return Err(ApiError::unauthorized(if st.db.token_known(&hash).await? {
                 "the sign-in has expired; sign in again"
             } else {
                 "invalid token: this server did not issue it (check the token, or the server address)"
             }));
         };
         if !terms_exempt(parts.uri.path())
-            && let Some(t) = st.terms_pending(&user)?
+            && let Some(t) = st.terms_pending(&user).await?
         {
             return Err(ApiError::terms_required(&t.title));
         }
@@ -1075,13 +1105,14 @@ fn terms_exempt(path: &str) -> bool {
 impl Server {
     /// The terms of use, when `user` has yet to accept their current
     /// version.
-    pub fn terms_pending(&self, user: &User) -> ApiResult<Option<Arc<crate::site::Terms>>> {
+    pub async fn terms_pending(&self, user: &User) -> ApiResult<Option<Arc<crate::site::Terms>>> {
         let Some(t) = self.site.terms() else {
             return Ok(None);
         };
         Ok(self
             .db
-            .terms_accepted(user.id, &t.version)?
+            .terms_accepted(user.id, &t.version)
+            .await?
             .is_none()
             .then_some(t))
     }
@@ -1248,7 +1279,7 @@ async fn check_password(
         );
         ApiError::rate_limited(wait)
     })?;
-    let found = st.db.password_hash(login.trim())?;
+    let found = st.db.password_hash(login.trim()).await?;
     let (user, hash) = match found {
         Some((u, Some(h))) if !u.disabled => (Some(u), h),
         _ => (None, auth::dummy_hash().to_owned()),
@@ -1256,12 +1287,13 @@ async fn check_password(
     let ok = tokio::task::spawn_blocking(move || auth::verify_password(&password, &hash))
         .await
         .map_err(ApiError::internal)?;
-    let user = user.filter(|_| ok).ok_or_else(|| {
+    let Some(user) = user.filter(|_| ok) else {
         let _ = st
             .db
-            .audit(login.trim(), "login_failed", None, None, json!({}));
-        ApiError::unauthorized("wrong login or password")
-    })?;
+            .audit(login.trim(), "login_failed", None, None, json!({}))
+            .await;
+        return Err(ApiError::unauthorized("wrong login or password"));
+    };
     st.throttle.succeeded(attempt);
     if !st.passwords_allowed() && !user.admin {
         return Err(ApiError::unauthorized(
@@ -1287,14 +1319,16 @@ pub(crate) async fn login(
 ) -> ApiResult<Json<LoginReply>> {
     let user = check_password(&st, &b.login, b.password, peer.map(|p| p.ip())).await?;
     let token = if st.cfg.sessions.password_tokens_end {
-        st.new_session(&user, &b.client)?
+        st.new_session(&user, &b.client).await?
     } else {
         let token = auth::new_token()?;
         st.db
-            .add_token(user.id, &auth::token_hash(&token), &b.client)?;
+            .add_token(user.id, &auth::token_hash(&token), &b.client)
+            .await?;
         token
     };
-    st.audit(&user, "login", None, None, json!({ "client": b.client }));
+    st.audit(&user, "login", None, None, json!({ "client": b.client }))
+        .await;
     Ok(Json(LoginReply { token, user }))
 }
 
@@ -1306,8 +1340,8 @@ pub(crate) async fn login(
     responses((status = 204, description = "Signed out"), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
 pub(crate) async fn logout(State(st): St, c: Caller) -> ApiResult<StatusCode> {
-    st.db.revoke_token(&c.token_hash)?;
-    st.audit(&c.user, "logout", None, None, json!({}));
+    st.db.revoke_token(&c.token_hash).await?;
+    st.audit(&c.user, "logout", None, None, json!({})).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1354,12 +1388,12 @@ pub(crate) async fn session_login(
         )));
     }
     let user = match &b.code {
-        None if b.guest => st.new_guest(peer.map(|p| p.ip()))?,
+        None if b.guest => st.new_guest(peer.map(|p| p.ip())).await?,
         Some(code) => {
             let id = st.codes.remove(&auth::token_hash(code)).ok_or_else(|| {
                 ApiError::unauthorized("this sign-in link has expired or was used")
             })?;
-            let user = st.db.user_by_id(id)?;
+            let user = st.db.user_by_id(id).await?;
             if user.disabled {
                 return Err(ApiError::unauthorized("this account is disabled"));
             }
@@ -1367,14 +1401,17 @@ pub(crate) async fn session_login(
         }
         None => check_password(&st, &b.login, b.password, peer.map(|p| p.ip())).await?,
     };
-    let token = st.new_session(&user, &format!("browser: {}", b.client))?;
+    let token = st
+        .new_session(&user, &format!("browser: {}", b.client))
+        .await?;
     st.audit(
         &user,
         "login",
         None,
         None,
         json!({ "client": b.client, "session": "browser" }),
-    );
+    )
+    .await;
     let cookie = st.session_cookie(Some(&token));
     Ok((
         [
@@ -1398,8 +1435,9 @@ pub(crate) async fn session_login(
     responses((status = 200, body = SignInLink), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
 pub(crate) async fn new_sign_in_link(State(st): St, c: Caller) -> ApiResult<Json<SignInLink>> {
-    let code = st.sign_in_code(&c.user.login)?;
-    st.audit(&c.user, "sign-in-link", None, None, json!({}));
+    let code = st.sign_in_code(&c.user.login).await?;
+    st.audit(&c.user, "sign-in-link", None, None, json!({}))
+        .await;
     Ok(Json(SignInLink {
         path: format!("/app/#sign-in={code}"),
         code,
@@ -1426,7 +1464,8 @@ pub(crate) async fn stop_server(State(st): St, c: Caller) -> ApiResult<StatusCod
             "only a `patina serve` server can be stopped this way, by its own account",
         ));
     }
-    st.audit(&c.user, "server-stop", None, None, json!({}));
+    st.audit(&c.user, "server-stop", None, None, json!({}))
+        .await;
     st.stop.notify_one();
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1466,8 +1505,10 @@ pub(crate) async fn guest_login(
     body: Option<Json<GuestLogin>>,
 ) -> ApiResult<Json<LoginReply>> {
     let b = body.map(|Json(b)| b).unwrap_or_default();
-    let user = st.new_guest(peer.map(|p| p.ip()))?;
-    let token = st.new_session(&user, &format!("guest: {}", b.client))?;
+    let user = st.new_guest(peer.map(|p| p.ip())).await?;
+    let token = st
+        .new_session(&user, &format!("guest: {}", b.client))
+        .await?;
     Ok(Json(LoginReply { token, user }))
 }
 
@@ -1480,14 +1521,15 @@ pub(crate) async fn guest_login(
     responses((status = 204, description = "Signed out"), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
 pub(crate) async fn session_logout(State(st): St, c: Caller) -> ApiResult<Response> {
-    st.db.revoke_token(&c.token_hash)?;
+    st.db.revoke_token(&c.token_hash).await?;
     st.audit(
         &c.user,
         "logout",
         None,
         None,
         json!({ "session": "browser" }),
-    );
+    )
+    .await;
     Ok((
         StatusCode::NO_CONTENT,
         [(header::SET_COOKIE, st.session_cookie(None))],
@@ -1524,10 +1566,10 @@ pub(crate) struct TermsState {
     responses((status = 200, body = Me), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
 pub(crate) async fn me(State(st): St, c: Caller) -> ApiResult<Json<Me>> {
-    let groups = st.db.memberships(c.user.id)?;
+    let groups = st.db.memberships(c.user.id).await?;
     let terms = match st.site.terms() {
         Some(t) => Some(TermsState {
-            accepted_at: st.db.terms_accepted(c.user.id, &t.version)?,
+            accepted_at: st.db.terms_accepted(c.user.id, &t.version).await?,
             version: t.version.clone(),
             title: t.title.clone(),
         }),
@@ -1577,13 +1619,18 @@ pub(crate) async fn accept_terms(
     c: Caller,
     Json(b): Json<AcceptTerms>,
 ) -> ApiResult<StatusCode> {
-    st.accept_terms(&c.user, &b.version, "api")?;
+    st.accept_terms(&c.user, &b.version, "api").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 impl Server {
     /// Record that `user` accepted `version` of the terms, from `client`.
-    pub(crate) fn accept_terms(&self, user: &User, version: &str, client: &str) -> ApiResult<()> {
+    pub(crate) async fn accept_terms(
+        &self,
+        user: &User,
+        version: &str,
+        client: &str,
+    ) -> ApiResult<()> {
         let t = self
             .site
             .terms()
@@ -1594,14 +1641,15 @@ impl Server {
                 "the terms of use have changed; read the new ones and accept them",
             ));
         }
-        let first = self.db.terms_accepted(user.id, version)?.is_none();
-        self.db.accept_terms(user.id, version)?;
+        let first = self.db.terms_accepted(user.id, version).await?.is_none();
+        self.db.accept_terms(user.id, version).await?;
         if first {
             self.audit_as(
                 user,
                 "terms-accept",
                 json!({ "version": version, "client": client }),
-            );
+            )
+            .await;
         }
         Ok(())
     }
@@ -1628,7 +1676,7 @@ pub(crate) fn require_admin(u: &User) -> ApiResult<()> {
 )]
 pub(crate) async fn list_users(State(st): St, c: Caller) -> ApiResult<Json<Vec<User>>> {
     require_admin(&c.user)?;
-    Ok(Json(st.db.list_users()?))
+    Ok(Json(st.db.list_users().await?))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -1659,6 +1707,7 @@ pub(crate) async fn create_user(
     let u = st
         .db
         .create_user(&b.login, &b.display_name, Some(&hash), b.admin)
+        .await
         .map_err(ApiError::bad)?;
     st.audit(
         &c.user,
@@ -1666,7 +1715,8 @@ pub(crate) async fn create_user(
         None,
         Some(&u.login),
         json!({ "admin": b.admin }),
-    );
+    )
+    .await;
     Ok(Json(u))
 }
 
@@ -1693,7 +1743,7 @@ pub(crate) async fn update_user(
     UrlPath(login): UrlPath<String>,
     Json(b): Json<UserPatch>,
 ) -> ApiResult<Json<User>> {
-    let target = st.db.user_by_login(&login)?;
+    let target = st.db.user_by_login(&login).await?;
     if target.id != c.user.id || b.disabled.is_some() {
         require_admin(&c.user)?;
     }
@@ -1702,26 +1752,28 @@ pub(crate) async fn update_user(
         // Whoever knew the old password may be signed in with it. The
         // person changing their own stays signed in here.
         let keep = (target.id == c.user.id).then_some(c.token_hash.as_str());
-        st.db.set_password_hash(target.id, &hash, keep)?;
+        st.db.set_password_hash(target.id, &hash, keep).await?;
         st.audit(
             &c.user,
             "user_password",
             None,
             Some(&target.login),
             json!({}),
-        );
+        )
+        .await;
     }
     if let Some(d) = b.disabled {
-        st.db.set_disabled(target.id, d)?;
+        st.db.set_disabled(target.id, d).await?;
         st.audit(
             &c.user,
             "user_disable",
             None,
             Some(&target.login),
             json!({ "disabled": d }),
-        );
+        )
+        .await;
     }
-    Ok(Json(st.db.user_by_id(target.id)?))
+    Ok(Json(st.db.user_by_id(target.id).await?))
 }
 
 /// Admins see every group; others see their own.
@@ -1734,11 +1786,12 @@ pub(crate) async fn update_user(
 )]
 pub(crate) async fn list_groups(State(st): St, c: Caller) -> ApiResult<Json<Vec<Group>>> {
     if c.user.admin {
-        Ok(Json(st.db.list_groups()?))
+        Ok(Json(st.db.list_groups().await?))
     } else {
         Ok(Json(
             st.db
-                .memberships(c.user.id)?
+                .memberships(c.user.id)
+                .await?
                 .into_iter()
                 .map(|m| m.group)
                 .collect(),
@@ -1771,6 +1824,7 @@ pub(crate) async fn create_group(
     let g = st
         .db
         .create_group(&b.name, &b.description, b.level)
+        .await
         .map_err(ApiError::bad)?;
     st.audit(
         &c.user,
@@ -1778,13 +1832,14 @@ pub(crate) async fn create_group(
         None,
         Some(&g.name),
         json!({ "level": b.level }),
-    );
+    )
+    .await;
     Ok(Json(g))
 }
 
 /// Group owners manage members; only admins change the level.
-fn require_group_owner(st: &Server, u: &User, group: i64) -> ApiResult<()> {
-    if u.admin || st.db.role(group, u.id)? == Some(GroupRole::Owner) {
+async fn require_group_owner(st: &Server, u: &User, group: i64) -> ApiResult<()> {
+    if u.admin || st.db.role(group, u.id).await? == Some(GroupRole::Owner) {
         Ok(())
     } else {
         Err(ApiError::forbidden(
@@ -1821,18 +1876,20 @@ pub(crate) async fn update_group(
     if b.level.is_some() {
         require_admin(&c.user)?;
     } else {
-        require_group_owner(&st, &c.user, id)?;
+        require_group_owner(&st, &c.user, id).await?;
     }
     let g = st
         .db
-        .update_group(id, b.name.as_deref(), b.description.as_deref(), b.level)?;
+        .update_group(id, b.name.as_deref(), b.description.as_deref(), b.level)
+        .await?;
     st.audit(
         &c.user,
         "group_update",
         None,
         Some(&g.name),
         json!({ "name": b.name, "level": b.level }),
-    );
+    )
+    .await;
     Ok(Json(g))
 }
 
@@ -1849,10 +1906,10 @@ pub(crate) async fn group_members(
     c: Caller,
     UrlPath(id): UrlPath<i64>,
 ) -> ApiResult<Json<Vec<Member>>> {
-    if !c.user.admin && st.db.role(id, c.user.id)?.is_none() {
+    if !c.user.admin && st.db.role(id, c.user.id).await?.is_none() {
         return Err(ApiError::not_found(format!("group {id}")));
     }
-    Ok(Json(st.db.members(id)?))
+    Ok(Json(st.db.members(id).await?))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -1875,17 +1932,18 @@ pub(crate) async fn set_member(
     UrlPath((id, login)): UrlPath<(i64, String)>,
     Json(b): Json<SetRole>,
 ) -> ApiResult<StatusCode> {
-    require_group_owner(&st, &c.user, id)?;
-    let g = st.db.group(id)?;
-    let u = st.db.user_by_login(&login)?;
-    st.db.set_member(id, u.id, b.role)?;
+    require_group_owner(&st, &c.user, id).await?;
+    let g = st.db.group(id).await?;
+    let u = st.db.user_by_login(&login).await?;
+    st.db.set_member(id, u.id, b.role).await?;
     st.audit(
         &c.user,
         "member_set",
         None,
         Some(&g.name),
         json!({ "user": u.login, "role": b.role }),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1902,17 +1960,18 @@ pub(crate) async fn remove_member(
     c: Caller,
     UrlPath((id, login)): UrlPath<(i64, String)>,
 ) -> ApiResult<StatusCode> {
-    require_group_owner(&st, &c.user, id)?;
-    let g = st.db.group(id)?;
-    let u = st.db.user_by_login(&login)?;
-    st.db.remove_member(id, u.id)?;
+    require_group_owner(&st, &c.user, id).await?;
+    let g = st.db.group(id).await?;
+    let u = st.db.user_by_login(&login).await?;
+    st.db.remove_member(id, u.id).await?;
     st.audit(
         &c.user,
         "member_remove",
         None,
         Some(&g.name),
         json!({ "user": u.login }),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1933,8 +1992,12 @@ pub struct ServerProject {
     pub expires_at: Option<String>,
 }
 
-fn server_project(st: &Server, c: &User, row: &ProjectRow) -> ApiResult<Option<ServerProject>> {
-    let access = st.access(c, row)?;
+async fn server_project(
+    st: &Server,
+    c: &User,
+    row: &ProjectRow,
+) -> ApiResult<Option<ServerProject>> {
+    let access = st.access(c, row).await?;
     if !access.allows(Action::View) {
         return Ok(None);
     }
@@ -1951,7 +2014,7 @@ fn server_project(st: &Server, c: &User, row: &ProjectRow) -> ApiResult<Option<S
         group: row.group.clone(),
         owner: row.owner.clone(),
         access,
-        expires_at: st.expires_at(row),
+        expires_at: st.expires_at(row).await,
     }))
 }
 
@@ -1969,8 +2032,8 @@ fn futures_now<T>(f: impl Future<Output = patina_core::Result<T>>) -> patina_cor
 )]
 pub(crate) async fn list_projects(State(st): St, c: Caller) -> ApiResult<Json<Vec<ServerProject>>> {
     let mut out = Vec::new();
-    for row in st.db.projects()? {
-        if let Some(p) = server_project(&st, &c.user, &row)? {
+    for row in st.db.projects().await? {
+        if let Some(p) = server_project(&st, &c.user, &row).await? {
             out.push(p);
         }
     }
@@ -2019,7 +2082,7 @@ pub(crate) async fn create_project(
                 "{id:?} is not a project id: use a lower-case UUID"
             )));
         }
-        if st.db.project(id)?.is_some() {
+        if st.db.project(id).await?.is_some() {
             return Err(ApiError::new(
                 StatusCode::CONFLICT,
                 format!("there is already a project {id}"),
@@ -2027,16 +2090,16 @@ pub(crate) async fn create_project(
         }
     }
     let limit = st.cfg.limits.max_projects_per_user;
-    if limit > 0 && !c.user.admin && st.db.owned_projects(c.user.id)? >= limit {
+    if limit > 0 && !c.user.admin && st.db.owned_projects(c.user.id).await? >= limit {
         return Err(ApiError::forbidden(format!(
             "This server keeps at most {limit} projects per person; delete one to make another"
         )));
     }
-    let personal = st.ensure_personal_group(&c.user)?;
-    let memberships = st.db.memberships(c.user.id)?;
+    let personal = st.ensure_personal_group(&c.user).await?;
+    let memberships = st.db.memberships(c.user.id).await?;
     let group = match &b.group {
         Some(name) => {
-            let g = st.db.group_by_name(name)?;
+            let g = st.db.group_by_name(name).await?;
             if !c.user.admin && !memberships.iter().any(|m| m.group.id == g.id) {
                 return Err(ApiError::forbidden(format!(
                     "you are not a member of {name}"
@@ -2047,7 +2110,7 @@ pub(crate) async fn create_project(
         None if personal.is_some() => personal.clone().expect("checked"),
         None => match memberships.as_slice() {
             [m] => m.group.clone(),
-            [] if c.user.admin => admins_group(&st, &c.user)?,
+            [] if c.user.admin => admins_group(&st, &c.user).await?,
             [] => {
                 return Err(ApiError::forbidden(
                     "you are not in any group yet; ask an administrator",
@@ -2073,19 +2136,22 @@ pub(crate) async fn create_project(
     }
     let uuid = store.id().to_owned();
     drop(store);
-    st.db.add_project(&uuid, group.id, c.user.id, &file)?;
+    st.db.add_project(&uuid, group.id, c.user.id, &file).await?;
     st.audit(
         &c.user,
         "project_create",
         Some(&uuid),
         Some(b.name.trim()),
         json!({ "group": group.name }),
-    );
+    )
+    .await;
     let row = st
         .db
-        .project(&uuid)?
+        .project(&uuid)
+        .await?
         .ok_or_else(|| ApiError::internal("project vanished"))?;
-    let p = server_project(&st, &c.user, &row)?
+    let p = server_project(&st, &c.user, &row)
+        .await?
         .ok_or_else(|| ApiError::internal("cannot see own project"))?;
     Ok(Json(p))
 }
@@ -2093,10 +2159,14 @@ pub(crate) async fn create_project(
 /// Where an administrator in no group puts a new project: the server's
 /// only group, or, on a server with none yet (a fresh one), a private
 /// group of their own named after their login, which they own.
-fn admins_group(st: &Server, admin: &User) -> ApiResult<Group> {
+async fn admins_group(st: &Server, admin: &User) -> ApiResult<Group> {
     // Someone's personal group is never the administrator's default.
-    let mut groups = st.db.list_groups()?;
-    groups.retain(|g| !st.db.is_personal_group(g.id).unwrap_or(false));
+    let mut groups = Vec::new();
+    for g in st.db.list_groups().await? {
+        if !st.db.is_personal_group(g.id).await.unwrap_or(false) {
+            groups.push(g);
+        }
+    }
     match groups.as_slice() {
         [g] => Ok(g.clone()),
         [] => {
@@ -2107,15 +2177,17 @@ fn admins_group(st: &Server, admin: &User) -> ApiResult<Group> {
                     "Made for the first project",
                     PermissionLevel::Private,
                 )
+                .await
                 .map_err(ApiError::bad)?;
-            st.db.set_member(g.id, admin.id, GroupRole::Owner)?;
+            st.db.set_member(g.id, admin.id, GroupRole::Owner).await?;
             st.audit(
                 admin,
                 "group_create",
                 None,
                 Some(&g.name),
                 json!({ "level": g.level, "for": "first project" }),
-            );
+            )
+            .await;
             Ok(g)
         }
         gs => Err(ApiError::bad(format!(
@@ -2141,8 +2213,10 @@ pub(crate) async fn get_project(
     c: Caller,
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<ServerProject>> {
-    let (row, ..) = st.visible(&c.user, &p)?;
-    let sp = server_project(&st, &c.user, &row)?.ok_or_else(|| ApiError::not_found(&p))?;
+    let (row, ..) = st.visible(&c.user, &p).await?;
+    let sp = server_project(&st, &c.user, &row)
+        .await?
+        .ok_or_else(|| ApiError::not_found(&p))?;
     Ok(Json(sp))
 }
 
@@ -2159,7 +2233,7 @@ pub(crate) async fn get_access(
     c: Caller,
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<Access>> {
-    let (_, access, _) = st.visible(&c.user, &p)?;
+    let (_, access, _) = st.visible(&c.user, &p).await?;
     Ok(Json(access))
 }
 
@@ -2191,22 +2265,23 @@ pub(crate) async fn update_project(
     Json(b): Json<ProjectPatch>,
 ) -> ApiResult<Json<ServerProject>> {
     if let Some(gname) = &b.group {
-        let (_, access, _) = st.visible(&c.user, &p)?;
+        let (_, access, _) = st.visible(&c.user, &p).await?;
         access.check(Action::Manage).map_err(ApiError::forbidden)?;
-        let g = st.db.group_by_name(gname)?;
-        if !c.user.admin && st.db.role(g.id, c.user.id)?.is_none() {
+        let g = st.db.group_by_name(gname).await?;
+        if !c.user.admin && st.db.role(g.id, c.user.id).await?.is_none() {
             return Err(ApiError::forbidden(format!(
                 "you are not a member of {gname}"
             )));
         }
-        st.db.move_project(&p, g.id)?;
+        st.db.move_project(&p, g.id).await?;
         st.audit(
             &c.user,
             "project_move",
             Some(&p),
             None,
             json!({ "group": g.name }),
-        );
+        )
+        .await;
     }
     if b.name.is_some() || b.description.is_some() {
         let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
@@ -2223,10 +2298,13 @@ pub(crate) async fn update_project(
             Some(&p),
             None,
             json!({ "name": b.name }),
-        );
+        )
+        .await;
     }
-    let (row, ..) = st.visible(&c.user, &p)?;
-    let sp = server_project(&st, &c.user, &row)?.ok_or_else(|| ApiError::not_found(&p))?;
+    let (row, ..) = st.visible(&c.user, &p).await?;
+    let sp = server_project(&st, &c.user, &row)
+        .await?
+        .ok_or_else(|| ApiError::not_found(&p))?;
     Ok(Json(sp))
 }
 
@@ -2244,16 +2322,17 @@ pub(crate) async fn delete_project(
     c: Caller,
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<StatusCode> {
-    let (row, access, _) = st.visible(&c.user, &p)?;
+    let (row, access, _) = st.visible(&c.user, &p).await?;
     access.check(Action::Manage).map_err(ApiError::forbidden)?;
-    st.trash_project(&row)?;
+    st.trash_project(&row).await?;
     st.audit(
         &c.user,
         "project_delete",
         Some(&p),
         None,
         json!({ "file": row.file }),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -2261,8 +2340,8 @@ pub(crate) async fn delete_project(
 
 /// Point a slide at its URL on this server (its image's, when linked);
 /// the file path stays private.
-fn public_slide(st: &Server, project: &str, mut s: Slide) -> Slide {
-    s.uri = match st.db.image_of(project, &s.id) {
+async fn public_slide(st: &Server, project: &str, mut s: Slide) -> Slide {
+    s.uri = match st.db.image_of(project, &s.id).await {
         Ok(Some(image)) => image_url(&image),
         _ => slide_url(project, &s.id),
     };
@@ -2282,9 +2361,9 @@ pub(crate) async fn list_slides(
     c: Caller,
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<Vec<SlideRef>>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     let mut v = h.store.list_slides(&p_id(&h)).await?;
-    let links = st.db.image_links(&p)?;
+    let links = st.db.image_links(&p).await?;
     for s in &mut v {
         s.uri = st.client_slide_url(&links, &p, &s.id);
     }
@@ -2329,9 +2408,9 @@ pub(crate) async fn query_slides(
     UrlPath(p): UrlPath<String>,
     Json(q): Json<SlideQuery>,
 ) -> ApiResult<Json<Vec<Slide>>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     let v = h.store.query_slides(&p_id(&h), &q).await?;
-    let links = st.db.image_links(&p)?;
+    let links = st.db.image_links(&p).await?;
     Ok(Json(
         v.into_iter()
             .map(|mut s| {
@@ -2355,12 +2434,10 @@ pub(crate) async fn get_slide(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<Slide>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
-    Ok(Json(public_slide(
-        &st,
-        &p,
-        h.store.get_slide(&p_id(&h), &s).await?,
-    )))
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    Ok(Json(
+        public_slide(&st, &p, h.store.get_slide(&p_id(&h), &s).await?).await,
+    ))
 }
 
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
@@ -2396,20 +2473,24 @@ pub(crate) async fn add_slide(
     }
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     let id = h.store.add_slide(&p_id(&h), b.clone()).await?;
-    st.db.link_images(&p, &[(id.clone(), b.uri.clone())])?;
+    st.db
+        .link_images(&p, &[(id.clone(), b.uri.clone())])
+        .await?;
     st.audit(
         &c.user,
         "slide_add",
         Some(&p),
         Some(&id),
         json!({ "name": b.name, "path": b.uri }),
-    );
+    )
+    .await;
     // A public dataset's streamed slide, added without asking for a check,
     // is marked as released by its publisher; anything else is checked for
     // PHI in the background (docs/phi.md).
     if let Some(ds) = patina_core::setup::marks_public(&b) {
-        st.mark_public_source(&c.user, &p, std::slice::from_ref(&id), ds);
-    } else if st.check_phi_on_add() && st.db.phi(&p, &id).is_ok_and(|s| s == "unknown") {
+        st.mark_public_source(&c.user, &p, std::slice::from_ref(&id), ds)
+            .await;
+    } else if st.check_phi_on_add() && st.db.phi(&p, &id).await.is_ok_and(|s| s == "unknown") {
         st.start_phi_check(&c.user, &p, vec![(id.clone(), b.uri.clone())]);
     }
     Ok(Json(Created { id }))
@@ -2438,8 +2519,9 @@ pub(crate) async fn update_slide(
         Some(&p),
         Some(&s),
         serde_json::to_value(&b).unwrap_or_default(),
-    );
-    Ok(Json(public_slide(&st, &p, out)))
+    )
+    .await;
+    Ok(Json(public_slide(&st, &p, out).await))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -2476,7 +2558,8 @@ pub(crate) async fn remove_slides(
         Some(&p),
         None,
         json!({ "slides": b.slides }),
-    );
+    )
+    .await;
     Ok(Json(Count { count }))
 }
 
@@ -2495,7 +2578,7 @@ pub(crate) async fn list_datasets(
     c: Caller,
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<Vec<Dataset>>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     Ok(Json(h.store.list_datasets(&p_id(&h)).await?))
 }
 
@@ -2534,7 +2617,8 @@ pub(crate) async fn create_dataset(
         Some(&p),
         Some(&d.id),
         json!({ "name": name }),
-    );
+    )
+    .await;
     Ok(Json(d))
 }
 
@@ -2564,7 +2648,8 @@ pub(crate) async fn update_dataset(
         Some(&p),
         Some(&d),
         json!({ "name": b.name }),
-    );
+    )
+    .await;
     Ok(Json(out))
 }
 
@@ -2583,7 +2668,8 @@ pub(crate) async fn delete_dataset(
 ) -> ApiResult<StatusCode> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     h.store.delete_dataset(&p_id(&h), &d).await?;
-    st.audit(&c.user, "dataset_delete", Some(&p), Some(&d), json!({}));
+    st.audit(&c.user, "dataset_delete", Some(&p), Some(&d), json!({}))
+        .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -2610,7 +2696,8 @@ pub(crate) async fn link_slides(
         Some(&p),
         Some(&d),
         json!({ "slides": b.slides }),
-    );
+    )
+    .await;
     Ok(Json(Count { count }))
 }
 
@@ -2637,7 +2724,8 @@ pub(crate) async fn unlink_slides(
         Some(&p),
         Some(&d),
         json!({ "slides": b.slides }),
-    );
+    )
+    .await;
     Ok(Json(Count { count }))
 }
 
@@ -2718,7 +2806,7 @@ pub(crate) async fn register_slides_all(
         .iter()
         .filter_map(|s| Some((s.id.clone()?, s.path.trim().to_owned())))
         .collect();
-    st.db.link_images(&p, &added)?;
+    st.db.link_images(&p, &added).await?;
     if r.dataset_created
         && let Some(d) = &r.dataset
     {
@@ -2728,7 +2816,8 @@ pub(crate) async fn register_slides_all(
             Some(&p),
             Some(&d.id),
             json!({ "name": d.name }),
-        );
+        )
+        .await;
     }
 
     // A public dataset's slides, added without asking for a check, are
@@ -2742,21 +2831,19 @@ pub(crate) async fn register_slides_all(
     if let Some(ds) = patina_core::setup::public_dataset(&b)
         && !public.is_empty()
     {
-        st.mark_public_source(&user, &p, &public, ds);
+        st.mark_public_source(&user, &p, &public, ds).await;
     }
     // Slides never checked are checked for PHI in one background job
     // (docs/phi.md), new or already in the project. A file whose image
     // another project already had checked keeps that image's status.
-    let new: Vec<(String, String)> = r
-        .slides
-        .iter()
-        .filter(|s| !s.public_source)
-        .filter(|s| {
-            s.id.as_deref()
-                .is_some_and(|id| st.db.phi(&p, id).is_ok_and(|s| s == "unknown"))
-        })
-        .filter_map(|s| Some((s.id.clone()?, s.path.trim().to_owned())))
-        .collect();
+    let mut new: Vec<(String, String)> = Vec::new();
+    for s in r.slides.iter().filter(|s| !s.public_source) {
+        if let Some(id) = &s.id
+            && st.db.phi(&p, id).await.is_ok_and(|s| s == "unknown")
+        {
+            new.push((id.clone(), s.path.trim().to_owned()));
+        }
+    }
     if !new.is_empty() && st.check_phi_on_add() {
         st.start_phi_check(&user, &p, new);
     }
@@ -2773,7 +2860,8 @@ pub(crate) async fn register_slides_all(
             "dataset": r.dataset.as_ref().map(|d| &d.id),
             "tags": r.tags,
         }),
-    );
+    )
+    .await;
     Ok(Json(r))
 }
 
@@ -2793,8 +2881,8 @@ pub(crate) async fn list_phi(
     c: Caller,
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<Vec<PhiStatus>>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
-    let mut flags = st.db.phi_states(&p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let mut flags = st.db.phi_states(&p).await?;
     let slides = h.store.list_slides(&p_id(&h)).await?;
     Ok(Json(
         slides
@@ -2859,13 +2947,15 @@ pub(crate) async fn set_phi(
     }
     // contains_phi back to flagged loosens a person's decision: it needs
     // the same right as unknown, and an agent may not do it at all.
-    let looser = b.slides.iter().find(|s| {
-        st.db
-            .phi(&p, s)
-            .is_ok_and(|from| patina_core::setup::phi_loosens(&from, state))
-    });
-    if looser.is_some() {
-        need = Action::Organise;
+    let mut looser = None;
+    for s in &b.slides {
+        if let Ok(from) = st.db.phi(&p, s).await
+            && patina_core::setup::phi_loosens(&from, state)
+        {
+            looser = Some(s);
+            need = Action::Organise;
+            break;
+        }
     }
     let (h, _g, _) = st.writable(&c.user, &p, need).await?;
     if let Some(s) = looser
@@ -2890,16 +2980,14 @@ pub(crate) async fn set_phi(
     // to unknown needs the right to organise every project using it.
     if state == "unknown" && !c.user.admin {
         for s in &b.slides {
-            let Some(image) = st.db.image_of(&p, s)? else {
+            let Some(image) = st.db.image_of(&p, s).await? else {
                 continue;
             };
-            for (q, _) in st.db.image_users(&image)? {
-                let may = st
-                    .db
-                    .project(&q)?
-                    .map(|row| st.access(&c.user, &row))
-                    .transpose()?
-                    .is_some_and(|a| a.allows(Action::Organise));
+            for (q, _) in st.db.image_users(&image).await? {
+                let may = match st.db.project(&q).await? {
+                    Some(row) => st.access(&c.user, &row).await?.allows(Action::Organise),
+                    None => false,
+                };
                 if !may {
                     return Err(ApiError::forbidden(format!(
                         "slide {s} is also used in a project you cannot organise, \
@@ -2909,7 +2997,7 @@ pub(crate) async fn set_phi(
             }
         }
     }
-    let old = st.db.set_phi(&p, &b.slides, state, &c.user.login)?;
+    let old = st.db.set_phi(&p, &b.slides, state, &c.user.login).await?;
     for (s, was) in b.slides.iter().zip(&old) {
         st.audit(
             &c.user,
@@ -2917,7 +3005,8 @@ pub(crate) async fn set_phi(
             Some(&p),
             Some(s),
             json!({ "from": was, "to": state, "reason": b.reason }),
-        );
+        )
+        .await;
     }
     Ok(Json(Count {
         count: b.slides.len(),
@@ -2939,7 +3028,7 @@ pub(crate) async fn list_tags(
     c: Caller,
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<Vec<Tag>>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     Ok(Json(h.store.list_tags(&p_id(&h)).await?))
 }
 
@@ -2991,7 +3080,8 @@ pub(crate) async fn update_tag(
         Some(&p),
         Some(&tag),
         json!({ "name": b.name }),
-    );
+    )
+    .await;
     Ok(Json(t))
 }
 
@@ -3010,7 +3100,8 @@ pub(crate) async fn delete_tag(
 ) -> ApiResult<StatusCode> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     h.store.delete_tag(&p_id(&h), &tag).await?;
-    st.audit(&c.user, "tag_delete", Some(&p), Some(&tag), json!({}));
+    st.audit(&c.user, "tag_delete", Some(&p), Some(&tag), json!({}))
+        .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -3048,7 +3139,8 @@ pub(crate) async fn tag_slides(
         Some(&p),
         None,
         json!({ "slides": b.slides, "add": b.add, "remove": b.remove }),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -3086,7 +3178,7 @@ pub(crate) async fn set_metadata(
         Some(&p),
         None,
         json!({ "slides": b.slides, "source": b.source, "keys": b.pairs.iter().map(|p| &p.0).collect::<Vec<_>>() }),
-    );
+    ).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -3141,7 +3233,8 @@ pub(crate) async fn remove_metadata(
         Some(&p),
         None,
         json!({ "slides": b.slides, "keys": b.keys }),
-    );
+    )
+    .await;
     Ok(Json(Count { count }))
 }
 
@@ -3177,7 +3270,8 @@ pub(crate) async fn replace_metadata_source(
         Some(&p),
         Some(&source),
         json!({ "rows": b.rows.len() }),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -3196,7 +3290,7 @@ pub(crate) async fn load_display(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<Option<DisplaySettings>>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     Ok(Json(h.store.load_display(&p_id(&h), &s).await?))
 }
 
@@ -3231,7 +3325,8 @@ pub(crate) async fn save_display(
         Some(&p),
         None,
         json!({ "slides": b.slides }),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -3248,7 +3343,7 @@ pub(crate) async fn get_thumbnail(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Response> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     match crate::regions::thumbnail(&st, &h, &s).await? {
         Some(png) => Ok(([(header::CONTENT_TYPE, "image/png")], png).into_response()),
         None => Err(ApiError::not_found("no thumbnail yet")),
@@ -3293,7 +3388,7 @@ pub(crate) async fn get_detections(
     UrlPath((p, s)): UrlPath<(String, String)>,
     Query(q): Query<DetectionsQuery>,
 ) -> ApiResult<Response> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     match h.store.load_detections(&p_id(&h), &s).await? {
         Some(data) if q.format == Some(4) => {
             let part = q.part.clone();
@@ -3349,7 +3444,8 @@ pub(crate) async fn set_detections(
         &p,
         &s,
         json!({ "what": "detections", "fingerprint": patina_core::Detections::fingerprint(&body) }),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -3368,7 +3464,7 @@ pub(crate) async fn get_notes(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Response> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     match h.store.load_notes(&p_id(&h), &s).await? {
         Some(json) => Ok(([(header::CONTENT_TYPE, "application/json")], json).into_response()),
         None => Ok(StatusCode::NO_CONTENT.into_response()),
@@ -3389,7 +3485,7 @@ pub(crate) async fn get_notes_rev(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<Value>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     Ok(Json(
         json!({ "rev": h.store.notes_rev(&p_id(&h), &s).await? }),
     ))
@@ -3440,7 +3536,8 @@ pub(crate) async fn change_notes(
         .map_err(ApiError::bad)?;
     let json = set.encode();
     h.store.save_notes(&pid, &s, Some(json.clone())).await?;
-    st.notify_changed(&p, &s, json!({ "what": "notes", "rev": set.rev }));
+    st.notify_changed(&p, &s, json!({ "what": "notes", "rev": set.rev }))
+        .await;
     Ok(Json(json!({
         "applied": applied,
         "notes": serde_json::from_str::<Value>(&json).map_err(ApiError::internal)?,
@@ -3505,7 +3602,7 @@ pub(crate) async fn wait_notes(
     headers: axum::http::HeaderMap,
     Query(q): Query<NotesWait>,
 ) -> ApiResult<Json<Value>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     let by_agent = q.agent.is_some() || headers.contains_key(AGENT_HEADER);
     let who = notes_author(&c.user, by_agent, q.agent.as_deref())?;
     let pid = p_id(&h);
@@ -3587,7 +3684,8 @@ pub(crate) async fn delete_detections(
 ) -> ApiResult<StatusCode> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     h.store.save_detections(&p_id(&h), &s, None).await?;
-    st.notify_changed(&p, &s, json!({ "what": "detections", "fingerprint": null }));
+    st.notify_changed(&p, &s, json!({ "what": "detections", "fingerprint": null }))
+        .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -3604,7 +3702,7 @@ pub(crate) async fn list_trash(
     c: Caller,
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<Vec<TrashEntry>>> {
-    let (_, access, h) = st.visible(&c.user, &p)?;
+    let (_, access, h) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
@@ -3646,7 +3744,8 @@ pub(crate) async fn relink(
         Some(&p),
         None,
         json!({ "from": b.from, "to": b.to, "count": count }),
-    );
+    )
+    .await;
     Ok(Json(Count { count }))
 }
 
@@ -3665,7 +3764,7 @@ pub(crate) async fn load_annotations(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<AnnotationSet>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     Ok(Json(h.store.load_annotations(&p_id(&h), &s).await?))
 }
 
@@ -3735,16 +3834,21 @@ pub(crate) async fn save_annotations(
         )?;
     let json_text = features.to_string();
     let n = features["features"].as_array().map_or(0, Vec::len);
-    let usage = st.check_annotation_limits(&c.user, &p, &s, &features)?;
+    let usage = st
+        .check_annotation_limits(&c.user, &p, &s, &features)
+        .await?;
     let revision = h
         .store
         .save_annotations(&pid, &s, features, b.base_revision)
         .await?;
     st.db
-        .add_revision(&p, &s, revision, &c.user.login, via, n, &json_text)?;
-    st.prune_revisions(&p, &s);
+        .add_revision(&p, &s, revision, &c.user.login, via, n, &json_text)
+        .await?;
+    st.prune_revisions(&p, &s).await;
     if let Some(bytes) = usage {
-        st.db.set_annotation_usage(&c.user.login, &p, &s, bytes)?;
+        st.db
+            .set_annotation_usage(&c.user.login, &p, &s, bytes)
+            .await?;
     }
     st.audit(
         &c.user,
@@ -3758,12 +3862,14 @@ pub(crate) async fn save_annotations(
             "deleted": changes.deleted,
             "via": via,
         }),
-    );
+    )
+    .await;
     st.notify_changed(
         &p,
         &s,
         json!({ "what": "annotations", "revision": revision }),
-    );
+    )
+    .await;
     Ok(Json(Saved { revision }))
 }
 
@@ -3780,8 +3886,8 @@ pub(crate) async fn annotation_revisions(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<Vec<RevisionInfo>>> {
-    st.visible(&c.user, &p)?;
-    Ok(Json(st.db.revisions(&p, &s)?))
+    st.visible(&c.user, &p).await?;
+    Ok(Json(st.db.revisions(&p, &s).await?))
 }
 
 #[utoipa::path(
@@ -3797,10 +3903,11 @@ pub(crate) async fn annotations_at(
     c: Caller,
     UrlPath((p, s, r)): UrlPath<(String, String, u64)>,
 ) -> ApiResult<Json<AnnotationSet>> {
-    st.visible(&c.user, &p)?;
+    st.visible(&c.user, &p).await?;
     let text = st
         .db
-        .revision(&p, &s, r)?
+        .revision(&p, &s, r)
+        .await?
         .ok_or_else(|| ApiError::not_found(format!("revision {r}")))?;
     let features = serde_json::from_str(&text).map_err(ApiError::internal)?;
     Ok(Json(AnnotationSet {
@@ -3817,7 +3924,7 @@ pub(crate) async fn slide_source(
     p: &str,
     s: &str,
 ) -> ApiResult<(String, Arc<dyn TileSource>)> {
-    let (_, _, h) = st.visible(&c.user, p)?;
+    let (_, _, h) = st.visible(&c.user, p).await?;
     let slide = h.store.get_slide(&p_id(&h), &s.to_owned()).await?;
     open_cached(st, slide.uri).await
 }
@@ -3832,14 +3939,14 @@ pub(crate) async fn image_source(
     c: Option<&Caller>,
     image: &str,
 ) -> ApiResult<(String, Arc<dyn TileSource>, bool)> {
-    if let Some(row) = st.db.image(image)?
+    if let Some(row) = st.db.image(image).await?
         && st.cfg.slides.is_public(&row.uri, &row.phi)
     {
         let (uri, source) = open_cached(st, row.uri).await?;
         return Ok((uri, source, true));
     }
     let c = c.ok_or_else(|| ApiError::unauthorized("sign in first"))?;
-    let row = st.image_visible(&c.user, image)?;
+    let row = st.image_visible(&c.user, image).await?;
     let (uri, source) = open_cached(st, row.uri).await?;
     Ok((uri, source, false))
 }
@@ -3961,7 +4068,7 @@ pub(crate) async fn slide_tile(
     }
     let out = tile_response(&st, uri, source, channels, view, level, col, row, false).await?;
     if agent {
-        crate::regions::record_tile(&st, &c, (&p, &s), &info, (level, col, row))?;
+        crate::regions::record_tile(&st, &c, (&p, &s), &info, (level, col, row)).await?;
     }
     Ok(out)
 }
@@ -4289,17 +4396,17 @@ pub(crate) async fn audit_log(
 ) -> ApiResult<Json<Vec<AuditEntry>>> {
     match &q.project {
         Some(p) => {
-            let (_, access, _) = st.visible(&c.user, p)?;
+            let (_, access, _) = st.visible(&c.user, p).await?;
             access.check(Action::Manage).map_err(ApiError::forbidden)?;
         }
         None => require_admin(&c.user)?,
     }
     let limit = q.limit.unwrap_or(200).min(1000);
-    Ok(Json(st.db.audit_log(
-        q.project.as_deref(),
-        q.before,
-        limit,
-    )?))
+    Ok(Json(
+        st.db
+            .audit_log(q.project.as_deref(), q.before, limit)
+            .await?,
+    ))
 }
 
 /// The `/api/v1` routes.
@@ -4490,12 +4597,8 @@ pub fn app(server: Arc<Server>) -> Router {
         let s = server.clone();
         rt.spawn(async move {
             loop {
-                let st = s.clone();
-                let _ = tokio::task::spawn_blocking(move || {
-                    st.expire_idle_projects();
-                    st.close_finished_guests();
-                })
-                .await;
+                s.expire_idle_projects().await;
+                s.close_finished_guests().await;
                 tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
             }
         });

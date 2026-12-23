@@ -37,20 +37,23 @@ fn lab(access_log: AccessLogConfig) -> Lab {
         .unwrap(),
     );
     let hash = auth::hash_password(PASSWORD).unwrap();
-    let g = state
-        .db
-        .create_group("lab", "", PermissionLevel::ReadOnly)
-        .unwrap();
+    let g =
+        patina_server::wait(state.db.create_group("lab", "", PermissionLevel::ReadOnly)).unwrap();
     for login in ["alice", "bob", "root"] {
-        let u = state
-            .db
-            .create_user(login, login, Some(&hash), login == "root")
-            .unwrap();
-        state
-            .db
-            .add_token(u.id, &auth::token_hash(&token(login)), "test")
-            .unwrap();
-        state.db.set_member(g.id, u.id, GroupRole::Member).unwrap();
+        let u = patina_server::wait(state.db.create_user(
+            login,
+            login,
+            Some(&hash),
+            login == "root",
+        ))
+        .unwrap();
+        patina_server::wait(
+            state
+                .db
+                .add_token(u.id, &auth::token_hash(&token(login)), "test"),
+        )
+        .unwrap();
+        patina_server::wait(state.db.set_member(g.id, u.id, GroupRole::Member)).unwrap();
     }
     let server = patina_server::spawn(state.clone()).unwrap();
     let alice =

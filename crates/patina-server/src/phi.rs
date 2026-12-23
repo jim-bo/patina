@@ -105,23 +105,24 @@ impl Server {
     /// Mark slides added from public dataset `dataset` as `public_source`
     /// (never over a status already set), recorded and audited as the
     /// person who added them.
-    pub(crate) fn mark_public_source(
+    pub(crate) async fn mark_public_source(
         &self,
         user: &User,
         project: &str,
         slides: &[String],
         dataset: &str,
     ) {
-        let fresh: Vec<String> = slides
-            .iter()
-            .filter(|s| self.db.phi(project, s).is_ok_and(|p| p == "unknown"))
-            .cloned()
-            .collect();
+        let mut fresh = Vec::new();
+        for s in slides {
+            if self.db.phi(project, s).await.is_ok_and(|p| p == "unknown") {
+                fresh.push(s.clone());
+            }
+        }
         if fresh.is_empty() {
             return;
         }
         let state = patina_core::setup::PUBLIC_SOURCE;
-        match self.db.set_phi(project, &fresh, state, &user.login) {
+        match self.db.set_phi(project, &fresh, state, &user.login).await {
             Ok(old) => {
                 for (s, was) in fresh.iter().zip(&old) {
                     self.audit(
@@ -134,7 +135,7 @@ impl Server {
                             "to": state,
                             "reason": format!("public dataset {dataset}, added without a PHI check"),
                         }),
-                    );
+                    ).await;
                 }
             }
             Err(e) => log::warn!("{project}: could not mark public slides: {e}"),
@@ -177,13 +178,13 @@ impl Server {
     /// slides it had not come to yet.
     pub(crate) fn phi_work_again(self: &Arc<Self>, job: &Job) -> Option<Work> {
         let project = job.spec.project.clone()?;
-        let user = self.db.user_by_login(&job.spec.user).ok()?;
+        let user = crate::sync::wait(self.db.user_by_login(&job.spec.user)).ok()?;
         let want: std::collections::HashSet<&str> = job.spec.task.as_ref()?["slides"]
             .as_array()?
             .iter()
             .filter_map(Value::as_str)
             .collect();
-        let (_, _, h) = self.visible(&user, &project).ok()?;
+        let (_, _, h) = crate::sync::wait(self.visible(&user, &project)).ok()?;
         let all = block_on(h.store.query_slides(&p_id(&h), &SlideQuery::default())).ok()?;
         let left = all
             .into_iter()
@@ -272,8 +273,8 @@ impl Server {
                 overview: true,
             },
         );
-        let user = self.db.user_by_login(login).map_err(|e| e.to_string())?;
-        let (_, _, h) = self.visible(&user, project).map_err(|e| e.message)?;
+        let user = crate::sync::wait(self.db.user_by_login(login)).map_err(|e| e.to_string())?;
+        let (_, _, h) = crate::sync::wait(self.visible(&user, project)).map_err(|e| e.message)?;
         let done = {
             let _guard = h.write.blocking_lock();
             h.store.set_actor(&user.login);
@@ -286,14 +287,16 @@ impl Server {
             .map_err(|e| e.to_string())?
         };
         let state = report.status.as_str();
-        let was = self.db.phi(project, slide).map_err(|e| e.to_string())?;
+        let was = crate::sync::wait(self.db.phi(project, slide)).map_err(|e| e.to_string())?;
         let set = REPLACEABLE.contains(&was.as_str());
         if set && was != state {
-            self.db
-                .set_phi(project, &[slide.to_owned()], state, CHECKER)
-                .map_err(|e| e.to_string())?;
+            crate::sync::wait(
+                self.db
+                    .set_phi(project, &[slide.to_owned()], state, CHECKER),
+            )
+            .map_err(|e| e.to_string())?;
         }
-        self.audit(
+        crate::sync::wait(self.audit(
             &user,
             "phi_check",
             Some(project),
@@ -304,7 +307,7 @@ impl Server {
                 "rules": report.rules_version,
                 "phi": if set { state } else { was.as_str() },
             }),
-        );
+        ));
         Ok(json!({
             "slide": slide,
             "status": state,
@@ -370,14 +373,15 @@ async fn slides_and_status(
     Vec<patina_core::Slide>,
     std::collections::BTreeMap<String, String>,
 )> {
-    let (_, _, h) = st.visible(&c.user, p)?;
+    let (_, _, h) = st.visible(&c.user, p).await?;
     let slides = h
         .store
         .query_slides(&p_id(&h), &patina_core::project::SlideQuery::default())
         .await?;
     let phi = st
         .db
-        .phi_states(p)?
+        .phi_states(p)
+        .await?
         .into_iter()
         .map(|(k, (v, _, _))| (k, v))
         .collect();
@@ -484,7 +488,8 @@ pub(crate) async fn certificate(
             "complete": cert["complete"],
             "verified": q.verify == Some(true),
         }),
-    );
+    )
+    .await;
     Ok(Json(cert))
 }
 

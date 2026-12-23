@@ -238,7 +238,7 @@ fn read_line_hidden() -> std::io::Result<String> {
 }
 
 /// Admin commands that work on the database directly.
-fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
+async fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
     let db = Db::open(data).map_err(|e| e.to_string())?;
     let e = |e: patina_core::PatinaError| e.to_string();
     let flag = |f: &str| rest.iter().any(|a| a == f);
@@ -251,7 +251,7 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
     let words: Vec<&str> = rest.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["user", "list", ..] => {
-            for u in db.list_users().map_err(e)? {
+            for u in db.list_users().await.map_err(e)? {
                 println!(
                     "{}\t{}{}{}",
                     u.login,
@@ -265,6 +265,7 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
             let hash = auth::hash_password(&read_password()?).map_err(e)?;
             let name = opt("--name").unwrap_or_default();
             db.create_user(login, &name, Some(&hash), flag("--admin"))
+                .await
                 .map_err(e)?;
             db.audit(
                 "cli",
@@ -273,14 +274,15 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 Some(login),
                 serde_json::json!({ "admin": flag("--admin") }),
             )
+            .await
             .map_err(e)?;
             println!("added {login}");
         }
         ["user", "link", login, issuer, subject, ..] => {
             // Ties an existing account (say, one with a password) to a
             // single sign-on identity; never done by matching e-mail.
-            let u = db.user_by_login(login).map_err(e)?;
-            db.link_oidc(u.id, issuer, subject).map_err(e)?;
+            let u = db.user_by_login(login).await.map_err(e)?;
+            db.link_oidc(u.id, issuer, subject).await.map_err(e)?;
             db.audit(
                 "cli",
                 "user_link",
@@ -288,11 +290,12 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 Some(login),
                 serde_json::json!({ "issuer": issuer, "subject": subject }),
             )
+            .await
             .map_err(e)?;
             println!("{login} now signs in as {subject} at {issuer}");
         }
         ["user", "token", login, ..] => {
-            let u = db.user_by_login(login).map_err(e)?;
+            let u = db.user_by_login(login).await.map_err(e)?;
             if u.disabled {
                 return Err(format!("the account {login} is disabled"));
             }
@@ -305,6 +308,7 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
             );
             let token = auth::new_token().map_err(e)?;
             db.add_session(u.id, &auth::token_hash(&token), "cli", Some(&until), None)
+                .await
                 .map_err(e)?;
             db.audit(
                 "cli",
@@ -313,14 +317,15 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 Some(login),
                 serde_json::json!({ "expires_at": until }),
             )
+            .await
             .map_err(e)?;
             eprintln!("Works as {login} until {until}. Shown this once:");
             println!("{token}");
         }
         ["user", "password", login, ..] => {
-            let u = db.user_by_login(login).map_err(e)?;
+            let u = db.user_by_login(login).await.map_err(e)?;
             let hash = auth::hash_password(&read_password()?).map_err(e)?;
-            db.set_password_hash(u.id, &hash, None).map_err(e)?;
+            db.set_password_hash(u.id, &hash, None).await.map_err(e)?;
             db.audit(
                 "cli",
                 "user_password",
@@ -328,11 +333,12 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 Some(login),
                 serde_json::json!({}),
             )
+            .await
             .map_err(e)?;
             println!("password changed for {login}; they are signed out everywhere");
         }
         ["ai", "list", ..] => {
-            for a in db.ai_connections().map_err(e)? {
+            for a in db.ai_connections().await.map_err(e)? {
                 println!(
                     "{}\t{}\t{}\t{}\tapproved by {} on {}\t{}",
                     a.id,
@@ -363,7 +369,7 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 note: opt("--note").unwrap_or_default(),
                 expires_at: opt("--until"),
             })?;
-            let a = db.add_ai_connection(&c, "cli").map_err(e)?;
+            let a = db.add_ai_connection(&c, "cli").await.map_err(e)?;
             db.audit(
                 "cli",
                 "ai_approve",
@@ -371,6 +377,7 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 Some(&a.id.to_string()),
                 serde_json::json!(c),
             )
+            .await
             .map_err(e)?;
             println!("approved {} as AI connection {}", a.name, a.id);
         }
@@ -379,7 +386,7 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
             let days = opt("--days").map_or(Ok(90), |d| {
                 d.parse().map_err(|_| format!("--days {d}: not a number"))
             })?;
-            let (token, until) = crate::agents::issue(&db, id, login, days)?;
+            let (token, until) = crate::agents::issue(&db, id, login, days).await?;
             db.audit(
                 "cli",
                 "ai_token",
@@ -387,14 +394,15 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 Some(&id.to_string()),
                 serde_json::json!({ "login": login, "expires_at": until }),
             )
+            .await
             .map_err(e)?;
             eprintln!("Works at /mcp until {until}. Shown this once:");
             println!("{token}");
         }
         ["ai", "end", id, ..] => {
             let id: i64 = id.parse().map_err(|_| format!("{id} is not an id"))?;
-            let a = db.ai_connection(id).map_err(e)?;
-            db.end_ai_connection(id, "cli").map_err(e)?;
+            let a = db.ai_connection(id).await.map_err(e)?;
+            db.end_ai_connection(id, "cli").await.map_err(e)?;
             db.audit(
                 "cli",
                 "ai_end",
@@ -402,13 +410,15 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 Some(&id.to_string()),
                 serde_json::json!({}),
             )
+            .await
             .map_err(e)?;
             println!("ended {}: its tokens no longer work", a.name);
         }
         ["group", "list", ..] => {
-            for g in db.list_groups().map_err(e)? {
+            for g in db.list_groups().await.map_err(e)? {
                 let members: Vec<String> = db
                     .members(g.id)
+                    .await
                     .map_err(e)?
                     .into_iter()
                     .map(|m| match m.role {
@@ -424,7 +434,7 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 .as_deref()
                 .and_then(PermissionLevel::parse)
                 .ok_or("--level needs private, read-only, read-annotate or read-write")?;
-            db.create_group(name, "", level).map_err(e)?;
+            db.create_group(name, "", level).await.map_err(e)?;
             db.audit(
                 "cli",
                 "group_create",
@@ -432,14 +442,15 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 Some(name),
                 serde_json::json!({ "level": level }),
             )
+            .await
             .map_err(e)?;
             println!("added group {name} ({})", level.as_str());
         }
         ["group", "member", group, login, ..] => {
-            let g = db.group_by_name(group).map_err(e)?;
-            let u = db.user_by_login(login).map_err(e)?;
+            let g = db.group_by_name(group).await.map_err(e)?;
+            let u = db.user_by_login(login).await.map_err(e)?;
             if flag("--remove") {
-                db.remove_member(g.id, u.id).map_err(e)?;
+                db.remove_member(g.id, u.id).await.map_err(e)?;
                 db.audit(
                     "cli",
                     "member_remove",
@@ -447,6 +458,7 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                     Some(group),
                     serde_json::json!({ "user": login }),
                 )
+                .await
                 .map_err(e)?;
                 println!("removed {login} from {group}");
             } else {
@@ -455,7 +467,7 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                 } else {
                     GroupRole::Member
                 };
-                db.set_member(g.id, u.id, role).map_err(e)?;
+                db.set_member(g.id, u.id, role).await.map_err(e)?;
                 db.audit(
                     "cli",
                     "member_set",
@@ -463,6 +475,7 @@ fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
                     Some(group),
                     serde_json::json!({ "user": login, "role": role }),
                 )
+                .await
                 .map_err(e)?;
                 println!(
                     "{login} is now a{} of {group}",
@@ -907,7 +920,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         a.rest.first().map(String::as_str),
         Some("user" | "group" | "ai")
     ) {
-        return admin(&data, &a.rest);
+        return crate::sync::wait(admin(&data, &a.rest));
     }
     if a.rest.first().map(String::as_str) == Some("access-log") {
         return access_log(&data, &a.rest[1..]);
@@ -999,7 +1012,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         return crate::publish::main(Arc::new(server), &a.rest[1..]);
     }
     if phi_mode {
-        let ended = server.db.end_endless_tokens().map_err(|e| e.to_string())?;
+        let ended = crate::sync::wait(server.db.end_endless_tokens()).map_err(|e| e.to_string())?;
         if ended > 0 {
             println!("PHI mode: ended {ended} sign-ins that had no end");
         }
@@ -1010,7 +1023,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         );
     }
     log_models(&server);
-    if server.db.user_count().map_err(|e| e.to_string())? == 0 {
+    if crate::sync::wait(server.db.user_count()).map_err(|e| e.to_string())? == 0 {
         eprintln!(
             "No accounts yet. Add an administrator with:\n  patina-server --data {} user add LOGIN --admin",
             data.display()
@@ -1119,17 +1132,17 @@ pub fn local_ai(data: &std::path::Path, args: &[String]) -> Result<(), String> {
         // The app may be used without its server ever having run.
         let login = local_login();
         let db = Db::open(data).map_err(|e| e.to_string())?;
-        match db.user_by_login(&login) {
+        match crate::sync::wait(db.user_by_login(&login)) {
             Ok(_) => {}
             Err(patina_core::PatinaError::NotFound(_)) => {
-                db.create_user(&login, &login, None, true)
+                crate::sync::wait(db.create_user(&login, &login, None, true))
                     .map_err(|e| e.to_string())?;
             }
             Err(e) => return Err(e.to_string()),
         }
         rest.insert(3, login);
     }
-    admin(data, &rest)
+    crate::sync::wait(admin(data, &rest))
 }
 
 fn serve(args: Vec<String>) -> Result<(), String> {
@@ -1241,9 +1254,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
     {
         server.viewers.set_launcher(std::env::current_exe().ok());
     }
-    server
-        .setup_single_user(&login)
-        .map_err(|e| e.to_string())?;
+    crate::sync::wait(server.setup_single_user(&login)).map_err(|e| e.to_string())?;
     let token_file = data.join(crate::local::MCP_TOKEN);
     println!(
         "Signed in as {login}. Agents' token in {}",
@@ -1261,7 +1272,7 @@ fn serve(args: Vec<String>) -> Result<(), String> {
     );
     if has_web {
         // One-time, short-lived: the account has no password to type.
-        let code = server.sign_in_code(&login).map_err(|e| e.to_string())?;
+        let code = crate::sync::wait(server.sign_in_code(&login)).map_err(|e| e.to_string())?;
         println!("Open Patina in a browser: {scheme}://{addr}/app/#sign-in={code}");
         println!(
             "The link works once, for 10 minutes. For another, run `patina serve` again in a new terminal."

@@ -49,24 +49,19 @@ fn lab_with(keep_public_studies: bool) -> Lab {
     config.dicom.keep_public_studies = keep_public_studies;
     let server = Arc::new(Server::new(config).unwrap());
     let hash = auth::hash_password(PASSWORD).unwrap();
-    let lab = server
-        .db
-        .create_group("lab", "", PermissionLevel::ReadOnly)
-        .unwrap();
+    let lab =
+        patina_server::wait(server.db.create_group("lab", "", PermissionLevel::ReadOnly)).unwrap();
     for login in ["alice", "bob", "carol"] {
-        let u = server
-            .db
-            .create_user(login, login, Some(&hash), false)
-            .unwrap();
-        server
-            .db
-            .add_token(u.id, &auth::token_hash(&token(login)), "test")
-            .unwrap();
-        if login != "carol" {
+        let u =
+            patina_server::wait(server.db.create_user(login, login, Some(&hash), false)).unwrap();
+        patina_server::wait(
             server
                 .db
-                .set_member(lab.id, u.id, GroupRole::Member)
-                .unwrap();
+                .add_token(u.id, &auth::token_hash(&token(login)), "test"),
+        )
+        .unwrap();
+        if login != "carol" {
+            patina_server::wait(server.db.set_member(lab.id, u.id, GroupRole::Member)).unwrap();
         }
     }
     let server = patina_server::spawn(server).unwrap();
@@ -875,10 +870,7 @@ fn deleting_a_project_lets_go_of_its_studies() {
 
     delete_project(&lab, &lab.project);
     assert!(
-        lab.server
-            .server
-            .db
-            .dicom_studies(&lab.project)
+        patina_server::wait(lab.server.server.db.dicom_studies(&lab.project))
             .unwrap()
             .is_empty()
     );
@@ -895,11 +887,7 @@ fn a_public_study_is_kept_only_when_the_setting_says_so() {
     for keep in [false, true] {
         let lab = lab_with(keep);
         assert_eq!(store_phantom(&lab, &lab.project), 200);
-        lab.server
-            .server
-            .db
-            .mark_dicom_public(STUDY, "idc")
-            .unwrap();
+        patina_server::wait(lab.server.server.db.mark_dicom_public(STUDY, "idc")).unwrap();
         delete_project(&lab, &lab.project);
         assert_eq!(
             archive_files(&lab),
@@ -1297,11 +1285,13 @@ fn idc_search_and_pull_checks() {
         403,
         "bob may only read the project"
     );
-    lab.server
-        .server
-        .db
-        .claim_dicom_study(&lab.other, "1.2.3.2", "alice")
-        .unwrap();
+    patina_server::wait(
+        lab.server
+            .server
+            .db
+            .claim_dicom_study(&lab.other, "1.2.3.2", "alice"),
+    )
+    .unwrap();
     assert_eq!(
         pull(&lab.project, "alice", r#"{"studies":["1.2.3.2"]}"#),
         403,

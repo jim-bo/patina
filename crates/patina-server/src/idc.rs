@@ -488,7 +488,7 @@ pub(crate) async fn import(
     UrlPath(p): UrlPath<String>,
     Json(body): Json<ImportBody>,
 ) -> ApiResult<Json<JobStatus>> {
-    let (_, access, _) = st.visible(&c.user, &p)?;
+    let (_, access, _) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
@@ -527,7 +527,7 @@ pub(crate) async fn import(
         )));
     }
     for study in picked.iter().map(|s| &s.study_uid) {
-        if st.db.dicom_study_holder_other(&p, study)? {
+        if st.db.dicom_study_holder_other(&p, study).await? {
             return Err(ApiError::forbidden(format!(
                 "another project holds study {study}"
             )));
@@ -562,7 +562,7 @@ pub(crate) async fn import(
             let (mut stored, mut failed, mut bytes) = (0usize, Vec::<String>::new(), 0u64);
             let mut reused = 0usize;
             for study in &studies {
-                if let Err(e) = st2.db.mark_dicom_public(study, "idc") {
+                if let Err(e) = crate::sync::wait(st2.db.mark_dicom_public(study, "idc")) {
                     log::warn!("study {study}: {e}");
                 }
             }
@@ -579,7 +579,7 @@ pub(crate) async fn import(
                 if s.instances > 0
                     && have as i64 >= s.instances
                     && !matches!(
-                        st2.db.claim_dicom_study(&p, &s.study_uid, &user.login),
+                        crate::sync::wait(st2.db.claim_dicom_study(&p, &s.study_uid, &user.login)),
                         Ok(crate::db::Claim::Taken) | Err(_)
                     )
                 {
@@ -610,13 +610,13 @@ pub(crate) async fn import(
                 bytes += r.bytes;
                 failed.extend(r.failed);
             }
-            st2.audit(
+            crate::sync::wait(st2.audit(
                 &user,
                 "dicom.idc_import",
                 Some(&p),
                 studies.first().map(String::as_str),
                 json!({"stored": stored, "reused": reused, "failed": failed.len(), "studies": studies}),
-            );
+            ));
             Ok(json!({
                 "stored": stored,
                 "reused": reused,

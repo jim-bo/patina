@@ -155,7 +155,7 @@ impl Access {
         let done = if always {
             self.log.write(e).map(|_| ()).map_err(|e| e.to_string())
         } else {
-            self.log.write_once(e, |_| {})
+            self.log.write_once(e)
         };
         if let Err(e) = done {
             log::error!("{e}");

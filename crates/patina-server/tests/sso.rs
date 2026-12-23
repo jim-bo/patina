@@ -263,10 +263,7 @@ fn broker_refuses_bad_requests() {
 
 fn add_user(server: &Server, login: &str) {
     let hash = auth::hash_password(PASSWORD).unwrap();
-    server
-        .db
-        .create_user(login, login, Some(&hash), false)
-        .unwrap();
+    patina_server::wait(server.db.create_user(login, login, Some(&hash), false)).unwrap();
 }
 
 #[test]
@@ -322,7 +319,7 @@ fn device_sign_in_with_a_password() {
     std::thread::sleep(Duration::from_secs(5));
     assert!(dev.poll().is_err());
 
-    let log = t.server.db.audit_log(None, None, 100).unwrap();
+    let log = patina_server::wait(t.server.db.audit_log(None, None, 100)).unwrap();
     assert!(
         log.iter()
             .any(|e| e.action == "device_approve" && e.actor == "dana")
@@ -363,10 +360,7 @@ fn passwords_can_be_turned_off_except_for_admins() {
     ));
     add_user(&t.server, "erin");
     let hash = auth::hash_password(PASSWORD).unwrap();
-    t.server
-        .db
-        .create_user("root", "Root", Some(&hash), true)
-        .unwrap();
+    patina_server::wait(t.server.db.create_user("root", "Root", Some(&hash), true)).unwrap();
     let opts = ConnectOptions::default();
     let info = patina_remote::server_info(&t.url, &opts).unwrap();
     assert_eq!(info.sign_in, ["oidc"]);
@@ -457,11 +451,13 @@ fn kc_server(data: &Path, providers: Vec<ProviderConfig>) -> patina_server::Back
         },
     ));
     for g in ["pathology", "manual"] {
-        if t.server.db.group_by_name(g).is_err() {
-            t.server
-                .db
-                .create_group(g, "", PermissionLevel::ReadAnnotate)
-                .unwrap();
+        if patina_server::wait(t.server.db.group_by_name(g)).is_err() {
+            patina_server::wait(
+                t.server
+                    .db
+                    .create_group(g, "", PermissionLevel::ReadAnnotate),
+            )
+            .unwrap();
         }
     }
     t
@@ -518,7 +514,7 @@ fn keycloak_desktop_sign_in_maps_groups() {
             ("pathology".to_owned(), GroupRole::Member),
         ]
     );
-    let lung = t.server.db.group_by_name("Study lung").unwrap();
+    let lung = patina_server::wait(t.server.db.group_by_name("Study lung")).unwrap();
     assert_eq!(lung.level, PermissionLevel::ReadAnnotate);
 
     let bob = desktop_sign_in(&t.url, "kc", "bob", "bob-password").unwrap();
@@ -532,7 +528,7 @@ fn keycloak_desktop_sign_in_maps_groups() {
     let again = desktop_sign_in(&t.url, "kc", "alice", "alice-password").unwrap();
     assert_eq!(again.me().user.id, alice.me().user.id);
 
-    let log = t.server.db.audit_log(None, None, 200).unwrap();
+    let log = patina_server::wait(t.server.db.audit_log(None, None, 200)).unwrap();
     for action in [
         "user_create",
         "group_create",
@@ -557,16 +553,10 @@ fn keycloak_sync_on_login_keeps_hand_made_memberships() {
         let id = alice.me().user.id;
         // An administrator adds alice to a group by hand, and changes her
         // role in a mapped one: both are now hand-made.
-        let manual = t.server.db.group_by_name("manual").unwrap();
-        t.server
-            .db
-            .set_member(manual.id, id, GroupRole::Member)
-            .unwrap();
-        let path = t.server.db.group_by_name("pathology").unwrap();
-        t.server
-            .db
-            .set_member(path.id, id, GroupRole::Owner)
-            .unwrap();
+        let manual = patina_server::wait(t.server.db.group_by_name("manual")).unwrap();
+        patina_server::wait(t.server.db.set_member(manual.id, id, GroupRole::Member)).unwrap();
+        let path = patina_server::wait(t.server.db.group_by_name("pathology")).unwrap();
+        patina_server::wait(t.server.db.set_member(path.id, id, GroupRole::Owner)).unwrap();
     }
     // The site drops the study rule. Signing in again removes the
     // membership the mapping made and keeps the hand-made ones.
@@ -607,13 +597,13 @@ fn keycloak_refusals() {
     assert!(e.to_string().contains("no Patina account"), "{e}");
     // A user disabled in Patina cannot sign in through the provider.
     let carol = desktop_sign_in(&t.url, "kc", "carol", "carol-password").unwrap();
-    t.server.db.set_disabled(carol.me().user.id, true).unwrap();
+    patina_server::wait(t.server.db.set_disabled(carol.me().user.id, true)).unwrap();
     let e = desktop_sign_in(&t.url, "kc", "carol", "carol-password")
         .err()
         .unwrap();
     assert!(e.to_string().contains("disabled"), "{e}");
     // Groups the server does not have are skipped, not created.
-    assert!(t.server.db.group_by_name("patina-admins").is_err());
+    assert!(patina_server::wait(t.server.db.group_by_name("patina-admins")).is_err());
 }
 
 #[test]

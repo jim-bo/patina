@@ -130,7 +130,7 @@ impl Server {
         project: &str,
         slide: &str,
     ) -> Result<Arc<dyn TileSource>, String> {
-        let (_, _, h) = self.visible(user, project).map_err(|e| e.message)?;
+        let (_, _, h) = crate::sync::wait(self.visible(user, project)).map_err(|e| e.message)?;
         let rec =
             block_on(h.store.get_slide(&p_id(&h), &slide.to_owned())).map_err(|e| e.to_string())?;
         let source = self.open_source(&rec.uri).map_err(|e| e.to_string())?;
@@ -145,7 +145,7 @@ impl Server {
         project: &str,
         slide: &str,
     ) -> Result<Detections, String> {
-        let (_, _, h) = self.visible(user, project).map_err(|e| e.message)?;
+        let (_, _, h) = crate::sync::wait(self.visible(user, project)).map_err(|e| e.message)?;
         match block_on(h.store.load_detections(&p_id(&h), &slide.to_owned()))
             .map_err(|e| e.to_string())?
         {
@@ -164,11 +164,12 @@ impl Server {
         slide: &str,
         f: impl FnOnce(&mut Detections) -> R,
     ) -> Result<R, String> {
-        let user = self.db.user_by_login(user).map_err(|e| e.to_string())?;
+        let user = crate::sync::wait(self.db.user_by_login(user)).map_err(|e| e.to_string())?;
         if user.disabled {
             return Err(format!("{} is disabled; results not stored", user.login));
         }
-        let (_, access, h) = self.visible(&user, project).map_err(|e| e.message)?;
+        let (_, access, h) =
+            crate::sync::wait(self.visible(&user, project)).map_err(|e| e.message)?;
         access
             .check(Action::Annotate)
             .map_err(|e| format!("results not stored: {e}"))?;
@@ -185,11 +186,11 @@ impl Server {
         let data = (!dets.is_empty()).then(|| dets.encode());
         let fingerprint = data.as_deref().map(Detections::fingerprint);
         block_on(h.store.save_detections(&pid, &slide, data)).map_err(|e| e.to_string())?;
-        self.notify_changed(
+        crate::sync::wait(self.notify_changed(
             project,
             &slide,
             serde_json::json!({ "what": "detections", "fingerprint": fingerprint }),
-        );
+        ));
         Ok(r)
     }
 
@@ -212,7 +213,7 @@ impl Server {
         if spec.kind != "detect" {
             return None;
         }
-        let user = self.db.user_by_login(&spec.user).ok()?;
+        let user = crate::sync::wait(self.db.user_by_login(&spec.user)).ok()?;
         let det = self.detector(spec.detector.as_deref()?).ok()?;
         det.available().ok()?;
         let params = spec
@@ -248,13 +249,13 @@ impl Server {
                 "job": s.id, "kind": s.kind, "detector": s.detector,
                 "seconds": s.seconds, "result": s.result, "error": s.error,
             });
-            if let Err(e) = st.db.audit(
+            if let Err(e) = crate::sync::wait(st.db.audit(
                 &s.user,
                 action,
                 s.project.as_deref(),
                 s.slide.as_deref(),
                 detail,
-            ) {
+            )) {
                 log::error!("audit log: {e}");
             }
         }));
@@ -358,7 +359,8 @@ pub(crate) async fn download_models(
         None,
         None,
         json!({ "models": names }),
-    );
+    )
+    .await;
     let server = st.clone();
     let job = st.jobs.submit(
         JobSpec {
@@ -420,7 +422,7 @@ pub(crate) async fn start_analysis(
             "Cell detection and measuring are not open to everyone on this server",
         ));
     }
-    let (_, access, h) = st.visible(&c.user, &p)?;
+    let (_, access, h) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Annotate)
         .map_err(|e| ApiError::forbidden(format!("analysis stores detections: {e}")))?;
@@ -573,7 +575,8 @@ pub(crate) async fn start_analysis(
     };
     let mut detail = detail;
     detail["job"] = json!(job.id);
-    st.audit(&c.user, "analysis_start", Some(&p), Some(&s), detail);
+    st.audit(&c.user, "analysis_start", Some(&p), Some(&s), detail)
+        .await;
     Ok(Json(job.status()))
 }
 
@@ -748,7 +751,8 @@ pub(crate) async fn cancel_job(
             j.spec.project.as_deref(),
             j.spec.slide.as_deref(),
             json!({ "job": j.id }),
-        );
+        )
+        .await;
     }
     Ok(Json(j.status()))
 }
@@ -768,7 +772,7 @@ pub(crate) async fn detections_summary(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<Value>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     let Some(bytes) = h.store.load_detections(&p_id(&h), &s).await? else {
         return Ok(Json(json!({ "count": 0 })));
     };

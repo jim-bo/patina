@@ -99,8 +99,8 @@ impl Server {
     /// Let go of the studies a deleted project held, and delete from the
     /// archive those no other project holds. A failure is logged, not
     /// returned: the project is already gone.
-    pub(crate) fn release_project_dicom(&self, project: &str) {
-        let free = match self.db.release_project_dicom(project) {
+    pub(crate) async fn release_project_dicom(&self, project: &str) {
+        let free = match self.db.release_project_dicom(project).await {
             Ok(f) => f,
             Err(e) => {
                 log::warn!("releasing the studies of {project}: {e}");
@@ -119,12 +119,12 @@ impl Server {
             }
         };
         for study in free {
-            if keep_public && self.db.dicom_study_is_public(&study).unwrap_or(false) {
+            if keep_public && self.db.dicom_study_is_public(&study).await.unwrap_or(false) {
                 continue;
             }
             match archive.delete_study(&study) {
                 Ok(_) | Err(patina_dicom_store::Error::NotFound(_)) => {
-                    if let Err(e) = self.db.forget_dicom_public(&study) {
+                    if let Err(e) = self.db.forget_dicom_public(&study).await {
                         log::warn!("study {study}: {e}");
                     }
                 }
@@ -338,10 +338,10 @@ pub(crate) fn uid(u: &str) -> ApiResult<&str> {
 /// The project, if the caller may see it, and the study, if the project
 /// holds it. A study the project does not hold is "not found", whether or
 /// not the archive has it.
-pub(crate) fn held(st: &Server, c: &Caller, p: &str, study: &str) -> ApiResult<()> {
-    st.visible(&c.user, p)?;
+pub(crate) async fn held(st: &Server, c: &Caller, p: &str, study: &str) -> ApiResult<()> {
+    st.visible(&c.user, p).await?;
     uid(study)?;
-    if st.db.holds_dicom_study(p, study)? {
+    if st.db.holds_dicom_study(p, study).await? {
         Ok(())
     } else {
         Err(ApiError::not_found(format!("study {study}")))
@@ -420,7 +420,7 @@ async fn store_files(
     headers: HeaderMap,
     body: Bytes,
 ) -> ApiResult<Response> {
-    let (_, access, _) = st.visible(&c.user, &p)?;
+    let (_, access, _) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
@@ -528,7 +528,8 @@ async fn store_files(
         Some(&p),
         studies.first().map(String::as_str),
         json!({"stored": stored.len(), "failed": failed.len(), "studies": studies}),
-    );
+    )
+    .await;
     let status = match (stored.is_empty(), failed.is_empty()) {
         (_, true) => StatusCode::OK,
         (false, false) => StatusCode::ACCEPTED,
@@ -556,7 +557,8 @@ pub(crate) fn store_one(
     if only.is_some_and(|s| s != inst.study_instance_uid) {
         return Err((Some(inst), reason::STUDY_MISMATCH));
     }
-    let claim = match st.db.claim_dicom_study(p, &inst.study_instance_uid, login) {
+    let claim = match crate::sync::wait(st.db.claim_dicom_study(p, &inst.study_instance_uid, login))
+    {
         Ok(c) => c,
         Err(e) => {
             log::warn!("claiming {}: {}", inst.study_instance_uid, e);
@@ -572,7 +574,7 @@ pub(crate) fn store_one(
             log::warn!("storing {}: {e}", inst.sop_instance_uid);
             // A study claimed for this file alone is let go again.
             if claim == Claim::New && archive.study(&inst.study_instance_uid).is_err() {
-                let _ = st.db.release_dicom_study(p, &inst.study_instance_uid);
+                let _ = crate::sync::wait(st.db.release_dicom_study(p, &inst.study_instance_uid));
             }
             Err((Some(inst), reason::PROCESSING))
         }
@@ -590,7 +592,7 @@ pub(crate) async fn instances(
     series: Option<&str>,
     sop: Option<&str>,
 ) -> ApiResult<Vec<Instance>> {
-    held(st, c, p, study)?;
+    held(st, c, p, study).await?;
     let archive = st.archive()?;
     let (study, series, sop) = (
         study.to_owned(),
@@ -835,12 +837,12 @@ pub(crate) async fn delete_study(
     c: Caller,
     UrlPath((p, study)): UrlPath<(String, String)>,
 ) -> ApiResult<StatusCode> {
-    held(&st, &c, &p, &study)?;
-    let (_, access, _) = st.visible(&c.user, &p)?;
+    held(&st, &c, &p, &study).await?;
+    let (_, access, _) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
-    let still_held = st.db.release_dicom_study(&p, &study)?;
+    let still_held = st.db.release_dicom_study(&p, &study).await?;
     let mut removed = 0;
     if !still_held {
         let archive = st.archive()?;
@@ -850,7 +852,7 @@ pub(crate) async fn delete_study(
             r => r,
         })
         .await?;
-        st.db.forget_dicom_public(&study)?;
+        st.db.forget_dicom_public(&study).await?;
     }
     st.audit(
         &c.user,
@@ -858,7 +860,8 @@ pub(crate) async fn delete_study(
         Some(&p),
         Some(&study),
         json!({"instances": removed}),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

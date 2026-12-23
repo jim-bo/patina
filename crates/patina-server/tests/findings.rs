@@ -35,24 +35,23 @@ fn lab() -> Lab {
         .unwrap(),
     );
     let hash = auth::hash_password(PASSWORD).unwrap();
-    let group = server
-        .db
-        .create_group("lab", "", PermissionLevel::ReadAnnotate)
-        .unwrap();
+    let group = patina_server::wait(server.db.create_group(
+        "lab",
+        "",
+        PermissionLevel::ReadAnnotate,
+    ))
+    .unwrap();
     for login in ["alice", "bob", "carol"] {
-        let u = server
-            .db
-            .create_user(login, login, Some(&hash), false)
-            .unwrap();
-        server
-            .db
-            .add_token(u.id, &auth::token_hash(&token(login)), "test")
-            .unwrap();
-        if login != "carol" {
+        let u =
+            patina_server::wait(server.db.create_user(login, login, Some(&hash), false)).unwrap();
+        patina_server::wait(
             server
                 .db
-                .set_member(group.id, u.id, GroupRole::Member)
-                .unwrap();
+                .add_token(u.id, &auth::token_hash(&token(login)), "test"),
+        )
+        .unwrap();
+        if login != "carol" {
+            patina_server::wait(server.db.set_member(group.id, u.id, GroupRole::Member)).unwrap();
         }
     }
     let held = server.clone();
@@ -60,9 +59,7 @@ fn lab() -> Lab {
     let alice =
         ServerStore::login(&server.url, "alice", PASSWORD, &ConnectOptions::default()).unwrap();
     let p = alice.create_project("Kidney", "", Some("lab")).unwrap();
-    held.db
-        .claim_dicom_study(&p.info.id, "1.2.3", "alice")
-        .unwrap();
+    patina_server::wait(held.db.claim_dicom_study(&p.info.id, "1.2.3", "alice")).unwrap();
     let slide = pollster::block_on(alice.add_slide(
         &p.info.id,
         NewSlide {

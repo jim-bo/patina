@@ -19,10 +19,12 @@ fn start(cfg: impl FnOnce(&std::path::Path) -> Config) -> T {
     let dir = tempfile::tempdir().unwrap();
     let server = Arc::new(Server::new(cfg(dir.path())).unwrap());
     let hash = auth::hash_password(PASSWORD).unwrap();
-    server
-        .db
-        .create_user("alice", "Alice Example", Some(&hash), false)
-        .unwrap();
+    patina_server::wait(
+        server
+            .db
+            .create_user("alice", "Alice Example", Some(&hash), false),
+    )
+    .unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let listener = rt
         .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
@@ -285,7 +287,7 @@ fn landing_page_signs_in_with_a_password_form() {
         get(&format!("{}/api/v1/me", t.url), Some(&session)).status,
         401
     );
-    let audit = t.server.db.audit_log(None, None, 50).unwrap();
+    let audit = patina_server::wait(t.server.db.audit_log(None, None, 50)).unwrap();
     let actions: Vec<&str> = audit.iter().map(|e| e.action.as_str()).collect();
     assert!(actions.contains(&"login") && actions.contains(&"logout"));
 }
@@ -517,12 +519,10 @@ fn home_shows_what_to_do_next() {
     let t = start(with_web);
     let db = &t.server.db;
     let hash = auth::hash_password(PASSWORD).unwrap();
-    let bob = db.create_user("bob", "Bob", Some(&hash), false).unwrap();
-    let g = db
-        .create_group("lab", "", PermissionLevel::ReadOnly)
-        .unwrap();
-    let alice = db.user_by_login("alice").unwrap();
-    db.set_member(g.id, alice.id, GroupRole::Member).unwrap();
+    let bob = patina_server::wait(db.create_user("bob", "Bob", Some(&hash), false)).unwrap();
+    let g = patina_server::wait(db.create_group("lab", "", PermissionLevel::ReadOnly)).unwrap();
+    let alice = patina_server::wait(db.user_by_login("alice")).unwrap();
+    patina_server::wait(db.set_member(g.id, alice.id, GroupRole::Member)).unwrap();
     let a = ServerStore::login(&t.url, "alice", PASSWORD, &ConnectOptions::default()).unwrap();
     let p = a.create_project("Biopsies", "Liver", Some("lab")).unwrap();
     let mut slides = Vec::new();
@@ -573,7 +573,10 @@ fn home_shows_what_to_do_next() {
     assert!(pollster::block_on(b.slide_opened(&p.info.id, &slides[0])).is_err());
     let hb = b.home().unwrap();
     assert!(hb.projects.is_empty() && hb.continue_with.is_none());
-    assert_eq!(db.recent_opens(bob.id).unwrap().len(), 0);
+    assert_eq!(
+        patina_server::wait(db.recent_opens(bob.id)).unwrap().len(),
+        0
+    );
 
     // The page: signed in, / goes to /home, which links back into the viewer.
     let cookies = sign_in(&t, "alice");
@@ -761,8 +764,8 @@ fn terms_are_accepted_before_anything_else_through_the_api() {
     assert!(me["terms"]["accepted_at"].is_string());
 
     // It is in the audit log, once.
-    let alice = t.server.db.user_by_login("alice").unwrap();
-    t.server.db.set_admin(alice.id, true, None).unwrap();
+    let alice = patina_server::wait(t.server.db.user_by_login("alice")).unwrap();
+    patina_server::wait(t.server.db.set_admin(alice.id, true, None)).unwrap();
     let (_, log) = api("GET", &format!("{u}/api/v1/audit"), &token, None);
     let accepts: Vec<_> = log
         .as_array()

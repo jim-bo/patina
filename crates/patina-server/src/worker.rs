@@ -153,6 +153,7 @@ pub(crate) async fn claim(
             job.spec.slide.as_deref(),
             json!({ "job": job.id, "worker": name }),
         )
+        .await
         .map_err(ApiError::internal)?;
     Ok(Json(handed_out(&job, &name)))
 }

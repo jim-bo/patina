@@ -57,6 +57,7 @@ pub mod phi_mode;
 pub mod pixels;
 pub mod publish;
 pub mod qido;
+pub mod records;
 pub mod regions;
 pub mod review;
 pub mod server;
@@ -76,6 +77,7 @@ use std::path::PathBuf;
 
 pub use pixels::{JPEG_QUALITY, Slides, router, routes};
 pub use server::{Config, Server, app};
+pub use sync::wait;
 
 /// A certificate and key, both PEM, for HTTPS.
 #[derive(Debug, Clone)]

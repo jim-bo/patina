@@ -2545,7 +2545,7 @@ async fn handle(State(m): State<Arc<McpState>>, req: Request) -> Response {
             return r;
         }
     };
-    if let Some(r) = crate::agents::mcp_refusal(&m.server, &caller.token_hash) {
+    if let Some(r) = crate::agents::mcp_refusal(&m.server, &caller.token_hash).await {
         return r;
     }
     let Ok(bytes) = axum::body::to_bytes(body, 256 << 20).await else {

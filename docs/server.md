@@ -432,10 +432,12 @@ and are still recorded.
   MCP tools. It is not enforced yet: who may certify `deidentified` and what
   each state gates (sharing, export, cloud AI) are Phase 10b. A proposal is
   in [reference/phi-checks.md](reference/phi-checks.md).
-- **Postgres.** The plan suggested sqlx with SQLite or Postgres. The server
-  uses rusqlite, like local projects, so a server project file is the same
-  file the desktop writes; a Postgres back end can come when one server
-  serves many groups.
+- **Other databases.** `server.db` is SQLite, read and written through one
+  storage interface (`crates/patina-server/src/records.rs`). Firestore and
+  Postgres can be added behind it, each passing the same tests
+  (`crates/patina-server/tests/records.rs`). Project files, jobs and the
+  access log are still SQLite only; the order of work is in
+  the repository's `planning/google-cloud.md`.
 - **Bulk import** (uploads, import jobs, in-place registration with path
   mapping, publishing a desktop project). A proposal is in
   [reference/bulk-import.md](reference/bulk-import.md).

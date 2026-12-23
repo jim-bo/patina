@@ -56,12 +56,14 @@ fn start_as(single_user: Option<&str>) -> T {
 
 /// A user with a token.
 fn user(t: &T, login: &str, admin: bool) -> String {
-    let u = t.server.db.create_user(login, login, None, admin).unwrap();
+    let u = patina_server::wait(t.server.db.create_user(login, login, None, admin)).unwrap();
     let token = format!("token-for-{login}-0123456789");
-    t.server
-        .db
-        .add_token(u.id, &auth::token_hash(&token), "test")
-        .unwrap();
+    patina_server::wait(
+        t.server
+            .db
+            .add_token(u.id, &auth::token_hash(&token), "test"),
+    )
+    .unwrap();
     token
 }
 

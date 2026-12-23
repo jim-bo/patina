@@ -50,10 +50,7 @@ fn serve(server: Arc<Server>) -> TestServer {
 fn start(dir: &std::path::Path) -> TestServer {
     let server = Arc::new(Server::new(config(dir)).unwrap());
     let hash = auth::hash_password(PASSWORD).unwrap();
-    server
-        .db
-        .create_user("admin", "Admin", Some(&hash), true)
-        .unwrap();
+    patina_server::wait(server.db.create_user("admin", "Admin", Some(&hash), true)).unwrap();
     serve(server)
 }
 
@@ -173,7 +170,7 @@ fn projects_using_one_file_share_its_image() {
         200
     );
     assert_eq!(
-        t.server.db.image_users(&image).unwrap(),
+        patina_server::wait(t.server.db.image_users(&image)).unwrap(),
         vec![(pb.clone(), sb.clone())]
     );
 }
@@ -218,7 +215,10 @@ fn adding_a_file_another_project_uses_skips_opening_it() {
     let t = start(dir.path());
     let (_admin, alice, _bob, _carol, _pa, _sa, _pb, _sb) = two_projects(&t);
     let image = patina_server::db::image_id("patina:demo");
-    let info = t.server.db.image(&image).unwrap().unwrap().info;
+    let info = patina_server::wait(t.server.db.image(&image))
+        .unwrap()
+        .unwrap()
+        .info;
     assert!(
         info.is_some(),
         "the first add keeps the slide's info on its image"
@@ -231,8 +231,16 @@ fn adding_a_file_another_project_uses_skips_opening_it() {
         .info
         .id;
     let sc = b!(alice.add_slide(&pc, demo())).unwrap();
-    assert_eq!(t.server.db.image_of(&pc, &sc).unwrap(), Some(image.clone()));
-    assert_eq!(t.server.db.image_users(&image).unwrap().len(), 3);
+    assert_eq!(
+        patina_server::wait(t.server.db.image_of(&pc, &sc)).unwrap(),
+        Some(image.clone())
+    );
+    assert_eq!(
+        patina_server::wait(t.server.db.image_users(&image))
+            .unwrap()
+            .len(),
+        3
+    );
 }
 
 #[test]
@@ -261,8 +269,17 @@ fn a_server_from_before_images_links_its_projects_on_start() {
     }
     let server = Server::new(config(dir.path())).unwrap();
     let image = patina_server::db::image_id("patina:demo");
-    assert_eq!(server.db.image_of(&pa, &sa).unwrap(), Some(image.clone()));
-    assert_eq!(server.db.image_of(&pb, &sb).unwrap(), Some(image.clone()));
+    assert_eq!(
+        patina_server::wait(server.db.image_of(&pa, &sa)).unwrap(),
+        Some(image.clone())
+    );
+    assert_eq!(
+        patina_server::wait(server.db.image_of(&pb, &sb)).unwrap(),
+        Some(image.clone())
+    );
     // alice's earlier flag is now the image's, so bob's project shows it.
-    assert_eq!(server.db.phi(&pb, &sb).unwrap(), "flagged");
+    assert_eq!(
+        patina_server::wait(server.db.phi(&pb, &sb)).unwrap(),
+        "flagged"
+    );
 }

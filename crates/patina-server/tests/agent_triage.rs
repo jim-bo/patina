@@ -25,10 +25,7 @@ fn start(cfg: impl FnOnce(&std::path::Path) -> Config) -> T {
     let dir = tempfile::tempdir().unwrap();
     let server = Arc::new(Server::new(cfg(dir.path())).unwrap());
     let hash = auth::hash_password(PASSWORD).unwrap();
-    server
-        .db
-        .create_user("admin", "Admin", Some(&hash), true)
-        .unwrap();
+    patina_server::wait(server.db.create_user("admin", "Admin", Some(&hash), true)).unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let listener = rt
         .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
@@ -591,7 +588,7 @@ fn what_was_looked_at_is_on_record() {
     assert_eq!(v["isError"], true, "{v}");
 
     // Each look is in the audit log, and the record can't be changed.
-    let log = t.server.db.audit_log(Some(&p), None, 100).unwrap();
+    let log = patina_server::wait(t.server.db.audit_log(Some(&p), None, 100)).unwrap();
     let looks = serde_json::to_value(&log).unwrap();
     let n = looks
         .as_array()
@@ -693,7 +690,10 @@ fn an_agent_triages_a_case_and_approves_nothing() {
         serde_json::to_value(&before).unwrap(),
         serde_json::to_value(&after).unwrap()
     );
-    let log = serde_json::to_value(t.server.db.audit_log(Some(&p), None, 100).unwrap()).unwrap();
+    let log = serde_json::to_value(
+        patina_server::wait(t.server.db.audit_log(Some(&p), None, 100)).unwrap(),
+    )
+    .unwrap();
     let count = |a: &str| {
         log.as_array()
             .unwrap()

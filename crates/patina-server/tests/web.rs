@@ -31,10 +31,7 @@ fn start(cfg: impl FnOnce(&std::path::Path) -> Config) -> T {
     let dir = tempfile::tempdir().unwrap();
     let server = Arc::new(Server::new(cfg(dir.path())).unwrap());
     let hash = auth::hash_password(PASSWORD).unwrap();
-    server
-        .db
-        .create_user("admin", "Admin", Some(&hash), true)
-        .unwrap();
+    patina_server::wait(server.db.create_user("admin", "Admin", Some(&hash), true)).unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let listener = rt
         .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
@@ -220,7 +217,7 @@ fn secure_cookies_use_the_host_prefix() {
 #[test]
 fn sign_in_links_work_once() {
     let t = start(plain);
-    let code = t.server.sign_in_code("admin").unwrap();
+    let code = patina_server::wait(t.server.sign_in_code("admin")).unwrap();
     let url = format!("{}/api/v1/auth/session", t.url);
     let body = json!({"code": code});
     let r = send("POST", &url, &[("x-patina-csrf", "1")], Some(body.clone()));
@@ -239,33 +236,47 @@ fn sign_in_links_work_once() {
 #[test]
 fn sessions_end_when_idle_or_expired() {
     let db = patina_server::db::Db::in_memory().unwrap();
-    let u = db.create_user("u", "U", None, false).unwrap();
-    db.add_session(u.id, "live", "", None, Some(3600)).unwrap();
-    db.add_session(u.id, "idle", "", None, Some(0)).unwrap();
-    db.add_session(u.id, "old", "", Some("2000-01-01T00:00:00Z"), None)
+    let u = patina_server::wait(db.create_user("u", "U", None, false)).unwrap();
+    patina_server::wait(db.add_session(u.id, "live", "", None, Some(3600))).unwrap();
+    patina_server::wait(db.add_session(u.id, "idle", "", None, Some(0))).unwrap();
+    patina_server::wait(db.add_session(u.id, "old", "", Some("2000-01-01T00:00:00Z"), None))
         .unwrap();
-    db.add_token(u.id, "plain", "").unwrap();
-    assert!(db.user_for_token("live").unwrap().is_some());
-    assert!(db.user_for_token("plain").unwrap().is_some());
-    assert!(db.user_for_token("idle").unwrap().is_none());
-    assert!(db.user_for_token("old").unwrap().is_none());
+    patina_server::wait(db.add_token(u.id, "plain", "")).unwrap();
+    assert!(
+        patina_server::wait(db.user_for_token("live"))
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        patina_server::wait(db.user_for_token("plain"))
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        patina_server::wait(db.user_for_token("idle"))
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        patina_server::wait(db.user_for_token("old"))
+            .unwrap()
+            .is_none()
+    );
 }
 
 /// N41: a token the server never issued said "the sign-in has expired".
 #[test]
 fn a_wrong_token_is_not_an_expired_one() {
     let t = start(plain);
-    let u = t.server.db.user_by_login("admin").unwrap();
-    t.server
-        .db
-        .add_session(
-            u.id,
-            &patina_server::auth::token_hash("old"),
-            "",
-            Some("2000-01-01T00:00:00Z"),
-            None,
-        )
-        .unwrap();
+    let u = patina_server::wait(t.server.db.user_by_login("admin")).unwrap();
+    patina_server::wait(t.server.db.add_session(
+        u.id,
+        &patina_server::auth::token_hash("old"),
+        "",
+        Some("2000-01-01T00:00:00Z"),
+        None,
+    ))
+    .unwrap();
     let ask = |token: &str| {
         let r = send(
             "GET",
@@ -285,7 +296,7 @@ fn schema_1_databases_are_upgraded() {
     let dir = tempfile::tempdir().unwrap();
     {
         let db = patina_server::db::Db::open(dir.path()).unwrap();
-        db.create_user("u", "U", None, false).unwrap();
+        patina_server::wait(db.create_user("u", "U", None, false)).unwrap();
     }
     // Make it look like a schema 1 database: no idle_secs column (schema
     // 2), no single sign-on management columns (schema 3), and no `via`
@@ -302,14 +313,22 @@ fn schema_1_databases_are_upgraded() {
         .unwrap();
     }
     let db = patina_server::db::Db::open(dir.path()).unwrap();
-    let u = db.user_by_login("u").unwrap();
-    db.add_session(u.id, "h", "", None, Some(60)).unwrap();
-    assert!(db.user_for_token("h").unwrap().is_some());
-    assert_eq!(db.admin_managed_by(u.id).unwrap(), None);
-    db.add_revision("p", "s", 1, "u", Some("agent"), 0, "{}")
-        .unwrap();
+    let u = patina_server::wait(db.user_by_login("u")).unwrap();
+    patina_server::wait(db.add_session(u.id, "h", "", None, Some(60))).unwrap();
+    assert!(
+        patina_server::wait(db.user_for_token("h"))
+            .unwrap()
+            .is_some()
+    );
     assert_eq!(
-        db.revisions("p", "s").unwrap()[0].via.as_deref(),
+        patina_server::wait(db.admin_managed_by(u.id)).unwrap(),
+        None
+    );
+    patina_server::wait(db.add_revision("p", "s", 1, "u", Some("agent"), 0, "{}")).unwrap();
+    assert_eq!(
+        patina_server::wait(db.revisions("p", "s")).unwrap()[0]
+            .via
+            .as_deref(),
         Some("agent")
     );
 }
