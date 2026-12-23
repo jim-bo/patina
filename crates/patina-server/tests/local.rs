@@ -46,7 +46,7 @@ fn single_user(dir: &std::path::Path) -> Arc<Server> {
         ..Config::default()
     })
     .unwrap();
-    server.setup_single_user("me").unwrap();
+    patina_server::wait(server.setup_single_user("me")).unwrap();
     Arc::new(server)
 }
 
@@ -98,15 +98,20 @@ fn only_a_patina_serve_server_stops_over_http() {
         })
         .unwrap(),
     );
-    let admin = server
-        .db
-        .create_user("admin", "Admin", Some("admin-password-1"), true)
-        .unwrap();
+    let admin = patina_server::wait(server.db.create_user(
+        "admin",
+        "Admin",
+        Some("admin-password-1"),
+        true,
+    ))
+    .unwrap();
     let token = "a-test-token-for-the-admin-account";
-    server
-        .db
-        .add_token(admin.id, &patina_server::auth::token_hash(token), "test")
-        .unwrap();
+    patina_server::wait(server.db.add_token(
+        admin.id,
+        &patina_server::auth::token_hash(token),
+        "test",
+    ))
+    .unwrap();
     let addr = free_addr();
     let _done = serve(server, addr);
     let agent: ureq::Agent = ureq::Agent::config_builder()

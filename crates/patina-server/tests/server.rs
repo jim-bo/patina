@@ -32,10 +32,7 @@ fn start_with(cfg: impl FnOnce(&std::path::Path) -> Config) -> TestServer {
     let dir = tempfile::tempdir().unwrap();
     let server = Arc::new(Server::new(cfg(dir.path())).unwrap());
     let hash = auth::hash_password(PASSWORD).unwrap();
-    server
-        .db
-        .create_user("admin", "Admin", Some(&hash), true)
-        .unwrap();
+    patina_server::wait(server.db.create_user("admin", "Admin", Some(&hash), true)).unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let listener = rt
         .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
@@ -531,19 +528,22 @@ fn single_user_server() {
         })
         .unwrap(),
     );
-    let token = server.setup_single_user("me").unwrap();
+    let token = patina_server::wait(server.setup_single_user("me")).unwrap();
     let mcp = std::fs::read_to_string(dir.path().join("mcp-token")).unwrap();
     assert_ne!(token, mcp, "agents get a token of their own");
     // A restart keeps the account and both tokens, so `claude mcp add`
     // is needed once.
-    assert_eq!(server.setup_single_user("me").unwrap(), token);
+    assert_eq!(
+        patina_server::wait(server.setup_single_user("me")).unwrap(),
+        token
+    );
     assert_eq!(
         std::fs::read_to_string(dir.path().join("mcp-token")).unwrap(),
         mcp
     );
     // Deleting the file gives a new token.
     std::fs::remove_file(dir.path().join("mcp-token")).unwrap();
-    server.setup_single_user("me").unwrap();
+    patina_server::wait(server.setup_single_user("me")).unwrap();
     assert_ne!(
         std::fs::read_to_string(dir.path().join("mcp-token")).unwrap(),
         mcp
@@ -588,10 +588,7 @@ fn https_with_a_self_signed_certificate() {
         .unwrap(),
     );
     let hash = auth::hash_password(PASSWORD).unwrap();
-    server
-        .db
-        .create_user("admin", "", Some(&hash), true)
-        .unwrap();
+    patina_server::wait(server.db.create_user("admin", "", Some(&hash), true)).unwrap();
     let tls = patina_server::Tls {
         cert: dir.path().join("cert.pem"),
         key: dir.path().join("key.pem"),

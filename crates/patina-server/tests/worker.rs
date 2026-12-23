@@ -155,10 +155,12 @@ fn a_worker_near_the_data_runs_the_job() {
     let data = tempfile::tempdir().unwrap();
     let run = serve(data.path());
     let hash = auth::hash_password(PASSWORD).unwrap();
-    run.server
-        .db
-        .create_user("admin", "Admin", Some(&hash), true)
-        .unwrap();
+    patina_server::wait(
+        run.server
+            .db
+            .create_user("admin", "Admin", Some(&hash), true),
+    )
+    .unwrap();
     let opts = ConnectOptions::default();
     let login = |url: &str, u: &str| ServerStore::login(url, u, PASSWORD, &opts).unwrap();
     let admin = login(&run.url, "admin");

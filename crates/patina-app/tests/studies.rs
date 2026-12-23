@@ -83,22 +83,12 @@ fn reader_reads_a_blinded_study_in_the_app() {
         .unwrap(),
     );
     let hash = auth::hash_password(PASSWORD).unwrap();
-    let g = server
-        .db
-        .create_group("lab", "", PermissionLevel::Private)
-        .unwrap();
-    let alice = server
-        .db
-        .create_user("alice", "alice", Some(&hash), false)
-        .unwrap();
-    server
-        .db
-        .set_member(g.id, alice.id, GroupRole::Member)
-        .unwrap();
-    server
-        .db
-        .create_user("bob", "bob", Some(&hash), false)
-        .unwrap();
+    let g =
+        patina_server::wait(server.db.create_group("lab", "", PermissionLevel::Private)).unwrap();
+    let alice =
+        patina_server::wait(server.db.create_user("alice", "alice", Some(&hash), false)).unwrap();
+    patina_server::wait(server.db.set_member(g.id, alice.id, GroupRole::Member)).unwrap();
+    patina_server::wait(server.db.create_user("bob", "bob", Some(&hash), false)).unwrap();
     let server = patina_server::spawn(server).unwrap();
     let alice =
         ServerStore::login(&server.url, "alice", PASSWORD, &ConnectOptions::default()).unwrap();

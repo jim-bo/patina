@@ -1,4 +1,5 @@
-//! Locks that outlive a panic.
+//! Locks that outlive a panic, and waiting for the database from code that
+//! is not async.
 //!
 //! A thread that panics while it holds a `std::sync` lock poisons it, and
 //! `lock().expect(..)` then panics in every later caller: one bad request
@@ -38,10 +39,48 @@ impl<T: ?Sized> Shared<T> for RwLock<T> {
     }
 }
 
+/// The answer of `f`, for code that is not async: job threads, start-up,
+/// the command line and tests. Blocks this thread, so a request handler
+/// awaits instead.
+///
+/// It may be called with or without a runtime around it. Inside one, `f`
+/// runs on a thread of its own, because a thread that already drives a
+/// runtime cannot wait on it.
+pub fn wait<F>(f: F) -> F::Output
+where
+    F: Future + Send,
+    F::Output: Send,
+{
+    let Ok(rt) = tokio::runtime::Handle::try_current() else {
+        return pollster::block_on(f);
+    };
+    let out = std::thread::scope(|s| s.spawn(|| rt.block_on(f)).join());
+    out.unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::Arc;
+
+    #[test]
+    fn waiting_works_inside_and_outside_a_runtime() {
+        let answer = || async {
+            tokio::task::yield_now().await;
+            42
+        };
+        assert_eq!(wait(answer()), 42);
+        for rt in [
+            tokio::runtime::Builder::new_multi_thread().build().unwrap(),
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap(),
+        ] {
+            assert_eq!(rt.block_on(async { wait(answer()) }), 42);
+            let blocking = rt.spawn_blocking(move || wait(answer()));
+            assert_eq!(rt.block_on(blocking).unwrap(), 42);
+        }
+    }
 
     #[test]
     fn a_panic_under_the_lock_does_not_stop_later_callers() {

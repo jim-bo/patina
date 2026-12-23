@@ -254,16 +254,15 @@ fn a_servers_rule_holds_in_the_window() {
     })
     .unwrap();
     let server = Arc::new(server);
-    let g = server
-        .db
-        .create_group("lab", "", PermissionLevel::ReadWrite)
-        .unwrap();
+    let g = patina_server::wait(
+        server
+            .db
+            .create_group("lab", "", PermissionLevel::ReadWrite),
+    )
+    .unwrap();
     let hash = auth::hash_password("a good password").unwrap();
-    let u = server
-        .db
-        .create_user("bob", "bob", Some(&hash), false)
-        .unwrap();
-    server.db.set_member(g.id, u.id, GroupRole::Member).unwrap();
+    let u = patina_server::wait(server.db.create_user("bob", "bob", Some(&hash), false)).unwrap();
+    patina_server::wait(server.db.set_member(g.id, u.id, GroupRole::Member)).unwrap();
     let server = patina_server::spawn(server).unwrap();
     let bob = ServerStore::login(
         &server.url,
@@ -315,7 +314,7 @@ fn a_servers_rule_holds_in_the_window() {
 fn an_approval_on_this_computer_lasts_until_it_is_ended() {
     let dir = tempfile::tempdir().unwrap();
     let (local, _) = Local::load(dir.path());
-    assert_eq!(local.approved("anything"), None);
+    assert_eq!(patina_server::wait(local.approved("anything")), None);
     let args = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
     let ai = |a: &[&str]| patina_server::cli::local_ai(dir.path(), &args(a));
     ai(&["approve", "Helper", "--service", "x"]).unwrap_err();
@@ -333,10 +332,12 @@ fn an_approval_on_this_computer_lasts_until_it_is_ended() {
     // Printed, so the account is made; issue one here to have it.
     ai(&["token", "1"]).unwrap();
     let db = patina_server::db::Db::open(dir.path()).unwrap();
-    let login = db.list_users().unwrap()[0].login.clone();
-    let (token, _) = patina_server::agents::issue(&db, 1, &login, 5).unwrap();
-    assert_eq!(local.approved(&token), Some(1));
-    assert_eq!(local.approved("anything"), None);
+    let login = patina_server::wait(db.list_users()).unwrap()[0]
+        .login
+        .clone();
+    let (token, _) = patina_server::wait(patina_server::agents::issue(&db, 1, &login, 5)).unwrap();
+    assert_eq!(patina_server::wait(local.approved(&token)), Some(1));
+    assert_eq!(patina_server::wait(local.approved("anything")), None);
     ai(&["end", "1"]).unwrap();
-    assert_eq!(local.approved(&token), None);
+    assert_eq!(patina_server::wait(local.approved(&token)), None);
 }

@@ -18,8 +18,8 @@ fn server(phi: bool) -> (Background, Arc<Server>, tempfile::TempDir) {
     }
     let st = Arc::new(Server::new(cfg).unwrap());
     let hash = auth::hash_password(PASSWORD).unwrap();
-    st.db.create_user("alice", "", Some(&hash), false).unwrap();
-    st.db.create_user("root", "", Some(&hash), true).unwrap();
+    patina_server::wait(st.db.create_user("alice", "", Some(&hash), false)).unwrap();
+    patina_server::wait(st.db.create_user("root", "", Some(&hash), true)).unwrap();
     (patina_server::spawn(st.clone()).unwrap(), st, data)
 }
 
@@ -69,7 +69,7 @@ fn passwords_are_for_administrators_and_their_sign_ins_end() {
     let (code, token) = sign_in(&s, "root", PASSWORD);
     assert_eq!(code, 200);
     // Nothing endless is left to end: this sign-in ends by itself.
-    assert_eq!(st.db.end_endless_tokens().unwrap(), 0);
+    assert_eq!(patina_server::wait(st.db.end_endless_tokens()).unwrap(), 0);
     assert_eq!(call(&s, &token, "GET", "/me", &Value::Null).0, 200);
 }
 
@@ -78,7 +78,7 @@ fn turning_it_on_ends_the_sign_ins_that_never_would() {
     let (s, st, _d) = server(false);
     let (_, token) = sign_in(&s, "alice", PASSWORD);
     assert_eq!(call(&s, &token, "GET", "/me", &Value::Null).0, 200);
-    assert_eq!(st.db.end_endless_tokens().unwrap(), 1);
+    assert_eq!(patina_server::wait(st.db.end_endless_tokens()).unwrap(), 1);
     assert_eq!(call(&s, &token, "GET", "/me", &Value::Null).0, 401);
 }
 

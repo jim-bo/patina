@@ -9,7 +9,8 @@ use patina_core::Result;
 use patina_core::work::{Assignment, Workflow};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{Db, db, now};
+use super::{SqliteDb, db, now};
+use crate::records::WorkflowRecords;
 
 pub(super) const TABLES: &str = r#"
 CREATE TABLE IF NOT EXISTS workflow (
@@ -42,8 +43,9 @@ fn parse(text: &str) -> rusqlite::Result<Workflow> {
     })
 }
 
-impl Db {
-    pub fn save_workflow(&self, w: &Workflow) -> Result<()> {
+#[async_trait::async_trait]
+impl WorkflowRecords for SqliteDb {
+    async fn save_workflow(&self, w: &Workflow) -> Result<()> {
         let def = serde_json::to_string(w)
             .map_err(|e| db(rusqlite::Error::ToSqlConversionFailure(Box::new(e))))?;
         let t = now();
@@ -58,7 +60,7 @@ impl Db {
         Ok(())
     }
 
-    pub fn workflow(&self, id: &str) -> Result<Option<Workflow>> {
+    async fn workflow(&self, id: &str) -> Result<Option<Workflow>> {
         self.with(|c| {
             c.query_row("SELECT definition FROM workflow WHERE id = ?1", [id], |r| {
                 r.get::<_, String>(0)
@@ -69,8 +71,7 @@ impl Db {
         })
     }
 
-    /// The project's workflows, oldest first.
-    pub fn workflows(&self, project: &str) -> Result<Vec<Workflow>> {
+    async fn workflows(&self, project: &str) -> Result<Vec<Workflow>> {
         self.with(|c| {
             let mut s = c.prepare(
                 "SELECT definition FROM workflow WHERE project = ?1 ORDER BY created_at, id",
@@ -81,10 +82,7 @@ impl Db {
         })
     }
 
-    /// Workflows with a case assigned to `login`, whose second checks may
-    /// fall to them, or (other than PHI review) that name them a reviewer,
-    /// oldest first.
-    pub fn workflows_for(&self, login: &str) -> Result<Vec<Workflow>> {
+    async fn workflows_for(&self, login: &str) -> Result<Vec<Workflow>> {
         let all: Vec<(Workflow, bool)> = self.with(|c| {
             let mut s = c.prepare(
                 "SELECT definition, id IN
@@ -117,28 +115,29 @@ impl Db {
             .collect())
     }
 
-    pub fn delete_workflow(&self, id: &str) -> Result<()> {
+    async fn delete_workflow(&self, id: &str) -> Result<()> {
         self.with(|c| {
+            let c = c.transaction()?;
             c.execute("DELETE FROM workflow_case WHERE workflow = ?1", [id])?;
-            c.execute("DELETE FROM workflow WHERE id = ?1", [id])
-        })?;
-        Ok(())
+            c.execute("DELETE FROM workflow WHERE id = ?1", [id])?;
+            c.commit()
+        })
     }
 
-    /// Remove a deleted project's workflows.
-    pub fn delete_project_workflows(&self, project: &str) -> Result<()> {
+    async fn delete_project_workflows(&self, project: &str) -> Result<()> {
         self.with(|c| {
+            let c = c.transaction()?;
             c.execute(
                 "DELETE FROM workflow_case WHERE workflow IN
                    (SELECT id FROM workflow WHERE project = ?1)",
                 [project],
             )?;
-            c.execute("DELETE FROM workflow WHERE project = ?1", [project])
-        })?;
-        Ok(())
+            c.execute("DELETE FROM workflow WHERE project = ?1", [project])?;
+            c.commit()
+        })
     }
 
-    pub fn assignments(&self, workflow: &str) -> Result<Vec<Assignment>> {
+    async fn assignments(&self, workflow: &str) -> Result<Vec<Assignment>> {
         self.with(|c| {
             let mut s = c.prepare(
                 "SELECT case_id, assignee, assigned_by, assigned_at FROM workflow_case
@@ -156,9 +155,7 @@ impl Db {
         })
     }
 
-    /// Give `cases` to `assignee`, or take them back from whoever has them
-    /// when `assignee` is `None`. Returns how many rows changed.
-    pub fn assign(
+    async fn assign(
         &self,
         workflow: &str,
         cases: &[String],

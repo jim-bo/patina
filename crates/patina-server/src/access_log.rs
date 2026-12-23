@@ -543,26 +543,26 @@ impl AccessLog {
 
     /// Write an entry unless the same sign-in read the same thing lately.
     /// Of several requests at once, one writes and the rest wait for it.
-    /// `complete` adds what costs a lookup, only when an entry is written.
-    pub fn write_once(
-        &self,
-        e: AccessEntry,
-        complete: impl FnOnce(&mut AccessEntry),
-    ) -> Result<(), String> {
-        let write = |mut e: AccessEntry| {
-            complete(&mut e);
-            self.write(e).map(|_| ()).map_err(|e| e.to_string())
-        };
+    pub fn write_once(&self, e: AccessEntry) -> Result<(), String> {
+        let key = repeat_key(&e);
+        self.write_once_as(key, e)
+    }
+
+    /// [`Self::write_once`], where `key` is the entry's [`repeat_key`] from
+    /// before anything was added to it.
+    fn write_once_as(&self, key: String, e: AccessEntry) -> Result<(), String> {
+        let write = || self.write(e).map(|_| ()).map_err(|e| e.to_string());
         if self.config.repeat_minutes == 0 {
-            return write(e);
+            return write();
         }
-        let key = json!([
-            e.session, e.address, e.agent, e.action, e.project, e.target, e.detail
-        ])
-        .to_string();
         self.recent
-            .try_get_with(key, || write(e))
+            .try_get_with(key, write)
             .map_err(|e| e.to_string())
+    }
+
+    /// Whether an entry with this [`repeat_key`] was written lately.
+    fn written_lately(&self, key: &str) -> bool {
+        self.config.repeat_minutes > 0 && self.recent.contains_key(key)
     }
 
     /// Matching entries, newest first.
@@ -678,7 +678,7 @@ impl AccessLog {
         }
         // The desktop app has no log of changes in a database.
         while let Some(db) = db {
-            let rows = db.audit_after(self.shipped("audit")?, BATCH)?;
+            let rows = crate::sync::wait(db.audit_after(self.shipped("audit")?, BATCH))?;
             let Some(last) = rows.last().map(|e| e.id) else {
                 break;
             };
@@ -750,6 +750,14 @@ pub(crate) fn start_shipping(st: &Arc<Server>) {
     if let Err(e) = started {
         log::error!("cannot copy the access log to a folder: {e}");
     }
+}
+
+/// What makes two reads the same one: who, how and what.
+fn repeat_key(e: &AccessEntry) -> String {
+    json!([
+        e.session, e.address, e.agent, e.action, e.project, e.target, e.detail
+    ])
+    .to_string()
 }
 
 // ---- the middleware ----
@@ -837,11 +845,13 @@ pub(crate) async fn record(
     }
     // Pages that read the session cookie themselves do not go through
     // `Caller`. Nobody signed in: a public image, which anyone may see.
-    let who = who.0.get().cloned().or_else(|| {
-        let hash = token?;
-        let user = st.db.user_for_token(&hash).ok()??;
-        Some((user.login, hash))
-    });
+    let who = match (who.0.get().cloned(), token) {
+        (None, Some(hash)) => match st.db.user_for_token(&hash).await {
+            Ok(Some(user)) => Some((user.login, hash)),
+            _ => None,
+        },
+        (who, _) => who,
+    };
     let Some((login, hash)) = who else {
         return resp;
     };
@@ -850,12 +860,13 @@ pub(crate) async fn record(
         session: hash.chars().take(16).collect(),
         ..entry
     };
-    let complete = |e: &mut AccessEntry| {
+    // Adds what costs a lookup, only when an entry is to be written.
+    let complete = async |e: &mut AccessEntry| {
         if by_image {
             e.image = e.target.clone();
             // The project, when only one uses the file.
             if let Some(i) = &e.image
-                && let Ok(mut users) = st.db.image_users(i)
+                && let Ok(mut users) = st.db.image_users(i).await
             {
                 users.dedup_by(|a, b| a.0 == b.0);
                 if let [(p, s)] = users.as_slice() {
@@ -866,13 +877,19 @@ pub(crate) async fn record(
         } else if let (true, Some(p), Some(s)) =
             (e.action.starts_with("slide."), &e.project, &e.target)
         {
-            e.image = st.db.image_of(p, s).ok().flatten();
+            e.image = st.db.image_of(p, s).await.ok().flatten();
         }
     };
     let written = if always {
         log.write(entry).map(|_| ()).map_err(|e| e.to_string())
     } else {
-        log.write_once(entry, complete)
+        let key = repeat_key(&entry);
+        if log.written_lately(&key) {
+            return resp;
+        }
+        let mut entry = entry;
+        complete(&mut entry).await;
+        log.write_once_as(key, entry)
     };
     match written {
         Ok(()) => resp,
@@ -957,7 +974,7 @@ pub(crate) async fn list(
 ) -> ApiResult<Json<Vec<AccessEntry>>> {
     match &q.project {
         Some(p) => {
-            let (_, access, _) = st.visible(&c.user, p)?;
+            let (_, access, _) = st.visible(&c.user, p).await?;
             access.check(Action::Manage).map_err(ApiError::forbidden)?;
         }
         None => require_admin(&c.user)?,
@@ -1050,17 +1067,17 @@ mod tests {
     fn repeats_are_written_once_and_a_failed_write_is_tried_again() {
         let log = AccessLog::in_memory(&AccessLogConfig::default()).unwrap();
         for _ in 0..5 {
-            log.write_once(entry("alice"), |_| {}).unwrap();
+            log.write_once(entry("alice")).unwrap();
         }
         assert_eq!(log.list(&Filter::default(), 10).unwrap().len(), 1);
         let mut e = entry("alice");
         e.target = Some("s2".into());
         log.with(|c| c.execute_batch("ALTER TABLE access RENAME TO gone"))
             .unwrap();
-        assert!(log.write_once(e.clone(), |_| {}).is_err());
+        assert!(log.write_once(e.clone()).is_err());
         log.with(|c| c.execute_batch("ALTER TABLE gone RENAME TO access"))
             .unwrap();
-        log.write_once(e, |_| {}).unwrap();
+        log.write_once(e).unwrap();
         assert_eq!(log.list(&Filter::default(), 10).unwrap().len(), 2);
     }
 
@@ -1068,7 +1085,7 @@ mod tests {
     fn copies_come_as_whole_files_and_go_on_where_they_stopped() {
         let dir = tempfile::tempdir().unwrap();
         let db = crate::db::Db::in_memory().unwrap();
-        db.audit("alice", "login", None, None, json!({})).unwrap();
+        crate::sync::wait(db.audit("alice", "login", None, None, json!({}))).unwrap();
         let log = AccessLog::in_memory(&AccessLogConfig::default()).unwrap();
         log.write(entry("alice")).unwrap();
         log.write(entry("bob")).unwrap();

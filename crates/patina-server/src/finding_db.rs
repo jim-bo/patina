@@ -8,7 +8,8 @@
 use patina_core::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{Db, now};
+use super::{SqliteDb, now};
+use crate::records::FindingRecords;
 
 pub(super) const TABLES: &str = r#"
 CREATE TABLE IF NOT EXISTS finding (
@@ -52,8 +53,9 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<FindingRow> {
 
 const COLUMNS: &str = "id, owner, body, revision, created_at, updated_at";
 
-impl Db {
-    pub fn insert_finding(&self, id: &str, project: &str, owner: &str, body: &str) -> Result<()> {
+#[async_trait::async_trait]
+impl FindingRecords for SqliteDb {
+    async fn insert_finding(&self, id: &str, project: &str, owner: &str, body: &str) -> Result<()> {
         let t = now();
         self.with(|c| {
             c.execute(
@@ -65,9 +67,7 @@ impl Db {
         Ok(())
     }
 
-    /// Replace a finding if it is still at `revision`; false when someone
-    /// changed it first.
-    pub fn update_finding(&self, id: &str, revision: u64, body: &str) -> Result<bool> {
+    async fn update_finding(&self, id: &str, revision: u64, body: &str) -> Result<bool> {
         let t = now();
         let n = self.with(|c| {
             c.execute(
@@ -79,7 +79,7 @@ impl Db {
         Ok(n == 1)
     }
 
-    pub fn finding(&self, project: &str, id: &str) -> Result<Option<FindingRow>> {
+    async fn finding(&self, project: &str, id: &str) -> Result<Option<FindingRow>> {
         self.with(|c| {
             c.query_row(
                 &format!("SELECT {COLUMNS} FROM finding WHERE project = ?1 AND id = ?2"),
@@ -90,8 +90,7 @@ impl Db {
         })
     }
 
-    /// The project's findings, oldest first.
-    pub fn findings(&self, project: &str) -> Result<Vec<FindingRow>> {
+    async fn findings(&self, project: &str) -> Result<Vec<FindingRow>> {
         self.with(|c| {
             c.prepare(&format!(
                 "SELECT {COLUMNS} FROM finding WHERE project = ?1 ORDER BY created_at, rowid"
@@ -101,13 +100,12 @@ impl Db {
         })
     }
 
-    pub fn delete_finding(&self, id: &str) -> Result<()> {
+    async fn delete_finding(&self, id: &str) -> Result<()> {
         self.with(|c| c.execute("DELETE FROM finding WHERE id = ?1", [id]))
             .map(|_| ())
     }
 
-    /// Remove a deleted project's findings.
-    pub fn delete_project_findings(&self, project: &str) -> Result<()> {
+    async fn delete_project_findings(&self, project: &str) -> Result<()> {
         self.with(|c| c.execute("DELETE FROM finding WHERE project = ?1", [project]))
             .map(|_| ())
     }

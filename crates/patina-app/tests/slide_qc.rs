@@ -97,15 +97,15 @@ fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
         .unwrap(),
     );
     let hash = auth::hash_password(PASSWORD).unwrap();
-    let g = server
-        .db
-        .create_group("lab", "", PermissionLevel::ReadAnnotate)
-        .unwrap();
-    let u = server
-        .db
-        .create_user("alice", "alice", Some(&hash), false)
-        .unwrap();
-    server.db.set_member(g.id, u.id, GroupRole::Member).unwrap();
+    let g = patina_server::wait(
+        server
+            .db
+            .create_group("lab", "", PermissionLevel::ReadAnnotate),
+    )
+    .unwrap();
+    let u =
+        patina_server::wait(server.db.create_user("alice", "alice", Some(&hash), false)).unwrap();
+    patina_server::wait(server.db.set_member(g.id, u.id, GroupRole::Member)).unwrap();
     let bg = patina_server::spawn(server).unwrap();
     let url = bg.url.clone();
     let owner = ServerStore::login(&url, "alice", PASSWORD, &ConnectOptions::default()).unwrap();

@@ -34,6 +34,20 @@ documents would serve both Firestore and Postgres through small drivers. All
 of them pass the same tests. Build order: the interface with SQLite only, then
 Firestore, then Postgres.
 
+The interface is `crates/patina-server/src/records.rs`, and the tests are
+`crates/patina-server/tests/records.rs`. It covers what is in `server.db`:
+accounts, sign-ins, groups, the list of projects, annotation history, reviews
+and the log of changes. Still tied to SQLite files on one machine:
+
+- the contents of each project (`patina_core::ProjectStore`), which must also
+  take who made a change with each save, not set it beforehand;
+- the job list and the access log.
+
+One thing to settle before Firestore: a request whose browser goes away is
+dropped at its next wait. SQLite answers without waiting, so nothing is dropped
+today. With a database across the network, a change and its line in the log must
+still both happen.
+
 | | Firestore (first after SQLite) | Postgres on Cloud SQL (fallback) |
 | --- | --- | --- |
 | When idle | Sleeps, about $2 a month | Always on, from about $27 a month |

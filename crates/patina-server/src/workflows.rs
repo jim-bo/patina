@@ -78,21 +78,23 @@ async fn project_name(h: &Handle) -> String {
 }
 
 /// The workflow, if it belongs to the project.
-fn workflow_of(st: &Server, project: &str, id: &str) -> ApiResult<Workflow> {
+async fn workflow_of(st: &Server, project: &str, id: &str) -> ApiResult<Workflow> {
     st.db
-        .workflow(id)?
+        .workflow(id)
+        .await?
         .filter(|w| w.project == project)
         .ok_or_else(|| ApiError::not_found(format!("workflow {id}")))
 }
 
 /// Refuse people who are not users or may not annotate the project.
-fn check_people(st: &Server, row: &ProjectRow, logins: &[String]) -> ApiResult<()> {
+async fn check_people(st: &Server, row: &ProjectRow, logins: &[String]) -> ApiResult<()> {
     for l in logins {
         let user = st
             .db
             .user_by_login(l)
+            .await
             .map_err(|_| ApiError::bad(format!("no user {l} on this server")))?;
-        if !st.access(&user, row)?.allows(Action::Annotate) {
+        if !st.access(&user, row).await?.allows(Action::Annotate) {
             return Err(ApiError::bad(format!(
                 "{l} may not annotate this project, so cannot review it; add them to its group first"
             )));
@@ -102,7 +104,7 @@ fn check_people(st: &Server, row: &ProjectRow, logins: &[String]) -> ApiResult<(
 }
 
 async fn rows(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Vec<work::CaseRow>> {
-    let a = st.db.assignments(&w.id)?;
+    let a = st.db.assignments(&w.id).await?;
     Ok(work::case_rows(w, &slides(h).await?, &a, None))
 }
 
@@ -113,7 +115,7 @@ fn listed(w: &Workflow, rows: &[work::CaseRow]) -> Value {
 }
 
 async fn detail(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Value> {
-    let a = st.db.assignments(&w.id)?;
+    let a = st.db.assignments(&w.id).await?;
     let all = slides(h).await?;
     let rows = work::case_rows(w, &all, &a, None);
     let mut v = listed(w, &rows);
@@ -205,8 +207,8 @@ pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResul
     let me = &user.login;
     let mut items = Vec::new();
     let mut tasks = Vec::new();
-    for w in st.db.workflows_for(me)? {
-        let Ok((_, _, h)) = st.visible(user, &w.project) else {
+    for w in st.db.workflows_for(me).await? {
+        let Ok((_, _, h)) = st.visible(user, &w.project).await else {
             continue;
         };
         let name = project_name(&h).await;
@@ -218,7 +220,7 @@ pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResul
             // Other runs: their cases by the stages their steps put each
             // slide in, so review mode can work through them too, and
             // each person step waiting on me.
-            let a = st.db.assignments(&w.id)?;
+            let a = st.db.assignments(&w.id).await?;
             let all = slides(&h).await?;
             items.extend(work::my_items(
                 me,
@@ -239,7 +241,7 @@ pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResul
 /// project they can see (Phase 15).
 async fn notes_for(st: &Server, user: &crate::db::User) -> Vec<work::NotesItem> {
     let mut out = Vec::new();
-    let Ok(rows) = st.db.projects() else {
+    let Ok(rows) = st.db.projects().await else {
         return out;
     };
     let q = SlideQuery {
@@ -250,7 +252,11 @@ async fn notes_for(st: &Server, user: &crate::db::User) -> Vec<work::NotesItem> 
         ..Default::default()
     };
     for row in rows {
-        if !st.access(user, &row).is_ok_and(|a| a.allows(Action::View)) {
+        if !st
+            .access(user, &row)
+            .await
+            .is_ok_and(|a| a.allows(Action::View))
+        {
             continue;
         }
         let Ok(h) = st.handle(&row) else { continue };
@@ -293,9 +299,9 @@ pub(crate) async fn list(
     UrlPath(p): UrlPath<String>,
     Query(q): Query<ListQuery>,
 ) -> ApiResult<Json<Vec<Value>>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     let mut out = Vec::new();
-    for w in st.db.workflows(&p)? {
+    for w in st.db.workflows(&p).await? {
         if q.brief {
             out.push(json!(w));
             continue;
@@ -351,7 +357,7 @@ pub(crate) async fn create(
     UrlPath(p): UrlPath<String>,
     Json(b): Json<NewWorkflow>,
 ) -> ApiResult<Json<Value>> {
-    let (row, access, h) = st.visible(&c.user, &p)?;
+    let (row, access, h) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
@@ -382,12 +388,12 @@ pub(crate) async fn create(
         )));
     }
     w.normalise().map_err(ApiError::bad)?;
-    check_people(&st, &row, &w.reviewers)?;
-    check_people(&st, &row, &w.second_checkers)?;
+    check_people(&st, &row, &w.reviewers).await?;
+    check_people(&st, &row, &w.second_checkers).await?;
     if b.distribute && w.reviewers.is_empty() {
         return Err(ApiError::bad("distribute needs at least one reviewer"));
     }
-    st.db.save_workflow(&w)?;
+    st.db.save_workflow(&w).await?;
     let mut handed = 0;
     if b.distribute {
         handed = hand_out(&st, &h, &w, &c.user.login).await?;
@@ -398,7 +404,7 @@ pub(crate) async fn create(
         Some(&p),
         Some(&w.id),
         json!({ "name": w.name, "reviewers": w.reviewers, "cases": w.cases, "distributed": handed }),
-    );
+    ).await;
     Ok(Json(detail(&st, &h, &w).await?))
 }
 
@@ -413,7 +419,7 @@ async fn hand_out(st: &Server, h: &Handle, w: &Workflow, by: &str) -> ApiResult<
             .map(|(c, _)| c.clone())
             .collect();
         if !cases.is_empty() {
-            st.db.assign(&w.id, &cases, Some(reviewer), by)?;
+            st.db.assign(&w.id, &cases, Some(reviewer), by).await?;
         }
     }
     Ok(plan.len())
@@ -432,8 +438,8 @@ pub(crate) async fn get_one(
     c: Caller,
     UrlPath((p, id)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<Value>> {
-    let (_, _, h) = st.visible(&c.user, &p)?;
-    let w = workflow_of(&st, &p, &id)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let w = workflow_of(&st, &p, &id).await?;
     Ok(Json(detail(&st, &h, &w).await?))
 }
 
@@ -467,11 +473,11 @@ pub(crate) async fn change(
     UrlPath((p, id)): UrlPath<(String, String)>,
     Json(b): Json<Change>,
 ) -> ApiResult<Json<Value>> {
-    let (row, access, h) = st.visible(&c.user, &p)?;
+    let (row, access, h) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
-    let mut w = workflow_of(&st, &p, &id)?;
+    let mut w = workflow_of(&st, &p, &id).await?;
     if let Some(n) = b.name {
         w.name = n;
     }
@@ -496,16 +502,17 @@ pub(crate) async fn change(
         w.cases = (!cs.is_empty()).then_some(cs);
     }
     w.normalise().map_err(ApiError::bad)?;
-    check_people(&st, &row, &w.reviewers)?;
-    check_people(&st, &row, &w.second_checkers)?;
-    st.db.save_workflow(&w)?;
+    check_people(&st, &row, &w.reviewers).await?;
+    check_people(&st, &row, &w.second_checkers).await?;
+    st.db.save_workflow(&w).await?;
     st.audit(
         &c.user,
         "workflow_change",
         Some(&p),
         Some(&w.id),
         json!({ "name": w.name, "reviewers": w.reviewers, "cases": w.cases, "due": w.due }),
-    );
+    )
+    .await;
     Ok(Json(detail(&st, &h, &w).await?))
 }
 
@@ -522,19 +529,20 @@ pub(crate) async fn delete(
     c: Caller,
     UrlPath((p, id)): UrlPath<(String, String)>,
 ) -> ApiResult<StatusCode> {
-    let (_, access, _) = st.visible(&c.user, &p)?;
+    let (_, access, _) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
-    let w = workflow_of(&st, &p, &id)?;
-    st.db.delete_workflow(&w.id)?;
+    let w = workflow_of(&st, &p, &id).await?;
+    st.db.delete_workflow(&w.id).await?;
     st.audit(
         &c.user,
         "workflow_delete",
         Some(&p),
         Some(&w.id),
         json!({ "name": w.name }),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -560,11 +568,11 @@ pub(crate) async fn assign(
     UrlPath((p, id)): UrlPath<(String, String)>,
     Json(b): Json<AssignBody>,
 ) -> ApiResult<Json<Value>> {
-    let (row, access, h) = st.visible(&c.user, &p)?;
+    let (row, access, h) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
-    let w = workflow_of(&st, &p, &id)?;
+    let w = workflow_of(&st, &p, &id).await?;
     if b.cases.is_empty() {
         return Err(ApiError::bad("cases is empty"));
     }
@@ -579,7 +587,7 @@ pub(crate) async fn assign(
         .map(str::trim)
         .filter(|a| !a.is_empty());
     if let Some(a) = assignee {
-        check_people(&st, &row, &[a.to_owned()])?;
+        check_people(&st, &row, &[a.to_owned()]).await?;
     }
     let known: std::collections::HashSet<String> = rows(&st, &h, &w)
         .await?
@@ -597,14 +605,18 @@ pub(crate) async fn assign(
                 .join(", ")
         )));
     }
-    let n = st.db.assign(&w.id, &b.cases, assignee, &c.user.login)?;
+    let n = st
+        .db
+        .assign(&w.id, &b.cases, assignee, &c.user.login)
+        .await?;
     st.audit(
         &c.user,
         "workflow_assign",
         Some(&p),
         Some(&w.id),
         json!({ "cases": b.cases, "assignee": assignee, "changed": n }),
-    );
+    )
+    .await;
     let mut v = detail(&st, &h, &w).await?;
     v["changed"] = json!(n);
     Ok(Json(v))
@@ -632,11 +644,11 @@ pub(crate) async fn distribute(
     UrlPath((p, id)): UrlPath<(String, String)>,
     body: Option<Json<DistributeBody>>,
 ) -> ApiResult<Json<Value>> {
-    let (row, access, h) = st.visible(&c.user, &p)?;
+    let (row, access, h) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
-    let mut w = workflow_of(&st, &p, &id)?;
+    let mut w = workflow_of(&st, &p, &id).await?;
     if let Some(Json(DistributeBody { reviewers: Some(r) })) = body {
         let mut tmp = w.clone();
         tmp.reviewers = r;
@@ -648,7 +660,7 @@ pub(crate) async fn distribute(
             "the workflow has no reviewers; give reviewers to hand the cases to",
         ));
     }
-    check_people(&st, &row, &w.reviewers)?;
+    check_people(&st, &row, &w.reviewers).await?;
     let n = hand_out(&st, &h, &w, &c.user.login).await?;
     st.audit(
         &c.user,
@@ -656,7 +668,8 @@ pub(crate) async fn distribute(
         Some(&p),
         Some(&w.id),
         json!({ "reviewers": w.reviewers, "assigned": n }),
-    );
+    )
+    .await;
     let mut v = detail(&st, &h, &w).await?;
     v["assigned"] = json!(n);
     Ok(Json(v))
@@ -694,11 +707,11 @@ pub(crate) async fn run(
     body: Option<Json<RunBody>>,
 ) -> ApiResult<Json<Value>> {
     let b = body.map(|b| b.0).unwrap_or_default();
-    let (_, access, h) = st.visible(&c.user, &p)?;
+    let (_, access, h) = st.visible(&c.user, &p).await?;
     access
         .check(Action::Annotate)
         .map_err(ApiError::forbidden)?;
-    let w = workflow_of(&st, &p, &id)?;
+    let w = workflow_of(&st, &p, &id).await?;
     let t =
         wft::template_of(&w).ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
     // A step the server does not run itself: say where it is done rather
@@ -710,7 +723,7 @@ pub(crate) async fn run(
     {
         return Err(ApiError::bad(runs_elsewhere(&s.id, &s.name, cmd)));
     }
-    let a = st.db.assignments(&w.id)?;
+    let a = st.db.assignments(&w.id).await?;
     let all = slides(&h).await?;
     let mut due = wft::due_runs(&t, &w, &all, &a, b.step.as_deref(), &b.slides, &RUNS_HERE)
         .map_err(|e| match e {
@@ -758,7 +771,8 @@ pub(crate) async fn run(
         Some(&p),
         Some(&w.id),
         json!({ "step": b.step, "qc": qc.len(), "phi_check": phi.len() }),
-    );
+    )
+    .await;
     let mut out = json!({ "jobs": jobs, "slides": qc.len() + phi.len() });
     if !elsewhere.is_empty() {
         out["elsewhere"] = json!(elsewhere);
@@ -835,8 +849,8 @@ impl Server {
             return Err("not a file on this server".into());
         }
         let r = patina_phi::qc::check_path(std::path::Path::new(uri), options)?;
-        let user = self.db.user_by_login(login).map_err(|e| e.to_string())?;
-        let (_, _, h) = self.visible(&user, project).map_err(|e| e.message)?;
+        let user = crate::sync::wait(self.db.user_by_login(login)).map_err(|e| e.to_string())?;
+        let (_, _, h) = crate::sync::wait(self.visible(&user, project)).map_err(|e| e.message)?;
         {
             let _guard = h.write.blocking_lock();
             h.store.set_actor(&user.login);
@@ -848,13 +862,13 @@ impl Server {
             ))
             .map_err(|e| e.to_string())?;
         }
-        self.audit(
+        crate::sync::wait(self.audit(
             &user,
             "slide_qc",
             Some(project),
             Some(slide),
             json!({ "tissue_mm2": r.tissue_mm2, "blur": r.blur, "pen_marks": r.pen_marks }),
-        );
+        ));
         Ok(json!({
             "slide": slide,
             "tissue_mm2": r.tissue_mm2,
@@ -898,7 +912,7 @@ pub(crate) async fn answer(
     Json(b): Json<AnswerBody>,
 ) -> ApiResult<Json<Value>> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
-    let w = workflow_of(&st, &p, &id)?;
+    let w = workflow_of(&st, &p, &id).await?;
     let t =
         wft::template_of(&w).ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
     let all = slides(&h).await?;
@@ -947,7 +961,8 @@ pub(crate) async fn answer(
         Some(&p),
         Some(&s.id),
         json!({ "workflow": w.id, "step": b.step, "answers": rec.outputs, "agent": b.agent }),
-    );
+    )
+    .await;
     let s = h
         .store
         .query_slides(&p_id(&h), &SlideQuery::default())

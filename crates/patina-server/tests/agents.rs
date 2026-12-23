@@ -33,20 +33,13 @@ fn lab(agents: AgentsConfig) -> Lab {
         })
         .unwrap(),
     );
-    let g = state
-        .db
-        .create_group("lab", "", PermissionLevel::ReadOnly)
-        .unwrap();
+    let g =
+        patina_server::wait(state.db.create_group("lab", "", PermissionLevel::ReadOnly)).unwrap();
     for login in ["alice", "root"] {
-        let u = state
-            .db
-            .create_user(login, login, None, login == "root")
-            .unwrap();
-        state
-            .db
-            .add_token(u.id, &auth::token_hash(login), "test")
-            .unwrap();
-        state.db.set_member(g.id, u.id, GroupRole::Member).unwrap();
+        let u =
+            patina_server::wait(state.db.create_user(login, login, None, login == "root")).unwrap();
+        patina_server::wait(state.db.add_token(u.id, &auth::token_hash(login), "test")).unwrap();
+        patina_server::wait(state.db.set_member(g.id, u.id, GroupRole::Member)).unwrap();
     }
     let server = patina_server::spawn(state.clone()).unwrap();
     let mut l = Lab {
@@ -208,10 +201,7 @@ fn an_unapproved_agent_gets_only_cleared_slides() {
 
     // One slide cleared: that slide. All of them: the project.
     let set = |s: &str, phi: &str| {
-        l.state
-            .db
-            .set_phi(&l.project, &[s.to_owned()], phi, "test")
-            .unwrap();
+        patina_server::wait(l.state.db.set_phi(&l.project, &[s.to_owned()], phi, "test")).unwrap();
     };
     set(&l.slides[0], "deidentified");
     l.look("alice", &l.slides[0]).unwrap();
@@ -250,10 +240,12 @@ fn the_automatic_check_can_be_made_enough() {
         checked_is_enough: true,
         ..approved_only()
     });
-    l.state
-        .db
-        .set_phi(&l.project, &l.slides, "no_findings", "test")
-        .unwrap();
+    patina_server::wait(
+        l.state
+            .db
+            .set_phi(&l.project, &l.slides, "no_findings", "test"),
+    )
+    .unwrap();
     l.look("alice", &l.slides[0]).unwrap();
 }
 

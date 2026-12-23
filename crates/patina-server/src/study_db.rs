@@ -9,7 +9,8 @@ use patina_core::Result;
 use patina_core::study::{Read, ReadStatus, ReadSummary, Study};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{Db, db, now};
+use super::{SqliteDb, db, now};
+use crate::records::StudyRecords;
 
 pub(super) const TABLES: &str = r#"
 CREATE TABLE IF NOT EXISTS study (
@@ -69,8 +70,9 @@ fn parse<T: serde::de::DeserializeOwned>(text: &str) -> rusqlite::Result<T> {
     })
 }
 
-impl Db {
-    pub fn save_study(&self, s: &Study) -> Result<()> {
+#[async_trait::async_trait]
+impl StudyRecords for SqliteDb {
+    async fn save_study(&self, s: &Study) -> Result<()> {
         let def = serde_json::to_string(s)
             .map_err(|e| db(rusqlite::Error::ToSqlConversionFailure(Box::new(e))))?;
         let t = now();
@@ -85,7 +87,7 @@ impl Db {
         Ok(())
     }
 
-    pub fn study(&self, id: &str) -> Result<Option<Study>> {
+    async fn study(&self, id: &str) -> Result<Option<Study>> {
         self.with(|c| {
             c.query_row("SELECT definition FROM study WHERE id = ?1", [id], |r| {
                 r.get::<_, String>(0)
@@ -96,7 +98,7 @@ impl Db {
         })
     }
 
-    pub fn studies(&self) -> Result<Vec<Study>> {
+    async fn studies(&self) -> Result<Vec<Study>> {
         self.with(|c| {
             let mut s = c.prepare("SELECT definition FROM study ORDER BY created_at, id")?;
             s.query_map([], |r| r.get::<_, String>(0))?
@@ -105,12 +107,12 @@ impl Db {
         })
     }
 
-    pub fn delete_study(&self, id: &str) -> Result<()> {
+    async fn delete_study(&self, id: &str) -> Result<()> {
         self.with(|c| c.execute("DELETE FROM study WHERE id = ?1", [id]))?;
         Ok(())
     }
 
-    pub fn study_read(
+    async fn study_read(
         &self,
         study: &str,
         reader: &str,
@@ -131,9 +133,7 @@ impl Db {
         })
     }
 
-    /// Store a read. A read that was already submitted is copied to the
-    /// revision table first, so nothing submitted is ever lost.
-    pub fn put_study_read(&self, study: &str, r: &Read) -> Result<()> {
+    async fn put_study_read(&self, study: &str, r: &Read) -> Result<()> {
         let text = serde_json::to_string(r)
             .map_err(|e| db(rusqlite::Error::ToSqlConversionFailure(Box::new(e))))?;
         let status = if r.status == ReadStatus::Submitted {
@@ -173,8 +173,7 @@ impl Db {
         })
     }
 
-    /// Every read of a study, AI and reference reads included.
-    pub fn study_reads(&self, study: &str) -> Result<Vec<Read>> {
+    async fn study_reads(&self, study: &str) -> Result<Vec<Read>> {
         self.with(|c| {
             let mut s = c.prepare(
                 "SELECT read FROM study_read WHERE study = ?1 ORDER BY reader, arm, case_id, seeded",
@@ -185,7 +184,12 @@ impl Db {
         })
     }
 
-    pub fn study_read_summaries(&self, study: &str) -> Result<Vec<ReadSummary>> {
-        Ok(self.study_reads(study)?.iter().map(Read::summary).collect())
+    async fn study_read_summaries(&self, study: &str) -> Result<Vec<ReadSummary>> {
+        Ok(self
+            .study_reads(study)
+            .await?
+            .iter()
+            .map(Read::summary)
+            .collect())
     }
 }

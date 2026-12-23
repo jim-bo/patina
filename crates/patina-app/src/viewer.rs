@@ -5541,7 +5541,10 @@ impl ViewerApp {
             let caller = move || {
                 let (tx, ctx, approvals) = (tx.clone(), ctx.clone(), approvals.clone());
                 move |cmd, token: &str| {
-                    let from = match approvals.as_ref().and_then(|a| a.approved(token)) {
+                    let from = match approvals
+                        .as_ref()
+                        .and_then(|a| patina_server::wait(a.approved(token)))
+                    {
                         Some(id) => Approval::Here(id),
                         None => Approval::None,
                     };

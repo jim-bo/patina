@@ -705,9 +705,13 @@ fn session_token(headers: &HeaderMap) -> Option<&str> {
 }
 
 /// Who the session cookie signs in, if anyone.
-pub(crate) fn session_user(st: &Server, headers: &HeaderMap) -> Option<User> {
+pub(crate) async fn session_user(st: &Server, headers: &HeaderMap) -> Option<User> {
     let t = session_token(headers)?;
-    st.db.user_for_token(&auth::token_hash(t)).ok().flatten()
+    st.db
+        .user_for_token(&auth::token_hash(t))
+        .await
+        .ok()
+        .flatten()
 }
 
 /// Where to go after signing in: a path on this server, never another site.
@@ -923,7 +927,7 @@ fn link_only(st: &Server) -> Response {
 
 /// `GET /`: the landing page, or straight on for someone signed in.
 async fn landing(State(st): St, headers: HeaderMap) -> Response {
-    let user = session_user(&st, &headers);
+    let user = session_user(&st, &headers).await;
     if user.is_some() {
         return redirect("/home", &[]);
     }
@@ -960,7 +964,7 @@ struct SignInQuery {
 /// `GET /sign-in`.
 async fn sign_in_page(State(st): St, headers: HeaderMap, Query(q): Query<SignInQuery>) -> Response {
     let next = safe_next(q.next.as_deref());
-    if session_user(&st, &headers).is_some() {
+    if session_user(&st, &headers).await.is_some() {
         return redirect(&next, &[]);
     }
     if st.config().single_user.is_some() {
@@ -1062,7 +1066,7 @@ async fn sign_in_post(
             return r;
         }
     };
-    let token = match st.new_session(&user, "browser: sign-in page") {
+    let token = match st.new_session(&user, "browser: sign-in page").await {
         Ok(t) => t,
         Err(e) => return message(&st, e.status, "Sign-in failed", &esc(&e.message)),
     };
@@ -1070,7 +1074,8 @@ async fn sign_in_post(
         &user,
         "login",
         json!({ "client": "sign-in page", "session": "browser" }),
-    );
+    )
+    .await;
     redirect(&next, &[st.session_cookie(Some(&token))])
 }
 
@@ -1100,7 +1105,7 @@ async fn guest_post(
             false,
         );
     }
-    let user = match st.new_guest(peer.map(|p: SocketAddr| p.ip())) {
+    let user = match st.new_guest(peer.map(|p: SocketAddr| p.ip())).await {
         Ok(u) => u,
         Err(e) => {
             let mut r = sign_in_form(
@@ -1120,7 +1125,7 @@ async fn guest_post(
             return r;
         }
     };
-    let token = match st.new_session(&user, "browser: guest") {
+    let token = match st.new_session(&user, "browser: guest").await {
         Ok(t) => t,
         Err(e) => return message(&st, e.status, "Sign-in failed", &esc(&e.message)),
     };
@@ -1145,10 +1150,11 @@ async fn sign_out(State(st): St, headers: HeaderMap, Form(f): Form<SignOutForm>)
     }
     if let Some(t) = session_token(&headers) {
         let hash = auth::token_hash(t);
-        if let Ok(Some(user)) = st.db.user_for_token(&hash) {
-            st.audit_as(&user, "logout", json!({ "session": "browser" }));
+        if let Ok(Some(user)) = st.db.user_for_token(&hash).await {
+            st.audit_as(&user, "logout", json!({ "session": "browser" }))
+                .await;
         }
-        let _ = st.db.revoke_token(&hash);
+        let _ = st.db.revoke_token(&hash).await;
     }
     redirect("/", &[st.session_cookie(None)])
 }
@@ -1201,10 +1207,10 @@ fn sample_home() -> Value {
 
 /// `GET /home`: what to do next, for the person signed in.
 async fn home_page(State(st): St, headers: HeaderMap) -> Response {
-    let Some(user) = session_user(&st, &headers) else {
+    let Some(user) = session_user(&st, &headers).await else {
         return redirect("/sign-in?next=%2Fhome", &[]);
     };
-    if let Some(r) = terms_gate(&st, &user, "/home") {
+    if let Some(r) = terms_gate(&st, &user, "/home").await {
         return r;
     }
     let origin = crate::home::origin(&st, &headers);
@@ -1239,8 +1245,8 @@ async fn home_page(State(st): St, headers: HeaderMap) -> Response {
 
 /// Send someone who has yet to accept the terms of use to them first,
 /// then on to `next`.
-fn terms_gate(st: &Server, user: &User, next: &str) -> Option<Response> {
-    match st.terms_pending(user) {
+async fn terms_gate(st: &Server, user: &User, next: &str) -> Option<Response> {
+    match st.terms_pending(user).await {
         Ok(None) => None,
         Ok(Some(_)) => {
             let q: String =
@@ -1265,10 +1271,10 @@ struct TermsQuery {
 /// has not accepted them yet.
 async fn terms_page(State(st): St, headers: HeaderMap, Query(q): Query<TermsQuery>) -> Response {
     let next = safe_next(q.next.as_deref().or(Some("/home")));
-    terms_form(&st, &headers, StatusCode::OK, &next, None)
+    terms_form(&st, &headers, StatusCode::OK, &next, None).await
 }
 
-fn terms_form(
+async fn terms_form(
     st: &Server,
     headers: &HeaderMap,
     status: StatusCode,
@@ -1283,9 +1289,9 @@ fn terms_form(
             "<p>This server has no terms of use.</p>",
         );
     };
-    let user = session_user(st, headers);
+    let user = session_user(st, headers).await;
     let accepted = match &user {
-        Some(u) => match st.db.terms_accepted(u.id, &terms.version) {
+        Some(u) => match st.db.terms_accepted(u.id, &terms.version).await {
             Ok(a) => a,
             Err(e) => {
                 return message(
@@ -1330,7 +1336,7 @@ struct TermsForm {
 /// `POST /terms`: accept the terms of use, then go on.
 async fn terms_post(State(st): St, headers: HeaderMap, Form(f): Form<TermsForm>) -> Response {
     let next = safe_next(f.next.as_deref().or(Some("/home")));
-    let Some(user) = session_user(&st, &headers) else {
+    let Some(user) = session_user(&st, &headers).await else {
         return redirect("/sign-in?next=%2Fterms", &[]);
     };
     if !form_ok(&st, &headers, &f.csrf) {
@@ -1340,11 +1346,12 @@ async fn terms_post(State(st): St, headers: HeaderMap, Form(f): Form<TermsForm>)
             StatusCode::FORBIDDEN,
             &next,
             Some("This page had expired. Read the terms and accept them again."),
-        );
+        )
+        .await;
     }
-    match st.accept_terms(&user, &f.version, "sign-in page") {
+    match st.accept_terms(&user, &f.version, "sign-in page").await {
         Ok(()) => redirect(&next, &[]),
-        Err(e) => terms_form(&st, &headers, e.status, &next, Some(&sentence(&e.message))),
+        Err(e) => terms_form(&st, &headers, e.status, &next, Some(&sentence(&e.message))).await,
     }
 }
 
@@ -1357,10 +1364,10 @@ async fn home_thumbnail(
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> Response {
     const PLACEHOLDER: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="#8884"/></svg>"##;
-    let Some(user) = session_user(&st, &headers) else {
+    let Some(user) = session_user(&st, &headers).await else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    let Ok((_, _, h)) = st.visible(&user, &p) else {
+    let Ok((_, _, h)) = st.visible(&user, &p).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
     match crate::regions::thumbnail(&st, &h, &s).await {
@@ -1425,7 +1432,7 @@ pub fn app_routes(server: Arc<Server>, dir: PathBuf) -> Router {
     let svc = folder_service("/app", dir);
     let frame = move |st: State<Arc<Server>>, headers: HeaderMap| {
         let index = index.clone();
-        async move { app_index(st, headers, index) }
+        async move { app_index(st, headers, index).await }
     };
     let front = if shell.is_file() {
         get(move || {
@@ -1540,13 +1547,13 @@ fn folder_service(
 /// The viewer's page, `/app/`: the browser build's `index.html` with the
 /// site's name, stylesheets and header strip (`app-frame.html`) put in,
 /// so signing in does not leave the deployer's look behind.
-fn app_index(State(st): State<Arc<Server>>, headers: HeaderMap, index: PathBuf) -> Response {
+async fn app_index(State(st): State<Arc<Server>>, headers: HeaderMap, index: PathBuf) -> Response {
     let Ok(page) = std::fs::read_to_string(&index) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let user = session_user(&st, &headers);
+    let user = session_user(&st, &headers).await;
     if let Some(u) = &user
-        && let Some(r) = terms_gate(&st, u, "/app/")
+        && let Some(r) = terms_gate(&st, u, "/app/").await
     {
         return r;
     }

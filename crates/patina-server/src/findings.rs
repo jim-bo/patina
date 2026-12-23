@@ -201,7 +201,7 @@ async fn on_images(
             }
             Mark::Scan { scan, .. } => {
                 if let Some(uid) = scan.strip_prefix("study:")
-                    && !st.db.holds_dicom_study(p, uid)?
+                    && !st.db.holds_dicom_study(p, uid).await?
                 {
                     return Err(ApiError::not_found("that scan in this project"));
                 }
@@ -211,9 +211,10 @@ async fn on_images(
     Ok(())
 }
 
-fn row_of(st: &Server, p: &str, f: &str) -> ApiResult<FindingRow> {
+async fn row_of(st: &Server, p: &str, f: &str) -> ApiResult<FindingRow> {
     st.db
-        .finding(p, f)?
+        .finding(p, f)
+        .await?
         .ok_or_else(|| ApiError::not_found(format!("finding {f}")))
 }
 
@@ -239,11 +240,12 @@ pub(crate) async fn list(
     c: Caller,
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<Findings>> {
-    let (_, access, _) = st.visible(&c.user, &p)?;
+    let (_, access, _) = st.visible(&c.user, &p).await?;
     Ok(Json(Findings {
         findings: st
             .db
-            .findings(&p)?
+            .findings(&p)
+            .await?
             .into_iter()
             .map(|r| out(r, &access))
             .collect::<ApiResult<_>>()?,
@@ -269,7 +271,7 @@ pub(crate) async fn create(
     let b = b.checked().map_err(ApiError::bad)?;
     let (h, _guard, access) = st.writable(&c.user, &p, Action::Annotate).await?;
     on_images(&st, &h, &p, &b.marks, &[]).await?;
-    if st.db.findings(&p)?.len() >= MAX_FINDINGS {
+    if st.db.findings(&p).await?.len() >= MAX_FINDINGS {
         return Err(ApiError::bad(format!(
             "a project holds at most {MAX_FINDINGS} findings"
         )));
@@ -279,15 +281,16 @@ pub(crate) async fn create(
         &crate::auth::new_token()?.replace(['-', '_'], "x")[..12]
     );
     let text = serde_json::to_string(&b).map_err(ApiError::internal)?;
-    st.db.insert_finding(&id, &p, &c.user.login, &text)?;
+    st.db.insert_finding(&id, &p, &c.user.login, &text).await?;
     st.audit(
         &c.user,
         "finding_create",
         Some(&p),
         Some(&id),
         json!({ "finding": b }),
-    );
-    Ok(Json(out(row_of(&st, &p, &id)?, &access)?))
+    )
+    .await;
+    Ok(Json(out(row_of(&st, &p, &id).await?, &access)?))
 }
 
 #[utoipa::path(
@@ -307,12 +310,12 @@ pub(crate) async fn change(
 ) -> ApiResult<Json<Finding>> {
     let new = b.finding.checked().map_err(ApiError::bad)?;
     let (h, _guard, access) = st.writable(&c.user, &p, Action::Annotate).await?;
-    let row = row_of(&st, &p, &f)?;
+    let row = row_of(&st, &p, &f).await?;
     check_owner(&access, &row)?;
     let old: Body = serde_json::from_str(&row.body).map_err(ApiError::internal)?;
     on_images(&st, &h, &p, &new.marks, &old.marks).await?;
     let text = serde_json::to_string(&new).map_err(ApiError::internal)?;
-    if b.base_revision != row.revision || !st.db.update_finding(&f, row.revision, &text)? {
+    if b.base_revision != row.revision || !st.db.update_finding(&f, row.revision, &text).await? {
         let mut e = ApiError::new(
             StatusCode::CONFLICT,
             "someone changed this finding meanwhile; read it again",
@@ -326,8 +329,9 @@ pub(crate) async fn change(
         Some(&p),
         Some(&f),
         json!({ "from": old, "to": new }),
-    );
-    Ok(Json(out(row_of(&st, &p, &f)?, &access)?))
+    )
+    .await;
+    Ok(Json(out(row_of(&st, &p, &f).await?, &access)?))
 }
 
 #[utoipa::path(
@@ -344,9 +348,9 @@ pub(crate) async fn delete(
     UrlPath((p, f)): UrlPath<(String, String)>,
 ) -> ApiResult<StatusCode> {
     let (_h, _guard, access) = st.writable(&c.user, &p, Action::Annotate).await?;
-    let row = row_of(&st, &p, &f)?;
+    let row = row_of(&st, &p, &f).await?;
     check_owner(&access, &row)?;
-    st.db.delete_finding(&f)?;
+    st.db.delete_finding(&f).await?;
     let was: Value = serde_json::from_str(&row.body).map_err(ApiError::internal)?;
     st.audit(
         &c.user,
@@ -354,7 +358,8 @@ pub(crate) async fn delete(
         Some(&p),
         Some(&f),
         json!({ "finding": was }),
-    );
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

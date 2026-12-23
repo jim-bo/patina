@@ -178,7 +178,7 @@ struct Token<'a> {
 
 impl Drop for Token<'_> {
     fn drop(&mut self) {
-        let _ = self.server.db.revoke_token(&auth::token_hash(&self.token));
+        let _ = crate::sync::wait(self.server.db.revoke_token(&auth::token_hash(&self.token)));
     }
 }
 
@@ -343,15 +343,13 @@ pub fn publish(server: Arc<Server>, opts: &Options) -> Result<Manifest, String> 
     let mut checked: BTreeSet<(String, String)> = BTreeSet::new();
     let mut refused = Vec::new();
     for p in &opts.projects {
-        server
-            .db
-            .project(p)
+        crate::sync::wait(server.db.project(p))
             .map_err(|e| e.to_string())?
             .ok_or_else(|| format!("no project {p}"))?;
-        for (slide, image) in server.db.image_links(p).map_err(|e| e.to_string())? {
-            let row = server
-                .db
-                .image(&image)
+        for (slide, image) in
+            crate::sync::wait(server.db.image_links(p)).map_err(|e| e.to_string())?
+        {
+            let row = crate::sync::wait(server.db.image(&image))
                 .map_err(|e| e.to_string())?
                 .ok_or_else(|| format!("project {p} slide {slide}: image {image} is missing"))?;
             if publishable(&row.uri, &row.phi, allowed) {
@@ -371,10 +369,8 @@ pub fn publish(server: Arc<Server>, opts: &Options) -> Result<Manifest, String> 
     }
 
     let user = match &opts.login {
-        Some(l) => server.db.user_by_login(l).map_err(|e| e.to_string())?,
-        None => server
-            .db
-            .list_users()
+        Some(l) => crate::sync::wait(server.db.user_by_login(l)).map_err(|e| e.to_string())?,
+        None => crate::sync::wait(server.db.list_users())
             .map_err(|e| e.to_string())?
             .into_iter()
             .find(|u| u.admin && !u.disabled)
@@ -387,10 +383,12 @@ pub fn publish(server: Arc<Server>, opts: &Options) -> Result<Manifest, String> 
         server: &server,
         token: auth::new_token().map_err(|e| e.to_string())?,
     };
-    server
-        .db
-        .add_token(user.id, &auth::token_hash(&token.token), "publish-static")
-        .map_err(|e| e.to_string())?;
+    crate::sync::wait(server.db.add_token(
+        user.id,
+        &auth::token_hash(&token.token),
+        "publish-static",
+    ))
+    .map_err(|e| e.to_string())?;
 
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

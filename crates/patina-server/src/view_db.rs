@@ -11,7 +11,8 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{Db, now};
+use super::{SqliteDb, now};
+use crate::records::ViewRecords;
 
 pub(super) const TABLES: &str = r#"
 CREATE TABLE IF NOT EXISTS slide_view (
@@ -68,9 +69,9 @@ impl ViewRow {
     }
 }
 
-impl Db {
-    /// Record a view; `at` is set here.
-    pub fn add_view(&self, project: &str, slide: &str, v: &ViewRow) -> Result<()> {
+#[async_trait::async_trait]
+impl ViewRecords for SqliteDb {
+    async fn add_view(&self, project: &str, slide: &str, v: &ViewRow) -> Result<()> {
         let channels = (!v.channels.is_null()).then(|| v.channels.to_string());
         let [x, y, w, h] = v.region;
         self.with(|c| {
@@ -96,8 +97,7 @@ impl Db {
         Ok(())
     }
 
-    /// Every view of a slide, oldest first.
-    pub fn views(&self, project: &str, slide: &str) -> Result<Vec<ViewRow>> {
+    async fn views(&self, project: &str, slide: &str) -> Result<Vec<ViewRow>> {
         self.with(|c| {
             c.prepare(
                 "SELECT at, actor, agent, x, y, w, h, downsample, channels, via

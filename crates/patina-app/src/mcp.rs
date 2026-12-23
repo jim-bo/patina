@@ -523,11 +523,10 @@ async fn http_post(
     }
     let given = http_bearer(&headers).unwrap_or_default().to_owned();
     if !http_token_ok(&given, &state.token)
-        && state
-            .approvals
-            .as_ref()
-            .and_then(|a| a.approved(&given))
-            .is_none()
+        && match &state.approvals {
+            Some(a) => a.approved(&given).await.is_none(),
+            None => true,
+        }
     {
         return (
             StatusCode::UNAUTHORIZED,

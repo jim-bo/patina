@@ -35,6 +35,8 @@ mod phi_mode;
 mod public;
 #[path = "publish.rs"]
 mod publish;
+#[path = "records.rs"]
+mod records;
 #[path = "review.rs"]
 mod review;
 #[path = "review_sheet.rs"]
