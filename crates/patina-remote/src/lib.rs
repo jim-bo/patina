@@ -96,10 +96,6 @@ impl HttpSource {
         })
     }
 
-    pub fn base_url(&self) -> &str {
-        &self.base
-    }
-
     /// A tile's URL; for a multichannel slide, with only `channels`.
     fn tile_path(&self, key: TileKey, channels: &[u32]) -> String {
         let mut url = format!("{}/tiles/{}/{}/{}", self.base, key.level, key.col, key.row);

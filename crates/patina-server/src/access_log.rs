@@ -40,7 +40,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-#[allow(unused_imports)]
 use crate::error::ErrorBody;
 use crate::error::{ApiError, ApiResult};
 use crate::server::{AGENT_HEADER, Caller, Server, St, require_admin};

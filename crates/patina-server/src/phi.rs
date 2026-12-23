@@ -8,6 +8,7 @@
 //! unless a person already set `contains_phi` or `deidentified`.
 
 use crate::error::ErrorBody;
+use crate::sync::Locked;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -231,7 +232,7 @@ impl Server {
                                     server.phi_check_one(&login, &project, id, uri, rules)
                                 })
                                 .unwrap_or_else(|e| json!({ "slide": id, "error": e }));
-                            *out[i].lock().expect("check result") = r;
+                            *out[i].locked() = r;
                             pr.step();
                         }
                     });

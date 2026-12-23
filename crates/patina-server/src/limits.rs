@@ -19,6 +19,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::server::Server;
+use crate::sync::Locked;
 
 /// Where slides come from (`[slides] sources`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -255,7 +256,7 @@ impl RateLimiter {
                 at: Instant::now(),
             }))
         });
-        let mut b = b.lock().expect("rate bucket");
+        let mut b = b.locked();
         let now = Instant::now();
         b.tokens = (b.tokens + now.duration_since(b.at).as_secs_f64() * per_sec).min(size);
         b.at = now;

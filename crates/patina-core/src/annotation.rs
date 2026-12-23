@@ -946,13 +946,6 @@ impl Annotations {
         });
     }
 
-    /// Remove a class from the list. Annotations keep the class name.
-    pub fn remove_class(&mut self, name: &str) {
-        self.change("Remove class", |_, classes| {
-            classes.retain(|c| c.name != name)
-        });
-    }
-
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -1098,19 +1091,6 @@ impl Annotations {
             }
         });
         ids.len()
-    }
-
-    /// Move the selected, unlocked annotations.
-    pub fn translate_selected(&mut self, dx: f64, dy: f64) {
-        let ids: Vec<String> = self.selected.clone();
-        self.change("Move", |items, _| {
-            for a in items
-                .iter_mut()
-                .filter(|a| ids.contains(&a.id) && !a.locked)
-            {
-                a.shape.translate(dx, dy);
-            }
-        });
     }
 }
 

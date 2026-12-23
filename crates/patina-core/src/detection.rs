@@ -574,14 +574,6 @@ impl Detections {
         m
     }
 
-    /// Set the class of detection `i`.
-    pub fn set_class(&mut self, i: usize, class: Option<String>) {
-        if let Some(d) = self.items.get_mut(i) {
-            d.class = class;
-            self.generation += 1;
-        }
-    }
-
     /// Classify every detection by one measurement, as QuPath's single
     /// measurement classifier: `above` when the value is at least
     /// `threshold`, otherwise `below`. Detections with no value keep their

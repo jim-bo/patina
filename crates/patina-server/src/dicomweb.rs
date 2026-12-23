@@ -53,6 +53,11 @@ pub struct DicomConfig {
     /// The most one pull from the Imaging Data Commons may fetch, in GB
     /// (default 20).
     pub idc_max_gb: Option<f64>,
+    /// Keep the files of studies pulled from a public source when the
+    /// last project holding them is deleted, so a later pull need not
+    /// download them again (default false: they are deleted).
+    #[serde(default)]
+    pub keep_public_studies: bool,
 }
 
 /// The archive, opened when first needed so servers without radiology
@@ -87,6 +92,45 @@ impl Server {
             ),
         };
         Ok(self.dicom.0.get_or_init(|| a).clone())
+    }
+}
+
+impl Server {
+    /// Let go of the studies a deleted project held, and delete from the
+    /// archive those no other project holds. A failure is logged, not
+    /// returned: the project is already gone.
+    pub(crate) fn release_project_dicom(&self, project: &str) {
+        let free = match self.db.release_project_dicom(project) {
+            Ok(f) => f,
+            Err(e) => {
+                log::warn!("releasing the studies of {project}: {e}");
+                return;
+            }
+        };
+        if free.is_empty() {
+            return;
+        }
+        let keep_public = self.config().dicom.keep_public_studies;
+        let archive = match self.archive() {
+            Ok(a) => a,
+            Err(e) => {
+                log::warn!("DICOM archive: {}", e.message);
+                return;
+            }
+        };
+        for study in free {
+            if keep_public && self.db.dicom_study_is_public(&study).unwrap_or(false) {
+                continue;
+            }
+            match archive.delete_study(&study) {
+                Ok(_) | Err(patina_dicom_store::Error::NotFound(_)) => {
+                    if let Err(e) = self.db.forget_dicom_public(&study) {
+                        log::warn!("study {study}: {e}");
+                    }
+                }
+                Err(e) => log::warn!("deleting study {study} from the archive: {e}"),
+            }
+        }
     }
 }
 
@@ -806,6 +850,7 @@ pub(crate) async fn delete_study(
             r => r,
         })
         .await?;
+        st.db.forget_dicom_public(&study)?;
     }
     st.audit(
         &c.user,

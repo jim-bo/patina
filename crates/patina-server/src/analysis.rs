@@ -29,6 +29,7 @@
 //!   `POST /api/v1/jobs/{id}/cancel`.
 
 use crate::error::ErrorBody;
+use crate::sync::{Locked, Shared};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -76,27 +77,24 @@ impl Server {
     /// in by hand).
     pub fn rescan_models(&self) {
         let mut found = patina_analysis::detectors_in(&self.model_dirs());
-        for d in self.extra_detectors.lock().expect("detectors").iter() {
+        for d in self.extra_detectors.locked().iter() {
             found.retain(|x| x.id() != d.id());
             found.push(d.clone());
         }
-        *self.detectors.write().expect("detectors") = found;
+        *self.detectors.writing() = found;
     }
 
     /// Offer a detector that is not a model file, such as an extension's
     /// or a test's.
     pub fn add_detector(&self, d: Arc<dyn Detector>) {
-        self.extra_detectors
-            .lock()
-            .expect("detectors")
-            .push(d.clone());
-        let mut list = self.detectors.write().expect("detectors");
+        self.extra_detectors.locked().push(d.clone());
+        let mut list = self.detectors.writing();
         list.retain(|x| x.id() != d.id());
         list.push(d);
     }
 
     pub fn detectors(&self) -> Vec<Arc<dyn Detector>> {
-        self.detectors.read().expect("detectors").clone()
+        self.detectors.reading().clone()
     }
 
     pub(crate) fn detector(&self, id: &str) -> ApiResult<Arc<dyn Detector>> {

@@ -34,6 +34,7 @@ use crate::error::ErrorBody;
 use crate::error::{ApiError, ApiResult};
 use crate::jobs::JobSpec;
 use crate::server::{Caller, Server, St};
+use crate::sync::Locked;
 
 /// The IDC release whose index is used unless `[dicom] idc_version` says.
 pub const DEFAULT_VERSION: &str = "26.0.0";
@@ -184,7 +185,7 @@ impl Server {
     /// The index, built on first use. Blocking: the first call downloads
     /// IDC's index file and can take a minute.
     fn idc(&self) -> Result<Arc<Mutex<Connection>>, String> {
-        let mut slot = self.idc.0.lock().expect("IDC index");
+        let mut slot = self.idc.0.locked();
         if let Some(c) = slot.as_ref() {
             return Ok(c.clone());
         }
@@ -423,7 +424,7 @@ pub(crate) async fn search_studies(
     let st2 = st.clone();
     let studies = blocking_api(move || {
         let c = st2.idc().map_err(index_error)?;
-        let c = c.lock().expect("IDC index");
+        let c = c.locked();
         search(&c, &q).map_err(index_error)
     })
     .await?;
@@ -449,7 +450,7 @@ pub(crate) async fn study_series(
 ) -> ApiResult<Json<Vec<IdcSeries>>> {
     let list = blocking_api(move || {
         let c = st.idc().map_err(index_error)?;
-        let c = c.lock().expect("IDC index");
+        let c = c.locked();
         series_of(&c, &study).map_err(index_error)
     })
     .await?;
@@ -497,7 +498,7 @@ pub(crate) async fn import(
     let st2 = st.clone();
     let picked = blocking_api(move || {
         let c = st2.idc().map_err(index_error)?;
-        let c = c.lock().expect("IDC index");
+        let c = c.locked();
         let mut out: Vec<IdcSeries> = Vec::new();
         for s in &body.studies {
             let list = series_of(&c, s.trim()).map_err(index_error)?;
@@ -559,9 +560,34 @@ pub(crate) async fn import(
             let total: i64 = picked.iter().map(|s| s.instances).sum();
             pr.set_total(total.max(1) as usize);
             let (mut stored, mut failed, mut bytes) = (0usize, Vec::<String>::new(), 0u64);
+            let mut reused = 0usize;
+            for study in &studies {
+                if let Err(e) = st2.db.mark_dicom_public(study, "idc") {
+                    log::warn!("study {study}: {e}");
+                }
+            }
             for s in &picked {
                 if pr.cancelled() {
                     return Err(patina_core::analysis::CANCELLED.into());
+                }
+                // A series the archive already holds whole (kept by
+                // `[dicom] keep_public_studies`) is not downloaded again.
+                let have = archive
+                    .instances(&s.series_uid)
+                    .map(|v| v.len())
+                    .unwrap_or(0);
+                if s.instances > 0
+                    && have as i64 >= s.instances
+                    && !matches!(
+                        st2.db.claim_dicom_study(&p, &s.study_uid, &user.login),
+                        Ok(crate::db::Claim::Taken) | Err(_)
+                    )
+                {
+                    reused += have;
+                    for _ in 0..have {
+                        pr.step();
+                    }
+                    continue;
                 }
                 pr.set_message(format!(
                     "{} {} {}",
@@ -589,10 +615,11 @@ pub(crate) async fn import(
                 "dicom.idc_import",
                 Some(&p),
                 studies.first().map(String::as_str),
-                json!({"stored": stored, "failed": failed.len(), "studies": studies}),
+                json!({"stored": stored, "reused": reused, "failed": failed.len(), "studies": studies}),
             );
             Ok(json!({
                 "stored": stored,
+                "reused": reused,
                 "failed": failed,
                 "bytes": bytes,
                 "studies": studies,
@@ -639,7 +666,7 @@ fn fetch_series(
                     let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let Some(o) = objects.get(k) else { return };
                     let r = get_checked(&agent, o).and_then(|b| store(&b).map(|()| b.len()));
-                    let mut out = out.lock().expect("fetch tally");
+                    let mut out = out.locked();
                     match r {
                         Ok(n) => {
                             out.stored += 1;

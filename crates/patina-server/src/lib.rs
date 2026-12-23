@@ -64,6 +64,7 @@ pub mod site;
 pub mod slurm;
 pub mod sso;
 pub mod studies;
+mod sync;
 pub mod throttle;
 pub mod tiles_only;
 pub mod viewers;

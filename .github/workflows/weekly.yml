@@ -25,6 +25,25 @@ env:
   PATINA_CORPUS_DIR: ${{ github.workspace }}/test-data/corpus
 
 jobs:
+  # Patina still builds with the oldest Rust it promises (`rust-version`
+  # in Cargo.toml). Every other job uses the newest stable, so without
+  # this the minimum could drift unnoticed. No cache: it runs weekly.
+  minimum-rust:
+    name: builds with the minimum Rust
+    runs-on: ubuntu-latest
+    env:
+      CMAKE: cmake-must-not-be-needed
+    steps:
+      - uses: actions/checkout@v4
+      - id: msrv
+        run: echo "version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+          targets: wasm32-unknown-unknown
+      - run: cargo check --workspace --all-targets
+      - run: cargo check -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown
+
   corpus-extended:
     name: test corpus (extended)
     runs-on: ubuntu-latest

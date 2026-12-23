@@ -6,10 +6,10 @@ name: CI
 #     every crate, the app included, in under a minute on a warm cache);
 #   - dependency licences;
 #   - the wasm32 browser build compiles;
-#   - the tests of every crate except patina-app. The app's tests are
-#     mostly kittest/GPU, and compiling it for tests (egui, wgpu) took
-#     14 min cold for 42 unit tests that run in 0.3 s; clippy above already
-#     compiles it. Its tests all run in full.yml.
+#   - the tests of every crate except patina-app;
+#   - the app's tests (kittest/GPU on Mesa), only when the pull request
+#     changes patina-app, patina-core or patina-api. They are slow to
+#     compile, so other pull requests skip them; full.yml runs them all.
 #
 # Everything slower (UI snapshots, macOS, Keycloak, corpus, screenshots,
 # end to end) is in full.yml, which runs on staging and release tags, by
@@ -45,6 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      app: ${{ steps.app.outputs.app }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -57,6 +58,15 @@ jobs:
               - "!**/*.md"
               - "!docs/**"
               - "!LICENSE"
+      # Changes that can break the app's own tests (the `app tests` job).
+      - uses: dorny/paths-filter@v3
+        id: app
+        with:
+          filters: |
+            app:
+              - "crates/patina-app/**"
+              - "crates/patina-core/**"
+              - "crates/patina-api/**"
 
   lint:
     name: fmt and clippy
@@ -185,6 +195,45 @@ jobs:
       # as above: a different set changes features, and compiles afresh.
       - name: Documentation examples
         run: cargo test --profile ci --workspace --exclude patina-app --doc
+
+  # The app's own tests (kittest UI snapshots and GPU tests on Mesa's
+  # software Vulkan), only when a pull request touches the app or the two
+  # crates it is built on. Linux only; macOS stays in full.yml. It is not
+  # part of `checks passed` yet: four tests (two in clean_names.rs, two in
+  # compare.rs) pass on a developer's Linux and fail on GitHub's runners.
+  # Add `app` to that job's `needs` once they pass here. It restores
+  # the cache full-cache.yml keeps on main, so its build commands match
+  # full.yml's `test with GPU/UI` job.
+  app:
+    name: app tests
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: full-tests
+          save-if: false
+      - name: Install Mesa
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+      - name: Get the test slide
+        uses: ./.github/actions/test-slide
+      - run: cargo build --profile ci --workspace --all-targets
+      # The whole workspace, as in full.yml, so that dependencies get the
+      # features the cache was built with. The other crates' tests are
+      # quick once compiled.
+      - run: cargo test --profile ci --workspace --no-fail-fast
+      - name: Upload snapshot diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-diffs-app
+          path: crates/patina-app/tests/snapshots/
+          if-no-files-found: ignore
 
   # The view-only site's Worker (deploy/cloudflare): plain Node tests
   # against an in-memory R2 bucket, no packages.

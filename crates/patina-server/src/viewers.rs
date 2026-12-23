@@ -40,6 +40,7 @@ use tokio::sync::{Semaphore, mpsc, oneshot};
 use crate::agents::Ai;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::server::{Caller, Server};
+use crate::sync::Locked;
 
 type St = State<Arc<Server>>;
 
@@ -143,17 +144,17 @@ impl Viewer {
         let _slot = self.slots.try_acquire().map_err(|_| CallError::Busy)?;
         let id = self.next_call.fetch_add(1, Ordering::Relaxed) + 1;
         let (tx, rx) = oneshot::channel();
-        self.pending.lock().expect("pending").insert(id, tx);
+        self.pending.locked().insert(id, tx);
         let msg = json!({ "type": "call", "id": id, "tool": tool, "arguments": arguments, "ai": ai.map(|a| a.0) });
         if self.tx.send(Message::Text(msg.to_string().into())).is_err() {
-            self.pending.lock().expect("pending").remove(&id);
+            self.pending.locked().remove(&id);
             return Err(CallError::Disconnected);
         }
         match tokio::time::timeout(CALL_TIMEOUT, rx).await {
             Ok(Ok(v)) => Ok(v),
             Ok(Err(_)) => Err(CallError::Disconnected),
             Err(_) => {
-                self.pending.lock().expect("pending").remove(&id);
+                self.pending.locked().remove(&id);
                 Err(CallError::Timeout)
             }
         }
@@ -167,12 +168,12 @@ impl Viewer {
             "kind": self.kind,
             "version": self.version,
             "connected_since": self.since,
-            "state": *self.state.lock().expect("state"),
+            "state": *self.state.locked(),
         })
     }
 
     fn answer(&self, id: u64, result: Value) {
-        if let Some(tx) = self.pending.lock().expect("pending").remove(&id) {
+        if let Some(tx) = self.pending.locked().remove(&id) {
             let _ = tx.send(result);
         }
     }
@@ -183,7 +184,7 @@ impl Viewers {
     /// without waiting for an answer (`changed` notes).
     pub fn broadcast(&self, may: impl Fn(i64) -> bool, msg: &Value) {
         let text = msg.to_string();
-        for v in self.list.lock().expect("viewers").iter() {
+        for v in self.list.locked().iter() {
             if may(v.user) {
                 let _ = v.tx.send(Message::Text(text.clone().into()));
             }
@@ -193,8 +194,7 @@ impl Viewers {
     /// The user's viewers, oldest first.
     pub fn of(&self, user: i64) -> Vec<Arc<Viewer>> {
         self.list
-            .lock()
-            .expect("viewers")
+            .locked()
             .iter()
             .filter(|v| v.user == user)
             .cloned()
@@ -232,21 +232,21 @@ impl Viewers {
     }
 
     fn add(&self, v: Arc<Viewer>) {
-        self.list.lock().expect("viewers").push(v);
+        self.list.locked().push(v);
         self.joined.notify_waiters();
     }
 
     /// Let agents open Patina windows by running `exe` (no arguments).
     pub fn set_launcher(&self, exe: Option<PathBuf>) {
-        *self.launcher.lock().expect("launcher") = exe;
+        *self.launcher.locked() = exe;
     }
 
     fn launcher(&self) -> Option<PathBuf> {
-        self.launcher.lock().expect("launcher").clone()
+        self.launcher.locked().clone()
     }
 
     fn remove(&self, id: &str) {
-        self.list.lock().expect("viewers").retain(|v| v.id != id);
+        self.list.locked().retain(|v| v.id != id);
     }
 }
 
@@ -494,7 +494,7 @@ async fn run(st: Arc<Server>, user: i64, token_hash: String, mut sock: WebSocket
     }
     st.viewers.remove(&viewer.id);
     // Waiting calls learn the viewer is gone.
-    viewer.pending.lock().expect("pending").clear();
+    viewer.pending.locked().clear();
     log::info!("viewer {} disconnected", viewer.id);
 }
 
@@ -515,7 +515,7 @@ fn handle(viewer: &Viewer, text: &str) {
                 viewer.answer(id, result);
             }
         }
-        Some("state") => *viewer.state.lock().expect("state") = v["state"].clone(),
+        Some("state") => *viewer.state.locked() = v["state"].clone(),
         _ => {}
     }
 }

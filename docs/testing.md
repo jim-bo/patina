@@ -192,12 +192,19 @@ its own process; `cargo test` runs the same tests, more slowly. Orthanc and
 Slurm, which a few tests need, are installed while the tests compile
 (`scripts/ci-test-services.sh`).
 
+A pull request that changes `crates/patina-app`, `crates/patina-core` or
+`crates/patina-api` also gets the **app tests** job: all of patina-app's
+tests on Linux, with Mesa's software Vulkan. Other pull requests skip it.
+It reports but does not yet block a merge: four tests in `clean_names.rs`
+and `compare.rs` fail on GitHub's runners while passing elsewhere.
+
 **The full checks**, [full.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/full.yml), add all of
 patina-app's tests: the kittest UI snapshot tests and GPU blend tests on Mesa, the macOS test run,
 single sign-on against Keycloak, the core corpus, real-window screenshots and
 the end-to-end run (release app under Xvfb, browser build in Chromium). The
 extended corpus, OpenSlide parity and the tile benchmarks are in
-[weekly.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/weekly.yml), which also runs weekly.
+[weekly.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/weekly.yml), which also runs weekly
+and checks that Patina still builds with the minimum Rust (`rust-version` in `Cargo.toml`).
 They run:
 
 - on a staging or release tag: `git tag staging-2026-12-14 && git push origin staging-2026-12-14`,

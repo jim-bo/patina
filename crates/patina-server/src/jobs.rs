@@ -17,6 +17,7 @@
 //! PHI checks) or marked failed with a note that the server stopped.
 
 use crate::compute::ComputeTarget;
+use crate::sync::{Locked, Shared};
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -138,7 +139,7 @@ fn state_name(s: &str) -> &'static str {
 
 impl Job {
     pub fn status(&self) -> JobStatus {
-        let st = self.state.lock().expect("job state");
+        let st = self.state.locked();
         let (done, total) = self.progress.counts();
         let state = if st.state == "running" && self.progress.cancelled() {
             "cancelling"
@@ -184,14 +185,11 @@ impl Job {
     }
 
     pub fn is_finished(&self) -> bool {
-        matches!(
-            self.state.lock().expect("job state").state,
-            "done" | "failed" | "cancelled"
-        )
+        matches!(self.state.locked().state, "done" | "failed" | "cancelled")
     }
 
     fn state(&self) -> &'static str {
-        self.state.lock().expect("job state").state
+        self.state.locked().state
     }
 
     /// Ask the job to stop. A queued job never starts; a running one
@@ -305,8 +303,8 @@ impl Jobs {
             all.push(job);
         }
         jobs.next.store(max + 1, Ordering::Relaxed);
-        *jobs.all.lock().expect("jobs") = all;
-        *jobs.interrupted.lock().expect("jobs") = interrupted;
+        *jobs.all.locked() = all;
+        *jobs.interrupted.locked() = interrupted;
         Ok(jobs)
     }
 
@@ -314,7 +312,7 @@ impl Jobs {
     /// when it stopped; those it cannot rebuild fail with [`INTERRUPTED`].
     /// Does nothing the second time.
     pub fn resume(self: &Arc<Self>, rebuild: impl Fn(&Job) -> Option<Work>) {
-        let list = std::mem::take(&mut *self.interrupted.lock().expect("jobs"));
+        let list = std::mem::take(&mut *self.interrupted.locked());
         for job in list {
             if job.progress.cancelled() {
                 finish(&job, Instant::now(), Err(CANCELLED.into()));
@@ -324,7 +322,7 @@ impl Jobs {
             match rebuild(&job) {
                 Some(work) => {
                     {
-                        let mut st = job.state.lock().expect("job state");
+                        let mut st = job.state.locked();
                         st.state = "queued";
                         st.started = None;
                     }
@@ -332,10 +330,7 @@ impl Jobs {
                     job.progress
                         .set_message("Started again after the server restarted");
                     self.save(&job);
-                    self.queue
-                        .lock()
-                        .expect("job queue")
-                        .push_back((job.clone(), work));
+                    self.queue.locked().push_back((job.clone(), work));
                     self.ensure_workers();
                     self.wake.notify_one();
                 }
@@ -371,7 +366,7 @@ impl Jobs {
             }),
         });
         {
-            let mut all = self.all.lock().expect("jobs");
+            let mut all = self.all.locked();
             all.push(job.clone());
             // Forget the oldest finished jobs beyond the limit.
             let finished = all.iter().filter(|j| j.is_finished()).count();
@@ -402,10 +397,7 @@ impl Jobs {
     /// listed.
     pub fn submit(self: &Arc<Self>, spec: JobSpec, work: Work) -> Arc<Job> {
         let job = self.new_job(spec, false);
-        self.queue
-            .lock()
-            .expect("job queue")
-            .push_back((job.clone(), work));
+        self.queue.locked().push_back((job.clone(), work));
         self.ensure_workers();
         self.wake.notify_one();
         job
@@ -432,12 +424,12 @@ impl Jobs {
     }
 
     pub fn set_on_finish(&self, f: Arc<dyn Fn(&Job) + Send + Sync>) {
-        *self.on_finish.lock().expect("on_finish") = Some(f);
+        *self.on_finish.locked() = Some(f);
     }
 
     fn finished(&self, job: &Job) {
         self.save(job);
-        let f = self.on_finish.lock().expect("on_finish").clone();
+        let f = self.on_finish.locked().clone();
         if let Some(f) = f {
             f(job);
         }
@@ -451,18 +443,13 @@ impl Jobs {
 
     pub fn get(&self, id: &str) -> Option<Arc<Job>> {
         self.sweep();
-        self.all
-            .lock()
-            .expect("jobs")
-            .iter()
-            .find(|j| j.id == id)
-            .cloned()
+        self.all.locked().iter().find(|j| j.id == id).cloned()
     }
 
     /// Every job, newest first.
     pub fn list(&self) -> Vec<Arc<Job>> {
         self.sweep();
-        let mut v = self.all.lock().expect("jobs").clone();
+        let mut v = self.all.locked().clone();
         v.reverse();
         v
     }
@@ -470,16 +457,10 @@ impl Jobs {
     /// Jobs queued ahead of `id` (on the server's threads, or for workers
     /// that reach the same location).
     pub fn position(&self, id: &str) -> Option<usize> {
-        if let Some(n) = self
-            .queue
-            .lock()
-            .expect("job queue")
-            .iter()
-            .position(|(j, _)| j.id == id)
-        {
+        if let Some(n) = self.queue.locked().iter().position(|(j, _)| j.id == id) {
             return Some(n);
         }
-        let all = self.all.lock().expect("jobs");
+        let all = self.all.locked();
         let job = all.iter().find(|j| j.id == id)?;
         if !job.remote || job.state() != "queued" {
             return None;
@@ -515,12 +496,11 @@ impl Jobs {
         let now = Instant::now();
         let expired: Vec<Arc<Job>> = self
             .all
-            .lock()
-            .expect("jobs")
+            .locked()
             .iter()
             .filter(|j| {
                 j.remote && {
-                    let st = j.state.lock().expect("job state");
+                    let st = j.state.locked();
                     st.state == "running" && st.lease.is_some_and(|l| l <= now)
                 }
             })
@@ -528,7 +508,7 @@ impl Jobs {
             .collect();
         for job in expired {
             let (attempts, worker) = {
-                let st = job.state.lock().expect("job state");
+                let st = job.state.locked();
                 (st.attempts, st.worker.clone().unwrap_or_default())
             };
             if job.progress.cancelled() {
@@ -545,7 +525,7 @@ impl Jobs {
                 self.finished(&job);
             } else {
                 {
-                    let mut st = job.state.lock().expect("job state");
+                    let mut st = job.state.locked();
                     st.state = "queued";
                     st.worker = None;
                     st.lease = None;
@@ -577,7 +557,7 @@ impl Jobs {
         device: Option<&str>,
         target: Option<&str>,
     ) -> Option<Arc<Job>> {
-        self.seen.lock().expect("workers").insert(
+        self.seen.locked().insert(
             worker.to_owned(),
             SeenWorker {
                 name: worker.to_owned(),
@@ -599,7 +579,7 @@ impl Jobs {
             return None;
         }
         let seen = self.workers();
-        let all = self.all.lock().expect("jobs");
+        let all = self.all.locked();
         let job = all.iter().find(|j| {
             let Some(loc) = j.spec.location.as_deref() else {
                 return false;
@@ -624,7 +604,7 @@ impl Jobs {
                         .is_none_or(|d| detectors.contains(d)))
         })?;
         {
-            let mut st = job.state.lock().expect("job state");
+            let mut st = job.state.locked();
             st.state = "running";
             st.started = Some(Instant::now());
             st.worker = Some(worker.to_owned());
@@ -642,13 +622,12 @@ impl Jobs {
     fn held(&self, id: &str, worker: &str) -> Result<Arc<Job>, String> {
         let job = self
             .all
-            .lock()
-            .expect("jobs")
+            .locked()
             .iter()
             .find(|j| j.id == id)
             .cloned()
             .ok_or_else(|| format!("no job {id}"))?;
-        let st = job.state.lock().expect("job state");
+        let st = job.state.locked();
         if !job.remote || st.state != "running" || st.worker.as_deref() != Some(worker) {
             return Err(format!(
                 "job {id} is not running on {worker} (it is {})",
@@ -670,11 +649,11 @@ impl Jobs {
         message: Option<String>,
     ) -> Result<bool, String> {
         let job = self.held(id, worker)?;
-        if let Some(w) = self.seen.lock().expect("workers").get_mut(worker) {
+        if let Some(w) = self.seen.locked().get_mut(worker) {
             w.last = Instant::now();
             w.last_seen = patina_core::time::now_rfc3339().unwrap_or_default();
         }
-        job.state.lock().expect("job state").lease = Some(Instant::now() + self.lease);
+        job.state.locked().lease = Some(Instant::now() + self.lease);
         job.progress.set_total(total);
         job.progress.set_done(done);
         if let Some(m) = message {
@@ -686,13 +665,7 @@ impl Jobs {
 
     /// Workers heard from since the server started, most recent first.
     pub fn workers(&self) -> Vec<SeenWorker> {
-        let mut v: Vec<SeenWorker> = self
-            .seen
-            .lock()
-            .expect("workers")
-            .values()
-            .cloned()
-            .collect();
+        let mut v: Vec<SeenWorker> = self.seen.locked().values().cloned().collect();
         v.sort_by_key(|w| std::cmp::Reverse(w.last));
         v
     }
@@ -721,11 +694,11 @@ impl Jobs {
 
     /// Set where worker jobs may run (`[[jobs.compute]]`).
     pub fn set_targets(&self, targets: Vec<ComputeTarget>) {
-        *self.targets.write().expect("targets") = targets;
+        *self.targets.writing() = targets;
     }
 
     pub fn targets(&self) -> Vec<ComputeTarget> {
-        self.targets.read().expect("targets").clone()
+        self.targets.reading().clone()
     }
 
     /// Whether a target ranked above `t` that may run `job` has a live
@@ -762,12 +735,11 @@ impl Jobs {
     /// How many worker jobs `worker` is running.
     pub fn running_on(&self, worker: &str) -> usize {
         self.all
-            .lock()
-            .expect("jobs")
+            .locked()
             .iter()
             .filter(|j| {
                 j.remote && {
-                    let st = j.state.lock().expect("job state");
+                    let st = j.state.locked();
                     st.state == "running" && st.worker.as_deref() == Some(worker)
                 }
             })
@@ -787,19 +759,14 @@ impl Jobs {
         result: Result<Value, String>,
     ) -> Result<Arc<Job>, String> {
         let job = self.held(id, worker)?;
-        let t0 = job
-            .state
-            .lock()
-            .expect("job state")
-            .started
-            .unwrap_or_else(Instant::now);
+        let t0 = job.state.locked().started.unwrap_or_else(Instant::now);
         finish(&job, t0, result);
         self.finished(&job);
         Ok(job)
     }
 
     fn ensure_workers(self: &Arc<Self>) {
-        let mut started = self.started.lock().expect("workers");
+        let mut started = self.started.locked();
         while *started < self.workers {
             *started += 1;
             let weak = Arc::downgrade(self);
@@ -821,13 +788,13 @@ fn worker(jobs: Weak<Jobs>) {
     loop {
         let next = {
             let Some(j) = jobs.upgrade() else { return };
-            let mut q = j.queue.lock().expect("job queue");
+            let mut q = j.queue.locked();
             if q.is_empty() {
                 // Wake now and then to notice the server is gone.
                 q = j
                     .wake
                     .wait_timeout(q, Duration::from_secs(2))
-                    .expect("job queue")
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .0;
             }
             q.pop_front()
@@ -851,7 +818,7 @@ fn run(job: &Job, work: Work, jobs: &Weak<Jobs>) {
         return;
     }
     {
-        let mut st = job.state.lock().expect("job state");
+        let mut st = job.state.locked();
         st.state = "running";
         st.started = Some(t0);
     }
@@ -872,7 +839,7 @@ fn run(job: &Job, work: Work, jobs: &Weak<Jobs>) {
 }
 
 fn finish(job: &Job, t0: Instant, result: Result<Value, String>) {
-    let mut st = job.state.lock().expect("job state");
+    let mut st = job.state.locked();
     st.seconds = st.seconds_before + st.started.map_or(0.0, |_| t0.elapsed().as_secs_f64());
     st.finished = patina_core::time::now_rfc3339();
     st.lease = None;
@@ -969,7 +936,7 @@ impl Store {
     }
 
     fn with(&self, what: &str, f: impl FnOnce(&Connection) -> rusqlite::Result<()>) {
-        let conn = self.conn.lock().expect("jobs db");
+        let conn = self.conn.locked();
         if let Err(e) = f(&conn) {
             log::warn!("jobs.db: could not {what}: {e}");
         }
@@ -997,7 +964,7 @@ impl Store {
 
     fn save(&self, job: &Job) {
         let st = job.status();
-        let attempts = job.state.lock().expect("job state").attempts;
+        let attempts = job.state.locked().attempts;
         self.with("save a job", |c| {
             c.execute(
                 "UPDATE job SET state = ?2, finished = ?3, seconds = ?4, done = ?5, total = ?6,
@@ -1032,7 +999,7 @@ impl Store {
     /// Every job kept, oldest first, after forgetting the oldest finished
     /// ones beyond [`KEEP_FINISHED`].
     fn load(&self) -> Result<Vec<Row>, String> {
-        let conn = self.conn.lock().expect("jobs db");
+        let conn = self.conn.locked();
         let keep: Option<i64> = conn
             .query_row(
                 "SELECT seq FROM job WHERE state IN ('done', 'failed', 'cancelled')

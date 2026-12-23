@@ -35,15 +35,19 @@ fn token(login: &str) -> String {
 
 /// alice and bob are in group `lab` (read-only for members); carol is not.
 fn lab() -> Lab {
+    lab_with(false)
+}
+
+/// The same, with `[dicom] keep_public_studies` as given.
+fn lab_with(keep_public_studies: bool) -> Lab {
     let data = tempfile::tempdir().unwrap();
-    let server = Arc::new(
-        Server::new(Config {
-            data_dir: data.path().to_path_buf(),
-            name: "Lab server".into(),
-            ..Config::default()
-        })
-        .unwrap(),
-    );
+    let mut config = Config {
+        data_dir: data.path().to_path_buf(),
+        name: "Lab server".into(),
+        ..Config::default()
+    };
+    config.dicom.keep_public_studies = keep_public_studies;
+    let server = Arc::new(Server::new(config).unwrap());
     let hash = auth::hash_password(PASSWORD).unwrap();
     let lab = server
         .db
@@ -791,8 +795,8 @@ fn stores_retrieves_and_guards_a_study() {
     let on_disk = lab.data.path().join("dicom/studies").join(STUDY);
     assert!(!on_disk.exists());
 
-    // Now the other project may store it. Trashing that project keeps the
-    // study, so bringing the project back would lose nothing.
+    // Now the other project may store it. Trashing that project lets the
+    // study go, and with no project holding it the files are deleted.
     let r = send(
         "POST",
         &url(&lab, &lab.other, "studies"),
@@ -810,7 +814,101 @@ fn stores_retrieves_and_guards_a_study() {
         None,
     );
     assert!(r.status < 300, "deleting the project: {}", r.status);
-    assert!(on_disk.exists());
+    assert!(!on_disk.exists());
+}
+
+/// alice stores the phantom study in `project`; the status of the answer.
+fn store_phantom(lab: &Lab, project: &str) -> u16 {
+    let files = phantom_files();
+    let all: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
+    let r = send(
+        "POST",
+        &url(lab, project, "studies"),
+        Some(&bearer("alice")),
+        None,
+        Some(multipart_body(&all)),
+    );
+    // Every file refused is a 409; some refused is a 202.
+    r.status
+}
+
+/// How many DICOM files the server's archive folder holds.
+fn archive_files(lab: &Lab) -> usize {
+    fn count(dir: &std::path::Path) -> usize {
+        let Ok(entries) = dir.read_dir() else {
+            return 0;
+        };
+        entries
+            .flatten()
+            .map(|e| {
+                let p = e.path();
+                if p.is_dir() {
+                    count(&p)
+                } else {
+                    let b = std::fs::read(&p).unwrap_or_default();
+                    usize::from(b.get(128..132) == Some(b"DICM"))
+                }
+            })
+            .sum()
+    }
+    count(&lab.data.path().join("dicom"))
+}
+
+fn delete_project(lab: &Lab, project: &str) {
+    let alice = ServerStore::login(
+        &lab.server.url,
+        "alice",
+        PASSWORD,
+        &ConnectOptions::default(),
+    )
+    .unwrap();
+    alice.delete_project(project).unwrap();
+}
+
+#[test]
+fn deleting_a_project_lets_go_of_its_studies() {
+    let lab = lab();
+    assert_eq!(store_phantom(&lab, &lab.project), 200);
+    assert_eq!(archive_files(&lab), 9);
+    // While the project holds the study, the other project may not add to it.
+    assert_eq!(store_phantom(&lab, &lab.other), 409);
+
+    delete_project(&lab, &lab.project);
+    assert!(
+        lab.server
+            .server
+            .db
+            .dicom_studies(&lab.project)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(archive_files(&lab), 0, "the files are deleted");
+
+    // The study is free again.
+    assert_eq!(store_phantom(&lab, &lab.other), 200);
+    assert_eq!(archive_files(&lab), 9);
+}
+
+#[test]
+fn a_public_study_is_kept_only_when_the_setting_says_so() {
+    // A public study is kept when the setting says so, and deleted without it.
+    for keep in [false, true] {
+        let lab = lab_with(keep);
+        assert_eq!(store_phantom(&lab, &lab.project), 200);
+        lab.server
+            .server
+            .db
+            .mark_dicom_public(STUDY, "idc")
+            .unwrap();
+        delete_project(&lab, &lab.project);
+        assert_eq!(
+            archive_files(&lab),
+            if keep { 9 } else { 0 },
+            "keep_public_studies = {keep}"
+        );
+        // Either way no project holds it, so another may take it.
+        assert_eq!(store_phantom(&lab, &lab.other), 200);
+    }
 }
 
 /// The parts of an Orthanc or Patina metadata answer that should agree:

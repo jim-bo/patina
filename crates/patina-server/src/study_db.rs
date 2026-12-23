@@ -188,24 +188,4 @@ impl Db {
     pub fn study_read_summaries(&self, study: &str) -> Result<Vec<ReadSummary>> {
         Ok(self.study_reads(study)?.iter().map(Read::summary).collect())
     }
-
-    /// Earlier revisions of one read, oldest first.
-    pub fn study_read_revisions(
-        &self,
-        study: &str,
-        reader: &str,
-        arm: &str,
-        case: &str,
-    ) -> Result<Vec<Read>> {
-        self.with(|c| {
-            let mut s = c.prepare(
-                "SELECT read FROM study_read_revision
-                 WHERE study = ?1 AND reader = ?2 AND arm = ?3 AND case_id = ?4 AND seeded = 0
-                 ORDER BY revision",
-            )?;
-            s.query_map(params![study, reader, arm, case], |r| r.get::<_, String>(0))?
-                .map(|t| parse(&t?))
-                .collect()
-        })
-    }
 }
