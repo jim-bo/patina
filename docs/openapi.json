@@ -6828,6 +6828,268 @@
         }
       }
     },
+    "/api/v1/projects/{p}/findings": {
+      "get": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "A project's findings, with their marks on scans and slides",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Findings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Add a finding",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such slide or scan here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/findings/{f}": {
+      "put": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Change a finding's name, colour and marks",
+        "operationId": "change",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "f",
+            "in": "path",
+            "description": "Finding id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed since base_revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Delete a finding; annotations it points at stay on their slides",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "f",
+            "in": "path",
+            "description": "Finding id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/audit": {
       "get": {
         "tags": [
@@ -14487,6 +14749,31 @@
           }
         }
       },
+      "Body": {
+        "type": "object",
+        "description": "What a person sets on a finding.",
+        "required": [
+          "name",
+          "color",
+          "marks"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "`#rrggbb`."
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mark"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "Bucket": {
         "type": "string",
         "description": "A slide's triage bucket, riskiest first.",
@@ -14695,64 +14982,19 @@
       },
       "Change": {
         "type": "object",
+        "required": [
+          "base_revision",
+          "finding"
+        ],
         "properties": {
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "protocol": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "due": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "A date, or `\"\"` to clear it."
-          },
-          "reviewers": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "second_check": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "u-int32",
+          "base_revision": {
+            "type": "integer",
+            "format": "u-int64",
+            "description": "The revision this change was made from; a newer one is a conflict.",
             "minimum": 0
           },
-          "second_checkers": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "cases": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            },
-            "description": "The cases covered; `[]` (or `null` with `all_cases`) covers every case."
-          },
-          "all_cases": {
-            "type": "boolean"
+          "finding": {
+            "$ref": "#/components/schemas/Body"
           }
         }
       },
@@ -15596,6 +15838,67 @@
           }
         }
       },
+      "Finding": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Body"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "owner",
+              "editable",
+              "revision",
+              "created_at",
+              "updated_at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              },
+              "editable": {
+                "type": "boolean",
+                "description": "The caller may change it."
+              },
+              "revision": {
+                "type": "integer",
+                "format": "u-int64",
+                "minimum": 0
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "A finding as the API returns it."
+      },
+      "Findings": {
+        "type": "object",
+        "required": [
+          "findings",
+          "can_add"
+        ],
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            }
+          },
+          "can_add": {
+            "type": "boolean",
+            "description": "The caller may add findings here."
+          }
+        }
+      },
       "Group": {
         "type": "object",
         "required": [
@@ -16363,6 +16666,99 @@
             "$ref": "#/components/schemas/User"
           }
         }
+      },
+      "Mark": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "One of a project slide's annotations.",
+            "required": [
+              "slide",
+              "annotation",
+              "on"
+            ],
+            "properties": {
+              "slide": {
+                "type": "string"
+              },
+              "annotation": {
+                "type": "string"
+              },
+              "on": {
+                "type": "string",
+                "enum": [
+                  "slide"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An outline, or a line, on one slice of a scan.",
+            "required": [
+              "scan",
+              "series",
+              "instance",
+              "slice",
+              "closed",
+              "points",
+              "on"
+            ],
+            "properties": {
+              "scan": {
+                "type": "string",
+                "description": "`study:<Study Instance UID>` in the project's archive, or\n`idc:<series UUID>` in the Imaging Data Commons."
+              },
+              "series": {
+                "type": "string",
+                "description": "Series Instance UID."
+              },
+              "instance": {
+                "type": "string",
+                "description": "SOP Instance UID of the slice."
+              },
+              "slice": {
+                "type": "integer",
+                "format": "u-int32",
+                "description": "The slice's number, from 0 in patient order.",
+                "minimum": 0
+              },
+              "closed": {
+                "type": "boolean",
+                "description": "Joined up; false for a line that measures a distance."
+              },
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "format": "double"
+                  }
+                },
+                "description": "Column and row in the slice's pixels."
+              },
+              "spacing": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "description": "Row then column spacing in mm, when the scan says."
+              },
+              "on": {
+                "type": "string",
+                "enum": [
+                  "scan"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "How a finding looks on one image."
       },
       "Me": {
         "type": "object",
@@ -19396,6 +19792,10 @@
     {
       "name": "figures",
       "description": "Multipanel figures from project slides"
+    },
+    {
+      "name": "findings",
+      "description": "Findings with a mark on each of a patient's scans and slides"
     },
     {
       "name": "dicom",

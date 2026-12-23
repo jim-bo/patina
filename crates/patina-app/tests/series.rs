@@ -337,6 +337,76 @@ fn scroll_and_drag_can_be_switched() {
 }
 
 #[test]
+fn findings_are_outlined_on_their_slice() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom {
+        slices: 24,
+        size: 128,
+        ..Phantom::default()
+    };
+    write_phantom(dir.path(), &phantom).unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    let mut h = shell_harness();
+    settle(&mut h);
+    run(&mut h, "series.open", json!({ "path": path }));
+    settle(&mut h);
+    let mid = Pos2::new((SIZE.x - 14.0) / 2.0, SIZE.y / 2.0);
+    let before = series(&h);
+
+    // One drag draws one outline; the scan does not move under it.
+    run(&mut h, "series.draw", json!({ "shape": "rectangle" }));
+    drag(&mut h, mid, egui::vec2(60.0, 40.0));
+    let s = series(&h);
+    let drawn = s["marks"]["drawn"].clone();
+    assert!(s["marks"]["draw"].is_null(), "one shape at a time: {s}");
+    assert_eq!(s["window"], before["window"]);
+    assert_eq!(
+        (&drawn["slice"], &drawn["closed"]),
+        (&json!(12), &json!(true))
+    );
+    assert_eq!(drawn["series"], before["series_instance_uid"]);
+    assert_eq!(drawn["instance"], before["sop_instance_uid"]);
+    assert_eq!(drawn["spacing"], before["pixel_spacing_mm"]);
+    let pts: Vec<[f64; 2]> = serde_json::from_value(drawn["points"].clone()).unwrap();
+    // The image is as tall as the canvas: 128 pixels.
+    let px = 128.0 / f64::from(SIZE.y);
+    let near = |a: f64, b: f64| (a - b).abs() < 1.0;
+    assert!(near(pts[0][0], 64.0) && near(pts[0][1], 64.0), "{pts:?}");
+    assert!(
+        near(pts[2][0], 64.0 + 60.0 * px) && near(pts[2][1], 64.0 + 40.0 * px),
+        "{pts:?}"
+    );
+
+    // Shown on its slice alone: a click there picks it, elsewhere nothing.
+    let mark = json!({ "id": "f1", "name": "Mass", "color": "#ffb224", "series": drawn["series"],
+        "instance": drawn["instance"], "points": drawn["points"], "closed": true });
+    run(&mut h, "series.marks", json!({ "marks": [mark] }));
+    let click = |h: &mut Harness<'_, ViewerApp>| {
+        let at = mid + egui::vec2(30.0, 20.0);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerMoved(at));
+            h.event(button(at, pressed));
+            h.step();
+        }
+        h.run_steps(2);
+        series(h)["marks"]["picked"]["id"].clone()
+    };
+    assert_eq!(click(&mut h), "f1");
+    run(&mut h, "series.slice", json!({ "index": 3 }));
+    settle(&mut h);
+    assert!(click(&mut h).is_null());
+    run(&mut h, "series.show-mark", json!({ "id": "f1" }));
+    assert_eq!(series(&h)["slice"], 12);
+    let bad =
+        json!({ "marks": [{ "id": "x", "series": "s", "instance": "i", "points": [[1.0, 1.0]] }] });
+    assert!(
+        h.state_mut()
+            .invoke("series.marks", &bad, Source::Agent)
+            .is_err()
+    );
+}
+
+#[test]
 fn the_desktop_window_keeps_one_at_a_time() {
     let mut h = harness();
     settle(&mut h);

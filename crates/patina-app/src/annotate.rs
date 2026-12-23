@@ -743,6 +743,52 @@ fn to_erect(r: Rect) -> ERect {
     )
 }
 
+/// Paint an outline or a line, without spikes at its sharp corners.
+pub(crate) fn outline(painter: &egui::Painter, pts: &[Pos2], closed: bool, stroke: Stroke) {
+    let runs = runs(pts, closed);
+    if closed && runs.is_empty() {
+        painter.add(egui::Shape::closed_line(pts.to_vec(), stroke));
+    }
+    for run in runs {
+        painter.add(egui::Shape::line(run, stroke));
+    }
+}
+
+/// The outline cut where it turns back on itself, since the painter carries
+/// the edges of such a corner on to where they meet, far across the scan.
+/// Empty for a closed outline with no such corner.
+fn runs(pts: &[Pos2], closed: bool) -> Vec<Vec<Pos2>> {
+    let mut pts = pts.to_vec();
+    pts.dedup_by(|a, b| a.distance(*b) < 0.1);
+    // A ring may come with its first point again at the end.
+    while closed && pts.len() > 1 && pts[0].distance(pts[pts.len() - 1]) < 0.1 {
+        pts.pop();
+    }
+    let n = pts.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let sharp = |a: Pos2, b: Pos2, c: Pos2| (b - a).normalized().dot((c - b).normalized()) < -0.5;
+    if closed {
+        let Some(first) = (0..n).find(|&i| sharp(pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]))
+        else {
+            return Vec::new();
+        };
+        // Start and end there.
+        pts.rotate_left(first);
+        pts.push(pts[0]);
+    }
+    let mut out = vec![vec![pts[0]]];
+    for i in 1..pts.len() {
+        let run = out.last_mut().expect("one run at least");
+        run.push(pts[i]);
+        if i + 1 < pts.len() && sharp(pts[i - 1], pts[i], pts[i + 1]) {
+            out.push(vec![pts[i]]);
+        }
+    }
+    out
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_annotation(
     painter: &egui::Painter,
@@ -768,7 +814,8 @@ fn draw_annotation(
             painter.line_segment([map(p), map(b)], stroke);
         }
         Shape::Polyline(p) => {
-            painter.add(egui::Shape::line(p.iter().map(map).collect(), stroke));
+            let pts: Vec<Pos2> = p.iter().map(map).collect();
+            outline(painter, &pts, false, stroke);
         }
         Shape::Points(p) => {
             for q in p {
@@ -790,7 +837,7 @@ fn draw_annotation(
             for poly in mp.iter() {
                 for ring in std::iter::once(poly.exterior()).chain(poly.interiors()) {
                     let pts: Vec<Pos2> = ring.0.iter().map(|c| map(&[c.x, c.y])).collect();
-                    painter.add(egui::Shape::closed_line(pts, stroke));
+                    outline(painter, &pts, true, stroke);
                 }
             }
         }
@@ -2045,6 +2092,19 @@ pub fn properties_window(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_outline_is_cut_where_it_turns_back() {
+        let p = |v: &[(f32, f32)]| v.iter().map(|&(x, y)| Pos2::new(x, y)).collect::<Vec<_>>();
+        let square = p(&[(0., 0.), (9., 0.), (9., 9.), (0., 9.)]);
+        assert!(runs(&square, true).is_empty());
+        assert_eq!(runs(&square, false), std::slice::from_ref(&square));
+        let flat = p(&[(0., 0.), (5., 1.), (9., 0.)]);
+        assert_eq!(
+            runs(&flat, true),
+            [p(&[(0., 0.), (5., 1.), (9., 0.)]), p(&[(9., 0.), (0., 0.)])]
+        );
+    }
 
     /// The shapes `paint` draws for `set` at `zoom`, in drawing order.
     fn painted(set: &Annotations, zoom: f64) -> Vec<egui::Shape> {

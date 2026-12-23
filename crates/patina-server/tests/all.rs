@@ -19,6 +19,8 @@ mod analysis;
 mod dicomweb;
 #[path = "figures.rs"]
 mod figures;
+#[path = "findings.rs"]
+mod findings;
 #[path = "images.rs"]
 mod images;
 #[path = "local.rs"]

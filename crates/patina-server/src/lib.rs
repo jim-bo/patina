@@ -40,6 +40,7 @@ pub mod db;
 pub mod dicomweb;
 pub mod error;
 pub mod figures;
+pub mod findings;
 pub mod frames;
 pub mod home;
 pub mod idc;

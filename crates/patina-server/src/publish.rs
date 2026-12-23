@@ -505,6 +505,14 @@ async fn publish_routes(
                     .await?;
             }
         }
+        // Findings, without who made them.
+        let mut found = p.json(&format!("{base}/findings")).await?;
+        found["can_add"] = false.into();
+        for f in found["findings"].as_array_mut().into_iter().flatten() {
+            f["owner"] = "".into();
+            f["editable"] = false.into();
+        }
+        p.put_json(&format!("{base}/findings"), &found)?;
         // Every slide's full record; clients filter it themselves here.
         p.copy(&format!("{base}/slides/query"), false).await?;
         for s in slides.as_array().into_iter().flatten() {

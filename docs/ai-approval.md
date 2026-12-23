@@ -23,7 +23,8 @@ approved see slides that may hold patient data. Any other agent gets:
   the project has one of those, because the lists name slides and cases.
 
 A slide nobody has checked counts as holding patient data. Radiology studies
-have no PHI status, so an unapproved agent never sees them. Nor does it see
+have no PHI status, so an unapproved agent never sees them, or a project's
+findings, which describe them. Nor does it see
 the server's file list, the logs, reader studies, or people's open windows.
 It is told why, and the [access log](access-log.md) keeps each refusal as
 `agent.refused`.

@@ -361,6 +361,9 @@ async function api(request, env, ctx) {
     // which the viewer would show as an error on every slide it opens.
     const w = path.match(/^\/api\/v1\/projects\/([^/]+)\/workflows$/);
     if (w && m.manifest.projects?.includes(decodeURIComponent(w[1]))) return json(200, [], { "cache-control": API_CACHE });
+    // A snapshot from before findings has none.
+    const f = path.match(/^\/api\/v1\/projects\/([^/]+)\/findings$/);
+    if (f && m.manifest.projects?.includes(decodeURIComponent(f[1]))) return json(200, { findings: [], can_add: false }, { "cache-control": API_CACHE });
     // Nor agent notes: the viewer asks for them on every slide it opens and
     // would say it could not read them.
     const n = path.match(/^(\/api\/v1\/projects\/[^/]+\/slides\/[^/]+)\/notes(\/rev)?$/);
