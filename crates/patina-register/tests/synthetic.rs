@@ -221,31 +221,43 @@ fn landmark_fit_reports_residuals() {
     assert!(patina_register::fit_landmarks(&pairs[..2], fit::Model::Affine).is_err());
 }
 
+/// A whole slide of 30 x 20 mm, whose features are matched at 30 µm a pixel:
+/// the second fit brings the error down to about a pixel of the check, and
+/// the check sees it.
 #[test]
 fn demo_slide_pair_registers_to_its_known_transform() {
     use patina_core::SyntheticSource;
     let fixed = SyntheticSource::demo();
     let moving = SyntheticSource::demo_moved();
-    let reg = register(&fixed, &moving, &Options::default()).unwrap();
-    let mut errs = Vec::new();
-    for i in 1..8 {
-        for j in 1..8 {
-            let p = Vec2::new(120_000.0 * i as f64 / 8.0, 80_000.0 * j as f64 / 8.0);
-            let want = apply(&SyntheticSource::DEMO_MOVED, p);
-            let got = reg.transform.forward(p);
-            errs.push((got.x - want.x).hypot(got.y - want.y) * 0.25);
+    let run = |refine| {
+        let opts = Options {
+            refine,
+            ..Options::default()
+        };
+        let reg = register(&fixed, &moving, &opts).unwrap();
+        let mut errs = Vec::new();
+        for i in 1..8 {
+            for j in 1..8 {
+                let p = Vec2::new(120_000.0 * i as f64 / 8.0, 80_000.0 * j as f64 / 8.0);
+                let want = apply(&SyntheticSource::DEMO_MOVED, p);
+                let got = reg.transform.forward(p);
+                errs.push((got.x - want.x).hypot(got.y - want.y) * 0.25);
+            }
         }
-    }
-    eprintln!(
-        "demo pair: true median {:.1} um, p90 {:.1} um; estimated {:.1?} um",
-        fit::median(&errs),
-        fit::quantile(&errs, 0.9),
-        reg.error
-    );
-    // Registered at about 120 level-0 pixels per processed pixel (30 µm).
+        eprintln!(
+            "demo pair: true median {:.2} um, p90 {:.2} um; estimated {:.1?} um; {:?}",
+            fit::median(&errs),
+            fit::quantile(&errs, 0.9),
+            reg.error,
+            reg.notes
+        );
+        (fit::median(&errs), reg.error)
+    };
+    let ((first, _), (second, stated)) = (run(false), run(true));
+    assert!(first < 30.0, "median {first} um");
     assert!(
-        fit::median(&errs) < 30.0,
-        "median {} um",
-        fit::median(&errs)
+        second < 1.0 && second < 0.5 * first,
+        "{first} um, then {second} um"
     );
+    assert!(stated.unwrap() >= second);
 }

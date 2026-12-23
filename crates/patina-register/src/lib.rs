@@ -6,7 +6,8 @@
 //!   method (Gatenbee et al. 2023; see `NOTICE-VALIS.md`): process both
 //!   slides into comparable single-channel images, normalise their
 //!   intensities, match features and fit a similarity (or rigid, or
-//!   affine) transform with RANSAC, then optionally compute a smooth dense
+//!   affine) transform with RANSAC, fit it again at close to cell
+//!   resolution ([`refine`]), then optionally compute a smooth dense
 //!   displacement field for non-rigid alignment. The result is then checked
 //!   on tissue patches the fit did not choose ([`validate`]); only a result
 //!   that passes carries an error.
@@ -19,6 +20,7 @@ pub mod fit;
 pub mod gray;
 pub mod nonrigid;
 pub mod preprocess;
+pub mod refine;
 pub mod validate;
 
 use std::time::Instant;
@@ -96,6 +98,9 @@ pub struct Options {
     /// could not be matched. Off by default, because the field can bend
     /// tissue into a convincing wrong answer.
     pub continue_anyway: bool,
+    /// Fit the rigid step a second time at close to cell resolution
+    /// ([`refine`]).
+    pub refine: bool,
 }
 
 impl Default for Options {
@@ -110,6 +115,7 @@ impl Default for Options {
             moving_modality: None,
             flow: nonrigid::FlowOptions::default(),
             continue_anyway: false,
+            refine: true,
         }
     }
 }
@@ -263,7 +269,7 @@ pub fn register(
         let inv_m = invert(&scale_affine(m.downsample)).unwrap_or(patina_core::transform::IDENTITY);
         compose(&scale_affine(f.downsample), &compose(a, &inv_m))
     };
-    let rigid_l0 = to_l0(&a_proc);
+    let mut rigid_l0 = to_l0(&a_proc);
 
     // Matched features in level-0 pixels, for the error estimate and as
     // landmarks.
@@ -292,8 +298,6 @@ pub fn register(
             })
             .collect()
     };
-    let rigid_t = Transform::affine(rigid_l0);
-    let rigid_err = errors(&rigid_t);
 
     // Correlation before and after, on the rigid grid.
     let warp_moving = |t: &Transform| -> Gray {
@@ -309,8 +313,6 @@ pub fn register(
     let identity_like = Transform::affine(to_l0(&patina_core::transform::IDENTITY));
     let correlation_before =
         gray::correlation(&f.image, &warp_moving(&identity_like), Some(&f.mask));
-    let mut transform = rigid_t.clone();
-    let mut final_err = rigid_err.clone();
 
     // Check at every fixed-slide feature, not only the matches the fit
     // kept: those are by definition where the fit is good (N31).
@@ -334,7 +336,29 @@ pub fn register(
     let modalities = (f.modality, m.modality);
     let check_of =
         |t: &Transform| validate::check(fixed, moving, t, &inside, &points, modalities, &vopts);
-    let check = check_of(&rigid_t)?;
+    let mut check = check_of(&Transform::affine(rigid_l0))?;
+    if opts.refine && n_in > 0 {
+        let candidates: Vec<Vec2> = at_features.iter().map(|(p, _)| *p).collect();
+        let places = refine::places(&candidates, &points, vopts.reach(fixed, moving));
+        let finer = refine::refine(
+            fixed, moving, &rigid_l0, model, &inside, &places, modalities, &vopts,
+        )?;
+        if let Some(finer) = finer {
+            let after = check_of(&Transform::affine(finer))?;
+            if after.worse_than(&check) {
+                notes.push(
+                    "a finer second fit made the checked tissue patches worse; kept the first"
+                        .into(),
+                );
+            } else {
+                (rigid_l0, check) = (finer, after);
+            }
+        }
+    }
+    let rigid_t = Transform::affine(rigid_l0);
+    let rigid_err = errors(&rigid_t);
+    let mut transform = rigid_t.clone();
+    let mut final_err = rigid_err.clone();
     let error = check.median();
     let status = match error {
         Some(_) => RegistrationStatus::Verified,

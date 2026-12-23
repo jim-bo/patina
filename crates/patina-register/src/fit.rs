@@ -53,45 +53,51 @@ impl Model {
 
 /// Least-squares fit of `model` mapping `src[i]` onto `dst[i]`.
 pub fn fit(model: Model, src: &[Vec2], dst: &[Vec2]) -> Option<Affine> {
+    fit_weighted(model, src, dst, &vec![1.0; src.len()])
+}
+
+/// [`fit`], with each pair's squared distance counted `weights[i]` times.
+fn fit_weighted(model: Model, src: &[Vec2], dst: &[Vec2], weights: &[f64]) -> Option<Affine> {
     let n = src.len().min(dst.len());
-    if n < model.min_points() {
+    let total: f64 = weights.iter().sum();
+    if n < model.min_points() || total <= 0.0 {
         return None;
     }
     match model {
         Model::Translation => {
             let (mut tx, mut ty) = (0.0, 0.0);
             for i in 0..n {
-                tx += dst[i].x - src[i].x;
-                ty += dst[i].y - src[i].y;
+                tx += weights[i] * (dst[i].x - src[i].x);
+                ty += weights[i] * (dst[i].y - src[i].y);
             }
-            Some([1.0, 0.0, tx / n as f64, 0.0, 1.0, ty / n as f64])
+            Some([1.0, 0.0, tx / total, 0.0, 1.0, ty / total])
         }
-        Model::Rigid | Model::Similarity => umeyama(src, dst, model == Model::Similarity),
-        Model::Affine => fit_affine(src, dst),
+        Model::Rigid | Model::Similarity => umeyama(src, dst, weights, model == Model::Similarity),
+        Model::Affine => fit_affine(src, dst, weights),
     }
 }
 
 /// Umeyama (1991): the least-squares rotation, optional uniform scale and
 /// translation. Reflections are not allowed.
-fn umeyama(src: &[Vec2], dst: &[Vec2], with_scale: bool) -> Option<Affine> {
-    let n = src.len().min(dst.len()) as f64;
+fn umeyama(src: &[Vec2], dst: &[Vec2], weights: &[f64], with_scale: bool) -> Option<Affine> {
+    let n: f64 = weights.iter().sum();
     let (mut ms, mut md) = (Vec2::new(0.0, 0.0), Vec2::new(0.0, 0.0));
-    for (s, d) in src.iter().zip(dst) {
-        ms.x += s.x;
-        ms.y += s.y;
-        md.x += d.x;
-        md.y += d.y;
+    for ((s, d), w) in src.iter().zip(dst).zip(weights) {
+        ms.x += w * s.x;
+        ms.y += w * s.y;
+        md.x += w * d.x;
+        md.y += w * d.y;
     }
     ms = Vec2::new(ms.x / n, ms.y / n);
     md = Vec2::new(md.x / n, md.y / n);
     // In 2D the optimal rotation follows from two sums.
     let (mut a, mut b, mut var) = (0.0, 0.0, 0.0);
-    for (s, d) in src.iter().zip(dst) {
+    for ((s, d), w) in src.iter().zip(dst).zip(weights) {
         let (sx, sy) = (s.x - ms.x, s.y - ms.y);
         let (dx, dy) = (d.x - md.x, d.y - md.y);
-        a += sx * dx + sy * dy;
-        b += sx * dy - sy * dx;
-        var += sx * sx + sy * sy;
+        a += w * (sx * dx + sy * dy);
+        b += w * (sx * dy - sy * dx);
+        var += w * (sx * sx + sy * sy);
     }
     if var < 1e-12 {
         return None;
@@ -116,7 +122,7 @@ fn umeyama(src: &[Vec2], dst: &[Vec2], with_scale: bool) -> Option<Affine> {
 
 /// Least-squares affine via the 3x3 normal equations, solved for x' and y'
 /// separately.
-fn fit_affine(src: &[Vec2], dst: &[Vec2]) -> Option<Affine> {
+fn fit_affine(src: &[Vec2], dst: &[Vec2], weights: &[f64]) -> Option<Affine> {
     // Centre for numerical stability.
     let n = src.len().min(dst.len()) as f64;
     let cx = src.iter().map(|p| p.x).sum::<f64>() / n;
@@ -124,14 +130,14 @@ fn fit_affine(src: &[Vec2], dst: &[Vec2]) -> Option<Affine> {
     let mut ata = [[0.0f64; 3]; 3];
     let mut atx = [0.0f64; 3];
     let mut aty = [0.0f64; 3];
-    for (s, d) in src.iter().zip(dst) {
+    for ((s, d), w) in src.iter().zip(dst).zip(weights) {
         let r = [s.x - cx, s.y - cy, 1.0];
         for i in 0..3 {
             for j in 0..3 {
-                ata[i][j] += r[i] * r[j];
+                ata[i][j] += w * r[i] * r[j];
             }
-            atx[i] += r[i] * d.x;
-            aty[i] += r[i] * d.y;
+            atx[i] += w * r[i] * d.x;
+            aty[i] += w * r[i] * d.y;
         }
     }
     let px = solve3(ata, atx)?;
@@ -173,6 +179,23 @@ fn solve3(mut a: [[f64; 3]; 3], mut b: [f64; 3]) -> Option<[f64; 3]> {
         x[row] = s / a[row][row];
     }
     Some(x)
+}
+
+/// Fit with the smallest sum of distances rather than of squares, by
+/// reweighting: places that moved on their own (a tear, a fold) pull on it
+/// far less. `noise[i]` is how exactly pair `i` is known, in the units of
+/// `dst`; closer than that counts no further.
+pub fn fit_robust(model: Model, src: &[Vec2], dst: &[Vec2], noise: &[f64]) -> Option<Affine> {
+    let mut m = fit(model, src, dst)?;
+    for _ in 0..30 {
+        let weights: Vec<f64> = residuals(&m, src, dst)
+            .iter()
+            .zip(noise)
+            .map(|(r, n)| 1.0 / r.max(*n).max(1e-6))
+            .collect();
+        m = fit_weighted(model, src, dst, &weights)?;
+    }
+    Some(m)
 }
 
 /// Distance between `apply(m, src[i])` and `dst[i]` for every pair.
@@ -330,6 +353,29 @@ mod tests {
         (0..40)
             .map(|_| Vec2::new(r.unit() * 1000.0, r.unit() * 800.0))
             .collect()
+    }
+
+    /// A quarter of the tissue moved on its own (a tear): the fit follows
+    /// the rest, where plain least squares splits the difference.
+    #[test]
+    fn a_robust_fit_ignores_a_torn_quarter() {
+        let src = pts();
+        let truth = similarity(1.0, 0.2, 40.0, -15.0);
+        let dst: Vec<Vec2> = src
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let q = apply(&truth, *p);
+                let torn = if i < src.len() / 4 { 60.0 } else { 0.0 };
+                Vec2::new(q.x + torn, q.y)
+            })
+            .collect();
+        let kept = src.len() / 4..src.len();
+        let off = |m: &Affine| median(&residuals(m, &src[kept.clone()], &dst[kept.clone()]));
+        let plain = off(&fit(Model::Similarity, &src, &dst).unwrap());
+        let robust =
+            off(&fit_robust(Model::Similarity, &src, &dst, &vec![0.5; src.len()]).unwrap());
+        assert!(plain > 10.0 && robust < 1.0, "{plain} against {robust}");
     }
 
     #[test]
