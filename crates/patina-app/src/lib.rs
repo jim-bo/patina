@@ -1,6 +1,8 @@
 //! The Patina viewer as a library, so the desktop binary and a future browser
 //! build share it.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod access;
 mod actions;
 mod analysis;
 mod annotate;
@@ -64,6 +66,7 @@ mod render;
 mod review;
 mod review_mode;
 mod series;
+mod series_marks;
 mod series_web;
 mod server_analysis;
 mod server_cmds;

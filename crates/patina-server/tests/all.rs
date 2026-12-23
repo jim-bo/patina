@@ -11,12 +11,16 @@
 mod access_log;
 #[path = "agent_triage.rs"]
 mod agent_triage;
+#[path = "agents.rs"]
+mod agents;
 #[path = "analysis.rs"]
 mod analysis;
 #[path = "dicomweb.rs"]
 mod dicomweb;
 #[path = "figures.rs"]
 mod figures;
+#[path = "findings.rs"]
+mod findings;
 #[path = "images.rs"]
 mod images;
 #[path = "local.rs"]
@@ -25,6 +29,8 @@ mod local;
 mod notes;
 #[path = "openapi.rs"]
 mod openapi;
+#[path = "phi_mode.rs"]
+mod phi_mode;
 #[path = "public.rs"]
 mod public;
 #[path = "publish.rs"]

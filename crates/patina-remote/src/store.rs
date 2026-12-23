@@ -57,6 +57,13 @@ pub struct ServerInfo {
     /// The server refuses every change: hide editing and analysis.
     #[serde(default)]
     pub read_only: bool,
+    /// The server is set up for patient data.
+    #[serde(default)]
+    pub phi_mode: bool,
+    /// What AI agents may see there: `any`, `approved` or `off` (empty on
+    /// older servers).
+    #[serde(default)]
+    pub agents: String,
     /// Nobody signs in (a published view-only site): connect with
     /// [`ServerStore::anonymous`].
     #[serde(default)]

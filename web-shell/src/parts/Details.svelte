@@ -5,6 +5,8 @@
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
+  import { findings, mine, findingOf, keep } from "../lib/findings.svelte.js";
+  import { route } from "../lib/router.svelte.js";
   import Icon from "./Icon.svelte";
   let { close = false } = $props();
   const f = $derived(selectedFeature());
@@ -25,6 +27,10 @@
       .sort((a, b) => b[1] - a[1])
       .slice(0, 4),
   );
+  const finding = $derived(f ? findingOf(f.id) : null);
+  // A finding picked before, to add this outline to.
+  const other = $derived(!finding && mine.picked?.editable ? mine.picked : null);
+  const toFinding = (id) => keep(id, { on: "slide", slide: route.slide, annotation: f.id });
   function rename(e) {
     const v = e.currentTarget.value.trim();
     if (v && v !== featureName(f)) act("objects.update", { id: f.id, name: v });
@@ -46,6 +52,10 @@
     <div class="chips" role="group" aria-label="Class">
       {#each ui.classes as k (k.name)}<button aria-pressed={featureClass(f) === k.name} onclick={() => act("objects.set-class", { class: featureClass(f) === k.name ? "" : k.name })}><i class="dot" style:background={classColor(k.name)}></i>{k.name}</button>{/each}
     </div>
+    {/if}
+    {#if finding}<p class="facts"><i class="dot" style:background={finding.color}></i> Finding: {finding.name}</p>
+    {:else if mine.here && findings.canAdd}
+      <div class="tofinding">{#if other}<button class="add" onclick={() => toFinding(other.id)}><Icon name="link" size={15} />Add to {other.name}</button>{/if}<button class="add" onclick={() => toFinding(null)}><Icon name="plus" size={15} />Make it a finding</button></div>
     {/if}
     {#if inside && total}
       <p class="big">{total.toLocaleString()} <small>cells inside</small></p>

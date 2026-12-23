@@ -115,10 +115,14 @@ CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
     BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
 "#;
 
+#[path = "ai_db.rs"]
+mod ai_db;
 #[path = "dicom_db.rs"]
 mod dicom_db;
 #[path = "figure_db.rs"]
 mod figure_db;
+#[path = "finding_db.rs"]
+mod finding_db;
 #[path = "image_db.rs"]
 mod image_db;
 #[path = "public_db.rs"]
@@ -129,8 +133,10 @@ mod study_db;
 mod view_db;
 #[path = "workflow_db.rs"]
 mod workflow_db;
+pub use ai_db::{AiConnection, AiToken, NewAiConnection};
 pub use dicom_db::Claim;
 pub use figure_db::FigureRow;
+pub use finding_db::FindingRow;
 pub use image_db::{ImageRow, image_id};
 pub use view_db::ViewRow;
 
@@ -360,6 +366,8 @@ impl Db {
         study_db::create(&conn).map_err(db)?;
         workflow_db::create(&conn).map_err(db)?;
         figure_db::create(&conn).map_err(db)?;
+        finding_db::create(&conn).map_err(db)?;
+        ai_db::create(&conn).map_err(db)?;
         view_db::create(&conn).map_err(db)?;
         dicom_db::create(&conn).map_err(db)?;
         let images_new = image_db::create(&conn).map_err(db)?;
@@ -460,14 +468,31 @@ impl Db {
         })
     }
 
-    pub fn set_password_hash(&self, user: i64, hash: &str) -> Result<()> {
+    /// Change a password and end every sign-in of the account but `keep`
+    /// (a token hash).
+    pub fn set_password_hash(&self, user: i64, hash: &str, keep: Option<&str>) -> Result<()> {
         self.with(|c| {
-            c.execute(
+            let t = c.transaction()?;
+            t.execute(
                 "UPDATE user SET password_hash = ?2 WHERE id = ?1",
                 params![user, hash],
+            )?;
+            t.execute(
+                "DELETE FROM token WHERE user_id = ?1 AND hash IS NOT ?2",
+                params![user, keep],
+            )?;
+            t.commit()
+        })
+    }
+
+    /// End the sign-ins that would never end by themselves; how many.
+    pub fn end_endless_tokens(&self) -> Result<usize> {
+        self.with(|c| {
+            c.execute(
+                "DELETE FROM token WHERE expires_at IS NULL AND idle_secs IS NULL",
+                [],
             )
-        })?;
-        Ok(())
+        })
     }
 
     pub fn set_disabled(&self, user: i64, disabled: bool) -> Result<()> {

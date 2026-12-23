@@ -66,12 +66,66 @@ def slides(entry):
     if not lock.exists():
         raise SystemExit(f"{entry['id']} has no lock: patina catalog resolve {entry['id']} -o {lock}")
     rows = read_tsv(lock)
-    drawn = {(r["case"], r["slide"]) for r in rows if r["role"] == "annotation"}
+    drawn = {(r["case"], r["slide"]): r["url"] for r in rows if r["role"] == "annotation"}
     for r in rows:
         # The rest are masks, outlines and files that must be downloaded.
         if r["role"] == "slide" and r["action"] == "stream":
-            marks = "Tumour outlines" if (r["case"], r["slide"]) in drawn else ""
-            yield r | {"uri": r["url"], "marks": marks}
+            outlines = drawn.get((r["case"], r["slide"]))
+            yield r | {"uri": r["url"], "marks": "Tumour outlines" if outlines else "", "outlines": outlines}
+
+
+def outline_layer(entry):
+    """What src/outlines.js needs to draw the entry's outlines as the apps
+    do (crates/patina-catalog/src/layers.rs, `Layer::features`), or None."""
+    layer = next((l for l in entry.get("layers", []) if l["format"] == "asap-xml"), None)
+    if not layer:
+        return None
+    tag = f"{entry['id']}/{layer['id']}"
+    licence = layer.get("licence") or entry["licence"]
+    dataset = f"{entry['title']} {entry['version']}"
+    known = {l["id"]: l for l in tomllib.loads((ROOT / "lists/labels.toml").read_text())["labels"]}
+    mapping = ROOT / "mappings" / f"{entry['id']}.toml"
+    classes = {}
+    for row in tomllib.loads(mapping.read_text()).get("labels", []) if mapping.exists() else []:
+        if row["layer"] != layer["id"]:
+            continue
+        l = known[row["label"]]
+        stamp = {"published": row["source"], "kind": l["kind"]}
+        if l.get("term"):
+            stamp |= {"system": l["system"], "term": l["term"], "code": l["code"], "fit": row["fit"]}
+        classes[row["source"]] = {
+            "name": l["label"],
+            "color": list(bytes.fromhex(l["color"])),
+            "cell": l["kind"] == "cell",
+            "stamp": stamp,
+        }
+    return {
+        "prefix": f"catalog-{entry['id']}-{layer['id']}",
+        "classes": classes,
+        "properties": {
+            "objectType": "annotation",
+            "isLocked": True,
+            "catalogLayer": tag,
+            "catalogInfo": {
+                "title": layer["title"],
+                "maker": layer["maker"],
+                "description": layer.get("description", ""),
+                "method": layer.get("method", ""),
+                "licence": licence,
+                "citation": layer.get("citation") or entry.get("citation", ""),
+                "homepage": entry.get("homepage", ""),
+                "dataset": dataset,
+            },
+            "patina": {"author": layer["maker"], "description": f"{layer['title']} from {dataset} ({licence})"},
+        },
+    }
+
+
+def https(uri):
+    """A public bucket's object by its web address. The bucket's own name is
+    enough: S3 answers for any region, some with a redirect."""
+    bucket, key = uri.removeprefix("s3://").split("/", 1)
+    return f"https://{bucket}.s3.amazonaws.com/{key}"
 
 
 def image_id(uri):
@@ -106,6 +160,9 @@ def main():
             rows.append((image, s))
         rows.sort(key=lambda r: (r[1]["case"], r[1]["slide"], r[0]))
         base = args.out / entry["id"]
+        layer = outline_layer(entry)
+        if layer:
+            write(base / "outlines.json", layer)
         short = ["image\tcase\tslide\tstain\torgan\tmarks"]
         counts = {f: collections.Counter() for f in ("stain", "organ", "marks")}
         for at in range(0, len(rows), PAGE):
@@ -113,7 +170,7 @@ def main():
             for image, s in rows[at : at + PAGE]:
                 # A slide shared by two datasets belongs to the first.
                 images.setdefault(image, [entry["id"], at // PAGE, s["uri"]])
-                page.append({
+                page.append(({"outlines": https(s["outlines"])} if layer and s.get("outlines") else {}) | {
                     "image": image,
                     "name": s["slide"] or s["case"] or image,
                     "case": s["case"],

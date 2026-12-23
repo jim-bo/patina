@@ -71,6 +71,9 @@ pub struct ServerFile {
     /// Who looked at what (`[access_log]`, see [`crate::access_log`]).
     #[serde(default)]
     pub access_log: crate::access_log::AccessLogConfig,
+    /// What AI agents may see (`[agents]`, see [`crate::agents`]).
+    #[serde(default)]
+    pub agents: crate::agents::AgentsConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -87,6 +90,10 @@ pub struct ServerSection {
     /// Refuse every change but signing in and out.
     #[serde(default)]
     pub read_only: bool,
+    /// The server holds patient data: turn every protection on (see
+    /// [`crate::phi_mode`]).
+    #[serde(default)]
+    pub phi_mode: bool,
 }
 
 impl ServerFile {
@@ -127,6 +134,10 @@ pub struct AuthConfig {
     /// (who keep it as a way in when the identity provider is down).
     #[serde(default)]
     pub disable_passwords: bool,
+    /// A sign-in unused this many minutes ends (default 720; 60 in PHI
+    /// mode).
+    #[serde(default)]
+    pub idle_minutes: Option<u64>,
     /// When password sign-in slows down after failures (`[auth.rate_limit]`).
     #[serde(default)]
     pub rate_limit: crate::throttle::RateLimit,

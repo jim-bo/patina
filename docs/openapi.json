@@ -6828,6 +6828,268 @@
         }
       }
     },
+    "/api/v1/projects/{p}/findings": {
+      "get": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "A project's findings, with their marks on scans and slides",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Findings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Add a finding",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such slide or scan here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/findings/{f}": {
+      "put": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Change a finding's name, colour and marks",
+        "operationId": "change",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "f",
+            "in": "path",
+            "description": "Finding id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed since base_revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Delete a finding; annotations it points at stay on their slides",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "f",
+            "in": "path",
+            "description": "Finding id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/audit": {
       "get": {
         "tags": [
@@ -7080,6 +7342,241 @@
           },
           "404": {
             "description": "No access log is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai-connections": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "AI connections approved for patient data, ended ones included (administrators)",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AiConnection"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Record that an AI connection is approved for patient data (administrators)",
+        "operationId": "add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAiConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai-connections/{id}/tokens": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Issue a token with which an approved AI connection acts for a person at /mcp (administrators)",
+        "operationId": "add_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "AI connection id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAiToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedAiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai-connections/{id}/end": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "End an AI connection's approval: its tokens stop working at once (administrators)",
+        "operationId": "end",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "AI connection id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -13954,6 +14451,78 @@
           }
         }
       },
+      "AiConnection": {
+        "type": "object",
+        "description": "An approved AI connection.",
+        "required": [
+          "id",
+          "name",
+          "service",
+          "agreement",
+          "approved_by",
+          "note",
+          "added_by",
+          "added_at",
+          "active",
+          "tokens"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "agreement": {
+            "type": "string"
+          },
+          "approved_by": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "added_by": {
+            "type": "string",
+            "description": "The administrator who recorded it."
+          },
+          "added_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Whether its tokens work now."
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiToken"
+            }
+          }
+        }
+      },
       "AiModel": {
         "type": "object",
         "description": "The AI model used for AI arms.",
@@ -13988,6 +14557,35 @@
           },
           "seeded": {
             "type": "boolean"
+          }
+        }
+      },
+      "AiToken": {
+        "type": "object",
+        "description": "A token of an AI connection, without the token itself.",
+        "required": [
+          "login",
+          "created_at"
+        ],
+        "properties": {
+          "login": {
+            "type": "string",
+            "description": "Whom the AI acts for."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -14150,6 +14748,31 @@
             "description": "The coordinator sees progress counts but no answers until the study\nis locked."
           }
         }
+      },
+      "Body": {
+        "type": "object",
+        "description": "What a person sets on a finding.",
+        "required": [
+          "name",
+          "color",
+          "marks"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "`#rrggbb`."
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mark"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "Bucket": {
         "type": "string",
@@ -14359,64 +14982,19 @@
       },
       "Change": {
         "type": "object",
+        "required": [
+          "base_revision",
+          "finding"
+        ],
         "properties": {
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "protocol": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "due": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "A date, or `\"\"` to clear it."
-          },
-          "reviewers": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "second_check": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "u-int32",
+          "base_revision": {
+            "type": "integer",
+            "format": "u-int64",
+            "description": "The revision this change was made from; a newer one is a conflict.",
             "minimum": 0
           },
-          "second_checkers": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "cases": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            },
-            "description": "The cases covered; `[]` (or `null` with `all_cases`) covers every case."
-          },
-          "all_cases": {
-            "type": "boolean"
+          "finding": {
+            "$ref": "#/components/schemas/Body"
           }
         }
       },
@@ -15260,6 +15838,67 @@
           }
         }
       },
+      "Finding": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Body"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "owner",
+              "editable",
+              "revision",
+              "created_at",
+              "updated_at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              },
+              "editable": {
+                "type": "boolean",
+                "description": "The caller may change it."
+              },
+              "revision": {
+                "type": "integer",
+                "format": "u-int64",
+                "minimum": 0
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "A finding as the API returns it."
+      },
+      "Findings": {
+        "type": "object",
+        "required": [
+          "findings",
+          "can_add"
+        ],
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            }
+          },
+          "can_add": {
+            "type": "boolean",
+            "description": "The caller may add findings here."
+          }
+        }
+      },
       "Group": {
         "type": "object",
         "required": [
@@ -15704,6 +16343,22 @@
         },
         "additionalProperties": false
       },
+      "IssuedAiToken": {
+        "type": "object",
+        "required": [
+          "token",
+          "expires_at"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Shown this once."
+          },
+          "expires_at": {
+            "type": "string"
+          }
+        }
+      },
       "JobStatus": {
         "type": "object",
         "description": "A background analysis job on a Patina server, as its API reports it.\nThe desktop app, the browser build and agents read the same shape.",
@@ -16012,6 +16667,99 @@
           }
         }
       },
+      "Mark": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "One of a project slide's annotations.",
+            "required": [
+              "slide",
+              "annotation",
+              "on"
+            ],
+            "properties": {
+              "slide": {
+                "type": "string"
+              },
+              "annotation": {
+                "type": "string"
+              },
+              "on": {
+                "type": "string",
+                "enum": [
+                  "slide"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An outline, or a line, on one slice of a scan.",
+            "required": [
+              "scan",
+              "series",
+              "instance",
+              "slice",
+              "closed",
+              "points",
+              "on"
+            ],
+            "properties": {
+              "scan": {
+                "type": "string",
+                "description": "`study:<Study Instance UID>` in the project's archive, or\n`idc:<series UUID>` in the Imaging Data Commons."
+              },
+              "series": {
+                "type": "string",
+                "description": "Series Instance UID."
+              },
+              "instance": {
+                "type": "string",
+                "description": "SOP Instance UID of the slice."
+              },
+              "slice": {
+                "type": "integer",
+                "format": "u-int32",
+                "description": "The slice's number, from 0 in patient order.",
+                "minimum": 0
+              },
+              "closed": {
+                "type": "boolean",
+                "description": "Joined up; false for a line that measures a distance."
+              },
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "format": "double"
+                  }
+                },
+                "description": "Column and row in the slice's pixels."
+              },
+              "spacing": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "description": "Row then column spacing in mm, when the scan says."
+              },
+              "on": {
+                "type": "string",
+                "enum": [
+                  "scan"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "How a finding looks on one image."
+      },
       "Me": {
         "type": "object",
         "required": [
@@ -16138,6 +16886,63 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "NewAiConnection": {
+        "type": "object",
+        "description": "An AI connection as an administrator records it. Patina keeps the\nstatement; it cannot check that it is true.",
+        "required": [
+          "name",
+          "service",
+          "agreement",
+          "approved_by"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Such as `Claude for the pathology group`."
+          },
+          "service": {
+            "type": "string",
+            "description": "The AI and how it is reached, such as `Claude Opus through our AWS\nBedrock account`."
+          },
+          "agreement": {
+            "type": "string",
+            "description": "What allows it to receive patient data: the business associate\nagreement or the internal approval, with its number or date."
+          },
+          "approved_by": {
+            "type": "string",
+            "description": "Who at the institution approved it."
+          },
+          "note": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approval ends then (a date or time, UTC)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewAiToken": {
+        "type": "object",
+        "required": [
+          "login"
+        ],
+        "properties": {
+          "login": {
+            "type": "string",
+            "description": "Whom the AI acts for: it can do only what this person may."
+          },
+          "days": {
+            "type": "integer",
+            "format": "u-int32",
+            "description": "How long the token works (default 90, at most 366). It never\noutlasts the approval.",
+            "minimum": 0
           }
         }
       },
@@ -17580,6 +18385,14 @@
             "type": "boolean",
             "description": "The server refuses every change (`[server] read_only`, or a\npublished read-only snapshot): clients hide editing and analysis."
           },
+          "phi_mode": {
+            "type": "boolean",
+            "description": "The server is set up for patient data (`[server] phi_mode`)."
+          },
+          "agents": {
+            "type": "string",
+            "description": "What AI agents may see here: `any` (what their user may),\n`approved` (slides that can hold patient data only for approved AI\nconnections) or `off`."
+          },
           "anonymous": {
             "type": "boolean",
             "description": "Nobody signs in: every request is anonymous (a published read-only\nsnapshot, `patina-server publish-static`). Clients skip sign-in."
@@ -18953,6 +19766,10 @@
       "description": "Protected health information status"
     },
     {
+      "name": "agents",
+      "description": "AI connections approved for patient data (administrators)"
+    },
+    {
       "name": "files",
       "description": "The server's slide folders"
     },
@@ -18975,6 +19792,10 @@
     {
       "name": "figures",
       "description": "Multipanel figures from project slides"
+    },
+    {
+      "name": "findings",
+      "description": "Findings with a mark on each of a patient's scans and slides"
     },
     {
       "name": "dicom",

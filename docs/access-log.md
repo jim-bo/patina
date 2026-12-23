@@ -34,7 +34,7 @@ data.
 | `action` | What was read, below |
 | `project`, `target` | The project's id, and the slide's, study's or figure's |
 | `image` | The slide file's id, the same in every project that uses the file |
-| `detail` | The label or macro image, the kind of export, the reader study |
+| `detail` | The label or macro image, the kind of export, the reader study, the [approved AI connection](ai-approval.md) |
 | `hash` | Ties the entry to the one before it |
 
 Entries hold ids, not names: a slide or case name can itself identify
@@ -52,14 +52,53 @@ someone, and so can the words of a DICOM search, so neither is written.
 | `dicom.search`, `dicom.view` | A search of a project's radiology studies; a study's files, metadata or images |
 | `export` | A figure, a reader study's data, review decisions or a PHI certificate. Every one is written, however soon after the last |
 | `viewer.agent` | An agent drove or photographed someone's open window |
+| `agent.refused` | An AI agent asked for something it [may not see](ai-approval.md) |
 | `home.browse`, `files.browse`, `log.read` | The home page, the server's file picker, either log |
 
 A viewer reads a slide in hundreds of tiles. They make one entry each half
 hour (`repeat_minutes`), not one each. Refused requests are not in the
-log, and neither are public tiles read without signing in.
+log, except an agent's, and neither are public tiles read without signing in.
 
 Slides opened in the desktop app from its own library do not go through a
-server, so they are not in a server's log.
+server, so they are not in a server's log. They are in the desktop app's.
+
+## The desktop app's own log
+
+The desktop app keeps an access log too, `access.db` in its settings folder,
+with the same fields and the same tamper check. It is written as things
+happen, so it is all there after Patina quits or crashes.
+
+| Action | When |
+| --- | --- |
+| `project.browse` | A project was opened |
+| `slide.view` | A slide came on screen, however it was opened, also beside or over another |
+| `dicom.view` | A radiology study came on screen |
+| `slide.picture` | An agent was given a picture: the region, or the whole window |
+| `export` | Something was written out, or copied to the clipboard. Every one |
+| `command` | A person or an agent ran a command; `detail` names it. An agent's changes are written every time, its reads and a person's commands once each half hour |
+
+`actor` is the account on the computer, `address` the computer's name, and
+`session` tells one run of the app from another. A command's arguments are
+not written, since a note or a search can name a patient. A slide opened
+outside a project has no id, so its **path** is written; a file name can
+identify someone, so treat copies of the log with the same care as slides.
+
+```sh
+patina access-log --csv --since 2027-01-01
+patina access-log verify
+```
+
+Settings go in `settings.json` in the settings folder, where a managed
+computer can be given them. No command changes them, so an agent cannot turn
+the log off:
+
+```json
+{ "access_log": { "enabled": true, "export_dir": "/var/log/patina", "export_secs": 60 } }
+```
+
+Give each computer an export folder of its own: every log counts from 1, so
+`id` alone does not tell two computers' entries apart. If the log cannot be
+written, Patina says so on screen and carries on.
 
 ## Reading it
 

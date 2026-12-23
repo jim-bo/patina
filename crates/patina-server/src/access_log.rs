@@ -179,6 +179,7 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/projects/{p}/review"
         | "/api/v1/projects/{p}/workflows"
         | "/api/v1/projects/{p}/workflows/{w}"
+        | "/api/v1/projects/{p}/findings"
         | "/api/v1/projects/{p}/figures"
         | "/home/thumbnails/{p}/{s}" => log("project.browse", Nothing),
         "/api/v1/projects/{p}/review/sheet" => log("slide.data", SlideQuery),
@@ -231,7 +232,8 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/viewers/{v}"
         | "/api/v1/openapi.json"
         | "/api/v1/workflow-templates"
-        | "/api/v1/workflow-templates/{t}" => Rule::Skip,
+        | "/api/v1/workflow-templates/{t}"
+        | "/api/v1/ai-connections" => Rule::Skip,
         r if r.starts_with("/api/v1/catalog")
             || r.starts_with("/api/v1/idc/")
             || r.starts_with("/api/v1/analysis/")
@@ -543,7 +545,7 @@ impl AccessLog {
     /// Write an entry unless the same sign-in read the same thing lately.
     /// Of several requests at once, one writes and the rest wait for it.
     /// `complete` adds what costs a lookup, only when an entry is written.
-    fn write_once(
+    pub fn write_once(
         &self,
         e: AccessEntry,
         complete: impl FnOnce(&mut AccessEntry),
@@ -662,7 +664,7 @@ impl AccessLog {
     /// added to, as Snowflake and other loaders expect. After a crash
     /// between writing a file and noting it, a batch may be copied twice:
     /// each line's `id` tells.
-    pub fn ship(&self, db: &crate::db::Db, dir: &Path) -> patina_core::Result<usize> {
+    pub fn ship(&self, db: Option<&crate::db::Db>, dir: &Path) -> patina_core::Result<usize> {
         const BATCH: usize = 10_000;
         std::fs::create_dir_all(dir)?;
         let mut files = 0;
@@ -675,7 +677,8 @@ impl AccessLog {
             self.set_shipped("access", last)?;
             files += 1;
         }
-        loop {
+        // The desktop app has no log of changes in a database.
+        while let Some(db) = db {
             let rows = db.audit_after(self.shipped("audit")?, BATCH)?;
             let Some(last) = rows.last().map(|e| e.id) else {
                 break;
@@ -738,7 +741,7 @@ pub(crate) fn start_shipping(st: &Arc<Server>) {
         .spawn(move || {
             while let Some(s) = st.upgrade() {
                 // Nothing is lost: the next round starts where this one did.
-                if let Err(e) = log.ship(&s.db, &dir) {
+                if let Err(e) = log.ship(Some(&s.db), &dir) {
                     log::error!("copying the access log: {e}");
                 }
                 drop(s);
@@ -795,11 +798,6 @@ pub(crate) async fn record(
     };
     let param = |k: &str| params.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
     let peer = req.extract_parts::<Peer>().await.ok().and_then(|p| p.0);
-    let text = |h: &axum::http::HeaderMap, name: header::HeaderName| {
-        h.get(name)
-            .and_then(|v| v.to_str().ok())
-            .map(|v| v.chars().take(200).collect::<String>())
-    };
     let mut detail = serde_json::Map::new();
     for k in ["name", "kind", "id"] {
         if target != Target::Param(k)
@@ -809,12 +807,15 @@ pub(crate) async fn record(
             detail.insert(if k == "id" { "study" } else { k }.into(), json!(v));
         }
     }
+    if let Some(ai) = req.extensions().get::<crate::agents::Ai>() {
+        detail.insert("ai".into(), json!(ai.0));
+    }
     if action == "api.read" {
         detail.insert("route".into(), json!(route));
     }
     let entry = AccessEntry {
         address: peer.map(|p| p.ip().to_canonical().to_string()),
-        client: text(req.headers(), header::USER_AGENT),
+        client: client(req.headers()),
         agent: req.headers().contains_key(AGENT_HEADER),
         action: action.to_owned(),
         project: param("p"),
@@ -889,6 +890,13 @@ pub(crate) async fn record(
             }
         }
     }
+}
+
+/// The program, as it names itself.
+pub(crate) fn client(h: &axum::http::HeaderMap) -> Option<String> {
+    h.get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.chars().take(200).collect())
 }
 
 /// A query parameter, percent-decoded.
@@ -1065,10 +1073,10 @@ mod tests {
         let log = AccessLog::in_memory(&AccessLogConfig::default()).unwrap();
         log.write(entry("alice")).unwrap();
         log.write(entry("bob")).unwrap();
-        assert_eq!(log.ship(&db, dir.path()).unwrap(), 2);
-        assert_eq!(log.ship(&db, dir.path()).unwrap(), 0);
+        assert_eq!(log.ship(Some(&db), dir.path()).unwrap(), 2);
+        assert_eq!(log.ship(Some(&db), dir.path()).unwrap(), 0);
         log.write(entry("carol")).unwrap();
-        assert_eq!(log.ship(&db, dir.path()).unwrap(), 1);
+        assert_eq!(log.ship(Some(&db), dir.path()).unwrap(), 1);
         let mut names: Vec<String> = std::fs::read_dir(dir.path())
             .unwrap()
             .map(|f| f.unwrap().file_name().into_string().unwrap())

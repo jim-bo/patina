@@ -27,7 +27,7 @@
 //                counts (src/usage.js); without it nothing is counted
 
 import { LEASE_SLACK_MS } from "./books.js";
-import { JSON_NULL, catalogAnswer, catalogImage, catalogProject, forgetLists } from "./catalog.js";
+import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, forgetLists } from "./catalog.js";
 import { cleanup } from "./cleanup.js";
 import { forgetPacks, openPack, packKey, packThumbnail, packTile } from "./packs.js";
 import { kind, tilePrefix, versions } from "./renderer.js";
@@ -299,6 +299,10 @@ async function catalog(request, env, ctx, path) {
     if (c) return catalogSlide(request, env, ctx, slide[1], c.uri, slide[2]);
   }
   if (!p) return null;
+  const drawn = await catalogOutlines(env, p, of[2] ?? "");
+  if (drawn === null) return error(503, "unavailable", "the slide's outlines could not be read from its dataset; try again in a minute", { "cache-control": "no-store" });
+  // They change only with a new release of the dataset.
+  if (drawn) return json(200, drawn, { "cache-control": "public, max-age=3600" });
   const answer = catalogAnswer(p, of[2] ?? "");
   if (answer === null) return null;
   const headers = { "cache-control": API_CACHE };
@@ -357,6 +361,9 @@ async function api(request, env, ctx) {
     // which the viewer would show as an error on every slide it opens.
     const w = path.match(/^\/api\/v1\/projects\/([^/]+)\/workflows$/);
     if (w && m.manifest.projects?.includes(decodeURIComponent(w[1]))) return json(200, [], { "cache-control": API_CACHE });
+    // A snapshot from before findings has none.
+    const f = path.match(/^\/api\/v1\/projects\/([^/]+)\/findings$/);
+    if (f && m.manifest.projects?.includes(decodeURIComponent(f[1]))) return json(200, { findings: [], can_add: false }, { "cache-control": API_CACHE });
     // Nor agent notes: the viewer asks for them on every slide it opens and
     // would say it could not read them.
     const n = path.match(/^(\/api\/v1\/projects\/[^/]+\/slides\/[^/]+)\/notes(\/rev)?$/);

@@ -6,8 +6,10 @@
   let el, src = $state(null);
   $effect(() => {
     const it = image;
-    src = it.picture;
-    if (src) return;
+    // Not read back from src: this would then run again, and clear it,
+    // each time the picture came.
+    src = it.picture ?? null;
+    if (it.picture) return;
     const io = new IntersectionObserver((seen) => {
       if (!seen.some((e) => e.isIntersecting)) return;
       io.disconnect();

@@ -26,6 +26,8 @@ use std::sync::{Arc, Mutex};
 
 use egui::{Color32, Pos2, Rect, Vec2};
 use patina_api::{Command, CommandResult, Extension, Menu, Registry, Value, Viewer, json};
+
+use crate::series_marks::{Marks, Shape};
 use patina_radiology::{Plane, Series, SeriesSource, Window, decode_pixels, presets, render};
 
 /// Over a network, every this many slices load before those between them.
@@ -198,7 +200,7 @@ pub struct PendingSeries {
 
 /// What opening a source gives: the view, or a listing on its way.
 pub enum Opened {
-    Ready(SeriesView),
+    Ready(Box<SeriesView>),
     Pending(PendingSeries),
 }
 
@@ -438,6 +440,8 @@ pub struct SeriesView {
     /// top, right, bottom]` in points: the image fits and the corner text
     /// sits inside the rest.
     pub insets: [f32; 4],
+    /// Outlines of findings, and the one being drawn.
+    pub marks: Marks,
     loaded: Arc<Loaded>,
     texture: Option<(usize, Window, bool, egui::TextureHandle)>,
     scroll: f32,
@@ -494,9 +498,9 @@ impl SeriesView {
         let mut f: Listing = Box::pin(async move { src.series().await.map_err(|e| e.to_string()) });
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         match f.as_mut().poll(&mut cx) {
-            std::task::Poll::Ready(r) => {
-                Ok(Opened::Ready(Self::from_listed(source, r?, start, ctx)?))
-            }
+            std::task::Poll::Ready(r) => Ok(Opened::Ready(Box::new(Self::from_listed(
+                source, r?, start, ctx,
+            )?))),
             std::task::Poll::Pending => {
                 let result = Arc::new(Mutex::new(None));
                 finish_listing(f, result.clone(), ctx.clone());
@@ -541,6 +545,7 @@ impl SeriesView {
             keys_on_hover: false,
             toolbar: true,
             insets: [0.0; 4],
+            marks: Marks::default(),
             loaded,
             texture: None,
             scroll: 0.0,
@@ -775,6 +780,7 @@ impl SeriesView {
             "presets": presets(&s.modality).iter().map(|p| p.0).collect::<Vec<_>>(),
             "invert": self.invert,
             "zoom": self.zoom,
+            "marks": self.marks.json(),
             "error": self.failed(),
         })
     }
@@ -806,8 +812,27 @@ impl SeriesView {
             "touch_window": self.gestures.swipe == Drag::Contrast,
             "gestures": self.gestures.json(),
             "zoom": self.zoom,
+            "marks": self.marks.json(),
             "error": self.failed(),
         })
+    }
+
+    /// Go to a mark's slice, in whichever series it is, and fit the image
+    /// if the mark would be out of view.
+    fn show_mark(&mut self, id: &str) -> Result<(), String> {
+        let (i, k) = self
+            .all
+            .iter()
+            .enumerate()
+            .find_map(|(i, s)| Some((i, self.marks.slice_of(id, s)?)))
+            .ok_or_else(|| format!("no mark {id} on this scan"))?;
+        self.choose(i)?;
+        self.set_index(k as i64);
+        if self.zoom > 1.0 {
+            self.zoom = 1.0;
+            self.pan = Vec2::ZERO;
+        }
+        Ok(())
     }
 
     /// One `series.*` command: `op` is the part after `series.`.
@@ -884,6 +909,24 @@ impl SeriesView {
                 self.gestures.swipe = if on { Drag::Contrast } else { Drag::Slices };
             }
             "gestures" => self.gestures = self.gestures.with(args)?,
+            "marks" => {
+                self.marks.set(args)?;
+                self.ctx.request_repaint();
+                return Ok(self.marks.json());
+            }
+            "draw" => {
+                let shape = args
+                    .get("shape")
+                    .and_then(Value::as_str)
+                    .ok_or("give shape")?;
+                self.marks.draw(Shape::parse(shape)?);
+                self.ctx.request_repaint();
+                return Ok(self.marks.json());
+            }
+            "show-mark" => {
+                let id = args.get("id").and_then(Value::as_str).ok_or("give id")?;
+                self.show_mark(id)?;
+            }
             "rendered" => {
                 let k = args
                     .get("slice")
@@ -1157,8 +1200,16 @@ impl SeriesView {
         }
         let shift = ui.input(|i| i.modifiers.shift);
         let d = resp.drag_delta();
+        if self.marks.shape.is_some() && resp.hovered() {
+            ui.set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
+        // Outlines go on the slice asked for, once it is the one in view.
+        let in_view = self.texture.as_ref().is_some_and(|t| t.0 == self.index);
         if touch.is_some() {
             // Handled above.
+            self.marks.cancel();
+        } else if in_view && self.input_marks(&resp, clear) {
+            // Drawing.
         } else if resp.dragged_by(egui::PointerButton::Middle) {
             self.pan += d;
         } else if resp.dragged_by(egui::PointerButton::Primary) {
@@ -1201,6 +1252,11 @@ impl SeriesView {
                 Color32::WHITE,
             );
         }
+        if in_view && tex.is_some() {
+            let s = &self.all[self.current];
+            self.marks
+                .paint(&painter.with_clip_rect(view), s, self.index, img);
+        }
         self.hover = resp.hover_pos().and_then(|p| {
             let (x, y) = self.to_pixel(img, p)?;
             let v = match self.plane(self.index) {
@@ -1238,6 +1294,12 @@ impl SeriesView {
             );
         }
         self.scrollbar(ui, bar, n);
+    }
+
+    fn input_marks(&mut self, resp: &egui::Response, clear: Rect) -> bool {
+        let img = self.image_rect(clear);
+        let s = &self.all[self.current];
+        self.marks.input(resp, s, self.index, img)
     }
 
     /// Move through slices as a scroll or swipe of `d` points adds up, one
@@ -1391,6 +1453,15 @@ impl SeriesView {
         {
             let f = ((p.y - bar.min.y) / bar.height()).clamp(0.0, 1.0);
             self.set_index((f * (n as f32 - 1.0)).round() as i64);
+        }
+        // Where the outlines are, to scroll to.
+        for (k, color) in self.marks.slices(&self.all[self.current]) {
+            let y = bar.min.y + (k as f32 + 0.5) / n as f32 * bar.height();
+            let tick = Rect::from_center_size(
+                Pos2::new(bar.center().x, y),
+                Vec2::new(bar.width() - 2.0, 3.0),
+            );
+            painter.rect_filled(tick, 1.0, color);
         }
         let h = (bar.height() / n as f32).max(12.0);
         let f = if n > 1 {
@@ -1561,6 +1632,42 @@ impl Extension for SeriesCommands {
                 &[],
             ),
             "What scrolling, dragging and swiping do over a series, for every series opened in this window: as in a radiology viewer (the default), or as on a slide (zoom and move). What is left out stays as it is.",
+        ));
+        r.add(with_args(
+            "series.marks",
+            "Show marks on series",
+            "marks",
+            obj(
+                json!({"marks": {"type": "array", "description": "Replaces those shown before; empty for none",
+                    "items": {"type": "object", "required": ["id", "series", "instance", "points"], "properties": {
+                        "id": {"type": "string"},
+                        "series": {"type": "string", "description": "Series Instance UID"},
+                        "instance": {"type": "string", "description": "SOP Instance UID of the slice"},
+                        "points": {"type": "array", "description": "[column, row] in the slice's pixels", "items": {"type": "array", "items": {"type": "number"}}},
+                        "closed": {"type": "boolean", "description": "Default true; false for a line"},
+                        "name": {"type": "string"},
+                        "color": {"type": "string", "description": "#rrggbb"},
+                        "selected": {"type": "boolean"}}}}}),
+                &["marks"],
+            ),
+            "Outline findings on the open series, each on its own slice, with a tick on the slice scrollbar. Shown only: findings themselves are kept in the project, on the server.",
+        ));
+        r.add(with_args(
+            "series.draw",
+            "Draw on series",
+            "draw",
+            obj(
+                json!({"shape": {"type": "string", "enum": ["ellipse", "rectangle", "freehand", "line", "none"], "description": "none: stop drawing"}}),
+                &["shape"],
+            ),
+            "Web viewer: let the person draw one outline or line on the slice shown with the next drag. The page keeps it as a finding.",
+        ));
+        r.add(with_args(
+            "series.show-mark",
+            "Go to mark",
+            "show-mark",
+            obj(json!({"id": {"type": "string"}}), &["id"]),
+            "Go to the slice a mark given to series.marks is on.",
         ));
         r.add(with_args(
             "series.touch-window",

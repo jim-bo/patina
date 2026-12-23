@@ -38,6 +38,10 @@ impl Settings {
         std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))
     }
 
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        self.0.get(key)
+    }
+
     pub fn data_dir(&self) -> Option<PathBuf> {
         self.0
             .get("data_dir")

@@ -245,6 +245,14 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .canvas.phone.flips .toast { bottom: 142px; width: calc(100% - 24px); max-width: none; justify-content: space-between; }
   .canvas.phone.flips .float.usage { bottom: 142px; }
   .beside:not(.phone) .float.usage { top: 68px; bottom: auto; }
+  /* Findings: one entry for a patient's scan and slide (parts/Findings.svelte) */
+  .findings { display: grid; gap: 4px; padding-top: 4px; } .findings li { border-radius: 9px; padding: 2px 8px 6px; margin: 0 -8px; } .findings li.on { background: var(--raise); }
+  .pickf { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; text-align: left; font-weight: 600; } .pickf span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spots { display: flex; flex-wrap: wrap; gap: 5px; padding-left: 18px; } .spot { display: flex; border-radius: 7px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; } .spot button { padding: 4px 9px; min-height: 28px; color: var(--soft); } .spot b { color: var(--text); font-weight: 600; } .spot button:hover b { color: var(--acc); } .spot .drop { padding: 0 7px 0 0; display: grid; place-items: center; } .spot .gone { text-decoration: line-through; }
+  .findings .edit { display: grid; gap: 6px; padding: 8px 0 2px 18px; } .findings .edit .line { display: flex; gap: 4px; } .findings .edit input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; color: var(--text); font: inherit; }
+  button.add { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 5px 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; text-align: left; } button.add:hover { background: var(--acc-bg); }
+  .newfinding, .tofinding { display: grid; gap: 6px; padding-top: 8px; } .newfinding .seg { margin: 0; } .newfinding .seg button { display: grid; place-items: center; }
+  .phone .pickf, .phone .spot button, .phone button.add, .phone .findings .edit input { min-height: 44px; } .phone .findings .edit input { font-size: 16px; }
   .slides .who { padding: 10px 8px 2px; color: var(--soft); font-size: 13px; font-weight: 600; }
   .dock button:disabled, .tasktabs button:disabled { opacity: .38; }
 }
