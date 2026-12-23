@@ -119,6 +119,8 @@ CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
 mod dicom_db;
 #[path = "figure_db.rs"]
 mod figure_db;
+#[path = "finding_db.rs"]
+mod finding_db;
 #[path = "image_db.rs"]
 mod image_db;
 #[path = "public_db.rs"]
@@ -131,6 +133,7 @@ mod view_db;
 mod workflow_db;
 pub use dicom_db::Claim;
 pub use figure_db::FigureRow;
+pub use finding_db::FindingRow;
 pub use image_db::{ImageRow, image_id};
 pub use view_db::ViewRow;
 
@@ -360,6 +363,7 @@ impl Db {
         study_db::create(&conn).map_err(db)?;
         workflow_db::create(&conn).map_err(db)?;
         figure_db::create(&conn).map_err(db)?;
+        finding_db::create(&conn).map_err(db)?;
         view_db::create(&conn).map_err(db)?;
         dicom_db::create(&conn).map_err(db)?;
         let images_new = image_db::create(&conn).map_err(db)?;

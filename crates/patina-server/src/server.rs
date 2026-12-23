@@ -435,6 +435,7 @@ impl Server {
         self.db.remove_project(p)?;
         self.db.delete_project_workflows(p)?;
         self.db.delete_project_figures(p)?;
+        self.db.delete_project_findings(p)?;
         let trash = self.cfg.data_dir.join("trash");
         std::fs::create_dir_all(&trash)?;
         let from = self.cfg.data_dir.join(&row.file);
@@ -4418,6 +4419,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::review::routes())
         .merge(crate::workflows::routes())
         .merge(crate::figures::routes())
+        .merge(crate::findings::routes())
         .merge(crate::regions::routes())
         .merge(crate::dicomweb::routes())
         .merge(crate::idc::routes())
