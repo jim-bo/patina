@@ -6,6 +6,7 @@
 //!   (double-click, Open With) or dropped on the Dock icon.
 //! - [`pasteboard_text`]: the text on the general pasteboard, for Paste
 //!   from the native Edit menu into a text field.
+//! - [`pasteboard_change_count`]: whether something newer was put there.
 //! - [`accent_color`]: the accent colour chosen in System Settings.
 //! - [`use_dark_appearance`]: dark native menus and dialogs, to match.
 //!
@@ -27,6 +28,10 @@ mod imp_other {
 
     pub fn pasteboard_text() -> Option<String> {
         None
+    }
+
+    pub fn pasteboard_change_count() -> i64 {
+        0
     }
 
     pub fn accent_color() -> Option<[u8; 3]> {

@@ -85,6 +85,12 @@ pub fn pasteboard_text() -> Option<String> {
     pb.stringForType(kind).map(|s| s.to_string())
 }
 
+/// A number that goes up each time any app puts something on the general
+/// pasteboard.
+pub fn pasteboard_change_count() -> i64 {
+    NSPasteboard::generalPasteboard().changeCount() as i64
+}
+
 /// The accent colour chosen in System Settings > Appearance, in sRGB.
 pub fn accent_color() -> Option<[u8; 3]> {
     let c = NSColor::controlAccentColor();
