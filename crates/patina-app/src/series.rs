@@ -200,7 +200,7 @@ pub struct PendingSeries {
 
 /// What opening a source gives: the view, or a listing on its way.
 pub enum Opened {
-    Ready(SeriesView),
+    Ready(Box<SeriesView>),
     Pending(PendingSeries),
 }
 
@@ -498,9 +498,9 @@ impl SeriesView {
         let mut f: Listing = Box::pin(async move { src.series().await.map_err(|e| e.to_string()) });
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         match f.as_mut().poll(&mut cx) {
-            std::task::Poll::Ready(r) => {
-                Ok(Opened::Ready(Self::from_listed(source, r?, start, ctx)?))
-            }
+            std::task::Poll::Ready(r) => Ok(Opened::Ready(Box::new(Self::from_listed(
+                source, r?, start, ctx,
+            )?))),
             std::task::Poll::Pending => {
                 let result = Arc::new(Mutex::new(None));
                 finish_listing(f, result.clone(), ctx.clone());

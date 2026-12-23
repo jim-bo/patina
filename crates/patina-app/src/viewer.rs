@@ -1483,7 +1483,7 @@ impl State {
         start: Option<usize>,
     ) -> Result<(), String> {
         match crate::series::SeriesView::open_source(source, start, &self.ctx)? {
-            crate::series::Opened::Ready(view) => self.show_series(view),
+            crate::series::Opened::Ready(view) => self.show_series(*view),
             crate::series::Opened::Pending(p) => {
                 self.series = None;
                 self.series_pending = Some(p);
