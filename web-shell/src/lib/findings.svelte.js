@@ -84,6 +84,8 @@ export function sizeOf(m) {
   for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) most = Math.max(most, Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]));
   return lengthOf(most);
 }
+/// The open scan gives no pixel size, so nothing on it has a size.
+export const unmeasured = () => !!route.scan && viewer.page?.series?.pixel_size === false;
 const lengthOf = (mm) => (mm >= 10 ? `${(mm / 10).toFixed(1)} cm` : mm >= 1 ? `${mm.toFixed(1)} mm` : `${Math.round(mm * 1000)} µm`);
 
 const markId = (f, i) => `${f.id}/${i}`;

@@ -60,6 +60,13 @@ fn contours_go_only_on_the_scan_they_were_drawn_on() {
     };
     let e = placed(&sagittal, &p).map(|c| c.slices(1).count());
     assert!(!matches!(e, Ok(n) if n > 0), "{e:?}");
+    // A scan that doesn't say how large its pixels are.
+    let unmeasured = Phantom {
+        pixel_mm: None,
+        ..Phantom::default()
+    };
+    let e = placed(&unmeasured, &p).unwrap_err();
+    assert!(e.contains("no pixel size"), "{e}");
     // Two slices of the outlines beyond the scan's end.
     let short = Phantom {
         slices: p.slices - 2,
