@@ -1507,6 +1507,14 @@ async fn several_servers_share_what_is_short_term(servers: [patina_server::docs:
         }
     })
     .await;
+    for id in ["2", "1", "3"] {
+        servers[0].put("letter", id, &id, minute).await.unwrap();
+    }
+    servers[1].remove("letter", "3").await.unwrap();
+    let letters: Vec<String> = servers[1].take_all("letter").await.unwrap();
+    assert_eq!(letters, ["1", "2"]);
+    assert!(servers[2].all::<String>("letter").await.unwrap().is_empty());
+
     servers[1]
         .put("code", "old", &1, Duration::ZERO)
         .await

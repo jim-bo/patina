@@ -106,6 +106,11 @@ impl ShortTerm {
         }
     }
 
+    /// Whether no other server sees these records.
+    pub fn is_alone(&self) -> bool {
+        self.alone
+    }
+
     pub async fn put<T: Serialize + Sync>(
         &self,
         what: &str,
@@ -139,6 +144,31 @@ impl ShortTerm {
             .into_iter()
             .flatten()
             .collect())
+    }
+
+    /// Every record of a sort, in the order of their ids, which are gone
+    /// after that. Only for a sort that one server alone reads.
+    pub async fn take_all<T: DeserializeOwned>(&self, what: &str) -> Result<Vec<T>> {
+        let mut kept: Vec<Kept> = self.docs.find(Query::of("what", what)).await?;
+        kept.sort_by(|a, b| a.id.cmp(&b.id));
+        for some in kept.chunks(CLEAR_AT_ONCE) {
+            whole!(self.docs, |t| {
+                for k in some {
+                    t.delete::<Kept>(&k.key());
+                }
+                Ok(())
+            })?;
+        }
+        let now = now_ms();
+        let all = kept.into_iter().map(|k| value_at(Some(k), now));
+        all.filter_map(Result::transpose).collect()
+    }
+
+    pub async fn remove(&self, what: &str, id: &str) -> Result<()> {
+        whole!(self.docs, |t| {
+            t.delete::<Kept>(&key(&[what, id]));
+            Ok(())
+        })
     }
 
     /// The record, for whoever asks first: after that it is gone.
@@ -339,7 +369,7 @@ impl ShortTerm {
     pub async fn clear(&self, most: usize) -> Result<()> {
         let ended = || Query::all().below("until", now_ms());
         while self
-            .remove(ended().by("until").limit(CLEAR_AT_ONCE))
+            .remove_some(ended().by("until").limit(CLEAR_AT_ONCE))
             .await?
             == CLEAR_AT_ONCE
         {}
@@ -348,7 +378,7 @@ impl ShortTerm {
         let mut over = self.docs.count::<Kept>(of()).await?.saturating_sub(most);
         while over > 0 {
             let some = of().by("until").limit(over.min(CLEAR_AT_ONCE));
-            match self.remove(some).await? {
+            match self.remove_some(some).await? {
                 0 => break,
                 n => over = over.saturating_sub(n),
             }
@@ -356,7 +386,7 @@ impl ShortTerm {
         Ok(())
     }
 
-    async fn remove(&self, which: Query) -> Result<usize> {
+    async fn remove_some(&self, which: Query) -> Result<usize> {
         whole!(self.docs, |t| {
             let found: Vec<Kept> = t.find(which.clone()).await?;
             for k in &found {
@@ -416,6 +446,21 @@ mod tests {
     fn two() -> [ShortTerm; 2] {
         let docs = Docs::new(Memory::default(), NoFiles);
         [docs.another_server(), docs].map(ShortTerm::shared)
+    }
+
+    #[tokio::test]
+    async fn all_of_a_sort_are_taken_in_order_and_once() {
+        let [a, b] = two();
+        for id in ["2", "1", "3"] {
+            a.put("letter", id, &id, LONG).await.unwrap();
+        }
+        a.put("letter", "0", &"late", Duration::ZERO).await.unwrap();
+        a.put("other", "4", &"4", LONG).await.unwrap();
+        a.remove("letter", "3").await.unwrap();
+        let got: Vec<String> = b.take_all("letter").await.unwrap();
+        assert_eq!(got, ["1", "2"]);
+        assert!(b.take_all::<String>("letter").await.unwrap().is_empty());
+        assert_eq!(b.all::<String>("other").await.unwrap(), ["4"]);
     }
 
     #[tokio::test]

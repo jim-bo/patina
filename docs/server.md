@@ -220,10 +220,11 @@ files = "gs://my-bucket/patina"    # where large pieces go, or a folder
 - **Several copies of the server** may use one database. They share sign-ins,
   the count of failed ones, the lock on a project being changed, and the list of
   jobs: a worker may ask any copy, and when a copy stops, another starts its
-  jobs again within about a minute and a half. Keep the copies' clocks right.
-  Two things are not shared yet, so run one copy unless you can do without
-  them: a change reaches at once only the windows connected to the same copy,
-  and an agent can only drive those. `[limits.rate]` counts in each copy.
+  jobs again within about a minute and a half. A change reaches open windows on
+  any copy, and an agent can drive a window on another one, a second or two
+  slower. What the window answers, pictures included, is in the database until
+  it is read, for two minutes at most. Keep the copies' clocks right.
+  `[limits.rate]` counts in each copy.
 - **Still in the data folder:** the DICOM archive, uploads, de-identified copies
   and models. Several copies need it to be the same folder. Slides stay where they are.
 - **Nothing is moved.** A server given a `[database]` starts empty.

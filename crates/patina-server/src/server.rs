@@ -697,7 +697,7 @@ impl Server {
                 .time_to_live(std::time::Duration::from_secs(3600))
                 .build(),
             stop: Arc::new(tokio::sync::Notify::new()),
-            viewers: Default::default(),
+            viewers: crate::viewers::Viewers::new(short_term.clone()),
             copies: {
                 // `patina serve` keeps its data in `server` inside the
                 // desktop app's settings folder, and uses the app's copies.
@@ -830,7 +830,16 @@ impl Server {
     /// Live sync: tell the open windows of everyone who can see project
     /// `p` that slide `s` changed (`what` and details in `note`), so they
     /// look again rather than at their next check.
-    pub(crate) async fn notify_changed(&self, p: &str, s: &str, mut note: Value) {
+    pub(crate) async fn notify_changed(&self, p: &str, s: &str, note: Value) {
+        if let Some(others) = &self.viewers.others {
+            others.changed(p, s, &note);
+        }
+        self.notify_here(p, s, note).await;
+    }
+
+    /// [`Self::notify_changed`], only for the windows connected to this copy
+    /// of the server.
+    pub(crate) async fn notify_here(&self, p: &str, s: &str, mut note: Value) {
         note["type"] = "changed".into();
         note["project"] = p.into();
         note["slide"] = s.into();

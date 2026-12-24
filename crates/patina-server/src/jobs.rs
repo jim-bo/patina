@@ -1308,7 +1308,7 @@ fn logged(what: &str, r: patina_core::Result<()>) {
 }
 
 /// A few random hex digits, so job ids cannot be guessed in order.
-fn short_random() -> String {
+pub(crate) fn short_random() -> String {
     let mut b = [0u8; 4];
     if getrandom::fill(&mut b).is_err() {
         return "0".into();
