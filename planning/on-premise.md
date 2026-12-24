@@ -31,7 +31,7 @@ interface. What differs is what they are built on.
 | Accounts, projects, annotations | SQLite on a local disk, then Postgres | Firestore |
 | Slides | Folders, or a bucket on site | A bucket |
 | Tiles people have looked at | The server's memory, then its disk | A bucket |
-| Signing in | The site's Keycloak, over OIDC | Not chosen here; any OIDC provider works |
+| Signing in | The site's Keycloak, over OIDC | Google accounts, over OIDC |
 | Jobs | Workers, Slurm | Cloud Run ([#282](https://github.com/jim-bo/patina/issues/282)) |
 
 ## Later: combining them
