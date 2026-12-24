@@ -14,8 +14,9 @@ All may be shared with attribution (CC BY 4.0).
 | `other-patient-he.ome.tif` | Another person's pancreas, H&E | GTEx, slide GTEX-1445S-1625, from the NCI Imaging Data Commons | cut out, compressed again |
 | `artery-he.ome.tif` | Artery of the leg, H&E | GTEx, slide GTEX-1MJK2-0125, from the NCI Imaging Data Commons | cut out, 2 µm a pixel, compressed again |
 | `muscle-he-damaged.ome.tif` | Heart muscle, H&E | GTEx, slide GTEX-1J8Q3-1225, from the same | cut out, 2 µm a pixel; **blur, folds and pen drawn on** |
-| `demo-slide-1.svs` | Artery of the leg, H&E | GTEx, slide GTEX-1HBPI-1625, from the same | 2 µm a pixel, saved as a scanner would |
+| `demo-slide-1.svs` | Artery of the leg, H&E | GTEx, slide GTEX-1HBPI-1625, from the same | 2 µm a pixel, saved as a scanner would. Not used since the check stopped flagging it; older versions of the app still open it |
 | `demo-slide-2.svs` | Pituitary gland, H&E | GTEx, slide GTEX-11WQK-3225, from the same | 2 µm a pixel; **a made-up name, numbers, date, label and handwriting added** |
+| `demo-slide-3.svs` | Nerve of the leg, H&E | GTEx, slide GTEX-15D79-0325, from the same | 2 µm a pixel, saved as a scanner would |
 
 Everyone in them had already been given a study code by the publisher. No
 slide here holds a real person's details: the patient on `demo-slide-2.svs`

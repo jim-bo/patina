@@ -4,7 +4,7 @@
     PHI_PILOT=WORK_FOLDER e2e/phi-pilot/fonts.sh
     python guides/make-check-slides.py WORK_FOLDER
 
-Downloads four GTEx slides (CC BY 4.0) into WORK_FOLDER/src and keeps them.
+Downloads five GTEx slides (CC BY 4.0) into WORK_FOLDER/src and keeps them.
 The damage and the writing are drawn by the benchmarks' own code. Every
 name, number and date is made up. See guides/slides/README.md.
 """
@@ -20,6 +20,8 @@ from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 import build  # noqa: E402  (the PHI pilot's handwriting)
 import damage  # noqa: E402  (the QC benchmark's damage)
 
+# Slides the benchmarks do not use, so not in their lists.
+MORE = [dict(source='gtex', slide='GTEX-15D79-0325', series='5278a001-d53a-484b-aba4-4f6e2b4e4ad8')]
 NAME, RECORD, CASE = 'Quillfeather, M', 'MRN 4417702', 'S24-10382'
 
 
@@ -31,7 +33,7 @@ def source(slide):
         pilot = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(pilot)
         os.makedirs(WORK + '/src', exist_ok=True)
-        jobs = json.load(open(os.path.join(HERE, '..', 'e2e', 'qc-benchmark', 'sources.json')))
+        jobs = json.load(open(os.path.join(HERE, '..', 'e2e', 'qc-benchmark', 'sources.json'))) + MORE
         pilot.get(next(j for j in jobs if j['slide'] == slide))
     return tifffile.imread(path).copy(), json.load(open(path + '.json'))['um']
 
@@ -95,6 +97,11 @@ def clean():
     save_scanned('demo-slide-1', a, um, {})
 
 
+def clean_nerve():
+    a, um = source('GTEX-15D79-0325')
+    save_scanned('demo-slide-3', a, um, {})
+
+
 def marked():
     a, um = source('GTEX-11WQK-3225')
     rng = random.Random(8)
@@ -118,7 +125,7 @@ def index():
     open(f'{OUT}/index.toml', 'w').write('\n'.join(out))
 
 
-for make in (good, damaged, clean, marked):
+for make in (good, damaged, clean, clean_nerve, marked):
     if len(sys.argv) < 3 or make.__name__ in sys.argv[2:]:
         make()
 index()
