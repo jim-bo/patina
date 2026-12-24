@@ -367,7 +367,8 @@ impl ShortTerm {
     /// Remove what has ended and, of a sort with more than `most` records,
     /// those that end first.
     pub async fn clear(&self, most: usize) -> Result<()> {
-        let ended = || Query::all().below("until", now_ms());
+        // What ends this very millisecond has ended ([`Kept::until`]).
+        let ended = || Query::all().below("until", now_ms() + 1);
         while self
             .remove_some(ended().by("until").limit(CLEAR_AT_ONCE))
             .await?
