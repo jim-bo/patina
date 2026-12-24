@@ -39,6 +39,7 @@ const BY_ID: &[&str] = &[
     "access_end",
     "contents",
     "counter",
+    "dicom_archive",
     "dicom_public",
     "image",
     "name",

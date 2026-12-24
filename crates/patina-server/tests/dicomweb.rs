@@ -10,8 +10,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use patina_core::{GroupRole, PermissionLevel};
+use patina_dicom_store::{DicomStore, NativeStore};
 use patina_radiology::testing::{Phantom, write_phantom};
 use patina_remote::{ConnectOptions, ServerStore};
+use patina_server::docs::{Docs, Folder, memory::Memory};
+use patina_server::stores::Stores;
 use patina_server::{Background, Config, Server, auth};
 use serde_json::Value;
 
@@ -35,19 +38,30 @@ fn token(login: &str) -> String {
 
 /// alice and bob are in group `lab` (read-only for members); carol is not.
 fn lab() -> Lab {
-    lab_with(false)
+    lab_with(false, false)
 }
 
-/// The same, with `[dicom] keep_public_studies` as given.
-fn lab_with(keep_public_studies: bool) -> Lab {
+/// The same, with `[dicom] keep_public_studies` as given, and the archive in
+/// the data folder or in a database.
+fn lab_with(keep_public_studies: bool, in_database: bool) -> Lab {
     let data = tempfile::tempdir().unwrap();
+    lab_in(data, keep_public_studies, in_database)
+}
+
+fn lab_in(data: tempfile::TempDir, keep_public_studies: bool, in_database: bool) -> Lab {
     let mut config = Config {
         data_dir: data.path().to_path_buf(),
         name: "Lab server".into(),
         ..Config::default()
     };
     config.dicom.keep_public_studies = keep_public_studies;
-    let server = Arc::new(Server::new(config).unwrap());
+    let stores = if in_database {
+        let files = Folder::new(&data.path().join("files"));
+        Stores::documents(Docs::new(Memory::default(), files))
+    } else {
+        Stores::sqlite(data.path())
+    };
+    let server = Arc::new(Server::with_stores(config, &stores).unwrap());
     let hash = auth::hash_password(PASSWORD).unwrap();
     let lab =
         patina_server::wait(server.db.create_group("lab", "", PermissionLevel::ReadOnly)).unwrap();
@@ -296,7 +310,17 @@ fn dicomweb_takes_the_token_as_a_basic_password() {
 
 #[test]
 fn stores_retrieves_and_guards_a_study() {
-    let lab = lab();
+    stores_retrieves_and_guards(&lab());
+}
+
+#[test]
+fn stores_retrieves_and_guards_a_study_in_a_database() {
+    let lab = lab_with(false, true);
+    stores_retrieves_and_guards(&lab);
+    assert!(!lab.data.path().join("dicom").exists());
+}
+
+fn stores_retrieves_and_guards(lab: &Lab) {
     let files = phantom_files();
     let all: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
     let alice = bearer("alice");
@@ -304,7 +328,7 @@ fn stores_retrieves_and_guards_a_study() {
     // Nobody signed in, and someone outside the group: nothing.
     let r = send(
         "POST",
-        &url(&lab, &lab.project, "studies"),
+        &url(lab, &lab.project, "studies"),
         None,
         None,
         Some(multipart_body(&all)),
@@ -312,7 +336,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(r.status, 401);
     let r = send(
         "POST",
-        &url(&lab, &lab.project, "studies"),
+        &url(lab, &lab.project, "studies"),
         Some(&bearer("carol")),
         None,
         Some(multipart_body(&all)),
@@ -321,7 +345,7 @@ fn stores_retrieves_and_guards_a_study() {
     // bob may only read the project.
     let r = send(
         "POST",
-        &url(&lab, &lab.project, "studies"),
+        &url(lab, &lab.project, "studies"),
         Some(&bearer("bob")),
         None,
         Some(multipart_body(&all)),
@@ -331,7 +355,7 @@ fn stores_retrieves_and_guards_a_study() {
     // alice stores the study.
     let r = send(
         "POST",
-        &url(&lab, &lab.project, "studies"),
+        &url(lab, &lab.project, "studies"),
         Some(&alice),
         None,
         Some(multipart_body(&all)),
@@ -354,7 +378,7 @@ fn stores_retrieves_and_guards_a_study() {
     // A cut-off copy of a stored file is refused, and the good one stays.
     let r = send(
         "POST",
-        &url(&lab, &lab.project, "studies"),
+        &url(lab, &lab.project, "studies"),
         Some(&alice),
         None,
         Some(multipart_body(&[&all[0][..5000]])),
@@ -367,7 +391,7 @@ fn stores_retrieves_and_guards_a_study() {
 
     // Not multipart: 415, with an error code that says so.
     let mut r = http()
-        .post(url(&lab, &lab.project, "studies"))
+        .post(url(lab, &lab.project, "studies"))
         .header("authorization", &alice)
         .header("content-type", "application/dicom")
         .send(all[0])
@@ -380,7 +404,7 @@ fn stores_retrieves_and_guards_a_study() {
     // Sending one again with a file that is not DICOM: 202, one refused.
     let r = send(
         "POST",
-        &url(&lab, &lab.project, "studies"),
+        &url(lab, &lab.project, "studies"),
         Some(&alice),
         None,
         Some(multipart_body(&[all[0], b"not a DICOM file"])),
@@ -395,7 +419,7 @@ fn stores_retrieves_and_guards_a_study() {
     // A study URL with files of another study: 409.
     let r = send(
         "POST",
-        &url(&lab, &lab.project, "studies/1.2.3.4"),
+        &url(lab, &lab.project, "studies/1.2.3.4"),
         Some(&alice),
         None,
         Some(multipart_body(&all[..1])),
@@ -409,7 +433,7 @@ fn stores_retrieves_and_guards_a_study() {
     // Another project may not add to the study, or see it.
     let r = send(
         "POST",
-        &url(&lab, &lab.other, "studies"),
+        &url(lab, &lab.other, "studies"),
         Some(&alice),
         None,
         Some(multipart_body(&all[..2])),
@@ -421,7 +445,7 @@ fn stores_retrieves_and_guards_a_study() {
     );
     let r = send(
         "GET",
-        &url(&lab, &lab.other, &format!("studies/{STUDY}")),
+        &url(lab, &lab.other, &format!("studies/{STUDY}")),
         Some(&alice),
         None,
         None,
@@ -431,7 +455,7 @@ fn stores_retrieves_and_guards_a_study() {
     // WADO: the whole study comes back byte for byte, to bob too.
     let r = send(
         "GET",
-        &url(&lab, &lab.project, &format!("studies/{STUDY}")),
+        &url(lab, &lab.project, &format!("studies/{STUDY}")),
         Some(&bearer("bob")),
         Some("multipart/related; type=\"application/dicom\"; transfer-syntax=*"),
         None,
@@ -446,7 +470,7 @@ fn stores_retrieves_and_guards_a_study() {
     let r = send(
         "GET",
         &url(
-            &lab,
+            lab,
             &lab.project,
             &format!("studies/{STUDY}/series/{SERIES_B}"),
         ),
@@ -460,7 +484,7 @@ fn stores_retrieves_and_guards_a_study() {
         &serde_json::from_slice::<Value>(
             &send(
                 "GET",
-                &url(&lab, &lab.project, &format!("studies/{STUDY}/metadata")),
+                &url(lab, &lab.project, &format!("studies/{STUDY}/metadata")),
                 Some(&alice),
                 None,
                 None,
@@ -479,7 +503,7 @@ fn stores_retrieves_and_guards_a_study() {
     let r = send(
         "GET",
         &url(
-            &lab,
+            lab,
             &lab.project,
             &format!("studies/{STUDY}/series/{series_of_first}/instances/{sop}"),
         ),
@@ -498,7 +522,7 @@ fn stores_retrieves_and_guards_a_study() {
     let r = send(
         "GET",
         &url(
-            &lab,
+            lab,
             &lab.project,
             &format!("studies/{STUDY}/series/{series_of_first}/instances/{sop}"),
         ),
@@ -518,7 +542,7 @@ fn stores_retrieves_and_guards_a_study() {
     let r = send(
         "GET",
         &url(
-            &lab,
+            lab,
             &lab.project,
             &format!("studies/{STUDY}/series/{wrong}/instances/{sop}"),
         ),
@@ -532,7 +556,7 @@ fn stores_retrieves_and_guards_a_study() {
     let r = send(
         "GET",
         &url(
-            &lab,
+            lab,
             &lab.project,
             &format!("studies/{STUDY}/series/{SERIES_A}/metadata"),
         ),
@@ -562,7 +586,7 @@ fn stores_retrieves_and_guards_a_study() {
     let any_syntax = "multipart/related; type=\"application/octet-stream\"; transfer-syntax=*";
     let r = send(
         "GET",
-        &url(&lab, &lab.project, &format!("{inst}/frames/1")),
+        &url(lab, &lab.project, &format!("{inst}/frames/1")),
         Some(&alice),
         Some(any_syntax),
         None,
@@ -578,7 +602,7 @@ fn stores_retrieves_and_guards_a_study() {
     );
     let r = send(
         "GET",
-        &url(&lab, &lab.project, &format!("{inst}/frames/1,1")),
+        &url(lab, &lab.project, &format!("{inst}/frames/1,1")),
         Some(&bearer("bob")),
         None,
         None,
@@ -587,7 +611,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(
         send(
             "GET",
-            &url(&lab, &lab.project, &format!("{inst}/frames/2")),
+            &url(lab, &lab.project, &format!("{inst}/frames/2")),
             Some(&alice),
             None,
             None
@@ -598,7 +622,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(
         send(
             "GET",
-            &url(&lab, &lab.project, &format!("{inst}/frames/0")),
+            &url(lab, &lab.project, &format!("{inst}/frames/0")),
             Some(&alice),
             None,
             None
@@ -610,7 +634,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(
         send(
             "GET",
-            &url(&lab, &lab.project, &format!("{inst}/frames/1")),
+            &url(lab, &lab.project, &format!("{inst}/frames/1")),
             Some(&alice),
             Some(jpeg_ls),
             None
@@ -621,7 +645,7 @@ fn stores_retrieves_and_guards_a_study() {
     // Bulk data: what the metadata's BulkDataURI points at.
     let r = send(
         "GET",
-        &url(&lab, &lab.project, &format!("{inst}/bulk/7FE00010")),
+        &url(lab, &lab.project, &format!("{inst}/bulk/7FE00010")),
         Some(&alice),
         None,
         None,
@@ -630,7 +654,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(split(&r.content_type, &r.body), frames);
     let r = send(
         "GET",
-        &url(&lab, &lab.project, &format!("{inst}/bulk/00100020")),
+        &url(lab, &lab.project, &format!("{inst}/bulk/00100020")),
         Some(&alice),
         Some("application/octet-stream"),
         None,
@@ -647,7 +671,7 @@ fn stores_retrieves_and_guards_a_study() {
     ] {
         let r = send(
             "GET",
-            &url(&lab, &lab.project, &format!("{inst}/{rest}")),
+            &url(lab, &lab.project, &format!("{inst}/{rest}")),
             Some(&alice),
             accept,
             None,
@@ -657,7 +681,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(
         send(
             "GET",
-            &url(&lab, &lab.other, &format!("{inst}/bulk/7fe00010")),
+            &url(lab, &lab.other, &format!("{inst}/bulk/7fe00010")),
             Some(&alice),
             None,
             None
@@ -668,7 +692,7 @@ fn stores_retrieves_and_guards_a_study() {
 
     let r = send(
         "GET",
-        &url(&lab, &lab.project, &format!("{inst}/rendered")),
+        &url(lab, &lab.project, &format!("{inst}/rendered")),
         Some(&alice),
         None,
         None,
@@ -678,7 +702,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(&r.body[..2], &[0xFF, 0xD8]);
     let r = send(
         "GET",
-        &url(&lab, &lab.project, &format!("{inst}/frames/1/rendered")),
+        &url(lab, &lab.project, &format!("{inst}/frames/1/rendered")),
         Some(&alice),
         Some("image/png"),
         None,
@@ -688,7 +712,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(
         send(
             "GET",
-            &url(&lab, &lab.other, &format!("{inst}/rendered")),
+            &url(lab, &lab.other, &format!("{inst}/rendered")),
             Some(&alice),
             None,
             None
@@ -701,7 +725,7 @@ fn stores_retrieves_and_guards_a_study() {
     let q = |who: &str, rest: &str| {
         let r = send(
             "GET",
-            &url(&lab, &lab.project, rest),
+            &url(lab, &lab.project, rest),
             Some(&bearer(who)),
             None,
             None,
@@ -748,7 +772,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(q("carol", "studies").0, 404);
     let r = send(
         "GET",
-        &url(&lab, &lab.other, "studies"),
+        &url(lab, &lab.other, "studies"),
         Some(&alice),
         None,
         None,
@@ -756,7 +780,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(r.json(), Value::Array(Vec::new()));
     let r = send(
         "GET",
-        &url(&lab, &lab.other, &format!("studies/{STUDY}/series")),
+        &url(lab, &lab.other, &format!("studies/{STUDY}/series")),
         Some(&alice),
         None,
         None,
@@ -766,7 +790,7 @@ fn stores_retrieves_and_guards_a_study() {
     // Asking for something WADO does not serve: 406.
     let r = send(
         "GET",
-        &url(&lab, &lab.project, &format!("studies/{STUDY}")),
+        &url(lab, &lab.project, &format!("studies/{STUDY}")),
         Some(&alice),
         Some("application/json"),
         None,
@@ -774,7 +798,7 @@ fn stores_retrieves_and_guards_a_study() {
     assert_eq!(r.status, 406);
 
     // bob may not delete; alice may, and then it is gone.
-    let study_url = url(&lab, &lab.project, &format!("studies/{STUDY}"));
+    let study_url = url(lab, &lab.project, &format!("studies/{STUDY}"));
     assert_eq!(
         send("DELETE", &study_url, Some(&bearer("bob")), None, None).status,
         403
@@ -787,20 +811,19 @@ fn stores_retrieves_and_guards_a_study() {
         send("GET", &study_url, Some(&alice), None, None).status,
         404
     );
-    let on_disk = lab.data.path().join("dicom/studies").join(STUDY);
-    assert!(!on_disk.exists());
+    assert_eq!(archive_files(lab), 0);
 
     // Now the other project may store it. Trashing that project lets the
     // study go, and with no project holding it the files are deleted.
     let r = send(
         "POST",
-        &url(&lab, &lab.other, "studies"),
+        &url(lab, &lab.other, "studies"),
         Some(&alice),
         None,
         Some(multipart_body(&all)),
     );
     assert_eq!(r.status, 200);
-    assert!(on_disk.exists());
+    assert_eq!(archive_files(lab), 9);
     let r = send(
         "DELETE",
         &format!("{}/api/v1/projects/{}", lab.server.url, lab.other),
@@ -809,7 +832,31 @@ fn stores_retrieves_and_guards_a_study() {
         None,
     );
     assert!(r.status < 300, "deleting the project: {}", r.status);
-    assert!(!on_disk.exists());
+    assert_eq!(archive_files(lab), 0);
+}
+
+/// A server on a database whose archive was in its data folder before the
+/// database could hold it goes on with that one.
+#[test]
+fn an_archive_already_in_the_data_folder_is_kept() {
+    let data = tempfile::tempdir().unwrap();
+    let file = &phantom_files()[0];
+    NativeStore::open(data.path().join("dicom"))
+        .unwrap()
+        .store(file)
+        .unwrap();
+    let lab = lab_in(data, false, true);
+    let first = phantom_files().remove(1);
+    let r = send(
+        "POST",
+        &url(&lab, &lab.project, "studies"),
+        Some(&bearer("alice")),
+        None,
+        Some(multipart_body(&[&first])),
+    );
+    assert_eq!(r.status, 200);
+    let folder = NativeStore::open(lab.data.path().join("dicom")).unwrap();
+    assert_eq!(folder.study(STUDY).unwrap().instances, 2);
 }
 
 /// alice stores the phantom study in `project`; the status of the answer.
@@ -827,7 +874,7 @@ fn store_phantom(lab: &Lab, project: &str) -> u16 {
     r.status
 }
 
-/// How many DICOM files the server's archive folder holds.
+/// How many DICOM files the server's archive holds.
 fn archive_files(lab: &Lab) -> usize {
     fn count(dir: &std::path::Path) -> usize {
         let Ok(entries) = dir.read_dir() else {
@@ -846,7 +893,7 @@ fn archive_files(lab: &Lab) -> usize {
             })
             .sum()
     }
-    count(&lab.data.path().join("dicom"))
+    count(lab.data.path())
 }
 
 fn delete_project(lab: &Lab, project: &str) {
@@ -884,8 +931,8 @@ fn deleting_a_project_lets_go_of_its_studies() {
 #[test]
 fn a_public_study_is_kept_only_when_the_setting_says_so() {
     // A public study is kept when the setting says so, and deleted without it.
-    for keep in [false, true] {
-        let lab = lab_with(keep);
+    for (keep, in_database) in [(false, false), (true, false), (false, true), (true, true)] {
+        let lab = lab_with(keep, in_database);
         assert_eq!(store_phantom(&lab, &lab.project), 200);
         patina_server::wait(lab.server.server.db.mark_dicom_public(STUDY, "idc")).unwrap();
         delete_project(&lab, &lab.project);

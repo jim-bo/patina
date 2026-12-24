@@ -317,6 +317,7 @@ impl Server {
         let mut s = Self::with_db(cfg, db, contents, jobs, short_term, sso, site);
         s.access = access;
         s.proxy = proxy;
+        s.dicom.set(&s.cfg, stores.archive());
         crate::sync::wait(async {
             if s.db.images_are_new().await {
                 s.link_all_images().await;

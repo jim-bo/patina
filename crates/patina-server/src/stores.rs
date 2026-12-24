@@ -211,6 +211,14 @@ impl Stores {
         })
     }
 
+    /// The DICOM archive, if it is not in the data folder.
+    pub(crate) fn archive(&self) -> Option<Arc<dyn patina_dicom_store::DicomStore>> {
+        match &self.0 {
+            Kind::Sqlite(_) => None,
+            Kind::Docs(d) => Some(Arc::new(crate::docs::Archive::new(d.clone()))),
+        }
+    }
+
     /// What is only kept for a while.
     pub fn short_term(&self) -> ShortTerm {
         match &self.0 {

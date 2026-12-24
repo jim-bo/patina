@@ -96,8 +96,9 @@ the API runs:
   the messages that copies send each other, for live updates to open windows and
   for agents that drive a window on another copy.
   [Three copies passed the same trial](#three-copies).
-- **What is still in the data folder.** The DICOM archive, uploads,
-  de-identified copies and models, which Cloud Run would lose.
+- **What is still in the data folder.** De-identified copies and models, which
+  Cloud Run would lose. The DICOM archive is in the database and the bucket, not
+  yet tried on Google.
 - **The cloud image** has to be built with the driver.
 
 Measured on Firestore in `us-east4`, from Cloud Run in the same region, once:
