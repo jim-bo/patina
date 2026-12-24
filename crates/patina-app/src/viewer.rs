@@ -1261,6 +1261,7 @@ pub struct SignInDraft {
 
 impl State {
     /// The open project slide, as the project lists it.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn open_project_slide_ref(&self) -> Option<&patina_core::Slide> {
         let p = self.project.as_ref()?;
         let id = &p.open.as_ref()?.slide;
