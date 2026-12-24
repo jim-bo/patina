@@ -273,6 +273,11 @@ PATINA_TEST_MONGODB='mongodb://127.0.0.1:27017/?replicaSet=rs0' \
 Storage themselves. That costs money, so it only says what it would do until
 you add `--run`.
 
+`scripts/gcp-server-trial.mjs` does the same for a whole server: it starts one
+on Cloud Run, lets made-up people use it with public slides, replaces it with
+an empty copy and checks that nothing is lost. With `--url` it uses a server
+that already runs, such as one on your own machine.
+
 **No private key may reach the repository**, which is public. A hook refuses
 a push whose commits hold one, as text or in base64, and the `no private
 keys` check looks again on every pull request. `scripts/dev-setup.sh` turns
