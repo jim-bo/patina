@@ -4,6 +4,7 @@
   color-scheme: dark;
   --bg: #1b1b1b; --panel: #202226; --raised: #2b2e34; --line: #3c414a;
   --text: #e6e6e6; --muted: #a8adb5; --accent: #3d6fbd; --accent-bg: #2d5a9e;
+  --top: 48px;
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--bg); color: var(--text);
 }
@@ -28,15 +29,17 @@ button.ghost { background: transparent; }
 
 /* Header */
 .top { display: flex; align-items: center; gap: 16px; padding: 8px 16px; background: var(--panel);
-  border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; min-height: var(--top); }
 .brand { flex: none; } .brand img { display: block; }
-.crumbs { display: flex; gap: 8px; align-items: center; min-width: 0; color: var(--muted); }
+.crumbs { display: flex; gap: 8px; align-items: center; min-width: 0; overflow: hidden; color: var(--muted); }
 .crumbs a { text-decoration: none; color: var(--muted); }
 .crumbs a:hover { color: var(--text); text-decoration: underline; }
 .crumbs > * { white-space: nowrap; }
 .crumbs a:not(:first-child) { overflow: hidden; text-overflow: ellipsis; }
 .crumbs [aria-current="page"] { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.me { color: var(--muted); font-size: 14px; }
+.me { color: var(--muted); font-size: 14px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+/* On a phone the way back matters more: the name is in the menu. */
+@media (max-width: 720px) { .top { gap: 10px; padding: 8px 12px; } .me { display: none; } .account > button { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; margin: -6px -6px -6px 0; } }
 
 /* Pages */
 .page { max-width: 1200px; width: 100%; margin: 0 auto; padding: 24px 16px 48px; }
@@ -83,12 +86,13 @@ input:not([type="search"]) { font: inherit; color: var(--text); background: var(
 code { background: var(--raised); padding: 1px 4px; border-radius: 4px; }
 
 /* Account menu */
-.account { position: relative; }
+.account { position: relative; flex: none; }
 .account > button { display: flex; align-items: center; gap: 8px; border-color: transparent; }
 .avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-bg); display: grid; place-items: center;
   font-size: 13px; font-weight: 600; }
 .menu { position: absolute; right: 0; top: calc(100% + 4px); list-style: none; margin: 0; padding: 4px; min-width: 200px;
   background: var(--raised); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px #0008; z-index: 10; }
+.menu .whose { padding: 8px 10px; color: var(--muted); font-size: 14px; max-width: 280px; overflow-wrap: anywhere; }
 .menu a, .menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px;
   background: transparent; text-decoration: none; }
 .menu a:hover, .menu button:hover { background: #393e46; }

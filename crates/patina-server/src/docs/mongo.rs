@@ -21,6 +21,9 @@ use mongodb::bson::{Bson, Document, doc};
 use mongodb::error::{
     Error, ErrorKind, TRANSIENT_TRANSACTION_ERROR, UNKNOWN_TRANSACTION_COMMIT_RESULT,
 };
+use mongodb::event::EventHandler;
+use mongodb::event::cmap::CmapEvent;
+use mongodb::event::command::CommandEvent;
 use mongodb::options::{ClientOptions, IndexOptions, ReadConcern, WriteConcern};
 use mongodb::{Client, ClientSession, Collection, Database, IndexModel};
 use patina_core::Result;
@@ -34,6 +37,55 @@ const REV: &str = "_rev";
 
 /// Changes sent in one command.
 const AT_ONCE: usize = 1000;
+
+/// A step of the database's that takes longer is put in the server's log: the
+/// person who waits for it sees only a slow page.
+const SLOW: Duration = Duration::from_secs(2);
+
+/// Log slow and failed commands, never what they carry.
+fn command_seen(e: CommandEvent) {
+    match e {
+        CommandEvent::Succeeded(e) if e.duration >= SLOW => {
+            log::warn!("database: {} took {:.1?}", e.command_name, e.duration);
+        }
+        CommandEvent::Failed(e) => {
+            // The kind of failure only: its text may quote a document.
+            let code = match &*e.failure.kind {
+                ErrorKind::Command(c) => format!("{} {}", c.code, c.code_name),
+                ErrorKind::Io(io) => format!("connection: {}", io.kind()),
+                _ => "failed".into(),
+            };
+            let labels = e.failure.labels();
+            log::warn!(
+                "database: {} failed after {:.1?}: {code} {labels:?}",
+                e.command_name,
+                e.duration
+            );
+        }
+        _ => {}
+    }
+}
+
+/// Log slow, refused and dropped connections.
+fn connection_seen(e: CmapEvent) {
+    match e {
+        CmapEvent::ConnectionReady(e) if e.duration >= SLOW => {
+            log::warn!("database: a connection took {:.1?}", e.duration);
+        }
+        CmapEvent::ConnectionCheckedOut(e) if e.duration >= SLOW => {
+            log::warn!("database: waited {:.1?} for a connection", e.duration);
+        }
+        CmapEvent::ConnectionCheckoutFailed(e) => {
+            log::warn!(
+                "database: no connection after {:.1?}: {:?}",
+                e.duration,
+                e.reason
+            );
+        }
+        CmapEvent::PoolCleared(_) => log::warn!("database: every connection was dropped"),
+        _ => {}
+    }
+}
 
 pub struct Mongo {
     client: Client,
@@ -70,6 +122,8 @@ impl Mongo {
         options.app_name.get_or_insert_with(|| "patina".into());
         options.retry_writes = Some(false);
         options.write_concern = Some(WriteConcern::majority());
+        options.command_event_handler = Some(EventHandler::callback(command_seen));
+        options.cmap_event_handler = Some(EventHandler::callback(connection_seen));
         let client = Client::with_options(options)?;
         let db = client.database(name);
         let mine = Self { client, db, prefix };

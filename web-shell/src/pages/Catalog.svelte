@@ -8,6 +8,7 @@
   import { filtered, counted, readPicked, writePicked } from "../lib/facets.js";
   import { hasOwn } from "../lib/session.svelte.js";
   import { AT_ONCE } from "../lib/projects.svelte.js";
+  import { add, fill, filling } from "../lib/adding.svelte.js";
   import AddTo from "../parts/AddTo.svelte";
   import Filters from "../parts/Filters.svelte";
 
@@ -117,7 +118,15 @@
   let ticked = $state([]);
   let adding = $state(false);
   $effect(() => { route.dataset; ticked = []; });
-  const tick = (image) => (ticked = ticked.includes(image) ? ticked.filter((i) => i !== image) : [...ticked, image]);
+  const isTicked = (image) => ticked.some((t) => t.image === image);
+  const tick = ({ image, name }) => (ticked = isTicked(image) ? ticked.filter((t) => t.image !== image) : [...ticked, { image, name }]);
+  // The project they came here from, or put slides in last.
+  const into = $derived(hasOwn() ? filling() : null);
+  function put() {
+    if (!into) return (adding = true);
+    add(into.id, ticked);
+    ticked = [];
+  }
   const found = $derived(route.dataset && filtering && everything ? filtered(everything, words, picked) : null);
   const shown = $derived(
     found
@@ -141,6 +150,9 @@
   {:else if !route.dataset}
     <h1>Data catalog</h1>
     <p class="muted">{n(data.slides)} slides from {data.datasets.length} public datasets, free to show with credit (CC0 and CC BY).</p>
+    {#if into}
+      <p class="into">Adding slides to <strong>{into.name}</strong>. Open a dataset and tick the slides you want. <button class="ghost" type="button" onclick={() => fill(null)}>Stop</button></p>
+    {/if}
     <div class="with-filters">
       <Filters groups={offered} {picked} {result} onpick={pick} onclear={clear} />
       <div class="bar">
@@ -189,9 +201,12 @@
         {:else}
           {#if hasOwn()}
             <div class="bar mine">
-              <button class="primary" type="button" disabled={!ticked.length} onclick={() => (adding = true)}>Add to my project</button>
-              <span class="muted" role="status">{ticked.length ? `${count(ticked.length, "slide")} ticked` : "Tick slides to add them to a project of yours"}{ticked.length === AT_ONCE ? ", the most at once" : ""}</span>
-              {#if ticked.length}<button class="ghost" type="button" onclick={() => (ticked = [])}>Untick all</button>{/if}
+              <span class="grow" role="status">{ticked.length ? `${count(ticked.length, "slide")} ticked` : `Tick slides to add them to ${into ? into.name : "a project of yours"}`}{ticked.length === AT_ONCE ? ", the most at once" : ""}</span>
+              {#if ticked.length}
+                <button class="ghost" type="button" onclick={() => (ticked = [])}>Untick all</button>
+                {#if into}<button type="button" onclick={() => (adding = true)}>Another project</button>{/if}
+                <button class="primary" type="button" onclick={put}><span>Add to {into ? into.name : "my project"}</span></button>
+              {/if}
             </div>
           {/if}
           <ul class="grid">
@@ -201,7 +216,7 @@
                 <span class="name">{s.name}</span>
                 {#if s.note}<span class="muted small">{s.note}</span>{/if}
               </a>
-              {#if hasOwn()}<label class="tick"><input type="checkbox" aria-label="Tick {s.name}" checked={ticked.includes(s.image)} disabled={ticked.length >= AT_ONCE && !ticked.includes(s.image)} onchange={() => tick(s.image)} /></label>{/if}</li>
+              {#if hasOwn()}<label class="tick"><input type="checkbox" aria-label="Tick {s.name}" checked={isTicked(s.image)} disabled={ticked.length >= AT_ONCE && !isTicked(s.image)} onchange={() => tick(s)} /></label>{/if}</li>
             {/each}
           </ul>
           {#if found && found.length > most}
@@ -218,7 +233,7 @@
     </div>
   {/if}
 </main>
-{#if adding}<AddTo images={ticked} onclose={() => (adding = false)} onadded={() => (ticked = [])} />{/if}
+{#if adding}<AddTo slides={ticked} onclose={() => (adding = false)} onadded={() => (ticked = [])} />{/if}
 
 <style>
   .sets { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); }
@@ -232,7 +247,13 @@
   .grid li { position: relative; }
   .tick { position: absolute; left: 0; top: 0; padding: 10px; cursor: pointer; }
   .tick input { display: block; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
-  .mine button:disabled { cursor: not-allowed; }
+  .into { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; }
+  .into button { margin-left: auto; }
+  /* In reach however far down the slides are. */
+  .mine { position: sticky; top: var(--top); z-index: 4; background: var(--bg); padding: 8px 0; margin: 0 0 8px; gap: 8px; }
+  .mine .grow { flex: 1 1 auto; overflow: visible; }
+  .mine .primary { max-width: 100%; }
+  .mine .primary span { display: block; overflow: hidden; text-overflow: ellipsis; }
   /* No picture yet: the card is its text, not an empty box. */
   img:global(.none) { display: none; }
   .grid .small { padding: 0 10px 8px; }
@@ -246,6 +267,7 @@
     .find { flex: 1 1 100%; }
     .find input { width: 100%; min-height: 44px; font-size: 16px; }
     select { min-height: 40px; }
+    .mine button { min-height: 44px; }
     .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   }
 </style>

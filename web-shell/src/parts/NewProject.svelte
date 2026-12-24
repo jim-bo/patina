@@ -5,10 +5,12 @@
   let name = $state("");
   let busy = $state(false);
   let error = $state(null);
+  let slow = $state(false);
   async function make(e) {
     e.preventDefault();
     busy = true;
     error = null;
+    const t = setTimeout(() => (slow = true), 2500);
     try {
       const id = await createProject(name.trim());
       name = "";
@@ -16,15 +18,17 @@
     } catch (e) {
       error = e.message;
     } finally {
-      busy = false;
+      clearTimeout(t);
+      busy = slow = false;
     }
   }
 </script>
 
 <form onsubmit={make}>
-  <input aria-label="Name of the new project" placeholder="Name of the new project" required maxlength="100" bind:value={name} />
+  <input aria-label="Name of the new project" placeholder="Name of the new project" required maxlength="100" bind:value={name} disabled={busy} />
   <button class="primary" type="submit" disabled={busy}>{busy ? "Making…" : "New project"}</button>
 </form>
+{#if slow}<p class="muted" role="status">Still making it. The server sleeps when nobody uses it, so the first step can take some seconds.</p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <style>

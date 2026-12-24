@@ -65,8 +65,8 @@
   const detail = (p) => [p.group && `Group ${p.group}`, p.owner && `owner ${p.owner}`].filter(Boolean).join(", ");
 </script>
 
-{#snippet cards(ps)}
-  <ul class="cards">
+{#snippet cards(ps, compact)}
+  <ul class={["cards", { compact }]}>
     {#each ps as p (p.id)}
       <li>
         <a class="card" href={href.project(p.id)} title={detail(p) || undefined}>
@@ -115,12 +115,11 @@
   {#if hasOwn()}
     <section aria-labelledby="own-h">
       <h2 id="own-h">My projects</h2>
-      {#if own.length}
-        {@render cards(own)}
-      {:else}
+      {#if !own.length}
         <p class="muted">Make a project, then add slides to it from the data catalog. You can draw on them, write notes and export your annotations. Only you can see it.</p>
       {/if}
       <NewProject onmade={(id) => go(href.project(id))} />
+      {#if own.length}{@render cards(own, true)}{/if}
     </section>
   {/if}
 
@@ -177,3 +176,13 @@
     </section>
   {/if}
 </main>
+
+<style>
+  .compact { margin-top: 14px; }
+  /* A phone shows several of one's own projects at once. */
+  @media (max-width: 720px) {
+    .compact { grid-template-columns: 1fr; gap: 8px; }
+    .compact .card { flex-direction: row; align-items: center; gap: 0; }
+    .compact .cover { width: 112px; flex: none; aspect-ratio: 4 / 3; }
+  }
+</style>

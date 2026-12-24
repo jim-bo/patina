@@ -701,6 +701,6 @@
       </nav>
     {/if}
     {#if ui.palette}<Palette />{/if}
-    {#if adding}<AddTo images={[adding]} onclose={() => (adding = null)} />{/if}
+    {#if adding}<AddTo slides={[{ image: adding, name: ui.slides.find((s) => s.key === String(route.slide))?.name ?? "Slide" }]} onclose={() => (adding = null)} />{/if}
   </div>
 </div>

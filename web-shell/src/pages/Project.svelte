@@ -2,16 +2,25 @@
   // A project's images, with a filter: scans and slides together, patient
   // by patient where the project has both, else one grid. Plain HTML from
   // the REST API; opening an image starts the viewer.
+  import { untrack } from "svelte";
   import { href, go } from "../lib/router.svelte.js";
   import { ui } from "../lib/shell.svelte.js";
   import { images, loadImages, linkTo } from "../lib/images.svelte.js";
   import { hasOwn, publicSite, session } from "../lib/session.svelte.js";
   import { deleteProject } from "../lib/projects.svelte.js";
+  import { cover } from "../lib/catalog.svelte.js";
+  import { arrived, coming, fill } from "../lib/adding.svelte.js";
   import Picture from "../parts/Picture.svelte";
 
   let { id, project } = $props();
   let filter = $state("");
-  $effect(() => void loadImages(id));
+  // Again for each slide that comes in while the page is open.
+  $effect(() => {
+    void arrived(id);
+    const p = id;
+    untrack(() => void loadImages(p));
+  });
+  const onTheirWay = $derived(coming(id));
 
   // One's own project on a public site: slides come from the data catalog,
   // and it can be deleted, asked twice.
@@ -64,7 +73,7 @@
 
   {#if mine}
     <div class="bar">
-      <a class="button primary" href={href.catalog()}>Add slides from the data catalog</a>
+      <a class="button primary" href={href.catalog()} onclick={() => fill(id)}>Add slides from the data catalog</a>
       {#if sure}
         <span>Delete this project with all its annotations and notes? This can't be undone.</span>
         <button class="danger" onclick={remove}>Delete it</button>
@@ -84,12 +93,24 @@
     {#if ready}<span class="muted">{scans ? (filter.trim() ? `${count} of ${how(total, "image")}` : `${how(scans, "scan")}, ${how(ui.slides.length, "slide")}`) : `${count} of ${ui.slides.length} slides`}</span>{/if}
   </div>
 
+  {#if onTheirWay.length}
+    <ul class="grid coming" aria-label="Slides being added">
+      {#each onTheirWay as s (s.image)}
+        <li class="tile">
+          <img src={cover(s.image)} alt="" />
+          <span class="kind">{s.state === "adding" ? "Adding…" : "Waiting"}</span>
+          <span class="name">{s.name}</span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
   {#if images.error}
     <p class="error" role="alert">{images.error}</p>
   {:else if !ready}
     <p class="muted" role="status">Loading images…</p>
   {:else if mine && !total}
-    <p class="muted">No slides yet. In the data catalog, open a dataset, tick slides and choose "Add to my project".</p>
+    {#if !onTheirWay.length}<p class="muted">No slides yet. Add some from the data catalog: open a dataset there and tick the slides you want.</p>{/if}
   {:else if !scans}
     <ul class="grid">
       {#each shown.flatMap((p) => p.slides) as s (s.key)}{@render tile(s)}{/each}
@@ -116,6 +137,8 @@
   .patient h2 { flex: 1; margin: 0; font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--text); overflow-wrap: anywhere; }
   .button { min-height: 38px; }
   .tile { position: relative; }
+  .coming { margin-bottom: 12px; }
+  .coming img { opacity: 0.45; }
   .kind { position: absolute; left: 8px; top: 8px; background: #0d0f10d9; color: #fff; font: 650 12.5px/1 system-ui; padding: 5px 8px; border-radius: 6px; }
   .danger { border-color: #ff8a80; color: #ff8a80; }
   small { display: block; color: var(--muted); }
