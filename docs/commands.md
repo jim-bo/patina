@@ -582,14 +582,14 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `view.zoom-in` | Zoom in |  |  |  | Zoom in 1.5 times about the centre of the view. |
-| `view.zoom-out` | Zoom out |  |  |  | Zoom out 1.5 times about the centre of the view. |
-| `view.fit` | Fit slide |  |  |  | Zoom out to show the whole slide. |
-| `view.native` | Actual pixels (1:1) |  |  |  | Zoom to one slide pixel per screen pixel. |
-| `view.pan-left` | Pan left |  |  |  | Pan a quarter of the view. |
-| `view.pan-right` | Pan right |  |  |  | Pan a quarter of the view. |
-| `view.pan-up` | Pan up |  |  |  | Pan a quarter of the view. |
-| `view.pan-down` | Pan down |  |  |  | Pan a quarter of the view. |
+| `view.zoom-in` | Zoom in | yes |  |  | Zoom in 1.5 times about the centre of the view. |
+| `view.zoom-out` | Zoom out | yes |  |  | Zoom out 1.5 times about the centre of the view. |
+| `view.fit` | Fit slide | yes |  |  | Zoom out to show the whole slide. |
+| `view.native` | Actual pixels (1:1) | yes |  |  | Zoom to one slide pixel per screen pixel. |
+| `view.pan-left` | Pan left | yes |  |  | Pan a quarter of the view. |
+| `view.pan-right` | Pan right | yes |  |  | Pan a quarter of the view. |
+| `view.pan-up` | Pan up | yes |  |  | Pan a quarter of the view. |
+| `view.pan-down` | Pan down | yes |  |  | Pan a quarter of the view. |
 | `view.overview` | Overview map |  |  |  | Show or hide the overview map. |
 | `view.scale-bar` | Scale bar |  |  |  | Show or hide the scale bar. |
 | `view.slide-panel` | Slide details |  |  |  | Show or hide the slide details panel. |

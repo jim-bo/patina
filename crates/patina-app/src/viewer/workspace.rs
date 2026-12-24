@@ -835,10 +835,14 @@ impl ViewerApp {
         }
     }
 
-    /// Zoom, fit and the overview map, bottom right.
+    /// Zoom, fit and the overview map, bottom right. With more than one
+    /// pane it reads and moves the active one.
     fn zoom_bar(&mut self, ui: &mut egui::Ui, at: ERect) {
         let st = &self.state;
-        let Some(s) = &st.slide else { return };
+        let k = st.active_pane();
+        let Some(s) = st.on_canvas(compare::OnCanvas::Pane(k)) else {
+            return;
+        };
         let info = s.info();
         let Some(vp) = &s.viewport else { return };
         let zoom = vp.zoom * st.ppp;
@@ -861,6 +865,12 @@ impl ViewerApp {
                 info.levels[level as usize].downsample
             ),
         ];
+        let shown = st.shown_slides();
+        if shown.len() > 1
+            && let Some((_, place)) = shown.iter().find(|(w, _)| *w == compare::OnCanvas::Pane(k))
+        {
+            tip.insert(0, format!("{place}, the active slide"));
+        }
         let mean = self.stats.mean_ms();
         if mean > 0.0 {
             tip.push(format!(

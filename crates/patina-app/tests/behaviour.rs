@@ -557,6 +557,7 @@ behaviours! {
     undo_brings_back_a_shape
     undo_takes_back_a_tag
     undo_deleting_a_tag_asks_first
+    undo_deleting_a_dataset_asks_first
     dialog_escape_cancels
     message_error_stays
     agent_moves_the_view_only_with_follow

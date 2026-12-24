@@ -1,14 +1,14 @@
 //! Short messages in the bottom-right corner of the window: what a command
 //! did, or why it could not. They replace the red text that used to sit in
-//! the menu bar. Each fades on its own (errors stay longer), pauses while
-//! the pointer is on it, and closes on a click.
+//! the menu bar. News fades on its own, pauses while the pointer is on it and
+//! closes on a click. An error stays until its close button is pressed.
 
 use egui::{Align2, Stroke};
 
-/// Most messages on screen at once; older ones go first.
+/// Most news, and most errors, on screen at once. Older news goes; older
+/// errors wait until the ones over them are closed.
 const MAX: usize = 4;
 const INFO_SECS: f64 = 5.0;
-const ERROR_SECS: f64 = 12.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -80,8 +80,10 @@ impl Toasts {
             id: self.next_id,
         });
         self.next_id += 1;
-        if self.items.len() > MAX {
-            self.items.remove(0);
+        if self.count(Kind::Info) > MAX
+            && let Some(i) = self.items.iter().position(|t| t.kind == Kind::Info)
+        {
+            self.items.remove(i);
         }
         self.last = Some(text);
     }
@@ -91,22 +93,15 @@ impl Toasts {
         self.last.as_deref()
     }
 
-    /// Drop the error messages: they were about what was open before
-    /// (another slide), and would sit over the next one's controls.
-    pub fn clear_errors(&mut self) {
-        self.items.retain(|t| t.kind != Kind::Error);
+    fn count(&self, kind: Kind) -> usize {
+        self.items.iter().filter(|t| t.kind == kind).count()
     }
 
     /// Show the messages in the bottom-right corner, `right` points in
     /// from the edge so they keep clear of a panel there.
     pub fn show(&mut self, ctx: &egui::Context, now: f64, [right, below]: [f32; 2]) {
-        self.items.retain(|t| {
-            let life = match t.kind {
-                Kind::Info => INFO_SECS,
-                Kind::Error => ERROR_SECS,
-            };
-            now - t.since < life
-        });
+        self.items
+            .retain(|t| t.kind == Kind::Error || now - t.since < INFO_SECS);
         if self.items.is_empty() {
             return;
         }
@@ -121,7 +116,14 @@ impl Toasts {
             .interactable(true)
             .show(ctx, |ui| {
                 ui.set_max_width(380.0);
+                let mut errors = 0;
                 for t in self.items.iter().rev() {
+                    if t.kind == Kind::Error {
+                        errors += 1;
+                        if errors > MAX {
+                            continue;
+                        }
+                    }
                     let accent = match t.kind {
                         Kind::Info => crate::theme::accent(),
                         Kind::Error => crate::theme::tokens::ERROR,
@@ -131,16 +133,36 @@ impl Toasts {
                         .inner_margin(egui::Margin::symmetric(12, 8));
                     let r = frame
                         .show(ui, |ui| {
+                            if t.kind == Kind::Error {
+                                ui.set_width(350.0);
+                            }
                             ui.horizontal(|ui| {
                                 let icon = match t.kind {
                                     Kind::Info => crate::icons::INFO,
                                     Kind::Error => crate::icons::WARNING,
                                 };
                                 ui.label(crate::icons::icon(icon).color(accent));
-                                ui.add(egui::Label::new(&t.text).wrap());
+                                if t.kind == Kind::Info {
+                                    ui.add(egui::Label::new(&t.text).wrap());
+                                    return;
+                                }
+                                // The text can be selected, to pass it on.
+                                let width = ui.available_width() - 30.0;
+                                ui.allocate_ui(egui::vec2(width, 0.0), |ui| {
+                                    ui.set_width(width);
+                                    ui.add(egui::Label::new(&t.text).wrap());
+                                });
+                                let x = crate::icons::CLOSE;
+                                if crate::icons::button(ui, x, "Close message", "Close").clicked() {
+                                    close = Some(t.id);
+                                }
                             });
                         })
                         .response;
+                    ui.add_space(6.0);
+                    if t.kind == Kind::Error {
+                        continue;
+                    }
                     let r = ui.interact(
                         r.rect,
                         egui::Id::unique(("toast", t.id)),
@@ -152,7 +174,9 @@ impl Toasts {
                     if r.hovered() {
                         hovered.push(t.id);
                     }
-                    ui.add_space(6.0);
+                }
+                if errors > MAX {
+                    ui.weak(format!("and {} more", errors - MAX));
                 }
             });
         for t in &mut self.items {
@@ -164,7 +188,9 @@ impl Toasts {
             self.items.retain(|t| t.id != id);
         }
         // Wake up to fade the oldest one out.
-        ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        if self.count(Kind::Info) > 0 {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
     }
 }
 
@@ -200,13 +226,14 @@ mod tests {
     }
 
     #[test]
-    fn errors_go_when_asked() {
+    fn news_never_pushes_an_error_out() {
         let mut t = Toasts::default();
         t.push("Could not sign off".into(), 0.0);
-        t.push("Opened x".into(), 0.0);
-        t.clear_errors();
-        assert_eq!(t.items.len(), 1);
-        assert_eq!(t.items[0].text, "Opened x");
+        for i in 0..6 {
+            t.push(format!("m{i}"), 1.0);
+        }
+        assert_eq!(t.items[0].text, "Could not sign off");
+        assert_eq!(t.items.len(), MAX + 1);
     }
 
     #[test]
