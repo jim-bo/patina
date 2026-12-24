@@ -116,24 +116,30 @@ licence. A click on a structure goes to the slice that shows most of it, the eye
 colour along the slices it is on.
 
 - **In the desktop app** they come with a scan opened from the Data catalog.
-  5,880 of the catalog's scans have outlines that people drew or corrected, from
-  18 published sets: lung nodules, prostates, lymph nodes, livers, kidneys,
-  tumours on PET and more. Their rows say *outlined*, and `outlines:>0` in the
-  dataset's filter finds them. The outlines are read from the Imaging Data
-  Commons each time, so they need a network connection.
+  12,065 of the catalog's scans have outlines that people drew or corrected, from
+  32 published sets: lung nodules, prostates, lymph nodes, livers, kidneys,
+  tumours on CT, MRI and PET, and the organs radiotherapy steers clear of. Their
+  rows say *outlined*, and `outlines:>0` in the dataset's filter finds them. The
+  outlines are read from the Imaging Data Commons each time, so they need a
+  network connection.
 - **On patina.bio** the kidney CT has them.
 
 They are the publisher's work, and so is the label of how they were made. Patina
 draws them where the file puts them, changes nothing and measures nothing from
 them.
 
-`series.outlines` shows any DICOM Segmentation on the open scan, from a file
-(desktop) or an IDC series (`idc:UUID`), so an agent can do it too. Its slices
-must be the scan's own: a mask made on another scan, in another orientation, or
-with shades instead of edges (a fractional segmentation) is refused with the
-reason. Outlines stored as RTSTRUCT contours are not read yet, nor are masks in
-a project's own DICOM archive. Outlines that only a program made are left out of
-the desktop's list for now.
+They come in two formats, and look the same here. A DICOM Segmentation is a mask
+of pixels, whose edge Patina traces. An RT Structure Set (RTSTRUCT), the format
+radiotherapy is planned in, holds the lines themselves. Some files only mark
+where something is, with a point (a small ring) or a short line.
+
+`series.outlines` shows a file of either format on the open scan, from a path
+(desktop) or an IDC series (`idc:UUID`, or `idc-nc:UUID` for one whose licence
+rules out commercial use), so an agent can do it too. Its slices must be the
+scan's own: outlines made on another scan, in another orientation, or with
+shades instead of edges (a fractional segmentation) are refused with the reason.
+Outlines in a project's own DICOM archive are not read yet. Ones that only a
+program made are left out of the desktop's list for now.
 
 ## Moving around
 
@@ -196,7 +202,7 @@ screenshot chest-lung.png
 
 - Colour images (ultrasound, screenshots) and multi-frame (enhanced) objects:
   only the first frame of a multi-frame file shows.
-- No MPR, SEG or SR yet; those are later steps of the plan. Outlines and
+- No MPR or SR yet; those are later steps of the plan. Your own outlines and
   ruler lines are kept as findings, in the browser only, and not exported.
 - On the desktop, a series from a server's archive or IDC opens from
   **series.open** only (no menu item yet).

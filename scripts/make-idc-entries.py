@@ -231,6 +231,14 @@ OUTLINES = [
     "prostate_mri_us_biopsy_dicom_annotations", "psma_pet_ct_lesions", "qin_prostate_repeatability",
     "rcc_aid", "rider_lung_ct", "rider_lungct_seg", "spine_mets_ct_seg",
 ]
+# The same in radiotherapy's format (RTSTRUCT). RIDER-LungCT-Seg is left out:
+# it publishes the same outlines as masks, above.
+CONTOURS = [
+    "4d_lung", "cc_tumor_heterogeneity", "cptac_ccrcc_tumor_annotations", "cptac_pda_tumor_annotations",
+    "cptac_ucec_tumor_annotations", "eay131_tumor_annotations", "lctsc", "nsclc_radiomics",
+    "nsclc_radiomics_interobserver1", "pancreatic_ct_cbct_seg", "pediatric_ct_seg",
+    "prostate_anatomical_edge_cases", "soft_tissue_sarcoma", "vestibular_schwannoma_seg",
+]
 
 
 def index(name):
@@ -378,6 +386,44 @@ def count(n, one, many=None):
     return f"{n:,} {one if n == 1 else many or one + 's'}"
 
 
+def contours(scans):
+    """The rows of `outlines` that are RTSTRUCT."""
+    rows = duckdb.connect().execute(f"""
+        select i.aws_bucket, i.crdc_series_uuid, i.PatientID, t.crdc_series_uuid,
+               coalesce(nullif(lower(i.analysis_result_id), ''), i.collection_id) as src,
+               s.ROIGenerationAlgorithms, i.source_DOI, i.license_short_name, s.ROINames
+        from '{idc_index_data.IDC_INDEX_PARQUET_FILEPATH}' i
+        join '{index('rtstruct_index')}' s using (SeriesInstanceUID)
+        join '{idc_index_data.IDC_INDEX_PARQUET_FILEPATH}' t on t.SeriesInstanceUID = s.referenced_SeriesInstanceUID
+        where i.Modality = 'RTSTRUCT' and i.instanceCount = 1
+        order by src, i.PatientID, t.crdc_series_uuid, i.SeriesDescription, i.crdc_series_uuid""").fetchall()
+
+    def flat(v):
+        return [x for y in v or [] for x in (y if isinstance(y, list) else [y])]
+
+    def lesion(r):
+        return r[3], r[4], re.sub(r"[ -]*SEED POINT", "", " ".join(flat(r[8])).upper())
+
+    def is_seed(r):
+        return any("SEED POINT" in n for n in flat(r[8]))
+
+    rows = [r for r in rows if r[4] in CONTOURS and r[3] in scans]
+    # A point a program put inside an outline says nothing the outline does
+    # not; one with no outline is all there is of that lesion.
+    outlined = {lesion(r) for r in rows if not is_seed(r)}
+    kept = []
+    for r in rows:
+        if is_seed(r) and lesion(r) in outlined:
+            continue
+        made = {m for m in flat(r[5]) if m}
+        if made == {"AUTOMATIC"}:
+            continue
+        kept.append((*r[:5], made.pop() if len(made) == 1 else "MIXED" if made else "UNSTATED", *r[6:8]))
+        # Patina finds the bucket by the licence.
+        assert (r[0] == "idc-open-data-cr") == r[7].startswith("CC BY-NC"), r
+    return kept
+
+
 def outlines():
     """catalog/tables/scan-outlines.tsv: which masks belong to which scan."""
     scans = set()
@@ -397,13 +443,14 @@ def outlines():
           and s.SegmentationType != 'FRACTIONAL' and s.AlgorithmType != 'AUTOMATIC'
         order by src, i.PatientID, t.crdc_series_uuid, i.SeriesDescription, i.crdc_series_uuid""").fetchall()
     rows = [r for r in rows if r[4] in OUTLINES and r[3] in scans and (r[4] != "bamf_aimi_annotations" or r[5] == "SEMIAUTOMATIC")]
+    rows += contours(scans)
     sizes = sizes_of([(r[0], r[1]) for r in rows])
     with (ROOT / "tables" / "scan-outlines.tsv").open("w") as f:
-        f.write(f"# Published outlines on the catalog's scans, idc-index-data {VERSION}: `series` is the mask, `scan` what it is on\n")
+        f.write(f"# Published outlines on the catalog's scans, idc-index-data {VERSION}: `series` holds the outlines, `scan` is what they are on\n")
         f.write("series\tcase\tslide\tsize\tscan\tset\tmade\tdoi\tlicence\n")
         for r in rows:
             f.write("\t".join([r[1], r[2], "", str(sizes[r[1]]), r[3], r[4], r[5].lower(), r[6], r[7]]) + "\n")
-    print(f"{len(rows)} masks on {len({r[3] for r in rows})} scans")
+    print(f"{len(rows)} files on {len({r[3] for r in rows})} scans")
 
 
 def main():

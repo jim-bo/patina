@@ -9,7 +9,7 @@ use egui::{Modifiers, Pos2, Vec2};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{Source, StartOptions, ViewerApp};
-use patina_radiology::testing::{Phantom, write_mask, write_phantom};
+use patina_radiology::testing::{Phantom, write_contours, write_mask, write_phantom};
 use serde_json::{Value, json};
 
 const SIZE: Vec2 = egui::vec2(1024.0, 640.0);
@@ -524,6 +524,49 @@ fn published_outlines_show_on_the_scan_they_were_drawn_on() {
 
     run(&mut h, "series.outlines", json!({ "sources": [] }));
     assert_eq!(series(&h)["outlines"], json!([]));
+}
+
+#[test]
+fn published_contours_show_like_masks() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom {
+        slices: 24,
+        size: 128,
+        ..Phantom::default()
+    };
+    write_phantom(&dir.path().join("ct"), &phantom).unwrap();
+    let file = dir.path().join("contours.dcm");
+    write_contours(&file, &phantom).unwrap();
+    let file = file.to_string_lossy();
+
+    let mut h = harness();
+    settle(&mut h);
+    let ct = dir.path().join("ct");
+    run(
+        &mut h,
+        "series.open",
+        json!({ "path": ct.to_string_lossy() }),
+    );
+    settle(&mut h);
+    run(&mut h, "series.outlines", json!({ "sources": [file] }));
+    let o = outlines(&mut h);
+    assert_eq!(o[0]["status"], "ready", "{o}");
+    assert_eq!(o[0]["title"], "Phantom contours");
+    let names: Vec<_> = o[0]["structures"].as_array().unwrap().iter().collect();
+    assert_eq!(names.len(), 2, "one never drawn is not listed: {o}");
+    assert_eq!(names[0]["slices"], json!([0, 23]));
+    // A place marked with a point is shown, and gone to, like an outline.
+    let mark = json!({ "source": file, "number": 2, "go": true });
+    run(&mut h, "series.structure", mark);
+    assert_eq!(series(&h)["slice"], 3);
+    let ring = h.render().unwrap();
+    run(
+        &mut h,
+        "series.structure",
+        json!({ "source": file, "number": 2, "on": false }),
+    );
+    h.run_steps(2);
+    assert_ne!(ring, h.render().unwrap());
 }
 
 #[test]
