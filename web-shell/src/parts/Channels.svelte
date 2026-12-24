@@ -106,7 +106,7 @@
         <div class="line">
           <label class="colour" style:background={c.color} title="Change {c.name}'s colour"><input type="color" value={c.color} aria-label="{c.name} colour" onchange={(e) => set(c, { color: e.currentTarget.value })} /></label>
           <strong title={about(c)}>{c.name}</strong>
-          <button class="quiet" title="Set {c.name}'s range automatically" onclick={() => set(c, { range: "auto" })}>Auto</button>
+          <button class="quiet" aria-label="Auto range for {c.name}" title="Set {c.name}'s range automatically" onclick={() => set(c, { range: "auto" })}>Auto</button>
           <button class="icon" aria-label="Hide {c.name}" title="Hide {c.name}" onclick={() => set(c, { visible: false })}><Icon name="eye" /></button>
         </div>
         <div class="range" style:--c={c.color} style:--a="{to(c, c.min) / 10}%" style:--b="{to(c, c.max) / 10}%">

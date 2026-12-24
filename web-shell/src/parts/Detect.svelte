@@ -19,7 +19,8 @@
         .catch(() => (detectors = []));
   });
   const area = $derived(selectedFeature()?.geometry?.type?.includes("Polygon") ? selectedFeature() : null);
-  const running = (s) => s?.state === "running" || s?.state === "cancelling";
+  // A server starts one run at a time: a new one may wait its turn first.
+  const running = (s) => ["queued", "running", "cancelling"].includes(s?.state);
   let timer = null;
   function poll() {
     clearTimeout(timer);
@@ -59,7 +60,7 @@
     <button class="quiet" onclick={() => start("slide")}>Whole slide</button>
   </div>
   {#if running(status)}
-    <p class="facts">Finding cells{pct != null ? `: ${pct}%` : "…"} <button class="quiet" onclick={() => act("analysis.cancel").then(poll)}>Stop</button></p>
+    <p class="facts">{status.state === "queued" ? "Waiting for another run on the server to end" : `Finding cells${pct != null ? `: ${pct}%` : "…"}`} <button class="quiet" onclick={() => act("analysis.cancel").then(poll)}>Stop</button></p>
   {:else if status?.message}
     <p class="facts">{status.message}</p>
   {/if}

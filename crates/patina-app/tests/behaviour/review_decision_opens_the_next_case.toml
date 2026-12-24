@@ -1,0 +1,26 @@
+rule = "NAV-5"
+title = "A decision opens the next slide to review, and Previous goes back without changing it"
+start = "multiplex"
+
+[[steps]]
+run = { command = "project.tag", args = { slides = ["Demo slide", "Demo multiplex"], add = ["needs-review"] } }
+
+[[steps]]
+run = { command = "review.start" }
+expect = { open = "Demo multiplex" }
+see = ["0 of 2 slides done", "Slide 1 of 2"]
+
+[[steps]]
+key = "Alt+3"
+expect = { open = "Demo slide" }
+see = ["1 of 2 slides done", "Slide 2 of 2", "No decision yet"]
+
+[[steps]]
+click = "Previous"
+expect = { open = "Demo multiplex" }
+see = ["1 of 2 slides done", "Decision: "]
+
+[[steps]]
+click = "Stop review"
+expect = { open = "Demo multiplex" }
+not_see = ["Slide 1 of 2"]

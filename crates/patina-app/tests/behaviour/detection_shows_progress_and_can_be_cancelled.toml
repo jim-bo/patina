@@ -1,0 +1,23 @@
+rule = "MSG-3"
+title = "Cell detection shows how far it is, and Cancel stops it with nothing changed"
+start = "multiplex"
+
+[[steps]]
+click = "Cells"
+
+[[steps]]
+click = "Detect cells…"
+
+[[steps]]
+click = "Whole slide"
+
+[[steps]]
+click = "Run"
+meanwhile = true
+expect = { analysis = "running" }
+see = [" tiles"]
+
+[[steps]]
+click = "Cancel"
+expect = { analysis = "cancelled", detections = 0 }
+not_see = [" tiles"]

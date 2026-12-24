@@ -14,7 +14,7 @@ ready for patient data.
 
 | Goal | Finished when | Status | Next step |
 | --- | --- | --- | --- |
-| [Consistent, dependable UX](https://github.com/jim-bo/patina/milestone/8) | The [design rules](../docs/design.md) hold, and the standard flows are tested against them | Rules written down and four bugs fixed, with the first behaviour files; most rules for agents are still to be built | [Cover the standard flows (#314)](https://github.com/jim-bo/patina/issues/314), then close the gaps the rules list |
+| [Consistent, dependable UX](https://github.com/jim-bo/patina/milestone/8) | The [design rules](../docs/design.md) hold, and the standard flows are tested against them | Rules written down, and the standard flows tested against them in the app and the browser; most rules for agents are still to be built | Close the gaps the rules list, each of which has an issue once a test shows it |
 | [Trustworthy alignment](alignment.md) | The stated error can be relied on, and hard pairs are handled or refused | Partly done, nothing in progress | [Read the SARDANA nuclear channel (#295)](https://github.com/jim-bo/patina/issues/295) |
 | [PHI testing](patient-data/phi-testing.md) | People who don't know the answers have scored the PHI check | Waiting for reviewers | [Blind review of 60 slides (#281)](https://github.com/jim-bo/patina/issues/281) |
 | [Ready for patient data](patient-data/README.md) | The remaining gaps in the HIPAA review are closed | First three steps done, nothing in progress | [Decide what a deleted project leaves behind (#283)](https://github.com/jim-bo/patina/issues/283) |

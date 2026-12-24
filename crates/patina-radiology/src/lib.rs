@@ -25,10 +25,12 @@ use dicom_object::{DefaultDicomObject, OpenFileOptions};
 use serde::{Deserialize, Serialize};
 
 pub mod idc;
+pub mod seg;
 pub mod source;
 pub mod testing;
 
 pub use idc::IdcSource;
+pub use seg::Segmentation;
 #[cfg(not(target_arch = "wasm32"))]
 pub use source::DiskSource;
 pub use source::{SeriesSource, header_from_json, series_from_json};

@@ -132,6 +132,16 @@ impl IdcSource {
         Ok(headers)
     }
 
+    /// The whole of a series that is one file, as masks are.
+    pub async fn file(&self) -> Result<Vec<u8>> {
+        let files = self.files().await?;
+        let [key] = files.as_slice() else {
+            return Err(self.error(format!("one file expected, {} there", files.len())));
+        };
+        let url = format!("{}/{key}", self.bucket);
+        self.fetch.get(&url, None).await.map_err(|e| self.error(e))
+    }
+
     fn error(&self, why: impl std::fmt::Display) -> Error {
         Error::Unsupported(format!(
             "Imaging Data Commons series {}: {why}",

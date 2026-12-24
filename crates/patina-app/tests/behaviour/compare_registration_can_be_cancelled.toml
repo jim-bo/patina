@@ -1,0 +1,15 @@
+rule = "MSG-3"
+title = "Registering two slides shows that it runs, and can be cancelled"
+issue = 367
+gap = { step = 2, today = "The card says it is running, with no Cancel" }
+start = "compare-both"
+
+[[steps]]
+click = "Align"
+meanwhile = true
+see = ["Aligning…"]
+
+[[steps]]
+click = "Cancel"
+not_see = ["Aligning…"]
+expect = { "compare.registrations" = [] }

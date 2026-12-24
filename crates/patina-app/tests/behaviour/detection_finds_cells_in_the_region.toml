@@ -1,0 +1,23 @@
+rule = "VIEW-2"
+title = "Detecting cells in a region adds the cells and leaves the slide where you put it"
+start = "multiplex"
+
+[[steps]]
+run = { command = "objects.add", args = { rectangle = [20000, 15000, 4000, 3000] } }
+
+[[steps]]
+click = "Zoom in a step"
+
+[[steps]]
+click = "Cells"
+
+[[steps]]
+click = "Detect cells…"
+see = ["Region:"]
+
+[[steps]]
+click = "Run"
+expect = { analysis = "done" }
+# The table of cells opens under the slide, which takes room from it.
+only = ["analysis", "detections", "hidden_layers", "canvas", "clear", "visible_rect", "overview_rect", "compare.panes.0.rect"]
+see = ["Detect more…"]

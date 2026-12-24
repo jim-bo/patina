@@ -119,7 +119,9 @@ PATINA_GUIDE_SLIDES=guides/slides patina --record-guide alignment alignment.gif 
 
 plays the demo offscreen and saves an animated GIF, with the waiting cut
 out. `gifsicle -O3 --lossy=80 --colors 256` makes it about half the size.
-The ones on this page are kept in `docs/img`.
+The ones on this page are kept in `docs/img`. [patina.bio](https://patina.bio)
+shows them too, as [videos with the steps to read](view-only.md#recordings-of-the-guided-demos):
+add a new demo to the list in `deploy/cloudflare/scripts/guides.py`.
 
 ![A demo in which slide QC finds blur, a fold and pen](img/guide-slide-qc-damaged.gif)
 

@@ -1,0 +1,25 @@
+rule = "PANE-4"
+title = "Panes move together only while they are linked"
+start = "compare-both"
+
+[[steps]]
+click = "Move together"
+
+[[steps]]
+click = "Not at all"
+expect = { "compare.link.mode" = "off" }
+
+[[steps]]
+click = "Zoom in a step"
+only = ["zoom", "center", "visible_rect", "compare.panes.0"]
+
+[[steps]]
+click = "Move together"
+
+[[steps]]
+click = "By the same movement"
+only = ["compare.link"]
+
+[[steps]]
+click = "Zoom in a step"
+only = ["zoom", "center", "visible_rect", "level", "gpu_tiles", "compare.panes"]

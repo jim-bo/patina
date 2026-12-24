@@ -1,12 +1,25 @@
 {
-  "about": "The radiology half of the showcase: patients whose scans and slides are both in the NCI Imaging Data Commons. The viewer reads the images from its public bucket; <uuid>.json beside this file holds a series' slice positions (examples/idc_index.rs) and <uuid>.jpg its card picture. `slice` counts from 0, foot to head; `window` is the width and centre to open with, where the file's own is a poor start.",
+  "about": "The radiology half of the showcase: patients whose scans and slides are both in the NCI Imaging Data Commons. The viewer reads the images from its public bucket; <uuid>.json beside this file holds a series' slice positions (examples/idc_index.rs) and <uuid>.jpg its card picture. `slice` counts from 0, foot to head; `window` is the width and centre to open with, where the file's own is a poor start. `outlines` are masks others published for that very series (DICOM Segmentation, by CRDC series UUID), read from the same bucket: say who made each and whether a person checked it, from the publisher's own record.",
   "studies": [
     {
       "project": "770d3e4f-8ddb-4006-be01-50bcd4c9b890",
       "slide": "1",
       "title": "Kidney cancer",
       "description": "A clear cell kidney cancer patient: abdominal CT with a large kidney mass, and the H&E slide of the tumour.",
-      "series": [{ "id": "233c2e3c-2f02-493d-9ed8-c5f215502fab", "label": "CT", "slices": 132, "slice": 44 }],
+      "series": [
+        {
+          "id": "efd0e3b8-aa47-432e-b9b7-247943a22e84", "label": "CT", "slices": 171, "slice": 48,
+          "outlines": [
+            {
+              "id": "31a66a0f-0c87-4bcb-9b1c-2c8828af0640",
+              "by": "BAMF Health",
+              "made": "Drawn by AI, then corrected by a radiologist",
+              "doi": "10.5281/zenodo.13244892",
+              "licence": "CC BY 4.0"
+            }
+          ]
+        }
+      ],
       "source": { "name": "TCGA-KIRC", "case": "TCGA-CJ-6033", "doi": "10.7937/K9/TCIA.2016.V6PBVTDR", "slideDoi": "10.5281/zenodo.12689952", "licence": "CC BY 3.0" }
     },
     {

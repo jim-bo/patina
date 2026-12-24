@@ -287,6 +287,7 @@ comes first in the page.
   Sign out.
 - The address bar follows the viewer: `#project=ID&slide=ID&view=X,Y,ZOOM`.
   Opening a project or slide adds a history entry (Back returns to it);
+  so does a change of task (Look, Annotate, ...) in the new viewer;
   panning and zooming update the current one. Reloading, or opening a copied
   link, comes back to the same place once signed in. `web.rs` exports
   `patina_page_state`, a JSON snapshot the UI thread keeps current (the

@@ -6390,6 +6390,7 @@ dependencies = [
  "dicom-dictionary-std 0.10.1",
  "dicom-object 0.10.1",
  "dicom-pixeldata",
+ "dicom-transfer-syntax-registry 0.10.1",
  "futures-util",
  "j2k-jpegls",
  "js-sys",
