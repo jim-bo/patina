@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Docs, Query, Row, Text, Tx, failed, key, number, random, seq, whole};
+use super::{Docs, Query, Row, Text, Tx, failed, key, number, random, seq, steady, whole};
 use crate::db::{FigureRow, FindingRow, ViewRow, may_concern, now};
 use crate::records::{FigureRecords, FindingRecords, StudyRecords, ViewRecords, WorkflowRecords};
 
@@ -89,21 +89,6 @@ impl Docs {
             updated_at: f.updated_at,
         })
     }
-
-    /// Clear up after a save: the text that no document names, which is the
-    /// one it replaced, or the new one if it was not saved.
-    async fn saved<T>(&self, new: Text, done: Result<Option<(Text, T)>>) -> Result<Option<T>> {
-        match done {
-            Ok(Some((old, out))) => {
-                self.drop_texts([old]).await;
-                Ok(Some(out))
-            }
-            other => {
-                self.drop_texts([new]).await;
-                other.map(|_| None)
-            }
-        }
-    }
 }
 
 #[async_trait]
@@ -117,12 +102,12 @@ impl FigureRecords for Docs {
         definition: &str,
     ) -> Result<()> {
         let t = now();
-        let f = FigureDoc {
+        let mut f = FigureDoc {
             id: id.to_owned(),
             project: project.to_owned(),
             name: name.to_owned(),
             owner: owner.to_owned(),
-            definition: self.keep_text("figures", definition).await?,
+            definition: Text::default(),
             revision: 1,
             seq: seq(),
             created_at: t.clone(),
@@ -132,6 +117,7 @@ impl FigureRecords for Docs {
             if t.get::<FigureDoc>(&f.key()).await?.is_some() {
                 return Err(failed(format!("a figure {id} already exists")));
             }
+            f.definition = t.text("figures", definition).await?;
             t.put(&f)
         })
     }
@@ -143,8 +129,7 @@ impl FigureRecords for Docs {
         name: &str,
         definition: &str,
     ) -> Result<Option<u64>> {
-        let new = self.keep_text("figures", definition).await?;
-        let done = whole!(self, |t| {
+        whole!(self, |t| {
             let f: Option<FigureDoc> = t.get(&key(&[id])).await?;
             let Some(mut f) = f.filter(|f| f.revision == revision) else {
                 return Ok(None);
@@ -152,51 +137,53 @@ impl FigureRecords for Docs {
             f.revision += 1;
             name.clone_into(&mut f.name);
             f.updated_at = now();
-            let old = std::mem::replace(&mut f.definition, new.clone());
+            let new = t.text("figures", definition).await?;
+            t.drop_text(std::mem::replace(&mut f.definition, new));
             t.put(&f)?;
-            Ok(Some((old, f.revision)))
-        });
-        self.saved(new, done).await
+            Ok(Some(f.revision))
+        })
     }
 
     async fn figure(&self, project: &str, id: &str) -> Result<Option<FigureRow>> {
-        let f: Option<FigureDoc> = self.get(&key(&[id])).await?;
-        match f.filter(|f| f.project == project) {
-            Some(f) => self.figure_row(f).await.map(Some),
-            None => Ok(None),
-        }
+        steady!({
+            let f: Option<FigureDoc> = self.get(&key(&[id])).await?;
+            match f.filter(|f| f.project == project) {
+                Some(f) => self.figure_row(f).await.map(Some),
+                None => Ok(None),
+            }
+        })
     }
 
     async fn figures(&self, project: &str) -> Result<Vec<FigureRow>> {
-        let all = self.find(Query::of("project", project).by("seq")).await?;
-        let mut out = Vec::with_capacity(all.len());
-        for f in all {
-            out.push(self.figure_row(f).await?);
-        }
-        Ok(out)
+        steady!({
+            let all = self.find(Query::of("project", project).by("seq")).await?;
+            let mut out = Vec::with_capacity(all.len());
+            for f in all {
+                out.push(self.figure_row(f).await?);
+            }
+            Ok(out)
+        })
     }
 
     async fn delete_figure(&self, id: &str) -> Result<()> {
         let id = key(&[id]);
-        let old = whole!(self, |t| {
-            let old: Option<FigureDoc> = t.get(&id).await?;
-            t.delete::<FigureDoc>(&id);
-            Ok(old)
-        })?;
-        self.drop_texts(old.map(|f| f.definition)).await;
-        Ok(())
+        whole!(self, |t| {
+            if let Some(f) = t.get::<FigureDoc>(&id).await? {
+                t.delete::<FigureDoc>(&id);
+                t.drop_text(f.definition);
+            }
+            Ok(())
+        })
     }
 
     async fn delete_project_figures(&self, project: &str) -> Result<()> {
-        let old = whole!(self, |t| {
-            let old: Vec<FigureDoc> = t.find(Query::of("project", project)).await?;
-            for f in &old {
+        whole!(self, |t| {
+            for f in t.find::<FigureDoc>(Query::of("project", project)).await? {
                 t.delete::<FigureDoc>(&f.key());
+                t.drop_text(f.definition);
             }
-            Ok(old)
-        })?;
-        self.drop_texts(old.into_iter().map(|f| f.definition)).await;
-        Ok(())
+            Ok(())
+        })
     }
 }
 
@@ -204,11 +191,11 @@ impl FigureRecords for Docs {
 impl FindingRecords for Docs {
     async fn insert_finding(&self, id: &str, project: &str, owner: &str, body: &str) -> Result<()> {
         let t = now();
-        let f = FindingDoc {
+        let mut f = FindingDoc {
             id: id.to_owned(),
             project: project.to_owned(),
             owner: owner.to_owned(),
-            body: self.keep_text("findings", body).await?,
+            body: Text::default(),
             revision: 1,
             seq: seq(),
             created_at: t.clone(),
@@ -218,64 +205,66 @@ impl FindingRecords for Docs {
             if t.get::<FindingDoc>(&f.key()).await?.is_some() {
                 return Err(failed(format!("a finding {id} already exists")));
             }
+            f.body = t.text("findings", body).await?;
             t.put(&f)
         })
     }
 
     async fn update_finding(&self, id: &str, revision: u64, body: &str) -> Result<bool> {
-        let new = self.keep_text("findings", body).await?;
-        let done = whole!(self, |t| {
+        whole!(self, |t| {
             let f: Option<FindingDoc> = t.get(&key(&[id])).await?;
             let Some(mut f) = f.filter(|f| f.revision == revision) else {
-                return Ok(None);
+                return Ok(false);
             };
             f.revision += 1;
             f.updated_at = now();
-            let old = std::mem::replace(&mut f.body, new.clone());
+            let new = t.text("findings", body).await?;
+            t.drop_text(std::mem::replace(&mut f.body, new));
             t.put(&f)?;
-            Ok(Some((old, ())))
-        });
-        Ok(self.saved(new, done).await?.is_some())
+            Ok(true)
+        })
     }
 
     async fn finding(&self, project: &str, id: &str) -> Result<Option<FindingRow>> {
-        let f: Option<FindingDoc> = self.get(&key(&[id])).await?;
-        match f.filter(|f| f.project == project) {
-            Some(f) => self.finding_row(f).await.map(Some),
-            None => Ok(None),
-        }
+        steady!({
+            let f: Option<FindingDoc> = self.get(&key(&[id])).await?;
+            match f.filter(|f| f.project == project) {
+                Some(f) => self.finding_row(f).await.map(Some),
+                None => Ok(None),
+            }
+        })
     }
 
     async fn findings(&self, project: &str) -> Result<Vec<FindingRow>> {
-        let all = self.find(Query::of("project", project).by("seq")).await?;
-        let mut out = Vec::with_capacity(all.len());
-        for f in all {
-            out.push(self.finding_row(f).await?);
-        }
-        Ok(out)
+        steady!({
+            let all = self.find(Query::of("project", project).by("seq")).await?;
+            let mut out = Vec::with_capacity(all.len());
+            for f in all {
+                out.push(self.finding_row(f).await?);
+            }
+            Ok(out)
+        })
     }
 
     async fn delete_finding(&self, id: &str) -> Result<()> {
         let id = key(&[id]);
-        let old = whole!(self, |t| {
-            let old: Option<FindingDoc> = t.get(&id).await?;
-            t.delete::<FindingDoc>(&id);
-            Ok(old)
-        })?;
-        self.drop_texts(old.map(|f| f.body)).await;
-        Ok(())
+        whole!(self, |t| {
+            if let Some(f) = t.get::<FindingDoc>(&id).await? {
+                t.delete::<FindingDoc>(&id);
+                t.drop_text(f.body);
+            }
+            Ok(())
+        })
     }
 
     async fn delete_project_findings(&self, project: &str) -> Result<()> {
-        let old = whole!(self, |t| {
-            let old: Vec<FindingDoc> = t.find(Query::of("project", project)).await?;
-            for f in &old {
+        whole!(self, |t| {
+            for f in t.find::<FindingDoc>(Query::of("project", project)).await? {
                 t.delete::<FindingDoc>(&f.key());
+                t.drop_text(f.body);
             }
-            Ok(old)
-        })?;
-        self.drop_texts(old.into_iter().map(|f| f.body)).await;
-        Ok(())
+            Ok(())
+        })
     }
 }
 

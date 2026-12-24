@@ -14,6 +14,7 @@
 //! * [`server`]: the state and the `/api/v1` routes.
 //! * [`db`]: users, tokens, groups, the project index, history, audit.
 //! * [`access_log`]: who looked at, downloaded or exported what.
+//! * [`stores`]: which database all of that is kept in (`[database]`).
 //! * [`auth`]: password hashing and sign-in tokens.
 //! * [`throttle`]: slowing down password guessing.
 //! * [`oidc`], [`sso`]: single sign-on through OpenID Connect providers,
@@ -68,6 +69,7 @@ pub mod server;
 pub mod site;
 pub mod slurm;
 pub mod sso;
+pub mod stores;
 pub mod studies;
 mod sync;
 pub mod throttle;
