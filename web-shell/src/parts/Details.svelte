@@ -20,6 +20,9 @@
       .then((r) => (inside = r))
       .catch(() => (inside = null));
   });
+  // Who drew it: a catalog slide's outlines are their publisher's, whoever
+  // put them in the project.
+  const by = $derived(f?.properties?.catalogInfo?.maker ?? f?.properties?.patina?.author);
   const total = $derived(inside?.count ?? inside?.cells ?? 0);
   const top = $derived(
     Object.entries(inside?.classes ?? inside?.by_class ?? {})
@@ -43,7 +46,7 @@
     {:else}
       <div class="line"><input class="name" aria-label="Name" value={featureName(f)} onchange={rename} /></div>
     {/if}
-    <div class="line"><p class="facts">{area(f) || f.geometry?.type || ""}{f.properties?.patina?.author ? ` · ${f.properties.patina.author}` : ""}</p>
+    <div class="line"><p class="facts">{area(f) || f.geometry?.type || ""}{by ? ` · ${by}` : ""}</p>
       {#if !viewOnly()}<button class="icon" aria-label="Delete {featureName(f)}" title="Delete" onclick={() => act("edit.delete")}><Icon name="trash" /></button>{/if}
       {#if close}<button class="icon" aria-label="Close" title="Deselect" onclick={() => act("objects.select", { ids: [] })}><Icon name="close" /></button>{/if}</div>
     {#if viewOnly()}

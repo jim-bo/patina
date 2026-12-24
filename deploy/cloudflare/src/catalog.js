@@ -47,13 +47,14 @@ export async function catalogProject(env, id) {
 }
 
 /** What a project of someone's own keeps of a catalog slide: `{ dataset, uri,
- * name, case, metadata }`; null when it is not one this site may show. */
+ * name, case, metadata, outlines }`; null when it is not one this site may
+ * show. `outlines()` reads those published with it, as `catalogOutlines`. */
 export async function catalogSource(env, image) {
   const at = await catalogImage(env, image);
   const p = at && (await catalogProject(env, `catalog.${at.dataset}.${at.page}`));
   const s = p?.slides.find((x) => x.image === image);
   if (!s) return null;
-  return { dataset: at.dataset, uri: at.uri, name: s.name, case: s.case, metadata: facts(p, s) };
+  return { dataset: at.dataset, uri: at.uri, name: s.name, case: s.case, metadata: facts(p, s), outlines: () => published(env, p, s) };
 }
 
 const ACCESS = { user: "", owner: "catalog", group: "catalog", level: "read-only", role: "member", admin: false };
@@ -143,11 +144,14 @@ export function catalogAnswer(p, rest) {
  * read now. */
 export async function catalogOutlines(env, p, rest) {
   const image = rest.match(/^\/slides\/([0-9a-f]{20})\/annotations$/)?.[1];
-  const slide = image && p.slides.find((s) => s.image === image);
-  const layer = slide?.outlines && (await list(env, `${p.dataset.id}/outlines.json`));
-  if (!layer) return undefined;
-  const features = await outlines(layer, slide);
+  const features = image && (await published(env, p, p.slides.find((s) => s.image === image)));
   return features && { revision: 1, features };
+}
+
+/** A slide's outlines as a FeatureCollection; undefined and null as above. */
+async function published(env, p, slide) {
+  const layer = slide?.outlines && (await list(env, `${p.dataset.id}/outlines.json`));
+  return layer ? outlines(layer, slide) : undefined;
 }
 
 /** `null` as the answer itself, not as "not here". */

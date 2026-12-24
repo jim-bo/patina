@@ -1762,6 +1762,11 @@ impl State {
     fn ensure_measurements(&mut self) {
         #[cfg(target_arch = "wasm32")]
         {
+            // They are matched to the cells by id: before those are here
+            // they would match none, and be lost.
+            if self.pending_detections.is_some() {
+                return;
+            }
             let Some(m) = self.pending_measurements.take() else {
                 return;
             };
@@ -6216,8 +6221,11 @@ impl ViewerApp {
             return Err(format!("no command {id}"));
         };
         // A panel the person opens fetches them in the background instead
-        // (poll_measurements), so the page does not stall.
-        if reads_measurements(id) && !(source == Source::User && id.ends_with(".panel")) {
+        // (poll_measurements), so the page does not stall; the page reads
+        // again when they come.
+        if reads_measurements(id)
+            && !(source == Source::User && (id.ends_with(".panel") || page_reads_again(id)))
+        {
             self.state.ensure_measurements();
         }
         self.state.actor = source;
@@ -9307,6 +9315,8 @@ impl ViewerApp {
                 "redo": s.label_of_redo(),
                 "detections": sl.detections.len(),
                 "detections_loading": s.detections_loading(),
+                // They come once something shows them (the Cells task).
+                "measurements_pending": s.measurements_pending(),
                 // Bumped when cells are added, removed or re-classified,
                 // so a cell table or gating panel knows to re-read.
                 "cells_rev": sl.detections.generation(),
@@ -13086,6 +13096,20 @@ fn reads_measurements(id: &str) -> bool {
         .iter()
         .any(|p| id.starts_with(p))
         || matches!(id, "layers.describe" | "objects.get" | "objects.properties")
+}
+
+/// What the HTML page around the browser's canvas reads by itself, and again
+/// whenever the slide's cells change (`cells_rev`), as they do when their
+/// measurements arrive.
+fn page_reads_again(id: &str) -> bool {
+    matches!(
+        id,
+        "objects.get"
+            | "detections.summary"
+            | "detections.table"
+            | "multiplex.markers"
+            | "multiplex.gating"
+    )
 }
 
 /// The app icon for About, decoded the first time and then kept.

@@ -5,6 +5,7 @@
   // re-classified by the viewer on every change, as on the desktop.
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { act, keys } from "../lib/shell.svelte.js";
+  import { publicSite, viewOnly } from "../lib/session.svelte.js";
 
   const rev = $derived(keys.cells);
   const slideKey = $derived(keys.slide);
@@ -18,6 +19,10 @@
   });
   // Gating needs each marker's intensity in each cell.
   const measured = $derived(markers.filter((m) => m.measurements?.length));
+  // They come after the cells do.
+  const coming = $derived(!!viewer.page?.slide?.measurements_pending);
+  // A public site runs no analysis, in a person's own projects either.
+  const canMeasure = $derived(!publicSite() && !viewOnly());
   let measuring = $state(false);
   async function measure() {
     measuring = true;
@@ -135,8 +140,12 @@
   <h3 id="gate-h">Markers</h3>
   <p class="facts">Set where each marker turns positive. Cells are re-classified as you go.</p>
   {#if markers.length && !measured.length}
-    <p class="facts">The cells have no marker intensities yet.</p>
-    <button class="solid" aria-disabled={measuring} onclick={() => !measuring && measure()}>{measuring ? "Measuring…" : "Measure the markers"}</button>
+    {#if coming}
+      <p class="facts" role="status">Loading each cell's marker intensities…</p>
+    {:else}
+      <p class="facts">The cells have no marker intensities{canMeasure ? " yet" : ", so there is nothing to gate"}.</p>
+      {#if canMeasure}<button class="solid" aria-disabled={measuring} onclick={() => !measuring && measure()}>{measuring ? "Measuring…" : "Measure the markers"}</button>{/if}
+    {/if}
   {/if}
   <ul class="markers">
     {#each measured as m (m.marker)}

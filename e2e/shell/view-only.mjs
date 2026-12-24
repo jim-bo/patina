@@ -256,12 +256,12 @@ process.on("exit", () => http.close());
 const SECRET = "e2e-".padEnd(40, "x");
 const accountsPort = port + 800;
 // As of someone who signs in with an e-mail address.
-const LONG_NAME = "jo.with-quite-a-long-name@pathology.example.org";
+const LONG_NAME = "jo.withquitealongname@pathologydepartment.example.org";
 async function startAccounts() {
   const dir = mkdtempSync(join(tmpdir(), "patina-accounts-"));
   writeFileSync(join(dir, "proxy.secret"), SECRET);
   writeFileSync(join(dir, "server.toml"), `[server]\ntrusted_proxy = "worker"\nproxy_secret_file = ${JSON.stringify(join(dir, "proxy.secret"))}\n[limits]\npersonal_groups = true\nmax_projects_per_user = 5\nanalysis_admins_only = true\n`);
-  execFileSync(bin, ["--data", dir, "user", "add", "jo", "--name", LONG_NAME], { env: { ...process.env, PATINA_PASSWORD: PASSWORD }, stdio: "inherit" });
+  execFileSync(bin, ["--data", dir, "user", "add", LONG_NAME], { env: { ...process.env, PATINA_PASSWORD: PASSWORD }, stdio: "inherit" });
   const accounts = spawn(bin, ["--data", dir, "--addr", `127.0.0.1:${accountsPort}`, "--https-proxy"], { stdio: ["ignore", "pipe", "inherit"] });
   process.on("exit", () => accounts.kill());
   await new Promise((ok) => accounts.stdout.on("data", (d) => String(d).includes("Patina server on") && ok()));
@@ -271,7 +271,7 @@ async function sessionCookie() {
   const r = await realFetch(`${env.ACCOUNTS_ORIGIN}/api/v1/auth/session`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-patina-csrf": "1", "x-patina-proxy-secret": SECRET },
-    body: JSON.stringify({ login: "jo", password: PASSWORD, client: "e2e" }),
+    body: JSON.stringify({ login: LONG_NAME, password: PASSWORD, client: "e2e" }),
   });
   const [name, value] = r.headers.getSetCookie()[0].split(";")[0].split("=");
   return { name, value, url: siteOrigin.replace("http:", "https:"), secure: true, httpOnly: true, sameSite: "Lax" };
@@ -433,6 +433,38 @@ try {
     await page.waitForTimeout(1500);
     await shot(page, "cells");
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+    await context.close();
+  }
+
+  // ---- the cells' measurements come after the cells, however slow those
+  // are, and never hold up the page; without any there is no way offered to
+  // make them, which this site can't ----
+  for (const measured of [true, false]) {
+    const { page, context } = await freshPage();
+    await page.addInitScript(() => {
+      window.held = [];
+      const open = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (method, url, later, ...rest) {
+        if (later === false && String(url).includes("/detections")) window.held.push(url);
+        return open.call(this, method, url, later, ...rest);
+      };
+    });
+    await page.route(/part=outlines/, async (route) => { await new Promise((ok) => setTimeout(ok, 3000)); await route.continue(); });
+    if (!measured) await page.route(/part=values/, (route) => route.fulfill({ status: 204 }));
+    await page.goto(`${siteOrigin}/app/#/projects/${pid}/slides/${M}`);
+    await waitFor(page, () => window.patina?.page?.()?.slide?.detections > 100);
+    await page.locator('nav[aria-label="Task"]').getByRole("button", { name: "Cells", exact: true }).click();
+    const card = page.locator("section.card.left");
+    await card.getByRole("heading", { name: "Markers" }).waitFor({ timeout: 30000 });
+    const seen = measured ? card.locator("ul.markers li").first() : card.getByText(/no marker intensities, so/);
+    await seen.waitFor({ timeout: 15000 }).catch(() => check(false, `${measured ? "the cells' markers never show" : "cells without measurements don't say so"}`));
+    if (measured) {
+      await card.getByRole("button", { name: /not gated/ }).first().click();
+      await card.locator("svg.hist rect").first().waitFor({ timeout: 10000 }).catch(() => check(false, "a marker has no histogram"));
+    }
+    check(!(await card.getByRole("button", { name: /Measure the markers/ }).count()), "a visitor is offered to measure the markers");
+    check(!(await page.evaluate(() => window.held.length)), "the page stood still while it fetched the measurements");
+    await shot(page, measured ? "markers" : "markers-none");
     await context.close();
   }
 
@@ -773,6 +805,11 @@ try {
       await waitFor(page, async () => { const s = await window.patina.state(); return !s.tiles_loading && s.tile_errors === 0; });
       check((await taskNames(page)).includes("Annotate"), `one's own project has the tasks ${await taskNames(page)}`);
 
+      // What its publisher outlined came along, and stays theirs.
+      const stored = () => page.evaluate(async ([p, s]) => (await (await fetch(`/api/v1/projects/${p}/slides/${s}/annotations`)).json()).features.features, [place.project, place.slide]);
+      const brought = await stored();
+      check(brought.length === 1 && brought[0].id === "catalog-made-up-l-0" && brought[0].properties.isLocked && brought[0].properties.catalogInfo.maker === "Someone", `the slide's published outlines in the project: ${JSON.stringify(brought)}`);
+
       // Draw, find it saved after a reload, and save it as a file.
       await page.evaluate(() => window.patina.run("objects.add", { rectangle: [2000, 2000, 9000, 7000], name: "Mine" }));
       await waitFor(page, async () => (await (await fetch(`/api/v1/projects/${window.patina.page().place.project}/slides/${window.patina.page().place.slide}/annotations`)).text()).includes("Mine"));
@@ -783,6 +820,36 @@ try {
       check(file.suggestedFilename() === "MADE-UP-1.geojson" && readFileSync(await file.path(), "utf8").includes("Mine"), `the export is ${file.suggestedFilename()}`);
       await page.waitForTimeout(500);
       await shot(page, `accounts-viewer${tag}`);
+
+      // Whoever drew it, however long their address, is clear of the bin.
+      const { id: mineId } = (await stored()).find((f) => f.properties.name === "Mine");
+      await page.evaluate((id) => window.patina.run("objects.select", { ids: [id] }), mineId);
+      // On a phone they show once the list is put away.
+      if (phone) await page.getByRole("button", { name: "Close panel" }).click().then(() => page.evaluate((id) => window.patina.run("objects.select", { ids: [id] }), mineId));
+      const bin = page.getByRole("button", { name: "Delete Mine" }).first();
+      if (await bin.waitFor({ timeout: 10000 }).then(() => true, () => false)) {
+        const who = page.locator(".details .facts", { hasText: LONG_NAME }).first();
+        const [text, button] = [await who.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right; }), await bin.boundingBox()];
+        check(text <= button.x + 1, `who drew it (to ${text}) covers the bin (from ${button.x})${tag}`);
+        await shot(page, `accounts-details${tag}`);
+      } else check(false, `no details of a selected annotation${tag}`);
+
+      // Write a note about it, which is there after a reload.
+      const review = async () => page.locator(phone ? "nav.dock" : 'nav[aria-label="Task"]').getByRole("button", { name: /Review/ }).click({ timeout: 60000 });
+      await review();
+      const box = page.getByRole("textbox", { name: "Write a note" });
+      if (await box.waitFor({ timeout: 10000 }).then(() => true, () => false)) {
+        await page.getByText("About the selected annotation").waitFor({ timeout: 5000 });
+        await box.fill("Ask about this edge");
+        await page.getByRole("button", { name: "Add note" }).click();
+        await page.locator(".notes .note").getByText("Ask about this edge").waitFor({ timeout: 10000 });
+        check((await box.inputValue()) === "", "the note's box is not emptied");
+        await waitFor(page, async ([p, s]) => (await (await fetch(`/api/v1/projects/${p}/slides/${s}/notes`)).text()).includes("Ask about this edge"), [place.project, place.slide], 10000);
+        await page.reload();
+        await review();
+        await page.locator(".notes .note").getByText("Ask about this edge").waitFor({ timeout: 60000 });
+        await shot(page, `accounts-note${tag}`);
+      } else check(false, `nowhere to write a note${tag}`);
 
       // The same slide in the catalog is still to look at only, and can be
       // added from the viewer.
@@ -796,6 +863,7 @@ try {
       await page.getByRole("dialog").getByRole("button", { name: mine, exact: true }).click();
       await page.getByText(`Already in ${mine}.`).waitFor({ timeout: 30000 });
       await page.getByRole("button", { name: "Close", exact: true }).click();
+      check((await stored()).length === 2, "adding a slide again changed what is on it");
 
       // One that can't be added says so, and can be tried again.
       await page.route(/\/slides\/from-catalog$/, (route) => route.fulfill({ status: 503, json: { error: "accounts_unavailable", message: "Accounts can't be reached right now." } }));
@@ -819,8 +887,12 @@ try {
       await page.getByRole("link", { name: "Add slides from the data catalog" }).click();
       await page.getByRole("link", { name: /Made-up tissue/ }).click();
       await page.getByRole("checkbox", { name: "Tick MADE-UP-1" }).check();
+      // The dataset is away: the slide comes, and the card says what is missing.
+      bucketAway = true;
       await page.getByRole("button", { name: `Add to ${second}` }).click();
       await page.getByText(`Added 1 slide to ${second}.`).waitFor({ timeout: 30000 });
+      check(await page.getByText(/outlines published with it could not be read/).count(), "a slide without its outlines does not say so");
+      bucketAway = false;
       const { project: secondId } = await page.getByRole("link", { name: "Open it there" }).evaluate((a) => ({ project: a.hash.split("/")[2] }));
       await page.getByRole("button", { name: "Close", exact: true }).click();
       const lists = new RegExp(`/projects/${secondId}/slides/query$`);

@@ -2,7 +2,7 @@
   // Review: step through the slide's annotations one at a time, each
   // brought into view. When a slide review is running (slides tagged for
   // review, checked for pen marks and text), decide this slide too. Below,
-  // what agents noted on the slide, to check.
+  // the notes on the slide: the person's own, and what agents said.
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { ui, act, selectedIds, pick, featureName, featureClass, keys } from "../lib/shell.svelte.js";
   import Icon from "./Icon.svelte";
@@ -50,7 +50,7 @@
     <p class="facts">Draw annotations in Annotate, then step through them here.</p>
   {/if}
 
-  <h3>Agent notes</h3>
+  <h3>Notes</h3>
   <Notes />
 
   {#if running}

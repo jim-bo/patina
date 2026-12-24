@@ -5,6 +5,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import worker, { reset } from "../src/worker.js";
+import { MAX_POINTS, keepable } from "../src/outlines.js";
 
 const SECRET = "0123456789abcdef0123456789abcdef";
 const COOKIE = "__Host-patina_session=token";
@@ -215,6 +216,72 @@ test("a catalog slide is added by its image id, with who to credit", async () =>
     assert.equal((await add(images)).status, status, JSON.stringify(images));
   }
   assert.deepEqual(asked, []);
+});
+
+const XML = `<ASAP_Annotations><Annotations>${[0, 1].map((n) => `<Annotation Name="Annotation ${n}" Type="Polygon" PartOfGroup="Tumor"><Coordinates>${[[0, 0], [9, 0], [9, 9]].map(([x, y], i) => `<Coordinate Order="${i}" X="${x + n}" Y="${y}" />`).join("")}</Coordinates></Annotation>`).join("")}</Annotations></ASAP_Annotations>`;
+const OUTLINES = "https://b.s3.amazonaws.com/a.xml";
+
+test("the outlines published with a slide come along, once, beside what is there", async (t) => {
+  LISTS["/catalog-data/one/outlines.json"] = { prefix: "catalog-one-l", classes: {}, properties: { isLocked: true, patina: { author: "Someone", description: "d" } } };
+  LISTS["/catalog-data/one/0.json"][0].outlines = OUTLINES;
+  t.after(() => {
+    delete LISTS["/catalog-data/one/outlines.json"];
+    delete LISTS["/catalog-data/one/0.json"][0].outlines;
+  });
+  const mine = { type: "Feature", id: "mine", geometry: { type: "Point", coordinates: [1, 1] }, properties: {} };
+  let kept, xml, clash;
+  answer = (url, init) => {
+    if (String(url) === OUTLINES) return xml();
+    if (url.pathname.endsWith("/register")) return Response.json({ slides: [{ path: "s3://open/a.svs", id: "7", name: "A", existing: false }], added: 1 });
+    assert.equal(url.pathname, "/api/v1/projects/mine/slides/7/annotations");
+    if (init.method === "GET") return Response.json(kept);
+    const sent = JSON.parse(init.body);
+    if (clash-- > 0) {
+      kept = { ...kept, revision: kept.revision + 1 };
+      return problem409();
+    }
+    assert.equal(sent.base_revision, kept.revision);
+    kept = { revision: kept.revision + 1, features: sent.features };
+    return Response.json({ revision: kept.revision });
+  };
+  const problem409 = () => Response.json({ error: "conflict" }, { status: 409 });
+  const add = async () => (await (await ask("/api/v1/projects/mine/slides/from-catalog", { cookie: COOKIE, method: "POST", body: JSON.stringify({ images: [SLIDE] }) })).json()).slides[0];
+  const ids = () => kept.features.features.map((f) => f.id);
+
+  // Someone else saves in between, once.
+  [kept, xml, clash] = [{ revision: 3, features: { type: "FeatureCollection", features: [mine] } }, () => new Response(XML), 1];
+  assert.equal((await add()).outlines_missing, undefined);
+  assert.deepEqual(ids(), ["mine", "catalog-one-l-0", "catalog-one-l-1"]);
+  assert.equal(kept.features.features[1].properties.isLocked, true);
+
+  // Again: nothing is written. One deleted since comes back; the rest stay.
+  asked = [];
+  await add();
+  assert.ok(!asked.some((a) => a.method === "PUT"));
+  kept.features.features.splice(1, 1);
+  await add();
+  assert.deepEqual(ids(), ["mine", "catalog-one-l-1", "catalog-one-l-0"]);
+
+  // They can't be read, or saved: the slide is added all the same.
+  xml = () => new Response("away", { status: 503 });
+  assert.deepEqual(await add(), { path: "s3://open/a.svs", id: "7", name: "A", existing: false, outlines_missing: true });
+  [kept, xml, clash] = [{ revision: 0, features: { type: "FeatureCollection", features: [] } }, () => new Response(XML), 5];
+  assert.equal((await add()).outlines_missing, true);
+});
+
+test("an outline of more points than the server takes is thinned, and says so", () => {
+  const ring = Array.from({ length: 20001 }, (_, i) => [Math.round(9000 * Math.cos((i % 20000) * Math.PI / 10000)), Math.round(9000 * Math.sin((i % 20000) * Math.PI / 10000))]);
+  const feature = (coordinates) => ({ type: "Feature", id: "a", geometry: { type: "Polygon", coordinates: [coordinates] }, properties: { patina: { author: "x", description: "d" } } });
+  const few = feature(ring.slice(0, 100));
+  assert.equal(keepable(few), few);
+  const { geometry, properties } = keepable(feature(ring));
+  const out = geometry.coordinates[0];
+  assert.ok(out.length <= MAX_POINTS && out.length > 100, String(out.length));
+  assert.deepEqual([out[0], out.at(-1)], [ring[0], ring.at(-1)]);
+  const [, off] = properties.patina.description.match(/^d, thinned to within ([\d.]+) pixels$/);
+  // Still the circle, but for rounding.
+  assert.ok(out.every(([x, y]) => Math.abs(Math.hypot(x, y) - 9000) <= 1));
+  assert.ok(Number(off) <= 1, off);
 });
 
 test("a slide can't be added by its address, nor work started", async () => {

@@ -40,6 +40,7 @@
           {#if only(job, "waiting").length}<p class="acts"><button onclick={() => cancel(job)}>Cancel</button></p>{/if}
         {:else}
           {#if outcome(job)}<p role="status">{outcome(job)}</p>{/if}
+          {#if job.slides.some((s) => s.bare)}<p class="muted small">The outlines published with {job.slides.length === 1 ? "it" : what(job.slides.filter((s) => s.bare).length)} could not be read just now. Add {job.slides.length === 1 ? "it" : "them"} again later to bring the outlines.</p>{/if}
           {#if failed.length}<p class="error" role="alert">{what(failed.length)} could not be added: {failed[0].error}</p>{/if}
           <p class="acts">
             {#if outcome(job)}
