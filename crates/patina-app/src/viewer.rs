@@ -3079,6 +3079,12 @@ impl State {
     }
 
     fn with_viewport(&mut self, f: impl FnOnce(&mut Viewport, &SlideInfo, Rect, f64)) {
+        if let Some(compare::OnCanvas::Pane(k)) = self.compare.target
+            && self.compare.pane_count() > 1
+        {
+            self.with_pane_viewport(k, f);
+            return;
+        }
         let (screen, ppp, clear) = (self.screen, self.ppp, self.clear());
         if let Some(s) = &mut self.slide {
             let info = s.info().clone();
@@ -3351,24 +3357,33 @@ impl Viewer for State {
     }
 
     fn zoom_by(&mut self, factor: f64) {
-        let mid = self.clear().center();
+        let mid = self
+            .target_screen()
+            .unwrap_or_else(|| self.clear())
+            .center();
         self.with_viewport(|vp, info, screen, _| vp.zoom_at(mid, factor, info, screen));
     }
 
     fn zoom_to_fit(&mut self) {
-        let clear = self.clear();
+        let clear = self.target_screen().unwrap_or_else(|| self.clear());
         self.with_viewport(|vp, info, screen, _| {
             *vp = Viewport::fit_clear(info, screen, clear);
         });
         // Fitted on purpose: stay fitted while the canvas changes size,
-        // until the view is moved.
+        // until the view is moved. Only the main slide does this.
+        if matches!(self.target(), compare::OnCanvas::Pane(k) if k > 0) {
+            return;
+        }
         if let Some(s) = &mut self.slide {
             s.auto_fit = s.viewport.map(|vp| (clear, vp));
         }
     }
 
     fn zoom_to_native(&mut self) {
-        let mid = self.clear().center();
+        let mid = self
+            .target_screen()
+            .unwrap_or_else(|| self.clear())
+            .center();
         self.with_viewport(|vp, info, screen, ppp| {
             let factor = (1.0 / ppp) / vp.zoom;
             vp.zoom_at(mid, factor, info, screen);
@@ -3685,8 +3700,6 @@ impl Viewer for State {
     }
 
     fn open_project_slide(&mut self, slide: &str) -> Result<(), String> {
-        // Errors about the slide before would sit over this one's sheet.
-        self.toasts.clear_errors();
         self.sheet_epoch += 1;
         let p = self.project.as_ref().ok_or("no project is open")?;
         let (store, id) = (p.store.clone(), p.id.clone());
@@ -11514,6 +11527,14 @@ impl eframe::App for ViewerApp {
         #[cfg(target_arch = "wasm32")]
         let below = 0.0;
         let side = self.state.side_width;
+        // And above the overview map, which stays usable under an error.
+        let window = to_rect(ctx.content_rect());
+        let below = match self.state.overview_screen {
+            Some(r) if r.center().x > window.center().x && r.center().y > window.center().y => {
+                ((window.max.y - r.min.y) as f32 - 32.0).max(below)
+            }
+            _ => below,
+        };
         self.state.toasts.show(&ctx, now, [side, below]);
         self.state.project_autosave(now, false);
         if !self.state.put_away.is_empty() {
