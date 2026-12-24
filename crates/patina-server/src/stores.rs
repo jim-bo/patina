@@ -2,10 +2,10 @@
 //! settings file).
 //!
 //! Without the section that is SQLite, in the data folder. The other choice
-//! is documents ([`crate::docs`]) in Firestore or MongoDB, with the large
-//! pieces in a Cloud Storage bucket or a folder.
+//! is documents ([`crate::docs`]) in Firestore, MongoDB or PostgreSQL, with
+//! the large pieces in a Cloud Storage bucket or a folder.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use patina_core::{PatinaError, Result};
@@ -27,6 +27,7 @@ pub enum Backend {
     /// Firestore, in its MongoDB-compatible form.
     Firestore,
     Mongodb,
+    Postgres,
 }
 
 /// `[database]`.
@@ -34,14 +35,20 @@ pub enum Backend {
 #[serde(deny_unknown_fields, default)]
 pub struct DatabaseConfig {
     pub backend: Backend,
-    /// The database's address, `mongodb://...`.
+    /// The database's address, `mongodb://...` or `postgres://...`.
     pub address: Option<String>,
     /// The environment variable that holds the address, for one with a
     /// password in it.
     pub address_env: Option<String>,
+    /// Or the file that holds it.
+    pub address_file: Option<PathBuf>,
     /// The database's name (default `patina`). Firestore's is the id it was
-    /// made with.
+    /// made with. In PostgreSQL it is the schema the tables are in; the
+    /// address names the database.
     pub name: Option<String>,
+    /// PostgreSQL: the certificate (PEM) of the in-house authority that
+    /// signed the database's.
+    pub ca_file: Option<PathBuf>,
     /// Where large pieces go: `gs://BUCKET/FOLDER`, or a folder.
     pub files: Option<String>,
 }
@@ -53,7 +60,9 @@ impl std::fmt::Debug for DatabaseConfig {
             .field("backend", &self.backend)
             .field("address", &self.address.as_ref().map(|_| "..."))
             .field("address_env", &self.address_env)
+            .field("address_file", &self.address_file)
             .field("name", &self.name)
+            .field("ca_file", &self.ca_file)
             .field("files", &self.files)
             .finish()
     }
@@ -77,19 +86,26 @@ impl DatabaseConfig {
     pub fn open(&self, dir: &Path) -> Result<Stores> {
         if self.backend == Backend::Sqlite {
             let set = [&self.address, &self.address_env, &self.name, &self.files];
-            if set.iter().any(|s| s.is_some()) {
+            let paths = [&self.address_file, &self.ca_file];
+            if set.iter().any(|s| s.is_some()) || paths.iter().any(|p| p.is_some()) {
                 return Err(wrong(
-                    "address, address_env, name and files are only for backend = \"firestore\" or \"mongodb\"",
+                    "address, address_env, address_file, name, ca_file and files are only for the other backends: \"firestore\", \"mongodb\" and \"postgres\"",
                 ));
             }
             return Ok(Stores::sqlite(dir));
         }
-        let address = match (&self.address, &self.address_env) {
-            (Some(a), None) => a.clone(),
-            (None, Some(env)) => {
+        let address = match (&self.address, &self.address_env, &self.address_file) {
+            (Some(a), None, None) => a.clone(),
+            (None, Some(env), None) => {
                 std::env::var(env).map_err(|_| wrong(format!("address_env: {env} is not set")))?
             }
-            _ => return Err(wrong("needs either address or address_env")),
+            (None, None, Some(f)) => std::fs::read_to_string(f)
+                .map_err(|e| wrong(format!("address_file: {}: {e}", f.display())))?
+                .trim()
+                .to_owned(),
+            _ => {
+                return Err(wrong("needs either address, address_env or address_file"));
+            }
         };
         let name = self.name.as_deref().unwrap_or("patina");
         // Said outright, because the data folder of a server in the cloud is
@@ -98,31 +114,69 @@ impl DatabaseConfig {
             wrong("needs files, where large pieces go: gs://BUCKET/FOLDER, or a folder")
         })?;
         if files.starts_with("gs://") {
-            documents(&address, name, Bucket::open(files)?)
+            self.documents(&address, name, Bucket::open(files)?)
         } else if files.contains("://") {
             Err(wrong(format!(
                 "files: {files:?} is not gs://... or a folder"
             )))
         } else {
-            documents(&address, name, Folder::new(&dir.join(files)))
+            self.documents(&address, name, Folder::new(&dir.join(files)))
         }
+    }
+
+    fn documents(
+        &self,
+        address: &str,
+        name: &str,
+        files: impl crate::docs::Files + 'static,
+    ) -> Result<Stores> {
+        if self.backend == Backend::Postgres {
+            let ca = self.ca_file.as_ref().map(|f| {
+                std::fs::read(f).map_err(|e| wrong(format!("ca_file: {}: {e}", f.display())))
+            });
+            return postgres(address, name, ca.transpose()?, files);
+        }
+        if self.ca_file.is_some() {
+            return Err(wrong("ca_file is only for backend = \"postgres\""));
+        }
+        mongodb(address, name, files)
     }
 }
 
 #[cfg(feature = "firestore")]
-fn documents(
-    address: &str,
-    name: &str,
-    files: impl crate::docs::Files + 'static,
-) -> Result<Stores> {
+fn mongodb(address: &str, name: &str, files: impl crate::docs::Files + 'static) -> Result<Stores> {
     let db = crate::sync::wait(crate::docs::mongo::Mongo::open(address, name))?;
     Ok(Stores::documents(Docs::new(db, files)))
 }
 
 #[cfg(not(feature = "firestore"))]
-fn documents(_: &str, _: &str, _: impl crate::docs::Files + 'static) -> Result<Stores> {
+fn mongodb(_: &str, _: &str, _: impl crate::docs::Files + 'static) -> Result<Stores> {
     Err(wrong(
         "this Patina was built without Firestore and MongoDB (cargo feature firestore)",
+    ))
+}
+
+#[cfg(feature = "postgres")]
+fn postgres(
+    address: &str,
+    name: &str,
+    ca: Option<Vec<u8>>,
+    files: impl crate::docs::Files + 'static,
+) -> Result<Stores> {
+    use crate::docs::postgres::Postgres;
+    let db = crate::sync::wait(Postgres::open(address, name, ca.as_deref()))?;
+    Ok(Stores::documents(Docs::new(db, files)))
+}
+
+#[cfg(not(feature = "postgres"))]
+fn postgres(
+    _: &str,
+    _: &str,
+    _: Option<Vec<u8>>,
+    _: impl crate::docs::Files + 'static,
+) -> Result<Stores> {
+    Err(wrong(
+        "this Patina was built without PostgreSQL (cargo feature postgres)",
     ))
 }
 
@@ -189,6 +243,10 @@ mod tests {
         assert!(said(&s3).contains("s3://b"), "{}", said(&s3));
         let env = "backend = 'mongodb'\naddress_env = 'PATINA_NOT_SET'";
         assert!(said(env).contains("PATINA_NOT_SET is not set"));
+        let file = "backend = 'postgres'\naddress_file = '/not/there'";
+        assert!(said(file).contains("address_file: /not/there"));
+        let ca = format!("{to}\nfiles = 'files'\nca_file = 'ca.crt'");
+        assert!(said(&ca).contains("only for backend = \"postgres\""));
     }
 
     #[test]

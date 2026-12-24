@@ -55,6 +55,10 @@ openidconnect = { version = "4.1", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 toml = "1"
 mongodb = { version = "3.11", default-features = false, features = ["compat-3-0-0", "gcp-oidc", "rustls-tls"], optional = true }
+tokio-postgres = { version = "0.7", optional = true }
+deadpool-postgres = { version = "0.15", optional = true }
+tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["ring"], optional = true }
+rustls-platform-verifier = { version = "0.7", optional = true }
 # The server's own pages (landing, sign-in), themeable without Rust.
 utoipa = { version = "6", features = ["preserve_order", "preserve_path_order", "non_strict_integers"] }
 minijinja = { version = "3", features = ["serde", "urlencode"] }
@@ -73,6 +77,8 @@ metal = ["patina-analysis/metal"]
 # Keep the records in Firestore (its MongoDB-compatible form) or in MongoDB.
 # For servers; the desktop app is built without it.
 firestore = ["dep:mongodb"]
+# Keep the records in PostgreSQL. The published server image has it.
+postgres = ["dep:tokio-postgres", "dep:deadpool-postgres", "dep:tokio-postgres-rustls", "dep:rustls-platform-verifier"]
 
 # One program for nearly all tests (tests/all.rs), and these on their own.
 [[test]]

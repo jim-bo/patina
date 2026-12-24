@@ -1,0 +1,37 @@
+# Optional: the records in PostgreSQL instead of files, in a database that runs
+# here. `setup.sh --with-postgres` adds this file to COMPOSE_FILE in .env. A
+# database that your site already runs needs no file of its own: see
+# `setup.sh --database`.
+
+services:
+  patina:
+    depends_on:
+      database: { condition: service_healthy }
+    networks:
+      records:
+
+  database:
+    image: ${DATABASE_IMAGE:-postgres:17-alpine}
+    restart: unless-stopped
+    profiles: [server]
+    env_file: [secrets/database/database.env]
+    environment:
+      POSTGRES_USER: patina
+      POSTGRES_DB: patina
+    volumes:
+      - ./database:/var/lib/postgresql/data
+    # Only the server reaches it, which is why it goes without encryption.
+    networks: [records]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "patina", "-h", "127.0.0.1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+    logging:
+      driver: json-file
+      options: { max-size: 20m, max-file: "5" }
+
+networks:
+  records:
+    internal: true

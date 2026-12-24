@@ -9,3 +9,4 @@
 /config/server.toml
 /config/storage.toml
 /keycloak-db/
+/database/

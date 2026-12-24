@@ -2141,3 +2141,280 @@ mod mongodb {
         });
     }
 }
+
+/// The same on a real PostgreSQL. Each test makes a schema of its own in the
+/// database at `PATINA_TEST_POSTGRES`, such as
+/// `postgres://postgres:test@127.0.0.1:5432/postgres?sslmode=disable`.
+#[cfg(feature = "postgres")]
+mod postgres {
+    use super::*;
+    use patina_server::docs::memory::Memory;
+    use patina_server::docs::{
+        Body, Change, Doc, Docs, Driver, Folder, Op, Projects, Query, Was, postgres::Postgres,
+    };
+    use serde_json::json;
+
+    async fn database() -> Postgres {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static N: AtomicU32 = AtomicU32::new(0);
+        let address = std::env::var("PATINA_TEST_POSTGRES").expect(
+            "set PATINA_TEST_POSTGRES to the address of a PostgreSQL, or leave out the feature postgres",
+        );
+        let name = format!(
+            "patina-test-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        );
+        Postgres::open(&address, &name, None).await.unwrap()
+    }
+
+    async fn docs() -> (Docs, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        (Docs::new(database().await, Folder::new(dir.path())), dir)
+    }
+
+    async fn open() -> (Db, tempfile::TempDir) {
+        let (d, dir) = docs().await;
+        (Db::new(d), dir)
+    }
+
+    async fn contents() -> (Contents, tempfile::TempDir) {
+        let (d, dir) = docs().await;
+        (Arc::new(Projects::new(d)), dir)
+    }
+
+    async fn jobs() -> (JobList, tempfile::TempDir) {
+        let (d, dir) = docs().await;
+        (Arc::new(d), dir)
+    }
+
+    async fn access() -> (Access, tempfile::TempDir) {
+        let (d, dir) = docs().await;
+        (Arc::new(d), dir)
+    }
+
+    every_database_must!(open, jobs, access);
+    every_projects_contents_must!(contents);
+
+    fn op(id: &str, was: Was, change: Change) -> Op {
+        Op {
+            kind: "slide",
+            id: id.into(),
+            was,
+            change,
+        }
+    }
+
+    fn body(v: serde_json::Value) -> Change {
+        let serde_json::Value::Object(b) = v else {
+            unreachable!()
+        };
+        Change::Put(b)
+    }
+
+    /// Every question gets the answer that the driver in memory gives.
+    #[test]
+    fn questions_are_answered_as_in_memory() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let dbs: [Box<dyn Driver>; 2] =
+                [Box::new(Memory::default()), Box::new(database().await)];
+            let rows = [
+                json!({ "project": "p", "seq": 2, "case": "b", "tags": ["x", "y"], "at": "2026-01-02" }),
+                json!({ "project": "p", "seq": 10, "case": "B", "tags": [], "at": "2026-01-10" }),
+                json!({ "project": "p", "seq": 1, "case": "é", "tags": ["y"], "noted": true }),
+                json!({ "project": "q", "seq": 3, "case": "a-b", "tags": ["x'\"$1"], "at": null }),
+                json!({ "project": "q", "seq": 4.5, "case": "a a", "text": "NUL \0 \u{E000}0" }),
+                json!({ "project": 5, "seq": -1, "case": "", "at": 7, "big": i64::MAX }),
+            ];
+            let list = |f: fn() -> Query| f;
+            let questions = [
+                list(|| Query::all().by("seq")),
+                || Query::all().by("case"),
+                || Query::all().latest("case"),
+                || Query::all().latest("seq").limit(2),
+                || Query::all().by("seq").limit(0),
+                || Query::of("project", "p").by("seq"),
+                || Query::of("project", 5),
+                || Query::of("tags", "y").by("seq"),
+                || Query::of("tags", "x'\"$1"),
+                || Query::of("noted", true).and("project", "p"),
+                || Query::of("missing", "p"),
+                || Query::of("text", "NUL \0 \u{E000}0"),
+                || Query::of("project", "p").above("seq", 1).below("seq", 10),
+                || Query::all().from("at", "2026-01-02").by("seq"),
+                || Query::all().below("at", "2026-01-1").by("seq"),
+                || Query::all().above("at", 0),
+                || Query::all().by("seq").without(&["tags", "text", "none"]),
+            ];
+            let mut said: Vec<Vec<Vec<Doc>>> = Vec::new();
+            for db in &dbs {
+                let ops = rows.iter().enumerate().map(|(i, r)| {
+                    op(&format!("id|{i}"), Was::Missing, body(r.clone()))
+                });
+                assert!(db.commit(ops.collect(), 1).await.unwrap());
+                let mut answers = Vec::new();
+                for q in questions {
+                    let found = db.find("slide", q()).await.unwrap();
+                    if q().limit.is_none() {
+                        assert_eq!(db.count("slide", q()).await.unwrap(), found.len());
+                    }
+                    answers.push(found);
+                }
+                said.push(answers);
+            }
+            for (i, (a, b)) in said[0].iter().zip(&said[1]).enumerate() {
+                assert_eq!(a, b, "question {i}");
+            }
+            // A field that is looked up as one value must not become a list:
+            // it would not be found.
+            let wrong = op("w", Was::Any, body(json!({ "project": ["p"] })));
+            assert!(dbs[1].commit(vec![wrong], 2).await.is_err());
+        });
+    }
+
+    /// Of many commits that read the same, one goes through; and commits of
+    /// the same documents in any order do not lock each other out.
+    #[test]
+    fn a_commit_goes_through_whole_or_not_at_all() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let db = Arc::new(database().await);
+            let v = |n: i64| body(json!({ "seq": n }));
+            let first = ["a", "b"].map(|id| op(id, Was::Missing, v(0)));
+            assert!(db.commit(first.to_vec(), 1).await.unwrap());
+            for (ops, why) in [
+                (
+                    vec![op("a", Was::At(1), v(1)), op("b", Was::At(9), v(1))],
+                    "b changed",
+                ),
+                (
+                    vec![op("a", Was::At(1), v(1)), op("b", Was::Missing, v(1))],
+                    "b is there",
+                ),
+                (
+                    vec![
+                        op("a", Was::At(1), v(1)),
+                        op("c", Was::At(1), Change::Delete),
+                    ],
+                    "c is not",
+                ),
+                (
+                    vec![op("a", Was::At(1), v(1)), op("c", Was::At(1), Change::Hold)],
+                    "c is not",
+                ),
+            ] {
+                assert!(!db.commit(ops, 5).await.unwrap(), "{why}");
+            }
+            let same = db.find("slide", Query::all()).await.unwrap();
+            assert!(same.iter().all(|d| d.rev == 1), "{same:?}");
+
+            let mut all = tokio::task::JoinSet::new();
+            for n in 0..40 {
+                let db = db.clone();
+                let mut ops = vec![
+                    op("a", Was::At(1), v(n)),
+                    op("b", Was::At(1), Change::Hold),
+                    op("new", Was::Missing, v(n)),
+                ];
+                if n % 2 == 0 {
+                    ops.reverse();
+                }
+                all.spawn(async move { db.commit(ops, 100 + n).await.unwrap() });
+            }
+            let done = all.join_all().await;
+            assert_eq!(done.iter().filter(|d| **d).count(), 1);
+            let now = db.find("slide", Query::all()).await.unwrap();
+            assert_eq!(now.len(), 3);
+            assert!(now.iter().all(|d| d.rev == now[0].rev), "{now:?}");
+
+            let gone = ["a", "new", "never"].map(|id| op(id, Was::Any, Change::Delete));
+            assert!(db.commit(gone.to_vec(), 200).await.unwrap());
+            let left: Vec<Doc> = db.find("slide", Query::all()).await.unwrap();
+            assert_eq!(left.len(), 1);
+            assert_eq!(left[0].body, Body::from_iter([("seq".into(), json!(0))]));
+        });
+    }
+
+    /// As when the database is restarted under a running server.
+    #[test]
+    fn a_connection_that_ended_is_made_again() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let db = Arc::new(database().await);
+            let put = |rev| op("a", Was::Any, body(json!({ "seq": rev })));
+            assert!(db.commit(vec![put(1)], 1).await.unwrap());
+            for rev in 2..6 {
+                db.end_connections().await.unwrap();
+                assert_eq!(db.count("slide", Query::all()).await.unwrap(), 1);
+                db.end_connections().await.unwrap();
+                assert!(db.commit(vec![put(rev)], rev).await.unwrap());
+            }
+        });
+    }
+
+    /// Everything but the large pieces is in the database.
+    #[test]
+    fn a_server_starts_again_with_an_empty_data_folder() {
+        use patina_server::{Config, Server, cli, stores::DatabaseConfig, wait};
+
+        let files = tempfile::tempdir().unwrap();
+        let start = || {
+            let data = tempfile::tempdir().unwrap();
+            let toml = format!(
+                "[database]\nbackend = 'postgres'\naddress_env = 'PATINA_TEST_POSTGRES'\nname = 'patina-test-{}-again'\nfiles = '{}'\n",
+                std::process::id(),
+                files.path().display(),
+            );
+            std::fs::write(data.path().join("server.toml"), &toml).unwrap();
+            let section: toml::Table = toml.parse().unwrap();
+            let database: DatabaseConfig = section["database"].clone().try_into().unwrap();
+            let cfg = Config {
+                data_dir: data.path().to_owned(),
+                database,
+                ..Config::default()
+            };
+            (Server::new(cfg).unwrap(), data)
+        };
+        let (first, data) = start();
+        let run = |words: &str| {
+            let mut args = vec!["--data".to_owned(), data.path().display().to_string()];
+            args.extend(words.split(' ').map(str::to_owned));
+            assert_eq!(cli::server_main(args), 0, "{words}");
+        };
+        run("group add lab --level private");
+        run("access-log verify");
+        let lab = wait(first.db.list_groups()).unwrap();
+        assert!(lab.iter().any(|g| g.name == "lab"), "{lab:?}");
+        wait(first.db.create_user("alice", "", None, false)).unwrap();
+        for f in ["server.db", "jobs.db", "access.db"] {
+            assert!(!data.path().join(f).exists(), "{f}");
+        }
+        drop((first, data));
+
+        let (second, _data) = start();
+        assert!(wait(second.db.login_exists("alice")).unwrap());
+    }
+
+    #[test]
+    fn several_servers_write_one_log() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, _dir) = docs().await;
+            let servers = [d.another_server(), d.another_server(), d];
+            super::several_servers_write_one_log(servers).await;
+        });
+    }
+
+    #[test]
+    fn no_file_is_left_behind() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, dir) = docs().await;
+            super::no_file_is_left_behind(d, dir.path()).await;
+        });
+    }
+
+    #[test]
+    fn a_slide_removed_while_it_changes_leaves_nothing() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, dir) = docs().await;
+            super::a_slide_removed_while_it_changes_leaves_nothing(d, dir.path()).await;
+        });
+    }
+}

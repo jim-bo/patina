@@ -215,9 +215,11 @@ exactly where the picture draws nuclei.
 Docker Compose the way a site would: server, worker, a slide in a bucket, a
 worker alone, and a backup restored on a network with no way out. A second part
 signs people in through a Keycloak that the setup runs, in PHI mode, and then
-connects another server to that Keycloak, as one that was already there. Each
-part takes a minute or two (`--part site` or `--part patient-data` for one).
-They use the published server image unless `--image` names another.
+connects another server to that Keycloak, as one that was already there. A
+third keeps the records in PostgreSQL, restarts it, and restores a backup into
+another one. Each part takes a minute or two (`--part site`, `patient-data` or
+`postgres` for one). They use the published server image unless `--image` names
+another; `--server target/release/patina-server` puts your own build in it.
 
 **Layout run.** `node e2e/layout/run.mjs` starts `patina-server` on a copy of
 that data with the browser build and walks the key screens at laptop and
@@ -274,13 +276,15 @@ together, so they have a machine of their own. The last job,
 auto-merge waits for. The tests run with
 [cargo-nextest](https://nexte.st), all crates side by side and each test in
 its own process; `cargo test` runs the same tests, more slowly. Orthanc,
-Slurm and MongoDB, which a few tests need, are installed while the tests
+Slurm, MongoDB and PostgreSQL, which a few tests need, are installed while the tests
 compile (`scripts/ci-test-services.sh`). To run the tests of the records on a
-MongoDB of your own, which has to be a replica set:
+MongoDB of your own, which has to be a replica set, or on a PostgreSQL:
 
 ```sh
 PATINA_TEST_MONGODB='mongodb://127.0.0.1:27017/?replicaSet=rs0' \
   cargo test -p patina-server --features firestore --test all records::
+PATINA_TEST_POSTGRES='postgres://postgres:test@127.0.0.1:5432/postgres?sslmode=disable' \
+  cargo test -p patina-server --features postgres --test all records::
 ```
 
 `scripts/gcp-firestore-test.mjs` runs the same tests on Firestore and Cloud

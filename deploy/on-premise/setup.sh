@@ -13,6 +13,14 @@
 #         --with-keycloak
 #             no Keycloak yet: run one here, beside Patina
 #
+#       The records are files in data/ unless the first run has one of these:
+#
+#         --with-postgres
+#             a PostgreSQL that runs here, beside Patina
+#         --database FILE
+#             the PostgreSQL you already run. The file holds its address:
+#             postgres://USER:PASSWORD@HOST/DATABASE
+#
 #   ./setup.sh --worker-for https://patina.example.org --slides /mnt/slides
 #       A worker alone, for a Patina server elsewhere. Asks for its token,
 #       which `patina-server user token` prints there.
@@ -20,6 +28,7 @@
 #   --port N      where the server listens (default 443)
 #   --sign-in-ca FILE  the certificate of the in-house authority that signed
 #                      your Keycloak's, if one did
+#   --database-ca FILE the same for your PostgreSQL
 #   --sign-in-port N   where the Keycloak of --with-keycloak listens
 #                      (default 8443)
 #   --admin NAME  the first administrator (default admin)
@@ -32,7 +41,7 @@ set -euo pipefail
 from=$PWD
 cd "$(dirname "$0")"
 
-host="" slides="" port=443 sign_in_port=8443 keycloak=no issuer="" sign_in_ca="" admin=admin worker_for=""
+host="" slides="" port=443 sign_in_port=8443 keycloak=no issuer="" sign_in_ca="" database="" database_ca="" postgres=no admin=admin worker_for=""
 image=ghcr.io/jim-bo/patina-server:latest
 die() { echo "setup: $*" >&2; exit 1; }
 say() { echo "== $*"; }
@@ -40,6 +49,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     -h | --help) sed -n '2,/^set -/{/^set -/d;s/^# \{0,1\}//;p;}' "$(basename "$0")"; exit ;;
     --with-keycloak) keycloak=yes; shift; continue ;;
+    --with-postgres) postgres=yes; shift; continue ;;
   esac
   [ $# -ge 2 ] || die "$1 needs a value"
   case $1 in
@@ -49,6 +59,8 @@ while [ $# -gt 0 ]; do
     --sign-in) issuer=${2%/} ;;
     --sign-in-ca) sign_in_ca=$2 ;;
     --sign-in-port) sign_in_port=$2 ;;
+    --database) database=$2 ;;
+    --database-ca) database_ca=$2 ;;
     --admin) admin=$2 ;;
     --image) image=$2 ;;
     --worker-for) worker_for=$2 ;;
@@ -60,15 +72,20 @@ if [ -n "$issuer" ]; then
   [ $keycloak = no ] || die "--sign-in and --with-keycloak do not go together"
   [[ $issuer =~ ^https?://[^\ \"\|\&]+/realms/[^/\ \"\|\&]+$ ]] || die "--sign-in is a realm's address, such as https://keycloak.example.org/realms/main"
 fi
-if [ -n "$sign_in_ca" ]; then
-  [[ $sign_in_ca == /* ]] || sign_in_ca=$from/$sign_in_ca
-  [ -f "$sign_in_ca" ] || die "$sign_in_ca is not a file"
-fi
+[ -z "$database" ] || [ $postgres = no ] || die "--database and --with-postgres do not go together"
+for f in sign_in_ca database database_ca; do
+  [ -n "${!f}" ] || continue
+  [[ ${!f} == /* ]] || printf -v $f %s "$from/${!f}"
+  [ -f "${!f}" ] || die "${!f} is not a file"
+done
+[ -z "$database" ] || grep -Eq '^postgres(ql)?://' "$database" || die "$database does not hold an address, such as postgres://USER:PASSWORD@HOST/DATABASE"
 docker compose version >/dev/null 2>&1 || die "Docker with the compose plugin is needed"
 
 # What .env already says wins over the defaults, so that a second run changes
 # nothing.
 if [ -f .env ]; then
+  [ $postgres = no ] || [[ $(sed -n 's/^COMPOSE_FILE=//p' .env) == *postgres* ]] ||
+    die "--with-postgres is for the first run: what is in data/ would not move to it"
   say ".env is already there: keeping it (edit it to change something)"
 else
   [ -n "$slides" ] || die "--slides is needed: the folder with the slides"
@@ -94,11 +111,14 @@ else
     else
       echo "PATINA_HOST=$host"
       echo "PATINA_PORT=$port"
-      if [ $keycloak = yes ]; then
-        echo "# compose.keycloak.yaml is the Keycloak beside Patina."
-        echo "COMPOSE_FILE=compose.yaml:compose.keycloak.yaml"
-        echo "SIGN_IN_PORT=$sign_in_port"
+      files=compose.yaml
+      [ $keycloak = no ] || files=$files:compose.keycloak.yaml
+      [ $postgres = no ] || files=$files:compose.postgres.yaml
+      if [ $files != compose.yaml ]; then
+        echo "# What runs beside Patina."
+        echo "COMPOSE_FILE=$files"
       fi
+      [ $keycloak = no ] || echo "SIGN_IN_PORT=$sign_in_port"
       echo "# Slides read from a bucket are kept here, up to this many GB."
       echo "CACHE_DIR=./cache"
       echo "PATINA_CACHE_GB=100"
@@ -115,6 +135,7 @@ host=$(env_value PATINA_HOST)
 port=$(env_value PATINA_PORT)
 sign_in_port=$(env_value SIGN_IN_PORT)
 [[ $(env_value COMPOSE_FILE) == *keycloak* ]] && keycloak=yes || keycloak=no
+[[ $(env_value COMPOSE_FILE) == *postgres* ]] && postgres=yes || postgres=no
 
 docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
 
@@ -187,10 +208,39 @@ case ,$profiles, in *,server,*)
     sed "s|ISSUER|$issuer|; s|CA_FILE|$ca_file|; /^ca_file = \"\"$/d" config/keycloak.toml.example >>config/server.toml
     say "added the sign-in to config/server.toml"
   fi
+  if grep -q '^\[database\]' config/server.toml; then
+    [ -z "$database" ] || say "config/server.toml has a database already: keeping it (edit it to change something)"
+  elif [ -n "$database" ] || [ $postgres = yes ]; then
+    [ ! -f data/server.db ] || die "this server keeps its records in data/, and they would not move to the database"
+    ca_file=""
+    if [ $postgres = yes ]; then
+      as_root '
+        umask 077; mkdir -p secrets/database
+        pw=$(openssl rand -hex 24)
+        printf "POSTGRES_PASSWORD=%s\n" "$pw" >secrets/database/database.env
+        printf "postgres://patina:%s@database/patina?sslmode=disable\n" "$pw" >secrets/server/database
+        # Compose reads this as whoever runs it.
+        chown "$1" secrets/database secrets/database/database.env' sh "$(id -u):$(id -g)"
+    else
+      as_root 'umask 077; cat >secrets/server/database' <"$database"
+      if [ -n "$database_ca" ]; then
+        cp "$database_ca" trust/database-ca.crt
+        ca_file=/trust/database-ca.crt
+      fi
+    fi
+    sed "s|CA_FILE|$ca_file|; /^ca_file = \"\"$/d" config/database.toml.example >>config/server.toml
+    say "added the database to config/server.toml"
+  fi
+  # Before the first command below, which reads all of these.
   as_root '
-    chown -R 10001 certs secrets/server; chmod 600 certs/server.key
+    chown -R 10001 certs secrets/server secrets/storage; chmod 600 certs/server.key
     for d in data models cache; do [ "$(stat -c %u $d)" = 10001 ] || chown -R 10001 $d; done'
   patina() { docker compose run --rm -T --no-deps "$@"; }
+  [ $postgres = no ] || docker compose up -d --wait database
+  if grep -q '^\[database\]' config/server.toml; then
+    # Say what is wrong with the address before asking for a password.
+    patina patina user list >/dev/null || die "Patina cannot use the database"
+  fi
   users=$(patina patina user list 2>/dev/null) || users=""
   if ! grep -q "	admin" <<<"$users"; then
     if [ -z "${PATINA_PASSWORD:-}" ]; then

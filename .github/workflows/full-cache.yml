@@ -85,7 +85,7 @@ jobs:
         with:
           shared-key: full-release
       - if: steps.cache.outputs.cache-hit != 'true'
-        run: cargo build --release -p patina-app -p patina-server
+        run: cargo build --release -p patina-app -p patina-server --features patina-server/postgres
       - if: steps.cache.outputs.cache-hit != 'true'
         run: cargo build --release -p patina-core --example synthetic_data
       # The browser build's dependencies. `trunk build --release` runs this.

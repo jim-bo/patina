@@ -1,0 +1,9 @@
+
+# The records (accounts, projects, annotations, jobs, the access log) are in
+# PostgreSQL. Only text over 256 KB, such as large sets of cells, is a file, in
+# data/files/. docs/server.md explains the settings.
+[database]
+backend = "postgres"
+address_file = "/secrets/database"
+ca_file = "CA_FILE"
+files = "files"

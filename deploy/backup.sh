@@ -15,6 +15,12 @@
 # files-removed/<weekday>/ and is gone a week later, so a file deleted here
 # does not stay in the backup for good.
 #
+# If the server keeps its records in a database ([database] in server.toml),
+# say in PATINA_DUMP which command prints a copy of it, such as
+#   docker compose -f /opt/patina/compose.yaml exec -T database pg_dump -U patina -Fc patina
+# It goes to database.dump. If that database is backed up elsewhere, say so
+# with PATINA_DUMP=elsewhere.
+#
 # Slides that Patina reads where they lie (slide folders, buckets) are not in
 # the data folder, and not in this backup.
 set -euo pipefail
@@ -27,7 +33,12 @@ trap 'rm -rf "$SNAP"' EXIT
 # SQLite's online backup gives a consistent copy while the server runs:
 # server.db, the job list, the access log and every project file.
 mkdir -p "$SNAP/projects"
-sqlite3 "$DATA/server.db" ".backup '$SNAP/server.db'"
+if [ -f "$DATA/server.db" ]; then
+  sqlite3 "$DATA/server.db" ".backup '$SNAP/server.db'"
+elif [ -z "${PATINA_DUMP:-}" ]; then
+  echo "backup: no server.db in $DATA. If the records are in a database, set PATINA_DUMP (see the start of this script)" >&2
+  exit 1
+fi
 for f in access.db jobs.db; do
   [ -f "$DATA/$f" ] || continue
   sqlite3 "$DATA/$f" ".backup '$SNAP/$f'"
@@ -52,9 +63,22 @@ if [ -f "$DATA/dicom/index.db" ]; then
 fi
 
 DAY=$(date -u +%a)
+rclone delete "$DEST/files-removed/$DAY" --s3-no-check-bucket 2>/dev/null || true
+# Beside a database, long pieces of the records are files, each with a name
+# that is never used again. The ones there are sent first, and the ones made
+# until the database was copied after it, so that every file the copy names
+# is in the backup.
+pieces() {
+  [ -d "$DATA/files" ] || return 0
+  rclone "$1" "$DATA/files" "$DEST/files/files" --s3-no-check-bucket --exclude '*.part' "${@:2}"
+}
+pieces sync --backup-dir "$DEST/files-removed/$DAY/files"
+if [ -n "${PATINA_DUMP:-}" ] && [ "$PATINA_DUMP" != elsewhere ]; then
+  bash -c "$PATINA_DUMP" >"$SNAP/database.dump"
+fi
+pieces copy
 # Files after the databases were copied, so that every file a database names
 # is there. Half-written files and the public IDC index are left out.
-rclone delete "$DEST/files-removed/$DAY" --s3-no-check-bucket 2>/dev/null || true
 for d in dicom deidentified; do
   [ -d "$DATA/$d" ] || continue
   rclone sync "$DATA/$d" "$DEST/files/$d" --s3-no-check-bucket \
