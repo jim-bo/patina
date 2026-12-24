@@ -150,6 +150,22 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "MSG-3",
+    title: "cell detection that waits its turn says so, then shows that it runs",
+    slide: "Multiplex",
+    async play(t) {
+      const other = await t.detectElsewhere();
+      await t.task("Cells");
+      await t.button("Whole slide").click();
+      await t.page.getByText(/^Waiting for another run/).waitFor({ timeout: 10000 });
+      check(await t.button("Stop").isVisible(), "a waiting run can't be stopped");
+      await api("POST", `/jobs/${other}/cancel`);
+      await t.page.getByText(/^Finding cells/).waitFor({ timeout: 10000 });
+      await t.button("Stop").click();
+      await t.page.getByText(/^Finding cells/).waitFor({ state: "detached", timeout: 30000 });
+    },
+  },
+  {
     rule: "MSG-4",
     title: "an error stays until it is closed",
     async play(t) {
@@ -337,6 +353,12 @@ async function tools(page, slide) {
       const tab = tabs.getByRole("button", { name });
       // On a phone a second press folds the sheet.
       if ((await tab.getAttribute("aria-pressed")) !== "true") await tab.click();
+    },
+    /// Keep the server busy with a detection in another project.
+    async detectElsewhere() {
+      const other = await study();
+      const job = await api("POST", `/projects/${other.id}/slides/${other.slides.Multiplex}/analysis`, { detector: "tiny-stardist", whole_slide: true });
+      return job.id;
     },
     /// What a person would notice.
     async look() {
