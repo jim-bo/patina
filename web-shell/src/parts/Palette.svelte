@@ -5,7 +5,7 @@
   import { viewer, reason } from "../lib/viewer.svelte.js";
   import { images } from "../lib/images.svelte.js";
   import { flip, open, next, sideBySide } from "../lib/flip.svelte.js";
-  import { ui, act, tasks, setTask, pick, featureName } from "../lib/shell.svelte.js";
+  import { ui, drawn, act, tasks, setTask, pick, featureName } from "../lib/shell.svelte.js";
   import Icon from "./Icon.svelte";
 
   let q = $state(""), at = $state(0), box, opener;
@@ -18,7 +18,7 @@
     ...(flip.pair ? [{ group: "This patient", name: "Scan and slide side by side", run: sideBySide }] : []),
     ...images.scans.map((s) => ({ group: "Scans", name: s.name === s.label && s.patient ? `${s.patient} ${s.name}` : s.name, run: () => open(s) })),
     ...ui.slides.map((s) => ({ group: "Slides", name: s.name, run: () => open(s) })),
-    ...ui.features.map((f) => ({ group: "Annotations", name: featureName(f), run: () => pick(f) })),
+    ...drawn().map((f) => ({ group: "Annotations", name: featureName(f), run: () => pick(f) })),
     ...commands.map((c) => ({ ...c, run: () => act(c.id), off: reason(c.id) })),
     { group: "Go", name: "Home", run: () => (location.hash = "/") },
   ]);

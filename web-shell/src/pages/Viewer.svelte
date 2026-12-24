@@ -17,7 +17,7 @@
   import { api } from "../lib/api.js";
   import { session, signOut, displayName, viewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import { ui, act, say, tasks, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { ui, drawn, qcOutlines, act, say, tasks, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import Icon from "../parts/Icon.svelte";
   import Eye from "../parts/Eye.svelte";
@@ -26,6 +26,7 @@
   import Zoom from "../parts/Zoom.svelte";
   import Overview from "../parts/Overview.svelte";
   import Annotations from "../parts/Annotations.svelte";
+  import SlideQc from "../parts/SlideQc.svelte";
   import CellTypes from "../parts/CellTypes.svelte";
   import Channels from "../parts/Channels.svelte";
   import Details from "../parts/Details.svelte";
@@ -54,7 +55,7 @@
   let acctOpen = $state(false);
   // The slide name opens a menu: the way out, and the project's other slides.
   let slideMenu = $state(false);
-  let open = $state({ find: true, scan: true, ann: true, cells: true, image: true });
+  let open = $state({ find: true, scan: true, ann: true, qc: true, cells: true, image: true });
 
   // What is on screen: a slide, a scan, or a scan with a slide beside it.
   const both = $derived(!!(route.slide && route.scan));
@@ -349,7 +350,8 @@
     ...(scanOnly ? [] : slideSections()),
   ]);
   function slideSections() { return [
-    ["ann", "Annotations", `${ui.features.length}`, "view.annotations"],
+    ["ann", "Annotations", `${drawn().length}`, "view.annotations"],
+    ...(qcOutlines().length ? [["qc", "Slide QC", "", "view.qc-outlines"]] : []),
     ...(hasCells() ? [["cells", "Cells", (s?.detections ?? 0).toLocaleString(), "view.detections"]] : []),
     ["image", multichannel() ? "Channels" : "Colour", multichannel() ? `${(s?.display?.channels ?? []).filter((c) => c.visible).length} of ${(s?.display?.channels ?? []).length}${s?.display?.loading ? " · loading…" : ""}` : "", null],
   ]; }
@@ -391,9 +393,9 @@
       <div class="sec">
         <div class="sechead">
           <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
-          {#if toggle}<Eye on={isOn(toggle)} label={name.toLowerCase()} flip={() => act(toggle)} />{/if}
+          {#if toggle}<Eye on={isOn(toggle)} label={id === "qc" ? "slide QC outlines" : name.toLowerCase()} flip={() => act(toggle)} />{/if}
         </div>
-        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
+        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
       </div>
     {/each}
   {:else}
@@ -405,8 +407,9 @@
           <button aria-pressed={!drawClass} onclick={() => act("tools.class", { class: "" })}>No class</button>
           {#each ui.classes as c (c.name)}<button aria-pressed={drawClass === c.name} onclick={() => act("tools.class", { class: c.name })}><i class="dot" style:background={`rgb(${c.color.slice(0, 3).join(",")})`}></i>{c.name}</button>{/each}
         </div>
-        <div class="sechead drawn"><h3>Drawn so far <small>{ui.features.length}</small></h3>{#if ui.phone}<History />{/if}<Eye on={isOn("view.annotations")} label="annotations" flip={() => act("view.annotations")} /></div>
+        <div class="sechead drawn"><h3>Drawn so far <small>{drawn().length}</small></h3>{#if ui.phone}<History />{/if}<Eye on={isOn("view.annotations")} label="annotations" flip={() => act("view.annotations")} /></div>
         <Annotations done={() => ui.phone && (ui.sheet = false)} />
+        {#if qcOutlines().length}<div class="sechead drawn"><h3>Slide QC</h3><Eye on={isOn("view.qc-outlines")} label="slide QC outlines" flip={() => act("view.qc-outlines")} /></div><SlideQc />{/if}
       {:else if now === "cells"}
         {#if hasCells()}
           <CellTypes />
@@ -538,7 +541,7 @@
           {#key now}<div class="scroll">{@render body()}</div>{/key}
         </section>
       {:else}
-        <button class="float unfold" onclick={() => (ui.card = true)}><Icon name="layers" />{title} {#if !route.scan}<small>{ui.features.length} annotations{hasCells() ? ", cells" : ""}</small>{/if}</button>
+        <button class="float unfold" onclick={() => (ui.card = true)}><Icon name="layers" />{title} {#if !route.scan}<small>{drawn().length} annotations{hasCells() ? ", cells" : ""}</small>{/if}</button>
       {/if}
       {#if details}<section class="float card right" aria-label="Selected annotation"><div class="scroll pad"><Details close /></div></section>{/if}
       {#if ui.film}
@@ -578,7 +581,7 @@
           <button class="wide" onclick={() => act("tools.move")}><Icon name="close" />Stop drawing: {toolName}</button>
         {:else}
           {#each tasks() as [id, n, icon]}
-            <button aria-label={n} aria-pressed={now === id && ui.sheet} disabled={onlySlides(id)} title={onlySlides(id) ? NOT_YET : undefined} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && !scanOnly && ui.features.length}<em>{ui.features.length}</em>{/if}<span>{n}</span></button>
+            <button aria-label={n} aria-pressed={now === id && ui.sheet} disabled={onlySlides(id)} title={onlySlides(id) ? NOT_YET : undefined} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && !scanOnly && drawn().length}<em>{drawn().length}</em>{/if}<span>{n}</span></button>
           {/each}
         {/if}
       </nav>

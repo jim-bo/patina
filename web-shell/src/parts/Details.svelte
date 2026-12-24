@@ -1,7 +1,7 @@
 <script>
   // The selected annotation: its name, class, size, the cells inside it,
   // delete.
-  import { ui, act, selectedFeature, featureName, featureClass, area, classColor, hasCells, keys } from "../lib/shell.svelte.js";
+  import { ui, act, selectedFeature, featureName, featureClass, area, classColor, hasCells, keys, QC_WORDS } from "../lib/shell.svelte.js";
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
@@ -47,12 +47,13 @@
       {#if !viewOnly()}<button class="icon" aria-label="Delete {featureName(f)}" title="Delete" onclick={() => act("edit.delete")}><Icon name="trash" /></button>{/if}
       {#if close}<button class="icon" aria-label="Close" title="Deselect" onclick={() => act("objects.select", { ids: [] })}><Icon name="close" /></button>{/if}</div>
     {#if viewOnly()}
-      {#if featureClass(f)}<p class="facts"><i class="dot" style:background={classColor(featureClass(f))}></i> {featureClass(f)}</p>{/if}
+      {#if featureClass(f)}<p class="facts"><i class="dot" style:background={classColor(featureClass(f))}></i> {(f.properties?.qc && QC_WORDS[featureClass(f)]) || featureClass(f)}</p>{/if}
     {:else}
     <div class="chips" role="group" aria-label="Class">
       {#each ui.classes as k (k.name)}<button aria-pressed={featureClass(f) === k.name} onclick={() => act("objects.set-class", { class: featureClass(f) === k.name ? "" : k.name })}><i class="dot" style:background={classColor(k.name)}></i>{k.name}</button>{/each}
     </div>
     {/if}
+    {#if f.properties?.qc}<p class="facts">Outlined by slide QC, Patina's automatic check.</p>{/if}
     {#if finding}<p class="facts"><i class="dot" style:background={finding.color}></i> Finding: {finding.name}</p>
     {:else if mine.here && findings.canAdd}
       <div class="tofinding">{#if other}<button class="add" onclick={() => toFinding(other.id)}><Icon name="link" size={15} />Add to {other.name}</button>{/if}<button class="add" onclick={() => toFinding(null)}><Icon name="plus" size={15} />Make it a finding</button></div>

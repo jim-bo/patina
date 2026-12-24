@@ -876,6 +876,8 @@ struct State {
     put_away: Vec<Layer>,
     /// Detection sources and classes switched off in the layer list.
     det_filter: analysis::DetectionFilter,
+    /// Whether slide QC's outlines show, once someone has chosen.
+    qc_outlines: Option<bool>,
     /// The layer list's detection counts, by detections generation: a
     /// slide can hold hundreds of thousands, too many to count per frame.
     det_summary: Option<((u64, usize), DetSummary)>,
@@ -1641,6 +1643,25 @@ impl State {
         return self.pending_detections.is_some();
         #[cfg(not(target_arch = "wasm32"))]
         false
+    }
+
+    /// The open project, if any, may be annotated by whoever is here.
+    fn may_annotate(&self) -> bool {
+        self.project
+            .as_ref()
+            .is_none_or(|p| p.access.allows(patina_core::Action::Annotate))
+    }
+
+    /// The annotations switched off, by class and layer.
+    fn hidden_shapes(&self) -> annotate::Hidden {
+        let mut layers = self.det_filter.hidden_sources.clone();
+        if !self.layer_visible(Layer::QcOutlines) {
+            layers.insert(annotate::QC_OUTLINES.to_owned());
+        }
+        annotate::Hidden {
+            classes: self.det_filter.hidden_classes.clone(),
+            layers,
+        }
     }
 
     /// The open slide's measurements are still at the server: not asked
@@ -3410,10 +3431,17 @@ impl Viewer for State {
     }
 
     fn layer_visible(&self, layer: Layer) -> bool {
+        if layer == Layer::QcOutlines {
+            return self.qc_outlines.unwrap_or_else(|| self.may_annotate());
+        }
         !self.hidden.contains(&layer)
     }
 
     fn set_layer_visible(&mut self, layer: Layer, visible: bool) {
+        if layer == Layer::QcOutlines {
+            self.qc_outlines = Some(visible);
+            return;
+        }
         if visible {
             self.hidden.remove(&layer);
         } else {
@@ -5480,6 +5508,7 @@ impl ViewerApp {
                 hidden,
                 put_away: Vec::new(),
                 det_filter: Default::default(),
+                qc_outlines: None,
                 det_summary: None,
                 layer_info: None,
                 screen: Rect::from_min_size(Vec2::new(0.0, 0.0), 1280.0, 800.0),
@@ -8124,6 +8153,7 @@ impl ViewerApp {
         st.frame += 1;
         let (frame, screen, ppp) = (st.frame, st.screen, st.ppp);
         let clear = st.clear();
+        let (hidden, read_only) = (st.hidden_shapes(), !st.may_annotate());
 
         let Some(s) = &mut st.slide else {
             self.idle_frames = self.idle_frames.saturating_add(1);
@@ -8249,6 +8279,8 @@ impl ViewerApp {
             let downsample = 1.0 / vp.zoom;
             let mut grow =
                 |p, r, sens| wand.region(source.as_ref(), displays, downsample, p, r, sens);
+            st.draw.read_only = read_only;
+            st.draw.hidden = hidden.clone();
             let out = annotate::input(
                 &mut st.draw,
                 st.tool,
@@ -8276,7 +8308,11 @@ impl ViewerApp {
         {
             let q = vp.screen_to_slide(to_vec(p), screen);
             let tol = 4.0 / vp.zoom;
-            if s.annotations.hit_test([q.x, q.y], tol).is_none() {
+            let on_screen = |a: &patina_core::annotation::Annotation| hidden.shows(a);
+            if s.annotations
+                .hit_test_where([q.x, q.y], tol, on_screen)
+                .is_none()
+            {
                 let hit = s.detections.hit_test([q.x as f32, q.y as f32]);
                 let shift = ctx.input(|i| i.modifiers.shift);
                 if let Some(i) = hit {
@@ -8463,6 +8499,7 @@ impl ViewerApp {
         let overlay_loaded = self.compare_paint_overlay(&painter, screen_e);
         let labels = self.state.sheet_labels();
         let st = &mut self.state;
+        let (hidden, read_only) = (st.hidden_shapes(), !st.may_annotate());
         let Some(s) = &mut st.slide else { return };
 
         let painter = painter.with_clip_rect(screen_e);
@@ -8484,8 +8521,8 @@ impl ViewerApp {
             fill: !st.hidden.contains(&Layer::AnnotationFill),
             names: !st.hidden.contains(&Layer::AnnotationNames),
             labels,
-            hidden_classes: st.det_filter.hidden_classes.clone(),
-            hidden_layers: st.det_filter.hidden_sources.clone(),
+            hidden,
+            read_only,
         };
         if !st.hidden.contains(&Layer::Detections) {
             analysis::paint(
@@ -9162,6 +9199,7 @@ impl ViewerApp {
     /// The slide's layers, each with its legend, in the task card.
     fn layer_cards(&mut self, ui: &mut egui::Ui, show: annotate::Show) {
         let st = &mut self.state;
+        let qc_shown = st.layer_visible(Layer::QcOutlines);
         let pending_values = st.measurements_pending();
         let Some(s) = &st.slide else { return };
         let generation = (s.detections.generation(), s.detections.len());
@@ -9193,6 +9231,7 @@ impl ViewerApp {
             st.layer_info.as_ref().map(|l| l.1.clone())
         });
         let mut layers = annotate::LayerList {
+            qc_shown,
             hidden: &mut st.hidden,
             filter: &mut st.det_filter,
             detections,

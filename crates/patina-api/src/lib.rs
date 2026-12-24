@@ -185,6 +185,9 @@ pub enum Layer {
     Blackout,
     /// Black over what slide QC flagged too, while [`Layer::Blackout`] is on.
     BlackoutFlagged,
+    /// What slide QC outlined. Until someone chooses, shown where the
+    /// project may be annotated and hidden where it can only be looked at.
+    QcOutlines,
 }
 
 /// The viewer as commands see it.

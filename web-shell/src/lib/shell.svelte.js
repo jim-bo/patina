@@ -132,17 +132,28 @@ export function classColor(name) {
 }
 
 export function featureName(f) {
-  return f.properties?.name || f.properties?.classification?.name || shapeName(f);
+  const c = f.properties?.classification?.name;
+  return f.properties?.name || (fromQc(f) && QC_WORDS[c]) || c || shapeName(f);
 }
 function shapeName(f) {
   const t = f.properties?.patina?.shape ?? f.geometry?.type ?? "";
   return { Polygon: "Polygon", MultiPolygon: "Region", LineString: "Line", Point: "Point", MultiPoint: "Points" }[t] ?? (t || "Annotation");
 }
 export const featureClass = (f) => f.properties?.classification?.name ?? null;
+/// Slide QC's outlines are a computer's work, so they are listed apart
+/// from what people drew or a dataset brought.
+const fromQc = (f) => f.properties?.qc === true;
+export const drawn = () => ui.features.filter((f) => !fromQc(f));
+export const qcOutlines = () => ui.features.filter(fromQc);
+/// What slide QC's classes are called on screen, where the class is no help.
+export const QC_WORDS = { Ignored: "Too small to measure" };
+
+const sizes = (f) => f.properties?.patina?.measurements ?? f.properties?.patina ?? {};
+export const areaUm2 = (f) => sizes(f).area_um2 ?? sizes(f)["area_µm2"];
+export const areaText = (um) => (!um ? "" : um >= 1e6 ? `${(um / 1e6).toFixed(2)} mm²` : `${Math.round(um).toLocaleString()} µm²`);
 export function area(f) {
-  const m = f.properties?.patina?.measurements ?? f.properties?.patina ?? {};
-  const um = m.area_um2 ?? m["area_µm2"];
-  if (um) return um >= 1e6 ? `${(um / 1e6).toFixed(2)} mm²` : `${Math.round(um).toLocaleString()} µm²`;
+  const um = areaUm2(f), m = sizes(f);
+  if (um) return areaText(um);
   return m.area_px ? `${Math.round(m.area_px).toLocaleString()} px²` : "";
 }
 

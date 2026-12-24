@@ -598,6 +598,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.notes` | Show agent notes |  |  |  | Show or hide agent notes' pins and outlines and the agent's focus box on the slide. |
 | `view.fill-annotations` | Fill annotations |  |  |  | Fill annotations with a translucent colour. |
 | `view.annotation-names` | Show names |  |  |  | Show annotation names on the slide. |
+| `view.qc-outlines` | Show slide QC outlines | yes |  |  | Show or hide what slide QC outlined: the tissue, pieces too small to measure, and areas out of focus, folded or marked with pen. Off at first in a project you can only look at. Blacking out the background works either way. |
 | `view.qc-blackout` | Black out background | yes |  |  | Show everything outside the tissue as black, on a slide that slide QC has read. Tissue is every annotation of class Tissue, so one drawn by hand brings back what QC missed; pale tissue such as fat can be missed. Only the view changes: the slide file, copies and exports keep every pixel. It does not remove patient details. Stays on for the next slides that QC has read. |
 | `view.qc-blackout-flagged` | Black out flagged areas too | yes |  |  | With the background blacked out, also show as black what slide QC outlined as out of focus, fold or pen. Those outlines are often wrong or missing. Turning this on turns view.qc-blackout on. |
 | `view.set` | Set view | yes |  |  | Move the view: fit a slide region or an annotation, or set the centre and zoom. |
