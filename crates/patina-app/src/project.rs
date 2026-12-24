@@ -145,8 +145,23 @@ pub struct BrowserUi {
     pub relink_dialog: Option<(String, String)>,
     /// Slides waiting for "Remove from project" to be confirmed.
     pub confirm_remove: Option<Vec<SlideId>>,
+    /// A tag or dataset waiting for its delete to be confirmed.
+    pub confirm_delete: Option<ConfirmDelete>,
     /// Picking slides from a server's slide folders.
     pub server_files: Option<ServerFiles>,
+}
+
+/// What the delete dialog asks about.
+#[derive(Clone)]
+pub enum ConfirmDelete {
+    /// By name, with how many slides carry it.
+    Tag { name: String, slides: usize },
+    /// A dataset, or a project in the library.
+    Dataset {
+        id: String,
+        name: String,
+        slides: usize,
+    },
 }
 
 /// The server file picker: the folder shown, its entries, and the files
@@ -189,6 +204,7 @@ impl Default for BrowserUi {
             add_dialog: None,
             csv_dialog: None,
             relink_dialog: None,
+            confirm_delete: None,
             confirm_remove: None,
             server_files: None,
         }
