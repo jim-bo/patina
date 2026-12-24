@@ -123,8 +123,24 @@ shift 2
 exec /tmp/patina-server --data /tmp/data --config "$settings" "$@"
 `;
 
+/** The database and the private bucket of server `name`, made if they are not
+ * there yet. Returns the database's description. */
+export function places(gcloud, { name, region }, bucket) {
+  const database = () => gcloud.run(["firestore", "databases", "describe", `--database=${name}`], { may_fail: true });
+  if (!database()) {
+    gcloud.run([
+      "firestore", "databases", "create", `--database=${name}`, `--location=${region}`,
+      "--edition=enterprise", "--enable-mongodb-compatible-data-access", "--delete-protection",
+    ]);
+  }
+  if (!gcloud.run(["storage", "buckets", "describe", `gs://${bucket}`], { may_fail: true })) {
+    gcloud.run(["storage", "buckets", "create", `gs://${bucket}`, `--location=${region}`, "--uniform-bucket-level-access", "--public-access-prevention"]);
+  }
+  return database();
+}
+
 /** Keep `value` as the newest version of secret `name`. */
-function keep(gcloud, work, name, value) {
+export function keep(gcloud, work, name, value) {
   const file = join(work, "secret");
   writeFileSync(file, value, { mode: 0o600 });
   try {
@@ -143,23 +159,14 @@ async function run(gcloud, o, settings, work) {
   const prefixes = catalogBuckets(work);
 
   say(`Records, files and secrets in ${gcloud.project}, ${o.region}`);
-  const database = () => gcloud.run(["firestore", "databases", "describe", `--database=${name}`], { may_fail: true });
-  if (!database()) {
-    gcloud.run([
-      "firestore", "databases", "create", `--database=${name}`, `--location=${o.region}`,
-      "--edition=enterprise", "--enable-mongodb-compatible-data-access", "--delete-protection",
-    ]);
-  }
-  if (!gcloud.run(["storage", "buckets", "describe", `gs://${bucket}`], { may_fail: true })) {
-    gcloud.run(["storage", "buckets", "create", `gs://${bucket}`, `--location=${o.region}`, "--uniform-bucket-level-access", "--public-access-prevention"]);
-  }
+  const database = places(gcloud, o, bucket);
   const has = (secret) => gcloud.run(["secrets", "describe", secret], { may_fail: true });
   if (process.env.PATINA_OIDC_SECRET) keep(gcloud, work, `${name}-oidc`, process.env.PATINA_OIDC_SECRET);
   else if (!has(`${name}-oidc`)) throw new Error("The first time, the provider's client secret has to be in PATINA_OIDC_SECRET");
   if (!has(`${name}-proxy`)) keep(gcloud, work, `${name}-proxy`, randomBytes(32).toString("base64url"));
 
   // Under names of their own, so a copy of the version before still finds its.
-  const toml = serverToml(settings, { database: address(database(), name), name, files: `gs://${bucket}/files`, prefixes });
+  const toml = serverToml(settings, { database: address(database, name), name, files: `gs://${bucket}/files`, prefixes });
   const mark = (data) => createHash("sha256").update(data).digest("hex").slice(0, 12);
   const at = { program: `programs/${mark(readFileSync(program))}`, settings: `settings/${mark(toml)}.toml` };
   writeFileSync(join(work, "server.toml"), toml);

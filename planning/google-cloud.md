@@ -34,8 +34,8 @@ One container image, run on Cloud Run as three parts:
 - **People sign in with their Google accounts**, through Patina's own
   [single sign-on](../docs/sign-in.md), which the on-premise version uses with
   Keycloak. Google sends no groups, so Patina keeps them; sign-in can be limited
-  to one Workspace domain. Not tried with a real Google client yet. (Owner,
-  2026-12-23.)
+  to one Workspace domain. `scripts/gcp-server.mjs` sets it up; nobody has
+  signed in with a real Google client yet. (Owner, 2026-12-23.)
 
 ## The database
 
@@ -99,13 +99,12 @@ the API runs:
 - **The data folder.** Nothing in it is missed when Cloud Run throws it away. The
   DICOM archive is in the database and the bucket. Models and de-identified copies
   are in a folder that `[database] shared` names, for which Cloud Run mounts a
-  bucket. Neither has been tried on Google yet: the next run of
-  `scripts/gcp-server-trial.mjs` tries both, as slides read through a mounted
-  bucket may be slow to open, and the files of a scan are stored one by one.
-  Cloud Run takes and gives at most
+  bucket. [Both passed on Google](#the-files). Cloud Run takes and gives at most
   [32 MB at once over HTTP/1](https://docs.cloud.google.com/run/quotas), so larger
   scans have to go in parts, or over HTTP/2, which is not tried.
-- **The cloud image** has to be built with the driver.
+- **Setting up a server that stays.** `scripts/gcp-server.mjs` does it, with
+  Google sign-in ([guide](../docs/google-cloud.md)). Not run on Google yet: it
+  needs a Google sign-in client, which only the project's owner can make.
 
 Measured on Firestore in `us-east4`, from Cloud Run in the same region, once:
 
@@ -152,6 +151,20 @@ Six open windows, each at whichever copy answered, all heard of five changes:
 half within 0.13 s, 95% within 0.9 s. An agent's request to a window took 0.4 s
 for half of them, 0.6 s for 95%. Not measured: how the copies divided the work,
 and starting more of them under load, as all three ran from the start.
+
+<a id="the-files"></a>**The files outlive the copies too** (three copies,
+2026-12-24, one run, all removed). A scan sent over DICOMweb, a downloaded model
+and a de-identified copy of a slide, the scan and the slide made of noise, were
+there on every copy, and on the empty ones that replaced them. None of 9,644
+requests by 40 viewers failed.
+
+| What | Time |
+| --- | --- |
+| Storing a scan of 40 slices, 21 MB | 7.2 s, as slices are stored one by one |
+| Finding the scan; getting a slice | Half within 0.17 s; 0.30 s |
+| Making a de-identified copy of a 48 MB slide | 4.7 s |
+| Opening that copy from the mounted bucket | 0.43 s |
+| A tile of it, read for the first time | Half within 0.37 s, 95% within 0.71 s |
 
 | | Firestore (first after SQLite) | Postgres on Cloud SQL (fallback) |
 | --- | --- | --- |
