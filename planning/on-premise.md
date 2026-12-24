@@ -16,7 +16,7 @@ The first two steps are done. The rest is a proposed order.
 | Step | Why | Status |
 | --- | --- | --- |
 | 1. One site with Docker Compose, tested from set-up to restore | The base for the rest | Done |
-| 2. Single sign-on and PHI mode in this setup | Needed before patient data | Works with Keycloak and an in-house certificate, in the same test. Not tried with a real institution's sign-in |
+| 2. Sign-in with Keycloak over OIDC, and PHI mode | Agreed 2026-12-23: Keycloak is something the site already runs, and bundling one is optional | Done: `--sign-in` connects an existing Keycloak, `--with-keycloak` adds one. Tested against Keycloak in containers, not yet against a site's own |
 | 3. A GPU image | Cell detection on the site's own GPUs; workers use only the processor now. Needs a computer with an NVIDIA GPU to test | Not started |
 | 4. Postgres behind the storage interface | More than one server, and the backups and failover an IT department already runs | Not started; the [interface](google-cloud.md#the-database) is built |
 | 5. Tiles kept on disk | A slide's second viewing is quick after a restart, and several servers can share the tiles | Not started; parts of slides read from a bucket are already kept |
@@ -31,6 +31,7 @@ interface. What differs is what they are built on.
 | Accounts, projects, annotations | SQLite on a local disk, then Postgres | Firestore |
 | Slides | Folders, or a bucket on site | A bucket |
 | Tiles people have looked at | The server's memory, then its disk | A bucket |
+| Signing in | The site's Keycloak, over OIDC | Not chosen here; any OIDC provider works |
 | Jobs | Workers, Slurm | Cloud Run ([#282](https://github.com/jim-bo/patina/issues/282)) |
 
 ## Later: combining them

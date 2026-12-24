@@ -5,21 +5,14 @@
 
 [server]
 public_url = "https://PATINA_ADDRESS"
-# Turn this on before patient data goes in; it needs the single sign-on below.
+# Turn this on before patient data goes in; it needs single sign-on.
 # What is still missing: docker compose run --rm patina phi-mode
 # phi_mode = true
 
-# The institution's sign-in. The provider needs the redirect address
-# <public_url>/api/v1/auth/oidc/callback. Put the client secret in
-# secrets/server/oidc.secret, readable by user 10001.
-# [[auth.oidc]]
-# id = "institution"
-# label = "Sign in with your work account"
-# issuer = "https://sso.example.org/realms/main"
-# client_id = "patina"
-# client_secret_file = "/secrets/oidc.secret"
-# groups_claim = "groups"
-# ca_file = "/trust/ca.crt"      # only for a provider with an in-house CA
+# Signing in: ./setup.sh --sign-in https://keycloak.example.org/realms/NAME
+# adds a Keycloak you already run to the end of this file, and --with-keycloak
+# one that runs here. For another OIDC provider, see docs/sign-in.md; its client
+# secret goes in secrets/server/, readable by user 10001.
 
 # The folder SLIDES_DIR in .env, read-only. "auto": jobs run on a worker when
 # there is one, otherwise on the server.

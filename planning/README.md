@@ -22,7 +22,7 @@ ready for patient data.
 | [Slide QC and tissue maps](slide-qc-and-tissue.md) | Results have been compared with people's judgement | Built, waiting for reviewers | [Review of 96 slides (#280)](https://github.com/jim-bo/patina/issues/280) |
 | [Scans and slides together](scans-and-slides.md) | You can move between a patient's CT and slide as one case | Two of three steps done | [Zoom from the CT into the slide (#297)](https://github.com/jim-bo/patina/issues/297) |
 | [Google Cloud](google-cloud.md) | Patina runs on Google Cloud and costs little when idle | Design agreed and the first test passed; all the server's records go through the storage interface | [Put Firestore behind the interface](google-cloud.md#the-database) |
-| [On premise](on-premise.md) | An institution can run all of Patina on its own hardware, GPUs included | One site runs with Docker Compose | [A GPU image](on-premise.md#steps) |
+| [On premise](on-premise.md) | An institution can run all of Patina on its own hardware, GPUs included | One site runs with Docker Compose, and signs people in through Keycloak | [A GPU image](on-premise.md#steps) |
 
 Work that belongs to no goal is in the
 [backlog](https://github.com/jim-bo/patina/issues?q=is%3Aissue+is%3Aopen+no%3Amilestone).

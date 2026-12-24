@@ -4,12 +4,24 @@
 #
 #   ./setup.sh --host patina.example.org --slides /mnt/slides
 #       A server and a worker. Asks for the first administrator's password.
+#       Add one of these for everyone else to sign in with:
+#
+#         --sign-in https://keycloak.example.org/realms/NAME
+#             a realm of the Keycloak you already run. It writes
+#             secrets/keycloak-client.json to import there. Works on a later
+#             run too.
+#         --with-keycloak
+#             no Keycloak yet: run one here, beside Patina
 #
 #   ./setup.sh --worker-for https://patina.example.org --slides /mnt/slides
 #       A worker alone, for a Patina server elsewhere. Asks for its token,
 #       which `patina-server user token` prints there.
 #
 #   --port N      where the server listens (default 443)
+#   --sign-in-ca FILE  the certificate of the in-house authority that signed
+#                      your Keycloak's, if one did
+#   --sign-in-port N   where the Keycloak of --with-keycloak listens
+#                      (default 8443)
 #   --admin NAME  the first administrator (default admin)
 #   --image NAME  the image (default ghcr.io/jim-bo/patina-server:latest)
 #
@@ -20,19 +32,23 @@ set -euo pipefail
 from=$PWD
 cd "$(dirname "$0")"
 
-host="" slides="" port=443 admin=admin worker_for=""
+host="" slides="" port=443 sign_in_port=8443 keycloak=no issuer="" sign_in_ca="" admin=admin worker_for=""
 image=ghcr.io/jim-bo/patina-server:latest
 die() { echo "setup: $*" >&2; exit 1; }
 say() { echo "== $*"; }
 while [ $# -gt 0 ]; do
   case $1 in
     -h | --help) sed -n '2,/^set -/{/^set -/d;s/^# \{0,1\}//;p;}' "$(basename "$0")"; exit ;;
+    --with-keycloak) keycloak=yes; shift; continue ;;
   esac
   [ $# -ge 2 ] || die "$1 needs a value"
   case $1 in
     --host) host=$2 ;;
     --slides) slides=$2 ;;
     --port) port=$2 ;;
+    --sign-in) issuer=${2%/} ;;
+    --sign-in-ca) sign_in_ca=$2 ;;
+    --sign-in-port) sign_in_port=$2 ;;
     --admin) admin=$2 ;;
     --image) image=$2 ;;
     --worker-for) worker_for=$2 ;;
@@ -40,6 +56,14 @@ while [ $# -gt 0 ]; do
   esac
   shift 2
 done
+if [ -n "$issuer" ]; then
+  [ $keycloak = no ] || die "--sign-in and --with-keycloak do not go together"
+  [[ $issuer =~ ^https?://[^\ \"\|\&]+/realms/[^/\ \"\|\&]+$ ]] || die "--sign-in is a realm's address, such as https://keycloak.example.org/realms/main"
+fi
+if [ -n "$sign_in_ca" ]; then
+  [[ $sign_in_ca == /* ]] || sign_in_ca=$from/$sign_in_ca
+  [ -f "$sign_in_ca" ] || die "$sign_in_ca is not a file"
+fi
 docker compose version >/dev/null 2>&1 || die "Docker with the compose plugin is needed"
 
 # What .env already says wins over the defaults, so that a second run changes
@@ -70,6 +94,11 @@ else
     else
       echo "PATINA_HOST=$host"
       echo "PATINA_PORT=$port"
+      if [ $keycloak = yes ]; then
+        echo "# compose.keycloak.yaml is the Keycloak beside Patina."
+        echo "COMPOSE_FILE=compose.yaml:compose.keycloak.yaml"
+        echo "SIGN_IN_PORT=$sign_in_port"
+      fi
       echo "# Slides read from a bucket are kept here, up to this many GB."
       echo "CACHE_DIR=./cache"
       echo "PATINA_CACHE_GB=100"
@@ -84,6 +113,8 @@ image=$(env_value PATINA_IMAGE)
 profiles=$(env_value COMPOSE_PROFILES)
 host=$(env_value PATINA_HOST)
 port=$(env_value PATINA_PORT)
+sign_in_port=$(env_value SIGN_IN_PORT)
+[[ $(env_value COMPOSE_FILE) == *keycloak* ]] && keycloak=yes || keycloak=no
 
 docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
 
@@ -98,10 +129,6 @@ as_root() {
 case ,$profiles, in *,server,*)
   address=$host
   [ "$port" = 443 ] || address=$host:$port
-  if [ ! -f config/server.toml ]; then
-    sed "s|PATINA_ADDRESS|$address|" config/server.toml.example >config/server.toml
-    say "wrote config/server.toml"
-  fi
   if [ ! -f certs/server.crt ]; then
     # Its own small authority, so that the worker and the browsers have one
     # file to trust. The authority's key is thrown away.
@@ -116,6 +143,49 @@ case ,$profiles, in *,server,*)
         -days 397 -extfile ext -out server.crt 2>/dev/null
       cp server.crt server.key /kit/certs/; cp ca.crt /kit/trust/' sh "$host"
     say "made a test certificate for $host (trust/ca.crt); replace it with your own for real use"
+  fi
+  if [ ! -f config/server.toml ]; then
+    sed "s|PATINA_ADDRESS|$address|" config/server.toml.example >config/server.toml
+    say "wrote config/server.toml"
+  fi
+  ca_file=""
+  if [ $keycloak = yes ]; then
+    issuer=https://$host:$sign_in_port/realms/patina
+    # A certificate from a public authority needs no file.
+    [ ! -f trust/ca.crt ] || ca_file=/trust/ca.crt
+  elif [ -n "$sign_in_ca" ]; then
+    cp "$sign_in_ca" trust/sign-in-ca.crt
+    ca_file=/trust/sign-in-ca.crt
+  fi
+  if [ -n "$issuer" ] && grep -q '^\[\[auth\.oidc\]\]' config/server.toml; then
+    [ $keycloak = yes ] || say "config/server.toml has a sign-in already: keeping it (edit it to change something)"
+  elif [ -n "$issuer" ]; then
+    # A secret that Patina shows Keycloak, which nobody has to choose. The
+    # file for Keycloak holds it too.
+    as_root '
+      umask 077
+      [ -s secrets/server/oidc.secret ] || openssl rand -hex 24 >secrets/server/oidc.secret
+      sed "s|PATINA_ADDRESS|$1|; s|CLIENT_SECRET|$(cat secrets/server/oidc.secret)|" \
+        config/keycloak-client.json.example >secrets/keycloak-client.json
+      chown "$2" secrets/keycloak-client.json' sh "$address" "$(id -u):$(id -g)"
+    if [ $keycloak = yes ]; then
+      # The passwords of its database and of its own console.
+      as_root '
+        umask 077; mkdir -p secrets/keycloak/realm
+        db=$(openssl rand -hex 24)
+        printf "POSTGRES_PASSWORD=%s\n" "$db" >secrets/keycloak/database.env
+        printf "KC_DB_PASSWORD=%s\nKC_BOOTSTRAP_ADMIN_USERNAME=admin\nKC_BOOTSTRAP_ADMIN_PASSWORD=%s\n" \
+          "$db" "$(openssl rand -hex 24)" >secrets/keycloak/keycloak.env
+        sed -e "/^CLIENT$/{r secrets/keycloak-client.json" -e "d}" config/realm.json.example \
+          >secrets/keycloak/realm/patina-realm.json
+        rm secrets/keycloak-client.json
+        chown -R 10001 secrets/keycloak/realm
+        # Compose reads these as whoever runs it.
+        chown "$1" secrets/keycloak secrets/keycloak/*.env' sh "$(id -u):$(id -g)"
+      say "made Keycloak's passwords (secrets/keycloak/keycloak.env has the one for its console)"
+    fi
+    sed "s|ISSUER|$issuer|; s|CA_FILE|$ca_file|; /^ca_file = \"\"$/d" config/keycloak.toml.example >>config/server.toml
+    say "added the sign-in to config/server.toml"
   fi
   as_root '
     chown -R 10001 certs secrets/server; chmod 600 certs/server.key
@@ -155,4 +225,10 @@ esac
 as_root 'chown -R 10001 secrets/worker secrets/storage; [ "$(stat -c %u models)" = 10001 ] || chown -R 10001 models'
 
 say "ready: docker compose up -d"
-case ,$profiles, in *,server,*) echo "   then open https://$address" ;; esac
+case ,$profiles, in *,server,*)
+  echo "   then open https://$address"
+  [ $keycloak = no ] || echo "   people and groups: https://$host:$sign_in_port/admin"
+  [ ! -f secrets/keycloak-client.json ] ||
+    echo "   in your Keycloak: Clients > Import client, secrets/keycloak-client.json (then delete it)"
+  ;;
+esac

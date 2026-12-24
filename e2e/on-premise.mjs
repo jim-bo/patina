@@ -10,10 +10,11 @@
 // 4. a backup taken while the server runs, restored on a server whose
 //    network has no way out.
 //
-// Then (--part patient-data), on another server: PHI mode with single sign-on
-// from Keycloak, over HTTPS with an in-house certificate authority. Someone
-// signs in on Keycloak's page, passwords are refused, the worker still works
-// and the access log holds what was looked at.
+// Then (--part patient-data), on another server: a server with
+// its own Keycloak, in PHI mode. People made in Keycloak sign in on its page, passwords
+// are refused, the worker still works, the access log holds what was looked at,
+// and all of it is there after a stop. A second server then signs people in with
+// that Keycloak, as a site that already runs one would.
 //
 // Needs Docker with compose, sqlite3 and rclone, and root or a user that may
 // read files of user 10001 (the backup reads the server's data folder).
@@ -32,7 +33,6 @@ const image = args.includes("--image") ? args[args.indexOf("--image") + 1] : "gh
 const HOST = "patina.lab.test";
 const PASSWORD = "on-premise-test";
 const GATEWAY = "versity/versitygw:v1.12.0";
-const KEYCLOAK = "quay.io/keycloak/keycloak:26.4";
 const SLIDE = "pancreas-he.ome.tif";
 const BUCKET_SLIDE = "artery-he.ome.tif";
 
@@ -59,7 +59,7 @@ class Kit {
     cpSync(join(ROOT, "deploy/on-premise"), this.dir, {
       recursive: true,
       // Not what a trial run in the checkout left behind.
-      filter: (f) => !/on-premise\/(\.env|data|certs|trust|secrets|models|cache|slides|config\/[a-z]+\.toml)$/.test(f),
+      filter: (f) => !/on-premise\/(\.env|data|certs|trust|secrets|models|cache|keycloak-db|slides|config\/[a-z]+\.toml)$/.test(f),
     });
     this.env = { ...process.env, COMPOSE_PROJECT_NAME: this.project };
   }
@@ -136,7 +136,7 @@ class Api {
 /** Follows a sign-in from page to page as a browser does, cookies included. */
 class Browser {
   jar = {};
-  /** `hosts`: name -> { ip, port, ca }, what a browser gets from DNS. */
+  /** `hosts`: name -> { ip, ca }, what a browser gets from DNS. */
   constructor(hosts) {
     this.hosts = hosts;
   }
@@ -148,7 +148,7 @@ class Browser {
       const r = await new Promise((done, fail) => {
         const req = https.request(
           {
-            host: at.ip, port: at.port, ca: at.ca, servername: u.hostname, agent: false,
+            host: at.ip, port: u.port, ca: at.ca, servername: u.hostname, agent: false,
             path: u.pathname + u.search, method: form ? "POST" : "GET",
             headers: {
               host: u.host,
@@ -167,7 +167,7 @@ class Browser {
       });
       for (const c of r.headers["set-cookie"] ?? []) {
         const [, name, value] = /^([^=]+)=([^;]*)/.exec(c);
-        if (value && u.hostname === HOST) assert.match(c, /;\s*secure/i, `the cookie ${name} is not Secure`);
+        if (value) assert.match(c, /;\s*secure/i, `the cookie ${name} is not Secure`);
         if (value) jar[name] = value;
         else delete jar[name];
       }
@@ -182,7 +182,6 @@ class Browser {
 const kits = [];
 const kit = (name) => (kits.push(new Kit(name)), kits.at(-1));
 const gateway = `patina-${id}-gateway`;
-const keycloak = `patina-${id}-keycloak`;
 const newPort = () => 20000 + Math.floor(Math.random() * 10000);
 const part = args.includes("--part") ? args[args.indexOf("--part") + 1] : "all";
 assert.ok(["all", "site", "patient-data"].includes(part), `no part ${part}`);
@@ -281,62 +280,55 @@ async function site() {
 }
 
 async function patientData() {
-  const SSO = "sso.lab.test";
-  step("a server set up with passwords");
+  step("a server with a Keycloak of its own");
   const kit1 = kit("phi");
   const port = newPort();
-  kit1.setup(["--host", HOST, "--port", String(port), "--slides", join(work, "slides"), "--image", image], { PATINA_PASSWORD: PASSWORD });
-  sh("docker", ["compose", "run", "--rm", "-T", "patina", "user", "add", "dave"], { ...quiet, cwd: kit1.dir, env: kit1.env, input: `${PASSWORD}\n` });
-
-  step("Keycloak with an in-house certificate, then PHI mode");
-  const sso = join(work, "sso");
-  mkdirSync(join(sso, "import"), { recursive: true });
-  const ssl = (...a) => sh("openssl", a, { ...quiet, cwd: sso });
-  ssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=Institution test authority",
-    "-addext", "basicConstraints=critical,CA:TRUE", "-keyout", "ca.key", "-out", "ca.crt");
-  ssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", `/CN=${SSO}`, "-keyout", "tls.key", "-out", "tls.csr");
-  writeFileSync(join(sso, "ext"), `subjectAltName=DNS:${SSO}\nbasicConstraints=CA:FALSE\n`);
-  ssl("x509", "-req", "-in", "tls.csr", "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial", "-days", "2", "-extfile", "ext", "-out", "tls.crt");
-  sh("chmod", ["644", join(sso, "tls.key")]);
-  const realm = JSON.parse(readFileSync(join(ROOT, "crates/patina-server/tests/keycloak/patina-realm.json"), "utf8"));
-  realm.clients[0].redirectUris = [`https://${HOST}:${port}/api/v1/auth/oidc/callback`];
-  writeFileSync(join(sso, "import/patina-realm.json"), JSON.stringify(realm));
-
-  cpSync(join(sso, "ca.crt"), join(kit1.dir, "trust/sso-ca.crt"));
-  writeFileSync(join(kit1.dir, "secrets/server/oidc.secret"), `${realm.clients[0].secret}\n`, { mode: 0o600 });
+  const ssoPort = port + 1;
+  kit1.setup(["--with-keycloak", "--host", HOST, "--port", String(port), "--sign-in-port", String(ssoPort), "--slides", join(work, "slides"),
+    "--image", image], { PATINA_PASSWORD: PASSWORD });
+  sh("docker", ["compose", "run", "--rm", "-T", "--no-deps", "patina", "user", "add", "dave"], { ...quiet, cwd: kit1.dir, env: kit1.env, input: `${PASSWORD}\n` });
   const settings = join(kit1.dir, "config/server.toml");
-  writeFileSync(settings, readFileSync(settings, "utf8").replace("# phi_mode = true", "phi_mode = true") + `
-[[auth.oidc]]
-id = "institution"
-issuer = "https://${SSO}:8443/realms/patina"
-client_id = "patina-server"
-client_secret_file = "/secrets/oidc.secret"
-ca_file = "/trust/sso-ca.crt"
-required_groups = ["pathology-readers", "pathology-leads"]
-
-[[auth.oidc.map]]
-claim = "pathology-readers"
-group = "pathology"
-create = true
-level = "read-annotate"
-`);
-  kit1.setup([]);
-  console.log(`   ${kit1.compose("run", "--rm", "-T", "patina", "phi-mode").split("\n")[0]}`);
+  writeFileSync(settings, readFileSync(settings, "utf8").replace("# phi_mode = true", "phi_mode = true"));
+  console.log(`   ${kit1.compose("run", "--rm", "-T", "--no-deps", "patina", "phi-mode").split("\n")[0]}`);
   kit1.compose("up", "-d", "--wait");
-  sh("docker", ["run", "-d", "--name", keycloak, "--network", `${kit1.project}_default`, "--network-alias", SSO,
-    "-v", `${sso}:/sso:ro`, "-v", `${join(sso, "import")}:/opt/keycloak/data/import:ro`, KEYCLOAK,
-    "start-dev", "--import-realm", `--hostname=https://${SSO}:8443`,
-    "--https-certificate-file=/sso/tls.crt", "--https-certificate-key-file=/sso/tls.key"], quiet);
-  const ip = sh("docker", ["inspect", keycloak, "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}"]);
-  const hosts = {
-    [HOST]: { ip: "127.0.0.1", port, ca: readFileSync(join(kit1.dir, "trust/ca.crt")) },
-    [SSO]: { ip, port: 8443, ca: readFileSync(join(sso, "ca.crt")) },
-  };
-  await until("Keycloak", 90, () => new Browser(hosts).open(`https://${SSO}:8443/realms/patina`).then((r) => r.status === 200, () => false));
+  const ca = readFileSync(join(kit1.dir, "trust/ca.crt"));
 
-  step("signing in on the institution's page");
-  const start = `https://${HOST}:${port}/api/v1/auth/oidc/institution/authorize?next=/`;
-  const signIn = async (user) => {
+  step("people and groups, made in Keycloak");
+  const secret = /KC_BOOTSTRAP_ADMIN_PASSWORD=(\w+)/.exec(readFileSync(join(kit1.dir, "secrets/keycloak/keycloak.env"), "utf8"))[1];
+  const keycloak = (path, { token, json, form } = {}) => new Promise((done, fail) => {
+    const req = https.request({
+      host: "127.0.0.1", port: ssoPort, ca, servername: HOST, agent: false, path, method: json || form ? "POST" : "GET",
+      headers: { host: `${HOST}:${ssoPort}`, ...(token && { authorization: `Bearer ${token}` }),
+        "content-type": json ? "application/json" : "application/x-www-form-urlencoded" },
+    }, (res) => {
+      const parts = [];
+      res.on("data", (d) => parts.push(d));
+      res.on("end", () => {
+        const body = String(Buffer.concat(parts));
+        if (res.statusCode < 300) done(body && JSON.parse(body));
+        else fail(new Error(`${path}: ${res.statusCode} ${body}`));
+      });
+    });
+    req.on("error", fail);
+    req.end(json ? JSON.stringify(json) : form && String(new URLSearchParams(form)));
+  });
+  const adminToken = async () => (await keycloak("/realms/master/protocol/openid-connect/token", {
+    form: { grant_type: "password", client_id: "admin-cli", username: "admin", password: secret },
+  })).access_token;
+  const token = await adminToken();
+  await keycloak("/admin/realms/patina/groups", { token, json: { name: "lab-pathology" } });
+  const person = (username, groups) => keycloak("/admin/realms/patina/users", { token, json: {
+    username, enabled: true, email: `${username}@example.org`, emailVerified: true, firstName: username, lastName: "Test", groups,
+    credentials: [{ type: "password", value: `${username}-password`, temporary: false }],
+  } });
+  await person("alice", ["patina-users", "lab-pathology"]);
+  await person("bob", ["patina-admins"]);
+  await person("carol", []);
+
+  step("signing in on Keycloak's page");
+  const hosts = { [HOST]: { ip: "127.0.0.1", ca } };
+  const first = `https://${HOST}:${port}/api/v1/auth/oidc/keycloak/authorize?next=/`;
+  const signIn = async (user, start = first) => {
     const b = new Browser(hosts);
     const page = await b.open(start);
     const action = /action="([^"]+)"/.exec(page.body)?.[1].replaceAll("&amp;", "&");
@@ -347,6 +339,8 @@ level = "read-annotate"
   const me = JSON.parse((await b.open(`https://${HOST}:${port}/api/v1/me`)).body);
   assert.match(JSON.stringify(me), /alice/);
   assert.match(JSON.stringify(me), /pathology/);
+  const bob = JSON.parse((await (await signIn("bob")).b.open(`https://${HOST}:${port}/api/v1/me`)).body);
+  assert.equal(bob.admin ?? bob.user?.admin, true, JSON.stringify(bob));
   const carol = await signIn("carol"); // in none of the required groups
   assert.equal((await carol.b.open(`https://${HOST}:${port}/api/v1/me`)).status, 401);
 
@@ -370,6 +364,33 @@ level = "read-annotate"
     return l.includes(project) && l;
   });
   console.log(`   ${log.split("\n").length} entries for alice; ${kit1.compose("run", "--rm", "-T", "patina", "access-log", "verify")}`);
+
+  step("another server, with a Keycloak that is already there");
+  const HOST2 = "patina-two.lab.test";
+  const kit2 = kit("external");
+  const port2 = port + 2;
+  // Set up with passwords only; the sign-in is added on a later run.
+  kit2.setup(["--host", HOST2, "--port", String(port2), "--slides", join(work, "slides"), "--image", image], { PATINA_PASSWORD: PASSWORD });
+  kit2.setup(["--sign-in", `https://${HOST}:${ssoPort}/realms/patina`, "--sign-in-ca", join(kit1.dir, "trust/ca.crt")]);
+  const client = JSON.parse(readFileSync(join(kit2.dir, "secrets/keycloak-client.json"), "utf8"));
+  await keycloak("/admin/realms/patina/clients", { token: await adminToken(), json: { ...client, clientId: "patina-two" } });
+  const toml2 = join(kit2.dir, "config/server.toml");
+  writeFileSync(toml2, readFileSync(toml2, "utf8").replace('client_id = "patina"', 'client_id = "patina-two"'));
+  // Stands in for the site's DNS and network.
+  const at = sh("docker", ["inspect", kit1.compose("ps", "-q", "keycloak"), "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}"]);
+  writeFileSync(join(kit2.dir, "compose.override.yaml"),
+    `services: { patina: { extra_hosts: ["${HOST}:${at}"] } }\nnetworks: { default: { external: true, name: ${kit1.project}_default } }\n`);
+  kit2.compose("up", "-d", "--wait", "patina");
+  hosts[HOST2] = { ip: "127.0.0.1", ca: readFileSync(join(kit2.dir, "trust/ca.crt")) };
+  const two = await signIn("alice", `https://${HOST2}:${port2}/api/v1/auth/oidc/keycloak/authorize?next=/`);
+  assert.match((await two.b.open(`https://${HOST2}:${port2}/api/v1/me`)).body, /alice/);
+  kit2.compose("down", "--timeout", "3");
+
+  step("the same people after everything was stopped");
+  kit1.compose("down");
+  kit1.compose("up", "-d", "--wait");
+  const again = await signIn("alice");
+  assert.equal((await again.b.open(`https://${HOST}:${port}/api/v1/me`)).status, 200);
 }
 
 try {
@@ -382,16 +403,14 @@ try {
   if (e.stderr) console.error(String(e.stderr));
   for (const k of kits) {
     try {
-      console.error(`-- ${k.project}\n${k.compose("logs", "--no-color", "--tail", "30")}`);
+      console.error(`-- ${k.project}\n${k.compose("logs", "--no-color", "--tail", "60")}`);
     } catch {}
   }
   throw e;
 } finally {
   if (args.includes("--keep")) console.log(`kept in ${work}`);
   else {
-    for (const c of [gateway, keycloak]) {
-      try { sh("docker", ["rm", "-f", c], quiet); } catch {}
-    }
+    try { sh("docker", ["rm", "-f", gateway], quiet); } catch {}
     for (const k of kits.reverse()) {
       try { k.compose("down", "--timeout", "3"); } catch {}
     }
