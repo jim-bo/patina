@@ -404,3 +404,43 @@ fn a_server_without_ranges_is_refused() {
     let e = HttpSource::open(&url).err().expect("refused");
     assert!(e.to_string().contains("cannot be streamed"), "{e}");
 }
+
+/// A server that sees each connection, to count them.
+fn counting_proxy(to: String) -> (String, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/slides/test.tif", listener.local_addr().unwrap());
+    let count = Arc::new(AtomicUsize::new(0));
+    let c = count.clone();
+    std::thread::spawn(move || {
+        for client in listener.incoming() {
+            let Ok(mut client) = client else { continue };
+            c.fetch_add(1, Ordering::SeqCst);
+            let mut server = std::net::TcpStream::connect(&to).unwrap();
+            let (mut cr, mut sw) = (client.try_clone().unwrap(), server.try_clone().unwrap());
+            std::thread::spawn(move || std::io::copy(&mut cr, &mut sw));
+            std::thread::spawn(move || std::io::copy(&mut server, &mut client));
+        }
+    });
+    (url, count)
+}
+
+/// Opening a slide far away is one round trip per request, so its index is
+/// read in few requests, over one connection.
+#[test]
+fn opening_reads_the_index_in_few_requests_on_one_connection() {
+    let bytes = write_tiff();
+    let (url, requests, _) = serve(Arc::new(bytes));
+    let host = url
+        .trim_start_matches("http://")
+        .split('/')
+        .next()
+        .unwrap()
+        .to_owned();
+    let (url, connections) = counting_proxy(host);
+    let fetcher = Box::new(patina_slide::stream::HttpFetcher::new(&url));
+    let src = Arc::new(HttpSource::with_fetcher(&url, fetcher, None).unwrap());
+    OmeTiffSlide::open_source(src).unwrap();
+    assert_eq!(connections.load(Ordering::SeqCst), 1);
+    // The size, the header, and the directories with all after them.
+    assert_eq!(requests.load(Ordering::SeqCst), 3);
+}

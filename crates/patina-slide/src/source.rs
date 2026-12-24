@@ -29,6 +29,12 @@ pub trait ByteSource: Send + Sync {
     /// error, never a short read.
     fn read_at(&self, offset: u64, len: usize) -> Result<Vec<u8>>;
 
+    /// Fetch these `(offset, len)` ranges now, neighbours in one request,
+    /// because reads of them follow. Only a hint: a range that cannot be
+    /// fetched is left for its read to report. Nothing to do for a source
+    /// that answers small reads quickly.
+    fn fetch_ahead(&self, _ranges: &[(u64, u64)]) {}
+
     /// The name to show for the slide: the file name, or the last part of
     /// a URL's path.
     fn name(&self) -> &str;
