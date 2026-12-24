@@ -161,8 +161,11 @@ fn repo(path: &str) -> PathBuf {
         .join(path)
 }
 
+/// Waits by the clock, not by frames: registering two slides takes most of a
+/// minute on a slow machine that plays other behaviours at the same time.
 fn settle(h: &mut App) {
-    for _ in 0..4000 {
+    let start = std::time::Instant::now();
+    while start.elapsed().as_secs() < 240 {
         h.step();
         if h.state().is_settled() && !h.state().automation_busy() {
             h.run_steps(4);
