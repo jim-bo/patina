@@ -28,7 +28,10 @@ export const ownProjects = () => projects.list.filter((p) => p.mine);
 /// Make a project; its id.
 export async function createProject(name) {
   const p = await api("/projects", { method: "POST", body: { name } });
-  await loadProjects();
+  // Shown at once; the list follows.
+  session.own = [...session.own, p.id];
+  projects.list = [{ ...p, name, mine: true }, ...projects.list];
+  loadProjects();
   return p.id;
 }
 

@@ -5,7 +5,7 @@
   // visit to a slide and stays mounted, hidden, while you browse.
   import { onMount, untrack } from "svelte";
   import { route, href, go, classicViewer, catalogPage } from "./lib/router.svelte.js";
-  import { session, begin, signOut, displayName, publicSite, signInUrl } from "./lib/session.svelte.js";
+  import { session, begin, signOut, displayName, publicSite, hasOwn, signInUrl } from "./lib/session.svelte.js";
   import { projects, loadProjects, loadCatalogPage } from "./lib/projects.svelte.js";
   import logo from "./logo.svg";
   import SignIn from "./pages/SignIn.svelte";
@@ -14,6 +14,7 @@
   import Home from "./pages/Home.svelte";
   import Project from "./pages/Project.svelte";
   import Viewer from "./pages/Viewer.svelte";
+  import Adding from "./parts/Adding.svelte";
   import AgentAsk from "./parts/AgentAsk.svelte";
   import { preloadViewer, viewer } from "./lib/viewer.svelte.js";
 
@@ -96,11 +97,12 @@
   <span class="spacer"></span>
   {#if session.me}
     <div class="account">
-      <button class="ghost" aria-haspopup="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>
+      <button class="ghost" aria-label="Account: {displayName()}" aria-haspopup="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>
         <span class="me">{displayName()}</span><span class="avatar" aria-hidden="true">{displayName().slice(0, 1).toUpperCase()}</span>
       </button>
       {#if menuOpen}
         <ul class="menu" role="menu">
+          <li class="whose" role="none">{displayName()}</li>
           {#if session.me.terms}
             <li role="none"><a role="menuitem" href="/terms" target="_blank" rel="noopener">{session.me.terms.title}</a></li>
           {/if}
@@ -129,6 +131,8 @@
 {:else if route.name === "project"}
   <Project id={route.project} {project} />
 {/if}
+
+{#if ready && hasOwn()}<Adding over={route.name === "viewer"} />{/if}
 
 {#if viewerMounted}
   <div class="viewer-host" hidden={!ready || route.name !== "viewer"}>

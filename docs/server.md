@@ -220,6 +220,9 @@ shared = "/shared"                 # models and de-identified copies; without it
   same `--data` or `--config`.
 - **The first start on Firestore takes about five minutes**, while it makes the
   indexes.
+- **A slow page.** With Firestore or MongoDB, the server's log names every
+  database command and connection that took over two seconds or failed, never
+  what it carried.
 - **Several copies of the server** may use one database. They share sign-ins,
   the count of failed ones, the lock on a project being changed, and the list of
   jobs: a worker may ask any copy, and when a copy stops, another starts its

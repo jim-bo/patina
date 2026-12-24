@@ -255,11 +255,13 @@ process.on("exit", () => http.close());
 // server, and hands the browser its cookie.
 const SECRET = "e2e-".padEnd(40, "x");
 const accountsPort = port + 800;
+// As of someone who signs in with an e-mail address.
+const LONG_NAME = "jo.with-quite-a-long-name@pathology.example.org";
 async function startAccounts() {
   const dir = mkdtempSync(join(tmpdir(), "patina-accounts-"));
   writeFileSync(join(dir, "proxy.secret"), SECRET);
   writeFileSync(join(dir, "server.toml"), `[server]\ntrusted_proxy = "worker"\nproxy_secret_file = ${JSON.stringify(join(dir, "proxy.secret"))}\n[limits]\npersonal_groups = true\nmax_projects_per_user = 5\nanalysis_admins_only = true\n`);
-  execFileSync(bin, ["--data", dir, "user", "add", "jo", "--name", "Jo"], { env: { ...process.env, PATINA_PASSWORD: PASSWORD }, stdio: "inherit" });
+  execFileSync(bin, ["--data", dir, "user", "add", "jo", "--name", LONG_NAME], { env: { ...process.env, PATINA_PASSWORD: PASSWORD }, stdio: "inherit" });
   const accounts = spawn(bin, ["--data", dir, "--addr", `127.0.0.1:${accountsPort}`, "--https-proxy"], { stdio: ["ignore", "pipe", "inherit"] });
   process.on("exit", () => accounts.kill());
   await new Promise((ok) => accounts.stdout.on("data", (d) => String(d).includes("Patina server on") && ok()));
@@ -678,22 +680,59 @@ try {
       await page.getByRole("heading", { name: "Examples" }).waitFor({ timeout: 30000 });
       check(!(await page.getByRole("link", { name: "Sign in" }).count()), "Sign in shows to someone signed in");
       check(!(await page.getByText(/view only/i).count()) || !(await page.getByText(/change nothing/).count()), "Home says view only to someone signed in");
+      // A server that is slow to answer, as one that slept.
+      const held = [];
+      const slow = async (route) => {
+        if (route.request().method() === "POST") await new Promise((go) => held.push(go));
+        await route.continue();
+      };
+      const letGo = async () => { await waitFor(page, () => true); for (const end = Date.now() + 10000; !held.length && Date.now() < end; ) await page.waitForTimeout(50); held.shift()?.(); };
+      await page.route(/\/api\/v1\/projects$|\/slides\/from-catalog$/, slow);
       const mine = `My cases${tag}`;
       await page.getByLabel("Name of the new project").fill(mine);
+      const form = await page.getByLabel("Name of the new project").boundingBox();
+      const examples = await page.getByRole("heading", { name: "Examples" }).boundingBox();
+      check(form.y < examples.y, "the form for a new project is below the examples");
       await page.getByRole("button", { name: "New project" }).click();
+      await page.getByText(/Still making it/).waitFor({ timeout: 10000 });
+      await letGo();
       await page.getByRole("heading", { name: mine }).waitFor({ timeout: 10000 });
       await page.getByText(/No slides yet/).waitFor({ timeout: 10000 });
       await fits("an empty project");
+      if (phone) {
+        const [crumb, account] = [await page.getByRole("navigation", { name: "Breadcrumb" }).boundingBox(), await page.getByRole("button", { name: `Account: ${LONG_NAME}` }).boundingBox()];
+        check(crumb.width > 120 && crumb.x + crumb.width <= account.x + 1, `the account covers the breadcrumbs: ${JSON.stringify([crumb, account])}`);
+      }
       await shot(page, `accounts-empty${tag}`);
 
       // A slide of the catalog, ticked.
       await page.getByRole("link", { name: "Add slides from the data catalog" }).click();
+      // The catalog knows which project they came from.
+      await page.getByText(`Adding slides to ${mine}.`).waitFor({ timeout: 10000 });
       await page.getByRole("link", { name: /Made-up tissue/ }).click();
       await page.getByRole("checkbox", { name: "Tick MADE-UP-1" }).check();
-      await page.getByRole("button", { name: "Add to my project" }).click();
+      const put = page.getByRole("button", { name: `Add to ${mine}` });
+      await put.waitFor({ timeout: 10000 });
+      await page.evaluate(() => { document.querySelector(".grid").style.paddingBottom = "3000px"; scrollTo(0, 1500); });
+      await page.waitForTimeout(300);
+      check(await put.evaluate((e) => { const b = e.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest("button") === e; }), `the button that adds scrolls away${tag}`);
       await shot(page, `accounts-add${tag}`);
-      await page.getByRole("dialog").getByRole("button", { name: mine, exact: true }).click();
+      await put.click();
+      // No dialog to wait in: a card says how far it is, and the project
+      // shows the slide before it is there.
+      await page.getByText(`Adding slide 1 of 1 to ${mine}…`).waitFor({ timeout: 10000 });
+      await page.goto(`${siteOrigin}/app/#/`);
+      await page.getByRole("link", { name: new RegExp(`^${mine}`) }).click();
+      await page.getByRole("list", { name: "Slides being added" }).getByText("MADE-UP-1").waitFor({ timeout: 10000 });
+      check(!(await page.getByText(/No slides yet/).count()), "a project says it has no slides while one is on its way");
+      await page.getByText(/taking longer than usual/).waitFor({ timeout: 15000 });
+      await fits("a project with a slide on its way");
+      await shot(page, `accounts-adding${tag}`);
+      await letGo();
       await page.getByText(`Added 1 slide to ${mine}.`).waitFor({ timeout: 30000 });
+      await page.locator("a.tile").getByText("MADE-UP-1").waitFor({ timeout: 10000 });
+      await shot(page, `accounts-added${tag}`);
+      await page.unroute(/\/api\/v1\/projects$|\/slides\/from-catalog$/);
       await page.getByRole("link", { name: "Open it there" }).click();
       const place = await waitFor(page, () => { const p = window.patina?.page?.()?.place; return p?.slide && !p.project.startsWith("catalog.") && p; });
       check(!/^catalog/.test(place.project), `it opened in ${place.project}`);
@@ -720,7 +759,19 @@ try {
       await page.getByRole("menuitem", { name: "Add to my project" }).click();
       await page.getByRole("dialog").getByRole("button", { name: mine, exact: true }).click();
       await page.getByText(`Already in ${mine}.`).waitFor({ timeout: 30000 });
-      await page.getByRole("button", { name: "Stay here" }).click();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+
+      // One that can't be added says so, and can be tried again.
+      await page.route(/\/slides\/from-catalog$/, (route) => route.fulfill({ status: 503, json: { error: "accounts_unavailable", message: "Accounts can't be reached right now." } }));
+      await page.getByRole("button", { name: /^Account:/ }).last().click();
+      await page.getByRole("menuitem", { name: "Add to my project" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: mine, exact: true }).click();
+      await page.getByText("1 slide could not be added: Accounts can't be reached right now.").waitFor({ timeout: 10000 });
+      await shot(page, `accounts-failed${tag}`);
+      await page.unroute(/\/slides\/from-catalog$/);
+      await page.getByRole("button", { name: "Try again" }).click();
+      await page.getByText(`Already in ${mine}.`).waitFor({ timeout: 30000 });
+      await page.getByRole("button", { name: "Close", exact: true }).click();
 
       // Home shows it first; then it is deleted.
       await page.goto(`${siteOrigin}/app/#/`);
