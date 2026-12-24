@@ -1,7 +1,7 @@
 schema = 1
 id = "alignment-refused"
 title = "The wrong slide"
-area = "Alignment"
+area = "Registration"
 about = "Someone else's H&E is filed with the multiplex image. Patina should refuse to line them up, and line up the right one."
 minutes = 2
 credit = "Pancreas: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. Other person: GTEx, slide GTEX-1445S-1625, NCI Imaging Data Commons, CC BY 4.0. Cut out and compressed again."
@@ -39,9 +39,9 @@ click = ["H&E, wrong person"]
 done = { "compare.panes.1.name" = { any = true } }
 
 [[steps]]
-title = "Try to align them"
-do = "Press **Align**."
-click = ["Align"]
+title = "Try to register them"
+do = "Press **Register**."
+click = ["Register"]
 done = { "compare.last_run.state" = "done" }
 expect = { "compare.last_run.status" = "failed" }
 expect_say = "Patina should refuse this pair: the slides are from two people."
@@ -55,9 +55,9 @@ drag = { from = "H&E, right person", pane = 1 }
 done = { "compare.panes.1.name" = { changed = true } }
 
 [[steps]]
-title = "Align again"
-do = "Press **Align**."
-click = ["Align"]
+title = "Register again"
+do = "Press **Register**."
+click = ["Register"]
 done = { "compare.last_run.state" = "done", "compare.last_run" = { changed = true } }
 expect = { "compare.last_run.status" = "verified" }
 expect_say = "Patina should call this pair verified."
@@ -66,7 +66,7 @@ see = "Registered, off by at most a micron or so."
 [[steps]]
 title = "Check the whole project"
 say = "With hundreds of pairs nobody opens each one. This list puts the pairs that need a person first."
-do = "In the menu bar, choose **Compare > Check alignments…**"
+do = "In the menu bar, choose **Compare > Check registrations…**"
 command = "registration.review"
 done = { "alignments_open" = true }
 expect = { "compare.registrations" = { count = 2 } }

@@ -380,7 +380,7 @@ impl Extension for GuideCommands {
                 "Guided demos…",
                 Menu::Go,
                 json!({"type": "object", "properties": {
-                    "area": {"type": "string", "description": "List these first: Alignment, Slide QC or PHI review"}
+                    "area": {"type": "string", "description": "List these first: Registration, Slide QC or PHI review"}
                 }}),
                 |v, args| v.go(&format!("guide/open/{}", args["area"].as_str().unwrap_or(""))),
             )

@@ -46,7 +46,7 @@ Work that belongs to no goal is in the
 | --- | --- |
 | Viewer | Slides, multiplex images, and CT, MR and PET series |
 | Annotation and analysis | QuPath's tools and format, cell detection, tissue classes, gating, linked plots |
-| Compare | Linked panes, automatic alignment, overlay and lens |
+| Compare | Linked panes, automatic registration, overlay and lens |
 | Projects and data | Local and server projects, and a catalog of public slides and scans |
 | Review | Reader studies, slide QC, PHI review, figures |
 | Server and browser | Accounts, groups, single sign-on, access log, DICOM archive, jobs on Slurm |

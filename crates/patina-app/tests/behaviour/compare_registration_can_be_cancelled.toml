@@ -1,15 +1,14 @@
 rule = "MSG-3"
 title = "Registering two slides shows that it runs, and can be cancelled"
-issue = 367
-gap = { step = 2, today = "The card says it is running, with no Cancel" }
 start = "compare-both"
 
 [[steps]]
-click = "Align"
+click = "Register"
 meanwhile = true
-see = ["Aligning…"]
+see = ["Registering…", "Registering: "]
 
 [[steps]]
 click = "Cancel"
-not_see = ["Aligning…"]
-expect = { "compare.registrations" = [] }
+not_see = ["Registering…", "Registering: "]
+expect = { "compare.registrations" = [], "compare.last_run.state" = "cancelled" }
+only = ["compare.last_run", "compare.running"]

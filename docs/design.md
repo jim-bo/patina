@@ -80,7 +80,7 @@ ones.
 | CTRL-1 | You move the handle you grabbed, and only that. | |
 | CTRL-2 | A number says what it is: a unit, or words such as "black at". | |
 | CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | |
-| CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279). Long menus run off the window ([#365](https://github.com/jim-bo/patina/issues/365)), and the smallest window cuts off **Find anything** ([#366](https://github.com/jim-bo/patina/issues/366)) |
+| CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279) |
 
 ## Messages
 
@@ -90,7 +90,7 @@ The weight of a message matches what it asks of you.
 | --- | --- | --- | --- |
 | MSG-1 | You can see it worked | No message | |
 | MSG-2 | It worked, but you can't see it, such as a copy or an export | Short, bottom right above the overview map, about 5 seconds | |
-| MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Only cell detection does; registration, downloads and catalog jobs show progress elsewhere, and a registration can't be cancelled ([#367](https://github.com/jim-bo/patina/issues/367)) |
+| MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Cell detection and registration do; downloads and catalog jobs show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |
 | MSG-5 | One part of the screen has a problem, such as tiles that won't load | On that part, until it is fixed. Says what is wrong and what to do; technical details sit behind a click | |
 | MSG-6 | Any of these | Its kind comes from the code, never guessed from its words | |
@@ -108,7 +108,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| WORD-1 | One name per idea in menus, cards, messages and this manual. Lining up slides is "register". | The Compare card ([#368](https://github.com/jim-bo/patina/issues/368)) and parts of this manual say "align" |
+| WORD-1 | One name per idea in menus, cards, messages and this manual. Lining up slides is "register". | Parts of this manual say "align" |
 | WORD-2 | The browser and the Mac app use the same names. | Compare's ways of linking panes are named differently |
 | WORD-3 | A result says how far to trust it, and never shows a guess as a measurement. | |
 

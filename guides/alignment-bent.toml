@@ -1,8 +1,8 @@
 schema = 1
 id = "alignment-bent"
 title = "A stretched section"
-area = "Alignment"
-about = "Tissue stretches on its way to the glass. Align gets close, Align finely bends the slide the rest of the way."
+area = "Registration"
+about = "Tissue stretches on its way to the glass. Register gets close, Register finely bends the slide the rest of the way."
 minutes = 2
 credit = "Pancreas: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. The H&E was bent by up to 60 µm for this demo."
 open = "Multiplex"
@@ -35,10 +35,10 @@ click = ["H&E, stretched"]
 done = { "compare.panes.1.name" = { any = true } }
 
 [[steps]]
-title = "Align first"
-say = "Align turns and moves the slide, and nothing else."
-do = "Press **Align**."
-click = ["Align"]
+title = "Register first"
+say = "Register turns and moves the slide, and nothing else."
+do = "Press **Register**."
+click = ["Register"]
 done = { "compare.last_run.state" = "done" }
 expect = { "compare.last_run.status" = "not_verified", "compare.last_run.error_um" = { any = false } }
 expect_say = "Patina should find the match but not vouch for it."
@@ -46,9 +46,9 @@ see = "Registered, not verified. The right tissue is found, but only a little ov
 
 [[steps]]
 title = "Now bend it"
-say = "Align finely starts from the same match, then bends the slide where the cells clearly line up better for it."
-do = "Press **Align finely**. It takes a little longer."
-click = ["Align finely"]
+say = "Register finely starts from the same match, then bends the slide where the cells clearly line up better for it."
+do = "Press **Register finely**. It takes a little longer."
+click = ["Register finely"]
 done = { "compare.last_run.state" = "done", "compare.last_run" = { changed = true } }
 expect = { "compare.last_run.status" = "not_verified" }
 expect_say = "Patina should bend the slide and say the result is not verified."
@@ -68,4 +68,4 @@ see = "Ducts that carry on across the edge of the circle."
 
 [[steps]]
 title = "When to bend"
-say = "Align is enough for finding the same region. Use Align finely when you compare cells, and look at the result before you trust it."
+say = "Register is enough for finding the same region. Use Register finely when you compare cells, and look at the result before you trust it."
