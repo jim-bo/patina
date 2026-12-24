@@ -1,0 +1,40 @@
+# Settings of an on-premise Patina server. setup.sh copies this to
+# server.toml and fills in the address. docs/server.md, docs/sign-in.md and
+# docs/storage.md explain every setting. After a change:
+#   docker compose restart patina worker
+
+[server]
+public_url = "https://PATINA_ADDRESS"
+# Turn this on before patient data goes in; it needs single sign-on.
+# What is still missing: docker compose run --rm patina phi-mode
+# phi_mode = true
+
+# Signing in: ./setup.sh --sign-in https://keycloak.example.org/realms/NAME
+# adds a Keycloak you already run to the end of this file, and --with-keycloak
+# one that runs here. For another OIDC provider, see docs/sign-in.md; its client
+# secret goes in secrets/server/, readable by user 10001.
+
+# The folder SLIDES_DIR in .env, read-only. "auto": jobs run on a worker when
+# there is one, otherwise on the server.
+[[storage]]
+name = "slides"
+kind = "posix"
+root = "/slides"
+description = "Slides"
+data_class = "identified"
+jobs = "auto"
+
+# A bucket: on site (any store with the S3 API) or in a cloud. What is looked
+# at is kept in CACHE_DIR, so the second look does not leave the building. The
+# key file (docs/storage.md) goes in secrets/storage/, which the server and
+# the workers both read; ./setup.sh again makes it readable for them.
+# [[storage]]
+# name = "research-bucket"
+# kind = "s3"
+# endpoint = "https://s3.example.org"
+# bucket = "slides"
+# credentials_file = "/storage-keys/bucket.key"
+# data_class = "deidentified"
+
+[jobs]
+workers = ["svc-worker"]

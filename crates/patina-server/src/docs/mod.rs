@@ -26,6 +26,8 @@
 
 mod access;
 mod accounts;
+mod bucket;
+mod contents;
 mod files;
 mod imaging;
 mod jobs;
@@ -47,6 +49,8 @@ use serde_json::{Map, Value};
 
 use crate::sync::runtime;
 
+pub use bucket::Bucket;
+pub use contents::Projects;
 pub use files::{Files, Folder};
 
 pub type Body = Map<String, Value>;
@@ -194,6 +198,9 @@ pub const INDEXES: &[(&str, &[&str])] = &[
     ("assignment", &["workflow", "case"]),
     ("audit", &["id"]),
     ("audit", &["project", "id"]),
+    ("check_points", &["project"]),
+    ("check_points", &["slides"]),
+    ("dataset", &["project", "seq"]),
     ("dicom_study", &["project", "seq"]),
     ("figure", &["project", "seq"]),
     ("finding", &["project", "seq"]),
@@ -208,14 +215,24 @@ pub const INDEXES: &[(&str, &[&str])] = &[
     ("project", &["owner"]),
     ("project", &["seq"]),
     ("recent", &["projects"]),
+    ("registration", &["project", "seq"]),
+    ("registration", &["slides"]),
+    ("slide", &["datasets"]),
+    ("slide", &["project", "noted"]),
+    ("slide", &["project", "seq"]),
+    ("slide", &["tags"]),
     ("slide_flag", &["project"]),
+    ("slide_pairs", &["of"]),
+    ("slide_pairs", &["project", "source"]),
     ("slide_view", &["of", "seq"]),
     ("study", &["seq"]),
     ("study_read", &["study"]),
     ("study_read_revision", &["study"]),
+    ("tag", &["project"]),
     ("token", &["ai"]),
     ("token", &["endless"]),
     ("token", &["user"]),
+    ("trash", &["project", "seq"]),
     ("user", &["guest_since"]),
     ("user", &["login_key"]),
     ("user", &["oidc"]),
@@ -402,46 +419,70 @@ impl Docs {
             docs: self,
             seen: HashMap::new(),
             changes: BTreeMap::new(),
+            made: Vec::new(),
+            dropped: Vec::new(),
         }
     }
 
-    // ---- text of any length ----
+    // ---- files ----
 
-    async fn keep_text(&self, kind: &str, text: &str) -> Result<Text> {
-        if text.len() <= TEXT_HERE {
-            return Ok(Text::Here(text.to_owned()));
-        }
+    async fn keep_file(&self, kind: &str, bytes: Vec<u8>) -> Result<String> {
         let name = format!("{kind}/{:x}-{:016x}", seq(), random()?);
-        let (f, n, bytes) = (self.files.clone(), name.clone(), text.as_bytes().to_vec());
+        let (f, n) = (self.files.clone(), name.clone());
         self.go(async move { f.put(&n, bytes).await }).await?;
-        Ok(Text::File(name))
+        Ok(name)
+    }
+
+    /// The file `name`, which a document named a moment ago. See `steady!`.
+    async fn read_file(&self, name: &str) -> Result<Vec<u8>> {
+        let (f, n) = (self.files.clone(), name.to_owned());
+        let bytes = self.go(async move { f.get(&n).await }).await?;
+        bytes.ok_or_else(|| failed(format!("{name}{GONE}")))
     }
 
     async fn read_text(&self, text: Text) -> Result<String> {
-        let name = match text {
-            Text::Here(t) => return Ok(t),
-            Text::File(name) => name,
-        };
-        let (f, n) = (self.files.clone(), name.clone());
-        let bytes = self.go(async move { f.get(&n).await }).await?;
-        let bytes = bytes.ok_or_else(|| failed(format!("the file {name} is gone")))?;
-        String::from_utf8(bytes).map_err(|e| failed(format!("{name}: {e}")))
+        match text {
+            Text::Here(t) => Ok(t),
+            Text::File(name) => String::from_utf8(self.read_file(&name).await?)
+                .map_err(|e| failed(format!("{name}: {e}"))),
+        }
     }
 
-    /// Delete the files of texts no document names any more. A file that
-    /// cannot be deleted only takes room, so that is not the caller's failure.
-    async fn drop_texts(&self, texts: impl IntoIterator<Item = Text>) {
-        for t in texts {
-            if let Text::File(name) = t {
-                let f = self.files.clone();
-                let n = name.clone();
-                if let Err(e) = self.go(async move { f.delete(&n).await }).await {
-                    log::warn!("could not delete the file {name}: {e}");
-                }
+    /// Delete files no document names any more. One that cannot be deleted
+    /// only takes room, so that is not the caller's failure.
+    async fn drop_files(&self, names: Vec<String>) {
+        for name in names {
+            let (f, n) = (self.files.clone(), name.clone());
+            if let Err(e) = self.go(async move { f.delete(&n).await }).await {
+                log::warn!("could not delete the file {name}: {e}");
             }
         }
     }
 }
+
+/// How the error for a missing file ends.
+const GONE: &str = ": the file is gone";
+
+fn is_gone(e: &PatinaError) -> bool {
+    matches!(e, PatinaError::Backend(m) if m.ends_with(GONE))
+}
+
+/// Run a block that reads documents and files they name. A document that
+/// was changed between the two may name a new file by then, so the block
+/// runs again when a file is gone.
+macro_rules! steady {
+    ($body:block) => {{
+        let mut left = 3;
+        loop {
+            let out: patina_core::Result<_> = async { $body }.await;
+            match out {
+                Err(e) if left > 0 && $crate::docs::is_gone(&e) => left -= 1,
+                out => break out,
+            }
+        }
+    }};
+}
+use steady;
 
 type Id = (&'static str, String);
 
@@ -451,6 +492,10 @@ struct Tx<'a> {
     /// What was read: the revision and the document, `None` if missing.
     seen: HashMap<Id, Option<(i64, Body)>>,
     changes: BTreeMap<Id, (Was, Change)>,
+    /// Files written for these changes, which nothing names without them.
+    made: Vec<String>,
+    /// Files that nothing names after them.
+    dropped: Vec<String>,
 }
 
 impl Tx<'_> {
@@ -540,6 +585,39 @@ impl Tx<'_> {
         Ok(c.last)
     }
 
+    /// Write a file for these changes to name. It goes away again if they
+    /// are not made.
+    async fn file(&mut self, kind: &str, bytes: &[u8]) -> Result<String> {
+        let name = self.docs.keep_file(kind, bytes.to_vec()).await?;
+        self.made.push(name.clone());
+        Ok(name)
+    }
+
+    /// The same for text, which only needs a file if it is long.
+    async fn text(&mut self, kind: &str, text: &str) -> Result<Text> {
+        if text.len() <= TEXT_HERE {
+            return Ok(Text::Here(text.to_owned()));
+        }
+        Ok(Text::File(self.file(kind, text.as_bytes()).await?))
+    }
+
+    /// Delete a file once these changes, after which nothing names it, are
+    /// made.
+    fn drop_file(&mut self, name: String) {
+        self.dropped.push(name);
+    }
+
+    fn drop_text(&mut self, text: Text) {
+        if let Text::File(name) = text {
+            self.drop_file(name);
+        }
+    }
+
+    /// Give up: nothing was changed.
+    async fn undo(self) {
+        self.docs.drop_files(self.made).await;
+    }
+
     /// False if something changed since it was read, and nothing was written.
     async fn commit(self) -> Result<bool> {
         let ops: Vec<Op> = self
@@ -555,12 +633,21 @@ impl Tx<'_> {
             })
             .collect();
         if ops.is_empty() {
+            self.docs.drop_files(self.made).await;
             return Ok(true);
         }
         // 63 bits, so that it is a plain positive number everywhere.
         let rev = (random()? >> 1) as i64;
         let d = self.docs.driver.clone();
-        self.docs.go(async move { d.commit(ops, rev).await }).await
+        // After an error the changes may have been made or not, so every
+        // file stays.
+        let done = self
+            .docs
+            .go(async move { d.commit(ops, rev).await })
+            .await?;
+        let unused = if done { self.dropped } else { self.made };
+        self.docs.drop_files(unused).await;
+        Ok(done)
     }
 }
 
@@ -601,14 +688,26 @@ impl Tries {
 
 /// Run a block with a [`Tx`] and commit what it changed, starting again when
 /// something it read was changed meanwhile. The block may run several times,
-/// so it does nothing else.
+/// so it does nothing else but
+/// write files with [`Tx::file`] and [`Tx::text`].
 macro_rules! whole {
     ($docs:expr, |$t:ident| $body:block) => {{
         let mut tries = $crate::docs::Tries::default();
         loop {
             let mut $t = $docs.begin();
             let out: patina_core::Result<_> = async { $body }.await;
-            let out = out?;
+            let out = match out {
+                Ok(out) => out,
+                Err(e) => {
+                    $t.undo().await;
+                    // It read a file whose document was changed meanwhile.
+                    if tries.0 < 5 && $crate::docs::is_gone(&e) {
+                        tries.again().await?;
+                        continue;
+                    }
+                    break Err(e);
+                }
+            };
             if $t.commit().await? {
                 break Ok::<_, patina_core::PatinaError>(out);
             }

@@ -1,0 +1,67 @@
+# Optional: Keycloak and its database, for a site that has no Keycloak yet. It
+# has the address and certificate of Patina, and a port of its own.
+# `setup.sh --with-keycloak` adds this file to COMPOSE_FILE in .env.
+# People, groups, two-step sign-in and links to Active Directory, LDAP or SAML
+# are set up in Keycloak: https://PATINA_HOST:SIGN_IN_PORT/admin
+
+services:
+  patina:
+    # Inside this network the address means Patina itself. For the server
+    # alone it has to mean Keycloak, which it asks who signed in.
+    links: ["keycloak:${PATINA_HOST}"]
+
+  keycloak:
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.4}
+    restart: unless-stopped
+    profiles: [server]
+    # The realm is read on the first start only; after that it lives in the
+    # database, and changes are made in Keycloak.
+    command: [start, --import-realm]
+    # The user that may read the certificate's key.
+    user: "10001:0"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      keycloak-db: { condition: service_healthy }
+    env_file: [secrets/keycloak/keycloak.env]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_HOSTNAME: https://${PATINA_HOST}:${SIGN_IN_PORT:-8443}
+      KC_HTTP_ENABLED: "false"
+      KC_HTTPS_PORT: ${SIGN_IN_PORT:-8443}
+      KC_HTTPS_CERTIFICATE_FILE: /certs/server.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /certs/server.key
+    ports:
+      - "${PATINA_BIND:-0.0.0.0}:${SIGN_IN_PORT:-8443}:${SIGN_IN_PORT:-8443}"
+    volumes:
+      - ./certs:/certs:ro
+      - ./secrets/keycloak/realm:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/${SIGN_IN_PORT:-8443}"]
+      interval: 30s
+      timeout: 5s
+      start_period: 180s
+      start_interval: 2s
+    logging: &logging
+      driver: json-file
+      options: { max-size: 20m, max-file: "5" }
+
+  keycloak-db:
+    image: ${KEYCLOAK_DB_IMAGE:-postgres:17-alpine}
+    restart: unless-stopped
+    profiles: [server]
+    env_file: [secrets/keycloak/database.env]
+    environment:
+      POSTGRES_USER: keycloak
+      POSTGRES_DB: keycloak
+    volumes:
+      - ./keycloak-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "keycloak", "-h", "127.0.0.1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+    logging: *logging

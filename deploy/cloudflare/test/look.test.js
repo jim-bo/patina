@@ -1,7 +1,7 @@
 // The quick look's arithmetic (public/look/look.js), with Node alone.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanNames, imageId, isRgb, pickLevel, visibleTiles, scaleBar, tissueCentre, isMarker, viewLook } from "../public/look/look.js";
+import { cleanNames, imageId, isRgb, pickLevel, visibleTiles, scaleBar, tissueCentre, isMarker, viewLook, slideOverlay } from "../public/look/look.js";
 
 const info = {
   tile_size: 512,
@@ -113,4 +113,14 @@ test("a slide's mapping gives published channel names their clean ones", () => {
   assert.deepEqual(cleanNames({ metadata: [{ source: "mapping", key: "Channel mapping", value: "{" }] }, names), names);
   const view = { name: "T cells", channels: [{ marker: "Hoechst", color: [255, 255, 255] }, { marker: "CD3", color: [0, 0, 255] }] };
   assert.deepEqual(viewLook(view, clean, null, null).picks.map((p) => p.index), [0, 2]);
+});
+
+test("the quick look leaves out what slide QC outlined", async (t) => {
+  const f = (id, properties) => ({ type: "Feature", id, geometry: { type: "Polygon", coordinates: [] }, properties });
+  const answer = (features) => t.mock.method(globalThis, "fetch", async () => Response.json({ revision: 1, features: { type: "FeatureCollection", features } }));
+  const qc = f("qc-ignored-0", { objectType: "annotation", qc: true });
+  answer([f("drawn", { objectType: "annotation" }), qc]);
+  assert.deepEqual((await slideOverlay("", "p", "1")).features.map((x) => x.id), ["drawn"]);
+  answer([qc]);
+  assert.equal(await slideOverlay("", "p", "1"), null);
 });

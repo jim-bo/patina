@@ -1,0 +1,108 @@
+# Patina on your own hardware: a server, and workers that run jobs next to
+# the slides. docs/on-premise.md has the steps; ./setup.sh writes .env and
+# everything else this file reads.
+#
+#   docker compose up -d                       # start, or apply a change
+#   docker compose ps                          # what runs, and is it healthy
+#   docker compose logs -f patina
+#   docker compose up -d --scale worker=3      # more jobs at once
+#   docker compose down                        # stop; the data stays
+#
+# compose.keycloak.yaml adds a Keycloak, for a site that has none.
+#
+# COMPOSE_PROFILES in .env says which parts run here: "server,worker" for a
+# whole site, "server" alone, or "worker" alone for a computer that runs jobs
+# for a Patina server somewhere else.
+
+x-patina: &patina
+  image: ${PATINA_IMAGE:-ghcr.io/jim-bo/patina-server:latest}
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 20m, max-file: "5" }
+
+services:
+  patina:
+    <<: *patina
+    profiles: [server]
+    # `docker compose run --rm patina user list` and the other commands of
+    # patina-server go after these.
+    command: []
+    entrypoint:
+      - patina-server
+      - --data
+      - /data
+      - --config
+      - /config/server.toml
+      - --models
+      - /models
+      - --tls-cert
+      - /certs/server.crt
+      - --tls-key
+      - /certs/server.key
+      - --addr
+      - 0.0.0.0:7171
+    ports:
+      - "${PATINA_BIND:-0.0.0.0}:${PATINA_PORT:-443}:7171"
+    environment:
+      RUST_LOG: info
+      # Slides read from a bucket are kept here in blocks, the least used
+      # going first when it is full. Slides in folders are not copied.
+      PATINA_STREAM_CACHE: /cache
+      PATINA_STREAM_CACHE_GB: ${PATINA_CACHE_GB:-100}
+    volumes:
+      - ./data:/data
+      - ./config:/config:ro
+      - ./certs:/certs:ro
+      - ./secrets/server:/secrets:ro
+      - ./secrets/storage:/storage-keys:ro
+      - ./trust:/trust:ro
+      - ./models:/models
+      - ${CACHE_DIR:-./cache}:/cache
+      - ${SLIDES_DIR:-./slides}:/slides:ro
+    networks:
+      default:
+        # Workers here use the name on the certificate.
+        aliases: ["${PATINA_HOST:-patina.internal}"]
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 5 openssl s_client -connect 127.0.0.1:7171 </dev/null >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 2s
+
+  worker:
+    <<: *patina
+    profiles: [worker]
+    depends_on:
+      patina: { condition: service_healthy, required: false }
+    # The token is read from a file here, so that `docker inspect` does not
+    # show it.
+    entrypoint:
+      - /bin/sh
+      - -euc
+      - |
+        PATINA_TOKEN=$$(cat /secrets/token); export PATINA_TOKEN
+        [ ! -s /trust/ca.crt ] || set -- "$$@" --ca-cert /trust/ca.crt
+        [ -z "$$TARGET" ] || set -- "$$@" --target "$$TARGET"
+        exec patina-server worker --server "$$SERVER" --storage "/config/$$STORAGE" --models /models "$$@"
+      - worker
+    environment:
+      RUST_LOG: info
+      SERVER: ${WORKER_SERVER:-https://${PATINA_HOST:-patina.internal}:7171}
+      STORAGE: ${WORKER_STORAGE:-server.toml}
+      TARGET: ${WORKER_TARGET:-}
+      PATINA_STREAM_CACHE: "off"
+    cpus: ${WORKER_CPUS:-0}
+    volumes:
+      - ./config:/config:ro
+      - ./trust:/trust:ro
+      - ./secrets/worker:/secrets:ro
+      - ./secrets/storage:/storage-keys:ro
+      - ./models:/models:ro
+      - ${SLIDES_DIR:-./slides}:/slides:ro

@@ -75,6 +75,9 @@ pub struct ServerFile {
     /// What AI agents may see (`[agents]`, see [`crate::agents`]).
     #[serde(default)]
     pub agents: crate::agents::AgentsConfig,
+    /// Where the records are kept (`[database]`, see [`crate::stores`]).
+    #[serde(default)]
+    pub database: crate::stores::DatabaseConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

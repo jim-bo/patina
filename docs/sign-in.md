@@ -145,8 +145,10 @@ people in more than 200 groups. The issuer is
 **Google.** Create a *Web application* OAuth client. The issuer is
 `https://accounts.google.com`. Google puts no groups in the ID token, so use
 a catch-all rule for a default group and add people to other groups by
-hand, and restrict sign-in to your domain with `groups_claim = "hd"` and
-`required_groups = ["example.org"]`.
+hand. Set `username_claim = "email"`, because Google sends no user name. To
+let in only the accounts of your Google Workspace domain, set
+`groups_claim = "hd"` and `required_groups = ["example.org"]`; private Google
+accounts have no `hd` and are refused.
 
 Entra ID and Google are configuration only; they have not been tested
 against real tenants yet.

@@ -208,6 +208,14 @@ take no disk and need no download. The cells and annotations come from
 `cargo run -p patina-core --example synthetic_data`), and the cells sit
 exactly where the picture draws nuclei.
 
+**On-premise run.** `node e2e/on-premise.mjs` sets up `deploy/on-premise` with
+Docker Compose the way a site would: server, worker, a slide in a bucket, a
+worker alone, and a backup restored on a network with no way out. A second part
+signs people in through a Keycloak that the setup runs, in PHI mode, and then
+connects another server to that Keycloak, as one that was already there. Each
+part takes a minute or two (`--part site` or `--part patient-data` for one).
+They use the published server image unless `--image` names another.
+
 **Layout run.** `node e2e/layout/run.mjs` starts `patina-server` on a copy of
 that data with the browser build and walks the key screens at laptop and
 phone sizes (`--sizes laptop,wide,tablet,phone`): landing, sign-in, Home,
@@ -271,6 +279,10 @@ MongoDB of your own, which has to be a replica set:
 PATINA_TEST_MONGODB='mongodb://127.0.0.1:27017/?replicaSet=rs0' \
   cargo test -p patina-server --features firestore --test all records::
 ```
+
+`scripts/gcp-firestore-test.mjs` runs the same tests on Firestore and Cloud
+Storage themselves. That costs money, so it only says what it would do until
+you add `--run`.
 
 **No private key may reach the repository**, which is public. A hook refuses
 a push whose commits hold one, as text or in base64, and the `no private

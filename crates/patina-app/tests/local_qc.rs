@@ -523,6 +523,11 @@ fn the_background_is_blacked_out_on_screen_after_qc() {
     let (glass, tissue) = ((256.0, 60.0), (256.0, 330.0));
     let before = grey(&mut h, tissue.0, tissue.1);
     assert!(grey(&mut h, glass.0, glass.1) > 230 && before > 100);
+    // The outlines have a card of their own; hiding them leaves the blackout.
+    shot(&mut h, "slide-qc-card.png");
+    h.get_by_label("About Slide QC");
+    run(&mut h, "view.qc-outlines", json!({ "on": false }));
+    settle(&mut h);
     let r = run(&mut h, "view.qc-blackout", json!({}));
     assert_eq!(r, json!({ "background": true, "flagged": false }));
     settle(&mut h);

@@ -37,9 +37,9 @@ use crate::auth;
 use crate::db::{self, AuditEntry, Db, Group, Member, Membership, ProjectRow, User};
 use crate::error::{ApiError, ApiResult};
 use crate::pixels;
-use crate::project_db::SqliteProjects;
 use crate::records::ProjectContents;
 use crate::sso::Peer;
+use crate::stores::Stores;
 
 /// Encoded tiles kept in memory, across all slides.
 pub const TILE_CACHE_BYTES: u64 = 512 << 20;
@@ -111,6 +111,8 @@ pub struct Config {
     pub phi_mode: bool,
     /// What AI agents may see (`[agents]`).
     pub agents: crate::agents::AgentsConfig,
+    /// Where the records are kept (`[database]`).
+    pub database: crate::stores::DatabaseConfig,
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so
@@ -264,10 +266,10 @@ pub fn image_url(image: &str) -> String {
     format!("/api/v1/images/{image}")
 }
 
-/// The job list, kept in `jobs.db` in the data folder; in memory only if
-/// that cannot be opened.
-fn open_jobs(workers: usize, data: &std::path::Path) -> crate::jobs::Jobs {
-    match crate::jobs::Jobs::open(workers, &data.join("jobs.db")) {
+/// The job list, kept in `stores`; in memory only if that cannot be opened.
+fn open_jobs(workers: usize, stores: &Stores) -> crate::jobs::Jobs {
+    let kept = stores.jobs().map_err(|e| e.to_string());
+    match kept.and_then(|r| crate::jobs::Jobs::with_records(workers, r)) {
         Ok(j) => j,
         Err(e) => {
             log::error!("jobs are kept in memory only: {e}");
@@ -278,22 +280,28 @@ fn open_jobs(workers: usize, data: &std::path::Path) -> crate::jobs::Jobs {
 
 impl Server {
     pub fn new(cfg: Config) -> patina_core::Result<Self> {
+        let stores = cfg.database.open(&cfg.data_dir)?;
+        Self::with_stores(cfg, &stores)
+    }
+
+    /// A server whose records are in `stores`, whatever `[database]` says.
+    pub fn with_stores(cfg: Config, stores: &Stores) -> patina_core::Result<Self> {
         let sso = crate::sso::Broker::new(&cfg.auth).map_err(PatinaError::Backend)?;
         let site = crate::site::Site::new(cfg.site.clone(), cfg.theme_dev)
             .map_err(PatinaError::Backend)?
             .with_local_docs(cfg.docs_dir.is_some());
         check_sign_in_order(&cfg).map_err(PatinaError::Backend)?;
         crate::compute::check(&cfg.jobs.compute).map_err(PatinaError::Backend)?;
-        let db = Db::open(&cfg.data_dir)?;
-        let contents = Arc::new(SqliteProjects::new(&cfg.data_dir)?);
+        let (db, contents) = (stores.db()?, stores.contents()?);
+        let jobs = open_jobs(cfg.analysis_workers.max(1), stores);
         let access = if cfg.access_log.enabled {
-            let log = crate::access_log::AccessLog::open(&cfg.data_dir, &cfg.access_log)?;
+            let log = stores.access_log(&cfg.access_log)?;
             Some(Arc::new(log))
         } else {
             log::warn!("no access log is kept ([access_log] enabled = false)");
             None
         };
-        let mut s = Self::with_db(cfg, db, contents, sso, site);
+        let mut s = Self::with_db(cfg, db, contents, jobs, sso, site);
         s.access = access;
         crate::sync::wait(async {
             if s.db.images_are_new().await {
@@ -648,19 +656,16 @@ impl Server {
         cfg: Config,
         db: Db,
         contents: Arc<dyn ProjectContents>,
+        jobs: crate::jobs::Jobs,
         sso: crate::sso::Broker,
         site: crate::site::Site,
     ) -> Self {
         // A check made under older PHI rules counts as stale.
         patina_phi::register_versions();
-        let workers = cfg.analysis_workers.max(1);
+        jobs.set_targets(cfg.jobs.compute.clone());
         let s = Self {
             access: None,
-            jobs: Arc::new({
-                let j = open_jobs(workers, &cfg.data_dir);
-                j.set_targets(cfg.jobs.compute.clone());
-                j
-            }),
+            jobs: Arc::new(jobs),
             throttle: crate::throttle::Throttle::new(cfg.auth.rate_limit.clone()),
             rate: crate::limits::RateLimiter::new(cfg.limits.rate.clone()),
             touched: moka::sync::Cache::builder()

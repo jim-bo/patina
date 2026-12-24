@@ -637,6 +637,7 @@ behaviours! {
     undo_deleting_a_dataset_asks_first
     dialog_escape_cancels
     message_error_stays
+    message_kind_is_not_read_from_its_words
     message_tile_error_says_what_to_do
     menu_greyed_item_says_why
     agent_moves_the_view_only_with_follow

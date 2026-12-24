@@ -17,6 +17,7 @@ use patina_project::LocalStore;
 use serde_json::{Value, json};
 
 use crate::loader::block_on;
+use crate::toasts::Notice;
 
 /// What the `server` argument of the `workflow.*` commands is for this
 /// computer's library.
@@ -208,29 +209,29 @@ impl Job {
 
 /// What a run of the automatic steps did, for the status line: the first
 /// thing that went wrong, or how the classifier it trained scores.
-pub fn told(out: &Value) -> String {
+pub fn told(out: &Value) -> Notice {
     let all = out["measured"].as_array().cloned().unwrap_or_default();
     let failed: Vec<&str> = all.iter().filter_map(|v| v["error"].as_str()).collect();
     if let Some(e) = failed.first() {
-        return match failed.len() {
+        return Notice::error(match failed.len() {
             1 => format!("An automatic step could not run: {e}"),
             n => format!("{n} automatic steps could not run. The first: {e}"),
-        };
+        });
     }
     if let Some(t) = all.iter().find(|v| v["job"] == "classify.train") {
         let score = crate::pixels::score_text(&t["held_out"])
             .map(|s| format!(" On held-out slides (1 is perfect): {s}."))
             .unwrap_or_default();
-        return format!(
+        return Notice::news(format!(
             "Trained {} on {} slide(s).{score}",
             t["classifier"].as_str().unwrap_or_default(),
             t["slides"]
-        );
+        ));
     }
-    match all.len() {
+    Notice::news(match all.len() {
         0 => "No automatic step was ready. Finish the open checks first.".into(),
         n => format!("Automatic steps done: {n}"),
-    }
+    })
 }
 
 /// `workflow.<op>` on a library project. `progress` and `tasks` are the

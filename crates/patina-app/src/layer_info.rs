@@ -17,7 +17,7 @@ use patina_core::labels::{self, LabelCard};
 use patina_api::{Annotation, Annotations, Detections, PathClass, Value, json};
 
 use crate::analysis;
-use crate::annotate::{MY_ANNOTATIONS, catalog_layer};
+use crate::annotate::{MY_ANNOTATIONS, QC_OUTLINES, catalog_layer, layer_of};
 
 /// The id of the slide's detections that came from no catalog layer.
 pub const OTHER_DETECTIONS: &str = "detections";
@@ -290,7 +290,7 @@ fn my_annotations_record(set: &Annotations) -> Value {
     let mine: Vec<&Annotation> = set
         .all()
         .iter()
-        .filter(|a| catalog_layer(a).is_none())
+        .filter(|a| layer_of(a) == MY_ANNOTATIONS)
         .collect();
     let mut authors: Vec<&str> = mine.iter().filter_map(|a| a.author.as_deref()).collect();
     authors.sort_unstable();
@@ -304,6 +304,27 @@ fn my_annotations_record(set: &Annotations) -> Value {
         "method": "Drawn in Patina",
         "count": mine.len(),
         "classes": classes(&crate::annotate::annotation_legend(set, mine.iter().copied()), &BTreeMap::new(), false),
+    })
+}
+
+/// What slide QC outlined, if it has read this slide.
+fn qc_record(set: &Annotations) -> Option<Value> {
+    let shapes: Vec<&Annotation> = set
+        .all()
+        .iter()
+        .filter(|a| layer_of(a) == QC_OUTLINES)
+        .collect();
+    (!shapes.is_empty()).then(|| {
+        json!({
+            "id": QC_OUTLINES,
+            "kind": "annotations",
+            "title": "Slide QC",
+            "description": "The tissue, pieces of it too small to measure (class Ignored), and areas out of focus, folded or marked with pen. The outlines can be wrong or missing.",
+            "made_by": "Patina's slide QC",
+            "method": "Found by small models on the zoomed-out slide, not drawn by a person",
+            "count": shapes.len(),
+            "classes": classes(&crate::annotate::annotation_legend(set, shapes.iter().copied()), &BTreeMap::new(), false),
+        })
     })
 }
 
@@ -327,6 +348,7 @@ pub fn records(
             out.push(catalog_shapes_record(set, tag));
         }
         out.push(my_annotations_record(set));
+        out.extend(qc_record(set));
     }
     out
 }

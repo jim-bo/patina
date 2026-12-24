@@ -10,43 +10,46 @@ use egui::{Align2, Stroke};
 const MAX: usize = 4;
 const INFO_SECS: f64 = 5.0;
 
+/// What a message is. Whoever sends it says so; its words are never read to
+/// find out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    Info,
+    /// What was done, or what to do instead.
+    News,
+    /// A step under way: over once any later message comes.
+    Progress,
+    /// Something failed.
     Error,
 }
 
-impl Kind {
-    /// Commands report through one message string, so guess from its words.
-    pub fn of(text: &str) -> Self {
-        let t = text.to_lowercase();
-        const BAD: [&str; 13] = [
-            "could not",
-            "couldn't",
-            "cannot",
-            "can't",
-            "error",
-            "failed",
-            "not available",
-            "no slide",
-            "denied",
-            "invalid",
-            "not allowed",
-            "first",
-            "has no ",
-        ];
-        if BAD.iter().any(|w| t.contains(w)) || t.starts_with("no ") {
-            Kind::Error
-        } else {
-            Kind::Info
-        }
-    }
+/// A message on its way to the corner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    pub text: String,
+    pub kind: Kind,
 }
 
-/// A message about a step still under way.
-fn is_progress(text: &str) -> bool {
-    let t = text.trim_end();
-    t.ends_with('…') || t.ends_with("...") || t.ends_with(": starting")
+impl Notice {
+    pub fn news(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            kind: Kind::News,
+        }
+    }
+
+    pub fn progress(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            kind: Kind::Progress,
+        }
+    }
+
+    pub fn error(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            kind: Kind::Error,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -66,22 +69,22 @@ pub struct Toasts {
 }
 
 impl Toasts {
-    pub fn push(&mut self, text: String, now: f64) {
+    pub fn push(&mut self, Notice { text, kind }: Notice, now: f64) {
         // The same message again restarts its timer rather than stacking.
         self.items.retain(|t| t.text != text);
         // A step under way ("Measuring cell compartments…", "Detect:
         // starting") is over once any later message comes: it would
         // otherwise sit over the result for its whole life (N15).
-        self.items.retain(|t| !is_progress(&t.text));
+        self.items.retain(|t| t.kind != Kind::Progress);
         self.items.push(Toast {
-            kind: Kind::of(&text),
+            kind,
             text: text.clone(),
             since: now,
             id: self.next_id,
         });
         self.next_id += 1;
-        if self.count(Kind::Info) > MAX
-            && let Some(i) = self.items.iter().position(|t| t.kind == Kind::Info)
+        if self.passing() > MAX
+            && let Some(i) = self.items.iter().position(|t| t.kind != Kind::Error)
         {
             self.items.remove(i);
         }
@@ -93,8 +96,9 @@ impl Toasts {
         self.last.as_deref()
     }
 
-    fn count(&self, kind: Kind) -> usize {
-        self.items.iter().filter(|t| t.kind == kind).count()
+    /// How many go by themselves.
+    fn passing(&self) -> usize {
+        self.items.iter().filter(|t| t.kind != Kind::Error).count()
     }
 
     /// Show the messages in the bottom-right corner, `right` points in
@@ -125,7 +129,7 @@ impl Toasts {
                         }
                     }
                     let accent = match t.kind {
-                        Kind::Info => crate::theme::accent(),
+                        Kind::News | Kind::Progress => crate::theme::accent(),
                         Kind::Error => crate::theme::tokens::ERROR,
                     };
                     let frame = egui::Frame::popup(ui.style())
@@ -138,11 +142,11 @@ impl Toasts {
                             }
                             ui.horizontal(|ui| {
                                 let icon = match t.kind {
-                                    Kind::Info => crate::icons::INFO,
+                                    Kind::News | Kind::Progress => crate::icons::INFO,
                                     Kind::Error => crate::icons::WARNING,
                                 };
                                 ui.label(crate::icons::icon(icon).color(accent));
-                                if t.kind == Kind::Info {
+                                if t.kind != Kind::Error {
                                     ui.add(egui::Label::new(&t.text).wrap());
                                     return;
                                 }
@@ -188,7 +192,7 @@ impl Toasts {
             self.items.retain(|t| t.id != id);
         }
         // Wake up to fade the oldest one out.
-        if self.count(Kind::Info) > 0 {
+        if self.passing() > 0 {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
     }
@@ -202,10 +206,10 @@ mod tests {
     #[test]
     fn progress_messages_give_way_to_what_follows() {
         let mut t = Toasts::default();
-        t.push("Cell detection: starting".into(), 0.0);
-        t.push("Cell detection: 120 objects in 1.2 s".into(), 1.0);
-        t.push("Measuring cell compartments…".into(), 2.0);
-        t.push("Measured 120 cells".into(), 3.0);
+        t.push(Notice::progress("Cell detection: starting"), 0.0);
+        t.push(Notice::news("Cell detection: 120 objects in 1.2 s"), 1.0);
+        t.push(Notice::progress("Measuring cell compartments…"), 2.0);
+        t.push(Notice::news("Measured 120 cells"), 3.0);
         let texts: Vec<&str> = t.items.iter().map(|t| t.text.as_str()).collect();
         assert_eq!(
             texts,
@@ -213,24 +217,22 @@ mod tests {
         );
     }
 
+    /// #333: the words used to decide, so "first" made a message red.
     #[test]
-    fn errors_are_told_apart_from_news() {
-        assert_eq!(Kind::of("Could not open x.svs: not found"), Kind::Error);
-        assert_eq!(Kind::of("Select an annotation first"), Kind::Error);
-        assert_eq!(Kind::of("No slide open"), Kind::Error);
-        assert_eq!(
-            Kind::of("Copied the selected annotations as GeoJSON"),
-            Kind::Info
-        );
-        assert_eq!(Kind::of("StarDist: 1200 objects in 3.1 s"), Kind::Info);
+    fn the_sender_says_what_is_an_error_not_the_words() {
+        let mut t = Toasts::default();
+        t.push(Notice::news("Added to First errors, failed cores."), 0.0);
+        t.push(Notice::error("The disk is full"), 0.0);
+        let kinds: Vec<Kind> = t.items.iter().map(|t| t.kind).collect();
+        assert_eq!(kinds, [Kind::News, Kind::Error]);
     }
 
     #[test]
     fn news_never_pushes_an_error_out() {
         let mut t = Toasts::default();
-        t.push("Could not sign off".into(), 0.0);
+        t.push(Notice::error("Could not sign off"), 0.0);
         for i in 0..6 {
-            t.push(format!("m{i}"), 1.0);
+            t.push(Notice::news(format!("m{i}")), 1.0);
         }
         assert_eq!(t.items[0].text, "Could not sign off");
         assert_eq!(t.items.len(), MAX + 1);
@@ -239,11 +241,11 @@ mod tests {
     #[test]
     fn messages_expire_and_repeat_once() {
         let mut t = Toasts::default();
-        t.push("a".into(), 0.0);
-        t.push("a".into(), 1.0);
+        t.push(Notice::news("a"), 0.0);
+        t.push(Notice::news("a"), 1.0);
         assert_eq!(t.items.len(), 1);
         for i in 0..6 {
-            t.push(format!("m{i}"), 2.0);
+            t.push(Notice::news(format!("m{i}")), 2.0);
         }
         assert_eq!(t.items.len(), MAX);
         assert_eq!(t.last(), Some("m5"));
