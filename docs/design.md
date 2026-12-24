@@ -48,7 +48,7 @@ ones.
 | NAV-2 | The breadcrumb shows what is open, and each part takes you there. | |
 | NAV-3 | Opening a slide never adds it to a project unless you asked. A catalog slide opens by itself, with an **Add to** button for the open project. | A file opened from disk still joins the open library project. The button is missing while a server's project is open |
 | NAV-4 | In a list you can select from, a click selects and a double-click opens. In a strip that only switches slides, one click opens. | Nothing says which kind of list you are in |
-| NAV-5 | Back undoes a move between places or tasks, never a change to your data. | Back knows only places: after a change of task it leaves the slide ([#323](https://github.com/jim-bo/patina/issues/323)) |
+| NAV-5 | Back undoes a move between places or tasks, never a change to your data. | |
 
 ## Menus
 
@@ -66,7 +66,7 @@ ones.
 | --- | --- | --- |
 | VIEW-1 | A slide opens fitted to the space beside the cards, and stays where you put it after that. | |
 | VIEW-2 | The task decides what the one left card holds. Changing task never changes the slide or your data. | |
-| VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. | Esc cancels the shape and clears the selection at once, and keeps the tool ([#325](https://github.com/jim-bo/patina/issues/325)) |
+| VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. | |
 | PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin, and the active pane shows no name |
 | PANE-2 | Clicking a slide in the list fills an empty pane. If the slide is already showing, its pane becomes active. When the panes are full, you drag a slide onto the pane it should replace, and the card says so. A click never replaces a slide. | |
 | PANE-3 | A control for one pane changes that pane only, and says which. | |
