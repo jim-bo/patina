@@ -1,0 +1,12 @@
+rule = "MSG-5"
+title = "Tiles that can't be read say what is wrong and what to do, with the technical part behind a click"
+issue = 334
+start = "damaged-slide"
+
+[[steps]]
+see = ["Part of this slide can't be shown", "The file may be damaged"]
+not_see = ["tile error", "backend error"]
+
+[[steps]]
+click = "Technical details"
+see = ["backend error"]

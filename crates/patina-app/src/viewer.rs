@@ -432,7 +432,7 @@ struct OpenSlide {
     /// (panels settling or toggled, the window resized) fits again, so the
     /// slide stays whole and centred until the person moves it.
     auto_fit: Option<(Rect, Viewport)>,
-    first_error: Option<String>,
+    first_error: Option<crate::loader::TileError>,
     overview_job: Option<Job<Result<Decoded, String>>>,
     overview: Option<TextureHandle>,
     /// Red, green and blue histograms of the overview, for brightfield.
@@ -1828,6 +1828,16 @@ impl State {
         if let Some(s) = &mut self.slide {
             s.uri = Some(uri.to_owned());
         }
+    }
+
+    /// Does the open slide come from a server or a store, not from a file on
+    /// this computer?
+    fn slide_is_remote(&self) -> bool {
+        cfg!(target_arch = "wasm32")
+            || self.project.as_ref().is_some_and(|p| p.is_remote())
+            || (self.slide.as_ref())
+                .and_then(|s| s.uri.as_deref())
+                .is_some_and(patina_core::project::is_streamed)
     }
 
     /// Open a slide file through the library, adding it the first time:
@@ -8472,7 +8482,7 @@ impl ViewerApp {
         let drew_nothing = quads.is_empty() && s.failed.is_empty();
         if quads.is_empty() {
             let text = if !s.failed.is_empty() {
-                "This slide's tiles could not be read; the status bar says why."
+                "This slide can't be shown. The message at the bottom left says why."
             } else if s.stats_job.is_some() {
                 "Reading the channels…"
             } else {

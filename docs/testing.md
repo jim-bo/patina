@@ -62,10 +62,12 @@ only = ["compare.active"]
 ```
 
 - `start`: `multiplex` (one slide open), `compare-one` or `compare-both` (one
-  or both panes filled), always in a project with two demo slides.
+  or both panes filled), each in a project with two demo slides. Or `nothing`
+  (no project, no slide), or `damaged-slide` (a file whose tiles can't be read).
 - Each step does one thing:
   - `click`, `double_click` or `right_click` a control by the name a screen
     reader says. `Compare #2` is the second of that name from the top.
+  - `hover` a control, greyed out or not, long enough for its tooltip.
   - `drag` a control `by` some points or onto a `pane`.
   - `click_pane`, `click_slide` or `drag_slide` on the slide itself.
   - `key`, such as `Escape` or `Cmd+Z`; `drop` a file; `wait` some seconds.
