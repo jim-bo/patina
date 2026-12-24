@@ -47,6 +47,7 @@
   import Findings from "../parts/Findings.svelte";
   import AgentMarks from "../parts/AgentMarks.svelte";
   import { agentMarks, readAgentMarks, hideAgentMarks } from "../lib/agentmarks.svelte.js";
+  import Outlines from "../parts/Outlines.svelte";
   import { findings, mine, SHAPES, loadFindings, onScan, pick as pickFinding, findingOf, scanDrawn, slideDrawn, arrive, settled, stop as stopFinding } from "../lib/findings.svelte.js";
   import { WORD, choose, dismiss, noticed, restore } from "../lib/gestures.svelte.js";
 
@@ -57,7 +58,7 @@
   let acctOpen = $state(false);
   // The slide name opens a menu: the way out, and the project's other slides.
   let slideMenu = $state(false);
-  let open = $state({ find: true, agent: true, scan: true, ann: true, qc: true, cells: true, image: true });
+  let open = $state({ find: true, agent: true, pub: true, scan: true, ann: true, qc: true, cells: true, image: true });
 
   // What is on screen: a slide, a scan, or a scan with a slide beside it.
   const both = $derived(!!(route.slide && route.scan));
@@ -152,6 +153,13 @@
   $effect(() => {
     agentKey;
     untrack(() => readAgentMarks(agentKey));
+  });
+  // And what others have outlined on it. Asked for again on coming back to
+  // the scan, which changes nothing there.
+  const published = $derived(scanUp && flip.scan?.key === route.scan ? (flip.scan.outlines ?? []) : []);
+  const publishedOf = $derived(scanUp ? JSON.stringify([route.scan, published.map((o) => o.source)]) : "");
+  $effect(() => {
+    if (publishedOf) run("series.outlines", { sources: JSON.parse(publishedOf)[1] }).catch(say);
   });
   // What was drawn or clicked, on either image.
   const scanMarks = $derived(viewer.page?.series?.marks);
@@ -355,6 +363,7 @@
   const sections = $derived([
     ...(mine.here ? [["find", "Findings", `${mine.list.length}`, null]] : []),
     ...(agentMarks.list.length ? [["agent", "Drawn by an agent", `${agentMarks.list.length}`, null]] : []),
+    ...(published.length ? [["pub", "Published outlines", "", null]] : []),
     ...(route.scan ? [["scan", both ? `${flip.scan?.label ?? "Scan"} contrast` : "Contrast", viewer.page?.series?.preset ?? "", null]] : []),
     ...(scanOnly ? [] : slideSections()),
   ]);
@@ -401,7 +410,7 @@
           <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
           {#if id === "agent"}<Eye on={agentMarks.visible} label="what an agent drew" flip={hideAgentMarks} />{:else if toggle}<Eye on={isOn(toggle)} label={id === "qc" ? "slide QC outlines" : name.toLowerCase()} flip={() => act(toggle)} />{/if}
         </div>
-        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
+        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
       </div>
     {/each}
   {:else}

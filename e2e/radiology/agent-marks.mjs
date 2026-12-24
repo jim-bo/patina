@@ -32,7 +32,7 @@ const check = (ok, what) => {
 };
 
 const KIDNEY = "770d3e4f-8ddb-4006-be01-50bcd4c9b890";
-const CT = "233c2e3c-2f02-493d-9ed8-c5f215502fab";
+const CT = "efd0e3b8-aa47-432e-b9b7-247943a22e84";
 const { origin, close } = await serveSnapshot(snap, dist);
 const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: "127.0.0.1" } : undefined;
 const browser = await chromium.launch({ args: launchArgs, proxy });
@@ -89,7 +89,7 @@ async function laptop() {
   await agentDraws(page);
   await list(page).waitFor({ timeout: 5000 });
   const text = (await list(page).innerText()).replace(/\s+/g, " ");
-  check(/Right kidney and mass .*slice 45 Vertebra .*slice 45 Liver .*slice 10/.test(text), `each is listed with its slice (${text})`);
+  check(/Right kidney and mass .*slice 49 Vertebra .*slice 49 Liver .*slice 10/.test(text), `each is listed with its slice (${text})`);
   check(await page.getByText("Not saved: it goes when you leave this scan").isVisible(), "and the list says none is saved");
   check(!(await page.getByRole("button", { name: /as a finding/ }).count()), "nothing here offers to save one");
   await tidy(page, "laptop");

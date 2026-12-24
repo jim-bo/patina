@@ -46,6 +46,8 @@ function siteScans(study) {
     slice: s.slice,
     window: s.window ?? null,
     picture: `/radiology/${encodeURIComponent(s.id)}.jpg`,
+    /// Masks others published for it, with who made them.
+    outlines: (s.outlines ?? []).map((o) => ({ ...o, source: `idc:${o.id}` })),
   }));
 }
 
