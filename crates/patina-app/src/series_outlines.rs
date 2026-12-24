@@ -143,7 +143,9 @@ impl Outlines {
         Ok(())
     }
 
-    /// Show the masks the catalog lists for the scan just opened.
+    /// Show the masks the catalog lists for the scan just opened (the catalog
+    /// opens scans on the desktop only).
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn open_published(
         &mut self,
         masks: Vec<(String, About)>,
