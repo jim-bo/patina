@@ -609,7 +609,9 @@ try {
     await other.page.goto(`${siteOrigin}/app/#/projects/catalog.made-up.0/slides/${packed.image}`);
     await waitFor(other.page, (s) => window.patina?.page?.()?.place?.slide === s, packed.image);
     if (phone) await other.page.locator("nav.dock").getByRole("button", { name: /Look/ }).click();
-    await other.page.getByText(/annotations could not be loaded/).waitFor({ timeout: 10000 });
+    // On the card, and as a message for who has the card folded.
+    await other.page.getByRole("region", { name: "On this slide" }).getByText(/annotations could not be loaded/).waitFor({ timeout: 10000 });
+    await other.page.getByRole("alert").filter({ hasText: /annotations could not be loaded/ }).waitFor({ timeout: 10000 });
     await other.context.close();
     bucketAway = false;
     await page.getByRole("link", { name: /Back to Made-up tissue/ }).click();
