@@ -101,7 +101,8 @@ agent reads, so say what the command does and what it returns.
 The `Viewer` trait (in `patina-api`) is everything a command can see and
 change: the slide and its info, the viewport, annotations (through
 commands, so they land in undo), detections, channels, display settings,
-notices, and starting a detection. Commands never draw; they change state
+notices (`notify` for news, `notify_error` for a failure, which stays until
+it is closed), and starting a detection. Commands never draw; they change state
 and the app redraws.
 
 **Rule:** anything a person can do in the UI must be a command, so scripts
