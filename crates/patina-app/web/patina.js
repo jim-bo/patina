@@ -344,7 +344,7 @@
     refreshState();
   }
 
-  /// "view.zoom-in needs an open slide" reads "Open a slide first."
+  /// "Zoom in needs an open slide" reads "Open a slide first."
   function humanReason(r) {
     if (/needs an open slide/.test(r)) return "Open a slide first.";
     if (/needs an open project/.test(r)) return "Open a project first.";

@@ -57,7 +57,7 @@ ones.
 | MENU-1 | The menu bar is the full index. Everything you can do without further input is in a menu once, under the task it belongs to. | Some commands are only in **Find anything** |
 | MENU-2 | A menu shows about 12 items at most. Related choices share one submenu, never two levels deep. | View, File, Analyze, Annotate and Compare are longer, in flat lists |
 | MENU-3 | "…" means Patina will ask for something before it acts. | |
-| MENU-4 | An item that can't run is grey, and hovering says why in plain words. | The reason shows a command's internal name ([#335](https://github.com/jim-bo/patina/issues/335)) |
+| MENU-4 | An item that can't run is grey, and hovering says why in plain words. | |
 | MENU-5 | A right-click offers the few actions for the thing under the pointer, all of which exist elsewhere too. | A tag can only be deleted by right-click |
 
 ## The slide and Compare
@@ -90,7 +90,7 @@ The weight of a message matches what it asks of you.
 | MSG-2 | It worked, but you can't see it, such as a copy or an export | Short, bottom right above the overview map, about 5 seconds | It lands on the overview map |
 | MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Only cell detection does; registration, downloads and catalog jobs show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Errors leave after 12 seconds, or 4 in the browser ([#326](https://github.com/jim-bo/patina/issues/326)) |
-| MSG-5 | One part of the screen has a problem, such as tiles that won't load | On that part, until it is fixed | Shows the decoder's own words ([#334](https://github.com/jim-bo/patina/issues/334)) |
+| MSG-5 | One part of the screen has a problem, such as tiles that won't load | On that part, until it is fixed. Says what is wrong and what to do; technical details sit behind a click | |
 | MSG-6 | Any of these | Its kind comes from the code, never guessed from its words | Guessed from its words ([#333](https://github.com/jim-bo/patina/issues/333)) |
 
 ## Undo and dialogs

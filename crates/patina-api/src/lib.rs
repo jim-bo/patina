@@ -1162,18 +1162,19 @@ impl Command {
         self.disabled_reason(viewer).is_none()
     }
 
-    /// Why the command cannot run now, for greyed-out menu entries.
+    /// Why the command cannot run now, for greyed-out menu entries. It calls
+    /// the command what its menu does, never by its id.
     pub fn disabled_reason(&self, viewer: &dyn Viewer) -> Option<String> {
+        let name = self.label.trim_end_matches('…');
         if self.needs_slide && !viewer.has_slide() {
-            return Some(format!("{} needs an open slide", self.id));
+            return Some(format!("{name} needs an open slide"));
         }
         if self.needs_project && viewer.project().is_none() {
-            return Some(format!("{} needs an open project", self.id));
+            return Some(format!("{name} needs an open project"));
         }
         if self.needs_work_mode && !viewer.in_work_mode() {
             return Some(format!(
-                "{} works in review mode; enter it from My work (work.enter)",
-                self.id
+                "{name} works in review mode; enter it from My work"
             ));
         }
         if let (Some(action), Some(access)) = (self.requires, viewer.project_access()) {
