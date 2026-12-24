@@ -573,7 +573,7 @@ only ([server.md](server.md#a-server-open-to-the-public)), and with
 requests and no others:
 
 - signing in with the provider, and signing out;
-- with a session: `/me`, `/home`, `/terms`, and the person's own projects:
+- with a session: `/me`, `/home`, `/my-work`, `/terms`, and the person's own projects:
   everything in them can be read, and `CHANGES` lists what can be changed
   (annotations, notes, findings, tags, display). The project list has their
   own first, marked `mine`, then the published ones;
@@ -584,6 +584,12 @@ requests and no others:
   `sign_in_url`, where the page's button goes. Both ways it says
   `public_site`;
 - `/theme/`, for the page that says why a sign-in was refused.
+
+In the page, a visitor gets a **Sign in** button. Someone signed in has **My
+projects** on Home, where they make one; ticks slides in the data catalog, or
+picks *Add to my project* on an open one; draws and writes notes in their own
+projects; and saves a slide's annotations as GeoJSON, which QuPath reads. The
+examples and the catalog stay to look at only.
 
 Published projects, the catalog and slide images are still answered here,
 signed in or not. When the server can't be reached, only a person's own

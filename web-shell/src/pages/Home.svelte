@@ -3,10 +3,11 @@
   // from one of their slides, recent slides. Plain HTML from GET
   // /api/v1/home, so it shows before any wasm loads.
   import { api, thumbnail } from "../lib/api.js";
-  import { href } from "../lib/router.svelte.js";
-  import { session, displayName, isGuest, viewOnly } from "../lib/session.svelte.js";
+  import { href, go } from "../lib/router.svelte.js";
+  import { session, displayName, isGuest, publicSite, hasOwn, signInUrl } from "../lib/session.svelte.js";
 
   import { catalog, loadCatalog } from "../lib/catalog.svelte.js";
+  import NewProject from "../parts/NewProject.svelte";
 
   let { projects } = $props();
   $effect(() => { loadCatalog(); });
@@ -15,14 +16,20 @@
   let filter = $state("");
 
   $effect(() => {
-    // A view-only site keeps no one's recent slides.
-    if (viewOnly()) return;
+    // A visitor has no recent slides.
+    if (publicSite() && !session.me) return;
     api("/home")
       .then((h) => (home = h))
       .catch(() => (home = null));
   });
 
-  const list = $derived(home?.projects ?? projects);
+  // On a public site a person's own projects come first, then the site's.
+  const own = $derived.by(() => {
+    if (!hasOwn()) return [];
+    const known = new Map((home?.projects ?? []).map((p) => [p.id, p]));
+    return projects.filter((p) => p.mine).map((p) => ({ ...p, ...known.get(p.id) }));
+  });
+  const list = $derived(publicSite() ? projects.filter((p) => !p.mine) : (home?.projects ?? projects));
   const shown = $derived(
     list.filter((p) => !filter || `${p.name} ${p.description ?? ""}`.toLowerCase().includes(filter.toLowerCase())),
   );
@@ -30,7 +37,7 @@
   // A cover per project: its first slide's thumbnail, one project at a
   // time so the page itself never waits.
   $effect(() => {
-    const ids = list.map((p) => p.id).filter((id) => !(id in covers));
+    const ids = [...own, ...list].map((p) => p.id).filter((id) => !(id in covers));
     if (!ids.length) return;
     let stop = false;
     (async () => {
@@ -58,11 +65,34 @@
   const detail = (p) => [p.group && `Group ${p.group}`, p.owner && `owner ${p.owner}`].filter(Boolean).join(", ");
 </script>
 
+{#snippet cards(ps)}
+  <ul class="cards">
+    {#each ps as p (p.id)}
+      <li>
+        <a class="card" href={href.project(p.id)} title={detail(p) || undefined}>
+          {#if covers[p.id]}
+            <img class="cover" src={covers[p.id]} alt="" loading="lazy" onerror={() => (covers[p.id] = null)} />
+          {:else}
+            <span class="cover blank" aria-hidden="true"></span>
+          {/if}
+          <span class="body">
+            <strong class="clamp">{p.name}</strong>
+            <span class="muted small">
+              {[p.slides !== undefined && count(p.slides, "slide", "slides"), access(p)].filter(Boolean).join(" · ")}
+            </span>
+            {#if p.description}<span class="muted clamp small">{p.description}</span>{/if}
+          </span>
+        </a>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 <main class="page">
   <div class="hello">
     <h1>Home</h1>
     <p class="muted">
-      {[session.server?.name ?? home?.server, displayName() && `signed in as ${displayName()}`, isGuest() && "guest account", viewOnly() && "view only: look at anything, change nothing"]
+      {[session.server?.name ?? home?.server, displayName() && `signed in as ${displayName()}`, isGuest() && "guest account", publicSite() && !session.me && "view only: look at anything, change nothing"]
         .filter(Boolean)
         .join(" · ")}
     </p>
@@ -82,9 +112,21 @@
     </section>
   {/if}
 
+  {#if hasOwn()}
+    <section aria-labelledby="own-h">
+      <h2 id="own-h">My projects</h2>
+      {#if own.length}
+        {@render cards(own)}
+      {:else}
+        <p class="muted">Make a project, then add slides to it from the data catalog. You can draw on them, write notes and export your annotations. Only you can see it.</p>
+      {/if}
+      <NewProject onmade={(id) => go(href.project(id))} />
+    </section>
+  {/if}
+
   <section aria-labelledby="projects-h">
     <div class="section-head">
-      <h2 id="projects-h">Projects</h2>
+      <h2 id="projects-h">{publicSite() ? "Examples" : "Projects"}</h2>
       {#if list.length > 8}
         <label>
           <span class="sr-only">Filter projects</span>
@@ -95,28 +137,17 @@
     {#if list.length === 0}
       <p class="muted">No projects yet. Projects shared with you, and ones you make in the desktop app, show here.</p>
     {:else}
-      <ul class="cards">
-        {#each shown as p (p.id)}
-          <li>
-            <a class="card" href={href.project(p.id)} title={detail(p) || undefined}>
-              {#if covers[p.id]}
-                <img class="cover" src={covers[p.id]} alt="" loading="lazy" onerror={() => (covers[p.id] = null)} />
-              {:else}
-                <span class="cover blank" aria-hidden="true"></span>
-              {/if}
-              <span class="body">
-                <strong class="clamp">{p.name}</strong>
-                <span class="muted small">
-                  {[p.slides !== undefined && count(p.slides, "slide", "slides"), access(p)].filter(Boolean).join(" · ")}
-                </span>
-                {#if p.description}<span class="muted clamp small">{p.description}</span>{/if}
-              </span>
-            </a>
-          </li>
-        {/each}
-      </ul>
+      {@render cards(shown)}
     {/if}
   </section>
+
+  {#if signInUrl()}
+    <section aria-labelledby="own-h">
+      <h2 id="own-h">My projects</h2>
+      <p class="muted">Sign in to make your own projects from the slides here, draw on them and export your annotations. Sign-in is open to people from invited institutions.</p>
+      <a class="button primary" href={signInUrl()}>Sign in</a>
+    </section>
+  {/if}
 
   {#if catalog.data}
     <section aria-labelledby="catalog-h">

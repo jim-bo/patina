@@ -137,8 +137,12 @@ export function startViewer(canvas) {
 
 /// Run a registry command by id, as the person (this page's controls are
 /// theirs); resolves to its value or throws. A viewer from before
-/// window.patina.act runs it as a script would.
-export const run = (id, args = {}) => (window.patina.act ? window.patina.act(id, args) : window.patina.run(id, args));
+/// window.patina.act runs it as a script would. Asked for while the viewer
+/// still starts, it runs once that is done.
+export async function run(id, args = {}) {
+  if (viewer.status === "loading") await starting;
+  return window.patina.act ? window.patina.act(id, args) : window.patina.run(id, args);
+}
 
 /// Why `id` cannot run now, or null.
 export function reason(id) {
