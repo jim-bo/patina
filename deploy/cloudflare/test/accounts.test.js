@@ -311,6 +311,8 @@ test("a slide can't be added by its address, nor work started", async () => {
     ["POST", "/slides/s/notes"],
     ["POST", "/slides/s/opened"],
     ["POST", "/tags/apply"],
+    ["GET", "/trash"],
+    ["POST", "/trash/7/restore"],
   ]) {
     assert.equal((await ask(`/api/v1/projects/mine${rest}`, { cookie: COOKIE, method })).status, 200, `${method} ${rest}`);
   }

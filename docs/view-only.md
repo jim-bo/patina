@@ -100,7 +100,11 @@ viewer drawn wholly in egui, moves to `/app/classic.html` (the shell's
 menu links to it). On a view-only site the shell asks nobody to sign in
 and offers only what changes nothing: the Look, Cells and Compare tasks,
 without Annotate, Review, the cell detector, or renaming and deleting
-annotations. Links made for the classic viewer
+annotations. Every page says **View only**: at the foot of the rail, or on a
+phone in the header and by the slide's name. Press it to read what you can do
+here, and where to do the rest: the Patina app or, on a site with accounts,
+signing in. Someone signed in doesn't see it in their own projects, where they
+can change things. Links made for the classic viewer
 (`/app/#project=ID&slide=ID&view=X,Y,ZOOM`) open the same slide in the
 shell. `e2e/shell/view-only.mjs` checks all of this against a local copy of
 the site: a published snapshot served by the Worker itself.
@@ -599,10 +603,12 @@ change it, edit the file and run the script again.
 In the page, a visitor gets a **Sign in** button. Someone signed in has **My
 projects** on Home, where they make one. They tick slides in the data catalog,
 which remembers the project they came from, or pick *Add to my project* on an
-open one. Slides are added one by one while they go on with something else: a
-card says how far it is, and the project shows them before they are in. In
-their own projects they draw and write notes, and save a slide's annotations as
-GeoJSON, which QuPath reads. The examples and the catalog stay to look at only.
+open one. They organise their projects as on any server: names, datasets, tags,
+and removing slides, with a trash. Slides are added one by one while they go on
+with something else: a card says how far it is, and the project shows them
+before they are in. In their own projects they draw and write notes, and save a
+slide's annotations as GeoJSON, which QuPath reads. The examples and the
+catalog stay to look at only.
 
 Published projects, the catalog and slide images are still answered here,
 signed in or not. When the server can't be reached, only a person's own

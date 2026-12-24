@@ -33,6 +33,7 @@ const CHANGES = [
   ["POST PATCH DELETE", /^\/datasets(\/[^/]+(\/(link|unlink))?)?$/],
   ["POST PATCH DELETE", /^\/tags\/[^/]+$/],
   ["POST", /^\/metadata\/(set|remove)$/],
+  ["POST", /^\/trash\/[^/]+\/restore$/],
 ];
 /** Not to be read either: waiting for others' changes keeps a connection
  * open, and the server is paid for by the time it is busy; tiles are at

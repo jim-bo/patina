@@ -1,8 +1,9 @@
-// The projects a person can open, and what they can do with their own on a
-// public site: make one, put slides of the data catalog in it, delete it.
+// The projects a person can open: making and deleting one, and on a public
+// site putting slides of the data catalog in it. Organising what is in one
+// is in organise.svelte.js.
 import { api } from "./api.js";
-import { catalogPage } from "./router.svelte.js";
-import { session } from "./session.svelte.js";
+import { catalogPage, forget } from "./router.svelte.js";
+import { publicSite, session } from "./session.svelte.js";
 
 export const projects = $state({ list: [], error: null });
 
@@ -25,18 +26,20 @@ export async function loadCatalogPage(id) {
 
 export const ownProjects = () => projects.list.filter((p) => p.mine);
 
-/// Make a project; its id.
-export async function createProject(name) {
-  const p = await api("/projects", { method: "POST", body: { name } });
+/// Make a project, in `group` where the person is in several; its id.
+export async function createProject(name, group) {
+  const p = await api("/projects", { method: "POST", body: { name, ...(group && { group }) } });
   // Shown at once; the list follows.
-  session.own = [...session.own, p.id];
-  projects.list = [{ ...p, name, mine: true }, ...projects.list];
+  const mine = publicSite();
+  if (mine) session.own = [...session.own, p.id];
+  projects.list = [{ ...p, name, ...(mine && { mine }) }, ...projects.list];
   loadProjects();
   return p.id;
 }
 
 export async function deleteProject(id) {
   await api(`/projects/${encodeURIComponent(id)}`, { method: "DELETE" });
+  forget(id);
   await loadProjects();
 }
 

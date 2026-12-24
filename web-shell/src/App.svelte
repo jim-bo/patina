@@ -1,19 +1,23 @@
 <script>
-  // The page: a header with where you are, then sign-in, the terms of use,
-  // Home, a project's slides, or the viewer. The viewer (and its wasm)
+  // The page: the rail with its places, a header with where you are, then sign-in, the terms of use,
+  // Home, the projects, a project's slides, your work, or the viewer. The viewer (and its wasm)
   // downloads in the background from the first screen, mounts on the first
   // visit to a slide and stays mounted, hidden, while you browse.
   import { onMount, untrack } from "svelte";
   import { route, href, go, classicViewer, catalogPage } from "./lib/router.svelte.js";
-  import { session, begin, signOut, displayName, publicSite, hasOwn, signInUrl } from "./lib/session.svelte.js";
+  import { session, begin, signOut, displayName, publicSite, hasOwn, signInUrl, saysViewOnly } from "./lib/session.svelte.js";
   import { projects, loadProjects, loadCatalogPage } from "./lib/projects.svelte.js";
   import logo from "./logo.svg";
   import SignIn from "./pages/SignIn.svelte";
   import Terms from "./pages/Terms.svelte";
   import Catalog from "./pages/Catalog.svelte";
   import Home from "./pages/Home.svelte";
+  import Projects from "./pages/Projects.svelte";
+  import Work from "./pages/Work.svelte";
   import Project from "./pages/Project.svelte";
   import Viewer from "./pages/Viewer.svelte";
+  import Rail from "./parts/Rail.svelte";
+  import ViewOnly from "./parts/ViewOnly.svelte";
   import Adding from "./parts/Adding.svelte";
   import AgentAsk from "./parts/AgentAsk.svelte";
   import { preloadViewer, viewer } from "./lib/viewer.svelte.js";
@@ -36,15 +40,25 @@
     const { project: p, slide: s } = page.place ?? {};
     const same = route.project === p;
     if (page.at === "home") go(href.home());
-    else if (page.at === "projects") go(p ? href.project(p) : href.home());
+    else if (page.at === "projects") go(p ? href.project(p) : href.projects());
     else if (page.at === "viewer" && p && s && !(route.name === "viewer" && same && route.slide === s)) go(href.slide(p, s));
   });
 
-  // Projects once signed in (and after the terms, which gate every call).
+  // Projects once signed in (and after the terms, which gate every call),
+  // and again where they are listed or one opens that the list lacks: they
+  // are made in other places too.
+  let asked = false;
   $effect(() => {
     if (!ready) return;
-    untrack(loadProjects);
+    const [listed, id] = [["home", "projects"].includes(route.name), route.project];
+    untrack(() => {
+      if (asked && !listed && (!id || catalogPage(id) || projects.list.some((p) => p.id === id))) return;
+      asked = true;
+      loadProjects();
+    });
   });
+  // The rail takes its room from every page (app.css).
+  $effect(() => void document.documentElement.classList.toggle("railed", ready));
 
   onMount(() => {
     begin();
@@ -73,14 +87,16 @@
   <a class="brand" href={publicSite() ? "/" : href.home()} title={publicSite() ? "Patina's front page" : "Home"}><img src={logo} alt="Patina" width="81" height="22"></a>
   {#if ready}
     <nav class="crumbs" aria-label="Breadcrumb">
-      <a href={href.home()} aria-current={route.name === "home" ? "page" : undefined}>Home</a>
-      {#if route.name === "catalog"}
-        <span aria-hidden="true">/</span>
+      {#if route.name === "home" || route.name === "work"}
+        <span aria-current="page">{route.name === "home" ? "Home" : "Work"}</span>
+      {:else if route.name === "catalog"}
         <a href={href.catalog()} aria-current={route.dataset ? undefined : "page"}>Data catalog</a>
         {#if route.dataset}
           <span aria-hidden="true">/</span>
           <span aria-current="page">{route.dataset}</span>
         {/if}
+      {:else}
+        <a href={href.projects()} aria-current={route.name === "projects" ? "page" : undefined}>Projects</a>
       {/if}
       {#if route.project}
         <span aria-hidden="true">/</span>
@@ -95,6 +111,7 @@
     </nav>
   {/if}
   <span class="spacer"></span>
+  {#if ready && saysViewOnly()}<div class="onphone"><ViewOnly /></div>{/if}
   {#if session.me}
     <div class="account">
       <button class="ghost" aria-label="Account: {displayName()}" aria-haspopup="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>
@@ -116,6 +133,8 @@
   {/if}
 </header>
 
+{#if ready}<Rail />{/if}
+
 {#if projects.error || session.stage === "failed"}
   <p class="error page" role="alert">{projects.error || session.error}</p>
 {:else if session.stage === "loading"}
@@ -128,6 +147,10 @@
   <Home projects={projects.list.filter((p) => !catalogPage(p.id))} />
 {:else if route.name === "catalog"}
   <Catalog />
+{:else if route.name === "projects"}
+  <Projects projects={projects.list.filter((p) => !catalogPage(p.id))} />
+{:else if route.name === "work"}
+  <Work />
 {:else if route.name === "project"}
   <Project id={route.project} {project} />
 {/if}

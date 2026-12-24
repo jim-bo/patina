@@ -1,5 +1,6 @@
 // Hash routes, so the server needs no rewrite rules:
 //   #/                                  Home
+//   #/projects                          every project
 //   #/projects/P                        a project's slides
 //   #/projects/P/slides/S[?view=x,y,z]  the viewer
 //          [?with=SCAN]               with a scan beside it: study:ST or
@@ -14,6 +15,7 @@
 //                                       view-only site that shows them; N
 //                                       from 1. Its filters are in the query
 //                                       too: q, and a key per filter
+//   #/work                              the cases handed to you
 //   #radiology=idc:UUID[&slice=N][&window=W,L] the same series, without
 //                                       saying which project it is in
 export const route = $state({
@@ -32,6 +34,17 @@ export const route = $state({
   /// The catalog's query, as written.
   query: "",
 });
+
+/// Where each place was left, for the rail to go back to: the addresses of
+/// the open project, the open image (with its view) and the catalog's page.
+export const left = $state({ project: null, viewer: null, catalog: null });
+
+/// Forget a project that is gone, or one slide of it.
+export function forget(project, slide = null) {
+  if (!slide && left.project === href.project(project)) left.project = null;
+  const gone = slide ? href.slide(project, slide) : `${href.project(project)}/`;
+  if (slide ? left.viewer?.split("?")[0] === gone : left.viewer?.startsWith(gone)) left.viewer = null;
+}
 
 // The catalog's filters as last set, for the links back to it.
 let datasetFilters = "";
@@ -91,7 +104,7 @@ function parse() {
     : route.slide ? q.get("with") : null;
   route.series = route.slide ? null : q.get("series");
   sliceOf(q);
-  route.name = route.slide || route.scan ? "viewer" : route.project ? "project" : "home";
+  route.name = route.slide || route.scan ? "viewer" : route.project ? "project" : ["projects", "work"].includes(parts[0]) ? parts[0] : "home";
 }
 
 /// The dataset and page (from 1) behind a catalog project's id, else null.
@@ -102,6 +115,8 @@ export function catalogPage(project) {
 
 export const href = {
   home: () => "#/",
+  projects: () => "#/projects",
+  work: () => "#/work",
   catalog: (dataset, page = 1) =>
     dataset ? `#/catalog/${encodeURIComponent(dataset)}${page > 1 ? `?page=${page}` : ""}` : `#/catalog${datasetFilters ? `?${datasetFilters}` : ""}`,
   catalogSlide: (dataset, page, image) => `#/projects/catalog.${dataset}.${page - 1}/slides/${image}`,
@@ -124,6 +139,9 @@ export const classicViewer = () => "/app/classic.html";
 
 /// Keep the view in the address without a history entry per pan.
 export function replaceView(view) {
+  // Another image was just asked for, and `hashchange` has yet to say so:
+  // this view is the one before's, and must not hide that.
+  if (image() !== shown?.image) return;
   const [base, query] = location.hash.split("?");
   const beside = new URLSearchParams(query || "").get("with");
   const v = view.map((n, i) => (i < 2 ? Math.round(n) : Number(n.toPrecision(4)))).join(",");
@@ -186,6 +204,9 @@ addEventListener("hashchange", () => {
 /// Remember what the address says now.
 function seen() {
   shown = { image: image(), address: location.pathname + location.search + location.hash };
+  if (route.name === "viewer") left.viewer = location.hash;
+  if (route.name === "catalog") left.catalog = location.hash;
+  if (route.project && !catalogPage(route.project)) left.project = href.project(route.project);
 }
 parse();
 seen();

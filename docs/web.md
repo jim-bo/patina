@@ -40,6 +40,23 @@ These pages need no WebAssembly, so they show at once; the viewer
 downloads in the background from the first page, starts on the first slide
 and keeps running while you browse.
 
+A rail on the left goes between Home, Projects, Viewer, Work and Help (and
+Catalog on a site that has one), as in the Mac app; on a phone it is a bar
+along the bottom. Each place comes back as you left it: Projects at the
+open project, and Viewer at the same slide and view. **Work** lists the
+cases handed to you and opens their slides; signing them off is in the
+Mac app.
+
+People who may change a project organise it on its page, as in the Mac app:
+its name, description and group; datasets and tags, which also choose what
+is shown; and, for the slides they tick, putting them in a dataset, tagging,
+renaming and removing them. What is removed goes to the project's **Trash**,
+to put back. Undo and Redo (Ctrl+Z or ⌘Z) take back every one of these
+changes for as long as the page is open; only deleting the whole project
+asks first. New projects are made under **Projects**, in the group you
+choose if you are in several. Adding slides from files, and changing a
+slide's case, values or pixel size, is done in the Mac app.
+
 The shell signs in on its own page, with the methods the server offers
 (`GET /api/v1/server`): its single sign-on providers, a password, and "Try
 it as a guest" where `[guests]` is on (`POST /api/v1/auth/session` with
@@ -63,13 +80,16 @@ left; the selected annotation's name, class, size and the cells inside it
 float on the right. The project's slides run along the bottom, the
 overview and zoom sit bottom right, and **Find anything** (Ctrl+K or ⌘K)
 at the top right searches slides, annotations and every command that works
-here; what needs the Mac app is grey and says so. The canvas
+here; what needs the Mac app is grey and says so. **Undo** and **Redo** are
+beside it in every task, and say what they will undo. The canvas
 is told which edges the cards cover (`view.insets`), so fitting and going
 to an annotation centre in the part you can see.
 
-On a phone the slide gets the screen: the five tasks are along the bottom,
+On a phone, upright or held sideways, the slide gets the screen: the five tasks are along the bottom,
 each opening a sheet over the lower part of the slide; tap the task again
-to close it. The canvas runs in shell mode (`<canvas data-shell="html">`),
+to close it. The other places are in the menu under the slide's name, and
+Undo and Redo show below the top buttons once there is something to undo.
+The canvas runs in shell mode (`<canvas data-shell="html">`),
 drawing the slide and nothing else, and every button runs a registry
 command through `window.patina`. `/app/` is the shell wherever the build
 has one (`scripts/build-web.sh` makes both); the classic version, drawn

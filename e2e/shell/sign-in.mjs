@@ -143,10 +143,10 @@ const setRange = (loc, v) =>
     el.dispatchEvent(new Event("input", { bubbles: true }));
   }, v);
 
-async function signInAsEve(page) {
+async function signInAs(page, login) {
   await page.goto(`${origin}/app/shell/`);
   await page.getByRole("heading", { name: "Sign in to E2E Lab" }).waitFor({ timeout: 60000 });
-  await page.getByLabel("Login").fill("eve");
+  await page.getByLabel("Login").fill(login);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
@@ -187,7 +187,7 @@ try {
     await card.getByRole("button", { name: /Tumour region/ }).waitFor({ timeout: 10000 });
     check((await tasksWhole(page)) === null, await tasksWhole(page));
     const canvasBox = await page.locator("#patina").boundingBox();
-    check(canvasBox.width >= 1279 && canvasBox.height >= 799, `the canvas is ${canvasBox.width}x${canvasBox.height}, not the window`);
+    check(Math.abs(canvasBox.x + canvasBox.width - 1280) <= 1 && canvasBox.x < 80 && canvasBox.height >= 799, `the canvas is ${canvasBox.width}x${canvasBox.height}, not the window beside the rail`);
     await shot(page, "viewer-laptop");
 
     // Picking an annotation selects it and shows its details on the right.
@@ -323,10 +323,39 @@ try {
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
   }
 
+  // ---- projects are made in one of your groups, and organised only by those who may ----
+  {
+    await api("POST", "/users", { login: "bob", display_name: "Bob", password: PASSWORD });
+    for (const [name, level] of [["lab", "read-write"], ["readers", "read-only"]]) {
+      const g = await api("POST", "/groups", { name, level });
+      await api("PUT", `/groups/${g.id}/members/bob`, { role: "member" });
+      await api("POST", "/projects", { name: `Eve's in ${name}`, group: name });
+    }
+    const { page, errors } = await freshPage();
+    await signInAs(page, "bob");
+    await page.getByRole("button", { name: "I accept" }).click();
+    const edit = page.getByRole("button", { name: "Edit project" });
+    for (const [name, may] of [["lab", true], ["readers", false]]) {
+      await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Home" }).click();
+      await page.getByRole("link", { name: new RegExp(`^Eve's in ${name}`) }).click();
+      await page.getByText(may ? /No slides yet/ : /0 of 0 slides/).waitFor({ timeout: 10000 });
+      check((await edit.count()) === (may ? 1 : 0), `Bob ${may ? "can't" : "can"} edit a project in a ${name} group`);
+      check((await page.getByRole("button", { name: "Delete project" }).count()) === 0, "Bob can delete Eve's project");
+    }
+    await page.goto(`${origin}/app/shell/#/projects`);
+    await page.getByLabel("Name of the new project").fill("Bob's");
+    await page.getByLabel("In group").selectOption("readers");
+    await page.getByRole("button", { name: "New project" }).click();
+    await page.getByRole("heading", { name: "Bob's" }).waitFor({ timeout: 10000 });
+    check((await api("GET", "/projects")).find((p) => p.name === "Bob's").group.name === "readers", "Bob's project is not in the group picked for it");
+    await page.getByRole("button", { name: "Delete project" }).waitFor();
+    check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+  }
+
   // ---- a phone ----
   {
     const { page, errors } = await freshPage({ width: 390, height: 844 });
-    await signInAsEve(page);
+    await signInAs(page, "eve");
     await page.getByRole("link", { name: /^Lab cases/ }).waitFor({ timeout: 30000 });
     check(await noSideways(page), "Home scrolls sideways on a phone");
     await shot(page, "phone-home");

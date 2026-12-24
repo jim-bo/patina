@@ -141,7 +141,8 @@ export async function loadImages(project) {
   if (images.project !== project) Object.assign(images, { project: null, scans: [], patients: [], error: null, missing: null });
   try {
     const [found, scans] = await Promise.all([
-      api(`/projects/${encodeURIComponent(project)}/slides`),
+      // The full records: the plain list has only ids and names.
+      api(`/projects/${encodeURIComponent(project)}/slides/query`),
       publicSite()
         ? siteStudies().then((all) => all.filter((s) => s.project === project).flatMap(siteScans))
         : archiveScans(project).catch(() => []),

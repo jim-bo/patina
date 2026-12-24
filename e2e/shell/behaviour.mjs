@@ -30,6 +30,8 @@ mkdirSync(out, { recursive: true });
 const LAPTOP = { width: 1280, height: 800 };
 const SMALL = { width: 1024, height: 640 };
 const PHONE = { width: 390, height: 844 };
+const LITTLE = { width: 320, height: 568 };
+const SIDEWAYS = { width: 844, height: 390 };
 
 /// Every behaviour. `play` gets the page (see `tools` below) and throws when
 /// the rule is not kept. `slide` is the one that is open, `also` more
@@ -68,6 +70,180 @@ const BEHAVIOURS = [
       await inView("CRC-0006");
     },
   })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "PAR-1",
+    title: `a project is organised in the browser, and all of it can be undone, on ${on}`,
+    size,
+    async play(t) {
+      const { page, until } = t, { id, slides } = t.project;
+      const press = (name) => page.getByRole("button", { name, exact: true }).click();
+      const names = () => page.locator(".grid .name").evaluateAll((all) => all.map((e) => e.firstChild.textContent).sort());
+      const shows = (...want) => until(`the page shows ${want.join(", ") || "no slides"}`, async () => JSON.stringify(await names()) === JSON.stringify(want.sort()));
+      const said = (text) => page.getByRole("status").filter({ hasText: text }).waitFor();
+      const undo = () => page.locator(".said").getByRole("button", { name: "Undo" }).click();
+      const record = async (name) => (await api("GET", `/projects/${id}/slides/query`)).find((s) => s.id === slides[name]);
+      // A phone folds the list of datasets and tags.
+      const place = async (name) => {
+        if (size === PHONE) await page.getByRole("button", { name: /^Show:/ }).click();
+        await page.getByRole("navigation", { name: "Datasets and tags" }).getByRole("listitem").getByRole("button", { name }).click();
+      };
+      const tick = (name) => page.getByLabel(`Tick ${name}`).check();
+      await page.goto(`${page.url().split("#")[0]}#/projects/${id}`);
+      await shows("Damaged", "H&E", "Multiplex");
+
+      // A dataset of two slides, looked at by itself.
+      await tick("H&E");
+      await tick("Damaged");
+      await press("Add to dataset");
+      await page.getByLabel("Name of the new dataset").fill("First cut");
+      await press("Make dataset");
+      await said("Made First cut with 2 slides");
+      await place(/^First cut/);
+      await shows("Damaged", "H&E");
+      await page.screenshot({ path: join(out, `organise-${size.width}.png`) });
+      await tick("Damaged");
+      await press("Take out of First cut");
+      await shows("H&E");
+      await undo();
+      await shows("Damaged", "H&E");
+      await press("Rename dataset");
+      await page.getByLabel("Name", { exact: true }).fill("Second cut");
+      await press("Rename");
+      await said("Renamed to Second cut");
+      await press("Delete dataset");
+      await shows("Damaged", "H&E", "Multiplex");
+      same(0, (await api("GET", `/projects/${id}/datasets`)).length, "datasets");
+      await page.keyboard.press("Control+z");
+      await until("the dataset is back with its slides", async () => (await api("GET", `/projects/${id}/datasets`)).some((d) => d.name === "Second cut" && d.slide_count === 2));
+
+      // A tag on a slide, shown with it.
+      await tick("Multiplex");
+      await press("Tags");
+      await page.getByLabel("New tag").fill("check again");
+      await press("Save tags");
+      await page.getByRole("link", { name: /Multiplex.*check again/ }).waitFor();
+      same("check again", (await record("Multiplex")).tags.join(), "its tags");
+      await undo();
+      await until("the tag is gone", async () => !(await api("GET", `/projects/${id}/tags`)).length);
+
+      // A slide renamed, removed and put back from the trash.
+      await tick("H&E");
+      await press("Rename slide");
+      await page.getByLabel("Name", { exact: true }).fill("Block 7");
+      await press("Rename");
+      await shows("Block 7", "Damaged", "Multiplex");
+      await tick("Block 7");
+      await press("Remove from project");
+      await shows("Damaged", "Multiplex");
+      await press("Trash");
+      await page.screenshot({ path: join(out, `organise-trash-${size.width}.png`) });
+      await press("Put back slide Block 7");
+      await until("the trash lets go of it", async () => !(await page.getByRole("button", { name: "Put back slide Block 7" }).count()));
+      await press("Close");
+      await shows("Block 7", "Damaged", "Multiplex");
+
+      // The project itself.
+      await press("Edit project");
+      await page.getByLabel("Name", { exact: true }).fill("Colon study");
+      await page.getByLabel("Description").fill("Two stains of one block");
+      await press("Save");
+      await page.getByRole("heading", { name: "Colon study" }).waitFor();
+      same("Two stains of one block", (await api("GET", `/projects/${id}`)).description, "its description");
+      await undo();
+      await page.getByRole("heading", { name: "My study" }).waitFor();
+      await press("Delete project");
+      await press("Keep it");
+      await press("Delete project");
+      await press("Delete it");
+      await until("it is gone", async () => !(await api("GET", "/projects")).some((p) => p.id === id));
+    },
+  })),
+  {
+    rule: "PAR-1",
+    title: "a project made elsewhere is listed, and has its name when it is opened",
+    async play(t) {
+      const { page } = t;
+      const later = await api("POST", "/projects", { name: "Made later" });
+      await page.evaluate((id) => void (location.hash = `#/projects/${id}`), later.id);
+      await page.getByRole("heading", { name: "Made later" }).waitFor();
+      await page.getByRole("button", { name: "Edit project" }).waitFor();
+      await api("POST", "/projects", { name: "Made last" });
+      await page.evaluate(() => void (location.hash = "#/projects"));
+      await page.getByRole("link", { name: /^Made last/ }).waitFor();
+    },
+  },
+  ...[["a small phone", LITTLE], ["a phone held sideways", SIDEWAYS]].map(([on, size]) => ({
+    rule: "NAV-1",
+    title: `the places are along the bottom and hide nothing, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t, { id } = t.project;
+      const go = async (hash, ready) => {
+        await page.evaluate((h) => void (location.hash = h), hash);
+        await ready.first().waitFor();
+      };
+      const bar = page.getByRole("navigation", { name: "Places" });
+      const clear = async (where) => {
+        const wrong = await page.evaluate(async () => {
+          const wrong = [];
+          const bar = document.querySelector('nav[aria-label="Places"]').getBoundingClientRect();
+          if (bar.left > 0 || bar.right < innerWidth || Math.abs(bar.bottom - innerHeight) > 1 || bar.height > 80) wrong.push(`the bar is at ${JSON.stringify(bar)}`);
+          if (document.documentElement.scrollWidth > innerWidth + 1) wrong.push("it scrolls sideways");
+          scrollTo(0, 1e6);
+          await new Promise((r) => setTimeout(r, 100));
+          const page = document.querySelector("main.page");
+          for (const e of page.querySelectorAll("*")) if (!e.children.length && e.checkVisibility() && e.getBoundingClientRect().bottom > bar.top + 1) wrong.push(`${e.tagName} ${e.textContent.slice(0, 30)} ends under the bar`);
+          // What the keyboard goes to can be seen.
+          scrollTo(0, 0);
+          for (const e of page.querySelectorAll("a[href], button:not(:disabled), input")) {
+            if (!e.checkVisibility()) continue;
+            e.focus();
+            const r = e.getBoundingClientRect();
+            if (r.top > bar.top - 24) wrong.push(`${e.getAttribute("aria-label") || e.textContent.trim().slice(0, 30)} has the focus out of sight`);
+          }
+          return wrong;
+        });
+        same("", wrong.join("; "), where);
+      };
+      await go("#/", page.getByRole("heading", { name: "Home" }));
+      await page.getByRole("heading", { name: "Recent slides" }).waitFor();
+      await clear("Home");
+      await go("#/projects", page.getByRole("link", { name: /^My study/ }));
+      await clear("Projects");
+      await go(`#/projects/${id}`, page.getByLabel("Tick H&E"));
+      await clear("a project");
+      await page.getByLabel("Tick H&E").check();
+      await clear("a project with a slide ticked");
+      await go("#/work", page.getByRole("heading", { name: "Work" }));
+      await clear("Work");
+      // The slide keeps its room: the viewer has its tasks there instead.
+      await bar.getByRole("link", { name: "Viewer" }).click();
+      await t.until("the tasks are along the bottom", async () => {
+        const r = await page.getByRole("navigation", { name: "Task" }).boundingBox();
+        return r.y + r.height > size.height - 30 && !(await bar.isVisible());
+      });
+    },
+  })),
+  {
+    rule: "NAV-4",
+    title: "a click on another slide opens it, also while the view of the one before still moves",
+    slide: "CRC-0007",
+    also: ["CRC-0007", "CRC-0008"],
+    async play(t) {
+      const from = await t.page.evaluate(() => window.patina.page().place.slide);
+      // The click and the view's last step, in the same moment.
+      await t.page.evaluate(() => {
+        const page = window.patina.page;
+        const now = page();
+        const [x, y, zoom] = now.place.view;
+        [...document.querySelectorAll(".strip button")].find((b) => b.textContent.includes("CRC-0008")).click();
+        window.patina.page = () => ({ ...now, place: { ...now.place, view: [x + 50, y, zoom] } });
+        dispatchEvent(new Event("patina-change"));
+        window.patina.page = page;
+      });
+      await t.until("the slide clicked is open", () => t.page.evaluate((from) => window.patina.page().place.slide !== from && document.querySelector('.strip [aria-current="true"]').textContent.includes("CRC-0008"), from));
+    },
+  },
   {
     rule: "NAV-5",
     title: "Back returns to the task before, and Forward goes on, on the same slide and place",
@@ -322,6 +498,122 @@ const BEHAVIOURS = [
       await t.until("the shape is back", async () => (await t.look()).annotations === 1);
     },
   },
+  ...[["a laptop", LAPTOP], ["a small laptop", SMALL], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "UNDO-1",
+    title: `Undo is at the same place in every task on ${on}, and takes back what was done in another`,
+    size,
+    async play(t) {
+      // With its sheet closed a phone shows no task as chosen.
+      const shapes = (n) => () => t.page.evaluate((n) => window.patina.page().slide.annotations === n, n);
+      const history = t.page.getByRole("group", { name: "History" });
+      if (size === PHONE) check(!(await history.count()), "a phone shows Undo with nothing to undo");
+      else check(await history.getByRole("button", { name: "Undo" }).isDisabled(), "Undo can be pressed with nothing to undo");
+      await t.page.evaluate(() => window.patina.act("objects.add", { rectangle: [20000, 15000, 4000, 3000] }));
+      await t.until("the shape is there", shapes(1));
+      let at = null;
+      for (const task of ["Look", "Annotate", "Cells", "Compare", "Review"]) {
+        await t.task(task);
+        await t.still();
+        const undo = history.getByRole("button", { name: "Undo" });
+        const b = await undo.boundingBox();
+        at ??= b;
+        same([at.x, at.y], [b.x, b.y], `Undo moves in ${task}`);
+        check(await undo.evaluate((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("button") === e; }), `Undo is covered in ${task}`);
+        check(/^Undo ./.test(await undo.getAttribute("title")), "Undo doesn't name what it takes back");
+        await undo.click();
+        await t.until(`Undo takes the shape back in ${task}`, shapes(0));
+        await history.getByRole("button", { name: "Redo" }).click();
+        await t.until(`Redo brings it back in ${task}`, shapes(1));
+      }
+    },
+  })),
+  ...[["the rail on a laptop", LAPTOP], ["the rail on a small laptop", SMALL], ["the bar on a phone", PHONE]].map(([on, size]) => ({
+    rule: "NAV-1",
+    title: `${on} goes from place to place and back to the slide as it was left`,
+    size,
+    async play(t) {
+      const phone = size === PHONE;
+      const places = t.page.getByRole("navigation", { name: "Places" });
+      const go = (name) => places.getByRole("link", { name }).click();
+      const now = (name) => t.until(`${name} is marked as the place`, async () => (await places.locator('[aria-current="page"]').innerText()).startsWith(name));
+      await t.task("Cells");
+      // The phone keeps the whole slide in view above its sheet; elsewhere
+      // the slide has been moved.
+      if (size !== PHONE) await t.page.evaluate(() => window.patina.act("view.set", { center: [20000, 15000], zoom: 0.05 }));
+      await t.still();
+      // The address takes in the new view a moment later.
+      await t.page.waitForTimeout(1000);
+      const box = () => t.page.locator(".overview i").evaluate((i) => i.getAttribute("style"));
+      const before = await t.look(), map = phone ? null : await box();
+      // On a phone the viewer has its tasks along the bottom, and the
+      // places in the menu under the slide's name.
+      if (phone) {
+        check(!(await places.isVisible()), "the bar covers the slide");
+        await t.page.locator(".slidename").click();
+        await t.page.locator(".slidemenu").getByRole("link", { name: "Projects" }).click();
+      } else {
+        await now("Viewer");
+        await go("Projects");
+      }
+      await t.page.getByRole("heading", { name: "My study", level: 1 }).waitFor();
+      await now("Projects");
+      await go("Projects");
+      await t.page.getByRole("heading", { name: "Projects", level: 1 }).waitFor();
+      await go("Work");
+      await t.page.getByText("Nothing is waiting for you.").waitFor();
+      await now("Work");
+      await go("Home");
+      await t.page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
+      await now("Home");
+      const reach = await places.locator("a, button").evaluateAll((all) => all.map((e) => [e.innerText.trim(), e.getBoundingClientRect()]).filter(([name, r]) => !name || r.height < 40 || r.width < 40 || r.top < 0 || r.bottom > innerHeight || r.right > innerWidth));
+      same([], reach, "these are out of reach, or too small to tap");
+      // Nothing at the end of a page is under the bar.
+      check(await t.page.evaluate(() => { scrollTo(0, 1e6); const bar = document.querySelector("nav.rail").getBoundingClientRect(), page = document.querySelector("main").getBoundingClientRect(); return bar.top <= 0 ? page.left >= bar.right - 1 : page.bottom <= bar.top + 1; }), "the places cover the page");
+      await go("Viewer");
+      await t.until("the slide is back", async () => (await t.look()).open === before.open);
+      await t.page.waitForTimeout(500);
+      await t.still();
+      const after = await t.look();
+      same([before.task, before.view], [after.task, after.view], "the slide moved, or its task changed");
+      if (!phone) same(map, await box(), "the box on the overview map");
+    },
+  })),
+  {
+    rule: "NAV-1",
+    title: "Projects in the rail goes back to the open project, and from it to all of them",
+    async play(t) {
+      const places = t.page.getByRole("navigation", { name: "Places" });
+      await places.getByRole("link", { name: "Home" }).click();
+      await places.getByRole("link", { name: "Projects" }).click();
+      await t.page.getByRole("heading", { name: "My study", level: 1 }).waitFor();
+      await t.page.reload();
+      await t.page.getByRole("heading", { name: "My study", level: 1 }).waitFor();
+      // Nothing was opened since.
+      check(await places.getByRole("button", { name: "Viewer" }).isDisabled(), "Viewer can be chosen with no slide open");
+    },
+  },
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "PAR-1",
+    title: `Work lists the cases handed to you and opens their slides, on ${on}`,
+    size,
+    async play(t) {
+      const { id, slides } = t.project;
+      // Everybody here is the same person, with one list of work.
+      const of = `CASE-${size.width}`;
+      await api("POST", `/projects/${id}/metadata/set`, { slides: [slides["H&E"]], source: "user", pairs: [["Case", of]] });
+      const { user } = await api("GET", "/me");
+      await api("POST", `/projects/${id}/workflows`, { name: "Second reads", reviewers: [user.login], cases: [of], distribute: true, due: "2027-01-15" });
+      await t.page.goto(`${origin}/app/#/work`);
+      const work = t.page.getByRole("region", { name: "Cases" }).getByRole("link", { name: new RegExp(`^${of}`) }).filter({ hasText: "Second reads" });
+      await work.waitFor();
+      const said = await work.innerText();
+      check(/My study/.test(said) && /0 of 1 slides done/.test(said) && /due .*2027/.test(said), `the case says ${said}`);
+      same([], await controls(t.page, "Work"), "these break CTRL-3 or CTRL-4");
+      await t.page.screenshot({ path: join(out, `work-${size.width}.png`) });
+      await work.click();
+      await t.until("its slide is open", () => t.page.evaluate((id) => String(window.patina.page().place?.slide) === id, String(slides["H&E"])), 20000);
+    },
+  })),
   {
     rule: "UNDO-1",
     title: "Cmd+Z undoes after a button, a tab or a slider too, and leaves a text field its own",
@@ -781,6 +1073,7 @@ async function tools(page, slide, also) {
   const tabs = page.getByRole("navigation", { name: "Task" });
   const t = {
     page, run, until, still, button,
+    project: { id, slides },
     strip: (name) => page.locator(".strip").getByRole("button", { name }),
     async task(name) {
       const tab = tabs.getByRole("button", { name });

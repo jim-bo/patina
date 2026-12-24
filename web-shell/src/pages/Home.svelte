@@ -7,12 +7,12 @@
   import { session, displayName, isGuest, publicSite, hasOwn, signInUrl } from "../lib/session.svelte.js";
 
   import { catalog, loadCatalog } from "../lib/catalog.svelte.js";
+  import ProjectCards from "../parts/ProjectCards.svelte";
   import NewProject from "../parts/NewProject.svelte";
 
   let { projects } = $props();
   $effect(() => { loadCatalog(); });
   let home = $state(null);
-  let covers = $state({});
   let filter = $state("");
 
   $effect(() => {
@@ -34,59 +34,11 @@
     list.filter((p) => !filter || `${p.name} ${p.description ?? ""}`.toLowerCase().includes(filter.toLowerCase())),
   );
 
-  // A cover per project: its first slide's thumbnail, one project at a
-  // time so the page itself never waits.
-  $effect(() => {
-    const ids = [...own, ...list].map((p) => p.id).filter((id) => !(id in covers));
-    if (!ids.length) return;
-    let stop = false;
-    (async () => {
-      for (const id of ids) {
-        if (stop) return;
-        const slides = await api(`/projects/${encodeURIComponent(id)}/slides`).catch(() => []);
-        covers[id] = slides[0] ? thumbnail(id, slides[0].id) : null;
-      }
-    })();
-    return () => (stop = true);
-  });
-
   const when = (at) => {
     const d = new Date(at);
     return Number.isNaN(+d) ? at : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   };
-  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const me = $derived(session.me?.user?.login);
-  function access(p) {
-    if (p.owner && p.owner === me) return "Yours";
-    return (
-      { "read-write": "You can edit", "read-annotate": "You can annotate", "read-only": "View only", private: "Private" }[p.level] ?? ""
-    );
-  }
-  const detail = (p) => [p.group && `Group ${p.group}`, p.owner && `owner ${p.owner}`].filter(Boolean).join(", ");
 </script>
-
-{#snippet cards(ps, compact)}
-  <ul class={["cards", { compact }]}>
-    {#each ps as p (p.id)}
-      <li>
-        <a class="card" href={href.project(p.id)} title={detail(p) || undefined}>
-          {#if covers[p.id]}
-            <img class="cover" src={covers[p.id]} alt="" loading="lazy" onerror={() => (covers[p.id] = null)} />
-          {:else}
-            <span class="cover blank" aria-hidden="true"></span>
-          {/if}
-          <span class="body">
-            <strong class="clamp">{p.name}</strong>
-            <span class="muted small">
-              {[p.slides !== undefined && count(p.slides, "slide", "slides"), access(p)].filter(Boolean).join(" · ")}
-            </span>
-            {#if p.description}<span class="muted clamp small">{p.description}</span>{/if}
-          </span>
-        </a>
-      </li>
-    {/each}
-  </ul>
-{/snippet}
 
 <main class="page">
   <div class="hello">
@@ -119,7 +71,7 @@
         <p class="muted">Make a project, then add slides to it from the data catalog. You can draw on them, write notes and export your annotations. Only you can see it.</p>
       {/if}
       <NewProject onmade={(id) => go(href.project(id))} />
-      {#if own.length}{@render cards(own, true)}{/if}
+      {#if own.length}<ProjectCards projects={own} compact />{/if}
     </section>
   {/if}
 
@@ -134,9 +86,9 @@
       {/if}
     </div>
     {#if list.length === 0}
-      <p class="muted">No projects yet. Projects shared with you, and ones you make in the desktop app, show here.</p>
+      <p class="muted">No projects yet. <a href={href.projects()}>Make one</a>, or wait for one to be shared with you.</p>
     {:else}
-      {@render cards(shown)}
+      <ProjectCards projects={shown} />
     {/if}
   </section>
 
@@ -176,13 +128,3 @@
     </section>
   {/if}
 </main>
-
-<style>
-  .compact { margin-top: 14px; }
-  /* A phone shows several of one's own projects at once. */
-  @media (max-width: 720px) {
-    .compact { grid-template-columns: 1fr; gap: 8px; }
-    .compact .card { flex-direction: row; align-items: center; gap: 0; }
-    .compact .cover { width: 112px; flex: none; aspect-ratio: 4 / 3; }
-  }
-</style>

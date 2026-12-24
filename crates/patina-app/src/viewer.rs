@@ -8555,7 +8555,13 @@ impl ViewerApp {
         let screen_e = pane_rects[0];
         let painter = painter.with_clip_rect(screen_e.union(pane_rects[pane_rects.len() - 1]));
         let st = &mut self.state;
-        st.screen = to_rect(screen_e);
+        let screen = to_rect(screen_e);
+        if st.screen != screen {
+            // The page around the canvas is told at the start of a frame:
+            // without another it would keep the size from before.
+            ctx.request_repaint();
+        }
+        st.screen = screen;
         st.ppp = f64::from(ctx.pixels_per_point());
         st.frame += 1;
         let (frame, screen, ppp) = (st.frame, st.screen, st.ppp);
@@ -8604,11 +8610,14 @@ impl ViewerApp {
         if fresh {
             s.auto_fit = Some((clear, vp));
         }
+        // A page that hides the canvas, as the browser does while another of
+        // its pages is open, leaves it no size: the view stays as it is.
+        let unseen = screen.width() <= 0.0 || screen.height() <= 0.0;
         // Still the opening fit, on a canvas of another size: fit again.
         // Any other view (panned, zoomed, set by a command) ends it.
         match s.auto_fit {
             Some((_, fit)) if vp != fit => s.auto_fit = None,
-            Some((r, _)) if r != clear => {
+            Some((r, _)) if r != clear && !unseen => {
                 vp = Viewport::fit_clear(&info, screen, clear);
                 vp.clamp_clear(&info, screen, clear);
                 s.auto_fit = Some((clear, vp));
@@ -8808,7 +8817,9 @@ impl ViewerApp {
                 self.bench.dir = 1.0;
             }
         }
-        vp.clamp_clear(&info, screen, clear);
+        if !unseen {
+            vp.clamp_clear(&info, screen, clear);
+        }
         s.viewport = Some(vp);
         if fresh && let Some(a) = &mut s.auto_fit {
             a.1 = vp;

@@ -243,7 +243,6 @@
   .credit { overflow-wrap: anywhere; }
   .pages { display: flex; gap: 16px; align-items: center; justify-content: center; margin: 20px 0; }
   .pages a, .pages button { padding: 10px 14px; }
-  select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
   .grid li { position: relative; }
   .tick { position: absolute; left: 0; top: 0; padding: 10px; cursor: pointer; }
   .tick input { display: block; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }

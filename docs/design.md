@@ -44,7 +44,7 @@ ones.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| NAV-1 | The rail is always there and switches places. Switching closes nothing. | |
+| NAV-1 | The rail is always there and switches places. Switching closes nothing. On a phone the places are a bar along the bottom; over a slide, which needs the room, they are in the menu under the slide's name. | |
 | NAV-2 | The breadcrumb shows what is open, and each part takes you there. | |
 | NAV-3 | Opening a slide never adds it to a project unless you asked. A catalog slide opens by itself, with an **Add to** button for the open project. | A file opened from disk still joins the open library project. The button is missing while a server's project is open |
 | NAV-4 | In a list you can select from, a click selects and a double-click opens. In a strip that only switches slides, one click opens. | Nothing says which kind of list you are in |
@@ -99,7 +99,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| UNDO-1 | Any change to your work can be undone with ⌘Z, and Undo names what it will undo. | |
+| UNDO-1 | Any change to your work can be undone with ⌘Z, and Undo names what it will undo. In the browser, Undo and Redo are in the same place in every task; on a phone they show once there is something to undo. | |
 | UNDO-2 | What can't be undone asks first, names the thing and its size, and has a button that says what it does. | |
 | UNDO-3 | "Moved to the trash" means you can open the trash and put it back. | |
 | DLG-1 | A dialog appears only when you asked for it. It has one main button named for the action, and Esc cancels it. | |
@@ -120,8 +120,8 @@ differently.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, slide QC and patient-data checks, guided demos and making a registration run only in the Mac app |
-| PAR-2 | Where an interface can't do something, it says so and says where you can. | Checked only for the browser's **Find anything** |
+| PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, slide QC and patient-data checks, guided demos and making a registration run only in the Mac app, as do adding slides from files and changing a slide's case, values and pixel size |
+| PAR-2 | Where an interface can't do something, it says so and says where you can. | Checked only for the browser's **Find anything**, and for a view-only site saying that it is one |
 
 ## Agents
 

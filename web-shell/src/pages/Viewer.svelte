@@ -15,7 +15,7 @@
   import { untrack } from "svelte";
   import { route, href, replaceView, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
-  import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl } from "../lib/session.svelte.js";
+  import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
   import { ui, drawn, qcOutlines, act, say, sayUnsaved, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
@@ -45,6 +45,8 @@
   import { images, loadImages, siteScan, SLIDE } from "../lib/images.svelte.js";
   import { flip, remember, next, sideBySide, dropped } from "../lib/flip.svelte.js";
   import { inCatalog } from "../lib/catalog.svelte.js";
+  import ViewOnlyWhy from "../parts/ViewOnlyWhy.svelte";
+  import { places } from "../lib/places.svelte.js";
   import AddTo from "../parts/AddTo.svelte";
   import Findings from "../parts/Findings.svelte";
   import AgentMarks from "../parts/AgentMarks.svelte";
@@ -492,7 +494,7 @@
           <button aria-pressed={!drawClass} onclick={() => act("tools.class", { class: "" })}>No class</button>
           {#each ui.classes as c (c.name)}<button aria-pressed={drawClass === c.name} onclick={() => act("tools.class", { class: c.name })}><i class="dot" style:background={`rgb(${c.color.slice(0, 3).join(",")})`}></i>{c.name}</button>{/each}
         </div>
-        <div class="sechead drawn"><h3>Drawn so far <small>{drawn().length}</small></h3>{#if ui.phone}<History />{/if}<Eye on={isOn("view.annotations")} label="annotations" flip={() => act("view.annotations")} /></div>
+        <div class="sechead drawn"><h3>Drawn so far <small>{drawn().length}</small></h3><Eye on={isOn("view.annotations")} label="annotations" flip={() => act("view.annotations")} /></div>
         <Annotations done={() => ui.phone && (ui.sheet = false)} />
         {#if qcOutlines().length}<div class="sechead drawn"><h3>Slide QC</h3><Eye on={isOn("view.qc-outlines")} label="slide QC outlines" flip={() => act("view.qc-outlines")} /></div><SlideQc />{/if}
       {:else if now === "cells"}
@@ -601,13 +603,17 @@
     <header class="float where">
       <a class="back" href={backTo} title={backLabel} aria-label={backLabel}><Icon name="left" size={20} /></a>
       <button class="slidename" aria-haspopup="menu" aria-expanded={slideMenu} title="Other images, and the way out" onclick={() => (slideMenu = !slideMenu)}>
-        <span><small>{project?.name ?? (route.project ? "Project" : "Scan")}</small><strong>{slideName || (route.scan ? "Scan" : "Slide")}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
+        <span><small>{#if ui.phone && saysViewOnly()}View only ·{" "}{/if}{project?.name ?? (route.project ? "Project" : "Scan")}</small><strong>{slideName || (route.scan ? "Scan" : "Slide")}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
       </button>
     </header>
     {#if flips && !ui.phone}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
     {#if !ui.phone && tasks().length > 1}{@render taskTabs()}{/if}
     </div>
+    <!-- In every task, at one place: a phone has it once there is something
+         to take back, so that the slide keeps its room. -->
+    {#if ui.phone && !scanOnly && !missing && (s?.undo || s?.redo)}<div class="float undoes"><History /></div>{/if}
     <div class="float actions">
+      {#if !ui.phone && !scanOnly}<History />{/if}
       <button class="find" aria-label="Find anything" title={`Find anything (${FIND_KEYS})`} onclick={() => (ui.palette = true)}><Icon name="search" />{#if !ui.phone}<span>Find anything</span><kbd>{FIND_KEYS}</kbd>{/if}</button>
       {#if session.me || publicSite()}
         <div class="acct">
@@ -639,17 +645,20 @@
     {#if slideMenu}
       <div class="float slidemenu" aria-label="Images and places">
         <nav class="out" aria-label="Go to">
-          {#if publicSite()}<a href="/"><Icon name="left" size={16} />Patina's front page</a><a href={href.home()}>{home}</a>
-          {:else}<a href={href.home()}><Icon name="left" size={16} />Home</a>{/if}
+          {#if publicSite()}<a href="/"><Icon name="left" size={16} />Patina's front page</a>{/if}
+          <!-- The rail has these on a laptop. -->
+          {#if ui.phone}{#each places().filter((p) => p.to && !p.now) as p (p.id)}<a href={p.to}><Icon name={p.icon} size={16} />{p.name}</a>{/each}
+          {:else}<a href={href.home()}><Icon name="home" size={16} />{home}</a>{/if}
           {#if route.project}<a href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a>{/if}
           {#if addable}<button onclick={() => { slideMenu = false; adding = addable; }}><Icon name="plus" size={16} />Add to my project</button>{/if}
         </nav>
+        {#if ui.phone && saysViewOnly()}<ViewOnlyWhy />{/if}
         <h3>{images.scans.length ? "Scans and slides" : "Slides in this project"}</h3>
         <Slides compare done={() => (slideMenu = false)} />
       </div>
     {/if}
     {#if !ui.phone}
-      {#if now === "annotate"}<div class="float subbar"><Tools /><i class="bar"></i><History /></div>{/if}
+      {#if now === "annotate"}<div class="float subbar"><Tools /></div>{/if}
       {#if ui.card}
         <section class="float card left" aria-label={title}>
           <div class="head"><h2>{title}</h2>
