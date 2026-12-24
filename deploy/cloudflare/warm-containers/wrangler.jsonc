@@ -1,0 +1,26 @@
+// The Worker that prepares catalog slides (index.js). Up only during a run:
+// scripts/warm-containers.mjs writes its bucket in and deploys it.
+{
+  "name": "patina-warm",
+  "main": "index.js",
+  "compatibility_date": "2026-12-17",
+  // The run reaches it here, with a token made for that run alone.
+  "workers_dev": true,
+  "preview_urls": false,
+  "containers": [
+    {
+      "class_name": "Machine",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile" } }
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "MACHINE", "class_name": "Machine" }] },
+  "exports": {
+    "Machine": { "type": "durable-object", "storage": "sqlite" }
+  },
+  // The trial's own bucket; `--live` replaces it with the site's.
+  "r2_buckets": [{ "binding": "PACKS", "bucket_name": "patina-warm-trial" }],
+  "vars": { "INSTANCE": "standard-4" },
+  "limits": { "cpu_ms": 300000 },
+  "observability": { "enabled": true }
+}
