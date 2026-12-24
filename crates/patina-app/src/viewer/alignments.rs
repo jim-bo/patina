@@ -361,7 +361,7 @@ impl State {
                 self.alignments.open = false;
                 Ok(self.compare_json())
             }
-            other => Err(format!("unknown alignment operation {other}")),
+            other => Err(format!("unknown registration operation {other}")),
         }
     }
 
@@ -404,13 +404,15 @@ impl State {
         let before = at;
         let mut open = !crate::dialog::escape(ctx);
         let room = crate::dialog::room(ctx).size() - egui::vec2(60.0, 130.0);
-        crate::dialog::window("Check alignments", ctx)
+        crate::dialog::window("Check registrations", ctx)
             .open(&mut open)
             .resizable(false)
             .show(ctx, |ui| {
                 if cases.is_empty() {
-                    ui.label("No slides in this project have been aligned yet.");
-                    ui.weak("Open two slides side by side and press Align in the Compare panel.");
+                    ui.label("No slides in this project have been registered yet.");
+                    ui.weak(
+                        "Open two slides side by side and press Register in the Compare panel.",
+                    );
                     return;
                 }
                 let shape = picture::HEIGHT as f32 / picture::WIDTH as f32;
@@ -493,7 +495,7 @@ impl State {
                     }
                     if c.others > 0 {
                         let s = if c.others == 1 { "" } else { "s" };
-                        let more = format!("  ·  {} other alignment{s}", c.others);
+                        let more = format!("  ·  {} other registration{s}", c.others);
                         add(&more, 11.5, tokens::TEXT_WEAK);
                     }
                     text.wrap.max_width = LIST - 30.0;

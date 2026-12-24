@@ -1,7 +1,7 @@
 schema = 1
 id = "alignment"
 title = "Line up an H&E with its multiplex image"
-area = "Alignment"
+area = "Registration"
 about = "The same piece of pancreas, stained and scanned twice. Patina lines the two up and says how far off it can be."
 minutes = 2
 credit = "Pancreas: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. Cut out and compressed again."
@@ -37,10 +37,10 @@ done = { "compare.panes.1.name" = { any = true } }
 see = "The H&E on the right. Find the large star-shaped duct in both: the H&E went into the scanner a quarter turn round, so nothing is in the same place."
 
 [[steps]]
-title = "Align them"
+title = "Register them"
 say = "Patina looks for the same pattern of nuclei in both images, then checks its own answer at up to 120 places across the tissue."
-do = "Press **Align** and wait a few seconds."
-click = ["Align"]
+do = "Press **Register** and wait a few seconds."
+click = ["Register"]
 done = { "compare.last_run.state" = "done" }
 expect = { "compare.last_run.status" = "verified", "compare.last_run.error_um" = { max = 5.0 } }
 expect_say = "Patina should call this pair verified, and off by less than 5 µm."
@@ -49,8 +49,8 @@ see = "A message at the bottom right: registered, off by at most a micron or so.
 [[steps]]
 title = "Move them together"
 say = "Now that Patina knows how the slides match, one can follow the other."
-do = "Open the **Move together** menu and choose **Aligned by tissue**."
-click = ["Move together", "Aligned by tissue"]
+do = "Open the **Move together** menu and choose **Registered by tissue**."
+click = ["Move together", "Registered by tissue"]
 done = { "compare.link.mode" = "registered" }
 
 [[steps]]
@@ -74,7 +74,7 @@ on_slide = { pane = 0, how = "point", at = [0.34, 0.545], to = [0.44, 0.40] }
 see = "Lines that carry on across the edge of the circle: the duct wall, and the gaps around it. A step at the edge would mean the slides are not lined up there."
 
 [[steps]]
-title = "That is a good alignment"
+title = "That is a good match"
 say = """
 You lined up two images of one section, saw how far off they can be, and checked it by eye.
 

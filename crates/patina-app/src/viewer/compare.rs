@@ -174,6 +174,7 @@ pub(super) struct RegJob {
     pub moving: String,
     pub method: patina_register::Method,
     pub job: Job<Result<patina_register::Registration, String>>,
+    pub progress: Arc<patina_core::Progress>,
     pub started: f64,
 }
 
@@ -182,9 +183,9 @@ impl RegJob {
     /// The work under way, in the words of the button that starts it.
     pub fn doing(&self) -> &'static str {
         if self.method == patina_register::Method::NonRigid {
-            "Aligning finely…"
+            "Registering finely…"
         } else {
-            "Aligning…"
+            "Registering…"
         }
     }
 }
@@ -391,7 +392,7 @@ impl RegPath {
             Self::Via(a, b) => match (self.error_um(), self.status()) {
                 (Some(e), _) => format!("±{e:.1} µm, through a third slide"),
                 (None, RegistrationStatus::Failed) => {
-                    "alignment failed on the way through a third slide".into()
+                    "registration failed on the way through a third slide".into()
                 }
                 // The first that is not verified says why.
                 _ if a.status() == RegistrationStatus::NotVerified => a.trust(),
@@ -485,7 +486,7 @@ impl SlideMap {
     /// How far to trust it, in words.
     fn trust(&self) -> String {
         match self {
-            Self::Physical(_) => "not aligned, same position on the glass".into(),
+            Self::Physical(_) => "not registered, same position on the glass".into(),
             Self::Path(p) => p.trust(),
         }
     }
@@ -1560,7 +1561,7 @@ impl State {
         let text = match (reg.status, reg.error, reg.error_before_warp) {
             (RegistrationStatus::Failed, ..) => format!(
                 "Registration failed: could not match {pair}. What is saved is a rough guess \
-                 only; place landmarks to align them"
+                 only; place landmarks to register them"
             ),
             (_, Some(e), _) if e <= reg.resolution * 1.001 => format!(
                 "Registered {pair}: off by at most {e:.2} {unit} in at least half the tissue, the \
@@ -1941,8 +1942,10 @@ impl State {
                 if let Some(d) = args["non_rigid_dim"].as_u64() {
                     opts.non_rigid_dim = (d as usize).clamp(256, 4096);
                 }
+                let progress = Arc::new(patina_core::Progress::new());
+                let watched = progress.clone();
                 let job = Job::spawn(&self.ctx, move || {
-                    patina_register::register(fs.as_ref(), ms.as_ref(), &opts)
+                    patina_register::register_with(fs.as_ref(), ms.as_ref(), &opts, &watched)
                         .map_err(|e| e.to_string())
                 });
                 let now = self.ctx.input(|i| i.time);
@@ -1953,10 +1956,11 @@ impl State {
                     moving: moving.clone(),
                     method,
                     job,
+                    progress,
                     started: now,
                 });
                 self.notice = Some(Notice::progress(format!(
-                    "Aligning {} to {}…",
+                    "Registering {} to {}…",
                     self.slide_name(&moving),
                     self.slide_name(&fixed)
                 )));
@@ -1964,7 +1968,24 @@ impl State {
                 Ok(self.compare.last_run.clone())
             }
             #[cfg(not(target_arch = "wasm32"))]
-            "status" => Ok(self.compare.last_run.clone()),
+            "status" => {
+                let mut v = self.compare.last_run.clone();
+                if let Some(j) = &self.compare.job {
+                    v["fraction"] = j.progress.fraction().into();
+                    v["message"] = j.progress.message().into();
+                }
+                Ok(v)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            "cancel" => {
+                // Its thread ends by itself at the next tile or step, and
+                // nothing takes its result.
+                let j = (self.compare.job.take()).ok_or("no registration is running")?;
+                j.progress.cancel();
+                self.notice = Some(Notice::news("Registration cancelled"));
+                self.compare.last_run = json!({"state": "cancelled", "fixed": j.fixed, "moving": j.moving, "method": j.method.name()});
+                Ok(self.compare.last_run.clone())
+            }
             #[cfg(not(target_arch = "wasm32"))]
             "landmark-add" => {
                 let (fixed, moving) = self.fixed_moving(args)?;
@@ -2070,10 +2091,10 @@ impl State {
                 let path = self
                     .compare
                     .path(&from, &to)
-                    .ok_or("these slides are not aligned: run registration.run first")?;
+                    .ok_or("these slides are not registered: run registration.run first")?;
                 let q = path
                     .map(p)
-                    .ok_or("the alignment cannot be followed there")?;
+                    .ok_or("the registration cannot be followed there")?;
                 Ok(json!({
                     "from": from,
                     "to": to,
@@ -2281,8 +2302,8 @@ fn only_landmarks(r: &RegistrationRecord) -> Result<(), String> {
     }
     Err(format!(
         "registration {} was not made from landmarks, and fitting to them would replace its \
-         alignment. To measure it use registration.add-check-point; to start a landmark \
-         alignment leave out `registration`",
+         transform. To measure it use registration.add-check-point; to start a landmark \
+         registration leave out `registration`",
         r.id
     ))
 }

@@ -4,7 +4,7 @@ Phase 7 lets you look at several slides at once and line them up: an H&E
 beside its IHC or multiplex section, two channel sets of one image, or a
 re-scan. Panes move together through a link; a registration says exactly how
 one slide's pixels map onto another's; a registered slide can be drawn over
-the main one, or seen through a lens with how far to trust the alignment on the rim.
+the main one, or seen through a lens with how far to trust the registration on the rim.
 Everything is a registry command, so scripts and AI agents (MCP) can do all
 of it. The design and the research behind it are in
 [reference/viewer-research/](reference/viewer-research/README.md).
@@ -104,7 +104,8 @@ Three ways to make one:
   `registration.run {"method": "similarity" | "rigid" | "affine" |
   "non_rigid"}`. It runs in the background (seconds for rigid, 10 to 30 s for
   non-rigid); poll `registration.status`, or call the `wait` tool. The result
-  is saved whatever is on screen by then. When the slides cannot be matched
+  is saved whatever is on screen by then. Its progress and **Cancel** are at the
+  bottom left (`registration.cancel`); a cancelled one saves nothing. When the slides cannot be matched
   the non-rigid step is not run, as it would bend tissue into a convincing
   wrong answer; `"continue_anyway": true` runs it all the same, and the
   result stays failed. See below for how it works.
@@ -113,42 +114,42 @@ Three ways to make one:
   `scripts/make-registration-pairs.py`) and Patina's own JSON (a transform or
   a whole registration, as written by `registration.export`).
 
-### Check points: measuring any alignment
+### Check points: measuring any registration
 
 A warp cannot be checked automatically, and a landmark fit cannot be judged by
 its own landmarks. **Check points** can judge both: matching points that no
-alignment is ever fitted to.
+registration is ever fitted to.
 
 - **Place them:** **Compare > Place check points**, click a point in pane 0
   and the same point in another pane, and repeat. Choosing the command again
   stops. Agents use `registration.add-check-point`, and
   `registration.import {"path": "points.csv", "check": true}` reads a file.
-- **They belong to the two slides**, not to one alignment. They can be placed
-  before anything is aligned, and every alignment of the pair is measured
-  against the same points, also when the alignment runs the other way round.
-- **With five or more**, an alignment's status becomes `verified` and its
+- **They belong to the two slides**, not to one registration. They can be placed
+  before anything is registered, and every registration of the pair is measured
+  against the same points, also when the registration runs the other way round.
+- **With five or more**, a registration's status becomes `verified` and its
   error is the median and 90th percentile at the points, in place of Patina's
-  own check. A failed alignment stays failed unless the points put it within
+  own check. A failed registration stays failed unless the points put it within
   30 µm. With fewer, each point's distance is shown but no error is given.
 - **Points it was fitted to do not count:** a check point within 5 µm of a
   landmark of a landmark fit is left out for that fit.
 
-Each point shows how far off the alignment in use is there. Pick points by
+Each point shows how far off the registration in use is there. Pick points by
 looking at the tissue in both slides. A point found by mapping it through the
-alignment being checked only confirms that alignment. Five points say little
+registration being checked only confirms that registration. Five points say little
 about folds and edges: spread them, and use 20 or more when the number matters.
 
-Fitting a landmark replaces the whole alignment, so `registration.add-landmark`
+Fitting a landmark replaces the whole registration, so `registration.add-landmark`
 refuses an automatic or imported registration and names the check point
 command instead.
 
 `compare.map-point {"point_px": [x, y]}` gives the matching place on the other
 slide, with how far to trust it.
 
-### Checking many alignments
+### Checking many registrations
 
-**Compare > Check alignments…** goes through every aligned pair of the
-project in one window. The list has each pair once, with the alignment that is
+**Compare > Check registrations…** goes through every registered pair of the
+project in one window. The list has each pair once, with the registration that is
 in use, in the order to look at them: failed, not verified (the least matched
 first), then verified, starting with those where some of the tissue matched
 nowhere. Up and down arrows move through it.
@@ -167,7 +168,7 @@ Each pair has one picture, drawn in the background from the slides themselves:
 
 A bent slide matches the checked places too easily, because it was bent to
 them, so judge it by the nuclei. The picture changes no status: to verify a
-pair, place [check points](#check-points-measuring-any-alignment). Agents get
+pair, place [check points](#check-points-measuring-any-registration). Agents get
 the same list from `registration.worklist` and the picture as a PNG file from
 `registration.picture`. All of this is in the desktop app; the browser has no
 registrations yet.
@@ -177,7 +178,7 @@ registrations yet.
 `compare.overlay {"slide": "<id>", "opacity": 0.5}` draws another slide over
 pane 0 through the best registration between them (or one you name). Its
 tiles are drawn as meshes: one quad per tile for an affine, an 8 x 8 grid
-per tile for a warp, so non-rigid alignment shows correctly. With no
+per tile for a warp, so non-rigid registration shows correctly. With no
 registration the slides are lined up physically.
 
 The lens (**Lens** in the Compare card, **Compare > Lens: registered
@@ -198,10 +199,10 @@ with `"at": [x, y]` and `"pane"` for screenshots. Modes:
 - **magnifier:** the pane's own slide magnified (2 to 16 x).
 
 No fisheye: pathologists rejected it for distorting cell shape. The rim
-shows the slide's name and how far to trust the alignment. A verified one
+shows the slide's name and how far to trust the registration. A verified one
 gives its error with a plain reading: "cell level" up to 5 µm, "a few cells"
 up to 30 µm, "region level only" beyond (a cell is about 10 µm across). Any
-other says "not verified" or "alignment failed", and a failed one turns the
+other says "not verified" or "registration failed", and a failed one turns the
 rim red.
 
 ## How automatic registration works
@@ -225,7 +226,7 @@ VALIS is MIT licensed; its copyright notice and credit are kept in
    affine transform. VALIS 1.2 uses BRISK and VGG features and, by default,
    the DISK and LightGlue networks; those need model weights, so Patina uses
    ORB-style features (Harris corners, intensity-centroid orientation,
-   rotated BRIEF). If too few matches agree, it falls back to aligning the
+   rotated BRIEF). If too few matches agree, it falls back to lining up the
    tissue's centre and principal axes and says so.
 4. **Second, finer fit:** one matching pixel of a whole slide is about 20 µm,
    so the first fit is easily 10 µm off. Patina then measures the shift left at
@@ -239,7 +240,7 @@ VALIS is MIT licensed; its copyright notice and credit are kept in
    not fitted again. VALIS's micro-registration measures similar patches, but
    to bend the image.
 5. **Non-rigid step:** a dense displacement field between the processed
-   fixed image and the rigidly aligned moving one, about 2048 pixels across
+   fixed image and the rigidly registered moving one, about 2048 pixels across
    (VALIS's default size). VALIS uses OpenCV's DeepFlow optical flow; Patina
    uses coarse-to-fine symmetric demons on locally normalised images, with
    Gaussian regularisation and a confidence weight, so regions with no
@@ -268,7 +269,7 @@ VALIS is MIT licensed; its copyright notice and credit are kept in
    last, and only when half of those 40 matched. Only what lies inside
    the tissue's outline is compared, as different tissues can share an
    outline (round cores do), so the very edge of the tissue is not checked.
-   Black fill around an aligned slide is not taken for tissue.
+   Black fill around a registered slide is not taken for tissue.
 
 ### Accuracy on the Orion CRC01 pairs
 
@@ -295,20 +296,20 @@ landmarks: 93 µm (whole, H&E) and 138 µm (whole, IF), both in fat at the
 tissue edge, where there is little to match. The whole-slide
 pair cannot report less than its 10.4 µm pixels.
 
-### Neighbouring sections and wrong alignments
+### Neighbouring sections and wrong registrations
 
 HTAN SARDANA (public, NCI Imaging Data Commons, CC BY 4.0) has an H&E of a
-section next to its multiplex one, already aligned by its authors. At
-1.3 µm/px, from an unaligned start, the similarity fit lands a median 4.4 µm
+section next to its multiplex one, already registered by its authors. At
+1.3 µm/px, from an unregistered start, the similarity fit lands a median 4.4 µm
 from theirs. The check matches 26 of 40 places and reports 28 µm: the
 sections themselves differ, so it reads high rather than low. The non-rigid
 step makes this pair worse (11.5 µm from theirs), which is why a warp is never
 called verified. These figures are from before the second, finer fit. With
 another DNA channel of the same pair (cycle 10), that fit brings the similarity
-result from 13.7 to 7.8 µm of the authors' alignment, and 21 of 40 places match
+result from 13.7 to 7.8 µm of the authors' registration, and 21 of 40 places match
 instead of 18. With 120 places and an upper limit, both channels stay verified:
 81 and 78 places match, and the stated error is 41 and 32 µm for 4.9 and 7.8 µm
-from the authors' alignment. It still reads high there.
+from the authors' registration. It still reads high there.
 
 The [registration benchmark](https://github.com/jim-bo/patina/tree/main/e2e/registration-benchmark)
 scores 92 public pairs with known answers or no match.
@@ -347,7 +348,8 @@ skip without them, and CI runs the synthetic tests instead.
 | `compare.nudge` | `pane`, `dx_um`, `dy_um`, `reset` | compare state |
 | `compare.state` | | layout, panes (centre in pixels and microns, zoom, offset, display), link, overlay, lens, registrations, running job |
 | `registration.run` | `fixed`, `moving`, `method`, `non_rigid_dim`, `continue_anyway` | `{"state": "running"}` |
-| `registration.status` | | state, registration id, `status`, `trust`, `error_um` and `error_p90_um` (verified only), `fit_residual_um`, notes |
+| `registration.cancel` | | stops the running registration; nothing is saved |
+| `registration.status` | | state (while running, with `fraction` and `message`), registration id, `status`, `trust`, `error_um` and `error_p90_um` (verified only), `fit_residual_um`, notes |
 | `registration.list` / `registration.delete` | `registration` | registrations with status, error and details |
 | `registration.add-landmark` | `fixed_px`, `moving_px`, optional `fixed`, `moving`, `registration` | model, residuals in µm, status |
 | `registration.remove-landmark` | `registration`, `index` | as above |

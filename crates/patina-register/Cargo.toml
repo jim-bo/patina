@@ -9,6 +9,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+async-trait.workspace = true
 patina-core.workspace = true
 patina-analysis.workspace = true
 serde.workspace = true
@@ -16,7 +17,6 @@ serde_json.workspace = true
 
 [dev-dependencies]
 patina-slide.workspace = true
-async-trait.workspace = true
 
 [lints]
 workspace = true
