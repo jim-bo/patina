@@ -31,12 +31,23 @@ struct Behaviour {
     #[serde(default)]
     gap: Option<Gap>,
     start: Start,
+    /// The window, in points: 1280 x 800 unless given.
+    #[serde(default = "laptop")]
+    size: [f32; 2],
     /// Follow starts off, as in the app: an agent asks before it moves the
     /// screen, and its commands arrive as an MCP client's do.
     #[serde(default)]
     agents_ask: bool,
     steps: Vec<Step>,
 }
+
+fn laptop() -> [f32; 2] {
+    LAPTOP
+}
+
+const LAPTOP: [f32; 2] = [1280.0, 800.0];
+/// The smallest window the Mac app allows (`main.rs`).
+const SMALLEST: [f32; 2] = [720.0, 480.0];
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -97,6 +108,10 @@ struct Step {
     /// Let this many seconds pass.
     #[serde(default)]
     wait: Option<f32>,
+    /// Look while the work this step starts is still going, instead of
+    /// waiting for it to end.
+    #[serde(default)]
+    meanwhile: bool,
     #[serde(default)]
     drag: Option<Drag>,
     /// Run a command, for what a pointer can't reach here.
@@ -160,8 +175,11 @@ fn repo(path: &str) -> PathBuf {
         .join(path)
 }
 
+/// Waits by the clock, not by frames: registering two slides takes most of a
+/// minute on a slow machine that plays other behaviours at the same time.
 fn settle(h: &mut App) {
-    for _ in 0..4000 {
+    let start = std::time::Instant::now();
+    while start.elapsed().as_secs() < 240 {
         h.step();
         if h.state().is_settled() && !h.state().automation_busy() {
             h.run_steps(4);
@@ -203,7 +221,7 @@ fn damaged_slide(path: &Path) {
     std::fs::write(path, bytes).unwrap();
 }
 
-fn begin(start: Start, agents_ask: bool, dir: &Path) -> App {
+fn begin(start: Start, size: [f32; 2], agents_ask: bool, dir: &Path) -> App {
     // Slides at the address of a store, but on this disk: `loc://demo/...`.
     static STORE: Once = Once::new();
     STORE.call_once(|| {
@@ -215,11 +233,13 @@ fn begin(start: Start, agents_ask: bool, dir: &Path) -> App {
     });
     let options = StartOptions {
         config_dir: Some(dir.to_owned()),
+        // A tiny cell detector, so that no real model is needed.
+        models: vec![repo("crates/patina-analysis/tests/fixtures")],
         agents_ask,
         ..Default::default()
     };
     let mut h = Harness::builder()
-        .with_size(egui::vec2(1280.0, 800.0))
+        .with_size(egui::Vec2::from(size))
         .with_pixels_per_point(1.0)
         .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options));
@@ -443,9 +463,10 @@ fn double_click(h: &mut App, pos: egui::Pos2) {
 }
 
 fn key(h: &mut App, name: &str) -> Result<(), String> {
-    let (modifiers, name) = match name.strip_prefix("Cmd+") {
-        Some(rest) => (egui::Modifiers::COMMAND, rest),
-        None => (egui::Modifiers::NONE, name),
+    let (modifiers, name) = match name.split_once('+') {
+        Some(("Cmd", rest)) => (egui::Modifiers::COMMAND, rest),
+        Some(("Alt", rest)) => (egui::Modifiers::ALT, rest),
+        _ => (egui::Modifiers::NONE, name),
     };
     let key = egui::Key::from_name(name).ok_or_else(|| format!("no key {name:?}"))?;
     h.key_press_modifiers(modifiers, key);
@@ -544,7 +565,11 @@ fn act(h: &mut App, agent: &mut Option<Agent>, s: &Step, before: &Value) -> Resu
 fn step(h: &mut App, agent: &mut Option<Agent>, s: &Step) -> Result<(), String> {
     let before = look(h);
     act(h, agent, s, &before)?;
-    settle(h);
+    if s.meanwhile {
+        h.run_steps(4);
+    } else {
+        settle(h);
+    }
     let after = look(h);
     for (path, want) in &s.expect {
         let want = serde_json::to_value(want).unwrap();
@@ -592,7 +617,7 @@ fn play(file: &str) {
     let text = std::fs::read_to_string(&path).unwrap();
     let b: Behaviour = toml::from_str(&text).unwrap_or_else(|e| panic!("{file}: {e}"));
     let dir = tempfile::tempdir().unwrap();
-    let mut h = begin(b.start, b.agents_ask, dir.path());
+    let mut h = begin(b.start, b.size, b.agents_ask, dir.path());
     let mut agent = b.agents_ask.then(|| Agent {
         tx: h.state_mut().agent_channel(),
         reply: None,
@@ -664,6 +689,16 @@ behaviours! {
     agent_asks_with_nothing_open
     agent_keeps_your_place_without_follow
     agent_asks_before_deleting
+    detection_shows_progress_and_can_be_cancelled
+    detection_finds_cells_in_the_region
+    dialog_detection_cancel_starts_nothing
+    pane_linked_panes_move_together
+    compare_failed_registration_says_so
+    compare_registration_can_be_cancelled
+    compare_card_says_register
+    project_remove_slides_asks_first
+    review_decision_opens_the_next_case
+    message_tile_error_goes_with_the_slide
 }
 
 /// Every file is played, and names a rule of the manual.
@@ -741,11 +776,10 @@ fn controls(h: &App) -> Vec<(String, String, egui::Rect)> {
 
 /// CTRL-3 and CTRL-4 on every screen: each control has a name made of words,
 /// no two in one part of the window share it, and none lies half under
-/// another. `KNOWN` lists what breaks this today: a new one fails, and so
-/// does a line here that has been put right.
-#[test]
-fn every_control_has_its_own_name_and_place() {
-    const KNOWN: &[&str] = &[];
+/// another. None is cut off by the
+/// window's sides either. `known` lists what breaks this today: a new one
+/// fails, and so does a line there that has been put right.
+fn sweep(size: [f32; 2], known: &[&str]) {
     let screens: [(&str, Start, &str, Value); 8] = [
         (
             "Look",
@@ -779,13 +813,18 @@ fn every_control_has_its_own_name_and_place() {
     let mut found = Vec::new();
     for (screen, start, command, args) in screens {
         let dir = tempfile::tempdir().unwrap();
-        let mut h = begin(start, false, dir.path());
+        let mut h = begin(start, size, false, dir.path());
         run(&mut h, command, args);
         settle(&mut h);
         let all = controls(&h);
         for (i, (role, name, r)) in all.iter().enumerate() {
             if !name.chars().any(|c| c.is_ascii_alphanumeric()) {
                 found.push(format!("{screen}: {role} {name:?} has no name in words"));
+            }
+            if r.min.x < -1.0 || r.max.x > size[0] + 1.0 {
+                found.push(format!(
+                    "{screen}: {name:?} is cut off by the window's side"
+                ));
             }
             for (other_role, other, o) in &all[i + 1..] {
                 // The same name in a menu and on a button is one idea.
@@ -803,14 +842,115 @@ fn every_control_has_its_own_name_and_place() {
     }
     found.sort();
     found.dedup();
-    let known: Vec<String> = KNOWN.iter().map(ToString::to_string).collect();
+    let known: Vec<String> = known.iter().map(ToString::to_string).collect();
     let new: Vec<_> = found.iter().filter(|f| !known.contains(f)).collect();
     let fixed: Vec<_> = known.iter().filter(|k| !found.contains(k)).collect();
     assert!(new.is_empty(), "these break CTRL-3 or CTRL-4: {new:#?}");
     assert!(
         fixed.is_empty(),
-        "put right, so take out of KNOWN: {fixed:#?}"
+        "put right, so take out of the list: {fixed:#?}"
     );
+}
+
+#[test]
+fn every_control_has_its_own_name_and_place() {
+    sweep(LAPTOP, &[]);
+}
+
+#[test]
+fn every_control_has_its_place_in_the_smallest_window() {
+    // #366
+    const FIND: &str = "\"Find anything\" is cut off by the window's side";
+    let known = ["Annotate", "Cells", "Compare", "Look"].map(|s| format!("{s}: {FIND}"));
+    sweep(SMALLEST, &known.each_ref().map(String::as_str));
+}
+
+#[test]
+fn every_control_has_its_place_on_a_large_screen() {
+    sweep([2560.0, 1440.0], &[]);
+}
+
+/// The menus, at both ends of the sizes: every item can be reached
+/// (CTRL-4), none is there twice (MENU-1), and a grey one says why in plain
+/// words (MENU-4). `long` lists the menus that run off the window today
+/// (#365).
+fn menus(start: Start, size: [f32; 2], long: &[&str]) {
+    const BAR: [&str; 9] = [
+        "File", "Edit", "View", "Go", "Annotate", "Analyze", "Compare", "Review", "Help",
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(start, size, false, dir.path());
+    let mut found = Vec::new();
+    for menu in BAR {
+        let before = controls(&h);
+        let p = control(&h, menu).unwrap();
+        press(&mut h, egui::PointerButton::Primary, p, p);
+        let mut items = controls(&h);
+        items.retain(|i| !before.contains(i));
+        assert!(!items.is_empty(), "{menu} opened nothing");
+        for (i, (_, name, r)) in items.iter().enumerate() {
+            if items[..i].iter().any(|(_, other, _)| other == name) {
+                found.push(format!("{menu}: {name:?} is there twice"));
+            }
+            let window = egui::Rect::from_min_size(egui::Pos2::ZERO, size.into());
+            if !window.expand(1.0).contains_rect(*r) {
+                found.push(format!("{menu} is longer than the window"));
+                continue;
+            }
+            let words = |h: &App| -> Vec<String> {
+                let all = h.root().children_recursive();
+                all.filter_map(|n| n.accesskit_node().label().or(n.accesskit_node().value()))
+                    .collect()
+            };
+            let Ok((at, true)) = find(&h, name) else {
+                continue;
+            };
+            let was = words(&h);
+            h.event(egui::Event::PointerMoved(at));
+            h.run_steps(8);
+            let mut why = words(&h);
+            why.retain(|w| !was.contains(w));
+            let why = why.join(" ");
+            // A command's own name, such as `image.auto-range`.
+            let internal = why.split_whitespace().any(|w| {
+                let part = |p: &str| p.chars().all(|c| c.is_ascii_lowercase() || c == '-');
+                w.split_once('.')
+                    .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty() && part(a) && part(b))
+            });
+            if why.is_empty() || internal {
+                found.push(format!("{menu}: {name:?} is grey, and says {why:?}"));
+            }
+        }
+        key(&mut h, "Escape").unwrap();
+        h.event(egui::Event::PointerMoved(egui::pos2(1.0, size[1] - 1.0)));
+        h.run_steps(4);
+        assert_eq!(controls(&h).len(), before.len(), "Esc left {menu} open");
+    }
+    found.dedup();
+    let known: Vec<String> = long
+        .iter()
+        .map(|m| format!("{m} is longer than the window"))
+        .collect();
+    assert_eq!(
+        found, known,
+        "what breaks a menu rule, and what is known to"
+    );
+}
+
+#[test]
+fn every_menu_item_can_be_reached_and_explains_itself() {
+    menus(Start::Multiplex, LAPTOP, &["File", "View"]);
+}
+
+#[test]
+fn every_menu_explains_itself_with_nothing_open() {
+    menus(Start::Nothing, LAPTOP, &["File", "View"]);
+}
+
+#[test]
+fn every_menu_item_can_be_reached_in_the_smallest_window() {
+    let long = ["File", "View", "Annotate", "Analyze", "Compare"];
+    menus(Start::Multiplex, SMALLEST, &long);
 }
 
 /// CTRL-3 in the dialogs, which lie over the screen the sweep above looks
@@ -827,7 +967,7 @@ fn every_dialog_names_its_controls() {
         ("qc.dialog", json!({})),
         ("server.sign-in", json!({})),
     ] {
-        let mut h = begin(Start::Multiplex, false, dir.path());
+        let mut h = begin(Start::Multiplex, LAPTOP, false, dir.path());
         let before = controls(&h).len();
         run(&mut h, command, args);
         settle(&mut h);

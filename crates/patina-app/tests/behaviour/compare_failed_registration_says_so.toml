@@ -1,0 +1,9 @@
+rule = "WORD-3"
+title = "Registering two slides that don't match says it failed, and doesn't link them by tissue"
+start = "compare-both"
+
+[[steps]]
+click = "Align"
+expect = { "compare.link.mode" = "off", "compare.link.paths.0.status" = "failed" }
+see = ["failed"]
+only = ["compare.last_run", "compare.link.paths", "compare.registrations"]

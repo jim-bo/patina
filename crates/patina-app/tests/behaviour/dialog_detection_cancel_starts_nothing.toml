@@ -1,0 +1,15 @@
+rule = "DLG-1"
+title = "Cancel in the cell detection dialog starts nothing"
+start = "multiplex"
+
+[[steps]]
+click = "Cells"
+
+[[steps]]
+click = "Detect cells…"
+see = ["Whole slide"]
+
+[[steps]]
+click = "Cancel"
+not_see = ["Whole slide"]
+only = []
