@@ -251,7 +251,6 @@ jobs:
       - if: needs.changes.outputs.cloud == 'namespace'
         run: scripts/source-times.sh save
       - name: Wait for Orthanc, Slurm and the databases
-      - name: Wait for Orthanc, Slurm and MongoDB
         run: |
           for _ in $(seq 600); do [ -f "$RUNNER_TEMP/services.exit" ] && break; sleep 1; done
           cat "$RUNNER_TEMP/services.log"
