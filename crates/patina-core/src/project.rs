@@ -38,8 +38,8 @@ pub struct RegistrationRecord {
     /// Landmark pairs (clicked, or matched features kept as landmarks).
     #[serde(default)]
     pub landmarks: Vec<crate::transform::PointPair>,
-    /// Expected error, median and 90th percentile, in microns (or fixed
-    /// pixels when the slides have no pixel size; see `details`).
+    /// The error that half, and 90%, of the tissue is within, in microns.
+    /// Patina's own check gives upper limits held with 95% confidence.
     #[serde(default)]
     pub error_um: Option<f64>,
     #[serde(default)]
