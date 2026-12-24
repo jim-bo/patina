@@ -8613,7 +8613,10 @@ impl ViewerApp {
         // wanted yet (the first frames after a slide opens).
         let drew_nothing = quads.is_empty() && s.failed.is_empty();
         if quads.is_empty() {
-            let text = if !s.failed.is_empty() {
+            let text = if !s.failed.is_empty() && shell {
+                // The page says why, wherever it has room (`problem`).
+                "This slide can't be shown."
+            } else if !s.failed.is_empty() {
                 "This slide can't be shown. The message at the bottom left says why."
             } else if s.stats_job.is_some() {
                 "Reading the channels…"
@@ -9007,6 +9010,11 @@ impl ViewerApp {
                 "tool": s.tool.name(),
                 "annotations": sl.annotations.len(),
                 "annotations_unread": sl.annotations_unread,
+                // Tiles that can't be shown: what to do, and the technical words.
+                "problem": sl.first_error.as_ref().map(|e| serde_json::json!({
+                    "advice": e.advice(s.slide_is_remote()),
+                    "detail": e.detail,
+                })),
                 "selected": sl.annotations.selected_ids(),
                 "undo": sl.annotations.undo_label(),
                 "redo": sl.annotations.redo_label(),

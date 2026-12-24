@@ -88,6 +88,7 @@
     {:else}
       <p class="facts">Not aligned yet. Align the two slides in the Patina app (Compare menu); the alignment then shows here, and they can move through it.</p>
     {/if}
+    {#if others.length > 1 && !ui.phone}<p class="facts">To replace a slide, drag another from the strip onto it.</p>{/if}
     <h3>Lens</h3>
     <div class="seg" role="group" aria-label="Lens">
       <button aria-pressed={lens === "off"} onclick={() => lensTo("off")}>No lens</button>
