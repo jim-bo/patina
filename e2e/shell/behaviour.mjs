@@ -32,8 +32,8 @@ const SMALL = { width: 1024, height: 640 };
 const PHONE = { width: 390, height: 844 };
 
 /// Every behaviour. `play` gets the page (see `tools` below) and throws when
-/// the rule is not kept. `slide` is the one that is open, and `size` the
-/// window.
+/// the rule is not kept. `slide` is the one that is open, `also` more
+/// slides in the project, and `size` the window.
 const BEHAVIOURS = [
   {
     rule: "NAV-4",
@@ -43,6 +43,31 @@ const BEHAVIOURS = [
       await t.until("the H&E slide is open", async () => (await t.look()).open === "H&E");
     },
   },
+  ...[["a laptop", LAPTOP], ["a small laptop", SMALL]].map(([on, size]) => ({
+    rule: "CTRL-4",
+    title: `the open slide's name is in view in the strip, however long the others are, on ${on}`,
+    size,
+    slide: "CRC-0007",
+    also: ["CRC-0006 primary tumour, block 3, section 12, repeat stain after the first one faded", "CRC-0007", "CRC-0008 lymph node, block 1, section 4, H&E", "CRC-0009 with a name that goes on for longer than the whole strip is wide, which a scanner that writes everything it knows into the name can do: block 3, section 12, repeat stain, second scanner, 40x"],
+    async play(t) {
+      const inView = (name) => t.until(`the name ${JSON.stringify(name.slice(0, 8))} is in view`, () =>
+        t.page.evaluate((name) => {
+          const now = document.querySelector('.strip [aria-current="true"]');
+          const strip = now.closest(".strip").getBoundingClientRect(), text = now.querySelector("strong").getBoundingClientRect();
+          return now.textContent.includes(name) && text.left >= strip.left && text.right <= strip.right + 1;
+        }, name), 5000);
+      await inView("CRC-0007");
+      // Picked with only its edge showing, it comes into view too.
+      for (const name of ["CRC-0008", "CRC-0009", "CRC-0006"]) {
+        await t.strip(name).click();
+        await inView(name);
+      }
+      // And it is there when the strip has been put away and taken out.
+      await t.button("Hide the slides").click();
+      await t.button("Slides").click();
+      await inView("CRC-0006");
+    },
+  })),
   {
     rule: "NAV-5",
     title: "Back returns to the task before, and Forward goes on, on the same slide and place",
@@ -289,11 +314,13 @@ const damaged = join(data, "damaged.svs");
 writeFileSync(damaged, blankTiles(readFileSync("guides/slides/demo-slide-1.svs")));
 
 /// A project of its own for each behaviour, so none sees another's changes.
-async function study() {
+/// `also` names more slides to put in it. Each needs an image of its
+/// own: a project takes one only once.
+async function study(also = []) {
   const p = await api("POST", "/projects", { name: "My study" });
   const id = p.id ?? p.info?.id;
   const slides = {};
-  for (const [name, uri] of [["H&E", "patina:demo"], ["Multiplex", "patina:demo-multiplex"], ["Damaged", damaged]])
+  for (const [name, uri] of [["H&E", "patina:demo"], ["Multiplex", "patina:demo-multiplex"], ["Damaged", damaged], ...also.map((name, i) => [name, `patina:synthetic?size=${4096 + 256 * i}x4096`])])
     slides[name] = (await api("POST", `/projects/${id}/slides`, { name, uri })).id;
   return { id, slides };
 }
@@ -328,7 +355,7 @@ async function played(b) {
   try {
     await Promise.race([
       (async () => {
-        const t = await tools(page, b.slide ?? "Multiplex");
+        const t = await tools(page, b.slide ?? "Multiplex", b.also);
         ready = true;
         await b.play(t);
       })(),
@@ -351,8 +378,8 @@ async function played(b) {
 }
 
 /// The page with a slide open, and the ways to work it.
-async function tools(page, slide) {
-  const { id, slides } = await study();
+async function tools(page, slide, also) {
+  const { id, slides } = await study(also);
   await page.goto(`${origin}/app/#sign-in=${await signInCode()}`);
   await page.getByRole("link", { name: /^My study/ }).first().waitFor({ timeout: 60000 });
   await page.goto(`${origin}/app/#/projects/${id}`);
