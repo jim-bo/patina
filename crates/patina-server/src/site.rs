@@ -1156,7 +1156,13 @@ async fn sign_out(State(st): St, headers: HeaderMap, Form(f): Form<SignOutForm>)
         }
         let _ = st.db.revoke_token(&hash).await;
     }
-    redirect("/", &[st.session_cookie(None)])
+    let (to, forget) = crate::sso::sign_out(&st, &headers).await;
+    let to = to.as_deref().unwrap_or("/");
+    let cookies: Vec<String> = [st.session_cookie(None)]
+        .into_iter()
+        .chain(forget)
+        .collect();
+    redirect(to, &cookies)
 }
 
 /// A home page's data with something in every section, for `theme check`.

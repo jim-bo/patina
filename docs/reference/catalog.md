@@ -822,7 +822,7 @@ file, or an `HttpSource` that
 - keeps 64 MiB of blocks per slide in memory and every block on disk in
   the system cache folder (`~/Library/Caches/Patina/stream` on macOS,
   `$XDG_CACHE_HOME/patina/stream` on Linux), keyed by URL, size and ETag,
-  capped at 20 GB (`PATINA_STREAM_CACHE_GB`), least recently used first;
+  capped at 20 GB (`PATINA_STREAM_CACHE_GB`, such as `0.25`), least recently used first;
   `PATINA_STREAM_CACHE=DIR` moves it and `PATINA_STREAM_CACHE=off` turns it
   off;
 - sends `If-Match` with the ETag seen at open, so a file replaced at the

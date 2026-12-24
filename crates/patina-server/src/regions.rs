@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 
 use crate::db::ViewRow;
 use crate::error::{ApiError, ApiResult};
-use crate::server::{AGENT_HEADER, Caller, Handle, Server, St, open_cached, p_id};
+use crate::server::{AGENT_HEADER, Caller, Handle, Server, St, open_cached, open_once, p_id};
 
 /// Longest side of a picture when `max_size` is left out.
 pub const DEFAULT_SIZE: u32 = 1024;
@@ -580,7 +580,10 @@ pub(crate) async fn thumbnail(
         return Ok(Some(png));
     }
     let made = async {
-        let (uri, src) = open_cached(st, slide.uri.clone()).await?;
+        // Not kept open: an open slide holds what was read of it, up to
+        // hundreds of megabytes, and covers of slides nobody views would
+        // fill the memory (issue 496).
+        let (uri, src) = open_once(st, slide.uri.clone()).await?;
         let info = src.info().clone();
         let saved = h.store.load_display(&pid, &slide.id).await?;
         let saved = if info.channels.is_rgb() {

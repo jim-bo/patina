@@ -862,8 +862,14 @@ try {
       // site is a visitor's again.
       if (phone) await context.addCookies([{ ...(await sessionCookie()), value: "gone" }]);
       else {
+        // The server may send the browser on, to end the provider's session.
+        await page.route("**/api/v1/auth/session", async (route) => {
+          await route.fetch();
+          await route.fulfill({ json: { continue: `${siteOrigin}/app/?signed-out` } });
+        });
         await page.getByRole("banner").locator(".account > button").click();
         await page.getByRole("menuitem", { name: "Sign out" }).click();
+        await page.waitForURL(/\?signed-out/, { timeout: 10000 });
       }
       await page.waitForTimeout(500);
       await page.goto(`${siteOrigin}/app/`);
