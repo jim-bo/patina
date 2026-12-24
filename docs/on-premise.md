@@ -83,7 +83,10 @@ it. To restore, stop Patina, copy a day's folder into `data/`, then what is in
 ## Before patient data goes in
 
 1. Set up [single sign-on](sign-in.md) in `config/server.toml`. The client
-   secret goes in `secrets/server/oidc.secret`.
+   secret goes in `secrets/server/oidc.secret`. If the provider's certificate
+   comes from an in-house authority, put that authority's certificate in
+   `trust/` and name it in `ca_file`. Then run `./setup.sh`, so that the server
+   can read the secret.
 2. Ask what is missing: `docker compose run --rm patina phi-mode`.
 3. Turn on `phi_mode` and read [what is left to you](phi-mode.md#what-is-left-to-you).
 
