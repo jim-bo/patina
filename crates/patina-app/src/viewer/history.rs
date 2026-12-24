@@ -222,17 +222,10 @@ impl State {
             | What::Finding { slide, .. } => slide.strong_count() > 0,
             What::Project { .. } => true,
         });
-        let cells = |s: &Step| matches!(s.what, What::Cells { .. });
-        let cleared = |s: &Step| matches!(s.what, What::Cleared { .. });
-        let kinds: [(&dyn Fn(&Step) -> bool, usize); 2] =
-            [(&cells, CELL_STEPS), (&cleared, CLEARED_STEPS)];
-        for (kind, most) in kinds {
-            if h.done.iter().filter(|s| kind(s)).count() > most
-                && let Some(i) = h.done.iter().position(kind)
-            {
-                h.done.remove(i);
-            }
-        }
+        keep(&mut h.done, CELL_STEPS, |w| matches!(w, What::Cells { .. }));
+        keep(&mut h.done, CLEARED_STEPS, |w| {
+            matches!(w, What::Cleared { .. })
+        });
         if h.done.len() > STEPS {
             h.done.remove(0);
         }
@@ -606,6 +599,15 @@ impl State {
         }
         self.notify(text);
         Ok(back)
+    }
+}
+
+/// Keep the last `most` steps of a kind. One is added at a time.
+fn keep(steps: &mut Vec<Step>, most: usize, kind: fn(&What) -> bool) {
+    if steps.iter().filter(|s| kind(&s.what)).count() > most
+        && let Some(i) = steps.iter().position(|s| kind(&s.what))
+    {
+        steps.remove(i);
     }
 }
 
