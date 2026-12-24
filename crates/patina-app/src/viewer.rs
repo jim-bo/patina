@@ -3514,6 +3514,10 @@ impl Viewer for State {
         self.draw.cancel();
     }
 
+    fn cancel_drawing(&mut self) -> bool {
+        self.draw.cancel()
+    }
+
     fn selection_mode(&self) -> bool {
         self.selection_mode
     }
@@ -4127,27 +4131,21 @@ impl Viewer for State {
             self.project_tab(tab)?;
             return Ok(self.place_json());
         }
-        let open = |s: &State, p| s.place_blocked(p).is_none();
         let to = match place {
-            "back" => {
-                let me: &State = self;
-                let ok: Vec<_> = crate::nav::Place::ALL
-                    .into_iter()
-                    .filter(|p| open(me, *p))
-                    .collect();
-                self.nav
-                    .take_back(|p| ok.contains(&p))
-                    .ok_or("nothing to go back to")?
-            }
-            "forward" => {
-                let me: &State = self;
-                let ok: Vec<_> = crate::nav::Place::ALL
-                    .into_iter()
-                    .filter(|p| open(me, *p))
-                    .collect();
-                self.nav
-                    .take_forward(|p| ok.contains(&p))
-                    .ok_or("nothing to go forward to")?
+            "back" | "forward" => {
+                let mut nav = std::mem::take(&mut self.nav);
+                let to = if place == "back" {
+                    nav.take_back(|s| self.open_stop(s))
+                } else {
+                    nav.take_forward(|s| self.open_stop(s))
+                };
+                self.nav = nav;
+                let to = to.ok_or_else(|| format!("nothing to go {place} to"))?;
+                let shown = self.go_place(to.place)?;
+                return match to.mode {
+                    Some(m) if m != self.current_mode() => self.set_mode(m),
+                    _ => Ok(shown),
+                };
             }
             other => crate::nav::Place::parse(other).ok_or_else(|| {
                 format!("no place {other}: home, projects, viewer, catalog, work, back or forward")
@@ -11291,8 +11289,9 @@ impl eframe::App for ViewerApp {
         // Opening something anywhere leaves Home and Work for it.
         let shown = self.state.shown();
         self.state.nav.follow(shown);
-        let place = self.state.current_place();
-        self.state.nav.observe(place);
+        let stop = self.state.current_stop();
+        let place = stop.place;
+        self.state.nav.observe(stop);
         if self.options.shell {
             self.shell_ui(ui, &ctx);
         } else {
@@ -12034,6 +12033,36 @@ impl State {
         } else {
             self.task
         }
+    }
+
+    /// The place shown and, with a slide in the Viewer, its task.
+    fn current_stop(&self) -> crate::nav::Stop {
+        let place = self.current_place();
+        let tasks = place == crate::nav::Place::Viewer && self.slide.is_some();
+        crate::nav::Stop {
+            place,
+            mode: tasks.then(|| self.current_mode()),
+        }
+    }
+
+    /// A stop in the history as it can be gone to now, or None if it can't.
+    fn open_stop(&self, s: crate::nav::Stop) -> Option<crate::nav::Stop> {
+        if self.place_blocked(s.place).is_some() {
+            return None;
+        }
+        let mut mode = None;
+        if s.place == crate::nav::Place::Viewer && self.slide.is_some() {
+            let now = self.current_mode();
+            let m = s.mode.unwrap_or(now);
+            if m != now && self.mode_blocked(m).is_some() {
+                return None;
+            }
+            mode = Some(m);
+        }
+        Some(crate::nav::Stop {
+            place: s.place,
+            mode,
+        })
     }
 
     /// Why a mode can't be chosen now.

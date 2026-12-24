@@ -127,7 +127,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `edit.paste` | Paste | yes |  |  | Paste annotations (GeoJSON) from the clipboard onto the open slide. Ids already present get new ids. |
 | `edit.delete` | Delete selected | yes |  |  | Delete annotations (the selection by default). Locked ones are kept unless force is set. |
 | `edit.select-all` | Select all annotations |  |  |  | Select every annotation. |
-| `edit.escape` | Cancel and clear selection |  |  | not an MCP tool | Cancel the shape being drawn and clear the selection. |
+| `edit.escape` | Cancel |  |  | not an MCP tool | Step back once: drop the shape being drawn; with none, put the drawing tool down; with the Move tool in hand, clear the selection. |
 
 ## `embedding`
 
@@ -189,7 +189,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `go.viewer` | Viewer | yes |  |  | Show the open slide. Fails when no slide is open. |
 | `go.catalog` | Catalog | yes |  |  | Show the Data catalog of public datasets. |
 | `go.work` | Work | yes |  |  | Show My work: every case handed to you, on this computer and on each signed-in server. |
-| `go.back` | Back | yes |  |  | Go back to the place shown before this one. |
+| `go.back` | Back | yes |  |  | Go back to the place, or the Viewer's task, shown before this one. Undoes no change to your data. |
 | `go.forward` | Forward | yes |  |  | Go forward again after going back. |
 | `go.where` | Where am I | yes | yes |  | The place shown (home, projects, viewer, catalog or work), the places that can be gone to now, and whether back and forward lead anywhere. |
 
