@@ -43,6 +43,7 @@
 - [The DICOM archive (in progress)](dicom-server.md)
 - [Single sign-on](sign-in.md)
 - [Front page, sign-in page and themes](site.md)
+- [Patina on your own hardware](on-premise.md)
 - [Running a public server](deploy.md)
 - [A view-only site](view-only.md)
 - [Patina in the browser](web.md)

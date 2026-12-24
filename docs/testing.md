@@ -96,6 +96,7 @@ one in `design.md`.
 screen but Review and checks CTRL-3 and CTRL-4 for each control there. It lists
 what breaks them today, and fails on anything new. It doesn't press the
 controls, open the menus or change the window's size.
+`every_dialog_names_its_controls` looks for controls with no name in six dialogs.
 
 A new file goes in the list in `behaviour.rs`. For a bug, write the file first
 and see it fail. A control that can't be found by name breaks CTRL-3: give it a
@@ -192,6 +193,14 @@ take no disk and need no download. The cells and annotations come from
 `SyntheticSource::detections` and `::annotations` (written by
 `cargo run -p patina-core --example synthetic_data`), and the cells sit
 exactly where the picture draws nuclei.
+
+**On-premise run.** `node e2e/on-premise.mjs` sets up `deploy/on-premise` with
+Docker Compose the way a site would: server, worker, a slide in a bucket, a
+worker alone, and a backup restored on a network with no way out. A second part
+signs people in through a Keycloak that the setup runs, in PHI mode, and then
+connects another server to that Keycloak, as one that was already there. Each
+part takes a minute or two (`--part site` or `--part patient-data` for one).
+They use the published server image unless `--image` names another.
 
 **Layout run.** `node e2e/layout/run.mjs` starts `patina-server` on a copy of
 that data with the browser build and walks the key screens at laptop and

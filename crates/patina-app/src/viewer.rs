@@ -7659,14 +7659,14 @@ impl ViewerApp {
         }
     }
 
-    /// The start screen: a list of sources on the left ("This computer"
-    /// and each server), and what the chosen one holds.
+    /// The start screen: what this computer or a server holds. Its title
+    /// switches between them.
     fn start_screen(&mut self, ui: &mut egui::Ui) {
         // The browser build has one source: the server the page came from.
         #[cfg(target_arch = "wasm32")]
         if let Some(server) = self.state.servers.entries.first() {
             egui::CentralPanel::default().show(ui, |ui| {
-                crate::home_ui::server_projects(ui, server, &mut self.pending);
+                crate::home_ui::server_projects(ui, server, None, &mut self.pending);
             });
             self.idle_frames = self.idle_frames.saturating_add(1);
             return;
@@ -7674,29 +7674,28 @@ impl ViewerApp {
         {
             let st = &mut self.state;
             let mut choose = None;
-            egui::Panel::left("sources")
-                .resizable(false)
-                .default_size(220.0)
-                .show(ui, |ui| {
-                    choose = crate::home_ui::sources(
+            let places = crate::home_ui::Places {
+                servers: &st.servers,
+                current: st.start_source.as_deref(),
+            };
+            if let Some(server) = places.current.and_then(|u| st.servers.find(u)) {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    choose = crate::home_ui::server_projects(
                         ui,
-                        &st.servers,
-                        st.start_source.as_deref(),
+                        server,
+                        Some(places),
                         &mut self.pending,
                     );
                 });
-            if let Some(c) = choose {
-                st.start_source = c;
-            }
-            let source = st.start_source.as_deref().and_then(|u| st.servers.find(u));
-            if let Some(server) = source {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    crate::home_ui::server_projects(ui, server, &mut self.pending);
-                });
+                if let Some(c) = choose {
+                    st.start_source = c;
+                    crate::home_ui::forget_covers_underway();
+                }
                 self.idle_frames = self.idle_frames.saturating_add(1);
                 return;
             }
         }
+        let mut choose = None;
         egui::CentralPanel::default().show(ui, |ui| {
             let st = &self.state;
             let open = st.slide.as_ref().map(|s| {
@@ -7707,14 +7706,22 @@ impl ViewerApp {
                 };
                 (name, s.overview.clone())
             });
-            crate::home_ui::start_screen(
+            choose = crate::home_ui::start_screen(
                 ui,
+                crate::home_ui::Places {
+                    servers: &st.servers,
+                    current: None,
+                },
                 st.library.as_ref(),
                 &st.recent_slides,
                 open,
                 &mut self.pending,
             );
         });
+        if let Some(c) = choose {
+            self.state.start_source = c;
+            crate::home_ui::forget_covers_underway();
+        }
         self.idle_frames = self.idle_frames.saturating_add(1);
     }
 
@@ -7728,7 +7735,7 @@ impl ViewerApp {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.weak("The project is kept in the slide library. Use Save project as file… to share it.");
-                let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Project name"));
+                let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Project name")).accessible_name("Project name");
                 r.request_focus();
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 ui.horizontal(|ui| {
@@ -7805,12 +7812,14 @@ impl ViewerApp {
                 egui::Grid::new("sign-in-server")
                     .num_columns(2)
                     .show(ui, |ui| {
-                        ui.label("Server");
-                        let r = ui.add(
-                            egui::TextEdit::singleline(&mut d.url)
-                                .hint_text("https://patina.example.org")
-                                .desired_width(280.0),
-                        );
+                        let l = ui.label("Server");
+                        let r = ui
+                            .add(
+                                egui::TextEdit::singleline(&mut d.url)
+                                    .hint_text("https://patina.example.org")
+                                    .desired_width(280.0),
+                            )
+                            .labelled_by(l.id);
                         if r.changed() {
                             d.methods = None;
                             d.checked.clear();
@@ -7847,15 +7856,18 @@ impl ViewerApp {
                 if passwords {
                     ui.add_space(4.0);
                     egui::Grid::new("sign-in").num_columns(2).show(ui, |ui| {
-                        ui.label("Login");
-                        ui.add(egui::TextEdit::singleline(&mut d.login).desired_width(280.0));
+                        let l = ui.label("Login");
+                        ui.add(egui::TextEdit::singleline(&mut d.login).desired_width(280.0))
+                            .labelled_by(l.id);
                         ui.end_row();
-                        ui.label("Password");
-                        let r = ui.add(
-                            egui::TextEdit::singleline(&mut d.password)
-                                .password(true)
-                                .desired_width(280.0),
-                        );
+                        let l = ui.label("Password");
+                        let r = ui
+                            .add(
+                                egui::TextEdit::singleline(&mut d.password)
+                                    .password(true)
+                                    .desired_width(280.0),
+                            )
+                            .labelled_by(l.id);
                         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             go = true;
                         }
@@ -8108,8 +8120,10 @@ impl ViewerApp {
             .resizable(false)
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.label("Server or slide URL, from patina-server:");
-                let r = ui.add(egui::TextEdit::singleline(&mut url).desired_width(360.0));
+                let l = ui.label("Server or slide URL, from patina-server:");
+                let r = ui
+                    .add(egui::TextEdit::singleline(&mut url).desired_width(360.0))
+                    .labelled_by(l.id);
                 r.request_focus();
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     go = true;
@@ -8654,7 +8668,8 @@ impl ViewerApp {
         if self.state.project.as_ref().is_some_and(|p| p.busy()) {
             return false;
         }
-        self.idle_frames >= 3 && !crate::home_ui::covers_busy()
+        let home = self.state.current_place() == crate::nav::Place::Home;
+        self.idle_frames >= 3 && !(home && crate::home_ui::covers_busy())
     }
 
     /// The current view, for tests.

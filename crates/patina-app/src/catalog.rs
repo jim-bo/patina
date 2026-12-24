@@ -2045,7 +2045,8 @@ fn search_page(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
                 egui::TextEdit::singleline(&mut panel.search)
                     .hint_text("Search: breast, camelyon, organ:breast stain:ihc")
                     .desired_width(w),
-            );
+            )
+            .accessible_name("Search the catalog");
             if !panel.search.is_empty() && ui.button("Clear").clicked() {
                 panel.search.clear();
             }
@@ -2446,7 +2447,8 @@ fn dataset_page(
                 egui::TextEdit::singleline(&mut panel.filter)
                     .hint_text("Search, or organ:ovary objective:>=40 …")
                     .desired_width(260.0_f32.min(ui.available_width())),
-            );
+            )
+            .accessible_name("Search this dataset");
             if !panel.filter.is_empty() && ui.button("Clear").clicked() {
                 panel.filter.clear();
             }
@@ -2936,10 +2938,10 @@ fn action_bar(
                         format!("A project on {}", s.name),
                     );
                 }
-            });
+            }).response.accessible_name("Add to");
         if matches!(target, AddTarget::Server(_)) {
-            ui.label("named");
-            ui.add(egui::TextEdit::singleline(&mut panel.browse.project_name).desired_width(220.0));
+            let l = ui.label("named");
+            ui.add(egui::TextEdit::singleline(&mut panel.browse.project_name).desired_width(220.0)).labelled_by(l.id);
         }
         if ui
             .add_enabled(ready && !streams.is_empty(), egui::Button::new(format!("Add {what_added}")))

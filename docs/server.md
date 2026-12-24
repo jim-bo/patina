@@ -48,8 +48,8 @@ starts `patina serve` as its own process, with no terminal (output in
 agents can reach your projects with no window open. Settings has two
 switches: **Start it with Patina when it is not running** (on) and **Stop it
 when I quit Patina** (off), and the `claude mcp add` line with a Copy button.
-If something else holds the port, the app says so under Sources and carries
-on without it.
+If something else holds the port, a warning beside Home's title says so and
+the app carries on without it.
 
 The app leaves the server alone when it runs `--headless`, with another
 settings folder (tests), or with `PATINA_NO_LOCAL_SERVER=1` set. From a
@@ -324,10 +324,11 @@ mcp_per_minute = 60
 
 ## In the desktop app
 
-The start screen lists **Sources**: *This computer* (the slide library and
-its projects) and each server you have signed in to, with `patina serve`'s
-server added automatically when it is running on this computer. **Sign in
-to a server…** asks for the address, then offers the server's single
+Home's title says where the projects below it are, and clicking it lists the
+places to choose from: *This computer* (the slide library and its projects) and
+each server you have signed in to, with `patina serve`'s server added
+automatically when it is running on this computer. **Sign in to a server…**, at
+the end of that menu, asks for the address, then offers the server's single
 sign-on providers and a login and password ([sign-in.md](sign-in.md)); the
 server is remembered in `servers.json` in the settings folder and its
 sign-in token in the system's credential store, the password is not. Choosing a server shows the projects you may see as

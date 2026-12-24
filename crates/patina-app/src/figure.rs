@@ -864,7 +864,7 @@ pub fn window(ctx: &egui::Context, f: &mut Figures, pending: &mut Vec<Edit>) {
                             pending.push(("figure.set", json!({ "preset": p.id })));
                         }
                     }
-                });
+                }).response.accessible_name("Width");
                 ui.label("Per row");
                 egui::ComboBox::from_id_salt("figure-columns").selected_text(fig.columns.to_string()).show_ui(ui, |ui| {
                     for c in 1..=4u32 {
@@ -872,7 +872,7 @@ pub fn window(ctx: &egui::Context, f: &mut Figures, pending: &mut Vec<Edit>) {
                             pending.push(("figure.set", json!({ "columns": c })));
                         }
                     }
-                });
+                }).response.accessible_name("Per row");
                 ui.end_row();
                 ui.label("Resolution");
                 egui::ComboBox::from_id_salt("figure-dpi").selected_text(format!("{} dpi", fig.dpi)).show_ui(ui, |ui| {
@@ -881,7 +881,7 @@ pub fn window(ctx: &egui::Context, f: &mut Figures, pending: &mut Vec<Edit>) {
                             pending.push(("figure.set", json!({ "dpi": d })));
                         }
                     }
-                });
+                }).response.accessible_name("Resolution");
                 ui.label("Letters");
                 egui::ComboBox::from_id_salt("figure-letters")
                     .selected_text(match fig.letters {
@@ -895,7 +895,7 @@ pub fn window(ctx: &egui::Context, f: &mut Figures, pending: &mut Vec<Edit>) {
                                 pending.push(("figure.set", json!({ "letters": l })));
                             }
                         }
-                    });
+                    }).response.accessible_name("Letters");
                 ui.end_row();
             });
             ui.add_space(4.0);
@@ -939,7 +939,7 @@ pub fn window(ctx: &egui::Context, f: &mut Figures, pending: &mut Vec<Edit>) {
                             pending.push(("figure.preview", json!({ "simulate": d.name() })));
                         }
                     }
-                });
+                }).response.accessible_name("Colour vision");
             });
             ui.separator();
             for (i, p) in fig.panels.iter().enumerate() {
@@ -974,7 +974,7 @@ pub fn window(ctx: &egui::Context, f: &mut Figures, pending: &mut Vec<Edit>) {
                     egui::TextEdit::singleline(&mut text)
                         .hint_text("Caption: stain or markers, tissue")
                         .desired_width(PREVIEW_PX as f32),
-                );
+                ).accessible_name("Caption");
                 if r.changed() {
                     ui.data_mut(|d| d.insert_temp(id, text.clone()));
                 }

@@ -178,9 +178,9 @@ fn file_menu_has_open_recent_and_sign_out() {
     item(&h, "Open Recent").hover();
     h.run_steps(3);
     snapshot(&mut h, "menu_file_open_recent", egui::vec2(1280.0, 1000.0));
-    // Home lists it too; the menu's entry is drawn last, on top.
+    // Home lists it too, on a card further down.
     h.query_all_by_label("Tonsil cohort")
-        .last()
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
         .unwrap()
         .click();
     settle(&mut h);

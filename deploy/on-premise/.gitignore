@@ -1,0 +1,11 @@
+/.env
+/data/
+/certs/
+/trust/
+/secrets/
+/models/
+/cache/
+/slides/
+/config/server.toml
+/config/storage.toml
+/keycloak-db/

@@ -192,8 +192,11 @@ fn immunoprofile_runs_on_a_library_project() {
     h.run_steps(3);
     h.get_by_label("ImmunoProfile mIF").click();
     settle(&mut h);
-    assert!(h.query_by_label("Panel").is_some(), "no panel setting");
-    assert!(h.query_by_label("Tumour marker").is_some());
+    assert!(
+        h.query_all_by_label("Panel").count() == 2,
+        "no panel setting"
+    );
+    assert!(h.query_all_by_label("Tumour marker").count() == 2);
     shot(&mut h, "mif-setup.png");
     h.get_by_label("Set up").click();
     settle(&mut h);

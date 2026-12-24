@@ -1,0 +1,6 @@
+# What a worker for a Patina server elsewhere can read. Each name must be the
+# name that server gives the same storage. docs/storage.md explains the rest.
+[[storage]]
+name = "slides"
+kind = "posix"
+root = "/slides"          # SLIDES_DIR in .env

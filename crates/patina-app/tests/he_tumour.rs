@@ -201,7 +201,8 @@ fn he_tumour_workflow_runs_on_a_library_project() {
         .click();
     settle(&mut h);
     for l in ["Classifier", "Tumour class", "Min tumour mm2", "Detector"] {
-        assert!(h.query_by_label(l).is_some(), "no setting {l}");
+        // The words and the field they name.
+        assert!(h.query_all_by_label(l).count() == 2, "no setting {l}");
     }
     shot(&mut h, "he-tumour-setup.png");
     h.get_by_label("Set up").click();

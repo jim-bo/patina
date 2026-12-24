@@ -600,6 +600,7 @@ behaviours! {
     nav_strip_click_opens
     nav_back_undoes_the_move_only
     nav_back_returns_to_the_task
+    nav_home_title_switches_place
     view_stays_where_it_was_put
     view_task_changes_only_the_card
     view_leaving_a_task_puts_its_tool_down
@@ -683,16 +684,7 @@ fn controls(h: &App) -> Vec<(String, String, egui::Rect)> {
 /// does a line here that has been put right.
 #[test]
 fn every_control_has_its_own_name_and_place() {
-    const KNOWN: &[&str] = &[
-        "Annotate: Button \"\\u{e220}\" has no name in words",
-        "Catalog: TextInput \"\" has no name in words",
-        "Look: Button \"\\u{e220}\" has no name in words",
-        "Look: two controls are called \"Display maximum: drag or double-click to type\"",
-        "Look: two controls are called \"Display minimum: drag or double-click to type\"",
-        "Projects: Button \"+\" has no name in words",
-        "Projects: MultilineTextInput \"\" has no name in words",
-        "Projects: TextInput \"\" has no name in words",
-    ];
+    const KNOWN: &[&str] = &[];
     let screens: [(&str, Start, &str, Value); 8] = [
         (
             "Look",
@@ -758,4 +750,33 @@ fn every_control_has_its_own_name_and_place() {
         fixed.is_empty(),
         "put right, so take out of KNOWN: {fixed:#?}"
     );
+}
+
+/// CTRL-3 in the dialogs, which lie over the screen the sweep above looks
+/// at: every field, number, menu and tick box there has a name.
+#[test]
+fn every_dialog_names_its_controls() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut nameless = Vec::new();
+    for (command, args) in [
+        ("analysis.detect-dialog", json!({})),
+        ("classify.dialog", json!({})),
+        ("multiplex.measure-dialog", json!({})),
+        ("project.relink", json!({})),
+        ("qc.dialog", json!({})),
+        ("server.sign-in", json!({})),
+    ] {
+        let mut h = begin(Start::Multiplex, dir.path());
+        let before = controls(&h).len();
+        run(&mut h, command, args);
+        settle(&mut h);
+        let all = controls(&h);
+        assert!(all.len() > before, "{command} opened no dialog");
+        for (role, name, _) in all {
+            if !name.chars().any(|c| c.is_ascii_alphanumeric()) {
+                nameless.push(format!("{command}: {role} {name:?}"));
+            }
+        }
+    }
+    assert!(nameless.is_empty(), "these break CTRL-3: {nameless:#?}");
 }

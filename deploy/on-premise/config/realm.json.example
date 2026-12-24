@@ -1,0 +1,16 @@
+{
+  "realm": "patina",
+  "displayName": "Patina",
+  "enabled": true,
+  "sslRequired": "all",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "passwordPolicy": "length(12) and notUsername",
+  "eventsEnabled": true,
+  "adminEventsEnabled": true,
+  "groups": [{ "name": "patina-users" }, { "name": "patina-admins" }],
+  "clients": [
+CLIENT
+  ]
+}

@@ -55,7 +55,7 @@ pub const TABLE: &str = "\u{e476}";
 pub const EYE_SLASH: &str = "\u{e224}";
 pub const IMAGES: &str = "\u{e836}";
 
-fn font(size: f32) -> FontId {
+pub fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(FAMILY.into()))
 }
 
