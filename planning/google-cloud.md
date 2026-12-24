@@ -205,9 +205,9 @@ in 9 minutes on 40 machines, about $2
 | 2. Choose the design and agree the first small test | Done | [#298](https://github.com/jim-bo/patina/issues/298) |
 | 3. Small tests on public slides, estimated at under $25 | First test passed; the others not started | |
 | 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319), [#337](https://github.com/jim-bo/patina/pull/337) |
-| 3b. Firestore: accounts, logs, jobs and reviews | Built, tested on MongoDB | `crates/patina-server/src/docs/` |
-| 3c. Firestore: the projects' contents, files in Cloud Storage, and the setting | Built, tested on MongoDB and a stand-in for Cloud Storage | `[database]` in [the server guide](../docs/server.md#in-a-database-instead-of-files) |
-| 3d. The same tests on Firestore itself | Not started, needs the owner's OK | |
+| 3b. Firestore: accounts, logs, jobs and reviews | Built, tested on MongoDB | [#347](https://github.com/jim-bo/patina/pull/347) |
+| 3c. Firestore: the projects' contents, files in Cloud Storage, and the setting | Built, tested on MongoDB and a stand-in for Cloud Storage | [#360](https://github.com/jim-bo/patina/pull/360) |
+| 3d. The same tests on Firestore itself | Ready to run, needs the owner's OK; at most about $0.40 | `scripts/gcp-firestore-test.mjs` |
 | 3e. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
 | 3f. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Done; the full run moves to Cloudflare | [#286](https://github.com/jim-bo/patina/issues/286) |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |

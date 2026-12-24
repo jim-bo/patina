@@ -266,6 +266,10 @@ PATINA_TEST_MONGODB='mongodb://127.0.0.1:27017/?replicaSet=rs0' \
   cargo test -p patina-server --features firestore --test all records::
 ```
 
+`scripts/gcp-firestore-test.mjs` runs the same tests on Firestore and Cloud
+Storage themselves. That costs money, so it only says what it would do until
+you add `--run`.
+
 **No private key may reach the repository**, which is public. A hook refuses
 a push whose commits hold one, as text or in base64, and the `no private
 keys` check looks again on every pull request. `scripts/dev-setup.sh` turns

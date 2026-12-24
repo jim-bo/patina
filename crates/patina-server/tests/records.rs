@@ -1935,7 +1935,9 @@ mod documents {
 
 /// The same on a real MongoDB, or Firestore in its MongoDB-compatible form.
 /// Each test makes a database of its own at `PATINA_TEST_MONGODB`, such as
-/// `mongodb://127.0.0.1:27017/?replicaSet=rs0`.
+/// `mongodb://127.0.0.1:27017/?replicaSet=rs0`. With `PATINA_TEST_DATABASE`
+/// they share the one of that name, as on Firestore, where a database has to
+/// be made beforehand (`scripts/gcp-firestore-test.mjs`).
 #[cfg(feature = "firestore")]
 mod mongodb {
     use super::*;
@@ -1947,14 +1949,17 @@ mod mongodb {
         let uri = std::env::var("PATINA_TEST_MONGODB").expect(
             "set PATINA_TEST_MONGODB to the address of a MongoDB, or leave out the feature firestore",
         );
-        let name = format!(
+        let mine = format!(
             "patina-test-{}-{}",
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
         );
         let dir = tempfile::tempdir().unwrap();
-        let mongo = Mongo::open(&uri, &name).await.unwrap();
-        (Docs::new(mongo, Folder::new(dir.path())), dir)
+        let mongo = match std::env::var("PATINA_TEST_DATABASE") {
+            Ok(name) => Mongo::share(&uri, &name, &format!("{mine}-")).await,
+            Err(_) => Mongo::open(&uri, &mine).await,
+        };
+        (Docs::new(mongo.unwrap(), Folder::new(dir.path())), dir)
     }
 
     async fn open() -> (Db, tempfile::TempDir) {
@@ -1981,29 +1986,33 @@ mod mongodb {
     every_projects_contents_must!(contents);
 
     /// As on Google Cloud, where a server's own disk is empty at every start.
+    /// Its files go to `PATINA_TEST_FILES`, such as `gs://BUCKET/FOLDER`.
     #[test]
     fn a_server_starts_again_with_an_empty_data_folder() {
         use patina_server::{Config, Server, cli, stores::DatabaseConfig, wait};
 
-        let files = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let files = std::env::var("PATINA_TEST_FILES")
+            .unwrap_or_else(|_| here.path().display().to_string());
+        let name = std::env::var("PATINA_TEST_DATABASE")
+            .unwrap_or_else(|_| format!("patina-test-{}-again", std::process::id()));
         let start = || {
             let data = tempfile::tempdir().unwrap();
             let toml = format!(
-                "[database]\nbackend = 'mongodb'\naddress_env = 'PATINA_TEST_MONGODB'\nname = 'patina-test-{}-again'\nfiles = '{}'\n",
-                std::process::id(),
-                files.path().display(),
+                "[database]\nbackend = 'mongodb'\naddress_env = 'PATINA_TEST_MONGODB'\nname = '{name}'\nfiles = '{files}'\n",
             );
             std::fs::write(data.path().join("server.toml"), &toml).unwrap();
             let section: toml::Table = toml.parse().unwrap();
             let database: DatabaseConfig = section["database"].clone().try_into().unwrap();
             let cfg = Config {
                 data_dir: data.path().to_owned(),
-                database,
+                database: database.clone(),
                 ..Config::default()
             };
-            (Server::new(cfg).unwrap(), data)
+            let contents = database.open(data.path()).unwrap().contents().unwrap();
+            (Server::new(cfg).unwrap(), contents, data)
         };
-        let (first, data) = start();
+        let (first, contents, data) = start();
         let run = |words: &str| {
             let mut args = vec!["--data".to_owned(), data.path().display().to_string()];
             args.extend(words.split(' ').map(str::to_owned));
@@ -2014,13 +2023,82 @@ mod mongodb {
         let lab = wait(first.db.list_groups()).unwrap();
         assert!(lab.iter().any(|g| g.name == "lab"), "{lab:?}");
         wait(first.db.create_user("alice", "", None, false)).unwrap();
+        // Too large for a document, so it is a file.
+        let large = json!({ "features": [], "note": "x".repeat(600_000) });
+        let (place, p, a) = wait(async {
+            let p = contents.create(None, "P", "", "alice").await.unwrap();
+            let s = contents.open(&p.place, "alice").await.unwrap();
+            let id = p.id;
+            let a = s.add_slide(&id, slide("a")).await.unwrap();
+            let saved = s.save_annotations(&id, &a, large.clone(), 0).await;
+            assert_eq!(saved.unwrap(), 1);
+            (p.place, id, a)
+        });
         for f in ["server.db", "jobs.db", "access.db"] {
             assert!(!data.path().join(f).exists(), "{f}");
         }
-        drop((first, data));
+        drop((first, contents, data));
 
-        let (second, _data) = start();
+        let (second, contents, _data) = start();
         assert!(wait(second.db.login_exists("alice")).unwrap());
+        let kept = wait(async {
+            let s = contents.open(&place, "alice").await.unwrap();
+            s.load_annotations(&p, &a).await.unwrap()
+        });
+        assert!(kept.features == large);
+    }
+
+    /// Not a check, but how long things take, for `planning/google-cloud.md`.
+    #[test]
+    #[ignore = "measures; run it by name with --ignored --nocapture"]
+    fn how_long_things_take() {
+        use std::time::Instant;
+
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, _dir) = docs().await;
+            // A few to open the connections.
+            for _ in 0..3 {
+                d.append(look("alice", "s0")).await.unwrap();
+            }
+            let start = Instant::now();
+            for _ in 0..20 {
+                d.append(look("alice", "s1")).await.unwrap();
+            }
+            let one = start.elapsed().as_secs_f64() / 20.0;
+            let start = Instant::now();
+            at_once(100, |_| {
+                let d = d.clone();
+                async move { d.append(look("alice", "s1")).await.unwrap() }
+            })
+            .await;
+            let many = 100.0 / start.elapsed().as_secs_f64();
+
+            let all = Projects::new(d);
+            let p = all.create(None, "P", "", "alice").await.unwrap();
+            let s = all.open(&p.place, "alice").await.unwrap();
+            let start = Instant::now();
+            for i in 0..20 {
+                let new = slide(&format!("s{i}"));
+                s.add_slide(&p.id, new).await.unwrap();
+            }
+            let add = start.elapsed().as_secs_f64() / 20.0;
+            let start = Instant::now();
+            for _ in 0..20 {
+                let q = patina_core::project::SlideQuery::default();
+                s.query_slides(&p.id, &q).await.unwrap();
+            }
+            let list = start.elapsed().as_secs_f64() / 20.0;
+            let ms = |s: f64| (s * 1000.0).round();
+            println!(
+                "measured {}",
+                json!({
+                    "access_log_entry_ms": ms(one),
+                    "access_log_entries_a_second": many.round(),
+                    "add_slide_ms": ms(add),
+                    "list_20_slides_ms": ms(list),
+                })
+            );
+        });
     }
 
     #[test]
