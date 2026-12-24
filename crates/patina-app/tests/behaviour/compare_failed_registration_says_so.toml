@@ -3,7 +3,7 @@ title = "Registering two slides that don't match says it failed, and doesn't lin
 start = "compare-both"
 
 [[steps]]
-click = "Align"
+click = "Register"
 expect = { "compare.link.mode" = "off", "compare.link.paths.0.status" = "failed" }
 see = ["failed"]
 only = ["compare.last_run", "compare.link.paths", "compare.registrations"]

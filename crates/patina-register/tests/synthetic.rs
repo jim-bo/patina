@@ -5,9 +5,10 @@ mod common;
 
 use common::{MemorySlide, Tissue};
 use patina_core::Vec2;
+use patina_core::analysis::{CANCELLED, Progress};
 use patina_core::project::RegistrationStatus;
 use patina_core::transform::{apply, similarity};
-use patina_register::{Method, Options, fit, register};
+use patina_register::{Method, Options, fit, register, register_with};
 
 const W: usize = 1400;
 const H: usize = 1100;
@@ -86,6 +87,29 @@ fn similarity_recovers_a_rotation() {
     assert!(fit::median(&e) < 1.0, "median error {} um", fit::median(&e));
     assert_eq!(reg.error_unit, "um");
     assert!(!reg.landmarks.is_empty());
+}
+
+/// Cancelled at each step in turn, it ends there and gives no result.
+#[test]
+fn a_cancelled_registration_stops() {
+    let (fixed, moving, _) = pair(false);
+    let all = Progress::new();
+    register_with(&fixed, &moving, &Options::default(), &all).unwrap();
+    assert_eq!(all.message(), "measuring the error");
+    for step in 0..5 {
+        let progress = Progress::new();
+        let stopped = std::thread::scope(|s| {
+            let run = s.spawn(|| register_with(&fixed, &moving, &Options::default(), &progress));
+            while progress.counts() < (step, 5) {
+                std::thread::yield_now();
+            }
+            progress.cancel();
+            run.join().unwrap()
+        });
+        let e = stopped.expect_err("it went on to the end").to_string();
+        assert!(e.contains(CANCELLED), "{e}");
+        assert!(progress.counts().0 < 5);
+    }
 }
 
 #[test]

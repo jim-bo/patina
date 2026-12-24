@@ -24,10 +24,12 @@ pub mod picture;
 pub mod preprocess;
 pub mod refine;
 pub mod validate;
+mod watch;
 
 use std::time::Instant;
 
 pub use patina_core::PointPair;
+use patina_core::analysis::Progress;
 use patina_core::project::RegistrationStatus;
 use patina_core::transform::{Affine, apply, compose, invert};
 use patina_core::{DisplacementField, PatinaError, TileSource, Transform, Vec2};
@@ -36,6 +38,7 @@ use serde::{Deserialize, Serialize};
 pub use fit::Model;
 pub use gray::Gray;
 pub use preprocess::{Modality, Prepared};
+use watch::{Watched, go_on};
 
 /// What [`register`] computes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -296,11 +299,44 @@ pub fn register(
     moving: &dyn TileSource,
     opts: &Options,
 ) -> Result<Registration, PatinaError> {
+    register_with(fixed, moving, opts, &Progress::new())
+}
+
+/// [`register`], saying in `progress` which step it is at. Cancelling
+/// `progress` ends it soon after with an error.
+pub fn register_with(
+    fixed: &dyn TileSource,
+    moving: &dyn TileSource,
+    opts: &Options,
+    progress: &Progress,
+) -> Result<Registration, PatinaError> {
+    let (fixed, moving) = (
+        &Watched {
+            source: fixed,
+            progress,
+        },
+        &Watched {
+            source: moving,
+            progress,
+        },
+    );
+    progress.set_total(if opts.method == Method::NonRigid {
+        8
+    } else {
+        5
+    });
+    let begin = |step: usize, what: &str| {
+        progress.set_done(step);
+        progress.set_message(what);
+        go_on(progress)
+    };
     let t0 = Instant::now();
     let mut notes = Vec::new();
+    begin(0, "reading the slides")?;
     let (f, m) = prepare_pair(fixed, moving, opts.rigid_dim, opts)?;
 
     // Rigid step: features, matches, RANSAC.
+    begin(1, "matching the tissue")?;
     let det = features::DetectOptions::default();
     let kf = features::detect(&f.image, Some(&f.mask), det);
     let km = features::detect(&m.image, Some(&m.mask), det);
@@ -382,9 +418,11 @@ pub fn register(
     let modalities = (f.modality, m.modality);
     let check_of =
         |t: &Transform| validate::check(fixed, moving, t, &inside, &points, modalities, &vopts);
+    begin(2, "checking the match")?;
     let mut check = check_of(&Transform::affine(rigid_l0))?;
     let places = refine::places(&candidates, &points, vopts.reach(fixed, moving));
     if opts.refine && n_in > 0 {
+        begin(3, "fitting it closer")?;
         let finer = refine::refine(
             fixed, moving, &rigid_l0, model, &inside, &places, modalities, &vopts,
         )?;
@@ -403,6 +441,7 @@ pub fn register(
     // Enough places to put a limit on the error, once the slides are known to
     // match. Nothing above was chosen by them.
     if check.median().is_some() {
+        begin(4, "measuring the error")?;
         let more = refine::more_checks(
             &candidates,
             &points,
@@ -449,6 +488,7 @@ pub fn register(
     if opts.method == Method::NonRigid
         && (status != RegistrationStatus::Failed || opts.continue_anyway)
     {
+        begin(5, "reading more detail")?;
         let (f2, m2) = if opts.non_rigid_dim == opts.rigid_dim {
             (f.clone(), m.clone())
         } else {
@@ -462,12 +502,14 @@ pub fn register(
             let p = apply(&inv, Vec2::new((x + 0.5) * dsf, (y + 0.5) * dsf));
             (p.x / dsm - 0.5, p.y / dsm - 0.5)
         });
+        begin(6, "bending the slide")?;
         let flow = nonrigid::flow(&f2.image, &moving_rigid, opts.flow);
         // Keep the field where there is tissue in either image; fade to
         // zero over glass, where there is nothing to match.
         let mut field = to_field(&flow, dsf, 128);
         // Bending a rough guess was asked for: there is nothing to compare.
         let mut helps = true;
+        begin(7, "checking the bend")?;
         if status != RegistrationStatus::Failed {
             let warp = Transform::Warp {
                 affine: rigid_l0,
@@ -510,6 +552,7 @@ pub fn register(
             );
         }
     }
+    go_on(progress)?;
     let correlation_after = gray::correlation(&f.image, &warp_moving(&transform), Some(&f.mask));
     if check.patches.len() < check.sampled {
         notes.push(format!(

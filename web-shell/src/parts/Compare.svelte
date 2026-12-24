@@ -75,18 +75,18 @@
     <div class="seg" role="group" aria-label="How they move">
       <button aria-pressed={link === "off"} onclick={() => linkTo("off")}>Each on its own</button>
       <button aria-pressed={link !== "off" && link !== "registered"} onclick={() => linkTo("physical")}>Together</button>
-      {#if aligned.length}<button aria-pressed={link === "registered"} onclick={() => linkTo("registered")}>Aligned</button>{/if}
+      {#if aligned.length}<button aria-pressed={link === "registered"} onclick={() => linkTo("registered")}>By tissue</button>{/if}
     </div>
-    <p class="facts">{link === "off" ? "Each side moves on its own." : link === "registered" ? "Both move together through the alignment, so the same tissue stays side by side." : "Both move together, by position on the glass."}</p>
+    <p class="facts">{link === "off" ? "Each side moves on its own." : link === "registered" ? "Both move together through the registration, so the same tissue stays side by side." : "Both move together, by position on the glass."}</p>
     {#if aligned.length}
-      <h3>Aligned</h3>
+      <h3>Registered</h3>
       <p class="facts">{best.method === "landmarks" ? "From matching points" : `Automatic (${best.method.replace("_", "-")})`}{best.trust ? `: ${best.trust}` : ""}.</p>
       <label class="check"><input type="checkbox" checked={!!overlay} onchange={(e) => lay(e.currentTarget.checked)} /> Lay the other slide over this one</label>
       {#if overlay}
         <div class="opacity"><span>See through</span><input type="range" min="0" max="1" step="0.05" value={overlay.opacity ?? opacity} aria-label="Opacity" oninput={(e) => fade(Number(e.currentTarget.value))} /><span>{Math.round((overlay.opacity ?? opacity) * 100)}%</span></div>
       {/if}
     {:else}
-      <p class="facts">Not aligned yet. Align the two slides in the Patina app (Compare menu); the alignment then shows here, and they can move through it.</p>
+      <p class="facts">Not registered yet. Register the two slides in the Patina app (Compare menu); the registration then shows here, and they can move through it.</p>
     {/if}
     {#if others.length > 1 && !ui.phone}<p class="facts">To replace a slide, drag another from the strip onto it.</p>{/if}
     <h3>Lens</h3>
@@ -95,7 +95,7 @@
       <button aria-pressed={lens === "registered"} onclick={() => lensTo("registered")}>Lens</button>
       <button aria-pressed={lens === "split"} onclick={() => lensTo("split")}>Split lens</button>
     </div>
-    {#if lens !== "off"}<p class="facts">Point at either slide to see the other one there.{aligned.length ? "" : " They are not aligned, so it shows the same position on the glass."}</p>{/if}
+    {#if lens !== "off"}<p class="facts">Point at either slide to see the other one there.{aligned.length ? "" : " They are not registered, so it shows the same position on the glass."}</p>{/if}
     <button class="quiet" onclick={() => open("")}>Stop comparing</button>
   {:else if route.scan}
     <p class="facts">The scan and the slide move on their own: Patina does not know where on the scan the slide was cut.</p>

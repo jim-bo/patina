@@ -363,6 +363,9 @@ pub fn task_tabs(
     });
 }
 
+/// The width [`find_anything`] needs when only its icon fits.
+pub const FIND_ROOM: f32 = 48.0;
+
 /// The search that finds every command, in the title or menu bar.
 pub fn find_anything(ui: &mut Ui, compact: bool, pending: &mut Vec<Edit>) {
     let key = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
@@ -530,14 +533,20 @@ pub fn add_to_project(ui: &mut Ui, project: &str, pending: &mut Vec<Edit>) {
 }
 
 /// Back and forward, then the breadcrumb. Back and forward run
-/// `go.back` and `go.forward`.
+/// `go.back` and `go.forward`. It takes `room` at most: the last step, the
+/// slide, shortens first.
 pub fn breadcrumb(
     ui: &mut Ui,
     crumbs: &[Crumb],
+    room: f32,
     back: bool,
     forward: bool,
     pending: &mut Vec<Edit>,
 ) {
+    /// The least a step takes, and the mark before it.
+    const LEAST: f32 = 30.0;
+    const MARK: f32 = 20.0;
+    let end = ui.cursor().left() + room;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         let arrow = |ui: &mut Ui, code: &str, name: &str, enabled: bool, hover: &str| {
@@ -569,25 +578,28 @@ pub fn breadcrumb(
             if i > 0 {
                 ui.label(RichText::new("›").color(tokens::TEXT_WEAK));
             }
+            let after = (crumbs.len() - i - 1) as f32 * (LEAST + MARK);
+            let most = (end - ui.cursor().left() - after).max(LEAST);
             let last = i + 1 == crumbs.len();
-            match c.go {
-                Some(id) if !last => {
-                    let r = ui.add(
-                        egui::Button::new(RichText::new(&text).color(tokens::TEXT_SECONDARY))
-                            .frame(false),
-                    );
-                    if r.clicked() {
-                        pending.push((id, json!({})));
+            ui.scope(|ui| {
+                ui.set_max_width(most);
+                let text = RichText::new(&text);
+                match c.go {
+                    Some(id) if !last => {
+                        let b = egui::Button::new(text.color(tokens::TEXT_SECONDARY));
+                        if ui.add(b.frame(false).truncate()).clicked() {
+                            pending.push((id, json!({})));
+                        }
+                    }
+                    _ if last => {
+                        ui.add(egui::Label::new(text.strong()).truncate())
+                            .on_hover_text(&c.text);
+                    }
+                    _ => {
+                        ui.add(egui::Label::new(text.color(tokens::TEXT_SECONDARY)).truncate());
                     }
                 }
-                _ if last => {
-                    ui.label(RichText::new(&text).strong())
-                        .on_hover_text(&c.text);
-                }
-                _ => {
-                    ui.label(RichText::new(&text).color(tokens::TEXT_SECONDARY));
-                }
-            }
+            });
         }
     });
 }
