@@ -1,0 +1,26 @@
+rule = "AI-6"
+title = "An agent deletes a tag at once, and Patina says so with Undo"
+issue = 330
+start = "multiplex"
+agents_ask = true
+
+[[steps]]
+run = { command = "project.tag", args = { slides = ["Demo slide"], add = ["Rescan"] } }
+
+[[steps]]
+run = { command = "project.delete-tag", args = { tag = "Rescan" }, agent = true }
+expect = { "tags" = [] }
+see = ["An agent", "Rescan", "Undo"]
+told = "\"ok\":true"
+
+[[steps]]
+click = "Undo"
+expect = { "tags" = ["Rescan"] }
+
+# Undo in the message is for the agent's change only, not for a later one.
+[[steps]]
+run = { command = "project.delete-tag", args = { tag = "Rescan" }, agent = true }
+
+[[steps]]
+run = { command = "project.tag", args = { slides = ["Demo slide"], add = ["Mine"] } }
+see = ["An agent"]

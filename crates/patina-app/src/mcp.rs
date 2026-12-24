@@ -44,7 +44,7 @@ Coordinates are level-0 slide pixels (x right, y down). Start with state_get to 
 its size, pixel size (microns_per_pixel) and the visible region; open one with file_open_path or file_demo. \
 Use view_set to move the view and screenshot to look (pass region to see a slide area without changing the view, or window: true to see the whole app as the person does). \
 Annotations are QuPath-compatible GeoJSON: objects_get reads them with measurements, objects_add / objects_update / \
-edit_delete change them, objects_classes lists classes. Every change can be undone with edit_undo and is recorded \
+edit_delete change them, objects_classes lists classes. Every change to them can be undone with edit_undo and is recorded \
 in state_action_log with source 'agent'. The person may be watching and editing too. \
 When you examine a slide, tell the person what you see in Patina itself, not only in your own chat: \
 notes_start names your session (pass agent, your name), notes_post posts narration as you go and observations, \
@@ -59,7 +59,10 @@ stop working on that slide and tell your user. \
 The person's screen is theirs: unless they turned Follow on, a call that opens a slide or project or goes to another place \
 puts a card on their screen and waits up to 50 seconds for their answer, so tell your user to look at Patina. \
 A reply with moved: false means their slide, view and place stayed as they were, \
-so don't go on as if yours had opened.";
+so don't go on as if yours had opened. \
+What can't be undone (writing a file, clearing cells, deleting a registration, a figure's panel or a classifier) \
+asks on the same card every time, Follow on or off; done: false in the reply means the person said no or didn't answer, and nothing was done. \
+Whatever else you change shows on their screen, with Undo where there is one.";
 
 /// The MCP tool name for a command id.
 pub fn tool_name(id: &str) -> String {
@@ -86,13 +89,16 @@ pub fn tools(commands: &[Value]) -> Vec<Value> {
                 Value::Null => json!({ "type": "object", "properties": {} }),
                 p => p.clone(),
             };
-            let read_only = c["read_only"].as_bool().unwrap_or(false);
+            let id = c["id"].as_str().unwrap_or("");
+            // One that writes a file reads Patina only, but not the disk.
+            let permanent = crate::ask::permanent(id);
+            let read_only = c["read_only"].as_bool().unwrap_or(false) && !permanent;
             json!({
-                "name": tool_name(c["id"].as_str().unwrap_or("")),
+                "name": tool_name(id),
                 "title": c["label"],
                 "description": desc,
                 "inputSchema": schema,
-                "annotations": { "readOnlyHint": read_only, "destructiveHint": false },
+                "annotations": { "readOnlyHint": read_only, "destructiveHint": permanent },
             })
         })
         .collect();

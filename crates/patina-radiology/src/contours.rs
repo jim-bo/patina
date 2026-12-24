@@ -109,6 +109,7 @@ impl Contours {
             return Err(bad("they were drawn on another scan"));
         }
         let [row, col] = seg::pixel_size(series)?;
+        let places = seg::places(series)?;
         let n = normal(&series.orientation);
         let (r, c) = axes(&series.orientation);
         let near = seg::near(series);
@@ -117,7 +118,7 @@ impl Contours {
         for line in &self.drawn {
             // How far its furthest point is from slice `k`.
             let off = |k: usize| {
-                let there = series.slices[k].location;
+                let there = places[k].1;
                 line.points
                     .iter()
                     .map(|p| (dot(*p, n) - there).abs())
@@ -141,7 +142,7 @@ impl Contours {
                 unplaced += 1;
                 continue;
             };
-            let from = series.slices[k].position;
+            let from = places[k].0;
             let points = line.points.iter().map(|p| {
                 let d: [f64; 3] = std::array::from_fn(|i| p[i] - from[i]);
                 // From the centre of the first pixel, half a pixel in.

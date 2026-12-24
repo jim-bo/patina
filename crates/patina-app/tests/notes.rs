@@ -6,6 +6,8 @@
 
 mod common;
 
+use std::path::Path;
+
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{AutomationCmd as Cmd, Source, StartOptions, ViewerApp};
@@ -690,6 +692,7 @@ fn send(tx: &patina_app::AgentSender, cmd: Cmd) -> std::sync::mpsc::Receiver<Str
 fn the_page_can_answer_while_an_agent_waits() {
     let mut h = harness(StartOptions {
         agents_ask: true,
+        attended: true,
         shell: true,
         ..Default::default()
     });
@@ -756,6 +759,7 @@ fn the_page_can_answer_while_an_agent_waits() {
 fn the_card_that_asks_to_move_the_screen() {
     let mut h = harness(StartOptions {
         agents_ask: true,
+        attended: true,
         ..Default::default()
     });
     settle(&mut h);
@@ -769,4 +773,57 @@ fn the_card_that_asks_to_move_the_screen() {
     h.get_by_label("Stay here").click();
     h.run_steps(5);
     assert!(open.try_recv().unwrap().contains("chose to stay"));
+}
+
+/// AI-6: a file is written only once the person said yes, and the answer
+/// counts only for what the card said.
+#[test]
+fn an_agent_asks_before_it_writes_a_file() {
+    let mut h = harness(StartOptions {
+        attended: true,
+        ..Default::default()
+    });
+    settle(&mut h);
+    person(&mut h, "file.demo", json!({}));
+    settle(&mut h);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shapes.geojson");
+    let tx = h.state_mut().agent_channel();
+    let export_to = |p: &Path| Cmd::Run("file.export-annotations".into(), json!({ "path": p }));
+    let export = || export_to(&path);
+
+    let no = send(&tx, export_to(Path::new("/nowhere/study 4/shapes.geojson")));
+    h.run_steps(5);
+    snapshot(&mut h, "agent_asks_to_write_a_file");
+    h.get_by_label("Don't write it").click();
+    h.run_steps(5);
+    let told = no.try_recv().unwrap();
+    assert!(told.contains("\"done\":false"), "{told}");
+
+    // Another program puts a file there while the card is up: the card
+    // didn't say that it would be replaced.
+    let stale = send(&tx, export());
+    h.run_steps(5);
+    std::fs::write(&path, "mine").unwrap();
+    h.get_by_label("Write the file").click();
+    h.run_steps(5);
+    let told = stale.try_recv().unwrap();
+    assert!(told.contains("changed while"), "{told}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "mine");
+
+    // Keep following is no answer to it.
+    let yes = send(&tx, export());
+    h.run_steps(5);
+    h.get_by_label_contains("It replaces the file");
+    let follow = json!({ "answer": "follow" });
+    let e = h
+        .state_mut()
+        .invoke("notes.let-move", &follow, Source::User)
+        .unwrap_err();
+    assert!(e.contains("go or stay"), "{e}");
+    h.get_by_label("Write the file").click();
+    h.run_steps(5);
+    let told = yes.try_recv().unwrap();
+    assert!(told.contains("\"ok\":true"), "{told}");
+    assert_ne!(std::fs::read_to_string(&path).unwrap(), "mine");
 }

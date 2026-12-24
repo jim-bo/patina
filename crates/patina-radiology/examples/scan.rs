@@ -29,7 +29,7 @@ fn main() {
         hi = hi.max(b);
     }
     println!(
-        "decoded {} slices in {:.0} ms; values {lo} to {hi}; z {:.1} to {:.1}",
+        "decoded {} slices in {:.0} ms; values {lo} to {hi}; z {:?} to {:?}",
         s.slices.len(),
         t.elapsed().as_secs_f64() * 1000.0,
         s.slices[0].location,

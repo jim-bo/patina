@@ -286,7 +286,7 @@ impl CompareState {
         pane_busy || ov_busy
     }
 
-    fn registration(&self, id: &str) -> Option<&RegistrationRecord> {
+    pub(super) fn registration(&self, id: &str) -> Option<&RegistrationRecord> {
         self.registrations.iter().find(|r| r.id == id)
     }
 

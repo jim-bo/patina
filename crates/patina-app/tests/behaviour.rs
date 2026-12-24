@@ -35,7 +35,8 @@ struct Behaviour {
     #[serde(default = "laptop")]
     size: [f32; 2],
     /// Follow starts off, as in the app: an agent asks before it moves the
-    /// screen, and its commands arrive as an MCP client's do.
+    /// screen, and before it does what can't be undone, and its commands
+    /// arrive as an MCP client's do.
     #[serde(default)]
     agents_ask: bool,
     steps: Vec<Step>,
@@ -236,6 +237,7 @@ fn begin(start: Start, size: [f32; 2], agents_ask: bool, dir: &Path) -> App {
         // A tiny cell detector, so that no real model is needed.
         models: vec![repo("crates/patina-analysis/tests/fixtures")],
         agents_ask,
+        attended: agents_ask,
         ..Default::default()
     };
     let mut h = Harness::builder()
@@ -695,6 +697,7 @@ behaviours! {
     agent_asks_with_nothing_open
     agent_keeps_your_place_without_follow
     agent_asks_before_deleting
+    agent_shows_what_it_did_with_undo
     detection_shows_progress_and_can_be_cancelled
     detection_finds_cells_in_the_region
     dialog_detection_cancel_starts_nothing

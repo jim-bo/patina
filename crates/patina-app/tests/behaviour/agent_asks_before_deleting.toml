@@ -1,12 +1,47 @@
 rule = "AI-6"
-title = "An agent that deletes a tag asks in Patina first"
+title = "An agent asks before it clears cells, which can't be undone, even with Follow on"
 issue = 330
-gap = { step = 2, today = "The tag is deleted and nobody is told" }
 start = "multiplex"
+agents_ask = true
 
 [[steps]]
-run = { command = "project.tag", args = { slides = ["Demo slide"], add = ["Rescan"] } }
+run = { command = "analysis.detect", args = { rect = [20000, 15000, 4000, 3000] } }
 
 [[steps]]
-run = { command = "project.delete-tag", args = { tag = "Rescan" }, agent = true }
-expect = { "tags" = ["Rescan"] }
+run = { command = "notes.follow", args = { on = true } }
+
+[[steps]]
+run = { command = "detections.clear", agent = true }
+only = []
+see = ["wants to clear all", "of “Demo multiplex”", "This can't be undone.", "Clear the cells", "Keep them"]
+not_see = ["Keep following"]
+told = ""
+
+[[steps]]
+click = "Keep them"
+only = []
+not_see = ["Clear the cells"]
+told = "The person said no"
+
+[[steps]]
+run = { command = "detections.clear", agent = true }
+
+[[steps]]
+wait = 51
+only = []
+not_see = ["Clear the cells"]
+told = "didn't answer in time"
+
+[[steps]]
+run = { command = "detections.clear", agent = true }
+
+[[steps]]
+click = "Clear the cells"
+expect = { "detections" = 0 }
+told = "\"removed\":"
+
+# With nothing to lose there is nothing to ask.
+[[steps]]
+run = { command = "detections.clear", agent = true }
+not_see = ["Clear the cells"]
+told = "\"removed\":0"
