@@ -227,7 +227,8 @@ leaves the original as it is:
   link back.
 
 Copies go in a `deidentified` folder beside the library (or project file),
-and on a server in `deidentified/<project>` under its data folder. Aperio
+and on a server in `deidentified/<project>` under its data folder (or
+[`shared`](server.md#in-a-database-instead-of-files)). Aperio
 SVS and pyramidal TIFF (classic or BigTIFF) are supported, and OME-TIFF
 without label or macro images; a TIFF of several same-size pages without
 OME-XML (channels nothing names) is refused, since a copy could lose some; NDPI, MRXS, DICOM and the rest are refused

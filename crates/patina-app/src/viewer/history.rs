@@ -117,6 +117,11 @@ impl State {
         (!changed).then_some(next)
     }
 
+    /// The step that Undo takes back next.
+    pub(super) fn undo_step(&self) -> Option<u64> {
+        Some(self.next_undo()?.0)
+    }
+
     pub(super) fn label_of_undo(&self) -> Option<String> {
         let a = || self.slide.as_ref()?.annotations.undo_label();
         match self.next_undo()?.1 {

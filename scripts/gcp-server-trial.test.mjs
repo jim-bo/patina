@@ -47,10 +47,12 @@ function standIn(flaw) {
   let askedForServer = 0;
   const passes = new Set();
   const windows = [];
+  let scan;
   const http = createServer(async (req, res) => {
-    let text = "";
-    for await (const part of req) text += part;
-    const body = text && JSON.parse(text);
+    const parts = [];
+    for await (const part of req) parts.push(part);
+    const sent = Buffer.concat(parts);
+    const body = req.headers["content-type"] === "application/json" && JSON.parse(sent);
     passes.add(req.headers["x-serverless-authorization"]);
     const say = (value, status = 200) => res.writeHead(status).end(JSON.stringify(value));
     const path = req.url.replace("/api/v1", "");
@@ -58,6 +60,7 @@ function standIn(flaw) {
     if (what === "GET /server") {
       askedForServer += 1;
       if (askedForServer === 2 && flaw === "forgets") notes = { ...notes, revision: 0 };
+      if (askedForServer === 2 && flaw === "loses a scan") scan = Buffer.alloc(0);
       return say({});
     }
     if (what === "POST /auth/login") return say({ token: body.login });
@@ -78,10 +81,21 @@ function standIn(flaw) {
       w.answered = say;
       return w.send({ type: "call", id: 1, tool: body.tool });
     }
+    if (what === "POST /projects/p/dicomweb/studies") return (scan = sent), say({});
+    if (path.endsWith("/instances")) return say(Array(scan.toString("latin1").split("DICM").length - 1).fill({}));
+    // Every slice at once, which holds the one that was asked for.
+    if (path.includes("/instances/")) return res.end(scan);
+    if (what === "POST /analysis/models/download") return say({ id: "j", state: "running" });
+    if (what === "GET /jobs/j") return say({ id: "j", state: flaw === "no model" ? "failed" : "done" });
+    if (what === "GET /analysis/detectors") return say({ detectors: [{ id: "stardist-he" }] });
+    if (what === "POST /projects/p/review/copy") {
+      slides.push({ id: "copy", uri: "/api/v1/images/copy" });
+      return say({ slide: "copy" });
+    }
     if (path === "/access-log/verify") return say({ ok: flaw !== "log broken", entries: 9 });
     if (path.endsWith("/annotations")) return say(notes);
     if (path.endsWith("/info")) return say({ tile_size: 256, levels: [{ width: 1000, height: 600 }] });
-    if (path.includes("/tiles/")) return flaw === "no tiles" ? say({}, 500) : res.end("a tile");
+    if (path.includes("/tiles/")) return flaw === "no tiles" && !path.includes("/copy/") ? say({}, 500) : res.end("a tile");
     return say({});
   });
   http.on("upgrade", (req, stream) => {
@@ -160,23 +174,25 @@ test("a run says how it went and removes everything", async () => {
   assert.ok(said.all_there && said.access_log_entries === 9 && said.looking.tile.done > 0, r.stdout);
   assert.deepEqual([said.set_up_s, said.looking.failed], [300, {}]);
   assert.deepEqual([said.windows.heard_of_a_change.done, said.windows.answered_an_agent.done], [30, 18]);
+  for (const when of [said.files, said.files_after]) assert.ok(when.get_slice.p50_ms >= 0 && when.deidentified_slide.open_ms >= 0, r.stdout);
   allGone(r);
   assert.ok(r.calls.some((c) => c.startsWith("firestore databases delete --database=patina-server-trial-")));
   const deploy = r.calls.find((c) => c.startsWith("run deploy"));
-  for (const flag of ["--no-allow-unauthenticated", "--max-instances=1", "--service-account=t@example.com"]) assert.ok(deploy.includes(flag), deploy);
+  for (const flag of ["--no-allow-unauthenticated", "--max-instances=1", "--service-account=t@example.com", "only-dir=shared", "--slides,/shared"]) assert.ok(deploy.includes(flag), deploy);
   assert.ok(!deploy.includes("PATINA_PASSWORD"), "the server does not need the password");
   assert.ok(r.calls.some((c) => c.includes("--public-access-prevention")), "the bucket is private");
   assert.deepEqual([...r.passes], ["Bearer THE-PASS"]);
-  assert.match(r.settings, /backend = "firestore"\naddress = "mongodb:\/\/u-1\.us-east4\..*\nname = "patina-server-trial-\w+"\nfiles = "gs:\/\/test-project-patina-server-trial\/files"/);
+  assert.match(r.settings, /backend = "firestore"\naddress = "mongodb:\/\/u-1\.us-east4\..*\nname = "patina-server-trial-\w+"\nfiles = "gs:\/\/test-project-patina-server-trial\/files"\nshared = "\/shared"/);
 });
 
 test("a server that loses something fails the run", async () => {
-  for (const [flaw, why] of [["overwrites", /two saves at once: 200,200/], ["forgets", /annotations are missing/], ["log broken", /the access log/], ["tells one less", /1 of 6 windows did not hear/]]) {
+  const flaws = [["overwrites", /two saves at once: 200,200/], ["forgets", /annotations are missing/], ["log broken", /the access log/], ["tells one less", /1 of 6 windows did not hear/], ["loses a scan", /0 slices instead of 40/], ["no model", /downloading a model/]];
+  await Promise.all(flaws.map(async ([flaw, why]) => {
     const r = await runWith({ flaw });
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stderr, why);
     allGone(r);
-  }
+  }));
 });
 
 test("several copies run from the start", async () => {

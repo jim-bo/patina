@@ -9,6 +9,8 @@ use egui::{Align2, Stroke};
 /// errors wait until the ones over them are closed.
 const MAX: usize = 4;
 const INFO_SECS: f64 = 5.0;
+/// What an agent did stays longer: the person wasn't expecting it.
+const AGENT_SECS: f64 = 10.0;
 
 /// What a message is. Whoever sends it says so; its words are never read to
 /// find out.
@@ -59,6 +61,26 @@ struct Toast {
     /// When it went up (or the pointer last left it), in egui seconds.
     since: f64,
     id: u64,
+    by: Option<By>,
+}
+
+/// The agent whose doing a message is about.
+#[derive(Debug, Clone)]
+struct By {
+    agent: String,
+    /// The step in the undo history that it made, if it can be undone.
+    step: Option<u64>,
+}
+
+impl Toast {
+    fn over(&self, now: f64) -> bool {
+        let secs = if self.by.is_some() {
+            AGENT_SECS
+        } else {
+            INFO_SECS
+        };
+        self.kind != Kind::Error && now - self.since >= secs
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -81,14 +103,34 @@ impl Toasts {
             text: text.clone(),
             since: now,
             id: self.next_id,
+            by: None,
         });
+        self.trim();
+        self.last = Some(text);
+    }
+
+    /// Say what an agent did. Only its last deed is up: one that draws a
+    /// hundred shapes must not fill the corner.
+    pub fn agent_did(&mut self, agent: String, did: String, step: Option<u64>, now: f64) {
+        self.items.retain(|t| t.by.is_none());
+        self.last = Some(format!("{agent}: {did}"));
+        self.items.push(Toast {
+            text: did,
+            kind: Kind::News,
+            since: now,
+            id: self.next_id,
+            by: Some(By { agent, step }),
+        });
+        self.trim();
+    }
+
+    fn trim(&mut self) {
         self.next_id += 1;
         if self.passing() > MAX
             && let Some(i) = self.items.iter().position(|t| t.kind != Kind::Error)
         {
             self.items.remove(i);
         }
-        self.last = Some(text);
     }
 
     /// The most recent message, shown or not.
@@ -102,13 +144,21 @@ impl Toasts {
     }
 
     /// Show the messages in the bottom-right corner, `right` points in
-    /// from the edge so they keep clear of a panel there.
-    pub fn show(&mut self, ctx: &egui::Context, now: f64, [right, below]: [f32; 2]) {
-        self.items
-            .retain(|t| t.kind == Kind::Error || now - t.since < INFO_SECS);
+    /// from the edge so they keep clear of a panel there. `undo` is the step
+    /// that Undo takes back next: an agent's message offers Undo only while
+    /// that is the agent's. True when it was pressed.
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        now: f64,
+        [right, below]: [f32; 2],
+        undo: Option<u64>,
+    ) -> bool {
+        self.items.retain(|t| !t.over(now));
         if self.items.is_empty() {
-            return;
+            return false;
         }
+        let mut undone = None;
         let mut close = None;
         let mut hovered = Vec::new();
         egui::Area::new(egui::Id::unique("toasts"))
@@ -129,6 +179,7 @@ impl Toasts {
                         }
                     }
                     let accent = match t.kind {
+                        _ if t.by.is_some() => crate::notes::AI,
                         Kind::News | Kind::Progress => crate::theme::accent(),
                         Kind::Error => crate::theme::tokens::ERROR,
                     };
@@ -139,6 +190,20 @@ impl Toasts {
                         .show(ui, |ui| {
                             if t.kind == Kind::Error {
                                 ui.set_width(350.0);
+                            }
+                            if let Some(by) = &t.by {
+                                ui.horizontal(|ui| {
+                                    crate::notes::badge(ui, "AI", crate::notes::AI);
+                                    ui.label(egui::RichText::new(&by.agent).strong());
+                                });
+                                ui.add(egui::Label::new(&t.text).wrap());
+                                if by.step.is_some() && by.step == undo {
+                                    let b = ui.button("Undo").on_hover_text("Take this back");
+                                    if b.clicked() {
+                                        undone = Some(t.id);
+                                    }
+                                }
+                                return;
                             }
                             ui.horizontal(|ui| {
                                 let icon = match t.kind {
@@ -167,6 +232,13 @@ impl Toasts {
                     if t.kind == Kind::Error {
                         continue;
                     }
+                    // A click anywhere would take the one meant for Undo.
+                    if t.by.is_some() {
+                        if r.contains_pointer() {
+                            hovered.push(t.id);
+                        }
+                        continue;
+                    }
                     let r = ui.interact(
                         r.rect,
                         egui::Id::unique(("toast", t.id)),
@@ -188,13 +260,14 @@ impl Toasts {
                 t.since = now;
             }
         }
-        if let Some(id) = close {
+        if let Some(id) = close.or(undone) {
             self.items.retain(|t| t.id != id);
         }
         // Wake up to fade the oldest one out.
         if self.passing() > 0 {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
+        undone.is_some()
     }
 }
 
@@ -236,6 +309,19 @@ mod tests {
         }
         assert_eq!(t.items[0].text, "Could not sign off");
         assert_eq!(t.items.len(), MAX + 1);
+    }
+
+    /// AI-6: one message for all an agent does, with the step to undo.
+    #[test]
+    fn only_the_last_thing_an_agent_did_is_up() {
+        let mut t = Toasts::default();
+        t.push(Notice::news("Saved"), 0.0);
+        for i in 0..9 {
+            t.agent_did("Claude".into(), format!("Add shape {i}"), Some(i), 0.0);
+        }
+        let texts: Vec<&str> = t.items.iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(texts, ["Saved", "Add shape 8"]);
+        assert_eq!(t.last(), Some("Claude: Add shape 8"));
     }
 
     #[test]

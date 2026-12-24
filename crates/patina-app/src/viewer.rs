@@ -35,6 +35,7 @@ use crate::wand::WandReader;
 mod agents;
 #[cfg(not(target_arch = "wasm32"))]
 mod alignments;
+mod asks;
 mod compare;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
@@ -90,6 +91,11 @@ pub struct StartOptions {
     /// app and the browser set it; the default (off) lets agents move it,
     /// as tests and runs without a person at the window expect.
     pub agents_ask: bool,
+    /// Someone is at the window to answer, so agents ask before they do
+    /// what can't be undone, Follow on or off, and what else they do is
+    /// shown. Off by default, as a question
+    /// with nobody there would hold every such call until it is refused.
+    pub attended: bool,
     /// A project file to open on start (`--project`, or a `.patina` file
     /// given as the target).
     pub project: Option<String>,
@@ -1068,6 +1074,8 @@ struct State {
     follow_agent: bool,
     /// Follow started off ([`StartOptions::agents_ask`]).
     agents_ask: bool,
+    /// Someone is at the window ([`StartOptions::attended`]).
+    attended: bool,
     /// The card asking whether an agent may move the screen.
     asking: Option<crate::ask::Ask>,
     /// The person let the agent go somewhere: how many more seconds its
@@ -5754,6 +5762,7 @@ impl ViewerApp {
                 ann_pushed: false,
                 follow_agent: !options.agents_ask,
                 agents_ask: options.agents_ask,
+                attended: options.attended,
                 asking: None,
                 let_move: None,
                 agent_went: 0,
@@ -6111,6 +6120,8 @@ impl ViewerApp {
                 }
             }
         }
+        let told = (source == Source::Agent && self.state.attended && !c.read_only)
+            .then(|| self.state.before_agent());
         let cells = (!c.read_only && changes_cells(id))
             .then(|| self.state.cell_marks())
             .flatten();
@@ -6121,6 +6132,9 @@ impl ViewerApp {
         }
         if source == Source::Agent && result.is_ok() {
             crate::notes::agent_looked(&mut self.state, id, args);
+        }
+        if let (Some(before), Ok(v)) = (told, &result) {
+            self.state.tell_agent_did(c, args, before, v);
         }
         self.state.actor = Source::User;
         if source != Source::User
@@ -10001,14 +10015,14 @@ impl ViewerApp {
                 cmd => {
                     if reply.is_some()
                         && let Cmd::Run(id, args) = &cmd
-                        && let Some(what) = self.asks_for(id, args)
+                        && let Some(wish) = self.asks_for(id, args)
                     {
                         let now = ctx.input(|i| i.time);
                         self.auto.asked += 1;
                         self.state.asking = Some(crate::ask::Ask {
                             id: self.auto.asked,
                             agent: crate::notes::agent_name(&self.state),
-                            what,
+                            wish,
                             answer: None,
                         });
                         self.auto.asking = Some(((cmd, reply), now));
@@ -10069,10 +10083,18 @@ impl ViewerApp {
         }
     }
 
-    /// What an agent's command would do to the screen, if the person has to
-    /// be asked first.
-    fn asks_for(&self, id: &str, args: &serde_json::Value) -> Option<String> {
+    /// What an agent's command would do, if the person has to be asked
+    /// first.
+    fn asks_for(&mut self, id: &str, args: &serde_json::Value) -> Option<crate::ask::Wish> {
+        use crate::ask::Wish;
         use crate::notes::{Moves, moves};
+        if self.state.attended
+            && let Some(c) = self.registry.get(id)
+            && c.disabled_reason(&self.state).is_none()
+            && let Some(p) = self.state.permanent(c.id, args)
+        {
+            return Some(Wish::Permanent(p));
+        }
         let project = self.state.project.as_ref();
         if self.state.agent_moves() || moves(id, args, project.is_some()) != Moves::Screen {
             return None;
@@ -10086,23 +10108,28 @@ impl ViewerApp {
             let known = project?.slides.iter().find(|s| s.id == slide)?;
             Some(known.name.clone())
         })
+        .map(Wish::Move)
     }
 
     /// Go on with the call that waits for the person's answer. False while
     /// it still waits, or waits for a server.
     fn poll_ask(&mut self, ctx: &egui::Context, late: bool) -> bool {
-        use crate::ask::Answer;
+        use crate::ask::{Answer, Wish};
         let held = crate::notes::held(&self.state);
         let answer = match self.state.asking.as_ref().and_then(|a| a.answer) {
             // Follow was turned on somewhere else.
-            None if self.state.follow_agent => Some(Answer::Follow),
+            None if self.state.follow_agent
+                && matches!(&self.state.asking, Some(a) if matches!(a.wish, Wish::Move(_))) =>
+            {
+                Some(Answer::Follow)
+            }
             a => a,
         };
         if answer.is_none() && held.is_none() && !late {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
             return false;
         }
-        self.state.asking = None;
+        let asked = self.state.asking.take();
         let Some(((cmd, reply), _)) = self.auto.asking.take() else {
             return true;
         };
@@ -10110,6 +10137,26 @@ impl ViewerApp {
         if let Some((_, why)) = held {
             self.finish(ctx, &cmd, reply, Err(why));
             return true;
+        }
+        if let Some(crate::ask::Ask {
+            wish: wish @ Wish::Permanent(_),
+            ..
+        }) = asked
+        {
+            if answer != Some(Answer::Go) {
+                self.finish(ctx, &cmd, reply, Ok(crate::ask::refused(answer)));
+                return true;
+            }
+            // They said yes to what the card said. It may have become
+            // something else meanwhile: another slide is open, say.
+            if let Cmd::Run(id, args) = &cmd
+                && self.asks_for(id, args) != Some(wish)
+            {
+                let why = "What this would do changed while the person was asked, so nothing was done. Look at the state again, and call again if you still want it.";
+                self.finish(ctx, &cmd, reply, Err(why.into()));
+                return true;
+            }
+            return self.run_one(ctx, cmd, reply);
         }
         match answer {
             Some(Answer::Go) => self.state.let_move = Some(f64::INFINITY),
@@ -11195,7 +11242,7 @@ fn tab_relay_settings(ui: &mut egui::Ui) {
         .checkbox(&mut on, "Let AI agents drive this tab")
         .on_hover_text(
             "An agent connected to this server's MCP (patina-server), signed in as you, can then \
-             move the view, take screenshots, annotate and build figures in this tab. Each change can be undone.",
+             move the view, take screenshots, annotate and build figures in this tab. Patina asks you before one writes a file or deletes what Undo can't bring back.",
         )
         .changed()
     {
@@ -11277,7 +11324,7 @@ fn relay_settings(
         .checkbox(&mut on, "Let AI agents drive this window through Patina servers")
         .on_hover_text(
             "An agent connected to a server's MCP (patina-server), signed in as you, can then \
-             move the view, take screenshots, annotate and build figures here. Each change can be undone.",
+             move the view, take screenshots, annotate and build figures here. Patina asks you before one writes a file or deletes what Undo can't bring back.",
         )
         .changed()
     {
@@ -11584,7 +11631,7 @@ impl ViewerApp {
         let r = ui
             .add(egui::Button::new(egui::RichText::new(text).small()).frame(false))
             .on_hover_text(format!(
-                "AI agents using these servers' MCP can drive this window: {}. Each change can be undone. Settings turns this off.",
+                "AI agents using these servers' MCP can drive this window: {}. Patina asks you before one writes a file or deletes what Undo can't bring back. Settings turns this off.",
                 connected.join(", ")
             ));
         if r.clicked() {
@@ -12014,7 +12061,10 @@ impl eframe::App for ViewerApp {
             }
             _ => below,
         };
-        self.state.toasts.show(&ctx, now, [side, below]);
+        let undo = self.state.undo_step();
+        if self.state.toasts.show(&ctx, now, [side, below], undo) {
+            self.invoke_ui("edit.undo", &serde_json::json!({}));
+        }
         // In shell mode the page draws it.
         if !self.options.shell
             && let Some(ask) = &mut self.state.asking

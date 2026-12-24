@@ -80,7 +80,8 @@ only = ["compare.active"]
   `not_see` are words on screen.
 - `meanwhile = true` looks while the work a step starts is still going, such as
   a cell detection. Otherwise the test waits for it to end.
-- `agents_ask = true`, beside `start`, starts with Follow off as the app does.
+- `agents_ask = true`, beside `start`, starts with Follow off and someone at the
+  window, as the app does.
   A `run` with `agent = true` then goes through the agents' queue, and `told` has
   words of the answer the agent got, or `""` while it must still be waiting.
 - `only` lists all that may change. Anything else that does fails the test,
