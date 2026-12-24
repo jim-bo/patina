@@ -67,6 +67,7 @@ Every key of a provider block:
 | `allowed_emails_help` | none | What someone left out is told to do, such as whom to write to |
 | `admins` | none | Whole e-mail addresses of server administrators, which the provider has to confirm. For a provider that sends no groups |
 | `one_account_per_email` | `false` | A person is their confirmed e-mail address, not the provider's id for them (below) |
+| `signed_out_url` | none | Signing out in a browser also ends the session at the provider, which then sends the browser to this address (below) |
 | `sync_on_login` | `true` | Each sign-in re-applies the mapping (see below) |
 | `ca_file` | system trust store | A PEM CA certificate for a provider with an in-house CA |
 | `map` | none | Group mapping rules (below) |
@@ -105,6 +106,16 @@ e-mailed code, and gives the same person another id for each. With
 anyone signs in: accounts made without it are not found by address. Use it
 only where every way in proves that the address is the person's, and where
 addresses are not handed on to someone else, who would get the account too.
+
+## Signing out
+
+Signing out ends the Patina session. The provider keeps its own, so the next
+"Sign in" in that browser may ask for nothing. That is right for an
+institution's sign-in, which other programs share. Where the provider serves
+Patina alone, set `signed_out_url` to the page people come back to, such as
+`https://patina.example.org/app/`, and add the same address at the provider
+(Auth0: "Allowed Logout URLs"). Signing out then ends both. Someone who came
+in with Google stays signed in to Google itself.
 
 ## Mapping groups
 

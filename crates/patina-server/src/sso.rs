@@ -259,6 +259,49 @@ fn bind_cookie(st: &Server, value: Option<&str>) -> String {
     format!("{BIND_COOKIE}={v}; Path={BIND_PATH}; HttpOnly; SameSite=Lax; Max-Age={age}{secure}")
 }
 
+/// Which provider the browser's session came through, and the provider's
+/// own session (`PROVIDER.SESSION`), kept beside the session cookie so that
+/// signing out can end both.
+const PROVIDER_COOKIE: &str = "patina_sso_session";
+
+fn provider_cookie(st: &Server, value: Option<&str>) -> String {
+    let p = &st.config().sessions;
+    let secure = if p.secure { "; Secure" } else { "" };
+    let (v, age) = value.map_or(("", 0), |v| (v, p.max_secs));
+    format!("{PROVIDER_COOKIE}={v}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}{secure}")
+}
+
+/// What the cookie says after a sign-in through `provider`, if signing out
+/// is to go on to it.
+fn provider_session(provider: &Provider, id: &Identity) -> Option<String> {
+    let plain = |s: &&str| {
+        s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    };
+    let session = id.session.as_deref().filter(plain).unwrap_or_default();
+    (!provider.cfg.signed_out_url.is_empty()).then(|| format!("{}.{session}", provider.cfg.id))
+}
+
+/// Signing out of a session that began at a provider: where the browser
+/// goes on to, to end the provider's session too, and the cookie to clear.
+pub(crate) async fn sign_out(st: &Server, headers: &HeaderMap) -> (Option<String>, Option<String>) {
+    let Some(left) = cookie(headers, PROVIDER_COOKIE) else {
+        return (None, None);
+    };
+    let to = async {
+        let (id, session) = left.split_once('.')?;
+        let (provider, session) = (st.sso.provider(id)?, session.to_owned());
+        match blocking(move || provider.sign_out(&session)).await {
+            Ok(url) => url,
+            Err(e) => {
+                log::warn!("signing out at {id}: {e}");
+                None
+            }
+        }
+    };
+    (to.await, Some(provider_cookie(st, None)))
+}
+
 fn redirect(to: &str, cookies: &[String]) -> Response {
     let mut r = (
         StatusCode::FOUND,
@@ -748,6 +791,7 @@ pub(crate) async fn callback(
         );
     }
     let pid = pending.provider.clone();
+    let mut at_provider = None;
     let result = match (q.error, q.code) {
         (Some(err), _) => Err(match q.error_description {
             Some(d) => format!("{pid} said {err}: {d}"),
@@ -757,7 +801,10 @@ pub(crate) async fn callback(
         (None, Some(code)) => {
             let (to, p) = (provider.clone(), pending.clone());
             match blocking(move || to.finish(&p.callback, &code, &p.verifier, &p.nonce)).await {
-                Ok(id) => st.sign_in_identity(&provider, &id).await,
+                Ok(id) => {
+                    at_provider = provider_session(&provider, &id);
+                    st.sign_in_identity(&provider, &id).await
+                }
                 Err(e) => Err(e),
             }
         }
@@ -835,7 +882,8 @@ pub(crate) async fn callback(
                 json!({ "client": client, "session": "browser", "provider": pid }),
             )
             .await;
-            redirect(next, &[clear, st.session_cookie(Some(&token))])
+            let provider = provider_cookie(&st, at_provider.as_deref());
+            redirect(next, &[clear, st.session_cookie(Some(&token)), provider])
         }
         Target::Device { user_code } => match approve_device(&st, user_code, &user, &pid).await {
             Ok(client) => {

@@ -102,6 +102,7 @@ client_id = ${q(s.client_id)}
 client_secret_file = "/secrets/oidc/value"
 username_claim = "email"
 one_account_per_email = true
+signed_out_url = ${q(new URL("/app/", s.site).href)}
 allowed_emails = ${q(s.allowed_emails)}
 allowed_emails_help = ${q(s.help ?? "")}
 `;
@@ -113,6 +114,10 @@ function catalogBuckets(work) {
   execFileSync("python3", [join(ROOT, "deploy/cloudflare/scripts/catalog.py"), join(work, "catalog"), "--uris", uris]);
   return [...new Set(readFileSync(uris, "utf8").trim().split("\n").map((u) => /^s3:\/\/[^/]+\//.exec(u)?.[0]))].filter(Boolean).sort();
 }
+
+/** On Cloud Run the files a server writes count as its memory, so the slides
+ * it streams keep little on disk. Fewer pools let memory go back sooner. */
+export const LITTLE_MEMORY = "--set-env-vars=PATINA_STREAM_CACHE_GB=0.25,MALLOC_ARENA_MAX=2";
 
 const START = `set -eu
 cp "/work/$1" /tmp/patina-server
@@ -177,6 +182,7 @@ async function run(gcloud, o, settings, work) {
   gcloud.run(["storage", "cp", join(work, "roots.pem"), join(work, "start.sh"), `gs://${bucket}/`]);
   const machine = [
     region, "--image=docker.io/library/ubuntu:24.04", "--command=bash", `--cpu=${CPU}`, `--memory=${MEMORY_GB}Gi`,
+    LITTLE_MEMORY,
     ...(gcloud.account ? [`--service-account=${gcloud.account}`] : []),
     `--add-volume=name=work,type=cloud-storage,bucket=${bucket},readonly=true`, "--add-volume-mount=volume=work,mount-path=/work",
     `--set-secrets=/secrets/proxy/value=${name}-proxy:latest,/secrets/oidc/value=${name}-oidc:latest`,
@@ -222,7 +228,8 @@ async function run(gcloud, o, settings, work) {
   3. deploy the site.`;
   console.log(`
 To switch accounts on, ${steps}
-At the provider, the address to come back to is ${settings.site.replace(/\/$/, "")}/api/v1/auth/oidc/callback`);
+At the provider, the address to come back to is ${settings.site.replace(/\/$/, "")}/api/v1/auth/oidc/callback
+after signing in, and ${new URL("/app/", settings.site).href} after signing out.`);
 }
 
 async function main() {

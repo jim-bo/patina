@@ -36,7 +36,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { keep, places } from "./gcp-accounts.mjs";
+import { LITTLE_MEMORY, keep, places } from "./gcp-accounts.mjs";
 import { address } from "./gcp-firestore-test.mjs";
 import { messages, runJob } from "./gcp-server-trial.mjs";
 import { google, passOn, say, sleep } from "./gcp.mjs";
@@ -167,6 +167,7 @@ async function run(gcloud, o, settings, work) {
 
   const machine = [
     region, `--image=${passOn(gcloud, name, o)}`, `--cpu=${CPU}`, `--memory=${MEMORY_GB}Gi`, `--service-account=${account}`,
+    LITTLE_MEMORY,
     `--add-volume=name=shared,type=cloud-storage,bucket=${bucket},mount-options=only-dir=shared;uid=${IMAGE_USER};gid=${IMAGE_USER}`,
     "--add-volume-mount=volume=shared,mount-path=/shared",
     `--set-secrets=/secrets/oidc/value=${secrets.oidc}:latest,/secrets/settings/server.toml=${secrets.settings}:latest`,
