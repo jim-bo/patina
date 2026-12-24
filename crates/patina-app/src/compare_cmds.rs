@@ -291,7 +291,7 @@ impl Extension for CompareCommands {
             Command::with_args("registration.status", "Registration status", Menu::Compare, obj(json!({}), &[]), |v, a| op(v, "status", a))
                 .read_only()
                 .hidden()
-                .describe("The running or last registration: state, registration id, status (verified, not_verified, failed) and, only when verified, the median and p90 error in microns. fit_residual_um is how closely the fit follows its own points, not an error."),
+                .describe("The running or last registration: state, registration id, status (verified, not_verified, failed) and, only when verified, the error in microns that half (error_um) and 90% (error_p90_um) of the tissue is within, as upper limits held with 95% confidence. fit_residual_um is how closely the fit follows its own points, not an error."),
         );
         r.add(
             Command::with_args("registration.list", "Registrations", Menu::Compare, obj(json!({}), &[]), |v, a| op(v, "list", a))

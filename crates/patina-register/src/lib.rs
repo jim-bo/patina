@@ -139,12 +139,13 @@ pub struct Registration {
     /// error, and bounds nothing.
     pub rigid_residual: Option<f64>,
     pub fit_residual: Option<f64>,
-    /// The error that half (and 90%) of the checked places are within, by
-    /// [`validate::check`]. `None` unless `status` is verified, or when too
-    /// few places could be matched to know.
+    /// The error that half (and 90%) of the tissue is within, as an upper
+    /// limit held with 95% confidence ([`validate::Outcome::limit`]). `None`
+    /// unless `status` is verified, or when too few places could be matched
+    /// to know.
     pub error: Option<f64>,
     pub error_p90: Option<f64>,
-    /// The same median for the rigid step, when a warp was fitted on top of
+    /// The same limit on half the tissue for the rigid step, when a warp was fitted on top of
     /// it: the warp itself cannot be checked this way.
     pub error_before_warp: Option<f64>,
     /// Every place checked, on the rigid step when `error_before_warp`.
@@ -399,17 +400,39 @@ pub fn register(
             }
         }
     }
+    // Enough places to put a limit on the error, once the slides are known to
+    // match. Nothing above was chosen by them.
+    if check.median().is_some() {
+        let more = refine::more_checks(
+            &candidates,
+            &points,
+            &places,
+            vopts.reach(fixed, moving),
+            STATED_PLACES,
+        );
+        let found = validate::check(
+            fixed,
+            moving,
+            &Transform::affine(rigid_l0),
+            &inside,
+            &more,
+            modalities,
+            &vopts,
+        )?;
+        check.sampled += found.sampled;
+        check.patches.extend(found.patches);
+    }
     let rigid_t = Transform::affine(rigid_l0);
     let rigid_err = errors(&rigid_t);
     let mut transform = rigid_t.clone();
     let mut final_err = rigid_err.clone();
-    let error = check.median();
+    let error = check.limit(0.5);
     let status = match error {
         Some(_) => RegistrationStatus::Verified,
         None if n_in == 0 => RegistrationStatus::Failed,
         None => RegistrationStatus::NotVerified,
     };
-    let (mut status, mut error, mut error_p90) = (status, error, check.quantile(0.9));
+    let (mut status, mut error, mut error_p90) = (status, error, check.limit(0.9));
     let mut error_before_warp = None;
 
     if opts.method == Method::NonRigid && status == RegistrationStatus::Failed {
@@ -524,8 +547,13 @@ pub fn register(
 const NOT_BENT: &str = "kept the rigid result: bending the slide did not clearly bring \
      the cells closer together";
 
-/// Places in the tissue [`register`] checks its result at.
+/// Places in the tissue [`register`] judges its steps at.
 const CHECK_PLACES: usize = 40;
+
+/// Places the stated error is measured at, [`CHECK_PLACES`] included. The more
+/// there are, the closer the limit comes to the error itself: with 40 it is
+/// the 26th smallest shift, with 120 the 70th.
+const STATED_PLACES: usize = 120;
 
 /// Sample a processed-grid flow onto a coarse field in fixed level-0
 /// pixels, at most `max_nodes` nodes on the longer side.
@@ -555,32 +583,44 @@ fn to_field(flow: &nonrigid::Flow, ds: f64, max_nodes: usize) -> DisplacementFie
 
 /// Up to `n` pairs spread over the fixed slide (farthest-point sampling).
 fn spread(pairs: &[(Vec2, Vec2)], n: usize) -> Vec<PointPair> {
-    let mut chosen: Vec<usize> = Vec::new();
-    let mut dist = vec![f64::INFINITY; pairs.len()];
-    if pairs.is_empty() {
-        return Vec::new();
-    }
-    let mut next = 0;
-    while chosen.len() < n.min(pairs.len()) {
-        chosen.push(next);
-        let c = pairs[next].1;
-        for (i, (_, d)) in pairs.iter().enumerate() {
-            dist[i] = dist[i].min((d.x - c.x).hypot(d.y - c.y));
-        }
-        next = (0..pairs.len())
-            .max_by(|&a, &b| dist[a].total_cmp(&dist[b]))
-            .unwrap_or(0);
-        if dist[next] == 0.0 {
-            break;
-        }
-    }
-    chosen
+    let at: Vec<Vec2> = pairs.iter().map(|p| p.1).collect();
+    farthest(&at, &[], n)
         .into_iter()
         .map(|i| PointPair {
             moving: [pairs[i].0.x, pairs[i].0.y],
             fixed: [pairs[i].1.x, pairs[i].1.y],
         })
         .collect()
+}
+
+/// Up to `n` of `points`, by index, each the farthest from those before it
+/// and from `taken`.
+fn farthest(points: &[Vec2], taken: &[Vec2], n: usize) -> Vec<usize> {
+    let mut chosen: Vec<usize> = Vec::new();
+    let gap = |a: &Vec2, b: &Vec2| (a.x - b.x).hypot(a.y - b.y);
+    let mut dist: Vec<f64> = points
+        .iter()
+        .map(|p| {
+            taken
+                .iter()
+                .map(|t| gap(p, t))
+                .fold(f64::INFINITY, f64::min)
+        })
+        .collect();
+    let next_of = |dist: &[f64]| (0..dist.len()).max_by(|&a, &b| dist[a].total_cmp(&dist[b]));
+    let mut next = if taken.is_empty() {
+        (!points.is_empty()).then_some(0)
+    } else {
+        next_of(&dist)
+    };
+    while let Some(i) = next.filter(|i| chosen.len() < n && dist[*i] > 0.0) {
+        chosen.push(i);
+        for (d, p) in dist.iter_mut().zip(points) {
+            *d = d.min(gap(p, &points[i]));
+        }
+        next = next_of(&dist);
+    }
+    chosen
 }
 
 /// Rough fallback: align the weighted centroids and principal axes of the

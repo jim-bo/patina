@@ -45,6 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "resolution": reg.resolution,
         "places_checked": reg.check.sampled,
         "places_matched": reg.check.patches.len(),
+        "places": reg.check.patches,
         "rigid_residual": reg.rigid_residual,
         "fit_residual": reg.fit_residual,
         "unit": reg.error_unit,

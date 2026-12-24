@@ -49,6 +49,26 @@ fn errors(t: &patina_core::Transform, non_rigid: bool) -> Vec<f64> {
     out
 }
 
+/// Errors (microns) of a fit to the bumped pair over the whole tissue, edges
+/// included, as the check samples it.
+fn errors_in_all_tissue(t: &patina_core::Transform) -> Vec<f64> {
+    let (w, h) = (W as f64, H as f64);
+    let mut out = Vec::new();
+    for i in 0..60 {
+        for j in 0..60 {
+            let p = Vec2::new(w * f64::from(i) / 60.0, h * f64::from(j) / 60.0);
+            let want = truth(p, true);
+            let (x, y) = (want.x / w - 0.5, want.y / h - 0.5);
+            // `Tissue` is this oval.
+            if (x / 0.42).powi(2) + (y / 0.4).powi(2) < 1.0 {
+                let got = t.forward(p);
+                out.push((got.x - want.x).hypot(got.y - want.y) * MPP);
+            }
+        }
+    }
+    out
+}
+
 #[test]
 fn similarity_recovers_a_rotation() {
     let (fixed, moving, _) = pair(false);
@@ -99,6 +119,7 @@ fn non_rigid_recovers_a_bump() {
     );
     assert!(fit::median(&en) < 1.5, "median {} um", fit::median(&en));
     assert!(reg.correlation_after > rigid.correlation_after);
+    let all = errors_in_all_tissue(&rigid.transform);
     // N31: the reported error is never finer than the check can measure,
     // nor than the slide's pixels, and the similarity fit, which cannot
     // follow the bump, says so.
@@ -106,9 +127,10 @@ fn non_rigid_recovers_a_bump() {
     let (error, p90) = (rigid.error.unwrap(), rigid.error_p90.unwrap());
     assert!(rigid.resolution >= MPP && error >= rigid.resolution && p90 >= error);
     assert!(
-        error >= fit::median(&er) / 3.0 && p90 >= fit::median(&er),
-        "rigid reported {error} (p90 {p90}) um, true median {} um",
-        fit::median(&er)
+        error >= fit::median(&all) && p90 >= fit::quantile(&all, 0.9),
+        "rigid reported {error} (p90 {p90}) um, true median {} (p90 {}) um",
+        fit::median(&all),
+        fit::quantile(&all, 0.9)
     );
     // The warp is good, but nothing independent says so.
     assert_eq!(reg.status, RegistrationStatus::NotVerified, "{reg:?}");

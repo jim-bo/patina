@@ -38,7 +38,7 @@ see = "The H&E on the right. Find the large star-shaped duct in both: the H&E we
 
 [[steps]]
 title = "Align them"
-say = "Patina looks for the same pattern of nuclei in both images, then checks its own answer at up to 40 places across the tissue."
+say = "Patina looks for the same pattern of nuclei in both images, then checks its own answer at up to 120 places across the tissue."
 do = "Press **Align** and wait a few seconds."
 click = ["Align"]
 done = { "compare.last_run.state" = "done" }
