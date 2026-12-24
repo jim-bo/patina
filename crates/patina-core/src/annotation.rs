@@ -722,10 +722,20 @@ impl Annotations {
     /// Among overlapping areas the smallest wins, so a region drawn inside
     /// a larger one can still be picked.
     pub fn hit_test(&self, p: Pt, tolerance: f64) -> Option<&Annotation> {
+        self.hit_test_where(p, tolerance, |_| true)
+    }
+
+    /// [`Self::hit_test`] among the annotations `on_screen` says are drawn.
+    pub fn hit_test_where(
+        &self,
+        p: Pt,
+        tolerance: f64,
+        on_screen: impl Fn(&Annotation) -> bool,
+    ) -> Option<&Annotation> {
         self.items
             .iter()
             .rev()
-            .filter(|a| a.visible && a.shape.distance_to(p) <= tolerance)
+            .filter(|a| a.visible && on_screen(a) && a.shape.distance_to(p) <= tolerance)
             .min_by(|a, b| {
                 let key = |x: &Annotation| {
                     if x.shape.is_area() {

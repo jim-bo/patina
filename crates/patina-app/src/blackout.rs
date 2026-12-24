@@ -9,7 +9,7 @@ use patina_core::annotation::{Annotation, Annotations};
 
 /// The classes `patina_phi::qc` gives its outlines (not built for the web).
 const TISSUE_CLASS: &str = "Tissue";
-const IGNORED_CLASS: &str = "Ignored";
+pub const IGNORED_CLASS: &str = "Ignored";
 
 /// Longest side of the mask, in pixels: finer than the overview the tissue
 /// is outlined on, and small enough for every graphics card.
@@ -23,7 +23,8 @@ pub struct Blackout {
     texture: Option<egui::TextureHandle>,
 }
 
-fn from_qc(a: &Annotation) -> bool {
+/// Whether slide QC outlined `a`.
+pub fn from_qc(a: &Annotation) -> bool {
     a.extra.get("qc").and_then(serde_json::Value::as_bool) == Some(true)
 }
 
