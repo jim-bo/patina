@@ -29,7 +29,9 @@ use patina_api::{Command, CommandResult, Extension, Menu, Registry, Value, Viewe
 
 use crate::series_marks::{Marks, Shape};
 use crate::series_outlines::Outlines;
-use patina_radiology::{Plane, Series, SeriesSource, Window, decode_pixels, presets, render};
+use patina_radiology::{
+    Found, Plane, Series, SeriesSource, Window, decode_pixels, presets, render,
+};
 
 /// Over a network, every this many slices load before those between them.
 const SPREAD: usize = 8;
@@ -185,7 +187,7 @@ impl Gestures {
     }
 }
 
-type Listed = Result<Vec<Series>, String>;
+type Listed = Result<Found, String>;
 #[cfg(not(target_arch = "wasm32"))]
 type Listing = std::pin::Pin<Box<dyn std::future::Future<Output = Listed> + Send>>;
 #[cfg(target_arch = "wasm32")]
@@ -443,7 +445,7 @@ pub struct SeriesView {
     pub insets: [f32; 4],
     /// Outlines of findings, and the one being drawn.
     pub marks: Marks,
-    /// Masks others have published for this scan.
+    /// Masks stored with this scan, and those others have published for it.
     pub outlines: Outlines,
     loaded: Arc<Loaded>,
     texture: Option<(usize, Window, bool, egui::TextureHandle)>,
@@ -483,7 +485,7 @@ impl SeriesView {
         let source: Source = Arc::new(patina_radiology::DiskSource {
             path: path.to_path_buf(),
         });
-        let all = pollster::block_on(source.series()).map_err(|e| e.to_string())?;
+        let all = pollster::block_on(source.find()).map_err(|e| e.to_string())?;
         Self::from_listed(source, all, None, ctx)
     }
 
@@ -498,7 +500,7 @@ impl SeriesView {
         ctx: &egui::Context,
     ) -> Result<Opened, String> {
         let src = source.clone();
-        let mut f: Listing = Box::pin(async move { src.series().await.map_err(|e| e.to_string()) });
+        let mut f: Listing = Box::pin(async move { src.find().await.map_err(|e| e.to_string()) });
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         match f.as_mut().poll(&mut cx) {
             std::task::Poll::Ready(r) => Ok(Opened::Ready(Box::new(Self::from_listed(
@@ -520,11 +522,11 @@ impl SeriesView {
     /// The view of series already listed, loading the first.
     pub fn from_listed(
         source: Source,
-        all: Vec<Series>,
+        found: Found,
         start: Option<usize>,
         ctx: &egui::Context,
     ) -> Result<Self, String> {
-        let all: Vec<Arc<Series>> = all.into_iter().map(Arc::new).collect();
+        let all: Vec<Arc<Series>> = found.series.into_iter().map(Arc::new).collect();
         let Some(series) = all.first().cloned() else {
             return Err(format!("no CT, MR or PET series in {}", source.name()));
         };
@@ -532,6 +534,7 @@ impl SeriesView {
         let index = start.map_or(n / 2, |k| k.min(n.saturating_sub(1)));
         let loaded = Arc::new(Loaded::new(&series, index, loaders(&source)));
         loaded.pump(&source, &series, ctx);
+        let outlines = Outlines::stored(&source, found.outlines, ctx);
         let mut v = Self {
             name: source.name(),
             source,
@@ -549,7 +552,7 @@ impl SeriesView {
             toolbar: true,
             insets: [0.0; 4],
             marks: Marks::default(),
-            outlines: Outlines::default(),
+            outlines,
             loaded,
             texture: None,
             scroll: 0.0,
@@ -786,6 +789,8 @@ impl SeriesView {
             "zoom": self.zoom,
             "marks": self.marks.json(),
             "outlines": self.outlines.json(s),
+            // Stored with the scan, but too many to show.
+            "outlines_left_out": self.outlines.left_out,
             "error": self.failed(),
         })
     }
@@ -821,6 +826,8 @@ impl SeriesView {
             "zoom": self.zoom,
             "marks": self.marks.json(),
             "outlines": self.outlines.json(s),
+            // Stored with the scan, but too many to show.
+            "outlines_left_out": self.outlines.left_out,
             "error": self.failed(),
         })
     }
@@ -950,8 +957,13 @@ impl SeriesView {
                 return Ok(self.outlines.json(self.series()));
             }
             "structure" => {
-                let go = self.outlines.structure(args, &self.all[self.current])?;
-                if let Some(k) = go {
+                if let Some((uid, k)) = self.outlines.structure(args)? {
+                    let mut all = self.all.iter();
+                    if uid != self.series().series_instance_uid
+                        && let Some(i) = all.position(|s| s.series_instance_uid == uid)
+                    {
+                        self.choose(i)?;
+                    }
                     self.set_index(k as i64);
                 }
                 self.ctx.request_repaint();
@@ -1032,7 +1044,6 @@ impl SeriesView {
                 .default_size(260.0)
                 .show(ui, |ui| {
                     ui.add_space(6.0);
-                    ui.heading("Published outlines");
                     egui::ScrollArea::vertical()
                         .auto_shrink(false)
                         .show(ui, |ui| {
@@ -1772,20 +1783,20 @@ impl Extension for SeriesCommands {
                 json!({"sources": {"type": "array", "items": {"type": "string"}, "description": "idc:<CRDC series UUID> of a mask or radiotherapy contours in the Imaging Data Commons' public bucket (idc-nc:<UUID> if the licence is CC BY-NC) or, on the desktop, the path of a DICOM Segmentation or RTSTRUCT file. Replaces those shown before; empty for none"}}),
                 &["sources"],
             ),
-            "Outline what others have already marked on the open series, from their published masks (DICOM Segmentation) and radiotherapy contours (RTSTRUCT). A file shows only on the scan it was drawn on. Returns each one's structures and the slices they are on; status is loading until it has been fetched. Nothing is measured, and nothing is saved.",
+            "Outlines stored with the scan (in its folder, or its study in the project's DICOM archive) show by themselves and are listed by series.state with stored: true; this keeps them. It adds what others have marked on the open series, from their published masks (DICOM Segmentation) and radiotherapy contours (RTSTRUCT). A file shows only on the scan it was drawn on. Returns each one's structures and the slices they are on; status is loading until it has been fetched. Nothing is measured, and nothing is saved.",
         ));
         r.add(with_args(
             "series.structure",
             "Show or go to structure",
             "structure",
             obj(
-                json!({"source": {"type": "string", "description": "One of the sources given to series.outlines"},
+                json!({"source": {"type": "string", "description": "The source of one of the outlines in series.state"},
                        "number": {"type": "integer", "minimum": 1, "description": "The structure's number in that file (default: all of them)"},
                        "on": {"type": "boolean", "description": "Show or hide it"},
                        "go": {"type": "boolean", "description": "Go to the slice that shows most of it, and show it"}}),
                 &["source"],
             ),
-            "Show or hide one structure of the published outlines, or go to the slice that shows most of it.",
+            "Show or hide one structure of the outlines on the scan, published or stored with it, or go to the slice that shows most of it, on whichever series of the study that is.",
         ));
         r.add(with_args(
             "series.touch-window",

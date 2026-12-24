@@ -35,7 +35,9 @@ pub use idc::IdcSource;
 pub use seg::Segmentation;
 #[cfg(not(target_arch = "wasm32"))]
 pub use source::DiskSource;
-pub use source::{SeriesSource, header_from_json, series_from_json};
+pub use source::{
+    Found, SeriesSource, Stored, header_from_json, headers_from_json, series_from_json,
+};
 
 /// What can go wrong reading a series.
 #[derive(Debug, thiserror::Error)]
@@ -60,10 +62,14 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// presentation states and reports.
 const NOT_SLICES: &[&str] = &[
     "1.2.840.10008.5.1.4.1.1.77.1.6", // VL Whole Slide Microscopy
-    "1.2.840.10008.5.1.4.1.1.66.4",   // Segmentation
-    "1.2.840.10008.5.1.4.1.1.66.7",   // Label map segmentation
     "1.2.840.10008.5.1.4.1.1.11.1",   // Grayscale softcopy presentation state
-    "1.2.840.10008.5.1.4.1.1.481.3",  // RT Structure Set
+];
+
+/// SOP classes of outlines drawn on a scan, which [`Published`] reads.
+const OUTLINES: &[&str] = &[
+    "1.2.840.10008.5.1.4.1.1.66.4",  // Segmentation
+    "1.2.840.10008.5.1.4.1.1.66.7",  // Label map segmentation
+    "1.2.840.10008.5.1.4.1.1.481.3", // RT Structure Set
 ];
 
 /// The most files [`scan`] reads, so pointing it at a home folder fails
@@ -298,8 +304,9 @@ pub fn render(plane: &Plane, window: Window, invert: bool) -> Vec<u8> {
 // Finding series
 
 /// Whether `path` is (or holds) radiology DICOM: a DICOM file that is not a
-/// whole-slide image, or a folder whose first DICOM file is one. Cheap: it
-/// reads one file's header.
+/// whole-slide image, or a folder whose first DICOM file is one, past any
+/// outlines. Cheap: it reads one file's header, and those of outlines before
+/// it.
 pub fn is_radiology(path: &Path) -> bool {
     let first = if path.is_dir() {
         first_dicom(path, 0)
@@ -339,7 +346,7 @@ fn sorted_entries(dir: &Path) -> Vec<PathBuf> {
 fn first_dicom(dir: &Path, depth: usize) -> Option<PathBuf> {
     let entries = sorted_entries(dir);
     for p in entries.iter().filter(|p| p.is_file()) {
-        if has_dicm(p) {
+        if has_dicm(p) && !read_header(p).is_ok_and(|h| h.is_outline()) {
             return Some(p.clone());
         }
     }
@@ -406,7 +413,15 @@ impl SliceHeader {
     /// An image of a series to scroll through, not a slide, mask, report
     /// or presentation state.
     pub fn is_slice(&self) -> bool {
-        self.rows > 0 && self.cols > 0 && !NOT_SLICES.contains(&self.sop_class.as_str())
+        self.rows > 0
+            && self.cols > 0
+            && !self.is_outline()
+            && !NOT_SLICES.contains(&self.sop_class.as_str())
+    }
+
+    /// Outlines drawn on a scan: a mask or radiotherapy contours.
+    pub fn is_outline(&self) -> bool {
+        OUTLINES.contains(&self.sop_class.as_str())
     }
 }
 
@@ -536,6 +551,11 @@ fn same_orientation(a: &[f64; 6], b: &[f64; 6]) -> bool {
 /// every DICOM file in its folder are returned, the file's own first.
 /// Series come largest first.
 pub fn scan(path: &Path) -> Result<Vec<Series>> {
+    Ok(find(path)?.series)
+}
+
+/// As [`scan`], with the outlines that lie among the same files.
+pub fn find(path: &Path) -> Result<Found> {
     let (dir, picked) = if path.is_dir() {
         (path.to_path_buf(), None)
     } else if path.is_file() {
@@ -560,6 +580,7 @@ pub fn scan(path: &Path) -> Result<Vec<Series>> {
     }
     let mut groups: BTreeMap<String, Vec<Header>> = BTreeMap::new();
     let mut picked_series = None;
+    let mut outlines = Vec::new();
     for f in &files {
         match read_header(f) {
             Ok(h) if h.is_slice() => {
@@ -568,6 +589,10 @@ pub fn scan(path: &Path) -> Result<Vec<Series>> {
                 }
                 groups.entry(h.series.clone()).or_default().push(h);
             }
+            Ok(h) if h.is_outline() => outlines.push(Stored {
+                key: h.key,
+                title: h.description,
+            }),
             Ok(_) => {}
             Err(e) => log::debug!("radiology scan: {e}"),
         }
@@ -588,7 +613,7 @@ pub fn scan(path: &Path) -> Result<Vec<Series>> {
             .cmp(&first(a))
             .then(b.slices.len().cmp(&a.slices.len()))
     });
-    Ok(series)
+    Ok(Found { series, outlines })
 }
 
 /// The series in a set of image headers from any source, largest first:

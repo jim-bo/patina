@@ -1,7 +1,8 @@
-//! Published outlines on a scan: masks (DICOM Segmentation) and radiotherapy
-//! contours (RT Structure Set) that others drew and shared, on each slice of
-//! the scan they were drawn on. "Mask" below means either.
-//! They are read where they are published, shown as they are, and kept apart
+//! Outlines a scan comes with: masks (DICOM Segmentation) and radiotherapy
+//! contours (RT Structure Set), on each slice of the scan they were drawn on.
+//! "Mask" below means either. Some are stored with the scan, in its folder or
+//! its project's DICOM archive; others are published apart from it.
+//! They are read where they are, shown as they are, and kept apart
 //! from the marks a person or an agent makes in Patina
 //! ([`crate::series_marks`]). Patina measures nothing in them.
 
@@ -10,14 +11,18 @@ use std::sync::{Arc, Mutex};
 
 use egui::{Color32, Pos2, Rect, Stroke, Vec2};
 use patina_api::{Value, json};
-use patina_radiology::seg::{Loop, Placed};
-use patina_radiology::{IdcSource, Published, Series};
+use patina_radiology::seg::{Loop, Placed, Structure};
+use patina_radiology::{IdcSource, Published, Series, Stored};
 
+use crate::series::Source;
 use crate::series_names::Name;
 
 /// Most masks shown at once: a chest CT of LIDC-IDRI has up to 49, one for
 /// each nodule and reader.
 const MOST: usize = 100;
+
+/// A file stored with the scan with more structures than this is listed folded.
+const FOLDED: usize = 8;
 
 /// Colours for structures, told apart on grey and by colour-blind readers.
 /// None is purple, which says an agent made it.
@@ -46,6 +51,8 @@ enum State {
         traced: Traced,
     },
     Failed(String),
+    /// Stored with the scan, but drawn on one that isn't open.
+    Elsewhere,
 }
 
 /// What the catalog says about a mask.
@@ -61,6 +68,8 @@ pub struct About {
 struct Mask {
     source: String,
     about: Option<About>,
+    /// Its title, if it is stored with the scan.
+    stored: Option<String>,
     state: State,
     hidden: BTreeSet<u16>,
 }
@@ -68,7 +77,32 @@ struct Mask {
 /// The masks shown on the open scan.
 #[derive(Default)]
 pub struct Outlines {
+    /// Those stored with the scan come first.
     list: Vec<Mask>,
+    /// Where the scan and what is stored with it come from.
+    scan: Option<Source>,
+    /// How many of those stored with it are too many to show.
+    pub left_out: usize,
+}
+
+/// Read a mask stored with the scan without holding up the window.
+fn load_stored(scan: &Source, key: &str, ctx: &egui::Context) -> Slot {
+    let slot = Slot::default();
+    let (out, ctx) = (slot.clone(), ctx.clone());
+    let (scan, key) = (scan.clone(), key.to_owned());
+    let read = async move {
+        let r = scan.outline(&key).await;
+        let r = r.and_then(|bytes| Published::read(&bytes));
+        if let Ok(mut s) = out.lock() {
+            *s = Some(r.map_err(|e| e.to_string()));
+        }
+        ctx.request_repaint();
+    };
+    #[cfg(target_arch = "wasm32")]
+    wasm_bindgen_futures::spawn_local(read);
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::spawn(move || pollster::block_on(read));
+    slot
 }
 
 /// Fetch and read a mask without holding up the window.
@@ -114,15 +148,40 @@ fn load(source: &str, ctx: &egui::Context) -> Result<Slot, String> {
 }
 
 impl Outlines {
-    /// Show the masks at `args.sources`, keeping those already here.
+    /// The masks stored with the scan being opened.
+    pub fn stored(scan: &Source, found: Vec<Stored>, ctx: &egui::Context) -> Self {
+        let left_out = found.len().saturating_sub(MOST);
+        let list = found.into_iter().take(MOST).map(|s| Mask {
+            state: State::Loading(load_stored(scan, &s.key, ctx)),
+            source: s.key,
+            about: None,
+            stored: Some(s.title),
+            hidden: BTreeSet::new(),
+        });
+        Self {
+            list: list.collect(),
+            scan: Some(scan.clone()),
+            left_out,
+        }
+    }
+
+    /// Show the masks at `args.sources`, keeping those already here and those
+    /// stored with the scan.
     pub fn open(&mut self, args: &Value, ctx: &egui::Context) -> Result<(), String> {
         let sources: Vec<String> =
             serde_json::from_value(args["sources"].clone()).map_err(|e| format!("sources: {e}"))?;
         if sources.len() > MOST {
             return Err(format!("at most {MOST} masks show at once"));
         }
-        let mut list = Vec::new();
+        let mut list: Vec<Mask> = Vec::new();
         for source in sources {
+            if self
+                .list
+                .iter()
+                .any(|m| m.stored.is_some() && m.source == source)
+            {
+                continue;
+            }
             if list.iter().any(|m: &Mask| m.source == source) {
                 continue;
             }
@@ -137,11 +196,14 @@ impl Outlines {
                     state: State::Loading(load(&source, ctx)?),
                     source,
                     about: None,
+                    stored: None,
                     hidden: BTreeSet::new(),
                 },
             });
         }
-        self.list = list;
+        self.list.retain(|m| m.stored.is_some());
+        self.again(ctx);
+        self.list.extend(list);
         Ok(())
     }
 
@@ -167,9 +229,14 @@ impl Outlines {
     /// Read again those that failed.
     pub fn again(&mut self, ctx: &egui::Context) {
         for m in &mut self.list {
-            if matches!(m.state, State::Failed(_))
-                && let Ok(slot) = load(&m.source, ctx)
-            {
+            if !matches!(m.state, State::Failed(_)) {
+                continue;
+            }
+            let slot = match (&m.stored, &self.scan) {
+                (Some(_), Some(scan)) => Ok(load_stored(scan, &m.source, ctx)),
+                _ => load(&m.source, ctx),
+            };
+            if let Ok(slot) = slot {
                 m.state = State::Loading(slot);
             }
         }
@@ -188,6 +255,13 @@ impl Outlines {
             let Some(read) = slot.lock().ok().and_then(|mut s| s.take()) else {
                 continue;
             };
+            if m.stored.is_some()
+                && let Ok(seg) = &read
+                && !all.iter().any(|s| s.series_instance_uid == seg.series())
+            {
+                m.state = State::Elsewhere;
+                continue;
+            }
             let placed = read.and_then(|seg| {
                 let s = all
                     .iter()
@@ -197,19 +271,29 @@ impl Outlines {
                 let mask = seg.place(s).map_err(|e| e.to_string())?;
                 Ok((Box::new(mask), s.series_instance_uid.clone()))
             });
+            // Software often outlines everything in the body, which buries the
+            // scan: what it made waits to be asked for.
+            if let (Some(_), Ok((mask, _))) = (&m.stored, &placed) {
+                let by_software = mask.structures().iter().filter(|s| s.made == "AUTOMATIC");
+                m.hidden = by_software.map(|s| s.number).collect();
+            }
             m.state = match placed {
                 Ok((mask, series)) => State::Ready {
                     mask,
                     series,
                     traced: Mutex::default(),
                 },
-                Err(e) => State::Failed(e),
+                Err(e) => {
+                    // What shows it says this already.
+                    let why = e.strip_prefix("These outlines can't be shown: ");
+                    State::Failed(why.unwrap_or(&e).to_owned())
+                }
             };
         }
     }
 
-    /// Show, hide or find a structure; gives the slice to go to.
-    pub fn structure(&mut self, args: &Value, on: &Series) -> Result<Option<usize>, String> {
+    /// Show, hide or find a structure; gives the series and slice to go to.
+    pub fn structure(&mut self, args: &Value) -> Result<Option<(String, usize)>, String> {
         let source = args["source"].as_str().ok_or("give source")?;
         let m = self
             .list
@@ -227,11 +311,9 @@ impl Outlines {
         let which = number.map_or(all, |n| vec![n]);
         let go = args["go"].as_bool() == Some(true);
         let slice = if go {
-            if *series != on.series_instance_uid {
-                return Err("these outlines are on another series of this study".into());
-            }
             let k = which.iter().find_map(|n| mask.best_slice(*n));
-            Some(k.ok_or("that structure is on no slice of this scan")?)
+            let k = k.ok_or("that structure is on no slice of this scan")?;
+            Some((series.clone(), k))
         } else {
             None
         };
@@ -251,12 +333,26 @@ impl Outlines {
             .iter()
             .zip(&names)
             .map(|(m, names)| match &m.state {
-                State::Loading(_) => json!({ "source": m.source, "status": "loading" }),
-                State::Failed(e) => json!({ "source": m.source, "status": "failed", "error": e }),
+                State::Loading(_) => {
+                    json!({ "source": m.source, "stored": m.stored.is_some(), "status": "loading" })
+                }
+                State::Failed(e) => json!({
+                    "source": m.source,
+                    "stored": m.stored.is_some(),
+                    // Nothing in it is an answer, not a failure.
+                    "status": if e.ends_with("it is empty") { "empty" } else { "failed" },
+                    "title": m.stored,
+                    "error": e,
+                }),
+                State::Elsewhere => {
+                    json!({ "source": m.source, "stored": true, "status": "elsewhere" })
+                }
                 State::Ready { mask, series, .. } => json!({
                     "source": m.source,
+                    "stored": m.stored.is_some(),
                     "status": "ready",
                     "title": mask.description(),
+                    "how": how(mask.structures()),
                     "here": *series == on.series_instance_uid,
                     // Places in the mask that no slice of the scan shows.
                     "off_slices": mask.unplaced,
@@ -361,9 +457,35 @@ impl Outlines {
     }
 }
 
+/// How a mask was made, going by what its file says of each structure.
+fn how(all: &[Structure]) -> String {
+    let every = |made: &str| all.iter().all(|s| s.made == made);
+    let any = |made: &str| all.iter().any(|s| s.made == made);
+    let known = |s: &Structure| ["AUTOMATIC", "SEMIAUTOMATIC", "MANUAL"].contains(&&*s.made);
+    if !all.iter().all(known) {
+        return "The file doesn't say how it was made.".into();
+    }
+    let programs: BTreeSet<&str> = all.iter().map(|s| &*s.program).collect();
+    let program = match programs.first() {
+        Some(p) if programs.len() == 1 && !p.is_empty() && !every("MANUAL") => format!(" ({p})"),
+        _ => String::new(),
+    };
+    let words = if every("MANUAL") {
+        "drawn by hand"
+    } else if every("AUTOMATIC") {
+        "made by software"
+    } else if !any("MANUAL") {
+        "made by software with a person's help"
+    } else {
+        "partly drawn by hand and partly made by software"
+    };
+    format!("The file says it was {words}{program}.")
+}
+
 /// What to call each structure of each mask read: its own name or, where
-/// that is not enough to tell it from another, the mask's title (each LIDC
-/// nodule's structure is "Nodule"), who drew it, or a number.
+/// that is not enough to tell it from another, the title of a mask of just
+/// that one (each LIDC nodule's structure is "Nodule"), who drew it, or a
+/// number.
 fn names(list: &[Mask]) -> Vec<Vec<String>> {
     let read = |m: &Mask| match &m.state {
         State::Ready { mask, .. } => mask
@@ -405,7 +527,8 @@ fn names(list: &[Mask]) -> Vec<Vec<String>> {
                         .iter()
                         .enumerate()
                         .any(|(k, o)| k != i && o.iter().any(|x| x.0 == *name));
-                    if elsewhere && !title.is_empty() {
+                    // The title says which only where it stands for one.
+                    if elsewhere && mine.len() == 1 && !title.is_empty() {
                         title.to_owned()
                     } else {
                         name.clone()
@@ -429,8 +552,20 @@ pub fn list_ui(
     let mut color = 0;
     let mut heading: Option<&About> = None;
     let names = names(&outlines.list);
-    let mut loading = 0;
+    let (mut loading, mut elsewhere) = (0, 0);
+    let mut section = None;
     for (m, names) in outlines.list.iter().zip(&names) {
+        let title = match m.stored {
+            Some(_) => "Outlines stored with the scan",
+            None => "Published outlines",
+        };
+        if section != Some(title) {
+            if section.is_some() {
+                ui.add_space(12.0);
+            }
+            ui.heading(title);
+            section = Some(title);
+        }
         if m.about.is_some() && heading != m.about.as_ref() {
             let a = m.about.as_ref()?;
             ui.add_space(6.0);
@@ -453,8 +588,14 @@ pub fn list_ui(
                 ui.label(egui::RichText::new("Nothing is outlined on this scan.").small());
                 continue;
             }
+            State::Elsewhere => {
+                elsewhere += 1;
+                continue;
+            }
             State::Failed(e) => {
-                ui.label(egui::RichText::new(format!("One could not be shown: {e}")).small());
+                let which = m.stored.as_deref().filter(|t| !t.is_empty());
+                let which = which.unwrap_or("One");
+                ui.label(egui::RichText::new(format!("{which} could not be shown: {e}")).small());
                 if ui.small_button("Try again").clicked() {
                     asked = Some(("outlines", json!(null)));
                 }
@@ -462,9 +603,46 @@ pub fn list_ui(
             }
             State::Ready { mask, series, .. } => (mask, series),
         };
+        let count = mask.structures().len();
+        let mut unfolded = true;
+        if m.stored.is_some() {
+            ui.add_space(6.0);
+            let title = match mask.description() {
+                "" => "Untitled",
+                t => t,
+            };
+            let mut any = m.hidden.len() < count;
+            if ui
+                .checkbox(&mut any, egui::RichText::new(title).strong())
+                .on_hover_text("Show or hide all of these outlines")
+                .changed()
+            {
+                asked = Some(("structure", json!({ "source": m.source, "on": any })));
+            }
+            ui.label(egui::RichText::new(how(mask.structures())).small());
+            if count > FOLDED {
+                let id = ui.scope_id().with(("outlines", &m.source));
+                unfolded = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+                let words = if unfolded {
+                    "Hide the list"
+                } else {
+                    "List them"
+                };
+                if ui
+                    .small_button(format!("{words} ({count})"))
+                    .on_hover_text(title)
+                    .clicked()
+                {
+                    ui.data_mut(|d| d.insert_temp(id, !unfolded));
+                }
+            }
+        }
         for (s, name) in mask.structures().iter().zip(names) {
             let c = COLORS[color % COLORS.len()];
             color += 1;
+            if !unfolded {
+                continue;
+            }
             let mut slices = mask.slices(s.number);
             let first = slices.next();
             let last = slices.last().or(first);
@@ -494,11 +672,12 @@ pub fn list_ui(
                     format!("slices {} to {}", a + 1, b + 1)
                 };
                 let row = ui
-                    .add_enabled(here, egui::Button::new(name).frame(false).truncate())
-                    .on_hover_text(format!(
-                        "{name}, {at}. Go to the slice that shows most of it"
-                    ))
-                    .on_disabled_hover_text("On another series of this study");
+                    .add(egui::Button::new(name).frame(false).truncate())
+                    .on_hover_text(if here {
+                        format!("{name}, {at}. Go to the slice that shows most of it")
+                    } else {
+                        format!("{name}, on another series of this study. Go to it")
+                    });
                 if row.clicked() {
                     asked = Some((
                         "structure",
@@ -513,6 +692,15 @@ pub fn list_ui(
             ui.spinner();
             ui.weak(format!("Loading {loading} more"));
         });
+    }
+    if elsewhere > 0 {
+        ui.weak(format!("{elsewhere} more on scans that aren't open here"));
+    }
+    if outlines.left_out > 0 {
+        ui.weak(format!(
+            "{} more are stored, but only {MOST} show at once",
+            outlines.left_out
+        ));
     }
     asked
 }

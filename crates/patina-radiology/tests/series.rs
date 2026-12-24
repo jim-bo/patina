@@ -1,7 +1,7 @@
 //! Scan, sort and decode a synthetic CT series written as real DICOM files.
 
-use patina_radiology::testing::{Phantom, phantom_hu, write_phantom};
-use patina_radiology::{Window, decode_slice, is_radiology, presets, render, scan};
+use patina_radiology::testing::{Phantom, phantom_hu, write_contours, write_mask, write_phantom};
+use patina_radiology::{Window, decode_slice, find, is_radiology, presets, render, scan};
 
 #[test]
 fn slices_sort_by_position_and_decode_to_hu() {
@@ -109,6 +109,26 @@ fn a_file_opens_its_own_series_first() {
     assert_eq!(both[0].slices.len(), 8, "largest first");
     let one = scan(&b_paths[0]).unwrap();
     assert_eq!(one[0].description, "Second");
+}
+
+#[test]
+fn outlines_among_the_files_are_found_apart_from_the_series() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = Phantom::default();
+    // Named so that a mask is the first file of the folder.
+    let (mask, contours) = (dir.path().join("a.dcm"), dir.path().join("b.dcm"));
+    write_mask(&mask, &p, "MANUAL").unwrap();
+    write_contours(&contours, &p).unwrap();
+    assert!(!is_radiology(dir.path()), "outlines alone are no scan");
+    let slices = write_phantom(&dir.path().join("ct"), &p).unwrap();
+    assert!(is_radiology(dir.path()));
+    let all = find(dir.path()).unwrap();
+    assert_eq!(all.series.len(), 1);
+    assert_eq!(all.series[0].slices.len(), p.slices);
+    let keys: Vec<_> = all.outlines.iter().map(|o| o.key.as_str()).collect();
+    assert_eq!(keys, [mask.to_str().unwrap(), contours.to_str().unwrap()]);
+    // One file brings what lies beside it, not the folders above.
+    assert!(find(&slices[0]).unwrap().outlines.is_empty());
 }
 
 #[test]
