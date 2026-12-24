@@ -1623,6 +1623,11 @@ mod tests {
                 actual: 2
             }
         ));
+        // Refused for good, unlike a server that is down.
+        assert!(
+            matches!(status_error(400, r#"{"error":"bad request","message":"no"}"#), PatinaError::Invalid(m) if m == "no")
+        );
+        assert!(matches!(status_error(502, ""), PatinaError::Backend(_)));
         assert!(matches!(status_error(401, "plain"), PatinaError::Unauthorized(m) if m == "plain"));
     }
 }

@@ -72,11 +72,16 @@ fn lab(level: PermissionLevel) -> Lab {
 /// [`lab`], with the server's records in files or, with `documents`, in a
 /// document database.
 fn lab_on(level: PermissionLevel, documents: bool) -> Lab {
+    lab_with(level, documents, Config::default())
+}
+
+/// [`lab_on`], with the rest of the server's settings from `cfg`.
+fn lab_with(level: PermissionLevel, documents: bool, cfg: Config) -> Lab {
     let data = tempfile::tempdir().unwrap();
     let cfg = Config {
         data_dir: data.path().to_path_buf(),
         name: "Lab server".into(),
-        ..Config::default()
+        ..cfg
     };
     let server = Arc::new(if documents {
         let files = Folder::new(&data.path().join("files"));
@@ -981,6 +986,70 @@ fn offline_changes_wait() {
     let sync = h.state().state_json()["sync"].clone();
     assert_eq!(sync["state"], "offline", "{sync}");
     assert_eq!(sync["waiting"], 1, "{sync}");
+}
+
+/// The server refuses a save (issue 446): the message says so and stays, the
+/// shape stays on the slide, and the next change is tried again.
+#[test]
+fn a_refused_shape_says_so_until_it_is_saved() {
+    let mut cfg = Config::default();
+    cfg.limits.max_features_per_slide = 2;
+    let lab = lab_with(PermissionLevel::ReadAnnotate, false, cfg);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    let add = |h: &mut Harness<'_, ViewerApp>, name: &str| {
+        run(
+            h,
+            "objects.add",
+            json!({ "rectangle": [500, 500, 200, 100], "name": name }),
+        );
+        autosave(h);
+        // The message comes up in the next frame.
+        h.run_steps(2);
+        h.state().state_json()["sync"].clone()
+    };
+    assert_eq!(add(&mut h, "first")["state"], "saved");
+    assert_eq!(add(&mut h, "second")["state"], "saved");
+    let sync = add(&mut h, "third");
+    assert_eq!(sync["state"], "refused", "{sync}");
+    assert_eq!(sync["waiting"], 1, "{sync}");
+    let one = "1 change to the annotations on \u{201c}Demo slide\u{201d} is not saved";
+    h.get_by_label_contains(one);
+    h.get_by_label("1 change not saved");
+    // One message, however many are waiting.
+    assert_eq!(add(&mut h, "fourth")["waiting"], 2);
+    h.get_by_label_contains("2 changes to the annotations");
+    assert!(h.query_by_label_contains(one).is_none());
+
+    // A save elsewhere is taken in without losing what waits here.
+    alice_adds(&lab, "alice-2", 800.0);
+    push(&lab, "annotations", None);
+    for _ in 0..200 {
+        h.step();
+        if h.state().state_json()["annotations"] == 6 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let n = names(&mut h);
+    assert!(n.contains(&"third".to_owned()), "{n:?}");
+
+    // Back within the limit: saved, and the message goes.
+    let all = run(&mut h, "objects.get", json!({}));
+    let extra: Vec<&Value> = all["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| ["third", "fourth"].contains(&f["properties"]["name"].as_str().unwrap_or("")))
+        .map(|f| &f["id"])
+        .collect();
+    run(&mut h, "edit.delete", json!({ "ids": extra }));
+    autosave(&mut h);
+    let sync = h.state().state_json()["sync"].clone();
+    assert_eq!(sync["state"], "saved", "{sync}");
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("not saved").is_none());
 }
 
 /// Detections: the newest run wins. A run saved elsewhere replaces what a
