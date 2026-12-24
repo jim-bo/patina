@@ -63,6 +63,8 @@ Every key of a provider block:
 | `groups_claim` | `groups` | A list of strings or one string; dots reach into objects |
 | `allow_signup` | `true` | Create a Patina user at first sign-in. With `false` an administrator links accounts first |
 | `required_groups` | none | Only people with one of these values in the groups claim may sign in |
+| `allowed_emails` | none | Only people whose e-mail address the provider has confirmed and this list names may sign in (below) |
+| `allowed_emails_help` | none | What someone left out is told to do, such as whom to write to |
 | `sync_on_login` | `true` | Each sign-in re-applies the mapping (see below) |
 | `ca_file` | system trust store | A PEM CA certificate for a provider with an in-house CA |
 | `map` | none | Group mapping rules (below) |
@@ -75,6 +77,25 @@ through the provider instead of getting a new account, link it by hand:
 ```sh
 patina-server --data /srv/patina user link alice https://sso.example.org/realms/hospital 0b6c1e1a-...
 ```
+
+## Letting in institutions
+
+On a server open to more than one institution, `allowed_emails` says who may
+sign in: a whole institution, or single people.
+
+```toml
+allowed_emails = ["@hospital.org", "@research.hospital.org", "jo@example.com"]
+allowed_emails_help = "To add your institution, write to help@example.org."
+```
+
+- The provider must say the address is confirmed (`email_verified` in the ID
+  token). Without that nobody gets in, whatever their address.
+- `@hospital.org` does not cover `@research.hospital.org`: list both.
+- The list is checked at every sign-in. Taking an address off it does not end
+  a sign-in that is already open, which lasts 7 days at most; disable the
+  account to end it at once.
+- Someone left out gets no account, and `login_refused` goes into the audit
+  log.
 
 ## Mapping groups
 

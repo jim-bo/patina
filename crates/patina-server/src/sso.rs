@@ -359,6 +359,34 @@ impl Server {
             .await;
             return Err("Your account is not in a group allowed to use this server.".into());
         }
+        if !cfg.allowed_emails.is_empty() {
+            let refused = match &id.email {
+                None => Some((
+                    "no confirmed e-mail address",
+                    format!("{pid} sent no confirmed e-mail address for your account."),
+                )),
+                Some(m) if !oidc::email_allowed(&cfg.allowed_emails, m) => Some((
+                    "e-mail address not allowed",
+                    format!(
+                        "{m} can't sign in here: neither the address nor its institution is on \
+                         this server's list yet."
+                    ),
+                )),
+                Some(_) => None,
+            };
+            if let Some((reason, message)) = refused {
+                audit(
+                    &id.login,
+                    "login_refused",
+                    None,
+                    json!({ "provider": pid, "reason": reason }),
+                )
+                .await;
+                return Err(format!("{message} {}", cfg.allowed_emails_help)
+                    .trim_end()
+                    .to_owned());
+            }
+        }
         let user = match self
             .db
             .user_by_oidc(&id.issuer, &id.subject)

@@ -269,6 +269,9 @@ them on; a zero means no limit.
 # Behind Cloudflare Tunnel every request arrives from 127.0.0.1; take the
 # caller's address from CF-Connecting-IP instead (only from loopback).
 trusted_proxy = "cloudflare"
+# Or "worker": the server sits behind another site, and answers only requests
+# that carry the secret in this file (its first line, 32 characters or more).
+# proxy_secret_file = "/etc/patina/proxy.secret"
 # Refuse every change (503) while signing in still works: for upgrades,
 # backups or an incident.
 read_only = false
@@ -306,6 +309,12 @@ tiles_burst = 400
 mcp_per_minute = 60
 ```
 
+- **Behind another site.** With `trusted_proxy = "worker"`, the site in
+  front sends each request on with two headers of its own:
+  `X-Patina-Proxy-Secret`, the secret, and `X-Patina-Visitor`, the visitor's
+  address, which the limits count by. A request without the secret gets a 403
+  whatever it asks for, so nobody can use the server's own address to go
+  around the site. The site must drop both headers from what visitors send.
 - **Personal projects.** With `personal_groups`, a project made without
   naming a group goes to the person's own group. Administrators have none:
   what they make is shared and kept. Opening, reading or changing a project
