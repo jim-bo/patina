@@ -1,0 +1,20 @@
+rule = "AI-4"
+title = "Keep following lets an agent move your screen from then on"
+issue = 364
+start = "multiplex"
+agents_ask = true
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" }, agent = true }
+
+[[steps]]
+click = "Keep following"
+expect = { "open" = "Demo slide" }
+
+[[steps]]
+wait = 6
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo multiplex" }, agent = true }
+expect = { "open" = "Demo multiplex" }
+not_see = ["Go there"]

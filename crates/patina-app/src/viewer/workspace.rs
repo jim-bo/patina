@@ -804,7 +804,7 @@ impl ViewerApp {
 
     fn notes_card(&mut self, ui: &mut egui::Ui, at: ERect) {
         let st = &mut self.state;
-        let follow = st.follow_agent;
+        let (follow, asks) = (st.follow_agent, st.agents_ask);
         let Some(s) = &mut st.slide else { return };
         let mpp = s.info.microns_per_pixel;
         let pending = &mut self.pending;
@@ -818,7 +818,7 @@ impl ViewerApp {
             12,
             |ui| {
                 let row = ui.max_rect();
-                crate::notes::panel(ui, &mut s.notes, mpp, follow, pending);
+                crate::notes::panel(ui, &mut s.notes, mpp, follow, asks, pending);
                 let corner = ERect::from_min_size(
                     Pos2::new(row.right() - 28.0, row.top()),
                     EVec2::splat(28.0),
