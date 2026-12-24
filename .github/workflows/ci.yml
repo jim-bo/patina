@@ -118,7 +118,7 @@ jobs:
     name: fmt and clippy
     needs: changes
     if: needs.changes.outputs.rust == 'true'
-    runs-on: ${{ fromJSON(needs.changes.outputs.machines).lint }}
+    runs-on: ubuntu-latest
     # Building Patina must not need cmake: a dependency whose build script
     # runs it fails here. The `cmake` crate reads this variable.
     env:
@@ -128,16 +128,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - uses: ./.github/actions/namespace-cache
-        if: needs.changes.outputs.cloud == 'namespace'
       - uses: Swatinem/rust-cache@v2
-        if: needs.changes.outputs.cloud == 'github'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --features patina-server/firestore,patina-server/postgres -- -D warnings
-      - if: needs.changes.outputs.cloud == 'namespace'
-        run: scripts/source-times.sh save
       # A test of patina-core that reads every crate's code, so it belongs to
       # any change. It uses only the standard library and builds in a second.
       - name: Documentation the code names exists
@@ -273,7 +268,7 @@ jobs:
     name: registration tests
     needs: changes
     if: needs.changes.outputs.register == 'true'
-    runs-on: ${{ fromJSON(needs.changes.outputs.machines).register }}
+    runs-on: ubuntu-latest
     # Patina's own image code runs unoptimised in the ci profile; optimised,
     # these tests take a third less time. Only here: elsewhere compiling it
     # so costs more than it saves.
@@ -285,10 +280,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: ./.github/actions/namespace-cache
-        if: needs.changes.outputs.cloud == 'namespace'
       - uses: Swatinem/rust-cache@v2
-        if: needs.changes.outputs.cloud == 'github'
         with:
           key: ci-profile
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -297,8 +289,6 @@ jobs:
           tool: nextest
       - name: Compile the tests
         run: cargo nextest run --cargo-profile ci -p patina-register $FAST --no-run
-      - if: needs.changes.outputs.cloud == 'namespace'
-        run: scripts/source-times.sh save
       - name: Test registration
         run: cargo nextest run --cargo-profile ci -p patina-register $FAST --no-fail-fast
       - name: Documentation examples

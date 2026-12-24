@@ -24,21 +24,22 @@ export const GITHUB = Object.fromEntries(
   ["lint", "test", "register", "app1", "app2", "app3", "app4"].map((job) => [job, "ubuntu-latest"]),
 );
 
-// Together they fit the 32 processors Namespace's smallest plan runs at once.
-// Each has a cache volume of its own (cpus x GB of memory, GB of volume),
+// Only the jobs that decide how long a pull request waits. Clippy and the
+// registration tests are done well before them on GitHub's machines too.
+// Namespace's smallest plan runs 32 processors at once; these take 24.
+// Each has a cache volume of its own (its size in GB),
 // because the last job to finish replaces the whole volume. A volume that
 // overflows starts empty again; an app machine's target/ takes 21 GB.
-const machine = (job, shape, gb) => [
-  `nscloud-ubuntu-26.04-amd64-${shape}-with-cache`,
+const machine = (job, gb) => [
+  "nscloud-ubuntu-26.04-amd64-8x16-with-cache",
   `nscloud-cache-tag-patina-${job}`,
   `nscloud-cache-size-${gb}gb`,
 ];
 export const NAMESPACE = {
-  lint: machine("lint", "4x8", 20),
-  test: machine("test", "8x16", 40),
-  register: machine("register", "4x8", 20),
-  app1: machine("app1", "8x16", 50),
-  app2: machine("app2", "8x16", 50),
+  ...GITHUB,
+  test: machine("test", 40),
+  app1: machine("app1", 50),
+  app2: machine("app2", 50),
 };
 
 /** "namespace" or "github", for the variable's value, a day and what started the run. */

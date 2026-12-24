@@ -23,7 +23,8 @@ test("only pull requests use Namespace", () => {
 test("both kinds of machine cover the same jobs", () => {
   const shares = (on) => Array.from({ length: APP_MACHINES[on] }, (_, i) => `app${i + 1}`);
   assert.deepEqual(Object.keys(GITHUB), ["lint", "test", "register", ...shares("github")]);
-  assert.deepEqual(Object.keys(NAMESPACE), ["lint", "test", "register", ...shares("namespace")]);
+  for (const job of ["lint", "test", "register", ...shares("namespace")]) assert.ok(NAMESPACE[job], job);
+  assert.deepEqual(Object.keys(NAMESPACE).filter((job) => Array.isArray(NAMESPACE[job])), ["test", "app1", "app2"]);
   const run = (on) => execFileSync("node", ["scripts/runners.mjs", "--on", on], { encoding: "utf8", env: { PATH: process.env.PATH } });
   assert.match(run("namespace"), /^cloud=namespace\nmachines=\{.*\}\napp_machines=2\n$/);
   assert.match(run("github"), /^cloud=github\n.*"lint":"ubuntu-latest"/);
