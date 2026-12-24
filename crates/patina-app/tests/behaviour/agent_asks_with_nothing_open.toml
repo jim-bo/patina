@@ -1,0 +1,16 @@
+rule = "AI-6"
+title = "An agent asks on the same card when no slide is open"
+issue = 364
+start = "nothing"
+agents_ask = true
+
+[[steps]]
+run = { command = "file.demo", agent = true }
+only = []
+see = ["wants to open a demo slide"]
+told = ""
+
+[[steps]]
+click = "Go there"
+not_see = ["Go there"]
+told = "\"ok\":true"

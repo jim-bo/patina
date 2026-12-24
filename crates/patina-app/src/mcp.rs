@@ -55,7 +55,9 @@ notes_ask asks the person a question and waits for the answer (up to timeout sec
 When they ask you to stay on a slide, loop notes_wait: it returns when they reply, ask you something, \
 review a finding, or pause, resume or stop you. If they pause you, your calls wait; if they stop you, \
 stop working on that slide and tell your user. \
-A reply with moved: false means the person turned Follow off: their slide, view and place stayed as they were, \
+The person's screen is theirs: unless they turned Follow on, a call that opens a slide or project or goes to another place \
+puts a card on their screen and waits up to 50 seconds for their answer, so tell your user to look at Patina. \
+A reply with moved: false means their slide, view and place stayed as they were, \
 so don't go on as if yours had opened.";
 
 /// The MCP tool name for a command id.

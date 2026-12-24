@@ -1,0 +1,31 @@
+rule = "AI-6"
+title = "Stay here moves nothing and tells the agent, and so does no answer"
+issue = 364
+start = "multiplex"
+agents_ask = true
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" }, agent = true }
+
+[[steps]]
+click = "Stay here"
+expect = { "open" = "Demo multiplex" }
+only = []
+not_see = ["Go there"]
+told = "chose to stay"
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" }, agent = true }
+see = ["Go there"]
+
+[[steps]]
+wait = 51
+only = []
+not_see = ["Go there"]
+told = "didn't answer in time"
+
+# Looking elsewhere on the slide shows as a box and is no question.
+[[steps]]
+run = { command = "view.set", args = { center = [100, 100], zoom = 2 }, agent = true }
+not_see = ["Go there"]
+told = "Follow is off"

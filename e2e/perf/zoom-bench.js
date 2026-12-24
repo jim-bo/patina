@@ -91,7 +91,7 @@
       const before = tileEntries().length;
       const bytesBefore = tileEntries().reduce((a, e) => a + (e.transferSize || e.encodedBodySize || 0), 0);
       const t0 = performance.now();
-      await patina.run("view.set", { center, zoom });
+      await patina.act("view.set", { center, zoom });
       const ms = await settle(quietMs, timeoutMs);
       const ents = tileEntries().slice(before);
       const bytes = tileEntries().reduce((a, e) => a + (e.transferSize || e.encodedBodySize || 0), 0) - bytesBefore;
@@ -108,7 +108,7 @@
     }
 
     // Continuous zoom out and back in about the same point.
-    await patina.run("view.set", { center, zoom: 0.5 });
+    await patina.act("view.set", { center, zoom: 0.5 });
     await settle(quietMs, timeoutMs);
     const z0 = 0.5, z1 = 0.02;
     let busy = false;
@@ -118,16 +118,16 @@
       const u = f < 0.5 ? f * 2 : 2 - f * 2;
       const zoom = z0 * Math.pow(z1 / z0, u);
       busy = true;
-      patina.run("view.set", { center, zoom }).finally(() => (busy = false));
+      patina.act("view.set", { center, zoom }).finally(() => (busy = false));
     });
 
-    await patina.run("view.set", { center, zoom: 0.25 });
+    await patina.act("view.set", { center, zoom: 0.25 });
     await settle(quietMs, timeoutMs);
     const pan = await frames(animSeconds, (t) => {
       if (busy) return;
       busy = true;
       patina
-        .run("view.set", { center: [center[0] + 6000 * Math.sin(t * 1.5), center[1]], zoom: 0.25 })
+        .act("view.set", { center: [center[0] + 6000 * Math.sin(t * 1.5), center[1]], zoom: 0.25 })
         .finally(() => (busy = false));
     });
     obs.disconnect();

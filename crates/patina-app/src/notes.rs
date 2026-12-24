@@ -8,6 +8,7 @@
 //! rejects findings. A project slide's notes are saved with the slide in
 //! the project; elsewhere they last until the slide is closed.
 
+use crate::ask::{Answer, Ask};
 use patina_api::{Command, Extension, Layer, Menu, Registry, Viewer};
 use patina_core::notes::{
     self, Anchor, AnchorArg, Applied, Author, Confidence, Control, Decision, Kind, NoteSet, Op,
@@ -146,6 +147,8 @@ pub trait NotesHost: Viewer {
     /// Whether an agent's view changes move the person's view.
     fn follow(&self) -> bool;
     fn set_follow(&mut self, on: bool);
+    /// The agent's question whether it may move the screen, while one is up.
+    fn ask_slot(&mut self) -> &mut Option<Ask>;
     /// Add an annotation as `objects.add` does; its id.
     fn add_annotation(&mut self, args: &Value) -> Result<String, String>;
     /// Everywhere agents have looked on the open slide, when it is on a
@@ -723,6 +726,12 @@ fn control<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Stri
     ))
 }
 
+/// The name of the window's agent, for the card it asks on.
+pub fn agent_name<H: NotesHost + ?Sized>(h: &H) -> String {
+    let name = h.notes_ref().and_then(|n| n.agent_name.clone());
+    name.unwrap_or_else(|| "An agent".into())
+}
+
 /// The agent the window's calls come from, as its notes name it.
 fn window_agent<H: NotesHost + ?Sized>(h: &H) -> Author {
     let name = h
@@ -835,6 +844,20 @@ pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<V
             h.set_follow(on);
             Ok(json!({ "on": on }))
         }
+        "let-move" => {
+            if !h.by_person() {
+                return Err("only the person answers whether you may move their screen".into());
+            }
+            let answer = args["answer"].as_str().and_then(Answer::parse);
+            let answer = answer.ok_or("answer is go, follow or stay")?;
+            let ask = h.ask_slot().as_mut().ok_or("no agent is asking")?;
+            // A page may answer a question that was replaced meanwhile.
+            if args["ask"].as_u64().is_some_and(|id| id != ask.id) {
+                return Err("the agent is asking something else now".into());
+            }
+            ask.answer = Some(answer);
+            Ok(Value::Null)
+        }
         "trail" => {
             let on = args["on"]
                 .as_bool()
@@ -864,7 +887,7 @@ pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<V
     }
 }
 
-/// What a command does to the window of someone who turned Follow off.
+/// What a command does to the window of someone with Follow off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Moves {
     /// It leaves the slide, the view and the place alone.
@@ -986,9 +1009,9 @@ pub fn moves(id: &str, args: &Value, project_open: bool) -> Moves {
 /// What an agent is told instead of command `id` moving the screen.
 pub fn not_moved(id: &str) -> Value {
     let why = if id == "view.set" {
-        "The person turned Follow off, so your view changes show as a box on their slide and don't move their view. screenshot with region looks at a region without moving it."
+        "Follow is off, so your view changes show as a box on their slide and don't move their view. screenshot with region looks at a region without moving it."
     } else {
-        "The person turned Follow off, so you can't switch their slide, view or place. This command did nothing, and your other calls still act on the slide that was open before it. Ask the person to do it, or to turn Follow on in the Notes panel."
+        "Follow is off, so you can't switch their slide, view or place. This command did nothing, and your other calls still act on the slide that was open before it. Ask the person to do it, or to turn Follow on in the Notes panel."
     };
     json!({ "moved": false, "why": why })
 }
@@ -1055,8 +1078,11 @@ impl Extension for NotesCommands {
                 json!({"type": "object", "properties": props, "required": req}),
                 move |v: &mut dyn Viewer, args: &Value| v.notes(op, args),
             )
-            .needs_slide()
             .describe(describe);
+            // An agent can ask to open a slide while none is.
+            if !matches!(id, "notes.follow" | "notes.let-move") {
+                c = c.needs_slide();
+            }
             if read_only {
                 c = c.read_only();
             }
@@ -1213,7 +1239,18 @@ impl Extension for NotesCommands {
             json!({"on": {"type": "boolean", "description": "Default: toggle."}}),
             &[],
             false,
-            "Whether an agent can move your view, switch your slide and go to another place (a person only). Off: a box on the slide shows where it looks instead.",
+            "Whether an agent can move your view, switch your slide and go to another place without asking (a person only). Off when Patina starts: a box on the slide shows where it looks, and a card asks before it opens a slide or goes to another place.",
+        );
+        add(
+            "notes.let-move",
+            "Answer an agent that wants to move the screen",
+            json!({
+                "answer": {"type": "string", "enum": Answer::NAMES, "description": "go: this once; follow: turn Follow on; stay: nothing moves"},
+                "ask": {"type": "integer", "description": "The question's id; default: the one on screen"}
+            }),
+            &["answer"],
+            false,
+            "Answer the card an agent's call puts up while Follow is off (a person only).",
         );
         add(
             "notes.trail",
@@ -1270,7 +1307,7 @@ impl Extension for NotesCommands {
 
 // ---- the panel ----
 
-const AI: egui::Color32 = egui::Color32::from_rgb(0xb8, 0x92, 0xff);
+pub(crate) const AI: egui::Color32 = egui::Color32::from_rgb(0xb8, 0x92, 0xff);
 const FINDING: egui::Color32 = egui::Color32::from_rgb(0xff, 0x5a, 0x5a);
 const OBSERVATION: egui::Color32 = egui::Color32::from_rgb(0x4c, 0x8d, 0xff);
 const ACCEPTED: egui::Color32 = egui::Color32::from_rgb(0x5f, 0xd3, 0x8d);
@@ -1295,7 +1332,7 @@ fn clock(t: &Option<String>) -> String {
         .to_owned()
 }
 
-fn badge(ui: &mut egui::Ui, text: &str, fill: egui::Color32) {
+pub(crate) fn badge(ui: &mut egui::Ui, text: &str, fill: egui::Color32) {
     egui::Frame::new()
         .fill(fill.gamma_multiply(0.25))
         .corner_radius(4)
@@ -1311,6 +1348,8 @@ pub fn panel(
     n: &mut Notes,
     mpp: Option<f64>,
     follow: bool,
+    // Whether agents ask in this window: then the switch is always here.
+    asks: bool,
     pending: &mut Vec<(&'static str, Value)>,
 ) {
     let set = &n.set;
@@ -1329,12 +1368,12 @@ pub fn panel(
         ui.label(egui::RichText::new(w).small().weak());
     }
     // Off, it holds agents back on every slide, so it is always in reach.
-    if !follow || set.sessions.iter().any(|s| s.source != "person") || !n.trail.is_empty() {
+    if asks || !follow || set.sessions.iter().any(|s| s.source != "person") || !n.trail.is_empty() {
         ui.horizontal_wrapped(|ui| {
             let mut f = follow;
             if ui
                 .checkbox(&mut f, "Follow")
-                .on_hover_text("Let the agent move your view, switch slides and go to other places. Off: where it looks shows as a box.")
+                .on_hover_text("Let the agent move your view, switch slides and go to other places. Off: where it looks shows as a box, and it asks before it opens something.")
                 .changed()
             {
                 pending.push(("notes.follow", json!({ "on": f })));
