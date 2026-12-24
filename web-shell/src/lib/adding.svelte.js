@@ -21,7 +21,8 @@ export function fill(id) {
 }
 
 /// Each: { key, project, name, slides: [{ image, name, state, id, error }],
-/// since }. A slide's state is waiting, adding, added, existing or failed.
+/// since }. A slide's state is waiting, adding, added, existing or failed;
+/// it is bare when its published outlines could not come with it.
 export const jobs = $state([]);
 let last = Promise.resolve();
 let key = 0;
@@ -74,7 +75,7 @@ async function work(job) {
     job.since = Date.now();
     try {
       const [r] = (await addSlides(job.project, [s.image])).slides;
-      if (r?.id) Object.assign(s, { state: r.existing ? "existing" : "added", id: r.id });
+      if (r?.id) Object.assign(s, { state: r.existing ? "existing" : "added", id: r.id, bare: !!r.outlines_missing });
       else Object.assign(s, { state: "failed", error: r?.error ?? "the server did not say why" });
     } catch (e) {
       Object.assign(s, { state: "failed", error: e.message });
