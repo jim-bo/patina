@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
+use patina_api::BackgroundFill;
 use patina_api::Viewer;
 use patina_phi::qc::{MIN_PART_MM2, MIN_PART_RESECTION_MM2, Options};
 use serde_json::{Value, json};
@@ -189,14 +190,14 @@ fn summary(slides: &[Value]) -> (bool, String) {
 
 /// The dialog. `targets`: how many slides are selected, or one when only one
 /// is open.
-/// `blackout` is whether the open slide's background is blacked out, or
-/// `None` when it has no QC outlines to do that with. `learn` offers the
+/// `background` is whether the open slide's background is hidden and what
+/// would cover it, or `None` when it has no QC outlines to do that with. `learn` offers the
 /// guided demos.
 pub fn dialog(
     ctx: &egui::Context,
     qc: &mut SlideQc,
     targets: usize,
-    blackout: Option<bool>,
+    background: Option<(bool, BackgroundFill)>,
     learn: bool,
     pending: &mut Vec<Edit>,
 ) {
@@ -276,14 +277,27 @@ pub fn dialog(
                     ui.colored_label(colour, msg);
                 }
             }
-            if let Some(mut on) = blackout {
+            if let Some((mut on, fill)) = background {
                 ui.add_space(4.0);
                 if ui
-                    .checkbox(&mut on, "Black out the background of the open slide")
+                    .checkbox(&mut on, "Hide the background of the open slide")
                     .on_hover_text("On screen only: the slide file keeps every pixel. Pale tissue such as fat can be hidden too.")
                     .changed()
                 {
                     pending.push(("view.qc-blackout", json!({ "on": on })));
+                }
+                if on {
+                    ui.horizontal(|ui| {
+                        ui.label("Cover it in");
+                        for (name, is) in [
+                            ("White", BackgroundFill::White),
+                            ("Black", BackgroundFill::Black),
+                        ] {
+                            if ui.selectable_label(fill == is, name).clicked() {
+                                pending.push(("view.qc-fill", json!({ "colour": is.name() })));
+                            }
+                        }
+                    });
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

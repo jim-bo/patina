@@ -180,10 +180,9 @@ people and projects, the projects' contents, the job list and the access log.
 It is meant for places that keep no files, such as Google Cloud Run, and for
 institutions that run their databases centrally
 ([on premise](on-premise.md#where-the-records-are-kept)). The desktop app and
-most servers do not need it. It is new: every test passes on MongoDB and
-PostgreSQL, but **not all of them pass on Firestore itself yet**
-([#379](https://github.com/jim-bo/patina/issues/379)), so do not keep anything
-in Firestore that you can't lose.
+most servers do not need it. It is new: the storage tests pass on all three, but
+**no whole server has run on Firestore yet**, so do not keep anything there that
+you can't lose.
 
 Build the server with it, and add the section to `server.toml`:
 
@@ -216,6 +215,8 @@ files = "gs://my-bucket/patina"    # where large pieces go, or a folder
   Keep the bucket private.
 - **`user`, `group`, `ai` and `access-log`** work on that database too, with the
   same `--data` or `--config`.
+- **The first start on Firestore takes about five minutes**, while it makes the
+  indexes.
 - **Run one copy of the server.** The queue of jobs, the lock on a project
   being changed and one-time sign-in codes are still in its memory.
 - **Still in the data folder:** the DICOM archive, uploads, de-identified copies

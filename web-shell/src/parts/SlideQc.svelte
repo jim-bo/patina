@@ -1,9 +1,10 @@
 <script>
   // What slide QC, the automatic check, outlined on this slide: said in
-  // words, counted by kind, and used to black out the background.
+  // words, counted by kind, and used to hide the background.
   import { act, qcOutlines, QC_WORDS, featureClass, classColor, areaUm2, areaText } from "../lib/shell.svelte.js";
-  import { isOn } from "../lib/viewer.svelte.js";
+  import { viewer, isOn } from "../lib/viewer.svelte.js";
   const shown = $derived(isOn("view.qc-outlines") && isOn("view.annotations"));
+  const fill = $derived(viewer.page?.slide?.background_fill);
   const kinds = $derived.by(() => {
     const by = new Map();
     for (const f of qcOutlines()) {
@@ -22,6 +23,13 @@
   </ul>
 {/if}
 {#if kinds.some((k) => k.c === "Tissue")}
-  <label class="check" title="On screen only: the slide keeps every pixel. Pale tissue such as fat can be hidden too."><input type="checkbox" checked={isOn("view.qc-blackout")} onchange={(e) => act("view.qc-blackout", { on: e.currentTarget.checked })} /> Black out the background</label>
-  {#if isOn("view.qc-blackout")}<label class="check"><input type="checkbox" checked={isOn("view.qc-blackout-flagged")} onchange={(e) => act("view.qc-blackout-flagged", { on: e.currentTarget.checked })} /> Black out flagged areas too</label>{/if}
+  <label class="check" title="On screen only: the slide keeps every pixel. Pale tissue such as fat can be hidden too."><input type="checkbox" checked={isOn("view.qc-blackout")} onchange={(e) => act("view.qc-blackout", { on: e.currentTarget.checked })} /> Hide the background</label>
+  {#if isOn("view.qc-blackout")}
+    <div class="habit">Cover it in
+      <div class="seg" role="group" aria-label="Cover the background in">
+        {#each [["white", "White"], ["black", "Black"]] as [c, name] (c)}<button aria-pressed={fill === c} onclick={() => fill !== c && act("view.qc-fill", { colour: c })}>{name}</button>{/each}
+      </div>
+    </div>
+    <label class="check" title="Out of focus, folded or marked with pen. Often wrong or missing."><input type="checkbox" checked={isOn("view.qc-blackout-flagged")} onchange={(e) => act("view.qc-blackout-flagged", { on: e.currentTarget.checked })} /> Hide flagged areas too, in grey</label>
+  {/if}
 {/if}

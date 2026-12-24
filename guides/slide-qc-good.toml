@@ -37,10 +37,10 @@ see = "A green outline round the artery wall. The hole in the middle is left out
 [[steps]]
 title = "Hide the glass"
 say = "This only changes what you see. The slide file keeps every pixel."
-do = "Tick **Black out the background of the open slide**."
-click = ["Black out the background of the open slide"]
+do = "Tick **Hide the background of the open slide**."
+click = ["Hide the background of the open slide"]
 done = { "layers.blackout" = true }
-see = "Everything outside the outline is black. Look along the edge: if any tissue were black too, the outline would be wrong there."
+see = "Everything outside the outline is plain white. Look along the edge: if any tissue were white too, the outline would be wrong there."
 
 [[steps]]
 title = "Nothing to worry about"

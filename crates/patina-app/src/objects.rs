@@ -653,20 +653,20 @@ pub fn register(r: &mut Registry) {
                 Ok(json!({ "on": on }))
             },
         )
-        .describe("Show or hide what slide QC outlined: the tissue, pieces too small to measure, and areas out of focus, folded or marked with pen. Off at first in a project you can only look at. Blacking out the background works either way."),
+        .describe("Show or hide what slide QC outlined: the tissue, pieces too small to measure, and areas out of focus, folded or marked with pen. Off at first in a project you can only look at. Hiding the background works either way."),
     );
     for (id, label, layer, desc) in [
         (
             "view.qc-blackout",
-            "Black out background",
+            "Hide background",
             Layer::Blackout,
-            "Show everything outside the tissue as black, on a slide that slide QC has read. Tissue is every annotation of class Tissue, so one drawn by hand brings back what QC missed; pale tissue such as fat can be missed. Only the view changes: the slide file, copies and exports keep every pixel. It does not remove patient details. Stays on for the next slides that QC has read.",
+            "Cover everything outside the tissue, on a slide that slide QC has read: in white on a brightfield slide, in black on a fluorescence slide. view.qc-fill switches the colour. Tissue is every annotation of class Tissue, so one drawn by hand brings back what QC missed; pale tissue such as fat can be missed. Only the view changes: the slide file, copies and exports keep every pixel. It does not remove patient details. Stays on for the next slides that QC has read.",
         ),
         (
             "view.qc-blackout-flagged",
-            "Black out flagged areas too",
+            "Hide flagged areas too",
             Layer::BlackoutFlagged,
-            "With the background blacked out, also show as black what slide QC outlined as out of focus, fold or pen. Those outlines are often wrong or missing. Turning this on turns view.qc-blackout on.",
+            "With the background hidden, also cover what slide QC outlined as out of focus, fold or pen, in grey so that it doesn't look like empty glass. Those outlines are often wrong or missing. Turning this on turns view.qc-blackout on.",
         ),
     ] {
         r.add(
@@ -679,8 +679,8 @@ pub fn register(r: &mut Registry) {
                 }}),
                 move |v, args| {
                     let on = args["on"].as_bool().unwrap_or(!v.layer_visible(layer));
-                    if on && !need_annotations(v)?.all().iter().any(crate::blackout::qc_tissue) {
-                        return Err("Slide QC has not outlined tissue on this slide yet: run Slide QC first (Analyze menu)".into());
+                    if on {
+                        needs_qc(v)?;
                     }
                     v.set_layer_visible(layer, on);
                     if on {
@@ -689,6 +689,7 @@ pub fn register(r: &mut Registry) {
                     Ok(json!({
                         "background": v.layer_visible(Layer::Blackout),
                         "flagged": v.layer_visible(Layer::BlackoutFlagged),
+                        "fill": v.background_fill().name(),
                     }))
                 },
             )
@@ -696,6 +697,31 @@ pub fn register(r: &mut Registry) {
             .describe(desc),
         );
     }
+    r.add(
+        Command::with_args(
+            "view.qc-fill",
+            "Switch background between white and black",
+            Menu::View,
+            json!({"type": "object", "properties": {
+                "colour": {"type": "string", "enum": ["white", "black"], "description": "Without it, the other one."}
+            }}),
+            |v, args| {
+                use patina_api::BackgroundFill;
+                needs_qc(v)?;
+                let fill = match args["colour"].as_str() {
+                    None => v.background_fill().other(),
+                    Some("white") => BackgroundFill::White,
+                    Some("black") => BackgroundFill::Black,
+                    Some(_) => return Err("colour must be white or black".into()),
+                };
+                v.set_background_fill(fill);
+                v.set_layer_visible(Layer::Blackout, true);
+                Ok(json!({ "background": true, "fill": fill.name() }))
+            },
+        )
+        .needs_slide()
+        .describe("What covers the hidden background: white or black. It starts as white on a brightfield slide and black on a fluorescence slide; a switch is kept for slides of that kind until the window closes. Turns view.qc-blackout on."),
+    );
     r.add(
         Command::with_args(
             "view.set",
@@ -1505,6 +1531,18 @@ pub(crate) fn read_file(_: &str) -> Result<String, String> {
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn write_file(_: &str, _: &str) -> Result<(), String> {
     Err("files are not available in the browser".into())
+}
+
+/// Refuse until slide QC has outlined tissue on the open slide.
+fn needs_qc(v: &dyn patina_api::Viewer) -> Result<(), String> {
+    let set = v.annotations().ok_or("no slide open")?;
+    if crate::blackout::ready(set) {
+        return Ok(());
+    }
+    Err(
+        "Slide QC has not outlined tissue on this slide yet: run Slide QC first (Analyze menu)"
+            .into(),
+    )
 }
 
 /// Which layers commands toggle; used to show check marks in menus.
