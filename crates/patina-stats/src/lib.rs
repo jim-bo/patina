@@ -309,7 +309,7 @@ impl Confusion {
 /// F1 from matched counts: 2TP / (2TP + FP + FN).
 pub fn f1(tp: usize, fp: usize, fn_: usize) -> Option<f64> {
     let d = 2 * tp + fp + fn_;
-    (d > 0).then(|| 2.0 * tp as f64 / d as f64)
+    (d > 0).then_some(2.0 * tp as f64 / d as f64)
 }
 
 /// Area under the ROC curve for scores against a binary truth, by the
@@ -463,7 +463,7 @@ pub fn mean(values: impl IntoIterator<Item = Option<f64>>) -> Option<f64> {
         .flatten()
         .filter(|v| v.is_finite())
         .fold((0.0, 0usize), |(s, n), v| (s + v, n + 1));
-    (n > 0).then(|| s / n as f64)
+    (n > 0).then_some(s / n as f64)
 }
 
 #[cfg(test)]

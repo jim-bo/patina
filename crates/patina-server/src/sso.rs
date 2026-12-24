@@ -506,7 +506,7 @@ impl Server {
             .map_err(|e| e.message)?;
 
         // Groups and roles from the mapping rules.
-        let grants = oidc::grants(&cfg.map, &id.groups);
+        let grants = oidc::granted(cfg, id);
         let mut wanted = Vec::new();
         for g in grants.groups.values() {
             let group = match self.db.group_by_name(&g.group).await {

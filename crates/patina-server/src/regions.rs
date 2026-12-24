@@ -163,7 +163,7 @@ fn geometry_bounds(g: &Value) -> Option<[f64; 4]> {
     if let Some(parts) = g["geometries"].as_array() {
         parts.iter().for_each(|p| walk(&p["coordinates"], &mut b));
     }
-    (b[2] >= b[0]).then(|| [b[0], b[1], b[2] - b[0], b[3] - b[1]])
+    (b[2] >= b[0]).then_some([b[0], b[1], b[2] - b[0], b[3] - b[1]])
 }
 
 /// Read a region at `ds` level-0 pixels per output pixel, averaging every
