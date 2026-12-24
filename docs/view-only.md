@@ -78,6 +78,21 @@ from its channels. The live slide zooms with Ctrl or ⌘ and the scroll wheel
 slide in the web viewer, `/app/#/projects/ID/slides/ID`, on a laptop or a
 phone alike.
 
+### Recordings of the guided demos
+
+`/guides/` shows the [guided demos](guided-demos.md) as videos to watch, with
+each step to read below. `deploy/cloudflare/scripts/guides.py` makes the page
+when the site is built: the words from `guides/*.toml`, the videos from the
+recordings in `docs/img`. A new demo has to be added to `ORDER` there, and
+needs its recording; the build says so if either is missing. To see it on your
+computer (needs ffmpeg):
+
+```sh
+python3 deploy/cloudflare/scripts/guides.py deploy/cloudflare/public/guides
+```
+
+### The viewer on the site
+
 `/app/` on the site is the HTML shell around the wasm viewer (see [the
 browser build](web.md)), laid out by `deploy/cloudflare/scripts/app.sh`:
 the shell's page is `/app/index.html`, and trunk's page, the classic

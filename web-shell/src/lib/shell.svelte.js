@@ -5,6 +5,7 @@
 // registry command, as an agent's would.
 import { viewer, run } from "./viewer.svelte.js";
 import { viewOnly } from "./session.svelte.js";
+import { route } from "./router.svelte.js";
 
 export const TASKS = [
   ["look", "Look", "eye"],
@@ -13,9 +14,11 @@ export const TASKS = [
   ["compare", "Compare", "compare"],
   ["review", "Review", "review"],
 ];
+/// A scan with no slide beside it.
+export const scanOnly = () => !!route.scan && !route.slide;
 /// The tasks offered here: a view-only site has nothing to annotate or
-/// review.
-export const tasks = () => (viewOnly() ? TASKS.filter(([id]) => id !== "annotate" && id !== "review") : TASKS);
+/// review, and all but Look work on slides only so far.
+export const tasks = () => (scanOnly() ? TASKS.filter(([id]) => id === "look") : viewOnly() ? TASKS.filter(([id]) => id !== "annotate" && id !== "review") : TASKS);
 export const TITLE = {
   look: "On this slide",
   annotate: "Annotations",
