@@ -220,7 +220,7 @@ screenshot chest-lung.png
   view-only site, at both sizes.
 - `node e2e/radiology/agent-marks.mjs SNAPSHOT` draws on a scan as an agent
   does and lists, hides and clears the outlines, at both sizes.
-- `node e2e/radiology/findings.mjs` draws, picks, renames and deletes findings
+- `node e2e/radiology/findings.mjs` draws, picks, renames and deletes findings and their outlines
   on a real CT and a slide of the same patient, at both sizes.
 - `node e2e/radiology/series-perf.mjs [--phone] [--mbps 50]` times opening,
   fast scrolling to the end and back before slices load, flicking back and

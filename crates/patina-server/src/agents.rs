@@ -355,7 +355,7 @@ async fn unapproved(
                 "this image may hold patient data. {HOW}"
             ))),
         },
-        Scope::Job => match st.jobs.get(param("id")) {
+        Scope::Job => match job(st, param("id")).await {
             Some(j) => match (&j.spec.project, &j.spec.slide) {
                 (Some(p), Some(s)) => slide_ok(st, p, s).await,
                 (Some(p), None) => project_ok(st, p).await,
@@ -369,6 +369,11 @@ async fn unapproved(
             "this could show patient data. {HOW}"
         ))),
     }
+}
+
+async fn job(st: &Server, id: &str) -> Option<std::sync::Arc<crate::jobs::Job>> {
+    let id = id.to_owned();
+    st.jobs.run(move |jobs| jobs.get(&id)).await
 }
 
 async fn slide_ok(st: &Server, p: &str, s: &str) -> ApiResult<()> {
