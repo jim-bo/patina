@@ -186,7 +186,7 @@ pub fn aji(gt: &[CellAnswer], pred: &[CellAnswer]) -> Option<f64> {
         .filter(|(_, u)| !**u)
         .map(|(p, _)| p.area)
         .sum::<f64>();
-    (u > 0.0).then(|| c / u)
+    (u > 0.0).then_some(c / u)
 }
 
 /// Percentage of cells called positive for a marker.
@@ -944,7 +944,7 @@ fn seeded_follow(ix: &Index, cases: &[&Case], arm: &str, q: &str) -> Value {
                 }
             }
         }
-        json!({"reads": n, "agreed_with_ai": same, "share": num((n > 0).then(|| same as f64 / n as f64))})
+        json!({"reads": n, "agreed_with_ai": same, "share": num((n > 0).then_some(same as f64 / n as f64))})
     };
     json!({ "seeded_cases": count(true), "other_cases": count(false) })
 }
