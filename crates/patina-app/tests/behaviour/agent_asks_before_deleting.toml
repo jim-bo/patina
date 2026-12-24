@@ -1,5 +1,5 @@
 rule = "AI-6"
-title = "An agent asks before it clears cells, which can't be undone, even with Follow on"
+title = "An agent asks before it clears cells, even with Follow on"
 issue = 330
 start = "multiplex"
 agents_ask = true
@@ -13,7 +13,7 @@ run = { command = "notes.follow", args = { on = true } }
 [[steps]]
 run = { command = "detections.clear", agent = true }
 only = []
-see = ["wants to clear all", "of “Demo multiplex”", "This can't be undone.", "Clear the cells", "Keep them"]
+see = ["wants to clear all", "of “Demo multiplex”", "You can undo it until this slide is closed.", "Clear the cells", "Keep them"]
 not_see = ["Keep following"]
 told = ""
 

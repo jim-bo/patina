@@ -17,7 +17,7 @@
   import { api } from "../lib/api.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import { ui, drawn, qcOutlines, act, say, sayUnsaved, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { ui, drawn, qcOutlines, act, say, sayUnsaved, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import Icon from "../parts/Icon.svelte";
   import Eye from "../parts/Eye.svelte";
@@ -326,6 +326,9 @@
     if (viewer.status === "ready") run("view.insets", p).catch(() => {});
   });
 
+  /// Whether a key goes into words being written, or to a dialog.
+  const writing = (el) => !!el.closest?.("textarea, select, dialog, [contenteditable], input:not([type=range], [type=checkbox], [type=radio], [type=color], [type=button])");
+
   function key(e) {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
@@ -351,6 +354,15 @@
       e.preventDefault();
       e.stopPropagation();
       act("edit.escape");
+      return;
+    }
+    // The canvas takes undo itself. After a button or a tab the focus is on
+    // that, and the same keys still take back the last change.
+    const undoes = { z: e.shiftKey ? "edit.redo" : "edit.undo", y: "edit.redo" }[e.key.toLowerCase()];
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && undoes && route.name === "viewer" && viewer.status === "ready" && !ui.palette && e.target !== canvas && !writing(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      act(undoes);
       return;
     }
     // X: the patient's next kind of image. Backslash: side by side.
@@ -522,6 +534,12 @@
     <div class="toasts">
     {#each ui.problems.slice(-3) as text (text)}
       <div class="toast ask problem" role="alert"><span>{text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { ui.problems = ui.problems.filter((p) => p !== text); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
+    {/each}
+    {#each messages().filter((m) => m.error).slice(-3) as m (m.id)}
+      <div class="toast ask problem" role="alert"><span>{m.text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { closeMessage(m); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
+    {/each}
+    {#each messages().filter((m) => !m.error) as m (m.id)}
+      <div class={["toast", { ask: m.undo }]} role="status"><span>{#if m.agent}<b class="ai">AI</b> <strong>{m.agent}</strong> {/if}{m.text}</span>{#if m.undo}<button title="Take this back" onclick={() => { closeMessage(m); act("edit.undo"); canvas.focus({ preventScroll: true }); }}>Undo</button>{/if}</div>
     {/each}
     {#if ui.notice}<div class="toast" role="status">{ui.notice}</div>{/if}
     {#if ui.hint && !opening}

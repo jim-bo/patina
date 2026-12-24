@@ -892,6 +892,10 @@ pub trait Viewer {
         None
     }
 
+    /// `removed` of the slide's detections were just taken away; they were
+    /// `before`. A viewer with an undo history can bring them back.
+    fn detections_cleared(&mut self, _before: Detections, _removed: usize) {}
+
     /// The detectors extensions registered, in registration order.
     fn detectors(&self) -> Vec<Arc<dyn Detector>> {
         Vec::new()

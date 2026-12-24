@@ -150,7 +150,8 @@ pub const EXPORTS: &[(&str, &str)] = &[
     ("study.export", "the study's results"),
 ];
 
-/// Commands that take away what neither Undo nor the trash brings back.
+/// Commands that take away what neither Undo nor the trash brings back, or,
+/// for a slide's cells, Undo only until the slide is closed.
 pub const DELETES: &[&str] = &[
     "classify.delete",
     "density.remove",

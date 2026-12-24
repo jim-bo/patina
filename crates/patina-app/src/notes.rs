@@ -577,6 +577,77 @@ fn review<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
     Ok(with_warning(notes::note_json(&n.set, note, mpp), warn))
 }
 
+/// What a person decided about a finding, and how it then reads: what undo
+/// goes back to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Verdict {
+    decision: Option<Decision>,
+    annotation: Option<String>,
+    text: String,
+    class: Option<String>,
+    anchor: Option<Anchor>,
+}
+
+/// The decision on finding `id` as it stands.
+pub fn verdict<H: NotesHost + ?Sized>(h: &H, id: &str) -> Option<Verdict> {
+    let n = h.notes_ref()?.set.note(id)?;
+    let r = n.review.as_ref();
+    Some(Verdict {
+        decision: r.map(|r| r.decision),
+        annotation: r.and_then(|r| r.annotation.clone()),
+        text: n.text.clone(),
+        class: n.class.clone(),
+        anchor: n.anchor.clone(),
+    })
+}
+
+/// What `now` did to finding `id`, for the Undo menu.
+pub fn verdict_label<H: NotesHost + ?Sized>(h: &H, id: &str, now: &Verdict) -> String {
+    let pin = h.notes_ref().and_then(|n| n.set.pin_of(id));
+    let finding = pin.map_or_else(|| "a finding".to_owned(), |p| format!("finding {p}"));
+    match now.decision {
+        Some(Decision::Accepted) => format!("Accept {finding}"),
+        Some(Decision::Amended) => format!("Edit {finding}"),
+        Some(Decision::Rejected) => format!("Reject {finding}"),
+        Some(Decision::Promoted) => format!("Make {finding} an annotation"),
+        None => format!("Take back the decision on {finding}"),
+    }
+}
+
+/// Decide finding `id` as `v` has it. Only a person may.
+pub fn restore_verdict<H: NotesHost + ?Sized>(
+    h: &mut H,
+    id: &str,
+    v: &Verdict,
+) -> Result<(), String> {
+    if !h.by_person() {
+        return Err("only a person can change a decision on a finding".into());
+    }
+    let was = verdict(h, id).and_then(|v| v.decision);
+    let mut decide = |decision, amend| {
+        let op = Op::Review {
+            id: id.to_owned(),
+            decision,
+            amend,
+            annotation: v.annotation.clone().filter(|_| decision.is_some()),
+        };
+        change(h, op).map(|_| ())
+    };
+    if v.decision != Some(Decision::Amended) {
+        return decide(v.decision, None);
+    }
+    // From the agent's own words, not from a later amendment.
+    if was == Some(Decision::Amended) {
+        decide(None, None)?;
+    }
+    let amend = notes::Amend {
+        text: Some(v.text.clone()),
+        class: Some(v.class.clone().unwrap_or_default()),
+        anchor: v.anchor.clone(),
+    };
+    decide(v.decision, Some(amend))
+}
+
 /// Turn finding `id` into an annotation where it is anchored, with its
 /// class and its text as the description; the annotation's id.
 fn promote<H: NotesHost + ?Sized>(h: &mut H, id: &str) -> Result<String, String> {

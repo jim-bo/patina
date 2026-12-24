@@ -1,0 +1,34 @@
+rule = "UNDO-1"
+title = "Clear cells takes every cell off the slide, and Undo brings them all back"
+issue = 449
+start = "multiplex"
+
+[[steps]]
+run = { command = "analysis.detect", args = { rect = [20000, 15000, 4000, 3000] } }
+expect = { analysis = "done" }
+
+[[steps]]
+run = { command = "detections.classify", args = { measurement = "Nucleus: Area µm^2", threshold = 0, above = "Tumor" } }
+see = ["Clear cells"]
+
+[[steps]]
+click = "Clear cells"
+expect = { "detections" = 0 }
+not_see = ["wants to clear"]
+
+[[steps]]
+key = "Cmd+Z"
+see = ["Tumor"]
+not_see = ["No detections yet"]
+
+# The step before is still there: it was made to the same cells.
+[[steps]]
+key = "Cmd+Z"
+expect = { "redo" = "Classify by measurement" }
+
+[[steps]]
+key = "Cmd+Shift+Z"
+
+[[steps]]
+key = "Cmd+Shift+Z"
+expect = { "detections" = 0 }

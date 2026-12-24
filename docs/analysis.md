@@ -133,7 +133,10 @@ rounding; check a few tiles against a CPU run before relying on it.
    panning. Cancelling leaves the detections as they were.
 
 Running again over the same region replaces the detections inside it.
-Detections are kept apart from annotations, as QuPath does: they are not in
+**Clear cells** above the measurement table takes every cell off the slide.
+Undo brings them back, with their classes and measurements, until the slide
+closes; it keeps the last three times.
+Detections are kept apart from annotations, as QuPath does: a run is not in
 the undo history, and drawing a million of them stays fast: outlines when
 fewer than 10,000 are on screen, otherwise a density map (6-point squares
 shaded by how many cells fall in each, in their class colour). **D** shows

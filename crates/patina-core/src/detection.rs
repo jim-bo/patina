@@ -514,6 +514,16 @@ impl Detections {
         self.cells_rev = rev;
     }
 
+    /// Put `other` in the place of these, and give these back. Views see it
+    /// as a change of the cells and of the selection.
+    pub fn exchange(&mut self, mut other: Self) -> Self {
+        other.bump_generation_past(self.generation);
+        other.cells_rev = other.cells_rev.max(self.cells_rev) + 1;
+        // Ids stay unique, whichever of the two made the last.
+        other.next_id = other.next_id.max(self.next_id);
+        std::mem::replace(self, other)
+    }
+
     /// Indices of detections whose outline may touch the rectangle
     /// `[x0, y0, x1, y1]`, in level-0 pixels.
     pub fn in_rect(&self, r: [f32; 4]) -> Vec<usize> {
@@ -1868,5 +1878,22 @@ mod tests {
             )],
         );
         assert_eq!(back.items()[2].id, 2);
+    }
+
+    /// #449: what was cleared comes back whole, and views see both changes.
+    #[test]
+    fn cleared_cells_come_back_with_their_measurements() {
+        let mut d = sample();
+        let (csv, marks) = (d.to_csv("a", None), d.marks());
+        let (generation, rev) = (d.generation(), d.cell_selection_rev());
+        let before = d.exchange(Detections::new());
+        assert!(d.is_empty());
+        assert!(d.generation() > generation && d.cell_selection_rev() > rev);
+        let (generation, rev) = (d.generation(), d.cell_selection_rev());
+        let left = d.exchange(before);
+        assert!(left.is_empty());
+        assert_eq!(d.to_csv("a", None), csv);
+        assert!(d.marks() == marks);
+        assert!(d.generation() > generation && d.cell_selection_rev() > rev);
     }
 }

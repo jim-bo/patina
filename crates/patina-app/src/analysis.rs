@@ -562,21 +562,28 @@ fn register(r: &mut Registry) {
                     None
                 };
                 let d = need_detections(v)?;
-                let n = match region {
+                let (before, n) = match region {
                     Some(r) => {
-                        d.remove_where(|_, c| r.contains([f64::from(c[0]), f64::from(c[1])]))
+                        let before = d.clone();
+                        let inside = |c: [f32; 2]| r.contains([f64::from(c[0]), f64::from(c[1])]);
+                        let n = d.remove_where(|_, c| inside(c));
+                        (before, n)
                     }
                     None => {
-                        let n = d.len();
-                        d.clear();
-                        n
+                        // Moved, not copied: there may be millions.
+                        let before = d.exchange(Detections::new());
+                        let n = before.len();
+                        (before, n)
                     }
                 };
+                if n > 0 {
+                    v.detections_cleared(before, n);
+                }
                 Ok(json!({ "removed": n }))
             },
         )
         .needs_slide()
-        .describe("Delete all detections, or those inside the selected annotation."),
+        .describe("Delete all detections, or those inside the selected annotation. Undo brings them back until the slide closes."),
     );
     for (id, label, layer, key, desc) in [
         (
@@ -1427,7 +1434,11 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
         if ui.button("Export GeoJSON…").clicked() {
             edits.push(("detections.export-geojson", json!({})));
         }
-        if ui.button("Clear").clicked() {
+        let clear = ui.add_enabled(!dets.is_empty(), egui::Button::new("Clear cells"));
+        if clear
+            .on_hover_text("Remove every cell from this slide. Undo brings them back.")
+            .clicked()
+        {
             edits.push(("detections.clear", json!({})));
         }
     });

@@ -144,6 +144,93 @@ const BEHAVIOURS = [
   },
   {
     rule: "UNDO-1",
+    title: "Cmd+Z undoes after a button, a tab or a slider too, and leaves a text field its own",
+    async play(t) {
+      const shapes = (n) => async () => (await t.look()).annotations === n;
+      await t.draw();
+      // In the shape's name, it takes back the typing.
+      const name = t.page.getByLabel("Name", { exact: true });
+      await name.click();
+      await t.page.keyboard.type("abc");
+      await t.page.keyboard.press("ControlOrMeta+z");
+      await t.still();
+      same(1, (await t.look()).annotations, "undo in the name field took the shape");
+      await t.task("Look");
+      await t.page.keyboard.press("ControlOrMeta+z");
+      await t.until("the name is as it was, or the shape is gone", async () => (await t.look()).redo);
+      while ((await t.look()).annotations) await t.page.keyboard.press("ControlOrMeta+z").then(t.still);
+      while ((await t.look()).redo) await t.page.keyboard.press("ControlOrMeta+Shift+z").then(t.still);
+      await t.until("Shift brings it back", shapes(1));
+      await t.page.locator('input[type="range"]').first().focus();
+      await t.page.keyboard.press("ArrowRight");
+      await t.until("the slider moved", async () => /^Change/.test((await t.look()).undo));
+      const { undo } = await t.look();
+      await t.page.keyboard.press("ControlOrMeta+z");
+      await t.until("undo took back the slider", async () => (await t.look()).redo === undo);
+    },
+  },
+  {
+    rule: "UNDO-1",
+    title: "a decision on an agent's finding can be taken back, on its note and with Cmd+Z",
+    async play(t) {
+      await t.run("notes.start", { title: "Screen" });
+      await t.run("notes.post", { kind: "finding", text: "Atypical nuclei", anchor: { region: [20000, 15000, 24000, 18000] } });
+      await t.task("Review");
+      const accept = t.button("Accept"), decided = t.page.getByText(/^Accepted by/);
+      await accept.click();
+      await decided.waitFor();
+      await t.button("Undo the decision on finding 1").click();
+      await accept.click();
+      await decided.waitFor();
+      await t.page.keyboard.press("ControlOrMeta+z");
+      await accept.waitFor();
+      await t.page.keyboard.press("ControlOrMeta+Shift+z");
+      await decided.waitFor();
+    },
+  },
+  {
+    rule: "UNDO-1",
+    title: "cleared cells come back with Undo",
+    async play(t) {
+      await t.run("analysis.detect", { rect: [20000, 15000, 1500, 1000] });
+      await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
+      const { cells } = await t.look();
+      await t.page.evaluate(() => window.patina.act("detections.clear"));
+      await t.until("they are gone", async () => (await t.look()).cells === 0);
+      await t.page.keyboard.press("ControlOrMeta+z");
+      await t.until("they are back", async () => (await t.look()).cells === cells);
+    },
+  },
+  ...[["a laptop", LAPTOP], ["a small laptop", SMALL], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "MSG-2",
+    title: `what the viewer says is in full view, clear of the overview map, on ${on}`,
+    size,
+    async play(t) {
+      const inView = async (toast, what) => {
+        await toast.waitFor();
+        const covered = await toast.evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          const at = [[0.03, 0.5], [0.5, 0.5], [0.97, 0.5], [0.5, 0.1], [0.5, 0.9]].map(([x, y]) => [r.left + r.width * x, r.top + r.height * y]);
+          return at.filter(([x, y]) => !e.contains(document.elementFromPoint(x, y))).length;
+        });
+        same(0, covered, `parts of ${what} that something covers`);
+      };
+      await t.run("objects.add", { rectangle: [20000, 15000, 4000, 3000] });
+      const did = t.page.getByRole("status").filter({ hasText: "Add" });
+      await inView(did, "what the agent did");
+      await did.getByRole("button", { name: "Undo" }).click();
+      await t.until("the agent's shape is gone", () => t.page.evaluate(() => window.patina.page().slide.annotations === 0));
+      await did.waitFor({ state: "detached" });
+      await t.page.evaluate(() => window.patina.act("analysis.detect", { rect: [20000, 15000, 1500, 1000] }));
+      const found = t.page.getByRole("status").filter({ hasText: /objects? in [0-9.]+ s/ });
+      await found.waitFor({ timeout: 60000 });
+      await inView(found, "what the detection found");
+      await t.page.screenshot({ path: join(out, `message-${on.replace(/\W+/g, "-")}.png`) });
+      await found.waitFor({ state: "detached", timeout: 15000 });
+    },
+  })),
+  {
+    rule: "UNDO-1",
     title: "shapes drawn before and after a reload are all kept",
     async play(t) {
       for (const n of [1, 2]) {
@@ -459,6 +546,8 @@ async function tools(page, slide, also) {
         view: p.place?.view,
         tool: p.slide?.tool,
         annotations: p.slide?.annotations,
+        undo: p.slide?.undo,
+        redo: p.slide?.redo,
         cells: p.slide?.detections,
         panes: c.panes.map((x) => named(x.slide)),
         zooms: c.panes.map((x) => x.zoom),

@@ -113,7 +113,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `detections.export-csv` | Export measurements… | yes |  | desktop only | Write the measurement table as CSV with QuPath's columns. |
 | `detections.export-geojson` | Export detections as GeoJSON… | yes |  | desktop only | Write the detections as QuPath-compatible GeoJSON cells with measurements. |
 | `detections.import-geojson` | Import detections… | yes |  | desktop only | Add cells or detections from GeoJSON written by QuPath or Patina. |
-| `detections.clear` | Clear detections | yes |  |  | Delete all detections, or those inside the selected annotation. |
+| `detections.clear` | Clear detections | yes |  |  | Delete all detections, or those inside the selected annotation. Undo brings them back until the slide closes. |
 | `detections.show-class` | Show a cell class | yes |  |  | Show or hide the cells of one class on the slide, as the layer legend does. |
 
 ## `edit`

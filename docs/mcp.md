@@ -115,8 +115,9 @@ for the person's answer on a card in the window, unless they turned on
 [Follow](notes.md). `moved: false` in the reply means nothing moved.
 
 What can't be undone waits for the person's answer on the same card every time,
-Follow on or off: writing a file, clearing cells, and deleting a registration
-or its points, a figure's panel, a density map or a pixel classifier. These
+Follow on or off: writing a file, and deleting a registration or its points, a
+figure's panel, a density map or a pixel classifier. So does clearing cells,
+which Undo brings back only until the slide closes. These
 tools carry `destructiveHint: true`. `done: false` in the reply means the
 person said no or didn't answer, and nothing was done. Every other change
 happens at once and shows in the corner of the window, with **Undo** where there
