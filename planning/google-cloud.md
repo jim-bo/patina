@@ -96,9 +96,15 @@ the API runs:
   the messages that copies send each other, for live updates to open windows and
   for agents that drive a window on another copy.
   [Three copies passed the same trial](#three-copies).
-- **What is still in the data folder.** De-identified copies and models, which
-  Cloud Run would lose. The DICOM archive is in the database and the bucket, not
-  yet tried on Google.
+- **The data folder.** Nothing in it is missed when Cloud Run throws it away. The
+  DICOM archive is in the database and the bucket. Models and de-identified copies
+  are in a folder that `[database] shared` names, for which Cloud Run mounts a
+  bucket. Neither has been tried on Google yet: the next run of
+  `scripts/gcp-server-trial.mjs` tries both, as slides read through a mounted
+  bucket may be slow to open, and the files of a scan are stored one by one.
+  Cloud Run takes and gives at most
+  [32 MB at once over HTTP/1](https://docs.cloud.google.com/run/quotas), so larger
+  scans have to go in parts, or over HTTP/2, which is not tried.
 - **The cloud image** has to be built with the driver.
 
 Measured on Firestore in `us-east4`, from Cloud Run in the same region, once:
