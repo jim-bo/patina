@@ -1408,3 +1408,63 @@ fn project_changes_on_a_server_can_be_undone() {
         }
     }
 }
+
+/// Masks and contours stored in a study of the project's DICOM archive show
+/// on their scan, whether the study or one of its series is opened.
+#[test]
+fn outlines_in_the_projects_archive_show_on_their_scan() {
+    use patina_radiology::testing::{Phantom, write_contours, write_mask, write_phantom};
+    let lab = lab(PermissionLevel::ReadOnly);
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom::default();
+    let mut files = write_phantom(&dir.path().join("ct"), &phantom).unwrap();
+    for made in ["mask.dcm", "plan.dcm"] {
+        files.push(dir.path().join(made));
+    }
+    write_mask(&files[phantom.slices], &phantom, "MANUAL").unwrap();
+    write_contours(&files[phantom.slices + 1], &phantom).unwrap();
+    let mut body = Vec::new();
+    for f in &files {
+        body.extend_from_slice(b"--part\r\nContent-Type: application/dicom\r\n\r\n");
+        body.extend(std::fs::read(f).unwrap());
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(b"--part--\r\n");
+    let root = format!("{}/api/v1/projects/{}", lab.server.url, lab.project);
+    let r = ureq::post(format!("{root}/dicomweb/studies"))
+        .header("authorization", format!("Bearer {}", lab.alice.token()))
+        .content_type("multipart/related; type=\"application/dicom\"; boundary=part")
+        .send(&body[..])
+        .unwrap();
+    assert_eq!(r.status(), 200);
+
+    let mut h = bob_opens(&lab);
+    let study = "1.2.826.0.1.3680043.10.1234";
+    for series in [None, Some(&phantom.series_uid)] {
+        let args = json!({ "project": lab.project, "study": study, "series": series });
+        run(&mut h, "series.open", args);
+        settle(&mut h);
+        assert_eq!(h.state().state_json()["series"]["shown"], true);
+        let mut names = Vec::new();
+        let mut last = Value::Null;
+        for _ in 0..500 {
+            h.step();
+            let all = h.state().state_json()["series"]["outlines"].clone();
+            last = h.state().state_json()["series"].clone();
+            let all = all.as_array().unwrap().clone();
+            assert_eq!(all.len(), 2, "{series:?}: {all:?}");
+            assert!(all.iter().all(|m| m["status"] != "failed"), "{all:?}");
+            if all
+                .iter()
+                .all(|m| m["status"] == "ready" && m["here"] == true)
+            {
+                let of = |m: &Value| m["structures"].as_array().unwrap().clone();
+                names = all.iter().flat_map(of).map(|s| s["name"].clone()).collect();
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        names.sort_by_key(Value::to_string);
+        assert_eq!(names, ["Body", "Box", "Mark", "Rod"], "{series:?}: {last}");
+    }
+}

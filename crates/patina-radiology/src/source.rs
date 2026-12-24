@@ -4,11 +4,12 @@
 //! DICOMweb) or files read straight from a public bucket such as the
 //! Imaging Data Commons' (patina.bio).
 //!
-//! A source does two things: it lists the series it offers, built from
-//! their images' headers with [`series_from_headers`], and it fetches one
-//! slice's pixels, as a whole Part 10 file or as a frame the server has
-//! already decoded ([`SlicePixels`]). [`decode_pixels`] turns either into
-//! modality values; [`render`] draws them.
+//! A source lists the series it offers, built from their images' headers
+//! with [`series_from_headers`], and the outlines kept beside them
+//! ([`Stored`]). It fetches one slice's pixels, as a whole Part 10 file or as
+//! a frame the server has already decoded ([`SlicePixels`]), or one file of
+//! outlines. [`decode_pixels`] turns pixels into modality values; [`render`]
+//! draws them.
 //!
 //! The trait is async so the browser build can fetch without blocking the
 //! page. Native builds may block inside (disk reads), and callers there
@@ -19,7 +20,25 @@
 use async_trait::async_trait;
 use serde_json::Value;
 
-use crate::{Result, Series, SliceHeader, SlicePixels, Window, series_from_headers};
+use crate::{Error, Result, Series, SliceHeader, SlicePixels, Window, series_from_headers};
+
+/// A file of outlines kept with the scans: a mask (DICOM Segmentation) or
+/// radiotherapy contours (RT Structure Set).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stored {
+    /// How its source fetches it ([`SeriesSource::outline`]).
+    pub key: String,
+    /// Its series' description, which may be empty.
+    pub title: String,
+}
+
+/// What a source holds.
+#[derive(Debug, Clone, Default)]
+pub struct Found {
+    /// Largest first (see [`series_from_headers`]).
+    pub series: Vec<Series>,
+    pub outlines: Vec<Stored>,
+}
 
 #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
@@ -27,8 +46,21 @@ pub trait SeriesSource {
     /// What to call this source in titles and errors: a folder, a study.
     fn name(&self) -> String;
 
-    /// The series it offers, largest first (see [`series_from_headers`]).
-    async fn series(&self) -> Result<Vec<Series>>;
+    /// The series it offers, and the outlines stored with them.
+    async fn find(&self) -> Result<Found>;
+
+    /// The series alone.
+    async fn series(&self) -> Result<Vec<Series>> {
+        Ok(self.find().await?.series)
+    }
+
+    /// The file of one of the outlines found, by its key.
+    async fn outline(&self, key: &str) -> Result<Vec<u8>> {
+        Err(Error::Unsupported(format!(
+            "{} keeps no outlines, so not {key}",
+            self.name()
+        )))
+    }
 
     /// The pixels of slice `index` of `series` (one of those listed); the
     /// slice's [`key`](crate::Slice::key) says which image.
@@ -48,19 +80,23 @@ impl SeriesSource for DiskSource {
         self.path.display().to_string()
     }
 
-    async fn series(&self) -> Result<Vec<Series>> {
-        crate::scan(&self.path)
+    async fn find(&self) -> Result<Found> {
+        crate::find(&self.path)
+    }
+
+    async fn outline(&self, key: &str) -> Result<Vec<u8>> {
+        std::fs::read(key).map_err(|e| Error::Io(key.into(), e))
     }
 
     async fn pixels(&self, series: &Series, index: usize) -> Result<SlicePixels> {
         let slice = series
             .slices
             .get(index)
-            .ok_or_else(|| crate::Error::Unsupported(format!("no slice {index}")))?;
+            .ok_or_else(|| Error::Unsupported(format!("no slice {index}")))?;
         let path = std::path::PathBuf::from(&slice.key);
         std::fs::read(&path)
             .map(SlicePixels::Part10)
-            .map_err(|e| crate::Error::Io(path, e))
+            .map_err(|e| Error::Io(path, e))
     }
 }
 
@@ -138,16 +174,17 @@ pub fn header_from_json(v: &Value, key: impl Into<String>) -> SliceHeader {
     }
 }
 
-/// The series in a WADO-RS metadata answer (an array of DICOM JSON
-/// items), each slice keyed by its SOP Instance UID.
+/// The headers in a WADO-RS metadata answer (an array of DICOM JSON
+/// items), each keyed by its SOP Instance UID.
+pub fn headers_from_json(items: &Value) -> Vec<SliceHeader> {
+    let items = items.as_array().map(Vec::as_slice).unwrap_or_default();
+    items
+        .iter()
+        .map(|v| header_from_json(v, text(v, "00080018")))
+        .collect()
+}
+
+/// The series in a WADO-RS metadata answer.
 pub fn series_from_json(items: &Value) -> Vec<Series> {
-    let headers = items
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .map(|v| header_from_json(v, text(v, "00080018")))
-                .collect()
-        })
-        .unwrap_or_default();
-    series_from_headers(headers)
+    series_from_headers(headers_from_json(items))
 }

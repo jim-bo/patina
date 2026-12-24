@@ -889,6 +889,85 @@ fn the_desktop_window_lists_published_outlines() {
 }
 
 #[test]
+fn structures_of_two_masks_keep_their_own_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom::default();
+    write_phantom(&dir.path().join("ct"), &phantom).unwrap();
+    let text = |n: &str| dir.path().join(n).to_string_lossy().into_owned();
+    for f in ["one.dcm", "two.dcm"] {
+        write_mask(&dir.path().join(f), &phantom, "MANUAL").unwrap();
+    }
+    let mut h = harness();
+    settle(&mut h);
+    run(&mut h, "series.open", json!({ "path": text("ct") }));
+    let sources = json!({ "sources": [text("one.dcm"), text("two.dcm")] });
+    run(&mut h, "series.outlines", sources);
+    for m in outlines(&mut h).as_array().unwrap() {
+        let of = |i: usize| m["structures"][i]["name"].clone();
+        assert_eq!([of(0), of(1)], ["Body", "Rod"]);
+    }
+}
+
+#[test]
+fn outlines_in_the_scans_folder_show_by_themselves() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = |uid: &str, slices| Phantom {
+        slices,
+        size: 128,
+        series_uid: uid.into(),
+        ..Phantom::default()
+    };
+    let (long, short) = (phantom("1.2.3.1", 24), phantom("1.2.3.2", 12));
+    let at = |n: &str| dir.path().join(n);
+    write_phantom(&at("long"), &long).unwrap();
+    write_phantom(&at("short"), &short).unwrap();
+    write_mask(&at("mask.dcm"), &long, "AUTOMATIC").unwrap();
+    write_contours(&at("plan.dcm"), &short).unwrap();
+    write_mask(&at("stray.dcm"), &phantom("1.2.3.3", 12), "MANUAL").unwrap();
+
+    let mut h = harness();
+    settle(&mut h);
+    let path = dir.path().to_string_lossy();
+    run(&mut h, "series.open", json!({ "path": path }));
+    let o = outlines(&mut h);
+    let of = |k: &str| {
+        let all = o.as_array().unwrap();
+        all.iter().map(|m| m[k].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(of("stored"), [json!(true), json!(true), json!(true)]);
+    assert_eq!(of("status"), ["ready", "ready", "elsewhere"]);
+    assert_eq!(of("here")[..2], [json!(true), json!(false)]);
+    assert_eq!(o[0]["how"], "The file says it was made by software.");
+    assert_eq!(o[1]["how"], "The file says it was drawn by hand.");
+    h.run_steps(2);
+    h.get_by_label("Outlines stored with the scan");
+    h.get_by_label("1 more on scans that aren't open here");
+    // What software made waits to be asked for; its box shows all of it.
+    let on = |h: &Harness<'_, ViewerApp>, i: usize| {
+        let all = series(h)["outlines"][i]["structures"].clone();
+        let all = all.as_array().unwrap().clone();
+        all.iter().map(|s| s["on"] == true).collect::<Vec<_>>()
+    };
+    assert_eq!((on(&h, 0), on(&h, 1)), (vec![false; 2], vec![true; 2]));
+    h.get_by_label("Phantom mask").click();
+    h.run_steps(3);
+    assert_eq!(on(&h, 0), [true, true]);
+    assert!(h.query_by_label("Published outlines").is_none());
+
+    // A structure of the study's other series: going to it opens that one.
+    h.get_by_label("Mark").click();
+    h.run_steps(3);
+    let s = series(&h);
+    assert_eq!(s["series_instance_uid"], "1.2.3.2");
+    assert_eq!(s["slice"], 3);
+    assert_eq!(s["outlines"][1]["here"], true);
+
+    // Asking for published ones, or none, leaves them.
+    run(&mut h, "series.outlines", json!({ "sources": [] }));
+    assert_eq!(series(&h)["outlines"].as_array().unwrap().len(), 3);
+}
+
+#[test]
 fn the_desktop_window_keeps_one_at_a_time() {
     let mut h = harness();
     settle(&mut h);

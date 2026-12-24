@@ -4,7 +4,10 @@
 //! browser too, where JPEG 2000, JPEG-LS and 12-bit JPEG do not decode).
 
 use async_trait::async_trait;
-use patina_radiology::{Error, Result, Series, SeriesSource, SlicePixels, series_from_json};
+use patina_radiology::{
+    Error, Found, Result, Series, SeriesSource, SliceHeader, SlicePixels, Stored,
+    headers_from_json, series_from_headers,
+};
 use patina_remote::http::Agent;
 
 pub struct DicomWebSource {
@@ -42,6 +45,45 @@ impl DicomWebSource {
         })
     }
 
+    async fn json(&self, url: &str) -> Result<serde_json::Value> {
+        let r = self
+            .agent
+            .call_async("GET", url, Some(&self.token), None, "")
+            .await
+            .map_err(err)?;
+        // Nothing found is an empty answer.
+        if r.body.is_empty() {
+            return Ok(serde_json::Value::Null);
+        }
+        serde_json::from_slice(&r.body).map_err(err)
+    }
+
+    /// The outlines the study holds, where only one of its series was read.
+    async fn stored(&self) -> Result<Vec<Stored>> {
+        let mut out = Vec::new();
+        for modality in ["SEG", "RTSTRUCT"] {
+            let url = format!(
+                "{}/studies/{}/instances?Modality={modality}&includefield=0008103E",
+                self.root, self.study
+            );
+            out.extend(self.outlines(headers_from_json(&self.json(&url).await?)));
+        }
+        Ok(out)
+    }
+
+    /// Those of `headers` that are outlines, by where the archive has them.
+    fn outlines(&self, headers: Vec<SliceHeader>) -> Vec<Stored> {
+        let outlines = headers.into_iter().filter(SliceHeader::is_outline);
+        let stored = outlines.map(|h| Stored {
+            key: format!(
+                "studies/{}/series/{}/instances/{}",
+                self.study, h.series, h.sop_instance
+            ),
+            title: h.description,
+        });
+        stored.collect()
+    }
+
     fn metadata_url(&self) -> String {
         match &self.series {
             Some(s) => format!("{}/studies/{}/series/{}/metadata", self.root, self.study, s),
@@ -68,14 +110,30 @@ impl SeriesSource for DicomWebSource {
     /// On the desktop this blocks (the command runs on the UI thread, like
     /// a disk scan); in the browser it is a `fetch` and the view shows
     /// "Loading series" until it answers.
-    async fn series(&self) -> Result<Vec<Series>> {
+    async fn find(&self) -> Result<Found> {
+        let headers = headers_from_json(&self.json(&self.metadata_url()).await?);
+        let outlines = match self.series {
+            // The scan is worth showing without them.
+            Some(_) => self.stored().await.unwrap_or_else(|e| {
+                log::warn!("looking for outlines stored with the scan: {e}");
+                Vec::new()
+            }),
+            None => self.outlines(headers.clone()),
+        };
+        Ok(Found {
+            series: series_from_headers(headers),
+            outlines,
+        })
+    }
+
+    async fn outline(&self, key: &str) -> Result<Vec<u8>> {
+        let url = format!("{}/{key}", self.root);
         let r = self
             .agent
-            .call_async("GET", &self.metadata_url(), Some(&self.token), None, "")
+            .call_async("GET", &url, Some(&self.token), None, "")
             .await
             .map_err(err)?;
-        let v: serde_json::Value = serde_json::from_slice(&r.body).map_err(err)?;
-        Ok(series_from_json(&v))
+        first_part(r.content_type.as_deref().unwrap_or(""), r.body)
     }
 
     async fn pixels(&self, series: &Series, index: usize) -> Result<SlicePixels> {

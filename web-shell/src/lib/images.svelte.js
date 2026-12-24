@@ -61,13 +61,15 @@ export async function siteScan(key) {
 }
 
 const MODALITY = { MR: "MRI", PT: "PET", US: "Ultrasound", CR: "X-ray", DX: "X-ray", MG: "Mammogram" };
+/// What a study holds besides images: masks, contours, reports, saved views.
+const NOT_IMAGES = ["SEG", "RTSTRUCT", "RTPLAN", "RTDOSE", "RTRECORD", "REG", "SR", "PR", "KO", "ANN", "DOC", "FID", "M3D"];
 const tag = (d, t) => d[t]?.Value?.[0];
 
 async function archiveScans(project) {
   const list = await api(`/projects/${encodeURIComponent(project)}/dicomweb/studies?includefield=00081030`);
   return (list ?? [])
     .map((d) => {
-      const modalities = (d["00080061"]?.Value ?? []).map((m) => MODALITY[m] ?? m);
+      const modalities = (d["00080061"]?.Value ?? []).filter((m) => !NOT_IMAGES.includes(m)).map((m) => MODALITY[m] ?? m);
       const [series, count, date] = [tag(d, "00201206"), tag(d, "00201208"), tag(d, "00080020")];
       return {
         kind: "scan",

@@ -60,7 +60,7 @@
   let acctOpen = $state(false);
   // The slide name opens a menu: the way out, and the project's other slides.
   let slideMenu = $state(false);
-  let open = $state({ find: true, agent: true, pub: true, scan: true, ann: true, qc: true, cells: true, image: true });
+  let open = $state({ find: true, agent: true, stored: true, pub: true, scan: true, ann: true, qc: true, cells: true, image: true });
 
   // What is on screen: a slide, a scan, or a scan with a slide beside it.
   const both = $derived(!!(route.slide && route.scan));
@@ -180,6 +180,8 @@
   $effect(() => {
     if (publishedOf) run("series.outlines", { sources: JSON.parse(publishedOf)[1] }).catch(say);
   });
+  // Those stored with the scan come by themselves.
+  const storedMasks = $derived(scanUp ? (viewer.page.series.outlines ?? []).filter((m) => m.stored).length : 0);
   // What was drawn or clicked, on either image.
   const scanMarks = $derived(viewer.page?.series?.marks);
   const drawnNow = $derived(scanMarks?.drawn?.n), pickedNow = $derived(scanMarks?.picked?.n);
@@ -412,6 +414,7 @@
   const sections = $derived([
     ...(mine.here ? [["find", "Findings", `${mine.list.length}`, null]] : []),
     ...(agentMarks.list.length ? [["agent", "Drawn by an agent", `${agentMarks.list.length}`, null]] : []),
+    ...(storedMasks ? [["stored", "Outlines stored with the scan", "", null]] : []),
     ...(published.length ? [["pub", "Published outlines", "", null]] : []),
     ...(route.scan ? [["scan", both ? `${flip.scan?.label ?? "Scan"} contrast` : "Contrast", viewer.page?.series?.preset ?? "", null]] : []),
     ...(scanOnly ? [] : slideSections()),
@@ -459,7 +462,7 @@
           <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
           {#if id === "agent"}<Eye on={agentMarks.visible} label="what an agent drew" flip={hideAgentMarks} />{:else if toggle}<Eye on={isOn(toggle)} label={id === "qc" ? "slide QC outlines" : name.toLowerCase()} flip={() => act(toggle)} />{/if}
         </div>
-        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
+        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "stored"}<Outlines done={() => ui.phone && (ui.sheet = false)} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
       </div>
     {/each}
   {:else}

@@ -141,8 +141,29 @@ rules out commercial use), so an agent can do it too. Its slices must be the
 scan's own: outlines made on another scan, in another orientation, on a scan
 that gives no pixel size or doesn't say where its slices are, or with
 shades instead of edges (a fractional segmentation) are refused with the reason.
-Outlines in a project's own DICOM archive are not read yet. Ones that only a
-program made are left out of the desktop's list for now.
+Published ones that only a program made are left out of the desktop's list for
+now.
+
+### Outlines stored with your own scans
+
+Masks and radiotherapy contours that lie with a scan show by themselves, in
+either format above, under **Outlines stored with the scan**:
+
+- **in a project**, those in the same study of its DICOM archive, in the browser
+  and in the desktop app. They get there as images do: sent by another program,
+  such as 3D Slicer, or pulled from the Imaging Data Commons with the study.
+- **on disk**, in the desktop app, those in the folder opened, or beside the
+  file opened.
+
+Each file is listed by its own title with what it says about how it was made: by
+hand, by software (and which), or both. What a file says was made by software
+alone starts hidden, because such masks often outline every organ and bury the
+scan. The eye (a box in the desktop app) beside a title shows or hides all of
+it, and a file with more than eight structures lists them when asked. Going to a
+structure drawn on another series of the study opens that series.
+
+At most 100 files show; the list says how many more there are, and how many are
+of scans that aren't open.
 
 ## Moving around
 
@@ -222,6 +243,9 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
 - `node e2e/radiology/together.mjs SNAPSHOT` works the project page, the
   switch, side by side and the scroll and drag choices on a copy of the
   view-only site, at both sizes.
+- `node e2e/radiology/stored-outlines.mjs` pulls a real CT study with 12 masks
+  and a set of contours into a project, and shows, hides and goes to them, at
+  both sizes.
 - `node e2e/radiology/agent-marks.mjs SNAPSHOT` draws on a scan as an agent
   does and lists, hides and clears the outlines, at both sizes.
 - `node e2e/radiology/findings.mjs` draws, picks, renames and deletes findings and their outlines

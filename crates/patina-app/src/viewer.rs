@@ -4282,9 +4282,10 @@ impl Viewer for State {
     }
 
     fn show_project_browser(&mut self, show: bool) {
+        let empty = self.slide.is_none() && !self.series_open();
         if let Some(p) = self.project.as_mut() {
-            // With no slide open there is nothing else to show.
-            p.browser = show || self.slide.is_none();
+            // With no slide or scan open there is nothing else to show.
+            p.browser = show || empty;
         }
     }
 
@@ -11870,9 +11871,10 @@ impl eframe::App for ViewerApp {
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.sync_relays(&ctx);
+        let empty = self.state.slide.is_none() && !self.state.series_open();
         if let Some(p) = &mut self.state.project {
             let annotated = p.poll(&ctx);
-            if p.browser || self.state.slide.is_none() {
+            if p.browser || empty {
                 p.browser = true;
             }
             if let Some(o) = self.state.open_project_slide_id()

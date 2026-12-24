@@ -25,7 +25,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use crate::{
-    Error, Result, Series, SeriesSource, SliceHeader, SlicePixels, header_from_part10,
+    Error, Found, Result, Series, SeriesSource, SliceHeader, SlicePixels, header_from_part10,
     series_from_headers,
 };
 
@@ -223,7 +223,7 @@ impl SeriesSource for IdcSource {
         "Imaging Data Commons".into()
     }
 
-    async fn series(&self) -> Result<Vec<Series>> {
+    async fn find(&self) -> Result<Found> {
         if !is_uuid(&self.folder) {
             return Err(self.error("not a CRDC series UUID"));
         }
@@ -235,7 +235,10 @@ impl SeriesSource for IdcSource {
         if series.is_empty() {
             return Err(Error::NoImages(PathBuf::from(&self.folder)));
         }
-        Ok(series)
+        Ok(Found {
+            series,
+            outlines: Vec::new(),
+        })
     }
 
     async fn pixels(&self, series: &Series, index: usize) -> Result<SlicePixels> {
