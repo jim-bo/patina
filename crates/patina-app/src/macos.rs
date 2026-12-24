@@ -80,6 +80,7 @@ enum Entry {
 
 struct CommandItem {
     id: &'static str,
+    text: String,
     entry: Entry,
     /// The key equivalent, if the item has one.
     shortcut: Option<KeyboardShortcut>,
@@ -175,6 +176,7 @@ impl NativeMenu {
                 };
                 items.push(CommandItem {
                     id: c.id,
+                    text: c.label.to_owned(),
                     entry,
                     shortcut,
                     enabled: true,
@@ -260,6 +262,19 @@ impl NativeMenu {
             {
                 it.checked = checked;
                 m.set_checked(checked);
+            }
+        }
+    }
+
+    /// Name the change Undo or Redo is about: "Undo Add tag Rescan".
+    pub fn rename(&mut self, id: &str, verb: &str, change: Option<String>) {
+        let text = change.map_or_else(|| verb.to_owned(), |c| format!("{verb} {c}"));
+        for it in self.items.iter_mut().filter(|it| it.id == id) {
+            if let Entry::Plain(m) = &it.entry
+                && it.text != text
+            {
+                m.set_text(label(&text));
+                it.text.clone_from(&text);
             }
         }
     }

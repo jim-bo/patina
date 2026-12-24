@@ -165,6 +165,11 @@ else's work. Removing a slide from a project, deleting a dataset, project or
 tag, and import conflicts are recorded in the trash (`project.trash` lists
 it; in the library view it lists everything).
 
+**Undo** (⌘Z) takes back changes to the open project too: tags, datasets,
+values, names, saved display settings, and what was deleted or removed. The Edit
+menu names the change it will take back. Adding slides and importing metadata or
+a QuPath project are not undone this way.
+
 **Trash…**, below the tags and in the File menu, shows what was removed from
 the open project or the library and puts it back. A slide comes back with its
 annotations, cells, notes, tags, values, display settings, datasets and

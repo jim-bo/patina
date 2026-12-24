@@ -558,3 +558,123 @@ fn long_paths_do_not_widen_the_details_panel() {
     );
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// UNDO-1: every change to a project goes back, and forward again, in turn.
+#[test]
+fn project_changes_can_be_undone_and_redone() {
+    let dir = temp_dir("undo");
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Lung study" }));
+    let paths = json!({ "paths": ["patina:demo", "patina:demo-multiplex"] });
+    run(&mut h, "project.add-slides", paths);
+    for name in ["A", "B"] {
+        run(&mut h, "project.create-dataset", json!({ "name": name }));
+    }
+    settle(&mut h);
+
+    // What the project holds, without ids and times: what comes back from
+    // the trash may have another id.
+    let now = |h: &mut Harness<'_, ViewerApp>| {
+        let sets = run(h, "project.datasets", json!({}));
+        let sets = sets.as_array().unwrap().clone();
+        let name = |id: &Value| {
+            let d = sets.iter().find(|d| &d["id"] == id).unwrap();
+            d["name"].as_str().unwrap().to_owned()
+        };
+        let slides = run(h, "project.list-slides", json!({}));
+        let mut slides: Vec<Value> = slides["slides"].as_array().unwrap().clone();
+        for s in &mut slides {
+            let id = s["id"].clone();
+            let mut of: Vec<_> = s["datasets"].as_array().unwrap().iter().map(name).collect();
+            of.sort();
+            let display = run(h, "project.slide", json!({ "slide": id }))["display"].clone();
+            let values = s["metadata"].as_array_mut().unwrap();
+            values.sort_by_key(ToString::to_string);
+            *s = json!([s["name"], s["tags"], s["metadata"], of, display]);
+        }
+        slides.sort_by_key(|s| s[0].to_string());
+        let tags = run(h, "project.tags", json!({}));
+        let tags: Vec<_> = tags
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| json!([t["name"], t["colour"], t["slide_count"]]))
+            .collect();
+        let sets: Vec<_> = sets.iter().map(|d| d["name"].clone()).collect();
+        json!({ "slides": slides, "tags": tags, "datasets": sets })
+    };
+
+    let both = json!(["Demo slide", "Demo multiplex"]);
+    let steps = [
+        (
+            "project.tag",
+            json!({ "slides": ["Demo slide"], "add": ["Old"] }),
+        ),
+        // One of the two has it already, and must keep it.
+        (
+            "project.tag",
+            json!({ "slides": both, "add": ["Old", "New"] }),
+        ),
+        (
+            "project.update-tag",
+            json!({ "tag": "New", "name": "Newer", "colour": "ff0000" }),
+        ),
+        (
+            "project.link",
+            json!({ "slides": ["Demo slide"], "dataset": "A" }),
+        ),
+        ("project.move", json!({ "slides": both, "dataset": "B" })),
+        (
+            "project.unlink",
+            json!({ "slides": ["Demo multiplex"], "dataset": "B" }),
+        ),
+        (
+            "project.update-dataset",
+            json!({ "dataset": "B", "name": "C" }),
+        ),
+        (
+            "project.set-metadata",
+            json!({ "slides": ["Demo slide"], "pairs": { "stain": "H&E" } }),
+        ),
+        (
+            "project.set-metadata",
+            json!({ "slides": both, "pairs": { "stain": "IF", "site": "Lung" } }),
+        ),
+        (
+            "project.remove-metadata",
+            json!({ "slides": ["Demo slide"], "keys": ["stain"] }),
+        ),
+        (
+            "project.update-slide",
+            json!({ "slide": "Demo slide", "name": "Case 1" }),
+        ),
+        ("project.delete-dataset", json!({ "dataset": "C" })),
+        ("project.delete-tag", json!({ "tag": "Old" })),
+        ("project.remove-slides", json!({ "slides": ["Case 1"] })),
+    ];
+    let mut seen = vec![now(&mut h)];
+    for (id, args) in &steps {
+        run(&mut h, id, args.clone());
+        seen.push(now(&mut h));
+        let n = seen.len();
+        assert_ne!(seen[n - 1], seen[n - 2], "{id} changed nothing");
+    }
+    // Twice, as what redo does must be undone as well.
+    for _ in 0..2 {
+        for (k, (id, _)) in steps.iter().enumerate().rev() {
+            let r = run(&mut h, "edit.undo", json!({}));
+            assert!(r["undone"].is_string(), "{id}: {r}");
+            assert_eq!(now(&mut h), seen[k], "undo {id}");
+        }
+        for (k, (id, _)) in steps.iter().enumerate() {
+            let r = run(&mut h, "edit.redo", json!({}));
+            assert!(r["redone"].is_string(), "{id}: {r}");
+            assert_eq!(now(&mut h), seen[k + 1], "redo {id}");
+        }
+    }
+    std::fs::remove_dir_all(dir).ok();
+}

@@ -1,0 +1,31 @@
+rule = "UNDO-1"
+title = "A deleted dataset comes back with its slides, and making it can be undone too"
+issue = 327
+start = "multiplex"
+
+[[steps]]
+run = { command = "project.create-dataset", args = { name = "Batch 1", slides = ["Demo slide"] } }
+
+[[steps]]
+click = "Projects"
+see = ["Batch 1 (1)"]
+
+[[steps]]
+run = { command = "project.delete-dataset", args = { dataset = "Batch 1" } }
+not_see = ["Batch 1 (1)"]
+
+[[steps]]
+key = "Cmd+Z"
+see = ["Batch 1 (1)", "Undone: Delete dataset Batch 1"]
+
+[[steps]]
+key = "Cmd+Z"
+not_see = ["Batch 1 (1)"]
+
+[[steps]]
+key = "Cmd+Shift+Z"
+see = ["Batch 1 (1)"]
+
+[[steps]]
+key = "Cmd+Shift+Z"
+not_see = ["Batch 1 (1)"]

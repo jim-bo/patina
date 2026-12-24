@@ -109,7 +109,8 @@ with the detections in the project. `population.combine` makes the union,
 intersection or difference of two; `population.apply-class` sets the cells'
 class to the population's name (or another class), so it shows in counts and
 in QuPath-compatible exports, coloured like the population. Gating again
-re-classifies those cells; classes on detections have no undo history.
+re-classifies those cells. Saving, combining and deleting a population, and
+classing its cells, can be undone.
 
 ## Embeddings: UMAP and PCA
 

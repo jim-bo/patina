@@ -46,6 +46,8 @@
 use std::fmt;
 use std::sync::Arc;
 
+pub mod undo;
+
 pub use egui::{Key, KeyboardShortcut, Modifiers};
 pub use patina_core::analysis::CANCELLED;
 pub use patina_core::detection;
@@ -519,6 +521,25 @@ pub trait Viewer {
     /// computer (or none open).
     fn project_server_url(&self) -> Option<String> {
         None
+    }
+
+    /// A command changed the open project: `back` takes the change back, in
+    /// this order. `label` names the change in Undo ("Add tag Rescan").
+    fn remember(&mut self, _label: String, _back: Vec<undo::ProjectEdit>) {}
+    /// What Undo would take back and Redo would do again.
+    fn undo_label(&self) -> Option<String> {
+        None
+    }
+    fn redo_label(&self) -> Option<String> {
+        None
+    }
+    /// Take back the last change, of any kind. Its label, or `None` when
+    /// there is nothing to undo.
+    fn undo(&mut self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn redo(&mut self) -> Result<Option<String>, String> {
+        Ok(None)
     }
 
     /// Project data changed: views reload, and new slides get their

@@ -1,13 +1,15 @@
 rule = "UNDO-1"
-title = "Tagging a slide can be undone"
-issue = 327
-gap = { step = 2, today = "Undo covers annotations only" }
+title = "Tagging a slide can be undone and done again"
 start = "multiplex"
 
 [[steps]]
 run = { command = "project.tag", args = { slides = ["Demo slide"], add = ["Rescan"] } }
-expect = { "tags" = ["Rescan"] }
+expect = { "tags" = ["Rescan"], "undo" = "Add tag Rescan" }
 
 [[steps]]
 key = "Cmd+Z"
-expect = { "tags" = [] }
+expect = { "tags" = [], "redo" = "Add tag Rescan" }
+
+[[steps]]
+key = "Cmd+Shift+Z"
+expect = { "tags" = ["Rescan"], "undo" = "Add tag Rescan" }

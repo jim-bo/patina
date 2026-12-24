@@ -5,9 +5,9 @@ start = "multiplex"
 [[steps]]
 click = "CD3"
 expect = { "channels.1.visible" = false }
-only = ["channels.1.visible", "selected_channel"]
+only = ["channels.1.visible", "selected_channel", "undo"]
 
 [[steps]]
 click = "CD3"
 expect = { "channels.1.visible" = true }
-only = ["channels.1.visible"]
+only = ["channels.1.visible", "undo"]

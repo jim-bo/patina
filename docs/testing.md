@@ -71,7 +71,7 @@ only = ["compare.active"]
   - `hover` a control, greyed out or not, long enough for its tooltip.
   - `drag` a control `by` some points or onto a `pane`.
   - `click_pane`, `click_slide` or `drag_slide` on the slide itself.
-  - `key`, such as `Escape`, `Cmd+Z` or `Alt+3`; `drop` a file; `wait` some seconds.
+  - `key`, such as `Escape`, `Cmd+Z`, `Cmd+Shift+Z` or `Alt+3`; `drop` a file; `wait` some seconds.
   - `run` a command where a pointer can't reach, with `agent = true` to do it
     as an AI agent would, and `refused` where it must be.
 - `expect` is what must be so afterwards, by its path in the state: what
@@ -91,7 +91,7 @@ Where the app doesn't keep to the rule yet, the file says so:
 
 ```toml
 issue = 327
-gap = { step = 2, today = "Undo covers annotations only" }
+gap = { step = 2, today = "What the app does instead" }
 ```
 
 That step must then fail, and earlier ones must not. A gap needs an `issue`.

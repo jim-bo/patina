@@ -3,8 +3,10 @@
 //! display settings. Every project action is a command here, so the
 //! browser, scripts and agents (over MCP) share one path and one action log.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use patina_api::undo::{ProjectEdit, Thing, Values};
 use patina_api::{Command, Extension, Key, Menu, Modifiers, Registry, Value, Viewer, json};
 use patina_core::Action as Permission;
 use patina_core::metadata_csv;
@@ -277,23 +279,206 @@ fn came_with_notice(came: &[Value]) -> Option<String> {
     Some(line)
 }
 
+/// Whether an entry of the trash can come back while the open slide is
+/// open: its annotations would clash with those on screen.
+pub(crate) fn fits_open_slide(v: &dyn Viewer, id: &str) -> Result<(), String> {
+    let (store, p) = project(v)?;
+    let Some(open) = v.open_project_slide_id() else {
+        return Ok(());
+    };
+    let entry = block_on(store.list_trash(&p))
+        .map_err(e)?
+        .into_iter()
+        .find(|t| t.id == id);
+    let uri = block_on(store.get_slide(&p, &open)).map_err(e)?.uri;
+    if entry.is_some_and(|t| match &*t.kind {
+        "annotations" => t.payload["slide"] == open.as_str(),
+        _ => t.payload["slide"]["uri"] == uri.as_str() && !t.payload["annotations"].is_null(),
+    }) {
+        return Err("close the slide before putting its annotations back".into());
+    }
+    Ok(())
+}
+
+/// The slides of the open project with these ids, as they are now.
+fn records(ctx: &Ctx, ids: &[String]) -> Result<Vec<patina_core::Slide>, String> {
+    if ids.len() <= 3 {
+        let get = |id| block_on(ctx.0.get_slide(&ctx.1, id)).map_err(e);
+        return ids.iter().map(get).collect();
+    }
+    let all = block_on(ctx.0.query_slides(&ctx.1, &SlideQuery::default())).map_err(e)?;
+    let ids: std::collections::HashSet<&String> = ids.iter().collect();
+    Ok(all.into_iter().filter(|s| ids.contains(&s.id)).collect())
+}
+
+/// Hand Undo the edits that take a change back, `None` when it went to the
+/// trash and is not found there.
+fn remember(v: &mut dyn Viewer, label: String, back: Option<ProjectEdit>) {
+    v.remember(label, back.into_iter().collect());
+}
+
+/// Delete something and remember where in the trash it is.
+fn delete(v: &mut dyn Viewer, ctx: &Ctx, label: String, thing: &Thing) {
+    let back = block_on(thing.in_trash(ctx.0.as_ref(), &ctx.1));
+    remember(v, label, back.ok());
+}
+
+/// The name of a dataset, for Undo.
+fn dataset_name(ctx: &Ctx, id: &str) -> String {
+    let all = block_on(ctx.0.list_datasets(&ctx.1)).unwrap_or_default();
+    all.into_iter()
+        .find(|d| d.id == id)
+        .map_or_else(|| id.to_owned(), |d| d.name)
+}
+
+/// "Demo slide", or "3 slides".
+fn these(slides: &[patina_core::Slide]) -> String {
+    match slides {
+        [one] => one.name.clone(),
+        many => format!("{} slides", many.len()),
+    }
+}
+
+/// Run a change to these slides' tags, datasets or values, and remember how
+/// to take back what it came to: it may name a tag some already had.
+fn track<T>(
+    v: &mut dyn Viewer,
+    ctx: &Ctx,
+    ids: &[String],
+    label: impl FnOnce(&[patina_core::Slide]) -> String,
+    change: impl FnOnce() -> Result<T, patina_core::PatinaError>,
+) -> Result<T, String> {
+    let before = records(ctx, ids)?;
+    let tags = block_on(ctx.0.list_tags(&ctx.1)).map_err(e)?;
+    let result = change().map_err(e);
+    // A change of several steps that failed half way can be taken back too.
+    if let Ok(after) = records(ctx, ids) {
+        let known: BTreeSet<_> = tags.into_iter().map(|t| t.name).collect();
+        v.remember(label(&before), way_back(&before, &after, &known));
+    }
+    result
+}
+
+/// The edits that bring the slides' tags, datasets and values from `now`
+/// to `then`. `tags` are those there were then.
+fn way_back(
+    then: &[patina_core::Slide],
+    now: &[patina_core::Slide],
+    tags: &BTreeSet<String>,
+) -> Vec<ProjectEdit> {
+    let (mut add, mut remove) = (Vec::new(), Vec::new());
+    let mut made = BTreeSet::new();
+    let mut members: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
+    // Slides whose values change alike go in one edit.
+    type Keys = Vec<(String, Option<String>, Option<String>)>;
+    let mut values: BTreeMap<(String, Keys), Vec<String>> = BTreeMap::new();
+    for (a, b) in then
+        .iter()
+        .filter_map(|a| Some((a, now.iter().find(|b| b.id == a.id)?)))
+    {
+        let id = || a.id.clone();
+        for t in a.tags.iter().filter(|t| !b.tags.contains(t)) {
+            add.push((id(), t.clone()));
+        }
+        for t in b.tags.iter().filter(|t| !a.tags.contains(t)) {
+            remove.push((id(), t.clone()));
+            if !tags.contains(t) {
+                made.insert(t.clone());
+            }
+        }
+        for d in a.datasets.iter().filter(|d| !b.datasets.contains(d)) {
+            members.entry(d.clone()).or_default().0.push(id());
+        }
+        for d in b.datasets.iter().filter(|d| !a.datasets.contains(d)) {
+            members.entry(d.clone()).or_default().1.push(id());
+        }
+        let of = |s: &patina_core::Slide| -> BTreeMap<(String, String), String> {
+            let pairs = s.metadata.iter();
+            pairs
+                .map(|m| ((m.source.clone(), m.key.clone()), m.value.clone()))
+                .collect()
+        };
+        let (x, y) = (of(a), of(b));
+        let mut own: BTreeMap<String, Keys> = BTreeMap::new();
+        for k in x.keys().chain(y.keys()).collect::<BTreeSet<_>>() {
+            if x.get(k) != y.get(k) {
+                let to = (k.1.clone(), x.get(k).cloned(), y.get(k).cloned());
+                own.entry(k.0.clone()).or_default().push(to);
+            }
+        }
+        for (source, keys) in own {
+            values.entry((source, keys)).or_default().push(id());
+        }
+    }
+    let mut out = Vec::new();
+    if !(add.is_empty() && remove.is_empty()) {
+        out.push(ProjectEdit::Tags {
+            add,
+            remove,
+            made: made.into_iter().collect(),
+        });
+    }
+    out.extend(
+        members
+            .into_iter()
+            .map(|(dataset, (add, remove))| ProjectEdit::Members {
+                dataset,
+                add,
+                remove,
+            }),
+    );
+    if !values.is_empty() {
+        let each = values.into_iter().map(|((source, keys), slides)| Values {
+            slides,
+            source,
+            keys,
+        });
+        out.push(ProjectEdit::Values(each.collect()));
+    }
+    out
+}
+
+/// Most slides whose saved display settings are read, one by one, so that
+/// replacing them can be undone.
+const DISPLAYS: usize = 500;
+
+/// Save display settings on slides, `None` for the defaults, and remember
+/// what they had.
+fn save_displays(
+    v: &mut dyn Viewer,
+    ctx: &Ctx,
+    label: &str,
+    ids: &[String],
+    to: Option<&DisplaySettings>,
+) -> Result<(), String> {
+    let open = v.open_project_slide_id();
+    let is_open = |id: &String| open.as_ref() == Some(id);
+    let had = if ids.len() <= DISPLAYS {
+        ids.iter()
+            .map(|id| {
+                let now = match v.current_display().filter(|_| is_open(id)) {
+                    Some(d) => Some(d),
+                    None => block_on(ctx.0.load_display(&ctx.1, id)).map_err(e)?,
+                };
+                Ok((id.clone(), now, to.cloned()))
+            })
+            .collect::<Result<Vec<_>, String>>()?
+    } else {
+        Vec::new()
+    };
+    block_on(ctx.0.save_display(&ctx.1, ids, to)).map_err(e)?;
+    if ids.iter().any(is_open) {
+        v.reload_display();
+    }
+    let back = Some(had).filter(|h| !h.is_empty());
+    remember(v, label.to_owned(), back.map(ProjectEdit::Displays));
+    Ok(())
+}
+
 fn restore(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let (store, p) = project(v)?;
     let id = opt_str(args, "entry").ok_or("entry is required: an id from project.trash")?;
-    // Annotations put on the open slide would clash with those on screen.
-    if let Some(open) = v.open_project_slide_id() {
-        let entry = block_on(store.list_trash(&p))
-            .map_err(e)?
-            .into_iter()
-            .find(|t| t.id == id);
-        let uri = block_on(store.get_slide(&p, &open)).map_err(e)?.uri;
-        if entry.is_some_and(|t| match &*t.kind {
-            "annotations" => t.payload["slide"] == open.as_str(),
-            _ => t.payload["slide"]["uri"] == uri.as_str() && !t.payload["annotations"].is_null(),
-        }) {
-            return Err("close the slide before putting its annotations back".into());
-        }
-    }
+    fits_open_slide(v, &id)?;
     let back = block_on(store.restore(&p, &id)).map_err(e)?;
     let mut said = match &*back.kind {
         "annotations" => format!(
@@ -307,6 +492,14 @@ fn restore(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         said.push_str(left);
     }
     v.notify(said);
+    let thing = match &*back.kind {
+        "slide" => Some(Thing::Slides(vec![back.id.clone()])),
+        "dataset" => Some(Thing::Dataset(back.id.clone())),
+        "tag" => Some(Thing::Tag(back.name.clone())),
+        _ => None,
+    };
+    let label = format!("Put back {}", back.name);
+    remember(v, label, thing.map(ProjectEdit::Delete));
     changed(v, serde_json::to_value(&back).unwrap_or(Value::Null))
 }
 
@@ -821,12 +1014,18 @@ impl Extension for ProjectCommands {
                 ),
                 |v, args| {
                     let (store, p) = project(v)?;
+                    let edit = ProjectEdit::Project {
+                        name: opt_str(args, "name"),
+                        description: opt_str(args, "description"),
+                    };
+                    let back = block_on(edit.now(store.as_ref(), &p)).map_err(e)?;
                     let i = block_on(store.update_project(
                         &p,
                         opt_str(args, "name"),
                         opt_str(args, "description"),
                     ))
                     .map_err(e)?;
+                    remember(v, "Edit project".into(), Some(back));
                     changed(v, serde_json::to_value(i).unwrap_or(Value::Null))
                 },
             )
@@ -879,7 +1078,13 @@ impl Extension for ProjectCommands {
                         channel_names: args.get("channel_names").map(str_list),
                         ..Default::default()
                     };
+                    let edit = ProjectEdit::Slide {
+                        id: id.clone(),
+                        update: update.clone(),
+                    };
+                    let back = block_on(edit.now(ctx.0.as_ref(), &ctx.1)).map_err(e)?;
                     let s = block_on(ctx.0.update_slide(&ctx.1, &id, update)).map_err(e)?;
+                    remember(v, format!("Edit {}", s.name), Some(back));
                     changed(v, slide_json(&s))
                 },
             )
@@ -900,7 +1105,9 @@ impl Extension for ProjectCommands {
                     if v.open_project_slide_id().is_some_and(|o| ids.contains(&o)) {
                         return Err("close the slide before removing it from the project".into());
                     }
+                    let label = format!("Remove {}", these(&records(&ctx, &ids)?));
                     let n = block_on(ctx.0.remove_slides(&ctx.1, &ids)).map_err(e)?;
+                    delete(v, &ctx, label, &Thing::Slides(ids));
                     changed(v, json!({ "removed": n }))
                 },
             )
@@ -963,6 +1170,9 @@ impl Extension for ProjectCommands {
                             d = now;
                         }
                     }
+                    let made = Thing::Dataset(d.id.clone());
+                    let label = format!("New dataset {}", d.name);
+                    remember(v, label, Some(ProjectEdit::Delete(made)));
                     changed(v, serde_json::to_value(d).unwrap_or(Value::Null))
                 },
             )
@@ -983,8 +1193,15 @@ impl Extension for ProjectCommands {
                 |v, args| {
                     let ctx = project(v)?;
                     let id = dataset(&ctx, &args["dataset"])?;
+                    let edit = ProjectEdit::Dataset {
+                        id: id.clone(),
+                        name: opt_str(args, "name"),
+                        description: opt_str(args, "description"),
+                    };
+                    let back = block_on(edit.now(ctx.0.as_ref(), &ctx.1)).map_err(e)?;
                     let d = block_on(ctx.0.update_dataset(&ctx.1, &id, opt_str(args, "name"), opt_str(args, "description")))
                         .map_err(e)?;
+                    remember(v, format!("Edit dataset {}", d.name), Some(back));
                     changed(v, serde_json::to_value(d).unwrap_or(Value::Null))
                 },
             )
@@ -1002,7 +1219,9 @@ impl Extension for ProjectCommands {
                 |v, args| {
                     let ctx = project(v)?;
                     let id = dataset(&ctx, &args["dataset"])?;
+                    let label = format!("Delete dataset {}", dataset_name(&ctx, &id));
                     block_on(ctx.0.delete_dataset(&ctx.1, &id)).map_err(e)?;
+                    delete(v, &ctx, label, &Thing::Dataset(id.clone()));
                     changed(v, json!({ "deleted": id }))
                 },
             )
@@ -1024,7 +1243,14 @@ impl Extension for ProjectCommands {
                     let ctx = project(v)?;
                     let id = dataset(&ctx, &args["dataset"])?;
                     let ids = slides(v, &ctx, args)?;
-                    let n = block_on(ctx.0.link_slides(&ctx.1, &id, &ids)).map_err(e)?;
+                    let name = dataset_name(&ctx, &id);
+                    let n = track(
+                        v,
+                        &ctx,
+                        &ids,
+                        |s| format!("Add {} to {name}", these(s)),
+                        || block_on(ctx.0.link_slides(&ctx.1, &id, &ids)),
+                    )?;
                     changed(v, json!({ "linked": n }))
                 },
             )
@@ -1046,7 +1272,14 @@ impl Extension for ProjectCommands {
                     let ctx = project(v)?;
                     let id = dataset(&ctx, &args["dataset"])?;
                     let ids = slides(v, &ctx, args)?;
-                    let n = block_on(ctx.0.unlink_slides(&ctx.1, &id, &ids)).map_err(e)?;
+                    let name = dataset_name(&ctx, &id);
+                    let n = track(
+                        v,
+                        &ctx,
+                        &ids,
+                        |s| format!("Take {} out of {name}", these(s)),
+                        || block_on(ctx.0.unlink_slides(&ctx.1, &id, &ids)),
+                    )?;
                     changed(v, json!({ "unlinked": n }))
                 },
             )
@@ -1068,7 +1301,6 @@ impl Extension for ProjectCommands {
                     let ctx = project(v)?;
                     let to = dataset(&ctx, &args["dataset"])?;
                     let ids = slides(v, &ctx, args)?;
-                    block_on(ctx.0.link_slides(&ctx.1, &to, &ids)).map_err(e)?;
                     let from: Vec<String> = if args["from"].is_null() {
                         block_on(ctx.0.list_datasets(&ctx.1))
                             .map_err(e)?
@@ -1079,9 +1311,20 @@ impl Extension for ProjectCommands {
                     } else {
                         vec![dataset(&ctx, &args["from"])?]
                     };
-                    for f in from {
-                        block_on(ctx.0.unlink_slides(&ctx.1, &f, &ids)).map_err(e)?;
-                    }
+                    let name = dataset_name(&ctx, &to);
+                    track(
+                        v,
+                        &ctx,
+                        &ids,
+                        |s| format!("Move {} to {name}", these(s)),
+                        || {
+                            block_on(ctx.0.link_slides(&ctx.1, &to, &ids))?;
+                            for f in &from {
+                                block_on(ctx.0.unlink_slides(&ctx.1, f, &ids))?;
+                            }
+                            Ok(())
+                        },
+                    )?;
                     changed(v, json!({ "moved": ids.len() }))
                 },
             )
@@ -1131,7 +1374,18 @@ impl Extension for ProjectCommands {
                     if add.is_empty() && remove.is_empty() {
                         return Err("give tags to add or remove".into());
                     }
-                    block_on(ctx.0.tag_slides(&ctx.1, &ids, &add, &remove)).map_err(e)?;
+                    let label = match (&add[..], &remove[..]) {
+                        ([t], []) => format!("Add tag {t}"),
+                        ([], [t]) => format!("Remove tag {t}"),
+                        _ => "Change tags".to_owned(),
+                    };
+                    track(
+                        v,
+                        &ctx,
+                        &ids,
+                        |_| label,
+                        || block_on(ctx.0.tag_slides(&ctx.1, &ids, &add, &remove)),
+                    )?;
                     changed(v, json!({ "slides": ids.len() }))
                 },
             )
@@ -1155,8 +1409,16 @@ impl Extension for ProjectCommands {
                     let (store, p) = project(v)?;
                     let tag = opt_str(args, "tag").ok_or("a tag is required")?;
                     let colour = args.get("colour").map(|c| c.as_str().map(|s| s.trim_start_matches('#').to_owned()));
+                    let edit = ProjectEdit::Tag {
+                        name: tag.clone(),
+                        to: opt_str(args, "name"),
+                        description: opt_str(args, "description"),
+                        colour: colour.clone(),
+                    };
+                    let back = block_on(edit.now(store.as_ref(), &p)).map_err(e)?;
                     let t = block_on(store.update_tag(&p, &tag, opt_str(args, "name"), opt_str(args, "description"), colour))
                         .map_err(e)?;
+                    remember(v, format!("Edit tag {}", t.name), Some(back));
                     changed(v, serde_json::to_value(t).unwrap_or(Value::Null))
                 },
             )
@@ -1172,9 +1434,15 @@ impl Extension for ProjectCommands {
                 Menu::File,
                 obj(json!({"tag": {"type": "string"}}), &["tag"]),
                 |v, args| {
-                    let (store, p) = project(v)?;
+                    let ctx = project(v)?;
                     let tag = opt_str(args, "tag").ok_or("a tag is required")?;
-                    block_on(store.delete_tag(&p, &tag)).map_err(e)?;
+                    block_on(ctx.0.delete_tag(&ctx.1, &tag)).map_err(e)?;
+                    delete(
+                        v,
+                        &ctx,
+                        format!("Delete tag {tag}"),
+                        &Thing::Tag(tag.clone()),
+                    );
                     changed(v, json!({ "deleted": tag }))
                 },
             )
@@ -1220,7 +1488,17 @@ impl Extension for ProjectCommands {
                     if patina_core::mapping_draft::reserved(&source) {
                         return Err("clean channel names are set with channels.clean-names and mapping.draft".into());
                     }
-                    block_on(ctx.0.set_metadata(&ctx.1, &ids, &source, &pairs)).map_err(e)?;
+                    let label = match &pairs[..] {
+                        [(k, _)] => format!("Set {k}"),
+                        _ => "Set values".to_owned(),
+                    };
+                    track(
+                        v,
+                        &ctx,
+                        &ids,
+                        |_| label,
+                        || block_on(ctx.0.set_metadata(&ctx.1, &ids, &source, &pairs)),
+                    )?;
                     changed(v, json!({ "slides": ids.len(), "pairs": pairs.len() }))
                 },
             )
@@ -1246,7 +1524,17 @@ impl Extension for ProjectCommands {
                     if keys.iter().any(|k| patina_core::mapping_draft::reserved_key(k)) {
                         return Err("clean channel names are taken off with channels.clean-names".into());
                     }
-                    let n = block_on(ctx.0.remove_metadata(&ctx.1, &ids, source.as_deref(), &keys)).map_err(e)?;
+                    let label = match &keys[..] {
+                        [k] => format!("Remove {k}"),
+                        _ => "Remove values".to_owned(),
+                    };
+                    let n = track(
+                        v,
+                        &ctx,
+                        &ids,
+                        |_| label,
+                        || block_on(ctx.0.remove_metadata(&ctx.1, &ids, source.as_deref(), &keys)),
+                    )?;
                     changed(v, json!({ "removed": n }))
                 },
             )
@@ -1306,10 +1594,7 @@ impl Extension for ProjectCommands {
                         .map(|s| s.id)
                         .collect()
                     };
-                    block_on(ctx.0.save_display(&ctx.1, &ids, Some(&d))).map_err(e)?;
-                    if v.open_project_slide_id().is_some_and(|o| ids.contains(&o)) {
-                        v.reload_display();
-                    }
+                    save_displays(v, &ctx, "Paste display settings", &ids, Some(&d))?;
                     changed(v, json!({ "slides": ids.len() }))
                 },
             )
@@ -1327,10 +1612,7 @@ impl Extension for ProjectCommands {
                 |v, args| {
                     let ctx = project(v)?;
                     let ids = slides(v, &ctx, args)?;
-                    block_on(ctx.0.save_display(&ctx.1, &ids, None)).map_err(e)?;
-                    if v.open_project_slide_id().is_some_and(|o| ids.contains(&o)) {
-                        v.reload_display();
-                    }
+                    save_displays(v, &ctx, "Reset display settings", &ids, None)?;
                     changed(v, json!({ "slides": ids.len() }))
                 },
             )

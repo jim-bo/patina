@@ -547,8 +547,17 @@ impl Annotation {
 #[derive(Debug, Clone)]
 struct Snapshot {
     label: String,
+    /// See [`next_step`].
+    step: u64,
     items: Vec<Annotation>,
     classes: Vec<PathClass>,
+}
+
+/// A number for a change that can be undone, higher than that of every
+/// change before it, whatever was changed.
+pub fn next_step() -> u64 {
+    static STEP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    STEP.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Most undo steps kept.
@@ -759,6 +768,7 @@ impl Annotations {
     ) -> R {
         let before = Snapshot {
             label: label.to_owned(),
+            step: next_step(),
             items: self.items.clone(),
             classes: self.classes.clone(),
         };
@@ -973,12 +983,23 @@ impl Annotations {
         self.redo.last().map(|s| s.label.as_str())
     }
 
+    /// The number of the step [`Annotations::undo`] would undo, to tell
+    /// whether it was made before or after some other change ([`next_step`]).
+    pub fn undo_step(&self) -> Option<u64> {
+        self.undo.last().map(|s| s.step)
+    }
+
+    pub fn redo_step(&self) -> Option<u64> {
+        self.redo.last().map(|s| s.step)
+    }
+
     /// Undo the last change. Returns its label.
     pub fn undo(&mut self) -> Option<String> {
         let s = self.undo.pop()?;
         let label = s.label.clone();
         let now = Snapshot {
             label: s.label,
+            step: s.step,
             items: std::mem::replace(&mut self.items, s.items),
             classes: std::mem::replace(&mut self.classes, s.classes),
         };
@@ -994,6 +1015,7 @@ impl Annotations {
         let label = s.label.clone();
         let now = Snapshot {
             label: s.label,
+            step: s.step,
             items: std::mem::replace(&mut self.items, s.items),
             classes: std::mem::replace(&mut self.classes, s.classes),
         };

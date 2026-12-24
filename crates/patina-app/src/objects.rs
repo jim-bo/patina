@@ -371,15 +371,10 @@ pub fn register(r: &mut Registry) {
             "Undo",
             Menu::Edit,
             json!({"type": "object"}),
-            |v, _| {
-                let set = need_annotations(v)?;
-                Ok(set.undo().map_or(Value::Null, |l| json!({ "undone": l })))
-            },
+            |v, _| Ok(v.undo()?.map_or(Value::Null, |l| json!({ "undone": l }))),
         )
         .shortcut(cmd, Key::Z)
-        .needs_slide()
-        .requires(Permission::Annotate)
-        .describe("Undo the last annotation change, whoever made it (person, script or agent)."),
+        .describe("Undo the last change, whoever made it (person, script or agent): to annotations, gates, phenotypes, populations, channel and brightness settings, or the open project's tags, datasets, values, names and slides. The state's undo names it."),
     );
     r.add(
         Command::with_args(
@@ -387,16 +382,11 @@ pub fn register(r: &mut Registry) {
             "Redo",
             Menu::Edit,
             json!({"type": "object"}),
-            |v, _| {
-                let set = need_annotations(v)?;
-                Ok(set.redo().map_or(Value::Null, |l| json!({ "redone": l })))
-            },
+            |v, _| Ok(v.redo()?.map_or(Value::Null, |l| json!({ "redone": l }))),
         )
         .shortcut(cmd | shift, Key::Z)
         .shortcut(cmd, Key::Y)
-        .needs_slide()
-        .requires(Permission::Annotate)
-        .describe("Redo the last undone annotation change."),
+        .describe("Redo the last undone change."),
     );
     // Cut, Copy and Paste act on the selected annotations. In a text field
     // the same keys edit the text instead (the Mac menu bar hands them
