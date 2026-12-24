@@ -1,0 +1,13 @@
+rule = "MSG-6"
+title = "A message that only says what to do first is not shown as an error"
+issue = 333
+start = "multiplex"
+
+[[steps]]
+key = "Enter"
+see = ["Select an annotation first"]
+not_see = ["Close message"]
+
+[[steps]]
+wait = 8
+not_see = ["Select an annotation first"]

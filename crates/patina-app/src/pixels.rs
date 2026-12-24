@@ -815,8 +815,8 @@ pub fn dialog(ctx: &egui::Context, d: &mut Option<Dialog>, pending: &mut Vec<Edi
                 .num_columns(2)
                 .spacing([10.0, 6.0])
                 .show(ui, |ui| {
-                    ui.label("Name");
-                    ui.text_edit_singleline(&mut dlg.name);
+                    let l = ui.label("Name");
+                    ui.text_edit_singleline(&mut dlg.name).labelled_by(l.id);
                     ui.end_row();
                     if !dlg.models.is_empty() {
                         ui.label("Learns from");
@@ -835,7 +835,7 @@ pub fn dialog(ctx: &egui::Context, d: &mut Option<Dialog>, pending: &mut Vec<Edi
                                     ui.selectable_value(&mut model, m.clone(), t);
                                 }
                                 ui.selectable_value(&mut model, String::new(), "Color and texture");
-                            });
+                            }).response.accessible_name("Learns from");
                         if model != before {
                             dlg.um = if model.is_empty() { DEFAULT_UM } else { MODEL_UM };
                             dlg.model = model;
@@ -849,7 +849,7 @@ pub fn dialog(ctx: &egui::Context, d: &mut Option<Dialog>, pending: &mut Vec<Edi
                             for um in RESOLUTIONS {
                                 ui.selectable_value(&mut dlg.um, um, format!("{um} µm per pixel"));
                             }
-                        });
+                        }).response.accessible_name("Resolution");
                     ui.end_row();
                 });
             ui.add_space(4.0);

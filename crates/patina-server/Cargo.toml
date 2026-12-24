@@ -28,7 +28,7 @@ async-trait.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query", "form", "ws", "matched-path"] }
 axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
 tower = { version = "0.5", features = ["util"] }
 flate2 = "1"
 tower-http = { version = "0.6", features = ["trace", "fs", "set-header", "compression-gzip"] }
@@ -54,6 +54,7 @@ env_logger.workspace = true
 openidconnect = { version = "4.1", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 toml = "1"
+mongodb = { version = "3.11", default-features = false, features = ["compat-3-0-0", "gcp-oidc", "rustls-tls"], optional = true }
 # The server's own pages (landing, sign-in), themeable without Rust.
 utoipa = { version = "6", features = ["preserve_order", "preserve_path_order", "non_strict_integers"] }
 minijinja = { version = "3", features = ["serde", "urlencode"] }
@@ -69,6 +70,9 @@ rustix = { version = "1", default-features = false, features = ["std", "termios"
 cuda = ["patina-analysis/cuda"]
 # The same on Apple GPUs.
 metal = ["patina-analysis/metal"]
+# Keep the records in Firestore (its MongoDB-compatible form) or in MongoDB.
+# For servers; the desktop app is built without it.
+firestore = ["dep:mongodb"]
 
 # One program for nearly all tests (tests/all.rs), and these on their own.
 [[test]]

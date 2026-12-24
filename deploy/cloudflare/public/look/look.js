@@ -302,7 +302,7 @@ function paintFeatures(ctx, features, scale, dpr) {
 }
 
 /** What the quick look can draw over a slide: its annotations (cell
- * detections are left to the full viewer). Missing parts are left out,
+ * detections and slide QC's outlines are left to the full viewer). Missing parts are left out,
  * never an error. */
 export async function slideOverlay(base, project, slide) {
   const enc = encodeURIComponent;
@@ -314,7 +314,7 @@ export async function slideOverlay(base, project, slide) {
   const ann = await get(`${at}/annotations`);
   // The annotations answer is {revision, features: FeatureCollection}.
   const fc = ann?.features?.features ?? ann?.features ?? [];
-  const features = Array.isArray(fc) ? fc.filter((f) => f?.properties?.objectType !== "detection") : [];
+  const features = Array.isArray(fc) ? fc.filter((f) => f?.properties?.objectType !== "detection" && !f?.properties?.qc) : [];
   if (!features.length) return null;
   return { features };
 }

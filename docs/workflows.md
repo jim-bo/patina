@@ -61,7 +61,7 @@ kept in the slide library, and their results are kept with the slides.
 
 ### On a server
 
-Under a server in **Sources**, My work lists the cases assigned to you in
+On a server's Home, My work lists the cases assigned to you in
 that server's workflows, above the projects. A case drops off your list if
 you lose access to its project.
 
@@ -259,7 +259,13 @@ ask for a rescan or exclude it.
 `min_part_mm2` depends on the specimen. 0.02 mm² (the default, about
 0.15 mm across) suits biopsies, where a small core counts; 0.25 mm² (half a
 millimetre across) suits resections, where such pieces are usually debris.
-Anything ignored stays visible, so a person can see what was left out.
+Anything ignored is outlined, so a person can see what was left out. On
+screen it is called **Too small to measure**.
+
+The outlines are a layer of their own, **Slide QC**, apart from the
+annotations people draw. **View > Show slide QC outlines** and the eye beside
+the layer switch them. They start switched off in a project you can only look
+at, such as those on a view-only site.
 
 **View > Black out background** shows everything outside the tissue as black
 on a slide that QC has read, and **Black out flagged areas too** does the

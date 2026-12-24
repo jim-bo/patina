@@ -274,6 +274,107 @@ fn read_only_members_see_actions_greyed_out() {
     assert_eq!(h.state().state_json()["annotations"], 1);
 }
 
+/// #343 and #344: in a project bob can only look at, what slide QC outlined
+/// is off, and can't be picked, until he switches it on; and a shape he
+/// picks can't be dragged out of place.
+#[test]
+fn qc_outlines_start_off_and_shapes_stay_put_when_read_only() {
+    let lab = lab(PermissionLevel::ReadOnly);
+    let set = pollster::block_on(lab.alice.load_annotations(&lab.project, &lab.slide)).unwrap();
+    let mut features = set.features["features"].as_array().unwrap().clone();
+    for (id, class, side) in [
+        ("qc-tissue-0", "Tissue", 3000),
+        ("qc-ignored-0", "Ignored", 50),
+    ] {
+        features.push(json!({
+            "type": "Feature", "id": id,
+            "geometry": {"type": "Polygon", "coordinates": [[[1000, 1000], [1000 + side, 1000], [1000 + side, 1000 + side], [1000, 1000 + side], [1000, 1000]]]},
+            "properties": {"objectType": "annotation", "classification": {"name": class}, "qc": true}
+        }));
+    }
+    let all = json!({"type": "FeatureCollection", "features": features});
+    pollster::block_on(
+        lab.alice
+            .save_annotations(&lab.project, &lab.slide, all, set.revision),
+    )
+    .unwrap();
+
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    run(
+        &mut h,
+        "view.set",
+        json!({ "center": [2500, 2500], "zoom": 0.1 }),
+    );
+    settle(&mut h);
+    let state = h.state().state_json();
+    let c: Vec<f32> = state["canvas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap() as f32)
+        .collect();
+    let middle = egui::pos2((c[0] + c[2]) / 2.0, (c[1] + c[3]) / 2.0);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    // Press in the middle, move by `by`, and let go.
+    let press = |h: &mut Harness<'_, ViewerApp>, by: egui::Vec2| {
+        h.event(egui::Event::PointerMoved(middle));
+        h.step();
+        h.event(button(middle, true));
+        h.step();
+        if by != egui::Vec2::ZERO {
+            for k in 1..=10 {
+                h.event(egui::Event::PointerMoved(middle + by * (k as f32 / 10.0)));
+                h.step();
+            }
+        }
+        h.event(button(middle + by, false));
+        h.run_steps(30);
+    };
+    let selected = |h: &mut Harness<'_, ViewerApp>| {
+        run(h, "objects.get", json!({ "selected_only": true }))["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    // Off: a click goes through it.
+    press(&mut h, egui::Vec2::ZERO);
+    assert!(selected(&mut h).is_empty());
+    // They are a layer of their own, not among what people drew.
+    let layers = run(&mut h, "layers.list", json!({}));
+    let count = |id: &str| {
+        let all = layers["layers"].as_array().or(layers.as_array()).unwrap();
+        all.iter()
+            .find(|l| l["id"] == id)
+            .map(|l| l["count"].clone())
+    };
+    assert_eq!(count("patina:my-annotations"), Some(json!(1)), "{layers}");
+    assert_eq!(count("patina:slide-qc"), Some(json!(2)), "{layers}");
+
+    // On: it can be picked, and a drag on it moves the slide.
+    run(&mut h, "view.qc-outlines", json!({}));
+    h.run_steps(2);
+    press(&mut h, egui::Vec2::ZERO);
+    assert_eq!(selected(&mut h), ["qc-tissue-0"]);
+    let before = h.state().viewport().unwrap().center.x;
+    press(&mut h, egui::vec2(60.0, 0.0));
+    let after = h.state().viewport().unwrap().center.x;
+    // 60 points at 0.1x is 600 pixels, less what tells a drag from a click.
+    assert!(
+        (400.0..=600.0).contains(&(before - after)),
+        "the drag moved the slide from {before} to {after}"
+    );
+}
+
 #[test]
 fn signed_in_servers_are_remembered() {
     let lab = lab(PermissionLevel::ReadOnly);
@@ -287,9 +388,19 @@ fn signed_in_servers_are_remembered() {
     let servers = run(&mut h, "server.list", json!({}));
     assert_eq!(servers[0]["signed_in"], true, "{servers}");
     assert_eq!(servers[0]["login"], "bob", "{servers}");
-    // The start screen lists it as a source.
-    h.get_by_label("This computer");
-    h.get_by_label("Lab server");
+    // Home's title is the way there and back.
+    let title = |place: &str| format!("{place}, choose where your projects are");
+    h.get_by_label(&title("This computer")).click();
+    h.run_steps(3);
+    h.get_by_label_contains("signed in as bob").click();
+    settle(&mut h);
+    h.get_by_label("Biopsies");
+    h.get_by_label(&title("Lab server")).click();
+    h.run_steps(3);
+    h.get_by_label_contains("This computer: ").click();
+    settle(&mut h);
+    h.get_by_label(&title("This computer"));
+    assert!(h.query_by_label("Biopsies").is_none());
     // Signing out forgets it.
     run(
         &mut h,

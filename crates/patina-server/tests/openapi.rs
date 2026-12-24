@@ -240,10 +240,14 @@ const NOT_DESCRIBED: &[&str] = &[
 /// The `/api/v1` routes the server's source registers, read from the
 /// `.route(..)` calls (literal paths, or `format!` over a `let` path).
 fn source_routes() -> std::collections::BTreeSet<String> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut todo = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
     let mut out = std::collections::BTreeSet::new();
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+    while let Some(path) = todo.pop() {
+        if path.is_dir() {
+            todo.extend(std::fs::read_dir(path).unwrap().map(|e| e.unwrap().path()));
+            continue;
+        }
+        let text = std::fs::read_to_string(path).unwrap();
         // `let name = "/api/v1/...";`
         let mut vars = std::collections::HashMap::new();
         for line in text.lines() {

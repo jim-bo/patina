@@ -105,6 +105,13 @@ await api("PUT", `/projects/${pid}/slides/${sid(he)}/annotations`, {
       geometry: { type: "Polygon", coordinates: [[[2000, 2000], [9000, 2000], [9000, 7000], [2000, 7000], [2000, 2000]]] },
       properties: { name: "Tumour region", classification: { name: "Tumor" } },
     },
+    // What slide QC outlined, as the showcase is published with.
+    ...[["qc-tissue-0", "Tissue", 1000, 14000], ["qc-ignored-0", "Ignored", 15500, 300], ["qc-ignored-1", "Ignored", 16500, 300]].map(([id, name, at, side]) => ({
+      type: "Feature",
+      id,
+      geometry: { type: "Polygon", coordinates: [[[at, 1000], [at + side, 1000], [at + side, 1000 + side], [at, 1000 + side], [at, 1000]]] },
+      properties: { objectType: "annotation", classification: { name }, qc: true },
+    })),
   ] },
 });
 
@@ -302,6 +309,23 @@ try {
     check(!(await right.getByLabel("Name").count()), "the name can be edited on a view-only site");
     check(!(await right.getByRole("button", { name: /Delete/ }).count()), "an annotation can be deleted on a view-only site");
     check(await right.getByText("Tumor").isVisible(), "the details do not show the class");
+    // What slide QC outlined is not among the annotations, says what it is,
+    // is off until asked for, and still blacks out the background (#343).
+    check((await card.locator("ul.anns li").count()) === 1, "slide QC's outlines are listed as annotations");
+    check(!(await card.getByText("Ignored").count()), "a visitor is shown the word Ignored");
+    check(await card.getByText(/automatic check of the slide/).isVisible(), "nothing says what slide QC is");
+    const qcOn = () => page.evaluate(() => window.patina.page().commands.find((c) => c.id === "view.qc-outlines").on);
+    check((await qcOn()) === false, "slide QC's outlines are on for a visitor");
+    await card.getByRole("button", { name: "Show slide QC outlines" }).click();
+    await card.getByText("Too small to measure (2)").waitFor({ timeout: 10000 });
+    check((await qcOn()) === true, "slide QC's outlines can't be switched on");
+    await page.waitForTimeout(500);
+    await shot(page, "slide-qc-on");
+    await card.getByRole("button", { name: "Hide slide QC outlines" }).click();
+    await card.getByLabel("Black out the background").check();
+    await page.waitForTimeout(500);
+    await shot(page, "slide-qc-blackout");
+    await card.getByLabel("Black out the background").uncheck();
     // The menu: no sign out, the classic viewer and the front page.
     await page.getByRole("button", { name: "Menu" }).click();
     check(!(await page.getByRole("menuitem", { name: /Sign out/ }).count()), "the menu offers Sign out");

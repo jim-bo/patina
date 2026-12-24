@@ -1237,7 +1237,7 @@ pub fn new_workflow_id() -> String {
 }
 
 /// A random UUID v4 from the clock, the process id and a counter.
-fn new_uuid() -> String {
+pub fn new_uuid() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
     let t = std::time::SystemTime::now()

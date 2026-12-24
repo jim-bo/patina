@@ -145,8 +145,10 @@ people in more than 200 groups. The issuer is
 **Google.** Create a *Web application* OAuth client. The issuer is
 `https://accounts.google.com`. Google puts no groups in the ID token, so use
 a catch-all rule for a default group and add people to other groups by
-hand, and restrict sign-in to your domain with `groups_claim = "hd"` and
-`required_groups = ["example.org"]`.
+hand. Set `username_claim = "email"`, because Google sends no user name. To
+let in only the accounts of your Google Workspace domain, set
+`groups_claim = "hd"` and `required_groups = ["example.org"]`; private Google
+accounts have no `hd` and are refused.
 
 Entra ID and Google are configuration only; they have not been tested
 against real tenants yet.
@@ -159,8 +161,8 @@ system browser, where the provider's own page (with its single sign-on
 cookie, password manager and MFA) does the rest; the app listens on
 `127.0.0.1` for the answer and exchanges a one-time code with PKCE, so
 nothing secret passes through the browser's address bar for long and no
-client secret ships with the app. The Sources list shows *Finish signing in
-in your browser* until then. Tokens are kept in the macOS Keychain, the
+client secret ships with the app. Home shows *Finish signing in in your
+browser* until then. Tokens are kept in the macOS Keychain, the
 Windows Credential Manager or the Secret Service (GNOME Keyring, KWallet);
 `servers.json` keeps only the address and login. Where there is no
 credential store, the token stays in `servers.json`, readable only by you.

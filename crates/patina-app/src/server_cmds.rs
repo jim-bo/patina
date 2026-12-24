@@ -85,7 +85,7 @@ impl Extension for ServerCommands {
                     v.sign_in(&url, &login, &password)
                 },
             )
-            .describe("Sign in to a Patina server with a login and password. The server is remembered, so its projects show under Sources next time."),
+            .describe("Sign in to a Patina server with a login and password. The server is remembered, so Home lists it next time."),
         );
         r.add(
             Command::with_args(

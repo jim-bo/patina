@@ -48,8 +48,8 @@ starts `patina serve` as its own process, with no terminal (output in
 agents can reach your projects with no window open. Settings has two
 switches: **Start it with Patina when it is not running** (on) and **Stop it
 when I quit Patina** (off), and the `claude mcp add` line with a Copy button.
-If something else holds the port, the app says so under Sources and carries
-on without it.
+If something else holds the port, a warning beside Home's title says so and
+the app carries on without it.
 
 The app leaves the server alone when it runs `--headless`, with another
 settings folder (tests), or with `PATINA_NO_LOCAL_SERVER=1` set. From a
@@ -173,6 +173,44 @@ see a slide's URL on the server, never its path. Deleted projects move to
 `trash/`. Radiology studies sent over DICOMweb go to `dicom/`, the server's
 DICOM archive ([dicom-server.md](dicom-server.md)).
 
+### In a database instead of files
+
+A server can keep all of its records in Firestore or MongoDB instead: the
+people and projects, the projects' contents, the job list and the access log.
+It is meant for places that keep no files, such as Google Cloud Run. The
+desktop app and most servers do not need it. It is new: every test passes on
+MongoDB, but it has **not been tried on Firestore itself yet**, so do not keep
+anything there that you can't lose.
+
+Build the server with it, and add the section to `server.toml`:
+
+```sh
+cargo build --release -p patina-server --features firestore
+```
+
+```toml
+[database]
+backend = "firestore"              # or "mongodb"; without the section: files
+address_env = "PATINA_DATABASE"    # the environment variable with the address
+name = "patina"                    # Firestore: the database's id
+files = "gs://my-bucket/patina"    # where large pieces go, or a folder
+```
+
+- **Address.** Use `address` instead of `address_env` if it holds no password.
+  For Firestore's MongoDB-compatible form, signing in as the service account
+  the server runs as, it ends in `retryWrites=false&authMechanism=MONGODB-OIDC&authMechanismProperties=ENVIRONMENT:gcp,TOKEN_RESOURCE:FIRESTORE`.
+  A MongoDB has to be a replica set.
+- **Large pieces**, over 256 KB, are files. In a bucket, the server signs in as
+  its service account, which has to be allowed to read, write and delete there.
+  Keep the bucket private.
+- **`user`, `group`, `ai` and `access-log`** work on that database too, with the
+  same `--data` or `--config`.
+- **Run one copy of the server.** The queue of jobs, the lock on a project
+  being changed and one-time sign-in codes are still in its memory.
+- **Still in the data folder:** the DICOM archive, uploads, de-identified copies
+  and models. Slides stay where they are.
+- **Nothing is moved.** A server given a `[database]` starts empty.
+
 ### Images: one record per file, shared by projects
 
 The server keeps one **image** per slide file or URL in `server.db`, as
@@ -286,10 +324,11 @@ mcp_per_minute = 60
 
 ## In the desktop app
 
-The start screen lists **Sources**: *This computer* (the slide library and
-its projects) and each server you have signed in to, with `patina serve`'s
-server added automatically when it is running on this computer. **Sign in
-to a server…** asks for the address, then offers the server's single
+Home's title says where the projects below it are, and clicking it lists the
+places to choose from: *This computer* (the slide library and its projects) and
+each server you have signed in to, with `patina serve`'s server added
+automatically when it is running on this computer. **Sign in to a server…**, at
+the end of that menu, asks for the address, then offers the server's single
 sign-on providers and a login and password ([sign-in.md](sign-in.md)); the
 server is remembered in `servers.json` in the settings folder and its
 sign-in token in the system's credential store, the password is not. Choosing a server shows the projects you may see as
@@ -434,10 +473,13 @@ and are still recorded.
   in [reference/phi-checks.md](reference/phi-checks.md).
 - **Other databases.** The server's records, projects' contents, job list and
   access log are SQLite files, read and written through one storage interface
-  (`crates/patina-server/src/records.rs`). Firestore and Postgres can be added
-  behind it, each passing the same tests
-  (`crates/patina-server/tests/records.rs`); the order of work is in the
-  repository's `planning/google-cloud.md`.
+  (`crates/patina-server/src/records.rs`). A second version keeps them as
+  documents (`crates/patina-server/src/docs/`) in Firestore's
+  MongoDB-compatible form or in MongoDB, and passes the same tests
+  (`crates/patina-server/tests/records.rs`). A server picks it with
+  [`[database]`](#in-a-database-instead-of-files). Runs on Firestore itself,
+  several copies of one server, and Postgres are still to come; the order of
+  work is in the repository's `planning/google-cloud.md`.
 - **Bulk import** (uploads, import jobs, in-place registration with path
   mapping, publishing a desktop project). A proposal is in
   [reference/bulk-import.md](reference/bulk-import.md).

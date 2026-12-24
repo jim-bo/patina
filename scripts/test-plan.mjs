@@ -18,7 +18,8 @@
 // The app's test programs are shared out over APP_MACHINES machines by how
 // long each took before (.github/app-test-times.json). Whole programs, not
 // single tests: a program's tests share one graphics device. Old times make
-// the shares uneven, and a program without a time still runs.
+// the shares uneven. A program without a time still runs, and counts as the
+// longest until it has one.
 //
 // On GitHub it also writes the job outputs and a table on the run's page.
 // Tests: node --test scripts/test-plan.test.mjs
@@ -67,9 +68,11 @@ const OWN_JOB = ["patina-app", "patina-register"];
 // Crates the browser build compiles by name (ci.yml's `wasm` job).
 const WASM = ["patina-core", "patina-api", "patina-remote", "patina-app"];
 
-// How many machines share the app's tests, and what a program costs besides
-// running: compiling it, in seconds.
-const APP_MACHINES = 3;
+// How many machines share the app's tests. A fifth saves 20 seconds on a
+// quiet day, but GitHub runs 20 jobs at once, and when several pull requests
+// arrive together it makes everyone wait longer.
+// COMPILE_S: what a program costs besides running, in seconds.
+const APP_MACHINES = 4;
 const COMPILE_S = 4;
 const TIMES = `${ROOT}/.github/app-test-times.json`;
 
@@ -104,12 +107,13 @@ function inTestsOf(name, byName) {
 /**
  * Shares out test programs: the longest first, each to the machine with the
  * least to do so far. "unit" is the crate's own unit and documentation tests,
- * which go along unless `also` says otherwise.
+ * which go along unless `also` says otherwise. A program without a time counts
+ * as the longest: taken for a short one, a long one lands on a full machine,
+ * as `guides` did, and everyone waits for that machine.
  */
 export function share(programs, times, machines, also = ["unit"]) {
-  const known = Object.values(times).sort((a, b) => a - b);
-  const usual = known[known.length >> 1] ?? 0;
-  const cost = (p) => (times[p] ?? usual) + COMPILE_S;
+  const longest = Math.max(0, ...Object.values(times));
+  const cost = (p) => (times[p] ?? longest) + COMPILE_S;
   const shares = Array.from({ length: machines }, () => ({ programs: [], seconds: 0 }));
   for (const p of [...also, ...programs].sort((a, b) => cost(b) - cost(a) || (a < b ? -1 : 1))) {
     const least = shares.reduce((a, b) => (b.seconds < a.seconds ? b : a));

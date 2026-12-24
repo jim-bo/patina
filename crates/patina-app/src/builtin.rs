@@ -77,14 +77,14 @@ fn edit_channels(v: &mut dyn Viewer, f: impl Fn(usize, &mut patina_api::ChannelD
         f(i, c);
     }
     if let Err(e) = v.set_channel_displays(d) {
-        v.notify(e);
+        v.notify_error(e);
     }
 }
 
 fn preset(p: RangePreset) -> impl Fn(&mut dyn Viewer) + Send + Sync {
     move |v: &mut dyn Viewer| {
         if let Err(e) = v.apply_range_preset(p, None) {
-            v.notify(e);
+            v.notify_error(e);
         }
     }
 }
@@ -158,6 +158,7 @@ impl Extension for Builtins {
             .shortcut(none, Key::Plus)
             .shortcut(none, Key::Equals)
             .needs_slide()
+            .on_pane()
             .describe("Zoom in 1.5 times about the centre of the view."),
         );
         r.add(
@@ -166,12 +167,14 @@ impl Extension for Builtins {
             })
             .shortcut(none, Key::Minus)
             .needs_slide()
+            .on_pane()
             .describe("Zoom out 1.5 times about the centre of the view."),
         );
         r.add(
             Command::new("view.fit", "Fit slide", Menu::View, |v| v.zoom_to_fit())
                 .shortcut(none, Key::Num0)
                 .needs_slide()
+                .on_pane()
                 .describe("Zoom out to show the whole slide."),
         );
         r.add(
@@ -181,6 +184,7 @@ impl Extension for Builtins {
             })
             .shortcut(cmd, Key::Num0)
             .needs_slide()
+            .on_pane()
             .describe("Zoom to one slide pixel per screen pixel."),
         );
         for (id, label, key, dx, dy) in [
@@ -199,6 +203,7 @@ impl Extension for Builtins {
                 Command::new(id, label, Menu::View, move |v| v.pan_by_fraction(dx, dy))
                     .shortcut(none, key)
                     .needs_slide()
+                    .on_pane()
                     .hidden()
                     .describe("Pan a quarter of the view."),
             );
@@ -338,7 +343,7 @@ impl Extension for Builtins {
                     .set_channel_displays(fresh)
                     .and_then(|()| v.apply_range_preset(RangePreset::Auto, None))
                 {
-                    v.notify(e);
+                    v.notify_error(e);
                 }
             })
             .needs_slide()

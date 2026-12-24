@@ -1,9 +1,10 @@
 //! The channel panel for multichannel slides.
 //!
 //! One row per channel in the style of OMERO.iviewer: a button in the
-//! channel colour that shows or hides it (right-click for colours), then
-//! the min field, a two-handle slider whose track is a gradient in the
-//! channel colour, and the max field, in columns shared by every row.
+//! channel colour that shows or hides it (right-click for colours), and the
+//! numbers at the two ends of its range, in columns whose headings say what
+//! each does, over a two-handle slider whose track is a gradient in the
+//! channel colour.
 //! Mask and label channels sit in a group of their own below the markers. Above the rows sits a histogram of the
 //! selected channel (QuPath's Brightness & contrast window), below them the
 //! Auto, Min/Max and Full range buttons. The panel only edits a copy of the
@@ -93,6 +94,8 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
     let on: Vec<usize> = (0..n).filter(|&i| p.displays[i].visible).collect();
     if on.is_empty() {
         ui.weak("No channel is on. Pick one below.");
+    } else {
+        headings(ui);
     }
     for &i in &on {
         let st = p.stats.and_then(|s| s.get(i));
@@ -153,7 +156,8 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
             egui::TextEdit::singleline(p.filter)
                 .hint_text("Filter channels")
                 .desired_width(f32::INFINITY),
-        );
+        )
+        .accessible_name("Filter channels");
     }
     let filter = p.filter.to_lowercase();
     let (masks, markers): (Vec<usize>, Vec<usize>) = off
@@ -291,31 +295,26 @@ fn channel_row(
             });
             egui::Popup::menu(&sw).show(|ui| touched |= colour_menu(ui, d));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let speed =
-                    f64::from((hi - lo) / 500.0).max(if is_float(pixel_type) { 1e-4 } else { 1.0 });
-                let decimals = if is_float(pixel_type) { 3 } else { 0 };
-                let mut field = |ui: &mut egui::Ui, v: &mut f32, tip: &str| {
+                let float = is_float(pixel_type);
+                let speed = f64::from((hi - lo) / 500.0).max(if float { 1e-4 } else { 1.0 });
+                let decimals = if float { 3 } else { 0 };
+                let mut field = |ui: &mut egui::Ui, v: &mut f32, width, does: &str, tip: &str| {
                     touched |= ui
                         .add_sized(
-                            [54.0, 20.0],
+                            [width, 20.0],
                             egui::DragValue::new(v)
                                 .speed(speed)
                                 .max_decimals(decimals)
                                 .min_decimals(decimals),
                         )
-                        .on_hover_text(tip)
+                        .on_hover_text(format!("{tip}\n{HOW}"))
+                        .accessible_name(format!("{label}: {}, pixel value", does.to_lowercase()))
                         .changed();
                 };
-                field(
-                    ui,
-                    &mut d.max,
-                    "Display maximum: drag or double-click to type",
-                );
-                field(
-                    ui,
-                    &mut d.min,
-                    "Display minimum: drag or double-click to type",
-                );
+                let tip = "Pixels with this value or more have the channel's full colour";
+                field(ui, &mut d.max, COLUMNS[1], FULL_COLOUR_AT, tip);
+                let tip = "Pixels with this value or less are black";
+                field(ui, &mut d.min, COLUMNS[0], BLACK_AT, tip);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     // The name switches the channel off, as its chip
                     // switched it on.
@@ -372,6 +371,30 @@ fn channel_row(
     touched
 }
 
+/// What the two ends of a channel's range do, in the words the browser uses
+/// too (`web-shell/src/parts/Channels.svelte`).
+const BLACK_AT: &str = "Black at";
+const FULL_COLOUR_AT: &str = "Full colour at";
+
+const HOW: &str = "Changes the picture only, not measurements.\nDrag, or double-click to type";
+
+/// How wide the two columns of numbers are: room for five digits, and for
+/// the heading.
+const COLUMNS: [f32; 2] = [50.0, 72.0];
+
+/// The headings over the two columns of numbers.
+fn headings(ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 5.0;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            for (words, width) in [(FULL_COLOUR_AT, COLUMNS[1]), (BLACK_AT, COLUMNS[0])] {
+                let text = RichText::new(words).small().weak();
+                ui.add_sized([width, 14.0], egui::Label::new(text).extend());
+            }
+        });
+    });
+}
+
 fn is_float(t: PixelType) -> bool {
     matches!(t, PixelType::F32)
 }
@@ -423,10 +446,16 @@ fn range_slider(
     // Each handle is a control of its own, so that a screen reader, a test
     // and an agent can find it by name.
     let track_y = rect.top() + HIST + 7.0;
-    let handles = [("black at", *min), ("white at", *max)].map(|(end, v)| {
+    let handles = [(BLACK_AT, *min), (FULL_COLOUR_AT, *max)].map(|(end, v)| {
         let at = Rect::from_center_size(Pos2::new(to_x(v), track_y), Vec2::splat(2.0 * HANDLE));
         let r = ui.interact(at, resp.id.with(end), Sense::DRAG);
-        r.widget_info(|| egui::WidgetInfo::slider(true, f64::from(v), format!("{name}: {end}")));
+        r.widget_info(|| {
+            egui::WidgetInfo::slider(
+                true,
+                f64::from(v),
+                format!("{name}: {}", end.to_lowercase()),
+            )
+        });
         r
     });
 

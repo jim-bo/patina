@@ -489,19 +489,22 @@ pub fn register(r: &mut Registry) {
     r.add(
         Command::new(
             "edit.escape",
-            "Cancel and clear selection",
+            "Cancel",
             Menu::Edit,
             |v| {
-                // Re-selecting the tool drops any shape being drawn.
-                v.set_tool(v.tool());
-                if let Some(s) = v.annotations_mut() {
+                if v.cancel_drawing() {
+                    return;
+                }
+                if v.tool() != Tool::Move {
+                    v.set_tool(Tool::Move);
+                } else if let Some(s) = v.annotations_mut() {
                     s.clear_selection();
                 }
             },
         )
         .shortcut(none, Key::Escape)
         .hidden()
-        .describe("Cancel the shape being drawn and clear the selection."),
+        .describe("Step back once: drop the shape being drawn; with none, put the drawing tool down; with the Move tool in hand, clear the selection."),
     );
 
     // ---- Tools ----
@@ -636,6 +639,22 @@ pub fn register(r: &mut Registry) {
         }
         r.add(c);
     }
+    r.add(
+        Command::with_args(
+            "view.qc-outlines",
+            "Show slide QC outlines",
+            Menu::View,
+            json!({"type": "object", "properties": {
+                "on": {"type": "boolean", "description": "On or off. Without it, the other way round."}
+            }}),
+            |v, args| {
+                let on = args["on"].as_bool().unwrap_or(!v.layer_visible(Layer::QcOutlines));
+                v.set_layer_visible(Layer::QcOutlines, on);
+                Ok(json!({ "on": on }))
+            },
+        )
+        .describe("Show or hide what slide QC outlined: the tissue, pieces too small to measure, and areas out of focus, folded or marked with pen. Off at first in a project you can only look at. Blacking out the background works either way."),
+    );
     for (id, label, layer, desc) in [
         (
             "view.qc-blackout",
@@ -1504,6 +1523,7 @@ pub fn toggled_layer(id: &str) -> Option<Layer> {
         "view.density-maps" => Some(Layer::DensityMaps),
         "view.notes" => Some(Layer::Notes),
         "notes.panel" => Some(Layer::NotesPanel),
+        "view.qc-outlines" => Some(Layer::QcOutlines),
         "view.qc-blackout" => Some(Layer::Blackout),
         "view.qc-blackout-flagged" => Some(Layer::BlackoutFlagged),
         _ => None,

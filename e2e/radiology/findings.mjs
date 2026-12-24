@@ -178,6 +178,10 @@ async function laptop() {
   await until(page, (a) => window.patina.page().slide.selected?.includes(a), ann, 10000);
   check(true, "picked in the list, it is picked on the slide after a reload");
   await page.getByRole("region", { name: "Selected annotation" }).getByText("Finding: Nodule").waitFor({ timeout: 5000 });
+  await list.getByRole("button", { name: "Delete Nodule" }).click();
+  const both = await page.getByRole("dialog", { name: "Delete “Nodule”?" }).innerText();
+  check(/on the CT is deleted too\. Its outline on the H&E stays as an annotation/.test(both), `deleting it would say what stays (${both.replace(/\s+/g, " ")})`);
+  await page.keyboard.press("Escape");
   await page.evaluate(() => window.patina.act("edit.delete"));
   await list.getByText("deleted").waitFor({ timeout: 5000 });
   check(true, "an outline deleted from the slide is marked so");
@@ -193,7 +197,23 @@ async function laptop() {
   await eventually("an annotation can be made a finding", async () => (await kept()).length === 2);
 
   await list.getByRole("button", { name: "Nodule", exact: true }).click();
-  await list.getByRole("button", { name: "Delete Nodule" }).click();
+  // Deleting can't be undone (UNDO-2): it asks, names the finding and says
+  // what goes with it.
+  const bin = list.getByRole("button", { name: "Delete Nodule" });
+  const ask = page.getByRole("dialog", { name: "Delete “Nodule”?" });
+  await bin.click();
+  await ask.waitFor({ timeout: 5000 });
+  check(/outline on the CT is deleted too/.test(await ask.innerText()), "deleting a finding asks first, and says what goes with it");
+  await shot(page, "laptop-delete");
+  await page.keyboard.press("Escape");
+  await ask.waitFor({ state: "hidden", timeout: 5000 });
+  await bin.click();
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await ask.waitFor({ state: "hidden", timeout: 5000 });
+  await page.waitForTimeout(500);
+  check((await kept()).length === 2, "Esc and Cancel keep it");
+  await bin.click();
+  await ask.getByRole("button", { name: "Delete finding" }).click();
   await eventually("a finding can be deleted", async () => (await kept()).length === 1);
   check(!errors.length, `no page errors (${errors.join("; ")})`);
   await context.close();

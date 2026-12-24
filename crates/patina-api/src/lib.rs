@@ -185,6 +185,9 @@ pub enum Layer {
     Blackout,
     /// Black over what slide QC flagged too, while [`Layer::Blackout`] is on.
     BlackoutFlagged,
+    /// What slide QC outlined. Until someone chooses, shown where the
+    /// project may be annotated and hidden where it can only be looked at.
+    QcOutlines,
 }
 
 /// The viewer as commands see it.
@@ -241,8 +244,11 @@ pub trait Viewer {
     fn request_open_url(&mut self);
     /// Ask the app to show a folder dialog, for OME-Zarr folders.
     fn request_open_folder(&mut self) {}
-    /// Show a short message in the status bar.
+    /// Say what a command did, or what to do instead: a short message that
+    /// goes by itself.
     fn notify(&mut self, message: String);
+    /// Say that something failed: this message stays until it is closed.
+    fn notify_error(&mut self, message: String);
 
     /// How each channel of a multichannel slide is shown, in channel order.
     /// Empty for RGB slides and when no slide is open.
@@ -352,6 +358,11 @@ pub trait Viewer {
 
     fn set_tool(&mut self, tool: Tool) {
         let _ = tool;
+    }
+
+    /// Drop the shape being drawn or dragged; false when there is none.
+    fn cancel_drawing(&mut self) -> bool {
+        false
     }
 
     /// Selection mode: the drawing tools select the annotations inside the
@@ -1162,18 +1173,19 @@ impl Command {
         self.disabled_reason(viewer).is_none()
     }
 
-    /// Why the command cannot run now, for greyed-out menu entries.
+    /// Why the command cannot run now, for greyed-out menu entries. It calls
+    /// the command what its menu does, never by its id.
     pub fn disabled_reason(&self, viewer: &dyn Viewer) -> Option<String> {
+        let name = self.label.trim_end_matches('…');
         if self.needs_slide && !viewer.has_slide() {
-            return Some(format!("{} needs an open slide", self.id));
+            return Some(format!("{name} needs an open slide"));
         }
         if self.needs_project && viewer.project().is_none() {
-            return Some(format!("{} needs an open project", self.id));
+            return Some(format!("{name} needs an open project"));
         }
         if self.needs_work_mode && !viewer.in_work_mode() {
             return Some(format!(
-                "{} works in review mode; enter it from My work (work.enter)",
-                self.id
+                "{name} works in review mode; enter it from My work"
             ));
         }
         if let (Some(action), Some(access)) = (self.requires, viewer.project_access()) {
@@ -1188,7 +1200,7 @@ impl Command {
             return false;
         }
         if let Err(e) = self.call(viewer, &Value::Object(Default::default())) {
-            viewer.notify(e);
+            viewer.notify_error(e);
         }
         true
     }
@@ -1419,6 +1431,7 @@ mod tests {
         fn request_open_file(&mut self) {}
         fn request_open_url(&mut self) {}
         fn notify(&mut self, _: String) {}
+        fn notify_error(&mut self, _: String) {}
         fn channel_displays(&self) -> Vec<ChannelDisplay> {
             Vec::new()
         }

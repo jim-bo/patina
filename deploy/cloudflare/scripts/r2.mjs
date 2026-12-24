@@ -1,4 +1,5 @@
-// R2 over its S3 API with nothing but Node: list, put a file, read JSON.
+// R2 over its S3 API with nothing but Node: list, put a file, read,
+// delete.
 // Signature version 4, for scripts that run where there is no AWS CLI.
 // Set R2_ENDPOINT (https://ACCOUNT.r2.cloudflarestorage.com),
 // AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
@@ -45,8 +46,9 @@ export function r2(bucket, env = process.env) {
         res.on("data", (d) => parts.push(d));
         res.on("error", fail);
         res.on("end", () => {
-          const text = Buffer.concat(parts).toString("utf8");
-          if (res.statusCode === 200) return ok(text);
+          const body = Buffer.concat(parts);
+          if (res.statusCode === 200 || res.statusCode === 204) return ok(body);
+          const text = body.toString("utf8");
           fail(Object.assign(new Error(`${method} ${new URL(url).pathname}: ${res.statusCode} ${text.slice(0, 300)}`), { status: res.statusCode }));
         });
       });
@@ -69,16 +71,18 @@ export function r2(bucket, env = process.env) {
 
   return {
     put: (key, file) => again("PUT", `${base}/${key}`, file),
+    get: (key) => again("GET", `${base}/${key}`),
+    remove: (key) => again("DELETE", `${base}/${key}`),
     json: async (key) => JSON.parse(await again("GET", `${base}/${key}`)),
-    /** Every object under `prefix`: `[{ key, size }]`. */
+    /** Every object under `prefix`: `[{ key, size, at }]`, `at` when it was put. */
     async list(prefix) {
       const out = [];
       let token = "";
       do {
         const q = new URLSearchParams({ "list-type": "2", prefix, ...(token ? { "continuation-token": token } : {}) });
-        const xml = await again("GET", `${base}?${q}`);
+        const xml = (await again("GET", `${base}?${q}`)).toString("utf8");
         for (const [, c] of xml.matchAll(/<Contents>(.*?)<\/Contents>/gs)) {
-          out.push({ key: c.match(/<Key>(.*?)<\/Key>/)[1], size: Number(c.match(/<Size>(\d+)<\/Size>/)[1]) });
+          out.push({ key: c.match(/<Key>(.*?)<\/Key>/)[1], size: Number(c.match(/<Size>(\d+)<\/Size>/)[1]), at: Date.parse(c.match(/<LastModified>(.*?)<\/LastModified>/)?.[1]) });
         }
         token = xml.match(/<NextContinuationToken>(.*?)<\/NextContinuationToken>/)?.[1] ?? "";
       } while (token);

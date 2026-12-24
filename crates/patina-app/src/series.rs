@@ -1011,7 +1011,9 @@ impl SeriesView {
                     for (i, s) in self.all.iter().enumerate() {
                         ui.selectable_value(&mut pick, i, s.label());
                     }
-                });
+                })
+                .response
+                .accessible_name("Series");
             if pick != self.current
                 && let Err(e) = self.choose(pick)
             {

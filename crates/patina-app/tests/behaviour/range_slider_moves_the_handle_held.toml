@@ -4,7 +4,7 @@ issue = 309
 start = "multiplex"
 
 [[steps]]
-drag = { from = "DAPI: white at", by = [-60, 0] }
+drag = { from = "DAPI: full colour at", by = [-60, 0] }
 only = ["channels.0.max"]
 
 [[steps]]

@@ -589,3 +589,88 @@ fn people_amend_promote_and_export_agent_findings() {
     let list = agent(&mut h, "notes.list", json!({ "kind": "finding" }));
     assert_eq!(list["notes"][0]["status"], "amended", "{list}");
 }
+
+/// With Follow off no command an agent runs moves the person's screen
+/// (rule AI-4). Every command runs here, so a new one that opens a slide or
+/// goes somewhere fails until `notes::moves` lists it.
+#[test]
+fn follow_off_keeps_the_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.path().to_owned()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    person(&mut h, "project.new", json!({ "name": "Mine" }));
+    let paths = json!({ "paths": ["patina:demo", "patina:demo-multiplex"] });
+    person(&mut h, "project.add-slides", paths);
+    let slide = json!({ "slide": "Demo multiplex" });
+    person(&mut h, "project.open-slide", slide);
+    settle(&mut h);
+    let all = json!({ "slides": ["Demo slide", "Demo multiplex"], "add": ["needs-review"] });
+    person(&mut h, "project.tag", all);
+    person(&mut h, "review.start", json!({}));
+    person(
+        &mut h,
+        "project.open-slide",
+        json!({ "slide": "Demo multiplex" }),
+    );
+    settle(&mut h);
+    person(&mut h, "notes.follow", json!({ "on": false }));
+
+    let screen = |h: &mut Harness<'_, ViewerApp>| {
+        let s = h.state().state_json();
+        let at = person(h, "go.where", json!({}));
+        let panes = person(h, "compare.state", json!({}));
+        let panes: Vec<_> = panes["panes"].as_array().unwrap().iter().collect();
+        let panes: Vec<_> = panes.iter().map(|p| p["slide"].clone()).collect();
+        json!([s["center"], s["zoom"], at["place"], at["mode"], panes])
+    };
+    // Something fitting for each argument a command needs.
+    let fill = |name: &str, p: &Value| match name {
+        "slide" => json!("Demo slide"),
+        "slides" => json!(["Demo slide"]),
+        "decision" => json!("clear"),
+        "mode" if p["enum"].is_null() => json!("compare"),
+        _ if p["enum"].is_array() => p["enum"][0].clone(),
+        _ if p["type"] == "integer" || p["type"] == "number" => json!(1),
+        _ if p["type"] == "boolean" => json!(true),
+        _ => json!("x"),
+    };
+    let mut before = screen(&mut h);
+
+    // A decision is kept, without going on to the next slide.
+    let decide = json!({ "decision": "clear", "slide": "Demo multiplex" });
+    let s = agent(&mut h, "review.decide", decide);
+    assert_eq!(s["decided"], 1, "{s}");
+    assert_eq!(screen(&mut h), before);
+
+    let mut moved = Vec::new();
+    for c in h.state().registry_snapshot() {
+        let id = c["id"].as_str().unwrap();
+        // These reach out over the network or start long work.
+        let away = [
+            "analysis.",
+            "catalog.",
+            "classify.",
+            "phi.",
+            "qc.",
+            "server.",
+        ];
+        if away.iter().any(|a| id.starts_with(a)) {
+            continue;
+        }
+        let mut args = json!({});
+        for name in c["params"]["required"].as_array().into_iter().flatten() {
+            let name = name.as_str().unwrap();
+            args[name] = fill(name, &c["params"]["properties"][name]);
+        }
+        let _ = h.state_mut().invoke(id, &args, Source::Agent);
+        let now = screen(&mut h);
+        if now != before {
+            moved.push(format!("{id} {args}: {before} -> {now}"));
+            before = now;
+        }
+    }
+    assert!(moved.is_empty(), "add to notes::moves: {moved:#?}");
+}

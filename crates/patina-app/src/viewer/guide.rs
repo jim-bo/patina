@@ -336,7 +336,7 @@ impl State {
             .and_then(|()| self.guide_ready_to_start())
             .and_then(|()| self.fetch_or_start(f.guide, f.play));
         if let Err(e) = r {
-            self.notice = Some(e);
+            self.notice = Some(Notice::error(e));
         }
     }
 
@@ -519,7 +519,7 @@ impl ViewerApp {
         if let Some(op) = op
             && let Err(e) = self.state.guide_op(op)
         {
-            self.state.notice = Some(e);
+            self.state.notice = Some(Notice::error(e));
         }
     }
 
@@ -559,9 +559,9 @@ impl ViewerApp {
         self.state.notice = Some(match saved {
             Ok(()) => {
                 self.automate(Cmd::Screenshot(dir.join("window.png")));
-                format!("Report saved in {}", dir.display())
+                Notice::news(format!("Report saved in {}", dir.display()))
             }
-            Err(e) => e,
+            Err(e) => Notice::error(e),
         });
     }
 
@@ -658,7 +658,7 @@ impl ViewerApp {
         if let Some(op) = start
             && let Err(e) = self.state.guide_op(&op)
         {
-            self.state.notice = Some(e);
+            self.state.notice = Some(Notice::error(e));
         }
     }
 
@@ -679,7 +679,9 @@ impl ViewerApp {
         if (self.state.project.as_ref()).is_none_or(|p| p.id != run.project) {
             self.state.put_back_after_guide();
             self.state.guides.run = None;
-            self.state.notice = Some("The guided demo ended: its project was closed".into());
+            self.state.notice = Some(Notice::news(
+                "The guided demo ended: its project was closed",
+            ));
             return;
         }
         let now = ctx.input(|i| i.time);
@@ -1021,12 +1023,13 @@ fn card_foot(
     report: &mut Option<String>,
 ) {
     if let Some(text) = &mut run.note {
-        ui.label("What is wrong? Saved on this computer with a picture of the window.");
+        let l = ui.label("What is wrong? Saved on this computer with a picture of the window.");
         ui.add(
             egui::TextEdit::multiline(text)
                 .desired_rows(2)
                 .desired_width(f32::INFINITY),
-        );
+        )
+        .labelled_by(l.id);
         let mut cancel = false;
         ui.horizontal(|ui| {
             if ui.button("Save report").clicked() {

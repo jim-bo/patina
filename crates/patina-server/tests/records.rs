@@ -3,11 +3,15 @@
 //! Each function below takes something empty (the database, the projects'
 //! contents, the job list or the access log) and knows nothing else about it.
 //! A new database gets all of them by adding a module at the end of this file,
-//! and may be offered as a setting only when all of them pass.
+//! and may be offered as a setting only when all of them pass. The projects'
+//! contents have a macro of their own, because a database may gain them later.
 
 use std::sync::Arc;
 
-use patina_core::project::NewSlide;
+use patina_core::notes::{Author, NoteSet, Op, Post};
+use patina_core::project::{
+    CheckPoints, DisplaySettings, NewSlide, RegistrationRecord, SlideId, SlideUpdate,
+};
 use patina_core::study::{Read, ReadStatus, Study};
 use patina_core::work::Workflow;
 use patina_core::{GroupRole, PatinaError, PermissionLevel, ProjectStore};
@@ -388,6 +392,27 @@ async fn the_more_careful_phi_status_wins_when_a_slide_is_linked(db: Db) {
         .await
         .unwrap();
     assert_eq!(db.phi("p1", "s1").await.unwrap(), "contains_phi");
+}
+
+/// A status must not be lost between a slide's own and its file's.
+async fn a_phi_status_set_while_a_slide_is_linked_is_kept(db: Db) {
+    for i in 0..20 {
+        let (slide, uri) = (format!("s{i}"), format!("/{i}.svs"));
+        at_once(2, |n| {
+            let (db, slide, uri) = (db.clone(), slide.clone(), uri.clone());
+            async move {
+                if n == 0 {
+                    db.link_images("p1", &[(slide, uri)]).await.unwrap();
+                } else {
+                    db.set_phi("p1", &[slide], "contains_phi", "alice")
+                        .await
+                        .unwrap();
+                }
+            }
+        })
+        .await;
+        assert_eq!(db.phi("p1", &slide).await.unwrap(), "contains_phi");
+    }
 }
 
 async fn image_links_follow_the_projects_slides(db: Db) {
@@ -941,6 +966,328 @@ async fn a_removed_slide_goes_to_the_trash_with_its_annotations(all: Contents) {
     assert!(trash[0].payload.to_string().contains("Tumor"));
 }
 
+async fn a_file_is_one_slide_wherever_it_moves(all: Contents) {
+    let (p, alice, bob) = shared(&all).await;
+    // Of many who add one file at once, one makes the slide.
+    let stores = [alice.clone(), bob];
+    let made = at_once(8, |i| {
+        let (s, p) = (stores[i % 2].clone(), p.clone());
+        async move { s.add_slide(&p, slide("a")).await.unwrap() }
+    })
+    .await;
+    assert!(made.iter().all(|id| *id == made[0]), "{made:?}");
+    let a = &made[0];
+    let s = &alice;
+    let unnamed = NewSlide {
+        name: " ".into(),
+        uri: "s3://bucket/sub/b.svs".into(),
+        pixel_size: Some([0.5, 0.25]),
+        channel_names: vec!["DAPI".into()],
+        ..NewSlide::default()
+    };
+    let b = s.add_slide(&p, unnamed).await.unwrap();
+    let x = s.get_slide(&p, &b).await.unwrap();
+    assert_eq!((&*x.name, x.pixel_size), ("b.svs", Some([0.5, 0.25])));
+    assert_eq!(x.channel_names, ["DAPI"]);
+
+    assert_eq!(s.relink(&p, "s3://bucket/", "/data/").await.unwrap(), 2);
+    assert_eq!(s.relink(&p, "s3://bucket/", "/data/").await.unwrap(), 0);
+    assert_eq!(s.get_slide(&p, a).await.unwrap().uri, "/data/a.svs");
+    let moved = NewSlide {
+        uri: "/data/a.svs".into(),
+        ..slide("a")
+    };
+    assert_eq!(s.add_slide(&p, moved).await.unwrap(), *a);
+    // The old address is free again.
+    let again = s.add_slide(&p, slide("a")).await.unwrap();
+    assert_ne!(again, *a);
+    assert_eq!(s.count_slides(&p).await.unwrap(), 3);
+}
+
+async fn a_slides_own_fields_are_changed(all: Contents) {
+    let (p, s, _) = shared(&all).await;
+    let new = NewSlide {
+        pixel_size: Some([0.5, 0.5]),
+        ..slide("a")
+    };
+    let id = s.add_slide(&p, new).await.unwrap();
+    let change = async |u: SlideUpdate| s.update_slide(&p, &id, u).await.unwrap();
+    let any = SlideUpdate::default;
+    let x = change(SlideUpdate {
+        name: Some(" A ".into()),
+        description: Some("First".into()),
+        reader: Some("svs".into()),
+        pixel_size: Some(Some([1.0, 1.0])),
+        channel_names: Some(vec!["DAPI".into(), "CD3".into()]),
+        ..any()
+    })
+    .await;
+    assert_eq!((&*x.name, &*x.description), ("A", "First"));
+    assert_eq!(x.reader.as_deref(), Some("svs"));
+    assert_eq!(x.channel_names, ["DAPI", "CD3"]);
+    assert_eq!(
+        (x.pixel_size, x.pixel_size_overridden),
+        (Some([1.0, 1.0]), true)
+    );
+    // What the file says does not replace what a person said.
+    let file_pixel_size = Some([0.25, 0.25]);
+    let x = change(SlideUpdate {
+        file_pixel_size,
+        name: Some(" ".into()),
+        ..any()
+    })
+    .await;
+    assert_eq!((&*x.name, x.pixel_size), ("A", Some([1.0, 1.0])));
+    let x = change(SlideUpdate {
+        pixel_size: Some(None),
+        ..any()
+    })
+    .await;
+    assert_eq!(
+        (x.pixel_size, x.pixel_size_overridden),
+        (file_pixel_size, false)
+    );
+    let none = "none".to_owned();
+    assert!(is_not_found(s.update_slide(&p, &none, any()).await));
+    let two = [id.clone(), none];
+    assert!(is_not_found(s.set_metadata(&p, &two, "user", &[]).await));
+    assert!(is_not_found(s.remove_slides(&p, &two).await));
+    s.get_slide(&p, &id).await.unwrap();
+}
+
+async fn a_deleted_dataset_or_tag_is_off_every_slide(all: Contents) {
+    let (p, s, bob) = shared(&all).await;
+    let a = s.add_slide(&p, slide("a")).await.unwrap();
+    let one = std::slice::from_ref(&a);
+    let d = s.create_dataset(&p, "b", "").await.unwrap();
+    let first = s.create_dataset(&p, "A", "").await.unwrap();
+    s.link_slides(&p, &d.id, one).await.unwrap();
+    s.link_slides(&p, &first.id, one).await.unwrap();
+    let counts = async || -> Vec<(String, usize)> {
+        let all = s.list_datasets(&p).await.unwrap();
+        all.into_iter().map(|d| (d.name, d.slide_count)).collect()
+    };
+    assert_eq!(counts().await, [("A".into(), 1), ("b".into(), 1)]);
+    let d = s
+        .update_dataset(&p, &d.id, Some("c".into()), Some("Third".into()))
+        .await
+        .unwrap();
+    assert_eq!(
+        (&*d.name, &*d.description, d.slide_count),
+        ("c", "Third", 1)
+    );
+    bob.delete_dataset(&p, &d.id).await.unwrap();
+    assert_eq!(counts().await, [("A".into(), 1)]);
+    assert!(is_not_found(s.delete_dataset(&p, &d.id).await));
+    assert!(is_not_found(s.link_slides(&p, &d.id, one).await));
+
+    s.tag_slides(&p, one, &["Good".into(), "bad".into()], &[])
+        .await
+        .unwrap();
+    // A new name reaches the slides that have the tag.
+    let t = s
+        .update_tag(
+            &p,
+            "GOOD",
+            Some("Fine".into()),
+            None,
+            Some(Some("00ff00".into())),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (&*t.name, t.colour.as_deref(), t.slide_count),
+        ("Fine", Some("00ff00"), 1)
+    );
+    let taken = s.update_tag(&p, &t.id, Some("BAD".into()), None, None);
+    assert!(taken.await.is_err());
+    // Its old name is free, and its new one in other capitals is its own.
+    s.tag_slides(&p, &[], &["good".into()], &[]).await.unwrap();
+    s.update_tag(&p, &t.id, Some("fine".into()), None, None)
+        .await
+        .unwrap();
+    let tags = s.list_tags(&p).await.unwrap();
+    let names: Vec<_> = tags.iter().map(|t| (&*t.name, t.slide_count)).collect();
+    assert_eq!(names, [("bad", 1), ("fine", 1), ("good", 0)]);
+    bob.delete_tag(&p, "Bad").await.unwrap();
+    assert!(is_not_found(s.delete_tag(&p, "bad").await));
+
+    let x = s.get_slide(&p, &a).await.unwrap();
+    assert_eq!(
+        (x.datasets, x.tags),
+        (vec![first.id.clone()], vec!["fine".to_owned()])
+    );
+    // Made again under its old name, it is on no slide.
+    s.tag_slides(&p, &[], &["bad".into()], &[]).await.unwrap();
+    let listed = s.query_slides(&p, &Default::default()).await.unwrap();
+    assert_eq!(
+        (&listed[0].datasets, &listed[0].tags),
+        (&vec![first.id], &vec!["fine".to_owned()])
+    );
+    let trash = s.list_trash(&p).await.unwrap();
+    let kinds: Vec<_> = trash.iter().map(|t| (&*t.kind, &*t.name)).collect();
+    assert_eq!(kinds, [("dataset", "c"), ("tag", "bad")]);
+    assert!(trash.iter().all(|t| t.payload["slides"] == json!([a])));
+}
+
+async fn pairs_keep_their_order_and_source(all: Contents) {
+    let (p, s, _) = shared(&all).await;
+    let a = s.add_slide(&p, slide("a")).await.unwrap();
+    let b = s.add_slide(&p, slide("b")).await.unwrap();
+    let both = [a.clone(), b.clone()];
+    let pair = |k: &str, v: &str| (k.to_owned(), v.to_owned());
+    let say = async |of: &SlideId| -> Vec<String> {
+        let x = s.get_slide(&p, of).await.unwrap();
+        let listed = s.query_slides(&p, &Default::default()).await.unwrap();
+        assert!(listed.contains(&x), "listed as it is read alone");
+        x.metadata
+            .into_iter()
+            .map(|m| format!("{}:{}={}", m.source, m.key, m.value))
+            .collect()
+    };
+    s.set_metadata(&p, &both, "reader", &[pair("mpp", "0.5")])
+        .await
+        .unwrap();
+    let pairs = [pair("z.$1", "1"), pair(" ", "x"), pair(" y ", "2")];
+    s.set_metadata(&p, &both, "user", &pairs).await.unwrap();
+    s.set_metadata(&p, &both, "user", &[pair("a", "3"), pair("z.$1", "4")])
+        .await
+        .unwrap();
+    let rows = [(a.clone(), vec![pair("y", "5")]), (b.clone(), vec![])];
+    s.replace_metadata_source(&p, "csv", &rows).await.unwrap();
+    assert_eq!(
+        say(&a).await,
+        [
+            "csv:y=5",
+            "user:z.$1=4",
+            "user:y=2",
+            "user:a=3",
+            "reader:mpp=0.5"
+        ]
+    );
+    // Imported again, for another slide only.
+    let rows = [(b.clone(), vec![pair("y", "6"), pair("y", "7")])];
+    s.replace_metadata_source(&p, "csv", &rows).await.unwrap();
+    assert_eq!(say(&a).await[0], "user:z.$1=4");
+    assert_eq!(say(&b).await[0], "csv:y=7");
+    let y = ["y".to_owned()];
+    let n = s.remove_metadata(&p, &both, Some("user"), &y).await;
+    assert_eq!(n.unwrap(), 2);
+    let n = s.remove_metadata(&p, &both, None, &y).await;
+    assert_eq!(n.unwrap(), 1);
+    let n = s.remove_metadata(&p, &both, None, &y).await;
+    assert_eq!(n.unwrap(), 0);
+    assert_eq!(say(&b).await, ["user:z.$1=4", "user:a=3", "reader:mpp=0.5"]);
+    // Longer than a database takes in one record.
+    let long = "x".repeat(20 << 20);
+    s.set_metadata(&p, &both[..1], "phi", &[pair("report", &long)])
+        .await
+        .unwrap();
+    let x = s.get_slide(&p, &a).await.unwrap();
+    assert!(x.metadata[0].value == long);
+}
+
+async fn notes_and_display_settings_are_kept(all: Contents) {
+    let (p, s, _) = shared(&all).await;
+    let a = s.add_slide(&p, slide("a")).await.unwrap();
+    let b = s.add_slide(&p, slide("b")).await.unwrap();
+    assert_eq!(s.load_notes(&p, &a).await.unwrap(), None);
+    assert_eq!(s.load_display(&p, &a).await.unwrap(), None);
+    assert!(is_not_found(s.load_notes(&p, &"none".to_owned()).await));
+
+    let mut notes = NoteSet::new();
+    let who = Author {
+        name: "alice".into(),
+        by_person: true,
+        user: "alice".into(),
+        source: "user".into(),
+    };
+    let post = Post {
+        text: "Look here".into(),
+        ..Post::default()
+    };
+    notes.apply(Op::Post(post), &who, None).unwrap();
+    assert!(!notes.tally().is_empty());
+    let json = notes.encode();
+    s.save_notes(&p, &a, Some(json.clone())).await.unwrap();
+    assert_eq!(s.load_notes(&p, &a).await.unwrap(), Some(json));
+    let x = s.get_slide(&p, &a).await.unwrap();
+    assert_eq!(x.notes, notes.tally());
+    s.save_notes(&p, &a, None).await.unwrap();
+    assert_eq!(s.load_notes(&p, &a).await.unwrap(), None);
+    assert!(s.get_slide(&p, &a).await.unwrap().notes.is_empty());
+
+    let shown = DisplaySettings::default();
+    let both = [a.clone(), b.clone()];
+    s.save_display(&p, &both, Some(&shown)).await.unwrap();
+    s.save_display(&p, &both[1..], None).await.unwrap();
+    assert_eq!(s.load_display(&p, &a).await.unwrap(), Some(shown));
+    assert_eq!(s.load_display(&p, &b).await.unwrap(), None);
+}
+
+async fn a_registration_goes_with_its_slides(all: Contents) {
+    let (p, s, bob) = shared(&all).await;
+    let mut ids = Vec::new();
+    for n in ["a", "b", "c"] {
+        ids.push(s.add_slide(&p, slide(n)).await.unwrap());
+    }
+    let record = |id: &str, fixed: &str, moving: &str| -> RegistrationRecord {
+        serde_json::from_value(json!({
+            "id": id,
+            "fixed": fixed,
+            "moving": moving,
+            "transform": { "kind": "identity" },
+            "method": "manual",
+        }))
+        .unwrap()
+    };
+    let save = async |r: RegistrationRecord| s.save_registration(&p, &r).await;
+    let ab = save(record("", &ids[0], &ids[1])).await.unwrap();
+    assert_eq!((ab.revision, &*ab.created_by), (1, "alice"));
+    let bc = save(record("", &ids[1], &ids[2])).await.unwrap();
+    let ac = save(record("", &ids[0], &ids[2])).await.unwrap();
+    let mut better = ab.clone();
+    better.method = "affine".into();
+    let again = bob.save_registration(&p, &better).await.unwrap();
+    assert_eq!((&*again.method, again.revision), ("affine", 2));
+    assert_eq!(again.created_by, "alice");
+    assert!(is_not_found(save(record("99", &ids[0], &ids[1])).await));
+    assert!(is_not_found(save(record("", &ids[0], "99")).await));
+
+    let points = |fixed: &str, moving: &str, n: usize| CheckPoints {
+        fixed: fixed.to_owned(),
+        moving: moving.to_owned(),
+        points: vec![
+            serde_json::from_value(json!({ "fixed": [1.0, 2.5], "moving": [3.0, 4.0] }))
+                .unwrap();
+            n
+        ],
+    };
+    // One set for two slides, whichever is the fixed one.
+    for c in [
+        points(&ids[0], &ids[1], 3),
+        points(&ids[1], &ids[0], 4),
+        points(&ids[0], &ids[2], 1),
+        points(&ids[2], &ids[0], 0),
+    ] {
+        s.save_check_points(&p, &c).await.unwrap();
+    }
+    let kept = s.list_check_points(&p).await.unwrap();
+    assert_eq!(kept, [points(&ids[1], &ids[0], 4)]);
+
+    let left = async || -> Vec<String> {
+        let all = s.list_registrations(&p).await.unwrap();
+        all.into_iter().map(|r| r.id).collect()
+    };
+    assert_eq!(left().await, [ab.id, bc.id.clone(), ac.id.clone()]);
+    s.remove_slides(&p, &ids[1..2]).await.unwrap();
+    assert_eq!(left().await, std::slice::from_ref(&ac.id));
+    assert!(s.list_check_points(&p).await.unwrap().is_empty());
+    assert!(is_not_found(s.delete_registration(&p, &bc.id).await));
+    s.delete_registration(&p, &ac.id).await.unwrap();
+    assert!(left().await.is_empty());
+}
+
 // ---- the job list ----
 
 type JobList = Arc<dyn JobRecords>;
@@ -1104,6 +1451,147 @@ async fn how_far_each_log_was_copied_is_kept(log: Access) {
     assert_eq!(log.shipped("audit").await.unwrap(), 0);
 }
 
+// ---- several copies of the server on one database ----
+
+/// Only for a database that several servers may use at once.
+async fn several_servers_write_one_log(servers: [patina_server::docs::Docs; 3]) {
+    let servers = servers.map(Arc::new);
+    at_once(30, |i| {
+        let d = servers[i % 3].clone();
+        async move {
+            let db: Db = Db::new((*d).clone());
+            let n = json!({ "n": i });
+            db.audit("alice", "did", None, None, n).await.unwrap();
+            d.append(look("alice", "s1")).await.unwrap();
+        }
+    })
+    .await;
+    let db = Db::new((*servers[0]).clone());
+    let audit = db.audit_after(0, 100).await.unwrap();
+    let ids: Vec<i64> = audit.iter().map(|e| e.id).collect();
+    assert_eq!(ids, (1..=30).collect::<Vec<_>>());
+    let all = servers[1].after(&AccessFilter::default(), 0, 100).await;
+    let mut prev = String::new();
+    for (e, id) in all.unwrap().iter().zip(1..=30) {
+        assert_eq!((e.id, &e.hash), (id, &e.hash_after(&prev)));
+        prev.clone_from(&e.hash);
+    }
+    assert!(!prev.is_empty());
+}
+
+/// How many files the kinds of record that need them have, by kind.
+fn files_in(dir: &std::path::Path) -> std::collections::BTreeMap<String, usize> {
+    let kinds = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    kinds
+        .map(|k| {
+            let name = k.file_name().into_string().unwrap();
+            (name, std::fs::read_dir(k.path()).unwrap().count())
+        })
+        .filter(|(_, n)| *n > 0)
+        .collect()
+}
+
+/// Every way to add something to a slide, while others remove it.
+async fn a_slide_removed_while_it_changes_leaves_nothing(
+    d: patina_server::docs::Docs,
+    dir: &std::path::Path,
+) {
+    use patina_server::docs::Projects;
+    let servers: [Contents; 2] = [
+        Arc::new(Projects::new(d.another_server())),
+        Arc::new(Projects::new(d.clone())),
+    ];
+    let p = servers[0].create(None, "P", "", "alice").await.unwrap();
+    let mut stores = Vec::new();
+    for s in &servers {
+        stores.push(s.open(&p.place, "alice").await.unwrap());
+    }
+    for round in 0..5 {
+        let s = &stores[0];
+        let a = s.add_slide(&p.id, slide("a")).await.unwrap();
+        let b = s.add_slide(&p.id, slide("b")).await.unwrap();
+        at_once(12, |i| {
+            let (s, p) = (stores[i % 2].clone(), p.id.clone());
+            let (a, b) = (a.clone(), b.clone());
+            async move {
+                tokio::time::sleep(std::time::Duration::from_millis((i * round) as u64)).await;
+                let one = std::slice::from_ref(&a);
+                let big = "x".repeat(300 << 10);
+                let record = json!({
+                    "fixed": b, "moving": a, "method": "manual", "details": big,
+                    "transform": { "kind": "identity" },
+                });
+                let points = json!({
+                    "fixed": a, "moving": b,
+                    "points": [{ "fixed": [1.0, 2.0], "moving": [3.0, 4.0] }],
+                });
+                let done = match i {
+                    0 => s.save_detections(&p, &a, Some(vec![1; 9])).await,
+                    1 => s.set_thumbnail(&p, &a, b"png").await,
+                    2 => s.save_notes(&p, &a, Some(big)).await,
+                    3 => s.save_display(&p, one, Some(&Default::default())).await,
+                    4 => s.set_metadata(&p, one, "phi", &[("k".into(), big)]).await,
+                    5 => {
+                        let rows = [(a, vec![("k".to_owned(), big)])];
+                        s.replace_metadata_source(&p, "csv", &rows).await
+                    }
+                    6 => {
+                        let r = serde_json::from_value(record).unwrap();
+                        s.save_registration(&p, &r).await.map(|_| ())
+                    }
+                    7 => {
+                        let c = serde_json::from_value(points).unwrap();
+                        s.save_check_points(&p, &c).await
+                    }
+                    8 => {
+                        let set = json!({ "features": [], "note": big });
+                        s.save_annotations(&p, &a, set, 0).await.map(|_| ())
+                    }
+                    9 => s.tag_slides(&p, one, &["t".into()], &[]).await,
+                    _ => s.remove_slides(&p, one).await.map(|_| ()),
+                };
+                assert!(done.is_ok() || is_not_found(done));
+            }
+        })
+        .await;
+        assert_eq!(s.count_slides(&p.id).await.unwrap(), 1);
+        assert!(s.list_registrations(&p.id).await.unwrap().is_empty());
+        assert!(s.list_check_points(&p.id).await.unwrap().is_empty());
+        let left = d.kinds_about(&a).await.unwrap();
+        assert!(left.is_empty(), "{left:?}");
+        s.remove_slides(&p.id, &[b]).await.unwrap();
+    }
+    let left = files_in(dir);
+    assert!(left.keys().all(|kind| kind == "trash"), "{left:?}");
+    assert!(!stores[0].list_trash(&p.id).await.unwrap().is_empty());
+}
+
+/// Large texts go to files; none stays when nothing names it any more.
+async fn no_file_is_left_behind(d: patina_server::docs::Docs, dir: &std::path::Path) {
+    let files = || files_in(dir).values().sum::<usize>();
+    let db = Db::new(d);
+    let big = "x".repeat(1 << 20);
+    for r in [1, 2, 2, 3] {
+        db.add_revision("p", "s", r, "alice", None, 1, &big)
+            .await
+            .unwrap();
+    }
+    db.insert_figure("f", "p", "F", "alice", &big)
+        .await
+        .unwrap();
+    db.insert_finding("f", "p", "alice", &big).await.unwrap();
+    assert_eq!(files(), 5);
+    assert_eq!(db.update_figure("f", 9, "F", &big).await.unwrap(), None);
+    assert_eq!(db.update_figure("f", 1, "F", &big).await.unwrap(), Some(2));
+    assert_eq!(files(), 5);
+    let back = db.figure("p", "f").await.unwrap().unwrap();
+    assert!(back.definition == big);
+    db.prune_revisions("p", "s", 1).await.unwrap();
+    db.delete_figure("f").await.unwrap();
+    db.delete_project_findings("p").await.unwrap();
+    assert_eq!(files(), 1);
+}
+
 /// The named tests, each on something empty from `$open`: an async function
 /// that returns it and what must live as long as it.
 macro_rules! each_must {
@@ -1121,9 +1609,10 @@ macro_rules! each_must {
     };
 }
 
-/// Every test above, for a database's four parts.
+/// Every test above but those of the projects' contents, for a database's
+/// other three parts.
 macro_rules! every_database_must {
-    ($db:path, $contents:path, $jobs:path, $access:path) => {
+    ($db:path, $jobs:path, $access:path) => {
         each_must!($db:
             users_are_found_by_id_and_by_login_in_any_case,
             a_login_is_taken_once_and_must_be_plain,
@@ -1140,6 +1629,7 @@ macro_rules! every_database_must {
             a_large_annotation_version_is_kept_whole,
             a_phi_status_is_the_files_wherever_it_is_shown,
             the_more_careful_phi_status_wins_when_a_slide_is_linked,
+            a_phi_status_set_while_a_slide_is_linked_is_kept,
             image_links_follow_the_projects_slides,
             the_audit_log_pages_both_ways,
             no_audit_entry_is_lost_when_many_write_at_once,
@@ -1155,14 +1645,6 @@ macro_rules! every_database_must {
             views_come_back_oldest_first,
             workflows_and_who_has_which_case,
         );
-        each_must!($contents:
-            a_project_is_made_opened_and_set_aside,
-            a_change_is_recorded_as_made_by_who_made_it,
-            slides_keep_what_was_said_about_them,
-            stale_annotations_are_refused,
-            a_large_set_of_detections_is_kept_whole,
-            a_removed_slide_goes_to_the_trash_with_its_annotations,
-        );
         each_must!($jobs:
             a_job_is_kept_as_it_got_on,
             removed_and_old_jobs_stay_away,
@@ -1171,6 +1653,26 @@ macro_rules! every_database_must {
             each_access_entry_follows_the_one_before,
             the_access_log_is_searched_and_paged_both_ways,
             how_far_each_log_was_copied_is_kept,
+        );
+    };
+}
+
+/// The tests of the projects' contents.
+macro_rules! every_projects_contents_must {
+    ($contents:path) => {
+        each_must!($contents:
+            a_project_is_made_opened_and_set_aside,
+            a_change_is_recorded_as_made_by_who_made_it,
+            slides_keep_what_was_said_about_them,
+            stale_annotations_are_refused,
+            a_large_set_of_detections_is_kept_whole,
+            a_removed_slide_goes_to_the_trash_with_its_annotations,
+            a_file_is_one_slide_wherever_it_moves,
+            a_slides_own_fields_are_changed,
+            a_deleted_dataset_or_tag_is_off_every_slide,
+            pairs_keep_their_order_and_source,
+            notes_and_display_settings_are_kept,
+            a_registration_goes_with_its_slides,
         );
     };
 }
@@ -1201,5 +1703,426 @@ mod sqlite {
         (Arc::new(SqliteAccess::open(dir.path()).unwrap()), dir)
     }
 
-    every_database_must!(open, contents, jobs, access);
+    every_database_must!(open, jobs, access);
+    every_projects_contents_must!(contents);
+}
+
+/// The document version of the records, on the simplest driver.
+mod documents {
+    use std::pin::Pin;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    use super::*;
+    use patina_core::Result;
+    use patina_server::docs::memory::Memory;
+    use patina_server::docs::{Doc, Docs, Driver, Folder, Op, Projects, Query};
+
+    fn docs() -> (Docs, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        (Docs::new(Memory::default(), Folder::new(dir.path())), dir)
+    }
+
+    async fn open() -> (Db, tempfile::TempDir) {
+        let (d, dir) = docs();
+        (Db::new(d), dir)
+    }
+
+    async fn contents() -> (Contents, tempfile::TempDir) {
+        let (d, dir) = docs();
+        (Arc::new(Projects::new(d)), dir)
+    }
+
+    async fn jobs() -> (JobList, tempfile::TempDir) {
+        let (d, dir) = docs();
+        (Arc::new(d), dir)
+    }
+
+    async fn access() -> (Access, tempfile::TempDir) {
+        let (d, dir) = docs();
+        (Arc::new(d), dir)
+    }
+
+    every_database_must!(open, jobs, access);
+    every_projects_contents_must!(contents);
+
+    /// A database where another change goes through just before one of
+    /// the calls: the one that `before` counts down to.
+    struct Between {
+        db: Arc<Memory>,
+        before: AtomicUsize,
+        other: Box<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>,
+    }
+
+    impl Between {
+        async fn step(&self) {
+            // Past zero it wraps to a number no test counts down from.
+            if self.before.fetch_sub(1, Ordering::SeqCst) == 0 {
+                (self.other)().await;
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Driver for Between {
+        async fn get(&self, kind: &'static str, ids: Vec<String>) -> Result<Vec<Doc>> {
+            self.step().await;
+            self.db.get(kind, ids).await
+        }
+
+        async fn find(&self, kind: &'static str, q: Query) -> Result<Vec<Doc>> {
+            self.step().await;
+            self.db.find(kind, q).await
+        }
+
+        async fn count(&self, kind: &'static str, q: Query) -> Result<usize> {
+            self.step().await;
+            self.db.count(kind, q).await
+        }
+
+        async fn commit(&self, ops: Vec<Op>, rev: i64) -> Result<bool> {
+            self.step().await;
+            self.db.commit(ops, rev).await
+        }
+    }
+
+    type Change = fn(Docs) -> Pin<Box<dyn Future<Output = ()> + Send>>;
+
+    /// Make `first`, make `one` with `other` going through before any one of
+    /// its steps, and look with `check`. Then the other way round.
+    fn at_any_moment(first: Change, one: Change, other: Change, check: Change) {
+        let dir = tempfile::tempdir().unwrap();
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            for (one, other) in [(one, other), (other, one)] {
+                for before in 0.. {
+                    let db = Arc::new(Memory::default());
+                    let ran = Arc::new(AtomicBool::new(false));
+                    let plain = || {
+                        let d = Between {
+                            db: db.clone(),
+                            before: AtomicUsize::new(usize::MAX),
+                            other: Box::new(|| Box::pin(async {})),
+                        };
+                        Docs::new(d, Folder::new(dir.path()))
+                    };
+                    first(plain()).await;
+                    let (d, runs) = (plain(), ran.clone());
+                    let d = Between {
+                        db: db.clone(),
+                        before: AtomicUsize::new(before),
+                        other: Box::new(move || {
+                            runs.store(true, Ordering::SeqCst);
+                            other(d.clone())
+                        }),
+                    };
+                    one(Docs::new(d, Folder::new(dir.path()))).await;
+                    if !ran.load(Ordering::SeqCst) {
+                        assert!(before > 2, "there are several steps");
+                        break;
+                    }
+                    check(plain()).await;
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn a_phi_status_set_at_any_moment_of_linking_is_kept() {
+        at_any_moment(
+            |_| Box::pin(async {}),
+            |d| {
+                Box::pin(async {
+                    let s = ["s".to_owned()];
+                    let db = Db::new(d);
+                    db.set_phi("p", &s, "contains_phi", "alice").await.unwrap();
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let l = [("s".to_owned(), "/a.svs".to_owned())];
+                    Db::new(d).link_images("p", &l).await.unwrap();
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let phi = Db::new(d).phi("p", "s").await.unwrap();
+                    assert_eq!(phi, "contains_phi");
+                })
+            },
+        );
+    }
+
+    #[test]
+    fn a_study_deleted_while_it_is_read_takes_the_read_along() {
+        at_any_moment(
+            |d| {
+                Box::pin(async {
+                    let s = Study {
+                        id: "s1".into(),
+                        ..Study::default()
+                    };
+                    Db::new(d).save_study(&s).await.unwrap();
+                })
+            },
+            |d| Box::pin(async { Db::new(d).delete_study("s1").await.unwrap() }),
+            // Refused when the study is gone.
+            |d| {
+                Box::pin(async {
+                    let _ = Db::new(d).put_study_read("s1", &Read::default()).await;
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let db = Db::new(d);
+                    assert!(db.study("s1").await.unwrap().is_none());
+                    assert!(db.study_reads("s1").await.unwrap().is_empty());
+                })
+            },
+        );
+    }
+
+    #[test]
+    fn a_workflow_deleted_while_cases_are_given_takes_them_along() {
+        at_any_moment(
+            |d| {
+                Box::pin(async {
+                    let w = workflow("w1", "p1", &["bob"]);
+                    Db::new(d).save_workflow(&w).await.unwrap();
+                })
+            },
+            |d| Box::pin(async { Db::new(d).delete_workflow("w1").await.unwrap() }),
+            // Refused when the workflow is gone.
+            |d| {
+                Box::pin(async {
+                    let one = ["c1".to_owned()];
+                    let _ = Db::new(d).assign("w1", &one, Some("alice"), "bob").await;
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let db = Db::new(d);
+                    assert!(db.workflow("w1").await.unwrap().is_none());
+                    assert!(db.assignments("w1").await.unwrap().is_empty());
+                })
+            },
+        );
+    }
+
+    #[test]
+    fn several_servers_write_one_log() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, _dir) = docs();
+            let servers = [d.another_server(), d.another_server(), d];
+            super::several_servers_write_one_log(servers).await;
+        });
+    }
+
+    #[test]
+    fn no_file_is_left_behind() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, dir) = docs();
+            super::no_file_is_left_behind(d, dir.path()).await;
+        });
+    }
+
+    #[test]
+    fn a_slide_removed_while_it_changes_leaves_nothing() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, dir) = docs();
+            super::a_slide_removed_while_it_changes_leaves_nothing(d, dir.path()).await;
+        });
+    }
+}
+
+/// The same on a real MongoDB, or Firestore in its MongoDB-compatible form.
+/// Each test makes a database of its own at `PATINA_TEST_MONGODB`, such as
+/// `mongodb://127.0.0.1:27017/?replicaSet=rs0`. With `PATINA_TEST_DATABASE`
+/// they share the one of that name, as on Firestore, where a database has to
+/// be made beforehand (`scripts/gcp-firestore-test.mjs`).
+#[cfg(feature = "firestore")]
+mod mongodb {
+    use super::*;
+    use patina_server::docs::{Docs, Folder, Projects, mongo::Mongo};
+
+    async fn docs() -> (Docs, tempfile::TempDir) {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static N: AtomicU32 = AtomicU32::new(0);
+        let uri = std::env::var("PATINA_TEST_MONGODB").expect(
+            "set PATINA_TEST_MONGODB to the address of a MongoDB, or leave out the feature firestore",
+        );
+        let mine = format!(
+            "patina-test-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let mongo = match std::env::var("PATINA_TEST_DATABASE") {
+            Ok(name) => Mongo::share(&uri, &name, &format!("{mine}-")).await,
+            Err(_) => Mongo::open(&uri, &mine).await,
+        };
+        (Docs::new(mongo.unwrap(), Folder::new(dir.path())), dir)
+    }
+
+    async fn open() -> (Db, tempfile::TempDir) {
+        let (d, dir) = docs().await;
+        (Db::new(d), dir)
+    }
+
+    async fn contents() -> (Contents, tempfile::TempDir) {
+        let (d, dir) = docs().await;
+        (Arc::new(Projects::new(d)), dir)
+    }
+
+    async fn jobs() -> (JobList, tempfile::TempDir) {
+        let (d, dir) = docs().await;
+        (Arc::new(d), dir)
+    }
+
+    async fn access() -> (Access, tempfile::TempDir) {
+        let (d, dir) = docs().await;
+        (Arc::new(d), dir)
+    }
+
+    every_database_must!(open, jobs, access);
+    every_projects_contents_must!(contents);
+
+    /// As on Google Cloud, where a server's own disk is empty at every start.
+    /// Its files go to `PATINA_TEST_FILES`, such as `gs://BUCKET/FOLDER`.
+    #[test]
+    fn a_server_starts_again_with_an_empty_data_folder() {
+        use patina_server::{Config, Server, cli, stores::DatabaseConfig, wait};
+
+        let here = tempfile::tempdir().unwrap();
+        let files = std::env::var("PATINA_TEST_FILES")
+            .unwrap_or_else(|_| here.path().display().to_string());
+        let name = std::env::var("PATINA_TEST_DATABASE")
+            .unwrap_or_else(|_| format!("patina-test-{}-again", std::process::id()));
+        let start = || {
+            let data = tempfile::tempdir().unwrap();
+            let toml = format!(
+                "[database]\nbackend = 'mongodb'\naddress_env = 'PATINA_TEST_MONGODB'\nname = '{name}'\nfiles = '{files}'\n",
+            );
+            std::fs::write(data.path().join("server.toml"), &toml).unwrap();
+            let section: toml::Table = toml.parse().unwrap();
+            let database: DatabaseConfig = section["database"].clone().try_into().unwrap();
+            let cfg = Config {
+                data_dir: data.path().to_owned(),
+                database: database.clone(),
+                ..Config::default()
+            };
+            let contents = database.open(data.path()).unwrap().contents().unwrap();
+            (Server::new(cfg).unwrap(), contents, data)
+        };
+        let (first, contents, data) = start();
+        let run = |words: &str| {
+            let mut args = vec!["--data".to_owned(), data.path().display().to_string()];
+            args.extend(words.split(' ').map(str::to_owned));
+            assert_eq!(cli::server_main(args), 0, "{words}");
+        };
+        run("group add lab --level private");
+        run("access-log verify");
+        let lab = wait(first.db.list_groups()).unwrap();
+        assert!(lab.iter().any(|g| g.name == "lab"), "{lab:?}");
+        wait(first.db.create_user("alice", "", None, false)).unwrap();
+        // Too large for a document, so it is a file.
+        let large = json!({ "features": [], "note": "x".repeat(600_000) });
+        let (place, p, a) = wait(async {
+            let p = contents.create(None, "P", "", "alice").await.unwrap();
+            let s = contents.open(&p.place, "alice").await.unwrap();
+            let id = p.id;
+            let a = s.add_slide(&id, slide("a")).await.unwrap();
+            let saved = s.save_annotations(&id, &a, large.clone(), 0).await;
+            assert_eq!(saved.unwrap(), 1);
+            (p.place, id, a)
+        });
+        for f in ["server.db", "jobs.db", "access.db"] {
+            assert!(!data.path().join(f).exists(), "{f}");
+        }
+        drop((first, contents, data));
+
+        let (second, contents, _data) = start();
+        assert!(wait(second.db.login_exists("alice")).unwrap());
+        let kept = wait(async {
+            let s = contents.open(&place, "alice").await.unwrap();
+            s.load_annotations(&p, &a).await.unwrap()
+        });
+        assert!(kept.features == large);
+    }
+
+    /// Not a check, but how long things take, for `planning/google-cloud.md`.
+    #[test]
+    #[ignore = "measures; run it by name with --ignored --nocapture"]
+    fn how_long_things_take() {
+        use std::time::Instant;
+
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, _dir) = docs().await;
+            // A few to open the connections.
+            for _ in 0..3 {
+                d.append(look("alice", "s0")).await.unwrap();
+            }
+            let start = Instant::now();
+            for _ in 0..20 {
+                d.append(look("alice", "s1")).await.unwrap();
+            }
+            let one = start.elapsed().as_secs_f64() / 20.0;
+            let start = Instant::now();
+            at_once(100, |_| {
+                let d = d.clone();
+                async move { d.append(look("alice", "s1")).await.unwrap() }
+            })
+            .await;
+            let many = 100.0 / start.elapsed().as_secs_f64();
+
+            let all = Projects::new(d);
+            let p = all.create(None, "P", "", "alice").await.unwrap();
+            let s = all.open(&p.place, "alice").await.unwrap();
+            let start = Instant::now();
+            for i in 0..20 {
+                let new = slide(&format!("s{i}"));
+                s.add_slide(&p.id, new).await.unwrap();
+            }
+            let add = start.elapsed().as_secs_f64() / 20.0;
+            let start = Instant::now();
+            for _ in 0..20 {
+                let q = patina_core::project::SlideQuery::default();
+                s.query_slides(&p.id, &q).await.unwrap();
+            }
+            let list = start.elapsed().as_secs_f64() / 20.0;
+            let ms = |s: f64| (s * 1000.0).round();
+            println!(
+                "measured {}",
+                json!({
+                    "access_log_entry_ms": ms(one),
+                    "access_log_entries_a_second": many.round(),
+                    "add_slide_ms": ms(add),
+                    "list_20_slides_ms": ms(list),
+                })
+            );
+        });
+    }
+
+    #[test]
+    fn several_servers_write_one_log() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, _dir) = docs().await;
+            let servers = [d.another_server(), d.another_server(), d];
+            super::several_servers_write_one_log(servers).await;
+        });
+    }
+
+    #[test]
+    fn no_file_is_left_behind() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, dir) = docs().await;
+            super::no_file_is_left_behind(d, dir.path()).await;
+        });
+    }
+
+    #[test]
+    fn a_slide_removed_while_it_changes_leaves_nothing() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, dir) = docs().await;
+            super::a_slide_removed_while_it_changes_leaves_nothing(d, dir.path()).await;
+        });
+    }
 }

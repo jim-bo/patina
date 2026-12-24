@@ -58,7 +58,7 @@ pub struct CatalogPanel {
     pub dataset_open: bool,
     /// A layer job that just finished: the slides it changed and whether
     /// detections came, for the viewer to refresh the open slide.
-    pub finished_layers: Option<(Vec<String>, bool)>,
+    pub finished_layers: Option<FinishedLayers>,
     /// Filter lists shown in full rather than their first values.
     expanded: BTreeSet<String>,
     /// In a narrow window: the filters are shown in place of the list.
@@ -1236,6 +1236,14 @@ pub struct CatalogJob {
     pub before: String,
 }
 
+/// What a finished layer job did to the open project.
+pub struct FinishedLayers {
+    /// The slides it changed.
+    pub touched: Vec<String>,
+    pub detections: bool,
+    pub part_failed: bool,
+}
+
 #[derive(Default, Clone)]
 struct JobProgress {
     done: u64,
@@ -1251,6 +1259,8 @@ struct JobProgress {
     /// Project slides a layer job changed, and whether it added detections.
     touched: Vec<String>,
     detections: bool,
+    /// Some of its files could not be had, though the job finished.
+    part_failed: bool,
     /// A fetched scan to open.
     open: Option<PathBuf>,
 }
@@ -1578,6 +1588,9 @@ impl CatalogPanel {
             };
             if let Ok(mut pr) = progress.lock() {
                 pr.touched = touched.into_iter().collect();
+                // Stopped by the person is no failure.
+                pr.part_failed = !stopped
+                    && (out.iter()).any(|l| l["failed"].as_array().is_some_and(|f| !f.is_empty()));
                 pr.detections = layers.iter().any(|l| l.detections());
                 pr.finished = Some(result);
             }
@@ -1625,7 +1638,11 @@ impl CatalogPanel {
         let p = job.snapshot();
         if let Some(done) = p.finished {
             if !p.touched.is_empty() {
-                self.finished_layers = Some((p.touched.clone(), p.detections));
+                self.finished_layers = Some(FinishedLayers {
+                    touched: p.touched.clone(),
+                    detections: p.detections,
+                    part_failed: p.part_failed,
+                });
             }
             if let Some(folder) = &p.open {
                 self.want_open = Some(folder.to_string_lossy().into_owned());
@@ -2045,7 +2062,8 @@ fn search_page(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
                 egui::TextEdit::singleline(&mut panel.search)
                     .hint_text("Search: breast, camelyon, organ:breast stain:ihc")
                     .desired_width(w),
-            );
+            )
+            .accessible_name("Search the catalog");
             if !panel.search.is_empty() && ui.button("Clear").clicked() {
                 panel.search.clear();
             }
@@ -2446,7 +2464,8 @@ fn dataset_page(
                 egui::TextEdit::singleline(&mut panel.filter)
                     .hint_text("Search, or organ:ovary objective:>=40 …")
                     .desired_width(260.0_f32.min(ui.available_width())),
-            );
+            )
+            .accessible_name("Search this dataset");
             if !panel.filter.is_empty() && ui.button("Clear").clicked() {
                 panel.filter.clear();
             }
@@ -2936,10 +2955,10 @@ fn action_bar(
                         format!("A project on {}", s.name),
                     );
                 }
-            });
+            }).response.accessible_name("Add to");
         if matches!(target, AddTarget::Server(_)) {
-            ui.label("named");
-            ui.add(egui::TextEdit::singleline(&mut panel.browse.project_name).desired_width(220.0));
+            let l = ui.label("named");
+            ui.add(egui::TextEdit::singleline(&mut panel.browse.project_name).desired_width(220.0)).labelled_by(l.id);
         }
         if ui
             .add_enabled(ready && !streams.is_empty(), egui::Button::new(format!("Add {what_added}")))

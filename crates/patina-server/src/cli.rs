@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 use patina_core::{GroupRole, PermissionLevel, SyntheticSource};
 
+use crate::access_log::AccessLog;
+use crate::stores::Backend;
 use crate::{Config, Server, Slides, Tls, auth, db::Db};
 
 pub const SERVER_USAGE: &str = "Usage:
@@ -238,8 +240,7 @@ fn read_line_hidden() -> std::io::Result<String> {
 }
 
 /// Admin commands that work on the database directly.
-async fn admin(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
-    let db = Db::open(data).map_err(|e| e.to_string())?;
+async fn admin(db: Db, rest: &[String]) -> Result<(), String> {
     let e = |e: patina_core::PatinaError| e.to_string();
     let flag = |f: &str| rest.iter().any(|a| a == f);
     let opt = |f: &str| {
@@ -500,12 +501,16 @@ const ACCESS_LOG_USAGE: &str = "Usage:
 /// `access-log verify`, or the entries as JSON Lines or CSV. The desktop
 /// app has the same command for its own log.
 pub fn access_log(data: &std::path::Path, rest: &[String]) -> Result<(), String> {
-    use crate::access_log::{AccessLog, Filter, time};
-    use std::io::Write;
     if !data.join("access.db").is_file() {
         return Err(format!("no access log in {}", data.display()));
     }
     let log = AccessLog::open(data, &Default::default()).map_err(|e| e.to_string())?;
+    print_access(&log, rest)
+}
+
+fn print_access(log: &AccessLog, rest: &[String]) -> Result<(), String> {
+    use crate::access_log::{Filter, time};
+    use std::io::Write;
     if rest.first().map(String::as_str) == Some("verify") {
         let v = log.verify().map_err(|e| e.to_string())?;
         return match v.broken_at {
@@ -920,10 +925,18 @@ fn server(args: Vec<String>) -> Result<(), String> {
         a.rest.first().map(String::as_str),
         Some("user" | "group" | "ai")
     ) {
-        return crate::sync::wait(admin(&data, &a.rest));
+        let stores = settings(&a, &data)?.database.open(&data);
+        let db = stores.and_then(|s| s.db()).map_err(|e| e.to_string())?;
+        return crate::sync::wait(admin(db, &a.rest));
     }
     if a.rest.first().map(String::as_str) == Some("access-log") {
-        return access_log(&data, &a.rest[1..]);
+        let file = settings(&a, &data)?;
+        if file.database.backend == Backend::Sqlite {
+            return access_log(&data, &a.rest[1..]);
+        }
+        let stores = file.database.open(&data);
+        let log = stores.and_then(|s| s.access_log(&file.access_log));
+        return print_access(&log.map_err(|e| e.to_string())?, &a.rest[1..]);
     }
     if a.rest.first().map(String::as_str) == Some("models") {
         return models(
@@ -975,6 +988,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         dicom: file.dicom,
         access_log: file.access_log,
         agents: file.agents,
+        database: file.database,
         phi_mode: false,
     };
     if let Some(m) = cfg.auth.idle_minutes {
@@ -1142,7 +1156,8 @@ pub fn local_ai(data: &std::path::Path, args: &[String]) -> Result<(), String> {
         }
         rest.insert(3, login);
     }
-    crate::sync::wait(admin(data, &rest))
+    let db = Db::open(data).map_err(|e| e.to_string())?;
+    crate::sync::wait(admin(db, &rest))
 }
 
 fn serve(args: Vec<String>) -> Result<(), String> {

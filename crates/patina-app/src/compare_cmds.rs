@@ -33,7 +33,7 @@ fn preset(
 ) -> Command {
     Command::new(id, label, menu, move |v: &mut dyn Viewer| {
         if let Err(e) = op(v, name, &args) {
-            v.notify(e);
+            v.notify_error(e);
         }
     })
     .needs_slide()
@@ -418,7 +418,7 @@ impl Extension for CompareCommands {
         r.add(
             Command::new("registration.review", "Check alignments…", Menu::Compare, |v: &mut dyn Viewer| {
                 if let Err(e) = op(v, "review", &json!({})) {
-                    v.notify(e);
+                    v.notify_error(e);
                 }
             })
             .needs_project()

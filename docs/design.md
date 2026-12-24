@@ -48,7 +48,8 @@ ones.
 | NAV-2 | The breadcrumb shows what is open, and each part takes you there. | |
 | NAV-3 | Opening a slide never adds it to a project unless you asked. A catalog slide opens by itself, with an **Add to** button for the open project. | A file opened from disk still joins the open library project. The button is missing while a server's project is open |
 | NAV-4 | In a list you can select from, a click selects and a double-click opens. In a strip that only switches slides, one click opens. | Nothing says which kind of list you are in |
-| NAV-5 | Back undoes a move between places or tasks, never a change to your data. | Back knows only places: after a change of task it leaves the slide ([#323](https://github.com/jim-bo/patina/issues/323)) |
+| NAV-5 | Back undoes a move between places or tasks, never a change to your data. | |
+| NAV-6 | Home's title says where your projects are, this computer or a server, and is the menu that switches between them. In the browser, whose page belongs to one server, it is only a title. | |
 
 ## Menus
 
@@ -57,7 +58,7 @@ ones.
 | MENU-1 | The menu bar is the full index. Everything you can do without further input is in a menu once, under the task it belongs to. | Some commands are only in **Find anything** |
 | MENU-2 | A menu shows about 12 items at most. Related choices share one submenu, never two levels deep. | View, File, Analyze, Annotate and Compare are longer, in flat lists |
 | MENU-3 | "…" means Patina will ask for something before it acts. | |
-| MENU-4 | An item that can't run is grey, and hovering says why in plain words. | The reason shows a command's internal name ([#335](https://github.com/jim-bo/patina/issues/335)) |
+| MENU-4 | An item that can't run is grey, and hovering says why in plain words. | |
 | MENU-5 | A right-click offers the few actions for the thing under the pointer, all of which exist elsewhere too. | A tag can only be deleted by right-click |
 
 ## The slide and Compare
@@ -66,8 +67,8 @@ ones.
 | --- | --- | --- |
 | VIEW-1 | A slide opens fitted to the space beside the cards, and stays where you put it after that. | |
 | VIEW-2 | The task decides what the one left card holds. Changing task never changes the slide or your data. | |
-| VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. | Esc cancels the shape and clears the selection at once, and keeps the tool ([#325](https://github.com/jim-bo/patina/issues/325)) |
-| PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin, the active pane shows no name, and the zoom bar always zooms the left one ([#322](https://github.com/jim-bo/patina/issues/322)) |
+| VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. | |
+| PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin, and the active pane shows no name |
 | PANE-2 | Clicking a slide in the list fills an empty pane. If the slide is already showing, its pane becomes active. When the panes are full, you drag a slide onto the pane it should replace, and the card says so. A click never replaces a slide. | |
 | PANE-3 | A control for one pane changes that pane only, and says which. | |
 
@@ -76,9 +77,9 @@ ones.
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
 | CTRL-1 | You move the handle you grabbed, and only that. | |
-| CTRL-2 | A number says what it is: a unit, or words such as "black at". | Channel ranges ([#310](https://github.com/jim-bo/patina/issues/310)) |
-| CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | The eye buttons are named by a symbol, the search fields and those in the slide details have no name, and every channel's number boxes share one ([#331](https://github.com/jim-bo/patina/issues/331)) |
-| CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279), [#316](https://github.com/jim-bo/patina/issues/316) |
+| CTRL-2 | A number says what it is: a unit, or words such as "black at". | |
+| CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | |
+| CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279) |
 
 ## Messages
 
@@ -87,18 +88,18 @@ The weight of a message matches what it asks of you.
 | Rule | When | Where, and for how long | Gaps |
 | --- | --- | --- | --- |
 | MSG-1 | You can see it worked | No message | |
-| MSG-2 | It worked, but you can't see it, such as a copy or an export | Short, bottom right above the overview map, about 5 seconds | It lands on the overview map |
+| MSG-2 | It worked, but you can't see it, such as a copy or an export | Short, bottom right above the overview map, about 5 seconds | |
 | MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Only cell detection does; registration, downloads and catalog jobs show progress elsewhere |
-| MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Errors leave after 12 seconds, or 4 in the browser ([#326](https://github.com/jim-bo/patina/issues/326)) |
-| MSG-5 | One part of the screen has a problem, such as tiles that won't load | On that part, until it is fixed | Shows the decoder's own words ([#334](https://github.com/jim-bo/patina/issues/334)) |
-| MSG-6 | Any of these | Its kind comes from the code, never guessed from its words | Guessed from its words ([#333](https://github.com/jim-bo/patina/issues/333)) |
+| MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |
+| MSG-5 | One part of the screen has a problem, such as tiles that won't load | On that part, until it is fixed. Says what is wrong and what to do; technical details sit behind a click | |
+| MSG-6 | Any of these | Its kind comes from the code, never guessed from its words | |
 
 ## Undo and dialogs
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
 | UNDO-1 | Any change to your work can be undone with ⌘Z, and Undo names what it will undo. | Annotations only ([#327](https://github.com/jim-bo/patina/issues/327)) |
-| UNDO-2 | What can't be undone asks first, names the thing and its size, and has a button that says what it does. | Deleting a tag or a dataset happens at once ([#328](https://github.com/jim-bo/patina/issues/328)) |
+| UNDO-2 | What can't be undone asks first, names the thing and its size, and has a button that says what it does. | The browser deletes a finding at once ([#339](https://github.com/jim-bo/patina/issues/339)) |
 | UNDO-3 | "Moved to the trash" means you can open the trash and put it back. | Nothing puts things back yet ([#332](https://github.com/jim-bo/patina/issues/332)) |
 | DLG-1 | A dialog appears only when you asked for it. It has one main button named for the action, and Esc cancels it. | |
 
@@ -144,7 +145,7 @@ panel to talk in, marks on the thing itself, and what it just did.
 | AI-1 | What an AI made looks the same everywhere: purple, an AI mark and the agent's name. Purple is used for nothing else. | Shapes an agent draws look like yours |
 | AI-2 | You can always see which agent is here and what it is doing, and pause or stop it in one click. | The top bar gives no name, and doesn't show an agent connected straight to the app |
 | AI-3 | An agent uses the same commands as you, with your permissions and never more. | |
-| AI-4 | An agent moves your screen only while **Follow** is on. Otherwise a box shows where it is looking. | It can still switch your slide or place ([#329](https://github.com/jim-bo/patina/issues/329)) |
+| AI-4 | An agent moves your screen only while **Follow** is on. Otherwise a box shows where it is looking. | |
 | AI-5 | A judgement from an AI is a suggestion until a person accepts, edits or rejects it. Only a person signs off. | |
 | AI-6 | When an agent needs your answer, it asks in Patina, always on the same kind of card, which says what will happen and to what. Whatever it does without asking shows what it did, with Undo where there is one. | There is no such card, and an agent can delete a tag or export a file without you being told ([#330](https://github.com/jim-bo/patina/issues/330)) |
 | AI-7 | Work over many slides starts with a short plan you can change: the steps, how many slides, how long, and a sample first. | There is no plan to approve |

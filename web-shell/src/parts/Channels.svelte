@@ -105,13 +105,18 @@
       <li>
         <div class="line">
           <label class="colour" style:background={c.color} title="Change {c.name}'s colour"><input type="color" value={c.color} aria-label="{c.name} colour" onchange={(e) => set(c, { color: e.currentTarget.value })} /></label>
-          <strong title={about(c)}>{c.name}</strong><small>{fmt(c.min)} – {fmt(c.max)}</small>
+          <strong title={about(c)}>{c.name}</strong>
           <button class="quiet" title="Set {c.name}'s range automatically" onclick={() => set(c, { range: "auto" })}>Auto</button>
           <button class="icon" aria-label="Hide {c.name}" title="Hide {c.name}" onclick={() => set(c, { visible: false })}><Icon name="eye" /></button>
         </div>
         <div class="range" style:--c={c.color} style:--a="{to(c, c.min) / 10}%" style:--b="{to(c, c.max) / 10}%">
-          <input type="range" min="0" max="1000" value={to(c, c.min)} aria-label="{c.name} darkest value" oninput={(e) => range(c, "min", e.currentTarget.value)} />
-          <input type="range" min="0" max="1000" value={to(c, c.max)} aria-label="{c.name} brightest value" oninput={(e) => range(c, "max", e.currentTarget.value)} />
+          <input type="range" min="0" max="1000" value={to(c, c.min)} aria-label="{c.name}: black at" aria-valuetext={fmt(c.min)} oninput={(e) => range(c, "min", e.currentTarget.value)} />
+          <input type="range" min="0" max="1000" value={to(c, c.max)} aria-label="{c.name}: full colour at" aria-valuetext={fmt(c.max)} oninput={(e) => range(c, "max", e.currentTarget.value)} />
+        </div>
+        <!-- The same words as the Mac app (`channels_ui.rs`). -->
+        <div class="ends">
+          <small title="Pixels with this value or less are black. Changes the picture only, not measurements.">Black at <b>{fmt(c.min)}</b></small>
+          <small title="Pixels with this value or more have the channel's full colour. Changes the picture only, not measurements.">Full colour at <b>{fmt(c.max)}</b></small>
         </div>
       </li>
     {/each}

@@ -70,6 +70,27 @@ pub struct Interaction {
     pub new_class: String,
     /// The layer whose details are open (its id in [`crate::layer_info`]).
     pub info_layer: Option<String>,
+    /// The project can only be looked at: shapes are picked, not reshaped.
+    pub read_only: bool,
+    /// What is switched off, so can't be picked either.
+    pub hidden: Hidden,
+}
+
+/// The annotations switched off in the layer list.
+#[derive(Debug, Clone, Default)]
+pub struct Hidden {
+    /// Classes ("" for unclassified).
+    pub classes: std::collections::BTreeSet<String>,
+    /// Layers, by [`layer_of`].
+    pub layers: std::collections::BTreeSet<String>,
+}
+
+impl Hidden {
+    /// Whether `a` is drawn, as far as its class and layer go.
+    pub fn shows(&self, a: &Annotation) -> bool {
+        !self.classes.contains(a.class.as_deref().unwrap_or(""))
+            && !self.layers.contains(layer_of(a))
+    }
 }
 
 impl Default for Interaction {
@@ -82,14 +103,16 @@ impl Default for Interaction {
             picked_class: None,
             new_class: String::new(),
             info_layer: None,
+            read_only: false,
+            hidden: Hidden::default(),
         }
     }
 }
 
 impl Interaction {
-    /// Drop any shape being drawn.
-    pub fn cancel(&mut self) {
-        self.drawing = None;
+    /// Drop any shape being drawn; false when there was none.
+    pub fn cancel(&mut self) -> bool {
+        self.drawing.take().is_some()
     }
 
     /// A brush or wand stroke is under way.
@@ -121,8 +144,8 @@ fn to_screen(vp: &Viewport, screen: Rect, p: Pt) -> Pos2 {
 }
 
 /// Click selection: pick the annotation under `p`, or clear.
-fn select_at(set: &Annotations, p: Pt, tol: f64, toggle: bool) -> Edit {
-    match set.hit_test(p, tol) {
+fn select_at(set: &Annotations, hidden: &Hidden, p: Pt, tol: f64, toggle: bool) -> Edit {
+    match set.hit_test_where(p, tol, |a| hidden.shows(a)) {
         Some(a) if toggle => ("objects.select", json!({ "ids": [a.id], "toggle": true })),
         Some(a) => ("objects.select", json!({ "ids": [a.id] })),
         None if toggle => ("objects.select", json!({ "ids": [], "toggle": true })),
@@ -206,7 +229,11 @@ fn input_inner(
             if resp.drag_started_by(Primary)
                 && let Some(s) = start
             {
-                it.drawing = begin_move(set, s, tol);
+                it.drawing = if it.read_only {
+                    None
+                } else {
+                    begin_move(set, &it.hidden, s, tol)
+                };
             }
             match &mut it.drawing {
                 Some(Drawing::Move { now, .. }) | Some(Drawing::Vertex { pos: now, .. }) => {
@@ -243,7 +270,8 @@ fn input_inner(
             if resp.clicked_by(Primary)
                 && let Some(h) = here
             {
-                out.edits.push(select_at(set, h, tol, mods.command));
+                out.edits
+                    .push(select_at(set, &it.hidden, h, tol, mods.command));
             }
         }
         Some(t @ (Tool::Rectangle | Tool::Ellipse | Tool::Line)) => {
@@ -297,7 +325,8 @@ fn input_inner(
             if resp.clicked_by(Primary)
                 && let Some(h) = here
             {
-                out.edits.push(select_at(set, h, tol, mods.command));
+                out.edits
+                    .push(select_at(set, &it.hidden, h, tol, mods.command));
             }
         }
         Some(t @ (Tool::Polygon | Tool::Polyline)) => {
@@ -478,9 +507,9 @@ fn with_class(mut args: Value, it: &Interaction) -> Value {
     args
 }
 
-fn begin_move(set: &Annotations, s: Pt, tol: f64) -> Option<Drawing> {
+fn begin_move(set: &Annotations, hidden: &Hidden, s: Pt, tol: f64) -> Option<Drawing> {
     // A vertex of the primary selection first, then any selected shape.
-    if let Some(a) = set.primary().filter(|a| !a.locked)
+    if let Some(a) = set.primary().filter(|a| !a.locked && hidden.shows(a))
         && let Some(index) = a
             .shape
             .vertices()
@@ -494,7 +523,7 @@ fn begin_move(set: &Annotations, s: Pt, tol: f64) -> Option<Drawing> {
             pos: s,
         });
     }
-    let hit = set.hit_test(s, tol)?;
+    let hit = set.hit_test_where(s, tol, |a| hidden.shows(a))?;
     if !set.is_selected(&hit.id) || hit.locked {
         return None;
     }
@@ -578,11 +607,10 @@ pub struct PaintOptions {
     /// Labels drawn in place of names, by annotation id, shown even when
     /// names are hidden: the PHI decision sheet's numbers for its marks.
     pub labels: std::collections::HashMap<String, String>,
-    /// Classes switched off in the layer list ("" for unclassified).
-    pub hidden_classes: std::collections::BTreeSet<String>,
-    /// Layers switched off in the layer list: catalog layer tags, and
-    /// [`MY_ANNOTATIONS`] for the annotations drawn here.
-    pub hidden_layers: std::collections::BTreeSet<String>,
+    /// What is switched off in the layer list.
+    pub hidden: Hidden,
+    /// The project can only be looked at: no handles to reshape with.
+    pub read_only: bool,
 }
 
 fn with_alpha(c: [u8; 3], a: f32) -> Color32 {
@@ -622,18 +650,7 @@ pub fn paint(
             if moving.contains(&a.id) || !a.visible {
                 continue;
             }
-            if !opts.hidden_classes.is_empty()
-                && opts
-                    .hidden_classes
-                    .contains(a.class.as_deref().unwrap_or(""))
-            {
-                continue;
-            }
-            if !opts.hidden_layers.is_empty()
-                && opts
-                    .hidden_layers
-                    .contains(catalog_layer(a).unwrap_or(MY_ANNOTATIONS))
-            {
+            if !opts.hidden.shows(a) {
                 continue;
             }
             draw_annotation(painter, a, set, vp, screen, it.opacity, opts, false);
@@ -848,7 +865,7 @@ fn draw_annotation(
             }
         }
     }
-    if selected && !a.locked && set.primary().is_some_and(|p| p.id == a.id) {
+    if selected && !a.locked && !opts.read_only && set.primary().is_some_and(|p| p.id == a.id) {
         for v in a.shape.vertices() {
             if matches!(a.shape, Shape::Points(_)) {
                 break;
@@ -1195,7 +1212,8 @@ fn class_picker(
                 egui::TextEdit::singleline(&mut it.new_class)
                     .hint_text("New class")
                     .desired_width(120.0),
-            );
+            )
+            .accessible_name("New class");
             let name = it.new_class.trim().to_owned();
             if ui
                 .add_enabled(
@@ -1247,6 +1265,8 @@ pub fn display_name(a: &Annotation) -> String {
 /// What the layer list shows and switches: the viewer's hidden layers and
 /// detection filter, and the slide's detections summed up by source.
 pub struct LayerList<'a> {
+    /// Slide QC's outlines are on.
+    pub qc_shown: bool,
     pub hidden: &'a mut std::collections::HashSet<patina_api::Layer>,
     pub filter: &'a mut crate::analysis::DetectionFilter,
     /// The detections by source, each with its classes.
@@ -1262,6 +1282,19 @@ pub struct LayerList<'a> {
 /// catalog layer brought), in the hidden-layers set.
 pub const MY_ANNOTATIONS: &str = "patina:my-annotations";
 
+/// The layer key of what slide QC outlined.
+pub const QC_OUTLINES: &str = "patina:slide-qc";
+
+/// The layer an annotation belongs to: a catalog layer's tag,
+/// [`QC_OUTLINES`] or [`MY_ANNOTATIONS`].
+pub fn layer_of(a: &Annotation) -> &str {
+    match catalog_layer(a) {
+        Some(tag) => tag,
+        None if crate::blackout::from_qc(a) => QC_OUTLINES,
+        None => MY_ANNOTATIONS,
+    }
+}
+
 /// The catalog layer an annotation came with, if any.
 pub fn catalog_layer(a: &Annotation) -> Option<&str> {
     a.extra.get("catalogLayer").and_then(|v| v.as_str())
@@ -1271,6 +1304,7 @@ pub fn catalog_layer(a: &Annotation) -> Option<&str> {
 /// shapes with no class.
 fn class_label(name: &str, detections: bool) -> &str {
     match (name.is_empty(), detections) {
+        (false, _) if name == crate::blackout::IGNORED_CLASS => "Too small to measure",
         (false, _) => name,
         (true, true) => "Not typed yet",
         (true, false) => "No class",
@@ -1297,7 +1331,8 @@ fn eye(ui: &mut egui::Ui, on: bool, what: &str) -> bool {
                 .frame(false)
                 .min_size(egui::vec2(18.0, 18.0)),
         )
-        .on_hover_text(tip);
+        .on_hover_text(&tip)
+        .accessible_name(tip);
     let clicked = r.clicked();
     if clicked {
         r.surrender_focus();
@@ -1534,6 +1569,39 @@ fn catalog_card(
     });
 }
 
+/// The card for what slide QC outlined: a computer's work, so apart from
+/// the shapes people drew.
+fn qc_card(
+    ui: &mut egui::Ui,
+    set: &Annotations,
+    layers: &mut LayerList,
+    it: &mut Interaction,
+    run: &mut Vec<Edit>,
+) {
+    let shapes = || set.all().iter().filter(|a| layer_of(a) == QC_OUTLINES);
+    let count = shapes().count();
+    if count == 0 {
+        return;
+    }
+    let all_on = !layers.hidden.contains(&patina_api::Layer::Annotations);
+    let on = all_on && layers.qc_shown;
+    card(ui, |ui| {
+        if card_header(ui, on, "Slide QC", &thousands(count), it, QC_OUTLINES) {
+            if !on {
+                layers.hidden.remove(&patina_api::Layer::Annotations);
+            }
+            run.push(("view.qc-outlines", json!({ "on": !on })));
+        }
+        card_note(ui, "Outlined by Patina's automatic check, not by a person.");
+        for (class, color, n) in annotation_legend(set, shapes()) {
+            let shown = !layers.filter.hidden_classes.contains(&class);
+            if legend_row(ui, shown, color, class_label(&class, false), n, "") {
+                flip(&mut layers.filter.hidden_classes, &class);
+            }
+        }
+    });
+}
+
 /// Which layers a card lists.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Show {
@@ -1563,6 +1631,7 @@ pub fn layers(
         // Beside the channels there is less room for the list.
         let rows = if show == Show::All { 5.5 } else { 12.5 };
         my_annotations_card(ui, set, it, layers, toggle, rows, &mut run);
+        qc_card(ui, set, layers, it, &mut run);
     }
     if show == Show::All {
         let mut tags: Vec<&str> = set.all().iter().filter_map(catalog_layer).collect();
@@ -1749,7 +1818,7 @@ fn my_annotations_card(
     let mine: Vec<&Annotation> = set
         .all()
         .iter()
-        .filter(|a| catalog_layer(a).is_none())
+        .filter(|a| layer_of(a) == MY_ANNOTATIONS)
         .collect();
     let all_on = !layers.hidden.contains(&patina_api::Layer::Annotations);
     let on = all_on && !layers.filter.hidden_sources.contains(MY_ANNOTATIONS);
@@ -1843,7 +1912,7 @@ pub fn selected(
             )
             .clicked()
             {
-                run.push(("edit.escape", json!({})));
+                run.push(("objects.select", json!({ "ids": [] })));
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let title = if n > 1 {
@@ -2044,13 +2113,13 @@ pub fn properties_window(
             egui::Grid::new("props-dialog")
                 .num_columns(2)
                 .show(ui, |ui| {
-                    ui.label("Name");
-                    let r = ui.text_edit_singleline(&mut d.name);
+                    let l = ui.label("Name");
+                    let r = ui.text_edit_singleline(&mut d.name).labelled_by(l.id);
                     if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                         ok = true;
                     }
                     ui.end_row();
-                    ui.label("Class");
+                    let l = ui.label("Class");
                     egui::ComboBox::from_id_salt("props-class")
                         .selected_text(if d.class.is_empty() { "None" } else { &d.class })
                         .show_ui(ui, |ui| {
@@ -2058,13 +2127,15 @@ pub fn properties_window(
                             for c in classes {
                                 ui.selectable_value(&mut d.class, c.name.clone(), &c.name);
                             }
-                        });
+                        })
+                        .response
+                        .labelled_by(l.id);
                     ui.end_row();
-                    ui.label("Locked");
-                    ui.checkbox(&mut d.locked, "");
+                    let l = ui.label("Locked");
+                    ui.checkbox(&mut d.locked, "").labelled_by(l.id);
                     ui.end_row();
-                    ui.label("Description");
-                    ui.text_edit_multiline(&mut d.description);
+                    let l = ui.label("Description");
+                    ui.text_edit_multiline(&mut d.description).labelled_by(l.id);
                     ui.end_row();
                 });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2125,8 +2196,8 @@ mod tests {
             fill: true,
             names: true,
             labels: Default::default(),
-            hidden_classes: Default::default(),
-            hidden_layers: Default::default(),
+            hidden: Default::default(),
+            read_only: false,
         };
         let mut out = ctx.run_ui(Default::default(), |ui| {
             let painter = ui.ctx().layer_painter(egui::LayerId::background());

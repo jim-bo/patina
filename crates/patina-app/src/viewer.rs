@@ -28,6 +28,7 @@ use crate::loader::{Job, TileLoader, block_on};
 use crate::overview;
 use crate::readout::{self, Readout};
 use crate::render::TileRenderer;
+use crate::toasts::{Kind, Notice};
 use crate::wand::WandReader;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -432,7 +433,7 @@ struct OpenSlide {
     /// (panels settling or toggled, the window resized) fits again, so the
     /// slide stays whole and centred until the person moves it.
     auto_fit: Option<(Rect, Viewport)>,
-    first_error: Option<String>,
+    first_error: Option<crate::loader::TileError>,
     overview_job: Option<Job<Result<Decoded, String>>>,
     overview: Option<TextureHandle>,
     /// Red, green and blue histograms of the overview, for brightfield.
@@ -876,6 +877,8 @@ struct State {
     put_away: Vec<Layer>,
     /// Detection sources and classes switched off in the layer list.
     det_filter: analysis::DetectionFilter,
+    /// Whether slide QC's outlines show, once someone has chosen.
+    qc_outlines: Option<bool>,
     /// The layer list's detection counts, by detections generation: a
     /// slide can hold hundreds of thousands, too many to count per frame.
     det_summary: Option<((u64, usize), DetSummary)>,
@@ -927,7 +930,7 @@ struct State {
     /// A radiology series in the slice viewer, shown instead of a slide.
     series: Option<crate::series::SeriesView>,
     url_dialog: Option<String>,
-    notice: Option<String>,
+    notice: Option<Notice>,
     /// Slides already said to be sent back ([`State::tell_sent_back`]).
     told_sent_back: std::collections::HashSet<String>,
     /// The active canvas tool and the shape being drawn.
@@ -1047,8 +1050,8 @@ struct State {
     ann_poll_at: f64,
     /// The server said the open slide's annotations changed: look now.
     ann_pushed: bool,
-    /// An agent's view changes move the person's view (Notes panel,
-    /// "Follow"); off, they only show as the agent's focus box.
+    /// An agent may move the person's view, slide and place (Notes panel,
+    /// "Follow"); off, where it looks only shows as its focus box.
     follow_agent: bool,
     /// Live sync of the open server slide's agent notes, like `ann_poll`:
     /// the stored note set when it is newer than ours.
@@ -1449,10 +1452,8 @@ impl State {
     #[cfg(not(target_arch = "wasm32"))]
     fn access_log_failed(&mut self, why: &str) {
         let now = self.ctx.input(|i| i.time);
-        self.toasts.push(
-            format!("Patina cannot write its access log, so what is opened here is not being recorded: {why}"),
-            now,
-        );
+        self.toasts.push(Notice::error(format!("Patina cannot write its access log, so what is opened here is not being recorded: {why}")),
+            now);
     }
 
     /// Everything on screen the access log is about: the project, the open
@@ -1643,6 +1644,25 @@ impl State {
         false
     }
 
+    /// The open project, if any, may be annotated by whoever is here.
+    fn may_annotate(&self) -> bool {
+        self.project
+            .as_ref()
+            .is_none_or(|p| p.access.allows(patina_core::Action::Annotate))
+    }
+
+    /// The annotations switched off, by class and layer.
+    fn hidden_shapes(&self) -> annotate::Hidden {
+        let mut layers = self.det_filter.hidden_sources.clone();
+        if !self.layer_visible(Layer::QcOutlines) {
+            layers.insert(annotate::QC_OUTLINES.to_owned());
+        }
+        annotate::Hidden {
+            classes: self.det_filter.hidden_classes.clone(),
+            layers,
+        }
+    }
+
     /// The open slide's measurements are still at the server: not asked
     /// for yet, or on their way.
     fn measurements_pending(&self) -> bool {
@@ -1759,8 +1779,10 @@ impl State {
             }
             Err(e) => {
                 let now = self.ctx.input(|i| i.time);
-                self.toasts
-                    .push(format!("Could not read the measurements: {e}"), now);
+                self.toasts.push(
+                    Notice::error(format!("Could not read the measurements: {e}")),
+                    now,
+                );
             }
         }
     }
@@ -1791,7 +1813,7 @@ impl State {
         #[cfg(not(target_arch = "wasm32"))]
         if crate::series::is_series_target(target) {
             if let Err(e) = self.open_series(target) {
-                self.notice = Some(format!("Could not open {target}: {e}"));
+                self.notice = Some(Notice::error(format!("Could not open {target}: {e}")));
             }
             return;
         }
@@ -1819,7 +1841,15 @@ impl State {
                 self.open_source(source);
                 self.set_slide_uri(target);
             }
-            Err(e) => self.notice = Some(format!("Could not open {target}: {e}")),
+            Err(e) => self.notice = Some(Notice::error(format!("Could not open {target}: {e}"))),
+        }
+    }
+
+    /// The waiting message as an error, if it is one; news stays to be shown.
+    fn take_error(&mut self) -> Result<(), String> {
+        match self.notice.take_if(|n| n.kind == Kind::Error) {
+            Some(n) => Err(n.text),
+            None => Ok(()),
         }
     }
 
@@ -1828,6 +1858,16 @@ impl State {
         if let Some(s) = &mut self.slide {
             s.uri = Some(uri.to_owned());
         }
+    }
+
+    /// Does the open slide come from a server or a store, not from a file on
+    /// this computer?
+    fn slide_is_remote(&self) -> bool {
+        cfg!(target_arch = "wasm32")
+            || self.project.as_ref().is_some_and(|p| p.is_remote())
+            || (self.slide.as_ref())
+                .and_then(|s| s.uri.as_deref())
+                .is_some_and(patina_core::project::is_streamed)
     }
 
     /// Open a slide file through the library, adding it the first time:
@@ -1860,7 +1900,7 @@ impl State {
             let mut session = match lib.session(crate::project::LIBRARY_ID) {
                 Ok(s) => s,
                 Err(e) => {
-                    self.notice = Some(format!("Could not open {url}: {e}"));
+                    self.notice = Some(Notice::error(format!("Could not open {url}: {e}")));
                     return;
                 }
             };
@@ -1885,7 +1925,7 @@ impl State {
             }
             Err(e) => {
                 self.project_in_front();
-                self.notice = Some(format!("Could not open {url}: {e}"));
+                self.notice = Some(Notice::error(format!("Could not open {url}: {e}")));
             }
         }
     }
@@ -1962,7 +2002,7 @@ impl State {
         let uri = slide.ok_or("the open slide has no address")?;
         self.project_in_front();
         self.add_and_open(uri)?;
-        self.notice = Some(format!("Added to {name}."));
+        self.notice = Some(Notice::news(format!("Added to {name}.")));
         Ok(self.project_json())
     }
 
@@ -2103,7 +2143,7 @@ impl State {
                 // The baseline may hold changes not saved yet, so the
                 // next autosave writes it.
                 self.ann_baseline = Some((s.annotations.generation(), base));
-                self.notice = Some(why);
+                self.notice = Some(Notice::error(why));
             }
             None => self.ann_baseline = Some((generation, current.to_vec())),
         }
@@ -2215,7 +2255,9 @@ impl State {
             self.ann_baseline = None;
             self.guard_annotations();
             self.toasts.push(
-                format!("Annotations updated from the server ({before} → {after} shapes)"),
+                Notice::news(format!(
+                    "Annotations updated from the server ({before} → {after} shapes)"
+                )),
                 now,
             );
             return;
@@ -2287,12 +2329,10 @@ impl State {
         match self.reload_detections() {
             Ok(()) => {
                 let after = self.slide.as_ref().map_or(0, |s| s.detections.len());
-                self.toasts.push(
-                    format!(
+                self.toasts.push(Notice::news(format!(
                         "Detections replaced by a newer run saved elsewhere ({before} → {after} objects)"
-                    ),
-                    now,
-                );
+                    )),
+                    now);
             }
             Err(e) => log::warn!("detection sync: {e}"),
         }
@@ -2485,11 +2525,8 @@ impl State {
         if let Some(why) = offline {
             if open.retry_at.is_none() {
                 log::warn!("annotations not saved, will retry: {why}");
-                self.toasts.push(
-                    "Offline: the server did not answer. Your changes are kept here and saved when it does"
-                        .into(),
-                    clock,
-                );
+                self.toasts.push(Notice::news("Offline: the server did not answer. Your changes are kept here and saved when it does"),
+                    clock);
             }
             open.retry_at = Some(clock + RETRY_EVERY);
             self.saved_at = None;
@@ -2502,24 +2539,26 @@ impl State {
         if let Some(e) = error {
             // Stop retrying every frame; the next change tries again.
             open.saved_generation = generation;
-            self.notice = Some(e);
+            self.notice = Some(Notice::error(e));
             self.saved_at = None;
         } else {
             self.saved_at = Some(clock);
             if was_offline {
-                self.toasts
-                    .push("Back online: changes made offline are saved".into(), clock);
+                self.toasts.push(
+                    Notice::news("Back online: changes made offline are saved"),
+                    clock,
+                );
             }
         }
         if let Some(note) = replaced_note {
-            self.toasts.push(note, clock);
+            self.toasts.push(Notice::news(note), clock);
         }
         if let Some(note) = merged_note {
             // The merged set is the accepted state now.
             self.ann_baseline = None;
             self.guard_annotations();
             let now = self.ctx.input(|i| i.time);
-            self.toasts.push(note, now);
+            self.toasts.push(Notice::news(note), now);
         }
     }
     /// Change one channel's display with `f`.
@@ -2599,7 +2638,10 @@ impl State {
         self.last_download = match result {
             Ok(offers) => {
                 let names: Vec<&str> = offers.iter().map(|o| o.name.as_str()).collect();
-                self.notice = Some(format!("Installed models: {}", names.join(", ")));
+                self.notice = Some(Notice::news(format!(
+                    "Installed models: {}",
+                    names.join(", ")
+                )));
                 self.rescan_models_with(Some(&d.dest));
                 serde_json::json!({
                     "state": "done", "models": names, "folder": d.dest.display().to_string(),
@@ -2609,9 +2651,9 @@ impl State {
             Err(e) => {
                 let cancelled = e == patina_core::analysis::CANCELLED;
                 self.notice = Some(if cancelled {
-                    "Model download cancelled".into()
+                    Notice::news("Model download cancelled")
                 } else {
-                    format!("Model download failed: {e}")
+                    Notice::error(format!("Model download failed: {e}"))
                 });
                 serde_json::json!({
                     "state": if cancelled { "cancelled" } else { "failed" },
@@ -2660,7 +2702,9 @@ impl State {
                         }
                     }
                     Err(e) => {
-                        self.notice = Some(format!("Could not load the server's results: {e}"));
+                        self.notice = Some(Notice::error(format!(
+                            "Could not load the server's results: {e}"
+                        )));
                         status["error"] = Value::String(e);
                     }
                 }
@@ -2777,8 +2821,10 @@ impl State {
             Ok(false) => {}
             Err(e) => {
                 let now = self.ctx.input(|i| i.time);
-                self.toasts
-                    .push(format!("Could not read detections: {e}"), now);
+                self.toasts.push(
+                    Notice::error(format!("Could not read detections: {e}")),
+                    now,
+                );
             }
         }
     }
@@ -2812,17 +2858,17 @@ impl State {
                     if run.spec.plot {
                         self.hidden.remove(&Layer::ExplorePanel);
                     }
-                    self.notice = Some(format!(
+                    self.notice = Some(Notice::news(format!(
                         "{} of {} cells done",
                         run.spec.method.to_uppercase(),
                         out["cells"]
-                    ));
+                    )));
                     out
                 }
                 None => serde_json::json!({"state": "dropped", "task": "embedding"}),
             },
             Err(e) => {
-                self.notice = Some(format!("Embedding failed: {e}"));
+                self.notice = Some(Notice::error(format!("Embedding failed: {e}")));
                 serde_json::json!({"state": "failed", "task": "embedding", "error": e})
             }
         };
@@ -2848,9 +2894,9 @@ impl State {
                 Some(s) => {
                     let (cells, columns) =
                         crate::multiplex_ui::MeasureRun::finish(&run.ids, &mut s.detections, out);
-                    self.notice = Some(format!(
+                    self.notice = Some(Notice::news(format!(
                         "Measured {columns} values in {cells} cells in {secs:.1} s"
-                    ));
+                    )));
                     serde_json::json!({"state": "done", "task": "measure", "cells": cells, "columns": columns, "seconds": secs})
                 }
                 None => serde_json::json!({"state": "dropped", "task": "measure", "seconds": secs}),
@@ -2858,9 +2904,9 @@ impl State {
             Err(e) => {
                 let cancelled = e == "cancelled";
                 self.notice = Some(if cancelled {
-                    "Measuring cancelled".into()
+                    Notice::news("Measuring cancelled")
                 } else {
-                    format!("Measuring failed: {e}")
+                    Notice::error(format!("Measuring failed: {e}"))
                 });
                 serde_json::json!({
                     "state": if cancelled { "cancelled" } else { "failed" },
@@ -2893,7 +2939,10 @@ impl State {
                 if same {
                     let s = self.slide.as_mut().expect("checked");
                     let n = analysis::apply(&mut s.detections, &run.region, out);
-                    self.notice = Some(format!("{}: {n} objects in {secs:.1} s", run.label));
+                    self.notice = Some(Notice::news(format!(
+                        "{}: {n} objects in {secs:.1} s",
+                        run.label
+                    )));
                     self.hidden.remove(&Layer::Detections);
                     self.hidden.remove(&Layer::MeasurementPanel);
                     self.log.push(
@@ -2904,10 +2953,10 @@ impl State {
                         actions::now_rfc3339(),
                     );
                 } else {
-                    self.notice = Some(format!(
+                    self.notice = Some(Notice::news(format!(
                         "{} finished after the slide was closed; results dropped",
                         run.label
-                    ));
+                    )));
                 }
                 self.last_analysis = serde_json::json!({
                     "state": if same { "done" } else { "dropped" },
@@ -2921,9 +2970,9 @@ impl State {
             Err(e) => {
                 let cancelled = e == patina_core::analysis::CANCELLED;
                 self.notice = Some(if cancelled {
-                    format!("{} cancelled", run.label)
+                    Notice::news(format!("{} cancelled", run.label))
                 } else {
-                    format!("{} failed: {e}", run.label)
+                    Notice::error(format!("{} failed: {e}", run.label))
                 });
                 self.last_analysis = serde_json::json!({
                     "state": if cancelled { "cancelled" } else { "failed" },
@@ -3079,6 +3128,12 @@ impl State {
     }
 
     fn with_viewport(&mut self, f: impl FnOnce(&mut Viewport, &SlideInfo, Rect, f64)) {
+        if let Some(compare::OnCanvas::Pane(k)) = self.compare.target
+            && self.compare.pane_count() > 1
+        {
+            self.with_pane_viewport(k, f);
+            return;
+        }
         let (screen, ppp, clear) = (self.screen, self.ppp, self.clear());
         if let Some(s) = &mut self.slide {
             let info = s.info().clone();
@@ -3250,7 +3305,7 @@ impl crate::catalog::CatalogHost for State {
     fn open_public(&mut self, url: &str) -> Result<(), String> {
         self.notice = None;
         self.open_from_catalog(url);
-        self.notice.take().map_or(Ok(()), Err)
+        self.take_error()
     }
 }
 
@@ -3351,24 +3406,33 @@ impl Viewer for State {
     }
 
     fn zoom_by(&mut self, factor: f64) {
-        let mid = self.clear().center();
+        let mid = self
+            .target_screen()
+            .unwrap_or_else(|| self.clear())
+            .center();
         self.with_viewport(|vp, info, screen, _| vp.zoom_at(mid, factor, info, screen));
     }
 
     fn zoom_to_fit(&mut self) {
-        let clear = self.clear();
+        let clear = self.target_screen().unwrap_or_else(|| self.clear());
         self.with_viewport(|vp, info, screen, _| {
             *vp = Viewport::fit_clear(info, screen, clear);
         });
         // Fitted on purpose: stay fitted while the canvas changes size,
-        // until the view is moved.
+        // until the view is moved. Only the main slide does this.
+        if matches!(self.target(), compare::OnCanvas::Pane(k) if k > 0) {
+            return;
+        }
         if let Some(s) = &mut self.slide {
             s.auto_fit = s.viewport.map(|vp| (clear, vp));
         }
     }
 
     fn zoom_to_native(&mut self) {
-        let mid = self.clear().center();
+        let mid = self
+            .target_screen()
+            .unwrap_or_else(|| self.clear())
+            .center();
         self.with_viewport(|vp, info, screen, ppp| {
             let factor = (1.0 / ppp) / vp.zoom;
             vp.zoom_at(mid, factor, info, screen);
@@ -3410,10 +3474,17 @@ impl Viewer for State {
     }
 
     fn layer_visible(&self, layer: Layer) -> bool {
+        if layer == Layer::QcOutlines {
+            return self.qc_outlines.unwrap_or_else(|| self.may_annotate());
+        }
         !self.hidden.contains(&layer)
     }
 
     fn set_layer_visible(&mut self, layer: Layer, visible: bool) {
+        if layer == Layer::QcOutlines {
+            self.qc_outlines = Some(visible);
+            return;
+        }
         if visible {
             self.hidden.remove(&layer);
         } else {
@@ -3447,17 +3518,18 @@ impl Viewer for State {
             .get_or_insert_with(|| "http://127.0.0.1:7171".to_owned());
     }
 
+    fn notify_error(&mut self, message: String) {
+        self.notice = Some(Notice::error(message));
+    }
+
     fn notify(&mut self, message: String) {
-        self.notice = Some(message);
+        self.notice = Some(Notice::news(message));
     }
 
     fn open(&mut self, target: &str) -> Result<(), String> {
         self.notice = None;
         self.open_target(target);
-        match self.notice.take() {
-            Some(n) => Err(n),
-            None => Ok(()),
-        }
+        self.take_error()
     }
 
     fn state_json(&self) -> Value {
@@ -3497,6 +3569,10 @@ impl Viewer for State {
     fn set_tool(&mut self, tool: Tool) {
         self.tool = tool;
         self.draw.cancel();
+    }
+
+    fn cancel_drawing(&mut self) -> bool {
+        self.draw.cancel()
     }
 
     fn selection_mode(&self) -> bool {
@@ -3586,7 +3662,7 @@ impl Viewer for State {
     fn request_properties(&mut self) {
         match self.slide.as_ref().and_then(|s| s.annotations.primary()) {
             Some(a) => self.props = Some(PropsDraft::of(a)),
-            None => self.notice = Some("Select an annotation first".into()),
+            None => self.notice = Some(Notice::news("Select an annotation first")),
         }
     }
 
@@ -3685,8 +3761,6 @@ impl Viewer for State {
     }
 
     fn open_project_slide(&mut self, slide: &str) -> Result<(), String> {
-        // Errors about the slide before would sit over this one's sheet.
-        self.toasts.clear_errors();
         self.sheet_epoch += 1;
         let p = self.project.as_ref().ok_or("no project is open")?;
         let (store, id) = (p.store.clone(), p.id.clone());
@@ -3770,7 +3844,9 @@ impl Viewer for State {
         if unread {
             let now = self.ctx.input(|i| i.time);
             self.toasts.push(
-                "This slide's annotations could not be loaded. Open it again to retry.".into(),
+                Notice::error(
+                    "This slide's annotations could not be loaded. Open it again to retry.",
+                ),
                 now,
             );
         }
@@ -3780,8 +3856,7 @@ impl Viewer for State {
         let saved_display = self.display_settings();
         // A slide opened outside a project comes back as it was left. Say
         // so when that differs from a fresh open (channels hidden or
-        // recoloured), or the image can look broken. Straight to a toast:
-        // a notice would read as an error to `open`.
+        // recoloured), or the image can look broken.
         if restored
             && self.project.as_ref().is_some_and(|p| p.library_view)
             && let Some(s) = &self.slide
@@ -3794,10 +3869,8 @@ impl Viewer for State {
                 .any(|(a, b)| a.visible != b.visible || a.color != b.color);
             if changed {
                 let now = self.ctx.input(|i| i.time);
-                self.toasts.push(
-                    "Restored this slide's channel settings from last time. View > Reset channels starts afresh.".into(),
-                    now,
-                );
+                self.toasts.push(Notice::news("Restored this slide's channel settings from last time. View > Reset channels starts afresh."),
+                    now);
             }
         }
         self.ann_via = None;
@@ -4114,27 +4187,21 @@ impl Viewer for State {
             self.project_tab(tab)?;
             return Ok(self.place_json());
         }
-        let open = |s: &State, p| s.place_blocked(p).is_none();
         let to = match place {
-            "back" => {
-                let me: &State = self;
-                let ok: Vec<_> = crate::nav::Place::ALL
-                    .into_iter()
-                    .filter(|p| open(me, *p))
-                    .collect();
-                self.nav
-                    .take_back(|p| ok.contains(&p))
-                    .ok_or("nothing to go back to")?
-            }
-            "forward" => {
-                let me: &State = self;
-                let ok: Vec<_> = crate::nav::Place::ALL
-                    .into_iter()
-                    .filter(|p| open(me, *p))
-                    .collect();
-                self.nav
-                    .take_forward(|p| ok.contains(&p))
-                    .ok_or("nothing to go forward to")?
+            "back" | "forward" => {
+                let mut nav = std::mem::take(&mut self.nav);
+                let to = if place == "back" {
+                    nav.take_back(|s| self.open_stop(s))
+                } else {
+                    nav.take_forward(|s| self.open_stop(s))
+                };
+                self.nav = nav;
+                let to = to.ok_or_else(|| format!("nothing to go {place} to"))?;
+                let shown = self.go_place(to.place)?;
+                return match to.mode {
+                    Some(m) if m != self.current_mode() => self.set_mode(m),
+                    _ => Ok(shown),
+                };
             }
             other => crate::nav::Place::parse(other).ok_or_else(|| {
                 format!("no place {other}: home, projects, viewer, catalog, work, back or forward")
@@ -4602,7 +4669,7 @@ impl Viewer for State {
             params,
         );
         let status = run.status();
-        self.notice = Some(format!("{}: starting", run.label));
+        self.notice = Some(Notice::progress(format!("{}: starting", run.label)));
         self.analysis = Some(run);
         Ok(status)
     }
@@ -4696,11 +4763,11 @@ impl Viewer for State {
             "method": job.method,
             "cells": job.ids.len(),
         });
-        self.notice = Some(format!(
+        self.notice = Some(Notice::progress(format!(
             "Computing {} of {} cells…",
             job.method.to_uppercase(),
             job.ids.len()
-        ));
+        )));
         self.embed = Some(EmbedRun {
             job: Job::spawn(&self.ctx, move || job.run()),
             spec,
@@ -4729,7 +4796,7 @@ impl Viewer for State {
             &params,
         )?;
         let status = run.status();
-        self.notice = Some("Measuring cell compartments…".into());
+        self.notice = Some(Notice::progress("Measuring cell compartments…"));
         self.measure = Some(run);
         Ok(status)
     }
@@ -5170,11 +5237,14 @@ impl Viewer for State {
             veil.hide_all(&mut v);
             out = v;
             self.notice = Some(match d.new.len() {
-                0 => format!("The panel {} fits. Review it under Channels", best.name()),
-                n => format!(
+                0 => Notice::news(format!(
+                    "The panel {} fits. Review it under Channels",
+                    best.name()
+                )),
+                n => Notice::news(format!(
                     "Started from the panel {}; {n} channels to look at. Review it under Channels",
                     best.name()
-                ),
+                )),
             });
         } else {
             if !self.by_person() {
@@ -5480,6 +5550,7 @@ impl ViewerApp {
                 hidden,
                 put_away: Vec::new(),
                 det_filter: Default::default(),
+                qc_outlines: None,
                 det_summary: None,
                 layer_info: None,
                 screen: Rect::from_min_size(Vec2::new(0.0, 0.0), 1280.0, 800.0),
@@ -5645,7 +5716,7 @@ impl ViewerApp {
             }
             let (gate, why) = agents::Gate::load(dir);
             app.agents = gate;
-            app.state.notice = why;
+            app.state.notice = why.map(Notice::error);
         }
         #[cfg(target_os = "macos")]
         if options.mac_native && !options.headless {
@@ -5721,7 +5792,8 @@ impl ViewerApp {
                     Ok(()) => {}
                     Err(e) => {
                         log::error!("--mcp-http {addr}: {e}");
-                        app.state.notice = Some(format!("MCP over HTTP on {addr}: {e}"));
+                        app.state.notice =
+                            Some(Notice::error(format!("MCP over HTTP on {addr}: {e}")));
                     }
                 }
             }
@@ -5737,18 +5809,18 @@ impl ViewerApp {
                     }
                     app.state.library = Some(lib);
                 }
-                Err(e) => app.state.notice = Some(format!("Slide library: {e}")),
+                Err(e) => app.state.notice = Some(Notice::error(format!("Slide library: {e}"))),
             }
         }
         if let Some(p) = &options.project
             && let Err(e) = app.state.open_project(p, None)
         {
-            app.state.notice = Some(e);
+            app.state.notice = Some(Notice::error(e));
         }
         if let Some(t) = &options.target {
             if t.ends_with(".patina") {
                 if let Err(e) = app.state.open_project(t, None) {
-                    app.state.notice = Some(e);
+                    app.state.notice = Some(Notice::error(e));
                 }
             } else {
                 app.state.open_target(t);
@@ -5778,7 +5850,9 @@ impl ViewerApp {
 
     #[cfg(target_arch = "wasm32")]
     fn pick_file(&mut self) {
-        self.state.notice = Some("Opening local files is not available in the browser".into());
+        self.state.notice = Some(Notice::error(
+            "Opening local files is not available in the browser",
+        ));
     }
 
     /// OME-Zarr images are folders, which a file dialog will not pick.
@@ -5877,15 +5951,30 @@ impl ViewerApp {
             self.state.actor = Source::User;
             return Err(why);
         }
-        if source == Source::Agent && id == "view.set" && !self.state.follow_agent {
-            // The person turned Follow off: show where the agent looks.
-            crate::notes::agent_looked(&mut self.state, id, args);
-            self.state.actor = Source::User;
-            return Ok(serde_json::json!({
-                "moved": false,
-                "why": "The person turned Follow off, so your view changes show as a box on their slide and don't move their view. screenshot with region looks at a region without moving it."
-            }));
-        }
+        // The person turned Follow off: their slide, view and place stay.
+        let staying;
+        let args = if source == Source::Agent && !self.state.follow_agent {
+            use crate::notes::Moves;
+            match crate::notes::moves(id, args, self.state.project.is_some()) {
+                Moves::Nothing => args,
+                Moves::With(extra) => {
+                    let mut without = args.clone();
+                    if let Some(a) = without.as_object_mut() {
+                        a.insert(extra.to_owned(), false.into());
+                    }
+                    staying = without;
+                    &staying
+                }
+                Moves::Screen => {
+                    // Show where the agent looks instead.
+                    crate::notes::agent_looked(&mut self.state, id, args);
+                    self.state.actor = Source::User;
+                    return Ok(crate::notes::not_moved(id));
+                }
+            }
+        } else {
+            args
+        };
         // How a slide looks, in the pane named, else the one the person last
         // pressed.
         if c.on_pane {
@@ -6040,7 +6129,7 @@ impl ViewerApp {
 
     fn invoke_ui(&mut self, id: &str, args: &Value) {
         if let Err(e) = self.invoke(id, args, Source::User) {
-            self.state.notice = Some(e);
+            self.state.notice = Some(Notice::error(e));
         }
     }
 
@@ -6190,7 +6279,8 @@ impl ViewerApp {
                 MenuAction::Settings => self.settings = true,
                 MenuAction::Help => {
                     if let Err(e) = webbrowser::open(HELP_URL) {
-                        self.state.notice = Some(format!("Could not open the help pages: {e}"));
+                        self.state.notice =
+                            Some(Notice::error(format!("Could not open the help pages: {e}")));
                     }
                 }
                 MenuAction::Run(id, args) => {
@@ -6558,7 +6648,7 @@ impl ViewerApp {
         }
         *st.target_filter() = filter;
         if let Err(e) = st.set_channel_displays(displays) {
-            st.notice = Some(e);
+            st.notice = Some(Notice::error(e));
         }
         // A view button runs the same command agents use.
         if let Some(name) = view_pick
@@ -6568,14 +6658,14 @@ impl ViewerApp {
                 &serde_json::json!({"name": name}),
             )
         {
-            self.state.notice = Some(e);
+            self.state.notice = Some(Notice::error(e));
         }
         if discard_names
             && let Err(e) = self
                 .registry
                 .call("mapping.discard", &mut self.state, &Value::Null)
         {
-            self.state.notice = Some(e);
+            self.state.notice = Some(Notice::error(e));
         }
         if let Some((action, all, name)) = names_window {
             let args = serde_json::json!({
@@ -6587,7 +6677,7 @@ impl ViewerApp {
             {
                 Ok(p) if action == "preview" => self.state.names_window = Some(p),
                 Ok(_) => {}
-                Err(e) => self.state.notice = Some(e),
+                Err(e) => self.state.notice = Some(Notice::error(e)),
             }
         }
         // The buttons run the same commands agents and menus use.
@@ -7623,14 +7713,14 @@ impl ViewerApp {
         }
     }
 
-    /// The start screen: a list of sources on the left ("This computer"
-    /// and each server), and what the chosen one holds.
+    /// The start screen: what this computer or a server holds. Its title
+    /// switches between them.
     fn start_screen(&mut self, ui: &mut egui::Ui) {
         // The browser build has one source: the server the page came from.
         #[cfg(target_arch = "wasm32")]
         if let Some(server) = self.state.servers.entries.first() {
             egui::CentralPanel::default().show(ui, |ui| {
-                crate::home_ui::server_projects(ui, server, &mut self.pending);
+                crate::home_ui::server_projects(ui, server, None, &mut self.pending);
             });
             self.idle_frames = self.idle_frames.saturating_add(1);
             return;
@@ -7638,29 +7728,28 @@ impl ViewerApp {
         {
             let st = &mut self.state;
             let mut choose = None;
-            egui::Panel::left("sources")
-                .resizable(false)
-                .default_size(220.0)
-                .show(ui, |ui| {
-                    choose = crate::home_ui::sources(
+            let places = crate::home_ui::Places {
+                servers: &st.servers,
+                current: st.start_source.as_deref(),
+            };
+            if let Some(server) = places.current.and_then(|u| st.servers.find(u)) {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    choose = crate::home_ui::server_projects(
                         ui,
-                        &st.servers,
-                        st.start_source.as_deref(),
+                        server,
+                        Some(places),
                         &mut self.pending,
                     );
                 });
-            if let Some(c) = choose {
-                st.start_source = c;
-            }
-            let source = st.start_source.as_deref().and_then(|u| st.servers.find(u));
-            if let Some(server) = source {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    crate::home_ui::server_projects(ui, server, &mut self.pending);
-                });
+                if let Some(c) = choose {
+                    st.start_source = c;
+                    crate::home_ui::forget_covers_underway();
+                }
                 self.idle_frames = self.idle_frames.saturating_add(1);
                 return;
             }
         }
+        let mut choose = None;
         egui::CentralPanel::default().show(ui, |ui| {
             let st = &self.state;
             let open = st.slide.as_ref().map(|s| {
@@ -7671,14 +7760,22 @@ impl ViewerApp {
                 };
                 (name, s.overview.clone())
             });
-            crate::home_ui::start_screen(
+            choose = crate::home_ui::start_screen(
                 ui,
+                crate::home_ui::Places {
+                    servers: &st.servers,
+                    current: None,
+                },
                 st.library.as_ref(),
                 &st.recent_slides,
                 open,
                 &mut self.pending,
             );
         });
+        if let Some(c) = choose {
+            self.state.start_source = c;
+            crate::home_ui::forget_covers_underway();
+        }
         self.idle_frames = self.idle_frames.saturating_add(1);
     }
 
@@ -7692,7 +7789,7 @@ impl ViewerApp {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.weak("The project is kept in the slide library. Use Save project as file… to share it.");
-                let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Project name"));
+                let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Project name")).accessible_name("Project name");
                 r.request_focus();
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 ui.horizontal(|ui| {
@@ -7769,12 +7866,14 @@ impl ViewerApp {
                 egui::Grid::new("sign-in-server")
                     .num_columns(2)
                     .show(ui, |ui| {
-                        ui.label("Server");
-                        let r = ui.add(
-                            egui::TextEdit::singleline(&mut d.url)
-                                .hint_text("https://patina.example.org")
-                                .desired_width(280.0),
-                        );
+                        let l = ui.label("Server");
+                        let r = ui
+                            .add(
+                                egui::TextEdit::singleline(&mut d.url)
+                                    .hint_text("https://patina.example.org")
+                                    .desired_width(280.0),
+                            )
+                            .labelled_by(l.id);
                         if r.changed() {
                             d.methods = None;
                             d.checked.clear();
@@ -7811,15 +7910,18 @@ impl ViewerApp {
                 if passwords {
                     ui.add_space(4.0);
                     egui::Grid::new("sign-in").num_columns(2).show(ui, |ui| {
-                        ui.label("Login");
-                        ui.add(egui::TextEdit::singleline(&mut d.login).desired_width(280.0));
+                        let l = ui.label("Login");
+                        ui.add(egui::TextEdit::singleline(&mut d.login).desired_width(280.0))
+                            .labelled_by(l.id);
                         ui.end_row();
-                        ui.label("Password");
-                        let r = ui.add(
-                            egui::TextEdit::singleline(&mut d.password)
-                                .password(true)
-                                .desired_width(280.0),
-                        );
+                        let l = ui.label("Password");
+                        let r = ui
+                            .add(
+                                egui::TextEdit::singleline(&mut d.password)
+                                    .password(true)
+                                    .desired_width(280.0),
+                            )
+                            .labelled_by(l.id);
                         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             go = true;
                         }
@@ -8072,8 +8174,10 @@ impl ViewerApp {
             .resizable(false)
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.label("Server or slide URL, from patina-server:");
-                let r = ui.add(egui::TextEdit::singleline(&mut url).desired_width(360.0));
+                let l = ui.label("Server or slide URL, from patina-server:");
+                let r = ui
+                    .add(egui::TextEdit::singleline(&mut url).desired_width(360.0))
+                    .labelled_by(l.id);
                 r.request_focus();
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     go = true;
@@ -8124,6 +8228,7 @@ impl ViewerApp {
         st.frame += 1;
         let (frame, screen, ppp) = (st.frame, st.screen, st.ppp);
         let clear = st.clear();
+        let (hidden, read_only) = (st.hidden_shapes(), !st.may_annotate());
 
         let Some(s) = &mut st.slide else {
             self.idle_frames = self.idle_frames.saturating_add(1);
@@ -8249,6 +8354,8 @@ impl ViewerApp {
             let downsample = 1.0 / vp.zoom;
             let mut grow =
                 |p, r, sens| wand.region(source.as_ref(), displays, downsample, p, r, sens);
+            st.draw.read_only = read_only;
+            st.draw.hidden = hidden.clone();
             let out = annotate::input(
                 &mut st.draw,
                 st.tool,
@@ -8276,7 +8383,11 @@ impl ViewerApp {
         {
             let q = vp.screen_to_slide(to_vec(p), screen);
             let tol = 4.0 / vp.zoom;
-            if s.annotations.hit_test([q.x, q.y], tol).is_none() {
+            let on_screen = |a: &patina_core::annotation::Annotation| hidden.shows(a);
+            if s.annotations
+                .hit_test_where([q.x, q.y], tol, on_screen)
+                .is_none()
+            {
                 let hit = s.detections.hit_test([q.x as f32, q.y as f32]);
                 let shift = ctx.input(|i| i.modifiers.shift);
                 if let Some(i) = hit {
@@ -8446,7 +8557,7 @@ impl ViewerApp {
         let drew_nothing = quads.is_empty() && s.failed.is_empty();
         if quads.is_empty() {
             let text = if !s.failed.is_empty() {
-                "This slide's tiles could not be read; the status bar says why."
+                "This slide can't be shown. The message at the bottom left says why."
             } else if s.stats_job.is_some() {
                 "Reading the channels…"
             } else {
@@ -8463,6 +8574,7 @@ impl ViewerApp {
         let overlay_loaded = self.compare_paint_overlay(&painter, screen_e);
         let labels = self.state.sheet_labels();
         let st = &mut self.state;
+        let (hidden, read_only) = (st.hidden_shapes(), !st.may_annotate());
         let Some(s) = &mut st.slide else { return };
 
         let painter = painter.with_clip_rect(screen_e);
@@ -8484,8 +8596,8 @@ impl ViewerApp {
             fill: !st.hidden.contains(&Layer::AnnotationFill),
             names: !st.hidden.contains(&Layer::AnnotationNames),
             labels,
-            hidden_classes: st.det_filter.hidden_classes.clone(),
-            hidden_layers: st.det_filter.hidden_sources.clone(),
+            hidden,
+            read_only,
         };
         if !st.hidden.contains(&Layer::Detections) {
             analysis::paint(
@@ -8618,7 +8730,8 @@ impl ViewerApp {
         if self.state.project.as_ref().is_some_and(|p| p.busy()) {
             return false;
         }
-        self.idle_frames >= 3 && !crate::home_ui::covers_busy()
+        let home = self.state.current_place() == crate::nav::Place::Home;
+        self.idle_frames >= 3 && !(home && crate::home_ui::covers_busy())
     }
 
     /// The current view, for tests.
@@ -8757,7 +8870,8 @@ impl ViewerApp {
             match p.poll(ui.ctx()) {
                 Some(Ok(view)) => self.state.show_series(view),
                 Some(Err(e)) => {
-                    self.state.notice = Some(format!("Could not open {}: {e}", p.name));
+                    self.state.notice =
+                        Some(Notice::error(format!("Could not open {}: {e}", p.name)));
                     self.state.series_pending = None;
                 }
                 None => {
@@ -8928,7 +9042,8 @@ impl ViewerApp {
 
     /// The last message shown, if any, for tests.
     pub fn notice(&self) -> Option<&str> {
-        self.state.notice.as_deref().or(self.state.toasts.last())
+        let waiting = self.state.notice.as_ref().map(|n| n.text.as_str());
+        waiting.or(self.state.toasts.last())
     }
 
     /// The annotations of the open slide, for tests.
@@ -9131,10 +9246,10 @@ impl ViewerApp {
                                 serde_json::json!({ "pane": k, "slide": s.id.to_string() }),
                             )),
                             (None, None) => {
-                                st.notice = Some(format!(
+                                st.notice = Some(Notice::news(format!(
                                     "The panes are full. Drag {} onto the one it should replace.",
                                     s.name
-                                ));
+                                )));
                             }
                         }
                     }
@@ -9162,6 +9277,7 @@ impl ViewerApp {
     /// The slide's layers, each with its legend, in the task card.
     fn layer_cards(&mut self, ui: &mut egui::Ui, show: annotate::Show) {
         let st = &mut self.state;
+        let qc_shown = st.layer_visible(Layer::QcOutlines);
         let pending_values = st.measurements_pending();
         let Some(s) = &st.slide else { return };
         let generation = (s.detections.generation(), s.detections.len());
@@ -9193,6 +9309,7 @@ impl ViewerApp {
             st.layer_info.as_ref().map(|l| l.1.clone())
         });
         let mut layers = annotate::LayerList {
+            qc_shown,
             hidden: &mut st.hidden,
             filter: &mut st.det_filter,
             detections,
@@ -9383,7 +9500,7 @@ impl ViewerApp {
         }
         if let Some(text) = self.state.clipboard.take() {
             ctx.copy_text(text);
-            self.state.notice = Some("Copied the selected annotations as GeoJSON".into());
+            self.state.notice = Some(Notice::news("Copied the selected annotations as GeoJSON"));
         }
         // Pasting GeoJSON onto the canvas imports it, as in QuPath. Copy
         // and Cut reach egui as events, not key presses, outside the Mac
@@ -9740,7 +9857,7 @@ impl ViewerApp {
                 }
                 patina_remote::http::forget();
                 if let Err(e) = r {
-                    self.state.notice = Some(e);
+                    self.state.notice = Some(Notice::error(e));
                 }
             }
         }
@@ -9826,6 +9943,23 @@ impl ViewerApp {
     /// Commands that finish in one step. Socket and MCP clients (with a
     /// reply channel) count as agents in the action log; scripts as scripts.
     fn execute(&mut self, cmd: &Cmd, source: Source) -> Result<serde_json::Value, String> {
+        if source == Source::Agent
+            && !self.state.follow_agent
+            && matches!(
+                cmd,
+                Cmd::Open(_)
+                    | Cmd::Demo
+                    | Cmd::DemoMultiplex
+                    | Cmd::Fit
+                    | Cmd::ZoomNative
+                    | Cmd::Zoom(_)
+                    | Cmd::ZoomBy(_)
+                    | Cmd::Center(..)
+                    | Cmd::Pan(..)
+            )
+        {
+            return Ok(crate::notes::not_moved("automation"));
+        }
         let st = &mut self.state;
         let need = |st: &State| {
             if st.has_slide() {
@@ -9838,8 +9972,8 @@ impl ViewerApp {
             Cmd::Open(t) => {
                 st.notice = None;
                 st.open_target(t);
-                if let Some(n) = st.notice.clone() {
-                    return Err(n);
+                if let Some(n) = st.notice.as_ref().filter(|n| n.kind == Kind::Error) {
+                    return Err(n.text.clone());
                 }
             }
             Cmd::Demo => st.open_demo(),
@@ -10108,9 +10242,9 @@ impl ViewerApp {
                     &serde_json::json!({ "qpproj": first }),
                 );
             } else {
-                self.state.notice = Some(
-                    "Create or open a project first, then drop the QuPath project on it".into(),
-                );
+                self.state.notice = Some(Notice::news(
+                    "Create or open a project first, then drop the QuPath project on it",
+                ));
             }
         } else if self.state.project_browser_visible() {
             // Dropped on the browser: add to the project.
@@ -10282,7 +10416,7 @@ impl ViewerApp {
             && self.state.library.is_some()
             && let Err(e) = self.state.open_library()
         {
-            self.state.notice = Some(e);
+            self.state.notice = Some(Notice::error(e));
             return;
         }
         match kind {
@@ -10315,8 +10449,10 @@ impl ViewerApp {
                     let paths =
                         crate::project::expand_slide_paths(&[dir.to_string_lossy().into_owned()]);
                     if paths.is_empty() {
-                        self.state.notice =
-                            Some(format!("No slide files found in {}", dir.display()));
+                        self.state.notice = Some(Notice::error(format!(
+                            "No slide files found in {}",
+                            dir.display()
+                        )));
                     } else if let Some(p) = &mut self.state.project {
                         p.ui.add_dialog = Some(crate::project::AddDialog {
                             paths,
@@ -10441,7 +10577,9 @@ impl ViewerApp {
 
     #[cfg(target_arch = "wasm32")]
     fn project_dialog(&mut self, _kind: &str) {
-        self.state.notice = Some("Projects are not available in the browser yet".into());
+        self.state.notice = Some(Notice::error(
+            "Projects are not available in the browser yet",
+        ));
     }
 
     /// Dry-run a CSV import and show the preview.
@@ -11238,8 +11376,9 @@ impl eframe::App for ViewerApp {
         // Opening something anywhere leaves Home and Work for it.
         let shown = self.state.shown();
         self.state.nav.follow(shown);
-        let place = self.state.current_place();
-        self.state.nav.observe(place);
+        let stop = self.state.current_stop();
+        let place = stop.place;
+        self.state.nav.observe(stop);
         if self.options.shell {
             self.shell_ui(ui, &ctx);
         } else {
@@ -11294,9 +11433,17 @@ impl eframe::App for ViewerApp {
                 crate::catalog::job_strip(ui, &mut self.state.catalog);
             }
             #[cfg(not(target_arch = "wasm32"))]
-            if let Some((touched, detections)) = self.state.catalog.finished_layers.take() {
+            if let Some(crate::catalog::FinishedLayers {
+                touched,
+                detections,
+                part_failed,
+            }) = self.state.catalog.finished_layers.take()
+            {
                 if let Some(Ok(m) | Err(m)) = self.state.catalog.browse.message.clone() {
-                    self.state.notice = Some(m);
+                    self.state.notice = Some(match part_failed {
+                        true => Notice::error(m),
+                        false => Notice::news(m),
+                    });
                 }
                 if let Some(open) = self.state.open_project_slide_id()
                     && touched.contains(&open)
@@ -11486,7 +11633,7 @@ impl eframe::App for ViewerApp {
                 }
                 patina_remote::http::forget();
                 if let Err(e) = r {
-                    self.state.notice = Some(e);
+                    self.state.notice = Some(Notice::error(e));
                 }
             }
         }
@@ -11514,6 +11661,14 @@ impl eframe::App for ViewerApp {
         #[cfg(target_arch = "wasm32")]
         let below = 0.0;
         let side = self.state.side_width;
+        // And above the overview map, which stays usable under an error.
+        let window = to_rect(ctx.content_rect());
+        let below = match self.state.overview_screen {
+            Some(r) if r.center().x > window.center().x && r.center().y > window.center().y => {
+                ((window.max.y - r.min.y) as f32 - 32.0).max(below)
+            }
+            _ => below,
+        };
         self.state.toasts.show(&ctx, now, [side, below]);
         self.state.project_autosave(now, false);
         if !self.state.put_away.is_empty() {
@@ -11589,13 +11744,13 @@ impl State {
         }
         let names: Vec<&str> = fresh.iter().map(|(_, n, _)| n.as_str()).collect();
         let n = names.len();
-        self.notice = Some(format!(
+        self.notice = Some(Notice::news(format!(
             "{n} slide{} sent back to you by {}, outside its limits: {}. My work lists {}.",
             if n == 1 { "" } else { "s" },
             fresh[0].2,
             names.join(", "),
             if n == 1 { "it" } else { "them" },
-        ));
+        )));
         self.told_sent_back
             .extend(fresh.into_iter().map(|(k, ..)| k.clone()));
     }
@@ -11662,7 +11817,7 @@ impl State {
                     if self.by_person() {
                         self.local_run =
                             Some(lw::Job::start(store, tools, &project, args, &self.ctx));
-                        self.notice = Some("Running the automatic steps…".into());
+                        self.notice = Some(Notice::progress("Running the automatic steps…"));
                         return Ok(serde_json::json!({ "running": true }));
                     }
                 }
@@ -11685,7 +11840,7 @@ impl State {
         };
         self.notice = Some(match &r {
             Ok(v) => crate::local_workflows::told(v),
-            Err(e) => e.clone(),
+            Err(e) => Notice::error(e),
         });
         self.after_local_workflow(&job.project, "run");
         self.log.push(
@@ -11973,6 +12128,36 @@ impl State {
         } else {
             self.task
         }
+    }
+
+    /// The place shown and, with a slide in the Viewer, its task.
+    fn current_stop(&self) -> crate::nav::Stop {
+        let place = self.current_place();
+        let tasks = place == crate::nav::Place::Viewer && self.slide.is_some();
+        crate::nav::Stop {
+            place,
+            mode: tasks.then(|| self.current_mode()),
+        }
+    }
+
+    /// A stop in the history as it can be gone to now, or None if it can't.
+    fn open_stop(&self, s: crate::nav::Stop) -> Option<crate::nav::Stop> {
+        if self.place_blocked(s.place).is_some() {
+            return None;
+        }
+        let mut mode = None;
+        if s.place == crate::nav::Place::Viewer && self.slide.is_some() {
+            let now = self.current_mode();
+            let m = s.mode.unwrap_or(now);
+            if m != now && self.mode_blocked(m).is_some() {
+                return None;
+            }
+            mode = Some(m);
+        }
+        Some(crate::nav::Stop {
+            place: s.place,
+            mode,
+        })
     }
 
     /// Why a mode can't be chosen now.
