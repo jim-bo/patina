@@ -37,6 +37,8 @@ python tissue.py fetch                       # Conflux's 48 test images, about 2
 python tissue.py score
 
 python under_pen.py held-out                 # the tissue outline under pen
+python fetch.py review.json                  # 96 slides; a part will do
+python edge_strips.py fresh                  # strips along the edge left as pieces
 ```
 
 On GitHub, Actions > Benchmarks does all this on twelve machines. `SHARD=2/8`
@@ -71,6 +73,8 @@ were wrong. The bubble rows stay, so a better model can be compared.
   chosen on 65 of those 194, never on the 48.
 - `under_pen.py` draws strokes on the good slides and compares the tissue
   outline under them with the outline without pen.
+- `edge_strips.py` counts the small pieces outlined beside the tissue instead
+  of as part of it.
 - `review.py` makes the folder for reviewers and scores their sheets.
 
 ## Data left out

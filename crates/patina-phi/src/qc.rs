@@ -48,8 +48,7 @@ use crate::ink;
 use crate::tissue;
 
 /// The QC rules' version, kept with the results.
-pub const RULES: &str =
-    "2026-12-24: tissue by model at 40 µm, also under pen; blur, folds and pen by model at 2 µm";
+pub const RULES: &str = "2026-12-24: tissue by model at 40 µm, also under pen and with its edge strips; blur, folds and pen by model at 2 µm";
 /// Working pixel size, µm.
 pub const WORK_UM: f64 = 8.0;
 /// A pixel whose largest and smallest of R, G, B differ by this much is
@@ -74,6 +73,10 @@ pub const MIN_HOLE_MM2: f64 = 0.01;
 /// Chosen on 65 of the tissue model's training images.
 pub const LOOSE_MM2: f64 = 1.0;
 pub const LOOSE_LIKELIHOOD: f32 = 0.05;
+/// A piece under [`MIN_PART_MM2`] this close (µm) to larger tissue is a strip
+/// of its edge that the outline cut off, not a loose piece. Chosen on the
+/// benchmark's `tune` slides and 40 of the tissue model's training images.
+const EDGE_STRIP_UM: f64 = 60.0;
 /// Solid ink smaller than this (mm²) is not looked under: a short thin stroke.
 const PEN_STROKE_MM2: f64 = 0.05;
 /// How far a stroke's soft edge reaches, µm.
@@ -360,11 +363,62 @@ fn see_through(mask: &mut [bool], pen: &[bool], width: usize) {
     }
 }
 
+/// Join the strips along the tissue's edge to it. The model's line runs a
+/// little inside the edge, and stain beyond it comes in as pieces of its own
+/// (issue 345). Each pixel of such a piece is filled in up to the nearest
+/// larger tissue, unless that is further than [`EDGE_STRIP_UM`] or the gap is
+/// the slide's black edge. Specks stay as they are.
+fn join_edge_strips(mask: &mut [bool], black: &[bool], width: usize, um: f64) {
+    let height = mask.len() / width;
+    let px = |mm2: f64| (mm2 / (um / 1000.0).powi(2)).ceil() as usize;
+    let (speck, least) = (px(SPECK_MM2), px(MIN_PART_MM2));
+    let (large, small): (Vec<_>, Vec<_>) = parts(mask, width)
+        .into_iter()
+        .filter(|p| p.len() >= speck)
+        .partition(|p| p.len() >= least);
+    let mut tissue = vec![false; mask.len()];
+    for i in large.into_iter().flatten() {
+        tissue[i] = true;
+    }
+    // From one pixel's middle to another's; two pixels bridge a gap of one.
+    let reach = (EDGE_STRIP_UM / um).max(2.0);
+    let r = reach as usize;
+    for i in small.into_iter().flatten() {
+        let (x, y) = (i % width, i / width);
+        let mut nearest = None;
+        for ty in y.saturating_sub(r)..=(y + r).min(height - 1) {
+            for tx in x.saturating_sub(r)..=(x + r).min(width - 1) {
+                let d = tx.abs_diff(x).pow(2) + ty.abs_diff(y).pow(2);
+                if tissue[ty * width + tx]
+                    && d as f64 <= reach * reach
+                    && nearest.is_none_or(|(n, _, _)| d < n)
+                {
+                    nearest = Some((d, tx, ty));
+                }
+            }
+        }
+        let Some((_, tx, ty)) = nearest else { continue };
+        let (mut x, mut y) = (x, y);
+        while (x, y) != (tx, ty) {
+            if tx.abs_diff(x) > ty.abs_diff(y) {
+                x = if tx > x { x + 1 } else { x - 1 };
+            } else {
+                y = if ty > y { y + 1 } else { y - 1 };
+            }
+            let at = y * width + x;
+            if black[at] {
+                break;
+            }
+            mask[at] = true;
+        }
+    }
+}
+
 /// Which work pixels are tissue: what the model calls tissue, also under pen
 /// ([`see_through`]), without the slide's black edge, and small loose pieces
 /// that it only half sees. At 40 µm a piece of 0.1 mm² is a few pixels across,
 /// and the model found 23 of 53 such pieces on its own training images; with
-/// these, 35.
+/// these, 35. Strips along the edge belong to it ([`join_edge_strips`]).
 fn find_tissue(work: &[[u8; 3]], stained: &[bool], width: usize, um: f64) -> Vec<bool> {
     let p = tissue::likelihood(work, width, um).expect("the built-in tissue model runs");
     let edge = black_edge(work, width);
@@ -389,6 +443,7 @@ fn find_tissue(work: &[[u8; 3]], stained: &[bool], width: usize, um: f64) -> Vec
     for (m, e) in mask.iter_mut().zip(&edge) {
         *m &= !e;
     }
+    join_edge_strips(&mut mask, &edge, width, um);
     mask
 }
 
@@ -858,6 +913,53 @@ mod tests {
         assert_eq!(f[0]["geometry"]["coordinates"].as_array().unwrap().len(), 2);
         assert!(Options::from_value(&json!("a lot")).is_err());
         assert!(Options::from_value(&json!(-1)).is_err());
+    }
+
+    #[test]
+    fn a_strip_along_the_edge_is_part_of_the_tissue() {
+        // Issue 345: a thin strip of stain just outside the tissue was
+        // outlined as a piece too small to measure. 8 µm pixels.
+        let mut img = slide(800, 600, 250.0, true);
+        for y in 300..340usize {
+            for x in 656..658 {
+                let i = (y * 800 + x) * 3;
+                img.pixels[i..i + 3].copy_from_slice(&[222, 150, 190]);
+            }
+        }
+        let r = measure(&img, 8.0, &Options::default());
+        assert_eq!((r.tissue.len(), r.ignored.len()), (1, 0), "{r:?}");
+    }
+
+    #[test]
+    fn only_strips_near_the_tissue_join_it() {
+        // 10 µm pixels, 100 wide: tissue 0.4 mm wide on the left, and strips
+        // of 3 x 10 pixels (0.003 mm²) beside it.
+        let strip = |x0: usize, y0: usize, n: usize| -> Vec<usize> {
+            (y0..y0 + n)
+                .flat_map(|y| (x0..x0 + 3).map(move |x| y * 100 + x))
+                .collect()
+        };
+        let (near, far) = (strip(44, 10, 10), strip(60, 10, 10));
+        let (behind_black, speck) = (strip(44, 40, 10), strip(44, 70, 2));
+        let mut mask: Vec<bool> = (0..100 * 100).map(|i| i % 100 < 40).collect();
+        for &i in near.iter().chain(&far).chain(&behind_black).chain(&speck) {
+            mask[i] = true;
+        }
+        let black: Vec<bool> = (0..100 * 100)
+            .map(|i| i % 100 == 42 && (30..60).contains(&(i / 100)))
+            .collect();
+        join_edge_strips(&mut mask, &black, 100, 10.0);
+        let parts = parts(&mask, 100);
+        let whole = |strip: &[usize]| parts.iter().find(|p| p.contains(&strip[0])).unwrap();
+        assert!(whole(&near).len() > 4000, "joined");
+        assert_eq!(whole(&far).len(), far.len(), "too far away");
+        assert!(whole(&behind_black).len() < 100, "black lies between");
+        assert_eq!(whole(&speck).len(), speck.len(), "a speck");
+        let filled = mask.iter().filter(|&&m| m).count();
+        assert!(
+            filled <= 4000 + 30 * 3 + 6 + 2 * 40,
+            "only the gaps: {filled}"
+        );
     }
 
     #[test]

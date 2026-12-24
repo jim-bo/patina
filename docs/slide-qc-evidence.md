@@ -51,6 +51,18 @@ Dark marker used to break the outline into ragged bits, because its darkest part
 - **Red pen was left as it was**, because tissue shows through it.
 - **Slides without pen** measure the same: 1963.4 mm² before and 1963.6 mm² now over the 20 slides. On the 48 TCGA images, some with pen, 97.5% of the tissue is found (97.1% before) and 3.7% of what is outlined is glass (3.8% before).
 
+### Strips along the edge
+
+The outline runs a few tens of µm inside the tissue's real edge, and strips of stain beyond it used to be outlined as separate pieces "too small to measure". Now such a strip is joined to tissue within 60 µm of it. "Too small to measure" is kept for pieces lying apart. The rule was chosen on 56 slides and then scored once on 73 others:
+
+| Slides not used to choose the rule | Small pieces within 60 µm of the tissue, before | Now | Tissue measured, before | Now |
+| --- | --- | --- | --- | --- |
+| 23 public slides from the set waiting for reviewers | 21 | 3 | 2772.5 mm² | 2772.6 mm² |
+| 50 TCGA images that people outlined | 110 | 16 | 6412.7 mm² | 6413.6 mm² |
+
+- **On the 50 outlined images** the tissue found (97.8%) and the glass outlined by mistake (4.1%) stayed the same. The tissue model was trained on these images, so they test this rule but not the model.
+- **What is left**, on the slides used to choose the rule, was mostly under thick pen, next to the slide's black edge, or small islands in fat.
+
 ## Damage drawn on good slides
 
 Damage of a known size was drawn on 20 good public slides that were not used for training or for choosing thresholds.

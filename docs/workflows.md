@@ -240,7 +240,8 @@ ask for a rescan or exclude it.
    metrics** (automatic, one pass). A small built-in model finds the tissue
    on the low-power overview, pale tissue such as fat included, and it is
    outlined as `Tissue` annotations. Glass is left out, and so are holes
-   over glass. Pieces smaller than `min_part_mm2` are outlined as
+   over glass. A thin strip beside the tissue's edge is part of the tissue.
+   Pieces apart from it and smaller than `min_part_mm2` are outlined as
    `Ignored` and not measured. A second model then reads the tissue
    at about 2 µm per pixel and outlines what spoils it: `Out of focus`,
    `Fold` and `Pen`. Kept as pairs under the source `qc`: tissue
