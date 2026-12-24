@@ -403,6 +403,11 @@ fn frames(o: &Obj, packing: Packing) -> Result<Vec<Frame>> {
 }
 
 impl Placed {
+    /// The mask's own title.
+    pub fn description(&self) -> &str {
+        &self.seg.description
+    }
+
     pub fn structures(&self) -> &[Structure] {
         &self.seg.structures
     }

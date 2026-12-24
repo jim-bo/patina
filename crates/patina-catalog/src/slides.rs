@@ -10,6 +10,7 @@
 //! fixative:formalin label:tumor   different fields: both
 //! -fixative:formalin      not
 //! objective:>=40 mpp:<0.3 numbers compare (> >= < <=)
+//! outlines:>0             scans that come with published outlines
 //! "organ:lymph node"      quotes keep spaces together
 //! ```
 
@@ -59,6 +60,7 @@ pub fn slide_rows<'a>(entry: &Entry, lock: &'a Lock) -> Vec<SlideRow<'a>> {
                 .collect()
         })
         .unwrap_or_default();
+    let outlined = crate::outlines::counts();
     lock.rows
         .iter()
         .filter(|r| matches!(r.role.as_str(), "slide" | "series"))
@@ -76,6 +78,10 @@ pub fn slide_rows<'a>(entry: &Entry, lock: &'a Lock) -> Vec<SlideRow<'a>> {
                         fields.push((c.clone(), t.get(row, c).to_owned()));
                     }
                 }
+            }
+            if r.role == "series" {
+                let n = outlined.get(r.key.trim_end_matches('/')).unwrap_or(&0);
+                fields.push(("outlines".to_owned(), n.to_string()));
             }
             SlideRow { lock: r, fields }
         })

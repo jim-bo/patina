@@ -301,6 +301,73 @@ fn requests_are_limited_per_caller() {
     assert_eq!(ask("203.0.113.2").status(), 200);
 }
 
+#[test]
+fn a_server_behind_a_worker_takes_only_its_requests() {
+    let secret = "0123456789abcdef0123456789abcdef";
+    let t = start(|c| {
+        let file = c.data_dir.join("proxy.secret");
+        std::fs::write(&file, format!("{secret}\n")).unwrap();
+        c.trusted_proxy = Some("worker".into());
+        c.proxy_secret_file = Some(file);
+        c.limits.rate = RateConfig {
+            api_per_sec: 1,
+            api_burst: 1,
+            ..Default::default()
+        };
+    });
+    let ask = |path: &str, secret: Option<&str>, visitor: &str| {
+        let mut r = agent()
+            .get(format!("{}{path}", t.url))
+            .header("x-patina-visitor", visitor)
+            // Whatever a visitor claims here is not believed.
+            .header("cf-connecting-ip", "203.0.113.9");
+        if let Some(s) = secret {
+            r = r.header("x-patina-proxy-secret", s);
+        }
+        r.call().unwrap().status().as_u16()
+    };
+    // Pages, the API, agents' door and slide images alike.
+    for path in ["/", "/sign-in", "/api/v1/server", "/mcp", "/slides"] {
+        assert_eq!(ask(path, None, "203.0.113.1"), 403, "{path}");
+    }
+    let wrong = "x".repeat(32);
+    assert_eq!(ask("/api/v1/server", Some(&wrong), "203.0.113.1"), 403);
+    // Each visitor has a bucket of their own, by the address the site gives.
+    assert_eq!(ask("/api/v1/server", Some(secret), "203.0.113.1"), 200);
+    assert_eq!(ask("/api/v1/server", Some(secret), "203.0.113.1"), 429);
+    assert_eq!(ask("/api/v1/server", Some(secret), "203.0.113.2"), 200);
+}
+
+#[test]
+fn wrong_proxy_settings_stop_the_server() {
+    let try_with = |proxy: Option<&str>, secret: Option<&str>| {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("proxy.secret");
+        std::fs::write(&file, secret.unwrap_or_default()).unwrap();
+        Server::new(Config {
+            data_dir: dir.path().to_path_buf(),
+            trusted_proxy: proxy.map(Into::into),
+            proxy_secret_file: secret.map(|_| file),
+            ..Config::default()
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    };
+    let long = "x".repeat(32);
+    try_with(None, None).unwrap();
+    try_with(Some("cloudflare"), None).unwrap();
+    try_with(Some("worker"), Some(&long)).unwrap();
+    for (proxy, secret, says) in [
+        (Some("worker"), None, "needs proxy_secret_file"),
+        (Some("worker"), Some("short"), "at least 32"),
+        (Some("cloudflare"), Some(&*long), "needs trusted_proxy"),
+        (Some("wroker"), None, "use cloudflare or worker"),
+    ] {
+        let e = try_with(proxy, secret).unwrap_err();
+        assert!(e.contains(says), "{e}");
+    }
+}
+
 /// The first slide's image URL in `p`, as clients get it.
 fn image_of(t: &TestServer, who: &ServerStore, p: &str) -> String {
     let body = agent()

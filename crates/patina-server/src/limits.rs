@@ -365,6 +365,83 @@ pub async fn real_address(
     next.run(req).await
 }
 
+/// The header holding the secret that `trusted_proxy = "worker"` asks for.
+pub const PROXY_SECRET: &str = "x-patina-proxy-secret";
+/// The header holding the visitor's address, from the site in front.
+/// Cloudflare sets `CF-Connecting-IP` itself on what a Worker sends, so the
+/// visitor's address needs a name of its own.
+pub const PROXY_VISITOR: &str = "x-patina-visitor";
+
+/// The secret that shows a request came through the site in front of the
+/// server, with `[server] trusted_proxy = "worker"`. The server's own
+/// address is then of no use to anyone who finds it, and cannot be used to
+/// go around the site and its limits. Kept as its SHA-256, so comparing
+/// takes the same time however much of a guess is right.
+pub struct ProxySecret([u8; 32]);
+
+impl ProxySecret {
+    /// The shortest secret accepted, in characters.
+    const SHORTEST: usize = 32;
+
+    fn hash(s: &[u8]) -> [u8; 32] {
+        use sha2::Digest;
+        sha2::Sha256::digest(s).into()
+    }
+
+    /// The secret the settings ask for, or what is wrong with them: a
+    /// server that should be closed must not start open.
+    pub fn from_config(cfg: &crate::Config) -> Result<Option<Self>, String> {
+        let file = match (cfg.trusted_proxy.as_deref(), &cfg.proxy_secret_file) {
+            (None | Some("cloudflare"), None) => return Ok(None),
+            (Some("worker"), Some(f)) => f,
+            (Some("worker"), None) => {
+                return Err("trusted_proxy = \"worker\" needs proxy_secret_file".into());
+            }
+            (None | Some("cloudflare"), Some(_)) => {
+                return Err("proxy_secret_file needs trusted_proxy = \"worker\"".into());
+            }
+            (Some(p), _) => {
+                return Err(format!("trusted_proxy {p:?}: use cloudflare or worker"));
+            }
+        };
+        let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let secret = text.lines().next().unwrap_or_default().trim();
+        if secret.chars().count() < Self::SHORTEST {
+            return Err(format!(
+                "{}: the secret needs at least {} characters",
+                file.display(),
+                Self::SHORTEST
+            ));
+        }
+        Ok(Some(Self(Self::hash(secret.as_bytes()))))
+    }
+}
+
+/// Middleware, with `[server] trusted_proxy = "worker"`: refuse a request
+/// without the site's secret, and take the visitor's address from it.
+pub async fn only_through_proxy(
+    State(st): State<Arc<Server>>,
+    mut req: Request<Body>,
+    next: Next,
+) -> Response {
+    if let Some(secret) = &st.proxy {
+        let given = req.headers_mut().remove(PROXY_SECRET);
+        if given.is_none_or(|g| ProxySecret::hash(g.as_bytes()) != secret.0) {
+            return (StatusCode::FORBIDDEN, "This address is not open.\n").into_response();
+        }
+        let visitor = req
+            .headers()
+            .get(PROXY_VISITOR)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<IpAddr>().ok());
+        if let Some(ip) = visitor {
+            req.extensions_mut()
+                .insert(ConnectInfo(SocketAddr::new(ip, 0)));
+        }
+    }
+    next.run(req).await
+}
+
 // ---- read-only ----
 
 /// Middleware, with `[server] read_only = true`: refuse every change

@@ -405,6 +405,8 @@ fn provider(id: &str, issuer: &str) -> ProviderConfig {
         groups_claim: "groups".into(),
         allow_signup: true,
         required_groups: Vec::new(),
+        allowed_emails: Vec::new(),
+        allowed_emails_help: String::new(),
         sync_on_login: true,
         ca_file: None,
         map: Vec::new(),
@@ -581,7 +583,21 @@ fn keycloak_refusals() {
     strict.required_groups = vec!["pathology-leads".into()];
     let mut closed = provider("closed", &format!("{kc}/realms/patina"));
     closed.allow_signup = false;
-    let t = kc_server(d.path(), vec![mapped(&kc), strict, closed]);
+    let mut listed = provider("listed", &format!("{kc}/realms/patina"));
+    listed.allowed_emails = vec!["@hospital.org".into(), "bob@example.org".into()];
+    listed.allowed_emails_help = "Write to help@example.org.".into();
+    let t = kc_server(d.path(), vec![mapped(&kc), strict, closed, listed]);
+
+    // Neither the address nor its institution is listed.
+    let e = desktop_sign_in(&t.url, "listed", "alice", "alice-password")
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(e.contains("alice@example.org can't sign in here"), "{e}");
+    assert!(e.contains("Write to help@example.org."), "{e}");
+    assert!(!patina_server::wait(t.server.db.login_exists("alice")).unwrap());
+    // Listed by address.
+    desktop_sign_in(&t.url, "listed", "bob", "bob-password").unwrap();
 
     // Not in a required group.
     let e = desktop_sign_in(&t.url, "strict", "alice", "alice-password")

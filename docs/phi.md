@@ -98,7 +98,12 @@ scattered pixels. Strokes broken by less than 0.25 mm are joined. Red
 marker shares its hue with eosin and blood, so pinkish red (hue
 325-351°, bright and saturated, unlike scarlet blood) counts only as a
 thin line at least 6 mm long (a ring or an arc round tissue) or as a line of
-writing, below.
+writing, below. Such a line also has to be fairly solid, or partly a deeper
+red than eosin, or partly on clear glass: the muscle in an artery's wall is
+flecks of the same red that join into a ring. Scarlet counts as a line at
+least 2.5 mm long, no more than 1.2 mm wide, with clear glass round it, where
+blood seldom is
+([how the limits were chosen](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-red.md)).
 
 **Lines of writing.** A second look takes one marker colour at a time (dark,
 green or blue, red, worn grey) and joins ink less than 0.8 mm apart into
@@ -145,8 +150,9 @@ it called possible writing on 129 of 143 with drawn-in writing (74 before) and
 on 29 of 900 public slides (8 before), 26 of which do have marker on them.
 Known misses: a pale teal ring and a ring of sub-millimetre dots are found
 only in part (the slide still gets a pen-mark question), a single 0.8 mm
-dot is a speck, and widely spaced single letters in red or worn ink are not
-joined into a line.
+dot is a speck, widely spaced single letters in red or worn ink are not
+joined into a line, and red dabs under 2.5 mm or a scarlet line over tissue
+raise no question.
 
 ### Ink on multiplex slides
 

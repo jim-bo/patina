@@ -4,6 +4,7 @@
     pip install duckdb idc-index-data
     python3 scripts/make-idc-entries.py            # every collection below
     python3 scripts/make-idc-entries.py cptac_ov   # only these
+    python3 scripts/make-idc-entries.py outlines   # catalog/tables/scan-outlines.tsv
 
 For each collection in SLIDES and SCANS this writes catalog/<id>.toml and
 catalog/tables/<id>.tsv (build.rs compiles in every file of the catalog
@@ -217,6 +218,21 @@ SPDX = {"CC BY 3.0": "CC-BY-3.0", "CC BY 4.0": "CC-BY-4.0", "CC BY-NC 3.0": "CC-
 CLEAR = ["Ag Immune stain", "Immune stain", "nuclear", "protein", "anti-"]
 
 
+# Outlines (DICOM SEG) people drew or corrected, on scans the entries hold:
+# IDC's analysis result, or its collection where the scans came with them.
+# Left out: masks no one corrected; ones stored as shades (fractional), which
+# have no edge; IDC's other buckets, which Patina does not read; test runs of
+# algorithms (QIN-LungCT-Seg); PROSTATEx, labelled manual but described as
+# drawn by a network; and NSCLC Radiogenomics, whose tumours are named "Heart".
+OUTLINES = [
+    "adrenal_acc_ki67_seg", "advanced_mri_breast_lesions", "bamf_aimi_annotations", "c4kc_kits",
+    "colorectal_liver_metastases", "ct_lymph_nodes", "dicom_lidc_idri_nodules", "fdg_pet_ct_lesions",
+    "hcc_tace_seg", "mediastinal_lymph_node_seg", "pancreas_ct_seg",
+    "prostate_mri_us_biopsy_dicom_annotations", "psma_pet_ct_lesions", "qin_prostate_repeatability",
+    "rcc_aid", "rider_lung_ct", "rider_lungct_seg", "spine_mets_ct_seg",
+]
+
+
 def index(name):
     p = CACHE / f"{VERSION}-{name}.parquet"
     if not p.exists():
@@ -362,7 +378,37 @@ def count(n, one, many=None):
     return f"{n:,} {one if n == 1 else many or one + 's'}"
 
 
+def outlines():
+    """catalog/tables/scan-outlines.tsv: which masks belong to which scan."""
+    scans = set()
+    for p in (ROOT / "tables").glob("*.tsv"):
+        lines = [x.split("\t") for x in p.read_text().splitlines() if not x.startswith("#")]
+        if "modality" in lines[0]:
+            series, kind = lines[0].index("series"), lines[0].index("modality")
+            scans |= {r[series] for r in lines[1:] if r[kind] in SCANS_SQL.values()}
+    rows = duckdb.connect().execute(f"""
+        select i.aws_bucket, i.crdc_series_uuid, i.PatientID, t.crdc_series_uuid,
+               coalesce(nullif(lower(i.analysis_result_id), ''), i.collection_id) as src,
+               s.AlgorithmType, i.source_DOI, i.license_short_name
+        from '{idc_index_data.IDC_INDEX_PARQUET_FILEPATH}' i
+        join '{index('seg_index')}' s using (SeriesInstanceUID)
+        join '{idc_index_data.IDC_INDEX_PARQUET_FILEPATH}' t on t.SeriesInstanceUID = s.segmented_SeriesInstanceUID
+        where i.Modality = 'SEG' and i.instanceCount = 1 and i.aws_bucket = 'idc-open-data'
+          and s.SegmentationType != 'FRACTIONAL' and s.AlgorithmType != 'AUTOMATIC'
+        order by src, i.PatientID, t.crdc_series_uuid, i.SeriesDescription, i.crdc_series_uuid""").fetchall()
+    rows = [r for r in rows if r[4] in OUTLINES and r[3] in scans and (r[4] != "bamf_aimi_annotations" or r[5] == "SEMIAUTOMATIC")]
+    sizes = sizes_of([(r[0], r[1]) for r in rows])
+    with (ROOT / "tables" / "scan-outlines.tsv").open("w") as f:
+        f.write(f"# Published outlines on the catalog's scans, idc-index-data {VERSION}: `series` is the mask, `scan` what it is on\n")
+        f.write("series\tcase\tslide\tsize\tscan\tset\tmade\tdoi\tlicence\n")
+        for r in rows:
+            f.write("\t".join([r[1], r[2], "", str(sizes[r[1]]), r[3], r[4], r[5].lower(), r[6], r[7]]) + "\n")
+    print(f"{len(rows)} masks on {len({r[3] for r in rows})} scans")
+
+
 def main():
+    if sys.argv[1:] == ["outlines"]:
+        return outlines()
     want = sys.argv[1:] or [*SLIDES, *SCANS]
     con = duckdb.connect()
     idx = idc_index_data.IDC_INDEX_PARQUET_FILEPATH

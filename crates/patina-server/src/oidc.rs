@@ -90,7 +90,13 @@ pub struct ServerSection {
     pub public_url: Option<String>,
     /// `"cloudflare"`: requests from this computer (a `cloudflared`
     /// tunnel) carry the visitor's address in `CF-Connecting-IP`.
+    /// `"worker"`: every request comes through a site in front of the
+    /// server, which proves itself with `proxy_secret_file` (see
+    /// [`crate::limits::ProxySecret`]).
     pub trusted_proxy: Option<String>,
+    /// With `trusted_proxy = "worker"`: a file holding the secret the site
+    /// in front adds to each request (its first line).
+    pub proxy_secret_file: Option<PathBuf>,
     /// Refuse every change but signing in and out.
     #[serde(default)]
     pub read_only: bool,
@@ -206,6 +212,15 @@ pub struct ProviderConfig {
     /// claim may sign in.
     #[serde(default)]
     pub required_groups: Vec<String>,
+    /// If not empty, only people whose e-mail address the provider has
+    /// confirmed and this list names may sign in: `@hospital.org` for every
+    /// address there, or one person's whole address.
+    #[serde(default)]
+    pub allowed_emails: Vec<String>,
+    /// What someone `allowed_emails` leaves out is told to do, such as whom
+    /// to write to.
+    #[serde(default)]
+    pub allowed_emails_help: String,
     /// Each sign-in re-applies the mapping: memberships this provider
     /// granted and the claims no longer give are removed. Memberships made
     /// by hand are never touched.
@@ -345,6 +360,8 @@ pub struct Identity {
     pub name: String,
     /// The groups claim's values.
     pub groups: Vec<String>,
+    /// The e-mail address, only if the provider says it is confirmed.
+    pub email: Option<String>,
 }
 
 impl Provider {
@@ -596,7 +613,33 @@ pub fn identity(cfg: &ProviderConfig, issuer: String, subject: String, claims: &
         login,
         name,
         groups: claim_values(claims, &cfg.groups_claim),
+        email: claim_str(claims, "email").filter(|_| {
+            // Some providers send the word rather than the value.
+            claims
+                .get("email_verified")
+                .is_some_and(|v| *v == Value::Bool(true) || v.as_str() == Some("true"))
+        }),
     }
+}
+
+/// An address in two parts, lower case. The domain is what follows the last
+/// `@`: the part before it may hold one too, in quotes.
+fn split_email(s: &str) -> Option<(String, String)> {
+    let (who, domain) = s.trim().rsplit_once('@')?;
+    let ok = domain.contains('.') && !domain.contains(char::is_whitespace);
+    ok.then(|| (who.to_ascii_lowercase(), domain.to_ascii_lowercase()))
+}
+
+/// Whether `allowed` ([`ProviderConfig::allowed_emails`]) names `email`.
+/// `@hospital.org` does not cover `@mail.hospital.org`.
+pub fn email_allowed(allowed: &[String], email: &str) -> bool {
+    let Some((who, domain)) = split_email(email).filter(|(who, _)| !who.is_empty()) else {
+        return false;
+    };
+    allowed
+        .iter()
+        .filter_map(|a| split_email(a))
+        .any(|(w, d)| d == domain && (w.is_empty() || w == who))
 }
 
 /// A login made from a claim: the characters Patina allows, never empty.
@@ -642,6 +685,12 @@ fn parse_role(s: Option<&str>) -> Result<GroupRole, String> {
 
 /// Check a provider's rules when the server starts.
 pub fn check_rules(cfg: &ProviderConfig) -> Result<(), String> {
+    if let Some(a) = cfg.allowed_emails.iter().find(|a| split_email(a).is_none()) {
+        return Err(format!(
+            "provider {}: allowed_emails: {a:?} is neither @institution.org nor an address",
+            cfg.id
+        ));
+    }
     for r in &cfg.map {
         if r.claim.is_some() && r.claim_prefix.is_some() {
             return Err(format!(
@@ -800,6 +849,52 @@ mod tests {
         assert_eq!(id.login, "sub-1");
         assert_eq!(clean_login("Dr. Jane Doe!"), "Dr.JaneDoe");
         assert_eq!(clean_login("!!"), "user");
+    }
+
+    #[test]
+    fn only_a_confirmed_email_counts() {
+        let p = provider("");
+        let email = |claims| identity(&p, "iss".into(), "s".into(), &claims).email;
+        let a = json!("a@hospital.org");
+        assert_eq!(
+            email(json!({"email": a, "email_verified": true})).as_deref(),
+            Some("a@hospital.org")
+        );
+        assert!(email(json!({"email": a, "email_verified": "true"})).is_some());
+        assert_eq!(email(json!({"email": a})), None);
+        assert_eq!(email(json!({"email": a, "email_verified": false})), None);
+        assert_eq!(email(json!({"email": a, "email_verified": "false"})), None);
+        assert_eq!(email(json!({"email_verified": true})), None);
+    }
+
+    #[test]
+    fn emails_are_allowed_by_institution_or_one_by_one() {
+        let list = ["@Hospital.org".to_owned(), "Jo@example.com".to_owned()];
+        for yes in ["a@hospital.org", "A.B@HOSPITAL.ORG", "jo@example.com"] {
+            assert!(email_allowed(&list, yes), "{yes}");
+        }
+        for no in [
+            "al@example.com",
+            "a@mail.hospital.org",
+            "a@nothospital.org",
+            "a@hospital.org.evil.com",
+            "\"a@hospital.org\"@evil.com",
+            "@hospital.org",
+            "hospital.org",
+            "",
+        ] {
+            assert!(!email_allowed(&list, no), "{no}");
+        }
+        assert!(!email_allowed(&[], "a@hospital.org"));
+        check_rules(&provider(
+            "allowed_emails = [\"@hospital.org\", \"jo@example.com\"]",
+        ))
+        .unwrap();
+        // Written without the @, it would let nobody in.
+        for bad in ["hospital.org", "@", "@hospital", "*"] {
+            let p = provider(&format!("allowed_emails = [{bad:?}]"));
+            assert!(check_rules(&p).is_err(), "{bad}");
+        }
     }
 
     #[test]

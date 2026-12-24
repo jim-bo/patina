@@ -45,6 +45,16 @@ The check was run on 900 more TCGA slides, one per patient, with nothing drawn o
 
 One Claude session, not a person, looked at the 197 slides with a mark.
 
+Many of those pen marks were red tissue, such as the wall of an artery. Rules `2026-12-24` tell the two apart better: on the same 900 slides, 122 are called pen marks only and still 29 possible writing. On 600 further slides that had not been looked at before:
+
+| Slides | Called pen marks or writing before | Now |
+| --- | --- | --- |
+| 300 GTEx slides | 87 | 29 |
+| 300 TCGA slides: pen mark that went away | | 15, all of them on tissue |
+| 300 TCGA slides: pen mark that is new | | 1, real red pen |
+
+One slide among the 900 lost a question it should have had: a faint red ring that had been noticed only through a wrong box on its tissue.
+
 ### Simulated writing on multiplex slides
 
 Marker blocks light at every wavelength, so on a multiplex slide the check looks for the same shape in every channel. No public multiplex slide with real marker was found, so this ink is simulated. These are 12 ORION slides with 19 channels that the check had never seen.
@@ -85,6 +95,7 @@ The last row went down on purpose. The new rules prefer a needless look to a mis
 - Red marker on multiplex slides scanned in one round, and most writing on the back of a multiplex slide.
 - Widely spaced letters in red or worn ink, which are not joined into a line.
 - Colour ink over tissue and letters cut off by the scan edge, which are sometimes called pen marks.
+- Red dabs shorter than 2.5 mm, and bright red lines over tissue.
 - Writing under 1 mm tall, which is listed in the report but raises no question.
 - Fluorescence images with a single channel, which are not searched for ink.
 
@@ -92,6 +103,7 @@ The last row went down on purpose. The new rules prefer a needless look to a mis
 
 - Rings, arrows and other strokes that run off the edge of the scan.
 - Drawings in several colours, and broad smears.
+- Dense red tissue, mostly muscle and thyroid. 29 of 300 GTEx slides had a question.
 - Margin dye, folds and pigment. These were called pen marks on 5 of 10 pilot slides chosen because they are hard.
 - Folds and tears on multiplex slides.
 
@@ -108,8 +120,9 @@ The last row went down on purpose. The new rules prefer a needless look to a mis
 The code, the slide lists and the results for each slide are public.
 
 - [Scores on slides the rules were not tuned on](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-held-out.md), with the [900 slide names](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-held-out.txt)
+- [Red ink and red tissue](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-red.md), the change of 2026-12-24
 - [Multiplex scores](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-multiplex.md)
 - [The 51 TCGA slides labelled by eye](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-tcga-after.md)
 - [The 60-slide pilot](https://github.com/jim-bo/patina/tree/main/e2e/phi-pilot), with the commands that rebuild and score it
 
-These results are for ink rules `2026-12-22`. A slide's report names the rules it was checked with.
+These results are for ink rules `2026-12-22`, except where `2026-12-24` is named. That change touched only red marks. With it, the made-up writing on brightfield slides came out the same or better when it was drawn and scored again. A slide's report names the rules it was checked with.
