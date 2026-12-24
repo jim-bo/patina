@@ -5,12 +5,17 @@
   --bg: #1b1b1b; --panel: #202226; --raised: #2b2e34; --line: #3c414a;
   --text: #e6e6e6; --muted: #a8adb5; --accent: #3d6fbd; --accent-bg: #2d5a9e;
   --top: 48px;
+  /* What the rail takes on the left and, on a phone, along the bottom. */
+  --rail: 0px; --tabs: 0px;
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--bg); color: var(--text);
 }
+.railed { --rail: 68px; }
+.onphone { display: none; }
+@media (max-width: 720px) { .railed { --rail: 0px; --tabs: calc(58px + env(safe-area-inset-bottom)); } .onphone { display: block; } }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-#app { min-height: 100%; display: flex; flex-direction: column; }
+#app { min-height: 100%; display: flex; flex-direction: column; padding: 0 0 var(--tabs) var(--rail); }
 a { color: inherit; }
 button { font: inherit; color: var(--text); background: #2f333a; border: 1px solid var(--line);
   border-radius: 6px; padding: 4px 10px; cursor: pointer; white-space: nowrap; }

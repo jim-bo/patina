@@ -27,6 +27,9 @@ export const publicSite = () => !!session.server?.public_site || allViewOnly();
 export const viewOnly = () => allViewOnly() || (!!session.server?.public_site && !session.own.includes(route.project));
 /// Signed in on a public site, where projects are made in the page.
 export const hasOwn = () => publicSite() && !!session.me;
+/// Whether to say so here: to a visitor everywhere, and to someone signed in
+/// on what isn't theirs.
+export const saysViewOnly = () => publicSite() && (!session.me || (!!route.project && viewOnly()));
 export const displayName = () => user()?.display_name || user()?.login || "";
 export const isGuest = () => (user()?.login ?? "").startsWith("guest-");
 

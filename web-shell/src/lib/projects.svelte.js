@@ -1,7 +1,7 @@
 // The projects a person can open, and what they can do with their own on a
 // public site: make one, put slides of the data catalog in it, delete it.
 import { api } from "./api.js";
-import { catalogPage } from "./router.svelte.js";
+import { catalogPage, forget } from "./router.svelte.js";
 import { session } from "./session.svelte.js";
 
 export const projects = $state({ list: [], error: null });
@@ -37,6 +37,7 @@ export async function createProject(name) {
 
 export async function deleteProject(id) {
   await api(`/projects/${encodeURIComponent(id)}`, { method: "DELETE" });
+  forget(id);
   await loadProjects();
 }
 

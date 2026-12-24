@@ -55,14 +55,14 @@
 {/if}
 
 <style>
-  aside { position: fixed; z-index: 30; left: 16px; bottom: 16px; width: min(360px, calc(100vw - 24px)); display: grid; gap: 8px; }
+  aside { position: fixed; z-index: 30; left: calc(var(--rail) + 16px); bottom: 16px; width: min(360px, calc(100vw - 24px)); display: grid; gap: 8px; }
   .job { background: var(--raised); border: 1px solid var(--accent); border-radius: 12px; padding: 12px 14px; box-shadow: 0 6px 24px #000a; }
   p { margin: 0; overflow-wrap: anywhere; }
   progress { width: 100%; height: 8px; margin: 8px 0 4px; accent-color: #6ea8fe; }
   .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .error { margin-top: 6px; }
   @media (max-width: 720px) {
-    aside { left: 12px; right: 12px; bottom: 12px; width: auto; }
+    aside { left: 12px; right: 12px; bottom: calc(var(--tabs) + 12px); width: auto; }
     aside.over { top: 72px; bottom: auto; }
     .acts > * { min-height: 44px; }
   }

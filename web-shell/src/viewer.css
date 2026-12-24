@@ -8,7 +8,7 @@
    under .vw so they leave Home and sign-in alone. */
 .vw {
   --bg: #0d0f10; --panel: #181a1c; --raise: #24272a; --line: #34383c; --text: #eef0f1; --soft: #aab0b5; --acc: #8cc9b9; --acc-bg: #24453e;
-  position: fixed; inset: 0; z-index: 20; background: var(--bg); color: var(--text);
+  position: fixed; inset: 0 0 0 var(--rail); z-index: 20; background: var(--bg); color: var(--text);
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden;
   * { box-sizing: border-box; min-width: 0; }
   button, select, input { font: inherit; color: inherit; }
@@ -233,12 +233,13 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
      and a corner for each side when both are open. */
   .topbar { display: contents; }
   .flip { display: flex; padding: 5px; gap: 3px; } .flip button { min-width: 46px; height: 36px; padding: 0 11px; border-radius: 8px; font-weight: 600; text-align: center; white-space: nowrap; } .flip button:hover { background: var(--raise); } .flip button[aria-pressed="true"] { background: var(--acc); color: #0c1a17; } .flip .both { display: grid; place-items: center; min-width: 38px; padding: 0 8px; }
-  .flips:not(.phone) .topbar { position: absolute; z-index: 6; left: 12px; right: 210px; top: 12px; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; }
+  .flips:not(.phone) .topbar { position: absolute; z-index: 6; left: 12px; right: 290px; top: 12px; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; }
   .flips:not(.phone) .topbar > .float { position: static; transform: none; pointer-events: auto; flex: none; min-height: 46px; }
   .flips:not(.phone) .topbar > .where { flex: 0 1 auto; min-width: 130px; max-width: 220px; }
   .flips:not(.phone) .tasktabs button { padding: 8px 11px; }
   @media (max-width: 1330px) { .flips:not(.phone) .tasktabs svg { display: none; } }
-  @media (max-width: 1130px) { .flips:not(.phone) .topbar { right: 150px; } .flips:not(.phone) .tasktabs button { padding: 8px 7px; font-size: 13px; } .flips .actions .find :is(span, kbd) { display: none; } }
+  @media (max-width: 1240px) { .flips:not(.phone) .topbar { right: 210px; } .actions .find :is(span, kbd) { display: none; } }
+  @media (max-width: 1130px) { .flips:not(.phone) .tasktabs button { padding: 8px 7px; font-size: 13px; } }
   .canvas.phone .flip { left: 50%; transform: translateX(-50%); bottom: 84px; } .canvas.phone .flip button { height: 40px; min-width: 52px; }
   .habit { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--soft); } .habit .seg { margin: 0; padding: 2px; } .habit .seg button { flex: none; padding: 3px 7px; color: var(--soft); } .habit .seg button[aria-pressed="true"] { color: var(--text); }
   .canvas .swipe { left: 12px; top: 66px; padding: 4px 4px 4px 12px; } .swipe .habit .seg button { min-height: 40px; padding: 0 11px; }
@@ -266,4 +267,12 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   dialog.ask h2 { font-size: 17px; overflow-wrap: anywhere; } dialog.ask p { margin: 8px 0 18px; color: var(--soft); } dialog.ask .line { justify-content: flex-end; } dialog.ask button { min-height: 40px; padding: 8px 14px; border-radius: 8px; font-weight: 600; background: var(--raise); } dialog.ask button:hover { background: #373c40; } dialog.ask .danger { background: #c4373c; color: #fff; } dialog.ask .danger:hover { background: #d4474c; } .phone dialog.ask button { min-height: 44px; }
   .slides .who { padding: 10px 8px 2px; color: var(--soft); font-size: 13px; font-weight: 600; }
   .agentdo { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; } .agentdo button { min-width: 0; overflow-wrap: anywhere; }
+  /* Undo and Redo: beside Find anything in every task; on a phone under it. */
+  .actions .tools { padding: 0 2px 0 5px; } .actions .tools button { width: 38px; height: 38px; padding: 0; }
+  .canvas .undoes { right: 12px; top: 66px; padding: 3px; }
+  /* The name gives way to the tasks, which stay in the middle. */
+  .both:not(.phone, .flips) .where { max-width: clamp(110px, calc(50% - 280px), 288px); }
+  @media (max-width: 1000px) { .both:not(.phone, .flips) .tasktabs button { padding: 8px 7px; } .both:not(.phone) .tasktabs svg { display: none; } .both:not(.phone, .flips) .where { max-width: clamp(110px, calc(50% - 190px), 288px); } }
+  /* Between the two cards. */
+  .both:not(.phone) .stage-tip { width: max-content; max-width: max(240px, calc(100% - 640px)); white-space: normal; text-align: center; }
 }

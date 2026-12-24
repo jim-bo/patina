@@ -307,6 +307,16 @@ async function waitFor(page, fn, arg, timeout = 120000) {
 }
 const shot = (page, name) => page.screenshot({ path: join(out, `view-only-${name}.png`) });
 const taskNames = (page) => page.locator('nav[aria-label="Task"] button').evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label") || b.textContent.trim()));
+/// "View only" is on the page, nothing covers it, and it says why.
+async function saysViewOnly(page, where, why, link) {
+  const label = page.getByRole("button", { name: "View only" });
+  check((await label.count()) === 1, `${where} does not say that it is view-only`);
+  await label.click();
+  await page.getByText(why).waitFor({ timeout: 5000 });
+  if (link) check(await page.getByRole("link", { name: link, exact: true }).last().isVisible(), `${where} does not lead to ${link}`);
+  await page.keyboard.press("Escape");
+  check(!(await page.getByText(why).count()), `Esc leaves the reason open on ${where}`);
+}
 const H = sid(he);
 const M = sid(mif);
 
@@ -330,6 +340,17 @@ try {
     check(!(await page.getByRole("heading", { name: /Sign in/ }).count()), "a view-only site asks to sign in");
     check(await page.getByText(/view only/).isVisible(), "Home does not say the site is view only");
     await shot(page, "home");
+    await saysViewOnly(page, "Home", /not change it.*use the Patina app/, "Get the app");
+    const places = page.getByRole("navigation", { name: "Places" });
+    check(JSON.stringify(await places.locator("a, button").allInnerTexts()) === JSON.stringify(["Home", "Projects", "Viewer", "Catalog", "View only", "Help"]), `the rail holds ${await places.locator("a, button").allInnerTexts()}`);
+    await places.getByRole("link", { name: "Catalog" }).click();
+    await page.getByRole("link", { name: /Made-up tissue/ }).click();
+    await page.getByText("MADE-UP-1").first().waitFor({ timeout: 10000 });
+    await places.getByRole("link", { name: "Projects" }).click();
+    // Back in the catalog, its dataset is still open.
+    await places.getByRole("link", { name: "Catalog" }).click();
+    await page.getByText("MADE-UP-1").first().waitFor({ timeout: 10000 });
+    await places.getByRole("link", { name: "Projects" }).click();
     await page.getByRole("link", { name: /^Examples/ }).click();
     await page.getByRole("link", { name: "Synthetic H&E" }).click();
     await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, H);
@@ -337,6 +358,7 @@ try {
     const card = page.locator("section.card.left");
     await card.getByRole("button", { name: /Tumour region/ }).waitFor({ timeout: 30000 });
     await shot(page, "viewer");
+    await saysViewOnly(page, "a slide", /not change it.*use the Patina app/, "Get the app");
     // An annotation's details: read, not edited.
     await card.getByRole("button", { name: /Tumour region/ }).click();
     const right = page.locator("section.card.right");
@@ -646,11 +668,21 @@ try {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "the phone page scrolls sideways");
     await page.waitForTimeout(1000);
     await shot(page, "phone");
+    // The label is by the slide's name, and the reason in its menu.
+    const name = page.locator("header.where .slidename");
+    check(/^View only/.test(await name.innerText()), `a phone's slide is headed ${await name.innerText()}`);
+    await name.click();
+    await page.locator(".slidemenu").getByText(/not change it.*use the Patina app/).waitFor({ timeout: 5000 });
+    check(await page.locator(".slidemenu").getByRole("link", { name: "Catalog" }).isVisible(), "the phone's menu does not lead to the catalog");
+    await shot(page, "phone-menu");
+    await name.click();
     const back = page.getByRole("link", { name: "Back to Examples" });
     const box = await back.boundingBox();
     check(box && box.width >= 32 && box.height >= 40, `the phone's back button is ${JSON.stringify(box)}`);
     await back.click();
     await page.getByRole("heading", { name: "Examples" }).waitFor({ timeout: 10000 });
+    await saysViewOnly(page, "a phone's project", /not change it.*use the Patina app/, "Get the app");
+    await shot(page, "phone-project");
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
     await context.close();
   }
@@ -665,6 +697,7 @@ try {
     const to = new URL(await signIn.getAttribute("href"), siteOrigin);
     check(to.pathname.endsWith("/auth/oidc/auth0/authorize") && to.searchParams.get("next") === "/app/#/catalog/made-up", `Sign in goes to ${to}`);
     check(!(await visitor.page.getByRole("checkbox", { name: /^Tick/ }).count()), "a visitor can tick slides");
+    await saysViewOnly(visitor.page, "the catalog", /Sign in to make your own projects/, "Sign in");
     await visitor.page.getByRole("link", { name: "Home", exact: true }).click();
     await visitor.page.getByRole("heading", { name: "My projects" }).waitFor({ timeout: 10000 });
     await shot(visitor.page, "accounts-visitor");
@@ -699,6 +732,7 @@ try {
       await page.getByRole("heading", { name: mine }).waitFor({ timeout: 10000 });
       await page.getByText(/No slides yet/).waitFor({ timeout: 10000 });
       await fits("an empty project");
+      check(!(await page.getByRole("button", { name: "View only" }).count()), "one's own project says view only");
       if (phone) {
         const [crumb, account] = [await page.getByRole("navigation", { name: "Breadcrumb" }).boundingBox(), await page.getByRole("button", { name: `Account: ${LONG_NAME}` }).boundingBox()];
         check(crumb.width > 120 && crumb.x + crumb.width <= account.x + 1, `the account covers the breadcrumbs: ${JSON.stringify([crumb, account])}`);
@@ -755,6 +789,8 @@ try {
       await page.goto(`${siteOrigin}/app/#/projects/catalog.made-up.0/slides/${packed.image}`);
       await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, packed.image);
       check(!(await taskNames(page)).includes("Annotate"), "a catalog slide can be annotated");
+      if (phone) check(/^View only/.test(await page.locator("header.where .slidename").innerText()), "a phone's catalog slide does not say view only");
+      else await saysViewOnly(page, "a catalog slide", /add it to a project of your own/);
       await page.getByRole("button", { name: /^Account:/ }).click();
       await page.getByRole("menuitem", { name: "Add to my project" }).click();
       await page.getByRole("dialog").getByRole("button", { name: mine, exact: true }).click();

@@ -12,6 +12,11 @@ and project you have open stay open while you visit the others.
 | Catalog | ⌘4 | The Data catalog of public datasets (desktop app only) |
 | Work | ⌘5 | My work: every case handed to you, on this computer and on each signed-in server |
 
+The browser has the same rail, with Home, Projects, Viewer and Work, and
+Catalog on a site that has one. Each goes back to where you left it. On a
+phone these places are a bar along the bottom, and over a slide they are in
+the menu under the slide's name.
+
 At the foot of the rail, **Settings** opens the viewer preferences and
 **Help** opens this manual, and the way into the
 [guided demos](guided-demos.md).

@@ -69,6 +69,26 @@ const BEHAVIOURS = [
     },
   })),
   {
+    rule: "NAV-4",
+    title: "a click on another slide opens it, also while the view of the one before still moves",
+    slide: "CRC-0007",
+    also: ["CRC-0007", "CRC-0008"],
+    async play(t) {
+      const from = await t.page.evaluate(() => window.patina.page().place.slide);
+      // The click and the view's last step, in the same moment.
+      await t.page.evaluate(() => {
+        const page = window.patina.page;
+        const now = page();
+        const [x, y, zoom] = now.place.view;
+        [...document.querySelectorAll(".strip button")].find((b) => b.textContent.includes("CRC-0008")).click();
+        window.patina.page = () => ({ ...now, place: { ...now.place, view: [x + 50, y, zoom] } });
+        dispatchEvent(new Event("patina-change"));
+        window.patina.page = page;
+      });
+      await t.until("the slide clicked is open", () => t.page.evaluate((from) => window.patina.page().place.slide !== from && document.querySelector('.strip [aria-current="true"]').textContent.includes("CRC-0008"), from));
+    },
+  },
+  {
     rule: "NAV-5",
     title: "Back returns to the task before, and Forward goes on, on the same slide and place",
     async play(t) {
@@ -322,6 +342,122 @@ const BEHAVIOURS = [
       await t.until("the shape is back", async () => (await t.look()).annotations === 1);
     },
   },
+  ...[["a laptop", LAPTOP], ["a small laptop", SMALL], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "UNDO-1",
+    title: `Undo is at the same place in every task on ${on}, and takes back what was done in another`,
+    size,
+    async play(t) {
+      // With its sheet closed a phone shows no task as chosen.
+      const shapes = (n) => () => t.page.evaluate((n) => window.patina.page().slide.annotations === n, n);
+      const history = t.page.getByRole("group", { name: "History" });
+      if (size === PHONE) check(!(await history.count()), "a phone shows Undo with nothing to undo");
+      else check(await history.getByRole("button", { name: "Undo" }).isDisabled(), "Undo can be pressed with nothing to undo");
+      await t.page.evaluate(() => window.patina.act("objects.add", { rectangle: [20000, 15000, 4000, 3000] }));
+      await t.until("the shape is there", shapes(1));
+      let at = null;
+      for (const task of ["Look", "Annotate", "Cells", "Compare", "Review"]) {
+        await t.task(task);
+        await t.still();
+        const undo = history.getByRole("button", { name: "Undo" });
+        const b = await undo.boundingBox();
+        at ??= b;
+        same([at.x, at.y], [b.x, b.y], `Undo moves in ${task}`);
+        check(await undo.evaluate((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("button") === e; }), `Undo is covered in ${task}`);
+        check(/^Undo ./.test(await undo.getAttribute("title")), "Undo doesn't name what it takes back");
+        await undo.click();
+        await t.until(`Undo takes the shape back in ${task}`, shapes(0));
+        await history.getByRole("button", { name: "Redo" }).click();
+        await t.until(`Redo brings it back in ${task}`, shapes(1));
+      }
+    },
+  })),
+  ...[["the rail on a laptop", LAPTOP], ["the rail on a small laptop", SMALL], ["the bar on a phone", PHONE]].map(([on, size]) => ({
+    rule: "NAV-1",
+    title: `${on} goes from place to place and back to the slide as it was left`,
+    size,
+    async play(t) {
+      const phone = size === PHONE;
+      const places = t.page.getByRole("navigation", { name: "Places" });
+      const go = (name) => places.getByRole("link", { name }).click();
+      const now = (name) => t.until(`${name} is marked as the place`, async () => (await places.locator('[aria-current="page"]').innerText()).startsWith(name));
+      await t.task("Cells");
+      // The phone keeps the whole slide in view above its sheet; elsewhere
+      // the slide has been moved.
+      if (size !== PHONE) await t.page.evaluate(() => window.patina.act("view.set", { center: [20000, 15000], zoom: 0.05 }));
+      await t.still();
+      // The address takes in the new view a moment later.
+      await t.page.waitForTimeout(1000);
+      const box = () => t.page.locator(".overview i").evaluate((i) => i.getAttribute("style"));
+      const before = await t.look(), map = phone ? null : await box();
+      // On a phone the viewer has its tasks along the bottom, and the
+      // places in the menu under the slide's name.
+      if (phone) {
+        check(!(await places.isVisible()), "the bar covers the slide");
+        await t.page.locator(".slidename").click();
+        await t.page.locator(".slidemenu").getByRole("link", { name: "Projects" }).click();
+      } else {
+        await now("Viewer");
+        await go("Projects");
+      }
+      await t.page.getByRole("heading", { name: "My study", level: 1 }).waitFor();
+      await now("Projects");
+      await go("Projects");
+      await t.page.getByRole("heading", { name: "Projects", level: 1 }).waitFor();
+      await go("Work");
+      await t.page.getByText("Nothing is waiting for you.").waitFor();
+      await now("Work");
+      await go("Home");
+      await t.page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
+      await now("Home");
+      const reach = await places.locator("a, button").evaluateAll((all) => all.map((e) => [e.innerText.trim(), e.getBoundingClientRect()]).filter(([name, r]) => !name || r.height < 40 || r.width < 40 || r.top < 0 || r.bottom > innerHeight || r.right > innerWidth));
+      same([], reach, "these are out of reach, or too small to tap");
+      // Nothing at the end of a page is under the bar.
+      check(await t.page.evaluate(() => { scrollTo(0, 1e6); const bar = document.querySelector("nav.rail").getBoundingClientRect(), page = document.querySelector("main").getBoundingClientRect(); return bar.top <= 0 ? page.left >= bar.right - 1 : page.bottom <= bar.top + 1; }), "the places cover the page");
+      await go("Viewer");
+      await t.until("the slide is back", async () => (await t.look()).open === before.open);
+      await t.page.waitForTimeout(500);
+      await t.still();
+      const after = await t.look();
+      same([before.task, before.view], [after.task, after.view], "the slide moved, or its task changed");
+      if (!phone) same(map, await box(), "the box on the overview map");
+    },
+  })),
+  {
+    rule: "NAV-1",
+    title: "Projects in the rail goes back to the open project, and from it to all of them",
+    async play(t) {
+      const places = t.page.getByRole("navigation", { name: "Places" });
+      await places.getByRole("link", { name: "Home" }).click();
+      await places.getByRole("link", { name: "Projects" }).click();
+      await t.page.getByRole("heading", { name: "My study", level: 1 }).waitFor();
+      await t.page.reload();
+      await t.page.getByRole("heading", { name: "My study", level: 1 }).waitFor();
+      // Nothing was opened since.
+      check(await places.getByRole("button", { name: "Viewer" }).isDisabled(), "Viewer can be chosen with no slide open");
+    },
+  },
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "PAR-1",
+    title: `Work lists the cases handed to you and opens their slides, on ${on}`,
+    size,
+    async play(t) {
+      const { id, slides } = t.project;
+      // Everybody here is the same person, with one list of work.
+      const of = `CASE-${size.width}`;
+      await api("POST", `/projects/${id}/metadata/set`, { slides: [slides["H&E"]], source: "user", pairs: [["Case", of]] });
+      const { user } = await api("GET", "/me");
+      await api("POST", `/projects/${id}/workflows`, { name: "Second reads", reviewers: [user.login], cases: [of], distribute: true, due: "2027-01-15" });
+      await t.page.goto(`${origin}/app/#/work`);
+      const work = t.page.getByRole("region", { name: "Cases" }).getByRole("link", { name: new RegExp(`^${of}`) }).filter({ hasText: "Second reads" });
+      await work.waitFor();
+      const said = await work.innerText();
+      check(/My study/.test(said) && /0 of 1 slides done/.test(said) && /due .*2027/.test(said), `the case says ${said}`);
+      same([], await controls(t.page, "Work"), "these break CTRL-3 or CTRL-4");
+      await t.page.screenshot({ path: join(out, `work-${size.width}.png`) });
+      await work.click();
+      await t.until("its slide is open", () => t.page.evaluate((id) => String(window.patina.page().place?.slide) === id, String(slides["H&E"])), 20000);
+    },
+  })),
   {
     rule: "UNDO-1",
     title: "Cmd+Z undoes after a button, a tab or a slider too, and leaves a text field its own",
@@ -781,6 +917,7 @@ async function tools(page, slide, also) {
   const tabs = page.getByRole("navigation", { name: "Task" });
   const t = {
     page, run, until, still, button,
+    project: { id, slides },
     strip: (name) => page.locator(".strip").getByRole("button", { name }),
     async task(name) {
       const tab = tabs.getByRole("button", { name });

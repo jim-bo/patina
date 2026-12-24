@@ -217,10 +217,14 @@ async function settle(w) {
     if (want !== w) return;
     if (holds()) await run("series.show", { mode });
     for (let i = 0; i < 100 && !page()?.place?.view; i++) await pause();
-    if (w.view) await run("view.set", { center: [w.view[0], w.view[1]], zoom: w.view[2] });
+    // The address has the view rounded: where it is already there, as on the
+    // way back from another page, leave it exactly as it was.
+    if (w.view && !sameView(w.view, page()?.place?.view)) await run("view.set", { center: [w.view[0], w.view[1]], zoom: w.view[2] });
   }
   if (w.scan) await firstSlice(w);
 }
+
+const sameView = (a, b) => !!b && Math.abs(a[0] - b[0]) <= 1 && Math.abs(a[1] - b[1]) <= 1 && Math.abs(a[2] / b[2] - 1) < 1e-3;
 
 /// Wait until the scan's series are listed and a slice is on screen.
 async function firstSlice(w) {

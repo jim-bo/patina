@@ -187,7 +187,7 @@ try {
     await card.getByRole("button", { name: /Tumour region/ }).waitFor({ timeout: 10000 });
     check((await tasksWhole(page)) === null, await tasksWhole(page));
     const canvasBox = await page.locator("#patina").boundingBox();
-    check(canvasBox.width >= 1279 && canvasBox.height >= 799, `the canvas is ${canvasBox.width}x${canvasBox.height}, not the window`);
+    check(Math.abs(canvasBox.x + canvasBox.width - 1280) <= 1 && canvasBox.x < 80 && canvasBox.height >= 799, `the canvas is ${canvasBox.width}x${canvasBox.height}, not the window beside the rail`);
     await shot(page, "viewer-laptop");
 
     // Picking an annotation selects it and shows its details on the right.
