@@ -26,10 +26,12 @@ fn two() -> Two {
     let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
     let docs = Docs::new(Memory::default(), Folder::new(dirs[2].path()));
     let servers = [0, 1].map(|i| {
-        let cfg = Config {
+        let mut cfg = Config {
             data_dir: dirs[i].path().to_path_buf(),
             ..Config::default()
         };
+        // Longer than a slow machine takes to check one password.
+        cfg.auth.rate_limit.first_delay_secs = 60;
         let stores = Stores::documents(docs.another_server());
         Arc::new(Server::with_stores(cfg, &stores).unwrap())
     });

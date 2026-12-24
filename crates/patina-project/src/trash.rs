@@ -481,7 +481,7 @@ impl LocalStore {
                 }
             }
         }
-        self.into_datasets(tx, w, id, e, &kept, out)?;
+        self.back_in_datasets(tx, w, id, e, &kept, out)?;
         self.link_again(tx, id, e, &kept, out)
     }
 
@@ -634,7 +634,7 @@ impl LocalStore {
     }
 
     /// Put a slide in the datasets it was in.
-    fn into_datasets(
+    fn back_in_datasets(
         &self,
         c: &Connection,
         w: Within,

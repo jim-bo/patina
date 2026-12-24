@@ -469,7 +469,7 @@ fn the_library_puts_back_what_was_removed() {
     assert!(back.left_out.is_empty(), "{back:?}");
     assert_eq!(
         block_on(store.get_slide(&lung, &a)).unwrap().datasets,
-        [ds.id.clone()]
+        std::slice::from_ref(&ds.id)
     );
 
     // Out of the library: back into every project and dataset.
