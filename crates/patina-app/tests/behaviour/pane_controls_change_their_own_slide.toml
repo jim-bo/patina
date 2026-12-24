@@ -1,0 +1,7 @@
+rule = "PANE-3"
+title = "Brightness under Right changes the right slide only"
+start = "compare-both"
+
+[[steps]]
+drag = { from = "Brightness", by = [20, 0] }
+only = ["compare.panes.1.display.adjust.brightness"]

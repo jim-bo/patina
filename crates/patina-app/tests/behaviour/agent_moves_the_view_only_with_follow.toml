@@ -1,0 +1,10 @@
+rule = "AI-4"
+title = "With Follow off, an agent cannot move your view"
+start = "multiplex"
+
+[[steps]]
+run = { command = "notes.follow", args = { on = false } }
+
+[[steps]]
+run = { command = "view.set", args = { zoom = 1.0 }, agent = true }
+only = []

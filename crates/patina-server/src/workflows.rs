@@ -47,7 +47,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::Action;
-use patina_core::project::{ProjectStore, Slide, SlideQuery};
+use patina_core::project::{Slide, SlideQuery};
 use patina_core::work::{self, Workflow};
 use patina_core::workflow::{self as wft, TemplateSummary};
 use patina_core::{JobStatus, Progress};
@@ -259,7 +259,9 @@ async fn notes_for(st: &Server, user: &crate::db::User) -> Vec<work::NotesItem> 
         {
             continue;
         }
-        let Ok(h) = st.handle(&row) else { continue };
+        let Ok(h) = st.handle(&row, &user.login).await else {
+            continue;
+        };
         let Ok(slides) = h.store.query_slides(&p_id(&h), &q).await else {
             continue;
         };
@@ -853,9 +855,8 @@ impl Server {
         let (_, _, h) = crate::sync::wait(self.visible(&user, project)).map_err(|e| e.message)?;
         {
             let _guard = h.write.blocking_lock();
-            h.store.set_actor(&user.login);
-            pollster::block_on(patina_phi::qc::record(
-                &h.store,
+            crate::sync::wait(patina_phi::qc::record(
+                &*h.store,
                 &p_id(&h),
                 &slide.to_owned(),
                 &r,
@@ -929,7 +930,7 @@ pub(crate) async fn answer(
     // Counts the slide answers itself are counted here, not taken on
     // trust.
     let mut answers = b.answers.clone();
-    wft::count_items(&h.store, &t, &w, &p_id(&h), s, &b.step, &mut answers)
+    wft::count_items(&*h.store, &t, &w, &p_id(&h), s, &b.step, &mut answers)
         .await
         .map_err(ApiError::bad)?;
     let rec = wft::answer_on(
@@ -943,7 +944,7 @@ pub(crate) async fn answer(
         b.agent,
     )
     .map_err(ApiError::bad)?;
-    wft::approve_examples(&h.store, &t, &p_id(&h), s, &b.step, &rec)
+    wft::approve_examples(&*h.store, &t, &p_id(&h), s, &b.step, &rec)
         .await
         .map_err(ApiError::bad)?;
     let value = serde_json::to_string(&rec).map_err(|e| ApiError::bad(e.to_string()))?;

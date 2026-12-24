@@ -499,6 +499,39 @@ pages are served, and the tile server makes a tile.
 path in it and compare the bytes; `PATINA_SNAPSHOT_OUT=DIR cargo test -p
 patina-server --test all publish::` writes one.
 
+## Staging
+
+Web work can be looked at on Cloudflare before patina.bio changes. The
+**Staging** workflow (`.github/workflows/staging.yml`) puts up copies of the
+site:
+
+- `main`'s copy follows `main`, so it shows what the next deploy would.
+- A pull request gets a copy of its own when it has the **`staging`** label:
+  add it when somebody wants to try the change. The copy is behind **View
+  deployment** on the pull request. Every push renews it; removing the label
+  or closing the pull request deletes it. Other pull requests skip all this.
+
+A copy is a [Worker preview](https://developers.cloudflare.com/workers/previews/)
+of `patina-staging`, a Worker apart from the live one, at
+`NAME-patina-staging.SUBDOMAIN.workers.dev`. Anyone with the address can open
+it; search engines are told not to list it. It needs no secrets beyond the
+live deploy's. The live site changes only when somebody runs **Deploy
+view-only site**.
+
+A copy shows the live site's slides, because it reads the same bucket
+(`scripts/config.mjs --staging` writes its settings):
+
+| | On a copy |
+| --- | --- |
+| The bucket | Read only: `src/staging.js` drops every write and delete |
+| Tiles not made yet | Asked of patina.bio, which makes them within its monthly limit |
+| Books and rate limits | Its own |
+| Usage counts, the daily clean-up | None |
+
+So a copy cannot test a change to the snapshot's format, the tile server or
+the clean-up. Nor can it test anything that needs signing in or saving: it is
+the view-only site, and those need a `patina-server`.
+
 ## Usage counts
 
 Two things count visitors, and neither sets a cookie, keeps an IP address

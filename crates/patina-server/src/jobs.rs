@@ -10,14 +10,14 @@
 //! poll `GET /api/v1/jobs/{id}` either way; nothing depends on the client
 //! staying connected.
 //!
-//! Jobs are kept in `jobs.db` in the data folder, so they outlive a
-//! restart: finished jobs stay listed, jobs for workers stay queued (or
+//! Jobs are kept behind [`crate::records::JobRecords`] (`jobs.db` in the data
+//! folder), so they outlive a restart: finished jobs stay listed, jobs for workers stay queued (or
 //! running, if the worker reports again in time), and jobs the server was
 //! running itself are started again where they can be (cell detection and
 //! PHI checks) or marked failed with a note that the server stopped.
 
 use crate::compute::ComputeTarget;
-use crate::sync::{Locked, Shared};
+use crate::sync::{Locked, Shared, wait};
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,8 +26,10 @@ use std::time::{Duration, Instant};
 
 use patina_core::analysis::CANCELLED;
 use patina_core::{JobStatus, Progress, Region};
-use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
+
+use crate::job_db::{JobRow, SqliteJobs};
+use crate::records::JobRecords;
 
 /// Finished jobs kept for status queries; older ones are forgotten.
 pub const KEEP_FINISHED: usize = 500;
@@ -81,7 +83,7 @@ pub const INTERRUPTED: &str = "The server stopped before this job finished. Star
 pub type Work = Box<dyn FnOnce(&Progress) -> Result<Value, String> + Send>;
 
 /// What a new job is, for its status.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct JobSpec {
     pub kind: String,
     pub user: String,
@@ -184,6 +186,28 @@ impl Job {
         }
     }
 
+    /// The job as it is kept.
+    fn row(&self) -> JobRow {
+        let st = self.status();
+        JobRow {
+            id: self.id.clone(),
+            seq: self.seq,
+            spec: self.spec.clone(),
+            remote: self.remote,
+            created: self.created.clone(),
+            state: st.state,
+            finished: st.finished,
+            seconds: st.seconds,
+            done: st.done,
+            total: st.total,
+            message: st.message,
+            result: st.result,
+            error: st.error,
+            worker: st.worker,
+            attempts: self.state.locked().attempts,
+        }
+    }
+
     pub fn is_finished(&self) -> bool {
         matches!(self.state.locked().state, "done" | "failed" | "cancelled")
     }
@@ -208,7 +232,8 @@ pub struct Jobs {
     queue: Mutex<VecDeque<(Arc<Job>, Work)>>,
     wake: Condvar,
     next: AtomicU64,
-    store: Option<Store>,
+    /// Where the list is kept, or `None` for in memory only.
+    records: Option<Arc<dyn JobRecords>>,
     lease: Duration,
     seen: Mutex<std::collections::HashMap<String, SeenWorker>>,
     /// Where worker jobs may run (`[[jobs.compute]]`); empty for anywhere.
@@ -225,10 +250,10 @@ pub struct Jobs {
 impl Jobs {
     /// Jobs kept in memory only (tests, and servers with no data folder).
     pub fn new(workers: usize) -> Self {
-        Self::with_store(workers, None)
+        Self::empty(workers, None)
     }
 
-    fn with_store(workers: usize, store: Option<Store>) -> Self {
+    fn empty(workers: usize, records: Option<Arc<dyn JobRecords>>) -> Self {
         Self {
             workers: workers.max(1),
             started: Mutex::new(0),
@@ -236,7 +261,7 @@ impl Jobs {
             queue: Mutex::new(VecDeque::new()),
             wake: Condvar::new(),
             next: AtomicU64::new(1),
-            store,
+            records,
             lease: LEASE,
             seen: Mutex::new(std::collections::HashMap::new()),
             targets: Default::default(),
@@ -255,9 +280,18 @@ impl Jobs {
     /// listed again. Worker jobs carry on; jobs the server was running
     /// itself wait for [`Jobs::resume`].
     pub fn open(workers: usize, path: &Path) -> Result<Self, String> {
-        let store = Store::open(path)?;
-        let rows = store.load()?;
-        let jobs = Self::with_store(workers, Some(store));
+        let records = SqliteJobs::open(path).map_err(|e| e.to_string())?;
+        Self::with_records(workers, Arc::new(records))
+    }
+
+    /// [`Jobs::open`], with the list kept in `records`.
+    pub fn with_records(workers: usize, records: Arc<dyn JobRecords>) -> Result<Self, String> {
+        let rows = wait(async {
+            records.forget_finished_jobs(KEEP_FINISHED).await?;
+            records.jobs().await
+        })
+        .map_err(|e: patina_core::PatinaError| e.to_string())?;
+        let jobs = Self::empty(workers, Some(records));
         let mut max = 0;
         let mut all = Vec::new();
         let mut interrupted = Vec::new();
@@ -365,6 +399,7 @@ impl Jobs {
                 attempts: 0,
             }),
         });
+        let mut gone = Vec::new();
         {
             let mut all = self.all.locked();
             all.push(job.clone());
@@ -372,7 +407,6 @@ impl Jobs {
             let finished = all.iter().filter(|j| j.is_finished()).count();
             if finished > KEEP_FINISHED {
                 let mut drop = finished - KEEP_FINISHED;
-                let mut gone = Vec::new();
                 all.retain(|j| {
                     if drop > 0 && j.is_finished() {
                         drop -= 1;
@@ -382,13 +416,15 @@ impl Jobs {
                         true
                     }
                 });
-                if let Some(s) = &self.store {
-                    s.forget(&gone);
-                }
             }
         }
-        if let Some(s) = &self.store {
-            s.insert(&job);
+        if let Some(r) = &self.records
+            && !gone.is_empty()
+        {
+            logged("forget old jobs", wait(r.remove_jobs(&gone)));
+        }
+        if let Some(r) = &self.records {
+            logged("add a job", wait(r.add_job(&job.row())));
         }
         job
     }
@@ -436,8 +472,8 @@ impl Jobs {
     }
 
     fn save(&self, job: &Job) {
-        if let Some(s) = &self.store {
-            s.save(job);
+        if let Some(r) = &self.records {
+            logged("save a job", wait(r.save_job(&job.row())));
         }
     }
 
@@ -858,6 +894,14 @@ fn finish(job: &Job, t0: Instant, result: Result<Value, String>) {
     }
 }
 
+/// A change to the kept list that fails is logged, never fatal: the job
+/// itself carries on in memory.
+fn logged(what: &str, r: patina_core::Result<()>) {
+    if let Err(e) = r {
+        log::warn!("could not {what}: {e}");
+    }
+}
+
 /// A few random hex digits, so job ids cannot be guessed in order.
 fn short_random() -> String {
     let mut b = [0u8; 4];
@@ -867,209 +911,11 @@ fn short_random() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// `jobs.db`: one row per job. A failed write is logged, never fatal: the
-/// job itself carries on in memory.
-struct Store {
-    conn: Mutex<Connection>,
-}
-
-struct Row {
-    id: String,
-    seq: u64,
-    spec: JobSpec,
-    remote: bool,
-    created: String,
-    state: String,
-    finished: Option<String>,
-    seconds: f64,
-    done: usize,
-    total: usize,
-    message: String,
-    result: Value,
-    error: Option<String>,
-    worker: Option<String>,
-    attempts: u32,
-}
-
-const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS job (
-    id TEXT PRIMARY KEY,
-    seq INTEGER NOT NULL,
-    kind TEXT NOT NULL,
-    user TEXT NOT NULL,
-    project TEXT,
-    slide TEXT,
-    label TEXT NOT NULL,
-    detector TEXT,
-    region TEXT,
-    location TEXT,
-    task TEXT,
-    remote INTEGER NOT NULL,
-    created TEXT NOT NULL,
-    state TEXT NOT NULL,
-    finished TEXT,
-    seconds REAL NOT NULL DEFAULT 0,
-    done INTEGER NOT NULL DEFAULT 0,
-    total INTEGER NOT NULL DEFAULT 0,
-    message TEXT NOT NULL DEFAULT '',
-    result TEXT,
-    error TEXT,
-    worker TEXT,
-    attempts INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS job_seq ON job (seq);
-";
-
-fn json_text(v: &Value) -> Option<String> {
-    (!v.is_null()).then(|| v.to_string())
-}
-
-impl Store {
-    fn open(path: &Path) -> Result<Self, String> {
-        let conn = Connection::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        conn.busy_timeout(Duration::from_secs(5))
-            .and_then(|()| conn.execute_batch(SCHEMA))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(Self {
-            conn: Mutex::new(conn),
-        })
-    }
-
-    fn with(&self, what: &str, f: impl FnOnce(&Connection) -> rusqlite::Result<()>) {
-        let conn = self.conn.locked();
-        if let Err(e) = f(&conn) {
-            log::warn!("jobs.db: could not {what}: {e}");
-        }
-    }
-
-    fn insert(&self, job: &Job) {
-        let s = &job.spec;
-        let region = s
-            .region
-            .as_ref()
-            .and_then(|r| serde_json::to_string(r).ok());
-        let task = s.task.as_ref().map(Value::to_string);
-        self.with("add a job", |c| {
-            c.execute(
-                "INSERT INTO job (id, seq, kind, user, project, slide, label, detector, region, location, task, remote, created, state)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'queued')",
-                params![
-                    job.id, job.seq as i64, s.kind, s.user, s.project, s.slide, s.label,
-                    s.detector, region, s.location, task, job.remote, job.created
-                ],
-            )
-            .map(|_| ())
-        });
-    }
-
-    fn save(&self, job: &Job) {
-        let st = job.status();
-        let attempts = job.state.locked().attempts;
-        self.with("save a job", |c| {
-            c.execute(
-                "UPDATE job SET state = ?2, finished = ?3, seconds = ?4, done = ?5, total = ?6,
-                 message = ?7, result = ?8, error = ?9, worker = ?10, attempts = ?11 WHERE id = ?1",
-                params![
-                    job.id,
-                    st.state,
-                    st.finished,
-                    st.seconds,
-                    st.done as i64,
-                    st.total as i64,
-                    st.message,
-                    json_text(&st.result),
-                    st.error,
-                    st.worker,
-                    attempts
-                ],
-            )
-            .map(|_| ())
-        });
-    }
-
-    fn forget(&self, ids: &[String]) {
-        self.with("forget old jobs", |c| {
-            for id in ids {
-                c.execute("DELETE FROM job WHERE id = ?1", [id])?;
-            }
-            Ok(())
-        });
-    }
-
-    /// Every job kept, oldest first, after forgetting the oldest finished
-    /// ones beyond [`KEEP_FINISHED`].
-    fn load(&self) -> Result<Vec<Row>, String> {
-        let conn = self.conn.locked();
-        let keep: Option<i64> = conn
-            .query_row(
-                "SELECT seq FROM job WHERE state IN ('done', 'failed', 'cancelled')
-                 ORDER BY seq DESC LIMIT 1 OFFSET ?1",
-                [KEEP_FINISHED as i64],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(|e| e.to_string())?;
-        if let Some(seq) = keep {
-            conn.execute(
-                "DELETE FROM job WHERE seq <= ?1 AND state IN ('done', 'failed', 'cancelled')",
-                [seq],
-            )
-            .map_err(|e| e.to_string())?;
-        }
-        let mut q = conn
-            .prepare(
-                "SELECT id, seq, kind, user, project, slide, label, detector, region, location, task,
-                        remote, created, state, finished, seconds, done, total, message, result,
-                        error, worker, attempts
-                 FROM job ORDER BY seq",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = q
-            .query_map([], |r| {
-                let json = |i: usize| -> rusqlite::Result<Option<Value>> {
-                    Ok(r.get::<_, Option<String>>(i)?
-                        .and_then(|t| serde_json::from_str(&t).ok()))
-                };
-                Ok(Row {
-                    id: r.get(0)?,
-                    seq: r.get::<_, i64>(1)?.max(0) as u64,
-                    spec: JobSpec {
-                        kind: r.get(2)?,
-                        user: r.get(3)?,
-                        project: r.get(4)?,
-                        slide: r.get(5)?,
-                        label: r.get(6)?,
-                        detector: r.get(7)?,
-                        region: json(8)?.and_then(|v| serde_json::from_value(v).ok()),
-                        location: r.get(9)?,
-                        task: json(10)?,
-                    },
-                    remote: r.get(11)?,
-                    created: r.get(12)?,
-                    state: r.get(13)?,
-                    finished: r.get(14)?,
-                    seconds: r.get(15)?,
-                    done: r.get::<_, i64>(16)?.max(0) as usize,
-                    total: r.get::<_, i64>(17)?.max(0) as usize,
-                    message: r.get(18)?,
-                    result: json(19)?.unwrap_or(Value::Null),
-                    error: r.get(20)?,
-                    worker: r.get(21)?,
-                    attempts: r.get(22)?,
-                })
-            })
-            .map_err(|e| e.to_string())?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|e| e.to_string())?;
-        Ok(rows)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn wait(job: &Job) -> JobStatus {
+    fn outcome(job: &Job) -> JobStatus {
         // Up to 30 s: a job that panics waits on its backtrace being
         // resolved, which takes seconds on a CI runner with
         // RUST_BACKTRACE set.
@@ -1098,11 +944,11 @@ mod tests {
             }),
         );
         let b = jobs.submit(JobSpec::default(), Box::new(|_| Err("broken".into())));
-        let s = wait(&a);
+        let s = outcome(&a);
         assert_eq!(s.state, "done");
         assert_eq!(s.result["objects"], 3);
         assert_eq!((s.done, s.total), (2, 2));
-        let s = wait(&b);
+        let s = outcome(&b);
         assert_eq!(s.state, "failed");
         assert_eq!(s.error.as_deref(), Some("broken"));
         assert_eq!(jobs.list()[0].id, b.id);
@@ -1126,15 +972,15 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         running.cancel();
-        assert_eq!(wait(&running).state, "cancelled");
-        assert_eq!(wait(&queued).state, "cancelled");
+        assert_eq!(outcome(&running).state, "cancelled");
+        assert_eq!(outcome(&queued).state, "cancelled");
     }
 
     #[test]
     fn a_panic_fails_the_job() {
         let jobs = Arc::new(Jobs::new(1));
         let j = jobs.submit(JobSpec::default(), Box::new(|_| panic!("boom")));
-        let s = wait(&j);
+        let s = outcome(&j);
         assert_eq!(s.state, "failed");
         assert!(s.error.unwrap().contains("boom"));
     }
@@ -1164,7 +1010,7 @@ mod tests {
                 },
                 Box::new(|_| Ok(serde_json::json!({ "objects": 7 }))),
             );
-            wait(&done);
+            outcome(&done);
             let remote = jobs.submit_remote(remote_spec("archive"));
             // Two jobs the server is still running when it stops.
             let gate = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -1217,7 +1063,7 @@ mod tests {
             (j.spec.kind == "detect")
                 .then(|| Box::new(|_: &Progress| Ok(serde_json::json!({ "again": true }))) as Work)
         });
-        let again = wait(&jobs.get(&local).unwrap());
+        let again = outcome(&jobs.get(&local).unwrap());
         assert_eq!(again.state, "done");
         assert_eq!(again.result["again"], true);
         let s = jobs.get(&other).unwrap().status();

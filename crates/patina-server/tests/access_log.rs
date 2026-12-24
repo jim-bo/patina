@@ -7,7 +7,7 @@ use axum::http::Method;
 use patina_core::{GroupRole, PermissionLevel};
 use patina_remote::{ConnectOptions, ServerStore};
 use patina_server::access_log::{AccessEntry, AccessLogConfig, Filter, Rule, rule};
-use patina_server::{Background, Config, Server, auth};
+use patina_server::{Background, Config, Server, auth, wait};
 use serde_json::{Value, json};
 
 const PASSWORD: &str = "a good password";
@@ -126,19 +126,12 @@ impl Lab {
     }
 
     fn log(&self, actor: &str, action: &str) -> Vec<AccessEntry> {
-        self.state
-            .access
-            .as_ref()
-            .unwrap()
-            .list(
-                &Filter {
-                    actor: Some(actor.into()),
-                    action: Some(action.into()),
-                    ..Filter::default()
-                },
-                100,
-            )
-            .unwrap()
+        let f = Filter {
+            actor: Some(actor.into()),
+            action: Some(action.into()),
+            ..Filter::default()
+        };
+        wait(self.state.access.as_ref().unwrap().list(&f, 100)).unwrap()
     }
 }
 
@@ -180,13 +173,8 @@ fn opening_a_slide_is_written_once_a_person() {
             .0,
         200
     );
-    let all = l
-        .state
-        .access
-        .as_ref()
-        .unwrap()
-        .list(&Filter::default(), 1000)
-        .unwrap();
+    let log = l.state.access.as_ref().unwrap();
+    let all = wait(log.list(&Filter::default(), 1000)).unwrap();
     assert!(!format!("{all:?}").contains("JANE") && !format!("{all:?}").contains("Doe"));
 }
 

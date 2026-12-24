@@ -26,7 +26,6 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, RequestExt, Router};
-use patina_core::ProjectStore;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -285,7 +284,7 @@ pub(crate) async fn gate(
                 detail: json!({ "route": route, "ai": ai.map(|(id, _)| id) }),
                 ..AccessEntry::default()
             };
-            if let Err(e) = log.write_once(entry) {
+            if let Err(e) = log.write_once(entry).await {
                 log::error!("{e}");
             }
         }
@@ -388,7 +387,7 @@ async fn project_ok(st: &Arc<Server>, p: &str) -> ApiResult<()> {
         // The route says it is not there.
         return Ok(());
     };
-    let h = st.handle(&row)?;
+    let h = st.handle(&row, &row.owner).await?;
     let states = st.db.phi_states(p).await?;
     let slides = h.store.list_slides(&p_id(&h)).await?;
     let held = slides

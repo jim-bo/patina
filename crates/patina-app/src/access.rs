@@ -22,6 +22,7 @@ use std::time::Duration;
 
 use patina_api::{Value, json};
 use patina_server::access_log::{AccessEntry, AccessLog, AccessLogConfig};
+use patina_server::wait;
 use serde::Deserialize;
 
 use crate::actions::Source;
@@ -153,9 +154,11 @@ impl Access {
 
     fn write(&mut self, e: AccessEntry, always: bool) {
         let done = if always {
-            self.log.write(e).map(|_| ()).map_err(|e| e.to_string())
+            wait(self.log.write(e))
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         } else {
-            self.log.write_once(e)
+            wait(self.log.write_once(e))
         };
         if let Err(e) = done {
             log::error!("{e}");
@@ -278,7 +281,7 @@ mod tests {
     fn entries(dir: &Path) -> Vec<AccessEntry> {
         let log = AccessLog::open(dir, &AccessLogConfig::default()).unwrap();
         assert!(log.verify().unwrap().ok);
-        let mut all = log.list(&Filter::default(), 100).unwrap();
+        let mut all = wait(log.list(&Filter::default(), 100)).unwrap();
         all.reverse();
         all
     }

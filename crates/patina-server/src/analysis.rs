@@ -37,7 +37,6 @@ use axum::extract::{Path as UrlPath, Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::analysis::{merge_detections, merge_measurements};
-use patina_core::project::ProjectStore;
 use patina_core::{
     Action, Detections, Detector, JobStatus, Progress, Region, TileSource, WithInfo,
 };
@@ -48,10 +47,7 @@ use crate::db::User;
 use crate::error::{ApiError, ApiResult};
 use crate::jobs::{Job, JobSpec};
 use crate::server::{Caller, Server, St, p_id, slide_source};
-
-fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    pollster::block_on(f)
-}
+use crate::sync::wait;
 
 impl Server {
     /// Folders searched for models: every `PATINA_MODELS` entry, then the
@@ -130,9 +126,9 @@ impl Server {
         project: &str,
         slide: &str,
     ) -> Result<Arc<dyn TileSource>, String> {
-        let (_, _, h) = crate::sync::wait(self.visible(user, project)).map_err(|e| e.message)?;
+        let (_, _, h) = wait(self.visible(user, project)).map_err(|e| e.message)?;
         let rec =
-            block_on(h.store.get_slide(&p_id(&h), &slide.to_owned())).map_err(|e| e.to_string())?;
+            wait(h.store.get_slide(&p_id(&h), &slide.to_owned())).map_err(|e| e.to_string())?;
         let source = self.open_source(&rec.uri).map_err(|e| e.to_string())?;
         let info = rec.apply_to(source.info());
         Ok(Arc::new(WithInfo::new(source, info)))
@@ -145,8 +141,8 @@ impl Server {
         project: &str,
         slide: &str,
     ) -> Result<Detections, String> {
-        let (_, _, h) = crate::sync::wait(self.visible(user, project)).map_err(|e| e.message)?;
-        match block_on(h.store.load_detections(&p_id(&h), &slide.to_owned()))
+        let (_, _, h) = wait(self.visible(user, project)).map_err(|e| e.message)?;
+        match wait(h.store.load_detections(&p_id(&h), &slide.to_owned()))
             .map_err(|e| e.to_string())?
         {
             Some(b) => Detections::decode(&b),
@@ -164,29 +160,27 @@ impl Server {
         slide: &str,
         f: impl FnOnce(&mut Detections) -> R,
     ) -> Result<R, String> {
-        let user = crate::sync::wait(self.db.user_by_login(user)).map_err(|e| e.to_string())?;
+        let user = wait(self.db.user_by_login(user)).map_err(|e| e.to_string())?;
         if user.disabled {
             return Err(format!("{} is disabled; results not stored", user.login));
         }
-        let (_, access, h) =
-            crate::sync::wait(self.visible(&user, project)).map_err(|e| e.message)?;
+        let (_, access, h) = wait(self.visible(&user, project)).map_err(|e| e.message)?;
         access
             .check(Action::Annotate)
             .map_err(|e| format!("results not stored: {e}"))?;
         let _guard = h.write.blocking_lock();
-        h.store.set_actor(&user.login);
         let pid = p_id(&h);
         let slide = slide.to_owned();
         let mut dets =
-            match block_on(h.store.load_detections(&pid, &slide)).map_err(|e| e.to_string())? {
+            match wait(h.store.load_detections(&pid, &slide)).map_err(|e| e.to_string())? {
                 Some(b) => Detections::decode(&b)?,
                 None => Detections::new(),
             };
         let r = f(&mut dets);
         let data = (!dets.is_empty()).then(|| dets.encode());
         let fingerprint = data.as_deref().map(Detections::fingerprint);
-        block_on(h.store.save_detections(&pid, &slide, data)).map_err(|e| e.to_string())?;
-        crate::sync::wait(self.notify_changed(
+        wait(h.store.save_detections(&pid, &slide, data)).map_err(|e| e.to_string())?;
+        wait(self.notify_changed(
             project,
             &slide,
             serde_json::json!({ "what": "detections", "fingerprint": fingerprint }),
@@ -213,7 +207,7 @@ impl Server {
         if spec.kind != "detect" {
             return None;
         }
-        let user = crate::sync::wait(self.db.user_by_login(&spec.user)).ok()?;
+        let user = wait(self.db.user_by_login(&spec.user)).ok()?;
         let det = self.detector(spec.detector.as_deref()?).ok()?;
         det.available().ok()?;
         let params = spec
@@ -249,7 +243,7 @@ impl Server {
                 "job": s.id, "kind": s.kind, "detector": s.detector,
                 "seconds": s.seconds, "result": s.result, "error": s.error,
             });
-            if let Err(e) = crate::sync::wait(st.db.audit(
+            if let Err(e) = wait(st.db.audit(
                 &s.user,
                 action,
                 s.project.as_deref(),

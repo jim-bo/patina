@@ -7,7 +7,7 @@ use axum::http::Method;
 use patina_core::{GroupRole, PermissionLevel};
 use patina_server::access_log::Filter;
 use patina_server::agents::{AgentPhi, AgentsConfig, Scope, scope};
-use patina_server::{Background, Config, Server, auth};
+use patina_server::{Background, Config, Server, auth, wait};
 use serde_json::{Value, json};
 
 struct Lab {
@@ -215,20 +215,12 @@ fn an_unapproved_agent_gets_only_cleared_slides() {
     set(&l.slides[0], "contains_phi");
     l.look("alice", &l.slides[0]).unwrap_err();
 
-    let refused = l
-        .state
-        .access
-        .as_ref()
-        .unwrap()
-        .list(
-            &Filter {
-                action: Some("agent.refused".into()),
-                target: Some(l.slides[0].clone()),
-                ..Filter::default()
-            },
-            10,
-        )
-        .unwrap();
+    let f = Filter {
+        action: Some("agent.refused".into()),
+        target: Some(l.slides[0].clone()),
+        ..Filter::default()
+    };
+    let refused = wait(l.state.access.as_ref().unwrap().list(&f, 10)).unwrap();
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert_eq!(refused[0].actor, "alice");
     assert!(refused[0].agent);
@@ -257,7 +249,7 @@ fn an_approved_connection_sees_them_until_its_approval_ends() {
     l.tool(&token, "list_slides", json!({ "project": l.project }))
         .unwrap();
     let log = l.state.access.as_ref().unwrap();
-    let seen = log.list(&Filter::default(), 50).unwrap();
+    let seen = wait(log.list(&Filter::default(), 50)).unwrap();
     let view = seen.iter().find(|e| e.action == "slide.view").unwrap();
     assert_eq!(view.actor, "alice");
     assert!(view.agent);

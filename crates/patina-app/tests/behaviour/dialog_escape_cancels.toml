@@ -1,0 +1,16 @@
+rule = "DLG-1"
+title = "Esc closes a dialog and changes nothing"
+start = "multiplex"
+
+[[steps]]
+click = "Home"
+
+[[steps]]
+click = "New project…"
+see = ["Create"]
+
+[[steps]]
+key = "Escape"
+expect = { "project.name" = "My study" }
+only = []
+not_see = ["Create"]

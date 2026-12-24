@@ -25,7 +25,6 @@ use base64::Engine;
 use patina_analysis::image::{Bands, Image, read_region_from};
 use patina_core::coverage::{covered, edge_band, finest_grid};
 use patina_core::histogram::RangePreset;
-use patina_core::project::ProjectStore;
 use patina_core::{
     ChannelDisplay, ChannelStats, Channels, DisplayAdjust, Slide, SlideInfo, TileSource,
 };

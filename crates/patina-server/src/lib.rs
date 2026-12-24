@@ -28,6 +28,7 @@
 //!   a theme folder, and the browser build at `/app/`.
 //! * [`cli`]: `patina-server` and `patina serve`.
 
+pub mod access_db;
 pub mod access_log;
 pub mod agents;
 pub mod analysis;
@@ -44,6 +45,7 @@ pub mod findings;
 pub mod frames;
 pub mod home;
 pub mod idc;
+pub mod job_db;
 pub mod jobs;
 pub mod launcher;
 pub mod limits;
@@ -55,6 +57,7 @@ pub mod packs;
 pub mod phi;
 pub mod phi_mode;
 pub mod pixels;
+pub mod project_db;
 pub mod publish;
 pub mod qido;
 pub mod records;

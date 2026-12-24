@@ -4,8 +4,8 @@
 when idle.
 
 **Status, 2026-12-23:** the design is written and its overall architecture is
-agreed. The databases and the first test are chosen, and the first two steps
-are being built. The decisions are in
+agreed. The first test on Cloud Run passed, and all the server's records go
+through the storage interface. Firestore is next. The decisions are in
 [#298](https://github.com/jim-bo/patina/issues/298).
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/7).
 
@@ -35,18 +35,25 @@ of them pass the same tests. Build order: the interface with SQLite only, then
 Firestore, then Postgres.
 
 The interface is `crates/patina-server/src/records.rs`, and the tests are
-`crates/patina-server/tests/records.rs`. It covers what is in `server.db`:
-accounts, sign-ins, groups, the list of projects, annotation history, reviews
-and the log of changes. Still tied to SQLite files on one machine:
+`crates/patina-server/tests/records.rs`. A new database has to supply four
+parts:
 
-- the contents of each project (`patina_core::ProjectStore`), which must also
-  take who made a change with each save, not set it beforehand;
-- the job list and the access log.
+| Part | What it holds | SQLite file |
+| --- | --- | --- |
+| Accounts and records | Sign-ins, groups, the list of projects, annotation history, reviews, the log of changes | `server.db` |
+| Project contents | Slides, datasets, tags, annotations and detections; who made a change goes with each change | One file a project |
+| Job list | Jobs, how far they got and how they ended | `jobs.db` |
+| Access log | Who looked at what | `access.db` |
 
-One thing to settle before Firestore: a request whose browser goes away is
-dropped at its next wait. SQLite answers without waiting, so nothing is dropped
-today. With a database across the network, a change and its line in the log must
-still both happen.
+To settle before Firestore, and before more than one copy of the API runs:
+
+- **Dropped requests.** A request whose browser goes away is dropped at its
+  next wait. SQLite answers without waiting, so nothing is dropped today. With
+  a database across the network, a change and its line in the log must still
+  both happen.
+- **What one copy keeps in memory.** The queue of jobs and which worker has
+  which job, the lock that keeps two changes to one project apart, and one-time
+  sign-in codes are in the server's memory. Several copies have to share them.
 
 | | Firestore (first after SQLite) | Postgres on Cloud SQL (fallback) |
 | --- | --- | --- |
@@ -55,6 +62,51 @@ still both happen.
 | To confirm before patient data | That Google's HIPAA agreement covers its MongoDB-compatible form | |
 
 Prices are estimates from 2026-12-23. There is no patient data at the start.
+
+## Caching
+
+Designed, not built, except where the table says so. For a server on Google
+Cloud whose viewers may be in a data centre of their own:
+
+| Job | On patina.bio (Cloudflare) | On Google Cloud | When |
+| --- | --- | --- | --- |
+| Keep every drawn tile | R2 | A private Cloud Storage bucket all copies share | From the start |
+| Repeat requests | Edge cache | A small cache in each copy's memory (built) | From the start |
+| Tiles near the viewer | Edge cache | An on-premise server, or Cloud CDN for viewers on the internet | When distance slows viewing |
+| Faster slide reads for jobs | Not used | Rapid Cache, fast disks in front of a bucket | When many jobs read the same slides |
+| Small data shared by copies | Not used | Memorystore, Google's Redis | Optional, later |
+
+- **Tiles can always be drawn again**, so old ones may expire. Deleting a slide
+  deletes its tiles too.
+- **Jobs read the original slides, not the tiles**, which are compressed for
+  viewing. Slides stay in the same region as the jobs. Results that take long
+  to make, such as cell outlines, are kept.
+- **Cloud CDN does not fit a closed network**: it needs a load balancer that
+  faces the internet. With patient data, images would also sit in Google's edge
+  caches, so the hospital has to agree first.
+- **Rapid Cache is untested with Cloud Run.** Google describes it for virtual
+  machines in the same zone.
+- **Redis is not where tiles go.** Memory for 213 GB of tiles, the estimate for
+  the public catalog zoomed out, lists at about $2,400 a month, against about $4
+  in a bucket.
+
+### An on-premise server
+
+A small Patina server inside the site's network, with a tile cache on its disk:
+
+1. A viewer asks it for a tile. If it has the tile, nothing crosses to Google.
+2. If not, it fetches the tile once and keeps it. For a slide stored on site it
+   draws the tile itself, and nothing leaves the building.
+3. When the disk is full, the least used tiles go first.
+
+Cached tiles are still patient images: the disk is encrypted, access checks and
+the access log are the same as on the main server, and a deleted slide's tiles
+are cleared. Several such servers could share a Redis cache, as an option. Jobs
+on slides that may not leave the site run next to them.
+
+Prices are list prices for Iowa from 2026-12-23
+([storage](https://cloud.google.com/storage/pricing),
+[Memorystore](https://cloud.google.com/memorystore/valkey/pricing)).
 
 ## The first test
 
@@ -96,10 +148,10 @@ slides on 4 machines of 4 CPUs and 8 GB in `us-east4`, then removed everything.
 | Most memory in use | 1.7 GB |
 | Cost | About $0.05, worked out from list prices, not read from a bill |
 
-For all slides that comes to 13.5 machine hours, or about 16 minutes on 50
-machines: about $4 of computing and $25 to send 209 GB to Cloudflare. Not
-tested: that many machines at once, and how fast the upload goes. The full run
-and the upload each need the owner's approval.
+For all slides that comes to 13.5 machine hours: about $4 of computing and $25
+to send 209 GB to Cloudflare. **Decided the same day:** the full run is built on
+Cloudflare Containers instead, where that traffic is within the plan's monthly
+allowance and the storage needs no key.
 
 ## Steps
 
@@ -108,8 +160,10 @@ and the upload each need the owner's approval.
 | 1. Common interface for places that run jobs | Done | [#222](https://github.com/jim-bo/patina/pull/222) |
 | 2. Choose the design and agree the first small test | Done | [#298](https://github.com/jim-bo/patina/issues/298) |
 | 3. Small tests on public slides, estimated at under $25 | First test passed; the others not started | |
-| 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319) |
-| 3b. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Done | [#286](https://github.com/jim-bo/patina/issues/286) |
+| 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319), [#337](https://github.com/jim-bo/patina/pull/337) |
+| 3b. Firestore behind the interface | Not started | |
+| 3c. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
+| 3d. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Done; the full run moves to Cloudflare | [#286](https://github.com/jim-bo/patina/issues/286) |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |
 
 ## Rules

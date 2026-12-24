@@ -1,0 +1,32 @@
+rule = "UNDO-1"
+title = "A drawn shape can be undone and redone, and a deleted one comes back"
+start = "multiplex"
+
+[[steps]]
+click = "Annotate #2"
+
+[[steps]]
+click = "Rectangle"
+
+[[steps]]
+drag_slide = [[0.3, 0.3], [0.5, 0.5]]
+expect = { "annotations" = 1 }
+
+[[steps]]
+key = "Cmd+Z"
+expect = { "annotations" = 0 }
+
+[[steps]]
+click = "Redo last change"
+expect = { "annotations" = 1 }
+
+[[steps]]
+run = { command = "edit.select-all" }
+
+[[steps]]
+key = "Delete"
+expect = { "annotations" = 0 }
+
+[[steps]]
+click = "Undo last change"
+expect = { "annotations" = 1 }
