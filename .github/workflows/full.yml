@@ -59,6 +59,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       everything: true
+      runners: github # nobody waits for these as for a pull request's own
 
   # The tests of every crate on macOS, on four machines (GitHub gives a free
   # account five at a time). scripts/test-plan.mjs shares them out.

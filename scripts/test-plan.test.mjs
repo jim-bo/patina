@@ -145,6 +145,8 @@ test("job outputs are what ci.yml reads", () => {
   const known = new Set(out.map((l) => l.split("=")[0]));
   const read = [...ci.matchAll(/steps\.plan\.outputs\.(\w+)/g)].map((m) => m[1]);
   assert.deepEqual([...read].sort(), [...known].sort());
+  // The other outputs, the machines, come from scripts/runners.mjs.
+  for (const [, name] of ci.matchAll(/(\w+): \$\{\{ steps\.runners\.outputs\.\1 \}\}/g)) known.add(name);
   for (const [, job] of ci.matchAll(/needs\.changes\.outputs\.(\w+)/g)) assert.ok(known.has(job), job);
 });
 
