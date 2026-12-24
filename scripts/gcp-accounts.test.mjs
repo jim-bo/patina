@@ -14,11 +14,11 @@ import { check, mostAMonth } from "./gcp-accounts.mjs";
 const script = fileURLToPath(new URL("gcp-accounts.mjs", import.meta.url));
 const SETTINGS = { site: "https://patina.bio", issuer: "https://t.us.auth0.com/", client_id: "abc", allowed_emails: ["@hospital.org"], help: "Write to us." };
 
-async function runWith({ args = ["--run"], open = false, dir, secret = "THE-CLIENT-SECRET" }) {
+async function runWith({ args = ["--run"], open = false, dir, secret = "THE-CLIENT-SECRET", site = SETTINGS.site }) {
   const http = createServer((req, res) => res.writeHead(open || req.headers["x-patina-proxy-secret"] === "THE-PROXY-SECRET" ? 200 : 403).end("{}"));
   await new Promise((done) => http.listen(0, "127.0.0.1", done));
   for (const d of ["bin", "tmp", "there"]) mkdirSync(join(dir, d), { recursive: true });
-  writeFileSync(join(dir, "settings.json"), JSON.stringify(SETTINGS));
+  writeFileSync(join(dir, "settings.json"), JSON.stringify({ ...SETTINGS, site }));
   writeFileSync(
     join(dir, "bin/gcloud"),
     `#!/bin/bash
@@ -78,6 +78,15 @@ test("it is set up once, then brought up to date", inFolder(async (dir) => {
   const stop = await runWith({ dir, args: ["--stop"] });
   assert.ok(stop.calls.some((c) => c.startsWith("run services delete patina-accounts ")));
   for (const r of [first, again, stop]) assert.ok(!r.calls.some((c) => /databases delete|storage rm|secrets delete/.test(c)), "people's projects are never deleted");
+}));
+
+test("for the staging copy, it says how to switch on that one", inFolder(async (dir) => {
+  const site = "https://main-patina-staging.example.workers.dev";
+  const r = await runWith({ dir, site });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.settings.includes(`public_url = "${site}"`));
+  assert.match(r.stdout, /STAGING_ACCOUNTS_ORIGIN[^]*preview secret put ACCOUNTS_SECRET --name main /);
+  assert.doesNotMatch(r.stdout, /wrangler\.jsonc| wrangler secret put/);
 }));
 
 test("a server that answers anyone fails the run", inFolder(async (dir) => {
