@@ -339,6 +339,44 @@ node scripts/warm-catalog.mjs --bucket patina-public --from /big/disk/packs
 It uploads only what R2 does not have, and only whole packs of the current
 renderer that belong to slides the site shows, up to the storage limit.
 
+### On Cloudflare
+
+The workflow **Prepare the catalog's slides**
+(`.github/workflows/view-only-catalog.yml`) makes the same packs on Cloudflare
+Containers, beside the storage they go to. Start it by hand from the Actions
+tab. As it stands it only counts and estimates; its boxes choose more:
+
+| `run` | `live` | What happens |
+| --- | --- | --- |
+| | | Says what a trial would do and cost |
+| x | | A trial: 100 slides on 4 machines into a bucket of its own, checked and deleted again |
+| | x | Counts the slides the site has no pack of, and what they would cost |
+| x | x | Makes those on 40 machines and stores them where the site reads them |
+
+It costs money, and with `live` it changes the site, so ask the owner before
+each run. It puts up a Worker of its own (`warm-containers/`, `patina-warm`),
+which answers only that run, and removes it at the end; the site and its tile
+server are not redeployed. `scripts/warm-containers.mjs` hands the slides out,
+tries failures again, checks what is stored and reports the time and cost.
+Packs are stored as they are made, so a run that stops loses nothing and the
+next one goes on from there. It starts no more slides after 10 minutes for a
+trial or an hour with `live`, and stops at 290 GB.
+
+### On Google Cloud
+
+`scripts/gcp-warm-catalog.mjs` tries the same work on Google Cloud Run: many
+machines at once, each making its share of the slides
+(`deploy/cloudflare/warm-cloud-run/task.sh`) into a private bucket. It is
+only a trial of 100 slides that measures the time and works out the cost of all
+of them. It then removes everything it made, and uploads nothing to the site.
+For the site itself Cloudflare is cheaper: Google charges about $25 to send the
+packs there.
+
+```sh
+node scripts/gcp-warm-catalog.mjs          # what it would do and cost
+node scripts/gcp-warm-catalog.mjs --run    # costs money: ask the owner first
+```
+
 ### Limits
 
 Set in `wrangler.jsonc`:
