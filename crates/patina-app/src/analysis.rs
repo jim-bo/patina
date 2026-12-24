@@ -1418,7 +1418,8 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
             egui::TextEdit::singleline(&mut state.filter)
                 .hint_text("Filter columns")
                 .desired_width(140.0),
-        );
+        )
+        .accessible_name("Filter columns");
         ui.separator();
         if ui.button("Export CSV…").clicked() {
             edits.push(("detections.export-csv", json!({})));
@@ -1891,23 +1892,26 @@ fn stardist_rows(
     if wants_channel && !channels.is_empty() {
         channel_combo(ui, "channel", "Nuclear channel", &mut d.channel, channels);
     }
-    ui.label("Pixel size (µm)");
+    let l = ui.label("Pixel size (µm)");
     ui.add(
         egui::DragValue::new(&mut d.pixel_size_um)
             .range(0.1..=10.0)
             .speed(0.01),
-    );
+    )
+    .labelled_by(l.id);
     ui.end_row();
-    ui.label("Probability threshold");
-    ui.add(egui::Slider::new(&mut d.prob_threshold, 0.05..=0.95));
+    let l = ui.label("Probability threshold");
+    ui.add(egui::Slider::new(&mut d.prob_threshold, 0.05..=0.95))
+        .labelled_by(l.id);
     ui.end_row();
-    ui.label("Cell expansion (µm)");
+    let l = ui.label("Cell expansion (µm)");
     ui.add(
         egui::DragValue::new(&mut d.cell_expansion_um)
             .range(0.0..=50.0)
             .speed(0.1),
     )
-    .on_hover_text("Grow cells this far around each nucleus; 0 for nuclei only");
+    .on_hover_text("Grow cells this far around each nucleus; 0 for nuclei only")
+    .labelled_by(l.id);
     ui.end_row();
 }
 
@@ -1932,21 +1936,24 @@ fn cellpose_rows(ui: &mut egui::Ui, d: &mut DetectDraft, channels: &[String]) {
             .labelled_by(label.id);
         ui.end_row();
     }
-    ui.label("Cell diameter (µm)");
+    let l = ui.label("Cell diameter (µm)");
     ui.add(
         egui::DragValue::new(&mut d.diameter_um)
             .range(2.0..=200.0)
             .speed(0.1),
     )
-    .on_hover_text("Typical cell diameter; the slide is read so cells are about 30 pixels across");
+    .on_hover_text("Typical cell diameter; the slide is read so cells are about 30 pixels across")
+    .labelled_by(l.id);
     ui.end_row();
-    ui.label("Cell probability threshold");
+    let l = ui.label("Cell probability threshold");
     ui.add(egui::Slider::new(&mut d.cellprob_threshold, -6.0..=6.0))
-        .on_hover_text("Lower finds more and larger cells");
+        .on_hover_text("Lower finds more and larger cells")
+        .labelled_by(l.id);
     ui.end_row();
-    ui.label("Flow threshold");
+    let l = ui.label("Flow threshold");
     ui.add(egui::Slider::new(&mut d.flow_threshold, 0.0..=3.0))
-        .on_hover_text("Largest flow error a cell may have; higher keeps more cells, 0 keeps all");
+        .on_hover_text("Largest flow error a cell may have; higher keeps more cells, 0 keeps all")
+        .labelled_by(l.id);
     ui.end_row();
 }
 

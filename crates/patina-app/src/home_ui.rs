@@ -644,7 +644,8 @@ fn server_home_page(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: 
                 egui::TextEdit::singleline(&mut filter)
                     .hint_text("Filter projects")
                     .desired_width(180.0),
-            );
+            )
+            .accessible_name("Filter projects");
         }
         if !read_only && inline {
             new_project_field(ui, server, pending);

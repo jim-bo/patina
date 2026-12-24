@@ -187,6 +187,7 @@ pub fn panel(
                         if ui
                             .small_button("×")
                             .on_hover_text("Delete population")
+                            .accessible_name(format!("Delete population {}", p.name))
                             .clicked()
                         {
                             edits.push(("population.delete", json!({"name": p.name})));
@@ -210,7 +211,8 @@ pub fn panel(
                     egui::TextEdit::singleline(&mut st.pop_name)
                         .hint_text("Name")
                         .desired_width(140.0),
-                );
+                )
+                .accessible_name("Population name");
                 let ok = !st.pop_name.trim().is_empty() && !sel.is_empty();
                 if ui
                     .add_enabled(ok, egui::Button::new("Save selection"))
@@ -385,7 +387,9 @@ fn plot_header(ui: &mut egui::Ui, p: &PlotSpec, cols: &[String], edits: &mut Vec
                             edits.push(("stats.set-plot", json!({"id": p.id, key: c})));
                         }
                     }
-                });
+                })
+                .response
+                .accessible_name(format!("Plot {key}"));
         };
         match p.kind {
             PlotKind::Histogram => pick(ui, format!("plot-x-{}", p.id), p.x.as_ref(), "x", edits),
@@ -399,7 +403,12 @@ fn plot_header(ui: &mut egui::Ui, p: &PlotSpec, cols: &[String], edits: &mut Vec
             }
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("×").on_hover_text("Close plot").clicked() {
+            if ui
+                .small_button("×")
+                .on_hover_text("Close plot")
+                .accessible_name("Close plot")
+                .clicked()
+            {
                 edits.push(("stats.close-plot", json!({"id": p.id})));
             }
             if p.kind != PlotKind::Heatmap {
@@ -871,6 +880,12 @@ fn density_controls(
                 for (k, l) in &options {
                     ui.selectable_value(val, k.clone(), l);
                 }
+            })
+            .response
+            .accessible_name(if salt == "density-cells" {
+                "Cells"
+            } else {
+                "Positive"
             });
     };
     egui::Grid::new("density-form")
@@ -895,7 +910,8 @@ fn density_controls(
                 egui::DragValue::new(&mut st.density_radius)
                     .range(5.0..=2000.0)
                     .suffix(" µm"),
-            );
+            )
+            .accessible_name("Radius");
             ui.end_row();
         });
     let query_of = |k: &str| -> Value {
@@ -925,7 +941,11 @@ fn density_controls(
     for l in &ex.densities {
         ui.horizontal(|ui| {
             let mut vis = l.visible;
-            if ui.checkbox(&mut vis, "").changed() {
+            if ui
+                .checkbox(&mut vis, "")
+                .accessible_name(format!("Show {}", l.name))
+                .changed()
+            {
                 edits.push(("density.set", json!({"id": l.id, "visible": vis})));
             }
             ui.label(&l.name).on_hover_text(format!(
@@ -935,7 +955,11 @@ fn density_controls(
                 l.radius_um
             ));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("×").clicked() {
+                if ui
+                    .small_button("×")
+                    .accessible_name(format!("Remove {}", l.name))
+                    .clicked()
+                {
                     edits.push(("density.remove", json!({"id": l.id})));
                 }
                 if ui

@@ -1498,7 +1498,8 @@ fn note_card(
                         egui::TextEdit::multiline(text)
                             .desired_rows(2)
                             .desired_width(f32::INFINITY),
-                    );
+                    )
+                    .accessible_name("Note");
                     ui.horizontal(|ui| {
                         save = ui.button("Save").clicked();
                         cancel = ui.button("Cancel").clicked();
@@ -1625,11 +1626,13 @@ fn note_card(
                 }
                 let draft = st.replies.entry(note.id.clone()).or_default();
                 ui.horizontal(|ui| {
-                    let edit = ui.add(
-                        egui::TextEdit::singleline(draft)
-                            .hint_text("Reply…")
-                            .desired_width(ui.available_width() - 60.0),
-                    );
+                    let edit = ui
+                        .add(
+                            egui::TextEdit::singleline(draft)
+                                .hint_text("Reply…")
+                                .desired_width(ui.available_width() - 60.0),
+                        )
+                        .accessible_name("Reply");
                     let send = ui.button("Send").clicked()
                         || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                     if send && !draft.trim().is_empty() {

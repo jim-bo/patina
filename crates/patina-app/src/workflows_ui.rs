@@ -704,7 +704,11 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, examples: &str, pending: &mut Vec<Ed
             }
             "number" => {
                 let mut n = cur.as_f64().unwrap_or(0.0);
-                if ui.add(egui::DragValue::new(&mut n)).changed() {
+                if ui
+                    .add(egui::DragValue::new(&mut n))
+                    .accessible_name(&question)
+                    .changed()
+                {
                     task.answers.insert(id.clone(), json!(n));
                 }
             }
@@ -712,6 +716,7 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, examples: &str, pending: &mut Vec<Ed
                 let mut s = cur.as_str().unwrap_or_default().to_owned();
                 if ui
                     .add(egui::TextEdit::singleline(&mut s).id_salt(("task-text", &task.step, &id)))
+                    .accessible_name(&question)
                     .changed()
                 {
                     task.answers.insert(id.clone(), json!(s));

@@ -175,6 +175,7 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             if ui
                 .add_enabled(why.is_none(), egui::Button::new("+").small())
                 .on_hover_text(format!("New {}", w.group_lc))
+                .accessible_name(format!("New {}", w.group_lc))
                 .on_disabled_hover_text(why.unwrap_or_default())
                 .clicked()
             {
@@ -183,10 +184,12 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         });
     });
     if !p.ui.new_dataset.is_empty() {
-        let r = ui.add(
-            egui::TextEdit::singleline(&mut p.ui.new_dataset)
-                .hint_text(format!("{} name", w.group)),
-        );
+        let r = ui
+            .add(
+                egui::TextEdit::singleline(&mut p.ui.new_dataset)
+                    .hint_text(format!("{} name", w.group)),
+            )
+            .accessible_name(format!("{} name", w.group));
         if r.lost_focus() {
             if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !p.ui.new_dataset.trim().is_empty()
             {
@@ -205,7 +208,9 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         if let Some((id, draft)) = &mut p.ui.renaming
             && *id == d.id
         {
-            let r = ui.text_edit_singleline(draft);
+            let r = ui
+                .text_edit_singleline(draft)
+                .accessible_name(format!("New name for {}", d.name));
             r.request_focus();
             if r.lost_focus() {
                 if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -339,6 +344,7 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
                     .hint_text("Filter by name")
                     .desired_width(160.0),
             )
+            .accessible_name("Filter by name")
             .changed()
         {
             p.query.filter.name = (!name.is_empty()).then_some(name);
@@ -438,7 +444,8 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
             let room = ui.available_width() - 8.0;
             ui.spacing_mut().slider_width = room.clamp(40.0, ui.spacing().slider_width);
             ui.add(egui::Slider::new(&mut p.ui.thumb_size, 80.0..=256.0).show_value(false))
-                .on_hover_text("Thumbnail size");
+                .on_hover_text("Thumbnail size")
+                .accessible_name("Thumbnail size");
         }
         ui.weak(format!("{} of {}", p.visible.len(), p.slides.len()));
     });
@@ -463,7 +470,9 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
                                     changed = true;
                                 }
                             }
-                        });
+                        })
+                        .response
+                        .accessible_name(format!("Filter {}: key", i + 1));
                     egui::ComboBox::from_id_salt(("kv-op", i))
                         .width(40.0)
                         .selected_text(c.op.symbol())
@@ -474,15 +483,22 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
                                     changed = true;
                                 }
                             }
-                        });
+                        })
+                        .response
+                        .accessible_name(format!("Filter {}: comparison", i + 1));
                     if c.op != Op::Exists
                         && ui
                             .add(egui::TextEdit::singleline(&mut c.value).desired_width(70.0))
+                            .accessible_name(format!("Filter {}: value", c.key))
                             .changed()
                     {
                         changed = true;
                     }
-                    if ui.small_button("×").clicked() {
+                    if ui
+                        .small_button("×")
+                        .accessible_name(format!("Remove filter {}", c.key))
+                        .clicked()
+                    {
                         remove_cond = Some(i);
                     }
                 });
@@ -1175,8 +1191,10 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
             .num_columns(2)
             .max_col_width(field)
             .show(ui, |ui| {
-                ui.label("Name");
-                let r = ui.add(egui::TextEdit::singleline(&mut p.ui.name).desired_width(field));
+                let l = ui.label("Name");
+                let r = ui
+                    .add(egui::TextEdit::singleline(&mut p.ui.name).desired_width(field))
+                    .labelled_by(l.id);
                 if r.lost_focus() && p.ui.name.trim() != s.name && !p.ui.name.trim().is_empty() {
                     pending.push((
                         "project.update-slide",
@@ -1210,10 +1228,11 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
                     ui.label(sr.to_string());
                     ui.end_row();
                 }
-                ui.label("Pixel size");
+                let l = ui.label("Pixel size");
                 ui.horizontal(|ui| {
                     let r = ui
-                        .add(egui::TextEdit::singleline(&mut p.ui.pixel_size).desired_width(80.0));
+                        .add(egui::TextEdit::singleline(&mut p.ui.pixel_size).desired_width(80.0))
+                        .labelled_by(l.id);
                     ui.label("µm");
                     if r.lost_focus() {
                         let v: Vec<f64> =
@@ -1257,10 +1276,13 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
                 });
                 ui.end_row();
                 if !s.channel_names.is_empty() {
-                    ui.label("Channels");
-                    let r = ui.add(
-                        egui::TextEdit::singleline(&mut p.ui.channel_names).desired_width(field),
-                    );
+                    let l = ui.label("Channels");
+                    let r = ui
+                        .add(
+                            egui::TextEdit::singleline(&mut p.ui.channel_names)
+                                .desired_width(field),
+                        )
+                        .labelled_by(l.id);
                     if r.lost_focus() {
                         let names = split_commas(&p.ui.channel_names);
                         if names != s.shown_channel_names() && names.len() == s.channel_names.len()
@@ -1281,12 +1303,14 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
                 ));
                 ui.end_row();
             });
-        ui.label("Description");
-        let r = ui.add(
-            egui::TextEdit::multiline(&mut p.ui.description)
-                .desired_rows(2)
-                .desired_width(f32::INFINITY),
-        );
+        let l = ui.label("Description");
+        let r = ui
+            .add(
+                egui::TextEdit::multiline(&mut p.ui.description)
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY),
+            )
+            .labelled_by(l.id);
         if r.lost_focus() && p.ui.description != s.description {
             pending.push((
                 "project.update-slide",
@@ -1324,7 +1348,10 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
                             ui.close();
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text(format!("Add to a {}", w.group_lc))
+                .accessible_name(format!("Add to a {}", w.group_lc));
             }
         });
     });
@@ -1387,11 +1414,13 @@ fn tags_section(
                 pending.push(("project.tag", json!({ "slides": list(ids), "remove": [t] })));
             }
         }
-        let r = ui.add(
-            egui::TextEdit::singleline(&mut p.ui.new_tag)
-                .hint_text("Add tag")
-                .desired_width(90.0),
-        );
+        let r = ui
+            .add(
+                egui::TextEdit::singleline(&mut p.ui.new_tag)
+                    .hint_text("Add tag")
+                    .desired_width(90.0),
+            )
+            .accessible_name("Add tag");
         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             let add = split_commas(&p.ui.new_tag);
             if !add.is_empty() {
@@ -1450,7 +1479,11 @@ fn kv_section(
                         // is a fact about the file: it comes back on the
                         // next read, so it has no remove button.
                         if kv.source != patina_core::SOURCE_READER
-                            && ui.small_button("×").on_hover_text("Remove").clicked()
+                            && ui
+                                .small_button("×")
+                                .on_hover_text("Remove")
+                                .accessible_name(format!("Remove {}", kv.key))
+                                .clicked()
                         {
                             pending.push((
                             "project.remove-metadata",
@@ -1467,12 +1500,14 @@ fn kv_section(
             egui::TextEdit::singleline(&mut p.ui.new_key)
                 .hint_text("Key")
                 .desired_width(80.0),
-        );
+        )
+        .accessible_name("Key");
         ui.add(
             egui::TextEdit::singleline(&mut p.ui.new_value)
                 .hint_text("Value")
                 .desired_width(90.0),
-        );
+        )
+        .accessible_name("Value");
         if ui.button("Add").clicked() && !p.ui.new_key.trim().is_empty() {
             let mut pairs = serde_json::Map::new();
             pairs.insert(
@@ -1654,13 +1689,13 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
                             for x in &p.datasets {
                                 ui.selectable_value(&mut d.dataset, x.id.clone(), &x.name);
                             }
-                        });
+                        }).response.accessible_name(w.group);
                     ui.end_row();
-                    ui.label(format!("or new {}", w.group_lc));
-                    ui.text_edit_singleline(&mut d.new_dataset);
+                    let l = ui.label(format!("or new {}", w.group_lc));
+                    ui.text_edit_singleline(&mut d.new_dataset).labelled_by(l.id);
                     ui.end_row();
-                    ui.label("Tags");
-                    ui.add(egui::TextEdit::singleline(&mut d.tags).hint_text("comma separated"));
+                    let l = ui.label("Tags");
+                    ui.add(egui::TextEdit::singleline(&mut d.tags).hint_text("comma separated")).labelled_by(l.id);
                     ui.end_row();
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1710,7 +1745,9 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
                                             d.refresh = true;
                                         }
                                     }
-                                });
+                                })
+                                .response
+                                .accessible_name("Slides are named in column");
                             ui.weak(format!("(by {})", plan["match_by"].as_str().unwrap_or("")));
                         });
                         let matched = plan["matched"].as_array().map_or(0, Vec::len);
@@ -1774,10 +1811,12 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
     if let Some((from, to)) = &mut p.ui.relink_dialog {
         let mut close = crate::dialog::escape(ctx);
         crate::dialog::window("Relink moved slides", ctx).show(ctx, |ui| {
-            ui.label("Slides whose path starts with");
-            ui.add(egui::TextEdit::singleline(from).desired_width(360.0));
-            ui.label("now live under");
-            ui.add(egui::TextEdit::singleline(to).desired_width(360.0));
+            let l = ui.label("Slides whose path starts with");
+            ui.add(egui::TextEdit::singleline(from).desired_width(360.0))
+                .labelled_by(l.id);
+            let l = ui.label("now live under");
+            ui.add(egui::TextEdit::singleline(to).desired_width(360.0))
+                .labelled_by(l.id);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(crate::theme::primary_button("Relink")).clicked() {
                     pending.push(("project.relink", json!({ "from": from, "to": to })));

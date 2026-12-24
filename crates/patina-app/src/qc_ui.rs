@@ -232,7 +232,7 @@ pub fn dialog(
                         dlg.min_part = size(v);
                     }
                 }
-                ui.add(egui::TextEdit::singleline(&mut dlg.min_part).desired_width(56.0));
+                ui.add(egui::TextEdit::singleline(&mut dlg.min_part).desired_width(56.0)).accessible_name("Smallest piece that counts, in mm²");
                 ui.label("mm²");
             });
             let min = Options::from_value(&json!(dlg.min_part)).ok();

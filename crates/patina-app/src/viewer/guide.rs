@@ -1021,12 +1021,13 @@ fn card_foot(
     report: &mut Option<String>,
 ) {
     if let Some(text) = &mut run.note {
-        ui.label("What is wrong? Saved on this computer with a picture of the window.");
+        let l = ui.label("What is wrong? Saved on this computer with a picture of the window.");
         ui.add(
             egui::TextEdit::multiline(text)
                 .desired_rows(2)
                 .desired_width(f32::INFINITY),
-        );
+        )
+        .labelled_by(l.id);
         let mut cancel = false;
         ui.horizontal(|ui| {
             if ui.button("Save report").clicked() {

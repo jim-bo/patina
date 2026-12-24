@@ -246,7 +246,7 @@ try {
     await waitFor(page, () => window.patina.page().slide.display.channels[0].visible === false, undefined, 10000);
     await card.getByRole("group", { name: "Show a channel" }).getByRole("button", { name: first.name }).click();
     await waitFor(page, () => window.patina.page().slide.display.channels[0].visible === true, undefined, 10000);
-    await setRange(card.getByRole("slider", { name: `${first.name} darkest value` }), 400);
+    await setRange(card.getByRole("slider", { name: `${first.name}: black at` }), 400);
     await waitFor(page, (m) => Math.abs(window.patina.page().slide.display.channels[0].min - m) > 1, first.min, 10000);
     await shot(page, "display-multiplex");
 
