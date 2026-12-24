@@ -47,7 +47,7 @@ esac
   }
 }
 
-const PASSES = `case "$*" in *--ignored*) echo 'measured {"add_slide_ms":7.0}' ;; *) echo "test a ... ok"; echo "test result: ok. 51 passed; 0 failed; 1 ignored" ;; esac`;
+const PASSES = `case "$*" in *--ignored*) echo 'measured {"add_slide_ms":7.0}' ;; *) echo "test a ... ok"; echo "test c ... ok"; echo "test result: ok. 2 passed; 0 failed; 1 ignored" ;; esac`;
 const FAILS = `echo "test records::mongodb::b ... FAILED"; echo "the reason"; echo "test result: FAILED. 50 passed; 1 failed; 1 ignored"; exit 101`;
 
 function allGone(r) {
@@ -64,13 +64,16 @@ test("the figures", () => {
   assert.ok(a.startsWith("mongodb://u.us-east4.firestore.goog:443/db?loadBalanced=true"), a);
   assert.throws(() => address({}, "db"));
   assert.equal(results("Killed").finished, false);
+  // Stopped halfway, after the measuring had ended well.
+  const cut = results("test result: ok. 1 passed\nmeasured {\"a\":1}\n== tests\ntest b ... FAILED\ntest c ... ok\nexit 124\n");
+  assert.deepEqual(cut, { finished: false, passed: 1, failed: 1, failures: ["b"], measured: { a: 1 } });
 });
 
 test("a run says what passed and removes everything", () => {
   const r = runWith(null, PASSES);
   assert.equal(r.status, 0, r.stderr);
   const said = JSON.parse(r.stdout.slice(r.stdout.indexOf("{")));
-  assert.deepEqual([said.finished, said.passed, said.failed, said.measured.add_slide_ms], [true, 51, 0, 7]);
+  assert.deepEqual([said.finished, said.passed, said.failed, said.measured.add_slide_ms], [true, 2, 0, 7]);
   allGone(r);
   assert.ok(r.calls.some((c) => c.startsWith("firestore databases delete --database=patina-firestore-test-")));
   const job = r.calls.find((c) => c.startsWith("run jobs create"));

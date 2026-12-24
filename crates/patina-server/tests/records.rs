@@ -2055,6 +2055,17 @@ mod mongodb {
         use std::time::Instant;
 
         tokio::runtime::Runtime::new().unwrap().block_on(async {
+            // With all indexes, as a server does, and then again.
+            let uri = std::env::var("PATINA_TEST_MONGODB").unwrap();
+            let name = std::env::var("PATINA_TEST_DATABASE")
+                .unwrap_or_else(|_| format!("patina-test-{}-start", std::process::id()));
+            let start = Instant::now();
+            Mongo::open(&uri, &name).await.unwrap();
+            let first_start = start.elapsed().as_secs_f64();
+            let start = Instant::now();
+            Mongo::open(&uri, &name).await.unwrap();
+            let next_start = start.elapsed().as_secs_f64();
+
             let (d, _dir) = docs().await;
             // A few to open the connections.
             for _ in 0..3 {
@@ -2092,6 +2103,8 @@ mod mongodb {
             println!(
                 "measured {}",
                 json!({
+                    "first_start_s": first_start.round(),
+                    "next_start_ms": ms(next_start),
                     "access_log_entry_ms": ms(one),
                     "access_log_entries_a_second": many.round(),
                     "add_slide_ms": ms(add),
