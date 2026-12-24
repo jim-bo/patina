@@ -498,7 +498,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `server.sign-in` | Sign in to a server… | yes |  | desktop only | Sign in to a Patina server with a login and password. The server is remembered, so its projects show under Sources next time. |
+| `server.sign-in` | Sign in to a server… | yes |  | desktop only | Sign in to a Patina server with a login and password. The server is remembered, so Home lists it next time. |
 | `server.sign-in-guest` | Try a server as a guest | yes |  |  | Sign in to a server that offers guest access (sign_in includes "guest" in server.sign-in-methods) as a new guest account with no password. Guests' projects are deleted after they go unused. |
 | `server.open-view-only` | Open a view-only site | yes |  |  | Open a view-only Patina site (anonymous is true in server.sign-in-methods): no account, no sign-in; its projects can be looked at but not changed. It is remembered like a server. |
 | `server.sign-in-methods` | Sign-in methods | yes | yes |  | What a server offers for signing in, before signing in: password and single sign-on, with each provider's id and label; anonymous is true for a view-only site that needs no sign-in (server.open-view-only), read_only when it takes no changes. |

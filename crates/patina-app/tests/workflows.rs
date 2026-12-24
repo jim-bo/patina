@@ -158,10 +158,10 @@ fn workflows_menu_shows_templates_and_my_work() {
     let mine = h.query_all_by_label("C-17").count();
     // The start screen and the window both list it.
     assert!(mine >= 2, "C-17 shown {mine} times");
-    // "This computer" heads the window's list as well as the sources.
-    assert_eq!(h.query_all_by_label("This computer").count(), 2);
+    // "This computer" heads the window's list.
+    assert_eq!(h.query_all_by_label("This computer").count(), 1);
     shot(&mut h, "workflow-my-work.png");
     run(&mut h, "workflow.my-work", json!({"close": true}));
     settle(&mut h);
-    assert_eq!(h.query_all_by_label("This computer").count(), 1);
+    assert_eq!(h.query_all_by_label("This computer").count(), 0);
 }

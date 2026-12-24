@@ -287,9 +287,19 @@ fn signed_in_servers_are_remembered() {
     let servers = run(&mut h, "server.list", json!({}));
     assert_eq!(servers[0]["signed_in"], true, "{servers}");
     assert_eq!(servers[0]["login"], "bob", "{servers}");
-    // The start screen lists it as a source.
-    h.get_by_label("This computer");
-    h.get_by_label("Lab server");
+    // Home's title is the way there and back.
+    let title = |place: &str| format!("{place}, choose where your projects are");
+    h.get_by_label(&title("This computer")).click();
+    h.run_steps(3);
+    h.get_by_label_contains("signed in as bob").click();
+    settle(&mut h);
+    h.get_by_label("Biopsies");
+    h.get_by_label(&title("Lab server")).click();
+    h.run_steps(3);
+    h.get_by_label_contains("This computer: ").click();
+    settle(&mut h);
+    h.get_by_label(&title("This computer"));
+    assert!(h.query_by_label("Biopsies").is_none());
     // Signing out forgets it.
     run(
         &mut h,

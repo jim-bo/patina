@@ -159,8 +159,8 @@ system browser, where the provider's own page (with its single sign-on
 cookie, password manager and MFA) does the rest; the app listens on
 `127.0.0.1` for the answer and exchanges a one-time code with PKCE, so
 nothing secret passes through the browser's address bar for long and no
-client secret ships with the app. The Sources list shows *Finish signing in
-in your browser* until then. Tokens are kept in the macOS Keychain, the
+client secret ships with the app. Home shows *Finish signing in in your
+browser* until then. Tokens are kept in the macOS Keychain, the
 Windows Credential Manager or the Secret Service (GNOME Keyring, KWallet);
 `servers.json` keeps only the address and login. Where there is no
 credential store, the token stays in `servers.json`, readable only by you.
