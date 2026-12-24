@@ -1,5 +1,8 @@
 # Running a public server
 
+For a server inside your own network, see
+[Patina on your own hardware](on-premise.md).
+
 This page sets up a public Patina server on a small virtual machine behind
 Cloudflare, the way the demo at `patina.bio` runs:
 
@@ -141,10 +144,10 @@ sudo chmod +x /opt/patina/backup.sh
 ( crontab -l 2>/dev/null; echo "17 3 * * * /opt/patina/backup.sh /opt/patina/data r2:patina-backups/nightly" ) | crontab -
 ```
 
-The script takes consistent copies of `server.db` and every project file
-while the server runs, and keeps one folder per weekday. DICOM files and
-de-identified copies are kept once, in `files/`, and only new ones are sent
-each night. One deleted on the server stays in `files-removed/` for a week.
+The script takes consistent copies of `server.db`, the job list, the access log
+and every project file while the server runs, and keeps one folder per weekday.
+DICOM files and de-identified copies are kept once, in `files/`, and only new
+ones are sent each night. One deleted on the server stays in `files-removed/` for a week.
 Slides Patina reads from slide folders or buckets are not in the backup.
 
 The backup holds patient data when the server does: give the bucket the same

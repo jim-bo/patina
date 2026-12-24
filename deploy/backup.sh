@@ -25,15 +25,18 @@ SNAP=$(mktemp -d)
 trap 'rm -rf "$SNAP"' EXIT
 
 # SQLite's online backup gives a consistent copy while the server runs:
-# server.db, the access log and every project file.
+# server.db, the job list, the access log and every project file.
 mkdir -p "$SNAP/projects"
 sqlite3 "$DATA/server.db" ".backup '$SNAP/server.db'"
-if [ -f "$DATA/access.db" ]; then
-  sqlite3 "$DATA/access.db" ".backup '$SNAP/access.db'"
-fi
+for f in access.db jobs.db; do
+  [ -f "$DATA/$f" ] || continue
+  sqlite3 "$DATA/$f" ".backup '$SNAP/$f'"
+done
 if [ -d "$DATA/projects" ]; then
   for f in "$DATA"/projects/*; do
     [ -f "$f" ] || continue
+    # What SQLite keeps beside an open project; .backup reads it by itself.
+    case $f in *-wal | *-shm | *-journal) continue ;; esac
     sqlite3 "$f" ".backup '$SNAP/projects/$(basename "$f")'"
   done
 fi

@@ -1,0 +1,28 @@
+
+# Sign-in through Keycloak.
+# Passwords kept by Patina work for administrators only, as the way in when
+# Keycloak is down.
+[auth]
+disable_passwords = true
+
+[[auth.oidc]]
+id = "keycloak"
+label = "Sign in"
+issuer = "ISSUER"
+client_id = "patina"
+client_secret_file = "/secrets/oidc.secret"
+ca_file = "CA_FILE"
+# Only people in one of these Keycloak groups may sign in.
+required_groups = ["patina-users", "patina-admins"]
+
+[[auth.oidc.map]]
+claim = "patina-admins"
+admin = true
+
+# A Keycloak group "lab-breast" makes the Patina group "breast", with its
+# members in it.
+[[auth.oidc.map]]
+claim_prefix = "lab-"
+group = "{suffix}"
+create = true
+level = "read-annotate"
