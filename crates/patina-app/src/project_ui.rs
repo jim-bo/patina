@@ -11,7 +11,7 @@ use patina_api::{Value, json};
 use patina_core::project::{KvCondition, Op, Scope, Slide};
 
 use crate::annotate::Edit;
-use crate::project::Session;
+use crate::project::{ConfirmDelete, Session};
 use patina_core::Action;
 
 const ERROR: Color32 = crate::theme::tokens::ERROR;
@@ -266,14 +266,18 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 ui.close();
             }
             if ui
-                .button(format!("Delete {} (slides stay)", w.group_lc))
+                .button(format!("Delete {} (slides stay)…", w.group_lc))
                 .on_hover_text(format!(
                     "Slides in no other {} move to {}",
                     w.group_lc, w.ungrouped
                 ))
                 .clicked()
             {
-                pending.push(("project.delete-dataset", json!({ "dataset": d.id })));
+                p.ui.confirm_delete = Some(ConfirmDelete::Dataset {
+                    id: d.id.clone(),
+                    name: d.name.clone(),
+                    slides: d.slide_count,
+                });
                 ui.close();
             }
         });
@@ -314,8 +318,11 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             ));
         }
         r.context_menu(|ui| {
-            if ui.button("Delete tag").clicked() {
-                pending.push(("project.delete-tag", json!({ "tag": t.name })));
+            if ui.button("Delete tag…").clicked() {
+                p.ui.confirm_delete = Some(ConfirmDelete::Tag {
+                    name: t.name.clone(),
+                    slides: t.slide_count,
+                });
                 ui.close();
             }
         });
@@ -1596,8 +1603,61 @@ fn many_details(ui: &mut Ui, p: &mut Session, n: usize, pending: &mut Vec<Edit>)
     }
 }
 
-/// The add-slides, CSV preview, relink and remove dialogs.
+/// Deleting a tag or a dataset can't be undone, so ask, and say how much it
+/// touches.
+fn confirm_delete(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
+    let Some(what) = p.ui.confirm_delete.clone() else {
+        return;
+    };
+    let w = p.words();
+    let count = |n: usize| format!("{n} slide{}", if n == 1 { "" } else { "s" });
+    let (kind, name, effect, edit) = match what {
+        ConfirmDelete::Tag { name, slides } => (
+            "tag",
+            name.clone(),
+            format!("It comes off {}. The slides stay.", count(slides)),
+            ("project.delete-tag", json!({ "tag": name })),
+        ),
+        ConfirmDelete::Dataset { id, name, slides } => (
+            w.group_lc,
+            name,
+            format!(
+                "It holds {}. They stay; those in no other {} move to {}.",
+                count(slides),
+                w.group_lc,
+                w.ungrouped
+            ),
+            ("project.delete-dataset", json!({ "dataset": id })),
+        ),
+    };
+    let mut close = crate::dialog::escape(ctx);
+    crate::dialog::window(format!("Delete the {kind} \"{name}\"?"), ctx)
+        .resizable(false)
+        .show(ctx, |ui| {
+            ui.label(effect);
+            ui.label("This can't be undone.");
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .add(crate::theme::primary_button(format!("Delete the {kind}")))
+                    .clicked()
+                {
+                    pending.push(edit);
+                    close = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    close = true;
+                }
+            });
+        });
+    if close {
+        p.ui.confirm_delete = None;
+    }
+}
+
+/// The add-slides, CSV preview, relink, remove and delete dialogs.
 pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
+    confirm_delete(ctx, p, pending);
     let w = p.words();
     if let Some(d) = &mut p.ui.add_dialog {
         let mut close = crate::dialog::escape(ctx);

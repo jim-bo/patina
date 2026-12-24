@@ -50,6 +50,8 @@ export const ui = $state({
   sheet: false,
   palette: false,
   notice: null,
+  /// Errors, newest last. Each stays until it is closed.
+  problems: [],
   /// What the first scroll or drag did, and the other thing it could do.
   hint: null,
   /// Read from the viewer:
@@ -85,8 +87,8 @@ export const keys = {
 };
 
 export function say(e) {
-  ui.notice = String(e?.message || e);
-  setTimeout(() => (ui.notice = null), 4000);
+  const text = String(e?.message || e);
+  ui.problems = [...ui.problems.filter((p) => p !== text), text];
 }
 /// Run a command; show its error, if any, and resolve to its value (or
 /// undefined when it failed).

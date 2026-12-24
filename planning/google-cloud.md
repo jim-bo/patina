@@ -151,7 +151,9 @@ slides on 4 machines of 4 CPUs and 8 GB in `us-east4`, then removed everything.
 For all slides that comes to 13.5 machine hours: about $4 of computing and $25
 to send 209 GB to Cloudflare. **Decided the same day:** the full run is built on
 Cloudflare Containers instead, where that traffic is within the plan's monthly
-allowance and the storage needs no key.
+allowance and the storage needs no key. It ran the same evening: 78,869 slides
+in 9 minutes on 40 machines, about $2
+([docs](../docs/view-only.md#on-cloudflare)).
 
 ## Steps
 

@@ -489,19 +489,22 @@ pub fn register(r: &mut Registry) {
     r.add(
         Command::new(
             "edit.escape",
-            "Cancel and clear selection",
+            "Cancel",
             Menu::Edit,
             |v| {
-                // Re-selecting the tool drops any shape being drawn.
-                v.set_tool(v.tool());
-                if let Some(s) = v.annotations_mut() {
+                if v.cancel_drawing() {
+                    return;
+                }
+                if v.tool() != Tool::Move {
+                    v.set_tool(Tool::Move);
+                } else if let Some(s) = v.annotations_mut() {
                     s.clear_selection();
                 }
             },
         )
         .shortcut(none, Key::Escape)
         .hidden()
-        .describe("Cancel the shape being drawn and clear the selection."),
+        .describe("Step back once: drop the shape being drawn; with none, put the drawing tool down; with the Move tool in hand, clear the selection."),
     );
 
     // ---- Tools ----

@@ -1,7 +1,6 @@
 rule = "UNDO-2"
 title = "Deleting a tag asks first, as it cannot be undone"
 issue = 328
-gap = { step = 4, today = "The tag is deleted at once" }
 start = "multiplex"
 
 [[steps]]
@@ -14,5 +13,21 @@ click = "Projects"
 right_click = "Rescan (1)"
 
 [[steps]]
-click = "Delete tag"
+click = "Delete tag…"
 expect = { "tags" = ["Rescan"] }
+see = ["It comes off 1 slide. The slides stay."]
+
+[[steps]]
+click = "Cancel"
+expect = { "tags" = ["Rescan"] }
+not_see = ["Delete the tag"]
+
+[[steps]]
+right_click = "Rescan (1)"
+
+[[steps]]
+click = "Delete tag…"
+
+[[steps]]
+click = "Delete the tag"
+expect = { "tags" = [] }

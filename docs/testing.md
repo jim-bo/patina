@@ -82,12 +82,13 @@ only = ["compare.active"]
 Where the app doesn't keep to the rule yet, the file says so:
 
 ```toml
-issue = 328
-gap = { step = 4, today = "The tag is deleted at once" }
+issue = 327
+gap = { step = 2, today = "Undo covers annotations only" }
 ```
 
-That step must then fail, and earlier ones must not. A gap needs an `issue`. When the rule is met the
-test fails until the `gap` is taken out, along with the one in `design.md`.
+That step must then fail, and earlier ones must not. A gap needs an `issue`.
+When the rule is met the test fails until the `gap` is taken out, along with the
+one in `design.md`.
 
 `every_control_has_its_own_name_and_place`, in the same file, goes over every
 screen but Review and checks CTRL-3 and CTRL-4 for each control there. It lists

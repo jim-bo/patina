@@ -127,7 +127,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `edit.paste` | Paste | yes |  |  | Paste annotations (GeoJSON) from the clipboard onto the open slide. Ids already present get new ids. |
 | `edit.delete` | Delete selected | yes |  |  | Delete annotations (the selection by default). Locked ones are kept unless force is set. |
 | `edit.select-all` | Select all annotations |  |  |  | Select every annotation. |
-| `edit.escape` | Cancel and clear selection |  |  | not an MCP tool | Cancel the shape being drawn and clear the selection. |
+| `edit.escape` | Cancel |  |  | not an MCP tool | Step back once: drop the shape being drawn; with none, put the drawing tool down; with the Move tool in hand, clear the selection. |
 
 ## `embedding`
 
@@ -189,7 +189,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `go.viewer` | Viewer | yes |  |  | Show the open slide. Fails when no slide is open. |
 | `go.catalog` | Catalog | yes |  |  | Show the Data catalog of public datasets. |
 | `go.work` | Work | yes |  |  | Show My work: every case handed to you, on this computer and on each signed-in server. |
-| `go.back` | Back | yes |  |  | Go back to the place shown before this one. |
+| `go.back` | Back | yes |  |  | Go back to the place, or the Viewer's task, shown before this one. Undoes no change to your data. |
 | `go.forward` | Forward | yes |  |  | Go forward again after going back. |
 | `go.where` | Where am I | yes | yes |  | The place shown (home, projects, viewer, catalog or work), the places that can be gone to now, and whether back and forward lead anywhere. |
 
@@ -308,7 +308,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `notes.ask` | Ask the person | yes |  |  | Ask the person watching a question in the Notes panel (with a pin when anchored) and wait for their answer: returns answer (their words, or null if they have not answered within timeout; ask again later with notes_wait or notes_list). Ask when the answer changes what you do next, not for things you can check yourself. |
 | `notes.wait` | Wait for the person | yes | yes |  | Wait until the person does something on this slide's notes: replies or asks you something (notes), accepts or rejects one of your findings (notes with review), or pauses, resumes or stops your session (sessions). Returns what changed and rev to pass as since next time; timed_out when nothing did. To stay on a slide when asked to, call it again in a loop; stop when they stop your session or after 30 idle minutes. |
 | `notes.control` | Pause or stop an agent | yes |  |  | Pause, resume or stop an agent's notes session on this slide (a person only). While paused or stopped, that agent's calls to this window are held or refused. |
-| `notes.follow` | Follow the agent's view | yes |  |  | Whether an agent's view changes move your view (a person only). Off: they show as a box on the slide instead. |
+| `notes.follow` | Follow the agent's view | yes |  |  | Whether an agent can move your view, switch your slide and go to another place (a person only). Off: a box on the slide shows where it looks instead. |
 | `notes.trail` | Show the agent's trail | yes | yes |  | Show or hide where agents have looked on this slide: outlines of where one looked while taking notes, and on a server a shade over every region agents have seen, stronger the finer the zoom. Off until asked for. On a server it returns the number of views and the coverage at each zoom. |
 | `notes.panel` | Notes panel | yes |  |  | Show or hide the Notes panel. |
 
@@ -582,14 +582,14 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `view.zoom-in` | Zoom in |  |  |  | Zoom in 1.5 times about the centre of the view. |
-| `view.zoom-out` | Zoom out |  |  |  | Zoom out 1.5 times about the centre of the view. |
-| `view.fit` | Fit slide |  |  |  | Zoom out to show the whole slide. |
-| `view.native` | Actual pixels (1:1) |  |  |  | Zoom to one slide pixel per screen pixel. |
-| `view.pan-left` | Pan left |  |  |  | Pan a quarter of the view. |
-| `view.pan-right` | Pan right |  |  |  | Pan a quarter of the view. |
-| `view.pan-up` | Pan up |  |  |  | Pan a quarter of the view. |
-| `view.pan-down` | Pan down |  |  |  | Pan a quarter of the view. |
+| `view.zoom-in` | Zoom in | yes |  |  | Zoom in 1.5 times about the centre of the view. |
+| `view.zoom-out` | Zoom out | yes |  |  | Zoom out 1.5 times about the centre of the view. |
+| `view.fit` | Fit slide | yes |  |  | Zoom out to show the whole slide. |
+| `view.native` | Actual pixels (1:1) | yes |  |  | Zoom to one slide pixel per screen pixel. |
+| `view.pan-left` | Pan left | yes |  |  | Pan a quarter of the view. |
+| `view.pan-right` | Pan right | yes |  |  | Pan a quarter of the view. |
+| `view.pan-up` | Pan up | yes |  |  | Pan a quarter of the view. |
+| `view.pan-down` | Pan down | yes |  |  | Pan a quarter of the view. |
 | `view.overview` | Overview map |  |  |  | Show or hide the overview map. |
 | `view.scale-bar` | Scale bar |  |  |  | Show or hide the scale bar. |
 | `view.slide-panel` | Slide details |  |  |  | Show or hide the slide details panel. |

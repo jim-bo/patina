@@ -362,6 +362,13 @@ Packs are stored as they are made, so a run that stops loses nothing and the
 next one goes on from there. It starts no more slides after 10 minutes for a
 trial or an hour with `live`, and stops at 290 GB.
 
+The whole catalog was prepared this way on 2026-12-23: 78,869 of 78,877 slides
+in 9 minutes, 227 GB, about $2 at list prices (traffic is within the plan's
+1,000 GB a month). The other eight cannot be: five have no small enough
+zoomed-out level, two are incomplete or damaged as published, and one is
+[#295](https://github.com/jim-bo/patina/issues/295). Every later run tries them
+again and names them.
+
 ### On Google Cloud
 
 `scripts/gcp-warm-catalog.mjs` tries the same work on Google Cloud Run: many

@@ -354,6 +354,11 @@ pub trait Viewer {
         let _ = tool;
     }
 
+    /// Drop the shape being drawn or dragged; false when there is none.
+    fn cancel_drawing(&mut self) -> bool {
+        false
+    }
+
     /// Selection mode: the drawing tools select the annotations inside the
     /// shape instead of making a new one, as in QuPath.
     fn selection_mode(&self) -> bool {
