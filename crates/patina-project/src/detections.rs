@@ -242,7 +242,7 @@ mod tests {
             let x = i as f32;
             let cell = Detection {
                 nucleus: vec![[x, 0.0], [x + 4.0, 0.0], [x + 4.0, 4.0]],
-                class: (i % 2 == 0).then(|| "Tumor".to_owned()),
+                class: i.is_multiple_of(2).then(|| "Tumor".to_owned()),
                 ..Default::default()
             };
             (cell, vec![x])
