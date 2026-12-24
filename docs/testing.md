@@ -93,6 +93,7 @@ test fails until the `gap` is taken out, along with the one in `design.md`.
 screen but Review and checks CTRL-3 and CTRL-4 for each control there. It lists
 what breaks them today, and fails on anything new. It doesn't press the
 controls, open the menus or change the window's size.
+`every_dialog_names_its_controls` looks for controls with no name in six dialogs.
 
 A new file goes in the list in `behaviour.rs`. For a bug, write the file first
 and see it fail. A control that can't be found by name breaks CTRL-3: give it a

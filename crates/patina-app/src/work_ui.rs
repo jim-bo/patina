@@ -616,10 +616,10 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                                     s.template = t.id.clone();
                                 }
                             }
-                        });
+                        }).response.accessible_name("Workflow");
                     ui.end_row();
-                    ui.label("Name");
-                    ui.text_edit_singleline(&mut s.name);
+                    let l = ui.label("Name");
+                    ui.text_edit_singleline(&mut s.name).labelled_by(l.id);
                     ui.end_row();
                     if let Some(t) = templates.iter().find(|t| t.id == s.template) {
                         for (name, spec) in &t.settings {
@@ -630,27 +630,27 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                                 r.on_hover_text(h);
                             }
                             let v = s.settings.entry(name.clone()).or_default();
-                            ui.add(egui::TextEdit::singleline(v).hint_text(hint));
+                            ui.add(egui::TextEdit::singleline(v).hint_text(hint)).accessible_name(&label);
                             ui.end_row();
                         }
                     }
                     if !local {
-                        ui.label("Reviewers");
+                        let l = ui.label("Reviewers");
                         ui.add(
                             egui::TextEdit::singleline(&mut s.reviewers)
                                 .hint_text("Logins, separated by commas"),
-                        );
+                        ).labelled_by(l.id);
                         ui.end_row();
                     }
-                    ui.label("Due");
-                    ui.add(egui::TextEdit::singleline(&mut s.due).hint_text("YYYY-MM-DD (optional)"));
+                    let l = ui.label("Due");
+                    ui.add(egui::TextEdit::singleline(&mut s.due).hint_text("YYYY-MM-DD (optional)")).labelled_by(l.id);
                     ui.end_row();
-                    ui.label("Guidance");
+                    let l = ui.label("Guidance");
                     ui.add(
                         egui::TextEdit::multiline(&mut s.protocol)
                             .desired_rows(3)
                             .hint_text("What reviewers should know (optional)"),
-                    );
+                    ).labelled_by(l.id);
                     ui.end_row();
                 });
             if !local {
@@ -1075,7 +1075,7 @@ fn workflow_progress(
                                         ));
                                     }
                                 }
-                            });
+                            }).response.accessible_name(format!("Reviewer for {}", c.case));
                         }
                         ui.label(c.second_checker.as_deref().unwrap_or(""));
                         let run_case = w

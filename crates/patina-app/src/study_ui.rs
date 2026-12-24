@@ -126,7 +126,9 @@ pub fn panel(ui: &mut egui::Ui, sess: &StudySession, pending: &mut Vec<Edit>) {
                             }
                             QuestionKind::Percentage { marker } => {
                                 let mut v = current.as_f64().unwrap_or(0.0);
-                                let r = ui.add(egui::Slider::new(&mut v, 0.0..=100.0).suffix(" %"));
+                                let r = ui
+                                    .add(egui::Slider::new(&mut v, 0.0..=100.0).suffix(" %"))
+                                    .accessible_name(&q.label);
                                 if r.drag_stopped() || (r.changed() && !r.dragged()) {
                                     set(json!((v * 10.0).round() / 10.0));
                                 }
@@ -144,6 +146,7 @@ pub fn panel(ui: &mut egui::Ui, sess: &StudySession, pending: &mut Vec<Edit>) {
                                 let mut v = current.as_u64().unwrap_or(0);
                                 if ui
                                     .add(egui::DragValue::new(&mut v).range(0..=1_000_000))
+                                    .accessible_name(&q.label)
                                     .changed()
                                 {
                                     set(json!(v));

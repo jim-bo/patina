@@ -310,7 +310,8 @@ pub fn panel(
         ui.checkbox(&mut st.show_all, "All channels")
             .on_hover_text("Also list nuclear and background channels");
     });
-    ui.add(egui::TextEdit::singleline(&mut st.filter).hint_text("Filter markers"));
+    ui.add(egui::TextEdit::singleline(&mut st.filter).hint_text("Filter markers"))
+        .accessible_name("Filter markers");
     let filter = st.filter.to_ascii_lowercase();
     egui::Grid::new("gates").num_columns(5).striped(true).show(ui, |ui| {
         for name in channels {
@@ -350,7 +351,7 @@ pub fn panel(
                     let m = &g.markers[k];
                     let mut t = m.threshold;
                     let speed = (t.abs() * 0.01).max(0.01);
-                    let r = ui.add(egui::DragValue::new(&mut t).speed(speed));
+                    let r = ui.add(egui::DragValue::new(&mut t).speed(speed)).accessible_name(format!("{name}: threshold"));
                     if r.changed() {
                         edits.push(("multiplex.set-gate", json!({"marker": name, "threshold": t})));
                         st.selected = Some(name.clone());
@@ -492,7 +493,12 @@ pub fn panel(
                             rule,
                         });
                     }
-                    if ui.small_button("×").on_hover_text("Remove").clicked() {
+                    if ui
+                        .small_button("×")
+                        .on_hover_text("Remove")
+                        .accessible_name(format!("Remove {}", p.name))
+                        .clicked()
+                    {
                         edits.push(("multiplex.remove-phenotype", json!({"name": p.name})));
                     }
                 });

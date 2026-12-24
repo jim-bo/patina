@@ -7692,7 +7692,7 @@ impl ViewerApp {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.weak("The project is kept in the slide library. Use Save project as file… to share it.");
-                let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Project name"));
+                let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Project name")).accessible_name("Project name");
                 r.request_focus();
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 ui.horizontal(|ui| {
@@ -7769,12 +7769,14 @@ impl ViewerApp {
                 egui::Grid::new("sign-in-server")
                     .num_columns(2)
                     .show(ui, |ui| {
-                        ui.label("Server");
-                        let r = ui.add(
-                            egui::TextEdit::singleline(&mut d.url)
-                                .hint_text("https://patina.example.org")
-                                .desired_width(280.0),
-                        );
+                        let l = ui.label("Server");
+                        let r = ui
+                            .add(
+                                egui::TextEdit::singleline(&mut d.url)
+                                    .hint_text("https://patina.example.org")
+                                    .desired_width(280.0),
+                            )
+                            .labelled_by(l.id);
                         if r.changed() {
                             d.methods = None;
                             d.checked.clear();
@@ -7811,15 +7813,18 @@ impl ViewerApp {
                 if passwords {
                     ui.add_space(4.0);
                     egui::Grid::new("sign-in").num_columns(2).show(ui, |ui| {
-                        ui.label("Login");
-                        ui.add(egui::TextEdit::singleline(&mut d.login).desired_width(280.0));
+                        let l = ui.label("Login");
+                        ui.add(egui::TextEdit::singleline(&mut d.login).desired_width(280.0))
+                            .labelled_by(l.id);
                         ui.end_row();
-                        ui.label("Password");
-                        let r = ui.add(
-                            egui::TextEdit::singleline(&mut d.password)
-                                .password(true)
-                                .desired_width(280.0),
-                        );
+                        let l = ui.label("Password");
+                        let r = ui
+                            .add(
+                                egui::TextEdit::singleline(&mut d.password)
+                                    .password(true)
+                                    .desired_width(280.0),
+                            )
+                            .labelled_by(l.id);
                         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             go = true;
                         }
@@ -8072,8 +8077,10 @@ impl ViewerApp {
             .resizable(false)
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.label("Server or slide URL, from patina-server:");
-                let r = ui.add(egui::TextEdit::singleline(&mut url).desired_width(360.0));
+                let l = ui.label("Server or slide URL, from patina-server:");
+                let r = ui
+                    .add(egui::TextEdit::singleline(&mut url).desired_width(360.0))
+                    .labelled_by(l.id);
                 r.request_focus();
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     go = true;

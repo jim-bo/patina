@@ -1195,7 +1195,8 @@ fn class_picker(
                 egui::TextEdit::singleline(&mut it.new_class)
                     .hint_text("New class")
                     .desired_width(120.0),
-            );
+            )
+            .accessible_name("New class");
             let name = it.new_class.trim().to_owned();
             if ui
                 .add_enabled(
@@ -1297,7 +1298,8 @@ fn eye(ui: &mut egui::Ui, on: bool, what: &str) -> bool {
                 .frame(false)
                 .min_size(egui::vec2(18.0, 18.0)),
         )
-        .on_hover_text(tip);
+        .on_hover_text(&tip)
+        .accessible_name(tip);
     let clicked = r.clicked();
     if clicked {
         r.surrender_focus();
@@ -2044,13 +2046,13 @@ pub fn properties_window(
             egui::Grid::new("props-dialog")
                 .num_columns(2)
                 .show(ui, |ui| {
-                    ui.label("Name");
-                    let r = ui.text_edit_singleline(&mut d.name);
+                    let l = ui.label("Name");
+                    let r = ui.text_edit_singleline(&mut d.name).labelled_by(l.id);
                     if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                         ok = true;
                     }
                     ui.end_row();
-                    ui.label("Class");
+                    let l = ui.label("Class");
                     egui::ComboBox::from_id_salt("props-class")
                         .selected_text(if d.class.is_empty() { "None" } else { &d.class })
                         .show_ui(ui, |ui| {
@@ -2058,13 +2060,15 @@ pub fn properties_window(
                             for c in classes {
                                 ui.selectable_value(&mut d.class, c.name.clone(), &c.name);
                             }
-                        });
+                        })
+                        .response
+                        .labelled_by(l.id);
                     ui.end_row();
-                    ui.label("Locked");
-                    ui.checkbox(&mut d.locked, "");
+                    let l = ui.label("Locked");
+                    ui.checkbox(&mut d.locked, "").labelled_by(l.id);
                     ui.end_row();
-                    ui.label("Description");
-                    ui.text_edit_multiline(&mut d.description);
+                    let l = ui.label("Description");
+                    ui.text_edit_multiline(&mut d.description).labelled_by(l.id);
                     ui.end_row();
                 });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
