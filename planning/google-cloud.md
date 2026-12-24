@@ -108,6 +108,24 @@ Measured on Firestore in `us-east4`, from Cloud Run in the same region, once:
 | Adding a slide | 76 ms |
 | Listing 20 slides | 47 ms |
 
+**A whole server passed its trial on Cloud Run** (`scripts/gcp-server-trial.mjs`,
+2026-12-24, one run, all removed). Two people shared a project of four public
+slides. When both saved annotations at once, exactly one was told to look
+again. An empty copy then took the server's place: the people were still signed
+in, and the slides, annotations and access log were all there. One copy with 2
+CPUs and 4 GB, used from another data centre by 40 viewers for a minute:
+
+| What | Result |
+| --- | --- |
+| Requests that failed | None of 5,089 |
+| Tiles | 77 a second; half within 0.48 s, 95% within 0.69 s |
+| Opening a slide | Half within 0.35 s |
+| Loading a slide's annotations | Half within 0.28 s |
+| Adding a slide | 3.4 s, most of it not the database (76 ms above) |
+
+One copy is slow at tiles for that many people. The tile service
+[grows with them](#the-first-test) and is meant to do that part.
+
 | | Firestore (first after SQLite) | Postgres on Cloud SQL (fallback) |
 | --- | --- | --- |
 | When idle | Sleeps, about $2 a month | Always on, from about $27 a month |
@@ -217,12 +235,12 @@ in 9 minutes on 40 machines, about $2
 | --- | --- | --- |
 | 1. Common interface for places that run jobs | Done | [#222](https://github.com/jim-bo/patina/pull/222) |
 | 2. Choose the design and agree the first small test | Done | [#298](https://github.com/jim-bo/patina/issues/298) |
-| 3. Small tests on public slides, estimated at under $25 | First test passed; the others not started | |
+| 3. Small tests on public slides, estimated at under $25 | Tile, storage and whole-server tests passed; running jobs not tested | |
 | 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319), [#337](https://github.com/jim-bo/patina/pull/337) |
 | 3b. Firestore: accounts, logs, jobs and reviews | Built, tested on MongoDB | [#347](https://github.com/jim-bo/patina/pull/347) |
 | 3c. Firestore: the projects' contents, files in Cloud Storage, and the setting | Built, tested on MongoDB and a stand-in for Cloud Storage | [#360](https://github.com/jim-bo/patina/pull/360) |
 | 3d. The same tests on Firestore itself | Done: all 51 passed in the third run | [#375](https://github.com/jim-bo/patina/issues/375), [#379](https://github.com/jim-bo/patina/issues/379) |
-| 3e. A whole server on Cloud Run | Script ready and tried on MongoDB, where a new, empty copy finds everything again; not run on Google yet | `scripts/gcp-server-trial.mjs` |
+| 3e. A whole server on Cloud Run | Done: passed on its first run, and a new, empty copy found everything again | [#402](https://github.com/jim-bo/patina/pull/402) |
 | 3f. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
 | 3g. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Done; the full run moves to Cloudflare | [#286](https://github.com/jim-bo/patina/issues/286) |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |

@@ -487,7 +487,7 @@ itself. A live server with `[server] read_only` now also lets
 | `GET /api/v1/projects/catalog.DATASET.PAGE/...` | A page of the data catalog, as a read-only project |
 | `GET /api/v1/images/{id}/ready` | For a catalog slide: whether its zoomed-out and full packs are there, and whether close-ups are paused |
 | `GET /api/v1/images/{id}/tiles/{level}/{col}/{row}` | The tile from the edge cache, else from R2 (`tiles/` or the slide's pack), else from the tile server (the image's container, or `TILE_ORIGIN`), then kept in R2 |
-| `GET /api/v1/me`, `/api/v1/terms` | 401: nobody signs in |
+| `GET /api/v1/me`, `/api/v1/terms` | 401: nobody signs in (or see [Accounts](#accounts)) |
 | `POST /api/v1/events` | 204; a usage count from the front page, the quick look or the web viewer (below) |
 | `POST /api/v1/projects/{p}/slides/{s}/opened` | 204; counted as the web viewer opening that slide |
 | `POST`, `PUT`, `PATCH`, `DELETE` | 405 `read_only` |
@@ -553,6 +553,43 @@ pages are served, and the tile server makes a tile.
 `SNAPSHOT_DIR` pointing at a `publish-static` folder they also serve every
 path in it and compare the bytes; `PATINA_SNAPSHOT_OUT=DIR cargo test -p
 patina-server --test all publish::` writes one.
+
+## Accounts
+
+The Worker can let people sign in and keep projects of their own, on a
+`patina-server` behind it. patina.bio does not do this yet. It is off while
+`ACCOUNTS_ORIGIN` in `wrangler.jsonc` is empty, and the site is then as
+described above.
+
+| Setting | What |
+| --- | --- |
+| `ACCOUNTS_ORIGIN` | The server's address. Its `public_url` must be the site's, so that people sign in and come back there |
+| `ACCOUNTS_SECRET` | The secret in the server's `proxy_secret_file` (`npx wrangler secret put ACCOUNTS_SECRET`) |
+| `ACCOUNTS_PROVIDER` | The id of the server's sign-in provider (default `auth0`) |
+
+The server runs with `trusted_proxy = "worker"`, so it answers the Worker
+only ([server.md](server.md#a-server-open-to-the-public)), and with
+`--https-proxy`, so its cookie is Secure. `src/accounts.js` sends on these
+requests and no others:
+
+- signing in with the provider, and signing out;
+- with a session: `/me`, `/home`, `/terms`, and the person's own projects:
+  everything in them can be read, and `CHANGES` lists what can be changed
+  (annotations, notes, findings, tags, display). The project list has their
+  own first, marked `mine`, then the published ones;
+- `POST /projects/{p}/slides/from-catalog` with `{"images": [...]}`, which
+  adds slides of the data catalog to a project. The Worker looks up their
+  addresses, so no other slide can be added;
+- `/server`, which without a session answers as published, plus
+  `sign_in_url`, where the page's button goes. Both ways it says
+  `public_site`;
+- `/theme/`, for the page that says why a sign-in was refused.
+
+Published projects, the catalog and slide images are still answered here,
+signed in or not. When the server can't be reached, only a person's own
+projects are missing. Adding a slide by its address, uploads, cell detection,
+workflows, passwords, agents (`/mcp`), the desktop app's sign-in
+and waiting for others' notes are not sent on.
 
 ## Staging
 

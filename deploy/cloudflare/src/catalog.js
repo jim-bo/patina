@@ -46,6 +46,16 @@ export async function catalogProject(env, id) {
   return slides && dataset ? { id, dataset, page: Number(m[2]), slides } : null;
 }
 
+/** What a project of someone's own keeps of a catalog slide: `{ dataset, uri,
+ * name, case, metadata }`; null when it is not one this site may show. */
+export async function catalogSource(env, image) {
+  const at = await catalogImage(env, image);
+  const p = at && (await catalogProject(env, `catalog.${at.dataset}.${at.page}`));
+  const s = p?.slides.find((x) => x.image === image);
+  if (!s) return null;
+  return { dataset: at.dataset, uri: at.uri, name: s.name, case: s.case, metadata: facts(p, s) };
+}
+
 const ACCESS = { user: "", owner: "catalog", group: "catalog", level: "read-only", role: "member", admin: false };
 const details = { created_by: "catalog", created_at: "2026-12-22T00:00:00Z", updated_at: "2026-12-22T00:00:00Z" };
 
@@ -61,8 +71,14 @@ function project(p) {
   };
 }
 
+/** What is known of a slide, and who to credit. */
+function facts(p, s) {
+  const all = { ...s.fields, Dataset: p.dataset.title, Licence: p.dataset.licence, Source: p.dataset.citation || p.dataset.homepage };
+  return Object.fromEntries(Object.entries(all).filter(([, value]) => value));
+}
+
 function record(p, s) {
-  const metadata = { Case: s.case, ...s.fields, Dataset: p.dataset.title, Licence: p.dataset.licence, Source: p.dataset.citation || p.dataset.homepage };
+  const metadata = { Case: s.case, ...facts(p, s) };
   return {
     id: s.image,
     name: s.name,
