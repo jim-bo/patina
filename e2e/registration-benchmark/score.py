@@ -93,8 +93,13 @@ def report(rows):
         s = [r for r in mine if r['method'] == 'similarity']
         v = [r for r in s if r['status'] == 'verified']
         good = [r for r in s if r['true_um'] <= USABLE_UM]
+        # Of every pair that matches: one without a stated error counts against it.
         honest = [r for r in v if r['stated_um'] >= r['true_um']]
-        say(f'\n- Stated error at or above the true one: {len(honest)} of {len(v)} verified results.')
+        low = [r['id'] for r in v if r not in honest]
+        say(f'\n- Stated error at or above the true one: {len(honest)} of {len(s)}'
+            f'{" (too low: " + ", ".join(low) + ")" if low else ""}; no error stated: {len(s) - len(v)}.')
+        v90 = [r for r in v if r['stated_p90_um'] is not None]
+        say(f'- The same for the error 90% of the points are within: {sum(r["stated_p90_um"] >= r["true_p90_um"] for r in v90)} of {len(s)}; none stated: {len(s) - len(v90)}.')
         gap = [abs(r['stated_um'] - r['true_um']) for r in v]
         say(f'- Stated and true error differ by {np.median(gap):.1f} µm in the median pair, {max(gap):.0f} µm in the worst.')
         say(f'- Verified though not usable: {sum(r["true_um"] > USABLE_UM for r in v)} of {len(v)}.')

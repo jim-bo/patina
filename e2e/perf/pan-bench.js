@@ -56,7 +56,7 @@
   async function pan(from, to, zoom, speed) {
     const dist = Math.hypot(to[0] - from[0], to[1] - from[1]) * zoom;
     const seconds = dist / speed;
-    await patina.run("view.set", { center: from, zoom });
+    await patina.act("view.set", { center: from, zoom });
     await sleep(300);
     const s0 = await patina.state();
     const long = { count: 0, ms: 0, worst: 0 };
@@ -82,7 +82,7 @@
         if (!busy) {
           busy = true;
           const c = [from[0] + (to[0] - from[0]) * f, from[1] + (to[1] - from[1]) * f];
-          patina.run("view.set", { center: c, zoom }).finally(() => (busy = false));
+          patina.act("view.set", { center: c, zoom }).finally(() => (busy = false));
         }
         if (f >= 1) return resolve();
         requestAnimationFrame(tick);
@@ -140,7 +140,7 @@
       const [B0, B1] = clip(b0, b1);
       // Start from a settled screen, as a person would.
       await setCells(true);
-      await patina.run("view.set", { center: A0, zoom });
+      await patina.act("view.set", { center: A0, zoom });
       await settle();
       const r = { zoom, level: (await patina.state()).level };
       r.fresh = await pan(A0, A1, zoom, speed);
@@ -148,7 +148,7 @@
       r.cached = await pan(A0, A1, zoom, speed);
       await setCells(false);
       r.no_cells = await pan(A0, A1, zoom, speed);
-      await patina.run("view.set", { center: B0, zoom });
+      await patina.act("view.set", { center: B0, zoom });
       await settle();
       r.fresh_nc = await pan(B0, B1, zoom, speed);
       await setCells(true);

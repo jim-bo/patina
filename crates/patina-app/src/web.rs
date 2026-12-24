@@ -120,6 +120,7 @@ pub fn start() {
                         cc,
                         StartOptions {
                             panels_collapsed: true,
+                            agents_ask: true,
                             shell,
                             ..StartOptions::default()
                         },

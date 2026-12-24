@@ -126,10 +126,10 @@ try {
     // Home with projects is drawn once the viewer has signed in.
     const home = ms(t0);
     await page.screenshot({ path: join(out, "shell-today-home.png") });
-    await page.evaluate(([o, p]) => window.patina.run("server.open-project", { server: o, project: p }), [origin, pid]);
+    await page.evaluate(([o, p]) => window.patina.act("server.open-project", { server: o, project: p }), [origin, pid]);
     await page.evaluate(() => window.patina.call("wait"));
     const projectMs = ms(t0);
-    await page.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), he);
+    await page.evaluate((s) => window.patina.act("project.open-slide", { slide: s }), he);
     await page.evaluate(() => window.patina.call("wait"));
     const slideMs = ms(t0);
     await page.screenshot({ path: join(out, "shell-today-slide.png") });
@@ -211,6 +211,17 @@ try {
     await waitFor(page, () => window.patina.page()?.place?.slide_name === "Synthetic multiplex" || /multiplex/i.test(window.patina.page()?.place?.slide_name || ""));
     await page.evaluate(() => window.patina.call("wait"));
     const secondSlide = ms(t2);
+
+    // An agent that wants to open another slide asks on a card first.
+    const asked = page.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), he);
+    const card = page.getByRole("alert", { name: "An agent asks" });
+    await card.waitFor({ timeout: 10000 });
+    check((await card.textContent()).includes("wants to open the slide"), `the card says ${await card.textContent()}`);
+    await page.screenshot({ path: join(out, "shell-agent-asks.png") });
+    await card.getByRole("button", { name: "Stay here" }).click();
+    check((await asked)?.answer === "stay", "the agent was not told that the person stays");
+    await card.waitFor({ state: "detached" });
+    check(/multiplex/i.test(await page.evaluate(() => window.patina.page().place.slide_name)), "the slide changed anyway");
 
     // Compare: pick the other slide.
     await page.locator('nav[aria-label="Task"]').getByRole("button", { name: "Compare" }).click();
@@ -305,6 +316,18 @@ try {
     await waitFor(page, () => window.patina?.page?.()?.place?.slide_name);
     await page.evaluate(() => window.patina.call("wait"));
     await page.screenshot({ path: join(out, "shell-phone-viewer.png") });
+
+    // An agent asks from another page too, and Go there goes there.
+    await page.goBack();
+    await page.getByRole("link", { name: "Synthetic multiplex" }).waitFor();
+    const opened = page.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), mif);
+    const card = page.getByRole("alert", { name: "An agent asks" });
+    await card.waitFor({ timeout: 10000 });
+    await page.screenshot({ path: join(out, "shell-phone-agent-asks.png") });
+    await card.getByRole("button", { name: "Go there" }).click();
+    await opened;
+    await waitFor(page, () => /multiplex/i.test(window.patina.page()?.place?.slide_name || ""), null, 20000);
+    await page.locator("#patina").waitFor({ state: "visible", timeout: 10000 });
   }
 
   console.log(JSON.stringify({ link: { mbps, latency_ms: latency }, ...results }, null, 2));

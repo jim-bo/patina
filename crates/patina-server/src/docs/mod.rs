@@ -696,6 +696,7 @@ impl Tries {
 macro_rules! whole {
     ($docs:expr, |$t:ident| $body:block) => {{
         let mut tries = $crate::docs::Tries::default();
+        let mut gone = 0;
         loop {
             let mut $t = $docs.begin();
             let out: patina_core::Result<_> = async { $body }.await;
@@ -704,7 +705,9 @@ macro_rules! whole {
                 Err(e) => {
                     $t.undo().await;
                     // It read a file whose document was changed meanwhile.
-                    if tries.0 < 5 && $crate::docs::is_gone(&e) {
+                    // Counted apart: a busy document has many other tries.
+                    if gone < 5 && $crate::docs::is_gone(&e) {
+                        gone += 1;
                         tries.again().await?;
                         continue;
                     }

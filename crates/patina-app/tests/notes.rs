@@ -8,7 +8,7 @@ mod common;
 
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};
-use patina_app::{Source, StartOptions, ViewerApp};
+use patina_app::{AutomationCmd as Cmd, Source, StartOptions, ViewerApp};
 use serde_json::{Value, json};
 
 const SIZE: egui::Vec2 = egui::vec2(1280.0, 800.0);
@@ -673,4 +673,100 @@ fn follow_off_keeps_the_screen() {
         }
     }
     assert!(moved.is_empty(), "add to notes::moves: {moved:#?}");
+}
+
+/// Send `cmd` as `call` does, without waiting for its reply.
+fn send(tx: &patina_app::AgentSender, cmd: Cmd) -> std::sync::mpsc::Receiver<String> {
+    let (rtx, rrx) = std::sync::mpsc::channel();
+    tx.send((cmd, Some(rtx.into()))).unwrap();
+    rrx
+}
+
+/// In the browser, what the person does on the page comes through the same
+/// queue as the agent's calls. It must get past a call that waits for them:
+/// a question, a paused agent's call, or the card that asks to move the
+/// screen (#364).
+#[test]
+fn the_page_can_answer_while_an_agent_waits() {
+    let mut h = harness(StartOptions {
+        agents_ask: true,
+        shell: true,
+        ..Default::default()
+    });
+    settle(&mut h);
+    let tx = h.state_mut().agent_channel();
+    let act = |id: &str, args: Value| Cmd::RunAsPerson(id.into(), args);
+    let reply = |h: &mut Harness<'_, ViewerApp>, rx: &std::sync::mpsc::Receiver<String>| {
+        for _ in 0..40 {
+            h.step();
+            if let Ok(r) = rx.try_recv() {
+                return r;
+            }
+        }
+        panic!("no reply: {}", h.state().state_json());
+    };
+
+    // The card, with no slide open.
+    let open = send(&tx, Cmd::Run("file.demo".into(), json!({})));
+    h.run_steps(5);
+    assert!(open.try_recv().is_err(), "it must wait for the answer");
+    let old = send(
+        &tx,
+        act("notes.let-move", json!({ "answer": "go", "ask": 99 })),
+    );
+    assert!(reply(&mut h, &old).contains("something else"));
+    let go = send(&tx, act("notes.let-move", json!({ "answer": "go" })));
+    reply(&mut h, &go);
+    let opened = reply(&mut h, &open);
+    assert!(opened.contains("\"ok\":true"), "{opened}");
+    settle(&mut h);
+    let e = agent_err(&mut h, "notes.let-move", json!({ "answer": "go" }));
+    assert!(e.contains("only the person"), "{e}");
+
+    // A question.
+    let args = json!({ "title": "Screen", "agent": "Claude Code" });
+    agent(&mut h, "notes.start", args);
+    let ask = json!({ "text": "Tumour or reactive?", "timeout": 60 });
+    let cmd = patina_app::mcp::to_cmd("notes_ask", &ask, &[])
+        .ok()
+        .unwrap();
+    let asked = send(&tx, cmd);
+    h.run_steps(5);
+    let list = person(&mut h, "notes.list", json!({ "kind": "question" }));
+    let id = &list["notes"][0]["id"];
+    let answer = json!({ "kind": "reply", "reply_to": id, "text": "Reactive" });
+    let posted = send(&tx, act("notes.post", answer));
+    reply(&mut h, &posted);
+    assert!(reply(&mut h, &asked).contains("Reactive"));
+
+    // A paused agent's call, which the person's Resume lets through.
+    let session = list["sessions"][0]["id"].clone();
+    let control = |state: &str| json!({ "session": session, "state": state });
+    person(&mut h, "notes.control", control("pause"));
+    let held = send(&tx, Cmd::Run("view.fit".into(), json!({})));
+    h.run_steps(5);
+    assert!(held.try_recv().is_err(), "a paused agent's call must wait");
+    let resume = send(&tx, act("notes.control", control("resume")));
+    reply(&mut h, &resume);
+    reply(&mut h, &held);
+}
+
+/// The card in the app's own window.
+#[test]
+fn the_card_that_asks_to_move_the_screen() {
+    let mut h = harness(StartOptions {
+        agents_ask: true,
+        ..Default::default()
+    });
+    settle(&mut h);
+    person(&mut h, "file.demo", json!({}));
+    settle(&mut h);
+    let tx = h.state_mut().agent_channel();
+    let open = send(&tx, Cmd::Run("file.demo-multiplex".into(), json!({})));
+    h.run_steps(5);
+    h.get_by_label("Go there");
+    snapshot(&mut h, "agent_asks");
+    h.get_by_label("Stay here").click();
+    h.run_steps(5);
+    assert!(open.try_recv().unwrap().contains("chose to stay"));
 }

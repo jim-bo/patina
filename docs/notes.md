@@ -39,9 +39,14 @@ comes later.
   its calls are refused at once with a message telling it to stop and tell its user; it can't
   start another session on the slide until you resume it. Reading notes and `notes_wait` still
   work, so it can wait for you. Only a person can pause, resume or stop.
-- **Follow** (on by default). Off, an agent can't move your view, switch or close your slide or
-  project, or go to another place or task. Where it looks shows as its focus box, and the agent
-  is told that nothing moved. It can still read, annotate and measure the slide you have open.
+- **Follow** (off when Patina starts). Off, an agent can't move your view, switch or close your
+  slide or project, or go to another place or task unless you say so. Where it looks shows as its
+  focus box. When it wants to open something, a card at the top says what: **Go there** lets it
+  (and the steps that belong to it, for 5 seconds after it arrives), **Keep following** turns
+  Follow on, **Stay here** refuses. The card goes after 50 seconds without an answer. The agent
+  is told what you chose. It can still read, annotate and measure the slide you have open.
+  `patina --follow` starts with Follow on; `--headless` and `--automation-port`, with nobody at
+  the window, do too.
 - **Trail**: where the agent has looked on this slide while taking notes, as faint outlines. On a server it also shades every part agents have looked at (from `GET .../slides/{s}/views`), stronger the finer the zoom; the PHI decision sheet has the same switch, **Show where agents looked**.
   Kept until the slide closes.
 
@@ -110,6 +115,7 @@ Every tool acts on the open slide. Coordinates are level-0 slide pixels.
 | `notes_report` | The slide's notes as a markdown report |
 | `notes_control` | Pause, resume or stop an agent session. A person only |
 | `notes_follow`, `notes_trail` | Follow on or off (a person only); show the trail |
+| `notes_let_move` | Answer the card that asks to move the screen: `answer` is `go`, `follow` or `stay`. A person only |
 | `notes_panel` | Show or hide the Notes panel |
 
 An `anchor` is `"view"` (the current view), `"selection"` (the selected annotations),

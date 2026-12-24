@@ -1563,14 +1563,14 @@ impl State {
                  only; place landmarks to align them"
             ),
             (_, Some(e), _) if e <= reg.resolution * 1.001 => format!(
-                "Registered {pair}: off by at most {e:.2} {unit} in most of the tissue, the \
+                "Registered {pair}: off by at most {e:.2} {unit} in at least half the tissue, the \
                  finest this check can measure ({places} matched)"
             ),
             (_, Some(e), _) => format!(
-                "Registered {pair}: off by about {e:.2} {unit} (median{}), by a self-check that \
-                 matched {places}",
+                "Registered {pair}: off by at most {e:.2} {unit} in at least half the tissue{}, \
+                 by a self-check that matched {places}",
                 reg.error_p90
-                    .map_or_else(String::new, |p| format!("; 90% within {p:.2}"))
+                    .map_or_else(String::new, |p| format!(" and {p:.2} in 90% of it"))
             ),
             (_, None, Some(_)) => bent_notice(&pair),
             _ => format!(
