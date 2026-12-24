@@ -107,7 +107,7 @@
 
   {#if images.error}
     <p class="error" role="alert">{images.error}</p>
-  {:else if !ready}
+  {:else if !ready || (images.loading && !total)}
     <p class="muted" role="status">Loading images…</p>
   {:else if mine && !total}
     {#if !onTheirWay.length}<p class="muted">No slides yet. Add some from the data catalog: open a dataset there and tick the slides you want.</p>{/if}
