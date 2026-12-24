@@ -5,8 +5,9 @@ when idle.
 
 **Status, 2026-12-23:** the design is written and its overall architecture is
 agreed. The first test on Cloud Run passed, and all the server's records go
-through the storage interface. The Firestore version has everything but the
-projects' contents, tested on MongoDB and not yet on Firestore itself. The decisions are in
+through the storage interface. A server can keep them in Firestore, with large
+files in Cloud Storage. That is tested on MongoDB and a stand-in for Cloud
+Storage, not yet on Google Cloud itself. The decisions are in
 [#298](https://github.com/jim-bo/patina/issues/298).
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/7).
 
@@ -26,6 +27,15 @@ One container image, run on Cloud Run as three parts:
   to the internet.
 - **A public site and one with patient data are separate Google projects**, made
   from the same recipe.
+
+- **Two versions, each made for its place.** This page is the one made for
+  Google Cloud. The on-premise one is planned apart. Combining the two comes
+  later and is not a next step. (Owner, 2026-12-23.)
+- **People sign in with their Google accounts**, through Patina's own
+  [single sign-on](../docs/sign-in.md), which the on-premise version uses with
+  Keycloak. Google sends no groups, so Patina keeps them; sign-in can be limited
+  to one Workspace domain. Not tried with a real Google client yet. (Owner,
+  2026-12-23.)
 
 ## The database
 
@@ -55,12 +65,16 @@ change several documents together or not at all.
 - **Two changes at once.** Each document has a revision. A change goes through
   only if what it read is still so, and otherwise starts again.
 - **Large pieces** (over 256 KB) are files, because Firestore limits a document
-  to 16 MB and a set of changes to 10 MB. Files are in a folder today; Cloud
-  Storage comes with the projects' contents.
+  to 16 MB and a set of changes to 10 MB. They go to a Cloud Storage bucket, or
+  a folder.
 - **Fewer writes.** When a sign-in or a project was last used is noted at most
   once a minute.
 - **The access log is one chain**, so its entries are written one after
   another. How many a second Firestore manages has to be measured.
+- **A project's slides, datasets and tags are documents of their own**, so two
+  people changing different slides don't get in each other's way.
+- **`[database]` in the settings file picks it**
+  ([how](../docs/server.md#in-a-database-instead-of-files)).
 - **The driver is a build option** (`--features firestore`). The desktop app is
   built without it.
 
@@ -75,6 +89,10 @@ the API runs:
 - **What one copy keeps in memory.** The queue of jobs and which worker has
   which job, the lock that keeps two changes to one project apart, and one-time
   sign-in codes are in the server's memory. Several copies have to share them.
+  Until then, one copy runs.
+- **What is still in the data folder.** The DICOM archive, uploads,
+  de-identified copies and models, which Cloud Run would lose.
+- **The cloud image** has to be built with the driver.
 
 | | Firestore (first after SQLite) | Postgres on Cloud SQL (fallback) |
 | --- | --- | --- |
@@ -188,7 +206,7 @@ in 9 minutes on 40 machines, about $2
 | 3. Small tests on public slides, estimated at under $25 | First test passed; the others not started | |
 | 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319), [#337](https://github.com/jim-bo/patina/pull/337) |
 | 3b. Firestore: accounts, logs, jobs and reviews | Built, tested on MongoDB | `crates/patina-server/src/docs/` |
-| 3c. Firestore: the projects' contents, files in Cloud Storage, and the setting | Not started | |
+| 3c. Firestore: the projects' contents, files in Cloud Storage, and the setting | Built, tested on MongoDB and a stand-in for Cloud Storage | `[database]` in [the server guide](../docs/server.md#in-a-database-instead-of-files) |
 | 3d. The same tests on Firestore itself | Not started, needs the owner's OK | |
 | 3e. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
 | 3f. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Done; the full run moves to Cloudflare | [#286](https://github.com/jim-bo/patina/issues/286) |

@@ -9,7 +9,7 @@ use patina_core::{GroupRole, PatinaError, PermissionLevel, Result, RevisionInfo}
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Docs, Query, Row, Text, Tx, failed, key, number, seq, whole};
+use super::{Docs, Query, Row, Text, Tx, failed, key, number, seq, steady, whole};
 use crate::db::{
     AiConnection, AiToken, AuditEntry, Group, Member, Membership, NewAiConnection, PhiFlag,
     ProjectRow, RECENT_KEPT, User, now, parse_role, plain_login, role_str,
@@ -996,49 +996,40 @@ impl Accounts for Docs {
         features: usize,
         geojson: &str,
     ) -> Result<()> {
-        let r = RevisionDoc {
+        let mut r = RevisionDoc {
             of: key(&[project, slide]),
             revision: i64::try_from(revision).map_err(failed)?,
             saved_by: saved_by.to_owned(),
             saved_at: now(),
             features,
             via: via.map(str::to_owned),
-            geojson: self.keep_text("annotations", geojson).await?,
+            geojson: Text::default(),
         };
-        let old = whole!(self, |t| {
-            let old: Option<RevisionDoc> = t.get(&r.key()).await?;
-            t.put(&r)?;
-            Ok(old)
-        });
-        match old {
-            Ok(old) => {
-                self.drop_texts(old.map(|o| o.geojson)).await;
-                Ok(())
+        whole!(self, |t| {
+            if let Some(old) = t.get::<RevisionDoc>(&r.key()).await? {
+                t.drop_text(old.geojson);
             }
-            Err(e) => {
-                self.drop_texts([r.geojson]).await;
-                Err(e)
-            }
-        }
+            r.geojson = t.text("annotations", geojson).await?;
+            t.put(&r)
+        })
     }
 
     async fn prune_revisions(&self, project: &str, slide: &str, keep: usize) -> Result<()> {
         let of = key(&[project, slide]);
-        let gone = whole!(self, |t| {
+        whole!(self, |t| {
             let q = Query::of("of", &*of).latest("revision");
             // Without the text, a look at what there is costs little.
             let all: Vec<RevisionDoc> = self.find(q.without(&["geojson"])).await?;
             let old: Vec<String> = all.iter().skip(keep).map(Row::key).collect();
             t.load::<RevisionDoc>(old.iter().cloned()).await?;
-            let mut texts = Vec::new();
             for id in old {
-                texts.extend(t.get::<RevisionDoc>(&id).await?.map(|r| r.geojson));
-                t.delete::<RevisionDoc>(&id);
+                if let Some(r) = t.get::<RevisionDoc>(&id).await? {
+                    t.delete::<RevisionDoc>(&id);
+                    t.drop_text(r.geojson);
+                }
             }
-            Ok(texts)
-        })?;
-        self.drop_texts(gone).await;
-        Ok(())
+            Ok(())
+        })
     }
 
     async fn revisions(&self, project: &str, slide: &str) -> Result<Vec<RevisionInfo>> {
@@ -1063,11 +1054,12 @@ impl Accounts for Docs {
             return Ok(None);
         };
         let id = revision_key(&key(&[project, slide]), revision);
-        let r: Option<RevisionDoc> = self.get(&id).await?;
-        match r {
-            Some(r) => self.read_text(r.geojson).await.map(Some),
-            None => Ok(None),
-        }
+        steady!({
+            match self.get::<RevisionDoc>(&id).await? {
+                Some(r) => self.read_text(r.geojson).await.map(Some),
+                None => Ok(None),
+            }
+        })
     }
 
     // ---- slide flags ----
