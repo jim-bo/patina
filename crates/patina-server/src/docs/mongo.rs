@@ -76,6 +76,8 @@ impl Mongo {
         }
         let mut kinds: Vec<&str> = INDEXES.iter().map(|(kind, _)| *kind).collect();
         kinds.dedup();
+        // All at once: Firestore takes a minute or two for each kind.
+        let mut making = tokio::task::JoinSet::new();
         for kind in kinds {
             let models = INDEXES.iter().filter(|(k, _)| *k == kind).map(|(_, of)| {
                 let keys: Document = of
@@ -85,7 +87,11 @@ impl Mongo {
                 let options = IndexOptions::builder().name(of.join("_")).build();
                 IndexModel::builder().keys(keys).options(options).build()
             });
-            mine.collection(kind).create_indexes(models).await?;
+            let (c, models) = (mine.collection(kind), models.collect::<Vec<_>>());
+            making.spawn(async move { c.create_indexes(models).await });
+        }
+        while let Some(made) = making.join_next().await {
+            made.map_err(Error::custom)??;
         }
         Ok(mine)
     }

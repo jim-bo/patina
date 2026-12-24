@@ -180,9 +180,10 @@ people and projects, the projects' contents, the job list and the access log.
 It is meant for places that keep no files, such as Google Cloud Run, and for
 institutions that run their databases centrally
 ([on premise](on-premise.md#where-the-records-are-kept)). The desktop app and
-most servers do not need it. It is new: every test passes on
-MongoDB and PostgreSQL, but it has **not been tried on Firestore itself yet**, so do not keep
-anything there that you can't lose.
+most servers do not need it. It is new: every test passes on MongoDB and
+PostgreSQL, but **not all of them pass on Firestore itself yet**
+([#379](https://github.com/jim-bo/patina/issues/379)), so do not keep anything
+in Firestore that you can't lose.
 
 Build the server with it, and add the section to `server.toml`:
 
