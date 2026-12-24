@@ -948,7 +948,7 @@ impl Extension for ReviewCommands {
             r.add(
                 Command::new(d.command(), d.label(), Menu::Review, move |v| {
                     if let Err(err) = decide(v, d, None, None, true) {
-                        v.notify(err);
+                        v.notify_error(err);
                     }
                 })
                 .hidden()

@@ -77,14 +77,14 @@ fn edit_channels(v: &mut dyn Viewer, f: impl Fn(usize, &mut patina_api::ChannelD
         f(i, c);
     }
     if let Err(e) = v.set_channel_displays(d) {
-        v.notify(e);
+        v.notify_error(e);
     }
 }
 
 fn preset(p: RangePreset) -> impl Fn(&mut dyn Viewer) + Send + Sync {
     move |v: &mut dyn Viewer| {
         if let Err(e) = v.apply_range_preset(p, None) {
-            v.notify(e);
+            v.notify_error(e);
         }
     }
 }
@@ -343,7 +343,7 @@ impl Extension for Builtins {
                     .set_channel_displays(fresh)
                     .and_then(|()| v.apply_range_preset(RangePreset::Auto, None))
                 {
-                    v.notify(e);
+                    v.notify_error(e);
                 }
             })
             .needs_slide()

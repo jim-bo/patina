@@ -92,7 +92,7 @@ The weight of a message matches what it asks of you.
 | MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Only cell detection does; registration, downloads and catalog jobs show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |
 | MSG-5 | One part of the screen has a problem, such as tiles that won't load | On that part, until it is fixed. Says what is wrong and what to do; technical details sit behind a click | |
-| MSG-6 | Any of these | Its kind comes from the code, never guessed from its words | Guessed from its words ([#333](https://github.com/jim-bo/patina/issues/333)) |
+| MSG-6 | Any of these | Its kind comes from the code, never guessed from its words | |
 
 ## Undo and dialogs
 

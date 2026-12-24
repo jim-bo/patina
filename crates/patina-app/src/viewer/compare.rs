@@ -952,7 +952,9 @@ impl State {
                 }
                 r => {
                     if let Err(e) = r {
-                        self.notice = Some(format!("Could not save display settings: {e}"));
+                        self.notice = Some(Notice::error(format!(
+                            "Could not save display settings: {e}"
+                        )));
                     }
                     pane.saved = Some(d);
                     pane.dirty_since = None;
@@ -1526,7 +1528,7 @@ impl State {
             }
             Err(e) => {
                 self.compare.last_run = json!({"state": "failed", "error": e});
-                self.notice = Some(format!("Registration failed: {e}"));
+                self.notice = Some(Notice::error(format!("Registration failed: {e}")));
             }
         }
     }
@@ -1535,7 +1537,7 @@ impl State {
     /// validation: never finer than it can measure (N31), and no distance
     /// without a check that supports it.
     #[cfg(not(target_arch = "wasm32"))]
-    fn registration_notice(&self, j: &RegJob, reg: &patina_register::Registration) -> String {
+    fn registration_notice(&self, j: &RegJob, reg: &patina_register::Registration) -> Notice {
         let pair = format!(
             "{} onto {}",
             self.slide_name(&j.moving),
@@ -1576,7 +1578,14 @@ impl State {
                  Compare the slides by eye"
             ),
         };
-        text + bend
+        let kind = match reg.status {
+            RegistrationStatus::Failed => Kind::Error,
+            _ => Kind::News,
+        };
+        Notice {
+            text: text + bend,
+            kind,
+        }
     }
 
     /// Fit and store a landmark registration from its pairs.
@@ -1946,11 +1955,11 @@ impl State {
                     job,
                     started: now,
                 });
-                self.notice = Some(format!(
+                self.notice = Some(Notice::progress(format!(
                     "Aligning {} to {}…",
                     self.slide_name(&moving),
                     self.slide_name(&fixed)
-                ));
+                )));
                 self.compare.last_run = json!({"state": "running", "fixed": fixed, "moving": moving, "method": method.name()});
                 Ok(self.compare.last_run.clone())
             }
@@ -2561,9 +2570,9 @@ impl ViewerApp {
                         self.pending.push((add, args));
                     }
                     None => {
-                        st.notice = Some(
-                            "Click the point in pane 0 first, then the same point here.".into(),
-                        );
+                        st.notice = Some(Notice::news(
+                            "Click the point in pane 0 first, then the same point here.",
+                        ));
                     }
                 }
             }
@@ -2877,12 +2886,10 @@ fn draw_landmarks(st: &State, painter: &egui::Painter, k: usize, vp: &Viewport, 
 mod tests {
     use super::*;
 
-    /// A good bend used to come up red, with the error from before it.
+    /// A good bend used to be given with the error from before it.
     #[test]
-    fn a_bent_result_is_news_not_an_error() {
-        let n = bent_notice("a onto b");
-        assert_eq!(crate::toasts::Kind::of(&n), crate::toasts::Kind::Info);
-        assert!(n.contains("Not verified"));
+    fn a_bent_result_says_it_is_not_verified() {
+        assert!(bent_notice("a onto b").contains("Not verified"));
     }
 
     /// A failed run never stands in for a good one, however new it is, and

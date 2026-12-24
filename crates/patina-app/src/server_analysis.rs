@@ -13,6 +13,8 @@ use patina_api::{Detector, DetectorOutput, Progress, Region, Value, json};
 use patina_core::JobStatus;
 use patina_remote::ServerStore;
 
+use crate::toasts::{Kind, Notice};
+
 /// A detector the server offers. It carries the server's description and
 /// parameters for menus, dialogs and agents; the server runs it.
 pub struct RemoteDetector {
@@ -184,14 +186,14 @@ impl ServerJob {
     }
 
     /// One line for the status bar or a toast.
-    pub fn notice(&self) -> String {
+    pub fn notice(&self) -> Notice {
         let s = &self.status;
         let what = if s.label.is_empty() {
             "Analysis"
         } else {
             &s.label
         };
-        match s.state.as_str() {
+        let text = match s.state.as_str() {
             "done" => match s.kind.as_str() {
                 "measure" => format!(
                     "{what} on the server: {} values in {} cells in {:.1} s",
@@ -209,6 +211,12 @@ impl ServerJob {
             ),
             "queued" => format!("{what}: waiting for the server"),
             _ => format!("{what}: running on the server"),
-        }
+        };
+        let kind = match s.state.as_str() {
+            "failed" => Kind::Error,
+            "done" | "cancelled" => Kind::News,
+            _ => Kind::Progress,
+        };
+        Notice { text, kind }
     }
 }

@@ -58,7 +58,7 @@ pub struct CatalogPanel {
     pub dataset_open: bool,
     /// A layer job that just finished: the slides it changed and whether
     /// detections came, for the viewer to refresh the open slide.
-    pub finished_layers: Option<(Vec<String>, bool)>,
+    pub finished_layers: Option<FinishedLayers>,
     /// Filter lists shown in full rather than their first values.
     expanded: BTreeSet<String>,
     /// In a narrow window: the filters are shown in place of the list.
@@ -1236,6 +1236,14 @@ pub struct CatalogJob {
     pub before: String,
 }
 
+/// What a finished layer job did to the open project.
+pub struct FinishedLayers {
+    /// The slides it changed.
+    pub touched: Vec<String>,
+    pub detections: bool,
+    pub part_failed: bool,
+}
+
 #[derive(Default, Clone)]
 struct JobProgress {
     done: u64,
@@ -1251,6 +1259,8 @@ struct JobProgress {
     /// Project slides a layer job changed, and whether it added detections.
     touched: Vec<String>,
     detections: bool,
+    /// Some of its files could not be had, though the job finished.
+    part_failed: bool,
     /// A fetched scan to open.
     open: Option<PathBuf>,
 }
@@ -1578,6 +1588,9 @@ impl CatalogPanel {
             };
             if let Ok(mut pr) = progress.lock() {
                 pr.touched = touched.into_iter().collect();
+                // Stopped by the person is no failure.
+                pr.part_failed = !stopped
+                    && (out.iter()).any(|l| l["failed"].as_array().is_some_and(|f| !f.is_empty()));
                 pr.detections = layers.iter().any(|l| l.detections());
                 pr.finished = Some(result);
             }
@@ -1625,7 +1638,11 @@ impl CatalogPanel {
         let p = job.snapshot();
         if let Some(done) = p.finished {
             if !p.touched.is_empty() {
-                self.finished_layers = Some((p.touched.clone(), p.detections));
+                self.finished_layers = Some(FinishedLayers {
+                    touched: p.touched.clone(),
+                    detections: p.detections,
+                    part_failed: p.part_failed,
+                });
             }
             if let Some(folder) = &p.open {
                 self.want_open = Some(folder.to_string_lossy().into_owned());
