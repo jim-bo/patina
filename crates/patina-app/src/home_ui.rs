@@ -989,6 +989,13 @@ thread_local! {
         Default::default();
 }
 
+/// Give up on pictures still being read, as the page that would collect them
+/// is no longer shown. It asks again when it is.
+pub fn forget_covers_underway() {
+    #[cfg(not(target_arch = "wasm32"))]
+    COVERS.with_borrow_mut(|all| all.values_mut().for_each(|c| c.job = None));
+}
+
 /// True while a picture for Home is being read.
 pub fn covers_busy() -> bool {
     #[cfg(not(target_arch = "wasm32"))]

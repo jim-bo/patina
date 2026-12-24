@@ -7681,6 +7681,7 @@ impl ViewerApp {
                 });
                 if let Some(c) = choose {
                     st.start_source = c;
+                    crate::home_ui::forget_covers_underway();
                 }
                 self.idle_frames = self.idle_frames.saturating_add(1);
                 return;
@@ -7711,6 +7712,7 @@ impl ViewerApp {
         });
         if let Some(c) = choose {
             self.state.start_source = c;
+            crate::home_ui::forget_covers_underway();
         }
         self.idle_frames = self.idle_frames.saturating_add(1);
     }
@@ -8651,7 +8653,8 @@ impl ViewerApp {
         if self.state.project.as_ref().is_some_and(|p| p.busy()) {
             return false;
         }
-        self.idle_frames >= 3 && !crate::home_ui::covers_busy()
+        let home = self.state.current_place() == crate::nav::Place::Home;
+        self.idle_frames >= 3 && !(home && crate::home_ui::covers_busy())
     }
 
     /// The current view, for tests.
