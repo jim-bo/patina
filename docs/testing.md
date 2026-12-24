@@ -192,10 +192,11 @@ exactly where the picture draws nuclei.
 
 **On-premise run.** `node e2e/on-premise.mjs` sets up `deploy/on-premise` with
 Docker Compose the way a site would: server, worker, a slide in a bucket, a
-worker alone, and a backup restored on a network with no way out. A
-second part signs people in through Keycloak, one the setup runs and one that
-was already there, in PHI mode. Each takes about a minute (`--part site` or `--part patient-data` for one), and uses
-the published server image unless `--image` names another.
+worker alone, and a backup restored on a network with no way out. A second part
+signs people in through a Keycloak that the setup runs, in PHI mode, and then
+connects another server to that Keycloak, as one that was already there. Each
+part takes a minute or two (`--part site` or `--part patient-data` for one).
+They use the published server image unless `--image` names another.
 
 **Layout run.** `node e2e/layout/run.mjs` starts `patina-server` on a copy of
 that data with the browser build and walks the key screens at laptop and
