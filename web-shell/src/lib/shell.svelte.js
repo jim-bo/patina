@@ -55,6 +55,8 @@ export const ui = $state({
   notice: null,
   /// Errors, newest last. Each stays until it is closed.
   problems: [],
+  /// The viewer's own messages (`page.messages`) that were closed, by id.
+  closed: [],
   /// What the first scroll or drag did, and the other thing it could do.
   hint: null,
   /// Read from the viewer:
@@ -102,6 +104,10 @@ export function sayUnsaved(u) {
   if (u && u.n !== told?.n) say(u.text);
   told = u;
 }
+/// What the viewer says, such as how a cell detection ended or what an agent
+/// did: the page shows it, because its cards cover the canvas.
+export const messages = () => (viewer.page?.messages ?? []).filter((m) => !ui.closed.includes(m.id) && !ui.problems.includes(m.text));
+export const closeMessage = (m) => (ui.closed = [...ui.closed.slice(-50), m.id]);
 /// Say something that goes by itself.
 export function tell(text) {
   ui.notice = text;

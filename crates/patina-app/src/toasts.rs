@@ -148,6 +148,33 @@ impl Toasts {
         self.items.iter().filter(|t| t.kind != Kind::Error).count()
     }
 
+    /// Let go of the news whose time is up, where a page shows the messages
+    /// ([`Self::page_json`]). True when some went.
+    pub fn pass(&mut self, ctx: &egui::Context, now: f64) -> bool {
+        let before = self.items.len();
+        self.items.retain(|t| !t.over(now));
+        if self.passing() > 0 {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
+        self.items.len() < before
+    }
+
+    /// The messages for a page that draws them itself, oldest first. `undo`
+    /// is as for [`Self::show`].
+    pub fn page_json(&self, undo: Option<u64>) -> serde_json::Value {
+        let one = |t: &Toast| {
+            let by = t.by.as_ref();
+            serde_json::json!({
+                "id": t.id,
+                "text": t.text,
+                "error": t.kind == Kind::Error,
+                "agent": by.map(|b| &b.agent),
+                "undo": by.is_some_and(|b| b.step.is_some() && b.step == undo),
+            })
+        };
+        self.items.iter().map(one).collect()
+    }
+
     /// Show the messages in the bottom-right corner, `right` points in
     /// from the edge so they keep clear of a panel there. `undo` is the step
     /// that Undo takes back next: an agent's message offers Undo only while
@@ -327,6 +354,27 @@ mod tests {
         let texts: Vec<&str> = t.items.iter().map(|t| t.text.as_str()).collect();
         assert_eq!(texts, ["Saved", "Add shape 8"]);
         assert_eq!(t.last(), Some("Claude: Add shape 8"));
+    }
+
+    /// #452: the page has every message, and which one Undo is for.
+    #[test]
+    fn a_page_gets_the_messages_until_they_pass() {
+        let ctx = egui::Context::default();
+        let mut t = Toasts::default();
+        t.push(Notice::error("The disk is full"), 0.0);
+        t.push(Notice::news("Saved"), 0.0);
+        t.agent_did("Claude".into(), "Add shape".into(), Some(7), 0.0);
+        let page = t.page_json(Some(7));
+        assert_eq!(page[0]["error"], true);
+        assert_eq!(page[1]["text"], "Saved");
+        assert_eq!(page[2]["agent"], "Claude");
+        assert_eq!(page[2]["undo"], true);
+        assert_eq!(t.page_json(Some(8))[2]["undo"], false);
+        assert!(!t.pass(&ctx, 1.0));
+        assert!(t.pass(&ctx, INFO_SECS));
+        assert_eq!(t.page_json(None).as_array().unwrap().len(), 2);
+        assert!(t.pass(&ctx, AGENT_SECS));
+        assert_eq!(t.page_json(None)[0]["text"], "The disk is full");
     }
 
     #[test]

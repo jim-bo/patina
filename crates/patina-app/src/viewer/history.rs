@@ -9,17 +9,21 @@ use std::sync::{Arc, Weak};
 use patina_api::undo::ProjectEdit;
 use patina_core::annotation::next_step;
 use patina_core::detection::Marks;
-use patina_core::{ChannelDisplay, DisplaySettings, PatinaError, TileSource};
+use patina_core::{ChannelDisplay, Detections, DisplaySettings, PatinaError, TileSource};
 use serde_json::Value;
 
 use super::compare::OnCanvas;
 use super::{OpenSlide, State};
 use crate::loader::block_on;
+use crate::notes::{Verdict, restore_verdict, verdict, verdict_label};
 use crate::viewer::Viewer;
 
 /// Most steps kept, and most of those with a class for every cell.
 const STEPS: usize = 100;
 const CELL_STEPS: usize = 20;
+/// Most of those that keep cells that were cleared, with their outlines and
+/// measurements.
+const CLEARED_STEPS: usize = 3;
 
 /// Changes with the same name less than this many seconds apart, or while
 /// the mouse is down, are one step: a slider moved, a colour picked.
@@ -45,6 +49,23 @@ enum What {
         slide: Weak<dyn TileSource>,
         to: Box<Marks>,
         now: Box<Marks>,
+    },
+    /// Cells that were taken off the slide.
+    Cleared {
+        slide: Weak<dyn TileSource>,
+        /// What the slide had, or once undone, what was left of it.
+        to: Box<Detections>,
+        now: Box<Marks>,
+    },
+    /// A person's decision on an agent's finding.
+    Finding {
+        slide: Weak<dyn TileSource>,
+        id: String,
+        to: Box<Verdict>,
+        now: Box<Verdict>,
+        /// The step of the shape that the finding was made into. The two
+        /// go and come back together.
+        shape: Option<u64>,
     },
     Project {
         /// Where the project is, and its id there.
@@ -89,7 +110,9 @@ impl State {
     fn reachable(&self, s: &Step) -> bool {
         match &s.what {
             What::Look { slide, .. } => self.shown_at(slide).is_some(),
-            What::Cells { slide, .. } => self.slide.as_ref().is_some_and(|s| is(s, slide)),
+            What::Cells { slide, .. }
+            | What::Cleared { slide, .. }
+            | What::Finding { slide, .. } => self.slide.as_ref().is_some_and(|s| is(s, slide)),
             What::Project { project, .. } => self.this_project().as_ref() == Some(project),
         }
     }
@@ -111,7 +134,15 @@ impl State {
         let shapes = self.slide.as_ref().and_then(|s| s.annotations.redo_step());
         let shapes = shapes.map(|n| (n, Next::Shapes));
         let step = self.last(steps).map(|i| (steps[i].step, Next::Step(i)));
-        let next = shapes.into_iter().chain(step).min_by_key(|(n, _)| *n)?;
+        let mut next = shapes.into_iter().chain(step).min_by_key(|(n, _)| *n)?;
+        // A shape made from a finding comes back with the decision.
+        if matches!(next.1, Next::Shapes)
+            && let Some(i) = steps.iter().rposition(
+                |s| matches!(s.what, What::Finding { shape, .. } if shape == Some(next.0)),
+            )
+        {
+            next.1 = Next::Step(i);
+        }
         // After another change there is nothing to do again.
         let changed = self.next_undo().is_some_and(|(n, _)| n > next.0);
         (!changed).then_some(next)
@@ -185,15 +216,16 @@ impl State {
         });
         // A slide that was closed never comes back as the same one.
         h.done.retain(|s| match &s.what {
-            What::Look { slide, .. } | What::Cells { slide, .. } => slide.strong_count() > 0,
+            What::Look { slide, .. }
+            | What::Cells { slide, .. }
+            | What::Cleared { slide, .. }
+            | What::Finding { slide, .. } => slide.strong_count() > 0,
             What::Project { .. } => true,
         });
-        let cells = |s: &Step| matches!(s.what, What::Cells { .. });
-        if h.done.iter().filter(|s| cells(s)).count() > CELL_STEPS
-            && let Some(i) = h.done.iter().position(cells)
-        {
-            h.done.remove(i);
-        }
+        keep(&mut h.done, CELL_STEPS, |w| matches!(w, What::Cells { .. }));
+        keep(&mut h.done, CLEARED_STEPS, |w| {
+            matches!(w, What::Cleared { .. })
+        });
         if h.done.len() > STEPS {
             h.done.remove(0);
         }
@@ -273,6 +305,86 @@ impl State {
         );
     }
 
+    /// `removed` of the open slide's cells were taken off it; they were
+    /// `before`.
+    pub(super) fn remember_cleared(&mut self, before: Detections, removed: usize) {
+        let Some(s) = &self.slide else { return };
+        let what = What::Cleared {
+            slide: Arc::downgrade(&s.source),
+            to: Box::new(before),
+            now: Box::new(s.detections.marks()),
+        };
+        let cells = if removed == 1 { "cell" } else { "cells" };
+        self.add_step(format!("Clear {removed} {cells}"), what);
+    }
+
+    /// The decision on finding `id` before a command that may change it.
+    pub(super) fn finding_now(&self, id: &str) -> Option<FindingBefore> {
+        Some(FindingBefore {
+            slide: Arc::downgrade(&self.slide.as_ref()?.source),
+            verdict: verdict(self, id)?,
+            id: id.to_owned(),
+            shapes: self.shapes_step(),
+        })
+    }
+
+    /// A command ran that may have changed the decision on a finding.
+    pub(super) fn remember_finding(&mut self, before: FindingBefore) {
+        let FindingBefore {
+            slide,
+            id,
+            verdict: to,
+            shapes,
+        } = before;
+        let Some(now) = verdict(self, &id).filter(|now| *now != to) else {
+            return;
+        };
+        let what = What::Finding {
+            slide,
+            to: Box::new(to),
+            shape: self.shapes_step().filter(|n| Some(*n) != shapes),
+            now: Box::new(now.clone()),
+            id: id.clone(),
+        };
+        self.add_step(verdict_label(self, &id, &now), what);
+    }
+
+    fn shapes_step(&self) -> Option<u64> {
+        self.slide.as_ref()?.annotations.undo_step()
+    }
+
+    /// Bring a finding from the decision `now` back to `to`, with the shape
+    /// it was made into.
+    fn go_back_on_finding(
+        &mut self,
+        id: &str,
+        to: &Verdict,
+        shape: Option<u64>,
+        again: bool,
+    ) -> Result<(), String> {
+        let shapes = |s: &mut Self, again: bool| {
+            let Some(a) = s.slide.as_mut().map(|s| &mut s.annotations) else {
+                return false;
+            };
+            let next = if again { a.redo_step() } else { a.undo_step() };
+            if shape.is_none() || next != shape {
+                return false;
+            }
+            if again { a.redo() } else { a.undo() }.is_some()
+        };
+        // The decision names the shape, so the shape is there while it holds.
+        let back = again && shapes(self, true);
+        let done = restore_verdict(self, id, to);
+        if done.is_err() && back {
+            shapes(self, false);
+        }
+        done?;
+        if !again {
+            shapes(self, false);
+        }
+        Ok(())
+    }
+
     /// A command changed the open project.
     pub(super) fn remember_edits(&mut self, label: String, edits: Vec<ProjectEdit>) {
         if let Some(project) = self.this_project()
@@ -320,13 +432,46 @@ impl State {
                 let d = d.ok_or("no slide is open")?;
                 // Someone else's change, or a new detection, stays.
                 if d.marks() != **now || !d.set_marks(to) {
-                    return Err(format!(
-                        "The cells have changed since, so \"{label}\" can't be {verb}"
-                    ));
+                    return Err(changed_since(&label, verb));
                 }
                 std::mem::swap(to, now);
                 Ok(())
             }),
+            // Like clearing them, this needs no right to save: without it
+            // neither is saved.
+            What::Cleared { slide: _, to, now } => {
+                let d = self.slide.as_mut().map(|s| &mut s.detections);
+                d.ok_or_else(|| "no slide is open".to_owned())
+                    .and_then(|d| {
+                        if d.marks() != **now {
+                            return Err(changed_since(&label, verb));
+                        }
+                        let was = d.exchange(std::mem::take(&mut **to));
+                        **now = d.marks();
+                        **to = was;
+                        Ok(())
+                    })
+            }
+            What::Finding {
+                id, to, now, shape, ..
+            } => {
+                if verdict(self, id).as_ref() != Some(&**now) {
+                    return Err(format!(
+                        "The finding has changed since, so \"{label}\" can't be {verb}"
+                    ));
+                }
+                if let Err(e) = self.go_back_on_finding(id, to, *shape, again) {
+                    // A server that can't be reached may be back, and what
+                    // an agent may not do a person may.
+                    let h = &mut self.history;
+                    if again { &mut h.undone } else { &mut h.done }.insert(i, s);
+                    return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                }
+                std::mem::swap(to, now);
+                // The note may be out of sight.
+                self.notify(done_again(&label, verb));
+                Ok(())
+            }
             What::Project { edits, .. } => {
                 let taken = std::mem::take(edits);
                 match self.make_edits(taken, &label, verb) {
@@ -447,7 +592,7 @@ impl State {
             return Err(f);
         }
         // The change may be out of sight.
-        let mut text = format!("{}{}: {label}", verb[..1].to_uppercase(), &verb[1..]);
+        let mut text = done_again(label, verb);
         for s in said {
             text.push_str(". ");
             text.push_str(s.trim_end_matches('.'));
@@ -455,6 +600,32 @@ impl State {
         self.notify(text);
         Ok(back)
     }
+}
+
+/// Keep the last `most` steps of a kind. One is added at a time.
+fn keep(steps: &mut Vec<Step>, most: usize, kind: fn(&What) -> bool) {
+    if steps.iter().filter(|s| kind(&s.what)).count() > most
+        && let Some(i) = steps.iter().position(|s| kind(&s.what))
+    {
+        steps.remove(i);
+    }
+}
+
+/// The decision on a finding before a command ran.
+pub(super) struct FindingBefore {
+    slide: Weak<dyn TileSource>,
+    id: String,
+    verdict: Verdict,
+    shapes: Option<u64>,
+}
+
+/// "Undone: Accept finding 1".
+fn done_again(label: &str, verb: &str) -> String {
+    format!("{}{}: {label}", verb[..1].to_uppercase(), &verb[1..])
+}
+
+fn changed_since(label: &str, verb: &str) -> String {
+    format!("The cells have changed since, so \"{label}\" can't be {verb}")
 }
 
 /// What changed between two ways of showing a slide, in the words of its

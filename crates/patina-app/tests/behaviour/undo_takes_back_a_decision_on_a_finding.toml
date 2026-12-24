@@ -1,0 +1,60 @@
+rule = "UNDO-1"
+title = "Undo takes back a decision on an agent's finding, with the shape made from it"
+issue = 463
+start = "multiplex"
+
+[[steps]]
+run = { command = "notes.start", args = { title = "Screen" }, agent = true }
+
+[[steps]]
+run = { command = "notes.post", args = { kind = "finding", text = "Atypical nuclei", anchor = { region = [20000, 15000, 24000, 18000] } }, agent = true }
+see = ["Proposed", "Accept"]
+
+[[steps]]
+click = "Accept"
+expect = { "undo" = "Accept finding 1" }
+see = ["Accepted by"]
+
+[[steps]]
+key = "Cmd+Z"
+expect = { "redo" = "Accept finding 1" }
+see = ["Proposed"]
+not_see = ["Accepted by"]
+
+[[steps]]
+key = "Cmd+Shift+Z"
+expect = { "undo" = "Accept finding 1" }
+see = ["Accepted by"]
+
+# The button on the note is a change like any other.
+[[steps]]
+click = "Undo"
+expect = { "undo" = "Take back the decision on finding 1" }
+see = ["Proposed"]
+
+[[steps]]
+key = "Cmd+Z"
+see = ["Accepted by"]
+
+[[steps]]
+click = "Undo"
+
+[[steps]]
+click = "Make annotation"
+expect = { "annotations" = 1, "undo" = "Make finding 1 an annotation" }
+
+[[steps]]
+key = "Cmd+Z"
+expect = { "annotations" = 0, "redo" = "Make finding 1 an annotation" }
+see = ["Proposed"]
+
+[[steps]]
+key = "Cmd+Shift+Z"
+expect = { "annotations" = 1, "undo" = "Make finding 1 an annotation" }
+see = ["Made an annotation by"]
+
+# What a person decided is not an agent's to take back.
+[[steps]]
+run = { command = "edit.undo", agent = true, refused = "only a person" }
+expect = { "annotations" = 1, "undo" = "Make finding 1 an annotation" }
+see = ["Made an annotation by"]

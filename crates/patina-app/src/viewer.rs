@@ -4791,6 +4791,10 @@ impl Viewer for State {
         self.slide.as_mut().map(|s| &mut s.detections)
     }
 
+    fn detections_cleared(&mut self, before: Detections, removed: usize) {
+        self.remember_cleared(before, removed);
+    }
+
     fn explore(&self) -> Option<&patina_core::explore::ExploreState> {
         self.slide.as_ref().map(|s| &s.explore)
     }
@@ -6223,8 +6227,14 @@ impl ViewerApp {
         let cells = (!c.read_only && changes_cells(id))
             .then(|| self.state.cell_marks())
             .flatten();
+        let finding = (id == "notes.review")
+            .then(|| self.state.finding_now(args["id"].as_str()?))
+            .flatten();
         let result = c.call(&mut self.state, args);
         self.state.compare.target = None;
+        if let Some(before) = finding {
+            self.state.remember_finding(before);
+        }
         if let Some(before) = cells {
             self.state.remember_cells(c.label, args, before);
         }
@@ -9287,6 +9297,8 @@ impl ViewerApp {
                 "lost": u.lost,
             })),
             "ask": s.asking.as_ref().map(crate::ask::Ask::page_json),
+            // In shell mode the page shows them, clear of its own cards.
+            "messages": s.toasts.page_json(s.undo_step()),
             "slide": slide,
             "panes": panes,
             "main_place": s.shown_slides().first().map(|(_, place)| place.clone()),
@@ -12149,6 +12161,10 @@ impl eframe::App for ViewerApp {
         let now = ctx.input(|i| i.time);
         if let Some(n) = self.state.notice.take() {
             self.state.toasts.push(n, now);
+            if self.options.shell {
+                // The page has them from the next frame on.
+                ctx.request_repaint();
+            }
         }
         // Clear of the right-hand panel, where the decision sheet's Note
         // and Sign off are.
@@ -12166,7 +12182,11 @@ impl eframe::App for ViewerApp {
             _ => below,
         };
         let undo = self.state.undo_step();
-        if self.state.toasts.show(&ctx, now, [side, below], undo) {
+        if self.options.shell {
+            if self.state.toasts.pass(&ctx, now) {
+                ctx.request_repaint();
+            }
+        } else if self.state.toasts.show(&ctx, now, [side, below], undo) {
             self.invoke_ui("edit.undo", &serde_json::json!({}));
         }
         // In shell mode the page draws it.

@@ -48,7 +48,9 @@ impl State {
                 } else {
                     format!("clear all {cells} of {of}")
                 };
-                delete(what, "Clear the cells", "Keep them")
+                let mut p = delete(what, "Clear the cells", "Keep them");
+                p.note = "You can undo it until this slide is closed.".into();
+                p
             }
             "classify.delete" => {
                 let name = quoted(args["name"].as_str()?);

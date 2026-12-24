@@ -122,7 +122,7 @@
                       <p class="facts">Proposed</p>
                     {/if}
                   {:else}
-                    <p class="facts">{STATUS[n.status] ?? n.status}{n.review?.by ? ` by ${n.review.by}` : ""}</p>
+                    <p class="facts">{STATUS[n.status] ?? n.status}{n.review?.by ? ` by ${n.review.by}` : ""}{#if !viewOnly()} <button class="link" title="Take this decision back" aria-label={`Undo the decision on finding ${n.pin ?? ""}`.trim()} onclick={() => review(n, "clear")}>Undo</button>{/if}</p>
                   {/if}
                 {/if}
                 {#each n.replies ?? [] as r (r)}

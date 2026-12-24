@@ -131,8 +131,8 @@ pub fn panel(
     });
     ui.horizontal_wrapped(|ui| {
         if ui
-            .add_enabled(!sel.is_empty(), egui::Button::new("Clear"))
-            .on_hover_text("Clear the cell selection")
+            .add_enabled(!sel.is_empty(), egui::Button::new("Clear selection"))
+            .on_hover_text("Select no cells. The cells stay.")
             .clicked()
         {
             edits.push(("selection.clear", json!({})));

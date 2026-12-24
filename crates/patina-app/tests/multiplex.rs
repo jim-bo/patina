@@ -685,9 +685,20 @@ fn gates_and_populations_can_be_undone() {
     run(&mut h, "edit.undo", json!({}));
     assert_eq!(now(&mut h), start);
 
+    // Cleared cells come back with all that was said about them, and what
+    // was changed before that can still be undone.
+    run(&mut h, "multiplex.set-gate", gate(500.0));
+    let gated = now(&mut h);
+    let n = run(&mut h, "detections.clear", json!({}))["removed"].clone();
+    let r = run(&mut h, "edit.undo", json!({}));
+    assert_eq!(r["undone"], format!("Clear {n} cells"));
+    assert_eq!(now(&mut h), gated);
+    run(&mut h, "edit.undo", json!({}));
+    assert_eq!(now(&mut h), start);
+
     // Cells found since are not thrown away: the older change stays.
     run(&mut h, "multiplex.set-gate", gate(500.0));
-    run(&mut h, "detections.clear", json!({}));
+    detect(&mut h);
     let e = fails(&mut h, "edit.undo", json!({}));
     assert!(e.contains("cells have changed since"), "{e}");
 }

@@ -679,6 +679,8 @@ behaviours! {
     undo_takes_back_a_tag
     undo_takes_back_the_last_change
     undo_brings_back_a_deleted_dataset
+    undo_brings_back_cleared_cells
+    undo_takes_back_a_decision_on_a_finding
     undo_menu_names_the_change
     undo_deleting_a_tag_asks_first
     undo_trash_puts_a_tag_back

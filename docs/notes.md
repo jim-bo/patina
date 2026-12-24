@@ -27,6 +27,7 @@ comes later.
   annotation** (accept it and draw it as an annotation where it is anchored, named "Finding N",
   with its class when the project has that class and its text as the description). **Undo** puts
   a finding back to proposed and brings back the agent's words; an annotation made from it stays.
+  **⌘Z** takes back the decision too, whichever it was, with the annotation made from it.
   Once reviewed, the agent can no longer change a finding.
 - **Questions** show the agent's suggested answers as buttons, and a reply box. A reply is saved
   as a note the agent reads back with `notes.list`.
@@ -47,8 +48,9 @@ comes later.
   is told what you chose. It can still read, annotate and measure the slide you have open.
   `patina --follow` starts with Follow on; `--headless` and `--automation-port`, with nobody at
   the window, do too.
-- **What can't be undone** asks on the same card, Follow on or off: writing a file, clearing
-  cells, deleting a registration, a figure's panel or a classifier. The card names the thing, or
+- **What can't be undone** asks on the same card, Follow on or off: writing a file,
+  deleting a registration, a figure's panel or a classifier. So does clearing cells, which
+  Undo brings back only until the slide closes. The card names the thing, or
   the file and its folder and whether it replaces one. Anything else an agent changes happens at
   once and shows in the corner, with **Undo**.
 - **Trail**: where the agent has looked on this slide while taking notes, as faint outlines. On a server it also shades every part agents have looked at (from `GET .../slides/{s}/views`), stronger the finer the zoom; the PHI decision sheet has the same switch, **Show where agents looked**.
