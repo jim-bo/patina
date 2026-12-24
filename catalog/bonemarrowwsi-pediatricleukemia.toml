@@ -16,7 +16,7 @@ scans = 0
 size_bytes = 2368182185446
 description = "246 slides from 246 patients. Aspirate smears, not tissue sections. IDC collection BoneMarrowWSI-PediatricLeukemia."
 organs = ["bone marrow"]
-contents = ["slides"]
+contents = ["slides", "cell-labels", "region-annotations"]
 kb = ""
 state = "verified"
 
@@ -26,3 +26,36 @@ bucket = "idc-open-data"
 region = "us-east-1"
 collection = "bonemarrowwsi_pediatricleukemia"
 table = "bonemarrowwsi-pediatricleukemia.tsv"
+
+[[layers]]
+id = "labelled-cells"
+title = "Cell types agreed by experts"
+maker = "Höfener et al. 2025 (Fraunhofer MEVIS and University Hospital Erlangen), converted to DICOM by the Imaging Data Commons"
+role = "annotation"
+table = "bonemarrowwsi-pediatricleukemia-labelled-cells.tsv"
+format = "dicom-ann"
+description = "28,459 cells on 114 of the slides, each in a box with its type: 49 classes, from blasts to platelets, with artifacts and cells too damaged to name among them. Only cells inside the marked regions were boxed, and some rare ones elsewhere, so they are not a count of the smear."
+method = "Boxes drawn by hand. Five haematology experts then named the cells one after another until at least two had seen a cell and at least half of its labels agreed; from the second look on they could check the earlier label instead of naming the cell afresh"
+citation = "Höfener et al. 2025, arXiv:2509.15895; data doi:10.5281/zenodo.14933087"
+
+[[layers]]
+id = "unlabelled-cells"
+title = "Cells without a type"
+maker = "Höfener et al. 2025 (Fraunhofer MEVIS and University Hospital Erlangen), converted to DICOM by the Imaging Data Commons"
+role = "annotation"
+table = "bonemarrowwsi-pediatricleukemia-unlabelled-cells.tsv"
+format = "dicom-ann"
+description = "16,346 cells on 97 other slides, each in a box; nobody named their types."
+method = "Boxes drawn by hand around the cells in the marked regions"
+citation = "Höfener et al. 2025, arXiv:2509.15895; data doi:10.5281/zenodo.14933087"
+
+[[layers]]
+id = "regions"
+title = "Regions chosen for labelling"
+maker = "Höfener et al. 2025 (Fraunhofer MEVIS and University Hospital Erlangen), converted to DICOM by the Imaging Data Commons"
+role = "annotation"
+table = "bonemarrowwsi-pediatricleukemia-regions.tsv"
+format = "dicom-ann"
+description = "815 areas on all 246 slides where the cells lie side by side, mostly squares of 2,048 pixels (about a quarter of a millimetre)."
+method = "Drawn by hand where the smear is one cell thick"
+citation = "Höfener et al. 2025, arXiv:2509.15895; data doi:10.5281/zenodo.14933087"

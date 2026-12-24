@@ -96,7 +96,7 @@ def outline_layer(entry):
         classes[row["source"]] = {
             "name": l["label"],
             "color": list(bytes.fromhex(l["color"])),
-            "cell": l["kind"] == "cell",
+            "cell": l["kind"] in ("cell", "spot"),
             "stamp": stamp,
         }
     return {

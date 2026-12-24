@@ -115,6 +115,7 @@ evidence = ["data"]
 | --- | --- | --- |
 | `region` | an area of tissue | yes, from the NCI Thesaurus |
 | `cell` | one cell or its nucleus | yes, from the Cell Ontology, or the publisher's own code |
+| `spot` | one spot that is not one type of cell: an artifact, a clump | no |
 | `cut-out` | a part taken out of another outline | no |
 | `frame` | the area that was labelled | no |
 | `other` | everything the other labels leave over | no |

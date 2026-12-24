@@ -286,7 +286,7 @@ maker = "Stony Brook University (Hou et al. 2020), converted to DICOM by the Ima
 role = "nuclei"
 table = "tcga-uvm-nuclei.tsv"   # a layer table in catalog/tables: slide -> IDC series folder
 format = "dicom-ann"            # DICOM Microscopy Bulk Simple Annotations
-becomes = "detections"          # dicom-ann layers always do
+becomes = "detections"          # or annotations, for labels placed by hand
 licence = "CC-BY-4.0"
 ```
 
@@ -300,6 +300,34 @@ annotations in explicit or implicit VR little endian: points, polylines,
 polygons, rectangles and ellipses, single or double precision coordinates,
 and per-annotation measurements. 3D (slide coordinate) annotations are
 refused.
+
+#### Cell types on bone marrow smears (annotation layers)
+
+![A bone marrow smear with a box on each cell of a marked region, coloured by the cell type the experts agreed on](../screenshots/bone-marrow-cells.png)
+
+The childhood leukaemia bone marrow smears (Höfener et al. 2025,
+arXiv:2509.15895; CC BY 4.0) come with labels people placed, also as DICOM
+bulk annotations. They are small, so they come with the slides:
+
+| Layer | Slides | What it holds |
+| --- | --- | --- |
+| `labelled-cells` | 114 | 28,459 boxes, each with the type the experts agreed on: 49 classes |
+| `unlabelled-cells` | 97 others | 16,346 boxes around cells nobody named |
+| `regions` | all 246 | 815 areas chosen for labelling |
+
+- **They become annotations**, locked, because there are at most 782 on a
+  slide. The label of the DICOM annotation group is the published class, and
+  `catalog/mappings/bonemarrowwsi-pediatricleukemia.toml` gives it a readable
+  name and its standard term.
+- **They are not a count of the smear.** Cells were boxed inside the marked
+  regions, with some rare ones added from elsewhere.
+- **One set of names.** The files also hold what each reader said in turn,
+  before they agreed. Patina shows only the agreed names. 684 cells have none:
+  their class is **No agreed label**.
+
+These labels belong to the collection, not to an analysis result, so their
+tables come from `scripts/make-idc-layer-table.py` with `-` and the series
+description. The layers are in `LAYERS` in `scripts/make-idc-entries.py`.
 
 ### Per-cell tables (Orion CRC)
 
