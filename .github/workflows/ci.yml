@@ -9,7 +9,7 @@ name: CI
 #   - the tests of every crate except patina-app, registration's on a
 #     machine of their own;
 #   - the app's tests (kittest/GPU on Mesa), only when the pull request
-#     changes patina-app, patina-core or patina-api, on three machines.
+#     changes patina-app, patina-core or patina-api, on four machines.
 #     They are slow to compile, so other pull requests skip them; full.yml
 #     runs them all.
 #
