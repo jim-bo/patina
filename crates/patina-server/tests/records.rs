@@ -1,15 +1,23 @@
 //! What every database behind `patina_server::records` must do.
 //!
-//! Each function below takes an empty database and knows nothing else about
-//! it. A new database gets all of them by adding a line at the end of this
-//! file, and may be offered as a setting only when all of them pass.
+//! Each function below takes something empty (the database, the projects'
+//! contents, the job list or the access log) and knows nothing else about it.
+//! A new database gets all of them by adding a module at the end of this file,
+//! and may be offered as a setting only when all of them pass.
 
 use std::sync::Arc;
 
+use patina_core::project::NewSlide;
 use patina_core::study::{Read, ReadStatus, Study};
 use patina_core::work::Workflow;
-use patina_core::{GroupRole, PatinaError, PermissionLevel};
+use patina_core::{GroupRole, PatinaError, PermissionLevel, ProjectStore};
+use patina_server::access_db::SqliteAccess;
+use patina_server::access_log::{AccessEntry, Filter as AccessFilter};
 use patina_server::db::{Claim, Db, Group, NewAiConnection, User, ViewRow, image_id};
+use patina_server::job_db::{JobRow, SqliteJobs};
+use patina_server::jobs::JobSpec;
+use patina_server::project_db::SqliteProjects;
+use patina_server::records::{AccessRecords, JobRecords, ProjectContents};
 use serde_json::{Value, json};
 
 const PAST: &str = "2000-01-01T00:00:00Z";
@@ -747,9 +755,358 @@ async fn workflows_and_who_has_which_case(db: Db) {
     assert!(db.workflow("w2").await.unwrap().is_none());
 }
 
-/// Every test above, each on an empty database from `$open`, an async
-/// function that returns the `Db` and what must live as long as it.
-macro_rules! every_database_must {
+// ---- the projects' contents ----
+
+type Contents = Arc<dyn ProjectContents>;
+
+/// A project made by alice, as she and as bob see it.
+async fn shared(all: &Contents) -> (String, Arc<dyn ProjectStore>, Arc<dyn ProjectStore>) {
+    let p = all.create(None, "Study", "", "alice").await.unwrap();
+    let alice = all.open(&p.place, "alice").await.unwrap();
+    let bob = all.open(&p.place, "bob").await.unwrap();
+    (p.id, alice, bob)
+}
+
+fn slide(name: &str) -> NewSlide {
+    NewSlide {
+        name: name.into(),
+        uri: format!("s3://bucket/{name}.svs"),
+        ..NewSlide::default()
+    }
+}
+
+fn geojson(n: usize) -> Value {
+    let one = json!({
+        "type": "Feature",
+        "geometry": { "type": "Point", "coordinates": [1, 2] },
+        "properties": { "classification": { "name": "Tumor", "color": [200, 0, 0] } }
+    });
+    json!({ "type": "FeatureCollection", "features": vec![one; n] })
+}
+
+async fn a_project_is_made_opened_and_set_aside(all: Contents) {
+    let id = "0b0e7a52-6a0e-4c7b-9d0a-3f5f0c1d2e3f";
+    let p = all
+        .create(Some(id), "Study", "Ten cases", "alice")
+        .await
+        .unwrap();
+    assert_eq!(p.id, id);
+    let other = all.create(None, "Study", "", "bob").await.unwrap();
+    assert!(other.id != p.id && other.place != p.place);
+    assert!(all.create(Some("no id"), "x", "", "alice").await.is_err());
+
+    let s = all.open(&p.place, "bob").await.unwrap();
+    let infos = s.list_projects().await.unwrap();
+    assert_eq!(infos.len(), 1);
+    assert_eq!(
+        (&*infos[0].id, &*infos[0].name, &*infos[0].description),
+        (id, "Study", "Ten cases")
+    );
+    assert_eq!(infos[0].details.created_by, "alice");
+    assert_eq!(s.count_slides(&p.id).await.unwrap(), 0);
+    assert!(is_not_found(s.list_slides(&other.id).await));
+
+    all.trash(&p.place).await.unwrap();
+    assert!(is_not_found(all.open(&p.place, "alice").await));
+    all.open(&other.place, "alice").await.unwrap();
+}
+
+/// Two people work on one project at once: nothing is recorded as the other's.
+async fn a_change_is_recorded_as_made_by_who_made_it(all: Contents) {
+    let (p, alice, bob) = shared(&all).await;
+    let stores = [alice.clone(), bob];
+    let made = at_once(20, |i| {
+        let (s, p) = (stores[i % 2].clone(), p.clone());
+        async move {
+            let id = s.add_slide(&p, slide(&format!("s{i}"))).await.unwrap();
+            let d = s.create_dataset(&p, &format!("d{i}"), "").await.unwrap();
+            (i, id, d.id)
+        }
+    })
+    .await;
+    let who = |i: usize| ["alice", "bob"][i % 2];
+    let datasets = alice.list_datasets(&p).await.unwrap();
+    for (i, id, d) in made {
+        let s = alice.get_slide(&p, &id).await.unwrap();
+        assert_eq!((s.name, &*s.details.created_by), (format!("s{i}"), who(i)));
+        let d = datasets.iter().find(|x| x.id == d).unwrap();
+        assert_eq!(d.details.created_by, who(i));
+    }
+    assert_eq!(alice.count_slides(&p).await.unwrap(), 20);
+}
+
+async fn slides_keep_what_was_said_about_them(all: Contents) {
+    let (p, s, _) = shared(&all).await;
+    let a = s.add_slide(&p, slide("a")).await.unwrap();
+    let b = s.add_slide(&p, slide("b")).await.unwrap();
+    let listed = s.list_slides(&p).await.unwrap();
+    assert_eq!(
+        listed.iter().map(|x| &x.id).collect::<Vec<_>>(),
+        [&a, &b],
+        "in the order they were added"
+    );
+    assert_eq!(listed[0].uri, "s3://bucket/a.svs");
+
+    let d = s.create_dataset(&p, "Batch 1", "").await.unwrap();
+    let both = [a.clone(), b.clone()];
+    assert_eq!(s.link_slides(&p, &d.id, &both).await.unwrap(), 2);
+    assert_eq!(s.link_slides(&p, &d.id, &both).await.unwrap(), 0);
+    assert_eq!(s.unlink_slides(&p, &d.id, &both[1..]).await.unwrap(), 1);
+    s.tag_slides(&p, &both, &["Good".into()], &[])
+        .await
+        .unwrap();
+    s.tag_slides(&p, &both[1..], &[], &["GOOD".into()])
+        .await
+        .unwrap();
+    let pair = |k: &str, v: &str| (k.to_owned(), v.to_owned());
+    s.set_metadata(&p, &both, "user", &[pair("stain", "H&E")])
+        .await
+        .unwrap();
+    s.set_metadata(&p, &both[..1], "user", &[pair("stain", "IHC")])
+        .await
+        .unwrap();
+    s.replace_metadata_source(&p, "csv", &[(b.clone(), vec![pair("case", "7")])])
+        .await
+        .unwrap();
+
+    let x = s.get_slide(&p, &a).await.unwrap();
+    assert_eq!((x.datasets, x.tags), (vec![d.id], vec!["Good".to_owned()]));
+    assert_eq!(x.metadata.len(), 1);
+    assert_eq!(x.metadata[0].value, "IHC");
+    let y = s.get_slide(&p, &b).await.unwrap();
+    assert!(y.datasets.is_empty() && y.tags.is_empty());
+    let value = |k: &str| y.metadata.iter().find(|m| m.key == k).map(|m| &*m.value);
+    assert_eq!((value("stain"), value("case")), (Some("H&E"), Some("7")));
+    assert_eq!(
+        s.query_slides(&p, &Default::default()).await.unwrap().len(),
+        2
+    );
+}
+
+async fn stale_annotations_are_refused(all: Contents) {
+    let (p, alice, bob) = shared(&all).await;
+    let id = alice.add_slide(&p, slide("a")).await.unwrap();
+    assert_eq!(alice.load_annotations(&p, &id).await.unwrap().revision, 0);
+    // Of many who start from the same version, one is kept.
+    let stores = [alice.clone(), bob.clone()];
+    let saved = at_once(10, |i| {
+        let (s, p, id) = (stores[i % 2].clone(), p.clone(), id.clone());
+        async move { s.save_annotations(&p, &id, geojson(i + 1), 0).await }
+    })
+    .await;
+    let kept: Vec<usize> = (0..10).filter(|&i| saved[i].is_ok()).collect();
+    assert_eq!(kept.len(), 1, "{saved:?}");
+    for r in saved.iter().filter(|r| r.is_err()) {
+        assert!(matches!(r, Err(PatinaError::Conflict { actual: 1, .. })));
+    }
+    let now = bob.load_annotations(&p, &id).await.unwrap();
+    assert_eq!(now.revision, 1);
+    assert_eq!(now.features, geojson(kept[0] + 1));
+    let next = bob.save_annotations(&p, &id, geojson(2), 1).await;
+    assert_eq!(next.unwrap(), 2);
+}
+
+/// Some databases limit a record to 1 MB or 16 MB. A slide's cells are more.
+async fn a_large_set_of_detections_is_kept_whole(all: Contents) {
+    let (p, s, _) = shared(&all).await;
+    let id = s.add_slide(&p, slide("a")).await.unwrap();
+    assert_eq!(s.load_detections(&p, &id).await.unwrap(), None);
+    let big: Vec<u8> = (0..20_000_000u32).map(|i| (i % 251) as u8).collect();
+    s.save_detections(&p, &id, Some(big.clone())).await.unwrap();
+    assert!(s.load_detections(&p, &id).await.unwrap() == Some(big));
+    s.save_detections(&p, &id, None).await.unwrap();
+    assert_eq!(s.load_detections(&p, &id).await.unwrap(), None);
+    s.set_thumbnail(&p, &id, b"\x89PNG").await.unwrap();
+    let png = s.thumbnail(&p, &id).await.unwrap();
+    assert_eq!(png.as_deref(), Some(&b"\x89PNG"[..]));
+}
+
+async fn a_removed_slide_goes_to_the_trash_with_its_annotations(all: Contents) {
+    let (p, alice, bob) = shared(&all).await;
+    let a = alice.add_slide(&p, slide("a")).await.unwrap();
+    let b = alice.add_slide(&p, slide("b")).await.unwrap();
+    alice.save_annotations(&p, &a, geojson(3), 0).await.unwrap();
+    let gone = bob.remove_slides(&p, std::slice::from_ref(&a)).await;
+    assert_eq!(gone.unwrap(), 1);
+    assert!(is_not_found(alice.get_slide(&p, &a).await));
+    assert!(is_not_found(alice.load_annotations(&p, &a).await));
+    assert_eq!(alice.count_slides(&p).await.unwrap(), 1);
+    alice.get_slide(&p, &b).await.unwrap();
+    let trash = alice.list_trash(&p).await.unwrap();
+    assert_eq!(trash.len(), 1);
+    assert_eq!(
+        (&*trash[0].kind, &*trash[0].name, &*trash[0].deleted_by),
+        ("slide", "a", "bob")
+    );
+    assert!(trash[0].payload.to_string().contains("Tumor"));
+}
+
+// ---- the job list ----
+
+type JobList = Arc<dyn JobRecords>;
+
+fn job(seq: u64, state: &str) -> JobRow {
+    JobRow {
+        id: format!("j{seq}"),
+        seq,
+        spec: JobSpec {
+            kind: "detect".into(),
+            user: "alice".into(),
+            label: "Cells".into(),
+            task: Some(json!({ "uri": "s3://bucket/a.svs" })),
+            ..JobSpec::default()
+        },
+        remote: true,
+        created: PAST.into(),
+        state: state.into(),
+        ..JobRow::default()
+    }
+}
+
+async fn a_job_is_kept_as_it_got_on(jobs: JobList) {
+    let (first, second) = (job(1, "queued"), job(2, "queued"));
+    // Listed by `seq`, whichever was added first.
+    jobs.add_job(&second).await.unwrap();
+    jobs.add_job(&first).await.unwrap();
+    assert_eq!(jobs.jobs().await.unwrap(), [first.clone(), second.clone()]);
+
+    let running = JobRow {
+        state: "running".into(),
+        seconds: 1.5,
+        done: 3,
+        total: 9,
+        message: "Tiles".into(),
+        worker: Some("w1".into()),
+        attempts: 1,
+        ..first.clone()
+    };
+    jobs.save_job(&running).await.unwrap();
+    assert_eq!(jobs.jobs().await.unwrap()[0], running);
+
+    let done = JobRow {
+        state: "done".into(),
+        finished: Some(FUTURE.into()),
+        result: json!({ "objects": 7 }),
+        ..running.clone()
+    };
+    jobs.save_job(&done).await.unwrap();
+    // A report that arrives late does not start it again.
+    jobs.save_job(&running).await.unwrap();
+    assert_eq!(jobs.jobs().await.unwrap(), [done, second]);
+}
+
+async fn removed_and_old_jobs_stay_away(jobs: JobList) {
+    for (seq, state) in [
+        (1, "done"),
+        (2, "queued"),
+        (3, "failed"),
+        (4, "cancelled"),
+        (5, "running"),
+        (6, "done"),
+    ] {
+        jobs.add_job(&job(seq, state)).await.unwrap();
+    }
+    let left = async || -> Vec<u64> {
+        let all = jobs.jobs().await.unwrap();
+        all.iter().map(|j| j.seq).collect()
+    };
+    jobs.forget_finished_jobs(4).await.unwrap();
+    assert_eq!(left().await, [1, 2, 3, 4, 5, 6]);
+    jobs.forget_finished_jobs(2).await.unwrap();
+    assert_eq!(left().await, [2, 4, 5, 6]);
+    jobs.remove_jobs(&["j5".into(), "j6".into(), "j99".into()])
+        .await
+        .unwrap();
+    jobs.save_job(&job(5, "running")).await.unwrap();
+    assert_eq!(left().await, [2, 4]);
+}
+
+// ---- the access log ----
+
+type Access = Arc<dyn AccessRecords>;
+
+fn look(actor: &str, target: &str) -> AccessEntry {
+    AccessEntry {
+        actor: actor.into(),
+        action: "slide.view".into(),
+        project: Some("p1".into()),
+        target: Some(target.into()),
+        detail: json!({ "ai": 1 }),
+        ..AccessEntry::default()
+    }
+}
+
+async fn each_access_entry_follows_the_one_before(log: Access) {
+    let written = at_once(25, |i| {
+        let log = log.clone();
+        async move { log.append(look(&format!("u{i}"), "s1")).await.unwrap() }
+    })
+    .await;
+    let all = log.after(&AccessFilter::default(), 0, 100).await.unwrap();
+    assert_eq!(all.len(), 25);
+    let mut prev = String::new();
+    for (e, id) in all.iter().zip(1..) {
+        assert_eq!(e.id, id);
+        assert_eq!(e.hash, e.hash_after(&prev), "entry {id}");
+        assert!(written.contains(e), "read back as it was written");
+        prev.clone_from(&e.hash);
+    }
+}
+
+async fn the_access_log_is_searched_and_paged_both_ways(log: Access) {
+    for (actor, target) in [("Alice", "s1"), ("bob", "s1"), ("alice", "s2")] {
+        log.append(look(actor, target)).await.unwrap();
+    }
+    let of_image = AccessEntry {
+        image: Some("s2".into()),
+        action: "export".into(),
+        project: None,
+        ..look("bob", "f1")
+    };
+    log.append(of_image).await.unwrap();
+    let some = |s: &str| Some(s.to_owned());
+    let find = async |f: AccessFilter| -> Vec<i64> {
+        let new = log.newest(&f, 10).await.unwrap();
+        let mut ids: Vec<i64> = new.iter().map(|e| e.id).collect();
+        ids.reverse();
+        let old = log.after(&f, 0, 10).await.unwrap();
+        assert_eq!(ids, old.iter().map(|e| e.id).collect::<Vec<_>>());
+        ids
+    };
+    let any = AccessFilter::default;
+    assert_eq!(find(any()).await, [1, 2, 3, 4]);
+    let actor = some("ALICE");
+    assert_eq!(find(AccessFilter { actor, ..any() }).await, [1, 3]);
+    let target = some("s2");
+    assert_eq!(find(AccessFilter { target, ..any() }).await, [3, 4]);
+    let project = some("p1");
+    assert_eq!(find(AccessFilter { project, ..any() }).await, [1, 2, 3]);
+    let action = some("export");
+    assert_eq!(find(AccessFilter { action, ..any() }).await, [4]);
+    let before = Some(3);
+    assert_eq!(find(AccessFilter { before, ..any() }).await, [1, 2]);
+    let since = some(FUTURE);
+    assert!(find(AccessFilter { since, ..any() }).await.is_empty());
+    let until = some(PAST);
+    assert!(find(AccessFilter { until, ..any() }).await.is_empty());
+
+    let page = log.newest(&any(), 2).await.unwrap();
+    assert_eq!((page[0].id, page[1].id), (4, 3));
+    let page = log.after(&any(), 1, 2).await.unwrap();
+    assert_eq!((page[0].id, page[1].id), (2, 3));
+}
+
+async fn how_far_each_log_was_copied_is_kept(log: Access) {
+    assert_eq!(log.shipped("access").await.unwrap(), 0);
+    log.set_shipped("access", 7).await.unwrap();
+    log.set_shipped("access", 9).await.unwrap();
+    assert_eq!(log.shipped("access").await.unwrap(), 9);
+    assert_eq!(log.shipped("audit").await.unwrap(), 0);
+}
+
+/// The named tests, each on something empty from `$open`: an async function
+/// that returns it and what must live as long as it.
+macro_rules! each_must {
     ($open:path: $($test:ident),+ $(,)?) => {
         $(
             #[test]
@@ -762,8 +1119,12 @@ macro_rules! every_database_must {
             }
         )+
     };
-    ($open:path) => {
-        every_database_must!($open:
+}
+
+/// Every test above, for a database's four parts.
+macro_rules! every_database_must {
+    ($db:path, $contents:path, $jobs:path, $access:path) => {
+        each_must!($db:
             users_are_found_by_id_and_by_login_in_any_case,
             a_login_is_taken_once_and_must_be_plain,
             only_one_of_many_gets_a_new_login,
@@ -794,6 +1155,23 @@ macro_rules! every_database_must {
             views_come_back_oldest_first,
             workflows_and_who_has_which_case,
         );
+        each_must!($contents:
+            a_project_is_made_opened_and_set_aside,
+            a_change_is_recorded_as_made_by_who_made_it,
+            slides_keep_what_was_said_about_them,
+            stale_annotations_are_refused,
+            a_large_set_of_detections_is_kept_whole,
+            a_removed_slide_goes_to_the_trash_with_its_annotations,
+        );
+        each_must!($jobs:
+            a_job_is_kept_as_it_got_on,
+            removed_and_old_jobs_stay_away,
+        );
+        each_must!($access:
+            each_access_entry_follows_the_one_before,
+            the_access_log_is_searched_and_paged_both_ways,
+            how_far_each_log_was_copied_is_kept,
+        );
     };
 }
 
@@ -807,5 +1185,21 @@ mod sqlite {
         (Db::open(dir.path()).unwrap(), dir)
     }
 
-    every_database_must!(open);
+    async fn contents() -> (Contents, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        (Arc::new(SqliteProjects::new(dir.path()).unwrap()), dir)
+    }
+
+    async fn jobs() -> (JobList, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let jobs = SqliteJobs::open(&dir.path().join("jobs.db")).unwrap();
+        (Arc::new(jobs), dir)
+    }
+
+    async fn access() -> (Access, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        (Arc::new(SqliteAccess::open(dir.path()).unwrap()), dir)
+    }
+
+    every_database_must!(open, contents, jobs, access);
 }

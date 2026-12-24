@@ -210,7 +210,7 @@ fn mcp_over_http_with_a_token() {
         &body[..body.len().min(300)]
     );
     let log = AccessLog::open(dir.path(), &AccessLogConfig::default()).unwrap();
-    let mut all = log.list(&Filter::default(), 100).unwrap();
+    let mut all = patina_server::wait(log.list(&Filter::default(), 100)).unwrap();
     all.reverse();
     let opened = all.iter().find(|e| e.action == "slide.view").unwrap();
     assert!(!opened.agent, "the person started Patina with the slide");

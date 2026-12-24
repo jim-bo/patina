@@ -509,7 +509,7 @@ impl Server {
                         }
                     };
                     let (out, _) = layers_onto(
-                        &h.store,
+                        &*h.store,
                         &p_id(&h),
                         &entry,
                         &lock,
@@ -531,7 +531,7 @@ impl Server {
                 if patina_catalog::has_views(&entry) && !on.is_empty() && !stopped {
                     pr.set_message("Adding channel views");
                     if let Ok((h, _g, _)) = rt.block_on(st.writable(&user, &p, Action::Organise)) {
-                        views_out = views_onto(&h.store, &p_id(&h), &entry, &lock, &on);
+                        views_out = views_onto(&*h.store, &p_id(&h), &entry, &lock, &on);
                     }
                 }
                 let result = json!({

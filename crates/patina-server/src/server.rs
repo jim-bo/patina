@@ -29,7 +29,6 @@ use patina_core::{
     Access, Action, GroupRole, PatinaError, PermissionLevel, RevisionInfo, SlideInfo,
     SyntheticSource, TileKey, TileSource,
 };
-use patina_project::LocalStore;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -38,6 +37,8 @@ use crate::auth;
 use crate::db::{self, AuditEntry, Db, Group, Member, Membership, ProjectRow, User};
 use crate::error::{ApiError, ApiResult};
 use crate::pixels;
+use crate::project_db::SqliteProjects;
+use crate::records::ProjectContents;
 use crate::sso::Peer;
 
 /// Encoded tiles kept in memory, across all slides.
@@ -155,10 +156,14 @@ pub const CSRF_HEADER: &str = "x-patina-csrf";
 /// tighten a PHI status). A client that sets it only limits itself.
 pub const AGENT_HEADER: &str = "x-patina-agent";
 
+/// A project's contents, open for one person.
 pub(crate) struct Handle {
-    pub(crate) store: LocalStore,
-    /// Writes take this, so the store's actor is the caller's for the
-    /// whole call.
+    /// The project's id.
+    pub(crate) id: String,
+    /// Records changes as made by that person.
+    pub(crate) store: Arc<dyn ProjectStore>,
+    /// Writes take this, so that what a call reads and then writes is not
+    /// changed by another in between.
     pub(crate) write: Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -169,7 +174,9 @@ pub struct Server {
     /// Who looked at what; `None` when `[access_log]` turns it off.
     pub access: Option<Arc<crate::access_log::AccessLog>>,
     cfg: Config,
-    projects: Mutex<HashMap<String, Arc<Handle>>>,
+    contents: Arc<dyn ProjectContents>,
+    /// [`Handle::write`] of each project.
+    writes: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     pub(crate) sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
     pub(crate) tiles: moka::sync::Cache<(String, u32, u64, u64), TileBytes>,
     /// One-time browser sign-in codes: hash to user id, for `patina serve`'s
@@ -278,7 +285,7 @@ impl Server {
         check_sign_in_order(&cfg).map_err(PatinaError::Backend)?;
         crate::compute::check(&cfg.jobs.compute).map_err(PatinaError::Backend)?;
         let db = Db::open(&cfg.data_dir)?;
-        std::fs::create_dir_all(cfg.data_dir.join("projects"))?;
+        let contents = Arc::new(SqliteProjects::new(&cfg.data_dir)?);
         let access = if cfg.access_log.enabled {
             let log = crate::access_log::AccessLog::open(&cfg.data_dir, &cfg.access_log)?;
             Some(Arc::new(log))
@@ -286,7 +293,7 @@ impl Server {
             log::warn!("no access log is kept ([access_log] enabled = false)");
             None
         };
-        let mut s = Self::with_db(cfg, db, sso, site);
+        let mut s = Self::with_db(cfg, db, contents, sso, site);
         s.access = access;
         crate::sync::wait(async {
             if s.db.images_are_new().await {
@@ -448,18 +455,13 @@ impl Server {
     /// Take a project off the server: its file moves to `trash/`.
     pub(crate) async fn trash_project(&self, row: &ProjectRow) -> ApiResult<()> {
         let p = &row.uuid;
-        self.projects.locked().remove(p);
         self.touched.invalidate(p);
         self.db.remove_project(p).await?;
         self.db.delete_project_workflows(p).await?;
         self.db.delete_project_figures(p).await?;
         self.db.delete_project_findings(p).await?;
-        let trash = self.cfg.data_dir.join("trash");
-        std::fs::create_dir_all(&trash)?;
-        let from = self.cfg.data_dir.join(&row.file);
-        if let Some(name) = from.file_name() {
-            std::fs::rename(&from, trash.join(name))?;
-        }
+        self.contents.trash(&row.file).await?;
+        self.writes.locked().remove(p);
         self.release_project_dicom(p).await;
         Ok(())
     }
@@ -555,7 +557,7 @@ impl Server {
             return;
         };
         for row in rows {
-            let linked = match self.handle(&row) {
+            let linked = match self.handle(&row, &row.owner).await {
                 Ok(h) => self.sync_images(&row.uuid, &h).await,
                 Err(e) => Err(e),
             };
@@ -642,7 +644,13 @@ impl Server {
         Err(not_found())
     }
 
-    fn with_db(cfg: Config, db: Db, sso: crate::sso::Broker, site: crate::site::Site) -> Self {
+    fn with_db(
+        cfg: Config,
+        db: Db,
+        contents: Arc<dyn ProjectContents>,
+        sso: crate::sso::Broker,
+        site: crate::site::Site,
+    ) -> Self {
         // A check made under older PHI rules counts as stale.
         patina_phi::register_versions();
         let workers = cfg.analysis_workers.max(1);
@@ -684,7 +692,8 @@ impl Server {
             cfg,
             sso,
             site,
-            projects: Mutex::new(HashMap::new()),
+            contents,
+            writes: Mutex::default(),
             codes: moka::sync::Cache::builder()
                 .time_to_live(std::time::Duration::from_secs(600))
                 .build(),
@@ -774,19 +783,18 @@ impl Server {
         Ok(code)
     }
 
-    pub(crate) fn handle(&self, row: &ProjectRow) -> ApiResult<Arc<Handle>> {
-        let mut map = self.projects.locked();
-        if let Some(h) = map.get(&row.uuid) {
-            return Ok(h.clone());
-        }
-        let path = self.cfg.data_dir.join(&row.file);
-        let store = LocalStore::open(&path, &row.owner)?;
-        let h = Arc::new(Handle {
-            store,
-            write: Arc::new(tokio::sync::Mutex::new(())),
-        });
-        map.insert(row.uuid.clone(), h.clone());
-        Ok(h)
+    /// The project's contents, with changes recorded as made by `by`.
+    pub(crate) async fn handle(&self, row: &ProjectRow, by: &str) -> ApiResult<Arc<Handle>> {
+        Ok(Arc::new(Handle {
+            id: row.uuid.clone(),
+            store: self.contents.open(&row.file, by).await?,
+            write: self
+                .writes
+                .locked()
+                .entry(row.uuid.clone())
+                .or_default()
+                .clone(),
+        }))
     }
 
     pub(crate) async fn access(&self, user: &User, row: &ProjectRow) -> ApiResult<Access> {
@@ -830,13 +838,12 @@ impl Server {
         if !access.allows(Action::View) {
             return Err(not_found());
         }
-        let h = self.handle(&row)?;
+        let h = self.handle(&row, &user.login).await?;
         self.touch(project).await;
         Ok((row, access, h))
     }
 
-    /// The project for a change that needs `action`, locked for writing
-    /// with the caller as the store's actor.
+    /// The project for a change that needs `action`, locked for writing.
     pub(crate) async fn writable(
         &self,
         user: &User,
@@ -846,7 +853,6 @@ impl Server {
         let (_, access, h) = self.visible(user, project).await?;
         access.check(action).map_err(ApiError::forbidden)?;
         let guard = h.write.clone().lock_owned().await;
-        h.store.set_actor(&user.login);
         Ok((h, guard, access))
     }
 
@@ -2001,8 +2007,11 @@ async fn server_project(
     if !access.allows(Action::View) {
         return Ok(None);
     }
-    let h = st.handle(row)?;
-    let info = futures_now(h.store.list_projects())?
+    let h = st.handle(row, &c.login).await?;
+    let info = h
+        .store
+        .list_projects()
+        .await?
         .into_iter()
         .next()
         .ok_or_else(|| ApiError::internal("empty project file"))?;
@@ -2016,11 +2025,6 @@ async fn server_project(
         access,
         expires_at: st.expires_at(row).await,
     }))
-}
-
-/// The local store's futures finish in one poll.
-fn futures_now<T>(f: impl Future<Output = patina_core::Result<T>>) -> patina_core::Result<T> {
-    pixels::pollster_block_on(f)
 }
 
 #[utoipa::path(
@@ -2119,24 +2123,19 @@ pub(crate) async fn create_project(
             _ => return Err(ApiError::bad("you are in several groups: say which one")),
         },
     };
-    let file = format!(
-        "projects/{}.{}",
-        auth::new_token()?.replace(['-', '_'], "x"),
-        patina_project::EXTENSION
-    );
-    let path = st.cfg.data_dir.join(&file);
-    let store = match &b.id {
-        Some(id) => LocalStore::create_with_id(path, b.name.trim(), &c.user.login, id)?,
-        None => LocalStore::create(path, b.name.trim(), &c.user.login)?,
-    };
-    if !b.description.is_empty() {
-        store
-            .update_project(&store.id().to_owned(), None, Some(b.description.clone()))
-            .await?;
-    }
-    let uuid = store.id().to_owned();
-    drop(store);
-    st.db.add_project(&uuid, group.id, c.user.id, &file).await?;
+    let made = st
+        .contents
+        .create(
+            b.id.as_deref(),
+            b.name.trim(),
+            &b.description,
+            &c.user.login,
+        )
+        .await?;
+    let uuid = made.id;
+    st.db
+        .add_project(&uuid, group.id, c.user.id, &made.place)
+        .await?;
     st.audit(
         &c.user,
         "project_create",
@@ -2286,11 +2285,7 @@ pub(crate) async fn update_project(
     if b.name.is_some() || b.description.is_some() {
         let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
         h.store
-            .update_project(
-                &h.store.id().to_owned(),
-                b.name.clone(),
-                b.description.clone(),
-            )
+            .update_project(&h.id, b.name.clone(), b.description.clone())
             .await?;
         st.audit(
             &c.user,
@@ -2371,7 +2366,7 @@ pub(crate) async fn list_slides(
 }
 
 pub(crate) fn p_id(h: &Handle) -> String {
-    h.store.id().to_owned()
+    h.id.clone()
 }
 
 /// Every slide's full record, in name order: what `POST .../slides/query`
@@ -2782,7 +2777,7 @@ pub(crate) async fn register_slides_all(
         .check(Action::Annotate)
         .map_err(ApiError::forbidden)?;
     let pid = p_id(&h);
-    let r = patina_core::setup::register(&h.store, &pid, &b, |e| {
+    let r = patina_core::setup::register(&*h.store, &pid, &b, |e| {
         let (st, user) = (st.clone(), user.clone());
         async move {
             let path = e.path.trim().to_owned();

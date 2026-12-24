@@ -26,7 +26,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use patina_core::project::{
@@ -292,9 +292,10 @@ pub struct ProjectSummary {
 /// made before it when they are opened.
 const FILES_BY_SLIDE: &str = "CREATE INDEX IF NOT EXISTS slide_file_slide ON slide_file(slide_id)";
 
-/// A library or project file.
+/// A library or project file, open for one person ([`Self::acting_as`]
+/// opens it for another).
 pub struct LocalStore {
-    conn: Mutex<Connection>,
+    conn: Arc<Mutex<Connection>>,
     /// The file, or `None` for a store in memory (tests).
     path: Option<PathBuf>,
     /// The folder relative paths are resolved against: a project file's
@@ -438,7 +439,7 @@ impl LocalStore {
             .unwrap_or_default()
         };
         Ok(Self {
-            conn: Mutex::new(conn),
+            conn: Arc::new(Mutex::new(conn)),
             base: if library {
                 None
             } else {
@@ -567,7 +568,7 @@ impl LocalStore {
         )
         .map_err(db)?;
         Ok(Self {
-            conn: Mutex::new(conn),
+            conn: Arc::new(Mutex::new(conn)),
             base: if library {
                 None
             } else {
@@ -636,7 +637,20 @@ impl LocalStore {
         Ok(self.with(|c| c.execute("DELETE FROM workflow_run WHERE id = ?1", [id]))? > 0)
     }
 
-    /// Set who the next changes are recorded as made by.
+    /// The same open file for `actor`: changes made through what this returns
+    /// are recorded as theirs, whoever else is changing the file.
+    pub fn acting_as(&self, actor: &str) -> Self {
+        Self {
+            conn: self.conn.clone(),
+            path: self.path.clone(),
+            base: self.base.clone(),
+            library: self.library,
+            default_id: self.default_id.clone(),
+            actor: Mutex::new(actor.to_owned()),
+        }
+    }
+
+    /// Set who the next changes made through this are recorded as made by.
     pub fn set_actor(&self, actor: &str) {
         *self.actor.lock().expect("actor lock") = actor.to_owned();
     }
@@ -1312,6 +1326,13 @@ impl ProjectStore for LocalStore {
             })?
             .collect()
         })
+    }
+
+    async fn count_slides(&self, project: &ProjectId) -> Result<usize> {
+        let w = self.within(project)?;
+        let sql = format!("SELECT COUNT(*) FROM slide s WHERE {}", w.slides("s.id"));
+        self.with(|c| c.query_row(&sql, [], |r| r.get::<_, i64>(0)))
+            .map(|n| n as usize)
     }
 
     async fn load_annotations(

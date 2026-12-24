@@ -21,7 +21,6 @@ use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::routing::{get, put};
 use axum::{Json, Router};
-use patina_core::project::ProjectStore;
 use patina_core::{Access, Action};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

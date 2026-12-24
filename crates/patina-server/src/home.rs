@@ -12,7 +12,6 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::home::{HomeAdmin, HomeHelp, HomeProject, HomeSummary, HomeUser, RecentSlide};
-use patina_core::project::ProjectStore;
 
 use crate::db::User;
 use crate::error::{ApiError, ApiResult};
@@ -46,7 +45,7 @@ pub(crate) async fn summary(st: &Server, user: &User, origin: &str) -> ApiResult
             group: row.group.name.clone(),
             level: row.group.level.as_str().to_owned(),
             owner: row.owner.clone(),
-            slides: h.store.slide_count().unwrap_or(0),
+            slides: h.store.count_slides(&h.id).await.unwrap_or(0),
             last_opened: None,
         });
     }
@@ -65,7 +64,7 @@ pub(crate) async fn summary(st: &Server, user: &User, origin: &str) -> ApiResult
         let Some((project_name, h)) = names.get(&project) else {
             continue;
         };
-        let Ok(s) = h.store.get_slide(&h.store.id().to_owned(), &slide).await else {
+        let Ok(s) = h.store.get_slide(&h.id, &slide).await else {
             continue;
         };
         recent.push(RecentSlide {
@@ -175,7 +174,7 @@ pub(crate) async fn opened(
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<StatusCode> {
     let (_, _, h) = st.visible(&c.user, &p).await?;
-    h.store.get_slide(&h.store.id().to_owned(), &s).await?;
+    h.store.get_slide(&h.id, &s).await?;
     st.db.record_open(c.user.id, &p, &s).await?;
     Ok(StatusCode::NO_CONTENT)
 }

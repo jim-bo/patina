@@ -944,6 +944,11 @@ pub trait ProjectStore: MaybeSendSync {
 
     async fn list_slides(&self, project: &ProjectId) -> Result<Vec<SlideRef>>;
 
+    /// How many slides [`Self::list_slides`] lists.
+    async fn count_slides(&self, project: &ProjectId) -> Result<usize> {
+        Ok(self.list_slides(project).await?.len())
+    }
+
     async fn load_annotations(&self, project: &ProjectId, slide: &SlideId)
     -> Result<AnnotationSet>;
 
