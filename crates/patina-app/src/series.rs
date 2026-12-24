@@ -820,12 +820,11 @@ impl SeriesView {
     /// Go to a mark's slice, in whichever series it is, and fit the image
     /// if the mark would be out of view.
     fn show_mark(&mut self, id: &str) -> Result<(), String> {
-        let (i, k) = self
-            .all
-            .iter()
-            .enumerate()
-            .find_map(|(i, s)| Some((i, self.marks.slice_of(id, s)?)))
+        let (i, k, agent) = self
+            .marks
+            .find(id, &self.all)
             .ok_or_else(|| format!("no mark {id} on this scan"))?;
+        self.marks.select_agent(agent.then_some(id));
         self.choose(i)?;
         self.set_index(k as i64);
         if self.zoom > 1.0 {
@@ -913,6 +912,17 @@ impl SeriesView {
                 self.marks.set(args)?;
                 self.ctx.request_repaint();
                 return Ok(self.marks.json());
+            }
+            // The same command from an agent: its outlines are its own.
+            "marks-by-agent" => {
+                self.marks.set_agent(args, &self.all)?;
+                self.ctx.request_repaint();
+                return Ok(self.marks.agent_json(&self.all));
+            }
+            "agent-marks" => {
+                self.marks.change_agent(args)?;
+                self.ctx.request_repaint();
+                return Ok(self.marks.agent_json(&self.all));
             }
             "draw" => {
                 let shape = args
@@ -1640,7 +1650,7 @@ impl Extension for SeriesCommands {
             "Show marks on series",
             "marks",
             obj(
-                json!({"marks": {"type": "array", "description": "Replaces those shown before; empty for none",
+                json!({"marks": {"type": "array", "description": "Replaces those you gave before; empty for none",
                     "items": {"type": "object", "required": ["id", "series", "instance", "points"], "properties": {
                         "id": {"type": "string"},
                         "series": {"type": "string", "description": "Series Instance UID"},
@@ -1652,7 +1662,18 @@ impl Extension for SeriesCommands {
                         "selected": {"type": "boolean"}}}}}),
                 &["marks"],
             ),
-            "Outline findings on the open series, each on its own slice, with a tick on the slice scrollbar. Shown only: findings themselves are kept in the project, on the server.",
+            "Outline things on the open series, each on its own slice, with its name and a tick on the slice scrollbar. Give each a name; the person sees them on the scan and, in the browser, in a list beside it. They are not saved: they go when the scan is closed. The project's findings, also shown this way, stay as they are.",
+        ));
+        r.add(with_args(
+            "series.agent-marks",
+            "Agent's marks on series",
+            "agent-marks",
+            obj(
+                json!({"visible": {"type": "boolean", "description": "Hide them, or show them again"},
+                       "remove": {"type": "array", "items": {"type": "string"}, "description": "Ids of marks to take off"}}),
+                &[],
+            ),
+            "The outlines an agent put on the open series with series.marks: each with its slice, points and pixel spacing in mm (row, column). Can hide them or take some off.",
         ));
         r.add(with_args(
             "series.draw",
