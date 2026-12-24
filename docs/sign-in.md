@@ -65,6 +65,7 @@ Every key of a provider block:
 | `required_groups` | none | Only people with one of these values in the groups claim may sign in |
 | `allowed_emails` | none | Only people whose e-mail address the provider has confirmed and this list names may sign in (below) |
 | `allowed_emails_help` | none | What someone left out is told to do, such as whom to write to |
+| `admins` | none | Whole e-mail addresses of server administrators, which the provider has to confirm. For a provider that sends no groups |
 | `one_account_per_email` | `false` | A person is their confirmed e-mail address, not the provider's id for them (below) |
 | `sync_on_login` | `true` | Each sign-in re-applies the mapping (see below) |
 | `ca_file` | system trust store | A PEM CA certificate for a provider with an in-house CA |
@@ -177,7 +178,11 @@ a catch-all rule for a default group and add people to other groups by
 hand. Set `username_claim = "email"`, because Google sends no user name. To
 let in only the accounts of your Google Workspace domain, set
 `groups_claim = "hd"` and `required_groups = ["example.org"]`; private Google
-accounts have no `hd` and are refused.
+accounts have no `hd` and are refused. Do not use `allowed_emails =
+["@example.org"]` for that: a private Google account can carry an address of
+your domain, and [Google says](https://developers.google.com/identity/openid-connect/openid-connect)
+to go by `hd`. Name the administrators in `admins`. For a server on Google Cloud,
+[a script](google-cloud.md) sets all of this.
 
 Entra ID and Google are configuration only; they have not been tested
 against real tenants yet.
