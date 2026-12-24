@@ -1515,7 +1515,15 @@ impl State {
     /// slide.
     #[cfg(not(target_arch = "wasm32"))]
     fn open_series(&mut self, target: &str) -> Result<(), String> {
-        let view = crate::series::SeriesView::open(std::path::Path::new(target), &self.ctx)?;
+        let target = std::path::Path::new(target);
+        let mut view = crate::series::SeriesView::open(target, &self.ctx)?;
+        // A scan from the Data catalog is in a folder named by its series.
+        let folder = target.file_name().map(|n| n.to_string_lossy());
+        let masks = folder.map_or_else(Vec::new, |n| patina_catalog::outlines::of_scan(&n));
+        view.outlines.open_published(
+            masks.into_iter().map(crate::catalog::mask_shown).collect(),
+            &self.ctx,
+        )?;
         self.show_series(view);
         Ok(())
     }

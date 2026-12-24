@@ -6,6 +6,7 @@
 mod common;
 
 use egui::{Modifiers, Pos2, Vec2};
+use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{Source, StartOptions, ViewerApp};
 use patina_radiology::testing::{Phantom, write_mask, write_phantom};
@@ -610,6 +611,48 @@ fn an_agents_outlines_are_kept_apart_from_findings() {
         .invoke("series.marks", &json!({ "marks": [lost] }), Source::Agent)
         .unwrap_err();
     assert!(e.contains("not on this scan"), "{e}");
+}
+
+#[test]
+fn the_desktop_window_lists_published_outlines() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom {
+        slices: 24,
+        size: 128,
+        ..Phantom::default()
+    };
+    write_phantom(&dir.path().join("ct"), &phantom).unwrap();
+    let mask = dir.path().join("mask.dcm");
+    write_mask(&mask, &phantom, "MANUAL").unwrap();
+
+    let mut h = harness();
+    settle(&mut h);
+    run(
+        &mut h,
+        "series.open",
+        json!({ "path": dir.path().join("ct").to_string_lossy() }),
+    );
+    settle(&mut h);
+    assert!(h.query_by_label("Published outlines").is_none());
+    run(
+        &mut h,
+        "series.outlines",
+        json!({ "sources": [mask.to_string_lossy()] }),
+    );
+    outlines(&mut h);
+    h.run_steps(2);
+    h.get_by_label("Published outlines");
+
+    // The box hides a structure; its name goes to where most of it is.
+    h.get_by_label("Show Rod").click();
+    h.run_steps(3);
+    let rod = |h: &Harness<'_, ViewerApp>| series(h)["outlines"][0]["structures"][1].clone();
+    assert_eq!(rod(&h)["on"], false);
+    run(&mut h, "series.slice", json!({ "index": 20 }));
+    h.get_by_label("Rod").click();
+    h.run_steps(3);
+    assert_eq!(rod(&h)["on"], true, "going to it shows it");
+    assert_eq!(series(&h)["slice"], rod(&h)["best"]);
 }
 
 #[test]

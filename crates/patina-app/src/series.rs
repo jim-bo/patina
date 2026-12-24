@@ -1027,6 +1027,34 @@ impl SeriesView {
                 });
             });
         }
+        if self.toolbar && !self.outlines.is_empty() {
+            let asked = egui::Panel::left("series-outlines")
+                .default_size(260.0)
+                .show(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.heading("Published outlines");
+                    egui::ScrollArea::vertical()
+                        .auto_shrink(false)
+                        .show(ui, |ui| {
+                            crate::series_outlines::list_ui(
+                                ui,
+                                &self.outlines,
+                                &self.all[self.current],
+                            )
+                        })
+                        .inner
+                })
+                .inner;
+            match asked {
+                Some(("outlines", _)) => self.outlines.again(&self.ctx),
+                Some((op, args)) => {
+                    if let Err(e) = self.op(op, &args) {
+                        log::warn!("{e}");
+                    }
+                }
+                None => {}
+            }
+        }
         egui::CentralPanel::no_frame().show(ui, |ui| self.canvas_ui(ui));
         close
     }

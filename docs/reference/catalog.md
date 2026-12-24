@@ -58,7 +58,9 @@ A dataset can also hold **CT, MRI and PET scans**, one row per DICOM series.
 **Open** on a scan fetches its folder into
 `<config>/catalog-files/<dataset>/scans/` (the slice viewer reads local
 files), with progress and **Stop**, then shows it in the
-[slice viewer](../radiology.md); opening it again uses the copy. Projects hold
+[slice viewer](../radiology.md); opening it again uses the copy. A scan marked
+*outlined* comes with [outlines others published](../radiology.md#outlines-published-with-a-scan);
+`outlines:>0` finds them. Projects hold
 slides, so **Add** leaves scans out.
 
 The bar at the bottom stays in view:
@@ -667,6 +669,10 @@ a scan), and `bucket` when a collection uses more than one. Each becomes a lock 
 end in `/` (`s3://idc-open-data/<series>/`), which streams as a DICOM series.
 **Download** fetches a series folder file by file, checked by each file's
 MD5 and the folder's total size.
+
+`scan-outlines.tsv` is a table of its own: which published masks belong to which
+scan, written by `scripts/make-idc-entries.py outlines` after the others.
+[`outlines.rs`](https://github.com/jim-bo/patina/blob/main/crates/patina-catalog/src/outlines.rs) holds what is said about each set.
 
 The entries hold about 77,600 slides and 177,000 scans from IDC release 26
 (December 2026). Left out:

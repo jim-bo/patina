@@ -30,6 +30,7 @@ pub mod health;
 pub mod layers;
 mod lock;
 pub mod names;
+pub mod outlines;
 mod resolve;
 pub mod search;
 pub mod slides;
