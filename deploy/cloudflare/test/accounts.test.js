@@ -194,9 +194,11 @@ test("requests to the server are limited per visitor", async () => {
 });
 
 test("a catalog slide is added by its image id, with who to credit", async () => {
-  const add = (images) => ask("/api/v1/projects/mine/slides/from-catalog", { cookie: COOKIE, method: "POST", body: JSON.stringify({ images }) });
+  const add = (images) => ask("/api/v1/projects/mine/slides/from-catalog", { cookie: COOKIE, method: "POST", body: JSON.stringify({ images }), headers: { "content-length": "9" } });
   assert.equal((await add([SLIDE])).status, 200);
   assert.deepEqual(paths(), ["/api/v1/projects/mine/slides/register"]);
+  // The length of what the page sent would cut the new body short.
+  assert.equal(asked[0].headers.get("content-length"), null);
   assert.deepEqual(JSON.parse(asked[0].body), {
     slides: [{ path: "s3://open/a.svs", name: "A", case: "C1", metadata: { Stain: "H&E", Dataset: "ONE", Licence: "CC0-1.0", Source: "Someone 2020" } }],
     source: "catalog:one",
@@ -245,4 +247,11 @@ test("a slide can't be added by its address, nor work started", async () => {
   ]) {
     assert.equal((await ask(`/api/v1/projects/mine${rest}`, { cookie: COOKIE, method })).status, 200, `${method} ${rest}`);
   }
+});
+
+test("a published project's slides can be asked for as a server's are", async () => {
+  const slides = await ask("/api/v1/projects/catalog.one.0/slides/query", { cookie: COOKIE, method: "POST", body: "{}" });
+  assert.deepEqual((await slides.json()).map((s) => s.name), ["A"]);
+  assert.equal((await ask("/api/v1/projects/catalog.one.0/slides", { cookie: COOKIE, method: "POST", body: "{}" })).status, 405);
+  assert.deepEqual(asked, []);
 });

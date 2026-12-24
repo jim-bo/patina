@@ -27,7 +27,7 @@
     act("view.set", { center: [((e.clientX - r.left) / r.width) * size[0], ((e.clientY - r.top) / r.height) * size[1]] });
   }
 </script>
-{#if s?.size}
+{#if s?.size && route.slide}
   <button class="overview" hidden={!loaded} aria-label="Overview of the whole slide. Click to move there." style:width="{size[0] * k}px" style:height="{size[1] * k}px" onpointerdown={go} onpointermove={go}>
     <img src={thumbnail(route.project, route.slide)} alt="" draggable="false" onload={() => (loaded = true)} />{#if box}<i style:left="{box.x}px" style:top="{box.y}px" style:width="{box.w}px" style:height="{box.h}px"></i>{/if}
   </button>

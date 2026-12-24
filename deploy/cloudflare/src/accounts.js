@@ -40,7 +40,7 @@ const FROM_CATALOG = "/slides/from-catalog";
 /** Slides added at once: the server opens each. */
 const AT_ONCE = 20;
 const SIGNING_IN = /^\/api\/v1\/auth\/oidc\/(callback|[A-Za-z0-9_-]+\/authorize)$/;
-const ABOUT_ME = /^\/api\/v1\/(me|home|terms|terms\/accept)$/;
+const ABOUT_ME = /^\/api\/v1\/(me|home|my-work|terms|terms\/accept)$/;
 const PROJECT = /^\/api\/v1\/projects\/([^/]+)(\/.*)?$/;
 
 export const accountsOn = (env) => !!(env.ACCOUNTS_ORIGIN && env.ACCOUNTS_SECRET);
@@ -66,6 +66,8 @@ async function pass(request, env, path, init) {
   // Set, not added: a visitor may have sent headers of the same names.
   headers.set("x-patina-proxy-secret", env.ACCOUNTS_SECRET);
   headers.set("x-patina-visitor", visitor);
+  // The body sent on may not be the one that came.
+  headers.delete("content-length");
   const method = init?.method ?? request.method;
   const body = method === "GET" || method === "HEAD" ? undefined : (init?.body ?? (await request.arrayBuffer()));
   let res;

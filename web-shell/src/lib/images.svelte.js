@@ -10,7 +10,7 @@
 // images share one unnamed group.
 import { api, thumbnail } from "./api.js";
 import { href } from "./router.svelte.js";
-import { viewOnly } from "./session.svelte.js";
+import { publicSite } from "./session.svelte.js";
 import { ui } from "./shell.svelte.js";
 
 /// What a slide dragged from the strip is called while it is dragged.
@@ -56,7 +56,7 @@ function siteScans(study) {
 
 /// The view-only site's scan with this key, for links that name no project.
 export async function siteScan(key) {
-  if (!viewOnly()) return null;
+  if (!publicSite()) return null;
   return (await siteStudies()).flatMap(siteScans).find((s) => s.key === key) ?? null;
 }
 
@@ -135,7 +135,7 @@ export async function loadImages(project) {
   try {
     const [found, scans] = await Promise.all([
       api(`/projects/${encodeURIComponent(project)}/slides`),
-      viewOnly()
+      publicSite()
         ? siteStudies().then((all) => all.filter((s) => s.project === project).flatMap(siteScans))
         : archiveScans(project).catch(() => []),
     ]);

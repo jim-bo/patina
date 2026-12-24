@@ -338,7 +338,10 @@ async function api(request, env, ctx) {
   }
   // Usage events from the front page and the quick look (src/usage.js).
   if (request.method === "POST" && path === "/api/v1/events") return postEvent(request, env);
-  if (request.method !== "GET" && request.method !== "HEAD") {
+  // A signed-in person's viewer asks for slides with a filter, as it asks a
+  // server. Here the one answer is every slide, and the viewer filters.
+  const query = request.method === "POST" && /^\/api\/v1\/projects\/[^/]+\/slides\/query$/.test(path);
+  if (request.method !== "GET" && request.method !== "HEAD" && !query) {
     return error(405, "read_only", "This site is view-only: you can look, but not change anything", {
       allow: "GET, HEAD",
     });
