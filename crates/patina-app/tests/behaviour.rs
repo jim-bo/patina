@@ -737,7 +737,7 @@ fn every_file_is_played_and_names_a_rule() {
 #[test]
 fn message_tile_error_keeps_its_place() {
     let dir = tempfile::tempdir().unwrap();
-    let mut h = begin(Start::DamagedSlide, false, dir.path());
+    let mut h = begin(Start::DamagedSlide, LAPTOP, false, dir.path());
     let place = control(&h, "Technical details").unwrap();
     let mut tried_again = 0;
     // The first tries are 2, 4 and 8 seconds apart, and a frame is 1/4 second.
