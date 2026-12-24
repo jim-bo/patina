@@ -1,0 +1,16 @@
+name: Rust cache on Namespace
+description: >
+  Keeps Cargo's downloads and target/ on the cache volume attached to a
+  Namespace machine (scripts/runners.mjs), in place of Swatinem/rust-cache on
+  GitHub's machines.
+runs:
+  using: composite
+  steps:
+    - uses: namespacelabs/nscloud-cache-action@v1
+      with:
+        cache: rust
+    - shell: bash
+      run: |
+        du -sh target ~/.cargo/registry 2>/dev/null || true
+        nproc
+        df -h /cache | tail -1

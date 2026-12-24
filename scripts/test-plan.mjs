@@ -37,7 +37,7 @@ export const RULES = [
   // Builds, dependencies and the checks themselves.
   { match: /^(Cargo\.(toml|lock)|deny\.toml|rust-toolchain.*)$/, needs: ["everything"] },
   { match: /^(\.cargo|\.config|\.github)\//, needs: ["everything"] },
-  { match: /^scripts\/(test-plan.*|ci-test-services\.sh|orthanc-test\.json|slurm-test-cluster\.sh)$/, needs: ["everything"] },
+  { match: /^scripts\/(test-plan.*|runners.*|ci-test-services\.sh|orthanc-test\.json|slurm-test-cluster\.sh)$/, needs: ["everything"] },
   // Pages that tests compare with the code.
   { match: /^docs\/commands\.md$/, needs: ["patina-app"] },
   { match: /^docs\/design\.md$/, needs: ["patina-app"] },
@@ -72,7 +72,8 @@ const WASM = ["patina-core", "patina-api", "patina-remote", "patina-app"];
 // quiet day, but GitHub runs 20 jobs at once, and when several pull requests
 // arrive together it makes everyone wait longer.
 // COMPILE_S: what a program costs besides running, in seconds.
-const APP_MACHINES = 4;
+// scripts/runners.mjs asks for another number on Namespace.
+const APP_MACHINES = Number(process.env.APP_MACHINES || 4);
 const COMPILE_S = 4;
 const TIMES = `${ROOT}/.github/app-test-times.json`;
 

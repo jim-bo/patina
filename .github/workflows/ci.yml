@@ -32,6 +32,10 @@ on:
         description: Run every check, whatever a pull request changes
         type: boolean
         default: false
+      runners:
+        description: github or namespace, whatever NAMESPACE_UNTIL says (scripts/runners.mjs)
+        type: string
+        default: ""
 
 # A new push to a PR cancels that PR's older runs, and a new commit on main
 # cancels main's older run. The newest commit always runs to the end, so
@@ -39,7 +43,7 @@ on:
 concurrency:
   # Called by full.yml, `github.workflow` is full.yml's name: without the
   # prefix the two would share a group and cancel each other.
-  group: ${{ inputs.everything && 'everything-' || '' }}${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ inputs.everything && 'everything-' || '' }}${{ inputs.runners }}${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # Build caches (Swatinem/rust-cache) are saved only by runs on main; PRs
@@ -86,23 +90,34 @@ jobs:
       licences: ${{ steps.plan.outputs.licences }}
       web_shell: ${{ steps.plan.outputs.web_shell }}
       worker: ${{ steps.plan.outputs.worker }}
+      cloud: ${{ steps.runners.outputs.cloud }}
+      machines: ${{ steps.runners.outputs.machines }}
     steps:
       # A pull request is checked out as its merge into main, so the merge's
       # first parent is main and the difference is the pull request.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - name: Check the script that picks
-        run: node --test scripts/test-plan.test.mjs
+      - name: Check the scripts that pick
+        run: node --test scripts/test-plan.test.mjs scripts/runners.test.mjs
+      # GitHub's machines, or Namespace's while NAMESPACE_UNTIL is set.
+      - name: Pick the machines
+        id: runners
+        env:
+          NAMESPACE_UNTIL: ${{ vars.NAMESPACE_UNTIL }}
+          RUNNERS: ${{ inputs.runners }}
+        run: node scripts/runners.mjs ${RUNNERS:+--on "$RUNNERS"}
       - name: Pick
         id: plan
+        env:
+          APP_MACHINES: ${{ steps.runners.outputs.app_machines }}
         run: node scripts/test-plan.mjs ${{ github.event_name == 'pull_request' && !inputs.everything && '--base HEAD^1' || '--all' }}
 
   lint:
     name: fmt and clippy
     needs: changes
     if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.machines).lint }}
     # Building Patina must not need cmake: a dependency whose build script
     # runs it fails here. The `cmake` crate reads this variable.
     env:
@@ -112,7 +127,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - uses: ./.github/actions/namespace-cache
+        if: needs.changes.outputs.cloud == 'namespace'
       - uses: Swatinem/rust-cache@v2
+        if: needs.changes.outputs.cloud == 'github'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
@@ -183,13 +201,16 @@ jobs:
     name: test (all crates but the app and registration)
     needs: changes
     if: needs.changes.outputs.core != ''
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.machines).test }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       # Own cache key: the ci profile's artifacts differ from dev's, and
       # rust-cache does not save over an exact key hit.
+      - uses: ./.github/actions/namespace-cache
+        if: needs.changes.outputs.cloud == 'namespace'
       - uses: Swatinem/rust-cache@v2
+        if: needs.changes.outputs.cloud == 'github'
         with:
           key: ci-profile-core
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -246,7 +267,7 @@ jobs:
     name: registration tests
     needs: changes
     if: needs.changes.outputs.register == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.machines).register }}
     # Patina's own image code runs unoptimised in the ci profile; optimised,
     # these tests take a third less time. Only here: elsewhere compiling it
     # so costs more than it saves.
@@ -258,7 +279,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/namespace-cache
+        if: needs.changes.outputs.cloud == 'namespace'
       - uses: Swatinem/rust-cache@v2
+        if: needs.changes.outputs.cloud == 'github'
         with:
           key: ci-profile
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -287,11 +311,14 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.app) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.machines).app }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/namespace-cache
+        if: needs.changes.outputs.cloud == 'namespace'
       - uses: Swatinem/rust-cache@v2
+        if: needs.changes.outputs.cloud == 'github'
         with:
           shared-key: full-tests
           save-if: false
