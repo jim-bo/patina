@@ -30,7 +30,7 @@
 <div class="review">
   <div class="line">
     <button class="icon" aria-label="Previous annotation" disabled={!list.length} onclick={() => step(-1)}><Icon name="left" /></button>
-    <strong>{f ? `Annotation ${i + 1} of ${list.length}` : list.length ? `${list.length} annotations` : "No annotations"}</strong>
+    <strong>{f ? `Annotation ${i + 1} of ${list.length}` : list.length ? `${list.length} annotation${list.length === 1 ? "" : "s"}` : "No annotations"}</strong>
     <button class="icon" aria-label="Next annotation" disabled={!list.length} onclick={() => step(1)}><Icon name="right" /></button>
   </div>
   {#if list.length}

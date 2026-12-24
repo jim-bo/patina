@@ -51,9 +51,11 @@
   let mine = $state("");
   const picked = $derived(selectedIds().size);
   let posting = $state(false);
+  // The page can be here before its slide is.
+  const ready = $derived(!!mine.trim() && !posting && !!viewer.page?.slide);
   async function post() {
     const text = mine.trim();
-    if (!text || posting) return;
+    if (!ready) return;
     posting = true;
     if (await act("notes.post", { text, anchor: picked ? "selection" : "view" })) mine = "";
     posting = false;
@@ -68,7 +70,7 @@
       <textarea aria-label="Write a note" placeholder="Write a note" rows="2" bind:value={mine}></textarea>
       <div class="line">
         <small class="facts grow">About {picked > 1 ? `the ${picked} selected annotations` : picked ? "the selected annotation" : "the part of the slide in view"}</small>
-        <button class="solid" aria-disabled={!mine.trim() || posting}>Add note</button>
+        <button class="solid" aria-disabled={!ready}>Add note</button>
       </div>
     </form>
   {/if}
