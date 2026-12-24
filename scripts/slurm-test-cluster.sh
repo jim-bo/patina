@@ -14,14 +14,12 @@ fi
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends slurm-wlm munge >/dev/null
 host=$(hostname -s)
-# The addresses below are given as 127.0.0.1 because not every machine can
-# look up its own name.
 cpus=$(nproc)
 mem=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 - 512 ))
 sudo mkdir -p /etc/slurm /var/spool/slurmctld /var/spool/slurmd /var/log/slurm /run/munge
 sudo tee /etc/slurm/slurm.conf >/dev/null <<CONF
 ClusterName=patina-test
-SlurmctldHost=$host(127.0.0.1)
+SlurmctldHost=$host
 SlurmUser=root
 AuthType=auth/munge
 StateSaveLocation=/var/spool/slurmctld
@@ -33,9 +31,15 @@ TaskPlugin=task/none
 SelectType=select/cons_tres
 SchedulerType=sched/backfill
 ReturnToService=2
-NodeName=$host NodeAddr=127.0.0.1 CPUs=$cpus RealMemory=$mem State=UNKNOWN
+NodeName=$host CPUs=$cpus RealMemory=$mem State=UNKNOWN
 PartitionName=debug Nodes=$host Default=YES MaxTime=INFINITE State=UP
 CONF
+# Where there is no systemd bus, as on Namespace's machines, newer versions of
+# Slurm stop because they cannot ask it for a control group. No test here needs
+# one. Versions up to 23.11 start without, and do not know the setting.
+if [ ! -S /run/dbus/system_bus_socket ] && dpkg --compare-versions "$(slurmd -V | cut -d' ' -f2)" ge 24; then
+  echo 'CgroupPlugin=disabled' | sudo tee /etc/slurm/cgroup.conf >/dev/null
+fi
 if [ ! -s /etc/munge/munge.key ]; then
   sudo dd if=/dev/urandom of=/etc/munge/munge.key bs=1024 count=1 status=none
 fi

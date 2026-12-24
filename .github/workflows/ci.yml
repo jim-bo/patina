@@ -234,7 +234,7 @@ jobs:
       # compile; the step after that waits for them.
       - name: Start Orthanc, Slurm and MongoDB in the background
         run: |
-          (scripts/ci-test-services.sh > "$RUNNER_TEMP/services.log" 2>&1; echo $? > "$RUNNER_TEMP/services.exit") &
+          (code=0; scripts/ci-test-services.sh > "$RUNNER_TEMP/services.log" 2>&1 || code=$?; echo $code > "$RUNNER_TEMP/services.exit") &
           echo "PATINA_TEST_ORTHANC=http://localhost:8043" >> "$GITHUB_ENV"
           echo "PATINA_TEST_SLURM=1" >> "$GITHUB_ENV"
           echo "PATINA_TEST_MONGODB=mongodb://127.0.0.1:27017/?replicaSet=rs0" >> "$GITHUB_ENV"

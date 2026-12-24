@@ -1,7 +1,7 @@
 name: Namespace trial
 
 # TRIAL, removed before merging: the same checks on GitHub's machines and on
-# Namespace's, side by side.
+# Namespace's, side by side. GitHub's side has been measured (three runs).
 on:
   push:
     branches: [claude/project-thread-m63svc]
@@ -18,11 +18,6 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
-  github:
-    uses: ./.github/workflows/ci.yml
-    with:
-      everything: true
-      runners: github
   namespace:
     uses: ./.github/workflows/ci.yml
     with:
@@ -42,7 +37,7 @@ jobs:
           import { execFileSync } from "node:child_process";
           import { GITHUB, NAMESPACE } from "./scripts/runners.mjs";
           const shares = JSON.parse(execFileSync("node", ["scripts/test-plan.mjs", "--mac"]));
-          const all = [["github", GITHUB], ["namespace", NAMESPACE]].flatMap(([on, m]) =>
+          const all = [["namespace", NAMESPACE]].flatMap(([on, m]) =>
             shares.map((s, i) => ({ ...s, on, machine: m[`mac${i + 1}`] })).filter((s) => /app 1|other/.test(s.name)));
           console.log("mac=" + JSON.stringify(all));' >> "$GITHUB_OUTPUT"
   mac:
