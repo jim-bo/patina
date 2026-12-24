@@ -945,6 +945,26 @@ mod tests {
         assert_eq!(clean_login("!!"), "user");
     }
 
+    /// Not as the standard has them: Auth0 sends `updated_at` as text, which
+    /// once refused every sign-in through it.
+    #[test]
+    fn times_and_booleans_as_text_are_read() {
+        for (updated_at, verified) in [
+            (json!("2026-12-24T18:30:00.123Z"), json!(true)),
+            (json!(1798137000), json!("true")),
+        ] {
+            let claims: openidconnect::core::CoreIdTokenClaims = serde_json::from_value(json!({
+                "iss": "https://tenant.us.auth0.com/", "aud": "patina", "sub": "email|1",
+                "iat": 1798137000, "exp": 1798173000, "nonce": "n",
+                "nickname": "a", "name": "a@example.org", "email": "a@example.org",
+                "email_verified": verified, "updated_at": updated_at,
+            }))
+            .unwrap();
+            assert_eq!(claims.updated_at().unwrap().timestamp(), 1798137000);
+            assert_eq!(claims.email_verified(), Some(true));
+        }
+    }
+
     #[test]
     fn only_a_confirmed_email_counts() {
         let p = provider("");
