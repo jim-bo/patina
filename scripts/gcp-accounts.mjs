@@ -202,11 +202,19 @@ async function run(gcloud, o, settings, work) {
     throw new Error(`The server answers ${got[0]} without the Worker's secret and ${got[1]} with it, not 403 and 200`);
   }
   say("It answers, and only to the Worker's secret");
-  console.log(`
-To switch accounts on, in deploy/cloudflare:
+  const given = `gcloud secrets versions access latest --secret=${name}-proxy | npx wrangler`;
+  // A site under workers.dev is main's staging copy.
+  const steps = new URL(settings.site).hostname.endsWith(".workers.dev")
+    ? `on main's staging copy:
+  1. set the repository's GitHub variable STAGING_ACCOUNTS_ORIGIN to ${url};
+  2. in deploy/cloudflare: ${given} preview secret put ACCOUNTS_SECRET --name main --worker-name patina-staging;
+  3. run the Staging workflow on main.`
+    : `in deploy/cloudflare:
   1. set ACCOUNTS_ORIGIN to ${url} in wrangler.jsonc;
-  2. gcloud secrets versions access latest --secret=${name}-proxy | npx wrangler secret put ACCOUNTS_SECRET;
-  3. deploy the site.
+  2. ${given} secret put ACCOUNTS_SECRET;
+  3. deploy the site.`;
+  console.log(`
+To switch accounts on, ${steps}
 At the provider, the address to come back to is ${settings.site.replace(/\/$/, "")}/api/v1/auth/oidc/callback`);
 }
 

@@ -620,8 +620,8 @@ site:
 A copy is a [Worker preview](https://developers.cloudflare.com/workers/previews/)
 of `patina-staging`, a Worker apart from the live one, at
 `NAME-patina-staging.SUBDOMAIN.workers.dev`. Anyone with the address can open
-it; search engines are told not to list it. It needs no secrets beyond the
-live deploy's. The live site changes only when somebody runs **Deploy
+it; search engines are told not to list it. Without accounts (below) it needs no
+secrets beyond the live deploy's. The live site changes only when somebody runs **Deploy
 view-only site**.
 
 A copy shows the live site's slides, because it reads the same bucket
@@ -633,10 +633,19 @@ A copy shows the live site's slides, because it reads the same bucket
 | Tiles not made yet | Asked of patina.bio, which makes them within its monthly limit |
 | Books and rate limits | Its own |
 | Usage counts, the daily clean-up | None |
+| Accounts | None, or `main`'s copy those of a server of its own |
 
 So a copy cannot test a change to the snapshot's format, the tile server or
-the clean-up. Nor can it test anything that needs signing in or saving: it is
-the view-only site, and those need a `patina-server`.
+the clean-up. Nor can it test signing in or saving, unless it has an accounts
+server.
+
+Only `main`'s copy can have one, because the server sends people back to one
+address after signing in. The live site's server is never used. To set one up,
+run `scripts/gcp-accounts.mjs` with `--name patina-accounts-staging` and the
+copy's address as `site`, then follow what it prints: the server's address
+goes in the GitHub variable `STAGING_ACCOUNTS_ORIGIN`, and its secret in
+`main`'s copy alone. To switch accounts off again, delete the variable and run
+the workflow.
 
 ## Usage counts
 
