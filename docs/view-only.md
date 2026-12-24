@@ -579,7 +579,10 @@ requests and no others:
   own first, marked `mine`, then the published ones;
 - `POST /projects/{p}/slides/from-catalog` with `{"images": [...]}`, which
   adds slides of the data catalog to a project. The Worker looks up their
-  addresses, so no other slide can be added;
+  addresses, so no other slide can be added. The outlines published with a
+  slide come along (`src/outlines.js`): locked, credited to their maker, and
+  thinned if one has more points than the server takes. Adding the slide again
+  brings only those that are missing;
 - `/server`, which without a session answers as published, plus
   `sign_in_url`, where the page's button goes. Both ways it says
   `public_site`;

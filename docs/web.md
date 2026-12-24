@@ -78,8 +78,9 @@ wholly in egui, is `/app/classic.html`, linked from the account menu, and
 signs in, and only Look, Cells and Compare are offered (see [A view-only
 site](view-only.md)).
 
-The Review task also holds the slide's agent notes: what an agent reading
-the slide through Patina's MCP tools said and found, with findings to
+The Review task also holds the slide's notes. You can write one about the
+selected annotations, or about the part of the slide in view. An agent's are
+there too: what it said and found while reading the slide through Patina's MCP tools, with findings to
 accept, reject, put in your own words or make into an annotation,
 questions to answer, and Pause and Stop for a running agent. Compare
 moves two slides through a registration the project holds, lays one over

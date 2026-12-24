@@ -92,3 +92,45 @@ export async function outlines(layer, slide, get = fetch) {
     return null;
   }
 }
+
+/** The most points an outline kept in a project may have: what the accounts
+ * server takes ([limits] max_vertices_per_feature in scripts/gcp-accounts.mjs).
+ * Some published outlines have a point per pixel. */
+export const MAX_POINTS = 5000;
+
+/** A ring without the points that are within `off` pixels of the line
+ * between those kept (Douglas-Peucker). */
+function thin(ring, off) {
+  const keep = new Set([0, ring.length - 1]);
+  const todo = [[0, ring.length - 1]];
+  while (todo.length) {
+    const [a, b] = todo.pop();
+    const [ax, ay] = ring[a];
+    const [dx, dy] = [ring[b][0] - ax, ring[b][1] - ay];
+    const long = dx * dx + dy * dy;
+    let [far, at] = [off * off, -1];
+    for (let i = a + 1; i < b; i++) {
+      const [px, py] = [ring[i][0] - ax, ring[i][1] - ay];
+      const t = long ? Math.max(0, Math.min(1, (px * dx + py * dy) / long)) : 0;
+      const d = (px - t * dx) ** 2 + (py - t * dy) ** 2;
+      if (d > far) [far, at] = [d, i];
+    }
+    if (at < 0) continue;
+    keep.add(at);
+    todo.push([a, at], [at, b]);
+  }
+  return ring.filter((_, i) => keep.has(i));
+}
+
+/** A feature small enough to keep in a project: an outline of too many
+ * points is thinned as little as it takes, and says by how much. */
+export function keepable(feature) {
+  const { type, coordinates } = feature.geometry;
+  if (type !== "Polygon" || coordinates[0].length <= MAX_POINTS) return feature;
+  let off = 0.25;
+  let ring = thin(coordinates[0], off);
+  while (ring.length > MAX_POINTS) ring = thin(coordinates[0], (off *= 2));
+  const { patina } = feature.properties;
+  const description = `${patina.description}, thinned to within ${off} pixels`;
+  return { ...feature, geometry: { type, coordinates: [ring] }, properties: { ...feature.properties, patina: { ...patina, description } } };
+}

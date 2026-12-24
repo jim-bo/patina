@@ -1,11 +1,12 @@
 <script>
-  // Agent notes on this slide: what an agent reading it through Patina's
-  // MCP tools said and found, grouped by its session, live. Findings are
+  // Notes on this slide. A person writes theirs here, about the selected
+  // annotations or the part in view. Below, everyone's: also what an agent
+  // reading it through Patina's MCP tools said and found, live. Findings are
   // the person's to accept, reject, put in their own words or make into an
   // annotation; questions wait for their answer; a running agent can be
   // paused or stopped. The same commands as the app's Notes panel.
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { act, keys } from "../lib/shell.svelte.js";
+  import { act, keys, selectedIds } from "../lib/shell.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
 
   let data = $state(null);
@@ -47,16 +48,35 @@
     act("notes.post", { kind: "reply", reply_to: n.id, text: text.trim() });
     drafts[n.id] = "";
   };
+  let mine = $state("");
+  const picked = $derived(selectedIds().size);
+  let posting = $state(false);
+  async function post() {
+    const text = mine.trim();
+    if (!text || posting) return;
+    posting = true;
+    if (await act("notes.post", { text, anchor: picked ? "selection" : "view" })) mine = "";
+    posting = false;
+  }
   const control = (s, state) => act("notes.control", { session: s.id, state });
   const STATUS = { accepted: "Accepted", amended: "Amended", rejected: "Rejected", promoted: "Made an annotation" };
 </script>
 
 <div class="notes">
   {#if !viewOnly()}
+    <form onsubmit={(e) => { e.preventDefault(); post(); }}>
+      <textarea aria-label="Write a note" placeholder="Write a note" rows="2" bind:value={mine}></textarea>
+      <div class="line">
+        <small class="facts grow">About {picked > 1 ? `the ${picked} selected annotations` : picked ? "the selected annotation" : "the part of the slide in view"}</small>
+        <button class="solid" aria-disabled={!mine.trim() || posting}>Add note</button>
+      </div>
+    </form>
+  {/if}
+  {#if !viewOnly()}
     <label class="check"><input type="checkbox" checked={viewer.page?.follow} onchange={(e) => act("notes.follow", { on: e.currentTarget.checked })} /> Let agents move my screen (Follow)</label>
   {/if}
   {#if !sessions.length}
-    <p class="facts">No agent notes on this slide. When an agent reads the slide through Patina's MCP tools, what it says and finds shows here, with numbered pins on the slide.</p>
+    <p class="facts">No notes on this slide yet. When an agent reads the slide through Patina's MCP tools, what it says and finds shows here, with numbered pins on the slide.</p>
   {:else}
     <div class="line">
       <p class="facts grow">
@@ -66,10 +86,10 @@
     {#each sessions as s (s.id)}
       <section class="session" aria-label={`Notes from ${s.agent}`}>
         <div class="who">
-          {#if s.status === "live"}<i class="live" title="Live"></i>{/if}
+          {#if s.status === "live" && s.source !== "person"}<i class="live" title="Live"></i>{/if}
           <strong>{s.agent}</strong>
           {#if s.source !== "person"}<span class="badge">AI</span>{/if}
-          <span class="muted">{s.title}</span>
+          {#if s.source !== "person"}<span class="muted">{s.title}</span>{/if}
           {#if s.status === "done"}<small class="muted">done</small>{/if}
           {#if s.status === "paused" || s.status === "stopped"}<span class="badge warn">{s.status}{s.held_by ? ` by ${s.held_by}` : ""}</span>{/if}
         </div>
@@ -93,7 +113,7 @@
               <li class={["note", n.kind, n.status, { agent: !n.by_person && !n.review }]}>
                 <div class="head">
                   {#if n.pin}<span class="pin">{n.pin}</span>{/if}
-                  <strong>{KIND[n.kind] ?? n.kind}</strong>
+                  <strong>{n.by_person && n.kind === "observation" ? "Note" : (KIND[n.kind] ?? n.kind)}</strong>
                   {#if n.class}<span class="badge">{n.class}</span>{/if}
                   {#if n.confidence}<small class="muted">{n.confidence} confidence</small>{/if}
                   <small class="muted">{clock(n.created)}</small>

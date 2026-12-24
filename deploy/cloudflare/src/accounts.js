@@ -12,6 +12,8 @@
 //   ACCOUNTS_PROVIDER  the sign-in provider's id there (default auth0)
 //   ACCOUNTS_LIMIT     optional binding: a rate limit per visitor
 
+import { keepable } from "./outlines.js";
+
 /** The server's session cookie (SECURE_COOKIE in its server.rs). */
 const COOKIE = "__Host-patina_session";
 /** Long enough for a sleeping server to wake up. */
@@ -111,8 +113,33 @@ async function projects(request, env, published) {
   return new Response(JSON.stringify(list), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
 }
 
+/** Put a catalog slide's published outlines on the slide `id` of a person's
+ * project. What is on it stays as it is, so adding a slide again brings only
+ * those that are missing. False when they could not be read or saved. */
+async function bringOutlines(request, env, project, id, source) {
+  const drawn = await source.outlines();
+  if (!drawn) return drawn === undefined;
+  const at = `/api/v1/projects/${project}/slides/${encodeURIComponent(id)}/annotations`;
+  // Once more if someone saved in between.
+  for (let tries = 0; tries < 2; tries++) {
+    const now = await pass(request, env, at, { method: "GET" });
+    if (!now.ok) return false;
+    const { revision, features } = await now.json();
+    const there = new Set(features.features.map((f) => f.id));
+    const missing = drawn.features.filter((f) => !there.has(f.id));
+    if (!missing.length) return true;
+    const all = { ...features, features: [...features.features, ...missing.map(keepable)] };
+    const saved = await pass(request, env, at, { method: "PUT", body: JSON.stringify({ features: all, base_revision: revision }) });
+    if (saved.ok) return true;
+    if (saved.status !== 409) return false;
+  }
+  return false;
+}
+
 /** `POST /projects/ID/slides/from-catalog {images: [...]}`: add slides of the
- * catalog, by image id, with what the catalog says of them. */
+ * catalog, by image id, with what the catalog says of them and the outlines
+ * published with them. A slide whose outlines could not come is added all
+ * the same, and marked `outlines_missing`. */
 async function fromCatalog(request, env, project, site) {
   const { images } = await request.json().catch(() => ({}));
   if (!Array.isArray(images) || !images.length || images.length > AT_ONCE || !images.every((i) => /^[0-9a-f]{20}$/.test(i))) {
@@ -123,10 +150,19 @@ async function fromCatalog(request, env, project, site) {
   const [{ dataset }] = found;
   if (found.some((s) => s.dataset !== dataset)) return problem(400, "bad_request", "add one dataset's slides at a time");
   const slides = found.map(({ uri, name, case: of, metadata }) => ({ path: uri, name, ...(of ? { case: of } : {}), metadata }));
-  return pass(request, env, `/api/v1/projects/${project}/slides/register`, {
+  const res = await pass(request, env, `/api/v1/projects/${project}/slides/register`, {
     method: "POST",
     body: JSON.stringify({ slides, source: `catalog:${dataset}` }),
   });
+  if (!res.ok) return res;
+  const done = await res.json();
+  await Promise.all(
+    (done.slides ?? []).map(async (s) => {
+      const source = s.id && found.find((f) => f.uri === s.path);
+      if (source && !(await bringOutlines(request, env, project, s.id, source).catch(() => false))) s.outlines_missing = true;
+    }),
+  );
+  return Response.json(done, { headers: { "cache-control": "no-store" } });
 }
 
 /** The answer to an API request that is about accounts, or null when it is
