@@ -1,0 +1,152 @@
+// Signed-in people on patina.bio (docs/view-only.md, "Accounts"). Accounts
+// and what people save live on a patina-server behind this Worker, which
+// answers nobody else ([server] trusted_proxy = "worker" in docs/server.md).
+// Here is what goes to it: signing in, and what a signed-in person asks
+// about themselves and their own projects. Everything else (the published
+// projects, the catalog, every slide image) is still answered here, so
+// looking around never waits for that server.
+//
+// Vars and secrets; without the first the site has no accounts:
+//   ACCOUNTS_ORIGIN    the server's address
+//   ACCOUNTS_SECRET    what it expects in X-Patina-Proxy-Secret
+//   ACCOUNTS_PROVIDER  the sign-in provider's id there (default auth0)
+//   ACCOUNTS_LIMIT     optional binding: a rate limit per visitor
+
+/** The server's session cookie (SECURE_COOKIE in its server.rs). */
+const COOKIE = "__Host-patina_session";
+/** Long enough for a sleeping server to wake up. */
+const PATIENCE_MS = 60_000;
+/** What of their own projects a person may change, as [method, the path
+ * after the project]. Anything not here is refused, above all the server's
+ * ways to add a slide by its address: slides come from this site's catalog
+ * only (FROM_CATALOG). Detection, workflows and uploads are not offered. */
+const CHANGES = [
+  ["PATCH DELETE", /^$/],
+  ["POST", /^\/slides\/(query|remove)$/],
+  ["PATCH", /^\/slides\/[^/]+$/],
+  ["PUT", /^\/slides\/[^/]+\/(annotations|thumbnail)$/],
+  ["POST", /^\/slides\/[^/]+\/(notes|opened)$/],
+  ["PUT", /^\/display$/],
+  ["POST PUT DELETE", /^\/findings(\/[^/]+)?$/],
+  ["POST PATCH DELETE", /^\/datasets(\/[^/]+(\/(link|unlink))?)?$/],
+  ["POST PATCH DELETE", /^\/tags\/[^/]+$/],
+  ["POST", /^\/metadata\/(set|remove)$/],
+];
+/** Not to be read either: waiting for others' changes keeps a connection
+ * open, and the server is paid for by the time it is busy; tiles are at
+ * /images/, from here. */
+const NOT_READ = /\/notes\/changes$|\/tiles\/|\/associated\//;
+const FROM_CATALOG = "/slides/from-catalog";
+/** Slides added at once: the server opens each. */
+const AT_ONCE = 20;
+const SIGNING_IN = /^\/api\/v1\/auth\/oidc\/(callback|[A-Za-z0-9_-]+\/authorize)$/;
+const ABOUT_ME = /^\/api\/v1\/(me|home|terms|terms\/accept)$/;
+const PROJECT = /^\/api\/v1\/projects\/([^/]+)(\/.*)?$/;
+
+export const accountsOn = (env) => !!(env.ACCOUNTS_ORIGIN && env.ACCOUNTS_SECRET);
+
+const signedIn = (request) => (request.headers.get("cookie") ?? "").split(";").some((c) => c.trim().startsWith(`${COOKIE}=`));
+
+const problem = (status, error, message, headers = {}) =>
+  new Response(JSON.stringify({ error, message }), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
+
+/** Send a request on, as it is but for who vouches for it. */
+async function pass(request, env, path, init) {
+  const visitor = request.headers.get("cf-connecting-ip") ?? "";
+  if (env.ACCOUNTS_LIMIT && !(await env.ACCOUNTS_LIMIT.limit({ key: visitor })).success) {
+    return problem(429, "rate_limited", "Too many requests from your network; try again in a minute", { "retry-after": "60" });
+  }
+  const to = new URL(request.url);
+  const origin = new URL(env.ACCOUNTS_ORIGIN);
+  to.protocol = origin.protocol;
+  to.host = origin.host;
+  to.port = origin.port;
+  if (path) to.pathname = path;
+  const headers = new Headers(request.headers);
+  // Set, not added: a visitor may have sent headers of the same names.
+  headers.set("x-patina-proxy-secret", env.ACCOUNTS_SECRET);
+  headers.set("x-patina-visitor", visitor);
+  const method = init?.method ?? request.method;
+  const body = method === "GET" || method === "HEAD" ? undefined : (init?.body ?? (await request.arrayBuffer()));
+  let res;
+  try {
+    // Its redirects are the browser's to follow, cookies and all.
+    res = await fetch(to, { method, headers, body, redirect: "manual", signal: AbortSignal.timeout(PATIENCE_MS) });
+  } catch {
+    return problem(503, "accounts_unavailable", "Accounts can't be reached right now, so your own projects can't be shown or changed. Everything else on this site still works. Try again in a minute.", { "retry-after": "60" });
+  }
+  const out = new Response(res.body, res);
+  if (!out.headers.has("cache-control")) out.headers.set("cache-control", "no-store");
+  return out;
+}
+
+/** `GET /server`: with a session, the accounts server's own answer. Else
+ * the published one, which says that nobody signs in, and where one can.
+ * `public_site` tells the page that there are published projects as well. */
+async function server(request, env, published) {
+  let ended = false;
+  if (signedIn(request)) {
+    const [me, info] = await Promise.all(["/api/v1/me", "/api/v1/server"].map((p) => pass(request, env, p, { method: "GET" })));
+    if (me.ok && info.ok) return Response.json({ ...(await info.json()), public_site: true }, { headers: { "cache-control": "no-store" } });
+    ended = me.status === 401;
+  }
+  const headers = new Headers({ "content-type": "application/json", "cache-control": "no-store" });
+  // Without this the browser would ask after a session that is over on
+  // every page.
+  if (ended) headers.set("set-cookie", `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`);
+  const sign_in_url = `/api/v1/auth/oidc/${env.ACCOUNTS_PROVIDER || "auth0"}/authorize?client=web`;
+  return new Response(JSON.stringify({ ...(await published()), public_site: true, sign_in_url }), { headers });
+}
+
+/** `GET /projects`: a person's own first, marked `mine`, then the published
+ * ones. */
+async function projects(request, env, published) {
+  const res = await pass(request, env);
+  // Over, or out of reach: the published ones are here all the same.
+  if (!res.ok) return null;
+  const own = (await res.json()).map((p) => ({ ...p, mine: true }));
+  const list = [...own, ...((await published()) ?? [])];
+  return new Response(JSON.stringify(list), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+}
+
+/** `POST /projects/ID/slides/from-catalog {images: [...]}`: add slides of the
+ * catalog, by image id, with what the catalog says of them. */
+async function fromCatalog(request, env, project, site) {
+  const { images } = await request.json().catch(() => ({}));
+  if (!Array.isArray(images) || !images.length || images.length > AT_ONCE || !images.every((i) => /^[0-9a-f]{20}$/.test(i))) {
+    return problem(400, "bad_request", `images takes 1 to ${AT_ONCE} image ids`);
+  }
+  const found = await Promise.all(images.map(site.catalogSlide));
+  if (found.includes(null)) return problem(404, "not_found", "Only slides of this site's data catalog can be added to a project");
+  const [{ dataset }] = found;
+  if (found.some((s) => s.dataset !== dataset)) return problem(400, "bad_request", "add one dataset's slides at a time");
+  const slides = found.map(({ uri, name, case: of, metadata }) => ({ path: uri, name, ...(of ? { case: of } : {}), metadata }));
+  return pass(request, env, `/api/v1/projects/${project}/slides/register`, {
+    method: "POST",
+    body: JSON.stringify({ slides, source: `catalog:${dataset}` }),
+  });
+}
+
+/** The answer to an API request that is about accounts, or null when it is
+ * the site's own to answer. `site.published(path)` reads a published JSON
+ * answer; `site.isPublic(id)` says whether a project is the site's own;
+ * `site.catalogSlide(image)` is what the catalog says of a slide, or null. */
+export async function accounts(request, env, path, site) {
+  if (!accountsOn(env)) return null;
+  if (SIGNING_IN.test(path) && request.method === "GET") return pass(request, env);
+  if (path === "/api/v1/auth/session" && request.method === "DELETE") return pass(request, env);
+  const read = request.method === "GET" || request.method === "HEAD";
+  if (path === "/api/v1/server" && read) return server(request, env, () => site.published(path));
+  if (!signedIn(request)) return null;
+  if (ABOUT_ME.test(path)) return pass(request, env);
+  if (path === "/api/v1/projects") return read ? projects(request, env, () => site.published(path)) : pass(request, env);
+  const [, id, rest = ""] = path.match(PROJECT) ?? [];
+  if (!id || (await site.isPublic(decodeURIComponent(id)))) return null;
+  if (rest === FROM_CATALOG && request.method === "POST") return fromCatalog(request, env, id, site);
+  const allowed = read ? !NOT_READ.test(rest) : CHANGES.some(([methods, what]) => methods.split(" ").includes(request.method) && what.test(rest));
+  return allowed ? pass(request, env) : problem(403, "forbidden", "This can't be done on this site");
+}
+
+/** The look of the one page the accounts server shows by itself: why a
+ * sign-in was refused. */
+export const theme = (request, env) => pass(request, env);
