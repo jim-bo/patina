@@ -87,7 +87,7 @@ the API runs:
   ([#379](https://github.com/jim-bo/patina/issues/379)): outside a transaction,
   Firestore let two changes of the same revision both through. That is changed,
   and a third run has to confirm it.
-- **The first start** makes the indexes, which took under four minutes in the
+- **The first start** makes the indexes, which took about five minutes in the
   second run ([#375](https://github.com/jim-bo/patina/issues/375)). In the first
   run an access log entry took 55 ms, adding a slide 62 ms and listing 20
   slides 65 ms.
