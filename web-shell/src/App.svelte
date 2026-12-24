@@ -5,7 +5,7 @@
   // visit to a slide and stays mounted, hidden, while you browse.
   import { onMount } from "svelte";
   import { api } from "./lib/api.js";
-  import { route, href, classicViewer, catalogPage } from "./lib/router.svelte.js";
+  import { route, href, go, classicViewer, catalogPage } from "./lib/router.svelte.js";
   import { session, begin, signOut, displayName, viewOnly } from "./lib/session.svelte.js";
   import logo from "./logo.svg";
   import SignIn from "./pages/SignIn.svelte";
@@ -14,7 +14,8 @@
   import Home from "./pages/Home.svelte";
   import Project from "./pages/Project.svelte";
   import Viewer from "./pages/Viewer.svelte";
-  import { preloadViewer } from "./lib/viewer.svelte.js";
+  import AgentAsk from "./parts/AgentAsk.svelte";
+  import { preloadViewer, viewer } from "./lib/viewer.svelte.js";
 
   let projects = $state([]);
   let failed = $state(null);
@@ -24,6 +25,20 @@
   const ready = $derived(session.stage === "ready");
   $effect(() => {
     if (ready && route.name === "viewer") viewerMounted = true;
+  });
+
+  // Where an agent went, with the person's leave: the page goes along.
+  let went = 0;
+  $effect(() => {
+    const page = viewer.page;
+    const n = page?.agent_went ?? 0;
+    if (n === went) return;
+    went = n;
+    const { project: p, slide: s } = page.place ?? {};
+    const same = route.project === p;
+    if (page.at === "home") go(href.home());
+    else if (page.at === "projects") go(p ? href.project(p) : href.home());
+    else if (page.at === "viewer" && p && s && !(route.name === "viewer" && same && route.slide === s)) go(href.slide(p, s));
   });
 
   // Projects once signed in (and after the terms, which gate every call).
@@ -124,4 +139,5 @@
   <div class="viewer-host" hidden={!ready || route.name !== "viewer"}>
     <Viewer {projects} />
   </div>
+  <AgentAsk />
 {/if}

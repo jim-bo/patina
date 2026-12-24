@@ -168,14 +168,14 @@ try {
 
   step = "open the project and slide";
   await page.screenshot({ path: join(out, "web-start.png") });
-  await page.evaluate(([o, p]) => window.patina.run("server.open-project", { server: o, project: p }), [origin, pid]);
+  await page.evaluate(([o, p]) => window.patina.act("server.open-project", { server: o, project: p }), [origin, pid]);
   await page.evaluate(() => window.patina.call("wait"));
   await page.screenshot({ path: join(out, "web-project.png") });
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.evaluate(() => window.patina.call("wait"));
   await page.screenshot({ path: join(out, "web-project-1024.png") });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), slide);
+  await page.evaluate((s) => window.patina.act("project.open-slide", { slide: s }), slide);
   await page.evaluate(() => window.patina.call("wait"));
   const state = await page.evaluate(() => window.patina.state());
   check(state.slide, `no slide open: ${JSON.stringify(state).slice(0, 300)}`);
@@ -201,7 +201,7 @@ try {
   step = "the address bar follows the viewer";
   await page.waitForFunction((s) => location.hash.includes(`slide=${s}`), slide, { timeout: 5000 });
   check(page.url().includes(`project=${pid}`), `no project in the address: ${page.url()}`);
-  await page.evaluate(() => window.patina.run("view.set", { center: [30000, 20000], zoom: 0.05 }));
+  await page.evaluate(() => window.patina.act("view.set", { center: [30000, 20000], zoom: 0.05 }));
   await page.waitForFunction(() => /view=30000,20000,0\.05/.test(location.hash), null, { timeout: 5000 }).catch(async (e) => { throw new Error(`address is ${page.url()}; state ${JSON.stringify(await page.evaluate(() => window.patina.state().then((s) => [s.center, s.zoom])))}`); });
   const linked = page.url();
 
@@ -216,7 +216,7 @@ try {
   check(page.url() === linked, `the address changed on reload: ${page.url()}`);
 
   step = "Back returns from the project browser to the slide";
-  await page.evaluate(() => window.patina.run("project.browser"));
+  await page.evaluate(() => window.patina.act("project.browser"));
   await page.waitForFunction((s) => !location.hash.includes("slide="), slide, { timeout: 5000 });
   await page.goBack();
   // Back to the slide and to its view, which the address restores once the
@@ -227,7 +227,7 @@ try {
   }, slide, 30000);
 
   step = "a multiplex slide";
-  await page.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), multiplex);
+  await page.evaluate((s) => window.patina.act("project.open-slide", { slide: s }), multiplex);
   await page.evaluate(() => window.patina.call("wait"));
   const mstate = await page.evaluate(() => window.patina.state());
   check(mstate.channels?.length === 6, `multiplex slide has ${mstate.channels?.length} channels`);
@@ -251,13 +251,13 @@ try {
   check(lit > 0.05, `the multiplex slide is dark (${(lit * 100).toFixed(1)}% of pixels lit)`);
   const tileFailures = failedRequests.filter((r) => r.includes("/tiles/"));
   check(!tileFailures.length, `tile requests failed: ${tileFailures.slice(0, 3).join(", ")}`);
-  await page.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), slide);
+  await page.evaluate((s) => window.patina.act("project.open-slide", { slide: s }), slide);
   await page.evaluate(() => window.patina.call("wait"));
 
   step = "annotate, and it reaches the server";
   const added = await page.evaluate(() => window.patina.run("objects.add", { rectangle: [100, 100, 600, 400], class: "Tumor" }));
   check(added, "objects.add returned nothing");
-  await page.evaluate(() => window.patina.run("project.close"));
+  await page.evaluate(() => window.patina.act("project.close"));
   let saved = null;
   for (let i = 0; i < 50 && !saved; i++) {
     const a = await api("GET", `/projects/${pid}/slides/${slide}/annotations`);
@@ -275,7 +275,12 @@ try {
     if (!viewers.length) await new Promise((r) => setTimeout(r, 200));
   }
   check(viewers.length === 1 && viewers[0].kind === "web", `the tab is not in the relay: ${JSON.stringify(viewers)}`);
-  const opened = await api("POST", "/viewers/open", { project: pid, slide, region: [0, 0, 4000, 3000] });
+  // Follow is off, so it asks first; one "Go there" covers the project, the
+  // slide and the region.
+  const opening = api("POST", "/viewers/open", { project: pid, slide, region: [0, 0, 4000, 3000] });
+  await page.waitForFunction(() => window.patina.page()?.ask, null, { timeout: 20000 });
+  await page.evaluate(() => window.patina.act("notes.let-move", { answer: "go" }));
+  const opened = await opening;
   check(!opened.isError, `open_in_viewer: ${JSON.stringify(opened)}`);
   const relayShot = await api("POST", "/viewers/call", { tool: "screenshot", arguments: { max_size: 256 } });
   check(relayShot.content?.[0]?.type === "image", `relayed screenshot: ${JSON.stringify(relayShot).slice(0, 300)}`);
@@ -300,7 +305,7 @@ try {
   // `patina serve` says how to get a new link.
   await Promise.all([
     page.waitForURL(origin + "/", { timeout: 30000 }),
-    page.evaluate(() => window.patina.run("server.sign-out", { server: location.origin })).catch(() => {}),
+    page.evaluate(() => window.patina.act("server.sign-out", { server: location.origin })).catch(() => {}),
   ]);
   await page.waitForLoadState();
   check((await page.textContent("main")).includes("patina serve"), "the front page does not explain sign-in links");
@@ -347,7 +352,7 @@ try {
   step = "an old /#sign-in= link still works";
   const old = await api("POST", "/auth/sign-in-link");
   check(old.path.startsWith("/app/#sign-in="), `sign-in links point at ${old.path}`);
-  await page.evaluate(() => window.patina.run("server.sign-out", { server: location.origin })).catch(() => {});
+  await page.evaluate(() => window.patina.act("server.sign-out", { server: location.origin })).catch(() => {});
   await page.waitForURL(origin + "/", { timeout: 30000 });
   await page.goto("about:blank");
   await page.goto(origin + "/#sign-in=" + old.code);
@@ -436,7 +441,7 @@ try {
       check(frame.headerBottom > 0 && frame.canvasTop >= frame.headerBottom - 1 && frame.canvasHeight > 500, `layout ${JSON.stringify(frame)}`);
 
       step = "an administrator in no group makes a project";
-      const made = await p2.evaluate((o) => window.patina.run("server.new-project", { server: o, name: "First project" }), sharedOrigin);
+      const made = await p2.evaluate((o) => window.patina.act("server.new-project", { server: o, name: "First project" }), sharedOrigin);
       check(JSON.stringify(made).includes("First project"), `new project: ${JSON.stringify(made)}`);
       await p2.evaluate(() => window.patina.call("wait"));
       await p2.screenshot({ path: join(out, "web-app-frame.png") });
@@ -450,7 +455,7 @@ try {
       });
       check(added.ok(), `add slide: ${added.status()} ${await added.text()}`);
       const slideId = (await added.json()).id;
-      await p2.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), slideId);
+      await p2.evaluate((s) => window.patina.act("project.open-slide", { slide: s }), slideId);
       await p2.evaluate(() => window.patina.call("wait"));
       // Home from the viewer's strip, then back into the slide from "Continue".
       await Promise.all([p2.waitForURL((u) => u.pathname === "/home", { timeout: 30000 }), p2.click('header.top.app a[href="/home"]')]);

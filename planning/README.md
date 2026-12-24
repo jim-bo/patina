@@ -21,7 +21,7 @@ ready for patient data.
 | [Guided demos](../docs/guided-demos.md) | A new user can learn the main workflows inside the app | Eight demos: alignment, slide QC and PHI review | Choose which workflows get a demo next |
 | [Slide QC and tissue maps](slide-qc-and-tissue.md) | Results have been compared with people's judgement | Built, waiting for reviewers | [Review of 96 slides (#280)](https://github.com/jim-bo/patina/issues/280) |
 | [Scans and slides together](scans-and-slides.md) | You can move between a patient's CT and slide as one case | Two of three steps done | [Zoom from the CT into the slide (#297)](https://github.com/jim-bo/patina/issues/297) |
-| [Google Cloud](google-cloud.md) | Patina runs on Google Cloud and costs little when idle | Design agreed and the first test passed; a server can keep its records in Firestore, tested on MongoDB so far | [Run the same tests on Firestore itself](google-cloud.md#the-database) |
+| [Google Cloud](google-cloud.md) | Patina runs on Google Cloud and costs little when idle | Design agreed and the first test passed; a server can keep its records in Firestore, where 48 of 51 tests pass | [Fix what fails on Firestore (#379)](https://github.com/jim-bo/patina/issues/379) |
 | [On premise](on-premise.md) | An institution can run all of Patina on its own hardware, GPUs included | One site runs with Docker Compose, and signs people in through Keycloak | [A GPU image](on-premise.md#steps) |
 
 Work that belongs to no goal is in the

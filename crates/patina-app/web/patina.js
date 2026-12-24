@@ -481,12 +481,12 @@
     try {
       const now = pageState()?.place || {};
       if (now.project !== want.project) {
-        await patina.run("server.open-project", { server: location.origin, project: want.project });
+        await patina.act("server.open-project", { server: location.origin, project: want.project });
       }
       if (want.slide) {
         const cur = pageState()?.place || {};
         if (cur.slide !== want.slide || cur.browser) {
-          await patina.run("project.open-slide", { slide: want.slide });
+          await patina.act("project.open-slide", { slide: want.slide });
         }
         await call("wait", {});
         // Opening finishes in the background on the web (the project's
@@ -496,10 +496,10 @@
         // Unless something else (an agent, a click) has moved on meanwhile.
         const shown = pageState();
         if (want.view && shown?.slide && shown.place?.slide === want.slide) {
-          await patina.run("view.set", { center: [want.view[0], want.view[1]], zoom: want.view[2] });
+          await patina.act("view.set", { center: [want.view[0], want.view[1]], zoom: want.view[2] });
         }
       } else if (!(pageState()?.place || {}).browser) {
-        await patina.run("project.browser");
+        await patina.act("project.browser");
       }
     } catch (e) {
       status(`Could not open the linked place: ${e.message || e}`);

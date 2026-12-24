@@ -110,6 +110,10 @@ While agents can drive a window, its bar says "Agents connected" ("Agent
 working…" during a call); clicking it opens Settings, where "Let AI agents
 drive this window through Patina servers" turns the relay off.
 
+Opening a slide or project, or going to another place, waits up to 50 seconds
+for the person's answer on a card in the window, unless they turned on
+[Follow](notes.md). `moved: false` in the reply means nothing moved.
+
 `viewer` may be left out when one window is connected. Only the user who
 connected a window sees or drives it: not administrators, and guests cannot
 connect one. A call waits up to 120 seconds; a window runs at most 4 at once

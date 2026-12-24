@@ -386,7 +386,7 @@ try {
     // of them: so choose three first, then go somewhere not loaded yet.
     await settled();
     await show([0, 1, 2]);
-    await page.evaluate(() => window.patina.run("view.set", { center: [4000, 3000], zoom: 0.8 }));
+    await page.evaluate(() => window.patina.act("view.set", { center: [4000, 3000], zoom: 0.8 }));
     await page.waitForTimeout(500);
     await settled();
     await page.waitForTimeout(500);
@@ -492,7 +492,7 @@ try {
     await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, M);
     // The whole slide's tiles fail first, then those of a closer view.
     const whole = await waitFor(page, async () => { const s = await window.patina.state(); return !s.tiles_loading && s.tile_errors; });
-    await page.evaluate(() => window.patina.run("view.set", { center: [2000, 1500], zoom: 0.8 }));
+    await page.evaluate(() => window.patina.act("view.set", { center: [2000, 1500], zoom: 0.8 }));
     await waitFor(page, async (n) => (await window.patina.state()).tile_errors > n, whole);
     held.failing = false;
     check(held.failed > 0, "no tile failed, so nothing was tested");

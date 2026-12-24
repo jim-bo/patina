@@ -146,9 +146,9 @@ panel to talk in, marks on the thing itself, and what it just did.
 | AI-1 | What an AI made looks the same everywhere: purple, an AI mark and the agent's name. Purple is used for nothing else. | Shapes an agent draws look like yours |
 | AI-2 | You can always see which agent is here and what it is doing, and pause or stop it in one click. | The top bar gives no name, and doesn't show an agent connected straight to the app |
 | AI-3 | An agent uses the same commands as you, with your permissions and never more. | |
-| AI-4 | An agent moves your screen only while **Follow** is on. Otherwise a box shows where it is looking. | |
+| AI-4 | An agent opens a slide or goes to another place only when you let it: once with **Go there** on the card that says what it wants, or from then on with **Keep following**. **Follow** is off when Patina starts. Until you answer nothing moves, and a box shows where it is looking on your slide. | |
 | AI-5 | A judgement from an AI is a suggestion until a person accepts, edits or rejects it. Only a person signs off. | |
-| AI-6 | When an agent needs your answer, it asks in Patina, always on the same kind of card, which says what will happen and to what. Whatever it does without asking shows what it did, with Undo where there is one. | There is no such card, and an agent can delete a tag or export a file without you being told ([#330](https://github.com/jim-bo/patina/issues/330)) |
+| AI-6 | When an agent needs your answer, it asks in Patina, always on the same kind of card, which says what will happen and to what. Whatever it does without asking shows what it did, with Undo where there is one. | Only moving your screen has the card: an agent can delete a tag or export a file without you being told ([#330](https://github.com/jim-bo/patina/issues/330)) |
 | AI-7 | Work over many slides starts with a short plan you can change: the steps, how many slides, how long, and a sample first. | There is no plan to approve |
 | AI-8 | A claim links to its place on the slide and to the numbers behind it, and says how sure it is. | Notes can carry all three, but nothing requires them |
 | AI-9 | A result keeps its history: which agent and model, what it did, where it looked, and who accepted it. | What an agent did has no screen |
