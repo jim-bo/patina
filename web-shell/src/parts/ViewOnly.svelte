@@ -28,5 +28,5 @@
   .rail button { width: 100%; flex-direction: column; gap: 3px; padding: 7px 0 6px; border-radius: 9px; font-size: 12px; line-height: 1.2; }
   .why { position: absolute; z-index: 30; right: 0; top: calc(100% + 8px); width: min(300px, calc(100vw - 24px)); padding: 4px 14px 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px #000a; }
   .rail .why { right: auto; top: auto; left: calc(100% + 10px); bottom: 0; }
-  @media (max-width: 720px) { button { min-height: 36px; } }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { button { min-height: 36px; } }
 </style>

@@ -62,7 +62,7 @@
   progress { width: 100%; height: 8px; margin: 8px 0 4px; accent-color: #6ea8fe; }
   .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .error { margin-top: 6px; }
-  @media (max-width: 720px) {
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) {
     aside { left: 12px; right: 12px; bottom: calc(var(--tabs) + 12px); width: auto; }
     aside.over { top: 72px; bottom: auto; }
     .acts > * { min-height: 44px; }

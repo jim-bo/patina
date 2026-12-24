@@ -30,6 +30,8 @@ mkdirSync(out, { recursive: true });
 const LAPTOP = { width: 1280, height: 800 };
 const SMALL = { width: 1024, height: 640 };
 const PHONE = { width: 390, height: 844 };
+const LITTLE = { width: 320, height: 568 };
+const SIDEWAYS = { width: 844, height: 390 };
 
 /// Every behaviour. `play` gets the page (see `tools` below) and throws when
 /// the rule is not kept. `slide` is the one that is open, `also` more
@@ -154,6 +156,72 @@ const BEHAVIOURS = [
       await press("Delete project");
       await press("Delete it");
       await until("it is gone", async () => !(await api("GET", "/projects")).some((p) => p.id === id));
+    },
+  })),
+  {
+    rule: "PAR-1",
+    title: "a project made elsewhere is listed, and has its name when it is opened",
+    async play(t) {
+      const { page } = t;
+      const later = await api("POST", "/projects", { name: "Made later" });
+      await page.evaluate((id) => void (location.hash = `#/projects/${id}`), later.id);
+      await page.getByRole("heading", { name: "Made later" }).waitFor();
+      await page.getByRole("button", { name: "Edit project" }).waitFor();
+      await api("POST", "/projects", { name: "Made last" });
+      await page.evaluate(() => void (location.hash = "#/projects"));
+      await page.getByRole("link", { name: /^Made last/ }).waitFor();
+    },
+  },
+  ...[["a small phone", LITTLE], ["a phone held sideways", SIDEWAYS]].map(([on, size]) => ({
+    rule: "NAV-1",
+    title: `the places are along the bottom and hide nothing, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t, { id } = t.project;
+      const go = async (hash, ready) => {
+        await page.evaluate((h) => void (location.hash = h), hash);
+        await ready.first().waitFor();
+      };
+      const bar = page.getByRole("navigation", { name: "Places" });
+      const clear = async (where) => {
+        const wrong = await page.evaluate(async () => {
+          const wrong = [];
+          const bar = document.querySelector('nav[aria-label="Places"]').getBoundingClientRect();
+          if (bar.left > 0 || bar.right < innerWidth || Math.abs(bar.bottom - innerHeight) > 1 || bar.height > 80) wrong.push(`the bar is at ${JSON.stringify(bar)}`);
+          if (document.documentElement.scrollWidth > innerWidth + 1) wrong.push("it scrolls sideways");
+          scrollTo(0, 1e6);
+          await new Promise((r) => setTimeout(r, 100));
+          const page = document.querySelector("main.page");
+          for (const e of page.querySelectorAll("*")) if (!e.children.length && e.checkVisibility() && e.getBoundingClientRect().bottom > bar.top + 1) wrong.push(`${e.tagName} ${e.textContent.slice(0, 30)} ends under the bar`);
+          // What the keyboard goes to can be seen.
+          scrollTo(0, 0);
+          for (const e of page.querySelectorAll("a[href], button:not(:disabled), input")) {
+            if (!e.checkVisibility()) continue;
+            e.focus();
+            const r = e.getBoundingClientRect();
+            if (r.top > bar.top - 24) wrong.push(`${e.getAttribute("aria-label") || e.textContent.trim().slice(0, 30)} has the focus out of sight`);
+          }
+          return wrong;
+        });
+        same("", wrong.join("; "), where);
+      };
+      await go("#/", page.getByRole("heading", { name: "Home" }));
+      await page.getByRole("heading", { name: "Recent slides" }).waitFor();
+      await clear("Home");
+      await go("#/projects", page.getByRole("link", { name: /^My study/ }));
+      await clear("Projects");
+      await go(`#/projects/${id}`, page.getByLabel("Tick H&E"));
+      await clear("a project");
+      await page.getByLabel("Tick H&E").check();
+      await clear("a project with a slide ticked");
+      await go("#/work", page.getByRole("heading", { name: "Work" }));
+      await clear("Work");
+      // The slide keeps its room: the viewer has its tasks there instead.
+      await bar.getByRole("link", { name: "Viewer" }).click();
+      await t.until("the tasks are along the bottom", async () => {
+        const r = await page.getByRole("navigation", { name: "Task" }).boundingBox();
+        return r.y + r.height > size.height - 30 && !(await bar.isVisible());
+      });
     },
   })),
   {

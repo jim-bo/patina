@@ -85,7 +85,7 @@ beside it in every task, and say what they will undo. The canvas
 is told which edges the cards cover (`view.insets`), so fitting and going
 to an annotation centre in the part you can see.
 
-On a phone the slide gets the screen: the five tasks are along the bottom,
+On a phone, upright or held sideways, the slide gets the screen: the five tasks are along the bottom,
 each opening a sheet over the lower part of the slide; tap the task again
 to close it. The other places are in the menu under the slide's name, and
 Undo and Redo show below the top buttons once there is something to undo.

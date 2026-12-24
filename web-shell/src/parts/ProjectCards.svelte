@@ -56,7 +56,7 @@
 <style>
   .compact { margin-top: 14px; }
   /* A phone shows several of one's own projects at once. */
-  @media (max-width: 720px) {
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) {
     .compact { grid-template-columns: 1fr; gap: 8px; }
     .compact .card { flex-direction: row; align-items: center; gap: 0; }
     .compact .cover { width: 112px; flex: none; aspect-ratio: 4 / 3; }

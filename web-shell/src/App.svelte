@@ -44,10 +44,18 @@
     else if (page.at === "viewer" && p && s && !(route.name === "viewer" && same && route.slide === s)) go(href.slide(p, s));
   });
 
-  // Projects once signed in (and after the terms, which gate every call).
+  // Projects once signed in (and after the terms, which gate every call),
+  // and again where they are listed or one opens that the list lacks: they
+  // are made in other places too.
+  let asked = false;
   $effect(() => {
     if (!ready) return;
-    untrack(loadProjects);
+    const [listed, id] = [["home", "projects"].includes(route.name), route.project];
+    untrack(() => {
+      if (asked && !listed && (!id || catalogPage(id) || projects.list.some((p) => p.id === id))) return;
+      asked = true;
+      loadProjects();
+    });
   });
   // The rail takes its room from every page (app.css).
   $effect(() => void document.documentElement.classList.toggle("railed", ready));

@@ -41,5 +41,5 @@
   form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   input { flex: 0 1 240px; min-width: 0; }
   label { flex-direction: row; align-items: center; gap: 6px; }
-  @media (max-width: 720px) { input, button, select { min-height: 44px; font-size: 16px; } input { flex: 1; } }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { input, button, select { min-height: 44px; font-size: 16px; } input { flex: 1; } }
 </style>

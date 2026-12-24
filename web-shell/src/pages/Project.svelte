@@ -282,9 +282,9 @@
     .side { margin-bottom: 14px; }
     .show { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; text-align: left; }
     .side:not(.listed) .lists { display: none; }
-    .side li button { min-height: 44px; align-items: center; }
+    .side li button, .side .ghost { min-height: 44px; align-items: center; }
   }
-  @media (max-width: 720px) { .bar button, .bar .button, .said button { min-height: 44px; } .past button { min-width: 44px; place-items: center; } .ticked .grow { flex-basis: 100%; } }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .bar button, .bar .button, .said button { min-height: 44px; } .past button { min-width: 44px; place-items: center; } :is(.ticked, .here) .grow { flex: 1 0 100%; } }
   .patient { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
   .patient header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
   .patient h2 { flex: 1; margin: 0; font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--text); overflow-wrap: anywhere; }
@@ -295,5 +295,5 @@
   .kind { position: absolute; left: 8px; top: 8px; background: #0d0f10d9; color: #fff; font: 650 12.5px/1 system-ui; padding: 5px 8px; border-radius: 6px; }
   .danger { border-color: #ff8a80; color: #ff8a80; }
   small { display: block; color: var(--muted); }
-  @media (max-width: 720px) { .patient .grid { grid-template-columns: 1fr 1fr; gap: 8px; } }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .patient .grid { grid-template-columns: 1fr 1fr; gap: 8px; } }
 </style>

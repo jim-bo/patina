@@ -39,7 +39,7 @@ export const TOOLS = [
   { id: "points", name: "Points", key: ".", icon: "point" },
 ];
 
-const phoneQuery = matchMedia("(max-width: 720px)");
+const phoneQuery = matchMedia("(max-width: 720px), (max-width: 960px) and (max-height: 500px)");
 
 export const ui = $state({
   task: "look",

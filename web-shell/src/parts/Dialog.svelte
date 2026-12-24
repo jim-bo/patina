@@ -39,5 +39,5 @@
   dialog :global(label) { margin-bottom: 12px; }
   dialog :global(.stack button) { text-align: left; overflow-wrap: anywhere; white-space: normal; min-height: 44px; }
   dialog .end { display: flex; justify-content: flex-end; gap: 8px; margin: 16px 0 0; }
-  @media (max-width: 720px) { dialog :global(:is(input:not([type="checkbox"]), textarea, select)) { min-height: 44px; font-size: 16px; } .end button { min-height: 44px; } }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { dialog :global(:is(input:not([type="checkbox"]), textarea, select)) { min-height: 44px; font-size: 16px; } .end button { min-height: 44px; } }
 </style>
