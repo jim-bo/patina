@@ -1766,10 +1766,10 @@ impl Extension for SeriesCommands {
             "Show published outlines",
             "outlines",
             obj(
-                json!({"sources": {"type": "array", "items": {"type": "string"}, "description": "idc:<CRDC series UUID> of a mask in the Imaging Data Commons' public bucket or, on the desktop, the path of a DICOM Segmentation file. Replaces those shown before; empty for none"}}),
+                json!({"sources": {"type": "array", "items": {"type": "string"}, "description": "idc:<CRDC series UUID> of a mask or radiotherapy contours in the Imaging Data Commons' public bucket (idc-nc:<UUID> if the licence is CC BY-NC) or, on the desktop, the path of a DICOM Segmentation or RTSTRUCT file. Replaces those shown before; empty for none"}}),
                 &["sources"],
             ),
-            "Outline what others have already marked on the open series, from their published masks (DICOM Segmentation files). A mask shows only on the scan it was drawn on. Returns each mask's structures and the slices they are on; status is loading until it has been fetched. Nothing is measured, and nothing is saved.",
+            "Outline what others have already marked on the open series, from their published masks (DICOM Segmentation) and radiotherapy contours (RTSTRUCT). A file shows only on the scan it was drawn on. Returns each one's structures and the slices they are on; status is loading until it has been fetched. Nothing is measured, and nothing is saved.",
         ));
         r.add(with_args(
             "series.structure",
@@ -1777,12 +1777,12 @@ impl Extension for SeriesCommands {
             "structure",
             obj(
                 json!({"source": {"type": "string", "description": "One of the sources given to series.outlines"},
-                       "number": {"type": "integer", "minimum": 1, "description": "The structure's number in that mask (default: all of them)"},
+                       "number": {"type": "integer", "minimum": 1, "description": "The structure's number in that file (default: all of them)"},
                        "on": {"type": "boolean", "description": "Show or hide it"},
                        "go": {"type": "boolean", "description": "Go to the slice that shows most of it, and show it"}}),
                 &["source"],
             ),
-            "Show or hide one structure of a published mask, or go to the slice that shows most of it.",
+            "Show or hide one structure of the published outlines, or go to the slice that shows most of it.",
         ));
         r.add(with_args(
             "series.touch-window",

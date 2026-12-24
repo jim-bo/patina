@@ -177,6 +177,102 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Write radiotherapy contours on the phantom to `path`: a DICOM RT Structure
+/// Set with a square "Box", 20 mm wide round (0, 0), on every slice, a point
+/// "Mark" at its corner on slice 3, and a "Heart" that was never drawn.
+pub fn write_contours(path: &Path, p: &Phantom) -> Result<(), String> {
+    let item = |all: &[(Tag, VR, &str)]| {
+        InMemDicomObject::from_element_iter(
+            all.iter()
+                .map(|(t, vr, v)| DataElement::new(*t, *vr, PrimitiveValue::from(*v))),
+        )
+    };
+    let seq = |tag, items: Vec<InMemDicomObject>| {
+        DataElement::new(tag, VR::SQ, DataSetSequence::from(items))
+    };
+    let line = |kind: &str, points: &str| {
+        item(&[
+            (tags::CONTOUR_GEOMETRIC_TYPE, VR::CS, kind),
+            (tags::CONTOUR_DATA, VR::DS, points),
+        ])
+    };
+    let at = |k: usize| k as f64 * p.spacing_mm;
+    let boxes = (0..p.slices).map(|k| {
+        let z = at(k);
+        line(
+            "CLOSED_PLANAR",
+            &format!("-10\\-10\\{z}\\10\\-10\\{z}\\10\\10\\{z}\\-10\\10\\{z}"),
+        )
+    });
+    let drawn = |number: &str, lines: Vec<InMemDicomObject>| {
+        let mut o = item(&[(tags::REFERENCED_ROI_NUMBER, VR::IS, number)]);
+        if !lines.is_empty() {
+            o.put(seq(tags::CONTOUR_SEQUENCE, lines));
+        }
+        o
+    };
+    let named = |number: &str, name: &str| {
+        item(&[
+            (tags::ROI_NUMBER, VR::IS, number),
+            (tags::ROI_NAME, VR::LO, name),
+            (tags::ROI_GENERATION_ALGORITHM, VR::CS, "MANUAL"),
+        ])
+    };
+    let mut study = InMemDicomObject::new_empty();
+    study.put(seq(
+        tags::RT_REFERENCED_SERIES_SEQUENCE,
+        vec![item(&[(tags::SERIES_INSTANCE_UID, VR::UI, &p.series_uid)])],
+    ));
+    let mut frame = InMemDicomObject::new_empty();
+    frame.put(seq(tags::RT_REFERENCED_STUDY_SEQUENCE, vec![study]));
+    let mut obj = item(&[
+        (tags::SOP_CLASS_UID, VR::UI, uids::RT_STRUCTURE_SET_STORAGE),
+        (
+            tags::SOP_INSTANCE_UID,
+            VR::UI,
+            &format!("{}.800", p.series_uid),
+        ),
+        (
+            tags::STUDY_INSTANCE_UID,
+            VR::UI,
+            "1.2.826.0.1.3680043.10.1234",
+        ),
+        (
+            tags::SERIES_INSTANCE_UID,
+            VR::UI,
+            &format!("{}.8", p.series_uid),
+        ),
+        (tags::MODALITY, VR::CS, "RTSTRUCT"),
+        (tags::STRUCTURE_SET_LABEL, VR::SH, "Phantom contours"),
+    ]);
+    obj.put(seq(
+        tags::REFERENCED_FRAME_OF_REFERENCE_SEQUENCE,
+        vec![frame],
+    ));
+    // Numbers as planning systems leave them, and not in one order.
+    obj.put(seq(
+        tags::STRUCTURE_SET_ROI_SEQUENCE,
+        vec![
+            named("12", "Heart"),
+            named("70001", "Box"),
+            named("4", "Mark"),
+        ],
+    ));
+    obj.put(seq(
+        tags::ROI_CONTOUR_SEQUENCE,
+        vec![
+            drawn("4", vec![line("POINT", &format!("10\\10\\{}", at(3)))]),
+            drawn("12", Vec::new()),
+            drawn("70001", boxes.collect()),
+        ],
+    ));
+    let meta = FileMetaTableBuilder::new().transfer_syntax(uids::IMPLICIT_VR_LITTLE_ENDIAN);
+    obj.with_meta(meta)
+        .map_err(|e| e.to_string())?
+        .write_to_file(path)
+        .map_err(|e| e.to_string())
+}
+
 /// Write a mask of the phantom to `path`, as published ones come: a DICOM
 /// Segmentation of its "Body" (1, cylinder and rod) and its "Rod" (2), one
 /// frame for each structure on each slice, with rows stored back to front.

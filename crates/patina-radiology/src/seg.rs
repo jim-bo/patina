@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use dicom_core::Tag;
 use dicom_dictionary_std::{tags, uids};
-use dicom_object::InMemDicomObject;
+use dicom_object::{FileDicomObject, InMemDicomObject};
 use serde::Serialize;
 
 use crate::{Error, Result, Series, normal, open_bytes};
@@ -42,7 +42,7 @@ pub struct Structure {
 
 /// Where a frame's pixels sit in the patient.
 #[derive(Debug, Clone, Copy)]
-struct Grid {
+pub(crate) struct Grid {
     position: [f64; 3],
     orientation: [f64; 6],
     /// Row spacing, then column spacing, in mm.
@@ -80,40 +80,60 @@ pub struct Segmentation {
     pixels: Vec<u8>,
 }
 
-/// A closed edge, [column, row] in the slice's pixels.
+/// A closed edge, [column, row] in the slice's pixels. One of a single point
+/// marks a place.
 pub type Loop = Vec<[f64; 2]>;
 
-/// A mask on the slices of its scan.
+/// Published outlines on the slices of their scan.
 #[derive(Debug, Clone)]
 pub struct Placed {
-    seg: Segmentation,
-    /// Slice and structure to the frame that has it, for those not empty,
-    /// and how many of its pixels are in the structure.
-    at: BTreeMap<(usize, u16), (usize, u64)>,
-    /// Frames, not empty, that lie on no slice of the series.
+    pub(crate) description: String,
+    pub(crate) structures: Vec<Structure>,
+    /// How many pixels of each structure each slice shows, for those not
+    /// empty.
+    pub(crate) at: BTreeMap<(usize, u16), u64>,
+    /// Frames or contours, not empty, that lie on no slice of the series.
     pub unplaced: usize,
-    slices: usize,
-    /// Of the scan: what frames are turned into.
-    grids: Vec<Grid>,
+    pub(crate) edges: Edges,
 }
 
-type Obj = InMemDicomObject;
-
-fn bad(why: impl std::fmt::Display) -> Error {
-    Error::Unsupported(format!("This mask can't be shown: {why}"))
+/// Where the edges come from.
+#[derive(Debug, Clone)]
+pub(crate) enum Edges {
+    /// A mask's pixels, traced when asked for.
+    Mask {
+        seg: Segmentation,
+        /// The frame that has a structure on a slice.
+        frames: BTreeMap<(usize, u16), usize>,
+        /// Of the scan: what frames are turned into.
+        grids: Vec<Grid>,
+    },
+    /// Contours, already edges.
+    Drawn(BTreeMap<(usize, u16), Vec<Loop>>),
 }
 
-fn items(o: &Obj, tag: Tag) -> &[Obj] {
+/// How far from a slice something may lie and still be on it, in mm.
+pub(crate) fn near(series: &Series) -> f64 {
+    (series.slice_spacing.unwrap_or(1.0).abs() * OFF_SLICE).min(OFF_SLICE_MM)
+}
+
+pub(crate) type Obj = InMemDicomObject;
+
+pub(crate) fn bad(why: impl std::fmt::Display) -> Error {
+    Error::Unsupported(format!("These outlines can't be shown: {why}"))
+}
+
+pub(crate) fn items(o: &Obj, tag: Tag) -> &[Obj] {
     o.get(tag).and_then(|e| e.items()).unwrap_or_default()
 }
 
-fn text(o: &Obj, tag: Tag) -> Option<String> {
+pub(crate) fn text(o: &Obj, tag: Tag) -> Option<String> {
     let s = o.get(tag)?.to_str().ok()?;
     let s = s.trim_matches(['\0', ' ']);
     (!s.is_empty()).then(|| s.to_owned())
 }
 
-fn int(o: &Obj, tag: Tag) -> Option<u32> {
+pub(crate) fn int(o: &Obj, tag: Tag) -> Option<u32> {
     o.get(tag)?.to_int().ok()
 }
 
@@ -125,18 +145,21 @@ fn floats<const N: usize>(o: &Obj, tag: Tag) -> Option<[f64; N]> {
         .filter(|v: &[f64; N]| v.iter().all(|x| x.is_finite()))
 }
 
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn axes(o: &[f64; 6]) -> ([f64; 3], [f64; 3]) {
+pub(crate) fn axes(o: &[f64; 6]) -> ([f64; 3], [f64; 3]) {
     ([o[0], o[1], o[2]], [o[3], o[4], o[5]])
 }
 
 impl Segmentation {
     /// Read a SEG file held in memory.
     pub fn read(bytes: &[u8]) -> Result<Self> {
-        let file = open_bytes(bytes, false).map_err(bad)?;
+        Self::of(&open_bytes(bytes, false).map_err(bad)?)
+    }
+
+    pub(crate) fn of(file: &FileDicomObject<Obj>) -> Result<Self> {
         let class = file.meta().media_storage_sop_class_uid();
         if ![
             uids::SEGMENTATION_STORAGE,
@@ -146,7 +169,7 @@ impl Segmentation {
         {
             return Err(bad("the file is not a DICOM Segmentation"));
         }
-        let o: &Obj = &file;
+        let o: &Obj = file;
         let packing = match (
             text(o, tags::SEGMENTATION_TYPE).as_deref(),
             int(o, tags::BITS_ALLOCATED),
@@ -282,7 +305,7 @@ impl Segmentation {
             return Err(bad("it was drawn on another scan"));
         }
         let n = normal(&series.orientation);
-        let near = (series.slice_spacing.unwrap_or(1.0).abs() * OFF_SLICE).min(OFF_SLICE_MM);
+        let near = near(series);
         // How far each frame placed is from its slice: a mask finer than the
         // scan has several near one, and the nearest is that slice's.
         let mut at: BTreeMap<(usize, u16), (f64, usize, u64)> = BTreeMap::new();
@@ -333,19 +356,23 @@ impl Segmentation {
             }));
         }
         Ok(Placed {
-            seg: self,
-            at: at.into_iter().map(|(k, (_, f, n))| (k, (f, n))).collect(),
+            description: self.description.clone(),
+            structures: self.structures.clone(),
+            at: at.iter().map(|(k, (_, _, n))| (*k, *n)).collect(),
             unplaced,
-            slices: series.slices.len(),
-            grids: series
-                .slices
-                .iter()
-                .map(|s| Grid {
-                    position: s.position,
-                    orientation: series.orientation,
-                    spacing: series.pixel_spacing,
-                })
-                .collect(),
+            edges: Edges::Mask {
+                frames: at.into_iter().map(|(k, (_, f, _))| (k, f)).collect(),
+                seg: self,
+                grids: series
+                    .slices
+                    .iter()
+                    .map(|s| Grid {
+                        position: s.position,
+                        orientation: series.orientation,
+                        spacing: series.pixel_spacing,
+                    })
+                    .collect(),
+            },
         })
     }
 }
@@ -403,13 +430,13 @@ fn frames(o: &Obj, packing: Packing) -> Result<Vec<Frame>> {
 }
 
 impl Placed {
-    /// The mask's own title.
+    /// The file's own title.
     pub fn description(&self) -> &str {
-        &self.seg.description
+        &self.description
     }
 
     pub fn structures(&self) -> &[Structure] {
-        &self.seg.structures
+        &self.structures
     }
 
     /// The slices that show structure `number`, in order.
@@ -425,18 +452,21 @@ impl Placed {
         self.at
             .iter()
             .filter(|((_, s), _)| *s == number)
-            .max_by_key(|((k, _), (_, n))| (*n, std::cmp::Reverse(*k)))
+            .max_by_key(|((k, _), n)| (**n, std::cmp::Reverse(*k)))
             .map(|((k, _), _)| *k)
     }
 
     /// The edges of structure `number` on slice `k`: one for each piece,
     /// and one for each hole in a piece.
     pub fn outlines(&self, k: usize, number: u16) -> Vec<Loop> {
-        let Some(&(f, _)) = self.at.get(&(k, number)) else {
+        let (seg, frames, grids) = match &self.edges {
+            Edges::Drawn(all) => return all.get(&(k, number)).cloned().unwrap_or_default(),
+            Edges::Mask { seg, frames, grids } => (seg, frames, grids),
+        };
+        let Some(&f) = frames.get(&(k, number)) else {
             return Vec::new();
         };
-        debug_assert!(k < self.slices);
-        let (from, to) = (self.seg.frames[f].grid, self.grids[k]);
+        let (from, to) = (seg.frames[f].grid, grids[k]);
         let ((r, c), (tr, tc)) = (axes(&from.orientation), axes(&to.orientation));
         let place = |[x, y]: [i64; 2]| {
             // A corner of the mask's pixels, half a pixel before its centre.
@@ -451,13 +481,11 @@ impl Placed {
                 dot(p, tc) / to.spacing[0] + 0.5,
             ]
         };
-        let (w, h) = (self.seg.cols as i64, self.seg.rows as i64);
-        trace(w, h, |x, y| {
-            self.seg.holds(f, number, x as usize, y as usize)
-        })
-        .into_iter()
-        .map(|l| l.into_iter().map(place).collect())
-        .collect()
+        let (w, h) = (seg.cols as i64, seg.rows as i64);
+        trace(w, h, |x, y| seg.holds(f, number, x as usize, y as usize))
+            .into_iter()
+            .map(|l| l.into_iter().map(place).collect())
+            .collect()
     }
 }
 

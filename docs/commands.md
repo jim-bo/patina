@@ -490,8 +490,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `series.agent-marks` | Agent's marks on series | yes |  |  | The outlines an agent put on the open series with series.marks: each with its slice, points and pixel spacing in mm (row, column). Can hide them or take some off. |
 | `series.draw` | Draw on series | yes |  |  | Web viewer: let the person draw one outline or line on the slice shown with the next drag. The page keeps it as a finding. |
 | `series.show-mark` | Go to mark | yes |  |  | Go to the slice a mark given to series.marks is on. |
-| `series.outlines` | Show published outlines | yes |  |  | Outline what others have already marked on the open series, from their published masks (DICOM Segmentation files). A mask shows only on the scan it was drawn on. Returns each mask's structures and the slices they are on; status is loading until it has been fetched. Nothing is measured, and nothing is saved. |
-| `series.structure` | Show or go to structure | yes |  |  | Show or hide one structure of a published mask, or go to the slice that shows most of it. |
+| `series.outlines` | Show published outlines | yes |  |  | Outline what others have already marked on the open series, from their published masks (DICOM Segmentation) and radiotherapy contours (RTSTRUCT). A file shows only on the scan it was drawn on. Returns each one's structures and the slices they are on; status is loading until it has been fetched. Nothing is measured, and nothing is saved. |
+| `series.structure` | Show or go to structure | yes |  |  | Show or hide one structure of the published outlines, or go to the slice that shows most of it. |
 | `series.touch-window` | Touch window/level | yes |  |  | On a touch screen, make one finger set window/level (on) or move through slices (off, the default). |
 | `series.rendered` | Rendered slice | yes | yes |  | A slice as shown with the current window and invert, at its own size: a hash of its 8-bit pixels (to compare builds) and optionally a PNG. |
 | `series.choose` | Choose series | yes |  |  | Show another series found at the opened path (see the state's series list). |

@@ -24,11 +24,13 @@ use dicom_dictionary_std::tags;
 use dicom_object::{DefaultDicomObject, OpenFileOptions};
 use serde::{Deserialize, Serialize};
 
+pub mod contours;
 pub mod idc;
 pub mod seg;
 pub mod source;
 pub mod testing;
 
+pub use contours::{Contours, Published};
 pub use idc::IdcSource;
 pub use seg::Segmentation;
 #[cfg(not(target_arch = "wasm32"))]

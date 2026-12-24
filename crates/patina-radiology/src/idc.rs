@@ -32,6 +32,9 @@ use crate::{
 /// IDC's public bucket on Google Cloud Storage.
 pub const BUCKET: &str = "https://storage.googleapis.com/idc-open-data";
 
+/// The one for what may not be used commercially (CC BY-NC).
+pub const NC_BUCKET: &str = "https://storage.googleapis.com/idc-open-cr";
+
 /// How much of each file is read for its header. CT, MR and PET headers
 /// in IDC are mostly 3 to 10 KB; a longer one means reading the whole file.
 const HEADER_BYTES: u64 = 8 * 1024;
@@ -74,6 +77,16 @@ impl IdcSource {
     /// `crdc_series_uuid` column), from [`BUCKET`].
     pub fn new(crdc_series_uuid: &str) -> Self {
         Self::with_fetch(crdc_series_uuid, BUCKET, Arc::new(web::Http::new()))
+    }
+
+    /// The series `source` names: `idc:<uuid>` is in [`BUCKET`], and
+    /// `idc-nc:<uuid>` in [`NC_BUCKET`].
+    pub fn named(source: &str) -> Option<Self> {
+        if let Some(uuid) = source.strip_prefix("idc-nc:") {
+            let http = Arc::new(web::Http::new());
+            return Some(Self::with_fetch(uuid, NC_BUCKET, http));
+        }
+        source.strip_prefix("idc:").map(Self::new)
     }
 
     /// The same from another copy of the bucket, or through another
