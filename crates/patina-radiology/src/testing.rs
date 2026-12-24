@@ -27,6 +27,8 @@ pub struct Phantom {
     pub shuffle: bool,
     /// Slices run left to right through the body rather than foot to head.
     pub sagittal: bool,
+    /// Pixel Spacing, the same both ways; none leaves it out of the files.
+    pub pixel_mm: Option<f64>,
 }
 
 impl Default for Phantom {
@@ -41,6 +43,7 @@ impl Default for Phantom {
             series_number: 1,
             shuffle: true,
             sagittal: false,
+            pixel_mm: Some(0.8),
         }
     }
 }
@@ -138,7 +141,9 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
             "1\\0\\0\\0\\1\\0"
         }),
     );
-    put(tags::PIXEL_SPACING, VR::DS, s("0.8\\0.8"));
+    if let Some(mm) = p.pixel_mm {
+        put(tags::PIXEL_SPACING, VR::DS, s(&format!("{mm}\\{mm}")));
+    }
     put(
         tags::SLICE_THICKNESS,
         VR::DS,

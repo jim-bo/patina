@@ -79,7 +79,7 @@ viewer, with the signed-in user's permissions (compared below).
 `patina-server` can drive the Patina windows you have open, so one MCP
 covers data and the viewer. Each window opens a WebSocket to the server
 (`/api/v1/viewers/connect`), signed in as you, and offers the same tools as
-`patina-desktop`. The server keeps the list in memory only.
+`patina-desktop`. The server keeps no list of past ones.
 
 | Tool | What it does |
 | --- | --- |

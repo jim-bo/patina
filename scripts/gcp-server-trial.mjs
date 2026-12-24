@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A whole Patina server on Google Cloud (planning/google-cloud.md, the database):
-// one copy on Cloud Run, its records in Firestore and its files in a bucket.
+// one copy on Cloud Run or several, its records in Firestore and its files in a bucket.
 // Does it work for people, does it lose anything when the copy is replaced,
 // and how fast is it?
 //
@@ -17,7 +17,8 @@
 // people are made up. Nobody without the Google project's permission can reach
 // the server.
 //
-// Options: --viewers 40  --seconds 60  --region us-east4  --out FILE.json
+// Options: --copies 1  how many copies of the server share the work
+//          --viewers 40  --seconds 60  --region us-east4  --out FILE.json
 //          --login  use the gcloud sign-in already here (Cloud Shell), not a key
 //          --project ID  needed with --login
 //
@@ -47,11 +48,11 @@ const WRITE = 0.26 / 1e6;
 const EGRESS_GB = 0.12;
 
 /** The most a run can cost in dollars: the job until it is stopped, the
- * server busy for half an hour, and far more records and tiles than it can
+ * servers busy for half an hour, and far more records and tiles than it can
  * handle. */
-export function mostItCosts({ viewers, seconds }) {
+export function mostItCosts({ viewers, seconds, copies = 1 }) {
   const gigabytes = (viewers * 10 * seconds * 40) / 1e6;
-  return (TIMEOUT + 1800) * SECOND + 1e6 * (READ + WRITE) + gigabytes * EGRESS_GB;
+  return (TIMEOUT + 1800 * copies) * SECOND + 1e6 * (READ + WRITE) + gigabytes * EGRESS_GB;
 }
 
 // ---- people using a server ----
@@ -197,6 +198,63 @@ export async function manyLook(scene, { viewers, seconds }) {
   return out;
 }
 
+/** Alice has `count` windows open, each at whichever copy answers. Each
+ * hears of every change that is saved, and an agent of hers can use each.
+ * With several copies some of that goes from one copy to another, and
+ * takes longer. */
+export async function windowsHear(scene, count) {
+  const { alice, bob } = scene;
+  const pass = await alice.server.pass();
+  const headers = { authorization: `Bearer ${alice.token}`, ...(pass && { "x-serverless-authorization": `Bearer ${pass}` }) };
+  const windows = await Promise.all(
+    Array.from({ length: count }, (_, n) => new Promise((ready, fail) => {
+      const socket = new WebSocket(`${alice.server.url.replace(/^http/, "ws")}/api/v1/viewers/connect`, { headers });
+      const heard = new Map();
+      const w = { socket, heard };
+      socket.onopen = () => socket.send(JSON.stringify({ type: "hello", name: `window ${n}`, kind: "desktop", tools: [{ name: "look" }] }));
+      socket.onerror = () => fail(new Error(`WRONG: window ${n} could not connect`));
+      socket.onmessage = ({ data }) => {
+        const m = JSON.parse(data);
+        if (m.type === "welcome") ready(Object.assign(w, { id: m.id }));
+        if (m.type === "changed") heard.set(m.revision, performance.now());
+        if (m.type === "call") socket.send(JSON.stringify({ type: "result", id: m.id, result: { content: [{ type: "text", text: `window ${n}` }] } }));
+      };
+    })),
+  );
+  const sorted = (ms) => ms.sort((a, b) => a - b);
+  const said = (ms) => ({ done: ms.length, p50_ms: Math.round(percentile(ms, 0.5)), p95_ms: Math.round(percentile(ms, 0.95)) });
+  try {
+    const listed = await alice.ask("GET", "/viewers");
+    must(windows.every((w) => listed.viewers.some((v) => v.id === w.id)), `${listed.viewers.length} windows listed instead of ${count}`);
+
+    const heard = [];
+    for (let i = 0; i < 5; i++) {
+      const now = await bob.ask("GET", scene.notes);
+      const { revision } = await bob.ask("PUT", scene.notes, { features: features([...now.features.features, point(`w${i}`, 3)]), base_revision: now.revision });
+      const saved = performance.now();
+      scene.expect = { names: names({ features: features([...now.features.features, point(`w${i}`, 3)]) }), revision };
+      while (!windows.every((w) => w.heard.has(revision))) {
+        must(performance.now() - saved < 15_000, `${windows.filter((w) => !w.heard.has(revision)).length} of ${count} windows did not hear of a change`);
+        await sleep(20);
+      }
+      for (const w of windows) heard.push(Math.max(0, w.heard.get(revision) - saved));
+    }
+
+    const answered = [];
+    for (const [n, w] of windows.entries()) {
+      for (let i = 0; i < 3; i++) {
+        const start = performance.now();
+        const answer = await alice.ask("POST", "/viewers/call", { viewer: w.id, tool: "look" });
+        must(answer.content[0].text === `window ${n}`, "another window answered");
+        answered.push(performance.now() - start);
+      }
+    }
+    return { windows: count, heard_of_a_change: said(sorted(heard)), answered_an_agent: said(sorted(answered)) };
+  } finally {
+    for (const w of windows) w.socket.close();
+  }
+}
+
 /** The first answer of a copy that has just started. */
 async function firstAnswer(server) {
   const r = await new Person(server, "nobody").raw("GET", "/api/v1/server");
@@ -310,8 +368,8 @@ async function trial(gcloud, o, work, program) {
   const service = gcloud.run([
     "run", "deploy", NAME, ...machine, "--no-allow-unauthenticated", "--port=8080",
     "--args=/work/task.sh,--addr,0.0.0.0:8080,--https-proxy",
-    // One copy: several can't share the queue of jobs and the locks yet.
-    "--min-instances=0", "--max-instances=1", "--concurrency=200", "--timeout=300", "--cpu-boost",
+    // All the copies from the start, so that a run shows what they do together.
+    `--min-instances=${o.copies > 1 ? o.copies : 0}`, `--max-instances=${o.copies}`, "--concurrency=200", "--timeout=300", "--cpu-boost",
   ]);
   const url = service.status.url;
   let token = { value: null, until: 0 };
@@ -331,12 +389,13 @@ async function trial(gcloud, o, work, program) {
     say("People, a project, slides and annotations");
     const scene = await setTheScene(server, password, publicSlides(4));
     say(`${o.viewers} people looking for ${o.seconds} s`);
+    const windows = await windowsHear(scene, 6);
     const looking = await manyLook(scene, o);
     say("Replacing the copy with a new, empty one");
     gcloud.run(["run", "services", "update", NAME, region, "--update-env-vars=PATINA_TRIAL=2"]);
     const after = await firstAnswer(server);
     await allThere(scene);
-    return { region: o.region, set_up_s: setup, add_slide_ms: scene.add_slide_ms, looking, first_answer_after_replacing_ms: after, all_there: true, access_log_entries: scene.logged };
+    return { region: o.region, copies: o.copies, set_up_s: setup, add_slide_ms: scene.add_slide_ms, windows, looking, first_answer_after_replacing_ms: after, all_there: true, access_log_entries: scene.logged };
   } catch (e) {
     messages(gcloud, "service");
     throw e;
@@ -350,12 +409,13 @@ async function main() {
       url: { type: "string" }, project: { type: "string" }, out: { type: "string" },
       region: { type: "string", default: "us-east4" },
       viewers: { type: "string", default: "40" }, seconds: { type: "string", default: "60" },
+      copies: { type: "string", default: "1" },
       // For the script's own test, and to use --url without the internet.
       program: { type: "string" }, every: { type: "string", default: "10000" }, slides: { type: "string" },
     },
   });
-  const o = { ...v, viewers: Number(v.viewers), seconds: Number(v.seconds), every: Number(v.every) };
-  for (const n of ["viewers", "seconds"]) {
+  const o = { ...v, viewers: Number(v.viewers), seconds: Number(v.seconds), copies: Number(v.copies), every: Number(v.every) };
+  for (const n of ["viewers", "seconds", "copies"]) {
     if (!Number.isInteger(o[n]) || o[n] < 1) throw new Error(`${n} must be a whole number above 0`);
   }
   let result;
@@ -363,9 +423,10 @@ async function main() {
     if (!process.env.PATINA_PASSWORD) throw new Error("--url needs the administrator's password in PATINA_PASSWORD");
     const server = { url: o.url.replace(/\/$/, ""), pass: () => null };
     const scene = await setTheScene(server, process.env.PATINA_PASSWORD, o.slides ? o.slides.split(",") : publicSlides(4));
+    const windows = await windowsHear(scene, 6);
     const looking = await manyLook(scene, o);
     await allThere(scene);
-    result = { add_slide_ms: scene.add_slide_ms, looking, all_there: true, access_log_entries: scene.logged };
+    result = { add_slide_ms: scene.add_slide_ms, windows, looking, all_there: true, access_log_entries: scene.logged };
   } else if (o.run || o.remove) {
     const work = mkdtempSync(join(tmpdir(), "patina-server-trial-"));
     process.on("exit", () => rmSync(work, { recursive: true, force: true }));
@@ -375,10 +436,11 @@ async function main() {
     console.log(`This would, in ${o.region}:
   1. build the server here;
   2. make a Firestore database and a private bucket, and add the first account;
-  3. start one copy of the server on Cloud Run that only this project can reach;
-  4. let two made-up people share a project of public slides and annotate it at once;
+  3. start ${o.copies === 1 ? "one copy" : `${o.copies} copies`} of the server on Cloud Run that only this project can reach;
+  4. let two made-up people share a project of public slides and annotate it at once,
+     with windows open that hear of each change and that an agent can use;
   5. let ${o.viewers} viewers look for ${o.seconds} seconds;
-  6. replace the copy with an empty one, and check that everything is still there;
+  6. replace ${o.copies === 1 ? "the copy with an empty one" : "the copies with empty ones"}, and check that everything is still there;
   7. remove everything it made.
 It takes about 15 minutes and costs at most about $${mostItCosts(o).toFixed(2)} at list prices.
 Nothing was done. Add --run to do it, with the owner's OK.`);

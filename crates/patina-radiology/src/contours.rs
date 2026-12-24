@@ -108,6 +108,7 @@ impl Contours {
         if self.series != series.series_instance_uid {
             return Err(bad("they were drawn on another scan"));
         }
+        let [row, col] = seg::pixel_size(series)?;
         let n = normal(&series.orientation);
         let (r, c) = axes(&series.orientation);
         let near = seg::near(series);
@@ -144,10 +145,7 @@ impl Contours {
             let points = line.points.iter().map(|p| {
                 let d: [f64; 3] = std::array::from_fn(|i| p[i] - from[i]);
                 // From the centre of the first pixel, half a pixel in.
-                [
-                    dot(d, r) / series.pixel_spacing[1] + 0.5,
-                    dot(d, c) / series.pixel_spacing[0] + 0.5,
-                ]
+                [dot(d, r) / col + 0.5, dot(d, c) / row + 0.5]
             });
             edges
                 .entry((k, line.structure))

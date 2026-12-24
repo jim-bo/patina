@@ -13,6 +13,8 @@ use patina_api::{Value, json};
 use patina_radiology::seg::{Loop, Placed};
 use patina_radiology::{IdcSource, Published, Series};
 
+use crate::series_names::Name;
+
 /// Most masks shown at once: a chest CT of LIDC-IDRI has up to 49, one for
 /// each nodule and reader.
 const MOST: usize = 100;
@@ -309,7 +311,8 @@ impl Outlines {
             .collect()
     }
 
-    pub fn paint(&self, painter: &egui::Painter, s: &Series, slice: usize, img: Rect) {
+    /// Draw the outlines, and give back their names to write over them.
+    pub fn paint(&self, painter: &egui::Painter, s: &Series, slice: usize, img: Rect) -> Vec<Name> {
         let size = Vec2::new(s.cols as f32, s.rows as f32);
         let screen = |[x, y]: [f64; 2]| img.min + Vec2::new(x as f32, y as f32) / size * img.size();
         let mut named = Vec::new();
@@ -347,14 +350,14 @@ impl Outlines {
             }
             // Its name by its largest piece, where there is room for it.
             if !loops.is_empty() && (marks || most.is_positive() && most.size().length() > 40.0) {
-                named.push((most, name, color));
+                named.push(Name {
+                    of: most,
+                    text: name,
+                    color,
+                });
             }
         }
-        // Over every line.
-        let mut taken: Vec<Rect> = Vec::new();
-        for (most, name, color) in named {
-            taken.extend(label(painter, most, &name, color, &taken));
-        }
+        named
     }
 }
 
@@ -512,30 +515,4 @@ pub fn list_ui(
         });
     }
     asked
-}
-
-/// The structure's name above its outline, or below it if another name is
-/// there, within the view. With names in both places it goes without: the
-/// list has its colour.
-fn label(
-    painter: &egui::Painter,
-    of: Rect,
-    name: &str,
-    color: Color32,
-    taken: &[Rect],
-) -> Option<Rect> {
-    let g = painter.layout_no_wrap(name.to_owned(), egui::FontId::proportional(13.0), color);
-    let clip = painter.clip_rect().shrink(4.0);
-    let size = g.size() + Vec2::new(10.0, 4.0);
-    let x = (of.center().x - size.x / 2.0).clamp(clip.min.x, (clip.max.x - size.x).max(clip.min.x));
-    let at = |y: f32| {
-        let y = y.clamp(clip.min.y, (clip.max.y - size.y).max(clip.min.y));
-        Rect::from_min_size(Pos2::new(x, y), size)
-    };
-    let (above, below) = (at(of.min.y - size.y - 4.0), at(of.max.y + 4.0));
-    let free = |r: &Rect| !taken.iter().any(|t| t.intersects(*r));
-    let r = [above, below].into_iter().find(free)?;
-    painter.rect_filled(r, 4.0, Color32::from_black_alpha(170));
-    painter.galley(r.min + Vec2::new(5.0, 2.0), g, color);
-    Some(r)
 }

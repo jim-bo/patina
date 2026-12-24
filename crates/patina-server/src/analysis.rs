@@ -168,7 +168,7 @@ impl Server {
         access
             .check(Action::Annotate)
             .map_err(|e| format!("results not stored: {e}"))?;
-        let _guard = h.write.blocking_lock();
+        let _guard = wait(h.lock()).map_err(|e| e.to_string())?;
         let pid = p_id(&h);
         let slide = slide.to_owned();
         let mut dets =
@@ -193,8 +193,9 @@ impl Server {
     /// region's, so nothing is doubled), a PHI check goes on with the slides
     /// it had not come to; other jobs fail with a note.
     pub(crate) fn resume_jobs(self: &Arc<Self>) {
-        let st = self.clone();
-        self.jobs.resume(|job| st.rebuild_job(job));
+        let weak = Arc::downgrade(self);
+        self.jobs
+            .resume(move |job| weak.upgrade()?.rebuild_job(job));
     }
 
     fn rebuild_job(self: &Arc<Self>, job: &Job) -> Option<crate::jobs::Work> {
@@ -431,7 +432,7 @@ pub(crate) async fn start_analysis(
                 .as_str()
                 .ok_or_else(|| ApiError::bad("detector is required (see list_detectors)"))?;
             let location = patina_slide::locations::name_in(&rec.uri).map(str::to_owned);
-            let (on_worker, placement) = place(&st, &rec.uri, id)?;
+            let (on_worker, placement) = place(&st, &rec.uri, id).await?;
             // On a worker near the data, the worker has the models, so the
             // server need not.
             let det = match st.detector(id) {
@@ -578,7 +579,7 @@ pub(crate) async fn start_analysis(
 /// (`true`) or the server, and why, for the job's status. Data is never
 /// moved to reach compute: a location set to `worker` waits for a worker
 /// rather than fall back to the server.
-fn place(st: &Server, uri: &str, detector: &str) -> ApiResult<(bool, String)> {
+async fn place(st: &Server, uri: &str, detector: &str) -> ApiResult<(bool, String)> {
     use patina_slide::locations::JobsAt;
     let Some(loc) = patina_slide::locations::location_of(uri) else {
         return Ok((false, "on the server".into()));
@@ -596,7 +597,11 @@ fn place(st: &Server, uri: &str, detector: &str) -> ApiResult<(bool, String)> {
             _ => Ok((false, format!("on the server ({why})"))),
         };
     }
-    let live = st.jobs.live_worker(&loc.name, "detect", Some(detector));
+    let (name, detector) = (loc.name.clone(), detector.to_owned());
+    let live = st
+        .jobs
+        .run(move |jobs| jobs.live_worker(&name, "detect", Some(&detector)))
+        .await;
     Ok(match (loc.jobs, live) {
         (JobsAt::Server, _) => (
             false,
@@ -681,9 +686,8 @@ pub(crate) async fn list_jobs(
     c: Caller,
     Query(q): Query<JobQuery>,
 ) -> Json<Vec<JobStatus>> {
-    let list = st
-        .jobs
-        .list()
+    let list = st.jobs.run(|jobs| jobs.list()).await;
+    let list = list
         .into_iter()
         .filter(|j| may_see(&c, j))
         .filter(|j| q.project.is_none() || j.spec.project == q.project)
@@ -695,9 +699,11 @@ pub(crate) async fn list_jobs(
     Json(list)
 }
 
-fn job_of(st: &Server, c: &Caller, id: &str) -> ApiResult<Arc<Job>> {
+async fn job_of(st: &Server, c: &Caller, id: &str) -> ApiResult<Arc<Job>> {
+    let wanted = id.to_owned();
     st.jobs
-        .get(id)
+        .run(move |jobs| jobs.get(&wanted))
+        .await
         .filter(|j| may_see(c, j))
         .ok_or_else(|| ApiError::not_found(format!("job {id}")))
 }
@@ -715,9 +721,9 @@ pub(crate) async fn get_job(
     c: Caller,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<Value>> {
-    let j = job_of(&st, &c, &id)?;
+    let j = job_of(&st, &c, &id).await?;
     let mut v = serde_json::to_value(j.status()).map_err(ApiError::internal)?;
-    if let Some(n) = st.jobs.position(&id) {
+    if let Some(n) = st.jobs.run(move |jobs| jobs.position(&id)).await {
         v["queue_position"] = json!(n);
     }
     Ok(Json(v))
@@ -736,9 +742,9 @@ pub(crate) async fn cancel_job(
     c: Caller,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<JobStatus>> {
-    let j = job_of(&st, &c, &id)?;
+    let mut j = job_of(&st, &c, &id).await?;
     if !j.is_finished() {
-        st.jobs.cancel(&j);
+        j = st.jobs.run(move |jobs| jobs.cancel(&j)).await;
         st.audit(
             &c.user,
             "analysis_cancel",
