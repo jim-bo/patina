@@ -135,14 +135,18 @@ pub(crate) async fn claim(
             }
         }
     }
-    let Some(job) = st.jobs.claim(
-        &name,
-        &body.locations,
-        &body.kinds,
-        &body.detectors,
-        body.device.as_deref(),
-        target,
-    ) else {
+    let (worker, target) = (name.clone(), target.map(str::to_owned));
+    let claimed = st.jobs.run(move |jobs| {
+        jobs.claim(
+            &worker,
+            &body.locations,
+            &body.kinds,
+            &body.detectors,
+            body.device.as_deref(),
+            target.as_deref(),
+        )
+    });
+    let Some(job) = claimed.await else {
         return Ok(Json(json!({ "job": null })));
     };
     st.db
@@ -191,7 +195,9 @@ pub(crate) async fn claimed(
 ) -> ApiResult<Json<Value>> {
     may_work(&st, &c)?;
     let name = worker_name(&c, q.name.as_deref());
-    let job = st.jobs.held_job(&id, &name).map_err(conflict)?;
+    let worker = name.clone();
+    let held = st.jobs.run(move |jobs| jobs.held_job(&id, &worker));
+    let job = held.await.map_err(conflict)?;
     Ok(Json(handed_out(&job, &name)))
 }
 
@@ -224,10 +230,10 @@ pub(crate) async fn report(
 ) -> ApiResult<Json<Value>> {
     may_work(&st, &c)?;
     let name = worker_name(&c, body.name.as_deref());
-    let cancel = st
+    let report = st
         .jobs
-        .report(&id, &name, body.done, body.total, body.message)
-        .map_err(conflict)?;
+        .run(move |jobs| jobs.report(&id, &name, body.done, body.total, body.message));
+    let cancel = report.await.map_err(conflict)?;
     Ok(Json(json!({ "cancel": cancel })))
 }
 
@@ -259,7 +265,9 @@ pub(crate) async fn detections(
 ) -> ApiResult<Json<patina_core::JobStatus>> {
     may_work(&st, &c)?;
     let name = worker_name(&c, q.name.as_deref());
-    let job = st.jobs.holding(&id, &name).map_err(conflict)?;
+    let (job_id, worker) = (id.clone(), name.clone());
+    let held = st.jobs.run(move |jobs| jobs.holding(&job_id, &worker));
+    let job = held.await.map_err(conflict)?;
     let (Some(project), Some(slide), Some(region)) = (
         job.spec.project.clone(),
         job.spec.slide.clone(),
@@ -281,8 +289,8 @@ pub(crate) async fn detections(
     .await
     .map_err(ApiError::internal)?;
     let result = stored.map(|(n, total)| json!({ "objects": n, "total": total }));
-    let job = st.jobs.complete(&id, &name, result).map_err(conflict)?;
-    Ok(Json(job.status()))
+    let end = st.jobs.run(move |jobs| jobs.complete(&id, &name, result));
+    Ok(Json(end.await.map_err(conflict)?.status()))
 }
 
 /// A worker's detections as a detector's output, to merge like the
@@ -322,29 +330,25 @@ pub(crate) async fn fail(
 ) -> ApiResult<Json<patina_core::JobStatus>> {
     may_work(&st, &c)?;
     let name = worker_name(&c, body.name.as_deref());
-    let job = st
+    let end = st
         .jobs
-        .complete(&id, &name, Err(body.error))
-        .map_err(conflict)?;
-    Ok(Json(job.status()))
+        .run(move |jobs| jobs.complete(&id, &name, Err(body.error)));
+    Ok(Json(end.await.map_err(conflict)?.status()))
 }
 
 #[utoipa::path(
     get,
     path = "/api/v1/workers",
     tag = "jobs",
-    summary = "Administrators: the workers heard from since the server started",
+    summary = "Administrators: the workers heard from in the last day",
     responses((status = 200, body = serde_json::Value), (status = 403, description = "Not an administrator", body = crate::error::ErrorBody))
 )]
 pub(crate) async fn list_workers(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
     if !c.user.admin {
         return Err(ApiError::forbidden("only administrators list workers"));
     }
-    let list: Vec<Value> = st
-        .jobs
-        .workers()
-        .into_iter()
-        .map(|w| {
+    let list = st.jobs.run(|jobs| {
+        let list = jobs.workers().into_iter().map(|w| {
             json!({
                 "name": w.name,
                 "locations": w.locations,
@@ -355,11 +359,12 @@ pub(crate) async fn list_workers(State(st): St, c: Caller) -> ApiResult<Json<Val
                 "last_seen": w.last_seen,
                 "seconds_ago": w.seconds_ago().round(),
                 "live": w.seconds_ago() < crate::jobs::RECENT.as_secs_f64(),
-                "running": st.jobs.running_on(&w.name),
+                "running": jobs.running_on(&w.name),
             })
-        })
-        .collect();
-    Ok(Json(json!({ "workers": list })))
+        });
+        list.collect::<Vec<Value>>()
+    });
+    Ok(Json(json!({ "workers": list.await })))
 }
 
 pub(crate) fn routes() -> Router<Arc<Server>> {

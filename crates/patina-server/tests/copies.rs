@@ -1,0 +1,144 @@
+//! Two copies of the server on one database, as when Cloud Run starts a
+//! second one: whatever a person or a program does, the next request may
+//! reach the other copy.
+
+use std::sync::Arc;
+
+use patina_core::notes::{Author, Op, Post};
+use patina_core::project::{NewSlide, ProjectStore};
+use patina_core::{GroupRole, PermissionLevel};
+use patina_remote::{ConnectOptions, ServerStore, sso::DeviceSignIn};
+use patina_server::docs::{Docs, Folder, memory::Memory};
+use patina_server::stores::Stores;
+use patina_server::{Background, Config, Server, auth, wait};
+use serde_json::{Value, json};
+
+const PASSWORD: &str = "a good password";
+
+struct Two {
+    servers: [Arc<Server>; 2],
+    at: [Background; 2],
+    _dirs: [tempfile::TempDir; 3],
+}
+
+/// alice is in the group `lab`.
+fn two() -> Two {
+    let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
+    let docs = Docs::new(Memory::default(), Folder::new(dirs[2].path()));
+    let servers = [0, 1].map(|i| {
+        let cfg = Config {
+            data_dir: dirs[i].path().to_path_buf(),
+            ..Config::default()
+        };
+        let stores = Stores::documents(docs.another_server());
+        Arc::new(Server::with_stores(cfg, &stores).unwrap())
+    });
+    let db = &servers[0].db;
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    let u = wait(db.create_user("alice", "", Some(&hash), false)).unwrap();
+    let g = wait(db.create_group("lab", "", PermissionLevel::ReadAnnotate)).unwrap();
+    wait(db.set_member(g.id, u.id, GroupRole::Member)).unwrap();
+    let at = servers
+        .each_ref()
+        .map(|s| patina_server::spawn(s.clone()).unwrap());
+    Two {
+        servers,
+        at,
+        _dirs: dirs,
+    }
+}
+
+fn http() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
+
+fn sign_in(t: &Two, copy: usize, login: Value) -> u16 {
+    let r = http()
+        .post(format!("{}/api/v1/auth/session", t.at[copy].url))
+        .header("x-patina-csrf", "1")
+        .header("content-type", "application/json")
+        .send(login.to_string());
+    r.unwrap().status().as_u16()
+}
+
+#[test]
+fn a_sign_in_link_works_once_on_either_copy() {
+    let t = two();
+    let code = wait(t.servers[0].sign_in_code("alice")).unwrap();
+    assert_eq!(sign_in(&t, 1, json!({ "code": code })), 200);
+    assert_eq!(sign_in(&t, 0, json!({ "code": code })), 401);
+    assert_eq!(sign_in(&t, 1, json!({ "code": code })), 401);
+}
+
+#[test]
+fn a_device_is_approved_on_another_copy_than_it_asked() {
+    let t = two();
+    let opts = ConnectOptions::default();
+    let mut dev = DeviceSignIn::start(&t.at[0].url, "a tool", &opts).unwrap();
+    let r = http().post(format!("{}/device", t.at[1].url)).send_form([
+        ("user_code", dev.user_code.as_str()),
+        ("action", "approve"),
+        ("login", "alice"),
+        ("password", PASSWORD),
+    ]);
+    let page = r.unwrap().body_mut().read_to_string().unwrap();
+    assert!(page.contains("signed in as <b>alice</b>"), "{page}");
+    let store = dev.poll().unwrap().expect("approved");
+    assert_eq!(store.login_name(), "alice");
+}
+
+#[test]
+fn guessing_a_password_does_not_go_faster_through_two_copies() {
+    let t = two();
+    let guess = |i: usize| sign_in(&t, i % 2, json!({ "login": "alice", "password": "wrong" }));
+    let said: Vec<u16> = (0..11).map(guess).collect();
+    assert_eq!(said[..10], [401; 10]);
+    assert_eq!(said[10], 429);
+}
+
+/// Adding a note reads all of a slide's notes and writes them again.
+#[test]
+fn changes_through_both_copies_at_once_are_all_kept() {
+    let t = two();
+    let opts = ConnectOptions::default();
+    let [a, b] =
+        t.at.each_ref()
+            .map(|s| ServerStore::login(&s.url, "alice", PASSWORD, &opts).unwrap());
+    let p = a
+        .create_project("Biopsies", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+    let new = NewSlide {
+        name: "Demo slide".into(),
+        uri: "patina:demo".into(),
+        ..Default::default()
+    };
+    let slide = wait(a.add_slide(&p, new)).unwrap();
+    std::thread::scope(|s| {
+        for store in [&a, &b] {
+            let (p, slide) = (&p, &slide);
+            for _ in 0..8 {
+                s.spawn(move || {
+                    let op = Op::Post(Post {
+                        text: "Look here".into(),
+                        ..Default::default()
+                    });
+                    let who = Author {
+                        name: "alice".into(),
+                        by_person: true,
+                        user: "alice".into(),
+                        source: "test".into(),
+                    };
+                    wait(store.apply_notes(p, slide, &op, &who, None)).unwrap();
+                });
+            }
+        }
+    });
+    let all = wait(b.load_notes(&p, &slide)).unwrap().unwrap();
+    let all: Value = serde_json::from_str(&all).unwrap();
+    assert_eq!(all["notes"].as_array().unwrap().len(), 16, "{all}");
+}

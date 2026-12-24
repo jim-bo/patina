@@ -12,14 +12,19 @@
 //! so a burst of requests sent at once cannot slip past the limit. A
 //! success then takes its own attempt back off the address's count.
 //!
+//! The counts are kept in [`ShortTerm`], so guessing through another copy
+//! of the server counts too.
+//!
 //! Single sign-on, device codes approved through single sign-on and
 //! one-time sign-in links do not pass through here.
 
 use std::net::IpAddr;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use serde::Deserialize;
+use patina_core::Result;
+use serde::{Deserialize, Serialize};
+
+use crate::docs::{ShortTerm, now_ms};
 
 /// `[auth.rate_limit]`: when password sign-in slows down.
 #[derive(Debug, Clone, Deserialize)]
@@ -70,107 +75,116 @@ impl RateLimit {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 struct Count {
     failures: u32,
-    last: Instant,
+    /// In milliseconds since 1970.
+    last: i64,
 }
+
+/// What the counts are kept as.
+pub(crate) const FAILURES: &str = "failed_sign_in";
 
 /// Tracks failed password sign-ins per account and per address.
 pub struct Throttle {
     cfg: RateLimit,
-    /// One lock for both maps, so a check and its count are one step.
-    /// Password sign-in is rare enough that this never contends.
-    lock: Mutex<()>,
-    accounts: moka::sync::Cache<String, Count>,
-    addresses: moka::sync::Cache<IpAddr, Count>,
+    counts: ShortTerm,
 }
-
-/// Entries kept per map; the least used go first when full.
-const MAX_ENTRIES: u64 = 100_000;
 
 /// An attempt that may go ahead. Report how it went with
 /// [`Throttle::succeeded`]; a failure needs no call, since it was counted
 /// when the attempt started.
+#[derive(Debug)]
 pub struct Attempt {
-    account: String,
-    address: Option<IpAddr>,
+    /// The account's count and, if it has one, the address's.
+    counts: Vec<String>,
 }
 
 impl Throttle {
-    pub fn new(cfg: RateLimit) -> Self {
-        let forget = Duration::from_secs(cfg.forget_after_secs.max(1));
-        Self {
-            accounts: cache(forget),
-            addresses: cache(forget),
-            lock: Mutex::new(()),
-            cfg,
-        }
+    pub fn new(cfg: RateLimit, counts: ShortTerm) -> Self {
+        Self { cfg, counts }
     }
 
-    /// Start a password attempt for `login` from `peer`. `Err` holds how
-    /// long to wait before trying again.
-    pub fn begin(&self, login: &str, peer: Option<IpAddr>) -> Result<Attempt, Duration> {
-        self.begin_at(login, peer, Instant::now())
+    fn forget(&self) -> Duration {
+        Duration::from_secs(self.cfg.forget_after_secs.max(1))
     }
 
-    fn begin_at(
+    /// Start a password attempt for `login` from `peer`. The inner `Err`
+    /// holds how long to wait before trying again.
+    pub async fn begin(
         &self,
         login: &str,
         peer: Option<IpAddr>,
-        now: Instant,
-    ) -> Result<Attempt, Duration> {
-        let account = login.trim().to_lowercase();
-        let address = peer.and_then(address_key);
-        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        let forget = Duration::from_secs(self.cfg.forget_after_secs);
-        let current = |c: Option<Count>| c.filter(|c| now.duration_since(c.last) < forget);
-        let acc = current(self.accounts.get(&account));
-        let addr = address.and_then(|a| current(self.addresses.get(&a)));
-        let wait = |c: Option<Count>, threshold| {
-            c.map_or(Duration::ZERO, |c| {
-                let until = c.last + self.cfg.delay(c.failures, threshold);
-                until.saturating_duration_since(now)
-            })
-        };
-        let longest =
-            wait(acc, self.cfg.after_failures).max(wait(addr, self.cfg.ip_after_failures));
-        if !longest.is_zero() {
-            return Err(longest);
-        }
-        let bump = |c: Option<Count>| Count {
-            failures: c.map_or(0, |c| c.failures).saturating_add(1),
-            last: now,
-        };
-        self.accounts.insert(account.clone(), bump(acc));
-        if let Some(a) = address {
-            self.addresses.insert(a, bump(addr));
-        }
-        Ok(Attempt { account, address })
+    ) -> Result<std::result::Result<Attempt, Duration>> {
+        self.begin_at(login, peer, now_ms()).await
+    }
+
+    async fn begin_at(
+        &self,
+        login: &str,
+        peer: Option<IpAddr>,
+        now: i64,
+    ) -> Result<std::result::Result<Attempt, Duration>> {
+        let mut counts = vec![format!("account {}", login.trim().to_lowercase())];
+        counts.extend(peer.and_then(address_key).map(|a| format!("address {a}")));
+        let limits = [self.cfg.after_failures, self.cfg.ip_after_failures];
+        let forget = i64::try_from(self.forget().as_millis()).unwrap_or(i64::MAX);
+        let wait = self
+            .counts
+            .change_all(
+                FAILURES,
+                &counts,
+                self.forget(),
+                |all: &mut [Option<Count>]| {
+                    for c in all.iter_mut() {
+                        // Another server's clock may be a little ahead.
+                        *c = c.filter(|c| now.saturating_sub(c.last) < forget);
+                    }
+                    let wait = |(c, limit): (&Option<Count>, &u32)| {
+                        c.map_or(Duration::ZERO, |c| {
+                            let gone = u64::try_from(now.saturating_sub(c.last)).unwrap_or(0);
+                            self.cfg
+                                .delay(c.failures, *limit)
+                                .saturating_sub(Duration::from_millis(gone))
+                        })
+                    };
+                    let longest = all.iter().zip(&limits).map(wait).max().unwrap_or_default();
+                    if longest.is_zero() {
+                        for c in all.iter_mut() {
+                            *c = Some(Count {
+                                failures: c.map_or(0, |c| c.failures).saturating_add(1),
+                                last: now,
+                            });
+                        }
+                    }
+                    longest
+                },
+            )
+            .await?;
+        Ok(if wait.is_zero() {
+            Ok(Attempt { counts })
+        } else {
+            Err(wait)
+        })
     }
 
     /// The password was right: clear the account's count and take this
     /// attempt off the address's.
-    pub fn succeeded(&self, a: Attempt) {
-        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        self.accounts.invalidate(&a.account);
-        if let Some(addr) = a.address
-            && let Some(mut c) = self.addresses.get(&addr)
-        {
-            c.failures = c.failures.saturating_sub(1);
-            self.addresses.insert(addr, c);
-        }
+    pub async fn succeeded(&self, a: Attempt) -> Result<()> {
+        self.counts
+            .change_all(
+                FAILURES,
+                &a.counts,
+                self.forget(),
+                |all: &mut [Option<Count>]| {
+                    all[0] = None;
+                    if let Some(Some(address)) = all.get_mut(1) {
+                        address.failures = address.failures.saturating_sub(1);
+                    }
+                },
+            )
+            .await
     }
-}
-
-fn cache<K>(forget: Duration) -> moka::sync::Cache<K, Count>
-where
-    K: std::hash::Hash + Eq + Send + Sync + 'static,
-{
-    moka::sync::Cache::builder()
-        .max_capacity(MAX_ENTRIES)
-        .time_to_idle(forget)
-        .build()
 }
 
 /// What an address counts under: itself for IPv4, its /64 for IPv6 (one
@@ -195,6 +209,20 @@ fn address_key(ip: IpAddr) -> Option<IpAddr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sync::wait;
+
+    fn new(cfg: RateLimit) -> Throttle {
+        Throttle::new(cfg, ShortTerm::alone())
+    }
+
+    fn begin(
+        t: &Throttle,
+        login: &str,
+        peer: Option<IpAddr>,
+        now: i64,
+    ) -> std::result::Result<Attempt, Duration> {
+        wait(t.begin_at(login, peer, now)).unwrap()
+    }
 
     fn ip(s: &str) -> Option<IpAddr> {
         Some(s.parse().unwrap())
@@ -202,95 +230,89 @@ mod tests {
 
     #[test]
     fn ten_free_attempts_then_a_growing_wait() {
-        let t = Throttle::new(RateLimit::default());
-        let t0 = Instant::now();
+        let t = new(RateLimit::default());
+        let t0 = now_ms();
         for _ in 0..10 {
-            assert!(t.begin_at("alice", ip("10.0.0.1"), t0).is_ok());
+            assert!(begin(&t, "alice", ip("10.0.0.1"), t0).is_ok());
         }
         // The 11th waits 1 s after the 10th failure.
         assert_eq!(
-            t.begin_at("alice", ip("10.0.0.2"), t0).err(),
+            begin(&t, "alice", ip("10.0.0.2"), t0).err(),
             Some(Duration::from_secs(1))
         );
-        let t1 = t0 + Duration::from_secs(1);
-        assert!(t.begin_at("Alice ", ip("10.0.0.2"), t1).is_ok());
+        let t1 = t0 + 1000;
+        assert!(begin(&t, "Alice ", ip("10.0.0.2"), t1).is_ok());
         // 11 failures: 2 s.
         assert_eq!(
-            t.begin_at("alice", None, t1).err(),
+            begin(&t, "alice", None, t1).err(),
             Some(Duration::from_secs(2))
         );
         // Other accounts are unaffected.
-        assert!(t.begin_at("bob", ip("10.0.0.3"), t1).is_ok());
+        assert!(begin(&t, "bob", ip("10.0.0.3"), t1).is_ok());
     }
 
     #[test]
     fn the_wait_is_capped_and_forgotten() {
-        let t = Throttle::new(RateLimit::default());
-        let mut now = Instant::now();
+        let t = new(RateLimit::default());
+        let mut now = now_ms();
         for _ in 0..40 {
-            if let Err(w) = t.begin_at("alice", None, now) {
+            if let Err(w) = begin(&t, "alice", None, now) {
                 assert!(w <= Duration::from_secs(900));
-                now += w;
-                assert!(t.begin_at("alice", None, now).is_ok());
+                now += w.as_millis() as i64;
+                assert!(begin(&t, "alice", None, now).is_ok());
             }
         }
         assert_eq!(
-            t.begin_at("alice", None, now).err(),
+            begin(&t, "alice", None, now).err(),
             Some(Duration::from_secs(900))
         );
-        now += Duration::from_secs(24 * 3600);
-        assert!(t.begin_at("alice", None, now).is_ok());
+        now += 24 * 3600 * 1000;
+        assert!(begin(&t, "alice", None, now).is_ok());
     }
 
     #[test]
     fn success_clears_the_account() {
-        let t = Throttle::new(RateLimit::default());
-        let now = Instant::now();
+        let t = new(RateLimit::default());
+        let now = now_ms();
         for _ in 0..9 {
-            t.begin_at("alice", None, now).unwrap();
+            begin(&t, "alice", None, now).unwrap();
         }
-        let ok = t.begin_at("alice", None, now).unwrap();
-        t.succeeded(ok);
+        let ok = begin(&t, "alice", None, now).unwrap();
+        wait(t.succeeded(ok)).unwrap();
         for _ in 0..10 {
-            assert!(t.begin_at("alice", None, now).is_ok());
+            assert!(begin(&t, "alice", None, now).is_ok());
         }
     }
 
     #[test]
     fn one_address_guessing_many_accounts_slows_down() {
-        let t = Throttle::new(RateLimit::default());
-        let now = Instant::now();
+        let t = new(RateLimit::default());
+        let now = now_ms();
         for i in 0..100 {
-            assert!(
-                t.begin_at(&format!("user{i}"), ip("203.0.113.9"), now)
-                    .is_ok()
-            );
+            assert!(begin(&t, &format!("user{i}"), ip("203.0.113.9"), now).is_ok());
         }
-        assert!(t.begin_at("someone", ip("203.0.113.9"), now).is_err());
+        assert!(begin(&t, "someone", ip("203.0.113.9"), now).is_err());
         // The same /64 counts as one address; loopback is never counted.
         for i in 0..100 {
             let a = format!("2001:db8:1:2::{i:x}");
-            assert!(t.begin_at(&format!("v6user{i}"), ip(&a), now).is_ok());
+            assert!(begin(&t, &format!("v6user{i}"), ip(&a), now).is_ok());
         }
-        assert!(t.begin_at("x", ip("2001:db8:1:2:ffff::1"), now).is_err());
-        assert!(t.begin_at("x", ip("2001:db8:1:3::1"), now).is_ok());
+        assert!(begin(&t, "x", ip("2001:db8:1:2:ffff::1"), now).is_err());
+        assert!(begin(&t, "x", ip("2001:db8:1:3::1"), now).is_ok());
         for i in 0..200 {
-            assert!(
-                t.begin_at(&format!("local{i}"), ip("127.0.0.1"), now)
-                    .is_ok()
-            );
+            assert!(begin(&t, &format!("local{i}"), ip("127.0.0.1"), now).is_ok());
         }
     }
 
     #[test]
     fn zero_turns_a_limit_off() {
-        let t = Throttle::new(RateLimit {
+        let t = new(RateLimit {
             after_failures: 0,
             ..RateLimit::default()
         });
-        let now = Instant::now();
+        let now = now_ms();
         for _ in 0..50 {
-            assert!(t.begin_at("alice", None, now).is_ok());
+            assert!(begin(&t, "alice", None, now).is_ok());
         }
     }
 }
