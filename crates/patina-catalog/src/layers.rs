@@ -13,7 +13,10 @@
 //! `catalog/tables/`) lists, per slide, the folder that holds its file. The
 //! Imaging Data Commons nuclei outlines for TCGA slides come this way, as
 //! DICOM bulk annotations (`format = "dicom-ann"`), and become detections
-//! rather than annotations: there are hundreds of thousands per slide.
+//! rather than annotations: there are hundreds of thousands per slide. A
+//! layer of labels people placed by hand, a few hundred per slide, may ask
+//! to become annotations instead: each annotation group's label is then the
+//! published class of its shapes (the bone marrow cell types).
 //!
 //! A per-cell table (`format = "cell-table"`, role `cells`) becomes
 //! detections too: one row per cell in the layout MCMICRO's quantification
@@ -49,8 +52,9 @@ pub struct Layer {
     /// `dicom-ann` (DICOM bulk annotations) or `cell-table` (an MCMICRO
     /// per-cell CSV).
     pub format: String,
-    /// What they become in Patina: `annotations`, or `detections` for
-    /// `dicom-ann` and `cell-table` layers.
+    /// What they become in Patina: `annotations` or `detections`. A
+    /// `cell-table` always becomes detections, the text formats always
+    /// annotations, and a `dicom-ann` layer either.
     #[serde(default = "annotations")]
     pub becomes: String,
     /// Licence when it differs from the dataset's.
@@ -97,15 +101,18 @@ impl Layer {
                 FORMATS.join(", ")
             ));
         }
-        let want = if matches!(self.format.as_str(), "dicom-ann" | "cell-table") {
-            "detections"
-        } else {
-            "annotations"
+        let may: &[&str] = match self.format.as_str() {
+            "dicom-ann" => &["annotations", "detections"],
+            "cell-table" => &["detections"],
+            _ => &["annotations"],
         };
-        if self.becomes != want {
+        if !may.contains(&self.becomes.as_str()) {
             return Err(format!(
-                "{entry}/{}: a {} layer becomes {want}, not {:?}",
-                self.id, self.format, self.becomes
+                "{entry}/{}: a {} layer becomes {}, not {:?}",
+                self.id,
+                self.format,
+                may.join(" or "),
+                self.becomes
             ));
         }
         if !self.table.is_empty() {
@@ -259,11 +266,21 @@ impl Layer {
     /// The layer's file for one slide, read, as a GeoJSON
     /// `FeatureCollection` ready to add to the slide's annotations.
     pub fn features(&self, entry: &Entry, slide: &str, text: &str) -> Result<Value, String> {
-        let shapes = match self.format.as_str() {
-            "asap-xml" => read_asap(text)?,
-            "geojson" => read_geojson(text)?,
-            f => return Err(format!("unknown format {f}")),
-        };
+        Ok(self.features_of(entry, slide, self.read_text(text)?))
+    }
+
+    /// The shapes of a layer file in one of the text formats.
+    pub(crate) fn read_text(&self, text: &str) -> Result<Vec<LayerShape>, String> {
+        match self.format.as_str() {
+            "asap-xml" => read_asap(text),
+            "geojson" => read_geojson(text),
+            f => Err(format!("{f} is not a text format")),
+        }
+    }
+
+    /// Shapes read from the layer's file for one slide, as a GeoJSON
+    /// `FeatureCollection`.
+    pub(crate) fn features_of(&self, entry: &Entry, slide: &str, shapes: Vec<LayerShape>) -> Value {
         let tag = self.tag(&entry.id);
         let licence = if self.licence.is_empty() {
             &entry.licence
@@ -302,7 +319,7 @@ impl Layer {
                 });
                 // Hundreds of single cells need no numbers, which would
                 // cover the slide with name tags: their class says it all.
-                let numbered = known.is_none_or(|l| l.kind != "cell");
+                let numbered = known.is_none_or(|l| !l.is_spot());
                 match (&s.name, &class) {
                     (_, Some(_)) if generic && !numbered => {}
                     (_, Some(c)) if generic => {
@@ -328,7 +345,7 @@ impl Layer {
                 })
             })
             .collect();
-        Ok(json!({"type": "FeatureCollection", "features": features}))
+        json!({"type": "FeatureCollection", "features": features})
     }
 }
 
@@ -827,7 +844,8 @@ mod tests {
         assert_eq!(layer.table_value(&row.slide, "width"), "83663");
         // Frozen sections have no nuclei layer.
         assert!(layer.row_for(&lock, "TCGA-WC-A885-01A-01-TS1").is_none());
-        // A layer table must exist, and dicom-ann layers become detections.
+        // A layer table must exist, and only
+        // dicom-ann layers have a choice.
         let mut bad = layer.clone();
         bad.table = "nope.tsv".into();
         assert!(
@@ -837,7 +855,79 @@ mod tests {
         );
         let mut bad = layer.clone();
         bad.becomes = "annotations".into();
+        assert!(bad.check("x").is_ok());
+        bad.format = "cell-table".into();
         assert!(bad.check("x").unwrap_err().contains("becomes detections"));
+    }
+
+    /// The bone marrow labels are about the slides the entry lists, and every
+    /// slide has marked regions and at most one kind of cell boxes.
+    #[test]
+    fn bone_marrow_layers_are_about_their_entry_s_own_slides() {
+        let all = crate::builtin();
+        let e = all.iter().find(|e| e.id.starts_with("bonemarrow")).unwrap();
+        let images = crate::table::table(e).unwrap().unwrap();
+        let lock = crate::resolve_table(e).unwrap();
+        let mut slides: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
+        for (id, covered, shapes) in [
+            ("labelled-cells", 114, 28_459),
+            ("unlabelled-cells", 97, 16_346),
+            ("regions", 246, 815),
+        ] {
+            let l = e.layers.iter().find(|l| l.id == id).unwrap();
+            assert!(!l.detections() && !l.on_request, "{id}");
+            assert_eq!(l.coverage(&lock), covered, "{id}");
+            let t = crate::table::layer_table(&l.table).unwrap();
+            let mut n = 0;
+            for r in &t.rows {
+                let image = images.find("slide", t.get(r, "slide")).unwrap();
+                assert_eq!(t.get(r, "image_series"), images.get(image, "series"));
+                for c in ["case", "width", "height"] {
+                    assert_eq!(t.get(r, c), images.get(image, c), "{id} {c}");
+                }
+                n += t.get(r, "annotations").parse::<usize>().unwrap();
+                slides
+                    .entry(id)
+                    .or_default()
+                    .push(t.get(r, "slide").to_owned());
+            }
+            assert_eq!(n, shapes, "{id}");
+        }
+        let unlabelled = &slides["unlabelled-cells"];
+        assert!(
+            slides["labelled-cells"]
+                .iter()
+                .all(|s| !unlabelled.contains(s))
+        );
+    }
+
+    /// Labels put on single cells and spots carry a readable class and the
+    /// published label, and no number that would cover the slide with names.
+    #[test]
+    fn hand_labelled_cells_are_named_by_class_alone() {
+        let all = crate::builtin();
+        let e = all.iter().find(|e| e.id.starts_with("bonemarrow")).unwrap();
+        let shape = |g: &str| LayerShape {
+            name: None,
+            group: Some(g.into()),
+            geometry: json!({"type": "Point", "coordinates": [1, 2]}),
+        };
+        let of = |id: &str, g: &str| {
+            let l = e.layers.iter().find(|l| l.id == id).unwrap();
+            l.features_of(e, "s", vec![shape(g)])["features"][0]["properties"].clone()
+        };
+        let p = of("labelled-cells", "lymphocytic_blast");
+        assert_eq!(p["classification"]["name"], "Lymphoblast");
+        assert_eq!(p["catalogLabel"]["published"], "lymphocytic_blast");
+        assert_eq!(p["catalogLabel"]["code"], "15433008");
+        assert!(p["name"].is_null());
+        let p = of("labelled-cells", "technically_unfit");
+        assert_eq!(p["classification"]["name"], "Picture not usable");
+        assert!(p["name"].is_null() && p["catalogLabel"]["code"].is_null());
+        assert_eq!(
+            of("regions", "region_of_interest")["name"],
+            "Region of interest 1"
+        );
     }
 
     #[test]

@@ -20,7 +20,9 @@ the written files by hand: change this script and run it again.
 
 A collection with a table of nuclei outlines, catalog/tables/<id>-nuclei.tsv
 (from make-idc-layer-table.py), gets them as a layer, and a mapping that names
-its shapes (list a new one in crates/patina-core/src/mapping.rs).
+its shapes (list a new one in crates/patina-core/src/mapping.rs). LAYERS below
+holds the layers of collections that came with their own labels; their mappings
+are written by hand.
 """
 
 import concurrent.futures
@@ -559,6 +561,44 @@ citation = "Hou et al., Scientific Data 2020, doi:10.1038/s41597-020-0528-1"
 """
 
 
+def bone_marrow_layer(id, title, description, method):
+    return f"""
+[[layers]]
+id = "{id}"
+title = "{title}"
+maker = "Höfener et al. 2025 (Fraunhofer MEVIS and University Hospital Erlangen), converted to DICOM by the Imaging Data Commons"
+role = "annotation"
+table = "bonemarrowwsi-pediatricleukemia-{id}.tsv"
+format = "dicom-ann"
+description = {json.dumps(description)}
+method = {json.dumps(method)}
+citation = "Höfener et al. 2025, arXiv:2509.15895; data doi:10.5281/zenodo.14933087"
+"""
+
+
+# collection: (words for `contents`, the [[layers]] blocks)
+LAYERS = {
+    "bonemarrowwsi_pediatricleukemia": (["cell-labels", "region-annotations"], "".join([
+        bone_marrow_layer(
+            "labelled-cells", "Cell types agreed by experts",
+            "28,459 cells on 114 of the slides, each in a box with its type: 49 classes, from blasts to "
+            "platelets, with artifacts and cells too damaged to name among them. Only cells inside the marked "
+            "regions were boxed, and some rare ones elsewhere, so they are not a count of the smear.",
+            "Boxes drawn by hand. Five haematology experts then named the cells one after another until at least "
+            "two had seen a cell and at least half of its labels agreed; from the second look on they could "
+            "check the earlier label instead of naming the cell afresh"),
+        bone_marrow_layer(
+            "unlabelled-cells", "Cells without a type",
+            "16,346 cells on 97 other slides, each in a box; nobody named their types.",
+            "Boxes drawn by hand around the cells in the marked regions"),
+        bone_marrow_layer(
+            "regions", "Regions chosen for labelling",
+            "815 areas on all 246 slides where the cells lie side by side, mostly squares of 2,048 pixels (about a quarter of a millimetre).",
+            "Drawn by hand where the smear is one cell thick"),
+    ])),
+}
+
+
 def write(c, name, slides, scans, sizes):
     title, organs, note = SLIDES.get(c) or SCANS[c]
     eid = c.replace("_", "-")
@@ -621,6 +661,7 @@ def write(c, name, slides, scans, sizes):
     dois = sorted({r[14] for r in slides if r[14]} | {r[8] for r in scans if r[8]})
     q = json.dumps
     nuclei = nuclei_layer(eid)
+    own, layers = LAYERS.get(c, ([], ""))
     toml = f"""# Written by scripts/make-idc-entries.py from idc-index-data {VERSION}: change
 # the script, not this file.
 schema = 1
@@ -639,7 +680,7 @@ scans = {len(scans)}
 size_bytes = {sum(r[4] for r in rows)}
 description = {q(' '.join(parts), ensure_ascii=False)}
 organs = {q(organs)}
-contents = {q((['slides'] if slides else []) + (['scans'] if scans else []) + (['cell-outlines'] if nuclei else []))}
+contents = {q((['slides'] if slides else []) + (['scans'] if scans else []) + (['cell-outlines'] if nuclei else []) + own)}
 kb = {q('cptac' if c.startswith('cptac_') else '')}
 state = "verified"
 
@@ -649,7 +690,7 @@ bucket = {q(bucket)}
 region = "us-east-1"
 collection = {q(c)}
 table = {q(eid + '.tsv')}
-{nuclei}"""
+{nuclei}{layers}"""
     (ROOT / f"{eid}.toml").write_text(toml)
     print(f"{eid}: {len(slides)} slides, {len(scans)} scans, {fams}, {len(organs)} organs", flush=True)
 

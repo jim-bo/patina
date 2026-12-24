@@ -347,11 +347,16 @@ fn more_slides_join_a_copy_and_removing_it_deletes_only_its_files() {
     c.remove("study", true).unwrap();
     assert!(c.status("study").is_none());
     let end = Instant::now() + Duration::from_secs(10);
-    while dir.join("slides/1").exists() && Instant::now() < end {
+    // Files go one after another in the background: wait for them all.
+    let left = || {
+        let gone = ["slides/0/a.tif", "slides/1", "slides/2"];
+        gone.into_iter().find(|f| dir.join(f).exists())
+    };
+    while left().is_some() && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(10));
     }
+    assert_eq!(left(), None);
     assert!(dir.join("slides/0/mine.txt").is_file());
-    assert!(!dir.join("slides/0/a.tif").exists() && !dir.join("slides/2").exists());
     // Streaming again.
     assert!(patina_slide::copies::find(&lock.rows[0].url).is_none());
     pixels(&lock.rows[0].url);

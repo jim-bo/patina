@@ -206,6 +206,9 @@ Patina can add these to a project along with the slides.
 
 | Dataset | Annotations | Made by |
 | --- | --- | --- |
+| `bonemarrowwsi-pediatricleukemia` | Cell types agreed by experts | Höfener et al. 2025 (Fraunhofer MEVIS and University Hospital Erlangen), converted to DICOM by the Imaging Data Commons |
+| `bonemarrowwsi-pediatricleukemia` | Cells without a type | Höfener et al. 2025 (Fraunhofer MEVIS and University Hospital Erlangen), converted to DICOM by the Imaging Data Commons |
+| `bonemarrowwsi-pediatricleukemia` | Regions chosen for labelling | Höfener et al. 2025 (Fraunhofer MEVIS and University Hospital Erlangen), converted to DICOM by the Imaging Data Commons |
 | `camelyon16` | Tumour contours | The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists |
 | `camelyon17` | Tumour contours | The CAMELYON17 team at Radboud UMC |
 | `monkey` | Monocytes and lymphocytes | The MONKEY challenge team |
