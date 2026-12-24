@@ -1,0 +1,39 @@
+rule = "UNDO-1"
+title = "Undo takes back whichever change came last, a shape or a channel setting"
+issue = 327
+start = "multiplex"
+
+[[steps]]
+run = { command = "objects.add", args = { rectangle = [20000, 15000, 4000, 3000] } }
+expect = { "annotations" = 1 }
+
+[[steps]]
+click = "CD3"
+expect = { "channels.1.visible" = false, "undo" = "Hide CD3" }
+
+[[steps]]
+run = { command = "image.adjust", args = { gamma = 2 } }
+expect = { "undo" = "Change gamma" }
+
+[[steps]]
+key = "Cmd+Z"
+expect = { "undo" = "Hide CD3", "redo" = "Change gamma" }
+only = ["adjust", "undo", "redo"]
+
+[[steps]]
+key = "Cmd+Z"
+expect = { "channels.1.visible" = true, "redo" = "Hide CD3" }
+only = ["channels.1.visible", "undo", "redo"]
+
+[[steps]]
+key = "Cmd+Z"
+expect = { "annotations" = 0 }
+
+[[steps]]
+key = "Cmd+Shift+Z"
+expect = { "annotations" = 1, "redo" = "Hide CD3" }
+
+[[steps]]
+key = "Cmd+Shift+Z"
+expect = { "channels.1.visible" = false, "redo" = "Change gamma" }
+only = ["channels.1.visible", "undo", "redo"]

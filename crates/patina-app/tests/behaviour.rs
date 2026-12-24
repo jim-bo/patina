@@ -464,7 +464,10 @@ fn double_click(h: &mut App, pos: egui::Pos2) {
 
 fn key(h: &mut App, name: &str) -> Result<(), String> {
     let (modifiers, name) = match name.split_once('+') {
-        Some(("Cmd", rest)) => (egui::Modifiers::COMMAND, rest),
+        Some(("Cmd", rest)) => match rest.strip_prefix("Shift+") {
+            Some(rest) => (egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, rest),
+            None => (egui::Modifiers::COMMAND, rest),
+        },
         Some(("Alt", rest)) => (egui::Modifiers::ALT, rest),
         _ => (egui::Modifiers::NONE, name),
     };
@@ -675,6 +678,9 @@ behaviours! {
     pane_controls_change_their_own_slide
     undo_brings_back_a_shape
     undo_takes_back_a_tag
+    undo_takes_back_the_last_change
+    undo_brings_back_a_deleted_dataset
+    undo_menu_names_the_change
     undo_deleting_a_tag_asks_first
     undo_trash_puts_a_tag_back
     undo_trash_puts_a_slide_back

@@ -148,7 +148,8 @@ keeps up with the others:
   name, and both are marked as a conflict. Delete the one you don't want
   (or use Annotate > Mark conflicts settled to keep both) and the mark goes.
 - Undo takes back only your own changes; shapes that came in from
-  elsewhere stay.
+  elsewhere stay. If someone else has changed the slide's gates or
+  populations since, Patina says so and leaves them as they are.
 - A note at the bottom left shows where the slide stands: Saving…, Saved, Offline
   with how many changes wait (they stay in the window and are saved when
   the server answers again), or how many shapes are in conflict (click to

@@ -120,8 +120,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `edit.undo` | Undo | yes |  |  | Undo the last annotation change, whoever made it (person, script or agent). |
-| `edit.redo` | Redo | yes |  |  | Redo the last undone annotation change. |
+| `edit.undo` | Undo | yes |  |  | Undo the last change, whoever made it (person, script or agent): to annotations, gates, phenotypes, populations, channel and brightness settings, or the open project's tags, datasets, values, names and slides. The state's undo names it. |
+| `edit.redo` | Redo | yes |  |  | Redo the last undone change. |
 | `edit.cut` | Cut | yes |  |  | Cut the selected annotations: copy them to the clipboard as GeoJSON and delete them (locked ones are copied but kept). |
 | `edit.copy` | Copy |  |  | not an MCP tool | Copy the selected annotations to the clipboard as GeoJSON. |
 | `edit.paste` | Paste | yes |  |  | Paste annotations (GeoJSON) from the clipboard onto the open slide. Ids already present get new ids. |

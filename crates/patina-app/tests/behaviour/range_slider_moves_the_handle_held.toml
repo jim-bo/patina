@@ -5,8 +5,8 @@ start = "multiplex"
 
 [[steps]]
 drag = { from = "DAPI: full colour at", by = [-60, 0] }
-only = ["channels.0.max"]
+only = ["channels.0.max", "undo"]
 
 [[steps]]
 drag = { from = "DAPI: black at", by = [40, 0] }
-only = ["channels.0.min"]
+only = ["channels.0.min", "undo"]

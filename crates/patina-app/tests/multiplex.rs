@@ -620,3 +620,74 @@ fn real_cycif_cycle() {
     img.save(&path).unwrap();
     eprintln!("wrote {}", path.display());
 }
+
+/// UNDO-1: gates, phenotypes and populations go back like shapes do.
+#[test]
+fn gates_and_populations_can_be_undone() {
+    let mut h = harness(StartOptions {
+        demo_multiplex: true,
+        ..Default::default()
+    });
+    settle(&mut h);
+    detect(&mut h);
+    measure(&mut h, json!({ "stats": ["mean"] }));
+
+    let now = |h: &mut Harness<'_, ViewerApp>| {
+        let mut p = run(h, "population.list", json!({}));
+        for x in p["populations"].as_array_mut().unwrap() {
+            x.as_object_mut().unwrap().remove("created");
+        }
+        let gating = run(h, "multiplex.gating", json!({}));
+        let classes = run(h, "detections.summary", json!({}))["classes"].clone();
+        json!([gating["gating"], classes, p])
+    };
+    let gate = |t: f64| json!({ "marker": "CD3", "threshold": t });
+    let steps = [
+        ("multiplex.set-gate", gate(500.0), "CD3"),
+        (
+            "multiplex.set-phenotype",
+            json!({ "name": "T cell", "positive": ["CD3"] }),
+            "T cell",
+        ),
+        (
+            "population.save",
+            json!({ "name": "Left", "rect": RECT }),
+            "Left",
+        ),
+        ("population.delete", json!({ "name": "Left" }), "Left"),
+        (
+            "multiplex.remove-phenotype",
+            json!({ "name": "T cell" }),
+            "T cell",
+        ),
+        ("multiplex.remove-gate", json!({ "marker": "CD3" }), "CD3"),
+    ];
+    let mut seen = vec![now(&mut h)];
+    for (id, args, _) in &steps {
+        run(&mut h, id, args.clone());
+        seen.push(now(&mut h));
+    }
+    for (k, (id, _, of)) in steps.iter().enumerate().rev() {
+        let r = run(&mut h, "edit.undo", json!({}));
+        assert!(r["undone"].as_str().unwrap().ends_with(of), "{id}: {r}");
+        assert_eq!(now(&mut h), seen[k], "undo {id}");
+    }
+    for (k, (id, ..)) in steps.iter().enumerate() {
+        run(&mut h, "edit.redo", json!({}));
+        assert_eq!(now(&mut h), seen[k + 1], "redo {id}");
+    }
+
+    // A threshold dragged along is one step, back to where it began.
+    let start = now(&mut h);
+    for t in [300.0, 400.0, 450.0] {
+        run(&mut h, "multiplex.set-gate", gate(t));
+    }
+    run(&mut h, "edit.undo", json!({}));
+    assert_eq!(now(&mut h), start);
+
+    // Cells found since are not thrown away: the older change stays.
+    run(&mut h, "multiplex.set-gate", gate(500.0));
+    run(&mut h, "detections.clear", json!({}));
+    let e = fails(&mut h, "edit.undo", json!({}));
+    assert!(e.contains("cells have changed since"), "{e}");
+}

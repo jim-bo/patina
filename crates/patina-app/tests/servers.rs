@@ -13,6 +13,8 @@ use patina_app::{Source, StartOptions, ViewerApp};
 use patina_core::project::{NewSlide, ProjectStore};
 use patina_core::{GroupRole, PermissionLevel};
 use patina_remote::{ConnectOptions, ServerStore};
+use patina_server::docs::{Docs, Folder, memory::Memory};
+use patina_server::stores::Stores;
 use patina_server::{Background, Config, Server, auth};
 use serde_json::{Value, json};
 
@@ -64,15 +66,25 @@ struct Lab {
 /// alice and bob in group `lab` at `level`; alice's project "Biopsies"
 /// holds the demo slide with one annotation of hers.
 fn lab(level: PermissionLevel) -> Lab {
+    lab_on(level, false)
+}
+
+/// [`lab`], with the server's records in files or, with `documents`, in a
+/// document database.
+fn lab_on(level: PermissionLevel, documents: bool) -> Lab {
     let data = tempfile::tempdir().unwrap();
-    let server = Arc::new(
-        Server::new(Config {
-            data_dir: data.path().to_path_buf(),
-            name: "Lab server".into(),
-            ..Config::default()
-        })
-        .unwrap(),
-    );
+    let cfg = Config {
+        data_dir: data.path().to_path_buf(),
+        name: "Lab server".into(),
+        ..Config::default()
+    };
+    let server = Arc::new(if documents {
+        let files = Folder::new(&data.path().join("files"));
+        let stores = Stores::documents(Docs::new(Memory::default(), files));
+        Server::with_stores(cfg, &stores).unwrap()
+    } else {
+        Server::new(cfg).unwrap()
+    });
     let hash = auth::hash_password(PASSWORD).unwrap();
     let g = patina_server::wait(server.db.create_group("lab", "", level)).unwrap();
     for login in ["alice", "bob"] {
@@ -1272,5 +1284,58 @@ fn home_lays_projects_out_as_cards_that_fit() {
             r.left() >= window * 0.5 && r.right() <= window,
             "{label} is inside the details panel: {r:?}"
         );
+    }
+}
+
+/// UNDO-1 on a server, whichever way it keeps its records.
+#[test]
+fn project_changes_on_a_server_can_be_undone() {
+    for documents in [false, true] {
+        let lab = lab_on(PermissionLevel::ReadWrite, documents);
+        let mut h = bob_opens(&lab);
+        let now = |h: &mut Harness<'_, ViewerApp>| {
+            let slides = run(h, "project.list-slides", json!({}));
+            let slides = slides["slides"].as_array().unwrap().iter();
+            let slides: Vec<Value> = slides
+                .map(|s| {
+                    let sets = s["datasets"].as_array().unwrap().len();
+                    json!([s["name"], s["tags"], s["metadata"], sets])
+                })
+                .collect();
+            let count = |v: Value| -> Vec<Value> {
+                let of = v.as_array().unwrap().iter();
+                of.map(|x| json!([x["name"], x["slide_count"]])).collect()
+            };
+            let tags = count(run(h, "project.tags", json!({})));
+            json!([slides, tags, count(run(h, "project.datasets", json!({})))])
+        };
+        let one = json!(["Demo slide"]);
+        let steps = [
+            ("project.tag", json!({ "slides": one, "add": ["Rescan"] })),
+            (
+                "project.set-metadata",
+                json!({ "slides": one, "pairs": { "stain": "H&E" } }),
+            ),
+            (
+                "project.create-dataset",
+                json!({ "name": "Batch 1", "slides": one }),
+            ),
+            ("project.delete-dataset", json!({ "dataset": "Batch 1" })),
+            ("project.delete-tag", json!({ "tag": "Rescan" })),
+            ("project.remove-slides", json!({ "slides": one })),
+        ];
+        let mut seen = vec![now(&mut h)];
+        for (id, args) in &steps {
+            run(&mut h, id, args.clone());
+            seen.push(now(&mut h));
+        }
+        for (k, (id, _)) in steps.iter().enumerate().rev() {
+            run(&mut h, "edit.undo", json!({}));
+            assert_eq!(now(&mut h), seen[k], "undo {id}, documents {documents}");
+        }
+        for (k, (id, _)) in steps.iter().enumerate() {
+            run(&mut h, "edit.redo", json!({}));
+            assert_eq!(now(&mut h), seen[k + 1], "redo {id}, documents {documents}");
+        }
     }
 }

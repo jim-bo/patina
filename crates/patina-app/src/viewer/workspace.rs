@@ -323,7 +323,7 @@ impl ViewerApp {
         let picker = !(st.card_open() && st.current_mode() == Mode::Annotate);
         let Some(s) = &st.slide else { return };
         let classes = s.annotations.classes().to_vec();
-        let (undo, redo) = (s.annotations.undo_label(), s.annotations.redo_label());
+        let (undo, redo) = (st.label_of_undo(), st.label_of_redo());
         let pending = &mut self.pending;
         // Centred under the tabs when it fits there.
         let half = (mid - room.left()).min(room.right() - mid);

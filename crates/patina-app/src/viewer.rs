@@ -38,6 +38,7 @@ mod alignments;
 mod compare;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
+mod history;
 mod work_mode;
 mod workspace;
 
@@ -872,6 +873,7 @@ struct PendingMeasurements {
 
 struct State {
     ctx: egui::Context,
+    history: history::History,
     /// When the open project slide's changes were last saved (egui time),
     /// for the status bar's "Saved".
     saved_at: Option<f64>,
@@ -3029,7 +3031,7 @@ impl State {
                     "project": self.project_json(),
                 });
             }
-            return serde_json::json!({ "slide": null, "project": self.project_json() });
+            return serde_json::json!({ "slide": null, "project": self.project_json(), "undo": self.label_of_undo(), "redo": self.label_of_redo() });
         };
         let info = s.info();
         let vp = s.viewport;
@@ -3094,8 +3096,8 @@ impl State {
             "annotations": s.annotations.len(),
             "sync": self.sync_status(),
             "selected": s.annotations.selected_ids(),
-            "undo": s.annotations.undo_label(),
-            "redo": s.annotations.redo_label(),
+            "undo": self.label_of_undo(),
+            "redo": self.label_of_redo(),
             "gpu_tiles": self.renderer.as_ref().map_or(0, TileRenderer::len),
             "tile_errors": s.failed.len(),
             "detections": s.detections.len(),
@@ -3503,7 +3505,12 @@ impl Viewer for State {
     }
 
     fn set_display_adjust(&mut self, adjust: DisplayAdjust) {
-        self.set_target_adjust(adjust.clamped());
+        let adjust = adjust.clamped();
+        if self.shown_adjust(self.target()) != adjust {
+            let before = self.target_look();
+            self.set_target_adjust(adjust);
+            self.remember_look(before);
+        }
     }
 
     fn drawing_class(&self) -> Option<String> {
@@ -4011,6 +4018,26 @@ impl Viewer for State {
 
     fn project_server_url(&self) -> Option<String> {
         self.project.as_ref()?.server_url.clone()
+    }
+
+    fn remember(&mut self, label: String, back: Vec<patina_api::undo::ProjectEdit>) {
+        self.remember_edits(label, back);
+    }
+
+    fn undo_label(&self) -> Option<String> {
+        self.label_of_undo()
+    }
+
+    fn redo_label(&self) -> Option<String> {
+        self.label_of_redo()
+    }
+
+    fn undo(&mut self) -> Result<Option<String>, String> {
+        self.go_back(false)
+    }
+
+    fn redo(&mut self) -> Result<Option<String>, String> {
+        self.go_back(true)
     }
 
     fn project_changed(&mut self) {
@@ -4984,7 +5011,11 @@ impl Viewer for State {
         if s.displays.is_empty() {
             return Err("this slide has no separate channels".into());
         }
-        s.views = views;
+        let before = self.target_look();
+        if let Some(s) = self.target_slide_mut() {
+            s.views = views;
+        }
+        self.remember_look(before);
         Ok(())
     }
 
@@ -5365,11 +5396,15 @@ impl Viewer for State {
         }
         let displays: Vec<_> = displays.into_iter().map(sanitise).collect();
         if let Some(i) = (0..displays.len()).find(|&i| displays[i] != s.displays[i]) {
-            s.displays_edited = true;
-            s.set_displays(displays);
+            let before = self.target_look();
+            if let Some(s) = self.target_slide_mut() {
+                s.displays_edited = true;
+                s.set_displays(displays);
+            }
             if self.target() == compare::OnCanvas::Pane(0) {
                 self.selected_channel = i;
             }
+            self.remember_look(before);
         }
         Ok(())
     }
@@ -5612,6 +5647,7 @@ impl ViewerApp {
             registry: crate::extensions::registry(),
             state: State {
                 ctx: cc.egui_ctx.clone(),
+                history: history::History::default(),
                 saved_at: None,
                 slide: None,
                 renderer,
@@ -6061,8 +6097,14 @@ impl ViewerApp {
                 }
             }
         }
+        let cells = (!c.read_only && changes_cells(id))
+            .then(|| self.state.cell_marks())
+            .flatten();
         let result = c.call(&mut self.state, args);
         self.state.compare.target = None;
+        if let Some(before) = cells {
+            self.state.remember_cells(c.label, args, before);
+        }
         if source == Source::Agent && result.is_ok() {
             crate::notes::agent_looked(&mut self.state, id, args);
         }
@@ -6227,15 +6269,21 @@ impl ViewerApp {
                                 // Toggles get a tick column, as in native menus,
                                 // instead of a highlighted row.
                                 let on = self.command_on(c.id);
+                                let undo = undo_item(&self.state, c.id, c.label);
                                 let text = match on {
                                     Some(on) => crate::icons::ticked(ui, on, c.label),
-                                    None => c.label.into(),
+                                    None => match &undo {
+                                        Some(Ok(named)) => named.clone().into(),
+                                        _ => c.label.into(),
+                                    },
                                 };
                                 let mut b = egui::Button::new(text);
                                 if let Some(sc) = c.shortcuts.first() {
                                     b = b.shortcut_text(ui.ctx().format_shortcut(sc));
                                 }
-                                let why = c.disabled_reason(&self.state);
+                                let why = c
+                                    .disabled_reason(&self.state)
+                                    .or_else(|| undo.and_then(Result::err));
                                 let r = ui.add_enabled(why.is_none(), b);
                                 // What the command does, from its description:
                                 // the same words agents read.
@@ -6373,6 +6421,8 @@ impl ViewerApp {
                     .unwrap_or(false);
                 (c.disabled_reason(state).is_none(), on)
             });
+            m.rename("edit.undo", "Undo", state.label_of_undo());
+            m.rename("edit.redo", "Redo", state.label_of_redo());
         }
     }
 
@@ -9042,8 +9092,8 @@ impl ViewerApp {
                     "detail": e.detail,
                 })),
                 "selected": sl.annotations.selected_ids(),
-                "undo": sl.annotations.undo_label(),
-                "redo": sl.annotations.redo_label(),
+                "undo": s.label_of_undo(),
+                "redo": s.label_of_redo(),
                 "detections": sl.detections.len(),
                 // Bumped when cells are added, removed or re-classified,
                 // so a cell table or gating panel knows to re-read.
@@ -10999,6 +11049,25 @@ fn draw_rgb_histogram(ui: &mut egui::Ui, h: &[Vec<u32>; 3]) {
             .collect();
         painter.add(egui::Shape::line(pts, egui::Stroke::new(1.5, c)));
     }
+}
+
+/// Undo and Redo in a menu: with the change they are about, or why they
+/// can't run. `None` for other commands.
+fn undo_item(st: &State, id: &str, label: &str) -> Option<Result<String, String>> {
+    let (change, what) = match id {
+        "edit.undo" => (st.label_of_undo(), "undo"),
+        "edit.redo" => (st.label_of_redo(), "redo"),
+        _ => return None,
+    };
+    Some(match change {
+        Some(c) => Ok(format!("{label} {c}")),
+        None => Err(format!("There is nothing to {what}")),
+    })
+}
+
+/// Whether a command may change gates, phenotypes, populations or classes.
+fn changes_cells(id: &str) -> bool {
+    id.starts_with("multiplex.") || id.starts_with("population.") || id == "detections.classify"
 }
 
 /// Which group a menu command belongs to, for dividers: its id's prefix,

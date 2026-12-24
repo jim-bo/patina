@@ -1,0 +1,23 @@
+rule = "UNDO-1"
+title = "The Edit menu names the change that Undo takes back and Redo does again"
+issue = 327
+start = "multiplex"
+
+[[steps]]
+run = { command = "project.tag", args = { slides = ["Demo slide"], add = ["Rescan"] } }
+
+[[steps]]
+click = "Edit"
+see = ["Undo Add tag Rescan"]
+not_see = ["Redo Add tag Rescan"]
+
+[[steps]]
+key = "Escape"
+
+[[steps]]
+key = "Cmd+Z"
+
+[[steps]]
+click = "Edit"
+see = ["Redo Add tag Rescan"]
+not_see = ["Undo Add tag Rescan"]
