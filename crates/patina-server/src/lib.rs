@@ -39,6 +39,7 @@ pub mod cli;
 pub mod compute;
 pub mod db;
 pub mod dicomweb;
+pub mod docs;
 pub mod error;
 pub mod figures;
 pub mod findings;

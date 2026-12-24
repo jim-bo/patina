@@ -140,8 +140,10 @@ pub use ai_db::{AiConnection, AiToken, NewAiConnection};
 pub use dicom_db::Claim;
 pub use figure_db::FigureRow;
 pub use finding_db::FindingRow;
+pub(crate) use image_db::caution;
 pub use image_db::{ImageRow, image_id};
 pub use view_db::ViewRow;
+pub(crate) use workflow_db::may_concern;
 
 /// The slides each person opened lately, for the home page. Added
 /// without a schema bump: older servers simply have no history yet.
@@ -233,6 +235,21 @@ pub struct AuditEntry {
     pub detail: serde_json::Value,
 }
 
+/// `login` as it is kept, if it may be one.
+pub(crate) fn plain_login(login: &str) -> Result<&str> {
+    let login = login.trim();
+    if login.is_empty()
+        || !login
+            .chars()
+            .all(|c| c.is_alphanumeric() || "._-@".contains(c))
+    {
+        return Err(PatinaError::Backend(format!(
+            "invalid login {login:?}: use letters, digits and . _ - @"
+        )));
+    }
+    Ok(login)
+}
+
 /// The server database in SQLite (`server.db`), behind the interface in
 /// [`crate::records`].
 pub struct SqliteDb {
@@ -241,14 +258,14 @@ pub struct SqliteDb {
     images_new: bool,
 }
 
-fn role_str(r: GroupRole) -> &'static str {
+pub(crate) fn role_str(r: GroupRole) -> &'static str {
     match r {
         GroupRole::Owner => "owner",
         GroupRole::Member => "member",
     }
 }
 
-fn parse_role(s: &str) -> GroupRole {
+pub(crate) fn parse_role(s: &str) -> GroupRole {
     if s == "owner" {
         GroupRole::Owner
     } else {
@@ -418,16 +435,7 @@ impl Accounts for SqliteDb {
         password_hash: Option<&str>,
         admin: bool,
     ) -> Result<User> {
-        let login = login.trim();
-        if login.is_empty()
-            || !login
-                .chars()
-                .all(|c| c.is_alphanumeric() || "._-@".contains(c))
-        {
-            return Err(PatinaError::Backend(format!(
-                "invalid login {login:?}: use letters, digits and . _ - @"
-            )));
-        }
+        let login = plain_login(login)?;
         let id = self
             .with(|c| {
                 c.execute(
