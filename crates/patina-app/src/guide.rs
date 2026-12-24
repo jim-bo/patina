@@ -528,6 +528,10 @@ mod tests {
     /// A slide that was published stays as it is: an app that is out there
     /// checks it against the index it was built with. Give a changed slide a
     /// new name.
+    /// Slides that only the demos of apps already out there open. They stay on
+    /// `main`, where those apps download them.
+    const ONLY_OLDER_APPS: &[&str] = &["demo-slide-1.svs"];
+
     #[test]
     fn the_slides_are_what_the_index_says() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../guides/slides");
@@ -547,7 +551,10 @@ mod tests {
             let name = f.unwrap().file_name().to_string_lossy().into_owned();
             if name.ends_with(".tif") || name.ends_with(".svs") {
                 assert!(slide_index().iter().any(|f| f.name == name), "{name}");
-                assert!(used(&name), "no demo opens {name}");
+                assert!(
+                    used(&name) != ONLY_OLDER_APPS.contains(&name.as_str()),
+                    "no demo opens {name}, or one does and it is in ONLY_OLDER_APPS"
+                );
             }
         }
     }

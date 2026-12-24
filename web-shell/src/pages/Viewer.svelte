@@ -17,7 +17,7 @@
   import { api } from "../lib/api.js";
   import { session, signOut, displayName, viewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import { ui, drawn, qcOutlines, act, say, tasks, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { ui, drawn, qcOutlines, act, say, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import Icon from "../parts/Icon.svelte";
   import Eye from "../parts/Eye.svelte";
@@ -42,9 +42,12 @@
   import Contrast from "../parts/Contrast.svelte";
   import Flip from "../parts/Flip.svelte";
   import Gestures from "../parts/Gestures.svelte";
-  import { images, loadImages, siteScan } from "../lib/images.svelte.js";
-  import { flip, remember, next, sideBySide } from "../lib/flip.svelte.js";
+  import { images, loadImages, siteScan, SLIDE } from "../lib/images.svelte.js";
+  import { flip, remember, next, sideBySide, dropped } from "../lib/flip.svelte.js";
   import Findings from "../parts/Findings.svelte";
+  import AgentMarks from "../parts/AgentMarks.svelte";
+  import { agentMarks, readAgentMarks, hideAgentMarks } from "../lib/agentmarks.svelte.js";
+  import Outlines from "../parts/Outlines.svelte";
   import { findings, mine, SHAPES, loadFindings, onScan, pick as pickFinding, findingOf, scanDrawn, slideDrawn, arrive, settled, stop as stopFinding } from "../lib/findings.svelte.js";
   import { WORD, choose, dismiss, noticed, restore } from "../lib/gestures.svelte.js";
 
@@ -55,11 +58,11 @@
   let acctOpen = $state(false);
   // The slide name opens a menu: the way out, and the project's other slides.
   let slideMenu = $state(false);
-  let open = $state({ find: true, scan: true, ann: true, qc: true, cells: true, image: true });
+  let open = $state({ find: true, agent: true, pub: true, scan: true, ann: true, qc: true, cells: true, image: true });
 
   // What is on screen: a slide, a scan, or a scan with a slide beside it.
   const both = $derived(!!(route.slide && route.scan));
-  const scanOnly = $derived(!!route.scan && !route.slide);
+  const scanOnly = $derived(onlyScan());
 
   /// What the viewer opens for a scan's key. A view-only site keeps the
   /// slice headers of the public series it links to, so the first slice
@@ -144,6 +147,19 @@
   const outlines = $derived(scanUp ? JSON.stringify([route.scan, onScan()]) : "");
   $effect(() => {
     if (outlines) run("series.marks", { marks: JSON.parse(outlines)[1] }).catch(say);
+  });
+  // What an agent outlined on the scan: read again when it changes.
+  const agentKey = $derived(scanUp ? `${route.scan}|${viewer.page.series.marks.agent?.n ?? 0}` : "");
+  $effect(() => {
+    agentKey;
+    untrack(() => readAgentMarks(agentKey));
+  });
+  // And what others have outlined on it. Asked for again on coming back to
+  // the scan, which changes nothing there.
+  const published = $derived(scanUp && flip.scan?.key === route.scan ? (flip.scan.outlines ?? []) : []);
+  const publishedOf = $derived(scanUp ? JSON.stringify([route.scan, published.map((o) => o.source)]) : "");
+  $effect(() => {
+    if (publishedOf) run("series.outlines", { sources: JSON.parse(publishedOf)[1] }).catch(say);
   });
   // What was drawn or clicked, on either image.
   const scanMarks = $derived(viewer.page?.series?.marks);
@@ -310,6 +326,14 @@
       stopFinding();
       return;
     }
+    // The canvas takes Esc itself. With the focus elsewhere, as on the button
+    // that picked the tool, it still puts down the tool, then the selection.
+    if (e.key === "Escape" && route.name === "viewer" && !ui.palette && e.target !== canvas && (drawing || s?.selected?.length) && !e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) {
+      e.preventDefault();
+      e.stopPropagation();
+      act("edit.escape");
+      return;
+    }
     // X: the patient's next kind of image. Backslash: side by side.
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || route.name !== "viewer" || ui.palette || !flips) return;
     if (e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) return;
@@ -339,6 +363,16 @@
     from = null;
     if (!drawing || over(e) === "scan") notice(e, e.pointerType === "touch" ? "swipe" : "drag");
   }
+  // A slide dragged from the strip. Caught on the way down, as the canvas
+  // keeps drops to itself.
+  function drop(e) {
+    const id = e.dataTransfer.getData(SLIDE);
+    if (!id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = canvas.getBoundingClientRect();
+    dropped(id, e.clientX - r.left, e.clientY - r.top).catch(say);
+  }
   const closeAcct = (e) => {
     if (!e.target.closest?.(".acct")) acctOpen = false;
     if (!e.target.closest?.(".where, .slidemenu")) slideMenu = false;
@@ -346,6 +380,8 @@
 
   const sections = $derived([
     ...(mine.here ? [["find", "Findings", `${mine.list.length}`, null]] : []),
+    ...(agentMarks.list.length ? [["agent", "Drawn by an agent", `${agentMarks.list.length}`, null]] : []),
+    ...(published.length ? [["pub", "Published outlines", "", null]] : []),
     ...(route.scan ? [["scan", both ? `${flip.scan?.label ?? "Scan"} contrast` : "Contrast", viewer.page?.series?.preset ?? "", null]] : []),
     ...(scanOnly ? [] : slideSections()),
   ]);
@@ -371,9 +407,6 @@
       };
     });
   });
-  // Drawing, cells, comparing and review work on slides only so far.
-  const NOT_YET = "On slides only, for now";
-  const onlySlides = (id) => scanOnly && id !== "look";
   const drawTip = $derived.by(() => {
     const d = findings.drawing;
     if (!d) return "";
@@ -393,9 +426,9 @@
       <div class="sec">
         <div class="sechead">
           <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
-          {#if toggle}<Eye on={isOn(toggle)} label={id === "qc" ? "slide QC outlines" : name.toLowerCase()} flip={() => act(toggle)} />{/if}
+          {#if id === "agent"}<Eye on={agentMarks.visible} label="what an agent drew" flip={hideAgentMarks} />{:else if toggle}<Eye on={isOn(toggle)} label={id === "qc" ? "slide QC outlines" : name.toLowerCase()} flip={() => act(toggle)} />{/if}
         </div>
-        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
+        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
       </div>
     {/each}
   {:else}
@@ -446,7 +479,7 @@
 
 {#snippet taskTabs()}
   <nav class="float modes tasktabs" aria-label="Task">
-    {#each tasks() as [id, n, icon]}<button aria-pressed={now === id} disabled={onlySlides(id)} title={onlySlides(id) ? NOT_YET : undefined} onclick={() => setTask(id)}><Icon name={icon} size={17} /><span>{n}</span></button>{/each}
+    {#each tasks() as [id, n, icon]}<button aria-pressed={now === id} onclick={() => setTask(id)}><Icon name={icon} size={17} /><span>{n}</span></button>{/each}
   </nav>
 {/snippet}
 
@@ -457,7 +490,7 @@
 <div class="vw" bind:this={root}>
   <div class={["app", "canvas", "both", { phone: ui.phone, flips, beside: both }]}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => !e.ctrlKey && notice(e, "scroll")} onpointerdowncapture={down} onpointermovecapture={move}>
+    <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => !e.ctrlKey && notice(e, "scroll")} onpointerdowncapture={down} onpointermovecapture={move} ondragovercapture={(e) => e.dataTransfer.types.includes(SLIDE) && e.preventDefault()} ondropcapture={drop}>
       <canvas bind:this={canvas} id="patina" aria-label={scanOnly ? "Scan viewer" : both ? "Scan and slide viewer" : "Slide viewer"} tabindex="0"></canvas>
     </div>
     {#if viewer.status === "loading"}
@@ -476,6 +509,13 @@
       <div class="toast ask" role="status"><span>{ui.hint.text}</span><button onclick={() => choose(ui.hint.kind, ui.hint.gesture, ui.hint.other).catch(say)}>{WORD[ui.hint.other]} instead</button><button class="shut" aria-label="Close hint" title="Close (Esc)" onclick={() => { dismiss(); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
     {/if}
     </div>
+    {#if s?.problem && !scanOnly && !opening}
+      <section class="float problem" aria-label="Problem with this slide">
+        <strong>Part of this slide can't be shown</strong>
+        <p>{s.problem.advice}</p>
+        <details><summary>Technical details</summary><p>{s.problem.detail}</p></details>
+      </section>
+    {/if}
     {#if paused && !scanOnly && !opening}
       <section class="float usage" aria-label="Close-ups paused">
         <p>{paused.overview ? "This slide shows its zoomed-out view only." : "This slide cannot be prepared right now."} This month's budget for preparing close-ups is spent; they are back on {new Date(paused.until).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" })}.</p>
@@ -496,7 +536,7 @@
       </button>
     </header>
     {#if flips && !ui.phone}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
-    {#if !ui.phone}{@render taskTabs()}{/if}
+    {#if !ui.phone && tasks().length > 1}{@render taskTabs()}{/if}
     </div>
     <div class="float actions">
       <button class="find" aria-label="Find anything" title="Find anything (Ctrl+K)" onclick={() => (ui.palette = true)}><Icon name="search" />{#if !ui.phone}<span>Find anything</span><kbd>⌘K</kbd>{/if}</button>
@@ -586,7 +626,7 @@
           <button class="wide" onclick={() => act("tools.move")}><Icon name="close" />Stop drawing: {toolName}</button>
         {:else}
           {#each tasks() as [id, n, icon]}
-            <button aria-label={n} aria-pressed={now === id && ui.sheet} disabled={onlySlides(id)} title={onlySlides(id) ? NOT_YET : undefined} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && !scanOnly && drawn().length}<em>{drawn().length}</em>{/if}<span>{n}</span></button>
+            <button aria-label={n} aria-pressed={now === id && ui.sheet} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && !scanOnly && drawn().length}<em>{drawn().length}</em>{/if}<span>{n}</span></button>
           {/each}
         {/if}
       </nav>

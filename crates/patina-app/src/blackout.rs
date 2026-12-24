@@ -1,10 +1,13 @@
-//! Blacking out the background of a slide that slide QC has read (View >
-//! Black out background): everything outside its `Tissue` outlines is drawn
-//! black, and, when asked, what QC flagged too. Only the drawing changes.
+//! Hiding the background of a slide that slide QC has read (View > Hide
+//! background): everything outside its `Tissue` outlines is covered in white
+//! on brightfield and black on fluorescence. When asked, what QC flagged is
+//! covered too, in grey, so it can't pass for empty glass. Only the drawing
+//! changes.
 //! The blackout that takes patient details out of a copy is
 //! `patina_phi::deid`.
 
 use egui::{Color32, Pos2, Rect};
+use patina_api::BackgroundFill;
 use patina_core::annotation::{Annotation, Annotations};
 
 /// The classes `patina_phi::qc` gives its outlines (not built for the web).
@@ -15,11 +18,48 @@ pub const IGNORED_CLASS: &str = "Ignored";
 /// is outlined on, and small enough for every graphics card.
 const MASK_MAX: f64 = 2048.0;
 
+/// Over flagged areas: unlike glass, unlike no signal, and no stain is grey.
+const FLAGGED: Color32 = Color32::from_gray(128);
+
+/// The fills people switched to, for brightfield and for fluorescence.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Fills {
+    brightfield: Option<BackgroundFill>,
+    fluorescence: Option<BackgroundFill>,
+}
+
+impl Fills {
+    pub fn of(self, brightfield: bool) -> BackgroundFill {
+        if brightfield {
+            self.brightfield.unwrap_or(BackgroundFill::White)
+        } else {
+            self.fluorescence.unwrap_or(BackgroundFill::Black)
+        }
+    }
+
+    pub fn set(&mut self, brightfield: bool, fill: BackgroundFill) {
+        if brightfield {
+            self.brightfield = Some(fill);
+        } else {
+            self.fluorescence = Some(fill);
+        }
+    }
+}
+
+/// What a mask pixel shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Background,
+    Tissue,
+    Flagged,
+}
+
 /// The mask of the slide on the canvas, kept until its outlines change.
 #[derive(Default)]
 pub struct Blackout {
-    /// Generation of the annotations, and whether flagged areas are in it.
-    made: Option<(u64, bool)>,
+    /// Generation of the annotations, the fill, and whether flagged areas
+    /// are in it.
+    made: Option<(u64, BackgroundFill, bool)>,
     texture: Option<egui::TextureHandle>,
 }
 
@@ -39,7 +79,7 @@ pub fn ready(set: &Annotations) -> bool {
 }
 
 /// Set the mask pixels whose centres lie in `a` to `value`.
-fn stamp(mask: &mut [bool], width: usize, scale: f64, a: &Annotation, value: bool) {
+fn stamp(mask: &mut [Part], width: usize, scale: f64, a: &Annotation, value: Part) {
     let Some(area) = a.shape.to_multi_polygon() else {
         return;
     };
@@ -71,17 +111,17 @@ fn stamp(mask: &mut [bool], width: usize, scale: f64, a: &Annotation, value: boo
     }
 }
 
-/// What stays visible on a slide of `size` level-0 pixels: one flag per mask
+/// What each part of a slide of `size` level-0 pixels is: one per mask
 /// pixel, and the mask's width. Any annotation of class `Tissue` counts, so
 /// a person can add tissue that QC missed.
-fn shown(set: &Annotations, size: [f64; 2], flagged: bool) -> (Vec<bool>, usize) {
+fn parts(set: &Annotations, size: [f64; 2], flagged: bool) -> (Vec<Part>, usize) {
     let scale = (MASK_MAX / size[0].max(size[1])).min(1.0);
     let side = |v: f64| ((v * scale).round() as usize).max(1);
     let (w, h) = (side(size[0]), side(size[1]));
-    let mut mask = vec![false; w * h];
+    let mut mask = vec![Part::Background; w * h];
     let is = |a: &Annotation, class: &str| a.class.as_deref() == Some(class);
     for a in set.all().iter().filter(|a| is(a, TISSUE_CLASS)) {
-        stamp(&mut mask, w, scale, a, true);
+        stamp(&mut mask, w, scale, a, Part::Tissue);
     }
     if flagged {
         for a in set
@@ -89,35 +129,39 @@ fn shown(set: &Annotations, size: [f64; 2], flagged: bool) -> (Vec<bool>, usize)
             .iter()
             .filter(|a| from_qc(a) && !is(a, TISSUE_CLASS) && !is(a, IGNORED_CLASS))
         {
-            stamp(&mut mask, w, scale, a, false);
+            stamp(&mut mask, w, scale, a, Part::Flagged);
         }
     }
     (mask, w)
 }
 
-/// Black out the background over the slide's tiles. `slide` is where the
-/// whole slide lies on the screen. Does nothing before QC has run.
+/// Cover the background over the slide's tiles. `slide` is where the whole
+/// slide lies on the screen; `look` is the fill, and whether flagged areas
+/// are covered too. Does nothing before QC has run.
 pub fn paint(
     painter: &egui::Painter,
     b: &mut Blackout,
     set: &Annotations,
     size: [f64; 2],
     slide: Rect,
-    flagged: bool,
+    look: (BackgroundFill, bool),
 ) {
-    let key = (set.generation(), flagged);
+    let (fill, flagged) = look;
+    let key = (set.generation(), fill, flagged);
     if b.made != Some(key) {
         b.made = Some(key);
         b.texture = ready(set).then(|| {
-            let (mask, w) = shown(set, size, flagged);
+            let (mask, w) = parts(set, size, flagged);
+            let background = match fill {
+                BackgroundFill::White => Color32::WHITE,
+                BackgroundFill::Black => Color32::BLACK,
+            };
             let pixels = mask
                 .iter()
-                .map(|&s| {
-                    if s {
-                        Color32::TRANSPARENT
-                    } else {
-                        Color32::BLACK
-                    }
+                .map(|p| match p {
+                    Part::Background => background,
+                    Part::Tissue => Color32::TRANSPARENT,
+                    Part::Flagged => FLAGGED,
                 })
                 .collect();
             let image = egui::ColorImage::new([w, mask.len() / w], pixels);
@@ -135,11 +179,11 @@ pub fn paint(
     painter.image(t.id(), slide.expand2(over), whole, Color32::WHITE);
 }
 
-/// Says that the black is Patina's and not on the slide, at the top of the
+/// Says that the cover is Patina's and not on the slide, at the top of the
 /// canvas; `clear` is the part no panel covers.
 pub fn label(painter: &egui::Painter, clear: Rect, flagged: bool) {
     let text = if flagged {
-        "Background and flagged areas hidden on screen only"
+        "Background hidden, flagged areas grey: on screen only"
     } else {
         "Background hidden on screen only"
     };
@@ -192,19 +236,30 @@ mod tests {
         set.load(items, Vec::new());
         assert!(ready(&set));
         let row = |flagged| {
-            let (m, w) = shown(&set, [100.0, 100.0], flagged);
+            let (m, w) = parts(&set, [100.0, 100.0], flagged);
             assert_eq!((w, m.len()), (100, 10_000));
-            assert!(!m[60 * 100..].contains(&true), "below the tissue");
-            (0..100).filter(|&x| m[x]).collect::<Vec<_>>()
+            let below = m[60 * 100..].iter();
+            assert!(below.clone().all(|p| *p == Part::Background));
+            m[..100].to_vec()
         };
-        let all: Vec<_> = (10..50).chain(80..90).collect();
-        assert_eq!(row(false), all);
-        let fold = 20..30;
-        assert_eq!(
-            row(true),
-            all.into_iter()
-                .filter(|x| !fold.contains(x))
-                .collect::<Vec<_>>()
-        );
+        let mut want = vec![Part::Background; 100];
+        want[10..50].fill(Part::Tissue);
+        want[80..90].fill(Part::Tissue);
+        assert_eq!(row(false), want);
+        want[20..30].fill(Part::Flagged);
+        assert_eq!(row(true), want);
+    }
+
+    #[test]
+    fn a_switched_fill_is_kept_for_its_kind_of_slide() {
+        let mut f = Fills::default();
+        assert_eq!(f.of(true), BackgroundFill::White);
+        assert_eq!(f.of(false), BackgroundFill::Black);
+        f.set(true, BackgroundFill::Black);
+        assert_eq!(f.of(true), BackgroundFill::Black);
+        f.set(true, BackgroundFill::White);
+        f.set(false, BackgroundFill::White);
+        assert_eq!(f.of(true), BackgroundFill::White);
+        assert_eq!(f.of(false), BackgroundFill::White);
     }
 }

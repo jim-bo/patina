@@ -23,7 +23,8 @@
 use crate::images::Rgb;
 
 /// The ink rules' version, recorded in the report's engines.
-pub const RULES: &str = "2026-12-22: letters by strokes crossed, red, faint and cut-off writing";
+pub const RULES: &str =
+    "2026-12-24: flecks of eosin are not a red line, scarlet lines on glass are";
 
 /// Overview pixels finer than this are averaged to about this size before
 /// classifying, so stained nuclei blur into the tissue around them.
@@ -47,6 +48,19 @@ pub const RING_MIN_MM: f64 = 5.0;
 /// Red ink counts only as a thin line at least this long (measured along
 /// the line): a ring or arc.
 pub const RED_MIN_MM: f64 = 6.0;
+/// Eosin passes for red ink pixel by pixel, in flecks that growing joins into
+/// long lines: the muscle in the wall of an artery makes a ring. A grown line
+/// is ink when ink covers at least this share of it, ...
+const RED_SOLID: f64 = 0.15;
+/// ... or this share of it is a deeper red than eosin, ...
+const RED_DEEP: f64 = 0.03;
+/// ... or this share of it is clear glass: a worn line beside the tissue. How
+/// the three were chosen is in `eval/ink-red.md`.
+const RED_GLASS: f64 = 0.35;
+/// Scarlet lines from this length count when at least [`RED_GLASS_ROUND`] of
+/// what lies round them is clear glass.
+const RED_GLASS_MM: f64 = 2.5;
+const RED_GLASS_ROUND: f64 = 0.7;
 /// Pen-mark parts closer than this are boxed together.
 pub const PEN_MERGE_MM: f64 = 1.5;
 /// A letter or digit fills at least this much of its box (a 0.2 mm stroke
@@ -150,13 +164,14 @@ pub fn ink_marks(img: &Rgb, um_per_px: f64) -> Vec<InkMark> {
             if p.n == 0 || length_mm < RED_MIN_MM || !p.ring_like {
                 continue;
             }
-            if scanner_band(&p, w, h, pw.min(ph) as f64 * px_mm) {
+            if scanner_band(&p, w, h, pw.min(ph) as f64 * px_mm) || is_red_stain(&p, &labels, img) {
                 continue;
             }
             p.ring = pw.max(ph) as f64 * px_mm >= RING_MIN_MM;
             pens.push(p);
         }
     }
+    pens.extend(red_on_glass(img, um));
     let solid = solid_mask(img, is_ink);
     let closed = dilate(&solid, w, h, r);
     let (labels, n_labels) = label(&closed, w, h);
@@ -758,6 +773,68 @@ fn written_lines(img: &Rgb, um: f64) -> Vec<Part> {
     out
 }
 
+/// Whether a long red line is flecks of stained tissue rather than marker
+/// (see [`RED_SOLID`]).
+fn is_red_stain(p: &Part, labels: &[u32], img: &Rgb) -> bool {
+    let w = img.width as usize;
+    let px = img.pixels.as_chunks::<3>().0;
+    let (mut deep, mut glass) = (0usize, 0usize);
+    for y in p.cy0..=p.cy1 {
+        for i in y * w + p.cx0..=y * w + p.cx1 {
+            if labels[i] == p.id {
+                deep += usize::from(is_red_line(px[i]));
+                glass += usize::from(is_glass(px[i]));
+            }
+        }
+    }
+    let share = |n: usize| n as f64 / p.closed_n as f64;
+    share(p.n) < RED_SOLID && share(deep) < RED_DEEP && share(glass) < RED_GLASS
+}
+
+/// Lines of bright red marker with clear glass round them: worn lines too,
+/// and scarlet, which [`is_red_ink`] leaves out because blood looks the same.
+/// Blood and red tissue seldom lie loose on the glass.
+fn red_on_glass(img: &Rgb, um: f64) -> Vec<Part> {
+    let (w, h) = (img.width as usize, img.height as usize);
+    let px = img.pixels.as_chunks::<3>().0;
+    let px_mm = um / 1000.0;
+    let reach = |mm: f64, least: usize| ((mm / px_mm).round() as usize).max(least);
+    let mask = smooth_mask(img, |p| is_red_line(p) && hsv(p).2 >= 0.6);
+    let r = reach(CLOSE_MM, 1);
+    let grown = dilate(&mask, w, h, r);
+    let (labels, n) = label(&grown, w, h);
+    let (near, far) = (reach(0.12, 2), reach(0.35, 4));
+    let mut out = measure(&labels, n, &mask, w, h);
+    out.retain(|p| {
+        if p.n == 0 {
+            return false;
+        }
+        let (pw, ph) = p.size_px();
+        // Loose pieces of dark red muscle are wider than a pen's stroke.
+        let stroke = 2.0 * p.closed_n as f64 / p.closed_perimeter.max(1) as f64 - 2.0 * r as f64;
+        if (pw.max(ph) as f64) * px_mm < RED_GLASS_MM || stroke * px_mm > MAX_STROKE_MM {
+            return false;
+        }
+        // Its own box, with room round it for the glass.
+        let (x0, y0) = (p.x0.saturating_sub(far), p.y0.saturating_sub(far));
+        let (bw, bh) = ((p.x1 + far + 1).min(w) - x0, (p.y1 + far + 1).min(h) - y0);
+        let own: Vec<bool> = (0..bw * bh)
+            .map(|i| {
+                let j = (y0 + i / bw) * w + x0 + i % bw;
+                mask[j] && labels[j] == p.id
+            })
+            .collect();
+        let (inner, outer) = (dilate(&own, bw, bh, near), dilate(&own, bw, bh, far));
+        let (mut clear, mut all) = (0usize, 0usize);
+        for i in (0..bw * bh).filter(|&i| outer[i] && !inner[i]) {
+            all += 1;
+            clear += usize::from(is_glass(px[(y0 + i / bw) * w + x0 + i % bw]));
+        }
+        clear as f64 >= RED_GLASS_ROUND * all.max(1) as f64
+    });
+    out
+}
+
 /// Hue in degrees, saturation and value (0 to 1).
 fn hsv(p: [u8; 3]) -> (f32, f32, f32) {
     let (r, g, b) = (f32::from(p[0]), f32::from(p[1]), f32::from(p[2]));
@@ -781,6 +858,11 @@ fn hsv(p: [u8; 3]) -> (f32, f32, f32) {
 fn is_dark_line(p: [u8; 3]) -> bool {
     let (_, _, v) = hsv(p);
     v > 8.0 / 255.0 && (v < 0.21 || ink_colour(p) == Some(Colour::Dark))
+}
+
+/// Green, blue or dark marker, on glass or over tissue.
+pub(crate) fn is_pen(p: [u8; 3]) -> bool {
+    is_ink(p) || is_dark_line(p)
 }
 
 fn is_colour_line(p: [u8; 3]) -> bool {
@@ -876,6 +958,12 @@ fn is_written_line(
     (row || few) && (min_stroke_mm..=LINE_MAX_STROKE_MM).contains(&stroke_mm) && density >= 0.8
 }
 
+/// Bright and colourless: clear glass.
+fn is_glass(p: [u8; 3]) -> bool {
+    let (_, s, v) = hsv(p);
+    s < 0.12 && v > 0.82
+}
+
 /// Whether most of the box between a mark's strokes is clear glass.
 fn on_glass(p: &Part, img: &Rgb, mask: &[bool]) -> bool {
     let w = img.width as usize;
@@ -884,9 +972,8 @@ fn on_glass(p: &Part, img: &Rgb, mask: &[bool]) -> bool {
     for y in p.y0..=p.y1 {
         for i in y * w + p.x0..=y * w + p.x1 {
             if !mask[i] {
-                let (_, s, v) = hsv(px[i]);
                 all += 1;
-                clear += usize::from(s < 0.12 && v > 0.82);
+                clear += usize::from(is_glass(px[i]));
             }
         }
     }
@@ -1301,6 +1388,72 @@ mod tests {
             marks[0].class == InkClass::PenMark && marks[0].ring,
             "{marks:?}"
         );
+    }
+
+    /// Eosin-pink tissue along `points`, `width` mm wide, with a denser
+    /// fleck every 0.4 mm, as the muscle of an artery's wall has.
+    fn muscle(img: &mut Rgb, points: &[(f32, f32)], width: f32, rng: &mut Lcg) {
+        stroke(img, points, width, [222, 125, 165], rng);
+        let mut last = points[0];
+        for &(x, y) in points {
+            if (x - last.0).hypot(y - last.1) >= 0.4 {
+                dot(img, x, y, 0.12, [212, 88, 130], &mut Lcg(1));
+                last = (x, y);
+            }
+        }
+    }
+
+    #[test]
+    fn ring_of_artery_is_not_a_pen_mark_but_a_worn_red_ring_is() {
+        // Issue 306: two GTEx tibial arteries, 4 to 7 mm across.
+        let wall: Vec<(f32, f32)> = ring(0.0, 0.0, 1.0, 1.0)
+            .windows(2)
+            .flat_map(|p| (0..5u8).map(move |i| (p[0], p[1], f32::from(i) / 5.0)))
+            .map(|(a, b, t)| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
+            .map(|(x, y)| (15.0 + 3.0 * x, 10.0 + 2.2 * y))
+            .collect();
+        let mut rng = Lcg(31);
+        let mut img = glass(30.0, 20.0, &mut rng);
+        muscle(&mut img, &wall, 0.8, &mut rng);
+        let marks = ink_marks(&img, UM);
+        assert!(no_questions(&marks), "{marks:?}");
+        // The same flecks with glass between them: red marker, worn off.
+        let mut img = glass(30.0, 20.0, &mut rng);
+        let mut last = wall[0];
+        for &(x, y) in &wall {
+            if (x - last.0).hypot(y - last.1) >= 0.3 {
+                dot(&mut img, x, y, 0.16, [212, 88, 130], &mut Lcg(1));
+                last = (x, y);
+            }
+        }
+        let marks = ink_marks(&img, UM);
+        assert_eq!(of(&marks, InkClass::PenMark).len(), 1, "{marks:?}");
+    }
+
+    #[test]
+    fn scarlet_line_on_glass_is_a_pen_mark_but_loose_red_tissue_is_not() {
+        let scarlet = [222, 28, 34];
+        assert!(!is_red_ink(scarlet));
+        let mut rng = Lcg(32);
+        let mut img = glass(40.0, 25.0, &mut rng);
+        let arc: Vec<_> = ring(20.0, 14.0, 12.0, 9.0)[50..75].to_vec();
+        stroke(&mut img, &arc, 0.5, scarlet, &mut rng);
+        let marks = ink_marks(&img, UM);
+        assert_eq!(of(&marks, InkClass::PenMark).len(), 1, "{marks:?}");
+        // A piece of dark red muscle, and scarlet inside pink tissue.
+        let mut img = glass(40.0, 25.0, &mut rng);
+        stroke(&mut img, &[(6.0, 6.0), (11.0, 9.0)], 4.0, scarlet, &mut rng);
+        let pink = [225, 150, 185];
+        stroke(&mut img, &[(24.0, 14.0), (32.0, 14.0)], 6.0, pink, &mut rng);
+        stroke(
+            &mut img,
+            &[(24.0, 14.0), (32.0, 14.0)],
+            0.5,
+            scarlet,
+            &mut rng,
+        );
+        let marks = ink_marks(&img, UM);
+        assert!(no_questions(&marks), "{marks:?}");
     }
 
     #[test]

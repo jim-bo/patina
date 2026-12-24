@@ -28,6 +28,7 @@ use egui::{Color32, Pos2, Rect, Vec2};
 use patina_api::{Command, CommandResult, Extension, Menu, Registry, Value, Viewer, json};
 
 use crate::series_marks::{Marks, Shape};
+use crate::series_outlines::Outlines;
 use patina_radiology::{Plane, Series, SeriesSource, Window, decode_pixels, presets, render};
 
 /// Over a network, every this many slices load before those between them.
@@ -442,6 +443,8 @@ pub struct SeriesView {
     pub insets: [f32; 4],
     /// Outlines of findings, and the one being drawn.
     pub marks: Marks,
+    /// Masks others have published for this scan.
+    pub outlines: Outlines,
     loaded: Arc<Loaded>,
     texture: Option<(usize, Window, bool, egui::TextureHandle)>,
     scroll: f32,
@@ -546,6 +549,7 @@ impl SeriesView {
             toolbar: true,
             insets: [0.0; 4],
             marks: Marks::default(),
+            outlines: Outlines::default(),
             loaded,
             texture: None,
             scroll: 0.0,
@@ -781,6 +785,7 @@ impl SeriesView {
             "invert": self.invert,
             "zoom": self.zoom,
             "marks": self.marks.json(),
+            "outlines": self.outlines.json(s),
             "error": self.failed(),
         })
     }
@@ -813,6 +818,7 @@ impl SeriesView {
             "gestures": self.gestures.json(),
             "zoom": self.zoom,
             "marks": self.marks.json(),
+            "outlines": self.outlines.json(s),
             "error": self.failed(),
         })
     }
@@ -820,12 +826,11 @@ impl SeriesView {
     /// Go to a mark's slice, in whichever series it is, and fit the image
     /// if the mark would be out of view.
     fn show_mark(&mut self, id: &str) -> Result<(), String> {
-        let (i, k) = self
-            .all
-            .iter()
-            .enumerate()
-            .find_map(|(i, s)| Some((i, self.marks.slice_of(id, s)?)))
+        let (i, k, agent) = self
+            .marks
+            .find(id, &self.all)
             .ok_or_else(|| format!("no mark {id} on this scan"))?;
+        self.marks.select_agent(agent.then_some(id));
         self.choose(i)?;
         self.set_index(k as i64);
         if self.zoom > 1.0 {
@@ -914,6 +919,17 @@ impl SeriesView {
                 self.ctx.request_repaint();
                 return Ok(self.marks.json());
             }
+            // The same command from an agent: its outlines are its own.
+            "marks-by-agent" => {
+                self.marks.set_agent(args, &self.all)?;
+                self.ctx.request_repaint();
+                return Ok(self.marks.agent_json(&self.all));
+            }
+            "agent-marks" => {
+                self.marks.change_agent(args)?;
+                self.ctx.request_repaint();
+                return Ok(self.marks.agent_json(&self.all));
+            }
             "draw" => {
                 let shape = args
                     .get("shape")
@@ -926,6 +942,20 @@ impl SeriesView {
             "show-mark" => {
                 let id = args.get("id").and_then(Value::as_str).ok_or("give id")?;
                 self.show_mark(id)?;
+            }
+            "outlines" => {
+                self.outlines.open(args, &self.ctx)?;
+                self.outlines.arrived(&self.all);
+                self.ctx.request_repaint();
+                return Ok(self.outlines.json(self.series()));
+            }
+            "structure" => {
+                let go = self.outlines.structure(args, &self.all[self.current])?;
+                if let Some(k) = go {
+                    self.set_index(k as i64);
+                }
+                self.ctx.request_repaint();
+                return Ok(self.outlines.json(self.series()));
             }
             "rendered" => {
                 let k = args
@@ -1254,8 +1284,12 @@ impl SeriesView {
                 Color32::WHITE,
             );
         }
+        self.outlines.arrived(&self.all);
         if in_view && tex.is_some() {
             let s = &self.all[self.current];
+            // Findings go on top: they are the reader's own.
+            self.outlines
+                .paint(&painter.with_clip_rect(view), s, self.index, img);
             self.marks
                 .paint(&painter.with_clip_rect(view), s, self.index, img);
         }
@@ -1456,6 +1490,23 @@ impl SeriesView {
             let f = ((p.y - bar.min.y) / bar.height()).clamp(0.0, 1.0);
             self.set_index((f * (n as f32 - 1.0)).round() as i64);
         }
+        // Where the published outlines are, down the bar's left edge.
+        for (i, (slices, color)) in self
+            .outlines
+            .slices(&self.all[self.current])
+            .into_iter()
+            .enumerate()
+        {
+            let x = bar.min.x + 1.0 + 3.0 * i as f32;
+            if x + 2.0 > bar.max.x {
+                break;
+            }
+            for k in slices {
+                let y = |k: usize| bar.min.y + k as f32 / n as f32 * bar.height();
+                let r = Rect::from_min_max(Pos2::new(x, y(k)), Pos2::new(x + 2.0, y(k + 1)));
+                painter.rect_filled(r, 0.0, color);
+            }
+        }
         // Where the outlines are, to scroll to.
         for (k, color) in self.marks.slices(&self.all[self.current]) {
             let y = bar.min.y + (k as f32 + 0.5) / n as f32 * bar.height();
@@ -1640,7 +1691,7 @@ impl Extension for SeriesCommands {
             "Show marks on series",
             "marks",
             obj(
-                json!({"marks": {"type": "array", "description": "Replaces those shown before; empty for none",
+                json!({"marks": {"type": "array", "description": "Replaces those you gave before; empty for none",
                     "items": {"type": "object", "required": ["id", "series", "instance", "points"], "properties": {
                         "id": {"type": "string"},
                         "series": {"type": "string", "description": "Series Instance UID"},
@@ -1652,7 +1703,18 @@ impl Extension for SeriesCommands {
                         "selected": {"type": "boolean"}}}}}),
                 &["marks"],
             ),
-            "Outline findings on the open series, each on its own slice, with a tick on the slice scrollbar. Shown only: findings themselves are kept in the project, on the server.",
+            "Outline things on the open series, each on its own slice, with its name and a tick on the slice scrollbar. Give each a name; the person sees them on the scan and, in the browser, in a list beside it. They are not saved: they go when the scan is closed. The project's findings, also shown this way, stay as they are.",
+        ));
+        r.add(with_args(
+            "series.agent-marks",
+            "Agent's marks on series",
+            "agent-marks",
+            obj(
+                json!({"visible": {"type": "boolean", "description": "Hide them, or show them again"},
+                       "remove": {"type": "array", "items": {"type": "string"}, "description": "Ids of marks to take off"}}),
+                &[],
+            ),
+            "The outlines an agent put on the open series with series.marks: each with its slice, points and pixel spacing in mm (row, column). Can hide them or take some off.",
         ));
         r.add(with_args(
             "series.draw",
@@ -1670,6 +1732,29 @@ impl Extension for SeriesCommands {
             "show-mark",
             obj(json!({"id": {"type": "string"}}), &["id"]),
             "Go to the slice a mark given to series.marks is on.",
+        ));
+        r.add(with_args(
+            "series.outlines",
+            "Show published outlines",
+            "outlines",
+            obj(
+                json!({"sources": {"type": "array", "items": {"type": "string"}, "description": "idc:<CRDC series UUID> of a mask in the Imaging Data Commons' public bucket or, on the desktop, the path of a DICOM Segmentation file. Replaces those shown before; empty for none"}}),
+                &["sources"],
+            ),
+            "Outline what others have already marked on the open series, from their published masks (DICOM Segmentation files). A mask shows only on the scan it was drawn on. Returns each mask's structures and the slices they are on; status is loading until it has been fetched. Nothing is measured, and nothing is saved.",
+        ));
+        r.add(with_args(
+            "series.structure",
+            "Show or go to structure",
+            "structure",
+            obj(
+                json!({"source": {"type": "string", "description": "One of the sources given to series.outlines"},
+                       "number": {"type": "integer", "minimum": 1, "description": "The structure's number in that mask (default: all of them)"},
+                       "on": {"type": "boolean", "description": "Show or hide it"},
+                       "go": {"type": "boolean", "description": "Go to the slice that shows most of it, and show it"}}),
+                &["source"],
+            ),
+            "Show or hide one structure of a published mask, or go to the slice that shows most of it.",
         ));
         r.add(with_args(
             "series.touch-window",

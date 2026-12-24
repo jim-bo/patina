@@ -1058,10 +1058,11 @@ impl ViewerApp {
             if let Some(e) = &s.first_error {
                 tile_problem(ui, e, st.slide_is_remote());
             }
-            if !row {
-                return;
-            }
+            // Below a problem this line is there even when empty: the card grows
+            // upwards, and would jump away from a click each time tiles are
+            // tried again or the pointer leaves the slide.
             ui.horizontal_wrapped(|ui| {
+                ui.set_min_height(ui.spacing().interact_size.y);
                 match kind.as_deref() {
                     Some("conflict") => {
                         let n = count("conflicts");

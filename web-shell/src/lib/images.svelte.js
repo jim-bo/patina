@@ -13,6 +13,9 @@ import { href } from "./router.svelte.js";
 import { viewOnly } from "./session.svelte.js";
 import { ui } from "./shell.svelte.js";
 
+/// What a slide dragged from the strip is called while it is dragged.
+export const SLIDE = "application/x-patina-slide";
+
 export const images = $state({
   /// The project they are of, once its slides are listed.
   project: null,
@@ -46,6 +49,8 @@ function siteScans(study) {
     slice: s.slice,
     window: s.window ?? null,
     picture: `/radiology/${encodeURIComponent(s.id)}.jpg`,
+    /// Masks others published for it, with who made them.
+    outlines: (s.outlines ?? []).map((o) => ({ ...o, source: `idc:${o.id}` })),
   }));
 }
 

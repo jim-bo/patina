@@ -112,8 +112,9 @@ pub(super) struct Guides {
     own_library: Option<Option<crate::project::Library>>,
     /// Whether untested workflows were offered, while a demo shows one.
     were_offered: Option<bool>,
-    /// The layers and cards that were hidden before the demo.
-    were_hidden: Option<HashSet<Layer>>,
+    /// The layers and cards that were hidden before the demo, and what
+    /// covered a hidden background.
+    were_hidden: Option<(HashSet<Layer>, crate::blackout::Fills)>,
     list: bool,
     /// The area listed first.
     area: String,
@@ -396,7 +397,7 @@ impl State {
         self.project = Some(session);
         self.project_changed();
         self.slide_qc = Default::default();
-        self.guides.were_hidden = Some(self.hidden.clone());
+        self.guides.were_hidden = Some((self.hidden.clone(), std::mem::take(&mut self.fills)));
         self.hidden
             .extend([Layer::Blackout, Layer::BlackoutFlagged]);
         self.compare.last_run = Value::Null;
@@ -443,8 +444,9 @@ impl State {
 
     /// Give the person their own library and layers back.
     fn put_back_after_guide(&mut self) {
-        if let Some(hidden) = self.guides.were_hidden.take() {
+        if let Some((hidden, fills)) = self.guides.were_hidden.take() {
             self.hidden = hidden;
+            self.fills = fills;
         }
         let Some(own) = self.guides.own_library.take() else {
             return;

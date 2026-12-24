@@ -49,7 +49,7 @@ use crate::tissue;
 
 /// The QC rules' version, kept with the results.
 pub const RULES: &str =
-    "2026-12-23b: tissue by model at 40 µm; blur, folds and pen by model at 2 µm";
+    "2026-12-24: tissue by model at 40 µm, also under pen; blur, folds and pen by model at 2 µm";
 /// Working pixel size, µm.
 pub const WORK_UM: f64 = 8.0;
 /// A pixel whose largest and smallest of R, G, B differ by this much is
@@ -74,6 +74,10 @@ pub const MIN_HOLE_MM2: f64 = 0.01;
 /// Chosen on 65 of the tissue model's training images.
 pub const LOOSE_MM2: f64 = 1.0;
 pub const LOOSE_LIKELIHOOD: f32 = 0.05;
+/// Solid ink smaller than this (mm²) is not looked under: a short thin stroke.
+const PEN_STROKE_MM2: f64 = 0.05;
+/// How far a stroke's soft edge reaches, µm.
+const PEN_EDGE_UM: f64 = 24.0;
 /// Variance of the Laplacian below which a block is blurred.
 pub const SHARP_VARIANCE: f64 = 25.0;
 /// Annotation class of the tissue outline.
@@ -264,16 +268,110 @@ fn is_stained(p: [u8; 3]) -> bool {
         && !ink::is_ink(p)
 }
 
-/// Which work pixels are tissue: what the model calls tissue, without the
-/// slide's black edge, and small loose pieces that it only half sees. At
-/// 40 µm a piece of 0.1 mm² is a few pixels across, and the model found 23 of
-/// 53 such pieces on its own training images; with these, 35.
+/// The slide's black edge and missing tiles: dark, colourless pieces that
+/// reach the image's border or are pure black. A black pen stroke is neither.
+fn black_edge(work: &[[u8; 3]], width: usize) -> Vec<bool> {
+    let dark: Vec<bool> = work
+        .iter()
+        .map(|&c| grey(&c) < f64::from(MIN_GREY) && spread(c) < MIN_SPREAD)
+        .collect();
+    let mut out = vec![false; work.len()];
+    for part in parts(&dark, width) {
+        let border = |&i: &usize| {
+            let x = i % width;
+            x == 0 || x + 1 == width || i < width || i + width >= work.len()
+        };
+        let pure = part.iter().filter(|&&i| work[i].iter().all(|&v| v <= 8));
+        if part.iter().any(border) || pure.count() * 2 >= part.len() {
+            for i in part {
+                out[i] = true;
+            }
+        }
+    }
+    out
+}
+
+/// Pen strokes, with their soft edges and what shows through them.
+fn pen_strokes(work: &[[u8; 3]], width: usize, um: f64) -> Vec<bool> {
+    let height = work.len() / width;
+    let ink: Vec<bool> = work.iter().map(|&c| ink::is_pen(c)).collect();
+    // As `ink::ink_marks`: stain that happens to be ink-coloured is scattered.
+    let not: Vec<bool> = ink.iter().map(|i| !i).collect();
+    let mut solid: Vec<bool> = ink::dilate(&not, width, height, 1)
+        .iter()
+        .map(|n| !n)
+        .collect();
+    let least = (PEN_STROKE_MM2 / (um / 1000.0).powi(2)) as usize;
+    for part in parts(&solid, width) {
+        if part.len() < least {
+            for i in part {
+                solid[i] = false;
+            }
+        }
+    }
+    let r = (PEN_EDGE_UM / um).ceil() as usize + 1;
+    ink::dilate(&solid, width, height, r)
+}
+
+/// The ways [`see_through`] looks out from under a stroke, as steps in x and
+/// y; it looks the opposite ways too.
+const LOOK: [(isize, isize); 8] = [
+    (1, 0),
+    (2, 1),
+    (1, 1),
+    (1, 2),
+    (0, 1),
+    (-1, 2),
+    (-1, 1),
+    (-2, 1),
+];
+
+/// Pen hides what is under it, so there a pixel is tissue when most of the 16
+/// ways out from under the pen end on tissue. A stroke across tissue is filled
+/// in, one across the tissue's edge gets one clean edge, and a ring drawn close
+/// round the tissue stays outside.
+fn see_through(mask: &mut [bool], pen: &[bool], width: usize) {
+    let height = mask.len() / width;
+    let mut votes = vec![0u8; mask.len()];
+    let mut end = vec![false; mask.len()];
+    for (dx, dy) in LOOK {
+        for sign in [1, -1] {
+            let (dx, dy) = (dx * sign, dy * sign);
+            // Each pixel passes on what the next one that way found, so that
+            // one has to come first.
+            let backwards = dy > 0 || (dy == 0 && dx > 0);
+            for k in 0..mask.len() {
+                let i = if backwards { mask.len() - 1 - k } else { k };
+                end[i] = if pen[i] {
+                    let x = (i % width).checked_add_signed(dx).filter(|&x| x < width);
+                    let y = (i / width).checked_add_signed(dy).filter(|&y| y < height);
+                    matches!((x, y), (Some(x), Some(y)) if end[y * width + x])
+                } else {
+                    mask[i]
+                };
+                votes[i] += u8::from(end[i]);
+            }
+        }
+    }
+    for (i, votes) in votes.into_iter().enumerate() {
+        if pen[i] {
+            mask[i] = usize::from(votes) > LOOK.len();
+        }
+    }
+}
+
+/// Which work pixels are tissue: what the model calls tissue, also under pen
+/// ([`see_through`]), without the slide's black edge, and small loose pieces
+/// that it only half sees. At 40 µm a piece of 0.1 mm² is a few pixels across,
+/// and the model found 23 of 53 such pieces on its own training images; with
+/// these, 35.
 fn find_tissue(work: &[[u8; 3]], stained: &[bool], width: usize, um: f64) -> Vec<bool> {
     let p = tissue::likelihood(work, width, um).expect("the built-in tissue model runs");
+    let edge = black_edge(work, width);
     let mut mask: Vec<bool> = p
         .iter()
-        .zip(work)
-        .map(|(&p, c)| p >= 0.5 && grey(c) >= f64::from(MIN_GREY))
+        .zip(&edge)
+        .map(|(&p, edge)| p >= 0.5 && !edge)
         .collect();
     let most = (LOOSE_MM2 / (um / 1000.0).powi(2)) as usize;
     for part in parts(stained, width) {
@@ -286,6 +384,10 @@ fn find_tissue(work: &[[u8; 3]], stained: &[bool], width: usize, um: f64) -> Vec
                 mask[i] = true;
             }
         }
+    }
+    see_through(&mut mask, &pen_strokes(work, width, um), width);
+    for (m, e) in mask.iter_mut().zip(&edge) {
+        *m &= !e;
     }
     mask
 }
@@ -756,5 +858,76 @@ mod tests {
         assert_eq!(f[0]["geometry"]["coordinates"].as_array().unwrap().len(), 2);
         assert!(Options::from_value(&json!("a lot")).is_err());
         assert!(Options::from_value(&json!(-1)).is_err());
+    }
+
+    #[test]
+    fn pen_does_not_break_up_the_tissue_outline() {
+        // Issue 307: the darkest parts of a stroke were left out as if they
+        // were the slide's black edge. 8 µm pixels, strokes 0.8 mm wide with
+        // darker and lighter streaks, as fibres show through marker.
+        let clean = slide(800, 600, 250.0, true);
+        let whole = measure(&clean, 8.0, &Options::default());
+        for ink in [[8, 14, 90], [16, 16, 20]] {
+            // Inside the tissue, across its edge, and on glass only.
+            for (x0, x1, pieces) in [(250, 550, 1), (20, 300, 1), (10, 110, 1)] {
+                let mut img = clean.clone();
+                for y in 250..350usize {
+                    for x in x0..x1 {
+                        let i = (y * 800 + x) * 3;
+                        let light = if (x + y / 3) % 23 < 9 { 2 } else { 1 };
+                        img.pixels[i..i + 3].copy_from_slice(&ink.map(|v: u8| v * light));
+                    }
+                }
+                let r = measure(&img, 8.0, &Options::default());
+                assert_eq!(r.tissue.len(), pieces, "{ink:?} {x0}: {r:?}");
+                assert_eq!(r.tissue[0].len(), 1, "no hole under the pen: {ink:?} {x0}");
+                assert!(r.ignored.is_empty(), "{ink:?} {x0}");
+                let off = (r.tissue_mm2 - whole.tissue_mm2).abs();
+                assert!(off < 0.35, "{ink:?} {x0}: {off} mm² off");
+            }
+        }
+    }
+
+    #[test]
+    fn a_thick_ring_drawn_tight_round_the_tissue_is_not_tissue() {
+        let clean = slide(800, 600, 200.0, true);
+        let whole = measure(&clean, 8.0, &Options::default());
+        let mut img = clean.clone();
+        for y in 0..600usize {
+            for x in 0..800usize {
+                let r = (x as f64 - 400.0).hypot(y as f64 - 300.0);
+                if (200.0..270.0).contains(&r) {
+                    img.pixels[(y * 800 + x) * 3..(y * 800 + x) * 3 + 3]
+                        .copy_from_slice(&[10, 20, 110]);
+                }
+            }
+        }
+        let r = measure(&img, 8.0, &Options::default());
+        assert_eq!(r.tissue.len(), 1, "{r:?}");
+        let off = (r.tissue_mm2 - whole.tissue_mm2).abs();
+        assert!(off < 0.35, "{off} mm² off");
+    }
+
+    #[test]
+    fn the_slides_black_edge_and_missing_tiles_are_not_tissue() {
+        let mut img = slide(800, 600, 250.0, true);
+        for y in 0..600usize {
+            for x in 0..800usize {
+                // A dark band through the tissue's lower part to the border,
+                // and a missing tile inside the tissue.
+                let p = if y >= 500 {
+                    [18, 18, 18]
+                } else if (350..450).contains(&x) && (200..300).contains(&y) {
+                    [0, 0, 0]
+                } else {
+                    continue;
+                };
+                img.pixels[(y * 800 + x) * 3..(y * 800 + x) * 3 + 3].copy_from_slice(&p);
+            }
+        }
+        let r = measure(&img, 8.0, &Options::default());
+        assert_eq!(r.tissue.len(), 1, "{r:?}");
+        assert_eq!(r.tissue[0].len(), 2, "the missing tile is a hole");
+        assert!(r.tissue[0][0].iter().all(|p| p[1] <= 500.0));
     }
 }

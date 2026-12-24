@@ -59,6 +59,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       everything: true
+      runners: github # nobody waits for these as for a pull request's own
 
   # The tests of every crate on macOS, on four machines (GitHub gives a free
   # account five at a time). scripts/test-plan.mjs shares them out.
@@ -289,7 +290,7 @@ jobs:
         with:
           shared-key: full-release
           save-if: false
-      - run: cargo build --release -p patina-app -p patina-server
+      - run: cargo build --release -p patina-app -p patina-server --features patina-server/postgres
       - run: cargo build --release -p patina-core --example synthetic_data
       # A tar keeps the programs executable.
       - run: tar czf release-app.tar.gz target/release/patina target/release/patina-server target/release/examples/synthetic_data
@@ -377,6 +378,10 @@ jobs:
       - name: HTML shell end to end
         if: matrix.part == 'app and browser'
         run: timeout 900 node e2e/shell/shell.mjs target/release/patina crates/patina-app/dist crates/patina-app/dist/shell
+      # The rules in docs/design.md, in the browser.
+      - name: Expected behaviour in the browser
+        if: matrix.part == 'app and browser'
+        run: timeout 600 node e2e/shell/behaviour.mjs target/release/patina crates/patina-app/dist crates/patina-app/dist/shell
       # The HTML shell on a shared server: sign-in, guests, terms of use,
       # Home, Sign out, and the viewer's Layers tray at laptop and phone
       # sizes.
@@ -408,9 +413,10 @@ jobs:
           path: e2e-out/
           if-no-files-found: warn
 
-  # deploy/on-premise as an institution would set it up, with the newest
-  # published image, not this commit's: what is tested is the setup.
+  # deploy/on-premise as an institution would set it up, with this commit's
+  # server in the newest published image.
   on-premise:
+    needs: release-app
     name: on-premise setup
     runs-on: ubuntu-latest
     steps:
@@ -419,7 +425,11 @@ jobs:
         with:
           node-version: "22"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone sqlite3
-      - run: sudo env "PATH=$PATH" timeout 600 node e2e/on-premise.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-app
+      - run: tar xzf release-app.tar.gz
+      - run: sudo env "PATH=$PATH" timeout 900 node e2e/on-premise.mjs --server target/release/patina-server
 
   layout:
     needs: [release-app, release-web]

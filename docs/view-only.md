@@ -78,6 +78,21 @@ from its channels. The live slide zooms with Ctrl or ⌘ and the scroll wheel
 slide in the web viewer, `/app/#/projects/ID/slides/ID`, on a laptop or a
 phone alike.
 
+### Recordings of the guided demos
+
+`/guides/` shows the [guided demos](guided-demos.md) as videos to watch, with
+each step to read below. `deploy/cloudflare/scripts/guides.py` makes the page
+when the site is built: the words from `guides/*.toml`, the videos from the
+recordings in `docs/img`. A new demo has to be added to `ORDER` there, and
+needs its recording; the build says so if either is missing. To see it on your
+computer (needs ffmpeg):
+
+```sh
+python3 deploy/cloudflare/scripts/guides.py deploy/cloudflare/public/guides
+```
+
+### The viewer on the site
+
 `/app/` on the site is the HTML shell around the wasm viewer (see [the
 browser build](web.md)), laid out by `deploy/cloudflare/scripts/app.sh`:
 the shell's page is `/app/index.html`, and trunk's page, the classic
@@ -142,6 +157,13 @@ as RLE or 8-bit JPEG, which the browser build decodes, with a licence that
 allows reuse. Leave out scans that show a face: one can be rebuilt from the
 slices.
 
+A series can also list `outlines`: DICOM Segmentation files others published
+for that very series, by their CRDC series UUID, with who made them (`by`,
+`made`, `doi`, `licence`). The viewer reads them from the same bucket and lists
+them under **Published outlines**. Say in `made` whether a person checked them,
+going by the publisher's own record: the file's own label can be out of date.
+`node e2e/radiology/outlines.mjs SNAPSHOT` checks them.
+
 ### Without a computer of your own
 
 `deploy/cloudflare/showcase.tsv` lists the showcase: which public slides go
@@ -160,7 +182,7 @@ each drawing tool, labelled as a demonstration), and the project's
 description. Multiplex slides are saved with the quick look's four
 channels as their display, so the web viewer opens them the same way
 rather than with every channel on. Brightfield slides get
-[slide QC](workflows.md#slide-qc)'s outlines, so visitors can black out the
+[slide QC](workflows.md#slide-qc)'s outlines, so visitors can hide the
 background. The outlines themselves stay hidden until a visitor switches on
 **Slide QC**. The annotation tour is left out, to show only its own shapes.
 

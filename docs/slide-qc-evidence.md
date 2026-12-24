@@ -35,6 +35,22 @@ A small model tells tissue from glass. It is Conflux's [CxTissueSeg](https://hug
 - **Areas in mm² are larger than in earlier versions**, because pale tissue now counts, and so do the small air spaces in lung. One airy lung slide went from 105 to 297 mm². Do not compare areas measured by different versions; `QC rules` says which version measured a slide.
 - **Colour, brightness, contrast and focus** are judged on the stained tissue only.
 
+### Under pen
+
+Dark marker used to break the outline into ragged bits, because its darkest parts were taken for the black edge of the slide. Now a spot under pen counts as tissue when most of what lies round the stroke, in 16 directions, is tissue. Strokes 0.8 mm wide were drawn on the 20 good slides of the next section, and the outline under each was compared with the outline of the same slide without pen:
+
+| Pen | On tissue: wrong before | Now | Across the tissue's edge: wrong before | Now |
+| --- | --- | --- | --- | --- |
+| Black | 49% | 9% | 33% | 10% |
+| Blue | 24% | 12% | 26% | 14% |
+| Green | 12% | 7% | 14% | 10% |
+| Red | 4% | 4% | 8% | 8% |
+
+- **Under a stroke nobody can see what is there**, so the outline is a guess from what lies beside it. Small gaps in the tissue are closed under pen.
+- **Real pen:** three of the 48 TCGA images with thick marker on or round the tissue were looked at. The outline now runs clean through the strokes, and stays out of a thick ring drawn tight round one of the pieces. That ring led to the rule above: an earlier one, simpler and about as good on drawn strokes, spread into it. So these 48 images are not a fresh test of this rule.
+- **Red pen was left as it was**, because tissue shows through it.
+- **Slides without pen** measure the same: 1963.4 mm² before and 1963.6 mm² now over the 20 slides. On the 48 TCGA images, some with pen, 97.5% of the tissue is found (97.1% before) and 3.7% of what is outlined is glass (3.8% before).
+
 ## Damage drawn on good slides
 
 Damage of a known size was drawn on 20 good public slides that were not used for training or for choosing thresholds.

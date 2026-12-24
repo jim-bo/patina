@@ -8,7 +8,8 @@
 #   docker compose up -d --scale worker=3      # more jobs at once
 #   docker compose down                        # stop; the data stays
 #
-# compose.keycloak.yaml adds a Keycloak, for a site that has none.
+# compose.keycloak.yaml adds a Keycloak, for a site that has none, and
+# compose.postgres.yaml a PostgreSQL for the records.
 #
 # COMPOSE_PROFILES in .env says which parts run here: "server,worker" for a
 # whole site, "server" alone, or "worker" alone for a computer that runs jobs
