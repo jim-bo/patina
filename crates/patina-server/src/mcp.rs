@@ -294,7 +294,7 @@ fn catalog_load_schema() -> Value {
             "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide names or file keys; all the dataset's when left out." },
             "where": { "type": "string", "description": "Only slides matching these terms, as catalog_slides takes them." },
             "filter": { "type": "string", "description": "Only slides with these words in a field." },
-            "layers": { "type": "array", "items": { "type": "string" }, "description": "Layer ids; every layer when left out, none when []." },
+            "layers": { "type": "array", "items": { "type": "string" }, "description": "Layer ids; when left out, every layer but those catalog_describe marks on_request (their files are large); none when []." },
             "phi_check": { "type": "boolean", "description": "Check the slides for PHI as they load (default false: public data is marked public_source)." }
         }),
         &["project", "id"],
@@ -1386,7 +1386,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "catalog_load",
         title: "Load a catalog dataset",
-        description: "Load a catalog dataset's slides (all, or those named or matching where/filter) into a project, streamed from where they are published, each with its case, a dataset per catalog label and the catalog's key-values; then put the dataset's annotation layers on them (all unless layers names some; [] for none): outlines become annotations, cell segmentations become detections. Public data is not checked for PHI unless phi_check is true; its slides are marked public_source. Any size may be loaded. Returns a job; poll job_status, cancel_job stops it between slides. Needs the right to organise and annotate.",
+        description: "Load a catalog dataset's slides (all, or those named or matching where/filter) into a project, streamed from where they are published, each with its case, a dataset per catalog label and the catalog's key-values; then put the dataset's annotation layers on them (all but those marked on_request, unless layers names some; [] for none): outlines become annotations, cell segmentations become detections. Public data is not checked for PHI unless phi_check is true; its slides are marked public_source. Any size may be loaded. Returns a job; poll job_status, cancel_job stops it between slides. Needs the right to organise and annotate.",
         schema: catalog_load_schema,
         read_only: false,
         to_request: |a| catalog_call(a, "load"),
@@ -1402,7 +1402,7 @@ const TOOLS: &[Tool] = &[
                     "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide names or file keys; the whole study when left out." },
                     "where": { "type": "string", "description": "Only slides matching these terms, as catalog_slides takes them." },
                     "filter": { "type": "string", "description": "Only slides with these words in a field." },
-                    "layers": { "type": "array", "items": { "type": "string" }, "description": "Layer ids whose files come too; every layer when left out, none when []." },
+                    "layers": { "type": "array", "items": { "type": "string" }, "description": "Layer ids whose files come too; when left out, every layer but those marked on_request; none when []." },
                     "folder": { "type": "string", "description": "A folder in a shared-folder storage location the server can write to, such as loc://archive/public; the server's data folder when left out." }
                 }),
                 &["id"],

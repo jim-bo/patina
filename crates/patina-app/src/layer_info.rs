@@ -227,6 +227,7 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
         "description": description,
         "made_by": made_by,
         "method": method,
+        "check": text(&run["check"]),
         "source": text(&run["source"]),
         "dataset": text(&run["dataset"]),
         "added": text(&run["time"]),
@@ -369,6 +370,7 @@ pub fn record(
 pub const FIELDS: &[(&str, &str)] = &[
     ("Made by", "made_by"),
     ("Method", "method"),
+    ("Checked", "check"),
     ("Dataset", "dataset"),
     ("Source", "source"),
     ("Added", "added"),

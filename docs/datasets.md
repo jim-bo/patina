@@ -210,6 +210,19 @@ Patina can add these to a project along with the slides.
 | `camelyon17` | Tumour contours | The CAMELYON17 team at Radboud UMC |
 | `monkey` | Monocytes and lymphocytes | The MONKEY challenge team |
 | `orion-crc` | Cells (MCMICRO single-cell table) | Lin, Chen, Campton et al. 2023 (Laboratory of Systems Pharmacology, Harvard Medical School) |
+| `tcga-blca` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-brca` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-cesc` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-coad` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-gbm` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-luad` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-lusc` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-paad` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-prad` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-read` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-skcm` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-stad` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-ucec` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
 | `tcga-uvm` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
 | `tiger` | Tissue regions and lymphocytes | The TIGER challenge team |
 

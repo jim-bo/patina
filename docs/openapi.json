@@ -16514,7 +16514,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Layer ids whose files come too; every layer when left out, none when\nempty."
+            "description": "Layer ids whose files come too; when left out, every layer but those\nmarked `on_request`; none when empty."
           },
           "folder": {
             "type": [
@@ -16625,7 +16625,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Layer ids; every layer of the dataset when left out, none when empty."
+            "description": "Layer ids; when left out, every layer of the dataset but those marked\n`on_request` (their files are large); none when empty."
           },
           "phi_check": {
             "type": "boolean",

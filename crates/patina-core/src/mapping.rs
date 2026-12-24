@@ -58,6 +58,58 @@ const MAPPINGS: &[(&str, &str)] = &[
         include_str!("../../../catalog/mappings/orion-crc.toml"),
     ),
     (
+        "tcga-blca.toml",
+        include_str!("../../../catalog/mappings/tcga-blca.toml"),
+    ),
+    (
+        "tcga-brca.toml",
+        include_str!("../../../catalog/mappings/tcga-brca.toml"),
+    ),
+    (
+        "tcga-cesc.toml",
+        include_str!("../../../catalog/mappings/tcga-cesc.toml"),
+    ),
+    (
+        "tcga-coad.toml",
+        include_str!("../../../catalog/mappings/tcga-coad.toml"),
+    ),
+    (
+        "tcga-gbm.toml",
+        include_str!("../../../catalog/mappings/tcga-gbm.toml"),
+    ),
+    (
+        "tcga-luad.toml",
+        include_str!("../../../catalog/mappings/tcga-luad.toml"),
+    ),
+    (
+        "tcga-lusc.toml",
+        include_str!("../../../catalog/mappings/tcga-lusc.toml"),
+    ),
+    (
+        "tcga-paad.toml",
+        include_str!("../../../catalog/mappings/tcga-paad.toml"),
+    ),
+    (
+        "tcga-prad.toml",
+        include_str!("../../../catalog/mappings/tcga-prad.toml"),
+    ),
+    (
+        "tcga-read.toml",
+        include_str!("../../../catalog/mappings/tcga-read.toml"),
+    ),
+    (
+        "tcga-skcm.toml",
+        include_str!("../../../catalog/mappings/tcga-skcm.toml"),
+    ),
+    (
+        "tcga-stad.toml",
+        include_str!("../../../catalog/mappings/tcga-stad.toml"),
+    ),
+    (
+        "tcga-ucec.toml",
+        include_str!("../../../catalog/mappings/tcga-ucec.toml"),
+    ),
+    (
         "tcga-uvm.toml",
         include_str!("../../../catalog/mappings/tcga-uvm.toml"),
     ),

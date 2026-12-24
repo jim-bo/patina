@@ -209,9 +209,9 @@ open, the viewer picks the shapes up straight away.
 
 | Command | What it does |
 | --- | --- |
-| `catalog.add-to-project` | also takes `layers`: ids to bring (default: all the dataset has; `[]` for none) |
-| `catalog.add-layer` | Put layers (`layers`, default all) on the open project's slides from that dataset, matched by source URL, or only on named `slides` |
-| `catalog.show` | lists the layers with their coverage |
+| `catalog.add-to-project` | also takes `layers`: ids to bring (default: all but those on request; `[]` for none) |
+| `catalog.add-layer` | Put layers (`layers`, default all but those on request, unless there are no others) on the open project's slides from that dataset, matched by source URL, or only on named `slides` |
+| `catalog.show` | lists the layers with their coverage, size and whether they come only on request |
 
 A layer in the entry:
 
@@ -257,6 +257,25 @@ nuclei per slide, 12.7 GB for the 62.
   MD5, and kept; adding it again reads the copy there. Reading 177,000
   nuclei takes about 0.1 s.
 
+**Thirteen more TCGA studies** have the same layer: BLCA, BRCA, CESC, COAD,
+GBM, LUAD, LUSC, PAAD, PRAD, READ, SKCM, STAD and UCEC, 6,003 slides and
+1.8 TB of files in all. Their slides stream from IDC, so the outlines go on
+the very images they were drawn on. A test checks each one's image and size
+against the entry's slides.
+
+- **They come when asked for.** Tick **Nuclei** on the dataset's page, or name
+  the layer (`"layers": ["nuclei"]`, or `patina catalog keep tcga-paad --layer
+  nuclei`). Otherwise adding slides or keeping a copy leaves them out: all of
+  TCGA-BRCA's are 238 GB. `on_request = true` in the entry says so.
+- **The makers' own check comes along.** They sampled every slide of ten of
+  these cancers, and marked 561 of the 5,022 as not acceptable. They did not
+  check COAD, READ, STAD and UVM slide by slide, and say those outlines are not
+  as good. The layer's details say which a slide is (**Checked**), from the
+  list published with the outlines; it is the `check` column of the table.
+- **155 slides have too many.** A project can't keep more than about 3.5
+  million nuclei on a slide yet. Such a slide is added without them, with the
+  reason, before anything is downloaded.
+
 The layer in `catalog/tcga-uvm.toml`:
 
 ```toml
@@ -274,8 +293,9 @@ licence = "CC-BY-4.0"
 The layer table comes from `scripts/make-idc-layer-table.py <collection>
 <analysis result> <out.tsv>` (idc-index-data plus its `ann_index` and
 `ann_group_index` tables): one row per annotation series with `series`,
-`case`, `slide`, `size`, `annotations`, `graphic`, `image_series`, `width` and
-`height`. The DICOM reader (`patina_slide::read_annotations`) takes 2D
+`case`, `slide`, `size`, `annotations`, `graphic`, `image_series`, `width`,
+`height` and `check`. `scripts/make-idc-entries.py` then writes the layer into
+the entry of a collection that has such a table. The DICOM reader (`patina_slide::read_annotations`) takes 2D
 annotations in explicit or implicit VR little endian: points, polylines,
 polygons, rectangles and ellipses, single or double precision coordinates,
 and per-annotation measurements. 3D (slide coordinate) annotations are
@@ -453,7 +473,7 @@ loads datasets with the same answers the desktop gives (both use
 | `catalog_load` | `POST /projects/{p}/catalog/{id}/load` | load slides and layers into the project, as a job |
 
 `catalog_plan` and `catalog_load` take `slides` (names or keys), `where`,
-`filter`, `layers` (ids; all when left out, none when `[]`) and `phi_check`.
+`filter`, `layers` (ids; all but those on request when left out, none when `[]`) and `phi_check`.
 The load is a server job (`catalog_load`): `job_status` follows it and
 `cancel_job` stops it between slides. It registers the slides 25 at a time
 as `patina catalog add` does (case, a dataset per label, the catalog's
@@ -632,8 +652,8 @@ in `licence_note`. ACC, often called small, is not: 295 slides and 415 GB.
 IDC's DICOM copies of the same slides stream too (below). TCGA-UVM's
 diagnostic slides are linked to their IDC copies by slide barcode, which
 brings IDC's nuclei outlines onto them (see "Nuclei from the Imaging Data
-Commons" above). IDC's nuclei set covers 14 TCGA studies, but not CHOL or
-DLBC.
+Commons" above). The other studies that have them stream from IDC. CHOL and
+DLBC have none.
 
 ### Imaging Data Commons (`idc`)
 
@@ -870,11 +890,9 @@ overview levels differ because wsi-rs builds them another way.
 
 ## Not built yet
 
-- **More nuclei layers.** IDC's Pan-Cancer nuclei cover 14 TCGA studies
-  (BLCA, BRCA, CESC, COAD, GBM, LUAD, LUSC, PAAD, PRAD, READ, SKCM, STAD, UCEC,
-  UVM); only UVM has them here. Each other TCGA entry gets its layer from
-  one run of `scripts/make-idc-layer-table.py`. TIL maps need an overlay kind
-  of layer.
+- **Slides with more than about 3.5 million nuclei**
+  ([issue 420](https://github.com/jim-bo/patina/issues/420)).
+- **TIL maps.** They need an overlay kind of layer.
 
 - **The test corpus on the catalog.** `test-corpus/corpus.toml` still uses
   `scripts/fetch-corpus.py`. Moving it needs an `https` file-list adapter,
