@@ -773,6 +773,32 @@ try {
       await page.getByText(`Already in ${mine}.`).waitFor({ timeout: 30000 });
       await page.getByRole("button", { name: "Close", exact: true }).click();
 
+      // Slides added while the project's page is elsewhere: when it opens,
+      // it does not say that it is empty.
+      const second = `Second${tag}`;
+      await page.goto(`${siteOrigin}/app/#/`);
+      await page.getByLabel("Name of the new project").fill(second);
+      await page.getByRole("button", { name: "New project" }).click();
+      await page.getByText(/No slides yet/).waitFor({ timeout: 10000 });
+      await page.getByRole("link", { name: "Add slides from the data catalog" }).click();
+      await page.getByRole("link", { name: /Made-up tissue/ }).click();
+      await page.getByRole("checkbox", { name: "Tick MADE-UP-1" }).check();
+      await page.getByRole("button", { name: `Add to ${second}` }).click();
+      await page.getByText(`Added 1 slide to ${second}.`).waitFor({ timeout: 30000 });
+      const { project: secondId } = await page.getByRole("link", { name: "Open it there" }).evaluate((a) => ({ project: a.hash.split("/")[2] }));
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      const lists = new RegExp(`/projects/${secondId}/slides$`);
+      let caught;
+      const asked = new Promise((ok) => (caught = ok));
+      await page.route(lists, (route) => caught(route));
+      await page.evaluate((id) => (location.hash = `#/projects/${id}`), secondId);
+      const list = await asked;
+      await page.waitForTimeout(300);
+      check(!(await page.getByText(/No slides yet/).count()), "a project with slides says it has none while its list loads");
+      await list.continue();
+      await page.unroute(lists);
+      await page.locator("a.tile").getByText("MADE-UP-1").waitFor({ timeout: 10000 });
+
       // Home shows it first; then it is deleted.
       await page.goto(`${siteOrigin}/app/#/`);
       const card = page.getByRole("link", { name: new RegExp(`^${mine}`) });

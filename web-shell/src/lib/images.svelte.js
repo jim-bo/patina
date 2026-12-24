@@ -25,6 +25,8 @@ export const images = $state({
   error: null,
   /// The project that isn't there, or isn't shared with this person.
   missing: null,
+  /// Its list is being read, so what is here may be old.
+  loading: false,
 });
 
 let publicScans = null;
@@ -135,6 +137,7 @@ let asked = 0;
 /// Read what `project` holds into `images` (and `ui.slides`).
 export async function loadImages(project) {
   const mine = ++asked;
+  images.loading = true;
   if (images.project !== project) Object.assign(images, { project: null, scans: [], patients: [], error: null, missing: null });
   try {
     const [found, scans] = await Promise.all([
@@ -160,6 +163,8 @@ export async function loadImages(project) {
     if (mine !== asked) return;
     if (e.status === 404 || e.status === 403) images.missing = project;
     else images.error = String(e.message || e);
+  } finally {
+    if (mine === asked) images.loading = false;
   }
 }
 
