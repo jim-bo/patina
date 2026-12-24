@@ -140,7 +140,7 @@ fn panes_link_physically_and_by_screen() {
     two_panes(&mut h, &dir);
     let s = run(&mut h, "compare.state", json!({}));
     assert_eq!(s["layout"], json!([1, 2]));
-    assert_eq!(pane(&s, 1)["name"], "Synthetic slide (moved)");
+    assert_eq!(pane(&s, 1)["name"], "patina:demo-moved");
 
     run(
         &mut h,
@@ -626,6 +626,52 @@ fn lens_shows_the_other_slide_from_either_pane() {
     assert_eq!(s["lens"]["pane"], 1);
     settle(&mut h);
     snapshot(&mut h, "compare_lens_second_pane");
+}
+
+/// Whether `words` are painted anywhere, as the pane headers and the lens's
+/// label are: a screen reader has no control for them.
+fn painted(h: &Harness<'_, ViewerApp>, words: &str) -> bool {
+    fn holds(s: &egui::Shape, words: &str) -> bool {
+        match s {
+            egui::Shape::Vec(all) => all.iter().any(|s| holds(s, words)),
+            egui::Shape::Text(t) => t.galley.text().contains(words),
+            _ => false,
+        }
+    }
+    h.output().shapes.iter().any(|s| holds(&s.shape, words))
+}
+
+/// Issue 429: the image's own name can be a code.
+#[test]
+fn headers_and_lens_use_the_projects_names() {
+    let dir = temp_dir("compare-names");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let (stained, multiplex) = stained_and_multiplex(&mut h, &dir);
+    for (slide, name) in [(&stained, "Case 1 H&E"), (&multiplex, "Case 1 mIF")] {
+        run(
+            &mut h,
+            "project.update-slide",
+            json!({"slide": slide, "name": name}),
+        );
+    }
+    // The lens over each slide names the other one.
+    for (pane, other) in [(0, "Case 1 mIF"), (1, "Case 1 H&E")] {
+        run(
+            &mut h,
+            "compare.lens",
+            json!({"mode": "registered", "pane": pane, "at": [2000.0, 2000.0]}),
+        );
+        settle(&mut h);
+        assert!(painted(&h, "1: Case 1 mIF  ·  link"), "the pane header");
+        assert!(painted(&h, &format!("{other}\n")), "the lens's label");
+    }
+
+    run(&mut h, "compare.overlay", json!({"slide": multiplex}));
+    let s = run(&mut h, "compare.state", json!({}));
+    assert_eq!(s["panes"][0]["name"], "Case 1 H&E");
+    assert_eq!(s["panes"][1]["name"], "Case 1 mIF");
+    assert_eq!(s["overlay"]["name"], "Case 1 mIF");
 }
 
 /// Check alignments: the pairs in the order to look at them, a picture of

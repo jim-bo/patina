@@ -490,8 +490,8 @@ impl ViewerApp {
         let several = shown.len() > 1;
         for (w, place) in shown {
             let st = &mut self.state;
+            let name = st.name_on_canvas(w).unwrap_or_default();
             let Some(s) = st.on_canvas(w) else { continue };
-            let name = s.info().name.clone();
             let (mut title, count) = if s.info().channels.is_rgb() {
                 ("Brightness and colour".to_owned(), String::new())
             } else {
