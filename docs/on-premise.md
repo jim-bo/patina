@@ -127,11 +127,10 @@ The names in `config/storage.toml` must be that server's names for the same
 storage. The worker only calls out, so it needs no open port. The server itself
 must be able to read the slides too, to show them.
 
-How the parts can be spread over a site and a cloud, and what is still missing,
-is in the [plan](https://github.com/jim-bo/patina/blob/main/planning/on-premise.md).
+What comes next is in the [plan](https://github.com/jim-bo/patina/blob/main/planning/on-premise.md).
 
 ## Not yet
 
 - A GPU build of the image. Workers use the processor.
 - More than one server at a time. The databases are files on one computer.
-- A server on site that shows slides for a main server in a cloud.
+- Combining a site with a Patina server in a cloud, beyond the above.

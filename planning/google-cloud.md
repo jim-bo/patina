@@ -108,8 +108,8 @@ Prices are list prices for Iowa from 2026-12-23
 ([storage](https://cloud.google.com/storage/pricing),
 [Memorystore](https://cloud.google.com/memorystore/valkey/pricing)).
 
-How a site and Google Cloud can share the work is in
-[On premise](on-premise.md).
+The version that needs no cloud is planned in [On premise](on-premise.md).
+Combining the two waits until both work.
 
 ## The first test
 
