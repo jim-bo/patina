@@ -77,7 +77,7 @@ fn props(extra: Value) -> Value {
 fn need(v: &dyn Viewer) -> Result<&Detections, String> {
     let d = v.detections().ok_or("no slide open")?;
     if d.is_empty() {
-        return Err("no detections: run Analyze > Cell detection first".into());
+        return Err("no detections: run Analyze > Detect cells first".into());
     }
     Ok(d)
 }
@@ -1025,7 +1025,7 @@ fn register(r: &mut Registry) {
                 let (actor, now) = (v.actor(), v.now());
                 let d = v.detections_mut().ok_or("no slide open")?;
                 if d.is_empty() {
-                    return Err("no detections: run Analyze > Cell detection first".into());
+                    return Err("no detections: run Analyze > Detect cells first".into());
                 }
                 let set = match &q {
                     Some(q) => eval(d, q)?,

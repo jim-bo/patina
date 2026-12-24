@@ -9,7 +9,7 @@ research this is "coordinated multiple views" with "brushing and linking";
 tools it borrows from (Facetto, Scope2Screen, Mantis Viewer, Vitessce,
 TissUUmaps, QuPath's density maps).
 
-It needs detections (Analyze > Cell detection) and works best with
+It needs detections (Analyze > Detect cells) and works best with
 compartment measurements and gates from [multiplex.md](multiplex.md), but any
 measurement column can be plotted, including H&E nucleus measurements.
 

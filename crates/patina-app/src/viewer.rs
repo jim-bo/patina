@@ -2862,8 +2862,17 @@ impl State {
         });
         if job.status.state == "done" {
             if same {
+                let before = self.slide.as_ref().map(|s| s.detections.clone());
                 match self.reload_detections() {
                     Ok(()) => {
+                        if let (Some(before), Some(s)) = (before, &self.slide) {
+                            let label = if job.status.kind == "detect" {
+                                "Find cells".to_owned()
+                            } else {
+                                format!("Measure {}", history::cells(s.detections.len()))
+                            };
+                            self.remember_swapped(label, before);
+                        }
                         self.hidden.remove(&Layer::Detections);
                         if job.status.kind == "detect" {
                             self.hidden.remove(&Layer::MeasurementPanel);
@@ -3067,8 +3076,10 @@ impl State {
                 .filter(|s| Arc::ptr_eq(&s.source, &run.source))
             {
                 Some(s) => {
+                    let before = s.detections.clone();
                     let (cells, columns) =
                         crate::multiplex_ui::MeasureRun::finish(&run.ids, &mut s.detections, out);
+                    self.remember_swapped(format!("Measure {}", history::cells(cells)), before);
                     self.notice = Some(Notice::news(format!(
                         "Measured {columns} values in {cells} cells in {secs:.1} s"
                     )));
@@ -3113,7 +3124,11 @@ impl State {
                 let summary = out.run.clone();
                 if same {
                     let s = self.slide.as_mut().expect("checked");
+                    let before = s.detections.clone();
                     let n = analysis::apply(&mut s.detections, &run.region, out);
+                    if n > 0 || s.detections.len() != before.len() {
+                        self.remember_swapped(format!("Find {}", history::cells(n)), before);
+                    }
                     self.notice = Some(Notice::news(format!(
                         "{}: {n} objects in {secs:.1} s",
                         run.label
@@ -4865,6 +4880,11 @@ impl Viewer for State {
         if self.analysis.is_some() || self.measure.is_some() {
             return Err("analysis is running on this computer; wait or cancel it first".into());
         }
+        // Undo has to know all that the slide had before.
+        if self.detections_loading() {
+            return Err("this slide's cells are still loading; try again in a moment".into());
+        }
+        self.ensure_measurements();
         // The server works on what it has stored: save edits first.
         self.project_autosave(f64::INFINITY, true);
         let p = self.project.as_ref().ok_or("no project is open")?;
@@ -9346,6 +9366,8 @@ impl ViewerApp {
             "messages": s.toasts.page_json(s.undo_step()),
             "slide": slide,
             "panes": panes,
+            // Going to Compare brings back the slides it had.
+            "compare_kept": s.compare_is_kept(),
             // The pane last pressed: the zoom and the overview map are its.
             "active": s.active_pane_json(),
             "main_place": s.shown_slides().first().map(|(_, place)| place.clone()),
@@ -12779,7 +12801,7 @@ impl State {
                     self.work_mode("leave", &serde_json::json!({}))?;
                 }
                 Mode::Compare => {
-                    self.compare_op_inner("layout", &serde_json::json!({"rows": 1, "cols": 1}))?;
+                    self.leave_compare()?;
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 Mode::Figure => {
@@ -12801,7 +12823,7 @@ impl State {
             Mode::Slide | Mode::Annotate => {}
             Mode::Compare => {
                 if self.compare.pane_count() < 2 {
-                    self.compare_op_inner("layout", &serde_json::json!({"rows": 1, "cols": 2}))?;
+                    self.enter_compare()?;
                 }
             }
             Mode::Explore => {

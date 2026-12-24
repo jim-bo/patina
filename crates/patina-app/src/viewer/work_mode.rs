@@ -230,10 +230,13 @@ impl State {
         let mut m = ReviewMode::new(server.as_deref(), workflow.as_deref(), &w, LOCAL_NAME);
         m.order(self.prefs.review_risk_first());
         if m.cases.is_empty() {
-            return Err(match &workflow {
-                Some(x) => format!("no cases of workflow {x} are yours"),
-                None => "My work has no cases for you there".to_owned(),
-            });
+            if let Some(x) = &workflow {
+                return Err(format!("no cases of workflow {x} are yours"));
+            }
+            // Nothing failed: there is just nothing to do.
+            let none = "Nothing to review: no cases are waiting for you.";
+            self.notify(none.to_owned());
+            return Ok(json!({ "active": false, "message": none }));
         }
         // A tag queue and review mode would both move on after a decision.
         self.review = None;

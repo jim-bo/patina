@@ -16,8 +16,9 @@ click = "Detect cells…"
 see = ["Region:"]
 
 [[steps]]
-click = "Run"
+click = "Detect cells"
 expect = { analysis = "done" }
 # The table of cells opens under the slide, which takes room from it.
-only = ["analysis", "detections", "hidden_layers", "canvas", "clear", "visible_rect", "overview_rect", "compare.panes.0.rect"]
-see = ["Detect more…"]
+only = ["analysis", "detections", "hidden_layers", "canvas", "clear", "visible_rect", "overview_rect", "compare.panes.0.rect", "undo"]
+see = ["Detect cells…"]
+not_see = ["No cells on this slide yet"]

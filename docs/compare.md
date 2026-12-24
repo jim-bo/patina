@@ -27,6 +27,9 @@ makes the pane it is already in the active one. It never replaces a slide: drag
 one onto a full pane to do that. `compare.select-pane {"pane": 1}` makes a pane
 active.
 
+Going to another task and back keeps the panes, their views and how they move
+together, until you open another slide.
+
 ### Channels and brightness of each slide
 
 The Compare card has a section for every slide on the canvas ("Left:

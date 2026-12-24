@@ -516,7 +516,9 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
                 .on_hover_text("Thumbnail size")
                 .accessible_name("Thumbnail size");
         }
-        ui.weak(format!("{} of {}", p.visible.len(), p.slides.len()));
+        // In one piece: on a line of its own where it doesn't fit.
+        let count = format!("{} of {}", p.visible.len(), p.slides.len());
+        ui.add(egui::Label::new(egui::RichText::new(count).weak()).extend());
     });
     // The stacked conditions, one chip each.
     let mut remove_tag = None;
@@ -1175,13 +1177,8 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
         // Workflow runs on this computer: slide QC and the like, with the
         // person at the desk as the reviewer.
         let setup_id = ui.scope_id().with(("workflow-setup", "local"));
-        // The library does PHI review without a run, so there is nothing
-        // to set up until other (experimental) templates are offered.
-        let can_set_up = patina_core::workflow::offered()
-            .iter()
-            .any(|t| t.runnable() && t.id != patina_core::workflow::PHI_REVIEW);
         ui.horizontal(|ui| {
-            if can_set_up
+            if crate::work_ui::can_set_up()
                 && ui
                     .button("Set up workflow…")
                     .on_hover_text("Run a workflow, such as slide QC, on this project's slides")
@@ -1227,10 +1224,17 @@ fn section(ui: &mut Ui, title: &str) {
 }
 
 fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit>) {
-    if p.ui.draft_for.as_deref() != Some(&s.id) {
+    let other = p.ui.draft_for.as_deref() != Some(&s.id);
+    if other {
         p.ui.draft_for = Some(s.id.clone());
         p.ui.name.clone_from(&s.name);
         p.ui.description.clone_from(&s.description);
+    }
+    // These two come from the file, which may be read only after the slide
+    // was selected.
+    let read = s.pixel_size.is_some() || !s.channel_names.is_empty();
+    if other || (read && !p.ui.draft_read) {
+        p.ui.draft_read = read;
         p.ui.pixel_size = s.pixel_size.map_or(String::new(), |[x, y]| {
             if (x - y).abs() < 1e-12 {
                 short_number(x)
@@ -1348,10 +1352,16 @@ fn slide_details(ui: &mut Ui, p: &mut Session, s: &Slide, pending: &mut Vec<Edit
                     let l = ui.label("Channels");
                     let r = ui
                         .add(
-                            egui::TextEdit::singleline(&mut p.ui.channel_names)
+                            // Every name shows: the field grows with them.
+                            egui::TextEdit::multiline(&mut p.ui.channel_names)
+                                .desired_rows(1)
+                                .return_key(None)
                                 .desired_width(field),
                         )
                         .labelled_by(l.id);
+                    if r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        r.surrender_focus();
+                    }
                     if r.lost_focus() {
                         let names = split_commas(&p.ui.channel_names);
                         if names != s.shown_channel_names() && names.len() == s.channel_names.len()

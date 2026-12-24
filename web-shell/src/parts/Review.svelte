@@ -37,8 +37,13 @@
     <div class="steps" aria-hidden="true">{#each list as x (x.id)}<i class={{ now: sel.has(x.id), yes: !!featureClass(x) }}></i>{/each}</div>
   {/if}
   {#if f}
-    <p class="ask"><b>{featureName(f)}</b> is labelled <b>{featureClass(f) ?? "with no class"}</b>.</p>
-    <p class="facts">Is it right? Change its class on the right, or redraw it, then go on.</p>
+    <p class="ask">{#if featureName(f) === featureClass(f)}This one{:else}<b>{featureName(f)}</b>{/if} {#if featureClass(f)}is labelled <b>{featureClass(f)}</b>{:else}has no class{/if}.</p>
+    {#if ui.phone}
+      <p class="facts">Is it right? If not, change it, then go on.</p>
+      <button class="quiet" onclick={() => (ui.sheet = false)}>Change its class</button>
+    {:else}
+      <p class="facts">Is it right? Change its class on the right, or redraw it, then go on.</p>
+    {/if}
   {:else if list.length}
     <button class="primary" onclick={() => step(0)}>Start with the first</button>
   {:else}

@@ -19,7 +19,7 @@ cargo test -p patina-app --features ext-example --test analysis
 | Thing | Trait or type | Where it appears |
 | --- | --- | --- |
 | A command | `patina_api::Command` | Its menu, its shortcut, `--automation run <id>`, MCP tool `<id>` with `.` and `-` as `_` |
-| A cell or object detector | `patina_api::Detector` | Analyze > Cell detection, `analysis.detectors`, `analysis.detect` |
+| A cell or object detector | `patina_api::Detector` | Analyze > Detect cells, `analysis.detectors`, `analysis.detect` |
 
 New drawing tools are not pluggable yet. Exporters and importers are commands that read or write files (see
 `example.class-counts` below, and `detections.export-csv` in

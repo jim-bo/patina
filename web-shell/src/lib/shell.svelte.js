@@ -147,8 +147,9 @@ async function enter(id) {
   const want = MODE[id];
   const now = viewer.page?.mode;
   if (now === want) return;
-  if (id === "compare") return; // Compare starts when a second slide is picked.
-  // Leaving Compare closes the second pane; Annotate falls back to the
+  // Compare starts when a second slide is picked, or as it was left.
+  if (id === "compare" && !viewer.page?.compare_kept) return;
+  // Leaving Compare puts the second pane away; Annotate falls back to the
   // slide mode on viewers that don't have it.
   if (want === "annotate" && noAnnotateMode) return void (now !== "slide" && run("view.mode", { mode: "slide" }).catch(() => {}));
   await run("view.mode", { mode: want }).catch(() => {
@@ -184,6 +185,9 @@ export const QC_WORDS = { Ignored: "Too small to measure" };
 const sizes = (f) => f.properties?.patina?.measurements ?? f.properties?.patina ?? {};
 export const areaUm2 = (f) => sizes(f).area_um2 ?? sizes(f)["area_µm2"];
 export const areaText = (um) => (!um ? "" : um >= 1e6 ? `${(um / 1e6).toFixed(2)} mm²` : `${Math.round(um).toLocaleString()} µm²`);
+/// A measurement's name as people write it: its compartment goes without
+/// saying, and µm² for the µm^2 of the file.
+export const columnName = (c) => c.replace(/^(Cell|Nucleus|Cytoplasm|Membrane): /, "").replace("^2", "²");
 export function area(f) {
   const um = areaUm2(f), m = sizes(f);
   if (um) return areaText(um);

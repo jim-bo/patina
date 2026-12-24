@@ -196,7 +196,9 @@ pub struct Detections {
 /// at one time ([`Detections::marks`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Marks {
-    next_id: u64,
+    /// The last cell. Ids go up and are used once, so with the number of
+    /// cells it says which cells these are.
+    last_id: Option<u64>,
     pub gating: Option<crate::multiplex::Gating>,
     pub populations: Vec<crate::explore::Population>,
     /// The classes there are, and which one each cell has.
@@ -207,7 +209,7 @@ impl Marks {
     /// Whether both are of the same cells, so one can take the other's
     /// place.
     pub fn same_cells(&self, other: &Self) -> bool {
-        self.next_id == other.next_id && self.classes.1.len() == other.classes.1.len()
+        self.last_id == other.last_id && self.classes.1.len() == other.classes.1.len()
     }
 }
 
@@ -400,7 +402,7 @@ impl Detections {
             })
             .collect();
         Marks {
-            next_id: self.next_id,
+            last_id: self.items.last().map(|d| d.id),
             gating: self.gating.clone(),
             populations: self.explore.populations.clone(),
             classes: (names, of),
@@ -411,7 +413,7 @@ impl Detections {
     /// with nothing changed, when cells were added or removed since.
     pub fn set_marks(&mut self, marks: &Marks) -> bool {
         let (names, of) = &marks.classes;
-        if marks.next_id != self.next_id || of.len() != self.items.len() {
+        if marks.last_id != self.items.last().map(|d| d.id) || of.len() != self.items.len() {
             return false;
         }
         for (d, c) in self.items.iter_mut().zip(of) {
@@ -1895,5 +1897,12 @@ mod tests {
         assert_eq!(d.to_csv("a", None), csv);
         assert!(d.marks() == marks);
         assert!(d.generation() > generation && d.cell_selection_rev() > rev);
+        // Cells found meanwhile and taken off again change nothing (#450).
+        let before = d.clone();
+        d.append(&[], vec![(Detection::default(), vec![])]);
+        assert!(!d.marks().same_cells(&marks));
+        let more = d.exchange(before);
+        assert!(d.marks() == marks && d.set_marks(&marks));
+        assert!(!more.marks().same_cells(&marks));
     }
 }

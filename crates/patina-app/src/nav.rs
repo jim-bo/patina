@@ -661,7 +661,7 @@ impl Extension for NavCommands {
             .describe("Show or hide the Help panel: the manual's page for the place or Viewer mode shown (Projects, Compare, Explore, Figure, Review mode, Work…), bundled with the app, with a link to the manual online."),
         );
         r.add(
-            Command::new("go.find-command", "Find a command…", Menu::Go, |v| {
+            Command::new("go.find-command", "Find anything…", Menu::Go, |v| {
                 let _ = v.go("palette");
             })
             .shortcut(Modifiers::COMMAND, Key::K)

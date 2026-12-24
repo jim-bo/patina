@@ -245,6 +245,8 @@ fn project_tabs_hold_results_figures_workflows_and_details() {
             .is_none()
     );
     h.get_by_label_contains("No workflow set up yet");
+    // It names no button that isn't there: Details has none to set one up.
+    assert!(h.query_by_label_contains("Set up workflow").is_none());
 
     // Details: what the right panel shows with nothing selected.
     run(&mut h, "go.projects", json!({ "tab": "details" }));
@@ -343,7 +345,7 @@ fn command_search_finds_and_runs_a_command() {
     settle(&mut h);
     let field = || {
         egui_kittest::kittest::By::new()
-            .label("Find a command")
+            .label("Find anything")
             .role(egui::accesskit::Role::TextInput)
     };
     h.get(field()).type_text("zoom in");

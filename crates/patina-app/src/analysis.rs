@@ -168,7 +168,7 @@ fn register(r: &mut Registry) {
     r.add(
         Command::new(
             "analysis.detect-dialog",
-            "Cell detection…",
+            "Detect cells…",
             Menu::Analyze,
             |v| v.request_analysis_dialog("detect"),
         )
@@ -1444,21 +1444,19 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
     });
     ui.separator();
     if dets.is_empty() {
-        ui.weak(
-            "No detections yet. Select an area annotation and choose Analyze > Cell detection.",
-        );
+        ui.weak("No detections yet. Select an area annotation and choose Analyze > Detect cells.");
         return edits;
     }
-    let f = state.filter.to_lowercase();
+    let f = state.filter.to_lowercase().replace("^2", "²");
     let cols: Vec<usize> = (0..dets.columns().len())
-        .filter(|&c| f.is_empty() || dets.columns()[c].to_lowercase().contains(&f))
+        .filter(|&c| f.is_empty() || shown_name(&dets.columns()[c]).to_lowercase().contains(&f))
         .collect();
     let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
     // Each column is as wide as its heading (within limits) and keeps one
     // number of decimals all the way down, right-aligned, so values line up.
     let widths: Vec<f32> = cols
         .iter()
-        .map(|&c| header_width(ui, &dets.columns()[c]))
+        .map(|&c| header_width(ui, &shown_name(&dets.columns()[c])))
         .collect();
     let decimals: Vec<usize> = cols.iter().map(|&c| column_decimals(dets, c)).collect();
     egui::ScrollArea::horizontal().show(ui, |ui| {
@@ -1479,7 +1477,8 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
                         let s = &stats[c];
                         let dp = decimals[k];
                         ui.horizontal(|ui| {
-                            cell(ui, &s.name, 240.0, false, false).on_hover_text(&s.name);
+                            let name = shown_name(&s.name);
+                            cell(ui, &name, 240.0, false, false).on_hover_text(&*name);
                             cell(ui, &s.count.to_string(), COL_W, false, true);
                             // The mean and spread of a whole-number column
                             // still need a decimal.
@@ -1501,8 +1500,8 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
             cell(ui, "#", 56.0, true, true);
             cell(ui, "Class", COL_W, true, false);
             for (k, &c) in cols.iter().enumerate() {
-                cell(ui, &dets.columns()[c], widths[k], true, true)
-                    .on_hover_text(&dets.columns()[c]);
+                let name = shown_name(&dets.columns()[c]);
+                cell(ui, &name, widths[k], true, true).on_hover_text(&*name);
             }
         });
         let selected = dets.selected();
@@ -1546,6 +1545,15 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
             });
     });
     edits
+}
+
+/// A measurement's name as people write it: µm² for the µm^2 of the column.
+pub fn shown_name(column: &str) -> std::borrow::Cow<'_, str> {
+    if column.contains("^2") {
+        column.replace("^2", "²").into()
+    } else {
+        column.into()
+    }
 }
 
 /// A column wide enough for its heading, from [`COL_W`] to twice that;
@@ -1728,7 +1736,7 @@ pub fn dialog(
     let mut open = !crate::dialog::escape(ctx);
     let mut run = None;
     let mut cancel = false;
-    crate::dialog::window("Cell detection", ctx)
+    crate::dialog::window("Detect cells", ctx)
         .open(&mut open)
         .resizable(false)
         .default_width(380.0)
@@ -1829,7 +1837,7 @@ pub fn dialog(
                 go = ui
                     .add_enabled(
                         ok && !d.detector.is_empty(),
-                        crate::theme::primary_button("Run"),
+                        crate::theme::primary_button("Detect cells"),
                     )
                     .clicked();
                 if ui.button("Cancel").clicked() {

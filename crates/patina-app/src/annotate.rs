@@ -658,8 +658,21 @@ pub fn paint(
         }
         // Names after every shape, so a later shape's fill (a pixel
         // classifier's regions, say) never covers an earlier one's name.
+        // None covers another: the selected choose their place first, then
+        // the biggest. One with nowhere to go waits until you zoom in.
+        let size = |a: &Annotation| {
+            let b = a.shape.bounds();
+            (b[2] - b[0]) * (b[3] - b[1])
+        };
+        shown.sort_by(|a, b| {
+            let picked = |a: &Annotation| set.is_selected(&a.id);
+            (picked(b), size(b))
+                .partial_cmp(&(picked(a), size(a)))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let mut taken = Vec::new();
         for a in shown {
-            draw_label(painter, a, vp, screen, opts);
+            draw_label(painter, a, vp, screen, opts, &mut taken);
         }
     }
     // Live previews.
@@ -675,7 +688,7 @@ pub fn paint(
                     let mut a = a.clone();
                     a.shape.translate(offset[0], offset[1]);
                     draw_annotation(painter, &a, set, vp, screen, it.opacity, opts, true);
-                    draw_label(painter, &a, vp, screen, opts);
+                    draw_label(painter, &a, vp, screen, opts, &mut Vec::new());
                 }
             }
         }
@@ -684,7 +697,7 @@ pub fn paint(
                 let mut a = a.clone();
                 a.shape.move_vertex(*index, *pos);
                 draw_annotation(painter, &a, set, vp, screen, it.opacity, opts, true);
-                draw_label(painter, &a, vp, screen, opts);
+                draw_label(painter, &a, vp, screen, opts, &mut Vec::new());
             }
         }
         Some(Drawing::Box { tool, start, end }) => {
@@ -901,13 +914,15 @@ fn big_enough_for_name(a: &Annotation, vp: &Viewport, screen: Rect) -> bool {
 }
 
 /// Draw an annotation's name, or its decision-sheet label, on a dark box
-/// at its centre.
+/// at its centre; above or below it where one of the boxes in `taken` is in
+/// the way. A name with no free place is left out, a label never is.
 fn draw_label(
     painter: &egui::Painter,
     a: &Annotation,
     vp: &Viewport,
     screen: Rect,
     opts: &PaintOptions,
+    taken: &mut Vec<ERect>,
 ) {
     let map = |p: &Pt| to_screen(vp, screen, *p);
     let label = opts
@@ -933,16 +948,32 @@ fn draw_label(
         let size = galley.size() + 2.0 * pad;
         let bounds = painter.clip_rect().shrink(4.0);
         let shape_rect = ERect::from_two_pos(map(&[b[0], b[1]]), map(&[b[2], b[3]]));
-        let mut r = ERect::from_center_size(c, size);
         if !shape_rect.intersects(painter.clip_rect()) {
             return;
         }
-        if bounds.width() > size.x && bounds.height() > size.y {
-            r = r.translate(egui::vec2(
+        let inside = |r: ERect| {
+            if bounds.width() <= size.x || bounds.height() <= size.y {
+                return r;
+            }
+            r.translate(egui::vec2(
                 (bounds.left() - r.left()).max(0.0) + (bounds.right() - r.right()).min(0.0),
                 (bounds.top() - r.top()).max(0.0) + (bounds.bottom() - r.bottom()).min(0.0),
-            ));
-        }
+            ))
+        };
+        let beside = size.y / 2.0 + 3.0;
+        let places = [
+            c,
+            Pos2::new(c.x, shape_rect.top() - beside),
+            Pos2::new(c.x, shape_rect.bottom() + beside),
+        ]
+        .map(|at| inside(ERect::from_center_size(at, size)));
+        let free = |r: &ERect| !taken.iter().any(|t| t.intersects(*r));
+        let r = match places.into_iter().find(free) {
+            Some(r) => r,
+            None if opts.labels.contains_key(&a.id) => places[0],
+            None => return,
+        };
+        taken.push(r);
         painter.rect_filled(r, 4.0, Color32::from_black_alpha(170));
         painter.galley(r.min + pad, galley, Color32::WHITE);
     }
@@ -2243,6 +2274,51 @@ mod tests {
             .rposition(|s| matches!(s, egui::Shape::Mesh(_)))
             .expect("filled regions");
         assert!(boxes[0] > last_fill, "a name is under a later fill");
+    }
+
+    #[test]
+    fn names_keep_clear_of_each_other() {
+        // One name on another can't be read (#469). Five squares lie almost
+        // in one place, so there is room for three of their names.
+        let mut set = Annotations::new(1);
+        let mut last = String::new();
+        for i in 0..5 {
+            let x = 4000.0 + 20.0 * f64::from(i);
+            let mut a = Annotation::new(
+                String::new(),
+                Shape::rect_from_corners([x, 4500.0], [x + 1000.0 - 20.0 * f64::from(i), 5500.0]),
+            );
+            a.name = Some(format!("Region {i}"));
+            last = set.add(a);
+        }
+        let names = |set: &Annotations| {
+            let shapes = painted(set, 0.2);
+            let boxes: Vec<ERect> = shapes
+                .iter()
+                .filter_map(|s| match s {
+                    egui::Shape::Rect(r) if r.fill == Color32::from_black_alpha(170) => {
+                        Some(r.rect)
+                    }
+                    _ => None,
+                })
+                .collect();
+            for (i, a) in boxes.iter().enumerate() {
+                assert!(!boxes[..i].iter().any(|b| b.intersects(*a)), "{boxes:?}");
+            }
+            let words: Vec<String> = shapes
+                .iter()
+                .filter_map(|s| match s {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect();
+            words
+        };
+        set.select(&[]);
+        assert_eq!(names(&set), ["Region 0", "Region 1", "Region 2"]);
+        // The selected one is named before any other.
+        set.select(&[last]);
+        assert_eq!(names(&set), ["Region 4", "Region 0", "Region 1"]);
     }
 
     #[test]

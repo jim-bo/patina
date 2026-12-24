@@ -95,7 +95,7 @@ pub fn window(
     }
     p.selected = p.selected.min(found.len().saturating_sub(1));
     let screen = ctx.content_rect();
-    egui::Window::new("Find a command")
+    egui::Window::new("Find anything")
         .title_bar(false)
         .collapsible(false)
         .resizable(false)
@@ -103,7 +103,7 @@ pub fn window(
         .min_width(560.0_f32.min(screen.width() - 40.0))
         .max_width(560.0_f32.min(screen.width() - 40.0))
         .show(ctx, |ui| {
-            let title = ui.weak("Find a command");
+            let title = ui.weak("Find anything");
             let edit = ui
                 .add(
                     egui::TextEdit::singleline(&mut p.query)

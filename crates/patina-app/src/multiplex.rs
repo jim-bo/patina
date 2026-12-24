@@ -106,7 +106,7 @@ fn apply(v: &mut dyn Viewer, mut g: Gating) -> CommandResult {
     g.updated = v.now();
     let d = v.detections_mut().ok_or("no slide open")?;
     if d.is_empty() {
-        return Err("no detections: run Analyze > Cell detection first".into());
+        return Err("no detections: run Analyze > Detect cells first".into());
     }
     if g.markers.is_empty() {
         d.set_classes(vec![None; d.len()]);

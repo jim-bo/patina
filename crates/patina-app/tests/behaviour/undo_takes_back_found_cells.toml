@@ -1,0 +1,39 @@
+rule = "UNDO-1"
+title = "Undo takes back the cells just found, and then the change made before them"
+issue = 450
+start = "multiplex"
+
+[[steps]]
+run = { command = "analysis.detect", args = { rect = [20000, 15000, 4000, 3000] } }
+expect = { analysis = "done", detections = 154, undo = "Find 154 cells" }
+
+[[steps]]
+run = { command = "detections.classify", args = { measurement = "Nucleus: Area µm^2", threshold = 0, above = "Tumor" } }
+see = ["Tumor: 154"]
+
+[[steps]]
+run = { command = "analysis.detect", args = { rect = [30000, 20000, 2000, 2000] } }
+see = ["Unclassified: "]
+
+[[steps]]
+key = "Cmd+Z"
+expect = { detections = 154, undo = "Classify by measurement" }
+see = ["Tumor: 154"]
+
+# The step before is still there: it was made to the same cells.
+[[steps]]
+key = "Cmd+Z"
+expect = { detections = 154, redo = "Classify by measurement" }
+not_see = ["Tumor: "]
+
+# Measuring them is a step too.
+[[steps]]
+run = { command = "multiplex.measure" }
+expect = { undo = "Measure 154 cells" }
+
+[[steps]]
+key = "Cmd+Z"
+
+[[steps]]
+key = "Cmd+Z"
+expect = { detections = 0 }

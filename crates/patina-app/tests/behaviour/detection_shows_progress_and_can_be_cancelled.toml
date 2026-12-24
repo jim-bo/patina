@@ -12,7 +12,7 @@ click = "Detect cells…"
 click = "Whole slide"
 
 [[steps]]
-click = "Run"
+click = "Detect cells"
 meanwhile = true
 expect = { analysis = "running" }
 see = [" tiles"]

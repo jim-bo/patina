@@ -4,6 +4,7 @@
 
 mod common;
 
+use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{AutomationCmd as Cmd, Source, StartOptions, ViewerApp};
@@ -511,6 +512,41 @@ fn create_dataset_reports_the_slides_it_was_given() {
 
 /// N43: a very long slide path (an s3:// URL, a TCGA barcode) is cut to
 /// fit; the details panel keeps to its share of the window.
+/// #470: nothing on the page breaks over two lines or runs out of its field
+/// on a laptop.
+#[test]
+fn the_page_fits_a_laptop() {
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe(|cc| ViewerApp::new(cc, StartOptions::default()));
+    let dir = temp_dir("laptop");
+    let path = dir.join("study.patina").to_string_lossy().into_owned();
+    let slides = ["patina:demo", "patina:demo-multiplex"];
+    run(
+        &mut h,
+        "project.new",
+        json!({ "path": path, "name": "Study" }),
+    );
+    run(&mut h, "project.add-slides", json!({ "paths": slides }));
+    run(
+        &mut h,
+        "project.select",
+        json!({ "slides": ["Demo multiplex"] }),
+    );
+    settle(&mut h);
+    let count = h.get_by_label("2 of 2").rect();
+    assert!(count.height() < 24.0, "the count is {count}");
+    let one = h.get_by_role_and_label(Role::TextInput, "Name").rect();
+    let field = h.get_by_role_and_label(Role::MultilineTextInput, "Channels");
+    // Selected before its file was read, and filled in all the same.
+    assert!(field.value().is_some_and(|v| v.starts_with("DAPI, CD3")));
+    let names = field.rect();
+    assert!(names.height() > 1.5 * one.height(), "{names} beside {one}");
+    std::fs::remove_dir_all(dir).ok();
+}
+
 #[test]
 fn long_paths_do_not_widen_the_details_panel() {
     let dir = temp_dir("long-path");

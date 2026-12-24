@@ -14,6 +14,7 @@
 //! viewer state without widening their visibility.
 
 use std::collections::HashMap;
+use std::sync::Weak;
 
 use patina_api::{Compare, json};
 use patina_core::Transform;
@@ -190,6 +191,27 @@ impl RegJob {
     }
 }
 
+/// Compare as the person left it for another task: which slides were beside
+/// the main one and where, to come back to.
+struct Left {
+    /// The main slide: with another one open there is nothing to come back to.
+    main: Weak<dyn TileSource>,
+    rows: usize,
+    cols: usize,
+    link: LinkMode,
+    active: usize,
+    offset0_um: [f64; 2],
+    /// Panes 1..
+    panes: Vec<Option<LeftPane>>,
+}
+
+/// The slide a pane had, its view and its offset.
+struct LeftPane {
+    slide: String,
+    view: Option<Viewport>,
+    offset_um: [f64; 2],
+}
+
 #[derive(Default)]
 pub(super) struct CompareState {
     pub rows: usize,
@@ -232,6 +254,7 @@ pub(super) struct CompareState {
     /// Panels folded away to make room for more than one pane, opened
     /// again when the layout goes back to one.
     pub folded: Vec<Layer>,
+    left: Option<Left>,
 }
 
 impl CompareState {
@@ -1187,6 +1210,77 @@ impl State {
         self.sync_panes(k);
     }
 
+    /// Go from Compare to another task, and keep what was compared.
+    pub(super) fn leave_compare(&mut self) -> Result<(), String> {
+        let c = &self.compare;
+        let left = self.slide.as_ref().map(|s| Left {
+            main: Arc::downgrade(&s.source),
+            rows: c.rows,
+            cols: c.cols,
+            link: c.link,
+            active: c.active,
+            offset0_um: c.offset0_um,
+            panes: c
+                .panes
+                .iter()
+                .map(|p| {
+                    let p = p.as_ref()?;
+                    Some(LeftPane {
+                        slide: p.slide_id.clone(),
+                        view: p.slide.viewport,
+                        offset_um: p.offset_um,
+                    })
+                })
+                .collect(),
+        });
+        self.compare_op_inner("layout", &json!({ "rows": 1, "cols": 1 }))?;
+        self.compare.left = left.filter(|l| l.panes.iter().any(Option::is_some));
+        Ok(())
+    }
+
+    /// Whether going to Compare brings back the slides it had.
+    pub(super) fn compare_is_kept(&self) -> bool {
+        self.compare.left.as_ref().is_some_and(|l| {
+            let main = self.slide.as_ref().map(|s| Arc::downgrade(&s.source));
+            main.is_some_and(|m| m.ptr_eq(&l.main))
+        })
+    }
+
+    /// Go to Compare: as it was left, or with an empty place beside the
+    /// open slide.
+    pub(super) fn enter_compare(&mut self) -> Result<(), String> {
+        let kept = self.compare_is_kept();
+        let Some(l) = self.compare.left.take().filter(|_| kept) else {
+            self.compare_op_inner("layout", &json!({ "rows": 1, "cols": 2 }))?;
+            return Ok(());
+        };
+        self.compare_op_inner("layout", &json!({ "rows": l.rows, "cols": l.cols }))?;
+        // Linked only once all are where they were.
+        self.compare.link = LinkMode::Off;
+        for (i, p) in l.panes.into_iter().enumerate() {
+            let Some(LeftPane {
+                slide,
+                view,
+                offset_um,
+            }) = p
+            else {
+                continue;
+            };
+            // One that has left the project leaves its place empty.
+            let open = json!({ "slide": slide, "pane": i + 1 });
+            if self.compare_op_inner("open", &open).is_ok()
+                && let Some(Some(p)) = self.compare.panes.get_mut(i)
+            {
+                p.slide.viewport = view;
+                p.offset_um = offset_um;
+            }
+        }
+        self.compare.offset0_um = l.offset0_um;
+        self.compare.active = l.active;
+        self.compare.link = l.link;
+        Ok(())
+    }
+
     /// Where pane `k` is on the canvas.
     fn pane_screen(&self, k: usize) -> Rect {
         self.compare
@@ -1782,6 +1876,7 @@ impl State {
                 let rows = args["rows"].as_u64().unwrap_or(1).clamp(1, 4) as usize;
                 let cols = args["cols"].as_u64().unwrap_or(2).clamp(1, 4) as usize;
                 self.save_pane_displays(f64::INFINITY, true);
+                self.compare.left = None;
                 self.compare.rows = rows;
                 self.compare.cols = cols;
                 self.compare.panes.resize_with(rows * cols - 1, || None);

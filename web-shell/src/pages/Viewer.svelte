@@ -53,6 +53,9 @@
   import { findings, mine, SHAPES, loadFindings, onScan, pick as pickFinding, findingOf, scanDrawn, slideDrawn, arrive, settled, stop as stopFinding } from "../lib/findings.svelte.js";
   import { WORD, choose, dismiss, noticed, restore } from "../lib/gestures.svelte.js";
 
+  // The keys as this computer writes them.
+  const FIND_KEYS = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K";
+
   let { projects } = $props();
   let canvas, root;
   let stage = $state({ w: 0, h: 0 });
@@ -605,7 +608,7 @@
     {#if !ui.phone && tasks().length > 1}{@render taskTabs()}{/if}
     </div>
     <div class="float actions">
-      <button class="find" aria-label="Find anything" title="Find anything (Ctrl+K)" onclick={() => (ui.palette = true)}><Icon name="search" />{#if !ui.phone}<span>Find anything</span><kbd>⌘K</kbd>{/if}</button>
+      <button class="find" aria-label="Find anything" title={`Find anything (${FIND_KEYS})`} onclick={() => (ui.palette = true)}><Icon name="search" />{#if !ui.phone}<span>Find anything</span><kbd>{FIND_KEYS}</kbd>{/if}</button>
       {#if session.me || publicSite()}
         <div class="acct">
           {#if session.me}
@@ -621,7 +624,7 @@
               {#if catalogPage(route.project)}<li role="none"><a role="menuitem" href={href.catalog()}>Data catalog</a></li>{/if}
               {#if route.project}<li role="none"><a role="menuitem" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a></li>{/if}
               <li role="none"><a role="menuitem" href={classicViewer()}>Classic web viewer</a></li>
-              {#if session.me}<li role="none"><button role="menuitem" onclick={signOut}>Sign out {displayName()}</button></li>{/if}
+              {#if session.me}<li role="none"><button role="menuitem" onclick={signOut}>Sign out</button></li>{/if}
               {#if publicSite()}<li role="none"><a role="menuitem" href="/">About Patina</a></li>{/if}
               {#if countsUsage}
                 <li role="none"><a role="menuitem" href="/privacy/">Privacy</a></li>

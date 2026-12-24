@@ -15,7 +15,7 @@ Any of these leads to the same demos:
 - **Show me how** in the Compare panel, the Slide QC dialog and the PHI
   review
 - **Help**, or **Go > Guided demos…**
-- Find a command (⌘K), then "guided demos"
+- Find anything (⌘K), then "guided demos"
 
 A demo opens a project of its own and starts fresh each time. Your own
 project is saved and closed first, and your slide library is left alone.

@@ -167,7 +167,7 @@ pub fn panel(ui: &mut egui::Ui, sess: &StudySession, pending: &mut Vec<Edit>) {
                             }
                             QuestionKind::Cells { markers } => {
                                 let how = if markers.is_empty() {
-                                    "Detect cells (Analyze > Cell detection) and correct them."
+                                    "Find the cells (Analyze > Detect cells) and correct them."
                                         .to_owned()
                                 } else {
                                     format!(

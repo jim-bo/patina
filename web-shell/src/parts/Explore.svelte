@@ -3,7 +3,7 @@
   // of up to 6,000). Drag a box to pick the cells inside it: they become
   // the cell selection, which lights up on the slide.
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { ui, act, classColor, keys } from "../lib/shell.svelte.js";
+  import { ui, act, classColor, columnName, keys } from "../lib/shell.svelte.js";
 
   const measurements = $derived(ui.summary?.measurements ?? []);
   let ax = $state([null, null]);
@@ -81,7 +81,7 @@
     return [...by].map(([k, c]) => ({ name: pts.classes[k], f: c / n })).sort((a, b) => b.f - a.f).slice(0, 4);
   });
   const selectedCells = $derived(viewer.page?.slide?.cells_selected ?? 0);
-  const short = (n) => n?.replace(/^(Cell|Nucleus|Cytoplasm|Membrane): /, "").replace(/ mean$/, "");
+  const short = (n) => n && columnName(n).replace(/ mean$/, "");
 </script>
 <div class="explore">
   <div class="axes">

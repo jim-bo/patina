@@ -10,3 +10,8 @@ only = ["channels.0.max", "undo"]
 [[steps]]
 drag = { from = "DAPI: black at", by = [40, 0] }
 only = ["channels.0.min", "undo"]
+
+# Past the other end it stops there, and the other end stays.
+[[steps]]
+drag = { from = "DAPI: black at", by = [900, 0] }
+only = ["channels.0.min", "undo"]
