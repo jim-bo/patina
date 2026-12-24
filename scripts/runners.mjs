@@ -31,7 +31,7 @@ export const GITHUB = jobs(() => "ubuntu-latest", () => "macos-latest");
 // replaces the whole volume. A pull request's Linux machines together fit the
 // 32 processors Namespace's smallest plan runs at once.
 const SHAPES = { lint: "4x8", test: "8x16", register: "4x8", app: "8x16" };
-const volume = (machine, tag) => [`nscloud-${machine}-with-cache`, `nscloud-cache-tag-patina-${tag}`, "nscloud-cache-size-20gb"];
+const volume = (machine, tag) => [`nscloud-${machine}-with-cache`, `nscloud-cache-tag-patina-${tag}`, "nscloud-cache-size-50gb"];
 export const NAMESPACE = jobs(
   (job, n = "") => volume(`ubuntu-26.04-amd64-${SHAPES[job]}`, `${job}${n}`),
   (job, n) => volume("macos-tahoe-arm64-6x14", `${job}${n}`),
