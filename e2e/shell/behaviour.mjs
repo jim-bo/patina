@@ -45,13 +45,26 @@ const BEHAVIOURS = [
   },
   {
     rule: "NAV-5",
-    title: "Back returns to the task before",
-    gap: 369,
+    title: "Back returns to the task before, and Forward goes on, on the same slide and place",
     async play(t) {
       await t.task("Annotate");
       await t.task("Cells");
-      await t.page.goBack();
-      await t.until("Annotate is the task again", async () => (await t.look()).task === "Annotate");
+      await t.button("Zoom in").click();
+      await t.still();
+      // The address takes in the new view a moment later.
+      await t.page.waitForTimeout(1000);
+      const before = await t.look();
+      const back = async (go, task) => {
+        await t.page[go]();
+        await t.until(`${task} is the task again`, async () => (await t.look()).task === task);
+        await t.page.waitForTimeout(500);
+        await t.still();
+        const after = await t.look();
+        same([before.open, before.view], [after.open, after.view], `${go} moved the slide`);
+      };
+      await back("goBack", "Annotate");
+      await back("goBack", "Look");
+      await back("goForward", "Annotate");
     },
   },
   {
@@ -74,7 +87,6 @@ const BEHAVIOURS = [
   {
     rule: "VIEW-3",
     title: "Esc puts the tool down",
-    gap: 370,
     async play(t) {
       await t.task("Annotate");
       await t.button("Rectangle").click();
@@ -108,7 +120,6 @@ const BEHAVIOURS = [
   {
     rule: "PANE-2",
     title: "a click on a slide that is already showing replaces nothing",
-    gap: 371,
     async play(t) {
       await t.compare();
       const before = await t.look();
@@ -116,6 +127,20 @@ const BEHAVIOURS = [
       await t.page.waitForTimeout(1500);
       await t.still();
       same(before.panes, (await t.look()).panes, "the click replaced a slide");
+    },
+  },
+  {
+    rule: "PANE-2",
+    title: "with both sides full, a click replaces nothing and says what to do, and a drag replaces that side",
+    async play(t) {
+      await t.compare();
+      const before = await t.look();
+      await t.strip("Damaged").click();
+      await t.page.getByText("Both sides are full").waitFor();
+      same(before.panes, (await t.look()).panes, "the click replaced a slide");
+      const rect = (await t.run("compare.state")).panes[1].rect;
+      await t.strip("Damaged").dragTo(t.page.locator("#patina"), { targetPosition: { x: rect[0] + rect[2] / 2, y: rect[1] + rect[3] / 2 } });
+      await t.until("the right side is replaced", async () => (await t.look()).panes.join() === "Multiplex,Damaged");
     },
   },
   {
@@ -185,10 +210,13 @@ const BEHAVIOURS = [
   {
     rule: "MSG-5",
     title: "tiles that can't be read say so, and what to do",
-    gap: 372,
     slide: "Damaged",
     async play(t) {
       await t.page.getByText("Part of this slide can't be shown").waitFor({ timeout: 15000 });
+      const details = t.page.getByText(/codec|decode/i);
+      check(!(await details.isVisible()), "the technical words are not folded away");
+      await t.page.getByText("Technical details").click();
+      await details.waitFor();
     },
   },
   {
@@ -205,7 +233,6 @@ const BEHAVIOURS = [
   {
     rule: "CTRL-3",
     title: "each channel's Auto button names its channel",
-    gap: 373,
     async play(t) {
       same(0, await t.page.getByRole("button", { name: "Auto", exact: true }).count(), "buttons called just Auto");
     },
@@ -221,9 +248,7 @@ const BEHAVIOURS = [
         await t.still();
         wrong.push(...(await controls(t.page, task)));
       }
-      // #373, which has a behaviour of its own above.
-      const known = /button "Auto" is there twice$/;
-      same([], [...new Set(wrong)].filter((w) => !known.test(w)), "these break CTRL-3 or CTRL-4");
+      same([], [...new Set(wrong)], "these break CTRL-3 or CTRL-4");
     },
   })),
 ];

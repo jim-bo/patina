@@ -42,8 +42,8 @@
   import Contrast from "../parts/Contrast.svelte";
   import Flip from "../parts/Flip.svelte";
   import Gestures from "../parts/Gestures.svelte";
-  import { images, loadImages, siteScan } from "../lib/images.svelte.js";
-  import { flip, remember, next, sideBySide } from "../lib/flip.svelte.js";
+  import { images, loadImages, siteScan, SLIDE } from "../lib/images.svelte.js";
+  import { flip, remember, next, sideBySide, dropped } from "../lib/flip.svelte.js";
   import Findings from "../parts/Findings.svelte";
   import AgentMarks from "../parts/AgentMarks.svelte";
   import { agentMarks, readAgentMarks, hideAgentMarks } from "../lib/agentmarks.svelte.js";
@@ -318,6 +318,14 @@
       stopFinding();
       return;
     }
+    // The canvas takes Esc itself. With the focus elsewhere, as on the button
+    // that picked the tool, it still puts down the tool, then the selection.
+    if (e.key === "Escape" && route.name === "viewer" && !ui.palette && e.target !== canvas && (drawing || s?.selected?.length) && !e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) {
+      e.preventDefault();
+      e.stopPropagation();
+      act("edit.escape");
+      return;
+    }
     // X: the patient's next kind of image. Backslash: side by side.
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || route.name !== "viewer" || ui.palette || !flips) return;
     if (e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) return;
@@ -346,6 +354,16 @@
     if (!from || !e.buttons || findings.drawing || Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 12) return;
     from = null;
     if (!drawing || over(e) === "scan") notice(e, e.pointerType === "touch" ? "swipe" : "drag");
+  }
+  // A slide dragged from the strip. Caught on the way down, as the canvas
+  // keeps drops to itself.
+  function drop(e) {
+    const id = e.dataTransfer.getData(SLIDE);
+    if (!id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = canvas.getBoundingClientRect();
+    dropped(id, e.clientX - r.left, e.clientY - r.top).catch(say);
   }
   const closeAcct = (e) => {
     if (!e.target.closest?.(".acct")) acctOpen = false;
@@ -463,7 +481,7 @@
 <div class="vw" bind:this={root}>
   <div class={["app", "canvas", "both", { phone: ui.phone, flips, beside: both }]}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => !e.ctrlKey && notice(e, "scroll")} onpointerdowncapture={down} onpointermovecapture={move}>
+    <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => !e.ctrlKey && notice(e, "scroll")} onpointerdowncapture={down} onpointermovecapture={move} ondragovercapture={(e) => e.dataTransfer.types.includes(SLIDE) && e.preventDefault()} ondropcapture={drop}>
       <canvas bind:this={canvas} id="patina" aria-label={scanOnly ? "Scan viewer" : both ? "Scan and slide viewer" : "Slide viewer"} tabindex="0"></canvas>
     </div>
     {#if viewer.status === "loading"}
@@ -482,6 +500,13 @@
       <div class="toast ask" role="status"><span>{ui.hint.text}</span><button onclick={() => choose(ui.hint.kind, ui.hint.gesture, ui.hint.other).catch(say)}>{WORD[ui.hint.other]} instead</button><button class="shut" aria-label="Close hint" title="Close (Esc)" onclick={() => { dismiss(); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
     {/if}
     </div>
+    {#if s?.problem && !scanOnly && !opening}
+      <section class="float problem" aria-label="Problem with this slide">
+        <strong>Part of this slide can't be shown</strong>
+        <p>{s.problem.advice}</p>
+        <details><summary>Technical details</summary><p>{s.problem.detail}</p></details>
+      </section>
+    {/if}
     {#if paused && !scanOnly && !opening}
       <section class="float usage" aria-label="Close-ups paused">
         <p>{paused.overview ? "This slide shows its zoomed-out view only." : "This slide cannot be prepared right now."} This month's budget for preparing close-ups is spent; they are back on {new Date(paused.until).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" })}.</p>

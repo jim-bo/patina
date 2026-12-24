@@ -127,7 +127,8 @@ export function replaceView(view) {
   const [base, query] = location.hash.split("?");
   const beside = new URLSearchParams(query || "").get("with");
   const v = view.map((n, i) => (i < 2 ? Math.round(n) : Number(n.toPrecision(4)))).join(",");
-  history.replaceState(null, "", `${location.pathname}${base}?${beside ? `with=${encodeURIComponent(beside)}&` : ""}view=${v}`);
+  history.replaceState(history.state, "", `${location.pathname}${base}?${beside ? `with=${encodeURIComponent(beside)}&` : ""}view=${v}`);
+  seen();
 }
 
 /// Go to `to` (from `href`).
@@ -137,6 +138,7 @@ export const go = (to) => (location.hash = to.replace(/^#/, ""));
 export function readdress(to) {
   history.replaceState(null, "", location.pathname + location.search + to);
   parse();
+  seen();
 }
 
 /// Keep the catalog's filters in the address, without a history entry each.
@@ -144,7 +146,46 @@ export function replaceQuery(query) {
   const base = location.hash.split("?")[0];
   history.replaceState(null, "", `${location.pathname}${base}${query ? `?${query}` : ""}`);
   parse();
+  seen();
 }
 
-addEventListener("hashchange", parse);
+/// The task the viewer is in (Look, Annotate, ...) is part of where you
+/// are, so Back returns to it. It is kept in the history entry, not in the
+/// address: a link opens a slide, not somebody's task.
+let restore = () => {};
+export const onTask = (f) => (restore = f);
+
+/// A person went from one task to another.
+export function pushTask(from, to) {
+  history.replaceState({ ...history.state, task: from }, "");
+  history.pushState({ task: to }, "");
+}
+
+/// The address without the view: which image is on screen.
+function image() {
+  const [base, query] = location.hash.split("?");
+  const q = new URLSearchParams(query || "");
+  q.delete("view");
+  return `${base}?${q}`;
+}
+let shown = null;
+
+addEventListener("popstate", (e) => {
+  const task = e.state?.task;
+  if (!task) return;
+  // Only the task changes: the slide stays where it is now, not where it
+  // was when the task was left.
+  if (image() === shown?.image) history.replaceState(e.state, "", shown.address);
+  restore(task);
+});
+addEventListener("hashchange", () => {
+  if (shown && location.pathname + location.search + location.hash === shown.address) return;
+  parse();
+  seen();
+});
+/// Remember what the address says now.
+function seen() {
+  shown = { image: image(), address: location.pathname + location.search + location.hash };
+}
 parse();
+seen();
