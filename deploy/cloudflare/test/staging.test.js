@@ -35,7 +35,7 @@ test("a copy is not the live Worker, and has none of its addresses, timers, coun
   assert.deepEqual(p.durable_objects.bindings, [{ name: "LEDGER", class_name: "Ledger" }]);
   assert.deepEqual(copy.exports, { Ledger: live.exports.Ledger });
   const ids = (c) => c.ratelimits.map((r) => r.namespace_id);
-  assert.equal(new Set([...ids(live), ...ids(p)]).size, 4);
+  assert.equal(new Set([...ids(live), ...ids(p)]).size, 2 * ids(live).length);
 });
 
 test("a copy has every other binding the live Worker has", () => {

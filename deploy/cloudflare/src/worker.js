@@ -23,11 +23,15 @@
 //                Without it tile servers start with no limit
 //   RENDER_LIMIT, TILE_LIMIT  optional: rate limits per visitor on tiles to
 //                be made, and on all tiles this data centre has not cached
+//   ACCOUNTS_ORIGIN, ACCOUNTS_SECRET  optional: the server that keeps
+//                signed-in people's projects (src/accounts.js); without
+//                them nobody signs in
 //   EVENTS       optional: a Workers Analytics Engine dataset for usage
 //                counts (src/usage.js); without it nothing is counted
 
+import { accounts, accountsOn, theme } from "./accounts.js";
 import { LEASE_SLACK_MS } from "./books.js";
-import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, forgetLists } from "./catalog.js";
+import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, catalogSource, forgetLists } from "./catalog.js";
 import { cleanup } from "./cleanup.js";
 import { forgetPacks, openPack, packKey, packThumbnail, packTile } from "./packs.js";
 import { kind, tilePrefix, versions } from "./renderer.js";
@@ -318,6 +322,15 @@ async function api(request, env, ctx) {
   // a view-only site keeps nothing, and that is not an error.
   // It is counted, though, as the full viewer opening a slide.
   const opened = path.match(/^\/api\/v1\/projects\/([^/]+)\/slides\/([^/]+)\/opened$/);
+  const own = await accounts(request, env, path, {
+    published: async (p) => {
+      const entry = (await manifest(env)).manifest.routes[p];
+      return entry ? JSON.parse(await (await env.SNAPSHOT.get(entry.blob)).text()) : null;
+    },
+    isPublic: async (id) => id.startsWith("catalog.") || !!(await manifest(env)).manifest.projects?.includes(id),
+    catalogSlide: (image) => catalogSource(env, image),
+  });
+  if (own) return own;
   if (request.method === "POST" && opened) {
     const id = (s) => decodeURIComponent(s).slice(0, 80);
     record(env, request, "viewer_open", { project: id(opened[1]), slide: id(opened[2]), where: "app" });
@@ -331,7 +344,7 @@ async function api(request, env, ctx) {
     });
   }
   if (path === "/api/v1/me" || path === "/api/v1/terms") {
-    return error(401, "unauthorized", "This site is view-only; nobody signs in");
+    return error(401, "unauthorized", accountsOn(env) ? "Sign in first" : "This site is view-only; nobody signs in");
   }
   const m = await manifest(env);
   const t = path.match(IMAGE_TILE);
@@ -387,6 +400,7 @@ export default {
         return error(500, "internal", String(e?.message ?? e));
       }
     }
+    if (accountsOn(env) && pathname.startsWith("/theme/")) return theme(request, env);
     if (pathname === "/mcp") return error(404, "not_found", "this site has no MCP endpoint yet");
     return env.ASSETS.fetch(request);
   },
