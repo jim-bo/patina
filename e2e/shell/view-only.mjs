@@ -776,6 +776,24 @@ try {
       const brought = await stored();
       check(brought.length === 1 && brought[0].id === "catalog-made-up-l-0" && brought[0].properties.isLocked && brought[0].properties.catalogInfo.maker === "Someone", `the slide's published outlines in the project: ${JSON.stringify(brought)}`);
 
+      // On a slow line Review is there before the slide: a note can't be added
+      // yet, and what was written stays.
+      const review = async () => page.locator(phone ? "nav.dock" : 'nav[aria-label="Task"]').getByRole("button", { name: /Review/ }).click({ timeout: 60000 });
+      const record = new RegExp(`/projects/${place.project}/slides/${place.slide}$`);
+      let slideCame;
+      const wait = new Promise((ok) => (slideCame = ok));
+      await page.route(record, async (route) => { await wait; await route.continue(); });
+      await page.reload();
+      await review();
+      const early = page.getByRole("button", { name: "Add note" });
+      await page.getByRole("textbox", { name: "Write a note" }).fill("Too early");
+      check((await early.getAttribute("aria-disabled")) === "true", "a note can be added before the slide is open");
+      slideCame();
+      await waitFor(page, () => window.patina?.page?.()?.slide);
+      await page.locator('button:text-is("Add note")[aria-disabled="false"]').waitFor({ timeout: 10000 }).catch(() => check(false, "a note can't be added once the slide is open"));
+      await page.getByText("1 annotation", { exact: true }).waitFor({ timeout: 5000 }).catch(() => check(false, "one annotation is not called one"));
+      await page.unroute(record);
+
       // Draw, find it saved after a reload, and save it as a file.
       await page.evaluate(() => window.patina.run("objects.add", { rectangle: [2000, 2000, 9000, 7000], name: "Mine" }));
       await waitFor(page, async () => (await (await fetch(`/api/v1/projects/${window.patina.page().place.project}/slides/${window.patina.page().place.slide}/annotations`)).text()).includes("Mine"));
@@ -801,7 +819,6 @@ try {
       } else check(false, `no details of a selected annotation${tag}`);
 
       // Write a note about it, which is there after a reload.
-      const review = async () => page.locator(phone ? "nav.dock" : 'nav[aria-label="Task"]').getByRole("button", { name: /Review/ }).click({ timeout: 60000 });
       await review();
       const box = page.getByRole("textbox", { name: "Write a note" });
       if (await box.waitFor({ timeout: 10000 }).then(() => true, () => false)) {
