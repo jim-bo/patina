@@ -7,28 +7,31 @@ use patina_api::json;
 use patina_core::Action;
 
 use crate::annotate::Edit;
-use crate::project_ui::{expires_note, new_project_name_id, tree_row};
+use crate::project_ui::{expires_note, new_project_name_id};
 use crate::theme::tokens;
 
-/// This computer's Home.
+/// This computer's Home. Returns the place picked from its title, as
+/// `switcher` does.
 pub fn start_screen(
     ui: &mut Ui,
+    places: Places,
     library: Option<&crate::project::Library>,
     recent_slides: &[String],
     open: Option<(String, Option<egui::TextureHandle>)>,
     pending: &mut Vec<Edit>,
-) {
+) -> Option<Option<String>> {
+    let mut choice = None;
     let projects = library.map_or(&[][..], |l| l.projects.as_slice());
     page(ui, |ui| {
         let empty = projects.is_empty() && recent_slides.is_empty() && open.is_none();
         if empty {
             ui.add_space((ui.ctx().content_rect().height() * 0.16).min(140.0));
         }
-        ui.label(
-            RichText::new(if empty { "Welcome to Patina" } else { "Home" })
-                .size(24.0)
-                .strong(),
-        );
+        if empty {
+            ui.label(RichText::new("Welcome to Patina").size(24.0).strong());
+            ui.add_space(4.0);
+        }
+        choice = switcher(ui, places, pending);
         ui.weak("Open a slide or a scan, drop one here, or start a project.");
         ui.add_space(14.0);
         ui.horizontal_wrapped(|ui| {
@@ -167,6 +170,7 @@ pub fn start_screen(
             }
         }
     });
+    choice
 }
 
 /// "3 slides", "1 slide".
@@ -395,58 +399,155 @@ fn continue_card(
     r
 }
 
-/// The list of sources on the start screen: this computer, then each
-/// server. Returns `Some(choice)` when one is clicked (`None` inside is
-/// this computer).
-pub fn sources(
-    ui: &mut Ui,
-    servers: &crate::servers::Servers,
-    current: Option<&str>,
-    pending: &mut Vec<Edit>,
-) -> Option<Option<String>> {
+/// The places Home can show, for its title to switch between.
+#[derive(Clone, Copy)]
+pub struct Places<'a> {
+    pub servers: &'a crate::servers::Servers,
+    /// The server shown, by address; `None` is this computer.
+    pub current: Option<&'a str>,
+}
+
+const THIS_COMPUTER: &str = "This computer";
+
+/// How things stand with a server, for its line in the menu, and whether it
+/// needs the person.
+fn standing(s: &crate::servers::ServerEntry) -> (String, bool) {
+    let address = s
+        .url
+        .trim_start_matches("https://")
+        .trim_start_matches("http://");
+    if s.waiting.is_some() {
+        ("Finish signing in".into(), true)
+    } else if s.connecting() {
+        ("Connecting…".into(), false)
+    } else if let Some(t) = &s.terms {
+        (format!("{} to accept", t.title), true)
+    } else if let Some(e) = &s.error {
+        (e.clone(), true)
+    } else if s.store.as_ref().is_some_and(|st| st.is_anonymous()) {
+        (format!("{address} · view-only site"), false)
+    } else if s.store.is_some() {
+        (format!("{address} · signed in as {}", s.login), false)
+    } else {
+        (format!("{address} · not signed in"), false)
+    }
+}
+
+/// Home's title: the name of the place shown, which opens a menu of the
+/// others. Returns `Some(choice)` when one is picked (`None` inside is this
+/// computer).
+fn switcher(ui: &mut Ui, places: Places, pending: &mut Vec<Edit>) -> Option<Option<String>> {
+    let entries = &places.servers.entries;
+    let here = places.current.and_then(|u| places.servers.find(u));
+    let title = here.map_or_else(|| THIS_COMPUTER.to_owned(), |s| s.label());
+    let mut job = egui::text::LayoutJob::default();
+    let body = egui::FontId::proportional(24.0);
+    job.append(
+        &title,
+        0.0,
+        egui::TextFormat::simple(body, ui.visuals().strong_text_color()),
+    );
+    let icon = |colour| egui::TextFormat {
+        valign: egui::Align::Center,
+        ..egui::TextFormat::simple(crate::icons::font(18.0), colour)
+    };
+    job.append(crate::icons::CARET_DOWN, 8.0, icon(crate::theme::accent()));
+    // Another place that needs the person says so without the menu open.
+    let needs: Vec<String> = entries
+        .iter()
+        .filter(|s| here.is_none_or(|h| h.url != s.url))
+        .filter_map(|s| {
+            let (line, needs) = standing(s);
+            needs.then(|| format!("{}: {line}", s.label()))
+        })
+        .collect();
+    if !needs.is_empty() {
+        job.append(crate::icons::WARNING, 8.0, icon(tokens::WARNING));
+    }
+    // The words line up with the page, and the frame that shows it is a
+    // button reaches outside them.
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let button = ui.add(egui::Button::new(job).frame(false));
+    if button.hovered() || button.has_focus() || egui::Popup::menu(&button).is_open() {
+        let frame = button.rect.expand2(egui::vec2(8.0, 4.0));
+        let fill = ui.visuals().widgets.hovered.weak_bg_fill;
+        ui.painter().set(
+            behind,
+            egui::Shape::rect_filled(frame, tokens::RADIUS_LARGE, fill),
+        );
+    }
+    button.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            format!("{title}, choose where your projects are"),
+        )
+    });
+    let mut tip = "Choose where your projects are".to_owned();
+    for n in &needs {
+        tip += &format!("\n{n}");
+    }
+    let button = button.on_hover_text(tip);
     let mut choice = None;
-    ui.add_space(8.0);
-    ui.strong("Sources");
-    ui.add_space(4.0);
-    if tree_row(ui, current.is_none(), "This computer".into()).clicked() {
-        choice = Some(None);
-    }
-    for s in &servers.entries {
-        let selected = current == Some(s.url.as_str());
-        let mut text = s.label();
-        if s.local {
-            text.push_str(" (local server)");
+    egui::Popup::menu(&button).show(|ui| {
+        ui.set_width(MENU_WIDTH);
+        ui.spacing_mut().button_padding = egui::vec2(10.0, 7.0);
+        let own = "Projects in the slide library on this computer";
+        if place_row(ui, here.is_none(), THIS_COMPUTER, own, false).clicked() {
+            choice = Some(None);
         }
-        let r = tree_row(ui, selected, text).on_hover_text(&s.url);
-        if r.clicked() {
-            choice = Some(Some(s.url.clone()));
-        }
-        ui.horizontal(|ui| {
-            ui.add_space(12.0);
-            if let Some(w) = &s.waiting {
-                ui.spinner();
-                waiting_note(ui, w);
-            } else if s.connecting() {
-                ui.spinner();
-                ui.weak("Connecting…");
-            } else if let Some(t) = &s.terms {
-                ui.weak(RichText::new(format!("{} to accept", t.title)).small());
-            } else if let Some(e) = &s.error {
-                ui.colored_label(crate::theme::tokens::ERROR, RichText::new(e).small());
-            } else if s.store.as_ref().is_some_and(|st| st.is_anonymous()) {
-                ui.weak(RichText::new("View-only site").small());
-            } else if s.store.is_some() {
-                ui.weak(RichText::new(format!("Signed in as {}", s.login)).small());
-            } else {
-                ui.weak(RichText::new("Not signed in").small());
+        for s in entries {
+            let on = here.is_some_and(|h| h.url == s.url);
+            let (line, needs) = standing(s);
+            if place_row(ui, on, &s.label(), &line, needs)
+                .on_hover_text(&s.url)
+                .clicked()
+            {
+                choice = Some(Some(s.url.clone()));
             }
-        });
-    }
-    ui.add_space(8.0);
-    if ui.button("Sign in to a server…").clicked() {
-        pending.push(("server.sign-in", json!({})));
-    }
+        }
+        ui.separator();
+        if ui
+            .add(
+                egui::Button::new("Sign in to a server…")
+                    .min_size(egui::vec2(ui.available_width(), 28.0)),
+            )
+            .clicked()
+        {
+            pending.push(("server.sign-in", json!({})));
+        }
+    });
     choice
+}
+
+const MENU_WIDTH: f32 = 330.0;
+
+/// A place in the menu: its name in full, and under it how it stands.
+fn place_row(ui: &mut Ui, on: bool, name: &str, line: &str, needs: bool) -> egui::Response {
+    let mut job = egui::text::LayoutJob::default();
+    let body = egui::TextStyle::Button.resolve(ui.style());
+    let small = egui::TextStyle::Small.resolve(ui.style());
+    job.append(name, 0.0, egui::TextFormat::simple(body, tokens::TEXT));
+    let colour = if needs {
+        tokens::WARNING
+    } else {
+        tokens::TEXT_WEAK
+    };
+    job.append(
+        &format!("\n{line}"),
+        0.0,
+        egui::TextFormat::simple(small, colour),
+    );
+    let width = ui.available_width();
+    let r = ui.add(
+        egui::Button::selectable(on, (job, egui::Atom::grow()))
+            .wrap()
+            .min_size(egui::vec2(width, 0.0)),
+    );
+    r.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("{name}: {line}"))
+    });
+    r
 }
 
 /// What a single sign-on in progress needs from the person.
@@ -537,11 +638,23 @@ fn server_home(
 
 /// A server's Home: who is signed in, the slide to carry on with, My
 /// work, and the projects as cards to open, with a field to start one.
-pub fn server_projects(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: &mut Vec<Edit>) {
-    page(ui, |ui| server_home_page(ui, server, pending));
+///
+/// Its title switches between `places`; without them (in the browser, whose
+/// page belongs to one server) it is only a title.
+pub fn server_projects(
+    ui: &mut Ui,
+    server: &crate::servers::ServerEntry,
+    places: Option<Places>,
+    pending: &mut Vec<Edit>,
+) -> Option<Option<String>> {
+    let mut choice = None;
+    page(ui, |ui| {
+        choice = server_home_page(ui, server, places, pending);
+    });
     if let Some(p) = &server.progress {
         crate::work_ui::progress_window(ui.ctx(), &server.url, p, pending);
     }
+    choice
 }
 
 /// The widest the Home column grows, and the space kept either side.
@@ -560,13 +673,22 @@ fn cover_height(card_width: f32) -> f32 {
     (card_width * 0.6).clamp(130.0, 200.0)
 }
 
-fn server_home_page(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: &mut Vec<Edit>) {
+fn server_home_page(
+    ui: &mut Ui,
+    server: &crate::servers::ServerEntry,
+    places: Option<Places>,
+    pending: &mut Vec<Edit>,
+) -> Option<Option<String>> {
+    let mut choice = None;
     let read_only = server.store.as_ref().is_some_and(|s| s.read_only());
     let anonymous = server.store.as_ref().is_some_and(|s| s.is_anonymous());
-    // Who and where: the server's name, and on the right who is signed in.
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(server.label()).size(24.0).strong())
-            .on_hover_text(&server.url);
+        if let Some(places) = places {
+            choice = switcher(ui, places, pending);
+        } else {
+            ui.label(RichText::new(server.label()).size(24.0).strong())
+                .on_hover_text(&server.url);
+        }
         ui.add_space(8.0);
         ui.weak(
             server
@@ -580,14 +702,14 @@ fn server_home_page(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: 
             ui.spinner();
             waiting_note(ui, w);
         });
-        return;
+        return choice;
     }
     if server.connecting() {
         ui.horizontal(|ui| {
             ui.spinner();
             ui.label("Connecting…");
         });
-        return;
+        return choice;
     }
     if let Some(e) = &server.error {
         ui.colored_label(crate::theme::tokens::ERROR, e);
@@ -596,11 +718,11 @@ fn server_home_page(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: 
         if ui.button("Sign in…").clicked() {
             pending.push(("server.sign-in", json!({ "url": server.url })));
         }
-        return;
+        return choice;
     }
     if let Some(t) = &server.terms {
         crate::terms_ui::terms(ui, server, t, pending);
-        return;
+        return choice;
     }
     ui.horizontal_wrapped(|ui| {
         if anonymous {
@@ -665,7 +787,7 @@ fn server_home_page(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: 
                  to add you to a group whose projects you should see.",
             );
         }
-        return;
+        return choice;
     }
     // Most recently opened first, where the server says; otherwise its order.
     let opened = |id: &str| {
@@ -688,7 +810,7 @@ fn server_home_page(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: 
     shown.sort_by_key(|p| std::cmp::Reverse(opened(&p.info.id)));
     if shown.is_empty() {
         ui.weak("No projects match.");
-        return;
+        return choice;
     }
 
     let setup_id = ui.scope_id().with(("workflow-setup", &server.url));
@@ -720,6 +842,7 @@ fn server_home_page(ui: &mut Ui, server: &crate::servers::ServerEntry, pending: 
         ui.data_mut(|d| d.insert_temp(setup_id, setup.clone()));
     }
     crate::work_ui::setup_dialog(ui.ctx(), setup_id, &server.url, pending);
+    choice
 }
 
 /// The name of a new project and Create, kept in egui's memory between
@@ -865,6 +988,13 @@ thread_local! {
     /// Home's covers by server, on the UI thread.
     static COVERS: std::cell::RefCell<std::collections::HashMap<String, CoverCache>> =
         Default::default();
+}
+
+/// Give up on pictures still being read, as the page that would collect them
+/// is no longer shown. It asks again when it is.
+pub fn forget_covers_underway() {
+    #[cfg(not(target_arch = "wasm32"))]
+    COVERS.with_borrow_mut(|all| all.values_mut().for_each(|c| c.job = None));
 }
 
 /// True while a picture for Home is being read.

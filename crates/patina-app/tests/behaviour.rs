@@ -600,6 +600,7 @@ behaviours! {
     nav_strip_click_opens
     nav_back_undoes_the_move_only
     nav_back_returns_to_the_task
+    nav_home_title_switches_place
     view_stays_where_it_was_put
     view_task_changes_only_the_card
     view_leaving_a_task_puts_its_tool_down

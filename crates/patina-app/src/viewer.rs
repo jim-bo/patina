@@ -7659,14 +7659,14 @@ impl ViewerApp {
         }
     }
 
-    /// The start screen: a list of sources on the left ("This computer"
-    /// and each server), and what the chosen one holds.
+    /// The start screen: what this computer or a server holds. Its title
+    /// switches between them.
     fn start_screen(&mut self, ui: &mut egui::Ui) {
         // The browser build has one source: the server the page came from.
         #[cfg(target_arch = "wasm32")]
         if let Some(server) = self.state.servers.entries.first() {
             egui::CentralPanel::default().show(ui, |ui| {
-                crate::home_ui::server_projects(ui, server, &mut self.pending);
+                crate::home_ui::server_projects(ui, server, None, &mut self.pending);
             });
             self.idle_frames = self.idle_frames.saturating_add(1);
             return;
@@ -7674,29 +7674,28 @@ impl ViewerApp {
         {
             let st = &mut self.state;
             let mut choose = None;
-            egui::Panel::left("sources")
-                .resizable(false)
-                .default_size(220.0)
-                .show(ui, |ui| {
-                    choose = crate::home_ui::sources(
+            let places = crate::home_ui::Places {
+                servers: &st.servers,
+                current: st.start_source.as_deref(),
+            };
+            if let Some(server) = places.current.and_then(|u| st.servers.find(u)) {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    choose = crate::home_ui::server_projects(
                         ui,
-                        &st.servers,
-                        st.start_source.as_deref(),
+                        server,
+                        Some(places),
                         &mut self.pending,
                     );
                 });
-            if let Some(c) = choose {
-                st.start_source = c;
-            }
-            let source = st.start_source.as_deref().and_then(|u| st.servers.find(u));
-            if let Some(server) = source {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    crate::home_ui::server_projects(ui, server, &mut self.pending);
-                });
+                if let Some(c) = choose {
+                    st.start_source = c;
+                    crate::home_ui::forget_covers_underway();
+                }
                 self.idle_frames = self.idle_frames.saturating_add(1);
                 return;
             }
         }
+        let mut choose = None;
         egui::CentralPanel::default().show(ui, |ui| {
             let st = &self.state;
             let open = st.slide.as_ref().map(|s| {
@@ -7707,14 +7706,22 @@ impl ViewerApp {
                 };
                 (name, s.overview.clone())
             });
-            crate::home_ui::start_screen(
+            choose = crate::home_ui::start_screen(
                 ui,
+                crate::home_ui::Places {
+                    servers: &st.servers,
+                    current: None,
+                },
                 st.library.as_ref(),
                 &st.recent_slides,
                 open,
                 &mut self.pending,
             );
         });
+        if let Some(c) = choose {
+            self.state.start_source = c;
+            crate::home_ui::forget_covers_underway();
+        }
         self.idle_frames = self.idle_frames.saturating_add(1);
     }
 
@@ -8661,7 +8668,8 @@ impl ViewerApp {
         if self.state.project.as_ref().is_some_and(|p| p.busy()) {
             return false;
         }
-        self.idle_frames >= 3 && !crate::home_ui::covers_busy()
+        let home = self.state.current_place() == crate::nav::Place::Home;
+        self.idle_frames >= 3 && !(home && crate::home_ui::covers_busy())
     }
 
     /// The current view, for tests.

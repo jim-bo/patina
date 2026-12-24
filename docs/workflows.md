@@ -61,7 +61,7 @@ kept in the slide library, and their results are kept with the slides.
 
 ### On a server
 
-Under a server in **Sources**, My work lists the cases assigned to you in
+On a server's Home, My work lists the cases assigned to you in
 that server's workflows, above the projects. A case drops off your list if
 you lose access to its project.
 

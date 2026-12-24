@@ -1,0 +1,25 @@
+rule = "NAV-6"
+title = "Home's title opens the places your projects can be"
+issue = 341
+start = "multiplex"
+
+[[steps]]
+click = "Home"
+not_see = ["Sign in to a server…"]
+
+[[steps]]
+click = "This computer, choose where your projects are"
+see = ["This computer: Projects in the slide library", "Sign in to a server…"]
+only = []
+
+[[steps]]
+key = "Escape"
+not_see = ["Sign in to a server…"]
+only = []
+
+[[steps]]
+click = "This computer, choose where your projects are"
+
+[[steps]]
+click = "Sign in to a server…"
+see = ["Sign in to a server"]
