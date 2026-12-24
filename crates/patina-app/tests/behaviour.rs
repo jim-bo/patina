@@ -697,6 +697,24 @@ fn every_file_is_played_and_names_a_rule() {
     }
 }
 
+/// MSG-5: the card about tiles that can't be read keeps its place while they
+/// are tried again, so a click on it lands (issue 376).
+#[test]
+fn message_tile_error_keeps_its_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(Start::DamagedSlide, false, dir.path());
+    let place = control(&h, "Technical details").unwrap();
+    let mut tried_again = 0;
+    // The first tries are 2, 4 and 8 seconds apart, and a frame is 1/4 second.
+    for frame in 0..80 {
+        h.step();
+        tried_again += usize::from(!h.state().is_settled());
+        let now = control(&h, "Technical details").unwrap();
+        assert_eq!(now, place, "the card moved in frame {frame}");
+    }
+    assert!(tried_again > 0, "no tile was tried again");
+}
+
 /// The controls on screen: role, name, and where.
 fn controls(h: &App) -> Vec<(String, String, egui::Rect)> {
     let pressable = [
