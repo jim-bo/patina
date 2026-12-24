@@ -247,9 +247,15 @@ together, so they have a machine of their own. The last job,
 **`checks passed`**, is the one check required on main and the one
 auto-merge waits for. The tests run with
 [cargo-nextest](https://nexte.st), all crates side by side and each test in
-its own process; `cargo test` runs the same tests, more slowly. Orthanc and
-Slurm, which a few tests need, are installed while the tests compile
-(`scripts/ci-test-services.sh`).
+its own process; `cargo test` runs the same tests, more slowly. Orthanc,
+Slurm and MongoDB, which a few tests need, are installed while the tests
+compile (`scripts/ci-test-services.sh`). To run the tests of the records on a
+MongoDB of your own, which has to be a replica set:
+
+```sh
+PATINA_TEST_MONGODB='mongodb://127.0.0.1:27017/?replicaSet=rs0' \
+  cargo test -p patina-server --features firestore --test all records::
+```
 
 **No private key may reach the repository**, which is public. A hook refuses
 a push whose commits hold one, as text or in base64, and the `no private
@@ -279,10 +285,11 @@ files named by a relative path in the Rust code (`include_str!`,
 A pull request that changes `crates/patina-app`, `crates/patina-core` or
 `crates/patina-api` also gets the **app tests** job: all of patina-app's
 tests on Linux, with Mesa's software Vulkan. Other pull requests skip it.
-Three machines share the test programs (`tests/*.rs`), by the seconds each
+Four machines share the test programs (`tests/*.rs`), by the seconds each
 took before, in `.github/app-test-times.json`. A new program needs nothing
-added: it runs with a guessed time. When one machine takes much longer than
-the others, download the logs of the app tests and run
+added: it runs, and counts as the longest until it has a time. When one
+machine takes much longer than the others, download the logs of the app
+tests and run
 `node scripts/test-plan.mjs --learn LOG...`, then commit the file.
 It is part of `checks passed`, so a failing app test blocks the merge.
 

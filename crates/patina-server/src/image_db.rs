@@ -65,7 +65,7 @@ pub fn image_id(uri: &str) -> String {
 /// How much a PHI state holds a slide back, for merging two projects'
 /// statuses into one image: the more careful one wins. `unknown` ranks
 /// above `no_findings`, since nobody has looked.
-fn caution(state: &str) -> u8 {
+pub(crate) fn caution(state: &str) -> u8 {
     match state {
         "contains_phi" => 5,
         "flagged" => 4,
