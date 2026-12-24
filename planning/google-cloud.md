@@ -222,7 +222,8 @@ in 9 minutes on 40 machines, about $2
 | 3b. Firestore: accounts, logs, jobs and reviews | Built, tested on MongoDB | [#347](https://github.com/jim-bo/patina/pull/347) |
 | 3c. Firestore: the projects' contents, files in Cloud Storage, and the setting | Built, tested on MongoDB and a stand-in for Cloud Storage | [#360](https://github.com/jim-bo/patina/pull/360) |
 | 3d. The same tests on Firestore itself | Done: all 51 passed in the third run | [#375](https://github.com/jim-bo/patina/issues/375), [#379](https://github.com/jim-bo/patina/issues/379) |
-| 3e. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
+| 3e. A whole server on Cloud Run | Script ready and tried on MongoDB, where a new, empty copy finds everything again; not run on Google yet | `scripts/gcp-server-trial.mjs` |
+| 3f. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
 | 3f. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Done; the full run moves to Cloudflare | [#286](https://github.com/jim-bo/patina/issues/286) |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |
 
