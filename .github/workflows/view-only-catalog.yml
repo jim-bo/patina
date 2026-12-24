@@ -1,0 +1,90 @@
+# Prepare the catalog's slides for the view-only site on Cloudflare Containers
+# (docs/view-only.md, "On Cloudflare"). Runs only when someone starts it from
+# the Actions tab, and by default only says what it would do and cost.
+#
+# It puts up a Worker of its own, patina-warm, and removes it at the end. The
+# site and its tile server are not redeployed. Needs the same secrets as
+# "Deploy view-only site".
+name: Prepare the catalog's slides
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Do it (costs money). Otherwise only count and estimate
+        type: boolean
+        default: false
+      live:
+        description: Every slide the site lacks, into the site's storage. Otherwise a trial that is deleted again
+        type: boolean
+        default: false
+      slides:
+        description: At most this many slides (empty for 100, or all with live)
+        default: ""
+      machines:
+        description: Machines at once (empty for 4, or 40 with live)
+        default: ""
+      redo:
+        description: "With live: image ids to make again, comma-separated"
+        default: ""
+
+concurrency:
+  group: view-only-catalog
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: R2's keys
+        run: |
+          # They come from the token, as in view-only-warm.yml.
+          id=""
+          for path in "accounts/$CLOUDFLARE_ACCOUNT_ID/tokens/verify" "user/tokens/verify"; do
+            id="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$path" | jq -r '.result.id // empty')" || id=""
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::could not read the API token's id"; exit 1; }
+          secret="$(printf %s "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1)"
+          echo "::add-mask::$id"
+          echo "::add-mask::$secret"
+          {
+            echo "AWS_ACCESS_KEY_ID=$id"
+            echo "AWS_SECRET_ACCESS_KEY=$secret"
+            echo "R2_ENDPOINT=https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com"
+          } >> "$GITHUB_ENV"
+      - name: Prepare
+        working-directory: deploy/cloudflare
+        env:
+          RUN: ${{ inputs.run && '--run' || '' }}
+          LIVE: ${{ inputs.live && '--live' || '' }}
+          SLIDES: ${{ inputs.slides }}
+          MACHINES: ${{ inputs.machines }}
+          REDO: ${{ inputs.redo }}
+        run: |
+          set -o pipefail
+          node scripts/warm-containers.mjs $RUN $LIVE ${SLIDES:+--slides "$SLIDES"} \
+            ${MACHINES:+--machines "$MACHINES"} ${REDO:+--redo "$REDO"} --out "$RUNNER_TEMP/result.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.run
+        with:
+          name: result
+          path: ${{ runner.temp }}/result.json
+          if-no-files-found: ignore
+      # Also when it was cancelled half-way.
+      - name: Make sure nothing is left running
+        if: always() && inputs.run
+        working-directory: deploy/cloudflare
+        run: node scripts/warm-containers.mjs --remove
