@@ -99,11 +99,33 @@ function lintInPage({ touch }) {
 
   // Text over text: boxes of the text itself (Range rects), not of the
   // elements, so a label inside a card does not "overlap" the card.
+  // Each is cut to what its scrolling or clipping boxes show: a name
+  // scrolled out of a strip is not drawn over what lies beside the strip.
   const boxes = [];
+  const cutTo = (el, r) => {
+    let { left, top, right, bottom } = r;
+    let need = null; // out of the flow: only a positioned box clips it
+    for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      const placed = s.position !== "static" || s.transform !== "none";
+      if ((!need || placed) && s.display !== "inline") {
+        const b = e.getBoundingClientRect();
+        if (s.overflowX !== "visible") [left, right] = [Math.max(left, b.left), Math.min(right, b.right)];
+        if (s.overflowY !== "visible") [top, bottom] = [Math.max(top, b.top), Math.min(bottom, b.bottom)];
+      }
+      if (placed) need = null;
+      if (s.position === "fixed") break;
+      if (s.position === "absolute") need = "positioned";
+    }
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  };
+  const add = (el, whole) => {
+    const r = cutTo(el, whole);
+    if (r.width > 1 && r.height > 1) boxes.push({ el, r });
+  };
   for (const el of textEls) {
     if (["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName)) {
-      const r = el.getBoundingClientRect();
-      boxes.push({ el, r });
+      add(el, el.getBoundingClientRect());
       continue;
     }
     for (const n of el.childNodes) {
@@ -113,10 +135,9 @@ function lintInPage({ touch }) {
       // Lines past a line clamp are laid out but not drawn.
       const own = el.getBoundingClientRect();
       const cut = getComputedStyle(el).webkitLineClamp !== "none" ? own.bottom - 2 : Infinity;
-      for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1 && r.top < cut) boxes.push({ el, r });
+      for (const r of range.getClientRects()) if (r.top < cut) add(el, r);
     }
   }
-  // Clip each box to what its scrolling or clipping ancestors show.
   const seen = new Set();
   const cell = 64;
   const grid = new Map();
@@ -185,6 +206,16 @@ async function selfTest() {
   const kinds = new Set(found.map((p) => p.kind));
   const want = ["clipped", "ellipsis", "overlap", "overflow-x", "offscreen", "small-target"];
   const missing = want.filter((k) => !kinds.has(k));
+  // A strip that scrolls: what it hides is over nothing, what it shows is.
+  const strip = (left) => `<!doctype html><body style="margin:0;font:16px sans-serif"><div style="position:relative;height:40px">
+    <div style="width:150px;overflow-x:auto;white-space:nowrap"><span>A slide name that runs on and on past the strip</span></div>
+    <span style="position:absolute;top:0;left:${left}px">0.5×</span></div></body>`;
+  const overlaps = async (left) => {
+    await page.setContent(strip(left));
+    return (await lintPage(page)).filter((p) => p.kind === "overlap").length;
+  };
+  if ((await overlaps(200)) !== 0) missing.push("text scrolled out of sight counts as an overlap");
+  if ((await overlaps(60)) !== 1) missing.push("an overlap inside a scrolling strip");
   await page.setContent(`<!doctype html><body style="font:16px sans-serif"><h1>Projects</h1><p>Fine text that wraps as it should in a narrow window, with <a href="#">a link</a>.</p><button style="padding:12px">OK</button></body>`);
   const clean = await lintPage(page, { touch: true });
   await browser.close();

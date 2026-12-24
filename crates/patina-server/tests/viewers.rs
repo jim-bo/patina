@@ -149,8 +149,12 @@ impl FakeViewer {
                         c.lock()
                             .unwrap()
                             .push((tool.clone(), v["arguments"].clone()));
-                        let result =
+                        let mut result =
                             json!({"content": [{"type": "text", "text": format!("ran {tool}")}]});
+                        // As a window with Follow off answers.
+                        if v["arguments"]["slide"] == "held" {
+                            result["structuredContent"] = json!({"moved": false});
+                        }
                         ws.send(Message::text(
                             json!({"type": "result", "id": v["id"], "result": result}).to_string(),
                         ))
@@ -319,6 +323,15 @@ fn several_viewers_need_an_id_and_open_in_viewer_shows_a_slide() {
             ),
         ]
     );
+    // A window that stays on its slide is not told to look at a region of it.
+    let r = mcp(
+        &t,
+        &alice,
+        "open_in_viewer",
+        json!({"viewer": b.id, "project": "p1", "slide": "held", "region": [0, 0, 20, 10]}),
+    );
+    assert_eq!(r["structuredContent"]["moved"], false, "{r}");
+    assert_eq!(b.calls().last().unwrap().0, "project_open_slide");
     // A region read as corners is caught, not shown somewhere else.
     let r = mcp(
         &t,

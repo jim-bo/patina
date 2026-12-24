@@ -1049,8 +1049,8 @@ struct State {
     ann_poll_at: f64,
     /// The server said the open slide's annotations changed: look now.
     ann_pushed: bool,
-    /// An agent's view changes move the person's view (Notes panel,
-    /// "Follow"); off, they only show as the agent's focus box.
+    /// An agent may move the person's view, slide and place (Notes panel,
+    /// "Follow"); off, where it looks only shows as its focus box.
     follow_agent: bool,
     /// Live sync of the open server slide's agent notes, like `ann_poll`:
     /// the stored note set when it is newer than ours.
@@ -3100,6 +3100,12 @@ impl State {
     }
 
     fn with_viewport(&mut self, f: impl FnOnce(&mut Viewport, &SlideInfo, Rect, f64)) {
+        if let Some(compare::OnCanvas::Pane(k)) = self.compare.target
+            && self.compare.pane_count() > 1
+        {
+            self.with_pane_viewport(k, f);
+            return;
+        }
         let (screen, ppp, clear) = (self.screen, self.ppp, self.clear());
         if let Some(s) = &mut self.slide {
             let info = s.info().clone();
@@ -3372,24 +3378,33 @@ impl Viewer for State {
     }
 
     fn zoom_by(&mut self, factor: f64) {
-        let mid = self.clear().center();
+        let mid = self
+            .target_screen()
+            .unwrap_or_else(|| self.clear())
+            .center();
         self.with_viewport(|vp, info, screen, _| vp.zoom_at(mid, factor, info, screen));
     }
 
     fn zoom_to_fit(&mut self) {
-        let clear = self.clear();
+        let clear = self.target_screen().unwrap_or_else(|| self.clear());
         self.with_viewport(|vp, info, screen, _| {
             *vp = Viewport::fit_clear(info, screen, clear);
         });
         // Fitted on purpose: stay fitted while the canvas changes size,
-        // until the view is moved.
+        // until the view is moved. Only the main slide does this.
+        if matches!(self.target(), compare::OnCanvas::Pane(k) if k > 0) {
+            return;
+        }
         if let Some(s) = &mut self.slide {
             s.auto_fit = s.viewport.map(|vp| (clear, vp));
         }
     }
 
     fn zoom_to_native(&mut self) {
-        let mid = self.clear().center();
+        let mid = self
+            .target_screen()
+            .unwrap_or_else(|| self.clear())
+            .center();
         self.with_viewport(|vp, info, screen, ppp| {
             let factor = (1.0 / ppp) / vp.zoom;
             vp.zoom_at(mid, factor, info, screen);
@@ -3713,8 +3728,6 @@ impl Viewer for State {
     }
 
     fn open_project_slide(&mut self, slide: &str) -> Result<(), String> {
-        // Errors about the slide before would sit over this one's sheet.
-        self.toasts.clear_errors();
         self.sheet_epoch += 1;
         let p = self.project.as_ref().ok_or("no project is open")?;
         let (store, id) = (p.store.clone(), p.id.clone());
@@ -5906,15 +5919,30 @@ impl ViewerApp {
             self.state.actor = Source::User;
             return Err(why);
         }
-        if source == Source::Agent && id == "view.set" && !self.state.follow_agent {
-            // The person turned Follow off: show where the agent looks.
-            crate::notes::agent_looked(&mut self.state, id, args);
-            self.state.actor = Source::User;
-            return Ok(serde_json::json!({
-                "moved": false,
-                "why": "The person turned Follow off, so your view changes show as a box on their slide and don't move their view. screenshot with region looks at a region without moving it."
-            }));
-        }
+        // The person turned Follow off: their slide, view and place stay.
+        let staying;
+        let args = if source == Source::Agent && !self.state.follow_agent {
+            use crate::notes::Moves;
+            match crate::notes::moves(id, args, self.state.project.is_some()) {
+                Moves::Nothing => args,
+                Moves::With(extra) => {
+                    let mut without = args.clone();
+                    if let Some(a) = without.as_object_mut() {
+                        a.insert(extra.to_owned(), false.into());
+                    }
+                    staying = without;
+                    &staying
+                }
+                Moves::Screen => {
+                    // Show where the agent looks instead.
+                    crate::notes::agent_looked(&mut self.state, id, args);
+                    self.state.actor = Source::User;
+                    return Ok(crate::notes::not_moved(id));
+                }
+            }
+        } else {
+            args
+        };
         // How a slide looks, in the pane named, else the one the person last
         // pressed.
         if c.on_pane {
@@ -9865,6 +9893,23 @@ impl ViewerApp {
     /// Commands that finish in one step. Socket and MCP clients (with a
     /// reply channel) count as agents in the action log; scripts as scripts.
     fn execute(&mut self, cmd: &Cmd, source: Source) -> Result<serde_json::Value, String> {
+        if source == Source::Agent
+            && !self.state.follow_agent
+            && matches!(
+                cmd,
+                Cmd::Open(_)
+                    | Cmd::Demo
+                    | Cmd::DemoMultiplex
+                    | Cmd::Fit
+                    | Cmd::ZoomNative
+                    | Cmd::Zoom(_)
+                    | Cmd::ZoomBy(_)
+                    | Cmd::Center(..)
+                    | Cmd::Pan(..)
+            )
+        {
+            return Ok(crate::notes::not_moved("automation"));
+        }
         let st = &mut self.state;
         let need = |st: &State| {
             if st.has_slide() {
@@ -11553,6 +11598,14 @@ impl eframe::App for ViewerApp {
         #[cfg(target_arch = "wasm32")]
         let below = 0.0;
         let side = self.state.side_width;
+        // And above the overview map, which stays usable under an error.
+        let window = to_rect(ctx.content_rect());
+        let below = match self.state.overview_screen {
+            Some(r) if r.center().x > window.center().x && r.center().y > window.center().y => {
+                ((window.max.y - r.min.y) as f32 - 32.0).max(below)
+            }
+            _ => below,
+        };
         self.state.toasts.show(&ctx, now, [side, below]);
         self.state.project_autosave(now, false);
         if !self.state.put_away.is_empty() {

@@ -86,6 +86,8 @@ When a patient has a scan, **Look** starts with their findings.
   the place on the slide. A click on either outline picks both.
 - An annotation already on the slide becomes a finding with **Make it a
   finding**, or joins the open one.
+- Deleting a finding asks first, because it can't be undone. Its outlines on
+  scans go with it; those on slides stay as annotations.
 
 An outline on a slide is an ordinary annotation, so it exports and is
 measured like any other. An outline on a scan is on one slice, and its size
