@@ -3,11 +3,16 @@
 //! findings (`/api/v1/projects/{p}/findings`); the slice viewer shows the
 //! marks it is given (`series.marks`) and hands back what a person draws
 //! (`series.draw`), in the slice's own pixels.
+//!
+//! An agent may outline things too. Its outlines are kept apart, so neither
+//! takes the other's off, and stay only while the scan is open; the page
+//! lists them from `series.agent-marks`.
 
 use egui::{Color32, Pos2, Rect, Stroke, Vec2};
 use patina_api::{Value, json};
 use patina_radiology::Series;
 use serde::Deserialize;
+use std::sync::Arc;
 
 /// Most points kept of a freehand outline.
 const MOST_POINTS: usize = 1000;
@@ -113,6 +118,11 @@ impl Shape {
 #[derive(Debug, Default)]
 pub struct Marks {
     pub list: Vec<Mark>,
+    /// Those an agent put here.
+    agent: Vec<Mark>,
+    agent_hidden: bool,
+    /// Counts changes to the agent's, so the page reads them again.
+    agent_rev: u64,
     pub shape: Option<Shape>,
     path: Vec<[f64; 2]>,
     drawn: Option<Value>,
@@ -184,8 +194,110 @@ fn hit(p: Pos2, pts: &[Pos2], closed: bool) -> bool {
 }
 
 impl Marks {
-    /// Take the marks a page gives, or say what is wrong with them.
+    /// Take the marks the page gives, or say what is wrong with them.
     pub fn set(&mut self, args: &Value) -> Result<(), String> {
+        self.list = Self::read(args)?;
+        Ok(())
+    }
+
+    /// Take an agent's outlines on `all`, the open scan's series, in place
+    /// of those it gave before. They must be on it: one that isn't would be
+    /// neither drawn nor listed.
+    pub fn set_agent(&mut self, args: &Value, all: &[Arc<Series>]) -> Result<(), String> {
+        let list = Self::read(args)?;
+        for (i, m) in list.iter().enumerate() {
+            if list[..i].iter().any(|x| x.id == m.id) {
+                return Err(format!("two marks have the id {:?}", m.id));
+            }
+            if place_of(m, all).is_none() {
+                return Err(format!(
+                    "mark {:?} is not on this scan: take series (series_instance_uid) and instance (sop_instance_uid) from series.state on its slice",
+                    m.id
+                ));
+            }
+        }
+        self.agent = list;
+        self.agent_hidden = false;
+        self.agent_rev += 1;
+        Ok(())
+    }
+
+    /// Hide or show an agent's outlines, or take some off.
+    pub fn change_agent(&mut self, args: &Value) -> Result<(), String> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Change {
+            visible: Option<bool>,
+            #[serde(default)]
+            remove: Vec<String>,
+        }
+        if args.as_object().is_none_or(serde_json::Map::is_empty) {
+            return Ok(());
+        }
+        let c: Change = serde_json::from_value(args.clone()).map_err(|e| e.to_string())?;
+        if let Some(on) = c.visible {
+            self.agent_hidden = !on;
+        }
+        self.agent.retain(|m| !c.remove.contains(&m.id));
+        self.agent_rev += 1;
+        Ok(())
+    }
+
+    /// An agent's outlines, with where each is and the scale to measure it.
+    pub fn agent_json(&self, all: &[Arc<Series>]) -> Value {
+        let marks: Vec<Value> = self
+            .agent
+            .iter()
+            .filter_map(|m| {
+                let (i, slice) = place_of(m, all)?;
+                let [row, col] = all[i].pixel_spacing;
+                let [r, g, b, _] = m.color().to_array();
+                Some(json!({
+                    "id": m.id, "name": m.name, "color": format!("#{r:02x}{g:02x}{b:02x}"),
+                    "selected": m.selected, "closed": m.closed, "points": m.points,
+                    "series": m.series, "instance": m.instance,
+                    "series_index": i, "slice": slice,
+                    "spacing": (row > 0.0 && col > 0.0).then_some([row, col]),
+                }))
+            })
+            .collect();
+        json!({ "marks": marks, "visible": !self.agent_hidden })
+    }
+
+    /// Make one of the agent's outlines the one picked, or none.
+    pub fn select_agent(&mut self, id: Option<&str>) {
+        for m in &mut self.agent {
+            let on = Some(&*m.id) == id;
+            self.agent_rev += u64::from(m.selected != on);
+            m.selected = on;
+        }
+        if id.is_some() {
+            self.agent_hidden = false;
+        }
+    }
+
+    /// The series and slice of `all` a mark is on, and whether it is an
+    /// agent's.
+    pub fn find(&self, id: &str, all: &[Arc<Series>]) -> Option<(usize, usize, bool)> {
+        let on = |list: &[Mark], agent| {
+            let m = list.iter().find(|m| m.id == id)?;
+            place_of(m, all).map(|(i, k)| (i, k, agent))
+        };
+        on(&self.list, false).or_else(|| on(&self.agent, true))
+    }
+
+    /// Every mark shown: findings', then an agent's.
+    fn shown(&self) -> impl Iterator<Item = (&Mark, bool)> {
+        let agent = if self.agent_hidden {
+            &[][..]
+        } else {
+            &self.agent
+        };
+        let findings = self.list.iter().map(|m| (m, false));
+        findings.chain(agent.iter().map(|m| (m, true)))
+    }
+
+    fn read(args: &Value) -> Result<Vec<Mark>, String> {
         let list: Vec<Mark> =
             serde_json::from_value(args["marks"].clone()).map_err(|e| format!("marks: {e}"))?;
         if let Some(m) = list
@@ -194,8 +306,7 @@ impl Marks {
         {
             return Err(format!("mark {:?} needs two points or more", m.id));
         }
-        self.list = list;
-        Ok(())
+        Ok(list)
     }
 
     pub fn draw(&mut self, shape: Option<Shape>) {
@@ -208,33 +319,25 @@ impl Marks {
             "draw": self.shape.map(Shape::name),
             "drawn": self.drawn,
             "picked": self.picked,
+            "agent": { "n": self.agent_rev, "count": self.agent.len() },
         })
     }
 
-    fn on<'a>(&'a self, s: &'a Series, slice: usize) -> impl Iterator<Item = &'a Mark> {
+    fn on<'a>(
+        &'a self,
+        s: &'a Series,
+        slice: usize,
+    ) -> impl Iterator<Item = (&'a Mark, bool)> + 'a {
         let instance = s.slices.get(slice).map(|x| x.sop_instance_uid.as_str());
-        self.list
-            .iter()
-            .filter(move |m| m.series == s.series_instance_uid && Some(&*m.instance) == instance)
-    }
-
-    /// Where a mark is: its slice, when `s` has it.
-    pub fn slice_of(&self, id: &str, s: &Series) -> Option<usize> {
-        let m = self.list.iter().find(|m| m.id == id)?;
-        (m.series == s.series_instance_uid)
-            .then(|| {
-                s.slices
-                    .iter()
-                    .position(|x| x.sop_instance_uid == m.instance)
-            })
-            .flatten()
+        self.shown().filter(move |(m, _)| {
+            m.series == s.series_instance_uid && Some(&*m.instance) == instance
+        })
     }
 
     /// The slices of `s` that carry a mark, with its colour.
     pub fn slices<'a>(&'a self, s: &'a Series) -> impl Iterator<Item = (usize, Color32)> + 'a {
-        self.list
-            .iter()
-            .filter_map(|m| Some((self.slice_of(&m.id, s)?, m.color())))
+        self.shown()
+            .filter_map(|(m, _)| Some((slice_in(m, s)?, m.color())))
     }
 
     /// A press, drag or release while a shape is picked; true if it was
@@ -298,12 +401,18 @@ impl Marks {
     /// Say which mark a click is on: the smallest, or none.
     fn pick(&mut self, at: Pos2, s: &Series, slice: usize, img: Rect) {
         let place = Place::new(s, img);
-        let id = self
+        let hit = self
             .on(s, slice)
-            .map(|m| (m, place.outline(&m.points)))
-            .filter(|(m, p)| hit(at, p, m.closed))
-            .min_by(|a, b| extent(&a.1).total_cmp(&extent(&b.1)))
-            .map(|(m, _)| m.id.clone());
+            .map(|(m, agent)| (m, agent, place.outline(&m.points)))
+            .filter(|(m, _, p)| hit(at, p, m.closed))
+            .min_by(|a, b| extent(&a.2).total_cmp(&extent(&b.2)))
+            .map(|(m, agent, _)| (m.id.clone(), agent));
+        let (id, agent) = match hit {
+            Some((id, true)) => (None, Some(id)),
+            Some((id, false)) => (Some(id), None),
+            None => (None, None),
+        };
+        self.select_agent(agent.as_deref());
         self.count += 1;
         self.picked = Some(json!({ "n": self.count, "id": id }));
     }
@@ -315,7 +424,7 @@ impl Marks {
 
     pub fn paint(&self, painter: &egui::Painter, s: &Series, slice: usize, img: Rect) {
         let place = Place::new(s, img);
-        for m in self.on(s, slice) {
+        for (m, _) in self.on(s, slice) {
             let pts = place.outline(&m.points);
             line(painter, &pts, m.closed, m.color(), m.selected);
             if extent(&pts) > 40.0 && !m.name.is_empty() {
@@ -330,6 +439,23 @@ impl Marks {
             }
         }
     }
+}
+
+/// The slice of `s` a mark is on.
+fn slice_in(m: &Mark, s: &Series) -> Option<usize> {
+    if m.series != s.series_instance_uid {
+        return None;
+    }
+    s.slices
+        .iter()
+        .position(|x| x.sop_instance_uid == m.instance)
+}
+
+/// The series of `all` and its slice a mark is on.
+fn place_of(m: &Mark, all: &[Arc<Series>]) -> Option<(usize, usize)> {
+    all.iter()
+        .enumerate()
+        .find_map(|(i, s)| Some((i, slice_in(m, s)?)))
 }
 
 fn line(painter: &egui::Painter, pts: &[Pos2], closed: bool, color: Color32, strong: bool) {

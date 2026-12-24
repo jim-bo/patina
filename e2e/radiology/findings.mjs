@@ -215,6 +215,22 @@ async function laptop() {
   await bin.click();
   await ask.getByRole("button", { name: "Delete finding" }).click();
   await eventually("a finding can be deleted", async () => (await kept()).length === 1);
+
+  // What an agent outlines on the CT is listed apart; keeping it makes it
+  // a finding under its own name.
+  await page.getByRole("group", { name: "Which image" }).getByRole("button", { name: "CT", exact: true }).click();
+  await scanUp(page);
+  check(!(await page.getByRole("navigation", { name: "Task" }).count()), "a scan shows no task that works on slides only");
+  await page.evaluate(async () => {
+    const s = await window.patina.run("series.state");
+    await window.patina.run("series.marks", { marks: [{ id: "a", name: "Aorta", color: "#ff66cc", series: s.series_instance_uid, instance: s.sop_instance_uid, points: [[200, 200], [240, 200], [240, 240]] }] });
+  });
+  const agents = page.getByRole("list", { name: "Drawn by an agent" });
+  await agents.getByRole("button", { name: "Aorta" }).click();
+  await page.getByRole("button", { name: "Keep “Aorta” as a finding" }).click();
+  await eventually("an agent's outline can be kept as a finding", async () => (await kept()).find((x) => x.name === "Aorta" && x.color === "#ff66cc" && x.marks[0].on === "scan"));
+  await agents.waitFor({ state: "detached", timeout: 5000 });
+  check(true, "and then it is no longer among the agent's");
   check(!errors.length, `no page errors (${errors.join("; ")})`);
   await context.close();
 }

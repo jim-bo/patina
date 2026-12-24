@@ -3409,8 +3409,14 @@ impl Viewer for State {
                 Err("the series is still being listed; try again in a moment".into())
             };
         }
+        let op = match op {
+            "open" => "state",
+            // The page shows the project's findings as the person.
+            "marks" if !self.by_person() => "marks-by-agent",
+            _ => op,
+        };
         let r = match &mut self.series {
-            Some(view) => view.op(if op == "open" { "state" } else { op }, args),
+            Some(view) => view.op(op, args),
             None => return Err("no series is open; use series.open first".into()),
         };
         if op == "touch-window"
