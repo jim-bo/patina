@@ -258,7 +258,7 @@ const accountsPort = port + 800;
 async function startAccounts() {
   const dir = mkdtempSync(join(tmpdir(), "patina-accounts-"));
   writeFileSync(join(dir, "proxy.secret"), SECRET);
-  writeFileSync(join(dir, "server.toml"), `[server]\ntrusted_proxy = "worker"\nproxy_secret_file = ${JSON.stringify(join(dir, "proxy.secret"))}\n[slides]\npublic_tiles = true\n[limits]\npersonal_groups = true\nmax_projects_per_user = 5\nanalysis_admins_only = true\n`);
+  writeFileSync(join(dir, "server.toml"), `[server]\ntrusted_proxy = "worker"\nproxy_secret_file = ${JSON.stringify(join(dir, "proxy.secret"))}\n[limits]\npersonal_groups = true\nmax_projects_per_user = 5\nanalysis_admins_only = true\n`);
   execFileSync(bin, ["--data", dir, "user", "add", "jo", "--name", "Jo"], { env: { ...process.env, PATINA_PASSWORD: PASSWORD }, stdio: "inherit" });
   const accounts = spawn(bin, ["--data", dir, "--addr", `127.0.0.1:${accountsPort}`, "--https-proxy"], { stdio: ["ignore", "pipe", "inherit"] });
   process.on("exit", () => accounts.kill());

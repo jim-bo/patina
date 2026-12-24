@@ -585,6 +585,14 @@ requests and no others:
   `public_site`;
 - `/theme/`, for the page that says why a sign-in was refused.
 
+`scripts/gcp-accounts.mjs` sets such a server up on Google Cloud, and brings
+it up to date: one copy on Cloud Run that stops when nobody uses it, records in
+Firestore, files in a private bucket, secrets in Secret Manager. It says what
+it would do and cost until you add `--run`. People's projects are deleted after
+90 days unopened, which is checked each time the server starts and hourly while
+it runs. Who may sign in is in a settings file kept outside the repository; to
+change it, edit the file and run the script again.
+
 In the page, a visitor gets a **Sign in** button. Someone signed in has **My
 projects** on Home, where they make one; ticks slides in the data catalog, or
 picks *Add to my project* on an open one; draws and writes notes in their own
