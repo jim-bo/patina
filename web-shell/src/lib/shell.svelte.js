@@ -93,6 +93,15 @@ export function say(e) {
   const text = String(e?.message || e);
   ui.problems = [...ui.problems.filter((p) => p !== text), text];
 }
+let told = null;
+/// Say what could not be saved, as the viewer has it (`page.unsaved`), and
+/// take that back once it is saved. What was `lost` with its slide stays
+/// until it is closed.
+export function sayUnsaved(u) {
+  if (told && !told.lost && told.n !== u?.n) ui.problems = ui.problems.filter((p) => p !== told.text);
+  if (u && u.n !== told?.n) say(u.text);
+  told = u;
+}
 /// Say something that goes by itself.
 export function tell(text) {
   ui.notice = text;

@@ -88,7 +88,16 @@ pub fn id_seed() -> u64 {
     }
     #[cfg(target_arch = "wasm32")]
     {
-        0x9e37_79b9_7f4a_7c15
+        let mut b = [0; 8];
+        let random = web_sys::window()
+            .and_then(|w| w.crypto().ok())
+            .and_then(|c| c.get_random_values_with_u8_array(&mut b).ok());
+        match random {
+            Some(_) => u64::from_le_bytes(b),
+            None => {
+                js_sys::Math::random().to_bits() ^ js_sys::Date::now().to_bits().rotate_left(32)
+            }
+        }
     }
 }
 

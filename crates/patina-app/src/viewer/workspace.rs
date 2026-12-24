@@ -1038,7 +1038,10 @@ impl ViewerApp {
         let busy = s.loader.busy();
         let row = busy
             || saved.is_some()
-            || matches!(kind.as_deref(), Some("conflict" | "offline" | "saving"))
+            || matches!(
+                kind.as_deref(),
+                Some("conflict" | "offline" | "refused" | "saving")
+            )
             || st.analysis.is_some()
             || (s.detections.is_empty() && st.detections_loading())
             || st.measurements_loading()
@@ -1090,6 +1093,14 @@ impl ViewerApp {
                             format!("Offline, {n} change{} waiting", if n == 1 { "" } else { "s" }),
                         )
                         .on_hover_text("The server did not answer. Changes are kept here and saved when it does.");
+                    }
+                    Some("refused") => {
+                        let n = count("waiting");
+                        ui.colored_label(
+                            tokens::ERROR,
+                            format!("{n} change{} not saved", if n == 1 { "" } else { "s" }),
+                        )
+                        .on_hover_text("The project did not take these changes to the annotations. They are here only while this slide is open; the next change tries again.");
                     }
                     Some("saving") => {
                         ui.weak("Saving…");

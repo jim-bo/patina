@@ -20,6 +20,11 @@ pub enum PatinaError {
     #[error("forbidden: {0}")]
     Forbidden(String),
 
+    /// The server can't take what was sent; the message says why. Sending
+    /// the same again won't help.
+    #[error("{0}")]
+    Invalid(String),
+
     /// Not signed in, or the sign-in has expired.
     #[error("not signed in: {0}")]
     Unauthorized(String),

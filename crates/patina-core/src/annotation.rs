@@ -601,8 +601,17 @@ impl Annotations {
         }
     }
 
-    /// A fresh random id in UUID v4 form.
+    /// A fresh random id in UUID v4 form, which no annotation here has.
     pub fn new_id(&mut self) -> String {
+        loop {
+            let id = self.random_id();
+            if self.get(&id).is_none() {
+                return id;
+            }
+        }
+    }
+
+    fn random_id(&mut self) -> String {
         let mut next = || {
             // splitmix64
             self.rng = self.rng.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -915,8 +924,8 @@ impl Annotations {
         let mut anns = anns;
         let mut seen: BTreeSet<String> = self.items.iter().map(|a| a.id.clone()).collect();
         for a in &mut anns {
-            if a.id.is_empty() || seen.contains(&a.id) {
-                a.id = self.new_id();
+            while a.id.is_empty() || seen.contains(&a.id) {
+                a.id = self.random_id();
             }
             seen.insert(a.id.clone());
         }
@@ -1142,6 +1151,26 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(a.len(), 36);
         assert_eq!(&a[14..15], "4");
+    }
+
+    /// Two sessions with the same seed must not name two shapes alike.
+    #[test]
+    fn an_id_in_use_is_never_given_again() {
+        let shape = |x: f64| {
+            Annotation::new(
+                String::new(),
+                Shape::rect_from_corners([x, 0.0], [x + 10.0, 10.0]),
+            )
+        };
+        let mut before = set();
+        before.add(shape(0.0));
+        before.add(shape(20.0));
+        let mut s = set();
+        s.load(before.all().to_vec(), Vec::new());
+        s.add(shape(40.0));
+        s.add_many("Import", vec![shape(60.0), shape(80.0)], Vec::new());
+        let ids: BTreeSet<&str> = s.all().iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids.len(), 5, "{ids:?}");
     }
 
     #[test]

@@ -108,6 +108,9 @@ pub struct OpenEntry {
     /// The server could not be reached: changes wait here and the next
     /// try is at this time (egui time).
     pub retry_at: Option<f64>,
+    /// `Annotations::generation` when the server last refused them: tried
+    /// again after the next change, not every frame.
+    pub refused_generation: Option<u64>,
     /// Fingerprint of the detections as last loaded or saved here, to tell
     /// this window's own saves from a run saved elsewhere.
     pub detections_fingerprint: Option<String>,

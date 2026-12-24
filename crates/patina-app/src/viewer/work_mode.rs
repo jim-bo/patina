@@ -154,9 +154,7 @@ impl State {
         let mut out = crate::loader::block_on(store.approve_case_phi(&p, &case, &slides, note))
             .map_err(|e| match e {
                 // The refusal names each slide and why: show it as it is.
-                PatinaError::Backend(m) => m
-                    .strip_prefix("server answered 400: ")
-                    .map_or_else(|| m.clone(), str::to_owned),
+                PatinaError::Backend(m) => m,
                 e => e.to_string(),
             })?;
         self.slides_changed(&slides);

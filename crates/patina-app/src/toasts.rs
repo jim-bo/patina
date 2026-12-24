@@ -109,6 +109,11 @@ impl Toasts {
         self.last = Some(text);
     }
 
+    /// Take a message off that no longer holds.
+    pub fn take_back(&mut self, text: &str) {
+        self.items.retain(|t| t.text != text);
+    }
+
     /// Say what an agent did. Only its last deed is up: one that draws a
     /// hundred shapes must not fill the corner.
     pub fn agent_did(&mut self, agent: String, did: String, step: Option<u64>, now: f64) {

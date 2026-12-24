@@ -374,13 +374,12 @@ fn merge_and_save(
     annotations: &mut patina_core::Annotations,
     mine: &Value,
     via: Option<&str>,
-) -> Result<String, String> {
+) -> patina_core::Result<String> {
     use patina_core::geojson;
-    let e = |e: patina_core::PatinaError| e.to_string();
-    let stored =
-        crate::loader::block_on(store.load_annotations(project, &open.slide)).map_err(e)?;
+    let unread = patina_core::PatinaError::Invalid;
+    let stored = crate::loader::block_on(store.load_annotations(project, &open.slide))?;
     // Theirs in this app's own form, so unchanged features compare equal.
-    let (their_anns, their_classes) = geojson::parse(&stored.features)?;
+    let (their_anns, their_classes) = geojson::parse(&stored.features).map_err(unread)?;
     let theirs = feature_list(&geojson::to_feature_collection(&their_anns, &their_classes));
     let (merged, report) = geojson::merge(&open.saved_features, &feature_list(mine), &theirs);
     let fc = serde_json::json!({"type": "FeatureCollection", "features": merged});
@@ -390,9 +389,8 @@ fn merge_and_save(
         fc.clone(),
         stored.revision,
         via,
-    ))
-    .map_err(e)?;
-    absorb(annotations, &open.saved_features, &fc)?;
+    ))?;
+    absorb(annotations, &open.saved_features, &fc).map_err(unread)?;
     open.revision = rev;
     open.saved_generation = annotations.generation();
     open.saved_features = features_of(annotations);
@@ -413,6 +411,16 @@ fn merge_and_save(
         ));
     }
     Ok(note)
+}
+
+/// Annotation changes that could not be saved, and what the person was told.
+struct Unsaved {
+    slide: patina_core::SlideId,
+    /// Goes up each time it is said, so that a page knows to say it again.
+    n: u64,
+    text: String,
+    /// The slide was closed since: saving it later doesn't save these.
+    lost: bool,
 }
 
 /// One open slide and everything loaded for it.
@@ -883,6 +891,8 @@ struct State {
     /// When the open project slide's changes were last saved (egui time),
     /// for the status bar's "Saved".
     saved_at: Option<f64>,
+    /// Annotation changes the store didn't take, until they are saved.
+    unsaved: Option<Unsaved>,
     slide: Option<OpenSlide>,
     renderer: Option<TileRenderer>,
     /// Cell outlines kept on the GPU (see `outlines`).
@@ -2385,13 +2395,14 @@ impl State {
     }
 
     /// Where the open project slide's changes stand, for the status bar
-    /// and automation: `saved`, `saving`, `offline` (with how many shapes
-    /// wait) or `conflict` (with how many shapes are marked).
+    /// and automation: `saved`, `saving`, `offline` or `refused` (with how
+    /// many shapes wait) or `conflict` (with how many shapes are marked).
     fn sync_status(&self) -> Option<Value> {
         let (p, s) = (self.project.as_ref()?, self.slide.as_ref()?);
         let open = p.open.as_ref()?;
         let conflicts = patina_core::geojson::conflicts(&s.annotations);
-        let waiting = if open.retry_at.is_some() {
+        let refused = open.refused_generation == Some(s.annotations.generation());
+        let waiting = if open.retry_at.is_some() || refused {
             changed_count(&open.saved_features, &features_of(&s.annotations))
         } else {
             0
@@ -2400,6 +2411,8 @@ impl State {
             "conflict"
         } else if open.retry_at.is_some() {
             "offline"
+        } else if refused {
+            "refused"
         } else if open.dirty_since.is_some() {
             "saving"
         } else {
@@ -2411,6 +2424,57 @@ impl State {
             "conflicts": conflicts,
             "remote": p.is_remote(),
         }))
+    }
+
+    /// Say that `waiting` changes to the annotations are not saved: `refused`
+    /// has why, or the server doesn't answer. Once, until that changes.
+    fn say_unsaved(
+        &mut self,
+        slide: patina_core::SlideId,
+        waiting: usize,
+        refused: Option<&str>,
+        now: f64,
+    ) {
+        let name = self.open_slide_name().unwrap_or_default();
+        let (s, are, they, them) = match waiting {
+            1 => ("", "is", "It is", "it"),
+            _ => ("s", "are", "They are", "them"),
+        };
+        let what = format!(
+            "{waiting} change{s} to the annotations on \u{201c}{name}\u{201d} {are} not saved"
+        );
+        let text = match refused {
+            Some(why) => format!(
+                "{what}: {}. {they} here only while this slide is open. Your next change tries again. To be sure to keep {them}, save the annotations as GeoJSON.",
+                why.trim_end_matches('.')
+            ),
+            None => format!(
+                "{what} yet: the server does not answer. Keep this slide open, and {} be saved when it does.",
+                if waiting == 1 { "it will" } else { "they will" }
+            ),
+        };
+        let before = self.unsaved.take();
+        let n = before.as_ref().map_or(0, |u| u.n);
+        match before {
+            Some(u) if !u.lost && u.slide == slide && u.text == text => {
+                self.unsaved = Some(u);
+                return;
+            }
+            Some(u) if !u.lost && u.slide == slide => self.toasts.take_back(&u.text),
+            _ => {}
+        }
+        log::warn!("{text}");
+        if !self.shell {
+            self.toasts.push(Notice::error(text.clone()), now);
+        }
+        self.unsaved = Some(Unsaved {
+            slide,
+            n: n + 1,
+            text,
+            lost: false,
+        });
+        // The messages, and what the page reads, are done for this frame.
+        self.ctx.request_repaint();
     }
 
     fn project_autosave(&mut self, now: f64, force: bool) {
@@ -2439,6 +2503,11 @@ impl State {
             return;
         }
         let generation = s.annotations.generation();
+        // What the server refused is sent again after the next change, or
+        // when made to save now.
+        let waits = !force && open.refused_generation == Some(generation);
+        let unchanged =
+            |open: &crate::project::OpenEntry| waits || generation == open.saved_generation;
         let display_changed = display.is_some()
             && display != open.saved_display
             && (s.displays_edited || {
@@ -2447,17 +2516,14 @@ impl State {
                     || saved.map(|d| &d.views[..]).unwrap_or_default() != &s.views[..]
             });
         let det_generation = s.detections.generation();
-        if generation == open.saved_generation
-            && !display_changed
-            && det_generation == open.saved_detections
-        {
+        if unchanged(open) && !display_changed && det_generation == open.saved_detections {
             open.dirty_since = None;
             return;
         }
         // Where the user may not annotate (a read-only group, a view-only
         // site) there is nothing to save: the annotation guard already put
         // back any change, so what moved is only selection and the like.
-        if generation != open.saved_generation && !p.access.allows(patina_core::Action::Annotate) {
+        if !unchanged(open) && !p.access.allows(patina_core::Action::Annotate) {
             open.saved_generation = generation;
             if !display_changed && det_generation == open.saved_detections {
                 open.dirty_since = None;
@@ -2473,7 +2539,7 @@ impl State {
             open.saved_detections = det_generation;
         }
         if (!may_organise || !display_changed)
-            && generation == open.saved_generation
+            && unchanged(open)
             && det_generation == open.saved_detections
         {
             open.dirty_since = None;
@@ -2484,12 +2550,13 @@ impl State {
             return;
         }
         let mut error = None;
+        let mut refused = None;
         let mut merged_note = None;
         let mut offline = None;
         let mut replaced_note = None;
-        if generation != open.saved_generation {
+        if !unchanged(open) {
             let features = patina_core::geojson::export(&s.annotations);
-            match crate::loader::block_on(p.store.save_annotations_via(
+            let saved = match crate::loader::block_on(p.store.save_annotations_via(
                 &p.id,
                 &open.slide,
                 features.clone(),
@@ -2497,42 +2564,62 @@ impl State {
                 self.ann_via,
             )) {
                 Ok(rev) => {
-                    self.ann_via = None;
                     open.revision = rev;
                     open.saved_generation = generation;
                     open.saved_features = feature_list(&features);
-                    p.stale.push(open.slide.clone());
+                    Ok(None)
                 }
                 // Someone else saved since this slide was loaded (N56):
                 // merge their changes with ours and save again, rather
                 // than drop ours.
-                Err(patina_core::PatinaError::Conflict { .. }) => {
-                    match merge_and_save(
-                        p.store.as_ref(),
-                        &p.id,
-                        open,
-                        &mut s.annotations,
-                        &features,
-                        self.ann_via,
-                    ) {
-                        Ok(note) => {
-                            self.ann_via = None;
-                            p.stale.push(open.slide.clone());
-                            merged_note = Some(note);
+                Err(patina_core::PatinaError::Conflict { .. }) => merge_and_save(
+                    p.store.as_ref(),
+                    &p.id,
+                    open,
+                    &mut s.annotations,
+                    &features,
+                    self.ann_via,
+                )
+                .map(Some),
+                Err(e) => Err(e),
+            };
+            match saved {
+                Ok(note) => {
+                    merged_note = note;
+                    self.ann_via = None;
+                    p.stale.push(open.slide.clone());
+                    self.unsaved.take_if(|u| {
+                        let saved = !u.lost && u.slide == open.slide;
+                        if saved {
+                            self.toasts.take_back(&u.text);
+                            self.ctx.request_repaint();
                         }
-                        Err(e) => error = Some(format!("Could not save annotations: {e}")),
-                    }
+                        saved
+                    });
                 }
-                Err(patina_core::PatinaError::Forbidden(why)) => {
-                    error = Some(format!("Not saved: {why}"))
-                }
+                Err(
+                    patina_core::PatinaError::Forbidden(why)
+                    | patina_core::PatinaError::Invalid(why),
+                ) => refused = Some(why),
                 // The server is out of reach: keep the changes and try
                 // again shortly, rather than count them as saved.
                 Err(
                     e @ (patina_core::PatinaError::Backend(_) | patina_core::PatinaError::Io(_)),
                 ) if remote => offline = Some(e.to_string()),
-                Err(e) => error = Some(format!("Could not save annotations: {e}")),
+                Err(e) => refused = Some(e.to_string()),
             }
+            open.refused_generation = refused.is_some().then_some(generation);
+        }
+        let slide = open.slide.clone();
+        let mut waiting = 0;
+        if refused.is_some() || offline.is_some() {
+            waiting = changed_count(&open.saved_features, &features_of(&s.annotations));
+        }
+        // Only the selection moved: there is nothing to lose.
+        if refused.is_some() && waiting == 0 {
+            refused = None;
+            open.refused_generation = None;
+            open.saved_generation = generation;
         }
         // Detections are kept only where the user may annotate.
         if det_generation != open.saved_detections && p.access.allows(patina_core::Action::Annotate)
@@ -2577,24 +2664,35 @@ impl State {
                 Err(e) => error = Some(format!("Could not save display settings: {e}")),
             }
         }
+        let first = open.retry_at.is_none();
+        if offline.is_some() {
+            open.retry_at = Some(clock + RETRY_EVERY);
+        }
+        let was_offline = offline.is_none() && open.retry_at.take().is_some();
+        if offline.is_none() {
+            open.dirty_since = None;
+        }
+        if let Some(why) = &refused {
+            self.say_unsaved(slide.clone(), waiting, Some(why), clock);
+        }
         if let Some(why) = offline {
-            if open.retry_at.is_none() {
+            // The page has no other sign of it; the app's window does.
+            if self.shell {
+                self.say_unsaved(slide, waiting, None, clock);
+            } else if first {
                 log::warn!("annotations not saved, will retry: {why}");
                 self.toasts.push(Notice::news("Offline: the server did not answer. Your changes are kept here and saved when it does"),
                     clock);
             }
-            open.retry_at = Some(clock + RETRY_EVERY);
             self.saved_at = None;
             self.ctx
                 .request_repaint_after(std::time::Duration::from_secs_f64(RETRY_EVERY));
             return;
         }
-        let was_offline = open.retry_at.take().is_some();
-        open.dirty_since = None;
         if let Some(e) = error {
-            // Stop retrying every frame; the next change tries again.
-            open.saved_generation = generation;
             self.notice = Some(Notice::error(e));
+            self.saved_at = None;
+        } else if refused.is_some() {
             self.saved_at = None;
         } else {
             self.saved_at = Some(clock);
@@ -3267,11 +3365,7 @@ impl crate::notes::NotesHost for State {
                 "{KEPT}: this project's store does not keep notes yet"
             )),
             // The notes' own rules (an agent reviewing, a frozen finding).
-            Err(PatinaError::Forbidden(m)) => Stored::Failed(m),
-            Err(PatinaError::Backend(m)) => Stored::Failed(
-                m.strip_prefix("server answered 400: ")
-                    .map_or_else(|| format!("could not save the note: {m}"), str::to_owned),
-            ),
+            Err(PatinaError::Forbidden(m) | PatinaError::Invalid(m)) => Stored::Failed(m),
             Err(e) => Stored::Failed(format!("could not save the note: {e}")),
         }
     }
@@ -3969,6 +4063,9 @@ impl Viewer for State {
             }
         }
         self.ann_via = None;
+        if let Some(u) = &mut self.unsaved {
+            u.lost = true;
+        }
         if let Some(p) = &mut self.project {
             p.open = Some(crate::project::OpenEntry {
                 slide: slide.clone(),
@@ -3979,6 +4076,7 @@ impl Viewer for State {
                 saved_display,
                 dirty_since: None,
                 retry_at: None,
+                refused_generation: None,
                 detections_fingerprint: {
                     let d = &self.slide.as_ref().expect("open").detections;
                     (p.is_remote() && !d.is_empty())
@@ -5671,6 +5769,7 @@ impl ViewerApp {
                 ctx: cc.egui_ctx.clone(),
                 history: history::History::default(),
                 saved_at: None,
+                unsaved: None,
                 slide: None,
                 renderer,
                 outlines,
@@ -9182,6 +9281,12 @@ impl ViewerApp {
             "agent_went": s.agent_went,
             "at": s.current_place().id(),
             "follow": s.follow_agent,
+            // Annotation changes that could not be saved, to be said.
+            "unsaved": s.unsaved.as_ref().map(|u| serde_json::json!({
+                "n": u.n,
+                "text": u.text,
+                "lost": u.lost,
+            })),
             "ask": s.asking.as_ref().map(crate::ask::Ask::page_json),
             "slide": slide,
             "panes": panes,
