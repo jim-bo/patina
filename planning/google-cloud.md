@@ -6,8 +6,8 @@ when idle.
 **Status, 2026-12-23:** the design is written and its overall architecture is
 agreed. The first test on Cloud Run passed, and all the server's records go
 through the storage interface. A server can keep them in Firestore, with large
-files in Cloud Storage. That is tested on MongoDB and a stand-in for Cloud
-Storage, not yet on Google Cloud itself. The decisions are in
+files in Cloud Storage. On Firestore itself most of the storage tests pass and
+two do not yet. The decisions are in
 [#298](https://github.com/jim-bo/patina/issues/298).
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/7).
 
@@ -70,7 +70,7 @@ change several documents together or not at all.
 - **Fewer writes.** When a sign-in or a project was last used is noted at most
   once a minute.
 - **The access log is one chain**, so its entries are written one after
-  another. How many a second Firestore manages has to be measured.
+  another. Firestore managed 19 a second.
 - **A project's slides, datasets and tags are documents of their own**, so two
   people changing different slides don't get in each other's way.
 - **`[database]` in the settings file picks it**
@@ -81,8 +81,13 @@ change several documents together or not at all.
 To settle before a server runs on Firestore, and before more than one copy of
 the API runs:
 
-- **A run on Firestore itself**, which costs money and needs the owner's OK.
-  The tests run on MongoDB, which allows more than Firestore does.
+- **All tests passing on Firestore itself.** The first run, on 2026-12-24
+  (`scripts/gcp-firestore-test.mjs`), signed in without a key and passed 48 of
+  51 tests. Two with many changes to one thing at once failed
+  ([#379](https://github.com/jim-bo/patina/issues/379)). One never ended,
+  because the first start takes over half an hour
+  ([#375](https://github.com/jim-bo/patina/issues/375)). In that run an access
+  log entry took 55 ms, adding a slide 62 ms and listing 20 slides 65 ms.
 - **Dropped requests.** A request whose browser goes away is dropped at its
   next wait. A change that has begun to be saved is finished anyway, but its
   line in the log is a second change, and that one can still be missed.
@@ -207,7 +212,7 @@ in 9 minutes on 40 machines, about $2
 | 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319), [#337](https://github.com/jim-bo/patina/pull/337) |
 | 3b. Firestore: accounts, logs, jobs and reviews | Built, tested on MongoDB | [#347](https://github.com/jim-bo/patina/pull/347) |
 | 3c. Firestore: the projects' contents, files in Cloud Storage, and the setting | Built, tested on MongoDB and a stand-in for Cloud Storage | [#360](https://github.com/jim-bo/patina/pull/360) |
-| 3d. The same tests on Firestore itself | Ready to run, needs the owner's OK; at most about $0.40 | `scripts/gcp-firestore-test.mjs` |
+| 3d. The same tests on Firestore itself | First run: 48 of 51 passed; each run needs the owner's OK | [#375](https://github.com/jim-bo/patina/issues/375), [#379](https://github.com/jim-bo/patina/issues/379) |
 | 3e. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
 | 3f. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Done; the full run moves to Cloudflare | [#286](https://github.com/jim-bo/patina/issues/286) |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |

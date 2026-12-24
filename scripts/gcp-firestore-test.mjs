@@ -67,21 +67,26 @@ cp "$work/tests" "$here/tests"
 chmod +x "$here/tests"
 export SSL_CERT_FILE=$work/roots.pem
 cd "$here"
-timeout 1200 ./tests records::mongodb:: --test-threads=8 > out.txt 2>&1
+# First, because it times a server's first start too.
+timeout 900 ./tests records::mongodb::how_long_things_take --exact --ignored --nocapture > out.txt 2>&1
+echo "== tests" >> out.txt
+# Not captured, so that a reason is kept even if another test never ends.
+timeout 720 ./tests records::mongodb:: --test-threads=8 --nocapture >> out.txt 2>&1
 echo "exit $?" >> out.txt
-timeout 300 ./tests records::mongodb::how_long_things_take --exact --ignored --nocapture >> out.txt 2>&1
 cp out.txt "$work/out.txt"
 `;
 
 /** What the tests' output says. */
 export function results(out) {
-  const [, passed, failed] = out.match(/^test result: \w+\. (\d+) passed; (\d+) failed/m) ?? [];
-  const failures = [...out.matchAll(/^test (\S+) \.\.\. FAILED$/gm)].map((m) => m[1]);
-  const measured = out.match(/measured (\{.*\})/)?.[1];
+  const [first, tests = ""] = out.split("== tests\n");
+  // Counted one by one: there is no sum when they are stopped halfway.
+  const ended = (how) => [...tests.matchAll(new RegExp(`^test (\\S+) \\.\\.\\. ${how}$`, "gm"))].map((m) => m[1]);
+  const failures = ended("FAILED");
+  const measured = first.match(/measured (\{.*\})/)?.[1];
   return {
-    finished: passed !== undefined && /^exit \d+$/m.test(out),
-    passed: Number(passed ?? 0),
-    failed: Number(failed ?? 0),
+    finished: /^test result: /m.test(tests),
+    passed: ended("ok").length,
+    failed: failures.length,
     failures,
     measured: measured ? JSON.parse(measured) : null,
   };
