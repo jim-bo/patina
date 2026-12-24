@@ -925,6 +925,8 @@ struct State {
     series_rect: Option<Rect>,
     /// What scrolling over a slide does, if not left to what scrolls.
     slide_scroll: Option<patina_api::SlideScroll>,
+    /// The fills picked for a hidden background.
+    fills: crate::blackout::Fills,
     /// Draw the canvas alone ([`StartOptions::shell`]).
     shell: bool,
     /// A radiology series in the slice viewer, shown instead of a slide.
@@ -3554,6 +3556,20 @@ impl Viewer for State {
         self.slide_scroll = does;
     }
 
+    fn background_fill(&self) -> patina_api::BackgroundFill {
+        let rgb = self
+            .slide
+            .as_ref()
+            .is_none_or(|s| s.info().channels.is_rgb());
+        self.fills.of(rgb)
+    }
+
+    fn set_background_fill(&mut self, fill: patina_api::BackgroundFill) {
+        if let Some(s) = &self.slide {
+            self.fills.set(s.info().channels.is_rgb(), fill);
+        }
+    }
+
     fn annotations(&self) -> Option<&Annotations> {
         self.slide.as_ref().map(|s| &s.annotations)
     }
@@ -5571,6 +5587,7 @@ impl ViewerApp {
                 series_gestures: Default::default(),
                 series_rect: None,
                 slide_scroll: None,
+                fills: Default::default(),
                 shell: options.shell,
                 series: None,
                 url_dialog: None,
@@ -8091,7 +8108,7 @@ impl ViewerApp {
                 .slide
                 .as_ref()
                 .is_some_and(|s| crate::blackout::ready(&s.annotations))
-                .then(|| !st.hidden.contains(&Layer::Blackout));
+                .then(|| (!st.hidden.contains(&Layer::Blackout), st.background_fill()));
             let pending = &mut self.pending;
             let learn = !st.guides.running();
             crate::qc_ui::dialog(ctx, &mut st.slide_qc, targets, blackout, learn, pending);
@@ -8575,6 +8592,7 @@ impl ViewerApp {
         let labels = self.state.sheet_labels();
         let st = &mut self.state;
         let (hidden, read_only) = (st.hidden_shapes(), !st.may_annotate());
+        let fill = st.background_fill();
         let Some(s) = &mut st.slide else { return };
 
         let painter = painter.with_clip_rect(screen_e);
@@ -8589,7 +8607,8 @@ impl ViewerApp {
             };
             let slide = ERect::from_min_max(at(0.0, 0.0), at(size[0], size[1]));
             let set = &s.annotations;
-            crate::blackout::paint(&painter, &mut s.blackout, set, size, slide, flagged);
+            let look = (fill, flagged);
+            crate::blackout::paint(&painter, &mut s.blackout, set, size, slide, look);
         }
         let opts = annotate::PaintOptions {
             show: !st.hidden.contains(&Layer::Annotations),
@@ -8964,6 +8983,7 @@ impl ViewerApp {
                 "mpp": sl.info().microns_per_pixel,
                 "hidden_cells": s.det_filter.hidden_classes,
                 "draw_class": s.draw.picked_class,
+                "background_fill": s.background_fill().name(),
                 "scroll": match s.slide_scroll {
                     None => "auto",
                     Some(patina_api::SlideScroll::Zoom) => "zoom",

@@ -50,9 +50,10 @@ see = "Crisp muscle fibres on one side of the line and soft ones on the other."
 [[steps]]
 title = "Keep only what is usable"
 say = "The areas Patina marked can be hidden along with the glass. Nothing is taken out of the file."
-do = "In the menu bar, choose **View > Black out flagged areas too**."
+do = "In the menu bar, choose **View > Hide flagged areas too**."
 command = "view.qc-blackout-flagged"
 done = { "layers.blackout_flagged" = true }
+see = "Grey where Patina marked a problem. Empty glass is white, so the two can't be mixed up."
 
 [[steps]]
 title = "Found, checked, hidden"

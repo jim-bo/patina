@@ -267,11 +267,13 @@ annotations people draw. **View > Show slide QC outlines** and the eye beside
 the layer switch them. They start switched off in a project you can only look
 at, such as those on a view-only site.
 
-**View > Black out background** shows everything outside the tissue as black
-on a slide that QC has read, and **Black out flagged areas too** does the
-same for the areas it outlined as out of focus, fold or pen. Only the view
-changes: the slide file, copies and exports keep every pixel. This is not the
-blackout that removes patient details from a copy. Some tissue can still be
+**View > Hide background** covers everything outside the tissue on a slide
+that QC has read: in white on a brightfield slide such as H&E, and in black on
+a fluorescence slide. **Switch background between white and black** changes
+that for slides of the same kind until you close the window. **Hide flagged
+areas too** covers what QC outlined as out of focus, fold or pen in grey, so
+that it doesn't look like empty glass. Only the view changes: the slide file,
+copies and exports keep every pixel. This is not the blackout that removes patient details from a copy. Some tissue can still be
 hidden with the glass, mostly pale areas and small loose pieces that QC
 missed. Draw round it and give it the class `Tissue` to bring it back.
 

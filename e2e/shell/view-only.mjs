@@ -106,7 +106,7 @@ await api("PUT", `/projects/${pid}/slides/${sid(he)}/annotations`, {
       properties: { name: "Tumour region", classification: { name: "Tumor" } },
     },
     // What slide QC outlined, as the showcase is published with.
-    ...[["qc-tissue-0", "Tissue", 1000, 14000], ["qc-ignored-0", "Ignored", 15500, 300], ["qc-ignored-1", "Ignored", 16500, 300]].map(([id, name, at, side]) => ({
+    ...[["qc-tissue-0", "Tissue", 1000, 14000], ["qc-ignored-0", "Ignored", 15500, 300], ["qc-ignored-1", "Ignored", 16500, 300], ["qc-fold-0", "Fold", 6000, 3000]].map(([id, name, at, side]) => ({
       type: "Feature",
       id,
       geometry: { type: "Polygon", coordinates: [[[at, 1000], [at + side, 1000], [at + side, 1000 + side], [at, 1000 + side], [at, 1000]]] },
@@ -310,7 +310,8 @@ try {
     check(!(await right.getByRole("button", { name: /Delete/ }).count()), "an annotation can be deleted on a view-only site");
     check(await right.getByText("Tumor").isVisible(), "the details do not show the class");
     // What slide QC outlined is not among the annotations, says what it is,
-    // is off until asked for, and still blacks out the background (#343).
+    // is off until asked for, and can still hide the background (#343): in
+    // white on H&E, or black when switched, with flagged areas in grey.
     check((await card.locator("ul.anns li").count()) === 1, "slide QC's outlines are listed as annotations");
     check(!(await card.getByText("Ignored").count()), "a visitor is shown the word Ignored");
     check(await card.getByText(/automatic check of the slide/).isVisible(), "nothing says what slide QC is");
@@ -322,10 +323,19 @@ try {
     await page.waitForTimeout(500);
     await shot(page, "slide-qc-on");
     await card.getByRole("button", { name: "Hide slide QC outlines" }).click();
-    await card.getByLabel("Black out the background").check();
+    const fillIs = (c) => waitFor(page, (c) => window.patina.page().slide.background_fill === c, c);
+    await card.getByLabel("Hide the background").check();
+    await fillIs("white");
+    await card.getByLabel("Hide flagged areas too, in grey").check();
     await page.waitForTimeout(500);
-    await shot(page, "slide-qc-blackout");
-    await card.getByLabel("Black out the background").uncheck();
+    await shot(page, "slide-qc-white");
+    const cover = card.getByRole("group", { name: "Cover the background in" });
+    await cover.getByRole("button", { name: "Black" }).click();
+    await fillIs("black");
+    await page.waitForTimeout(500);
+    await shot(page, "slide-qc-black");
+    await cover.getByRole("button", { name: "White" }).click();
+    await card.getByLabel("Hide the background").uncheck();
     // The menu: no sign out, the classic viewer and the front page.
     await page.getByRole("button", { name: "Menu" }).click();
     check(!(await page.getByRole("menuitem", { name: /Sign out/ }).count()), "the menu offers Sign out");
@@ -474,6 +484,17 @@ try {
     await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, H);
     await page.waitForTimeout(1500);
     check(!(await notice.count()), "the privacy notice came back");
+    if (name === "phone") {
+      // The background is hidden from the sheet, by the same controls.
+      const box = page.getByLabel("Hide the background");
+      if (!(await box.isVisible())) await page.locator('nav[aria-label="Task"]').getByRole("button", { name: "Look", exact: true }).click();
+      await box.scrollIntoViewIfNeeded();
+      await box.check();
+      await page.getByRole("group", { name: "Cover the background in" }).getByRole("button", { name: "White" }).waitFor({ timeout: 5000 });
+      check((await page.evaluate(() => window.patina.page().slide.background_fill)) === "white", "the background is not hidden in white on a phone");
+      await page.waitForTimeout(500);
+      await shot(page, "slide-qc-phone");
+    }
     await page.goto(`${siteOrigin}/terms/`);
     await shot(page, `terms-${name}`);
     await page.goto(`${siteOrigin}/privacy/`);

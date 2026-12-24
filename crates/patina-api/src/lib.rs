@@ -181,9 +181,10 @@ pub enum Layer {
     Notes,
     /// The Notes panel: agents' notes, findings and questions.
     NotesPanel,
-    /// Black over everything outside the tissue slide QC outlined.
+    /// Everything outside the tissue slide QC outlined, covered in
+    /// [`Viewer::background_fill`].
     Blackout,
-    /// Black over what slide QC flagged too, while [`Layer::Blackout`] is on.
+    /// Grey over what slide QC flagged too, while [`Layer::Blackout`] is on.
     BlackoutFlagged,
     /// What slide QC outlined. Until someone chooses, shown where the
     /// project may be annotated and hidden where it can only be looked at.
@@ -197,6 +198,32 @@ pub enum Layer {
 pub enum SlideScroll {
     Zoom,
     Move,
+}
+
+/// What covers the background of a slide while it is hidden
+/// ([`Layer::Blackout`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackgroundFill {
+    /// As the empty glass of a brightfield slide.
+    White,
+    /// As fluorescence with no signal.
+    Black,
+}
+
+impl BackgroundFill {
+    pub fn name(self) -> &'static str {
+        match self {
+            BackgroundFill::White => "white",
+            BackgroundFill::Black => "black",
+        }
+    }
+
+    pub fn other(self) -> Self {
+        match self {
+            BackgroundFill::White => BackgroundFill::Black,
+            BackgroundFill::Black => BackgroundFill::White,
+        }
+    }
 }
 
 /// The app implements this; commands get `&mut dyn Viewer` and never touch
@@ -342,6 +369,14 @@ pub trait Viewer {
     /// What scrolling over a slide does; `None` leaves it to what scrolls
     /// (a mouse wheel zooms, a trackpad moves the slide).
     fn set_slide_scroll(&mut self, _does: Option<SlideScroll>) {}
+
+    /// What the hidden background of the open slide is covered with: white
+    /// on brightfield and black on fluorescence, until someone switches it.
+    fn background_fill(&self) -> BackgroundFill {
+        BackgroundFill::White
+    }
+    /// Switch it, for slides of the same kind as the open one.
+    fn set_background_fill(&mut self, _fill: BackgroundFill) {}
 
     /// The open slide's annotations; `None` with no slide open.
     fn annotations(&self) -> Option<&Annotations> {
