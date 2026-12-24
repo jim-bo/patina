@@ -10,8 +10,16 @@
 //! area, come per group as one value per annotation. With the `2D`
 //! coordinate type the points are (column, row) in the referenced image's
 //! total pixel matrix, that is level-0 pixels.
+//!
+//! A slide can have six million nuclei, a file of 1.7 GB. So the points stay
+//! in the file while the rest is read, and [`AnnotationGroup::shapes`] reads
+//! them one annotation at a time.
 
-use super::{Elem, Reader, Short, Tag, Value, bad, find, is_dicom, items, text, unsupported};
+use std::io::{BufReader, Read, Seek, SeekFrom};
+
+use super::{
+    Bytes, Elem, Reader, Short, Tag, Value, bad, find, is_dicom, items, text, unsupported,
+};
 use patina_core::Result;
 
 /// A whole bulk annotations file.
@@ -41,9 +49,57 @@ pub struct AnnotationGroup {
     /// "Nucleus").
     pub property: Option<String>,
     pub algorithm: Option<String>,
-    /// One point list per annotation, in pixels.
-    pub shapes: Vec<Vec<[f32; 2]>>,
     pub measurements: Vec<Measurement>,
+    points: Points,
+}
+
+/// Where a group's points are in the file.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Points {
+    at: u64,
+    /// Doubles rather than floats.
+    double: bool,
+    /// Which point each annotation starts with, and the end of the last.
+    starts: Vec<u32>,
+}
+
+impl AnnotationGroup {
+    /// How many annotations there are.
+    pub fn len(&self) -> usize {
+        self.points.starts.len().saturating_sub(1)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Each annotation's points, in pixels, read as they are asked for from
+    /// `file`, the one the group came from.
+    pub fn shapes<R: Read + Seek>(
+        &self,
+        file: R,
+    ) -> Result<impl Iterator<Item = Result<Vec<[f32; 2]>>>> {
+        let size = if self.points.double { 16 } else { 8 };
+        let first = self.points.starts.first().copied().unwrap_or(0);
+        let mut file = BufReader::with_capacity(1 << 20, file);
+        file.seek(SeekFrom::Start(self.points.at + u64::from(first) * size))?;
+        // Each starts where the one before it ends.
+        Ok(self.points.starts.windows(2).map(move |w| {
+            let n = (w[1] - w[0]) as usize;
+            let mut b = vec![0; n * size as usize];
+            file.read_exact(&mut b)?;
+            Ok(if self.points.double {
+                pairs(b.as_chunks::<8>().0, |c| f64::from_le_bytes(*c) as f32)
+            } else {
+                pairs(b.as_chunks::<4>().0, |c| f32::from_le_bytes(*c))
+            })
+        }))
+    }
+}
+
+fn pairs<const N: usize>(numbers: &[[u8; N]], of: impl Fn(&[u8; N]) -> f32) -> Vec<[f32; 2]> {
+    let two = numbers.as_chunks::<2>().0.iter();
+    two.map(|[x, y]| [of(x), of(y)]).collect()
 }
 
 /// One measurement of a group: a value per annotation (NaN where the file
@@ -87,7 +143,41 @@ const MODEL: Tag = (0x0008, 0x1090);
 fn bytes(elems: &[Elem], tag: Tag) -> Option<&[u8]> {
     match find(elems, tag)? {
         Value::Bytes(b) => Some(b),
-        Value::Items(_) => None,
+        Value::Items(_) | Value::Far(..) => None,
+    }
+}
+
+/// Reads a file through a small buffer, as headers are a few bytes each.
+struct InFile<R> {
+    file: BufReader<R>,
+    at: u64,
+    len: usize,
+}
+
+impl<R: Read + Seek> InFile<R> {
+    fn new(mut file: R) -> Result<Self> {
+        let len = file.seek(SeekFrom::End(0))?;
+        file.seek(SeekFrom::Start(0))?;
+        Ok(Self {
+            file: BufReader::new(file),
+            at: 0,
+            len: usize::try_from(len).map_err(|_| bad("the file is too long"))?,
+        })
+    }
+}
+
+impl<R: Read + Seek> Bytes for InFile<R> {
+    fn len(&self) -> usize {
+        self.len
+    }
+
+    fn read_at(&mut self, at: usize, to: &mut [u8]) -> std::result::Result<(), Short> {
+        let step = at as i64 - self.at as i64;
+        self.file.seek_relative(step).map_err(|_| Short)?;
+        self.at = at as u64;
+        self.file.read_exact(to).map_err(|_| Short)?;
+        self.at += to.len() as u64;
+        Ok(())
     }
 }
 
@@ -107,12 +197,12 @@ fn f32s(b: &[u8]) -> Vec<f32> {
         .collect()
 }
 
-fn f64s(b: &[u8]) -> Vec<f32> {
-    b.as_chunks::<8>()
-        .0
-        .iter()
-        .map(|c| f64::from_le_bytes(*c) as f32)
-        .collect()
+/// Where a value left in the file is, and how long.
+fn place(elems: &[Elem], tag: Tag) -> Option<(u64, u64)> {
+    match find(elems, tag)? {
+        Value::Far(at, len) => Some((*at, *len)),
+        _ => None,
+    }
 }
 
 /// The code meaning (or value) of the first item of a code sequence.
@@ -120,16 +210,21 @@ fn code(elems: &[Elem], tag: Tag, field: Tag) -> Option<String> {
     items(elems, tag).first().and_then(|i| text(i, field))
 }
 
-/// Read a bulk annotations file held in memory.
-pub fn read_annotations(buf: &[u8]) -> Result<BulkAnnotations> {
-    if !is_dicom(buf) {
+/// Read a bulk annotations file: everything but the points, which
+/// [`AnnotationGroup::shapes`] reads.
+pub fn read_annotations(file: impl Read + Seek) -> Result<BulkAnnotations> {
+    let mut b = InFile::new(file)?;
+    let mut head = [0; 132];
+    if b.len < head.len() || b.read_at(0, &mut head).is_err() || !is_dicom(&head) {
         return Err(bad("not a DICOM file (no DICM at byte 128)"));
     }
+    let len = b.len;
     let mut r = Reader {
-        b: buf,
-        pos: 132,
+        b,
+        pos: head.len(),
         explicit: true,
         brief: false,
+        leave: &[POINTS_F32, POINTS_F64],
     };
     let mut meta = Vec::new();
     let short = |_: Short| bad("the file ends early");
@@ -141,7 +236,7 @@ pub fn read_annotations(buf: &[u8]) -> Result<BulkAnnotations> {
             break;
         }
         let (tag, _, len) = r.header().map_err(short)?;
-        let v = r.take(len as usize).map_err(short)?.to_vec();
+        let v = r.take(len as usize).map_err(short)?;
         meta.push(Elem {
             tag,
             value: Value::Bytes(v),
@@ -153,7 +248,7 @@ pub fn read_annotations(buf: &[u8]) -> Result<BulkAnnotations> {
         super::TS_IMPLICIT => r.explicit = false,
         _ => return Err(unsupported(format!("annotations in transfer syntax {ts}"))),
     }
-    let (ds, _) = r.elements(Some(buf.len()), false).map_err(short)?;
+    let (ds, _) = r.elements(Some(len), false).map_err(short)?;
     if let Some(m) = text(&ds, MODALITY)
         && m != "ANN"
     {
@@ -189,27 +284,27 @@ fn group(g: &[Elem]) -> Result<AnnotationGroup> {
         .and_then(|v| v.first().copied())
         .ok_or_else(|| bad(format!("group {label:?}: no NumberOfAnnotations")))?
         as usize;
-    let values = if let Some(b) = bytes(g, POINTS_F32) {
-        f32s(b)
-    } else if let Some(b) = bytes(g, POINTS_F64) {
-        f64s(b)
+    let (double, (at, len)) = if let Some(p) = place(g, POINTS_F32) {
+        (false, p)
+    } else if let Some(p) = place(g, POINTS_F64) {
+        (true, p)
     } else {
         return Err(bad(format!("group {label:?}: no point coordinates")));
     };
-    let pts: Vec<[f32; 2]> = values.as_chunks::<2>().0.to_vec();
-    let shapes = match graphic.as_str() {
+    let values = len as usize / if double { 8 } else { 4 };
+    let starts = match graphic.as_str() {
         "POINT" | "RECTANGLE" | "ELLIPSE" => {
             let per = if graphic == "POINT" { 1 } else { 4 };
-            if pts.len() != count * per {
+            if Some(values / 2) != count.checked_mul(per) {
                 return Err(bad(format!(
                     "group {label:?}: {} points for {count} {graphic} annotations",
-                    pts.len()
+                    values / 2
                 )));
             }
-            pts.chunks_exact(per).map(<[_]>::to_vec).collect()
+            (0..=count).map(|i| (i * per) as u32).collect()
         }
         "POLYGON" | "POLYLINE" => {
-            let idx = bytes(g, INDEX_LIST)
+            let mut idx = bytes(g, INDEX_LIST)
                 .map(u32s)
                 .ok_or_else(|| bad(format!("group {label:?}: no point index list")))?;
             if idx.len() != count {
@@ -218,19 +313,24 @@ fn group(g: &[Elem]) -> Result<AnnotationGroup> {
                     idx.len()
                 )));
             }
-            let mut out = Vec::with_capacity(count);
-            for (k, &start) in idx.iter().enumerate() {
-                // 1-based positions in the list of values (two per point).
-                let s = (start as usize).saturating_sub(1);
-                let e = idx.get(k + 1).map_or(values.len(), |&n| n as usize - 1);
-                if !s.is_multiple_of(2) || e < s || e > values.len() {
+            // 1-based positions in the list of values (two per point).
+            for k in 0..count {
+                let s = (idx[k] as usize).saturating_sub(1);
+                let e = idx
+                    .get(k + 1)
+                    .map_or(values, |&n| (n as usize).saturating_sub(1));
+                if !s.is_multiple_of(2) || e < s || e > values {
                     return Err(bad(format!(
-                        "group {label:?}: annotation {k} has a bad point index {start}"
+                        "group {label:?}: annotation {k} has a bad point index {}",
+                        idx[k]
                     )));
                 }
-                out.push(pts[s / 2..e / 2].to_vec());
             }
-            out
+            for i in &mut idx {
+                *i = i.saturating_sub(1) / 2;
+            }
+            idx.push((values / 2) as u32);
+            idx
         }
         other => return Err(unsupported(format!("graphic type {other:?}"))),
     };
@@ -270,14 +370,15 @@ fn group(g: &[Elem]) -> Result<AnnotationGroup> {
         algorithm: items(g, ALGORITHM_ID)
             .first()
             .and_then(|i| text(i, ALGORITHM_NAME)),
-        shapes,
         measurements,
+        points: Points { at, double, starts },
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
 
     fn el(out: &mut Vec<u8>, g: u16, e: u16, vr: &[u8; 2], v: &[u8]) {
         out.extend_from_slice(&g.to_le_bytes());
@@ -405,7 +506,8 @@ mod tests {
 
     #[test]
     fn reads_polygons_and_their_measurements() {
-        let a = read_annotations(&file(&[1, 7])).unwrap();
+        let bytes = file(&[1, 7]);
+        let a = read_annotations(Cursor::new(&bytes)).unwrap();
         assert_eq!(a.coordinate_type, "2D");
         assert_eq!(a.container.as_deref(), Some("TCGA-XX-0000-01Z-00-DX1"));
         assert_eq!(a.referenced_series.as_deref(), Some("1.2.3"));
@@ -417,9 +519,14 @@ mod tests {
         );
         assert_eq!(g.property.as_deref(), Some("Nucleus"));
         assert_eq!(g.algorithm.as_deref(), Some("Pan-Cancer-Nuclei-Seg"));
-        assert_eq!(g.shapes.len(), 2);
-        assert_eq!(g.shapes[0], vec![[10.0, 10.0], [20.0, 10.0], [15.0, 20.0]]);
-        assert_eq!(g.shapes[1].len(), 4);
+        assert_eq!(g.len(), 2);
+        let shapes = g.shapes(Cursor::new(&bytes)).unwrap();
+        let shapes: Vec<_> = shapes.map(Result::unwrap).collect();
+        assert_eq!(shapes[0], vec![[10.0, 10.0], [20.0, 10.0], [15.0, 20.0]]);
+        assert_eq!(
+            shapes[1],
+            vec![[30.0, 30.0], [40.0, 30.0], [40.0, 40.0], [30.0, 40.0]]
+        );
         assert_eq!(g.measurements[0].name, "Area");
         assert_eq!(g.measurements[0].unit, "um2");
         assert_eq!(g.measurements[0].values, vec![12.5, 25.0]);
@@ -427,12 +534,16 @@ mod tests {
 
     #[test]
     fn refuses_bad_annotation_files() {
-        assert!(read_annotations(b"nope").is_err());
+        assert!(read_annotations(Cursor::new(b"nope")).is_err());
         // An index that is not at the start of a point.
-        let e = read_annotations(&file(&[1, 6])).unwrap_err().to_string();
+        let e = read_annotations(Cursor::new(file(&[1, 6])))
+            .unwrap_err()
+            .to_string();
         assert!(e.contains("bad point index"), "{e}");
         // Fewer index entries than annotations.
-        let e = read_annotations(&file(&[1])).unwrap_err().to_string();
+        let e = read_annotations(Cursor::new(file(&[1])))
+            .unwrap_err()
+            .to_string();
         assert!(e.contains("index entries"), "{e}");
     }
 }

@@ -199,6 +199,12 @@ impl LocalStore {
              SELECT ?1, 'detections', data FROM detection_set WHERE slide_id = ?2",
             [entry, slide],
         )?;
+        // A large set's parts (see detections.rs), each under its number.
+        c.execute(
+            "INSERT INTO trash_part (trash_id, what, data)
+             SELECT ?1, 'detections ' || part, data FROM detection_part WHERE slide_id = ?2",
+            [entry, slide],
+        )?;
         c.execute(
             "INSERT INTO trash_part (trash_id, what, data)
              SELECT ?1, 'thumbnail', thumbnail FROM slide WHERE id = ?2 AND thumbnail IS NOT NULL",
@@ -593,12 +599,21 @@ impl LocalStore {
             )
             .map_err(db)?;
         }
-        tx.execute(
+        let back = tx.execute(
             "INSERT OR IGNORE INTO detection_set (slide_id, data, created_by, created_at, updated_at)
              SELECT ?1, data, ?3, ?4, ?5 FROM trash_part WHERE trash_id = ?2 AND what = 'detections'",
             params![id, e.id, d.created_by, d.created_at, d.updated_at],
         )
         .map_err(db)?;
+        if back > 0 {
+            tx.execute(
+                "INSERT INTO detection_part (slide_id, part, data)
+                 SELECT ?1, CAST(substr(what, 12) AS INTEGER), data FROM trash_part
+                 WHERE trash_id = ?2 AND what LIKE 'detections %'",
+                [id, e.id],
+            )
+            .map_err(db)?;
+        }
         tx.execute(
             "UPDATE slide SET thumbnail =
                  (SELECT data FROM trash_part WHERE trash_id = ?2 AND what = 'thumbnail')

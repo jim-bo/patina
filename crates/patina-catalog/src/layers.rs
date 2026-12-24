@@ -76,10 +76,6 @@ fn annotations() -> String {
     "annotations".into()
 }
 
-/// The most a slide's detections may take stored: SQLite's limit for one
-/// value, less a little for the record of where they came from.
-const MOST_STORED: u64 = 999_000_000;
-
 /// The formats a layer may use.
 pub const FORMATS: &[&str] = &["asap-xml", "geojson", "dicom-ann", "cell-table"];
 
@@ -179,17 +175,16 @@ impl Layer {
             .unwrap_or_default()
     }
 
-    /// Why a slide's outlines can't be kept, when there are too many of
-    /// them, so nobody waits for a download that can't be saved: a project
-    /// keeps a slide's detections in one database value, which has a limit.
-    pub fn too_many(&self, tag: &str, row: &LockRow) -> Option<String> {
+    /// Why a slide's outlines can't be kept, when they take more than `most`
+    /// bytes, so nobody waits for a download that can't be used.
+    pub fn too_many(&self, tag: &str, row: &LockRow, most: u64) -> Option<String> {
         let n: u64 = self.table_value(&row.slide, "annotations").parse().ok()?;
         // As stored: the file's coordinates and areas, and for each outline
         // its layer's name and 20 bytes more.
         let stored = row.size + n * (20 + tag.len() as u64);
-        (stored > MOST_STORED).then(|| {
+        (stored > most).then(|| {
             format!(
-                "its {:.1} million outlines are more than Patina can keep on one slide yet, so they were not downloaded",
+                "its {:.1} million outlines are more than a slide on a server can have, so they were not downloaded. A project on your own computer can have them",
                 n as f64 / 1e6
             )
         })
@@ -789,7 +784,7 @@ mod tests {
         let (l, lock) = (&e.layers[0], crate::resolve_table(e).unwrap());
         let ask = |slide: &str| {
             let row = l.row_for(&lock, slide).unwrap();
-            l.too_many(&l.tag(&e.id), &row)
+            l.too_many(&l.tag(&e.id), &row, patina_core::MOST_SENT)
         };
         let why = ask("TCGA-ER-A19M-01Z-00-DX1").unwrap();
         assert!(why.contains("6.2 million"), "{why}");

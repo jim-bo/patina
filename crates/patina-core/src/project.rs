@@ -1121,6 +1121,40 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("detection storage")
     }
 
+    /// The slide's detections, read. A store that can reads them bit by
+    /// bit: the largest slides' take gigabytes, and
+    /// [`Self::load_detections`] holds the stored form as well.
+    async fn read_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Option<crate::Detections>> {
+        match self.load_detections(project, slide).await? {
+            Some(b) => crate::Detections::decode(&b)
+                .map(Some)
+                .map_err(PatinaError::Backend),
+            None => Ok(None),
+        }
+    }
+
+    /// Replace the slide's stored detections with these, as
+    /// [`Self::read_detections`] reads them.
+    async fn write_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        detections: &crate::Detections,
+    ) -> Result<()> {
+        self.save_detections(project, slide, Some(detections.encode()))
+            .await
+    }
+
+    /// The most bytes one slide's stored detections may take, if this store
+    /// has a limit.
+    fn detections_limit(&self) -> Option<u64> {
+        None
+    }
+
     // ---- Phase 15: agent notes ----
 
     /// The slide's agent notes, in [`crate::notes::NoteSet::encode`] form,

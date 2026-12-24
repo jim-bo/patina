@@ -40,6 +40,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+mod detections;
 pub mod qupath;
 mod transfer;
 mod trash;
@@ -457,7 +458,10 @@ impl LocalStore {
 
     fn setup(conn: &Connection) -> Result<()> {
         conn.execute_batch(
-            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
+            // The limit gives back the room a large set of detections took
+            // in the journal, which would stay until the file is closed.
+            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;
+             PRAGMA journal_size_limit = 67108864;",
         )
         .map_err(db)?;
         // Phase 4. Added with IF NOT EXISTS so Phase 3 projects open
@@ -467,6 +471,12 @@ impl LocalStore {
                 slide_id INTEGER PRIMARY KEY REFERENCES slide(id) ON DELETE CASCADE,
                 data BLOB NOT NULL,
                 created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS detection_part (
+                slide_id INTEGER NOT NULL REFERENCES detection_set(slide_id) ON DELETE CASCADE,
+                part INTEGER NOT NULL,
+                data BLOB NOT NULL,
+                PRIMARY KEY (slide_id, part)
             );
             CREATE TABLE IF NOT EXISTS registration (
                 id INTEGER PRIMARY KEY,
@@ -1437,14 +1447,22 @@ impl ProjectStore for LocalStore {
     ) -> Result<Option<Vec<u8>>> {
         let w = self.within(project)?;
         let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
-        self.with(|c| {
-            c.query_row(
-                "SELECT data FROM detection_set WHERE slide_id = ?1",
-                [id],
-                |r| r.get(0),
-            )
-            .optional()
-        })
+        let mut c = self.conn.lock().expect("project lock");
+        // One transaction, so that every part is of the same set.
+        let tx = c.transaction().map_err(db)?;
+        detections::load(&tx, id)
+    }
+
+    async fn read_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Option<patina_core::Detections>> {
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
+        let mut c = self.conn.lock().expect("project lock");
+        let tx = c.transaction().map_err(db)?;
+        detections::read(&tx, id)
     }
 
     async fn save_detections(
@@ -1455,20 +1473,24 @@ impl ProjectStore for LocalStore {
     ) -> Result<()> {
         let w = self.within(project)?;
         let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
-        let actor = self.actor();
-        let t = now();
-        self.with(|c| {
-            match data {
-                None => c.execute("DELETE FROM detection_set WHERE slide_id = ?1", [id])?,
-                Some(d) => c.execute(
-                    "INSERT INTO detection_set (slide_id, data, created_by, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?4)
-                     ON CONFLICT (slide_id) DO UPDATE SET data = ?2, updated_at = ?4",
-                    params![id, d, actor, t],
-                )?,
-            };
-            Ok(())
-        })
+        match data {
+            None => self.with(|c| {
+                c.execute("DELETE FROM detection_set WHERE slide_id = ?1", [id])
+                    .map(|_| ())
+            }),
+            Some(d) => self.put_detections(id, d.len(), |w| w.write_all(&d)),
+        }
+    }
+
+    async fn write_detections(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        detections: &patina_core::Detections,
+    ) -> Result<()> {
+        let w = self.within(project)?;
+        let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
+        self.put_detections(id, detections.encoded_len(), |w| detections.encode_into(w))
     }
 
     async fn load_notes(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<String>> {
