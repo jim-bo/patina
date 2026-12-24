@@ -39,6 +39,21 @@ impl<T: ?Sized> Shared<T> for RwLock<T> {
     }
 }
 
+/// The runtime that work goes to which must not depend on who asked for it:
+/// a commit that has to finish although its request is gone, and the
+/// connections of a database client. It lasts as long as the program.
+pub(crate) fn runtime() -> &'static tokio::runtime::Runtime {
+    static RUNTIME: std::sync::LazyLock<tokio::runtime::Runtime> = std::sync::LazyLock::new(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("patina-db")
+            .enable_all()
+            .build()
+            .expect("start the database's threads")
+    });
+    &RUNTIME
+}
+
 /// The answer of `f`, for code that is not async: job threads, start-up,
 /// the command line and tests. Blocks this thread, so a request handler
 /// awaits instead.

@@ -1,0 +1,32 @@
+rule = "UNDO-2"
+title = "Deleting a dataset asks first, as it cannot be undone"
+issue = 328
+start = "multiplex"
+
+[[steps]]
+run = { command = "project.create-dataset", args = { name = "Batch 1", slides = ["Demo slide"] } }
+
+[[steps]]
+click = "Projects"
+
+[[steps]]
+right_click = "Batch 1 (1)"
+
+[[steps]]
+click = "Delete dataset (slides stay)…"
+see = ["Batch 1 (1)", "This can't be undone."]
+
+[[steps]]
+key = "Escape"
+see = ["Batch 1 (1)"]
+not_see = ["This can't be undone."]
+
+[[steps]]
+right_click = "Batch 1 (1)"
+
+[[steps]]
+click = "Delete dataset (slides stay)…"
+
+[[steps]]
+click = "Delete the dataset"
+not_see = ["Batch 1 (1)"]

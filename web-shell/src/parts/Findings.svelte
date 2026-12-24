@@ -1,7 +1,7 @@
 <script>
   // The patient's findings: one line for each, with a button for every
   // image it is marked on. The one picked opens: its name, the images it
-  // is not on yet, delete.
+  // is not on yet, delete (which asks first: nothing brings a finding back).
   import { findings, mine, imageOf, sizeOf, gone, pick, goTo, draw, drawOn, change, remove, removeMark, without, SHAPES } from "../lib/findings.svelte.js";
   import { flip } from "../lib/flip.svelte.js";
   import { route } from "../lib/router.svelte.js";
@@ -15,6 +15,26 @@
     const name = e.currentTarget.value.trim();
     if (name && name !== f.name) change(f, { name });
     else e.currentTarget.value = f.name;
+  }
+
+  // The finding asked about, and what goes with it: an outline on a scan is
+  // kept in the finding, one on a slide is an annotation and stays.
+  let dialog = $state(null);
+  let asking = $state(null);
+  const listed = new Intl.ListFormat("en");
+  function outlines(f, kind) {
+    const marks = f.marks.filter((m) => m.on === kind && !gone(m));
+    const labels = [...new Set(marks.map((m) => imageOf(m)?.label ?? (kind === "scan" ? "scan" : "slide")))];
+    return { n: marks.length, where: listed.format(labels.map((l) => `the ${l}`)) };
+  }
+  function ask(f) {
+    asking = { f, scan: outlines(f, "scan"), slide: outlines(f, "slide") };
+    dialog.showModal();
+  }
+  function confirmed() {
+    const { f } = asking;
+    dialog.close();
+    remove(f);
   }
 </script>
 
@@ -34,7 +54,7 @@
         </div>
         {#if on && f.editable}
           <div class="edit">
-            <div class="line"><input aria-label="Finding's name" maxlength="200" value={f.name} onchange={(e) => rename(f, e)} /><button class="icon" aria-label="Delete {f.name}" title="Delete the finding" onclick={() => remove(f)}><Icon name="trash" /></button></div>
+            <div class="line"><input aria-label="Finding's name" maxlength="200" value={f.name} onchange={(e) => rename(f, e)} /><button class="icon" aria-label="Delete {f.name}" title="Delete the finding" onclick={() => ask(f)}><Icon name="trash" /></button></div>
             {#each without(f) as { label, image } (label)}<button class="add" onclick={() => drawOn(image, f.id)}><Icon name="pen" size={15} />Outline it on the {label}</button>{/each}
           </div>
         {/if}
@@ -50,3 +70,15 @@
     {#each onScreen as [kind, label] (kind)}<button class="add" onclick={() => draw(kind)}><Icon name="plus" size={15} />New finding on the {label}</button>{/each}
   </div>
 {/if}
+<dialog class="ask" bind:this={dialog} aria-labelledby="ask-delete" onclose={() => (asking = null)}>
+  {#if asking}
+    {@const { f, scan, slide } = asking}
+    <h2 id="ask-delete">Delete “{f.name}”?</h2>
+    <p>
+      {#if scan.n}{scan.n === 1 ? "Its outline" : `Its ${scan.n} outlines`} on {scan.where} {scan.n === 1 ? "is" : "are"} deleted too.{/if}
+      {#if slide.n}{slide.n === 1 ? "Its outline" : `Its ${slide.n} outlines`} on {slide.where} {slide.n === 1 ? "stays as an annotation" : "stay as annotations"}.{/if}
+      You can't undo this.
+    </p>
+    <div class="line"><button class="cancel" onclick={() => dialog.close()}>Cancel</button><button class="danger" onclick={confirmed}>Delete finding</button></div>
+  {/if}
+</dialog>

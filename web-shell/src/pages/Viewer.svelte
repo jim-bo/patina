@@ -464,10 +464,15 @@
     {:else if opening}
       <div class="busy" role="status">Opening {slideName || (scanOnly ? "scan" : "slide")}…</div>
     {/if}
+    <div class="toasts">
+    {#each ui.problems.slice(-3) as text (text)}
+      <div class="toast ask problem" role="alert"><span>{text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { ui.problems = ui.problems.filter((p) => p !== text); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
+    {/each}
     {#if ui.notice}<div class="toast" role="status">{ui.notice}</div>{/if}
     {#if ui.hint && !opening}
       <div class="toast ask" role="status"><span>{ui.hint.text}</span><button onclick={() => choose(ui.hint.kind, ui.hint.gesture, ui.hint.other).catch(say)}>{WORD[ui.hint.other]} instead</button><button class="shut" aria-label="Close hint" title="Close (Esc)" onclick={() => { dismiss(); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
     {/if}
+    </div>
     {#if paused && !scanOnly && !opening}
       <section class="float usage" aria-label="Close-ups paused">
         <p>{paused.overview ? "This slide shows its zoomed-out view only." : "This slide cannot be prepared right now."} This month's budget for preparing close-ups is spent; they are back on {new Date(paused.until).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" })}.</p>

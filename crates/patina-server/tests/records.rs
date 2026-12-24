@@ -3,7 +3,8 @@
 //! Each function below takes something empty (the database, the projects'
 //! contents, the job list or the access log) and knows nothing else about it.
 //! A new database gets all of them by adding a module at the end of this file,
-//! and may be offered as a setting only when all of them pass.
+//! and may be offered as a setting only when all of them pass. The projects'
+//! contents have a macro of their own, because a database may gain them later.
 
 use std::sync::Arc;
 
@@ -388,6 +389,27 @@ async fn the_more_careful_phi_status_wins_when_a_slide_is_linked(db: Db) {
         .await
         .unwrap();
     assert_eq!(db.phi("p1", "s1").await.unwrap(), "contains_phi");
+}
+
+/// A status must not be lost between a slide's own and its file's.
+async fn a_phi_status_set_while_a_slide_is_linked_is_kept(db: Db) {
+    for i in 0..20 {
+        let (slide, uri) = (format!("s{i}"), format!("/{i}.svs"));
+        at_once(2, |n| {
+            let (db, slide, uri) = (db.clone(), slide.clone(), uri.clone());
+            async move {
+                if n == 0 {
+                    db.link_images("p1", &[(slide, uri)]).await.unwrap();
+                } else {
+                    db.set_phi("p1", &[slide], "contains_phi", "alice")
+                        .await
+                        .unwrap();
+                }
+            }
+        })
+        .await;
+        assert_eq!(db.phi("p1", &slide).await.unwrap(), "contains_phi");
+    }
 }
 
 async fn image_links_follow_the_projects_slides(db: Db) {
@@ -1104,6 +1126,65 @@ async fn how_far_each_log_was_copied_is_kept(log: Access) {
     assert_eq!(log.shipped("audit").await.unwrap(), 0);
 }
 
+// ---- several copies of the server on one database ----
+
+/// Only for a database that several servers may use at once.
+async fn several_servers_write_one_log(servers: [patina_server::docs::Docs; 3]) {
+    let servers = servers.map(Arc::new);
+    at_once(30, |i| {
+        let d = servers[i % 3].clone();
+        async move {
+            let db: Db = Db::new((*d).clone());
+            let n = json!({ "n": i });
+            db.audit("alice", "did", None, None, n).await.unwrap();
+            d.append(look("alice", "s1")).await.unwrap();
+        }
+    })
+    .await;
+    let db = Db::new((*servers[0]).clone());
+    let audit = db.audit_after(0, 100).await.unwrap();
+    let ids: Vec<i64> = audit.iter().map(|e| e.id).collect();
+    assert_eq!(ids, (1..=30).collect::<Vec<_>>());
+    let all = servers[1].after(&AccessFilter::default(), 0, 100).await;
+    let mut prev = String::new();
+    for (e, id) in all.unwrap().iter().zip(1..=30) {
+        assert_eq!((e.id, &e.hash), (id, &e.hash_after(&prev)));
+        prev.clone_from(&e.hash);
+    }
+    assert!(!prev.is_empty());
+}
+
+/// Large texts go to files; none stays when nothing names it any more.
+async fn no_file_is_left_behind(d: patina_server::docs::Docs, dir: &std::path::Path) {
+    let files = || {
+        let kinds = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        kinds
+            .map(|k| std::fs::read_dir(k.path()).unwrap().count())
+            .sum::<usize>()
+    };
+    let db = Db::new(d);
+    let big = "x".repeat(1 << 20);
+    for r in [1, 2, 2, 3] {
+        db.add_revision("p", "s", r, "alice", None, 1, &big)
+            .await
+            .unwrap();
+    }
+    db.insert_figure("f", "p", "F", "alice", &big)
+        .await
+        .unwrap();
+    db.insert_finding("f", "p", "alice", &big).await.unwrap();
+    assert_eq!(files(), 5);
+    assert_eq!(db.update_figure("f", 9, "F", &big).await.unwrap(), None);
+    assert_eq!(db.update_figure("f", 1, "F", &big).await.unwrap(), Some(2));
+    assert_eq!(files(), 5);
+    let back = db.figure("p", "f").await.unwrap().unwrap();
+    assert!(back.definition == big);
+    db.prune_revisions("p", "s", 1).await.unwrap();
+    db.delete_figure("f").await.unwrap();
+    db.delete_project_findings("p").await.unwrap();
+    assert_eq!(files(), 1);
+}
+
 /// The named tests, each on something empty from `$open`: an async function
 /// that returns it and what must live as long as it.
 macro_rules! each_must {
@@ -1121,9 +1202,10 @@ macro_rules! each_must {
     };
 }
 
-/// Every test above, for a database's four parts.
+/// Every test above but those of the projects' contents, for a database's
+/// other three parts.
 macro_rules! every_database_must {
-    ($db:path, $contents:path, $jobs:path, $access:path) => {
+    ($db:path, $jobs:path, $access:path) => {
         each_must!($db:
             users_are_found_by_id_and_by_login_in_any_case,
             a_login_is_taken_once_and_must_be_plain,
@@ -1140,6 +1222,7 @@ macro_rules! every_database_must {
             a_large_annotation_version_is_kept_whole,
             a_phi_status_is_the_files_wherever_it_is_shown,
             the_more_careful_phi_status_wins_when_a_slide_is_linked,
+            a_phi_status_set_while_a_slide_is_linked_is_kept,
             image_links_follow_the_projects_slides,
             the_audit_log_pages_both_ways,
             no_audit_entry_is_lost_when_many_write_at_once,
@@ -1155,14 +1238,6 @@ macro_rules! every_database_must {
             views_come_back_oldest_first,
             workflows_and_who_has_which_case,
         );
-        each_must!($contents:
-            a_project_is_made_opened_and_set_aside,
-            a_change_is_recorded_as_made_by_who_made_it,
-            slides_keep_what_was_said_about_them,
-            stale_annotations_are_refused,
-            a_large_set_of_detections_is_kept_whole,
-            a_removed_slide_goes_to_the_trash_with_its_annotations,
-        );
         each_must!($jobs:
             a_job_is_kept_as_it_got_on,
             removed_and_old_jobs_stay_away,
@@ -1171,6 +1246,20 @@ macro_rules! every_database_must {
             each_access_entry_follows_the_one_before,
             the_access_log_is_searched_and_paged_both_ways,
             how_far_each_log_was_copied_is_kept,
+        );
+    };
+}
+
+/// The tests of the projects' contents.
+macro_rules! every_projects_contents_must {
+    ($contents:path) => {
+        each_must!($contents:
+            a_project_is_made_opened_and_set_aside,
+            a_change_is_recorded_as_made_by_who_made_it,
+            slides_keep_what_was_said_about_them,
+            stale_annotations_are_refused,
+            a_large_set_of_detections_is_kept_whole,
+            a_removed_slide_goes_to_the_trash_with_its_annotations,
         );
     };
 }
@@ -1201,5 +1290,277 @@ mod sqlite {
         (Arc::new(SqliteAccess::open(dir.path()).unwrap()), dir)
     }
 
-    every_database_must!(open, contents, jobs, access);
+    every_database_must!(open, jobs, access);
+    every_projects_contents_must!(contents);
+}
+
+/// The document version of the records, on the simplest driver.
+mod documents {
+    use std::pin::Pin;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    use super::*;
+    use patina_core::Result;
+    use patina_server::docs::{Doc, Driver, Op, Query};
+    use patina_server::docs::{Docs, Folder, memory::Memory};
+
+    fn docs() -> (Docs, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        (Docs::new(Memory::default(), Folder::new(dir.path())), dir)
+    }
+
+    async fn open() -> (Db, tempfile::TempDir) {
+        let (d, dir) = docs();
+        (Db::new(d), dir)
+    }
+
+    async fn jobs() -> (JobList, tempfile::TempDir) {
+        let (d, dir) = docs();
+        (Arc::new(d), dir)
+    }
+
+    async fn access() -> (Access, tempfile::TempDir) {
+        let (d, dir) = docs();
+        (Arc::new(d), dir)
+    }
+
+    every_database_must!(open, jobs, access);
+
+    /// A database where another change goes through just before one of
+    /// the calls: the one that `before` counts down to.
+    struct Between {
+        db: Arc<Memory>,
+        before: AtomicUsize,
+        other: Box<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>,
+    }
+
+    impl Between {
+        async fn step(&self) {
+            // Past zero it wraps to a number no test counts down from.
+            if self.before.fetch_sub(1, Ordering::SeqCst) == 0 {
+                (self.other)().await;
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Driver for Between {
+        async fn get(&self, kind: &'static str, ids: Vec<String>) -> Result<Vec<Doc>> {
+            self.step().await;
+            self.db.get(kind, ids).await
+        }
+
+        async fn find(&self, kind: &'static str, q: Query) -> Result<Vec<Doc>> {
+            self.step().await;
+            self.db.find(kind, q).await
+        }
+
+        async fn count(&self, kind: &'static str, q: Query) -> Result<usize> {
+            self.step().await;
+            self.db.count(kind, q).await
+        }
+
+        async fn commit(&self, ops: Vec<Op>, rev: i64) -> Result<bool> {
+            self.step().await;
+            self.db.commit(ops, rev).await
+        }
+    }
+
+    type Change = fn(Docs) -> Pin<Box<dyn Future<Output = ()> + Send>>;
+
+    /// Make `first`, make `one` with `other` going through before any one of
+    /// its steps, and look with `check`. Then the other way round.
+    fn at_any_moment(first: Change, one: Change, other: Change, check: Change) {
+        let dir = tempfile::tempdir().unwrap();
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            for (one, other) in [(one, other), (other, one)] {
+                for before in 0.. {
+                    let db = Arc::new(Memory::default());
+                    let ran = Arc::new(AtomicBool::new(false));
+                    let plain = || {
+                        let d = Between {
+                            db: db.clone(),
+                            before: AtomicUsize::new(usize::MAX),
+                            other: Box::new(|| Box::pin(async {})),
+                        };
+                        Docs::new(d, Folder::new(dir.path()))
+                    };
+                    first(plain()).await;
+                    let (d, runs) = (plain(), ran.clone());
+                    let d = Between {
+                        db: db.clone(),
+                        before: AtomicUsize::new(before),
+                        other: Box::new(move || {
+                            runs.store(true, Ordering::SeqCst);
+                            other(d.clone())
+                        }),
+                    };
+                    one(Docs::new(d, Folder::new(dir.path()))).await;
+                    if !ran.load(Ordering::SeqCst) {
+                        assert!(before > 2, "there are several steps");
+                        break;
+                    }
+                    check(plain()).await;
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn a_phi_status_set_at_any_moment_of_linking_is_kept() {
+        at_any_moment(
+            |_| Box::pin(async {}),
+            |d| {
+                Box::pin(async {
+                    let s = ["s".to_owned()];
+                    let db = Db::new(d);
+                    db.set_phi("p", &s, "contains_phi", "alice").await.unwrap();
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let l = [("s".to_owned(), "/a.svs".to_owned())];
+                    Db::new(d).link_images("p", &l).await.unwrap();
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let phi = Db::new(d).phi("p", "s").await.unwrap();
+                    assert_eq!(phi, "contains_phi");
+                })
+            },
+        );
+    }
+
+    #[test]
+    fn a_study_deleted_while_it_is_read_takes_the_read_along() {
+        at_any_moment(
+            |d| {
+                Box::pin(async {
+                    let s = Study {
+                        id: "s1".into(),
+                        ..Study::default()
+                    };
+                    Db::new(d).save_study(&s).await.unwrap();
+                })
+            },
+            |d| Box::pin(async { Db::new(d).delete_study("s1").await.unwrap() }),
+            // Refused when the study is gone.
+            |d| {
+                Box::pin(async {
+                    let _ = Db::new(d).put_study_read("s1", &Read::default()).await;
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let db = Db::new(d);
+                    assert!(db.study("s1").await.unwrap().is_none());
+                    assert!(db.study_reads("s1").await.unwrap().is_empty());
+                })
+            },
+        );
+    }
+
+    #[test]
+    fn a_workflow_deleted_while_cases_are_given_takes_them_along() {
+        at_any_moment(
+            |d| {
+                Box::pin(async {
+                    let w = workflow("w1", "p1", &["bob"]);
+                    Db::new(d).save_workflow(&w).await.unwrap();
+                })
+            },
+            |d| Box::pin(async { Db::new(d).delete_workflow("w1").await.unwrap() }),
+            // Refused when the workflow is gone.
+            |d| {
+                Box::pin(async {
+                    let one = ["c1".to_owned()];
+                    let _ = Db::new(d).assign("w1", &one, Some("alice"), "bob").await;
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let db = Db::new(d);
+                    assert!(db.workflow("w1").await.unwrap().is_none());
+                    assert!(db.assignments("w1").await.unwrap().is_empty());
+                })
+            },
+        );
+    }
+
+    #[test]
+    fn several_servers_write_one_log() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, _dir) = docs();
+            let servers = [d.another_server(), d.another_server(), d];
+            super::several_servers_write_one_log(servers).await;
+        });
+    }
+
+    #[test]
+    fn no_file_is_left_behind() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, dir) = docs();
+            super::no_file_is_left_behind(d, dir.path()).await;
+        });
+    }
+}
+
+/// The same on a real MongoDB, or Firestore in its MongoDB-compatible form.
+/// Each test makes a database of its own at `PATINA_TEST_MONGODB`, such as
+/// `mongodb://127.0.0.1:27017/?replicaSet=rs0`.
+#[cfg(feature = "firestore")]
+mod mongodb {
+    use super::*;
+    use patina_server::docs::{Docs, Folder, mongo::Mongo};
+
+    async fn docs() -> (Docs, tempfile::TempDir) {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static N: AtomicU32 = AtomicU32::new(0);
+        let uri = std::env::var("PATINA_TEST_MONGODB").expect(
+            "set PATINA_TEST_MONGODB to the address of a MongoDB, or leave out the feature firestore",
+        );
+        let name = format!(
+            "patina-test-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let mongo = Mongo::open(&uri, &name).await.unwrap();
+        (Docs::new(mongo, Folder::new(dir.path())), dir)
+    }
+
+    async fn open() -> (Db, tempfile::TempDir) {
+        let (d, dir) = docs().await;
+        (Db::new(d), dir)
+    }
+
+    async fn jobs() -> (JobList, tempfile::TempDir) {
+        let (d, dir) = docs().await;
+        (Arc::new(d), dir)
+    }
+
+    async fn access() -> (Access, tempfile::TempDir) {
+        let (d, dir) = docs().await;
+        (Arc::new(d), dir)
+    }
+
+    every_database_must!(open, jobs, access);
+
+    #[test]
+    fn several_servers_write_one_log() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, _dir) = docs().await;
+            let servers = [d.another_server(), d.another_server(), d];
+            super::several_servers_write_one_log(servers).await;
+        });
+    }
+
+    #[test]
+    fn no_file_is_left_behind() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let (d, dir) = docs().await;
+            super::no_file_is_left_behind(d, dir.path()).await;
+        });
+    }
 }

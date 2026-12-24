@@ -14,13 +14,100 @@
 
 use std::sync::Arc;
 
-use patina_core::{ChannelDisplay, TileKey, TileSource};
+use patina_core::{ChannelDisplay, PatinaError, TileKey, TileSource};
 
 use crate::decode::{TileImage, decode_for_gpu};
 
 /// A finished tile: its key, the display generation it was read for
 /// (see [`TileLoader::set_displays`]) and the pixels or an error.
-pub type Loaded = (TileKey, u64, Result<TileImage, String>);
+pub type Loaded = (TileKey, u64, Result<TileImage, TileError>);
+
+/// What kept a tile from being shown, as far as the error's type tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TileFault {
+    /// Reading it failed: a damaged file, or a store out of reach.
+    Read,
+    /// It was read, but its picture could not be decoded.
+    Decode,
+    Unsupported,
+    Missing,
+    SignedOut,
+    Refused,
+}
+
+/// A tile that could not be shown: the kind of fault, which decides what the
+/// person is told ([`TileError::advice`]), and the technical words.
+#[derive(Debug, Clone)]
+pub struct TileError {
+    pub fault: TileFault,
+    pub detail: String,
+}
+
+impl TileError {
+    /// What is wrong and what to do, in plain words. `remote` slides come
+    /// from a server or a store, not a file on this computer.
+    pub fn advice(&self, remote: bool) -> &'static str {
+        match (self.fault, remote) {
+            (TileFault::Read | TileFault::Decode, false) => {
+                "The file may be damaged or incomplete, or its drive disconnected. Check the drive, or copy the file again from its source and reopen it."
+            }
+            (TileFault::Read, true) => {
+                "It did not arrive from where the slide is stored. Check your connection; Patina keeps trying. If this stays, the stored file may be damaged."
+            }
+            (TileFault::Decode, true) => {
+                "What arrived could not be read. Reopen the slide. If this stays, the stored file may be damaged: ask whoever looks after it to replace it."
+            }
+            (TileFault::Unsupported, _) => {
+                "It is stored in a way Patina can't read. Export the slide as OME-TIFF from the software that made it, and open that copy."
+            }
+            (TileFault::Missing, _) => {
+                "It is no longer where the slide was opened from. The file may have been moved or deleted: find it and open it again."
+            }
+            (TileFault::SignedOut, _) => {
+                "You are no longer signed in to its server. Sign in again, then reopen the slide."
+            }
+            (TileFault::Refused, _) => {
+                "Its server does not let you see it. Ask the slide's owner for access."
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for TileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.detail)
+    }
+}
+
+impl From<PatinaError> for TileError {
+    fn from(e: PatinaError) -> Self {
+        let fault = match &e {
+            PatinaError::Unsupported(_) => TileFault::Unsupported,
+            PatinaError::NotFound(_) => TileFault::Missing,
+            PatinaError::Unauthorized(_) => TileFault::SignedOut,
+            PatinaError::Forbidden(_) => TileFault::Refused,
+            _ => TileFault::Read,
+        };
+        Self {
+            fault,
+            detail: e.to_string(),
+        }
+    }
+}
+
+impl From<TileError> for String {
+    fn from(e: TileError) -> Self {
+        e.detail
+    }
+}
+
+/// The decoders' errors are words only.
+fn undecodable(detail: String) -> TileError {
+    TileError {
+        fault: TileFault::Decode,
+        detail,
+    }
+}
 
 /// Tiles that could not be read, and when to try each again: 2 s after the
 /// first failure, then twice as long each time, up to a minute. A server
@@ -95,21 +182,21 @@ pub fn load(
     key: TileKey,
     displays: &[ChannelDisplay],
     only: Option<&[u32]>,
-) -> Result<TileImage, String> {
+) -> Result<TileImage, TileError> {
     let tile = match only {
         Some(channels) if !channels.is_empty() && !source.info().channels.is_rgb() => {
-            block_on(source.tile_channels(key, channels)).map_err(|e| e.to_string())?
+            block_on(source.tile_channels(key, channels))?
         }
         _ => read(source, key, displays)?,
     };
-    decode_for_gpu(tile, displays)
+    decode_for_gpu(tile, displays).map_err(undecodable)
 }
 
 fn read(
     source: &dyn TileSource,
     key: TileKey,
     displays: &[ChannelDisplay],
-) -> Result<patina_core::Tile, String> {
+) -> Result<patina_core::Tile, TileError> {
     // Local sources do their blocking work inside the future; polling it
     // here keeps that work on the calling (worker) thread.
     block_on(read_async(source, key, displays))
@@ -120,13 +207,13 @@ pub async fn read_async(
     source: &dyn TileSource,
     key: TileKey,
     displays: &[ChannelDisplay],
-) -> Result<patina_core::Tile, String> {
+) -> Result<patina_core::Tile, TileError> {
     if source.info().channels.is_rgb() {
         source.tile(key).await
     } else {
         source.tile_channels(key, &visible_channels(displays)).await
     }
-    .map_err(|e| e.to_string())
+    .map_err(TileError::from)
 }
 
 pub fn visible_channels(displays: &[ChannelDisplay]) -> Vec<u32> {
@@ -391,7 +478,7 @@ mod web {
 
     /// One fetched response: its content type and body.
     type Part = (Option<String>, Vec<u8>);
-    type Fetched = Result<Part, String>;
+    type Fetched = Result<Part, TileError>;
     /// Channel planes gathered from a tile's parts: width, height, pixel
     /// type, channel numbers and planes.
     type Planes = (u32, u32, PixelType, Vec<u32>, Vec<Vec<u8>>);
@@ -402,7 +489,7 @@ mod web {
         key: TileKey,
         generation: u64,
         displays: Arc<Vec<ChannelDisplay>>,
-        parts: Result<Vec<Part>, String>,
+        parts: Result<Vec<Part>, TileError>,
     }
 
     #[derive(Default)]
@@ -569,6 +656,7 @@ mod web {
                 };
                 let result = a.parts.and_then(|parts| {
                     decode_parts(self.source.as_ref(), a.key, parts, &a.displays)
+                        .map_err(undecodable)
                 });
                 out.push((a.key, a.generation, result));
                 decoded += 1;
@@ -618,7 +706,7 @@ mod web {
                 wasm_bindgen_futures::spawn_local(async move {
                     let r = patina_remote::http::fetch_bytes(&url)
                         .await
-                        .map_err(|e| e.to_string());
+                        .map_err(TileError::from);
                     let all = {
                         let mut p = parts.borrow_mut();
                         p[i] = Some(r);

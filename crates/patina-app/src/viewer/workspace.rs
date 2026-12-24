@@ -835,10 +835,14 @@ impl ViewerApp {
         }
     }
 
-    /// Zoom, fit and the overview map, bottom right.
+    /// Zoom, fit and the overview map, bottom right. With more than one
+    /// pane it reads and moves the active one.
     fn zoom_bar(&mut self, ui: &mut egui::Ui, at: ERect) {
         let st = &self.state;
-        let Some(s) = &st.slide else { return };
+        let k = st.active_pane();
+        let Some(s) = st.on_canvas(compare::OnCanvas::Pane(k)) else {
+            return;
+        };
         let info = s.info();
         let Some(vp) = &s.viewport else { return };
         let zoom = vp.zoom * st.ppp;
@@ -861,6 +865,12 @@ impl ViewerApp {
                 info.levels[level as usize].downsample
             ),
         ];
+        let shown = st.shown_slides();
+        if shown.len() > 1
+            && let Some((_, place)) = shown.iter().find(|(w, _)| *w == compare::OnCanvas::Pane(k))
+        {
+            tip.insert(0, format!("{place}, the active slide"));
+        }
         let mean = self.stats.mean_ms();
         if mean > 0.0 {
             tip.push(format!(
@@ -1026,15 +1036,14 @@ impl ViewerApp {
             .and_then(|v| v["state"].as_str().map(str::to_owned));
         let saved = st.saved_at.filter(|t| now - t < 4.0);
         let busy = s.loader.busy();
-        let any = busy
+        let row = busy
             || saved.is_some()
             || matches!(kind.as_deref(), Some("conflict" | "offline" | "saving"))
             || st.analysis.is_some()
             || (s.detections.is_empty() && st.detections_loading())
             || st.measurements_loading()
-            || s.first_error.is_some()
             || st.readout.is_some();
-        if !any {
+        if !row && s.first_error.is_none() {
             return;
         }
         let count = |k: &str| sync.as_ref().map_or(0, |v| v[k].as_u64().unwrap_or(0));
@@ -1046,6 +1055,12 @@ impl ViewerApp {
         room.max.x = room.max.x.min(room.min.x + (room.width() * 0.7).max(280.0));
         float(ui, "status", room, Align2::LEFT_BOTTOM, None, 7, |ui| {
             ui.set_max_width(room.width() - 14.0);
+            if let Some(e) = &s.first_error {
+                tile_problem(ui, e, st.slide_is_remote());
+            }
+            if !row {
+                return;
+            }
             ui.horizontal_wrapped(|ui| {
                 match kind.as_deref() {
                     Some("conflict") => {
@@ -1097,9 +1112,6 @@ impl ViewerApp {
                 if st.measurements_loading() {
                     ui.weak("Loading measurements…");
                 }
-                if let Some(e) = &s.first_error {
-                    ui.colored_label(tokens::ERROR, format!("tile error: {e}"));
-                }
                 if let Some(r) = &st.readout {
                     readout_line(ui, r, s);
                 }
@@ -1112,6 +1124,22 @@ impl ViewerApp {
             self.state.select_conflicts();
         }
     }
+}
+
+/// Tiles that can't be shown: what is wrong and what to do, with the
+/// technical words folded away.
+fn tile_problem(ui: &mut egui::Ui, e: &crate::loader::TileError, remote: bool) {
+    ui.vertical(|ui| {
+        ui.set_max_width(ui.available_width().min(420.0));
+        ui.colored_label(tokens::ERROR, "Part of this slide can't be shown");
+        ui.label(e.advice(remote));
+        egui::CollapsingHeader::new("Technical details")
+            .id_salt("tile-problem-details")
+            .default_open(false)
+            .show(ui, |ui| {
+                ui.weak(&e.detail);
+            });
+    });
 }
 
 /// A slide's picture in the strip, ringed when it is the open one.

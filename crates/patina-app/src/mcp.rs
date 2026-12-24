@@ -54,7 +54,9 @@ findings they accepted or rejected; notes_end closes with a summary. \
 notes_ask asks the person a question and waits for the answer (up to timeout seconds). \
 When they ask you to stay on a slide, loop notes_wait: it returns when they reply, ask you something, \
 review a finding, or pause, resume or stop you. If they pause you, your calls wait; if they stop you, \
-stop working on that slide and tell your user.";
+stop working on that slide and tell your user. \
+A reply with moved: false means the person turned Follow off: their slide, view and place stayed as they were, \
+so don't go on as if yours had opened.";
 
 /// The MCP tool name for a command id.
 pub fn tool_name(id: &str) -> String {

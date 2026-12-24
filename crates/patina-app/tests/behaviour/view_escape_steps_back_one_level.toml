@@ -1,7 +1,6 @@
 rule = "VIEW-3"
 title = "Esc puts the tool down first, and clears the selection only after that"
 issue = 325
-gap = { step = 4, today = "Esc clears the selection and keeps the tool" }
 start = "multiplex"
 
 [[steps]]

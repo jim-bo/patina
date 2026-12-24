@@ -434,9 +434,11 @@ and are still recorded.
   in [reference/phi-checks.md](reference/phi-checks.md).
 - **Other databases.** The server's records, projects' contents, job list and
   access log are SQLite files, read and written through one storage interface
-  (`crates/patina-server/src/records.rs`). Firestore and Postgres can be added
-  behind it, each passing the same tests
-  (`crates/patina-server/tests/records.rs`); the order of work is in the
+  (`crates/patina-server/src/records.rs`). A second version keeps them as
+  documents (`crates/patina-server/src/docs/`) in Firestore's
+  MongoDB-compatible form or in MongoDB, and passes the same tests
+  (`crates/patina-server/tests/records.rs`). It does not have the projects'
+  contents yet, so there is no setting for it. The order of work is in the
   repository's `planning/google-cloud.md`.
 - **Bulk import** (uploads, import jobs, in-place registration with path
   mapping, publishing a desktop project). A proposal is in

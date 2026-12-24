@@ -1,0 +1,12 @@
+rule = "MENU-4"
+title = "A greyed menu item says why in its own name"
+issue = 335
+start = "nothing"
+
+[[steps]]
+click = "View"
+
+[[steps]]
+hover = "Auto range"
+see = ["Auto range needs an open slide"]
+not_see = ["image.auto-range"]

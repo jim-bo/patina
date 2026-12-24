@@ -46,6 +46,11 @@ struct Gap {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum Start {
+    /// No project and no slide.
+    Nothing,
+    /// A slide file is open whose tiles are damaged: the file opens, but
+    /// none of its picture can be read.
+    DamagedSlide,
     /// The multiplex slide is open.
     Multiplex,
     /// Compare, with the multiplex slide on the left and nothing beside it.
@@ -62,6 +67,9 @@ struct Step {
     /// button `Compare #2`, counting from the top.
     #[serde(default)]
     click: Option<String>,
+    /// Rest the pointer on the control of this name, greyed or not.
+    #[serde(default)]
+    hover: Option<String>,
     #[serde(default)]
     double_click: Option<String>,
     #[serde(default)]
@@ -156,6 +164,31 @@ fn run(h: &mut App, id: &str, args: Value) -> Value {
         .unwrap_or_else(|e| panic!("{id}: {e}"))
 }
 
+/// A demo slide with every tile's data blanked out, at `path`.
+fn damaged_slide(path: &Path) {
+    use tiff::tags::Tag;
+    let mut bytes = std::fs::read(repo("guides/slides/demo-slide-1.svs")).unwrap();
+    let mut tiles = Vec::new();
+    let mut d = tiff::decoder::Decoder::new(std::io::Cursor::new(&bytes)).unwrap();
+    loop {
+        if let (Ok(at), Ok(len)) = (
+            d.get_tag_u64_vec(Tag::TileOffsets),
+            d.get_tag_u64_vec(Tag::TileByteCounts),
+        ) {
+            tiles.extend(at.into_iter().zip(len));
+        }
+        if !d.more_images() {
+            break;
+        }
+        d.next_image().unwrap();
+    }
+    assert!(!tiles.is_empty());
+    for (at, len) in tiles {
+        bytes[at as usize..(at + len) as usize].fill(0);
+    }
+    std::fs::write(path, bytes).unwrap();
+}
+
 fn begin(start: Start, dir: &Path) -> App {
     // Slides at the address of a store, but on this disk: `loc://demo/...`.
     static STORE: Once = Once::new();
@@ -176,6 +209,16 @@ fn begin(start: Start, dir: &Path) -> App {
         .wgpu_setup(common::shared_gpu())
         .build_eframe(move |cc| ViewerApp::new(cc, options));
     settle(&mut h);
+    if start == Start::Nothing {
+        return h;
+    }
+    if start == Start::DamagedSlide {
+        let path = dir.join("damaged.svs");
+        damaged_slide(&path);
+        run(&mut h, "file.open-path", json!({ "target": path }));
+        settle(&mut h);
+        return h;
+    }
     run(&mut h, "project.new", json!({ "name": "My study" }));
     let paths = ["patina:demo", "patina:demo-multiplex"];
     run(&mut h, "project.add-slides", json!({ "paths": paths }));
@@ -287,8 +330,16 @@ fn at<'a>(state: &'a Value, path: &str) -> &'a Value {
         })
 }
 
-/// The middle of the control called `name`.
+/// The middle of the control called `name`, which must not be greyed out.
 fn control(h: &App, name: &str) -> Result<egui::Pos2, String> {
+    match find(h, name)? {
+        (_, true) => Err(format!("{name:?} is greyed out")),
+        (pos, false) => Ok(pos),
+    }
+}
+
+/// The middle of the control called `name`, and whether it is greyed out.
+fn find(h: &App, name: &str) -> Result<(egui::Pos2, bool), String> {
     let (name, nth) = match name.rsplit_once(" #") {
         Some((n, k)) if k.parse::<usize>().is_ok() => (n, k.parse::<usize>().unwrap()),
         _ => (name, 1),
@@ -303,14 +354,11 @@ fn control(h: &App, name: &str) -> Result<egui::Pos2, String> {
         }
         let Some(label) = a.label() else { continue };
         if label == name && a.bounding_box().is_some() {
-            if a.is_disabled() {
-                return Err(format!("{name:?} is greyed out"));
-            }
-            found.push(n.rect().center());
+            found.push((n.rect().center(), a.is_disabled()));
         }
         names.push(label.to_string());
     }
-    found.sort_by(|a, b| a.y.total_cmp(&b.y));
+    found.sort_by(|(a, _), (b, _)| a.y.total_cmp(&b.y));
     let missing = || format!("no control called {name:?} #{nth}; there are {names:?}");
     found.get(nth - 1).copied().ok_or_else(missing)
 }
@@ -408,6 +456,12 @@ fn act(h: &mut App, s: &Step, before: &Value) -> Result<(), String> {
     if let Some(name) = &s.click {
         let p = control(h, name)?;
         press(h, Primary, p, p);
+    }
+    if let Some(name) = &s.hover {
+        let (p, _) = find(h, name)?;
+        h.event(egui::Event::PointerMoved(p));
+        // Longer than a tooltip takes to appear.
+        h.run_steps(8);
     }
     if let Some(name) = &s.right_click {
         let p = control(h, name)?;
@@ -557,10 +611,14 @@ behaviours! {
     undo_brings_back_a_shape
     undo_takes_back_a_tag
     undo_deleting_a_tag_asks_first
+    undo_deleting_a_dataset_asks_first
     dialog_escape_cancels
     message_error_stays
+    message_tile_error_says_what_to_do
+    menu_greyed_item_says_why
     agent_moves_the_view_only_with_follow
     agent_keeps_your_slide_without_follow
+    agent_keeps_your_place_without_follow
     agent_asks_before_deleting
 }
 

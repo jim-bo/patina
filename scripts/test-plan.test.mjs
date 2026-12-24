@@ -85,7 +85,7 @@ test("every app test program lands on exactly one machine", () => {
   // With the times on file, and with none: a program without a time runs too.
   for (const times of [readTimes(), {}]) {
     const shares = appShares(plan(null, crates), crates, times);
-    assert.equal(shares.length, 3);
+    assert.equal(shares.length, 4);
     const placed = shares.flatMap((s) => [...s.args.matchAll(/--test (\S+)/g)].map((m) => m[1]));
     assert.deepEqual(placed.sort(), [...programs].sort());
     assert.equal(shares.filter((s) => s.unit && s.args.includes("--lib --bins")).length, 1);
@@ -106,6 +106,11 @@ test("the full checks on macOS leave out no test program", () => {
 test("long programs are kept apart and the shares are close", () => {
   const shares = share(["a", "b", "c", "d"], { a: 90, b: 60, c: 30, d: 20, unit: 5 }, 2);
   assert.deepEqual(shares.map((s) => s.programs), [["a", "d"], ["b", "c", "unit"]]);
+});
+
+test("a program without a time counts as a long one", () => {
+  const shares = share(["a", "b", "c", "new"], { a: 90, b: 60, c: 30, unit: 5 }, 2);
+  assert.deepEqual(shares.map((s) => s.programs), [["a", "b"], ["new", "c", "unit"]]);
 });
 
 test("times are read from a log of cargo test", () => {

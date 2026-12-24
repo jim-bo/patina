@@ -5,7 +5,8 @@ when idle.
 
 **Status, 2026-12-23:** the design is written and its overall architecture is
 agreed. The first test on Cloud Run passed, and all the server's records go
-through the storage interface. Firestore is next. The decisions are in
+through the storage interface. The Firestore version has everything but the
+projects' contents, tested on MongoDB and not yet on Firestore itself. The decisions are in
 [#298](https://github.com/jim-bo/patina/issues/298).
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/7).
 
@@ -45,12 +46,32 @@ parts:
 | Job list | Jobs, how far they got and how they ended | `jobs.db` |
 | Access log | Who looked at what | `access.db` |
 
-To settle before Firestore, and before more than one copy of the API runs:
+### The document version
 
+`crates/patina-server/src/docs/` writes each record as one document, for any
+database that can do four things: read by id, find by a field, count, and
+change several documents together or not at all.
+
+- **Two changes at once.** Each document has a revision. A change goes through
+  only if what it read is still so, and otherwise starts again.
+- **Large pieces** (over 256 KB) are files, because Firestore limits a document
+  to 16 MB and a set of changes to 10 MB. Files are in a folder today; Cloud
+  Storage comes with the projects' contents.
+- **Fewer writes.** When a sign-in or a project was last used is noted at most
+  once a minute.
+- **The access log is one chain**, so its entries are written one after
+  another. How many a second Firestore manages has to be measured.
+- **The driver is a build option** (`--features firestore`). The desktop app is
+  built without it.
+
+To settle before a server runs on Firestore, and before more than one copy of
+the API runs:
+
+- **A run on Firestore itself**, which costs money and needs the owner's OK.
+  The tests run on MongoDB, which allows more than Firestore does.
 - **Dropped requests.** A request whose browser goes away is dropped at its
-  next wait. SQLite answers without waiting, so nothing is dropped today. With
-  a database across the network, a change and its line in the log must still
-  both happen.
+  next wait. A change that has begun to be saved is finished anyway, but its
+  line in the log is a second change, and that one can still be missed.
 - **What one copy keeps in memory.** The queue of jobs and which worker has
   which job, the lock that keeps two changes to one project apart, and one-time
   sign-in codes are in the server's memory. Several copies have to share them.
@@ -154,7 +175,9 @@ slides on 4 machines of 4 CPUs and 8 GB in `us-east4`, then removed everything.
 For all slides that comes to 13.5 machine hours: about $4 of computing and $25
 to send 209 GB to Cloudflare. **Decided the same day:** the full run is built on
 Cloudflare Containers instead, where that traffic is within the plan's monthly
-allowance and the storage needs no key.
+allowance and the storage needs no key. It ran the same evening: 78,869 slides
+in 9 minutes on 40 machines, about $2
+([docs](../docs/view-only.md#on-cloudflare)).
 
 ## Steps
 
@@ -164,9 +187,11 @@ allowance and the storage needs no key.
 | 2. Choose the design and agree the first small test | Done | [#298](https://github.com/jim-bo/patina/issues/298) |
 | 3. Small tests on public slides, estimated at under $25 | First test passed; the others not started | |
 | 3a. The storage interface, with SQLite only | Done | [#319](https://github.com/jim-bo/patina/pull/319), [#337](https://github.com/jim-bo/patina/pull/337) |
-| 3b. Firestore behind the interface | Not started | |
-| 3c. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
-| 3d. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Done; the full run moves to Cloudflare | [#286](https://github.com/jim-bo/patina/issues/286) |
+| 3b. Firestore: accounts, logs, jobs and reviews | Built, tested on MongoDB | `crates/patina-server/src/docs/` |
+| 3c. Firestore: the projects' contents, files in Cloud Storage, and the setting | Not started | |
+| 3d. The same tests on Firestore itself | Not started, needs the owner's OK | |
+| 3e. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
+| 3f. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Done; the full run moves to Cloudflare | [#286](https://github.com/jim-bo/patina/issues/286) |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |
 
 ## Rules

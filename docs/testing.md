@@ -62,10 +62,12 @@ only = ["compare.active"]
 ```
 
 - `start`: `multiplex` (one slide open), `compare-one` or `compare-both` (one
-  or both panes filled), always in a project with two demo slides.
+  or both panes filled), each in a project with two demo slides. Or `nothing`
+  (no project, no slide), or `damaged-slide` (a file whose tiles can't be read).
 - Each step does one thing:
   - `click`, `double_click` or `right_click` a control by the name a screen
     reader says. `Compare #2` is the second of that name from the top.
+  - `hover` a control, greyed out or not, long enough for its tooltip.
   - `drag` a control `by` some points or onto a `pane`.
   - `click_pane`, `click_slide` or `drag_slide` on the slide itself.
   - `key`, such as `Escape` or `Cmd+Z`; `drop` a file; `wait` some seconds.
@@ -82,12 +84,13 @@ only = ["compare.active"]
 Where the app doesn't keep to the rule yet, the file says so:
 
 ```toml
-issue = 328
-gap = { step = 4, today = "The tag is deleted at once" }
+issue = 327
+gap = { step = 2, today = "Undo covers annotations only" }
 ```
 
-That step must then fail, and earlier ones must not. A gap needs an `issue`. When the rule is met the
-test fails until the `gap` is taken out, along with the one in `design.md`.
+That step must then fail, and earlier ones must not. A gap needs an `issue`.
+When the rule is met the test fails until the `gap` is taken out, along with the
+one in `design.md`.
 
 `every_control_has_its_own_name_and_place`, in the same file, goes over every
 screen but Review and checks CTRL-3 and CTRL-4 for each control there. It lists
@@ -252,9 +255,15 @@ together, so they have a machine of their own. The last job,
 **`checks passed`**, is the one check required on main and the one
 auto-merge waits for. The tests run with
 [cargo-nextest](https://nexte.st), all crates side by side and each test in
-its own process; `cargo test` runs the same tests, more slowly. Orthanc and
-Slurm, which a few tests need, are installed while the tests compile
-(`scripts/ci-test-services.sh`).
+its own process; `cargo test` runs the same tests, more slowly. Orthanc,
+Slurm and MongoDB, which a few tests need, are installed while the tests
+compile (`scripts/ci-test-services.sh`). To run the tests of the records on a
+MongoDB of your own, which has to be a replica set:
+
+```sh
+PATINA_TEST_MONGODB='mongodb://127.0.0.1:27017/?replicaSet=rs0' \
+  cargo test -p patina-server --features firestore --test all records::
+```
 
 **No private key may reach the repository**, which is public. A hook refuses
 a push whose commits hold one, as text or in base64, and the `no private
@@ -284,10 +293,11 @@ files named by a relative path in the Rust code (`include_str!`,
 A pull request that changes `crates/patina-app`, `crates/patina-core` or
 `crates/patina-api` also gets the **app tests** job: all of patina-app's
 tests on Linux, with Mesa's software Vulkan. Other pull requests skip it.
-Three machines share the test programs (`tests/*.rs`), by the seconds each
+Four machines share the test programs (`tests/*.rs`), by the seconds each
 took before, in `.github/app-test-times.json`. A new program needs nothing
-added: it runs with a guessed time. When one machine takes much longer than
-the others, download the logs of the app tests and run
+added: it runs, and counts as the longest until it has a time. When one
+machine takes much longer than the others, download the logs of the app
+tests and run
 `node scripts/test-plan.mjs --learn LOG...`, then commit the file.
 It is part of `checks passed`, so a failing app test blocks the merge.
 

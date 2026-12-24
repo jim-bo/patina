@@ -664,7 +664,9 @@ pub(crate) async fn open(
     let mut last = Value::Null;
     for (tool, args) in steps {
         last = v.call(tool, args, ai.as_ref().map(|a| a.0)).await?;
-        if last["isError"] == true {
+        // With Follow off the window stays on its slide (`moved: false`), and
+        // the steps after would be about that one.
+        if last["isError"] == true || last["structuredContent"]["moved"] == false {
             return Ok(Json(last));
         }
     }

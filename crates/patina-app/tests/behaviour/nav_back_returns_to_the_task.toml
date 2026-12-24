@@ -1,7 +1,6 @@
 rule = "NAV-5"
 title = "Back returns to the task before"
 issue = 323
-gap = { step = 2, today = "Back knows only places, so it leaves the slide" }
 start = "multiplex"
 
 [[steps]]
@@ -11,3 +10,8 @@ expect = { "mode" = "annotate" }
 [[steps]]
 click = "Back"
 expect = { "place" = "viewer", "mode" = "slide" }
+only = ["mode", "layers", "overview_rect"]
+
+[[steps]]
+click = "Forward"
+expect = { "place" = "viewer", "mode" = "annotate" }

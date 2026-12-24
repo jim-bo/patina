@@ -1126,6 +1126,44 @@ impl State {
         }
     }
 
+    /// Change the view of pane `k`, and bring the linked panes along at
+    /// once: the pointer may be over another pane, which drives the links
+    /// from the next frame on. `f` is given the pane's own rect.
+    pub(super) fn with_pane_viewport(
+        &mut self,
+        k: usize,
+        f: impl FnOnce(&mut Viewport, &SlideInfo, Rect, f64),
+    ) {
+        let screen = self.pane_screen(k);
+        let Some(info) = self.pane_info(k).cloned() else {
+            return;
+        };
+        let mut vp = self
+            .pane_viewport(k)
+            .unwrap_or_else(|| Viewport::fit(&info, screen));
+        f(&mut vp, &info, screen, self.ppp);
+        vp.clamp_to_slide(&info);
+        self.set_pane_viewport(k, vp);
+        self.compare.driver = k;
+        self.sync_panes(k);
+    }
+
+    /// Where pane `k` is on the canvas.
+    fn pane_screen(&self, k: usize) -> Rect {
+        self.compare
+            .rects
+            .get(k)
+            .map_or(self.screen, |r| to_rect(*r))
+    }
+
+    /// Where the pane a zoom command acts on is, with more than one.
+    pub(super) fn target_screen(&self) -> Option<Rect> {
+        match self.compare.target {
+            Some(OnCanvas::Pane(k)) if self.compare.pane_count() > 1 => Some(self.pane_screen(k)),
+            _ => None,
+        }
+    }
+
     /// Move the other panes after `driver` moved.
     pub(super) fn sync_panes(&mut self, driver: usize) {
         let n = self.compare.pane_count();
