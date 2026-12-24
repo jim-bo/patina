@@ -112,10 +112,12 @@ pub struct Slice {
     pub key: String,
     pub sop_instance_uid: String,
     pub instance_number: Option<i32>,
-    /// Image Position (Patient) of the first pixel, in mm.
-    pub position: [f64; 3],
-    /// Distance along the series normal, in mm: what slices sort by.
-    pub location: f64,
+    /// Image Position (Patient) of the first pixel, in mm. None if the file
+    /// doesn't give it: nothing says where the slice is, then.
+    pub position: Option<[f64; 3]>,
+    /// Distance along the series normal, in mm: what slices sort by. None
+    /// without a position.
+    pub location: Option<f64>,
     pub slope: f64,
     pub intercept: f64,
     /// The file's own Window Center/Width, if it has one.
@@ -123,7 +125,7 @@ pub struct Slice {
 }
 
 /// One series, its slices sorted head to foot (or along whatever the
-/// normal is).
+/// normal is), or by instance number if any of them gives no position.
 #[derive(Debug, Clone, Serialize)]
 pub struct Series {
     pub series_instance_uid: String,
@@ -656,37 +658,33 @@ fn build_stack(kept: Vec<Header>) -> Option<Series> {
             h.orientation
                 .is_none_or(|o| same_orientation(&o, &orientation))
         })
-        .map(|h| {
-            let position = h
-                .position
-                .unwrap_or([0.0, 0.0, f64::from(h.instance.unwrap_or(0))]);
-            Slice {
-                key: h.key.clone(),
-                sop_instance_uid: h.sop_instance.clone(),
-                instance_number: h.instance,
-                position,
-                location: position[0] * n[0] + position[1] * n[1] + position[2] * n[2],
-                slope: h.slope,
-                intercept: h.intercept,
-                window: h.window,
-            }
+        .map(|h| Slice {
+            key: h.key.clone(),
+            sop_instance_uid: h.sop_instance.clone(),
+            instance_number: h.instance,
+            position: h.position,
+            location: h.position.map(|p| p[0] * n[0] + p[1] * n[1] + p[2] * n[2]),
+            slope: h.slope,
+            intercept: h.intercept,
+            window: h.window,
         })
         .collect();
-    let has_positions = kept.iter().all(|h| h.position.is_some());
-    if has_positions {
-        slices.sort_by(|a, b| a.location.total_cmp(&b.location));
-    } else {
-        slices.sort_by_key(|s| s.instance_number.unwrap_or(0));
-    }
-    let mut gaps: Vec<f64> = slices
-        .windows(2)
-        .map(|w| (w[1].location - w[0].location).abs())
-        .filter(|d| *d > 1e-6)
-        .collect();
-    gaps.sort_by(f64::total_cmp);
-    let slice_spacing = if has_positions {
+    let locations: Option<Vec<f64>> = slices.iter().map(|s| s.location).collect();
+    let slice_spacing = if let Some(mut at) = locations {
+        slices.sort_by(|a, b| {
+            let at = |s: &Slice| s.location.unwrap_or_default();
+            at(a).total_cmp(&at(b))
+        });
+        at.sort_by(f64::total_cmp);
+        let mut gaps: Vec<f64> = at
+            .windows(2)
+            .map(|w| w[1] - w[0])
+            .filter(|d| *d > 1e-6)
+            .collect();
+        gaps.sort_by(f64::total_cmp);
         gaps.get(gaps.len() / 2).copied()
     } else {
+        slices.sort_by_key(|s| s.instance_number.unwrap_or(0));
         None
     };
     Some(Series {

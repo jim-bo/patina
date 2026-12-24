@@ -51,6 +51,9 @@ pub struct DatabaseConfig {
     pub ca_file: Option<PathBuf>,
     /// Where large pieces go: `gs://BUCKET/FOLDER`, or a folder.
     pub files: Option<String>,
+    /// The folder for models and de-identified copies, the same for every
+    /// copy of the server (default: the data folder).
+    pub shared: Option<PathBuf>,
 }
 
 /// Without the address, which may hold a password.
@@ -64,6 +67,7 @@ impl std::fmt::Debug for DatabaseConfig {
             .field("name", &self.name)
             .field("ca_file", &self.ca_file)
             .field("files", &self.files)
+            .field("shared", &self.shared)
             .finish()
     }
 }
@@ -86,10 +90,10 @@ impl DatabaseConfig {
     pub fn open(&self, dir: &Path) -> Result<Stores> {
         if self.backend == Backend::Sqlite {
             let set = [&self.address, &self.address_env, &self.name, &self.files];
-            let paths = [&self.address_file, &self.ca_file];
+            let paths = [&self.address_file, &self.ca_file, &self.shared];
             if set.iter().any(|s| s.is_some()) || paths.iter().any(|p| p.is_some()) {
                 return Err(wrong(
-                    "address, address_env, address_file, name, ca_file and files are only for the other backends: \"firestore\", \"mongodb\" and \"postgres\"",
+                    "address, address_env, address_file, name, ca_file, files and shared are only for the other backends: \"firestore\", \"mongodb\" and \"postgres\"",
                 ));
             }
             return Ok(Stores::sqlite(dir));

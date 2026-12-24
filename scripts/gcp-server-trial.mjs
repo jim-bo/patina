@@ -19,6 +19,8 @@
 //
 // Options: --copies 1  how many copies of the server share the work
 //          --viewers 40  --seconds 60  --region us-east4  --out FILE.json
+//          --shared DIR  with --url: a folder that this computer and the server
+//                        both see, to try scans, a model and a de-identified copy
 //          --login  use the gcloud sign-in already here (Cloud Shell), not a key
 //          --project ID  needed with --login
 //
@@ -35,12 +37,17 @@ import { parseArgs } from "node:util";
 import { address } from "./gcp-firestore-test.mjs";
 import { percentile, publicSlides } from "./gcp-tile-test.mjs";
 import { ROOT, cleanly, say, sleep } from "./gcp.mjs";
+import { filesThere, noiseScan, noiseSlide, shareFiles } from "./server-trial-files.mjs";
 
 const NAME = "patina-server-trial";
 const CPU = 2;
 const MEMORY_GB = 4;
 /** The job is stopped after this; it waits for Firestore's indexes. */
 const TIMEOUT = 1200;
+/** Made here: a slide of 48 MB and a scan of 21 MB (Cloud Run takes 32 MB at once). */
+const SLIDE = "noise.tif";
+const SLIDE_WIDTH = 4096;
+const SLICES = 40;
 // List prices, read 2026-12-24, as in the two scripts above.
 const SECOND = CPU * 0.000024 + MEMORY_GB * 0.0000025;
 const READ = 0.05 / 1e6;
@@ -61,18 +68,18 @@ class Person {
   constructor(server, login, token) {
     Object.assign(this, { server, login, token });
   }
-  async raw(method, path, body) {
+  async raw(method, path, body, type = "application/json") {
     const pass = await this.server.pass();
     const start = performance.now();
     const r = await fetch(`${this.server.url}${path}`, {
       method,
       headers: {
-        ...(body && { "content-type": "application/json" }),
+        ...(body && { "content-type": type }),
         ...(this.token && { authorization: `Bearer ${this.token}` }),
         // Cloud Run's own check, beside Patina's.
         ...(pass && { "x-serverless-authorization": `Bearer ${pass}` }),
       },
-      body: body && JSON.stringify(body),
+      body: Buffer.isBuffer(body) ? body : body && JSON.stringify(body),
       signal: AbortSignal.timeout(120_000),
     });
     const bytes = Buffer.from(await r.arrayBuffer());
@@ -350,14 +357,18 @@ async function trial(gcloud, o, work, program) {
   writeFileSync(join(work, "task.sh"), TASK);
   writeFileSync(
     join(work, "server.toml"),
-    `[database]\nbackend = "firestore"\naddress = "${address(database, name)}"\nname = "${name}"\nfiles = "${to}/files"\n`,
+    `[database]\nbackend = "firestore"\naddress = "${address(database, name)}"\nname = "${name}"\nfiles = "${to}/files"\nshared = "/shared"\n`,
   );
+  // The folder has to be there before it is mounted.
+  writeFileSync(join(work, SLIDE), noiseSlide(SLIDE_WIDTH));
+  gcloud.run(["storage", "cp", join(work, SLIDE), `${to}/shared/${SLIDE}`]);
   gcloud.run(["storage", "cp", program, `${to}/patina-server`]);
   gcloud.run(["storage", "cp", ...["roots.pem", "task.sh", "server.toml"].map((f) => join(work, f)), `${to}/`]);
   const machine = [
     region, "--image=docker.io/library/ubuntu:24.04", "--command=bash", `--cpu=${CPU}`, `--memory=${MEMORY_GB}Gi`,
     ...(gcloud.account ? [`--service-account=${gcloud.account}`] : []),
     `--add-volume=name=work,type=cloud-storage,bucket=${to.slice(5)},readonly=true`, "--add-volume-mount=volume=work,mount-path=/work",
+    `--add-volume=name=shared,type=cloud-storage,bucket=${to.slice(5)},mount-options=only-dir=shared`, "--add-volume-mount=volume=shared,mount-path=/shared",
   ];
 
   say("Making the indexes and the first account");
@@ -367,7 +378,7 @@ async function trial(gcloud, o, work, program) {
   say("Starting the server");
   const service = gcloud.run([
     "run", "deploy", NAME, ...machine, "--no-allow-unauthenticated", "--port=8080",
-    "--args=/work/task.sh,--addr,0.0.0.0:8080,--https-proxy",
+    "--args=/work/task.sh,--addr,0.0.0.0:8080,--https-proxy,--slides,/shared",
     // All the copies from the start, so that a run shows what they do together.
     `--min-instances=${o.copies > 1 ? o.copies : 0}`, `--max-instances=${o.copies}`, "--concurrency=200", "--timeout=300", "--cpu-boost",
   ]);
@@ -391,11 +402,14 @@ async function trial(gcloud, o, work, program) {
     say(`${o.viewers} people looking for ${o.seconds} s`);
     const windows = await windowsHear(scene, 6);
     const looking = await manyLook(scene, o);
+    say("A scan, a model and a de-identified copy");
+    const files = await shareFiles(scene, `/shared/${SLIDE}`, noiseScan(SLICES));
     say("Replacing the copy with a new, empty one");
     gcloud.run(["run", "services", "update", NAME, region, "--update-env-vars=PATINA_TRIAL=2"]);
     const after = await firstAnswer(server);
     await allThere(scene);
-    return { region: o.region, copies: o.copies, set_up_s: setup, add_slide_ms: scene.add_slide_ms, windows, looking, first_answer_after_replacing_ms: after, all_there: true, access_log_entries: scene.logged };
+    const files_after = await filesThere(scene);
+    return { region: o.region, copies: o.copies, set_up_s: setup, add_slide_ms: scene.add_slide_ms, windows, looking, files, files_after, first_answer_after_replacing_ms: after, all_there: true, access_log_entries: scene.logged };
   } catch (e) {
     messages(gcloud, "service");
     throw e;
@@ -411,7 +425,7 @@ async function main() {
       viewers: { type: "string", default: "40" }, seconds: { type: "string", default: "60" },
       copies: { type: "string", default: "1" },
       // For the script's own test, and to use --url without the internet.
-      program: { type: "string" }, every: { type: "string", default: "10000" }, slides: { type: "string" },
+      program: { type: "string" }, every: { type: "string", default: "10000" }, slides: { type: "string" }, shared: { type: "string" },
     },
   });
   const o = { ...v, viewers: Number(v.viewers), seconds: Number(v.seconds), copies: Number(v.copies), every: Number(v.every) };
@@ -425,8 +439,14 @@ async function main() {
     const scene = await setTheScene(server, process.env.PATINA_PASSWORD, o.slides ? o.slides.split(",") : publicSlides(4));
     const windows = await windowsHear(scene, 6);
     const looking = await manyLook(scene, o);
+    let files;
+    if (o.shared) {
+      const slide = join(resolve(o.shared), SLIDE);
+      writeFileSync(slide, noiseSlide(SLIDE_WIDTH));
+      files = await shareFiles(scene, slide, noiseScan(SLICES));
+    }
     await allThere(scene);
-    result = { add_slide_ms: scene.add_slide_ms, windows, looking, all_there: true, access_log_entries: scene.logged };
+    result = { add_slide_ms: scene.add_slide_ms, windows, looking, files, all_there: true, access_log_entries: scene.logged };
   } else if (o.run || o.remove) {
     const work = mkdtempSync(join(tmpdir(), "patina-server-trial-"));
     process.on("exit", () => rmSync(work, { recursive: true, force: true }));
@@ -440,8 +460,10 @@ async function main() {
   4. let two made-up people share a project of public slides and annotate it at once,
      with windows open that hear of each change and that an agent can use;
   5. let ${o.viewers} viewers look for ${o.seconds} seconds;
-  6. replace ${o.copies === 1 ? "the copy with an empty one" : "the copies with empty ones"}, and check that everything is still there;
-  7. remove everything it made.
+  6. send a scan of noise, download a model and make a de-identified copy of a slide
+     of noise, and read each through every copy;
+  7. replace ${o.copies === 1 ? "the copy with an empty one" : "the copies with empty ones"}, and check that everything is still there;
+  8. remove everything it made.
 It takes about 15 minutes and costs at most about $${mostItCosts(o).toFixed(2)} at list prices.
 Nothing was done. Add --run to do it, with the owner's OK.`);
     return;

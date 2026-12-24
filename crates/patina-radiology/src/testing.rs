@@ -29,6 +29,8 @@ pub struct Phantom {
     pub sagittal: bool,
     /// Pixel Spacing, the same both ways; none leaves it out of the files.
     pub pixel_mm: Option<f64>,
+    /// Give each slice its Image Position; false leaves it out of the files.
+    pub positions: bool,
 }
 
 impl Default for Phantom {
@@ -44,6 +46,7 @@ impl Default for Phantom {
             shuffle: true,
             sagittal: false,
             pixel_mm: Some(0.8),
+            positions: true,
         }
     }
 }
@@ -123,15 +126,17 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
         s(&(p.slices - k).to_string()),
     );
     let z = k as f64 * p.spacing_mm;
-    put(
-        tags::IMAGE_POSITION_PATIENT,
-        VR::DS,
-        s(&if p.sagittal {
-            format!("{z}\\-100\\100")
-        } else {
-            format!("-100\\-100\\{z}")
-        }),
-    );
+    if p.positions {
+        put(
+            tags::IMAGE_POSITION_PATIENT,
+            VR::DS,
+            s(&if p.sagittal {
+                format!("{z}\\-100\\100")
+            } else {
+                format!("-100\\-100\\{z}")
+            }),
+        );
+    }
     put(
         tags::IMAGE_ORIENTATION_PATIENT,
         VR::DS,

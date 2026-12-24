@@ -476,6 +476,52 @@ fn a_scan_without_a_pixel_size_is_not_measured() {
     );
 }
 
+/// Issue 428: the image number was shown as a place in millimetres.
+#[test]
+fn a_scan_without_slice_positions_gives_no_location() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom {
+        slices: 6,
+        size: 128,
+        positions: false,
+        ..Phantom::default()
+    };
+    write_phantom(&dir.path().join("ct"), &phantom).unwrap();
+    let contours = dir.path().join("rtstruct.dcm");
+    write_contours(&contours, &phantom).unwrap();
+    let mut h = shell_harness();
+    settle(&mut h);
+    let ct = dir.path().join("ct");
+    run(&mut h, "series.open", json!({ "path": ct }));
+    settle(&mut h);
+    let at = series(&h);
+    assert!(at["location_mm"].is_null(), "{at}");
+    assert!(!painted(&h, &["Im: 4 / 6"]).is_empty());
+    assert_eq!(painted(&h, &["Loc:"]), []);
+    let e = h
+        .state_mut()
+        .invoke(
+            "series.slice",
+            &json!({ "location_mm": 5.0 }),
+            Source::Agent,
+        )
+        .unwrap_err();
+    assert!(e.contains("where its slices are"), "{e}");
+    assert_eq!(series(&h)["slice"], at["slice"]);
+
+    // Published outlines are placed in the patient, so they can't be put on it.
+    run(&mut h, "series.outlines", json!({ "sources": [contours] }));
+    let o = outlines(&mut h);
+    assert_eq!(o[0]["status"], "failed", "{o}");
+    assert!(
+        o[0]["error"]
+            .as_str()
+            .unwrap()
+            .contains("where its slices are"),
+        "{o}"
+    );
+}
+
 /// Issue 391: names of close outlines were drawn over each other.
 #[test]
 fn names_of_close_outlines_can_be_read() {

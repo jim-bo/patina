@@ -44,6 +44,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::db::User;
+use crate::dicomweb::blocking_api;
 use crate::error::{ApiError, ApiResult};
 use crate::jobs::{Job, JobSpec};
 use crate::server::{Caller, Server, St, p_id, slide_source};
@@ -66,7 +67,7 @@ impl Server {
         self.config()
             .models_dir
             .clone()
-            .unwrap_or_else(|| self.config().data_dir.join("models"))
+            .unwrap_or_else(|| self.config().shared_dir().join("models"))
     }
 
     /// Look for models again (after a download, or when files were copied
@@ -78,6 +79,18 @@ impl Server {
             found.push(d.clone());
         }
         *self.detectors.writing() = found;
+    }
+
+    /// [`Self::rescan_models`] if there are models that no detector here is
+    /// for: another copy of the server downloaded them, or a person did.
+    fn notice_new_models(&self) {
+        let have = self.detectors();
+        let new = patina_analysis::detectors_in(&self.model_dirs())
+            .iter()
+            .any(|d| !have.iter().any(|h| h.id() == d.id()));
+        if new {
+            self.rescan_models();
+        }
     }
 
     /// Offer a detector that is not a model file, such as an extension's
@@ -94,7 +107,11 @@ impl Server {
     }
 
     pub(crate) fn detector(&self, id: &str) -> ApiResult<Arc<dyn Detector>> {
-        let list = self.detectors();
+        let mut list = self.detectors();
+        if !list.iter().any(|d| d.id() == id) {
+            self.notice_new_models();
+            list = self.detectors();
+        }
         list.iter().find(|d| d.id() == id).cloned().ok_or_else(|| {
             let ids: Vec<&str> = list.iter().map(|d| d.id()).collect();
             if ids.is_empty() {
@@ -275,13 +292,14 @@ pub fn detector_json(d: &dyn Detector) -> Value {
     summary = "The detectors this server can run, with their parameters",
     responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
-pub(crate) async fn list_detectors(State(st): St, _c: Caller) -> Json<Value> {
-    let list: Vec<Value> = st
-        .detectors()
-        .iter()
-        .map(|d| detector_json(d.as_ref()))
-        .collect();
-    Json(json!({ "detectors": list }))
+pub(crate) async fn list_detectors(State(st): St, _c: Caller) -> ApiResult<Json<Value>> {
+    let list = blocking_api(move || {
+        st.notice_new_models();
+        Ok(st.detectors())
+    })
+    .await?;
+    let list: Vec<Value> = list.iter().map(|d| detector_json(d.as_ref())).collect();
+    Ok(Json(json!({ "detectors": list })))
 }
 
 #[utoipa::path(

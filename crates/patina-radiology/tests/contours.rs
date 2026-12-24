@@ -67,6 +67,13 @@ fn contours_go_only_on_the_scan_they_were_drawn_on() {
     };
     let e = placed(&unmeasured, &p).unwrap_err();
     assert!(e.contains("no pixel size"), "{e}");
+    // A scan that doesn't say where its slices are.
+    let unplaced = Phantom {
+        positions: false,
+        ..Phantom::default()
+    };
+    let e = placed(&unplaced, &p).unwrap_err();
+    assert!(e.contains("where its slices are"), "{e}");
     // Two slices of the outlines beyond the scan's end.
     let short = Phantom {
         slices: p.slices - 2,

@@ -124,7 +124,7 @@ such as `@` or `/` in it has to be written as in a web address (`%40`, `%2F`).
 runs beside Patina, keeps its data in `database/`, and only Patina can reach it.
 
 Either way, single texts over 256 KB, such as the cells of a whole slide, stay
-files, in `data/files/`. It is still one server at a time.
+files, in `data/files/`, and so do DICOM files sent to the server. It is still one server at a time.
 
 PostgreSQL is new here. It passes the same tests as the files do, but no site
 has used it for long.
