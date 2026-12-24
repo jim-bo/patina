@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use patina_core::notes::{Author, Op, Post};
 use patina_core::project::{NewSlide, ProjectStore};
-use patina_core::{GroupRole, PermissionLevel};
+use patina_core::review_sheet::{Answer, answers_pair};
+use patina_core::{GroupRole, PermissionLevel, TileSource};
+use patina_phi::synth::{Page, Tag, aperio_description, write_tiff};
 use patina_remote::{ConnectOptions, ServerStore, sso::DeviceSignIn};
 use patina_server::docs::{Docs, Folder, memory::Memory};
 use patina_server::stores::Stores;
@@ -18,7 +20,7 @@ const PASSWORD: &str = "a good password";
 struct Two {
     servers: [Arc<Server>; 2],
     at: [Background; 2],
-    _dirs: [tempfile::TempDir; 3],
+    dirs: [tempfile::TempDir; 3],
 }
 
 /// alice is in the group `lab`.
@@ -30,6 +32,8 @@ fn two() -> Two {
             data_dir: dirs[i].path().to_path_buf(),
             ..Config::default()
         };
+        cfg.database.shared = Some(dirs[2].path().join("shared"));
+        cfg.slide_roots = vec![dirs[2].path().join("slides")];
         // Longer than a slow machine takes to check one password.
         cfg.auth.rate_limit.first_delay_secs = 60;
         let stores = Stores::documents(docs.another_server());
@@ -43,11 +47,7 @@ fn two() -> Two {
     let at = servers
         .each_ref()
         .map(|s| patina_server::spawn(s.clone()).unwrap());
-    Two {
-        servers,
-        at,
-        _dirs: dirs,
-    }
+    Two { servers, at, dirs }
 }
 
 fn http() -> ureq::Agent {
@@ -143,4 +143,72 @@ fn changes_through_both_copies_at_once_are_all_kept() {
     let all = wait(b.load_notes(&p, &slide)).unwrap().unwrap();
     let all: Value = serde_json::from_str(&all).unwrap();
     assert_eq!(all["notes"].as_array().unwrap().len(), 16, "{all}");
+}
+
+/// Models and de-identified copies are files in a folder that both copies of
+/// the server see, and nowhere else.
+#[test]
+fn both_copies_see_new_models_and_deidentified_copies() {
+    let t = two();
+    let opts = ConnectOptions::default();
+    let [a, b] =
+        t.at.each_ref()
+            .map(|s| ServerStore::login(&s.url, "alice", PASSWORD, &opts).unwrap());
+
+    // As one copy leaves it when it has downloaded a model.
+    let models = t.servers[0].models_dir();
+    assert_eq!(models, t.servers[1].models_dir());
+    std::fs::create_dir_all(&models).unwrap();
+    let card = r#"{"name": "new-model", "title": "New", "kind": "stardist", "file": "m.onnx",
+        "input": "nuclear", "channels_in": 1, "pixel_size_um": 0.5, "n_rays": 32,
+        "prob_threshold": 0.5, "nms_threshold": 0.3}"#;
+    std::fs::write(models.join("new-model.json"), card).unwrap();
+    for store in [&a, &b] {
+        let all = store.detectors().unwrap();
+        assert!(all.iter().any(|d| d["id"] == "new-model"), "{all:?}");
+    }
+
+    let slides = t.dirs[2].path().join("slides");
+    std::fs::create_dir_all(&slides).unwrap();
+    let path = slides.join("a.svs");
+    let page = Page {
+        width: 64,
+        height: 64,
+        rgb: vec![150; 64 * 64 * 3],
+        tags: vec![Tag::Ascii(
+            270,
+            aperio_description(&[("MPP", "0.5"), ("Date", "12/01/26")]),
+        )],
+        tile: Some(64),
+    };
+    write_tiff(&path, &[page]).unwrap();
+    let project = a.create_project("PHI", "", Some("lab")).unwrap();
+    let p = project.info.id;
+    let new = NewSlide {
+        name: "a".into(),
+        uri: path.display().to_string(),
+        ..Default::default()
+    };
+    let slide = wait(a.add_slide(&p, new)).unwrap();
+    let place = "tiff/ifd[0]/tag 270/aperio/Date";
+    let report = json!({
+        "checked_at": "2026-12-14T10:00:00Z",
+        "findings": [{"location": place, "kind": "date", "severity": "high", "excerpt": "12/0*/2*"}],
+        "regions": [],
+    });
+    let strip = [(format!("field:{place}"), Answer::Strip)].into();
+    let ids = std::slice::from_ref(&slide);
+    let report = ("PHI report".to_owned(), report.to_string());
+    wait(a.set_metadata(&p, ids, "phi", &[report])).unwrap();
+    wait(a.set_metadata(&p, ids, "review", &[answers_pair(&strip)])).unwrap();
+    wait(ProjectStore::sign_off_phi(&a, &p, &slide, None)).unwrap();
+    let made = wait(ProjectStore::make_deid_copy(&a, &p, &slide)).unwrap();
+    let copy = made["slide"].as_str().unwrap().to_owned();
+    let uri = wait(b.get_slide(&p, &copy)).unwrap().uri;
+    let source = b.open_slide(&uri).unwrap();
+    assert_eq!(source.info().width(), 64);
+    for own in &t.dirs[..2] {
+        assert!(!own.path().join("deidentified").exists());
+        assert!(!own.path().join("models").exists());
+    }
 }

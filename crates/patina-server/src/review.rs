@@ -1067,7 +1067,7 @@ pub(crate) struct CopyBody {
 
 /// Make a de-identified copy of a signed-off slide from its answers
 /// (`patina_phi::deid`), in `deidentified/<project>` under the server's
-/// data folder, and add it to the project with PHI status `deidentified`.
+/// data folder (or `[database] shared`), and add it to the project with PHI status `deidentified`.
 /// Needs the right to organise (it adds a slide); audited as `review_copy`.
 #[utoipa::path(
     post,
@@ -1086,7 +1086,7 @@ pub(crate) async fn make_copy(
 ) -> ApiResult<Json<Value>> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     let s = any_slide(&h, &b.slide).await?;
-    let dir = st.config().data_dir.join("deidentified").join(&p);
+    let dir = st.config().shared_dir().join("deidentified").join(&p);
     let made = patina_phi::deid::make_copy(&*h.store, &p_id(&h), &s.id, &dir, &c.user.login)
         .await
         .map_err(|e| ApiError::bad(e.to_string()))?;
