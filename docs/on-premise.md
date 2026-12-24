@@ -9,6 +9,7 @@ you have none, the setup can run one too. For a public server behind Cloudflare,
 | Part | What it does |
 | --- | --- |
 | `patina` | Accounts, projects, annotations, the browser version and slide tiles, over HTTPS |
+| `database`, if you like | PostgreSQL for the records, instead of files |
 | `worker` | Cell detection. Runs beside the server, on another computer, or for a server somewhere else |
 
 The files are in the repository's `deploy/on-premise/` folder.
@@ -19,7 +20,8 @@ The files are in the repository's `deploy/on-premise/` folder.
 - The slides in a folder on it: a local disk, or a mounted NFS or SMB share.
   Patina only reads it. User 10001 must be able to read the files.
 - A local disk for this folder. The databases must not be on a network share,
-  because SQLite's locks are not reliable there.
+  because file locks are not reliable there.
+- PostgreSQL 13 or later, only if you want [the records in it](#where-the-records-are-kept).
 - A Keycloak, or another OpenID Connect (OIDC) provider, for everyone but
   administrators to sign in with. It can be added later.
 - For patient data: encrypted disks and a certificate.
@@ -97,6 +99,36 @@ port 8443, already connected.
 - Back up its database as well:
   `docker compose exec -T keycloak-db pg_dump -U keycloak keycloak > keycloak.sql`
 
+## Where the records are kept
+
+Accounts, projects, annotations, the job list and the access log are files in
+`data/` unless you choose PostgreSQL. Files are the simplest, and enough for
+most sites. PostgreSQL fits a site whose IT department already runs, copies and
+backs up databases. **Choose on the first run**: nothing moves from one to the
+other later.
+
+**In the PostgreSQL you already run.** Make a database and a user that may
+create a schema in it. With an editor, write its address to a file, here
+`address`: `postgres://patina:PASSWORD@db.example.org/patina`. Then:
+
+```sh
+./setup.sh --host patina.example.org --slides /mnt/pathology/slides --database address
+rm address
+```
+
+The connection is encrypted and the certificate checked. If an in-house
+authority signed it, add `--database-ca authority.crt`. A password with signs
+such as `@` or `/` in it has to be written as in a web address (`%40`, `%2F`).
+
+**With a PostgreSQL of its own.** Add `--with-postgres` to the first run. It
+runs beside Patina, keeps its data in `database/`, and only Patina can reach it.
+
+Either way, single texts over 256 KB, such as the cells of a whole slide, stay
+files, in `data/files/`. It is still one server at a time.
+
+PostgreSQL is new here. It passes the same tests as the files do, but no site
+has used it for long.
+
 ## Day to day
 
 | To | Run |
@@ -121,9 +153,20 @@ can be a folder. Run it as root, with `sqlite3` and `rclone` installed:
 /path/to/patina/deploy/backup.sh /opt/patina/data /mnt/backup/patina
 ```
 
+With the records in PostgreSQL, say how to copy the database:
+
+```sh
+PATINA_DUMP='docker compose -f /opt/patina/compose.yaml -f /opt/patina/compose.postgres.yaml exec -T database pg_dump -U patina -Fc patina' \
+  /path/to/patina/deploy/backup.sh /opt/patina/data /mnt/backup/patina
+```
+
+or `PATINA_DUMP=elsewhere` if your own PostgreSQL is backed up already.
+
 Keep `config/`, `certs/` and `secrets/` somewhere safe as well: they are not in
 it. To restore, stop Patina, copy a day's folder into `data/`, then what is in
-`files/`, and run `./setup.sh` and `docker compose up -d`.
+`files/`, and run `./setup.sh` and `docker compose up -d`. A PostgreSQL gets
+its `database.dump` back with `pg_restore`, into an empty database, before
+Patina starts.
 
 ## Before patient data goes in
 
@@ -147,7 +190,8 @@ docker save ghcr.io/jim-bo/patina-server:latest | gzip > patina-image.tar.gz
 docker load < patina-image.tar.gz
 ```
 
-`--with-keycloak` needs two more: the ones named in `compose.keycloak.yaml`.
+`--with-keycloak` and `--with-postgres` need more: the images named in
+`compose.keycloak.yaml` and `compose.postgres.yaml`.
 
 The catalog of public slides does not work there. For detection models, see
 [installing the models](analysis.md#installing-the-models).
@@ -179,5 +223,7 @@ What comes next is in the [plan](https://github.com/jim-bo/patina/blob/main/plan
 ## Not yet
 
 - A GPU build of the image. Workers use the processor.
-- More than one server at a time. The databases are files on one computer.
+- More than one server at a time, also with PostgreSQL: the queue of jobs and
+  the lock on a project being changed are in the server's memory.
+- Moving the records from files to PostgreSQL.
 - Combining a site with a Patina server in a cloud, beyond the above.

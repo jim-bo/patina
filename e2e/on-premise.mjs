@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs deploy/on-premise as a site would, with the guided demos' slides:
 //
-//   node e2e/on-premise.mjs [--part site|patient-data] [--image NAME] [--keep]
+//   node e2e/on-premise.mjs [--part site|patient-data|postgres] [--image NAME] [--server FILE] [--keep]
 //
 // 1. a server and a worker: sign in, look at a slide, detect cells on the
 //    worker, and find it all again after a restart;
@@ -16,6 +16,13 @@
 // and all of it is there after a stop. A second server then signs people in with
 // that Keycloak, as a site that already runs one would.
 //
+// Then (--part postgres), a server that keeps its records in PostgreSQL: the
+// database restarts under it, and a backup of it is restored into a PostgreSQL
+// that the setup did not make, over an encrypted connection.
+//
+// --server FILE puts this patina-server, built on Ubuntu 24.04 or older with
+// the feature postgres, in the place of the image's.
+//
 // Needs Docker with compose, sqlite3 and rclone, and root or a user that may
 // read files of user 10001 (the backup reads the server's data folder).
 // Each part takes about a minute. --keep leaves the folder and the containers.
@@ -29,7 +36,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
-const image = args.includes("--image") ? args[args.indexOf("--image") + 1] : "ghcr.io/jim-bo/patina-server:latest";
+let image = args.includes("--image") ? args[args.indexOf("--image") + 1] : "ghcr.io/jim-bo/patina-server:latest";
 const HOST = "patina.lab.test";
 const PASSWORD = "on-premise-test";
 const GATEWAY = "versity/versitygw:v1.12.0";
@@ -59,7 +66,7 @@ class Kit {
     cpSync(join(ROOT, "deploy/on-premise"), this.dir, {
       recursive: true,
       // Not what a trial run in the checkout left behind.
-      filter: (f) => !/on-premise\/(\.env|data|certs|trust|secrets|models|cache|keycloak-db|slides|config\/[a-z]+\.toml)$/.test(f),
+      filter: (f) => !/on-premise\/(\.env|data|certs|trust|secrets|models|cache|keycloak-db|database|slides|config\/[a-z]+\.toml)$/.test(f),
     });
     this.env = { ...process.env, COMPOSE_PROJECT_NAME: this.project };
   }
@@ -182,9 +189,10 @@ class Browser {
 const kits = [];
 const kit = (name) => (kits.push(new Kit(name)), kits.at(-1));
 const gateway = `patina-${id}-gateway`;
+const theirDatabase = `patina-${id}-database`;
 const newPort = () => 20000 + Math.floor(Math.random() * 10000);
 const part = args.includes("--part") ? args[args.indexOf("--part") + 1] : "all";
-assert.ok(["all", "site", "patient-data"].includes(part), `no part ${part}`);
+assert.ok(["all", "site", "patient-data", "postgres"].includes(part), `no part ${part}`);
 
 async function site() {
   mkdirSync(join(work, "bucket/slides"), { recursive: true });
@@ -393,11 +401,102 @@ async function patientData() {
   assert.equal((await again.b.open(`https://${HOST}:${port}/api/v1/me`)).status, 200);
 }
 
+/** The image, with another patina-server in it. */
+function imageWith(server) {
+  const context = join(work, "image");
+  mkdirSync(context);
+  cpSync(server, join(context, "patina-server"));
+  // The image's Debian is too old for what is built on Ubuntu 24.04.
+  writeFileSync(join(context, "Dockerfile"), `FROM ${image} AS published
+FROM buildpack-deps:noble-curl
+RUN useradd --system --home /data --uid 10001 patina && mkdir -p /data && chown patina /data
+COPY --from=published /opt/patina /opt/patina
+COPY patina-server /opt/patina/patina-server
+ENV PATH=/opt/patina:$PATH
+USER patina
+`);
+  sh("docker", ["build", "-q", "-t", `patina-${id}`, context], quiet);
+  return `patina-${id}`;
+}
+
+async function postgres() {
+  step("a server with a PostgreSQL of its own");
+  const home = kit("records");
+  const port = newPort();
+  const flags = ["--host", HOST, "--port", String(port), "--slides", join(work, "slides"), "--image", image];
+  home.setup([...flags, "--with-postgres"], { PATINA_PASSWORD: PASSWORD });
+  home.setup([]);
+  home.compose("up", "-d", "--wait");
+  let api = await new Api(home, "127.0.0.1", port).signIn();
+  await api.json("/groups", { name: "lab", level: "read-annotate" });
+  const project = (await api.json("/projects", { name: "First", group: "lab" })).id;
+  const added = await api.json(`/projects/${project}/slides/register`, { slides: [{ path: `loc://slides/${SLIDE}` }] });
+  const slide = added.slides[0].id;
+  const uri = (await api.json(`/projects/${project}/slides`))[0].uri;
+  await until("a worker", 30, async () => (await api.json("/workers")).workers.some((w) => w.live));
+  const job = await api.detect(project, slide);
+  assert.match(job.placement, /on a worker next to slides/);
+  const cells = `/projects/${project}/slides/${slide}/detections/summary`;
+  assert.equal((await api.json(cells)).count, job.result.total);
+  const kept = readdirSync(join(home.dir, "data"));
+  assert.ok(!kept.some((f) => /\.db$|^projects$/.test(f)), `records in files: ${kept}`);
+
+  step("the database restarts under it");
+  home.compose("restart", "database");
+  await until("the database", 30, () => api.json(cells).catch(() => null));
+  await api.json("/projects", { name: "Second", group: "lab" });
+
+  step("a backup, restored into a PostgreSQL that is already there");
+  const dump = `docker compose -f ${home.dir}/compose.yaml -f ${home.dir}/compose.postgres.yaml exec -T database pg_dump -U patina -Fc patina`;
+  sh(join(ROOT, "deploy/backup.sh"), [join(home.dir, "data"), join(work, "records")], { ...quiet, env: { ...home.env, PATINA_DUMP: dump } });
+  const day = readdirSync(join(work, "records")).find((d) => existsSync(join(work, "records", d, "database.dump")));
+  home.compose("down", "--timeout", "3");
+  // It has a certificate for its own name, signed by an authority of its own.
+  const theirs = join(work, "their-postgres");
+  mkdirSync(theirs);
+  const openssl = (...argv) => sh("openssl", argv, { ...quiet, cwd: theirs });
+  openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=Their authority", "-keyout", "ca.key", "-out", "ca.crt");
+  openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=db.lab.test", "-keyout", "db.key", "-out", "db.csr");
+  writeFileSync(join(theirs, "ext"), "subjectAltName=DNS:db.lab.test\nbasicConstraints=CA:FALSE\n");
+  openssl("x509", "-req", "-in", "db.csr", "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial", "-days", "2", "-extfile", "ext", "-out", "db.crt");
+  sh("docker", ["run", "-d", "--name", theirDatabase, "-p", `${port + 1}:5432`, "-e", "POSTGRES_USER=lab", "-e", "POSTGRES_PASSWORD=their-secret",
+    "-v", `${theirs}:/theirs:ro`, "--entrypoint", "sh", "postgres:17-alpine", "-c",
+    "install -o postgres -m 600 /theirs/db.key /theirs/db.crt /tmp && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tmp/db.crt -c ssl_key_file=/tmp/db.key"], quiet);
+  const psql = (sql) => sh("docker", ["exec", theirDatabase, "psql", "-U", "lab", "-h", "127.0.0.1", "-Atc", sql], quiet);
+  await until("their PostgreSQL", 30, () => { try { return psql("select 1"); } catch { return null; } });
+  sh("docker", ["exec", "-i", theirDatabase, "pg_restore", "-U", "lab", "-d", "lab", "--no-owner"],
+    { ...quiet, input: readFileSync(join(work, "records", day, "database.dump")) });
+
+  const restored = kit("restored-records");
+  const wrong = kit("wrong");
+  for (const k of [wrong, restored]) {
+    // Stands in for the site's DNS.
+    writeFileSync(join(k.dir, "compose.override.yaml"), 'services: { patina: { extra_hosts: ["db.lab.test:host-gateway"] } }\n');
+  }
+  if (existsSync(join(work, "records/files/files"))) {
+    cpSync(join(work, "records/files/files"), join(restored.dir, "data/files"), { recursive: true });
+  }
+  writeFileSync(join(theirs, "address"), `postgres://lab:their-secret@db.lab.test:${port + 1}/lab\n`);
+  const connect = ["--database", join(theirs, "address")];
+  // A certificate nobody vouches for is refused.
+  assert.throws(() => wrong.setup([...flags, ...connect]), /certificate[^]*cannot use the database/);
+  restored.setup([...flags, ...connect, "--database-ca", join(theirs, "ca.crt")]);
+  restored.compose("up", "-d", "--wait");
+  api = await new Api(restored, "127.0.0.1", port).signIn();
+  assert.equal((await api.json(cells)).count, job.result.total);
+  assert.deepEqual((await api.json("/projects")).map((p) => p.name).sort(), ["First", "Second"]);
+  await api.look(uri);
+  assert.equal(psql("select bool_and(ssl) from pg_stat_ssl join pg_stat_activity using (pid) where application_name = 'patina'"), "t");
+  console.log(`   ${restored.compose("run", "--rm", "-T", "patina", "access-log", "verify")}`);
+}
+
 try {
   mkdirSync(join(work, "slides"));
   cpSync(join(ROOT, "guides/slides", SLIDE), join(work, "slides", SLIDE));
-  if (part !== "patient-data") await site();
-  if (part !== "site") await patientData();
+  if (args.includes("--server")) image = imageWith(args[args.indexOf("--server") + 1]);
+  if (["all", "site"].includes(part)) await site();
+  if (["all", "patient-data"].includes(part)) await patientData();
+  if (["all", "postgres"].includes(part)) await postgres();
   console.log("on-premise: all passed");
 } catch (e) {
   if (e.stderr) console.error(String(e.stderr));
@@ -410,10 +509,13 @@ try {
 } finally {
   if (args.includes("--keep")) console.log(`kept in ${work}`);
   else {
-    try { sh("docker", ["rm", "-f", gateway], quiet); } catch {}
+    for (const c of [gateway, theirDatabase]) {
+      try { sh("docker", ["rm", "-f", "-v", c], quiet); } catch {}
+    }
     for (const k of kits.reverse()) {
       try { k.compose("down", "--timeout", "3"); } catch {}
     }
+    if (image === `patina-${id}`) sh("docker", ["rmi", "-f", image], quiet);
     rmSync(work, { recursive: true, force: true });
   }
 }

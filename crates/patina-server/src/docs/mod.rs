@@ -5,7 +5,8 @@
 //! one. A database only has to do the four things in [`Driver`], and large
 //! pieces go to [`Files`]. [`memory::Memory`] is the simplest driver, for
 //! tests; `mongo` (feature `firestore`) talks to Firestore's
-//! MongoDB-compatible form, and to MongoDB itself.
+//! MongoDB-compatible form, and to MongoDB itself; `postgres` (feature
+//! `postgres`) to PostgreSQL.
 //!
 //! How each method keeps the promises in [`crate::records`]:
 //!
@@ -34,6 +35,8 @@ mod jobs;
 pub mod memory;
 #[cfg(feature = "firestore")]
 pub mod mongo;
+#[cfg(feature = "postgres")]
+pub mod postgres;
 mod reviews;
 
 use std::collections::{BTreeMap, HashMap};

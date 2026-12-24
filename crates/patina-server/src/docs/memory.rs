@@ -19,7 +19,7 @@ pub struct Memory {
     kinds: Mutex<HashMap<&'static str, Kind>>,
 }
 
-fn order(a: &Value, b: &Value) -> Ordering {
+pub(super) fn order(a: &Value, b: &Value) -> Ordering {
     match (a, b) {
         (Value::Number(a), Value::Number(b)) => match (a.as_i64(), b.as_i64()) {
             (Some(a), Some(b)) => a.cmp(&b),

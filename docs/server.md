@@ -175,22 +175,26 @@ DICOM archive ([dicom-server.md](dicom-server.md)).
 
 ### In a database instead of files
 
-A server can keep all of its records in Firestore or MongoDB instead: the
+A server can keep all of its records in Firestore, MongoDB or PostgreSQL instead: the
 people and projects, the projects' contents, the job list and the access log.
-It is meant for places that keep no files, such as Google Cloud Run. The
-desktop app and most servers do not need it. It is new: every test passes on
-MongoDB, but it has **not been tried on Firestore itself yet**, so do not keep
+It is meant for places that keep no files, such as Google Cloud Run, and for
+institutions that run their databases centrally
+([on premise](on-premise.md#where-the-records-are-kept)). The desktop app and
+most servers do not need it. It is new: every test passes on
+MongoDB and PostgreSQL, but it has **not been tried on Firestore itself yet**, so do not keep
 anything there that you can't lose.
 
 Build the server with it, and add the section to `server.toml`:
 
 ```sh
-cargo build --release -p patina-server --features firestore
+cargo build --release -p patina-server --features firestore    # or postgres
 ```
+
+The published server image has `postgres` in it.
 
 ```toml
 [database]
-backend = "firestore"              # or "mongodb"; without the section: files
+backend = "firestore"              # or "mongodb" or "postgres"; without the section: files
 address_env = "PATINA_DATABASE"    # the environment variable with the address
 name = "patina"                    # Firestore: the database's id
 files = "gs://my-bucket/patina"    # where large pieces go, or a folder
@@ -200,6 +204,12 @@ files = "gs://my-bucket/patina"    # where large pieces go, or a folder
   For Firestore's MongoDB-compatible form, signing in as the service account
   the server runs as, it ends in `retryWrites=false&authMechanism=MONGODB-OIDC&authMechanismProperties=ENVIRONMENT:gcp,TOKEN_RESOURCE:FIRESTORE`.
   A MongoDB has to be a replica set.
+- **PostgreSQL**, 13 or later: `postgres://USER:PASSWORD@HOST/DATABASE`.
+  `address_file` names a file that holds it. The connection is encrypted and the
+  certificate checked, against the authority in `ca_file` if there is one, unless
+  the address ends in `?sslmode=disable`. `name` is the schema that the tables
+  are in; Patina makes both. If the connection breaks at the moment a change is
+  saved, the server reports an error although the change may have been made.
 - **Large pieces**, over 256 KB, are files. In a bucket, the server signs in as
   its service account, which has to be allowed to read, write and delete there.
   Keep the bucket private.
@@ -475,10 +485,10 @@ and are still recorded.
   access log are SQLite files, read and written through one storage interface
   (`crates/patina-server/src/records.rs`). A second version keeps them as
   documents (`crates/patina-server/src/docs/`) in Firestore's
-  MongoDB-compatible form or in MongoDB, and passes the same tests
+  MongoDB-compatible form, in MongoDB or in PostgreSQL, and passes the same tests
   (`crates/patina-server/tests/records.rs`). A server picks it with
-  [`[database]`](#in-a-database-instead-of-files). Runs on Firestore itself,
-  several copies of one server, and Postgres are still to come; the order of
+  [`[database]`](#in-a-database-instead-of-files). Runs on Firestore itself
+  and several copies of one server are still to come; the order of
   work is in the repository's `planning/google-cloud.md`.
 - **Bulk import** (uploads, import jobs, in-place registration with path
   mapping, publishing a desktop project). A proposal is in

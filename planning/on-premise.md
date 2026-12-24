@@ -18,8 +18,12 @@ The first two steps are done. The rest is a proposed order.
 | 1. One site with Docker Compose, tested from set-up to restore | The base for the rest | Done |
 | 2. Sign-in with Keycloak over OIDC, and PHI mode | Agreed 2026-12-23: Keycloak is something the site already runs, and bundling one is optional | Done: `--sign-in` connects an existing Keycloak, `--with-keycloak` adds one. Tested against Keycloak in containers, not yet against a site's own |
 | 3. A GPU image | Cell detection on the site's own GPUs; workers use only the processor now. Needs a computer with an NVIDIA GPU to test | Not started |
-| 4. Postgres behind the storage interface | More than one server, and the backups and failover an IT department already runs | Not started; the [interface](google-cloud.md#the-database) is built |
+| 4. Postgres behind the storage interface | The backups and failover an IT department already runs, and a step towards more than one server | Done: `--database` uses an existing PostgreSQL, `--with-postgres` adds one. Every storage test passes on PostgreSQL 17. Not yet: moving a site's files into it |
 | 5. Tiles kept on disk | A slide's second viewing is quick after a restart, and several servers can share the tiles | Not started; parts of slides read from a bucket are already kept |
+
+**More than one server** needs three things out of the server's memory first:
+the job queue, the lock on a project being changed, and one-time sign-in codes.
+The Google Cloud version needs the same.
 
 ## Two native versions
 
@@ -28,7 +32,7 @@ interface. What differs is what they are built on.
 
 | Part | On site | On Google Cloud |
 | --- | --- | --- |
-| Accounts, projects, annotations | SQLite on a local disk, then Postgres | Firestore |
+| Accounts, projects, annotations | SQLite on a local disk, or Postgres | Firestore |
 | Slides | Folders, or a bucket on site | A bucket |
 | Tiles people have looked at | The server's memory, then its disk | A bucket |
 | Signing in | The site's Keycloak, over OIDC | Google accounts, over OIDC |

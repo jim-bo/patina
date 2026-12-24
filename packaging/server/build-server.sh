@@ -18,7 +18,7 @@ ARCH=x86_64
 NAME="patina-server-$VERSION-linux-$ARCH"
 
 cd "$ROOT"
-cargo build --profile dist --locked -p patina-server
+cargo build --profile dist --locked -p patina-server --features patina-server/postgres
 scripts/build-web.sh
 mdbook build
 
