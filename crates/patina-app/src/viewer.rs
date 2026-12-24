@@ -1047,8 +1047,8 @@ struct State {
     ann_poll_at: f64,
     /// The server said the open slide's annotations changed: look now.
     ann_pushed: bool,
-    /// An agent's view changes move the person's view (Notes panel,
-    /// "Follow"); off, they only show as the agent's focus box.
+    /// An agent may move the person's view, slide and place (Notes panel,
+    /// "Follow"); off, where it looks only shows as its focus box.
     follow_agent: bool,
     /// Live sync of the open server slide's agent notes, like `ann_poll`:
     /// the stored note set when it is newer than ours.
@@ -5890,15 +5890,30 @@ impl ViewerApp {
             self.state.actor = Source::User;
             return Err(why);
         }
-        if source == Source::Agent && id == "view.set" && !self.state.follow_agent {
-            // The person turned Follow off: show where the agent looks.
-            crate::notes::agent_looked(&mut self.state, id, args);
-            self.state.actor = Source::User;
-            return Ok(serde_json::json!({
-                "moved": false,
-                "why": "The person turned Follow off, so your view changes show as a box on their slide and don't move their view. screenshot with region looks at a region without moving it."
-            }));
-        }
+        // The person turned Follow off: their slide, view and place stay.
+        let staying;
+        let args = if source == Source::Agent && !self.state.follow_agent {
+            use crate::notes::Moves;
+            match crate::notes::moves(id, args, self.state.project.is_some()) {
+                Moves::Nothing => args,
+                Moves::With(extra) => {
+                    let mut without = args.clone();
+                    if let Some(a) = without.as_object_mut() {
+                        a.insert(extra.to_owned(), false.into());
+                    }
+                    staying = without;
+                    &staying
+                }
+                Moves::Screen => {
+                    // Show where the agent looks instead.
+                    crate::notes::agent_looked(&mut self.state, id, args);
+                    self.state.actor = Source::User;
+                    return Ok(crate::notes::not_moved(id));
+                }
+            }
+        } else {
+            args
+        };
         // How a slide looks, in the pane named, else the one the person last
         // pressed.
         if c.on_pane {
@@ -9839,6 +9854,23 @@ impl ViewerApp {
     /// Commands that finish in one step. Socket and MCP clients (with a
     /// reply channel) count as agents in the action log; scripts as scripts.
     fn execute(&mut self, cmd: &Cmd, source: Source) -> Result<serde_json::Value, String> {
+        if source == Source::Agent
+            && !self.state.follow_agent
+            && matches!(
+                cmd,
+                Cmd::Open(_)
+                    | Cmd::Demo
+                    | Cmd::DemoMultiplex
+                    | Cmd::Fit
+                    | Cmd::ZoomNative
+                    | Cmd::Zoom(_)
+                    | Cmd::ZoomBy(_)
+                    | Cmd::Center(..)
+                    | Cmd::Pan(..)
+            )
+        {
+            return Ok(crate::notes::not_moved("automation"));
+        }
         let st = &mut self.state;
         let need = |st: &State| {
             if st.has_slide() {

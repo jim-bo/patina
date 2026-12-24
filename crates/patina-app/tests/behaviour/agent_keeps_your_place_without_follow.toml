@@ -1,0 +1,31 @@
+rule = "AI-4"
+title = "With Follow off, an agent cannot take you to another place or task"
+issue = 329
+start = "multiplex"
+
+[[steps]]
+run = { command = "notes.follow", args = { on = false } }
+
+[[steps]]
+run = { command = "go.projects", agent = true }
+expect = { place = "viewer" }
+only = []
+
+[[steps]]
+run = { command = "go.home", agent = true }
+only = []
+
+[[steps]]
+run = { command = "view.mode", args = { mode = "compare" }, agent = true }
+only = []
+
+[[steps]]
+run = { command = "project.close", agent = true }
+only = []
+
+[[steps]]
+run = { command = "notes.follow", args = { on = true } }
+
+[[steps]]
+run = { command = "go.projects", agent = true }
+expect = { place = "projects" }
