@@ -154,6 +154,26 @@ and removes everything. It costs at most about $2 at list prices. It passes if:
 All visitors ran on one machine, and the first tile was timed once, so
 neither says what a visitor far away or on a bad day would see.
 
+## Preparing the catalog
+
+The zoomed-out views of the 78,976 catalog slides on patina.bio could be made
+on Cloud Run instead of on one computer.
+
+**Trial, 2026-12-23: passed.** `scripts/gcp-warm-catalog.mjs` prepared 100
+slides on 4 machines of 4 CPUs and 8 GB in `us-east4`, then removed everything.
+
+| Measured | Result |
+| --- | --- |
+| Slides | 100 of 100 whole, no blank tiles, every tile the same as when made elsewhere |
+| Time | 34 s from start to end; 0.6 machine seconds a slide |
+| Most memory in use | 1.7 GB |
+| Cost | About $0.05, worked out from list prices, not read from a bill |
+
+For all slides that comes to 13.5 machine hours: about $4 of computing and $25
+to send 209 GB to Cloudflare. **Decided the same day:** the full run is built on
+Cloudflare Containers instead, where that traffic is within the plan's monthly
+allowance and the storage needs no key.
+
 ## Steps
 
 | Step | Status | Work |
@@ -166,6 +186,7 @@ neither says what a visitor far away or on a bad day would see.
 | 3c. Firestore: the projects' contents, files in Cloud Storage, and the setting | Not started | |
 | 3d. The same tests on Firestore itself | Not started, needs the owner's OK | |
 | 3e. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
+| 3f. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Done; the full run moves to Cloudflare | [#286](https://github.com/jim-bo/patina/issues/286) |
 | 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |
 
 ## Rules

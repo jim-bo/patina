@@ -24,15 +24,14 @@
 //
 // The project needs these switched on once, by its owner:
 // run, artifactregistry, monitoring and logging (.googleapis.com).
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { ROOT, cleanly, passOn, say, sleep } from "./gcp.mjs";
 
-const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const NAME = "patina-tile-test";
 const CPU = 2;
 const MEMORY_GB = 4;
@@ -64,9 +63,6 @@ export function mostItCosts({ copies, seconds, tilesPerSecond }) {
 export function percentile(sorted, p) {
   return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : null;
 }
-
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-const say = (text) => console.log(`${new Date().toISOString().slice(11, 19)}  ${text}`);
 
 // ---- the crowd ----
 
@@ -146,75 +142,12 @@ export function summary(results, seconds) {
 
 // ---- Google Cloud ----
 
-/** gcloud with its own private settings folder, holding the key if any. */
-function google(options) {
-  const env = { ...process.env, CLOUDSDK_CORE_DISABLE_PROMPTS: "1" };
-  // A cloud session's placeholder would be used in place of the key.
-  delete env.CLOUDSDK_AUTH_ACCESS_TOKEN;
-  for (const name of ["GCP_SA_KEY_B64", "GCP_SA_KEY_JSON"]) delete env[name];
-  let folder;
-  const forget = () => folder && rmSync(folder, { recursive: true, force: true });
-  const run = (args, { may_fail = false } = {}) => {
-    const r = spawnSync("gcloud", [...args, "--format=json"], { env, encoding: "utf8", maxBuffer: 1e8 });
-    if (r.error) throw r.error;
-    if (r.status !== 0) {
-      if (may_fail) return null;
-      throw new Error(`gcloud ${args.slice(0, 3).join(" ")}: ${r.stderr.trim().slice(-1500)}`);
-    }
-    return r.stdout.trim() ? JSON.parse(r.stdout) : null;
-  };
-  const text = (args) => {
-    const r = spawnSync("gcloud", args, { env, encoding: "utf8" });
-    // Its output is a token: say only that it failed.
-    if (r.status !== 0) throw new Error(`gcloud ${args.slice(0, 2).join(" ")} failed`);
-    return r.stdout.trim();
-  };
-
-  if (options.login) {
-    if (!options.project) throw new Error("--login needs --project ID");
-    env.CLOUDSDK_CORE_PROJECT = options.project;
-    return { run, text, forget, project: options.project, account: null };
-  }
-
-  const encoded = process.env.GCP_SA_KEY_B64;
-  if (!encoded) throw new Error("GCP_SA_KEY_B64 is not set here (a session started before it was saved does not see it)");
-  let key;
-  try {
-    key = JSON.parse(Buffer.from(encoded, "base64").toString("utf8"));
-    if (key.type !== "service_account" || !key.private_key) throw new Error();
-  } catch {
-    // Not the parser's message: it quotes what it read.
-    throw new Error("GCP_SA_KEY_B64 is not a service account's JSON key in base64");
-  }
-  folder = mkdtempSync(join(tmpdir(), "patina-gcp-")); // readable only by us
-  if (!relative(ROOT, folder).startsWith("..")) {
-    forget();
-    throw new Error("the temporary folder is inside the checkout; set TMPDIR to somewhere else");
-  }
-  try {
-    env.CLOUDSDK_CONFIG = folder;
-    env.CLOUDSDK_CORE_PROJECT = options.project ?? key.project_id;
-    const file = join(folder, "key.json");
-    writeFileSync(file, JSON.stringify(key), { mode: 0o600 });
-    run(["auth", "activate-service-account", `--key-file=${file}`]);
-    rmSync(file);
-  } catch (e) {
-    forget();
-    throw e;
-  }
-  return { run, text, forget, project: env.CLOUDSDK_CORE_PROJECT, account: key.client_email };
-}
-
 function deploy(gcloud, o) {
   say(`Setting up in project ${gcloud.project}, ${o.region}`);
-  // Cloud Run does not pull from ghcr.io itself; this passes it on.
-  gcloud.run([
-    "artifacts", "repositories", "create", NAME, `--location=${o.region}`,
-    "--repository-format=docker", "--mode=remote-repository", "--remote-docker-repo=https://ghcr.io",
-  ], { may_fail: !!gcloud.run(["artifacts", "repositories", "describe", NAME, `--location=${o.region}`], { may_fail: true }) });
+  const image = passOn(gcloud, NAME, o);
   const service = gcloud.run([
     "run", "deploy", NAME, `--region=${o.region}`,
-    `--image=${o.region}-docker.pkg.dev/${gcloud.project}/${NAME}/jim-bo/${o.image}`,
+    `--image=${image}`,
     // Only callers with this project's permission: nobody else can run up the bill.
     "--no-allow-unauthenticated",
     "--args=tiles-only,--addr,0.0.0.0:8080", "--port=8080",
@@ -279,55 +212,30 @@ async function untilEmpty(gcloud, since) {
   return { seen, emptied: false };
 }
 
-async function onCloudRun(o) {
-  const gcloud = google(o);
-  let stopping = false;
-  const stop = () => {
-    // A second Ctrl-C must not cut the removal short.
-    if (stopping) return;
-    stopping = true;
-    try {
-      remove(gcloud, o);
-    } catch (e) {
-      console.error(e.message);
-    }
-    gcloud.forget();
-    process.exit(130);
-  };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-  process.on("exit", gcloud.forget);
-  try {
-    if (o.remove) return remove(gcloud, o);
+const onCloudRun = (o) =>
+  cleanly(o, remove, async (gcloud) => {
     const since = new Date().toISOString();
-    try {
-      const url = deploy(gcloud, o);
-      // Deploying starts a copy to check it. Let it go, so the first tile is
-      // drawn from nothing.
-      const before = await untilEmpty(gcloud, since);
-      let token = { value: null, until: 0 };
-      const server = {
-        url,
-        token: () => {
-          if (Date.now() > token.until) {
-            const args = ["auth", "print-identity-token"];
-            if (gcloud.account) args.push(`--audiences=${url}`);
-            token = { value: gcloud.text(args), until: Date.now() + 45 * 60_000 };
-          }
-          return token.value;
-        },
-      };
-      const measured = await crowd(server, o);
-      const after = await untilEmpty(gcloud, since);
-      const most = Math.max(0, ...after.seen.map((m) => m.active + m.idle));
-      return { ...measured, started_from_nothing: before.emptied, most_copies: most, back_to_none: after.emptied, copies: after.seen };
-    } finally {
-      remove(gcloud, o);
-    }
-  } finally {
-    gcloud.forget();
-  }
-}
+    const url = deploy(gcloud, o);
+    // Deploying starts a copy to check it. Let it go, so the first tile is
+    // drawn from nothing.
+    const before = await untilEmpty(gcloud, since);
+    let token = { value: null, until: 0 };
+    const server = {
+      url,
+      token: () => {
+        if (Date.now() > token.until) {
+          const args = ["auth", "print-identity-token"];
+          if (gcloud.account) args.push(`--audiences=${url}`);
+          token = { value: gcloud.text(args), until: Date.now() + 45 * 60_000 };
+        }
+        return token.value;
+      },
+    };
+    const measured = await crowd(server, o);
+    const after = await untilEmpty(gcloud, since);
+    const most = Math.max(0, ...after.seen.map((m) => m.active + m.idle));
+    return { ...measured, started_from_nothing: before.emptied, most_copies: most, back_to_none: after.emptied, copies: after.seen };
+  });
 
 // ---- command line ----
 
