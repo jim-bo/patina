@@ -1532,6 +1532,10 @@ impl ProjectStore for ServerStore {
         Ok(())
     }
 
+    fn detections_limit(&self) -> Option<u64> {
+        Some(patina_core::MOST_SENT)
+    }
+
     async fn list_trash(&self, project: &ProjectId) -> Result<Vec<TrashEntry>> {
         self.req_a("GET", &format!("{}/trash", Self::p(project)), None)
             .await

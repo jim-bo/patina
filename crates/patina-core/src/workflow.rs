@@ -931,14 +931,11 @@ pub async fn count_items(
                 answers[id] = examples_of(&saved.features, &class_list(&i["classes"]));
             }
             Some("thresholds") => {
-                let dets = match store
-                    .load_detections(&p, &slide.id)
+                let dets = store
+                    .read_detections(&p, &slide.id)
                     .await
                     .map_err(|e| e.to_string())?
-                {
-                    Some(b) => crate::Detections::decode(&b)?,
-                    None => crate::Detections::new(),
-                };
+                    .unwrap_or_default();
                 let gated: Vec<String> = dets
                     .gating
                     .map(|g| g.markers.into_iter().map(|m| m.marker).collect())

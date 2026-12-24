@@ -16,6 +16,7 @@
 //! QuPath's column layout.
 
 use std::collections::{BTreeMap, HashMap};
+use std::io::{self, Read, Write};
 
 use serde_json::{Map, Value, json};
 
@@ -152,6 +153,10 @@ pub struct ColumnSummary {
     pub min: f64,
     pub max: f64,
 }
+
+/// The most bytes of stored detections a server gives out for one slide:
+/// under the gigabyte its windows read in one answer.
+pub const MOST_SENT: u64 = 999_000_000;
 
 /// Edge of the square cells of the spatial index, in level-0 pixels.
 const GRID: f32 = 512.0;
@@ -299,6 +304,16 @@ impl Detections {
     /// in each row; unknown names become new columns, and existing columns
     /// a row does not have are NaN. Detections get fresh ids.
     pub fn append(&mut self, columns: &[String], rows: Vec<(Detection, Vec<f32>)>) {
+        self.append_each(columns, rows);
+    }
+
+    /// [`Self::append`] for rows that are made as they are taken, so that
+    /// millions of them are never held twice.
+    pub fn append_each(
+        &mut self,
+        columns: &[String],
+        rows: impl IntoIterator<Item = (Detection, Vec<f32>)>,
+    ) {
         let map: Vec<usize> = columns
             .iter()
             .map(|c| match self.column_index(c) {
@@ -310,7 +325,8 @@ impl Detections {
             })
             .collect();
         let n = self.columns.len();
-        self.values.reserve(rows.len() * n);
+        let rows = rows.into_iter();
+        self.reserve(rows.size_hint().0);
         for (mut d, vals) in rows {
             d.id = self.next_id;
             self.next_id += 1;
@@ -322,6 +338,16 @@ impl Detections {
             self.push_geometry(d);
         }
         self.generation += 1;
+    }
+
+    /// Make room for `more` detections at once. Growing bit by bit holds
+    /// the old and the new copy together, which is a gigabyte with millions
+    /// of nuclei.
+    pub fn reserve(&mut self, more: usize) {
+        self.items.reserve(more);
+        self.centroids.reserve(more);
+        self.bounds.reserve(more);
+        self.values.reserve(more * self.columns.len());
     }
 
     /// Set measurement values of existing detections: `rows` gives a
@@ -842,7 +868,15 @@ impl Detections {
     /// A compact binary form for project storage (a few hundred bytes per
     /// cell, against a few kilobytes as GeoJSON).
     pub fn encode(&self) -> Vec<u8> {
-        let mut w = Vec::with_capacity(16 + self.items.len() * 600);
+        let mut w = Vec::with_capacity(self.encoded_len());
+        self.encode_into(&mut w).expect("a Vec takes any write");
+        w
+    }
+
+    /// Write what [`Self::encode`] gives to `out`, a detection at a time, so
+    /// that millions of them need no second copy in memory.
+    pub fn encode_into(&self, out: &mut dyn Write) -> io::Result<()> {
+        let mut w = Vec::new();
         w.extend_from_slice(MAGIC);
         put_u32(&mut w, 3);
         put_u32(&mut w, self.columns.len() as u32);
@@ -859,11 +893,34 @@ impl Detections {
             for v in self.row(i) {
                 w.extend_from_slice(&v.to_le_bytes());
             }
+            if w.len() >= 1 << 16 {
+                out.write_all(&w)?;
+                w.clear();
+            }
         }
         // Version 2 added the multiplex gating, 3 populations and
         // embeddings.
         self.put_tail(&mut w);
-        w
+        out.write_all(&w)
+    }
+
+    /// How many bytes [`Self::encode`] gives, without making them.
+    pub fn encoded_len(&self) -> usize {
+        let text = |s: Option<&str>| 4 + s.map_or(0, str::len);
+        let mut tail = Vec::new();
+        self.put_tail(&mut tail);
+        let columns: usize = self.columns.iter().map(|c| text(Some(c))).sum();
+        let items: usize = self
+            .items
+            .iter()
+            .map(|d| {
+                8 + text(d.class.as_deref())
+                    + text(d.parent.as_deref())
+                    + 8
+                    + 8 * (d.nucleus.len() + d.cell.len())
+            })
+            .sum();
+        16 + columns + items + 4 * self.values.len() + tail.len()
     }
 
     /// The same set in the compact form (version 4), for sending: the
@@ -1165,13 +1222,40 @@ impl Detections {
         format!("{h:016x}")
     }
 
-    /// Read what [`Detections::encode`] wrote.
+    /// Read what [`Detections::encode`] or [`Detections::encode_compact`]
+    /// wrote.
     pub fn decode(bytes: &[u8]) -> Result<Detections, String> {
-        let mut r = Reader { b: bytes, at: 0 };
-        if r.take(4)? != MAGIC {
+        if bytes.get(..4) != Some(MAGIC) || bytes.get(4..8) != Some(&4u32.to_le_bytes()) {
+            return Self::decode_from(bytes, bytes.len());
+        }
+        let mut r = Reader { b: bytes, at: 8 };
+        let ncol = r.u32()? as usize;
+        let columns: Vec<String> = (0..ncol)
+            .map(|_| r.string().map(Option::unwrap_or_default))
+            .collect::<Result<_, _>>()?;
+        let n = r.u32()? as usize;
+        if n > bytes.len() {
+            return Err("bad detection count".into());
+        }
+        let mut out = Self::decode_compact(&mut r, columns, n)?;
+        out.take_tail(4, || r.string())?;
+        Ok(out)
+    }
+
+    /// Read a stored set of `len` bytes as it comes, so that millions of
+    /// detections need no second copy in memory.
+    pub fn decode_from(from: impl Read, len: usize) -> Result<Detections, String> {
+        let mut r = Stream { from, left: len };
+        if &r.array::<4>()? != MAGIC {
             return Err("not a Patina detection set".into());
         }
         let version = r.u32()?;
+        if version == 4 {
+            // Its columns are apart, so it is read whole.
+            let mut all = [&MAGIC[..], &4u32.to_le_bytes()].concat();
+            all.extend(r.bytes(r.left)?);
+            return Self::decode(&all);
+        }
         if version == 0 || version > 4 {
             return Err(format!(
                 "detection set version {version} is newer than this app"
@@ -1182,47 +1266,53 @@ impl Detections {
             .map(|_| r.string().map(Option::unwrap_or_default))
             .collect::<Result<_, _>>()?;
         let n = r.u32()? as usize;
-        if n > bytes.len() {
+        // An id, two names and two outlines take 24 bytes at the least.
+        if n > r.left / 24 {
             return Err("bad detection count".into());
         }
-        let mut out = if version == 4 {
-            Self::decode_compact(&mut r, columns, n)?
-        } else {
-            let mut out = Detections::new();
-            out.columns = columns;
-            out.values.reserve(n * ncol);
-            for _ in 0..n {
-                let id = u64::from_le_bytes(r.take(8)?.try_into().map_err(|_| "short id")?);
-                let d = Detection {
-                    id,
-                    class: r.string()?,
-                    parent: r.string()?,
-                    nucleus: r.ring()?,
-                    cell: r.ring()?,
-                };
-                for _ in 0..ncol {
-                    out.values.push(r.f32()?);
-                }
-                out.next_id = out.next_id.max(id + 1);
-                out.push_geometry(d);
+        let mut out = Detections::new();
+        out.columns = columns;
+        out.reserve(n);
+        for _ in 0..n {
+            let id = u64::from_le_bytes(r.array()?);
+            let d = Detection {
+                id,
+                class: r.string()?,
+                parent: r.string()?,
+                nucleus: r.ring()?,
+                cell: r.ring()?,
+            };
+            for _ in 0..ncol {
+                out.values.push(f32::from_le_bytes(r.array()?));
             }
-            out
-        };
-        if let Some(runs) = r.string()? {
-            out.runs = serde_json::from_str(&runs).unwrap_or_default();
+            out.next_id = out.next_id.max(id + 1);
+            out.push_geometry(d);
+        }
+        out.take_tail(version, || r.string())?;
+        Ok(out)
+    }
+
+    /// Read what [`Self::put_tail`] wrote, a string at a time.
+    fn take_tail(
+        &mut self,
+        version: u32,
+        mut next: impl FnMut() -> Result<Option<String>, String>,
+    ) -> Result<(), String> {
+        if let Some(runs) = next()? {
+            self.runs = serde_json::from_str(&runs).unwrap_or_default();
         }
         if version >= 2
-            && let Some(g) = r.string()?
+            && let Some(g) = next()?
         {
-            out.gating = serde_json::from_str(&g).ok();
+            self.gating = serde_json::from_str(&g).ok();
         }
         if version >= 3
-            && let Some(e) = r.string()?
+            && let Some(e) = next()?
         {
-            out.explore = serde_json::from_str(&e).unwrap_or_default();
+            self.explore = serde_json::from_str(&e).unwrap_or_default();
         }
-        out.generation = 1;
-        Ok(out)
+        self.generation = 1;
+        Ok(())
     }
 }
 
@@ -1393,12 +1483,6 @@ impl<'a> Reader<'a> {
         ))
     }
 
-    fn f32(&mut self) -> Result<f32, String> {
-        Ok(f32::from_le_bytes(
-            self.take(4)?.try_into().map_err(|_| "short")?,
-        ))
-    }
-
     fn string(&mut self) -> Result<Option<String>, String> {
         let n = self.u32()?;
         if n == u32::MAX {
@@ -1412,13 +1496,69 @@ impl<'a> Reader<'a> {
         let n = self.u32()? as usize;
         self.take(n)
     }
+}
+
+/// Reads a stored set from anything that can be read; `left` is how many
+/// bytes are still to come, so that a damaged length asks for no memory.
+struct Stream<R> {
+    from: R,
+    left: usize,
+}
+
+impl<R: Read> Stream<R> {
+    fn fill(&mut self, to: &mut [u8]) -> Result<(), String> {
+        self.left = (self.left.checked_sub(to.len())).ok_or("detection set is cut short")?;
+        self.from.read_exact(to).map_err(|e| match e.kind() {
+            io::ErrorKind::UnexpectedEof => "detection set is cut short".to_owned(),
+            _ => e.to_string(),
+        })
+    }
+
+    fn array<const N: usize>(&mut self) -> Result<[u8; N], String> {
+        let mut a = [0; N];
+        self.fill(&mut a)?;
+        Ok(a)
+    }
+
+    fn u32(&mut self) -> Result<u32, String> {
+        Ok(u32::from_le_bytes(self.array()?))
+    }
+
+    fn bytes(&mut self, n: usize) -> Result<Vec<u8>, String> {
+        if n > self.left {
+            return Err("detection set is cut short".into());
+        }
+        let mut b = vec![0; n];
+        self.fill(&mut b)?;
+        Ok(b)
+    }
+
+    fn string(&mut self) -> Result<Option<String>, String> {
+        let n = self.u32()?;
+        if n == u32::MAX {
+            return Ok(None);
+        }
+        let b = self.bytes(n as usize)?;
+        Ok(Some(String::from_utf8(b).unwrap_or_else(|e| {
+            String::from_utf8_lossy(e.as_bytes()).into_owned()
+        })))
+    }
 
     fn ring(&mut self) -> Result<Ring, String> {
         let n = self.u32()? as usize;
-        if n > self.b.len() / 8 {
+        if n > self.left / 8 {
             return Err("bad outline length".into());
         }
-        (0..n).map(|_| Ok([self.f32()?, self.f32()?])).collect()
+        let mut ring = Ring::with_capacity(n);
+        for _ in 0..n {
+            let p: [u8; 8] = self.array()?;
+            let [a, b, c, d, e, f, g, h] = p;
+            ring.push([
+                f32::from_le_bytes([a, b, c, d]),
+                f32::from_le_bytes([e, f, g, h]),
+            ]);
+        }
+        Ok(ring)
     }
 }
 
@@ -1708,6 +1848,13 @@ mod tests {
         assert_eq!(back.runs, d.runs);
         assert!(Detections::decode(&bytes[..bytes.len() - 3]).is_err());
         assert!(Detections::decode(b"nope").is_err());
+        // The length is known without encoding, and a damaged count or a
+        // stream that ends early is an error, not a request for memory.
+        assert_eq!(d.encoded_len(), bytes.len());
+        assert!(Detections::decode_from(&bytes[..50], bytes.len()).is_err());
+        let mut damaged = Detections::new().encode();
+        damaged[12..16].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(Detections::decode(&damaged).is_err());
         // New detections after a reload get fresh ids.
         let mut back = back;
         back.append(

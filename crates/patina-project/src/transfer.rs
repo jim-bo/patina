@@ -13,7 +13,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::json;
 
-use super::{LocalStore, Within, db, now};
+use super::{LocalStore, Within, db, detections, now};
 use patina_core::project::{Details, ProjectId};
 use patina_core::{PatinaError, Result};
 
@@ -86,10 +86,12 @@ impl LocalStore {
     /// already there and copies nothing. With `as_projects` false, only the
     /// slides are added, to no project (the old scratch project).
     ///
-    /// The file is read, never changed: it is copied into memory first,
-    /// and an older file is upgraded there.
+    /// The file is read, never changed: it is copied to a temporary
+    /// database first (SQLite's for the name "": on disk, as a project can
+    /// be larger than memory, and gone when closed), and an older file is
+    /// upgraded there.
     pub fn import_file(&self, path: &Path, as_projects: bool) -> Result<ImportReport> {
-        let mut conn = Connection::open_in_memory().map_err(db)?;
+        let mut conn = Connection::open("").map_err(db)?;
         conn.restore(
             rusqlite::MAIN_DB,
             path,
@@ -260,34 +262,40 @@ fn copy_project(
             tx.commit()
         })?;
     }
-    type Part = (String, Vec<u8>);
-    type Entry = (String, String, String, String, String, Vec<Part>);
+    type Entry = (String, String, String, String, String, i64);
     let trash: Vec<Entry> = src.with(|c| {
-        let mut parts = c.prepare("SELECT what, data FROM trash_part WHERE trash_id = ?1")?;
         let mut st = c.prepare(
             "SELECT kind, name, payload, deleted_by, deleted_at, id FROM trash
              WHERE project_id = ?1 ORDER BY id",
         )?;
         st.query_map([src_pid], |r| {
-            let parts = parts
-                .query_map([r.get::<_, i64>(5)?], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, parts))
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
         })?
         .collect()
     })?;
     dst.with(|c| {
-        for (kind, name, payload, by, at, parts) in &trash {
+        for (kind, name, payload, by, at, was) in &trash {
             c.execute(
                 "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at, project_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![kind, name, payload, by, at, dst_pid],
             )?;
             let id = c.last_insert_rowid();
-            for (what, data) in parts {
+            // One at a time: a large set of detections has many parts.
+            let from = src.conn.lock().expect("project lock");
+            let mut st = from.prepare("SELECT what, data FROM trash_part WHERE trash_id = ?1")?;
+            let mut parts = st.query([was])?;
+            while let Some(r) = parts.next()? {
                 c.execute(
                     "INSERT INTO trash_part (trash_id, what, data) VALUES (?1, ?2, ?3)",
-                    params![id, what, data],
+                    params![id, r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?],
                 )?;
             }
         }
@@ -532,11 +540,14 @@ fn copy_slide(
             )?;
         }
         if let Some((bytes, d)) = &data.detections {
-            tx.execute(
+            let new = tx.execute(
                 "INSERT OR IGNORE INTO detection_set (slide_id, data, created_by, created_at, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![to, bytes, d.created_by, d.created_at, d.updated_at],
             )?;
+            if new > 0 {
+                detections::copy_parts(src, sid, &tx, to)?;
+            }
         }
         if let Some((state, reason, by, at)) = &data.phi {
             tx.execute(

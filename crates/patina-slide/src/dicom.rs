@@ -84,6 +84,9 @@ type Tag = (u16, u16);
 enum Value {
     Bytes(Vec<u8>),
     Items(Vec<Vec<Elem>>),
+    /// A value left where it is: its place and length. Only for the tags a
+    /// [`Reader`] is told to `leave`.
+    Far(u64, u64),
 }
 
 #[derive(Debug, Clone)]
@@ -105,29 +108,66 @@ const UNDEFINED: u32 = 0xFFFF_FFFF;
 #[derive(Debug)]
 struct Short;
 
-struct Reader<'a> {
-    b: &'a [u8],
+/// Where a [`Reader`] reads from.
+trait Bytes {
+    fn len(&self) -> usize;
+    /// Fill `to` with what is at `at`, all of it within [`Self::len`].
+    fn read_at(&mut self, at: usize, to: &mut [u8]) -> std::result::Result<(), Short>;
+}
+
+impl Bytes for &[u8] {
+    fn len(&self) -> usize {
+        <[u8]>::len(self)
+    }
+
+    fn read_at(&mut self, at: usize, to: &mut [u8]) -> std::result::Result<(), Short> {
+        to.copy_from_slice(&self[at..at + to.len()]);
+        Ok(())
+    }
+}
+
+struct Reader<B> {
+    b: B,
     pos: usize,
     explicit: bool,
     /// Stop at the top level before what describes single frames.
     brief: bool,
+    /// Values not to read, only to say where they are ([`Value::Far`]).
+    leave: &'static [Tag],
 }
 
-impl Reader<'_> {
-    fn take(&mut self, n: usize) -> std::result::Result<&[u8], Short> {
-        let s = self.b.get(self.pos..self.pos + n).ok_or(Short)?;
-        self.pos += n;
-        Ok(s)
+impl<B: Bytes> Reader<B> {
+    /// Go past `n` bytes, giving where they start.
+    fn skip(&mut self, n: usize) -> std::result::Result<usize, Short> {
+        let at = self.pos;
+        let end = at.checked_add(n).ok_or(Short)?;
+        if end > self.b.len() {
+            return Err(Short);
+        }
+        self.pos = end;
+        Ok(at)
+    }
+
+    fn take(&mut self, n: usize) -> std::result::Result<Vec<u8>, Short> {
+        let at = self.skip(n)?;
+        let mut v = vec![0; n];
+        self.b.read_at(at, &mut v)?;
+        Ok(v)
+    }
+
+    fn array<const N: usize>(&mut self) -> std::result::Result<[u8; N], Short> {
+        let at = self.skip(N)?;
+        let mut v = [0; N];
+        self.b.read_at(at, &mut v)?;
+        Ok(v)
     }
 
     fn u16(&mut self) -> std::result::Result<u16, Short> {
-        let s = self.take(2)?;
-        Ok(u16::from_le_bytes([s[0], s[1]]))
+        Ok(u16::from_le_bytes(self.array()?))
     }
 
     fn u32(&mut self) -> std::result::Result<u32, Short> {
-        let s = self.take(4)?;
-        Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+        Ok(u32::from_le_bytes(self.array()?))
     }
 
     /// One element header: tag, VR (explicit only) and length.
@@ -139,12 +179,11 @@ impl Reader<'_> {
         if !self.explicit {
             return Ok((tag, *b"  ", self.u32()?));
         }
-        let vr = self.take(2)?;
-        let vr = [vr[0], vr[1]];
+        let vr: [u8; 2] = self.array()?;
         let len = match &vr {
             b"OB" | b"OD" | b"OF" | b"OL" | b"OV" | b"OW" | b"SQ" | b"SV" | b"UC" | b"UN"
             | b"UR" | b"UT" | b"UV" => {
-                self.take(2)?;
+                self.skip(2)?;
                 self.u32()?
             }
             _ => u32::from(self.u16()?),
@@ -193,14 +232,16 @@ impl Reader<'_> {
                     if t == SEQ_END {
                         break;
                     }
-                    self.take(l as usize)?;
+                    self.skip(l as usize)?;
                 }
             } else {
-                let v = self.take(len as usize)?.to_vec();
-                out.push(Elem {
-                    tag,
-                    value: Value::Bytes(v),
-                });
+                let len = len as usize;
+                let value = if self.leave.contains(&tag) {
+                    Value::Far(self.skip(len)? as u64, len as u64)
+                } else {
+                    Value::Bytes(self.take(len)?)
+                };
+                out.push(Elem { tag, value });
             }
         }
     }
@@ -248,7 +289,7 @@ fn text(elems: &[Elem], tag: Tag) -> Option<String> {
                 .trim_matches(|c: char| c == '\0' || c.is_whitespace())
                 .to_owned(),
         ),
-        Value::Items(_) => None,
+        Value::Items(_) | Value::Far(..) => None,
     }
 }
 
@@ -263,7 +304,7 @@ fn us(elems: &[Elem], tag: Tag) -> Option<u32> {
 fn fl(elems: &[Elem], tag: Tag) -> Option<f64> {
     match find(elems, tag)? {
         Value::Bytes(b) => Some(f32::from_le_bytes(b.get(..4)?.try_into().ok()?).into()),
-        Value::Items(_) => None,
+        Value::Items(_) | Value::Far(..) => None,
     }
 }
 
@@ -397,6 +438,7 @@ impl Instance {
             pos: 132,
             explicit: true,
             brief,
+            leave: &[],
         };
         let mut meta = Vec::new();
         loop {
@@ -414,7 +456,7 @@ impl Instance {
             };
             meta.push(Elem {
                 tag,
-                value: Value::Bytes(v.to_vec()),
+                value: Value::Bytes(v),
             });
         }
         let ts = text(&meta, (0x0002, 0x0010)).ok_or_else(|| bad("no transfer syntax"))?;

@@ -2529,9 +2529,18 @@ impl State {
         // Detections are kept only where the user may annotate.
         if det_generation != open.saved_detections && p.access.allows(patina_core::Action::Annotate)
         {
-            let data = (!s.detections.is_empty()).then(|| s.detections.encode());
-            let fingerprint = data.as_deref().map(patina_core::Detections::fingerprint);
-            match crate::loader::block_on(p.store.save_detections(&p.id, &open.slide, data)) {
+            // A server tells every window whose detections were saved, by
+            // their fingerprint. A project on this computer has no use for
+            // one, so its detections go to the file bit by bit.
+            let (saved, fingerprint) = if remote || s.detections.is_empty() {
+                let data = (!s.detections.is_empty()).then(|| s.detections.encode());
+                let print = data.as_deref().map(patina_core::Detections::fingerprint);
+                (p.store.save_detections(&p.id, &open.slide, data), print)
+            } else {
+                let saved = p.store.write_detections(&p.id, &open.slide, &s.detections);
+                (saved, None)
+            };
+            match crate::loader::block_on(saved) {
                 Ok(()) => {
                     open.saved_detections = det_generation;
                     open.detections_fingerprint = fingerprint;
@@ -2766,17 +2775,24 @@ impl State {
         let (Some(p), Some(s)) = (&mut self.project, &mut self.slide) else {
             return Err("no slide open".into());
         };
+        let remote = p.is_remote();
         let Some(open) = &mut p.open else {
             return Err("no slide open".into());
         };
-        let bytes = crate::loader::block_on(p.store.load_detections(&p.id, &open.slide))
-            .map_err(|e| e.to_string())?;
-        open.detections_fingerprint = bytes.as_deref().map(patina_core::Detections::fingerprint);
-        open.detections_replaced = false;
-        let mut d = match bytes {
-            Some(b) => patina_core::Detections::decode(&b)?,
-            None => patina_core::Detections::new(),
+        let (stored, fingerprint) = if remote {
+            let bytes = crate::loader::block_on(p.store.load_detections(&p.id, &open.slide))
+                .map_err(|e| e.to_string())?;
+            let print = bytes.as_deref().map(patina_core::Detections::fingerprint);
+            let read = bytes.as_deref().map(patina_core::Detections::decode);
+            (read.transpose()?, print)
+        } else {
+            let read = p.store.read_detections(&p.id, &open.slide);
+            let read = crate::loader::block_on(read).map_err(|e| e.to_string())?;
+            (read, None)
         };
+        open.detections_fingerprint = fingerprint;
+        open.detections_replaced = false;
+        let mut d = stored.unwrap_or_default();
         d.bump_generation_past(s.detections.generation());
         s.detections = d;
         s.follow_names();
@@ -3881,11 +3897,8 @@ impl Viewer for State {
         let later: Option<String> = None;
         let detections = match later {
             Some(_) => None,
-            None => match crate::loader::block_on(store.load_detections(&id, &slide)) {
-                Ok(Some(bytes)) => Some(patina_core::Detections::decode(&bytes)?),
-                Ok(None) => None,
-                Err(e) => return Err(format!("Could not read detections: {e}")),
-            },
+            None => crate::loader::block_on(store.read_detections(&id, &slide))
+                .map_err(|e| format!("Could not read detections: {e}"))?,
         };
         self.open_source(source);
         let s = self.slide.as_mut().expect("just opened");
@@ -3960,7 +3973,8 @@ impl Viewer for State {
                 retry_at: None,
                 detections_fingerprint: {
                     let d = &self.slide.as_ref().expect("open").detections;
-                    (!d.is_empty()).then(|| patina_core::Detections::fingerprint(&d.encode()))
+                    (p.is_remote() && !d.is_empty())
+                        .then(|| patina_core::Detections::fingerprint(&d.encode()))
                 },
                 detections_replaced: false,
             });

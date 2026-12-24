@@ -521,6 +521,7 @@ impl Server {
                             cancel: Some(&stop),
                             progress: Some(&step),
                             bytes: None,
+                            most_detections: Some(patina_core::MOST_SENT),
                         },
                     );
                     stopped = pr.cancelled();

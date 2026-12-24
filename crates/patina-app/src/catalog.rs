@@ -1524,6 +1524,7 @@ impl CatalogPanel {
                             cancel: Some(&|| cancel.load(std::sync::atomic::Ordering::Relaxed)),
                             progress: None,
                             bytes: Some(&|n| set(&|p| p.done += n)),
+                            most_detections: None,
                         },
                     );
                     msg.push_str(&layer_message(&out));
@@ -1609,6 +1610,7 @@ impl CatalogPanel {
                     cancel: Some(&|| cancel.load(std::sync::atomic::Ordering::Relaxed)),
                     progress: None,
                     bytes: Some(&bytes),
+                    most_detections: None,
                 },
             );
             let stopped = cancel.load(std::sync::atomic::Ordering::Relaxed);

@@ -272,9 +272,11 @@ against the entry's slides.
   check COAD, READ, STAD and UVM slide by slide, and say those outlines are not
   as good. The layer's details say which a slide is (**Checked**), from the
   list published with the outlines; it is the `check` column of the table.
-- **155 slides have too many.** A project can't keep more than about 3.5
-  million nuclei on a slide yet. Such a slide is added without them, with the
-  reason, before anything is downloaded.
+- **Very large sets are for your own computer.** The largest slide has 6.2
+  million nuclei. Adding them to a project on your computer takes about 3 GB of
+  memory, and as much again as the download (1.7 GB) in the project file. A
+  server doesn't take the 155 slides with more than about 3.5 million: they are
+  added without their nuclei, with the reason, before anything is downloaded.
 
 The layer in `catalog/tcga-uvm.toml`:
 
@@ -890,8 +892,8 @@ overview levels differ because wsi-rs builds them another way.
 
 ## Not built yet
 
-- **Slides with more than about 3.5 million nuclei**
-  ([issue 420](https://github.com/jim-bo/patina/issues/420)).
+- **More than about 3.5 million nuclei on a slide on a server.** Windows get a
+  slide's detections in one answer, of a gigabyte at most.
 - **TIL maps.** They need an overlay kind of layer.
 
 - **The test corpus on the catalog.** `test-corpus/corpus.toml` still uses
