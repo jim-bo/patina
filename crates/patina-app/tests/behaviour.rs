@@ -666,6 +666,22 @@ behaviours! {
     agent_asks_before_deleting
 }
 
+/// The card about unreadable tiles keeps its place while they are tried
+/// again, two seconds after they failed, so that a click on it lands.
+#[test]
+fn message_tile_error_stays_in_its_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(Start::DamagedSlide, false, dir.path());
+    let name = "Technical details";
+    let place = control(&h, name).unwrap();
+    let start = std::time::Instant::now();
+    while start.elapsed().as_secs_f64() < 3.0 {
+        h.step();
+        assert_eq!(control(&h, name).unwrap(), place);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 /// Every file is played, and names a rule of the manual.
 #[test]
 fn every_file_is_played_and_names_a_rule() {

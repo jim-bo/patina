@@ -1035,7 +1035,9 @@ impl ViewerApp {
             .as_ref()
             .and_then(|v| v["state"].as_str().map(str::to_owned));
         let saved = st.saved_at.filter(|t| now - t < 4.0);
-        let busy = s.loader.busy();
+        // Not while tiles are only tried again: a line that comes and goes
+        // would move what the card says about them.
+        let busy = s.loader.busy() && s.first_error.is_none();
         let row = busy
             || saved.is_some()
             || matches!(kind.as_deref(), Some("conflict" | "offline" | "saving"))
@@ -1055,10 +1057,14 @@ impl ViewerApp {
         room.max.x = room.max.x.min(room.min.x + (room.width() * 0.7).max(280.0));
         float(ui, "status", room, Align2::LEFT_BOTTOM, None, 7, |ui| {
             ui.set_max_width(room.width() - 14.0);
-            if let Some(e) = &s.first_error {
-                tile_problem(ui, e, st.slide_is_remote());
-            }
+            // Below the rest, because the card is held at its lower edge.
+            let problem = |ui: &mut egui::Ui| {
+                if let Some(e) = &s.first_error {
+                    tile_problem(ui, e, st.slide_is_remote());
+                }
+            };
             if !row {
+                problem(ui);
                 return;
             }
             ui.horizontal_wrapped(|ui| {
@@ -1119,6 +1125,7 @@ impl ViewerApp {
                     ui.spinner().on_hover_text("Loading image tiles");
                 }
             });
+            problem(ui);
         });
         if pick_conflicts {
             self.state.select_conflicts();

@@ -20,8 +20,8 @@
 // database restarts under it, and a backup of it is restored into a PostgreSQL
 // that the setup did not make, over an encrypted connection.
 //
-// --server FILE puts this patina-server, built on Ubuntu 24.04 or older with
-// the feature postgres, in the place of the image's.
+// --server FILE puts this patina-server, built on this computer (Ubuntu or
+// Debian) with the feature postgres, in the place of the image's.
 //
 // Needs Docker with compose, sqlite3 and rclone, and root or a user that may
 // read files of user 10001 (the backup reads the server's data folder).
@@ -406,9 +406,11 @@ function imageWith(server) {
   const context = join(work, "image");
   mkdirSync(context);
   cpSync(server, join(context, "patina-server"));
-  // The image's Debian is too old for what is built on Ubuntu 24.04.
+  // The image's Debian is older than what the program was built on, and a
+  // program needs the system libraries it was built with, or newer ones.
+  const release = /^VERSION_CODENAME=(\w+)/m.exec(readFileSync("/etc/os-release", "utf8"))[1];
   writeFileSync(join(context, "Dockerfile"), `FROM ${image} AS published
-FROM buildpack-deps:noble-curl
+FROM buildpack-deps:${release}-curl
 RUN useradd --system --home /data --uid 10001 patina && mkdir -p /data && chown patina /data
 COPY --from=published /opt/patina /opt/patina
 COPY patina-server /opt/patina/patina-server
