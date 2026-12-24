@@ -98,7 +98,10 @@ export async function acceptTerms(version) {
 }
 
 export async function signOut() {
-  await api("/auth/session", { method: "DELETE" }).catch(() => {});
+  const out = await api("/auth/session", { method: "DELETE" }).catch(() => null);
+  // The sign-in provider has a session of its own, and sends us back here
+  // once that is over too.
+  if (out?.continue) return location.assign(out.continue);
   // The viewer holds the old session's state: start the page afresh.
   location.assign(location.pathname + "#/");
   location.reload();

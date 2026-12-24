@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex};
 
 use axum::extract::{FromRequestParts, Path as UrlPath, Query, State};
 use axum::http::request::Parts;
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{AppendHeaders, IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use base64::Engine as _;
@@ -750,6 +750,12 @@ impl Server {
 
     pub fn config(&self) -> &Config {
         &self.cfg
+    }
+
+    /// How many slides are held open, each with what was read of it.
+    pub fn open_slides(&self) -> u64 {
+        self.sources.run_pending_tasks();
+        self.sources.entry_count()
     }
 
     /// Make sure the single account, its private group and a sign-in token
@@ -1566,9 +1572,13 @@ pub(crate) async fn guest_login(
     path = "/api/v1/auth/session",
     tag = "auth",
     summary = "Browser sign-out: ends the session and clears the cookie",
-    responses((status = 204, description = "Signed out"), (status = 401, description = "Not signed in", body = ErrorBody))
+    responses((status = 200, description = "Signed out here; go on to `continue` to end the session at the sign-in provider too", body = SignedOut), (status = 204, description = "Signed out"), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
-pub(crate) async fn session_logout(State(st): St, c: Caller) -> ApiResult<Response> {
+pub(crate) async fn session_logout(
+    State(st): St,
+    headers: HeaderMap,
+    c: Caller,
+) -> ApiResult<Response> {
     st.db.revoke_token(&c.token_hash).await?;
     st.audit(
         &c.user,
@@ -1578,11 +1588,20 @@ pub(crate) async fn session_logout(State(st): St, c: Caller) -> ApiResult<Respon
         json!({ "session": "browser" }),
     )
     .await;
-    Ok((
-        StatusCode::NO_CONTENT,
-        [(header::SET_COOKIE, st.session_cookie(None))],
-    )
-        .into_response())
+    let (to, forget) = crate::sso::sign_out(&st, &headers).await;
+    let cookies = [st.session_cookie(None)].into_iter().chain(forget);
+    let cookies = AppendHeaders(cookies.map(|c| (header::SET_COOKIE, c)));
+    Ok(match to {
+        Some(to) => (cookies, Json(SignedOut { to })).into_response(),
+        None => (StatusCode::NO_CONTENT, cookies).into_response(),
+    })
+}
+
+/// Where the browser goes on to after signing out.
+#[derive(Serialize, utoipa::ToSchema)]
+pub(crate) struct SignedOut {
+    #[serde(rename = "continue")]
+    to: String,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -4047,6 +4066,23 @@ pub(crate) async fn open_cached(
     st: &Server,
     uri: String,
 ) -> ApiResult<(String, Arc<dyn TileSource>)> {
+    open_slide(st, uri, true).await
+}
+
+/// As [`open_cached`], for one look: a slide that was not open is let go of
+/// after it.
+pub(crate) async fn open_once(
+    st: &Server,
+    uri: String,
+) -> ApiResult<(String, Arc<dyn TileSource>)> {
+    open_slide(st, uri, false).await
+}
+
+async fn open_slide(
+    st: &Server,
+    uri: String,
+    keep: bool,
+) -> ApiResult<(String, Arc<dyn TileSource>)> {
     let key = uri.clone();
     let source = tokio::task::spawn_blocking({
         let st_sources = st.sources.clone();
@@ -4055,7 +4091,9 @@ pub(crate) async fn open_cached(
                 return Ok(s);
             }
             let s = open_uri(&uri)?;
-            st_sources.insert(uri, s.clone());
+            if keep {
+                st_sources.insert(uri, s.clone());
+            }
             Ok(s)
         }
     })

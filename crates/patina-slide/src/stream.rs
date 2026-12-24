@@ -927,7 +927,7 @@ impl DiskCache {
 
 /// The disk cache streamed slides use: `PATINA_STREAM_CACHE`, else
 /// `Patina/stream` in the system's cache folder; capped at
-/// `PATINA_STREAM_CACHE_GB` gigabytes (default 20). `None` when there is no
+/// `PATINA_STREAM_CACHE_GB` gigabytes (default 20; "0.25" works too). `None` when there is no
 /// cache folder, or when `PATINA_STREAM_CACHE` is `off`.
 pub fn default_cache() -> Option<Arc<DiskCache>> {
     static CACHE: OnceLock<Option<Arc<DiskCache>>> = OnceLock::new();
@@ -938,14 +938,21 @@ pub fn default_cache() -> Option<Arc<DiskCache>> {
                 Ok(v) if !v.trim().is_empty() => PathBuf::from(v),
                 _ => system_cache_dir()?.join("stream"),
             };
-            let gb = std::env::var("PATINA_STREAM_CACHE_GB")
-                .ok()
-                .and_then(|v| v.trim().parse::<u64>().ok())
-                .unwrap_or(DEFAULT_DISK_GB);
+            let cap = cap_bytes(std::env::var("PATINA_STREAM_CACHE_GB").ok().as_deref());
             std::fs::create_dir_all(&root).ok()?;
-            Some(Arc::new(DiskCache::new(root, gb << 30)))
+            Some(Arc::new(DiskCache::new(root, cap)))
         })
         .clone()
+}
+
+/// The cache's cap in bytes for a `PATINA_STREAM_CACHE_GB` value, which may
+/// be a fraction ("0.25"); the default for none, or one that makes no sense.
+fn cap_bytes(gb: Option<&str>) -> u64 {
+    let gb = gb
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|gb| gb.is_finite() && *gb >= 0.0)
+        .unwrap_or(DEFAULT_DISK_GB as f64);
+    (gb * (1u64 << 30) as f64) as u64
 }
 
 fn system_cache_dir() -> Option<PathBuf> {
@@ -998,6 +1005,15 @@ mod tests {
         };
         let s = HttpSource::with_fetcher("s3://b/dir/a%20b.tif", Box::new(f), cache).unwrap();
         (s, ranges, d)
+    }
+
+    #[test]
+    fn cache_cap() {
+        assert_eq!(cap_bytes(None), 20 << 30);
+        assert_eq!(cap_bytes(Some("2")), 2 << 30);
+        assert_eq!(cap_bytes(Some(" 0.25 ")), 256 << 20);
+        assert_eq!(cap_bytes(Some("lots")), 20 << 30);
+        assert_eq!(cap_bytes(Some("-1")), 20 << 30);
     }
 
     #[test]

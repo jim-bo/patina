@@ -409,6 +409,7 @@ fn provider(id: &str, issuer: &str) -> ProviderConfig {
         allowed_emails_help: String::new(),
         admins: Vec::new(),
         one_account_per_email: false,
+        signed_out_url: String::new(),
         sync_on_login: true,
         ca_file: None,
         map: Vec::new(),
@@ -795,5 +796,107 @@ impl Browser {
             url = next;
         }
         panic!("never reached the stop address");
+    }
+}
+
+/// A provider that only tells its addresses, `sign_out` among them.
+fn provider_addresses() -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", l.local_addr().unwrap());
+    let doc = serde_json::json!({
+        "issuer": at, "authorization_endpoint": format!("{at}/authorize"),
+        "token_endpoint": format!("{at}/token"), "jwks_uri": format!("{at}/keys"),
+        "end_session_endpoint": format!("{at}/logout"),
+        "response_types_supported": ["code"], "subject_types_supported": ["public"],
+        "id_token_signing_alg_values_supported": ["RS256"],
+    });
+    std::thread::spawn(move || {
+        for s in l.incoming() {
+            let mut s = s.unwrap();
+            let lines = BufReader::new(s.try_clone().unwrap()).lines();
+            let head: Vec<String> = lines
+                .map_while(Result::ok)
+                .take_while(|l| !l.is_empty())
+                .collect();
+            let body = if head.first().is_some_and(|l| l.contains("/keys")) {
+                r#"{"keys":[]}"#.to_owned()
+            } else {
+                doc.to_string()
+            };
+            let _ = write!(
+                s,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    at
+}
+
+#[test]
+fn signing_out_goes_on_to_the_provider() {
+    let at = provider_addresses();
+    let mut own = provider("own", &at);
+    own.signed_out_url = "https://patina.example.org/app/".into();
+    let shared = provider("shared", &at);
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = config(
+        dir.path(),
+        AuthConfig {
+            oidc: vec![own, shared],
+            ..AuthConfig::default()
+        },
+    );
+    let server = Arc::new(Server::new(cfg).unwrap());
+    add_user(&server, "alice");
+    let t = patina_server::spawn(server).unwrap();
+    let url = format!("{}/api/v1/auth/session", t.url);
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into();
+    // Sign in, then out with what a sign-in through a provider leaves.
+    let out = |left: Option<&str>| {
+        let r = agent
+            .post(&url)
+            .header("X-Patina-CSRF", "1")
+            .header("Content-Type", "application/json")
+            .send(serde_json::json!({ "login": "alice", "password": PASSWORD }).to_string())
+            .unwrap();
+        let session = r.headers()["set-cookie"].to_str().unwrap();
+        let mut cookie = session.split(';').next().unwrap().to_owned();
+        if let Some(l) = left {
+            cookie += &format!("; patina_sso_session={l}");
+        }
+        let mut r = agent
+            .delete(&url)
+            .header("Cookie", &cookie)
+            .header("X-Patina-CSRF", "1")
+            .call()
+            .unwrap();
+        let gone = r.headers().get_all("set-cookie").iter().count();
+        assert_eq!(gone, 1 + usize::from(left.is_some()), "both are cleared");
+        let body = r.body_mut().read_to_string().unwrap();
+        let body: Value = serde_json::from_str(&body).unwrap_or_default();
+        (
+            r.status().as_u16(),
+            body["continue"].as_str().map(str::to_owned),
+        )
+    };
+    let (status, to) = out(Some("own.abc-123"));
+    let to = to.expect("an address to go on to");
+    assert_eq!(status, 200);
+    assert!(to.starts_with(&format!("{at}/logout?")), "{to}");
+    for part in [
+        "logout_hint=abc-123",
+        "client_id=",
+        "post_logout_redirect_uri=https%3A%2F%2Fpatina.example.org%2Fapp%2F",
+    ] {
+        assert!(to.contains(part), "{to}");
+    }
+    // Not for a provider that others share, a password, or a made-up one.
+    for left in [Some("shared.abc-123"), None, Some("else.abc-123")] {
+        assert_eq!(out(left), (204, None), "{left:?}");
     }
 }

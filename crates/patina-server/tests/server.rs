@@ -458,7 +458,10 @@ fn a_server_project_organises_like_a_local_one() {
 
     // Thumbnails and display settings.
     // The server makes one when the app has not yet.
+    let open = t.server.open_slides();
     let made = b!(alice.thumbnail(&p, &s)).unwrap().unwrap();
+    // Covers of many slides must not fill the memory (issue 496).
+    assert_eq!(t.server.open_slides(), open, "a cover keeps no slide open");
     let img = image::load_from_memory(&made).unwrap();
     assert_eq!(img.width().max(img.height()), 256);
     assert!(b!(alice.get_slide(&p, &s)).unwrap().has_thumbnail);

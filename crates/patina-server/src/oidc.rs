@@ -21,12 +21,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use openidconnect::core::{
-    CoreAuthenticationFlow, CoreClient, CoreJwsSigningAlgorithm, CoreProviderMetadata,
-};
+use openidconnect::core::{CoreAuthenticationFlow, CoreClient, CoreJwsSigningAlgorithm};
 use openidconnect::{
     AuthorizationCode, ClientId, ClientSecret, CsrfToken, HttpRequest, HttpResponse, IssuerUrl,
-    Nonce, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
+    LogoutHint, LogoutRequest, Nonce, PkceCodeChallenge, PkceCodeVerifier, PostLogoutRedirectUrl,
+    ProviderMetadataWithLogout as Metadata, RedirectUrl, Scope, TokenResponse,
 };
 use patina_core::{GroupRole, PermissionLevel};
 use serde::{Deserialize, Serialize};
@@ -235,6 +234,12 @@ pub struct ProviderConfig {
     /// by hand are never touched.
     #[serde(default = "yes")]
     pub sync_on_login: bool,
+    /// Signing out of Patina in a browser also ends the session at the
+    /// provider, which sends the browser back to this address; the provider
+    /// has to know it. Empty: the provider's session is left alone, as for
+    /// an institution's own sign-in, which other programs share.
+    #[serde(default)]
+    pub signed_out_url: String,
     /// Trust this CA certificate (PEM) for the provider, as for an
     /// in-house Keycloak with its own CA. By default the system's trust
     /// store decides.
@@ -346,7 +351,7 @@ pub struct Provider {
     pub cfg: ProviderConfig,
     secret: String,
     http: Http,
-    meta: Mutex<Option<(CoreProviderMetadata, Instant)>>,
+    meta: Mutex<Option<(Metadata, Instant)>>,
 }
 
 /// What the server keeps between sending someone to the provider and the
@@ -371,6 +376,8 @@ pub struct Identity {
     pub groups: Vec<String>,
     /// The e-mail address, only if the provider says it is confirmed.
     pub email: Option<String>,
+    /// The provider's own session, to end it when this person signs out.
+    pub session: Option<String>,
 }
 
 impl Provider {
@@ -424,7 +431,7 @@ impl Provider {
     }
 
     /// The discovery document and signing keys. Blocking.
-    fn metadata(&self, fresh: bool) -> Result<CoreProviderMetadata, String> {
+    fn metadata(&self, fresh: bool) -> Result<Metadata, String> {
         let mut m = self.meta.locked();
         if !fresh
             && let Some((meta, at)) = m.as_ref()
@@ -433,7 +440,7 @@ impl Provider {
             return Ok(meta.clone());
         }
         let issuer = IssuerUrl::new(self.cfg.issuer.clone()).map_err(|e| e.to_string())?;
-        let meta = CoreProviderMetadata::discover(&issuer, &self.http).map_err(|e| {
+        let meta = Metadata::discover(&issuer, &self.http).map_err(|e| {
             format!(
                 "could not reach {} ({}): {}",
                 self.cfg.id,
@@ -478,6 +485,28 @@ impl Provider {
         })
     }
 
+    /// Where signing out goes on to, so that the provider's `session` ends
+    /// too. `None` when that is not asked for, or the provider can't do it.
+    /// Blocking (discovery).
+    pub fn sign_out(&self, session: &str) -> Result<Option<String>, String> {
+        if self.cfg.signed_out_url.is_empty() {
+            return Ok(None);
+        }
+        let meta = self.metadata(false)?;
+        let Some(at) = meta.additional_metadata().end_session_endpoint.clone() else {
+            return Err(format!("{} has no address to sign out at", self.cfg.id));
+        };
+        let back = PostLogoutRedirectUrl::new(self.cfg.signed_out_url.clone())
+            .map_err(|e| e.to_string())?;
+        let mut ask = LogoutRequest::from(at)
+            .set_client_id(ClientId::new(self.cfg.client_id.clone()))
+            .set_post_logout_redirect_uri(back);
+        if !session.is_empty() {
+            ask = ask.set_logout_hint(LogoutHint::new(session.to_owned()));
+        }
+        Ok(Some(ask.http_get_url().to_string()))
+    }
+
     /// Exchange the provider's code and verify the ID token (signature,
     /// issuer, audience, expiry, nonce). Blocking.
     pub fn finish(
@@ -504,7 +533,7 @@ impl Provider {
             .id_token()
             .ok_or_else(|| format!("{} sent no ID token (is `openid` a scope?)", self.cfg.id))?;
         let nonce = Nonce::new(nonce.to_owned());
-        let check = |meta: &CoreProviderMetadata| -> Result<(String, String), String> {
+        let check = |meta: &Metadata| -> Result<(String, String), String> {
             let client = CoreClient::from_provider_metadata(
                 meta.clone(),
                 ClientId::new(self.cfg.client_id.clone()),
@@ -532,7 +561,7 @@ impl Provider {
 
 /// The asymmetric algorithms the provider says it signs ID tokens with,
 /// or RS256, which every provider must support.
-fn signing_algs(meta: &CoreProviderMetadata) -> Vec<CoreJwsSigningAlgorithm> {
+fn signing_algs(meta: &Metadata) -> Vec<CoreJwsSigningAlgorithm> {
     use CoreJwsSigningAlgorithm as A;
     let algs: Vec<_> = meta
         .id_token_signing_alg_values_supported()
@@ -628,6 +657,7 @@ pub fn identity(cfg: &ProviderConfig, issuer: String, subject: String, claims: &
                 .get("email_verified")
                 .is_some_and(|v| *v == Value::Bool(true) || v.as_str() == Some("true"))
         }),
+        session: claim_str(claims, "sid"),
     }
 }
 
@@ -723,6 +753,13 @@ pub fn check_rules(cfg: &ProviderConfig) -> Result<(), String> {
     if let Some(a) = cfg.allowed_emails.iter().find(|a| split_email(a).is_none()) {
         return Err(format!(
             "provider {}: allowed_emails: {a:?} is neither @institution.org nor an address",
+            cfg.id
+        ));
+    }
+    let back = &cfg.signed_out_url;
+    if !back.is_empty() && !back.starts_with("https://") && !back.starts_with("http://") {
+        return Err(format!(
+            "provider {}: signed_out_url: {back:?} is not a whole address",
             cfg.id
         ));
     }

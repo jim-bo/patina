@@ -224,6 +224,16 @@
         "summary": "Browser sign-out: ends the session and clears the cookie",
         "operationId": "session_logout",
         "responses": {
+          "200": {
+            "description": "Signed out here; go on to `continue` to end the session at the sign-in provider too",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedOut"
+                }
+              }
+            }
+          },
           "204": {
             "description": "Signed out"
           },
@@ -18686,6 +18696,18 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SignedOut": {
+        "type": "object",
+        "description": "Where the browser goes on to after signing out.",
+        "required": [
+          "continue"
+        ],
+        "properties": {
+          "continue": {
+            "type": "string"
           }
         }
       },
