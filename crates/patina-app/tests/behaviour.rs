@@ -297,13 +297,11 @@ fn look(h: &mut App) -> Value {
     let at = run(h, "go.where", json!({}));
     s["place"] = at["place"].clone();
     s["mode"] = at["mode"].clone();
-    let mut names = BTreeMap::new();
     s["slides"] = json!([]);
     s["tags"] = json!([]);
     if !s["project"].is_null() {
         let list = run(h, "project.list-slides", json!({}));
         for x in list["slides"].as_array().unwrap() {
-            names.insert(x["id"].to_string(), x["name"].clone());
             s["slides"].as_array_mut().unwrap().push(x["name"].clone());
         }
         let tags = run(h, "project.tags", json!({}));
@@ -319,8 +317,6 @@ fn look(h: &mut App) -> Value {
         .iter_mut()
         .enumerate()
     {
-        // The names in the project's list, which are those on screen.
-        p["name"] = names.get(&p["slide"].to_string()).cloned().into();
         if k == 0 {
             // The same as `channels` and `adjust` of the state.
             p.as_object_mut().unwrap().remove("display");
@@ -678,6 +674,7 @@ behaviours! {
     pane_press_makes_it_active
     pane_zoom_bar_acts_on_the_active_pane
     pane_controls_change_their_own_slide
+    pane_names_are_the_projects
     undo_brings_back_a_shape
     undo_takes_back_a_tag
     undo_takes_back_the_last_change

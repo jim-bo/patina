@@ -712,6 +712,22 @@ impl State {
         }
     }
 
+    /// What to call the slide shown at `w`: its name in the project, else the
+    /// image's own, which for a slide in a bucket can be a code.
+    pub(super) fn name_on_canvas(&self, w: OnCanvas) -> Option<String> {
+        let own = &self.on_canvas(w)?.info().name;
+        let id = match w {
+            OnCanvas::Pane(k) => self.pane_slide_id(k),
+            OnCanvas::Overlay => self.compare.overlay.as_ref().map(|o| o.slide_id.clone()),
+        };
+        let listed = self
+            .project
+            .as_ref()
+            .zip(id)
+            .and_then(|(p, id)| p.slide(&id));
+        Some(listed.map_or(own, |s| &s.name).clone())
+    }
+
     /// The slide shown at `w`, what draws it, and its brightness, contrast
     /// and gamma.
     fn shown_parts(
@@ -1392,7 +1408,7 @@ impl State {
                     // Where it is in the window, in points.
                     "rect": c.rects.get(k).map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
                     "slide": self.pane_slide_id(k),
-                    "name": info.map(|i| i.name.clone()),
+                    "name": self.name_on_canvas(OnCanvas::Pane(k)),
                     "center": vp.map(|v| [v.center.x, v.center.y]),
                     "zoom": vp.map(|v| v.zoom),
                     "center_um": vp.zip(info).map(|(v, i)| [v.center.x * mpp(i), v.center.y * mpp(i)]),
@@ -1431,7 +1447,7 @@ impl State {
             "link": {"mode": c.link.name(), "cursor": c.shared_cursor, "driver": c.driver, "paths": path_errors},
             "overlay": c.overlay.as_ref().map(|o| json!({
                 "slide": o.slide_id,
-                "name": o.slide.info().name,
+                "name": self.name_on_canvas(OnCanvas::Overlay),
                 "registration": o.registration,
                 "kind": o.map.kind(),
                 "opacity": o.opacity,
@@ -2670,7 +2686,7 @@ fn paint_lens(st: &mut State, ui: &egui::Ui, rects: &[ERect], hover: Option<Pos2
             let Some((w, map)) = st.lens_partner(host) else {
                 return true;
             };
-            let name = st.on_canvas(w).map(|s| s.info().name.clone());
+            let name = st.name_on_canvas(w);
             partner_label = (name.unwrap_or_default(), map.trust(), map.failed());
             let clip = if lens.mode == LensMode::Split {
                 MeshClip::RightHalf {
@@ -2781,7 +2797,7 @@ fn bent_notice(pair: &str) -> String {
 }
 
 fn pane_header(st: &State, k: usize) -> String {
-    let name = st.pane_info(k).map_or(String::new(), |i| i.name.clone());
+    let name = st.name_on_canvas(OnCanvas::Pane(k)).unwrap_or_default();
     let c = &st.compare;
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(j) = &c.job
