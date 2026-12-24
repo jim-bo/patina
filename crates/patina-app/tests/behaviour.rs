@@ -31,6 +31,10 @@ struct Behaviour {
     #[serde(default)]
     gap: Option<Gap>,
     start: Start,
+    /// Follow starts off, as in the app: an agent asks before it moves the
+    /// screen, and its commands arrive as an MCP client's do.
+    #[serde(default)]
+    agents_ask: bool,
     steps: Vec<Step>,
 }
 
@@ -110,6 +114,16 @@ struct Step {
     see: Vec<String>,
     #[serde(default)]
     not_see: Vec<String>,
+    /// With `agents_ask`: words of the answer the agent has by now. Empty
+    /// while it must still be waiting.
+    #[serde(default)]
+    told: Option<String>,
+}
+
+/// An agent connected to the app, and the answer to its last call.
+struct Agent {
+    tx: patina_app::AgentSender,
+    reply: Option<std::sync::mpsc::Receiver<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -189,7 +203,7 @@ fn damaged_slide(path: &Path) {
     std::fs::write(path, bytes).unwrap();
 }
 
-fn begin(start: Start, dir: &Path) -> App {
+fn begin(start: Start, agents_ask: bool, dir: &Path) -> App {
     // Slides at the address of a store, but on this disk: `loc://demo/...`.
     static STORE: Once = Once::new();
     STORE.call_once(|| {
@@ -201,6 +215,7 @@ fn begin(start: Start, dir: &Path) -> App {
     });
     let options = StartOptions {
         config_dir: Some(dir.to_owned()),
+        agents_ask,
         ..Default::default()
     };
     let mut h = Harness::builder()
@@ -451,7 +466,7 @@ fn on_slide(state: &Value, [x, y]: [f32; 2]) -> egui::Pos2 {
     egui::pos2(r[0] + x * (r[2] - r[0]), r[1] + y * (r[3] - r[1]))
 }
 
-fn act(h: &mut App, s: &Step, before: &Value) -> Result<(), String> {
+fn act(h: &mut App, agent: &mut Option<Agent>, s: &Step, before: &Value) -> Result<(), String> {
     use egui::PointerButton::{Primary, Secondary};
     if let Some(name) = &s.click {
         let p = control(h, name)?;
@@ -497,6 +512,14 @@ fn act(h: &mut App, s: &Step, before: &Value) -> Result<(), String> {
     if let Some(r) = &s.run {
         let args = serde_json::to_value(&r.args).unwrap();
         let from = if r.agent { Source::Agent } else { Source::User };
+        if let (true, Some(agent)) = (r.agent, agent) {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let cmd = patina_app::AutomationCmd::Run(r.command.clone(), args);
+            agent.tx.send((cmd, Some(tx.into()))).unwrap();
+            agent.reply = Some(rx);
+            h.step();
+            return Ok(());
+        }
         match (h.state_mut().invoke(&r.command, &args, from), &r.refused) {
             (Ok(_), None) => {}
             (Ok(_), Some(_)) => return Err(format!("{} was not refused", r.command)),
@@ -518,9 +541,9 @@ fn act(h: &mut App, s: &Step, before: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn step(h: &mut App, s: &Step) -> Result<(), String> {
+fn step(h: &mut App, agent: &mut Option<Agent>, s: &Step) -> Result<(), String> {
     let before = look(h);
-    act(h, s, &before)?;
+    act(h, agent, s, &before)?;
     settle(h);
     let after = look(h);
     for (path, want) in &s.expect {
@@ -544,6 +567,17 @@ fn step(h: &mut App, s: &Step) -> Result<(), String> {
             return Err(format!("only {only:?} may change, but so did\n  {changed}"));
         }
     }
+    if let Some(told) = &s.told {
+        let reply = agent.as_ref().and_then(|a| a.reply.as_ref());
+        let reply = reply.ok_or("no agent has called")?.try_recv();
+        let right = match &reply {
+            Ok(words) => !told.is_empty() && words.contains(&**told),
+            Err(_) => told.is_empty(),
+        };
+        if !right {
+            return Err(format!("the agent was told {reply:?}, not {told:?}"));
+        }
+    }
     if let Some(w) = s.see.iter().find(|w| !on_screen(h, w)) {
         return Err(format!("{w:?} is not on screen"));
     }
@@ -558,11 +592,15 @@ fn play(file: &str) {
     let text = std::fs::read_to_string(&path).unwrap();
     let b: Behaviour = toml::from_str(&text).unwrap_or_else(|e| panic!("{file}: {e}"));
     let dir = tempfile::tempdir().unwrap();
-    let mut h = begin(b.start, dir.path());
+    let mut h = begin(b.start, b.agents_ask, dir.path());
+    let mut agent = b.agents_ask.then(|| Agent {
+        tx: h.state_mut().agent_channel(),
+        reply: None,
+    });
     let gap = b.gap.as_ref().map(|g| g.step);
     for (i, s) in b.steps.iter().enumerate() {
         let i = i + 1;
-        match step(&mut h, s) {
+        match step(&mut h, &mut agent, s) {
             Ok(()) => {}
             Err(why) if gap == Some(i) => {
                 println!("{} is a known gap: {why}", b.rule);
@@ -620,6 +658,10 @@ behaviours! {
     menu_greyed_item_says_why
     agent_moves_the_view_only_with_follow
     agent_keeps_your_slide_without_follow
+    agent_asks_before_it_opens_a_slide
+    agent_follows_once_you_say_so
+    agent_hears_that_you_stay
+    agent_asks_with_nothing_open
     agent_keeps_your_place_without_follow
     agent_asks_before_deleting
 }
@@ -719,7 +761,7 @@ fn every_control_has_its_own_name_and_place() {
     let mut found = Vec::new();
     for (screen, start, command, args) in screens {
         let dir = tempfile::tempdir().unwrap();
-        let mut h = begin(start, dir.path());
+        let mut h = begin(start, false, dir.path());
         run(&mut h, command, args);
         settle(&mut h);
         let all = controls(&h);
@@ -767,7 +809,7 @@ fn every_dialog_names_its_controls() {
         ("qc.dialog", json!({})),
         ("server.sign-in", json!({})),
     ] {
-        let mut h = begin(Start::Multiplex, dir.path());
+        let mut h = begin(Start::Multiplex, false, dir.path());
         let before = controls(&h).len();
         run(&mut h, command, args);
         settle(&mut h);

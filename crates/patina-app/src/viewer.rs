@@ -85,6 +85,10 @@ pub struct StartOptions {
     pub mcp_http: Option<std::net::SocketAddr>,
     /// No window: a driver steps and renders frames (`--headless`).
     pub headless: bool,
+    /// Follow starts off, so agents ask before they move the screen. The
+    /// app and the browser set it; the default (off) lets agents move it,
+    /// as tests and runs without a person at the window expect.
+    pub agents_ask: bool,
     /// A project file to open on start (`--project`, or a `.patina` file
     /// given as the target).
     pub project: Option<String>,
@@ -277,6 +281,11 @@ struct Automation {
     /// Since when the next agent call has been held because the person
     /// paused the agent (Notes panel).
     held_since: Option<f64>,
+    /// An agent's call waiting for the person to let it move the screen,
+    /// and since when.
+    asking: Option<(AutoJob, f64)>,
+    /// Counts the questions asked.
+    asked: u64,
 }
 
 impl Automation {
@@ -1053,6 +1062,16 @@ struct State {
     /// An agent may move the person's view, slide and place (Notes panel,
     /// "Follow"); off, where it looks only shows as its focus box.
     follow_agent: bool,
+    /// Follow started off ([`StartOptions::agents_ask`]).
+    agents_ask: bool,
+    /// The card asking whether an agent may move the screen.
+    asking: Option<crate::ask::Ask>,
+    /// The person let the agent go somewhere: how many more seconds its
+    /// moves are part of getting there (infinite until it arrives).
+    let_move: Option<f64>,
+    /// How often an agent has opened something or gone to another place, so
+    /// a page around the browser build goes along.
+    agent_went: u64,
     /// Live sync of the open server slide's agent notes, like `ann_poll`:
     /// the stored note set when it is newer than ours.
     notes_poll: Option<crate::loader::Job<Option<NotesFound>>>,
@@ -3166,6 +3185,13 @@ impl crate::study::StudyHost for State {
     }
 }
 
+impl State {
+    /// Whether an agent may move the screen now.
+    fn agent_moves(&self) -> bool {
+        self.follow_agent || self.let_move.is_some()
+    }
+}
+
 impl crate::notes::NotesHost for State {
     fn notes_slot(&mut self) -> Option<&mut crate::notes::Notes> {
         self.slide.as_mut().map(|s| &mut s.notes)
@@ -3220,6 +3246,10 @@ impl crate::notes::NotesHost for State {
 
     fn set_follow(&mut self, on: bool) {
         self.follow_agent = on;
+    }
+
+    fn ask_slot(&mut self) -> &mut Option<crate::ask::Ask> {
+        &mut self.asking
     }
 
     fn add_annotation(&mut self, args: &serde_json::Value) -> Result<String, String> {
@@ -5637,7 +5667,11 @@ impl ViewerApp {
                 ann_poll: None,
                 ann_poll_at: f64::NEG_INFINITY,
                 ann_pushed: false,
-                follow_agent: true,
+                follow_agent: !options.agents_ask,
+                agents_ask: options.agents_ask,
+                asking: None,
+                let_move: None,
+                agent_went: 0,
                 notes_poll: None,
                 notes_poll_at: f64::NEG_INFINITY,
                 notes_pushed: false,
@@ -5957,9 +5991,9 @@ impl ViewerApp {
             self.state.actor = Source::User;
             return Err(why);
         }
-        // The person turned Follow off: their slide, view and place stay.
+        // With Follow off, the person's slide, view and place stay.
         let staying;
-        let args = if source == Source::Agent && !self.state.follow_agent {
+        let args = if source == Source::Agent && !self.state.agent_moves() {
             use crate::notes::Moves;
             match crate::notes::moves(id, args, self.state.project.is_some()) {
                 Moves::Nothing => args,
@@ -9013,6 +9047,10 @@ impl ViewerApp {
         let text = serde_json::json!({
             "place": place,
             "mode": s.current_mode().id(),
+            "agent_went": s.agent_went,
+            "at": s.current_place().id(),
+            "follow": s.follow_agent,
+            "ask": s.asking.as_ref().map(crate::ask::Ask::page_json),
             "slide": slide,
             "panes": panes,
             "main_place": s.shown_slides().first().map(|(_, place)| place.clone()),
@@ -9632,7 +9670,47 @@ impl ViewerApp {
         if !self.poll_deferred(ctx) {
             return;
         }
+        if let Some(left) = &mut self.state.let_move {
+            // A slow step (opening a slide) is one long frame, which must
+            // not use up the time for the next step.
+            *left -= f64::from(ctx.input(|i| i.unstable_dt)).min(0.25);
+            if *left < 0.0 {
+                self.state.let_move = None;
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            }
+        }
         loop {
+            // While an agent's call waits for the person, what they do on
+            // the page around the browser build still runs: it may be the
+            // answer.
+            let waits = self.auto.asking.is_some()
+                || matches!(self.auto.current, Some(((Cmd::NotesAwait { .. }, _), _)))
+                || crate::notes::held(&self.state).is_some();
+            if waits
+                && let Some(i) = (self.auto.queue.iter())
+                    .position(|(cmd, _)| matches!(cmd, Cmd::RunAsPerson(..)))
+                && let Some((cmd, reply)) = self.auto.queue.remove(i)
+            {
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(r) = &reply
+                    && let Err(e) = self.may(&cmd, &r.from)
+                {
+                    self.refuse(&cmd, reply, e);
+                    continue;
+                }
+                if !self.run_one(ctx, cmd, reply) {
+                    break;
+                }
+                continue;
+            }
+            if let Some((_, since)) = &self.auto.asking {
+                let late = ctx.input(|i| i.time) - since >= crate::ask::WAIT;
+                if !self.poll_ask(ctx, late) {
+                    break;
+                }
+                continue;
+            }
             if let Some(((cmd, _), started)) = &self.auto.current {
                 let now = ctx.input(|i| i.time);
                 let done = match cmd {
@@ -9803,32 +9881,127 @@ impl ViewerApp {
                     self.auto.current = Some(((cmd, reply), 0.0));
                 }
                 cmd => {
-                    let (cmd, source) = match cmd {
-                        Cmd::RunAsPerson(id, args) => (Cmd::Run(id, args), Source::User),
-                        cmd if reply.is_some() => (cmd, Source::Agent),
-                        cmd => (cmd, Source::Script),
-                    };
-                    if let Cmd::Run(id, _) = &cmd
-                        && defers(id)
+                    if reply.is_some()
+                        && let Cmd::Run(id, args) = &cmd
+                        && let Some(what) = self.asks_for(id, args)
                     {
-                        let (result, missed) =
-                            patina_remote::http::deferring(|| self.execute(&cmd, source));
-                        if missed {
-                            self.deferred = Some(Deferred::Auto((cmd, reply), source));
-                            break;
-                        }
-                        patina_remote::http::forget();
-                        self.finish(ctx, &cmd, reply, result);
+                        let now = ctx.input(|i| i.time);
+                        self.auto.asked += 1;
+                        self.state.asking = Some(crate::ask::Ask {
+                            id: self.auto.asked,
+                            agent: crate::notes::agent_name(&self.state),
+                            what,
+                            answer: None,
+                        });
+                        self.auto.asking = Some(((cmd, reply), now));
                         continue;
                     }
-                    let result = self.execute(&cmd, source);
-                    self.finish(ctx, &cmd, reply, result);
+                    if !self.run_one(ctx, cmd, reply) {
+                        break;
+                    }
                 }
             }
         }
         if self.auto.active() {
             ctx.request_repaint();
         }
+    }
+
+    /// Run a command that finishes in one step and send its reply. False
+    /// while it waits for a server's replies ([`Self::poll_deferred`]).
+    fn run_one(&mut self, ctx: &egui::Context, cmd: Cmd, reply: Option<Reply>) -> bool {
+        let (cmd, source) = match cmd {
+            Cmd::RunAsPerson(id, args) => (Cmd::Run(id, args), Source::User),
+            cmd if reply.is_some() => (cmd, Source::Agent),
+            cmd => (cmd, Source::Script),
+        };
+        if let Cmd::Run(id, _) = &cmd
+            && defers(id)
+        {
+            let (result, missed) = patina_remote::http::deferring(|| self.execute(&cmd, source));
+            if missed {
+                self.deferred = Some(Deferred::Auto((cmd, reply), source));
+                return false;
+            }
+            patina_remote::http::forget();
+            self.count_went(&cmd, source, &result);
+            self.finish(ctx, &cmd, reply, result);
+            return true;
+        }
+        let result = self.execute(&cmd, source);
+        self.count_went(&cmd, source, &result);
+        self.finish(ctx, &cmd, reply, result);
+        true
+    }
+
+    /// Count it if an agent's command took the screen somewhere.
+    fn count_went(
+        &mut self,
+        cmd: &Cmd,
+        source: Source,
+        result: &Result<serde_json::Value, String>,
+    ) {
+        if source == Source::Agent
+            && let (Cmd::Run(id, args), Ok(v)) = (cmd, result)
+            && v["moved"] != false
+            && crate::notes::moves(id, args, true) == crate::notes::Moves::Screen
+            && crate::ask::what(id, "", args, |_| None).is_some()
+        {
+            self.state.agent_went += 1;
+        }
+    }
+
+    /// What an agent's command would do to the screen, if the person has to
+    /// be asked first.
+    fn asks_for(&self, id: &str, args: &serde_json::Value) -> Option<String> {
+        use crate::notes::{Moves, moves};
+        let project = self.state.project.as_ref();
+        if self.state.agent_moves() || moves(id, args, project.is_some()) != Moves::Screen {
+            return None;
+        }
+        let c = self.registry.get(id)?;
+        // One that cannot run now says why without a question.
+        if c.disabled_reason(&self.state).is_some() {
+            return None;
+        }
+        crate::ask::what(id, c.label, args, |slide| {
+            let known = project?.slides.iter().find(|s| s.id == slide)?;
+            Some(known.name.clone())
+        })
+    }
+
+    /// Go on with the call that waits for the person's answer. False while
+    /// it still waits, or waits for a server.
+    fn poll_ask(&mut self, ctx: &egui::Context, late: bool) -> bool {
+        use crate::ask::Answer;
+        let held = crate::notes::held(&self.state);
+        let answer = match self.state.asking.as_ref().and_then(|a| a.answer) {
+            // Follow was turned on somewhere else.
+            None if self.state.follow_agent => Some(Answer::Follow),
+            a => a,
+        };
+        if answer.is_none() && held.is_none() && !late {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+            return false;
+        }
+        self.state.asking = None;
+        let Some(((cmd, reply), _)) = self.auto.asking.take() else {
+            return true;
+        };
+        // Pausing or stopping the agent answers too.
+        if let Some((_, why)) = held {
+            self.finish(ctx, &cmd, reply, Err(why));
+            return true;
+        }
+        match answer {
+            Some(Answer::Go) => self.state.let_move = Some(f64::INFINITY),
+            Some(Answer::Follow) => self.state.follow_agent = true,
+            Some(Answer::Stay) | None => {
+                self.finish(ctx, &cmd, reply, Ok(crate::ask::stayed(answer)));
+                return true;
+            }
+        }
+        self.run_one(ctx, cmd, reply)
     }
 
     /// Run the waiting opening command again once its replies are here.
@@ -9851,6 +10024,7 @@ impl ViewerApp {
                     return false;
                 }
                 patina_remote::http::forget();
+                self.count_went(&cmd, source, &result);
                 self.finish(ctx, &cmd, reply, result);
             }
             Deferred::Ui((id, args)) => {
@@ -9893,6 +10067,11 @@ impl ViewerApp {
         reply: Option<Reply>,
         result: Result<serde_json::Value, String>,
     ) {
+        // It got there: what follows at once is part of it.
+        if self.state.let_move == Some(f64::INFINITY) {
+            self.state.let_move = Some(crate::ask::ARRIVE);
+            ctx.request_repaint();
+        }
         #[cfg(not(target_arch = "wasm32"))]
         let result = match &reply {
             Some(r) => match self.may_tell(cmd, &r.from, result) {
@@ -9950,7 +10129,7 @@ impl ViewerApp {
     /// reply channel) count as agents in the action log; scripts as scripts.
     fn execute(&mut self, cmd: &Cmd, source: Source) -> Result<serde_json::Value, String> {
         if source == Source::Agent
-            && !self.state.follow_agent
+            && !self.state.agent_moves()
             && matches!(
                 cmd,
                 Cmd::Open(_)
@@ -11676,6 +11855,14 @@ impl eframe::App for ViewerApp {
             _ => below,
         };
         self.state.toasts.show(&ctx, now, [side, below]);
+        // In shell mode the page draws it.
+        if !self.options.shell
+            && let Some(ask) = &mut self.state.asking
+            && let Some(a) = crate::ask::card(&ctx, ask)
+        {
+            ask.answer = Some(a);
+            ctx.request_repaint();
+        }
         self.state.project_autosave(now, false);
         if !self.state.put_away.is_empty() {
             self.state.fit_detection_panels(false);

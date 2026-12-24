@@ -1,0 +1,28 @@
+rule = "AI-4"
+title = "An agent that wants to open a slide asks on a card, and Go there lets it once"
+issue = 364
+start = "multiplex"
+agents_ask = true
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" }, agent = true }
+expect = { "open" = "Demo multiplex" }
+only = []
+see = ["wants to open the slide “Demo slide”", "Go there", "Keep following", "Stay here"]
+told = ""
+
+[[steps]]
+click = "Go there"
+expect = { "open" = "Demo slide" }
+not_see = ["Go there"]
+told = "\"ok\":true"
+
+# Once is once: later it asks again.
+[[steps]]
+wait = 6
+
+[[steps]]
+run = { command = "go.home", agent = true }
+only = []
+see = ["wants to go to Home"]
+told = ""

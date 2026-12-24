@@ -4,18 +4,19 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | turned | 5 | 5 | 5 | 0.0 | 2.5 | 0.0 |
 | other pixel size | 5 | 5 | 5 | 0.0 | 2.7 | 0.0 |
-| gentle bend | 5 | 5 | 5 | 6.0 | 6.7 | 1.7 |
-| strong bend | 5 | 0 | 5 | 34.8 | 32.5 | 1.5 |
-| torn | 5 | 4 | 5 | 0.6 | 2.0 | 0.5 |
-| other stain | 5 | 5 | 5 | 2.7 | 2.8 | 1.4 |
-| out of focus | 5 | 5 | 5 | 2.1 | 2.2 | 1.4 |
-| multiplex | 5 | 5 | 5 | 6.9 | 7.2 | 4.3 |
-| **all** | **40** | **34** | **40** | **2.7** | **2.8** | **1.3** |
+| gentle bend | 5 | 5 | 5 | 6.0 | 7.4 | 1.7 |
+| strong bend | 5 | 0 | 5 | 34.8 | 39.9 | 1.5 |
+| torn | 5 | 4 | 4 | 0.6 | 25.3 | 0.5 |
+| other stain | 5 | 5 | 5 | 2.7 | 3.1 | 1.4 |
+| out of focus | 5 | 5 | 5 | 2.1 | 2.5 | 1.4 |
+| multiplex | 5 | 5 | 5 | 6.9 | 8.2 | 4.3 |
+| **all** | **40** | **34** | **39** | **2.7** | **3.2** | **1.3** |
 
-- Stated error at or above the true one: 28 of 40 verified results.
-- Stated and true error differ by 0.9 µm in the median pair, 15 µm in the worst.
-- Verified though not usable: 6 of 40.
-- Gave up on a usable alignment: 0 of 34.
+- Stated error at or above the true one: 38 of 40 (too low: A10); no error stated: 1.
+- The same for the error 90% of the points are within: 33 of 40; none stated: 7.
+- Stated and true error differ by 1.5 µm in the median pair, 65 µm in the worst.
+- Verified though not usable: 6 of 39.
+- Gave up on a usable alignment: 1 of 34.
 - Warp made the true error worse: 1 of 40 (A33).
 - Warp thrown away by its own checks, rigid result kept: 12 of 40.
 
@@ -25,12 +26,13 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | as aligned | 3 | 3 | 3 | 0.4 | 0.5 | 0.5 |
 | turned | 3 | 3 | 3 | 0.4 | 0.5 | 0.5 |
-| gentle bend | 3 | 3 | 3 | 4.0 | 4.7 | 0.7 |
-| strong bend | 3 | 2 | 3 | 22.5 | 15.5 | 0.7 |
-| **all** | **12** | **11** | **12** | **1.3** | **4.4** | **0.6** |
+| gentle bend | 3 | 3 | 3 | 4.0 | 5.4 | 0.7 |
+| strong bend | 3 | 2 | 3 | 22.5 | 24.1 | 0.7 |
+| **all** | **12** | **11** | **12** | **1.3** | **4.8** | **0.6** |
 
-- Stated error at or above the true one: 8 of 12 verified results.
-- Stated and true error differ by 0.2 µm in the median pair, 10 µm in the worst.
+- Stated error at or above the true one: 10 of 12 (too low: M01, M02); no error stated: 0.
+- The same for the error 90% of the points are within: 6 of 12; none stated: 5.
+- Stated and true error differ by 1.3 µm in the median pair, 10 µm in the worst.
 - Verified though not usable: 1 of 12.
 - Gave up on a usable alignment: 0 of 11.
 - Warp made the true error worse: 3 of 12 (M02, M05, M06).

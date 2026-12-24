@@ -3,7 +3,7 @@
 **Goal:** when Patina lines up two slides, the error it states can be relied
 on, and pairs it cannot align are handled or refused.
 
-**Status, 2026-12-23:** partly done, nothing in progress.
+**Status, 2026-12-24:** partly done, nothing in progress.
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/1).
 How it works today: [Compare mode](../docs/compare.md).
 
@@ -20,7 +20,7 @@ From the [benchmark](../e2e/registration-benchmark/README.md) of 92 pairs:
 | Question | Now | Target |
 | --- | --- | --- |
 | Pairs that don't match, refused | 40 of 40 | All |
-| Stated error at or above the true one | 36 of 52 | 90% |
+| Stated error at or above the true one | 48 of 52 (92%) | 90% |
 | True error, rigid (median, 40 known-answer pairs) | 2.7 µm | None set |
 | True error, non-rigid (same pairs) | 1.3 µm | None set |
 
@@ -34,6 +34,7 @@ show weak spots; they do not certify an error rate.
 | 1. Say verified, not verified or failed, never a false 0 | Done | [#248](https://github.com/jim-bo/patina/pull/248) |
 | 2. A check that works on neighbouring sections | Done, but reads high there | [#248](https://github.com/jim-bo/patina/pull/248) |
 | 3. Check points placed by a person, which never change the fit | Done | [#267](https://github.com/jim-bo/patina/pull/267) |
+| 3b. State an upper limit instead of the middle value | Done | [#294](https://github.com/jim-bo/patina/issues/294) |
 | 4. Show where an alignment is off, as a map | Not agreed | |
 | 5. Shorter alignment replies for agents | Not agreed | |
 | 6. Many pairs at once | List with a picture per pair done; runs on the server not agreed | [#274](https://github.com/jim-bo/patina/pull/274) |
@@ -41,9 +42,7 @@ show weak spots; they do not certify an error rate.
 
 ## Next
 
-1. Raise the stated error where it is too low
-   ([#294](https://github.com/jim-bo/patina/issues/294)).
-2. Read the SARDANA nuclear channel without converting it
+1. Read the SARDANA nuclear channel without converting it
    ([#295](https://github.com/jim-bo/patina/issues/295)).
 
 ## Not agreed

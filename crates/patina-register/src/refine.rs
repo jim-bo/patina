@@ -27,14 +27,9 @@ const MIN_MATCHED: usize = PLACES / 4;
 /// out, whose compared area does not reach that of a `checked` place at the
 /// finest scale. Empty when too few are left.
 pub fn places(candidates: &[Vec2], checked: &[Vec2], reach: f64) -> Vec<Vec2> {
-    let apart = |p: &Vec2| {
-        checked
-            .iter()
-            .all(|c| (p.x - c.x).abs() >= reach || (p.y - c.y).abs() >= reach)
-    };
     let free: Vec<(Vec2, Vec2)> = candidates
         .iter()
-        .filter(|p| apart(p))
+        .filter(|p| apart(p, checked, reach))
         .map(|p| (*p, *p))
         .collect();
     let chosen: Vec<Vec2> = crate::spread(&free, PLACES)
@@ -45,6 +40,34 @@ pub fn places(candidates: &[Vec2], checked: &[Vec2], reach: f64) -> Vec<Vec2> {
         return Vec::new();
     }
     chosen
+}
+
+/// Up to `total - checked.len()` further places to check, spread out among
+/// the `checked` ones and as far from those the fit used as [`places`] keeps
+/// them.
+pub fn more_checks(
+    candidates: &[Vec2],
+    checked: &[Vec2],
+    fitted: &[Vec2],
+    reach: f64,
+    total: usize,
+) -> Vec<Vec2> {
+    let free: Vec<Vec2> = candidates
+        .iter()
+        .filter(|p| apart(p, fitted, reach))
+        .copied()
+        .collect();
+    crate::farthest(&free, checked, total.saturating_sub(checked.len()))
+        .into_iter()
+        .map(|i| free[i])
+        .collect()
+}
+
+/// Whether what is compared at `p` shares nothing with that at any of `others`.
+fn apart(p: &Vec2, others: &[Vec2], reach: f64) -> bool {
+    others
+        .iter()
+        .all(|c| (p.x - c.x).abs() >= reach || (p.y - c.y).abs() >= reach)
 }
 
 /// Fit `model` again, starting from `first` (moving → fixed, level-0
@@ -114,6 +137,11 @@ mod tests {
                 assert!((p.x - c.x).abs() >= 120.0 || (p.y - c.y).abs() >= 120.0);
             }
         }
+        // Nor does one added to state the error.
+        let more = more_checks(&grid, &checked, &chosen, 60.0, 12);
+        assert_eq!(more.len(), 10);
+        assert!(more.iter().all(|p| apart(p, &chosen, 60.0)));
+        assert!(more.iter().all(|p| !checked.contains(p)));
         // Nowhere left to measure: no second fit, rather than a shared place.
         assert!(places(&grid, &checked, 2000.0).is_empty());
     }

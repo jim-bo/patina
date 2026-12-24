@@ -8,7 +8,7 @@ that must be refused.
 The same Claude session wrote the check being tested, the pairs and the
 scoring, and there is no hidden set. It shows weak spots, not a certified error rate.
 
-## Scores (2026-12-23)
+## Scores (2026-12-24)
 
 Full tables: [`results/summary.md`](results/summary.md), every pair:
 [`results/pairs.csv`](results/pairs.csv). The first run is Patina at `622607f`.
@@ -16,21 +16,34 @@ The pairs and the limits did not change in between, but the bend rule was
 designed on 21 of the 52 pairs that match. On the other 31 it behaves alike
 (median 1.2 to 0.7 µm; worse than rigid in 2, was 6).
 
-| | First run | Finer rigid fit | Bend only where it helps |
-| --- | --- | --- | --- |
-| Pairs that do not match, refused | 40 of 40 | 40 of 40 | 40 of 40 |
-| True error, rigid, 40 known-answer pairs (median) | 9.8 µm | 2.7 µm | 2.7 µm |
-| True error, non-rigid, same pairs (median) | 1.8 µm | 1.6 µm | 1.3 µm |
-| Non-rigid worse than rigid, of 52 pairs that match | 1 | 13 | 4 |
-| Usable (rigid), of 52 | 42 | 45 | 45 |
-| Stated error at or above the true one, of 52 | 32 | 36 | 36 |
-| Stated error at least 80% of the true one, of 52 | 51 | 49 | 49 |
+| | First run | Finer rigid fit | Bend only where it helps | Upper limit stated |
+| --- | --- | --- | --- | --- |
+| Pairs that do not match, refused | 40 of 40 | 40 of 40 | 40 of 40 | 40 of 40 |
+| True error, rigid, 40 known-answer pairs (median) | 9.8 µm | 2.7 µm | 2.7 µm | 2.7 µm |
+| True error, non-rigid, same pairs (median) | 1.8 µm | 1.6 µm | 1.3 µm | 1.3 µm |
+| Non-rigid worse than rigid, of 52 pairs that match | 1 | 13 | 4 | 4 |
+| Usable (rigid), of 52 | 42 | 45 | 45 | 45 |
+| **Stated error at or above the true one, of 52** | 32 | 36 | 36 | **48** |
+| Stated error at least 80% of the true one, of 52 | 51 | 49 | 49 | 50 |
 
 - **Refusing:** 0 of 40 wrongly verified fits a true rate of up to 7%; showing
   under 1% takes 300 pairs.
-- **Honesty:** the stated error is an estimate, not an upper limit. **The
-  target set beforehand, at or above the true error in 90% of pairs, is still
-  missed.** The worst is a torn slide, stated 2.3 µm and truly 6.9.
+- **Honesty:** the target set beforehand, a stated error at or above the true
+  one in 90% of pairs, is **met: 48 of 52 (92%)**. Patina used to state the
+  middle of 40 measured shifts, which is as often too low as too high. It now
+  measures 120 and states the 70th smallest: with 95% confidence at least half
+  the tissue is within it. The alignments themselves did not change.
+  - The four that still miss: one is 0.3 µm low (stated 10.8, truly 11.1), two
+    are PhenoCycler pairs 0.1 to 0.2 µm low, which is finer than their pixels
+    and than their authors' own alignment can tell. One, a torn slide where 62
+    of 120 places matched, is now "not verified" and gets no number.
+  - The price is a higher number, by about 1 µm or less on 40 of the 51 pairs
+    that had one before and after. The torn slide
+    that was stated 2.3 µm and truly 6.9 is now stated 72.
+  - The limit for 90% of the tissue is given for 40 pairs, and is at or above
+    the true one in 39.
+  - 48 of 52 is close to the target of 47, so another set of pairs could land
+    just under it.
 - **Rigid accuracy:** a slide that was only turned was 7 to 18 µm off and is
   now within 0.01 µm. That is the best case: a copy shares its pixels with its
   source. What is left on the other pairs is mostly bending, which a rigid fit

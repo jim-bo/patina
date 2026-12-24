@@ -51,6 +51,29 @@ pub struct Outcome {
 /// Fewer matched patches than this say nothing about a slide.
 pub const MIN_PATCHES: usize = 5;
 
+/// How sure a stated [limit](Outcome::limit) is, if the checked places are a
+/// fair sample of the tissue.
+pub const CONFIDENCE: f64 = 0.95;
+
+/// Which of `n` sorted values, counted from 1, is at or above the `q`
+/// quantile of what they were drawn from, with [`CONFIDENCE`]. This is the
+/// usual limit from order statistics and assumes nothing about how the values
+/// are spread: the `r`-th is too low only when `r` or more of the `n` fall
+/// below the quantile, and that count is binomial. `None` when `n` is too
+/// small for any to do.
+fn limit_rank(n: usize, q: f64) -> Option<usize> {
+    let mut p = (1.0 - q).powi(n as i32);
+    let mut below = 0.0;
+    for r in 1..=n {
+        below += p;
+        if below >= CONFIDENCE {
+            return Some(r);
+        }
+        p *= (n - r + 1) as f64 / r as f64 * q / (1.0 - q);
+    }
+    None
+}
+
 impl Outcome {
     /// The error that a share `q` of all sampled places is within, `None`
     /// when too few could be matched to know. Unmatched places count as
@@ -60,18 +83,39 @@ impl Outcome {
         if self.patches.len() < MIN_PATCHES {
             return None;
         }
-        let mut v: Vec<f64> = self
-            .patches
-            .iter()
-            .map(|c| c.error.max(c.resolution))
-            .collect();
-        v.sort_by(f64::total_cmp);
+        let v = self.errors();
         let i = (q * (self.sampled.max(v.len()) - 1) as f64).round() as usize;
         v.get(i).copied()
     }
 
     pub fn median(&self) -> Option<f64> {
         self.quantile(0.5)
+    }
+
+    /// An upper limit on the error of a share `q` of the whole tissue: with
+    /// [`CONFIDENCE`], at least that share is no further off than this.
+    /// [`quantile`](Self::quantile) is as likely too low as too high, as
+    /// other places would have given another one. `None` when the limit lies
+    /// among the places that did not match.
+    pub fn limit(&self, q: f64) -> Option<f64> {
+        if self.patches.len() < MIN_PATCHES {
+            return None;
+        }
+        let v = self.errors();
+        v.get(limit_rank(self.sampled.max(v.len()), q)? - 1)
+            .copied()
+    }
+
+    /// The matched places' errors, smallest first, none finer than its patch
+    /// could resolve.
+    fn errors(&self) -> Vec<f64> {
+        let mut v: Vec<f64> = self
+            .patches
+            .iter()
+            .map(|c| c.error.max(c.resolution))
+            .collect();
+        v.sort_by(f64::total_cmp);
+        v
     }
 
     /// Whether this says less, or worse, of an alignment than `other` does.
@@ -614,6 +658,42 @@ fn shift_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The textbook ranks, and that they hold on places drawn at random.
+    #[test]
+    fn a_limit_is_rarely_too_low() {
+        assert_eq!(limit_rank(40, 0.5), Some(26));
+        assert_eq!(limit_rank(100, 0.5), Some(59));
+        assert_eq!(limit_rank(100, 0.9), Some(96));
+        assert_eq!(limit_rank(20, 0.9), None);
+
+        // Errors spread evenly over 0..1 around a true median of 0.5.
+        let mut state = 7_u64;
+        let mut draw = || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            (state >> 33) as f64 / (1_u64 << 31) as f64
+        };
+        let (mut limit, mut median) = (0, 0);
+        for _ in 0..2000 {
+            let o = Outcome {
+                sampled: 40,
+                patches: (0..40)
+                    .map(|_| Check {
+                        at: [0.0; 2],
+                        error: draw(),
+                        score: 1.0,
+                        resolution: 0.0,
+                    })
+                    .collect(),
+            };
+            limit += usize::from(o.limit(0.5).unwrap() >= 0.5);
+            median += usize::from(o.median().unwrap() >= 0.5);
+        }
+        assert!(limit >= 1900, "{limit} of 2000");
+        assert!(median < 1200, "the median alone: {median} of 2000");
+    }
 
     /// Places that did not match count as worse than all that did.
     #[test]
