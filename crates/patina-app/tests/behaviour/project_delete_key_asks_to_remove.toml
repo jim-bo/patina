@@ -1,0 +1,20 @@
+rule = "UNDO-2"
+title = "Delete on a slide picked in a project asks to remove it, and leaves shapes alone"
+issue = 466
+start = "multiplex"
+
+[[steps]]
+click = "Projects"
+
+[[steps]]
+click = "Demo slide"
+
+[[steps]]
+key = "Delete"
+expect = { slides = ["Demo multiplex", "Demo slide"] }
+see = ["Remove 1 slide from the project?"]
+not_see = ["needs an open slide"]
+
+[[steps]]
+click = "Remove"
+expect = { slides = ["Demo multiplex"], open = "Demo multiplex" }

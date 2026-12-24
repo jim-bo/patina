@@ -707,8 +707,10 @@ fn register(r: &mut Registry) {
             Menu::Analyze,
             |v| {
                 if let Some(d) = v.detections_mut() {
-                    let s = d.cell_selection().complement();
-                    d.set_cell_selection(s);
+                    // One never set has no rows to turn over yet.
+                    let mut s = d.cell_selection().clone();
+                    s.resize(d.len());
+                    d.set_cell_selection(s.complement());
                 }
             },
         )

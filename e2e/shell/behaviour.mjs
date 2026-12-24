@@ -132,6 +132,186 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "MENU-1",
+    title: "Find anything closes once Enter has run what it found",
+    async play(t) {
+      const before = (await t.look()).view[2];
+      await t.button("Find anything").click();
+      await t.page.keyboard.type("zoom in");
+      await t.page.keyboard.press("Enter");
+      await t.until("the slide is closer", async () => (await t.look()).view[2] > before);
+      await t.page.waitForTimeout(300);
+      check(!(await t.page.getByRole("dialog", { name: "Find anything" }).isVisible()), "Find anything is open again");
+    },
+  },
+  {
+    rule: "MENU-1",
+    title: "Find anything lists what works here, and says what needs the Mac app",
+    async play(t) {
+      const box = t.page.getByRole("textbox", { name: "Find anything" });
+      const listed = new Map();
+      await t.button("Find anything").click();
+      for (const menu of ["file", "edit", "view", "annotate", "analyze", "compare", "review", "go"]) {
+        await box.fill(menu);
+        for (const [name, why] of await t.page.locator(".palette [role=option]").evaluateAll((all) => all.map((e) => [e.querySelector("span").innerText, e.querySelector("small")?.innerText ?? null]))) listed.set(name, why);
+      }
+      await t.page.keyboard.press("Escape");
+      for (const name of ["Viewer state", "List layers", "Set covered edges", "Toggle channel 9", "Close project", "Projects", "Notes panel", "Datasets", "Cell detection…", "Overview map"]) check(!listed.has(name), `${name} is listed`);
+      for (const name of ["Open demo slide", "Slide library", "Trash…"]) same("Needs the Mac app", listed.get(name), name);
+    },
+  },
+  ...[["File and Edit", ["File", "Edit"]], ["View", ["View"]], ["Annotate and Review", ["Annotate", "Review"]], ["Analyze", ["Analyze"]], ["Compare", ["Compare"]]].map(([said, menus]) => ({
+    rule: "MENU-1",
+    title: `whatever Find anything lists from ${said} runs on the slide the page shows`,
+    async play(t) {
+      const wrong = await t.page.evaluate(async (menus) => {
+        const where = () => { const p = window.patina.page(); return String([p.place.slide, p.place.project, p.at, p.place.browser, location.hash.split("?")[0]]); };
+        const before = where(), wrong = [];
+        for (const { command, title } of window.patina.tools().filter((c) => menus.includes(c.menu) && !(c.inputSchema?.required ?? []).length)) {
+          const c = window.patina.page().commands.find((c) => c.id === command);
+          if (!c || c.reason || c.listed === false) continue;
+          const why = await window.patina.act(command, {}).then(() => "", (e) => String(e?.message ?? e));
+          // Nothing picked, say, is an answer. Not being there is not.
+          if (/not available|no command/i.test(why)) wrong.push(`${title}: ${why}`);
+          if (where() !== before) wrong.push(`${title}: from ${before} to ${where()}`);
+        }
+        return wrong;
+      }, menus);
+      same([], wrong, "these don't work in the page");
+    },
+  })),
+  {
+    rule: "PANE-1",
+    title: "in Compare the zoom number and the overview map are the active pane's",
+    async play(t) {
+      await t.compare();
+      const number = () => t.page.locator(".zoom span").first().innerText();
+      const map = () => t.page.locator("button.overview").getAttribute("aria-label");
+      const box = await t.page.locator("#patina").boundingBox();
+      await t.page.mouse.click(box.x + box.width * 0.85, box.y + box.height * 0.5);
+      await t.until("the map is the right slide's", async () => (await map()).includes("H&E"));
+      const [before, zooms] = [await number(), (await t.look()).zooms];
+      await t.button("Zoom in").click();
+      await t.button("Zoom in").click();
+      await t.until("the number follows the right slide", async () => (await number()) !== before);
+      const after = (await t.look()).zooms;
+      same(zooms[0], after[0], "the left slide's zoom");
+      check(after[1] > zooms[1], "the right slide is closer");
+      const centres = () => t.run("compare.state").then((c) => c.panes.map((p) => p.center_px ?? p.center));
+      const from = await centres();
+      const overview = await t.page.locator("button.overview").boundingBox();
+      await t.page.mouse.click(overview.x + overview.width * 0.7, overview.y + overview.height * 0.7);
+      await t.until("the map moves the right slide", async () => String((await centres())[1]) !== String(from[1]));
+      same(from[0], (await centres())[0], "the left slide's place");
+    },
+  },
+  {
+    rule: "CTRL-1",
+    title: "a channel's two handles can be parted again wherever they meet",
+    async play(t) {
+      const range = t.page.locator(".range").first();
+      const ends = () => range.locator("input").evaluateAll((all) => all.map((e) => +e.value));
+      const box = await range.boundingBox();
+      const x = (v) => box.x + 7.5 + (v / 1000) * (box.width - 15);
+      const y = box.y + 8.5;
+      const drag = async (from, to) => {
+        await t.page.mouse.move(x(from), y);
+        await t.page.mouse.down();
+        await t.page.mouse.move(x((from + to) / 2), y, { steps: 5 });
+        await t.page.mouse.move(x(to), y, { steps: 5 });
+        await t.page.mouse.up();
+        await t.page.waitForTimeout(300);
+      };
+      for (const at of [1000, 500]) {
+        let [low, high] = await ends();
+        await drag(high, at);
+        const top = (await ends())[1];
+        await drag(low, Math.min(1000, at + 100));
+        [low, high] = await ends();
+        check(high - low < 5, `black stops at full colour: ${[low, high]}`);
+        check(Math.abs(high - top) < 5, `full colour stays at ${top}: ${high}`);
+        await drag(high, 200);
+        [low, high] = await ends();
+        check(Math.abs(low - 200) < 20 && Math.abs(high - top) < 5, `black comes back from ${top}: ${[low, high]}`);
+        const shown = await t.page.evaluate(() => { const c = window.patina.page().slide.display.channels.find((c) => c.visible); return c.min < c.max; });
+        check(shown, "black is below full colour");
+      }
+    },
+  },
+  {
+    rule: "CTRL-4",
+    title: "a channel's handles sit on its line on a phone",
+    size: PHONE,
+    async play(t) {
+      await t.task("Look");
+      const [line, thumb] = await t.page.locator(".range").first().evaluate((r) => {
+        const line = getComputedStyle(r, "::after"), input = getComputedStyle(r.querySelector("input"));
+        return [parseFloat(line.top) + parseFloat(line.height) / 2, parseFloat(input.top) + parseFloat(input.height) / 2];
+      });
+      check(Math.abs(line - thumb) < 1, `the line is at ${line}, the handles at ${thumb}`);
+    },
+  },
+  {
+    rule: "MSG-3",
+    title: "the Cells card says that the cells are loading, not that there are none",
+    async play(t) {
+      await t.task("Cells");
+      await t.run("analysis.detect", { detector: "tiny-stardist", rect: [20000, 15000, 4000, 3000] });
+      await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
+      await t.still();
+      await t.page.waitForTimeout(1500);
+      let go;
+      const held = new Promise((r) => (go = r));
+      await t.page.route(/\/detections/, async (r) => { await held; await r.continue(); });
+      await t.page.reload();
+      await t.page.getByRole("navigation", { name: "Task" }).waitFor({ timeout: 40000 });
+      await t.task("Cells");
+      await t.page.getByText("Loading the cells on this slide").waitFor({ timeout: 40000 });
+      check(!(await t.page.getByText("No cells on this slide").isVisible()), "it says there are none");
+      go();
+      await t.until("the cells are there", async () => (await t.look()).cells > 0, 40000);
+    },
+  },
+  {
+    rule: "VIEW-3",
+    title: "Esc clears the cells you picked, from the canvas or a button",
+    async play(t) {
+      await t.task("Cells");
+      await t.run("analysis.detect", { detector: "tiny-stardist", rect: [20000, 15000, 4000, 3000] });
+      await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
+      const picked = () => t.page.evaluate(() => window.patina.page().slide.cells_selected);
+      // With none picked, Invert picks them all.
+      await t.page.evaluate(() => window.patina.act("selection.invert"));
+      await t.until("every cell is picked", async () => (await picked()) === (await t.look()).cells);
+      await t.page.keyboard.press("Escape");
+      await t.until("none is picked", async () => (await picked()) === 0);
+    },
+  },
+  {
+    rule: "MSG-4",
+    title: "a link to a slide or project that isn't there says so, shows no other slide, and leads back",
+    async play(t) {
+      const back = await t.page.evaluate(() => location.hash);
+      const project = back.match(/projects\/([^/]+)/)[1];
+      const go = (hash) => t.page.evaluate((h) => (location.hash = h), hash);
+      await go(`#/projects/${project}/slides/999`);
+      await t.page.getByRole("heading", { name: "This slide isn't here" }).waitFor();
+      const cover = await t.page.evaluate(() => { const e = document.elementFromPoint(innerWidth / 2, innerHeight * 0.8); return !!e.closest(".missing"); });
+      check(cover, "the slide before is still in view");
+      check(!(await t.page.getByText("no slide 999").isVisible()), "the server's own words are shown");
+      await t.page.getByRole("link", { name: /^All slides in/ }).last().click();
+      await t.page.getByRole("link", { name: "Multiplex" }).waitFor();
+      await go("#/projects/nope/slides/1");
+      await t.page.getByRole("heading", { name: "This project isn't here" }).waitFor();
+      await go("#/projects/nope");
+      await t.page.getByRole("heading", { name: "This project isn't here" }).waitFor();
+      // And the slide that was open is still there to go back to.
+      await go(back);
+      await t.until("the slide is back", async () => (await t.look()).open === "Multiplex");
+      check(!(await t.page.locator(".missing").isVisible()), "the message is still up");
+    },
+  },
+  {
     rule: "UNDO-1",
     title: "Undo takes back a shape, and Redo brings it back",
     async play(t) {

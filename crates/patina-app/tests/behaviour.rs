@@ -680,6 +680,9 @@ behaviours! {
     undo_takes_back_the_last_change
     undo_brings_back_a_deleted_dataset
     undo_brings_back_cleared_cells
+    view_escape_clears_picked_cells
+    nav_opening_the_open_project_closes_nothing
+    project_delete_key_asks_to_remove
     undo_takes_back_a_decision_on_a_finding
     undo_menu_names_the_change
     undo_deleting_a_tag_asks_first

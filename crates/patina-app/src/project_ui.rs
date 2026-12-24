@@ -674,7 +674,7 @@ fn slide_menu(ui: &mut Ui, p: &mut Session, id: &str, pending: &mut Vec<Edit>) {
         .button(format!("Remove from {}…", p.words().container))
         .clicked()
     {
-        p.ui.confirm_remove = Some(p.selection.clone());
+        p.ask_to_remove_selected();
         ui.close();
     }
 }

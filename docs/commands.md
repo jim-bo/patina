@@ -127,7 +127,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `edit.paste` | Paste | yes |  |  | Paste annotations (GeoJSON) from the clipboard onto the open slide. Ids already present get new ids. |
 | `edit.delete` | Delete selected | yes |  |  | Delete annotations (the selection by default). Locked ones are kept unless force is set. |
 | `edit.select-all` | Select all annotations |  |  |  | Select every annotation. |
-| `edit.escape` | Cancel |  |  | not an MCP tool | Step back once: drop the shape being drawn; with none, put the drawing tool down; with the Move tool in hand, clear the selection. |
+| `edit.escape` | Cancel |  |  | not an MCP tool | Step back once: drop the shape being drawn; with none, put the drawing tool down; with the Move tool in hand, clear the selection, of annotations and of cells. |
 
 ## `embedding`
 

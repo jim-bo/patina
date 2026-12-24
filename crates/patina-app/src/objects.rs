@@ -11,6 +11,7 @@ use patina_api::{
     Tool, Value, Viewer, json,
 };
 use patina_core::Action as Permission;
+use patina_core::explore::CellSet;
 use patina_core::geojson;
 
 /// `objects.add`: one annotation from a shape and its properties.
@@ -487,14 +488,23 @@ pub fn register(r: &mut Registry) {
                 }
                 if v.tool() != Tool::Move {
                     v.set_tool(Tool::Move);
-                } else if let Some(s) = v.annotations_mut() {
+                    return;
+                }
+                if let Some(s) = v.annotations_mut() {
                     s.clear_selection();
+                }
+                let picked = |d: &patina_core::Detections| d.selected().is_some() || d.cell_selection().count() > 0;
+                if v.detections().is_some_and(picked)
+                    && let Some(d) = v.detections_mut()
+                {
+                    d.select(None);
+                    d.set_cell_selection(CellSet::new(d.len()));
                 }
             },
         )
         .shortcut(none, Key::Escape)
         .hidden()
-        .describe("Step back once: drop the shape being drawn; with none, put the drawing tool down; with the Move tool in hand, clear the selection."),
+        .describe("Step back once: drop the shape being drawn; with none, put the drawing tool down; with the Move tool in hand, clear the selection, of annotations and of cells."),
     );
 
     // ---- Tools ----

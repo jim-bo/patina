@@ -1,0 +1,16 @@
+rule = "NAV-1"
+title = "Clicking the project you have open goes there, and its slide stays open"
+issue = 465
+start = "multiplex"
+
+[[steps]]
+click = "Home"
+expect = { place = "home" }
+
+[[steps]]
+run = { command = "project.open", args = { path = "My study" } }
+expect = { place = "projects", open = "Demo multiplex" }
+
+[[steps]]
+click = "Viewer"
+expect = { place = "viewer", open = "Demo multiplex" }

@@ -663,9 +663,23 @@ fn headers_and_lens_use_the_projects_names() {
             json!({"mode": "registered", "pane": pane, "at": [2000.0, 2000.0]}),
         );
         settle(&mut h);
-        assert!(painted(&h, "1: Case 1 mIF  ·  link"), "the pane header");
+        for name in ["Left: Case 1 H&E", "Right: Case 1 mIF"] {
+            assert!(painted(&h, name), "each side says which slide it is");
+        }
         assert!(painted(&h, &format!("{other}\n")), "the lens's label");
     }
+
+    // How they move is said in words, and only while they move together.
+    run(&mut h, "compare.link-off", json!({}));
+    settle(&mut h);
+    assert!(
+        !painted(&h, "mIF\nMoves"),
+        "nothing on a slide that moves alone"
+    );
+    run(&mut h, "compare.link-physical", json!({}));
+    settle(&mut h);
+    let moves = "Right: Case 1 mIF\nMoves to the same position";
+    assert!(painted(&h, moves), "the words for moving together");
 
     run(&mut h, "compare.overlay", json!({"slide": multiplex}));
     let s = run(&mut h, "compare.state", json!({}));
