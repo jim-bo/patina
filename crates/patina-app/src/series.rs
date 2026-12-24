@@ -801,6 +801,8 @@ impl SeriesView {
             "modality": s.modality,
             "slice": self.index,
             "slices": s.slices.len(),
+            // Whether outlines on it can be measured.
+            "pixel_size": s.pixel_spacing.is_some(),
             "loaded": self.loaded_count(),
             "fetched": self.loaded.fetched.load(Ordering::Relaxed),
             "done": self.done(),
@@ -1316,10 +1318,10 @@ impl SeriesView {
         if in_view && tex.is_some() {
             let s = &self.all[self.current];
             // Findings go on top: they are the reader's own.
-            self.outlines
-                .paint(&painter.with_clip_rect(view), s, self.index, img);
-            self.marks
-                .paint(&painter.with_clip_rect(view), s, self.index, img);
+            let over = painter.with_clip_rect(view);
+            let published = self.outlines.paint(&over, s, self.index, img);
+            let marks = self.marks.paint(&over, s, self.index, img);
+            crate::series_names::paint(&over, marks.into_iter().chain(published));
         }
         self.hover = resp.hover_pos().and_then(|p| {
             let (x, y) = self.to_pixel(img, p)?;
@@ -1429,6 +1431,9 @@ impl SeriesView {
             bl.push(format!("Thick: {t:.1} mm"));
         }
         bl.push(format!("{} × {}", s.cols, s.rows));
+        if s.pixel_spacing.is_none() {
+            bl.push("Scan gives no pixel size".to_owned());
+        }
         if s.skipped > 0 {
             bl.push(format!("{} other images not shown", s.skipped));
         }

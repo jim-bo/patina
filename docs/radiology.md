@@ -91,7 +91,8 @@ When a patient has a scan, **Look** starts with their findings.
 
 An outline on a slide is an ordinary annotation, so it exports and is
 measured like any other. An outline on a scan is on one slice, and its size
-is the longest distance across it. A finding says that two outlines are the
+is the longest distance across it. A scan whose files give no pixel size says
+so, and outlines on it have no size. A finding says that two outlines are the
 same thing, not that the images are aligned. Anyone who can annotate in the
 project can add findings; a view-only site shows them. The desktop app does
 not show them yet.
@@ -113,7 +114,8 @@ the nodules. They are drawn on every slice they cover and listed under
 **Published outlines** with where they come from, how they were made and their
 licence. A click on a structure goes to the slice that shows most of it, the eye
 (a box in the desktop app) hides it, and the slice bar carries a line in its
-colour along the slices it is on.
+colour along the slices it is on. A name with no room beside its outline, on
+these or on findings, is left to the list.
 
 - **In the desktop app** they come with a scan opened from the Data catalog.
   12,065 of the catalog's scans have outlines that people drew or corrected, from
@@ -136,7 +138,8 @@ where something is, with a point (a small ring) or a short line.
 `series.outlines` shows a file of either format on the open scan, from a path
 (desktop) or an IDC series (`idc:UUID`, or `idc-nc:UUID` for one whose licence
 rules out commercial use), so an agent can do it too. Its slices must be the
-scan's own: outlines made on another scan, in another orientation, or with
+scan's own: outlines made on another scan, in another orientation, on a scan
+that gives no pixel size, or with
 shades instead of edges (a fractional segmentation) are refused with the reason.
 Outlines in a project's own DICOM archive are not read yet. Ones that only a
 program made are left out of the desktop's list for now.

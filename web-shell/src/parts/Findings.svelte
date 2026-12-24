@@ -3,7 +3,7 @@
   // image it is marked on. The one picked opens: its name, the images it
   // is not on yet, delete (which asks first: nothing brings a finding back,
   // nor an outline on a scan).
-  import { findings, mine, imageOf, sizeOf, gone, pick, goTo, draw, drawOn, change, remove, removeMark, without, SHAPES } from "../lib/findings.svelte.js";
+  import { findings, mine, imageOf, sizeOf, gone, pick, goTo, draw, drawOn, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
   import { flip } from "../lib/flip.svelte.js";
   import { route } from "../lib/router.svelte.js";
   import Icon from "./Icon.svelte";
@@ -72,6 +72,7 @@
     {/each}
   </ul>
 {:else}<p class="facts">Nothing marked yet. A finding can be outlined on the scan and on the slide, and stays one entry.</p>{/if}
+{#if unmeasured()}<p class="facts">This scan gives no pixel size, so outlines on it have no size.</p>{/if}
 {#if findings.canAdd}
   <div class="newfinding">
     <div class="seg" role="group" aria-label="Shape to draw">
