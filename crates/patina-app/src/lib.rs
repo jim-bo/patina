@@ -6,6 +6,7 @@ pub mod access;
 mod actions;
 mod analysis;
 mod annotate;
+mod ask;
 mod automation;
 mod blackout;
 mod builtin;

@@ -36,6 +36,7 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
                         keeps running when clients disconnect
   --headless            no window: render offscreen (with --mcp, --mcp-http or --automation)
   --record-guide ID OUT.gif  play a guided demo (guides/) offscreen and save it as a GIF
+  --follow              let agents move the window without asking (Follow starts on)
   --size WxH            headless canvas size in points (default 1280x800)";
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -122,6 +123,7 @@ fn main() -> eframe::Result {
         ..StartOptions::default()
     };
     let mut headless = false;
+    let mut follow = false;
     let mut record: Option<(String, std::path::PathBuf)> = None;
     let mut size = [1280.0f32, 800.0];
     let mut adjust = patina_core::DisplayAdjust::default();
@@ -199,6 +201,7 @@ fn main() -> eframe::Result {
                 }));
             }
             Some("--headless") => headless = true,
+            Some("--follow") => follow = true,
             Some("--record-guide") => match (args.next(), args.next()) {
                 (Some(id), Some(out)) => {
                     record = Some((id.to_string_lossy().into_owned(), out.into()));
@@ -232,6 +235,9 @@ fn main() -> eframe::Result {
         }
     }
     opts.adjust = Some(adjust);
+    // Someone is at the window, so agents ask before they move it. The
+    // automation port drives tests.
+    opts.agents_ask = !headless && !follow && opts.automation_port.is_none();
     opts.config_dir = patina_app::default_config_dir();
 
     #[cfg(feature = "headless")]

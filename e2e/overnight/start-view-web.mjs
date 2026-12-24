@@ -116,16 +116,16 @@ try {
   await page.waitForFunction(() => window.patina, null, { timeout: 120000 });
   await page.evaluate(() => window.patina.ready);
   await waitFor(page, async () => (await window.patina.run("server.list"))[0]?.signed_in);
-  await page.evaluate(([o, p]) => window.patina.run("server.open-project", { server: o, project: p }), [origin, pid]);
+  await page.evaluate(([o, p]) => window.patina.act("server.open-project", { server: o, project: p }), [origin, pid]);
   for (const [w, h] of SIZES) {
     await page.setViewportSize({ width: w, height: h });
     for (const [name, , id] of slides) {
       const label = `${name} at ${w}x${h}`;
       console.log(label);
       // Back to the project browser first, so every slide opens fresh.
-      await page.evaluate(() => window.patina.run("project.browser"));
+      await page.evaluate(() => window.patina.act("project.browser"));
       await page.waitForTimeout(300);
-      await page.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), id);
+      await page.evaluate((s) => window.patina.act("project.open-slide", { slide: s }), id);
       await waitFor(page, async (s) => {
         const st = await window.patina.state();
         return st.slide && st.project?.open_slide === s && !st.project.browser && st.zoom;

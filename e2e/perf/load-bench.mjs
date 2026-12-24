@@ -147,7 +147,7 @@ try {
           x = Math.min(W * 0.8, Math.max(W * 0.2, x));
           if (!busy) {
             busy = true;
-            patina.run("view.set", { center: [x, c[1]], zoom }).finally(() => (busy = false));
+            patina.act("view.set", { center: [x, c[1]], zoom }).finally(() => (busy = false));
           }
           if (++tick % 30 === 0) {
             patina.state().then((s) => {
@@ -168,7 +168,7 @@ try {
         const ht0 = performance.now();
         let hprev = ht0;
         let answered = null;
-        patina.run("go.home", {}).then(() => (answered = +((performance.now() - ht0) / 1000).toFixed(2)));
+        patina.act("go.home", {}).then(() => (answered = +((performance.now() - ht0) / 1000).toFixed(2)));
         await new Promise((resolve) => {
           function f(now) {
             hd.push(+(now - hprev).toFixed(1));

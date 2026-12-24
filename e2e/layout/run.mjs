@@ -128,8 +128,8 @@ async function appReady(page) {
   await waitFor(page, async () => (await window.patina.run("server.list"))[0]?.signed_in, undefined, 120000);
 }
 async function openSlide(page, slide) {
-  await page.evaluate(([o, p]) => window.patina.run("server.open-project", { server: o, project: p }), [origin, seed.main.project]);
-  await page.evaluate((s) => window.patina.run("project.open-slide", { slide: s }), slide);
+  await page.evaluate(([o, p]) => window.patina.act("server.open-project", { server: o, project: p }), [origin, seed.main.project]);
+  await page.evaluate((s) => window.patina.act("project.open-slide", { slide: s }), slide);
   await settle(page);
 }
 
@@ -263,7 +263,7 @@ async function functionalFlows(page) {
     );
     check(added, "objects.add returned nothing");
     // Closing the project saves what is unsaved, as leaving the page does.
-    await page.evaluate(() => window.patina.run("project.close"));
+    await page.evaluate(() => window.patina.act("project.close"));
     let after = before;
     for (let i = 0; i < 100 && after === before; i++) {
       await new Promise((r) => setTimeout(r, 200));
@@ -275,7 +275,7 @@ async function functionalFlows(page) {
   });
 
   await flow("the address bar follows the view, and reload returns to it", async () => {
-    await page.evaluate(() => window.patina.run("view.set", { center: [20000, 15000], zoom: 0.1 }));
+    await page.evaluate(() => window.patina.act("view.set", { center: [20000, 15000], zoom: 0.1 }));
     await page.waitForFunction(() => /view=20000,15000,0\.1/.test(location.hash), null, { timeout: 10000 });
     await page.reload();
     await appReady(page);

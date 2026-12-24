@@ -77,6 +77,9 @@ only = ["compare.active"]
   `state.get` returns, plus `place`, `compare`, `slides` (the project's, by name)
   and `open` (the one in the main pane). `see` and
   `not_see` are words on screen.
+- `agents_ask = true`, beside `start`, starts with Follow off as the app does.
+  A `run` with `agent = true` then goes through the agents' queue, and `told` has
+  words of the answer the agent got, or `""` while it must still be waiting.
 - `only` lists all that may change. Anything else that does fails the test,
   which is how a click that quietly does more than it says is caught. Use it
   wherever the step has no wider effect.

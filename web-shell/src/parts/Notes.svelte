@@ -52,6 +52,9 @@
 </script>
 
 <div class="notes">
+  {#if !viewOnly()}
+    <label class="check"><input type="checkbox" checked={viewer.page?.follow} onchange={(e) => act("notes.follow", { on: e.currentTarget.checked })} /> Let agents move my screen (Follow)</label>
+  {/if}
   {#if !sessions.length}
     <p class="facts">No agent notes on this slide. When an agent reads the slide through Patina's MCP tools, what it says and finds shows here, with numbered pins on the slide.</p>
   {:else}
@@ -60,9 +63,6 @@
         {data.proposed_findings ? `${data.proposed_findings} finding${data.proposed_findings === 1 ? "" : "s"} to check` : "Nothing to check"}{data.open_questions ? ` · ${data.open_questions} question${data.open_questions === 1 ? "" : "s"} for you` : ""}
       </p>
     </div>
-    {#if !viewOnly()}
-      <label class="check"><input type="checkbox" checked={data.follow} onchange={(e) => act("notes.follow", { on: e.currentTarget.checked }).then(() => run("notes.list", {}).then((d) => (data = d)))} /> Follow the agent's view</label>
-    {/if}
     {#each sessions as s (s.id)}
       <section class="session" aria-label={`Notes from ${s.agent}`}>
         <div class="who">
