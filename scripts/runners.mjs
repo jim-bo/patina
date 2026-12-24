@@ -15,28 +15,27 @@
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-/** Job -> what `runs-on` gets. */
-export const GITHUB = {
-  lint: "ubuntu-latest",
-  test: "ubuntu-latest",
-  register: "ubuntu-latest",
-  app: "ubuntu-latest",
-  mac: "macos-latest",
-};
-
-// Each job has a cache volume of its own, because the last job to finish
-// replaces the whole volume. Together these fit the 32 Linux and 12 macOS
-// processors Namespace's smallest plan runs at once.
-const volume = (machine, tag) => [`nscloud-${machine}-with-cache`, `nscloud-cache-tag-patina-${tag}`, "nscloud-cache-size-20gb"];
-export const NAMESPACE = {
-  lint: volume("ubuntu-26.04-amd64-4x8", "lint"),
-  test: volume("ubuntu-26.04-amd64-8x16", "test"),
-  register: volume("ubuntu-26.04-amd64-4x8", "register"),
-  app: volume("ubuntu-26.04-amd64-8x16", "app"),
-  mac: volume("macos-tahoe-arm64-6x14", "mac"),
-};
 /** Machines that share the app's tests: fewer on Namespace, but larger. */
 export const APP_MACHINES = { github: 4, namespace: 2 };
+const MAC_MACHINES = 4; // macShares() in test-plan.mjs
+
+/** Job -> what `runs-on` gets. A job of several machines has a number each. */
+const jobs = (linux, mac) => ({
+  ...Object.fromEntries(["lint", "test", "register"].map((job) => [job, linux(job)])),
+  ...Object.fromEntries([1, 2, 3, 4].slice(0, APP_MACHINES.github).map((n) => [`app${n}`, linux("app", n)])),
+  ...Object.fromEntries(Array.from({ length: MAC_MACHINES }, (_, i) => [`mac${i + 1}`, mac("mac", i + 1)])),
+});
+export const GITHUB = jobs(() => "ubuntu-latest", () => "macos-latest");
+
+// Each machine has a cache volume of its own, because the last job to finish
+// replaces the whole volume. A pull request's Linux machines together fit the
+// 32 processors Namespace's smallest plan runs at once.
+const SHAPES = { lint: "4x8", test: "8x16", register: "4x8", app: "8x16" };
+const volume = (machine, tag) => [`nscloud-${machine}-with-cache`, `nscloud-cache-tag-patina-${tag}`, "nscloud-cache-size-20gb"];
+export const NAMESPACE = jobs(
+  (job, n = "") => volume(`ubuntu-26.04-amd64-${SHAPES[job]}`, `${job}${n}`),
+  (job, n) => volume("macos-tahoe-arm64-6x14", `${job}${n}`),
+);
 
 /** "namespace" or "github", for the variable's value on a day. */
 export function choose(until, today) {

@@ -9,8 +9,9 @@ runs:
     - uses: namespacelabs/nscloud-cache-action@v1
       with:
         cache: rust
+    # Patina's own crates too, not only the dependencies. The job calls
+    # `scripts/source-times.sh save` once everything is compiled.
     - shell: bash
       run: |
-        du -sh target ~/.cargo/registry 2>/dev/null || true
-        nproc
-        df -h /cache | tail -1
+        scripts/source-times.sh restore
+        du -sh target ~/.cargo/registry || true

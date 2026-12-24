@@ -37,7 +37,7 @@ export const RULES = [
   // Builds, dependencies and the checks themselves.
   { match: /^(Cargo\.(toml|lock)|deny\.toml|rust-toolchain.*)$/, needs: ["everything"] },
   { match: /^(\.cargo|\.config|\.github)\//, needs: ["everything"] },
-  { match: /^scripts\/(test-plan.*|runners.*|ci-test-services\.sh|orthanc-test\.json|slurm-test-cluster\.sh)$/, needs: ["everything"] },
+  { match: /^scripts\/(test-plan.*|runners.*|source-times.*|ci-test-services\.sh|orthanc-test\.json|slurm-test-cluster\.sh)$/, needs: ["everything"] },
   // Pages that tests compare with the code.
   { match: /^docs\/commands\.md$/, needs: ["patina-app"] },
   { match: /^docs\/design\.md$/, needs: ["patina-app"] },
