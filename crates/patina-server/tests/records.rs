@@ -1550,7 +1550,9 @@ async fn a_slide_removed_while_it_changes_leaves_nothing(
                     9 => s.tag_slides(&p, one, &["t".into()], &[]).await,
                     _ => s.remove_slides(&p, one).await.map(|_| ()),
                 };
-                assert!(done.is_ok() || is_not_found(done));
+                if let Err(e) = done {
+                    assert!(matches!(e, PatinaError::NotFound(_)), "change {i}: {e}");
+                }
             }
         })
         .await;
