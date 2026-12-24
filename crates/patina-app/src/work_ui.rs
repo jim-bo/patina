@@ -904,11 +904,22 @@ fn progress_args(server: &str, p: &Progress, extra: serde_json::Value) -> serde_
     a
 }
 
+/// Whether a project of this computer offers **Set up workflow…**. The
+/// library does PHI review without a run, so there is nothing to set up
+/// until other (experimental) templates are offered.
+pub fn can_set_up() -> bool {
+    patina_core::workflow::offered()
+        .iter()
+        .any(|t| t.runnable() && t.id != patina_core::workflow::PHI_REVIEW)
+}
+
 /// The workflows, one after another.
 fn progress_list(ui: &mut Ui, server: &str, p: &Progress, pending: &mut Vec<Edit>) {
     let args = |extra: serde_json::Value| progress_args(server, p, extra);
     if p.workflows.is_empty() {
-        ui.weak(if server == "local" {
+        ui.weak(if server == "local" && !can_set_up() {
+            "No workflow set up yet."
+        } else if server == "local" {
             "No workflow set up yet. Use Set up workflow… in Details to run one on this project's slides."
         } else {
             "No review set up yet. Use Set up review… to hand the cases out."

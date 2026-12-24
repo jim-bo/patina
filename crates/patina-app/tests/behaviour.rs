@@ -677,6 +677,7 @@ behaviours! {
     pane_names_are_the_projects
     undo_brings_back_a_shape
     undo_takes_back_a_tag
+    undo_takes_back_found_cells
     undo_takes_back_the_last_change
     undo_brings_back_a_deleted_dataset
     undo_brings_back_cleared_cells
@@ -692,6 +693,7 @@ behaviours! {
     dialog_escape_cancels
     message_error_stays
     message_kind_is_not_read_from_its_words
+    message_nothing_to_review_is_news
     message_tile_error_says_what_to_do
     menu_greyed_item_says_why
     agent_moves_the_view_only_with_follow
@@ -710,6 +712,7 @@ behaviours! {
     compare_failed_registration_says_so
     compare_registration_can_be_cancelled
     compare_card_says_register
+    compare_comes_back_as_it_was
     project_remove_slides_asks_first
     review_decision_opens_the_next_case
     message_tile_error_goes_with_the_slide

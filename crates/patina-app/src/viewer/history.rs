@@ -21,9 +21,9 @@ use crate::viewer::Viewer;
 /// Most steps kept, and most of those with a class for every cell.
 const STEPS: usize = 100;
 const CELL_STEPS: usize = 20;
-/// Most of those that keep cells that were cleared, with their outlines and
+/// Most of those that keep other cells, with their outlines and
 /// measurements.
-const CLEARED_STEPS: usize = 3;
+const SWAPPED_STEPS: usize = 3;
 
 /// Changes with the same name less than this many seconds apart, or while
 /// the mouse is down, are one step: a slider moved, a colour picked.
@@ -50,10 +50,10 @@ enum What {
         to: Box<Marks>,
         now: Box<Marks>,
     },
-    /// Cells that were taken off the slide.
-    Cleared {
+    /// Cells that were found, measured or taken off the slide.
+    Swapped {
         slide: Weak<dyn TileSource>,
-        /// What the slide had, or once undone, what was left of it.
+        /// What the slide had, or once undone, what it had after.
         to: Box<Detections>,
         now: Box<Marks>,
     },
@@ -111,7 +111,7 @@ impl State {
         match &s.what {
             What::Look { slide, .. } => self.shown_at(slide).is_some(),
             What::Cells { slide, .. }
-            | What::Cleared { slide, .. }
+            | What::Swapped { slide, .. }
             | What::Finding { slide, .. } => self.slide.as_ref().is_some_and(|s| is(s, slide)),
             What::Project { project, .. } => self.this_project().as_ref() == Some(project),
         }
@@ -218,14 +218,12 @@ impl State {
         h.done.retain(|s| match &s.what {
             What::Look { slide, .. }
             | What::Cells { slide, .. }
-            | What::Cleared { slide, .. }
+            | What::Swapped { slide, .. }
             | What::Finding { slide, .. } => slide.strong_count() > 0,
             What::Project { .. } => true,
         });
         keep(&mut h.done, CELL_STEPS, |w| matches!(w, What::Cells { .. }));
-        keep(&mut h.done, CLEARED_STEPS, |w| {
-            matches!(w, What::Cleared { .. })
-        });
+        keep_swapped(&mut h.done);
         if h.done.len() > STEPS {
             h.done.remove(0);
         }
@@ -308,14 +306,19 @@ impl State {
     /// `removed` of the open slide's cells were taken off it; they were
     /// `before`.
     pub(super) fn remember_cleared(&mut self, before: Detections, removed: usize) {
+        self.remember_swapped(format!("Clear {}", cells(removed)), before);
+    }
+
+    /// The open slide got other cells, or other measurements; it had
+    /// `before`.
+    pub(super) fn remember_swapped(&mut self, label: String, before: Detections) {
         let Some(s) = &self.slide else { return };
-        let what = What::Cleared {
+        let what = What::Swapped {
             slide: Arc::downgrade(&s.source),
             to: Box::new(before),
             now: Box::new(s.detections.marks()),
         };
-        let cells = if removed == 1 { "cell" } else { "cells" };
-        self.add_step(format!("Clear {removed} {cells}"), what);
+        self.add_step(label, what);
     }
 
     /// The decision on finding `id` before a command that may change it.
@@ -439,7 +442,7 @@ impl State {
             }),
             // Like clearing them, this needs no right to save: without it
             // neither is saved.
-            What::Cleared { slide: _, to, now } => {
+            What::Swapped { slide: _, to, now } => {
                 let d = self.slide.as_mut().map(|s| &mut s.detections);
                 d.ok_or_else(|| "no slide is open".to_owned())
                     .and_then(|d| {
@@ -609,6 +612,39 @@ fn keep(steps: &mut Vec<Step>, most: usize, kind: fn(&What) -> bool) {
     {
         steps.remove(i);
     }
+}
+
+/// Keep the last few steps that hold other cells. What was done to the
+/// cells before the oldest can't be taken back once that is gone.
+fn keep_swapped(steps: &mut Vec<Step>) {
+    let swapped = |s: &Step| match &s.what {
+        What::Swapped { slide, .. } => Some(slide.clone()),
+        _ => None,
+    };
+    if steps.iter().filter_map(swapped).count() <= SWAPPED_STEPS {
+        return;
+    }
+    let Some((i, of)) = steps
+        .iter()
+        .enumerate()
+        .find_map(|(i, s)| Some((i, swapped(s)?)))
+    else {
+        return;
+    };
+    let mut at = 0;
+    steps.retain(|s| {
+        at += 1;
+        let on_cells = match &s.what {
+            What::Cells { slide, .. } | What::Swapped { slide, .. } => slide.ptr_eq(&of),
+            _ => false,
+        };
+        at > i + 1 || !on_cells
+    });
+}
+
+/// "1 cell", "155 cells".
+pub(super) fn cells(n: usize) -> String {
+    format!("{n} {}", if n == 1 { "cell" } else { "cells" })
 }
 
 /// The decision on a finding before a command ran.

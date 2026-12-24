@@ -32,7 +32,7 @@ use serde_json::Map;
 pub const REGION_OWNER: &str = "study";
 /// Class of AI shapes shown to the reader.
 pub const AI_CLASS: &str = "AI";
-const AI_COLOR: [u8; 3] = [236, 72, 153];
+const AI_COLOR: [u8; 3] = [0xb8, 0x92, 0xff];
 
 /// What the app gives the study commands.
 pub trait StudyHost: Viewer {

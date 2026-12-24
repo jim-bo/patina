@@ -7,7 +7,7 @@
 //!   (fluorescence) blobs by a fixed threshold and reports each as a
 //!   detection with its area and mean intensity. It needs no model file, so
 //!   it is also handy for tests. Because it is a detector, it appears in
-//!   Analyze > Cell detection, in `analysis.detect` and as an MCP tool
+//!   Analyze > Detect cells, in `analysis.detect` and as an MCP tool
 //!   choice with no further work.
 //! * a **command**, `example.class-counts`: counts detections per class and
 //!   can write the counts as CSV, which shows how a command takes JSON

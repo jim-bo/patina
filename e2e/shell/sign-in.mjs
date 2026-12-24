@@ -304,7 +304,7 @@ try {
 
     // Sign out from the account menu: back to the sign-in page.
     await page.locator(".acct > button").click();
-    await page.getByRole("menuitem", { name: /^Sign out/ }).click();
+    await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
     await page.getByRole("heading", { name: "Sign in to E2E Lab" }).waitFor({ timeout: 30000 });
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
   }

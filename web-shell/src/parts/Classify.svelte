@@ -22,7 +22,7 @@
     <summary>Classify by one measurement</summary>
     <div class="form">
       <label>Measurement
-        <select bind:value={by}>{#each measurements as m (m.name)}<option value={m.name}>{m.name}</option>{/each}</select>
+        <select bind:value={by}>{#each measurements as m (m.name)}<option value={m.name}>{m.name.replace("^2", "²")}</option>{/each}</select>
       </label>
       {#if stats}
         <label>Threshold <small>{num(stats.min)} to {num(stats.max)}, mean {num(stats.mean)}</small>

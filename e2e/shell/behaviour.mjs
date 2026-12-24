@@ -156,7 +156,7 @@ const BEHAVIOURS = [
         for (const [name, why] of await t.page.locator(".palette [role=option]").evaluateAll((all) => all.map((e) => [e.querySelector("span").innerText, e.querySelector("small")?.innerText ?? null]))) listed.set(name, why);
       }
       await t.page.keyboard.press("Escape");
-      for (const name of ["Viewer state", "List layers", "Set covered edges", "Toggle channel 9", "Close project", "Projects", "Notes panel", "Datasets", "Cell detection…", "Overview map"]) check(!listed.has(name), `${name} is listed`);
+      for (const name of ["Viewer state", "List layers", "Set covered edges", "Toggle channel 9", "Close project", "Projects", "Notes panel", "Datasets", "Detect cells…", "Overview map"]) check(!listed.has(name), `${name} is listed`);
       for (const name of ["Open demo slide", "Slide library", "Trash…"]) same("Needs the Mac app", listed.get(name), name);
     },
   },
@@ -381,6 +381,64 @@ const BEHAVIOURS = [
       await t.until("they are back", async () => (await t.look()).cells === cells);
     },
   },
+  {
+    rule: "UNDO-1",
+    title: "Undo takes back the cells just found, and then the change made before them",
+    async play(t) {
+      const act = (command, args) => t.page.evaluate(([c, a]) => window.patina.act(c, a), [command, args]);
+      const undoes = (what) => t.until(`Undo is for ${what}`, async () => new RegExp(what).test((await t.look()).undo), 60000);
+      await act("analysis.detect", { rect: [20000, 15000, 1500, 1000] });
+      await undoes("^Find");
+      const { cells } = await t.look();
+      await act("detections.classify", { measurement: "Nucleus: Area µm^2", threshold: 0, above: "Tumor" });
+      await undoes("^Classify");
+      await act("analysis.detect", { rect: [30000, 20000, 1500, 1000] });
+      await undoes("^Find");
+      check((await t.look()).cells > cells, "no more cells were found");
+      await t.page.keyboard.press("ControlOrMeta+z");
+      await undoes("^Classify");
+      same(cells, (await t.look()).cells, "the cells found last are still there");
+      await t.page.keyboard.press("ControlOrMeta+z");
+      await undoes("^Find");
+      await t.page.keyboard.press("ControlOrMeta+z");
+      await t.until("the first cells are gone too", async () => (await t.look()).cells === 0);
+    },
+  },
+  {
+    rule: "AI-1",
+    title: "a finding is purple until a person has decided",
+    async play(t) {
+      await t.run("notes.start", { title: "Screen" });
+      await t.run("notes.post", { kind: "finding", text: "Atypical nuclei", anchor: { region: [20000, 15000, 24000, 18000] } });
+      await t.task("Review");
+      const pin = () => t.page.locator(".notes .pin").evaluate((e) => getComputedStyle(e).backgroundColor);
+      await t.button("Accept").waitFor();
+      same("rgb(184, 146, 255)", await pin(), "the pin's colour");
+      await t.button("Accept").click();
+      await t.until("the pin is green", async () => (await pin()) === "rgb(95, 211, 141)");
+    },
+  },
+  {
+    rule: "PAR-1",
+    title: "Review on a phone leads to where the class is changed",
+    size: PHONE,
+    async play(t) {
+      await t.run("objects.add", { rectangle: [20000, 15000, 4000, 3000] });
+      await t.task("Review");
+      await t.button("Next annotation").click();
+      check(!(await t.page.getByText("on the right").isVisible()), "it points to the right, where nothing is");
+      await t.button("Change its class").click();
+      await t.page.getByRole("group", { name: "Class" }).waitFor();
+    },
+  },
+  {
+    rule: "WORD-2",
+    title: "Find anything shows the keys of this computer",
+    async play(t) {
+      const mac = /Mac/.test(await t.page.evaluate(() => navigator.platform));
+      same(mac ? "⌘K" : "Ctrl+K", await t.page.locator(".find kbd").innerText(), "its keys");
+    },
+  },
   ...[["a laptop", LAPTOP], ["a small laptop", SMALL], ["a phone", PHONE]].map(([on, size]) => ({
     rule: "MSG-2",
     title: `what the viewer says is in full view, clear of the overview map, on ${on}`,
@@ -441,6 +499,24 @@ const BEHAVIOURS = [
       await t.page.unroute("**/annotations", refuse);
       await t.draw({ down: 0.15, count: 2 });
       await t.until("both are saved", async () => (await t.stored()).length === 2);
+    },
+  },
+  {
+    rule: "VIEW-2",
+    title: "Compare has the slides, view and link it had when you left it",
+    async play(t) {
+      await t.compare();
+      await t.button("Each on its own").click();
+      await t.button("Zoom in").click();
+      await t.still();
+      const before = await t.look();
+      await t.task("Look");
+      await t.still();
+      await t.task("Compare");
+      await t.until("the right side is filled again", async () => (await t.look()).panes.join() === before.panes.join());
+      await t.still();
+      same(before.zooms, (await t.look()).zooms, "a side was zoomed");
+      same("true", await t.button("Each on its own").getAttribute("aria-pressed"), "Each on its own is not in use any more");
     },
   },
   {

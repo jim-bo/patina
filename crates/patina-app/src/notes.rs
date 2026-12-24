@@ -1382,19 +1382,20 @@ impl Extension for NotesCommands {
 // ---- the panel ----
 
 pub(crate) const AI: egui::Color32 = egui::Color32::from_rgb(0xb8, 0x92, 0xff);
-const FINDING: egui::Color32 = egui::Color32::from_rgb(0xff, 0x5a, 0x5a);
-const OBSERVATION: egui::Color32 = egui::Color32::from_rgb(0x4c, 0x8d, 0xff);
+const ATTENTION: egui::Color32 = egui::Color32::from_rgb(0xff, 0x5a, 0x5a);
+const PERSON: egui::Color32 = egui::Color32::from_rgb(0x4c, 0x8d, 0xff);
 const ACCEPTED: egui::Color32 = egui::Color32::from_rgb(0x5f, 0xd3, 0x8d);
 const REJECTED: egui::Color32 = egui::Color32::from_rgb(0x80, 0x87, 0x91);
 
-/// A note's colour on the canvas and in the panel.
+/// A note's colour on the canvas and in the panel: purple for what an agent
+/// says until a person has decided on it, whatever kind of note it is. The
+/// card says the kind in words.
 pub fn colour(n: &notes::Note) -> egui::Color32 {
-    match (n.kind, n.review.as_ref().map(|r| r.decision)) {
-        (_, Some(Decision::Accepted | Decision::Amended | Decision::Promoted)) => ACCEPTED,
-        (_, Some(Decision::Rejected)) => REJECTED,
-        (Kind::Finding, None) => FINDING,
-        (Kind::Question, _) => AI,
-        _ => OBSERVATION,
+    match n.review.as_ref().map(|r| r.decision) {
+        Some(Decision::Accepted | Decision::Amended | Decision::Promoted) => ACCEPTED,
+        Some(Decision::Rejected) => REJECTED,
+        None if n.by_person => PERSON,
+        None => AI,
     }
 }
 
@@ -1431,7 +1432,7 @@ pub fn panel(
         ui.heading("Notes");
         let p = set.proposed();
         if p > 0 {
-            badge(ui, &format!("{p} to review"), FINDING);
+            badge(ui, &format!("{p} to review"), ATTENTION);
         }
         let q = set.open_questions();
         if q > 0 {
@@ -1490,7 +1491,7 @@ pub fn panel(
                 ui.separator();
                 ui.horizontal_wrapped(|ui| {
                     if s.status == SessionStatus::Live {
-                        ui.label(egui::RichText::new("●").color(FINDING))
+                        ui.label(egui::RichText::new("●").color(ATTENTION))
                             .on_hover_text("Live");
                     }
                     ui.label(egui::RichText::new(&s.agent).strong());
@@ -1508,7 +1509,7 @@ pub fn panel(
                                 Some(by) => format!("{what} by {by}"),
                                 None => what.to_owned(),
                             };
-                            badge(ui, &text, FINDING);
+                            badge(ui, &text, ATTENTION);
                         }
                         SessionStatus::Live => {}
                     }
@@ -1904,4 +1905,27 @@ pub fn paint(
         painter.galley(pos + egui::vec2(8.0, 6.0), galley, egui::Color32::WHITE);
     }
     animating
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_an_agent_says_is_purple_until_a_person_decides() {
+        let note = |kind: &str, by_person: bool, decision: Option<&str>| -> egui::Color32 {
+            let review = decision.map(|d| json!({ "decision": d, "by": "someone" }));
+            let n = json!({
+                "id": "n1", "session": "s1", "kind": kind, "text": "Mitosis",
+                "author": "Agent", "by_person": by_person, "review": review,
+            });
+            colour(&serde_json::from_value(n).expect("a note"))
+        };
+        for kind in ["finding", "question", "observation", "summary"] {
+            assert_eq!(note(kind, false, None), AI, "{kind}");
+        }
+        assert_eq!(note("finding", false, Some("accepted")), ACCEPTED);
+        assert_eq!(note("finding", false, Some("rejected")), REJECTED);
+        assert_ne!(note("observation", true, None), AI);
+    }
 }

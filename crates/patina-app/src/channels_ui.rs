@@ -278,6 +278,7 @@ fn channel_row(
     stats: Option<&ChannelStats>,
 ) -> bool {
     let mut touched = false;
+    let black = d.min;
     let (lo, hi) = slider_bounds(d, pixel_type, stats);
     let label = info.label(index);
     ui.push_id(("channel", index), |ui| {
@@ -365,8 +366,14 @@ fn channel_row(
         )
         .changed();
     });
+    // The end that was moved stops short of the other, which stays.
     if d.max <= d.min {
-        d.max = d.min + if is_float(pixel_type) { 1e-3 } else { 1.0 };
+        let least = if is_float(pixel_type) { 1e-3 } else { 1.0 };
+        if d.min == black {
+            d.max = d.min + least;
+        } else {
+            d.min = d.max - least;
+        }
     }
     touched
 }

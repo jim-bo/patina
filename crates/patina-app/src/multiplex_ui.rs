@@ -59,7 +59,7 @@ impl MeasureRun {
     ) -> Result<Self, String> {
         use patina_analysis::compartments::{MeasureParams, objects_of};
         if dets.is_empty() {
-            return Err("no detections to measure: run Analyze > Cell detection first".into());
+            return Err("no detections to measure: run Analyze > Detect cells first".into());
         }
         let p = MeasureParams::from_args(args, &names)?;
         let (objects, ids) = objects_of(dets);
@@ -298,7 +298,7 @@ pub fn panel(
         ui.add(egui::ProgressBar::new(f).text("Measuring…"));
     }
     if dets.is_empty() {
-        ui.weak("No cells yet. Detect cells first (Analyze > Cell detection).");
+        ui.weak("No cells yet. Find them first: Analyze > Detect cells.");
         return edits;
     }
     let positivity = g.positivity(dets).ok();

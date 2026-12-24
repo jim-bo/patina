@@ -75,7 +75,7 @@ its `models` folder. It is, in order:
 
 Patina also finds model cards (`*.json` next to their weights) in folders
 given with `patina --models DIR` and in `PATINA_MODELS` (a path list), before
-the data folder. Analyze > Cell detection offers the download while no model
+the data folder. Analyze > Detect cells offers the download while no model
 is installed.
 
 ### Inference
@@ -122,22 +122,22 @@ rounding; check a few tiles against a CPU run before relying on it.
 ## Running it
 
 1. Open a slide and draw (or select) an area annotation.
-2. **Analyze > Cell detection…** Choose the model. For StarDist (H&E for
+2. **Analyze > Detect cells…** Choose the model. For StarDist (H&E for
    brightfield, fluorescence for multichannel; the nuclear channel defaults
    to DAPI or Hoechst by name) set the pixel size to run at, the
    probability threshold and how far to grow cells. For Cellpose-SAM set the
    typical cell diameter, the cytoplasm (or membrane) and nuclear channels
    on fluorescence slides, and the cell probability and flow thresholds.
    Tick **Whole slide** to skip the annotation.
-3. **Run.** A note at the bottom left shows progress with a Cancel button; you can keep
+3. **Detect cells.** A note at the bottom left shows progress with a Cancel button; you can keep
    panning. Cancelling leaves the detections as they were.
 
 Running again over the same region replaces the detections inside it.
 **Clear cells** above the measurement table takes every cell off the slide.
-Undo brings them back, with their classes and measurements, until the slide
-closes; it keeps the last three times.
-Detections are kept apart from annotations, as QuPath does: a run is not in
-the undo history, and drawing a million of them stays fast: outlines when
+Undo takes back finding, measuring and clearing cells, with their classes and
+measurements, until the slide closes; it keeps the last three times.
+Detections are kept apart from annotations, as QuPath does, so drawing a
+million of them stays fast: outlines when
 fewer than 10,000 are on screen, otherwise a density map (6-point squares
 shaded by how many cells fall in each, in their class colour). **D** shows
 or hides them, **G** fills them by class, and **View > Measurement table**

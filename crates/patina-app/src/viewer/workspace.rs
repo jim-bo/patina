@@ -604,7 +604,7 @@ impl ViewerApp {
                     self.pending.push(("view.measurements", json!({})));
                 }
                 if ui
-                    .button("Detect more…")
+                    .button("Detect cells…")
                     .on_hover_text("Find cells in another region")
                     .clicked()
                 {

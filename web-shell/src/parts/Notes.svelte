@@ -90,7 +90,7 @@
             {#if n.kind === "narration"}
               <li class="narration"><small>{clock(n.created)}</small> {n.text}{#if rect(n.anchor)} <button class="link" onclick={() => show(n)}>Show</button>{/if}</li>
             {:else}
-              <li class={["note", n.kind, n.status]}>
+              <li class={["note", n.kind, n.status, { agent: !n.by_person && !n.review }]}>
                 <div class="head">
                   {#if n.pin}<span class="pin">{n.pin}</span>{/if}
                   <strong>{KIND[n.kind] ?? n.kind}</strong>

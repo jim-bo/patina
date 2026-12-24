@@ -1,0 +1,31 @@
+rule = "VIEW-2"
+title = "Compare has the slides, places and links it had when you left it"
+issue = 457
+start = "compare-both"
+
+[[steps]]
+click = "Move together"
+
+[[steps]]
+click = "Not at all"
+expect = { "compare.link.mode" = "off" }
+
+[[steps]]
+click = "Look"
+expect = { "mode" = "slide" }
+
+[[steps]]
+click = "Compare #2"
+expect = { "mode" = "compare", "compare.link.mode" = "off", "compare.panes.0.name" = "Demo multiplex", "compare.panes.1.name" = "Demo slide" }
+
+# Another slide has a comparison of its own.
+[[steps]]
+click = "Look"
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" } }
+
+[[steps]]
+click = "Compare #2"
+expect = { "mode" = "compare", "compare.panes.0.name" = "Demo slide" }
+see = ["Click to open in the next empty pane"]

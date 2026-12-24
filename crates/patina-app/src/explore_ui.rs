@@ -19,7 +19,7 @@ use patina_core::explore::{
     class_means, histogram, robust_range,
 };
 
-use crate::analysis::{SELECTED, det_color};
+use crate::analysis::{SELECTED, det_color, shown_name};
 use crate::annotate::Edit;
 use crate::theme::tokens;
 
@@ -114,7 +114,7 @@ pub fn panel(
     }
     if d.is_empty() {
         ui.weak(
-            "No detections yet. Run Analyze > Cell detection, then measure, to explore the cells \
+            "No detections yet. Run Analyze > Detect cells, then measure, to explore the cells \
              here.",
         );
         return edits;
@@ -380,10 +380,10 @@ fn plot_header(ui: &mut egui::Ui, p: &PlotSpec, cols: &[String], edits: &mut Vec
                     edits: &mut Vec<Edit>| {
             egui::ComboBox::from_id_salt(salt)
                 .width(130.0)
-                .selected_text(cur.map_or("–", String::as_str))
+                .selected_text(cur.map_or("–".into(), |c| shown_name(c)))
                 .show_ui(ui, |ui| {
                     for c in cols {
-                        if ui.selectable_label(cur == Some(c), c).clicked() {
+                        if ui.selectable_label(cur == Some(c), shown_name(c)).clicked() {
                             edits.push(("stats.set-plot", json!({"id": p.id, key: c})));
                         }
                     }
@@ -577,7 +577,7 @@ fn hist_plot(
         let k = (((pos.x - r.left()) / bw).floor() as usize).min(h.counts.len() - 1);
         resp.on_hover_text_at_pointer(format!(
             "{}: {}\n{} cells, {} selected",
-            h.column,
+            shown_name(&h.column),
             fmt_num(v),
             h.counts[k],
             h.highlighted[k]
@@ -833,7 +833,7 @@ fn heatmap(ui: &mut egui::Ui, v: &Value, edits: &mut Vec<Edit>) {
                 } else {
                     classes[ri]
                 },
-                cols[ci],
+                shown_name(cols[ci]),
                 fmt_num(mean),
                 v["z"][ri][ci].as_f64().unwrap_or(0.0)
             ));

@@ -111,7 +111,7 @@ pub fn panel(ui: &mut Ui, page: &Page, pending: &mut Vec<Edit>) -> bool {
                     pending.push(("help.panel", json!({ "page": "getting-around" })));
                 }
                 if ui
-                    .small_button("Find a command (⌘K)")
+                    .small_button("Find anything (⌘K)")
                     .on_hover_text("Search every command by what it does")
                     .clicked()
                 {

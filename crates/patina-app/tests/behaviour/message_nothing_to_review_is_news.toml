@@ -1,0 +1,13 @@
+rule = "MSG-4"
+title = "Review with nothing to review says so, and not as an error"
+issue = 470
+start = "multiplex"
+
+[[steps]]
+run = { command = "work.enter" }
+see = ["Nothing to review"]
+not_see = ["Close message"]
+
+[[steps]]
+wait = 8
+not_see = ["Nothing to review"]

@@ -11,7 +11,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `analysis.detect-dialog` | Cell detection… |  |  |  | Open the cell detection dialog for the selected annotation. |
+| `analysis.detect-dialog` | Detect cells… |  |  |  | Open the cell detection dialog for the selected annotation. |
 | `analysis.detectors` | List detectors | yes | yes |  | List the cell detectors (models) this build has, whether each can run, and their parameters; for a slide on a server, also the server's (server_detectors). |
 | `analysis.detect` | Detect cells | yes |  |  | Start cell detection in the background on an area annotation, a rectangle or the whole slide, here or on the slide's server. Detections already inside the region are replaced. Poll analysis.status or call wait. |
 | `analysis.download-models-dialog` | Download models… |  |  |  | Open the dialog to download detection models and choose the data folder. |
@@ -183,7 +183,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `go.find-command` | Find a command… |  |  |  | Open command search (⌘K): type what you want to do and run the command, including ones with no menu item. |
+| `go.find-command` | Find anything… |  |  |  | Open command search (⌘K): type what you want to do and run the command, including ones with no menu item. |
 | `go.home` | Home | yes |  |  | Show Home: the last slide to continue with, My work, projects from every source, recent slides and the servers. The open slide and project stay open underneath. |
 | `go.projects` | Projects | yes |  |  | Show the open project's browser, or the slide library when no project is open. A project has tabs: slides, results (numbers analysis and checks wrote on each slide), figures made from its slides, reader studies using it, workflows with their progress, and details. The slide library has slides, results and details. |
 | `go.viewer` | Viewer | yes |  |  | Show the open slide. Fails when no slide is open. |

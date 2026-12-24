@@ -136,6 +136,8 @@ pub struct BrowserUi {
     pub renaming: Option<(String, String)>,
     /// The slide whose fields the drafts below hold.
     pub draft_for: Option<SlideId>,
+    /// Whether the slide's file had been read when they were filled.
+    pub draft_read: bool,
     pub name: String,
     pub description: String,
     pub pixel_size: String,
@@ -213,6 +215,7 @@ impl Default for BrowserUi {
             new_value: String::new(),
             renaming: None,
             draft_for: None,
+            draft_read: false,
             name: String::new(),
             description: String::new(),
             pixel_size: String::new(),

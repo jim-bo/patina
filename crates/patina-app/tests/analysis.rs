@@ -107,16 +107,16 @@ fn detects_cells_and_shows_the_table() {
     // The Analyze menu opens the dialog.
     h.get_by_label("Analyze").click();
     h.run_steps(2);
-    h.get_by_label_contains("Cell detection").click();
+    h.get_by_label_contains("Detect cells…").click();
     h.run_steps(3);
     assert!(
-        h.query_by_label("Run").is_some(),
-        "dialog shows a Run button"
+        h.query_all_by_label("Detect cells").count() == 2,
+        "the dialog's title and its main button"
     );
     assert!(h.query_by_label("Cancel").is_some());
     h.get_by_label("Cancel").click();
     h.run_steps(2);
-    assert!(h.query_by_label("Run").is_none());
+    assert!(h.query_all_by_label("Detect cells").count() == 0);
 
     let summary = detect(&mut h);
     let n = summary["count"].as_u64().unwrap();
