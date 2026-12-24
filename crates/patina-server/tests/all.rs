@@ -15,6 +15,8 @@ mod agent_triage;
 mod agents;
 #[path = "analysis.rs"]
 mod analysis;
+#[path = "copies.rs"]
+mod copies;
 #[path = "dicomweb.rs"]
 mod dicomweb;
 #[path = "figures.rs"]

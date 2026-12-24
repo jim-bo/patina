@@ -4,7 +4,8 @@
 //! A window opens a WebSocket to `/api/v1/viewers/connect`, signed in like
 //! any other client, and sends `hello` with its name and the MCP tools it
 //! offers (the same list `patina --mcp` gives). The server keeps it in
-//! memory, never in the database. `viewer_call` on `/mcp` (or
+//! memory; several copies of the server tell each other of theirs
+//! ([`crate::other_copies`]). `viewer_call` on `/mcp` (or
 //! `POST /api/v1/viewers/call`) sends `{type: "call", id, tool,
 //! arguments}` down that socket; the window runs it as an agent's command
 //! (it lands in undo and the action log) and answers `{type: "result",
@@ -33,12 +34,14 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
 use axum::{Extension, Json};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 
 use crate::agents::Ai;
+use crate::docs::ShortTerm;
 use crate::error::{ApiError, ApiResult, ErrorBody};
+use crate::other_copies::{Ask, Card, OtherCopies};
 use crate::server::{Caller, Server};
 use crate::sync::Locked;
 
@@ -59,7 +62,6 @@ const HELLO_WITHIN: Duration = Duration::from_secs(10);
 pub const START_WAIT: Duration = Duration::from_secs(30);
 
 /// Every connected viewer.
-#[derive(Default)]
 pub struct Viewers {
     list: Mutex<Vec<Arc<Viewer>>>,
     next: AtomicU64,
@@ -70,6 +72,15 @@ pub struct Viewers {
     joined: tokio::sync::Notify,
     /// One launch at a time.
     launching: tokio::sync::Mutex<()>,
+    /// The other copies of this server, if there may be any.
+    pub(crate) others: Option<Arc<OtherCopies>>,
+}
+
+/// A viewer, wherever it is connected.
+pub(crate) enum Window {
+    Here(Arc<Viewer>),
+    /// To another copy of the server.
+    There(Card),
 }
 
 /// One open window or tab.
@@ -94,7 +105,7 @@ pub struct Viewer {
 }
 
 /// Why a relayed call failed.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub enum CallError {
     Busy,
     Timeout,
@@ -179,8 +190,109 @@ impl Viewer {
     }
 }
 
+impl Window {
+    fn id(&self) -> &str {
+        match self {
+            Self::Here(v) => &v.id,
+            Self::There(c) => &c.id,
+        }
+    }
+
+    fn name(&self) -> &str {
+        match self {
+            Self::Here(v) => &v.name,
+            Self::There(c) => &c.name,
+        }
+    }
+
+    fn since(&self) -> &str {
+        match self {
+            Self::Here(v) => &v.since,
+            Self::There(c) => &c.since,
+        }
+    }
+
+    fn server_url(&self) -> &str {
+        match self {
+            Self::Here(v) => &v.server_url,
+            Self::There(c) => &c.server_url,
+        }
+    }
+
+    /// What `list_viewers` shows.
+    fn summary(&self) -> Value {
+        match self {
+            Self::Here(v) => v.summary(),
+            Self::There(c) => c.summary.clone(),
+        }
+    }
+
+    /// The MCP tools it offers.
+    async fn tools(&self, st: &Arc<Server>) -> Result<Value, CallError> {
+        match self {
+            Self::Here(v) => Ok(Value::Array(v.tools.clone())),
+            Self::There(c) => ask(st, c, Ask::Tools).await,
+        }
+    }
+
+    /// [`Viewer::call`].
+    async fn call(
+        &self,
+        st: &Arc<Server>,
+        tool: &str,
+        arguments: Value,
+        ai: Option<Ai>,
+    ) -> Result<Value, CallError> {
+        match self {
+            Self::Here(v) => v.call(tool, arguments, ai).await,
+            Self::There(c) => {
+                let what = Ask::Call {
+                    tool: tool.to_owned(),
+                    arguments,
+                    ai: ai.map(|a| a.0),
+                };
+                ask(st, c, what).await
+            }
+        }
+    }
+}
+
+async fn ask(st: &Arc<Server>, card: &Card, what: Ask) -> Result<Value, CallError> {
+    match &st.viewers.others {
+        Some(o) => o.ask(st, card, what).await,
+        None => Err(CallError::Disconnected),
+    }
+}
+
 impl Viewers {
-    /// Send `msg` to every connected viewer whose user `may` says so,
+    pub(crate) fn new(short_term: ShortTerm) -> Self {
+        Self {
+            list: Mutex::default(),
+            next: AtomicU64::new(0),
+            launcher: Mutex::default(),
+            joined: tokio::sync::Notify::new(),
+            launching: tokio::sync::Mutex::default(),
+            others: OtherCopies::new(short_term).map(Arc::new),
+        }
+    }
+
+    /// Every viewer connected to this copy of the server.
+    pub(crate) fn here(&self) -> Vec<Arc<Viewer>> {
+        self.list.locked().clone()
+    }
+
+    /// The user's viewers on every copy of the server, oldest first.
+    pub(crate) async fn everywhere(&self, user: i64) -> ApiResult<Vec<Window>> {
+        let mut all: Vec<Window> = self.of(user).into_iter().map(Window::Here).collect();
+        if let Some(others) = &self.others {
+            let away = others.windows().await?.into_iter();
+            all.extend(away.filter(|c| c.user == user).map(Window::There));
+            all.sort_by(|a, b| (a.since(), a.id()).cmp(&(b.since(), b.id())));
+        }
+        Ok(all)
+    }
+
+    /// Send `msg` to every viewer connected here whose user `may` says so,
     /// without waiting for an answer (`changed` notes).
     pub fn broadcast(&self, may: impl Fn(i64) -> bool, msg: &Value) {
         let text = msg.to_string();
@@ -191,12 +303,12 @@ impl Viewers {
         }
     }
 
-    /// Everyone with a viewer connected, each once.
+    /// Everyone with a viewer connected here, each once.
     pub fn users(&self) -> std::collections::HashSet<i64> {
         self.list.locked().iter().map(|v| v.user).collect()
     }
 
-    /// The user's viewers, oldest first.
+    /// The user's viewers on this copy of the server, oldest first.
     pub fn of(&self, user: i64) -> Vec<Arc<Viewer>> {
         self.list
             .locked()
@@ -207,10 +319,10 @@ impl Viewers {
     }
 
     /// The user's viewer `id`, or their only one when `id` is `None`.
-    pub fn pick(&self, user: i64, id: Option<&str>) -> ApiResult<Arc<Viewer>> {
-        let mine = self.of(user);
+    pub(crate) async fn pick(&self, user: i64, id: Option<&str>) -> ApiResult<Window> {
+        let mine = self.everywhere(user).await?;
         match id.filter(|s| !s.is_empty()) {
-            Some(id) => mine.into_iter().find(|v| v.id == id).ok_or_else(|| {
+            Some(id) => mine.into_iter().find(|v| v.id() == id).ok_or_else(|| {
                 ApiError::not_found(format!(
                     "no viewer {id} of yours is connected; list_viewers shows them"
                 ))
@@ -227,7 +339,7 @@ impl Viewers {
                         "{} viewers are connected; say which with viewer: {}",
                         mine.len(),
                         mine.iter()
-                            .map(|v| format!("{} ({})", v.id, v.name))
+                            .map(|v| format!("{} ({})", v.id(), v.name()))
                             .collect::<Vec<_>>()
                             .join(", ")
                     ),
@@ -264,12 +376,14 @@ fn may_launch(st: &Server, c: &Caller) -> bool {
 
 /// The caller's viewer, opening Patina first when none is connected,
 /// no viewer was named, and this server may open one.
-async fn pick_or_start(st: &Server, c: &Caller, id: Option<&str>) -> ApiResult<Arc<Viewer>> {
+async fn pick_or_start(st: &Server, c: &Caller, id: Option<&str>) -> ApiResult<Window> {
     let named = id.is_some_and(|s| !s.is_empty());
     if !named && st.viewers.of(c.user.id).is_empty() && may_launch(st, c) {
-        return start_for(st, c, START_WAIT).await.map(|(v, _)| v);
+        return start_for(st, c, START_WAIT)
+            .await
+            .map(|(v, _)| Window::Here(v));
     }
-    st.viewers.pick(c.user.id, id)
+    st.viewers.pick(c.user.id, id).await
 }
 
 /// The caller's first viewer, opening Patina and waiting up to `wait` for
@@ -383,7 +497,7 @@ pub(crate) async fn connect(
     if st.db.is_guest(c.user.id).await? {
         return Err(ApiError::forbidden("guests cannot connect a viewer"));
     }
-    if st.viewers.of(c.user.id).len() >= MAX_PER_USER {
+    if st.viewers.everywhere(c.user.id).await?.len() >= MAX_PER_USER {
         return Err(ApiError::forbidden(format!(
             "{MAX_PER_USER} viewers are connected already; close one"
         )));
@@ -435,7 +549,11 @@ async fn run(st: Arc<Server>, user: i64, token_hash: String, mut sock: WebSocket
         .filter(|t| t["name"].as_str().is_some_and(|n| !n.is_empty()))
         .collect();
     let viewer = Arc::new(Viewer {
-        id: format!("v{n}"),
+        // Other copies count their own.
+        id: match &st.viewers.others {
+            Some(_) => format!("v{}", crate::jobs::short_random()),
+            None => format!("v{n}"),
+        },
         user,
         name: if hello.name.trim().is_empty() {
             format!("Patina viewer {n}")
@@ -459,6 +577,10 @@ async fn run(st: Arc<Server>, user: i64, token_hash: String, mut sock: WebSocket
         slots: Semaphore::new(MAX_IN_FLIGHT),
     });
     st.viewers.add(viewer.clone());
+    if let Some(others) = &st.viewers.others {
+        others.keep_card(&st, &viewer, true).await;
+        others.look(&st);
+    }
     log::info!(
         "viewer {} connected for user {user}: {}",
         viewer.id,
@@ -501,6 +623,9 @@ async fn run(st: Arc<Server>, user: i64, token_hash: String, mut sock: WebSocket
     st.viewers.remove(&viewer.id);
     // Waiting calls learn the viewer is gone.
     viewer.pending.locked().clear();
+    if let Some(others) = &st.viewers.others {
+        others.drop_card(&viewer.id).await;
+    }
     log::info!("viewer {} disconnected", viewer.id);
 }
 
@@ -536,14 +661,10 @@ fn handle(viewer: &Viewer, text: &str) {
     summary = "Your connected Patina windows and browser tabs",
     responses((status = 200, description = "{\"viewers\": [...]}"), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
-pub(crate) async fn list(State(st): St, c: Caller) -> Json<Value> {
-    let v: Vec<Value> = st
-        .viewers
-        .of(c.user.id)
-        .iter()
-        .map(|v| v.summary())
-        .collect();
-    Json(json!({ "viewers": v }))
+pub(crate) async fn list(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
+    let mine = st.viewers.everywhere(c.user.id).await?;
+    let v: Vec<Value> = mine.iter().map(Window::summary).collect();
+    Ok(Json(json!({ "viewers": v })))
 }
 
 /// `GET /viewers/{v}`: one viewer, with the tools it offers.
@@ -562,9 +683,10 @@ pub(crate) async fn get_one(
 ) -> ApiResult<Json<Value>> {
     let v = st
         .viewers
-        .pick(c.user.id, Some(id.as_str()).filter(|s| *s != "-"))?;
+        .pick(c.user.id, Some(id.as_str()).filter(|s| *s != "-"))
+        .await?;
     let mut out = v.summary();
-    out["tools"] = Value::Array(v.tools.clone());
+    out["tools"] = v.tools(&st).await?;
     Ok(Json(out))
 }
 
@@ -606,7 +728,7 @@ pub(crate) async fn call(
     } else {
         b.arguments
     };
-    Ok(Json(v.call(&b.tool, args, ai.map(|a| a.0)).await?))
+    Ok(Json(v.call(&st, &b.tool, args, ai.map(|a| a.0)).await?))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -646,10 +768,10 @@ pub(crate) async fn open(
         Some(_) => return Err(ApiError::bad("region must be [x0, y0, x1, y1]")),
     };
     let v = pick_or_start(&st, &c, b.viewer.as_deref()).await?;
-    let server = if v.server_url.is_empty() {
+    let server = if v.server_url().is_empty() {
         st.config().name.clone()
     } else {
-        v.server_url.clone()
+        v.server_url().to_owned()
     };
     let mut steps = vec![
         (
@@ -663,7 +785,7 @@ pub(crate) async fn open(
     }
     let mut last = Value::Null;
     for (tool, args) in steps {
-        last = v.call(tool, args, ai.as_ref().map(|a| a.0)).await?;
+        last = v.call(&st, tool, args, ai.as_ref().map(|a| a.0)).await?;
         // With Follow off the window stays on its slide (`moved: false`), and
         // the steps after would be about that one.
         if last["isError"] == true || last["structuredContent"]["moved"] == false {

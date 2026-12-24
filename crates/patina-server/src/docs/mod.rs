@@ -38,6 +38,7 @@ pub mod mongo;
 #[cfg(feature = "postgres")]
 pub mod postgres;
 mod reviews;
+mod short_term;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -55,6 +56,8 @@ use crate::sync::runtime;
 pub use bucket::Bucket;
 pub use contents::Projects;
 pub use files::{Files, Folder};
+pub(crate) use short_term::now_ms;
+pub use short_term::{Lock, ShortTerm};
 
 pub type Body = Map<String, Value>;
 
@@ -210,6 +213,7 @@ pub const INDEXES: &[(&str, &[&str])] = &[
     ("grp", &["name_key"]),
     ("image_link", &["image"]),
     ("image_link", &["project"]),
+    ("job", &["finished", "ended"]),
     ("job", &["finished", "seq"]),
     ("job", &["seq"]),
     ("member", &["group"]),
@@ -220,6 +224,8 @@ pub const INDEXES: &[(&str, &[&str])] = &[
     ("recent", &["projects"]),
     ("registration", &["project", "seq"]),
     ("registration", &["slides"]),
+    ("short_term", &["until"]),
+    ("short_term", &["what", "until"]),
     ("slide", &["datasets"]),
     ("slide", &["project", "noted"]),
     ("slide", &["project", "seq"]),
@@ -683,7 +689,9 @@ impl Tries {
         let most = (4u64 << self.0.min(7)).min(400);
         let ms = 1 + random()? % most;
         runtime()
-            .spawn(tokio::time::sleep(Duration::from_millis(ms)))
+            // Made inside it: a timer needs a runtime around it, and a job's
+            // thread has none.
+            .spawn(async move { tokio::time::sleep(Duration::from_millis(ms)).await })
             .await
             .map_err(failed)
     }

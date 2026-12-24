@@ -3,6 +3,7 @@
 // stand-in for a Patina server runs here.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -13,12 +14,39 @@ import { mostItCosts } from "./gcp-server-trial.mjs";
 
 const script = fileURLToPath(new URL("gcp-server-trial.mjs", import.meta.url));
 
+/** The server's end of a WebSocket, for short messages of text. */
+function socket(req, stream, hear) {
+  const accept = createHash("sha1").update(`${req.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
+  stream.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  let left = Buffer.alloc(0);
+  stream.on("error", () => {});
+  stream.on("data", (d) => {
+    left = Buffer.concat([left, d]);
+    while (left.length >= 6) {
+      const long = (left[1] & 127) === 126;
+      const at = long ? 8 : 6;
+      if (left.length < at) return;
+      const length = long ? left.readUInt16BE(2) : left[1] & 127;
+      if (left.length < at + length) return;
+      const [mask, data] = [left.subarray(at - 4, at), left.subarray(at, at + length)];
+      if ((left[0] & 15) === 8) return void stream.end();
+      hear(JSON.parse(data.map((b, i) => b ^ mask[i % 4]).toString()));
+      left = left.subarray(at + length);
+    }
+  });
+  return (message) => {
+    const data = Buffer.from(JSON.stringify(message));
+    stream.write(Buffer.concat([Buffer.from([129, data.length]), data]));
+  };
+}
+
 /** The few answers the trial needs. `flaw`: what this server does wrong. */
 function standIn(flaw) {
   const slides = [];
   let notes = { features: { type: "FeatureCollection", features: [] }, revision: 0 };
   let askedForServer = 0;
   const passes = new Set();
+  const windows = [];
   const http = createServer(async (req, res) => {
     let text = "";
     for await (const part of req) text += part;
@@ -41,7 +69,14 @@ function standIn(flaw) {
     if (what === "PUT /projects/p/slides/s0/annotations") {
       if (body.base_revision !== notes.revision && flaw !== "overwrites") return say({}, 409);
       notes = { features: body.features, revision: notes.revision + 1 };
+      for (const w of windows.slice(flaw === "tells one less" ? 1 : 0)) w.send({ type: "changed", revision: notes.revision });
       return say({ revision: notes.revision });
+    }
+    if (what === "GET /viewers") return say({ viewers: windows.map((_, i) => ({ id: `v${i}` })) });
+    if (what === "POST /viewers/call") {
+      const w = windows[Number(body.viewer.slice(1))];
+      w.answered = say;
+      return w.send({ type: "call", id: 1, tool: body.tool });
     }
     if (path === "/access-log/verify") return say({ ok: flaw !== "log broken", entries: 9 });
     if (path.endsWith("/annotations")) return say(notes);
@@ -49,10 +84,18 @@ function standIn(flaw) {
     if (path.includes("/tiles/")) return flaw === "no tiles" ? say({}, 500) : res.end("a tile");
     return say({});
   });
+  http.on("upgrade", (req, stream) => {
+    passes.add(req.headers["x-serverless-authorization"]);
+    const w = {};
+    w.send = socket(req, stream, (m) => {
+      if (m.type === "hello") w.send({ type: "welcome", id: `v${windows.push(w) - 1}` });
+      if (m.type === "result") w.answered(m.result);
+    });
+  });
   return new Promise((done) => http.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${http.address().port}`, passes, close: () => http.close() })));
 }
 
-async function runWith({ failAt, flaw } = {}) {
+async function runWith({ failAt, flaw, more = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "gcp-server-"));
   const server = await standIn(flaw);
   try {
@@ -77,7 +120,7 @@ esac
       { mode: 0o755 },
     );
     const key = { type: "service_account", project_id: "test-project", client_email: "t@example.com", private_key: "THE-SECRET-PART" };
-    const child = spawn(process.execPath, [script, "--run", "--program", "/dev/null", "--every", "1", "--viewers", "3", "--seconds", "1"], {
+    const child = spawn(process.execPath, [script, "--run", "--program", "/dev/null", "--every", "1", "--viewers", "3", "--seconds", "1", ...more], {
       env: { PATH: `${dir}/bin:${process.env.PATH}`, TMPDIR: join(dir, "tmp"), GCP_SA_KEY_B64: Buffer.from(JSON.stringify(key)).toString("base64") },
     });
     let stdout = "";
@@ -116,6 +159,7 @@ test("a run says how it went and removes everything", async () => {
   const said = JSON.parse(r.stdout.slice(r.stdout.indexOf("{")));
   assert.ok(said.all_there && said.access_log_entries === 9 && said.looking.tile.done > 0, r.stdout);
   assert.deepEqual([said.set_up_s, said.looking.failed], [300, {}]);
+  assert.deepEqual([said.windows.heard_of_a_change.done, said.windows.answered_an_agent.done], [30, 18]);
   allGone(r);
   assert.ok(r.calls.some((c) => c.startsWith("firestore databases delete --database=patina-server-trial-")));
   const deploy = r.calls.find((c) => c.startsWith("run deploy"));
@@ -127,12 +171,22 @@ test("a run says how it went and removes everything", async () => {
 });
 
 test("a server that loses something fails the run", async () => {
-  for (const [flaw, why] of [["overwrites", /two saves at once: 200,200/], ["forgets", /annotations are missing/], ["log broken", /the access log/]]) {
+  for (const [flaw, why] of [["overwrites", /two saves at once: 200,200/], ["forgets", /annotations are missing/], ["log broken", /the access log/], ["tells one less", /1 of 6 windows did not hear/]]) {
     const r = await runWith({ flaw });
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stderr, why);
     allGone(r);
   }
+});
+
+test("several copies run from the start", async () => {
+  const most = (copies) => mostItCosts({ viewers: 40, seconds: 60, copies });
+  assert.ok(most(3) > most(1) && most(3) < 1.5);
+  const r = await runWith({ more: ["--copies", "3"] });
+  assert.equal(r.status, 0, r.stderr);
+  const deploy = r.calls.find((c) => c.startsWith("run deploy"));
+  for (const flag of ["--min-instances=3", "--max-instances=3"]) assert.ok(deploy.includes(flag), deploy);
+  allGone(r);
 });
 
 test("tiles that fail are counted", async () => {
