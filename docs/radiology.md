@@ -69,8 +69,8 @@ tasks, card, strip of images and zoom buttons around them.
   browser remembers the choice.
 
 Findings (below) can be drawn on both; the other annotation tools, cells and
-review are for slides only so far. The desktop app shows
-one at a time.
+review are for slides only so far, so their tabs are not there while a scan
+is open by itself. The desktop app shows one at a time.
 
 ### Findings
 
@@ -95,6 +95,16 @@ is the longest distance across it. A finding says that two outlines are the
 same thing, not that the images are aligned. Anyone who can annotate in the
 project can add findings; a view-only site shows them. The desktop app does
 not show them yet.
+
+### What an agent draws on a scan
+
+An agent asked to mark something on a scan outlines it with `series.marks`.
+In the browser the outlines are listed under **Drawn by an agent**, each with
+its colour, size and slice; a click goes to it. The eye hides them and
+**Clear all** takes them off. They are not saved: they go when you leave the
+scan or reload the page. Where you can add findings, **Keep … as a finding**
+saves the one picked. The project's own findings are kept apart from them.
+The desktop app draws them but has no list.
 
 ## Moving around
 
@@ -134,6 +144,8 @@ Every control is a command, so the same view can be driven over MCP or with
 `--automation` scripts: `series.open`, `series.state`, `series.slice`,
 `series.window`, `series.invert`, `series.zoom`, `series.choose`,
 `series.probe` (the value at a pixel), `series.overlay`,
+`series.marks` (outline things) and `series.agent-marks` (read, hide or
+remove those an agent made),
 `series.show` (beside, over or behind the open slide, in the browser),
 `series.gestures` (what scrolling, dragging and swiping do),
 `series.touch-window`, `series.rendered` (a hash of the slice as shown, to
@@ -168,6 +180,8 @@ screenshot chest-lung.png
 - `node e2e/radiology/together.mjs SNAPSHOT` works the project page, the
   switch, side by side and the scroll and drag choices on a copy of the
   view-only site, at both sizes.
+- `node e2e/radiology/agent-marks.mjs SNAPSHOT` draws on a scan as an agent
+  does and lists, hides and clears the outlines, at both sizes.
 - `node e2e/radiology/findings.mjs` draws, picks, renames and deletes findings
   on a real CT and a slide of the same patient, at both sizes.
 - `node e2e/radiology/series-perf.mjs [--phone] [--mbps 50]` times opening,

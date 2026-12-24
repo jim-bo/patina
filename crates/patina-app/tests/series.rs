@@ -380,7 +380,10 @@ fn findings_are_outlined_on_their_slice() {
     // Shown on its slice alone: a click there picks it, elsewhere nothing.
     let mark = json!({ "id": "f1", "name": "Mass", "color": "#ffb224", "series": drawn["series"],
         "instance": drawn["instance"], "points": drawn["points"], "closed": true });
-    run(&mut h, "series.marks", json!({ "marks": [mark] }));
+    // As the page around the canvas gives them.
+    h.state_mut()
+        .invoke("series.marks", &json!({ "marks": [mark] }), Source::User)
+        .unwrap();
     let click = |h: &mut Harness<'_, ViewerApp>| {
         let at = mid + egui::vec2(30.0, 20.0);
         for pressed in [true, false] {
@@ -404,6 +407,93 @@ fn findings_are_outlined_on_their_slice() {
             .invoke("series.marks", &bad, Source::Agent)
             .is_err()
     );
+}
+
+#[test]
+fn an_agents_outlines_are_kept_apart_from_findings() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom {
+        slices: 24,
+        size: 128,
+        ..Phantom::default()
+    };
+    write_phantom(dir.path(), &phantom).unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    let mut h = shell_harness();
+    settle(&mut h);
+    run(&mut h, "series.open", json!({ "path": path }));
+    settle(&mut h);
+    let at = series(&h);
+    let mark = |id: &str, x: f64| {
+        json!({ "id": id, "name": id, "color": "#ff0000", "series": at["series_instance_uid"], "instance": at["sop_instance_uid"],
+                "points": [[x, 54.0], [x + 20.0, 54.0], [x + 20.0, 74.0], [x, 74.0]] })
+    };
+    let as_page = |h: &mut Harness<'_, ViewerApp>, id: &str, args: Value| {
+        h.state_mut().invoke(id, &args, Source::User).unwrap()
+    };
+    let ids = |v: &Value| -> Vec<String> {
+        let list = v["marks"].as_array().unwrap();
+        list.iter()
+            .map(|m| m["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let click = |h: &mut Harness<'_, ViewerApp>, x: f32| {
+        // The 128-pixel image is as tall as the canvas.
+        let px = SIZE.y / 128.0;
+        let at = Pos2::new((SIZE.x - 14.0) / 2.0 + (x - 64.0) * px, SIZE.y / 2.0);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerMoved(at));
+            h.event(button(at, pressed));
+            h.step();
+        }
+        h.run_steps(2);
+        series(h)["marks"]["picked"]["id"].clone()
+    };
+
+    as_page(
+        &mut h,
+        "series.marks",
+        json!({ "marks": [mark("finding", 20.0)] }),
+    );
+    run(
+        &mut h,
+        "series.marks",
+        json!({ "marks": [mark("a", 60.0), mark("b", 90.0)] }),
+    );
+    assert_eq!(click(&mut h, 30.0), "finding", "the finding is still there");
+    // The page hears of them, with their slice.
+    assert_eq!(series(&h)["marks"]["agent"]["count"], 2);
+    let seen = as_page(&mut h, "series.agent-marks", json!({}));
+    assert_eq!(ids(&seen), ["a", "b"]);
+    assert_eq!(
+        (&seen["marks"][0]["slice"], &seen["marks"][0]["spacing"]),
+        (&json!(12), &at["pixel_spacing_mm"])
+    );
+
+    // The page's update leaves the agent's alone.
+    as_page(&mut h, "series.marks", json!({ "marks": [] }));
+    assert!(click(&mut h, 70.0).is_null(), "it is no finding");
+    let seen = as_page(&mut h, "series.agent-marks", json!({}));
+    assert_eq!(ids(&seen), ["a", "b"]);
+    assert_eq!(seen["marks"][0]["selected"], true, "a click picks it");
+
+    // Go to one, hide them, take one off.
+    run(&mut h, "series.slice", json!({ "index": 3 }));
+    as_page(&mut h, "series.show-mark", json!({ "id": "b" }));
+    assert_eq!(series(&h)["slice"], 12);
+    let seen = as_page(&mut h, "series.agent-marks", json!({ "visible": false }));
+    assert_eq!(seen["visible"], false);
+    let seen = as_page(&mut h, "series.agent-marks", json!({ "remove": ["a"] }));
+    assert_eq!(ids(&seen), ["b"]);
+
+    // One that is not on the scan is refused, not dropped in silence.
+    let mut lost = mark("c", 10.0);
+    lost["instance"] = json!("1.2.3");
+    let e = h
+        .state_mut()
+        .invoke("series.marks", &json!({ "marks": [lost] }), Source::Agent)
+        .unwrap_err();
+    assert!(e.contains("not on this scan"), "{e}");
 }
 
 #[test]

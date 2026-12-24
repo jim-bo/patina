@@ -218,17 +218,19 @@ function nextName() {
   for (let n = mineNow.length + 1; ; n++) if (!used.has(`Finding ${n}`)) return `Finding ${n}`;
 }
 
-/// Put a mark on finding `id`, or make a new finding of it.
-export async function keep(id, mark) {
+/// Put a mark on finding `id`, or make a new finding of it, called and
+/// coloured as given. True once it is kept.
+export async function keep(id, mark, { name = nextName(), color = COLORS[mineNow.length % COLORS.length] } = {}) {
   try {
     const f = id && findings.list.find((x) => x.id === id);
     if (f) return await change(f, { marks: [...$state.snapshot(f.marks), mark] });
-    const made = await api(path(route.project), { method: "POST", body: { name: nextName(), color: COLORS[mineNow.length % COLORS.length], marks: [mark] } });
+    const made = await api(path(route.project), { method: "POST", body: { name, color, marks: [mark] } });
     findings.list.push(made);
     findings.picked = made.id;
     const size = sizeOf(mark);
     ui.notice = size ? `${made.name}: ${size}${mark.on === "scan" && mark.closed ? " across" : ""}` : `${made.name} added`;
     setTimeout(() => (ui.notice = null), 4000);
+    return true;
   } catch (e) {
     say(e);
     if (route.project) loadFindings(route.project);
