@@ -77,7 +77,8 @@ pub struct Config {
     /// Password and single sign-on settings (`[auth]` in the config file).
     pub auth: crate::oidc::AuthConfig,
     /// Where the server keeps detection models (downloaded from where
-    /// their authors publish them). `None` is `models` in `data_dir`.
+    /// their authors publish them). `None` is `models` in `data_dir`, or in
+    /// `[database] shared`.
     /// `PATINA_MODELS` folders are searched too.
     pub models_dir: Option<PathBuf>,
     /// Analysis jobs run at once; more wait in a queue. 0 means 1. Each
@@ -116,6 +117,17 @@ pub struct Config {
     pub agents: crate::agents::AgentsConfig,
     /// Where the records are kept (`[database]`).
     pub database: crate::stores::DatabaseConfig,
+}
+
+impl Config {
+    /// The folder of files that are opened by their path, so can't be in the
+    /// database: models and de-identified copies.
+    pub(crate) fn shared_dir(&self) -> PathBuf {
+        match &self.database.shared {
+            Some(d) => self.data_dir.join(d),
+            None => self.data_dir.clone(),
+        }
+    }
 }
 
 /// Browser sign-in sessions: an HttpOnly cookie holding a server token, so

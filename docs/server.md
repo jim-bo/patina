@@ -199,6 +199,7 @@ backend = "firestore"              # or "mongodb" or "postgres"; without the sec
 address_env = "PATINA_DATABASE"    # the environment variable with the address
 name = "patina"                    # Firestore: the database's id
 files = "gs://my-bucket/patina"    # where large pieces go, or a folder
+shared = "/shared"                 # models and de-identified copies; without it: the data folder
 ```
 
 - **Address.** Use `address` instead of `address_env` if it holds no password.
@@ -229,8 +230,16 @@ files = "gs://my-bucket/patina"    # where large pieces go, or a folder
 - **The DICOM archive** is there too: its files with the large pieces, and what
   searches need in the database. A server that already has an archive in its
   data folder goes on using that one.
-- **Still in the data folder:** de-identified copies and models. Several copies
-  need it to be the same folder. Slides stay where they are.
+- **Models and de-identified copies** are opened by their path, so they are in a
+  folder: the data folder, or the one that `shared` names. Several copies of the
+  server need it to be the same one, at the same path: a network share, or on
+  Cloud Run [a bucket mounted as a folder](https://docs.cloud.google.com/run/docs/configuring/services/cloud-storage-volume-mounts).
+  Mount a bucket, or a folder of one, that holds nothing else, and keep it
+  private. Not yet tried on Google.
+- **Slides stay where they are.** One that is de-identified has to be a file that
+  the server can open, such as in a mounted bucket.
+- **Safe to lose** with the rest of the data folder: the search index of the
+  Imaging Data Commons and local copies of public studies are fetched again.
 - **Nothing is moved.** A server given a `[database]` starts empty.
 
 ### Images: one record per file, shared by projects
