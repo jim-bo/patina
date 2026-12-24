@@ -108,6 +108,8 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
 .find { display: flex; align-items: center; gap: 9px; color: var(--soft); white-space: nowrap; }
 .toasts { position: absolute; z-index: 40; left: 50%; bottom: 84px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 88%; width: max-content; pointer-events: none; }
 .toast { pointer-events: auto; background: #eef0f1; color: #15191d; padding: 10px 16px; border-radius: 9px; box-shadow: 0 8px 26px #0008; }
+.problem:not(.toast) { z-index: 6; left: 312px; bottom: 134px; width: 380px; max-width: calc(100% - 24px); padding: 12px 14px; font-size: 13.5px; display: grid; gap: 6px; } .problem:not(.toast) strong { color: #ff8f8f; } .problem summary { color: var(--soft); min-height: 24px; } .problem details p { overflow-wrap: anywhere; color: var(--soft); max-height: 120px; overflow-y: auto; }
+.phone .problem:not(.toast) { left: 12px; right: 12px; bottom: 130px; width: auto; }
 .veil { position: absolute; inset: 0; z-index: 50; background: #0008; display: flex; justify-content: center; align-items: flex-start; padding: 70px 14px 14px; }
 .palette { width: 560px; max-height: min(520px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 60px #000b; display: flex; flex-direction: column; overflow: hidden; }
 .palette label { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); } .palette input { flex: 1; font-size: 16px; background: none; border: 0; outline: none; height: 36px; }

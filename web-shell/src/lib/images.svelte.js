@@ -13,6 +13,9 @@ import { href } from "./router.svelte.js";
 import { viewOnly } from "./session.svelte.js";
 import { ui } from "./shell.svelte.js";
 
+/// What a slide dragged from the strip is called while it is dragged.
+export const SLIDE = "application/x-patina-slide";
+
 export const images = $state({
   /// The project they are of, once its slides are listed.
   project: null,

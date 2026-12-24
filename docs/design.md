@@ -48,7 +48,7 @@ ones.
 | NAV-2 | The breadcrumb shows what is open, and each part takes you there. | |
 | NAV-3 | Opening a slide never adds it to a project unless you asked. A catalog slide opens by itself, with an **Add to** button for the open project. | A file opened from disk still joins the open library project. The button is missing while a server's project is open |
 | NAV-4 | In a list you can select from, a click selects and a double-click opens. In a strip that only switches slides, one click opens. | Nothing says which kind of list you are in |
-| NAV-5 | Back undoes a move between places or tasks, never a change to your data. | In the browser, Back after a change of task leaves the slide ([#369](https://github.com/jim-bo/patina/issues/369)) |
+| NAV-5 | Back undoes a move between places or tasks, never a change to your data. | |
 | NAV-6 | Home's title says where your projects are, this computer or a server, and is the menu that switches between them. In the browser, whose page belongs to one server, it is only a title. | |
 
 ## Menus
@@ -67,9 +67,9 @@ ones.
 | --- | --- | --- |
 | VIEW-1 | A slide opens fitted to the space beside the cards, and stays where you put it after that. | |
 | VIEW-2 | The task decides what the one left card holds. Changing task never changes the slide or your data. | |
-| VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. | In the browser, Esc leaves a tool picked with its button in hand ([#370](https://github.com/jim-bo/patina/issues/370)) |
+| VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. | |
 | PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin, and the active pane shows no name |
-| PANE-2 | Clicking a slide in the list fills an empty pane. If the slide is already showing, its pane becomes active. When the panes are full, you drag a slide onto the pane it should replace, and the card says so. A click never replaces a slide. | In the browser, a click can put one slide in both panes ([#371](https://github.com/jim-bo/patina/issues/371)) |
+| PANE-2 | Clicking a slide in the list fills an empty pane. If the slide is already showing, its pane becomes active. When the panes are full, you drag a slide onto the pane it should replace, and the card says so. A click never replaces a slide. | |
 | PANE-3 | A control for one pane changes that pane only, and says which. | |
 | PANE-4 | Panes move together only in the way the card names. Not linked, each moves alone. | |
 
@@ -79,7 +79,7 @@ ones.
 | --- | --- | --- |
 | CTRL-1 | You move the handle you grabbed, and only that. | |
 | CTRL-2 | A number says what it is: a unit, or words such as "black at". | |
-| CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | In the browser, every channel's **Auto** has the same name ([#373](https://github.com/jim-bo/patina/issues/373)) |
+| CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | |
 | CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279). Long menus run off the window ([#365](https://github.com/jim-bo/patina/issues/365)), and the smallest window cuts off **Find anything** ([#366](https://github.com/jim-bo/patina/issues/366)) |
 
 ## Messages
@@ -92,7 +92,7 @@ The weight of a message matches what it asks of you.
 | MSG-2 | It worked, but you can't see it, such as a copy or an export | Short, bottom right above the overview map, about 5 seconds | |
 | MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Only cell detection does; registration, downloads and catalog jobs show progress elsewhere, and a registration can't be cancelled ([#367](https://github.com/jim-bo/patina/issues/367)) |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |
-| MSG-5 | One part of the screen has a problem, such as tiles that won't load | On that part, until it is fixed. Says what is wrong and what to do; technical details sit behind a click | In the browser, a damaged slide points to a message that isn't there ([#372](https://github.com/jim-bo/patina/issues/372)) |
+| MSG-5 | One part of the screen has a problem, such as tiles that won't load | On that part, until it is fixed. Says what is wrong and what to do; technical details sit behind a click | |
 | MSG-6 | Any of these | Its kind comes from the code, never guessed from its words | |
 
 ## Undo and dialogs

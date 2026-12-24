@@ -5,7 +5,7 @@
 // registry command, as an agent's would.
 import { viewer, run } from "./viewer.svelte.js";
 import { viewOnly } from "./session.svelte.js";
-import { route } from "./router.svelte.js";
+import { onTask, pushTask, route } from "./router.svelte.js";
 
 export const TASKS = [
   ["look", "Look", "eye"],
@@ -93,6 +93,11 @@ export function say(e) {
   const text = String(e?.message || e);
   ui.problems = [...ui.problems.filter((p) => p !== text), text];
 }
+/// Say something that goes by itself.
+export function tell(text) {
+  ui.notice = text;
+  setTimeout(() => ui.notice === text && (ui.notice = null), 5000);
+}
 /// Run a command; show its error, if any, and resolve to its value (or
 /// undefined when it failed).
 export const act = (id, args) => run(id, args).catch(say);
@@ -113,9 +118,17 @@ export async function setTask(id) {
     ui.sheet = false;
     return;
   }
-  ui.task = id;
+  // Compare is on for as long as there is a second slide.
+  const from = viewer.page?.mode === "compare" ? "compare" : ui.task;
+  if (from !== id) pushTask(from, id);
   ui.card = true;
   if (ui.phone) ui.sheet = true;
+  await enter(id);
+}
+onTask((id) => tasks().some(([t]) => t === id) && enter(id));
+
+async function enter(id) {
+  ui.task = id;
   const want = MODE[id];
   const now = viewer.page?.mode;
   if (now === want) return;
