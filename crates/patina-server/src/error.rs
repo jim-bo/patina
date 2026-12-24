@@ -128,6 +128,7 @@ impl From<PatinaError> for ApiError {
             PatinaError::NotFound(m) => Self::not_found(m),
             PatinaError::TileOutOfRange { .. } => Self::not_found(msg),
             PatinaError::Forbidden(m) => Self::forbidden(m),
+            PatinaError::Invalid(m) => Self::bad(m),
             PatinaError::Unauthorized(m) => Self::unauthorized(m),
             PatinaError::Unsupported(m) => Self::new(StatusCode::NOT_IMPLEMENTED, m),
             PatinaError::Conflict { expected, actual } => Self {

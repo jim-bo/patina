@@ -143,6 +143,40 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "UNDO-1",
+    title: "shapes drawn before and after a reload are all kept",
+    async play(t) {
+      for (const n of [1, 2]) {
+        await t.draw({ down: 0.15 * (n - 1), count: n });
+        await t.until(`the server has ${n}`, async () => (await t.stored()).length === n);
+        await t.reload();
+        await t.until(`${n} are there after the reload`, async () => (await t.look()).annotations === n);
+      }
+      const ids = (await t.stored()).map((f) => f.id);
+      same(2, new Set(ids).size, "the ids are not all different");
+    },
+  },
+  {
+    rule: "MSG-4",
+    title: "a shape the server refuses says so until it is closed, and is saved with the next one",
+    async play(t) {
+      const refuse = (r) => (r.request().method() === "PUT" ? r.fulfill({ status: 400, json: { error: "bad request", message: "two annotations share the id x" } }) : r.continue());
+      await t.page.route("**/annotations", refuse);
+      await t.draw();
+      const error = t.page.getByRole("alert").filter({ hasText: "not saved" });
+      await error.waitFor({ timeout: 10000 });
+      await t.page.waitForTimeout(8000);
+      check(await error.isVisible(), "the error went by itself");
+      same(1, (await t.look()).annotations, "the shape was taken off the slide");
+      await t.button("Close message").click();
+      await error.waitFor({ state: "detached", timeout: 5000 });
+      // Closed, it is still not saved, and still on the slide.
+      await t.page.unroute("**/annotations", refuse);
+      await t.draw({ down: 0.15, count: 2 });
+      await t.until("both are saved", async () => (await t.stored()).length === 2);
+    },
+  },
+  {
     rule: "PANE-2",
     title: "a click on a slide that is already showing replaces nothing",
     async play(t) {
@@ -395,7 +429,11 @@ async function tools(page, slide, also) {
     throw new Error(`not so after ${timeout / 1000} s: ${what}`);
   };
   const still = () => page.evaluate(() => window.patina.call("wait"));
-  await until("the slide is open", () => page.evaluate((id) => String(window.patina?.page?.()?.place?.slide) === id, String(slides[slide])), 40000);
+  const opened = async () => {
+    await until("the slide is open", () => page.evaluate((id) => String(window.patina?.page?.()?.place?.slide) === id, String(slides[slide])), 40000);
+    await still();
+  };
+  await opened();
   const button = (name) => page.getByRole("button", { name, exact: true }).first();
   const tabs = page.getByRole("navigation", { name: "Task" });
   const t = {
@@ -426,18 +464,30 @@ async function tools(page, slide, also) {
         zooms: c.panes.map((x) => x.zoom),
       };
     },
-    async draw() {
+    /// Draw a rectangle, `down` a part of the window below the first, which
+    /// makes it `count` shapes.
+    async draw({ down = 0, count = 1 } = {}) {
       await t.task("Annotate");
-      await button("Rectangle").click();
+      // A click on the tool in hand puts it down.
+      if ((await t.look()).tool !== "rectangle") await button("Rectangle").click();
       await until("the tool is in hand", async () => (await t.look()).tool === "rectangle");
       const box = await page.locator("#patina").boundingBox();
       const at = (x, y) => [box.x + box.width * x, box.y + box.height * y];
-      await page.mouse.move(...at(0.5, 0.4));
+      await page.mouse.move(...at(0.5, 0.4 + down));
       await page.mouse.down();
-      await page.mouse.move(...at(0.55, 0.5), { steps: 5 });
-      await page.mouse.move(...at(0.6, 0.55), { steps: 5 });
+      await page.mouse.move(...at(0.55, 0.45 + down), { steps: 5 });
+      await page.mouse.move(...at(0.6, 0.5 + down), { steps: 5 });
       await page.mouse.up();
-      await until("the shape is drawn", async () => (await t.look()).annotations === 1);
+      await until("the shape is drawn", async () => (await t.look()).annotations === count);
+    },
+    /// Load the page again, as coming back another day does.
+    async reload() {
+      await page.reload();
+      await opened();
+    },
+    /// The shapes as the server has them.
+    async stored() {
+      return (await api("GET", `/projects/${id}/slides/${slides[slide]}/annotations`)).features.features;
     },
     async compare() {
       await t.task("Compare");
@@ -446,7 +496,6 @@ async function tools(page, slide, also) {
       await still();
     },
   };
-  await still();
   return t;
 }
 

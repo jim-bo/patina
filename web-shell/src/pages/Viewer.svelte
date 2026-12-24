@@ -17,7 +17,7 @@
   import { api } from "../lib/api.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import { ui, drawn, qcOutlines, act, say, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { ui, drawn, qcOutlines, act, say, sayUnsaved, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import Icon from "../parts/Icon.svelte";
   import Eye from "../parts/Eye.svelte";
@@ -107,6 +107,11 @@
       opening = false;
     });
     return () => (left = true);
+  });
+
+  $effect(() => {
+    const unsaved = viewer.page?.unsaved ?? null;
+    untrack(() => sayUnsaved(unsaved));
   });
 
   // A catalog slide whose close-ups are not stored, in a month whose budget

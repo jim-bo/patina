@@ -36,6 +36,7 @@ pub fn status_error(status: u16, body: &str) -> PatinaError {
         .as_str()
         .map_or_else(|| body.trim().to_owned(), str::to_owned);
     match status {
+        400 | 413 | 422 => PatinaError::Invalid(msg),
         401 => PatinaError::Unauthorized(msg),
         403 => PatinaError::Forbidden(msg),
         404 => PatinaError::NotFound(msg),
