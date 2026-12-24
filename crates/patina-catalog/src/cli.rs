@@ -23,12 +23,15 @@ pub const USAGE: &str = "Usage: patina catalog <command> [options]
                              disk has room (plus 1 GB spare)
   fetch LOCK --all [--filter TEXT] --to DIR
                              the same for every slide (or those matching)
-  keep ID [--to DIR] [--filter TEXT] [--no-layers]
+  keep ID [--to DIR] [--filter TEXT] [--layer ID | --no-layers]
                              keep a copy of a study (or the slides matching
                              TEXT) in DIR/ID: slides open right away by
                              streaming, and Patina reads each from its file
                              once that is here. Waits and shows progress;
-                             stopping it is safe, and it (or the app) carries on
+                             stopping it is safe, and it (or the app) carries
+                             on. Its annotation layers come too, but one that
+                             is large (`show` marks it: on request) only if
+                             named with --layer
   copies                     the studies kept on this computer
   copies pause|resume ID     hold a copy's download, or carry on with it
   copies delete ID           delete a copy's files; its slides stream again
@@ -550,6 +553,7 @@ fn keep(args: &mut Vec<String>, entries: &[Entry], config: Option<&Path>) -> Res
     let to = take_opt(args, &["--to"]);
     let filter = take_opt(args, &["--filter"]);
     let no_layers = take_flag(args, "--no-layers");
+    let layer = take_opt(args, &["--layer"]);
     let id = args.first().ok_or("keep needs a dataset id")?;
     let entry = find(entries, id)?;
     let copies = open_copies(config)?;
@@ -569,8 +573,12 @@ fn keep(args: &mut Vec<String>, entries: &[Entry], config: Option<&Path>) -> Res
         None => resolve(entry)?,
     };
     let picked = crate::api::choose(entry, &lock, &serde_json::json!({"filter": filter}))?;
-    let layers = if no_layers { &[][..] } else { &entry.layers };
-    let rows = crate::copies::rows_for(entry, &lock, &picked, layers);
+    let layers = match (no_layers, layer) {
+        (true, _) => Vec::new(),
+        (false, Some(l)) => crate::api::pick_layers(entry, &serde_json::json!({"layers": [l]}))?,
+        (false, None) => entry.usual_layers(),
+    };
+    let rows = crate::copies::rows_for(entry, &lock, &picked, &layers);
     copies.keep(entry, &lock, &rows, &folder)?;
     let mut last = String::new();
     loop {
@@ -686,6 +694,13 @@ fn show(e: &Entry) {
     }
     if !e.description.is_empty() {
         println!("\n{}", e.description);
+    }
+    if !e.layers.is_empty() {
+        println!("\nannotation layers:");
+    }
+    for l in &e.layers {
+        let when = if l.on_request { ", on request" } else { "" };
+        println!("  {:<11} {} ({}{when})", l.id, l.title, l.maker);
     }
     println!("\nfiles:");
     for r in &e.files {

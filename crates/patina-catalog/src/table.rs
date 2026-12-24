@@ -8,7 +8,9 @@
 //! and `scripts/make-idc-entries.py` turns its collections into entries and
 //! tables with each folder's exact size.
 
+use std::collections::BTreeMap;
 use std::io::Read;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::{Entry, Lock, LockRow};
 
@@ -24,11 +26,24 @@ fn builtin_table(name: &str) -> Option<Result<SlideTable, String>> {
     )
 }
 
-/// A built-in layer table, parsed.
-pub fn layer_table(name: &str) -> Result<SlideTable, String> {
+/// A built-in table that no entry's source names, parsed.
+pub fn read_table(name: &str) -> Result<SlideTable, String> {
     builtin_table(name)
         .ok_or_else(|| format!("no built-in layer table {name}"))?
         .map_err(|e| format!("{name}: {e}"))
+}
+
+/// A built-in layer table, parsed. Kept once read: a layer looks up each
+/// slide of a dataset in it, and a dataset has thousands.
+pub fn layer_table(name: &str) -> Result<Arc<SlideTable>, String> {
+    static READ: Mutex<BTreeMap<String, Arc<SlideTable>>> = Mutex::new(BTreeMap::new());
+    let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(t) = read.get(name) {
+        return Ok(t.clone());
+    }
+    let t = Arc::new(read_table(name)?);
+    read.insert(name.to_owned(), t.clone());
+    Ok(t)
 }
 
 /// Columns every table has.
@@ -72,6 +87,15 @@ impl SlideTable {
             rows.push(row);
         }
         Ok(Self { columns, rows })
+    }
+
+    /// The first row whose `column` is `value`.
+    pub fn find(&self, column: &str, value: &str) -> Option<&[String]> {
+        let i = self.columns.iter().position(|c| c == column)?;
+        self.rows
+            .iter()
+            .find(|r| r.get(i).is_some_and(|v| v == value))
+            .map(Vec::as_slice)
     }
 
     /// The value of `column` in `row`, or "" when there is no such column.

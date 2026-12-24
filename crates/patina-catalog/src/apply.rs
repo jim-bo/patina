@@ -257,6 +257,9 @@ fn detection_layer_slide(
     dir: &std::path::Path,
     ctl: Ctl<'_>,
 ) -> Result<usize, String> {
+    if let Some(why) = layer.too_many(tag, row) {
+        return Err(why);
+    }
     let got = ctl.fetch(row, dir)?;
     let (columns, rows) = if layer.format == "cell-table" {
         let f = std::fs::File::open(&got).map_err(|e| format!("{}: {e}", got.display()))?;
@@ -290,6 +293,10 @@ fn detection_layer_slide(
     run["model"] = json!(layer.title);
     run["licence"] = json!(licence);
     run["source"] = json!(row.url);
+    let check = layer.check_note(&row.slide);
+    if !check.is_empty() {
+        run["check"] = json!(check);
+    }
     run["detections"] = json!(n);
     run["time"] = json!(crate::resolve::now_rfc3339());
     dets.runs.push(run);

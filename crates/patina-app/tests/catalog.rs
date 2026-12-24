@@ -957,6 +957,8 @@ fn tcga_uvm_nuclei_come_as_detections() {
     assert_eq!(d.items()[0].parent.as_deref(), Some("tcga-uvm/nuclei"));
     assert!(d.items()[0].nucleus.len() >= 3);
     assert_eq!(d.runs.last().unwrap()["catalogLayer"], "tcga-uvm/nuclei");
+    let check = d.runs.last().unwrap()["check"].as_str().unwrap();
+    assert!(check.contains("did not check"), "{check}");
     if !live {
         assert_eq!(d.value(1, area), 25.0);
         assert_eq!(
@@ -1102,6 +1104,25 @@ fn plan_then_add_without_a_phi_check() {
     assert!(p["fits"].is_boolean(), "{p}");
     assert_eq!(p["phi"]["check"], false, "{p}");
     assert_eq!(p["phi"]["state"], "public_source", "{p}");
+    // Nuclei of the large studies come only when asked for by id: the whole
+    // of TCGA-BRCA's would be 238 GB.
+    let brca = "TCGA-3C-AALI-01Z-00-DX1";
+    let show = run(&mut h, "catalog.show", json!({ "id": "tcga-brca" }));
+    assert_eq!(show["layers"][0]["on_request"], true, "{show}");
+    assert_eq!(show["layers"][0]["slides"], 1_087, "{show}");
+    assert_eq!(show["layers"][0]["bytes"], 238_205_511_862u64, "{show}");
+    let plan = |h: &mut _, layers: Value| {
+        let mut a = json!({ "id": "tcga-brca", "slides": [brca] });
+        if !layers.is_null() {
+            a["layers"] = layers;
+        }
+        run(h, "catalog.plan", a)
+    };
+    let p = plan(&mut h, Value::Null);
+    assert_eq!((&p["layers"], &p["fetch_bytes"]), (&json!([]), &json!(0)));
+    let p = plan(&mut h, json!(["nuclei"]));
+    assert_eq!(p["layers"][0]["slides"], 1, "{p}");
+    assert!(p["fetch_bytes"].as_u64().unwrap() > 1_000_000, "{p}");
     // Leave the layer out: nothing to fetch.
     let p = run(
         &mut h,

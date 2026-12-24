@@ -17,9 +17,14 @@ the filters on its dataset page.
 Everything stated in an entry comes from IDC's index of the pinned release
 except the titles and the one-line notes below, which are ours. Do not edit
 the written files by hand: change this script and run it again.
+
+A collection with a table of nuclei outlines, catalog/tables/<id>-nuclei.tsv
+(from make-idc-layer-table.py), gets them as a layer, and a mapping that names
+its shapes (list a new one in crates/patina-core/src/mapping.rs).
 """
 
 import concurrent.futures
+import csv
 import json
 import re
 import sys
@@ -489,6 +494,71 @@ def main():
         write(c, names.get(c, c), slides, scans, sizes)
 
 
+def nuclei_layer(eid):
+    """The [[layers]] block of the collection's nuclei outlines, or ""."""
+    path = ROOT / "tables" / f"{eid}-nuclei.tsv"
+    if not path.exists():
+        return ""
+    with path.open() as f:
+        rows = list(csv.DictReader((l for l in f if l[0] != "#"), delimiter="\t"))
+    found = sorted(int(r["annotations"]) for r in rows)
+    failed = sum(r["check"] == "failed" for r in rows)
+    if any(r["check"] == "unchecked" for r in rows):
+        check = ("The makers did not check this cancer's slides one by one, and say its outlines "
+                 "are not as good as those of the ten cancers they checked.")
+    else:
+        check = (f"The makers sampled every slide and marked {failed} of these {len(rows):,} as not "
+                 "acceptable; the layer's details say which each slide is.")
+    # As Layer::too_many (crates/patina-catalog/src/layers.rs) works it out.
+    over = sum(int(r["size"]) + int(r["annotations"]) * (20 + len(f"{eid}/nuclei")) > 999_000_000
+               for r in rows)
+    if over:
+        check += f" {count(over, 'slide has', 'slides have')} more nuclei than Patina can keep on one slide yet, so theirs can't be added."
+    text = (f"Nuclei across the whole slide, each outlined by a deep-learning segmentation model, with its area; "
+            f"half the slides have more than {found[len(found) // 2]:,}. {check} They become detections, which "
+            "the slide's measurements, classifiers and Explore plots use like Patina's own. "
+            "Data: doi:10.7937/TCIA.2019.4A4DKP9U; DICOM: doi:10.5281/zenodo.11099004.")
+    (ROOT / "mappings" / f"{eid}.toml").write_text(f"""# Written by scripts/make-idc-entries.py: change the script, not this file.
+# The nuclei layer has no classes: every shape is a nucleus, which the DICOM
+# files say with a SNOMED CT code. The format is described in
+# docs/reference/mappings.md.
+schema = 1
+dataset = "{eid}@{RELEASE}"
+
+[evidence.dicom]
+text = "The annotation files' own property code (Imaging Data Commons)"
+url = "https://doi.org/10.5281/zenodo.11099004"
+
+[evidence.paper]
+text = "Hou et al., Scientific Data 2020"
+url = "https://doi.org/10.1038/s41597-020-0528-1"
+
+[[labels]]
+layer = "nuclei"
+source = "*"
+label = "nucleus"
+fit = "exact"
+meaning = "One outline per nucleus, drawn by a segmentation model; its cell type is not stated"
+evidence = ["dicom", "paper"]
+""")
+    return f"""
+# The files are large, so they come only when asked for.
+[[layers]]
+id = "nuclei"
+title = "Nuclei (Pan-Cancer segmentation)"
+maker = "Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons"
+role = "nuclei"
+table = "{eid}-nuclei.tsv"
+format = "dicom-ann"
+becomes = "detections"
+on_request = true
+licence = "CC-BY-4.0"
+description = {json.dumps(text)}
+method = "Deep-learning nucleus segmentation run by Stony Brook University across TCGA, stored as DICOM bulk annotations by the Imaging Data Commons"
+citation = "Hou et al., Scientific Data 2020, doi:10.1038/s41597-020-0528-1"
+"""
+
+
 def write(c, name, slides, scans, sizes):
     title, organs, note = SLIDES.get(c) or SCANS[c]
     eid = c.replace("_", "-")
@@ -550,6 +620,7 @@ def write(c, name, slides, scans, sizes):
     parts.append(f"IDC collection {name}.")
     dois = sorted({r[14] for r in slides if r[14]} | {r[8] for r in scans if r[8]})
     q = json.dumps
+    nuclei = nuclei_layer(eid)
     toml = f"""# Written by scripts/make-idc-entries.py from idc-index-data {VERSION}: change
 # the script, not this file.
 schema = 1
@@ -568,7 +639,7 @@ scans = {len(scans)}
 size_bytes = {sum(r[4] for r in rows)}
 description = {q(' '.join(parts), ensure_ascii=False)}
 organs = {q(organs)}
-contents = {q((['slides'] if slides else []) + (['scans'] if scans else []))}
+contents = {q((['slides'] if slides else []) + (['scans'] if scans else []) + (['cell-outlines'] if nuclei else []))}
 kb = {q('cptac' if c.startswith('cptac_') else '')}
 state = "verified"
 
@@ -578,7 +649,7 @@ bucket = {q(bucket)}
 region = "us-east-1"
 collection = {q(c)}
 table = {q(eid + '.tsv')}
-"""
+{nuclei}"""
     (ROOT / f"{eid}.toml").write_text(toml)
     print(f"{eid}: {len(slides)} slides, {len(scans)} scans, {fams}, {len(organs)} organs", flush=True)
 

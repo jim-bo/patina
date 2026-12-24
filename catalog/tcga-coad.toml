@@ -16,7 +16,7 @@ scans = 59
 size_bytes = 461582729628
 description = "1,442 slides from 460 patients. 59 CT scans from 25 patients. 21 patients have both slides and scans. IDC collection TCGA-COAD."
 organs = ["colon"]
-contents = ["slides", "scans"]
+contents = ["slides", "scans", "cell-outlines"]
 kb = ""
 state = "verified"
 
@@ -26,3 +26,18 @@ bucket = "idc-open-data"
 region = "us-east-1"
 collection = "tcga_coad"
 table = "tcga-coad.tsv"
+
+# The files are large, so they come only when asked for.
+[[layers]]
+id = "nuclei"
+title = "Nuclei (Pan-Cancer segmentation)"
+maker = "Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons"
+role = "nuclei"
+table = "tcga-coad-nuclei.tsv"
+format = "dicom-ann"
+becomes = "detections"
+on_request = true
+licence = "CC-BY-4.0"
+description = "Nuclei across the whole slide, each outlined by a deep-learning segmentation model, with its area; half the slides have more than 465,880. The makers did not check this cancer's slides one by one, and say its outlines are not as good as those of the ten cancers they checked. They become detections, which the slide's measurements, classifiers and Explore plots use like Patina's own. Data: doi:10.7937/TCIA.2019.4A4DKP9U; DICOM: doi:10.5281/zenodo.11099004."
+method = "Deep-learning nucleus segmentation run by Stony Brook University across TCGA, stored as DICOM bulk annotations by the Imaging Data Commons"
+citation = "Hou et al., Scientific Data 2020, doi:10.1038/s41597-020-0528-1"

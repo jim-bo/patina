@@ -310,7 +310,8 @@ pub(crate) struct LoadBody {
     /// Words to find in any field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     filter: Option<String>,
-    /// Layer ids; every layer of the dataset when left out, none when empty.
+    /// Layer ids; when left out, every layer of the dataset but those marked
+    /// `on_request` (their files are large); none when empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layers: Option<Vec<String>>,
     /// Check the slides for PHI as they are added (default no: public data
@@ -566,8 +567,8 @@ pub(crate) struct KeepBody {
     /// Words to find in any field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     filter: Option<String>,
-    /// Layer ids whose files come too; every layer when left out, none when
-    /// empty.
+    /// Layer ids whose files come too; when left out, every layer but those
+    /// marked `on_request`; none when empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layers: Option<Vec<String>>,
     /// The folder to keep it in, inside a shared-folder storage location
