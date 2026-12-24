@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,10 +13,14 @@ import { reset } from "../src/worker.js";
 const folder = fileURLToPath(new URL("..", import.meta.url));
 
 /** The settings the workflow deploys with, made in a copy of the folder. */
-function settings(...args) {
+const settings = (...args) => settingsFrom((site) => site, ...args);
+
+/** The same, had wrangler.jsonc been as `edit` makes it. */
+function settingsFrom(edit, ...args) {
   const dir = mkdtempSync(join(tmpdir(), "patina-staging-"));
   try {
     for (const f of ["package.json", "wrangler.jsonc", "scripts/config.mjs"]) cpSync(join(folder, f), join(dir, f), { recursive: true });
+    writeFileSync(join(dir, "wrangler.jsonc"), edit(readFileSync(join(dir, "wrangler.jsonc"), "utf8")));
     execFileSync("node", [join(dir, "scripts/config.mjs"), ...args]);
     return JSON.parse(readFileSync(join(dir, "wrangler.generated.json"), "utf8"));
   } finally {
@@ -35,7 +39,7 @@ test("a copy is not the live Worker, and has none of its addresses, timers, coun
   assert.deepEqual(p.durable_objects.bindings, [{ name: "LEDGER", class_name: "Ledger" }]);
   assert.deepEqual(copy.exports, { Ledger: live.exports.Ledger });
   const ids = (c) => c.ratelimits.map((r) => r.namespace_id);
-  assert.equal(new Set([...ids(live), ...ids(p)]).size, 4);
+  assert.equal(new Set([...ids(live), ...ids(p)]).size, 2 * ids(live).length);
 });
 
 test("a copy has every other binding the live Worker has", () => {
@@ -44,6 +48,15 @@ test("a copy has every other binding the live Worker has", () => {
   assert.deepEqual(previews.r2_buckets, live.r2_buckets);
   assert.deepEqual(previews.ratelimits.map((r) => r.name), live.ratelimits.map((r) => r.name));
   assert.deepEqual(Object.keys(previews.vars), Object.keys(live.vars));
+});
+
+test("a copy has the accounts of a server for staging, never the live site's", () => {
+  const live = (site) => site.replace(/("ACCOUNTS_ORIGIN": )"[^"]*"/, '$1"https://live.example"');
+  assert.equal(settingsFrom(live).vars.ACCOUNTS_ORIGIN, "https://live.example");
+  const origin = (...args) => settingsFrom(live, "--staging", ...args).previews.vars.ACCOUNTS_ORIGIN;
+  assert.equal(origin(), "");
+  assert.equal(origin("--accounts", ""), "");
+  assert.equal(origin("--accounts", "https://staging.example"), "https://staging.example");
 });
 
 test("a copy shows a tile the live site makes, and stores nothing", async () => {

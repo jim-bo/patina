@@ -2,6 +2,7 @@
 // signing in, then the server's terms of use. All in the page, from the
 // REST API, so nothing waits for the wasm.
 import { api, takeSignInCode, SignInNeeded } from "./api.js";
+import { route } from "./router.svelte.js";
 
 export const session = $state({
   /// loading | sign-in | terms | ready | failed
@@ -11,17 +12,35 @@ export const session = $state({
   /// GET /api/v1/me: user, groups, terms state.
   me: null,
   error: null,
+  /// On a public site with accounts: the ids of the person's own projects.
+  own: [],
 });
 
 const user = () => session.me?.user;
-/// A view-only site (`patina-server publish-static`, such as patina.bio):
-/// nobody signs in and nothing can be changed.
-export const viewOnly = () => !!(session.server?.anonymous || session.server?.read_only);
+/// Nothing can be changed anywhere here, whoever looks.
+const allViewOnly = () => !!(session.server?.anonymous || session.server?.read_only);
+/// A site that shows published projects to anyone (`patina-server
+/// publish-static`, such as patina.bio), signed in or not.
+export const publicSite = () => !!session.server?.public_site || allViewOnly();
+/// What is open can only be looked at: all of a public site but a person's
+/// own projects.
+export const viewOnly = () => allViewOnly() || (!!session.server?.public_site && !session.own.includes(route.project));
+/// Signed in on a public site, where projects are made in the page.
+export const hasOwn = () => publicSite() && !!session.me;
 export const displayName = () => user()?.display_name || user()?.login || "";
 export const isGuest = () => (user()?.login ?? "").startsWith("guest-");
 
 /// Where a sign-in with a provider should come back to: this page.
 const here = () => location.pathname + location.search + location.hash;
+
+/// Where a visitor of a public site can sign in; null when nobody can, or
+/// when they have.
+export function signInUrl() {
+  const url = session.server?.anonymous && session.server.sign_in_url;
+  // Read for what follows the address: the link brings people back to it.
+  void [route.name, route.project, route.slide, route.scan, route.dataset, route.query];
+  return url ? `${url}&next=${encodeURIComponent(here())}` : null;
+}
 
 /// Settle the stage from /me. Called at start and after every sign-in.
 async function refresh() {

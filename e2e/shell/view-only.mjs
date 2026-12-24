@@ -138,7 +138,14 @@ list("made-up/outlines.json", { prefix: "catalog-made-up-l", classes: { Tumor: {
 let bucketAway = false;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
-  if (String(url) !== "https://made-up.s3.amazonaws.com/outlines.xml") return realFetch(url, init);
+  if (String(url) !== "https://made-up.s3.amazonaws.com/outlines.xml") {
+    // Node unpacks an answer but still calls it packed; Cloudflare does not.
+    const r = await realFetch(url, init);
+    if (!r.headers.has("content-encoding")) return r;
+    const headers = new Headers(r.headers);
+    ["content-encoding", "content-length"].forEach((h) => headers.delete(h));
+    return new Response(r.body, { status: r.status, headers });
+  }
   if (bucketAway) return new Response("away", { status: 503 });
   const corners = [[5000, 5000], [15000, 5000], [15000, 12000]].map(([x, y], i) => `<Coordinate Order="${i}" X="${x}" Y="${y}" />`).join("");
   return new Response(`<ASAP_Annotations><Annotations><Annotation Name="Annotation 0" Type="Polygon" PartOfGroup="Tumor"><Coordinates>${corners}</Coordinates></Annotation></Annotations></ASAP_Annotations>`);
@@ -229,7 +236,7 @@ const http = createServer(async (req, res) => {
     const body = req.method === "GET" || req.method === "HEAD" ? undefined : Readable.toWeb(req);
     const request = new Request(siteOrigin + req.url, { method: req.method, headers: req.headers, body, duplex: "half" });
     const r = await worker.fetch(request, env, ctx);
-    if (r.status === 405) refused.push(`${req.method} ${req.url}`);
+    if (r.status === 405 || req.url.includes("/null")) refused.push(`${req.method} ${req.url}`);
     const headers = Object.fromEntries(r.headers);
     res.writeHead(r.status, headers);
     if (r.body) for await (const chunk of r.body) res.write(chunk);
@@ -241,6 +248,32 @@ const http = createServer(async (req, res) => {
 });
 await new Promise((ok) => http.listen(sitePort, "127.0.0.1", ok));
 process.on("exit", () => http.close());
+
+// The accounts server behind the site (docs/view-only.md, "Accounts"): a
+// second Patina server, which answers only the Worker. People sign in there
+// with a provider; the test signs in with a password, straight at the
+// server, and hands the browser its cookie.
+const SECRET = "e2e-".padEnd(40, "x");
+const accountsPort = port + 800;
+async function startAccounts() {
+  const dir = mkdtempSync(join(tmpdir(), "patina-accounts-"));
+  writeFileSync(join(dir, "proxy.secret"), SECRET);
+  writeFileSync(join(dir, "server.toml"), `[server]\ntrusted_proxy = "worker"\nproxy_secret_file = ${JSON.stringify(join(dir, "proxy.secret"))}\n[limits]\npersonal_groups = true\nmax_projects_per_user = 5\nanalysis_admins_only = true\n`);
+  execFileSync(bin, ["--data", dir, "user", "add", "jo", "--name", "Jo"], { env: { ...process.env, PATINA_PASSWORD: PASSWORD }, stdio: "inherit" });
+  const accounts = spawn(bin, ["--data", dir, "--addr", `127.0.0.1:${accountsPort}`, "--https-proxy"], { stdio: ["ignore", "pipe", "inherit"] });
+  process.on("exit", () => accounts.kill());
+  await new Promise((ok) => accounts.stdout.on("data", (d) => String(d).includes("Patina server on") && ok()));
+  Object.assign(env, { ACCOUNTS_ORIGIN: `http://127.0.0.1:${accountsPort}`, ACCOUNTS_SECRET: SECRET });
+}
+async function sessionCookie() {
+  const r = await realFetch(`${env.ACCOUNTS_ORIGIN}/api/v1/auth/session`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-patina-csrf": "1", "x-patina-proxy-secret": SECRET },
+    body: JSON.stringify({ login: "jo", password: PASSWORD, client: "e2e" }),
+  });
+  const [name, value] = r.headers.getSetCookie()[0].split(";")[0].split("=");
+  return { name, value, url: siteOrigin.replace("http:", "https:"), secure: true, httpOnly: true, sameSite: "Lax" };
+}
 
 // ---- the browser ----
 const browser = await chromium.launch({
@@ -616,6 +649,105 @@ try {
     await page.getByRole("heading", { name: "Examples" }).waitFor({ timeout: 10000 });
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
     await context.close();
+  }
+
+  // ---- accounts: sign in, make a project, add a catalog slide, draw on it ----
+  {
+    await startAccounts();
+    const visitor = await freshPage();
+    await visitor.page.goto(`${siteOrigin}/app/#/catalog/made-up`);
+    const signIn = visitor.page.getByRole("banner").getByRole("link", { name: "Sign in" });
+    await signIn.waitFor({ timeout: 30000 });
+    const to = new URL(await signIn.getAttribute("href"), siteOrigin);
+    check(to.pathname.endsWith("/auth/oidc/auth0/authorize") && to.searchParams.get("next") === "/app/#/catalog/made-up", `Sign in goes to ${to}`);
+    check(!(await visitor.page.getByRole("checkbox", { name: /^Tick/ }).count()), "a visitor can tick slides");
+    await visitor.page.getByRole("link", { name: "Home", exact: true }).click();
+    await visitor.page.getByRole("heading", { name: "My projects" }).waitFor({ timeout: 10000 });
+    await shot(visitor.page, "accounts-visitor");
+    await visitor.context.close();
+
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      const phone = viewport.width < 600;
+      const tag = phone ? "-phone" : "";
+      const { page, context, errors } = await freshPage(viewport);
+      await context.addCookies([await sessionCookie()]);
+      const fits = async (where) => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${where} scrolls sideways${tag}`);
+      await page.goto(`${siteOrigin}/app/`);
+      await page.getByRole("heading", { name: "Examples" }).waitFor({ timeout: 30000 });
+      check(!(await page.getByRole("link", { name: "Sign in" }).count()), "Sign in shows to someone signed in");
+      check(!(await page.getByText(/view only/i).count()) || !(await page.getByText(/change nothing/).count()), "Home says view only to someone signed in");
+      const mine = `My cases${tag}`;
+      await page.getByLabel("Name of the new project").fill(mine);
+      await page.getByRole("button", { name: "New project" }).click();
+      await page.getByRole("heading", { name: mine }).waitFor({ timeout: 10000 });
+      await page.getByText(/No slides yet/).waitFor({ timeout: 10000 });
+      await fits("an empty project");
+      await shot(page, `accounts-empty${tag}`);
+
+      // A slide of the catalog, ticked.
+      await page.getByRole("link", { name: "Add slides from the data catalog" }).click();
+      await page.getByRole("link", { name: /Made-up tissue/ }).click();
+      await page.getByRole("checkbox", { name: "Tick MADE-UP-1" }).check();
+      await page.getByRole("button", { name: "Add to my project" }).click();
+      await shot(page, `accounts-add${tag}`);
+      await page.getByRole("dialog").getByRole("button", { name: mine, exact: true }).click();
+      await page.getByText(`Added 1 slide to ${mine}.`).waitFor({ timeout: 30000 });
+      await page.getByRole("link", { name: "Open it there" }).click();
+      const place = await waitFor(page, () => { const p = window.patina?.page?.()?.place; return p?.slide && !p.project.startsWith("catalog.") && p; });
+      check(!/^catalog/.test(place.project), `it opened in ${place.project}`);
+      await waitFor(page, async () => { const s = await window.patina.state(); return !s.tiles_loading && s.tile_errors === 0; });
+      check((await taskNames(page)).includes("Annotate"), `one's own project has the tasks ${await taskNames(page)}`);
+
+      // Draw, find it saved after a reload, and save it as a file.
+      await page.evaluate(() => window.patina.run("objects.add", { rectangle: [2000, 2000, 9000, 7000], name: "Mine" }));
+      await waitFor(page, async () => (await (await fetch(`/api/v1/projects/${window.patina.page().place.project}/slides/${window.patina.page().place.slide}/annotations`)).text()).includes("Mine"));
+      await page.reload();
+      if (phone) await page.locator("nav.dock").getByRole("button", { name: /Look/ }).click({ timeout: 60000 });
+      await page.getByRole("button", { name: /^Mine/ }).waitFor({ timeout: 60000 });
+      const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save as GeoJSON" }).click()]);
+      check(file.suggestedFilename() === "MADE-UP-1.geojson" && readFileSync(await file.path(), "utf8").includes("Mine"), `the export is ${file.suggestedFilename()}`);
+      await page.waitForTimeout(500);
+      await shot(page, `accounts-viewer${tag}`);
+
+      // The same slide in the catalog is still to look at only, and can be
+      // added from the viewer.
+      await page.goto(`${siteOrigin}/app/#/projects/catalog.made-up.0/slides/${packed.image}`);
+      await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, packed.image);
+      check(!(await taskNames(page)).includes("Annotate"), "a catalog slide can be annotated");
+      await page.getByRole("button", { name: /^Account:/ }).click();
+      await page.getByRole("menuitem", { name: "Add to my project" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: mine, exact: true }).click();
+      await page.getByText(`Already in ${mine}.`).waitFor({ timeout: 30000 });
+      await page.getByRole("button", { name: "Stay here" }).click();
+
+      // Home shows it first; then it is deleted.
+      await page.goto(`${siteOrigin}/app/#/`);
+      const card = page.getByRole("link", { name: new RegExp(`^${mine}`) });
+      await card.waitFor({ timeout: 10000 });
+      check(await page.getByRole("link", { name: /^Examples/ }).isVisible(), "the examples are gone for someone signed in");
+      await page.waitForTimeout(500);
+      await fits("Home");
+      await shot(page, `accounts-home${tag}`);
+      await card.click();
+      await page.getByRole("button", { name: "Delete project" }).click();
+      await page.getByRole("button", { name: "Delete it" }).click();
+      await page.getByRole("heading", { name: "My projects" }).waitFor({ timeout: 10000 });
+      check(!(await card.count()), "a deleted project is still on Home");
+
+      // Signed out, and with a session the server no longer knows, the
+      // site is a visitor's again.
+      if (phone) await context.addCookies([{ ...(await sessionCookie()), value: "gone" }]);
+      else {
+        await page.getByRole("banner").locator(".account > button").click();
+        await page.getByRole("menuitem", { name: "Sign out" }).click();
+      }
+      await page.waitForTimeout(500);
+      await page.goto(`${siteOrigin}/app/`);
+      await page.reload();
+      await page.getByRole("banner").getByRole("link", { name: "Sign in" }).waitFor({ timeout: 30000 });
+      check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+      await context.close();
+    }
   }
 
   check(refused.length === 0, `the site refused changes: ${refused.join(", ")}`);

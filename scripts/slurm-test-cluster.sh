@@ -34,6 +34,12 @@ ReturnToService=2
 NodeName=$host CPUs=$cpus RealMemory=$mem State=UNKNOWN
 PartitionName=debug Nodes=$host Default=YES MaxTime=INFINITE State=UP
 CONF
+# Where there is no systemd bus, as on Namespace's machines, newer versions of
+# Slurm stop because they cannot ask it for a control group. No test here needs
+# one. Versions up to 23.11 start without, and do not know the setting.
+if [ ! -S /run/dbus/system_bus_socket ] && dpkg --compare-versions "$(slurmd -V | cut -d' ' -f2)" ge 24; then
+  echo 'CgroupPlugin=disabled' | sudo tee /etc/slurm/cgroup.conf >/dev/null
+fi
 if [ ! -s /etc/munge/munge.key ]; then
   sudo dd if=/dev/urandom of=/etc/munge/munge.key bs=1024 count=1 status=none
 fi
@@ -47,3 +53,9 @@ for _ in $(seq 30); do
   sleep 1
 done
 sinfo
+# Without a ready node, a job waits in the queue for ever, and so does the test.
+if ! sinfo -h -o %T | grep -q idle; then
+  echo "Slurm's node is not ready:" >&2
+  sudo tail -n 40 /var/log/slurm/slurmctld.log /var/log/slurm/slurmd.log >&2
+  exit 1
+fi

@@ -474,3 +474,32 @@ fn agents_detect_cells_over_remote_mcp() {
     assert!(models.get("folder").is_none());
     let _ = &t.server;
 }
+
+#[test]
+fn a_body_nobody_reads_leaves_the_connection_open() {
+    use std::io::{Read, Write};
+    let t = start();
+    let host = t.url.strip_prefix("http://").unwrap();
+    let mut c = std::net::TcpStream::connect(host).unwrap();
+    c.set_nodelay(true).unwrap();
+    c.set_read_timeout(Some(std::time::Duration::from_secs(20)))
+        .unwrap();
+    // Refused before its body matters, and the body comes a moment after the
+    // headers; then the next request on the same connection.
+    for turn in 1..=2 {
+        let head = format!(
+            "POST /api/v1/jobs/1/cancel HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n"
+        );
+        c.write_all(head.as_bytes()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let sent = c.write_all(b"{}");
+        let mut buf = [0; 4096];
+        let n = c.read(&mut buf).unwrap_or(0);
+        let reply = String::from_utf8_lossy(&buf[..n]).to_lowercase();
+        assert!(
+            sent.is_ok() && reply.starts_with("http/1.1 401"),
+            "request {turn}: {sent:?}, {reply:?}"
+        );
+        assert!(!reply.contains("connection: close"), "{reply}");
+    }
+}

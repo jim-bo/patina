@@ -2,14 +2,30 @@
   // A project's images, with a filter: scans and slides together, patient
   // by patient where the project has both, else one grid. Plain HTML from
   // the REST API; opening an image starts the viewer.
-  import { href } from "../lib/router.svelte.js";
+  import { href, go } from "../lib/router.svelte.js";
   import { ui } from "../lib/shell.svelte.js";
   import { images, loadImages, linkTo } from "../lib/images.svelte.js";
+  import { hasOwn, session } from "../lib/session.svelte.js";
+  import { deleteProject } from "../lib/projects.svelte.js";
   import Picture from "../parts/Picture.svelte";
 
   let { id, project } = $props();
   let filter = $state("");
   $effect(() => void loadImages(id));
+
+  // One's own project on a public site: slides come from the data catalog,
+  // and it can be deleted, asked twice.
+  const mine = $derived(hasOwn() && session.own.includes(id));
+  let sure = $state(false);
+  let error = $state(null);
+  async function remove() {
+    try {
+      await deleteProject(id);
+      go(href.home());
+    } catch (e) {
+      error = e.message;
+    }
+  }
 
   const ready = $derived(images.project === id);
   const has = (s, q) => `${s.name} ${s.label}`.toLowerCase().includes(q);
@@ -39,7 +55,21 @@
   <h1>{project?.name ?? "Project"}</h1>
   {#if project?.description}<p class="muted">{project.description}</p>{/if}
 
-  <div class="bar">
+  {#if mine}
+    <div class="bar">
+      <a class="button primary" href={href.catalog()}>Add slides from the data catalog</a>
+      {#if sure}
+        <span>Delete this project with all its annotations and notes? This can't be undone.</span>
+        <button class="danger" onclick={remove}>Delete it</button>
+        <button onclick={() => (sure = false)}>Keep it</button>
+      {:else}
+        <button class="ghost" onclick={() => (sure = true)}>Delete project</button>
+      {/if}
+    </div>
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {/if}
+
+  <div class="bar" hidden={mine && ready && !total}>
     <label>
       <span class="sr-only">Filter {scans ? "images" : "slides"}</span>
       <input type="search" placeholder={scans ? "Filter images" : "Filter slides"} bind:value={filter} />
@@ -51,6 +81,8 @@
     <p class="error" role="alert">{images.error}</p>
   {:else if !ready}
     <p class="muted" role="status">Loading images…</p>
+  {:else if mine && !total}
+    <p class="muted">No slides yet. In the data catalog, open a dataset, tick slides and choose "Add to my project".</p>
   {:else if !scans}
     <ul class="grid">
       {#each shown.flatMap((p) => p.slides) as s (s.key)}{@render tile(s)}{/each}
@@ -77,6 +109,7 @@
   .button { min-height: 38px; }
   .tile { position: relative; }
   .kind { position: absolute; left: 8px; top: 8px; background: #0d0f10d9; color: #fff; font: 650 12.5px/1 system-ui; padding: 5px 8px; border-radius: 6px; }
+  .danger { border-color: #ff8a80; color: #ff8a80; }
   small { display: block; color: var(--muted); }
   @media (max-width: 720px) { .patient .grid { grid-template-columns: 1fr 1fr; gap: 8px; } }
 </style>

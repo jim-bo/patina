@@ -487,7 +487,7 @@ itself. A live server with `[server] read_only` now also lets
 | `GET /api/v1/projects/catalog.DATASET.PAGE/...` | A page of the data catalog, as a read-only project |
 | `GET /api/v1/images/{id}/ready` | For a catalog slide: whether its zoomed-out and full packs are there, and whether close-ups are paused |
 | `GET /api/v1/images/{id}/tiles/{level}/{col}/{row}` | The tile from the edge cache, else from R2 (`tiles/` or the slide's pack), else from the tile server (the image's container, or `TILE_ORIGIN`), then kept in R2 |
-| `GET /api/v1/me`, `/api/v1/terms` | 401: nobody signs in |
+| `GET /api/v1/me`, `/api/v1/terms` | 401: nobody signs in (or see [Accounts](#accounts)) |
 | `POST /api/v1/events` | 204; a usage count from the front page, the quick look or the web viewer (below) |
 | `POST /api/v1/projects/{p}/slides/{s}/opened` | 204; counted as the web viewer opening that slide |
 | `POST`, `PUT`, `PATCH`, `DELETE` | 405 `read_only` |
@@ -554,6 +554,57 @@ pages are served, and the tile server makes a tile.
 path in it and compare the bytes; `PATINA_SNAPSHOT_OUT=DIR cargo test -p
 patina-server --test all publish::` writes one.
 
+## Accounts
+
+The Worker can let people sign in and keep projects of their own, on a
+`patina-server` behind it. patina.bio does not do this yet. It is off while
+`ACCOUNTS_ORIGIN` in `wrangler.jsonc` is empty, and the site is then as
+described above.
+
+| Setting | What |
+| --- | --- |
+| `ACCOUNTS_ORIGIN` | The server's address. Its `public_url` must be the site's, so that people sign in and come back there |
+| `ACCOUNTS_SECRET` | The secret in the server's `proxy_secret_file` (`npx wrangler secret put ACCOUNTS_SECRET`) |
+| `ACCOUNTS_PROVIDER` | The id of the server's sign-in provider (default `auth0`) |
+
+The server runs with `trusted_proxy = "worker"`, so it answers the Worker
+only ([server.md](server.md#a-server-open-to-the-public)), and with
+`--https-proxy`, so its cookie is Secure. `src/accounts.js` sends on these
+requests and no others:
+
+- signing in with the provider, and signing out;
+- with a session: `/me`, `/home`, `/my-work`, `/terms`, and the person's own projects:
+  everything in them can be read, and `CHANGES` lists what can be changed
+  (annotations, notes, findings, tags, display). The project list has their
+  own first, marked `mine`, then the published ones;
+- `POST /projects/{p}/slides/from-catalog` with `{"images": [...]}`, which
+  adds slides of the data catalog to a project. The Worker looks up their
+  addresses, so no other slide can be added;
+- `/server`, which without a session answers as published, plus
+  `sign_in_url`, where the page's button goes. Both ways it says
+  `public_site`;
+- `/theme/`, for the page that says why a sign-in was refused.
+
+`scripts/gcp-accounts.mjs` sets such a server up on Google Cloud, and brings
+it up to date: one copy on Cloud Run that stops when nobody uses it, records in
+Firestore, files in a private bucket, secrets in Secret Manager. It says what
+it would do and cost until you add `--run`. People's projects are deleted after
+90 days unopened, which is checked each time the server starts and hourly while
+it runs. Who may sign in is in a settings file kept outside the repository; to
+change it, edit the file and run the script again.
+
+In the page, a visitor gets a **Sign in** button. Someone signed in has **My
+projects** on Home, where they make one; ticks slides in the data catalog, or
+picks *Add to my project* on an open one; draws and writes notes in their own
+projects; and saves a slide's annotations as GeoJSON, which QuPath reads. The
+examples and the catalog stay to look at only.
+
+Published projects, the catalog and slide images are still answered here,
+signed in or not. When the server can't be reached, only a person's own
+projects are missing. Adding a slide by its address, uploads, cell detection,
+workflows, passwords, agents (`/mcp`), the desktop app's sign-in
+and waiting for others' notes are not sent on.
+
 ## Staging
 
 Web work can be looked at on Cloudflare before patina.bio changes. The
@@ -569,8 +620,8 @@ site:
 A copy is a [Worker preview](https://developers.cloudflare.com/workers/previews/)
 of `patina-staging`, a Worker apart from the live one, at
 `NAME-patina-staging.SUBDOMAIN.workers.dev`. Anyone with the address can open
-it; search engines are told not to list it. It needs no secrets beyond the
-live deploy's. The live site changes only when somebody runs **Deploy
+it; search engines are told not to list it. Without accounts (below) it needs no
+secrets beyond the live deploy's. The live site changes only when somebody runs **Deploy
 view-only site**.
 
 A copy shows the live site's slides, because it reads the same bucket
@@ -582,10 +633,19 @@ A copy shows the live site's slides, because it reads the same bucket
 | Tiles not made yet | Asked of patina.bio, which makes them within its monthly limit |
 | Books and rate limits | Its own |
 | Usage counts, the daily clean-up | None |
+| Accounts | None, or `main`'s copy those of a server of its own |
 
 So a copy cannot test a change to the snapshot's format, the tile server or
-the clean-up. Nor can it test anything that needs signing in or saving: it is
-the view-only site, and those need a `patina-server`.
+the clean-up. Nor can it test signing in or saving, unless it has an accounts
+server.
+
+Only `main`'s copy can have one, because the server sends people back to one
+address after signing in. The live site's server is never used. To set one up,
+run `scripts/gcp-accounts.mjs` with `--name patina-accounts-staging` and the
+copy's address as `site`, then follow what it prints: the server's address
+goes in the GitHub variable `STAGING_ACCOUNTS_ORIGIN`, and its secret in
+`main`'s copy alone. To switch accounts off again, delete the variable and run
+the workflow.
 
 ## Usage counts
 

@@ -3,10 +3,10 @@
   // Home, a project's slides, or the viewer. The viewer (and its wasm)
   // downloads in the background from the first screen, mounts on the first
   // visit to a slide and stays mounted, hidden, while you browse.
-  import { onMount } from "svelte";
-  import { api } from "./lib/api.js";
+  import { onMount, untrack } from "svelte";
   import { route, href, go, classicViewer, catalogPage } from "./lib/router.svelte.js";
-  import { session, begin, signOut, displayName, viewOnly } from "./lib/session.svelte.js";
+  import { session, begin, signOut, displayName, publicSite, signInUrl } from "./lib/session.svelte.js";
+  import { projects, loadProjects, loadCatalogPage } from "./lib/projects.svelte.js";
   import logo from "./logo.svg";
   import SignIn from "./pages/SignIn.svelte";
   import Terms from "./pages/Terms.svelte";
@@ -17,8 +17,6 @@
   import AgentAsk from "./parts/AgentAsk.svelte";
   import { preloadViewer, viewer } from "./lib/viewer.svelte.js";
 
-  let projects = $state([]);
-  let failed = $state(null);
   let viewerMounted = $state(false);
   let menuOpen = $state(false);
 
@@ -44,9 +42,7 @@
   // Projects once signed in (and after the terms, which gate every call).
   $effect(() => {
     if (!ready) return;
-    api("/projects")
-      .then((p) => (projects = p))
-      .catch((e) => (failed = String(e.message || e)));
+    untrack(loadProjects);
   });
 
   onMount(() => {
@@ -61,13 +57,10 @@
   // A page of the data catalog is a project the list does not name.
   $effect(() => {
     const id = route.project;
-    if (!ready || !catalogPage(id) || projects.some((p) => p.id === id)) return;
-    api(`/projects/${encodeURIComponent(id)}`)
-      .then((p) => (projects = [...projects.filter((q) => q.id !== id), p]))
-      .catch(() => {});
+    if (ready && catalogPage(id)) untrack(() => loadCatalogPage(id)).catch(() => {});
   });
 
-  const project = $derived(projects.find((p) => p.id === route.project));
+  const project = $derived(projects.list.find((p) => p.id === route.project));
   const closeMenu = (e) => {
     if (!e.target.closest?.(".account")) menuOpen = false;
   };
@@ -76,7 +69,7 @@
 <svelte:window onclick={closeMenu} />
 
 <header class="top" hidden={ready && route.name === "viewer"}>
-  <a class="brand" href={viewOnly() ? "/" : href.home()} title={viewOnly() ? "Patina's front page" : "Home"}><img src={logo} alt="Patina" width="81" height="22"></a>
+  <a class="brand" href={publicSite() ? "/" : href.home()} title={publicSite() ? "Patina's front page" : "Home"}><img src={logo} alt="Patina" width="81" height="22"></a>
   {#if ready}
     <nav class="crumbs" aria-label="Breadcrumb">
       <a href={href.home()} aria-current={route.name === "home" ? "page" : undefined}>Home</a>
@@ -116,11 +109,13 @@
         </ul>
       {/if}
     </div>
+  {:else if signInUrl()}
+    <a class="button" href={signInUrl()}>Sign in</a>
   {/if}
 </header>
 
-{#if failed || session.stage === "failed"}
-  <p class="error page" role="alert">{failed || session.error}</p>
+{#if projects.error || session.stage === "failed"}
+  <p class="error page" role="alert">{projects.error || session.error}</p>
 {:else if session.stage === "loading"}
   <p class="muted page" role="status">Signing in…</p>
 {:else if session.stage === "sign-in"}
@@ -128,7 +123,7 @@
 {:else if session.stage === "terms"}
   <Terms />
 {:else if route.name === "home"}
-  <Home projects={projects.filter((p) => !catalogPage(p.id))} />
+  <Home projects={projects.list.filter((p) => !catalogPage(p.id))} />
 {:else if route.name === "catalog"}
   <Catalog />
 {:else if route.name === "project"}
@@ -137,7 +132,7 @@
 
 {#if viewerMounted}
   <div class="viewer-host" hidden={!ready || route.name !== "viewer"}>
-    <Viewer {projects} />
+    <Viewer projects={projects.list} />
   </div>
   <AgentAsk />
 {/if}

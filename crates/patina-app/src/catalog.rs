@@ -770,12 +770,18 @@ pub(crate) fn files_dir(config: Option<&std::path::Path>, id: &str) -> PathBuf {
         .join(id)
 }
 
-/// A published mask as the slice viewer takes it: where to read it, and what
+/// Published outlines as the slice viewer takes it: where to read it, and what
 /// the list says about it.
 pub fn mask_shown(
     o: patina_catalog::outlines::ScanOutline,
 ) -> (String, crate::series_outlines::About) {
-    let mut words = format!("The publisher labels it as {}. {}.", o.made, o.licence);
+    let mut words = match o.made.as_str() {
+        "" if o.note.is_empty() => {
+            format!("The file doesn't say how it was made. {}.", o.licence)
+        }
+        "" => format!("{}.", o.licence),
+        made => format!("The publisher labels it as {made}. {}.", o.licence),
+    };
     if !o.note.is_empty() {
         words = format!("{} {words}", o.note);
     }
@@ -784,7 +790,7 @@ pub fn mask_shown(
         words,
         link: format!("https://doi.org/{}", o.doi),
     };
-    (format!("idc:{}", o.mask), about)
+    (o.source, about)
 }
 
 /// Where scans opened from the catalog are kept.

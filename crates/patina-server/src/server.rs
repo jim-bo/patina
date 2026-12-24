@@ -4643,6 +4643,7 @@ pub fn app(server: Arc<Server>) -> Router {
     let limit = server_for_layers.cfg.limits.max_request_bytes();
     router
         .layer(axum::extract::DefaultBodyLimit::max(limit))
+        .layer(axum::middleware::from_fn(crate::limits::small_body_first))
         // Requests per caller, counted by the visitor's real address when
         // the server sits behind Cloudflare.
         .layer(axum::middleware::from_fn_with_state(

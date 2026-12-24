@@ -6,6 +6,9 @@
   import { route, href, replaceQuery } from "../lib/router.svelte.js";
   import { catalog, loadCatalog, list, allSlides, cover } from "../lib/catalog.svelte.js";
   import { filtered, counted, readPicked, writePicked } from "../lib/facets.js";
+  import { hasOwn } from "../lib/session.svelte.js";
+  import { AT_ONCE } from "../lib/projects.svelte.js";
+  import AddTo from "../parts/AddTo.svelte";
   import Filters from "../parts/Filters.svelte";
 
   const SHOWN = 60;
@@ -109,6 +112,12 @@
       .catch((e) => (error = e.message));
   });
   $effect(() => { route.dataset; route.query; most = SHOWN; });
+
+  // ---- slides ticked for one's own project ----
+  let ticked = $state([]);
+  let adding = $state(false);
+  $effect(() => { route.dataset; ticked = []; });
+  const tick = (image) => (ticked = ticked.includes(image) ? ticked.filter((i) => i !== image) : [...ticked, image]);
   const found = $derived(route.dataset && filtering && everything ? filtered(everything, words, picked) : null);
   const shown = $derived(
     found
@@ -178,13 +187,21 @@
         {#if error}
           <p class="error" role="alert">{error}</p>
         {:else}
+          {#if hasOwn()}
+            <div class="bar mine">
+              <button class="primary" type="button" disabled={!ticked.length} onclick={() => (adding = true)}>Add to my project</button>
+              <span class="muted" role="status">{ticked.length ? `${count(ticked.length, "slide")} ticked` : "Tick slides to add them to a project of yours"}{ticked.length === AT_ONCE ? ", the most at once" : ""}</span>
+              {#if ticked.length}<button class="ghost" type="button" onclick={() => (ticked = [])}>Untick all</button>{/if}
+            </div>
+          {/if}
           <ul class="grid">
             {#each shown as s (s.image)}
               <li><a class="tile" href={href.catalogSlide(dataset.id, s.page, s.image)}>
                 <img src={cover(s.image)} alt="" loading="lazy" onerror={(e) => e.currentTarget.classList.add("none")} />
                 <span class="name">{s.name}</span>
                 {#if s.note}<span class="muted small">{s.note}</span>{/if}
-              </a></li>
+              </a>
+              {#if hasOwn()}<label class="tick"><input type="checkbox" aria-label="Tick {s.name}" checked={ticked.includes(s.image)} disabled={ticked.length >= AT_ONCE && !ticked.includes(s.image)} onchange={() => tick(s.image)} /></label>{/if}</li>
             {/each}
           </ul>
           {#if found && found.length > most}
@@ -201,6 +218,7 @@
     </div>
   {/if}
 </main>
+{#if adding}<AddTo images={ticked} onclose={() => (adding = false)} onadded={() => (ticked = [])} />{/if}
 
 <style>
   .sets { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); }
@@ -211,6 +229,10 @@
   .pages { display: flex; gap: 16px; align-items: center; justify-content: center; margin: 20px 0; }
   .pages a, .pages button { padding: 10px 14px; }
   select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  .grid li { position: relative; }
+  .tick { position: absolute; left: 0; top: 0; padding: 10px; cursor: pointer; }
+  .tick input { display: block; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+  .mine button:disabled { cursor: not-allowed; }
   /* No picture yet: the card is its text, not an empty box. */
   img:global(.none) { display: none; }
   .grid .small { padding: 0 10px 8px; }

@@ -1,0 +1,257 @@
+// Signing in on the site: what goes to the accounts server, and what stays
+// here (src/accounts.js). The server is a stand-in that notes what it is
+// asked.
+
+import { test, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import worker, { reset } from "../src/worker.js";
+
+const SECRET = "0123456789abcdef0123456789abcdef";
+const COOKIE = "__Host-patina_session=token";
+const PUBLISHED = {
+  "/api/v1/server": { name: "Patina", read_only: true, anonymous: true },
+  "/api/v1/projects": [{ id: "p1", name: "Showcase" }],
+  "/api/v1/projects/p1": { id: "p1", name: "Showcase" },
+};
+
+const [SLIDE, OTHER] = ["ab" + "0".repeat(18), "ab" + "1".repeat(18)];
+const dataset = (id) => ({ id, title: id.toUpperCase(), licence: "CC0-1.0", citation: "Someone 2020", pages: 1 });
+const LISTS = {
+  "/catalog-data/datasets.json": { datasets: [dataset("one"), dataset("two")] },
+  "/catalog-data/images/ab.json": { [SLIDE]: ["one", 0, "s3://open/a.svs"], [OTHER]: ["two", 0, "s3://open/b.svs"] },
+  "/catalog-data/one/0.json": [{ image: SLIDE, name: "A", case: "C1", fields: { Stain: "H&E" } }],
+  "/catalog-data/two/0.json": [{ image: OTHER, name: "B", case: "", fields: {} }],
+};
+
+let env, asked, answer;
+const realFetch = globalThis.fetch;
+
+beforeEach(() => {
+  reset();
+  const files = {
+    "current.json": { format: 1, version: "v1", manifest: "m.json" },
+    "m.json": { format: 1, version: "v1", projects: ["p1"], images: [], routes: Object.fromEntries(Object.keys(PUBLISHED).map((p) => [p, { blob: `blobs${p}`, content_type: "application/json" }])) },
+    ...Object.fromEntries(Object.entries(PUBLISHED).map(([p, body]) => [`blobs${p}`, body])),
+  };
+  const bucket = {
+    get: async (key) => (key in files ? { body: new Blob([JSON.stringify(files[key])]).stream(), text: async () => JSON.stringify(files[key]) } : null),
+  };
+  env = {
+    SNAPSHOT: bucket,
+    TILES: bucket,
+    ASSETS: {
+      fetch: async (r) => {
+        const { pathname } = new URL(r.url);
+        return pathname in LISTS ? Response.json(LISTS[pathname]) : new Response(`asset ${pathname}`);
+      },
+    },
+    ACCOUNTS_ORIGIN: "https://accounts.example.run.app",
+    ACCOUNTS_SECRET: SECRET,
+  };
+  asked = [];
+  answer = () => Response.json({ from: "server" });
+  globalThis.fetch = async (url, init) => {
+    asked.push({ url: String(url), ...init, headers: new Headers(init.headers) });
+    return answer(new URL(url), init);
+  };
+});
+afterEach(() => (globalThis.fetch = realFetch));
+
+const ask = (path, { cookie, ...init } = {}) =>
+  worker.fetch(
+    new Request(`https://patina.bio${path}`, { ...init, headers: { "cf-connecting-ip": "203.0.113.7", ...(cookie ? { cookie } : {}), ...init.headers } }),
+    env,
+    { waitUntil() {} },
+  );
+const paths = () => asked.map((a) => new URL(a.url).pathname);
+
+test("without the settings nobody signs in and nothing is sent on", async () => {
+  for (const off of ["ACCOUNTS_ORIGIN", "ACCOUNTS_SECRET"]) {
+    const kept = env[off];
+    env[off] = "";
+    assert.deepEqual(await (await ask("/api/v1/server", { cookie: COOKIE })).json(), PUBLISHED["/api/v1/server"]);
+    assert.equal((await ask("/api/v1/me", { cookie: COOKIE })).status, 401);
+    assert.equal((await ask("/api/v1/projects", { cookie: COOKIE, method: "POST", body: "{}" })).status, 405);
+    assert.equal(await (await ask("/theme/patina.css")).text(), "asset /theme/patina.css");
+    env[off] = kept;
+  }
+  assert.deepEqual(asked, []);
+});
+
+test("a visitor who has not signed in never reaches the server", async () => {
+  assert.equal((await ask("/api/v1/me")).status, 401);
+  assert.equal((await (await ask("/api/v1/projects")).json()).length, 1);
+  assert.equal((await ask("/api/v1/projects/p1")).status, 200);
+  assert.equal((await ask("/api/v1/projects/mine")).status, 404);
+  assert.equal((await ask("/api/v1/projects", { method: "POST", body: "{}" })).status, 405);
+  const server = await (await ask("/api/v1/server")).json();
+  assert.equal(server.anonymous, true);
+  assert.equal(server.sign_in_url, "/api/v1/auth/oidc/auth0/authorize?client=web");
+  assert.deepEqual(asked, []);
+});
+
+test("signing in is sent on, and its redirects and cookies come back", async () => {
+  answer = () => {
+    const headers = new Headers({ location: "https://login.example/authorize" });
+    headers.append("set-cookie", "a=1");
+    headers.append("set-cookie", "b=2");
+    return new Response(null, { status: 303, headers });
+  };
+  const r = await ask("/api/v1/auth/oidc/auth0/authorize?client=web&next=%2Fapp%2F");
+  assert.equal(r.status, 303);
+  assert.equal(r.headers.get("location"), "https://login.example/authorize");
+  assert.deepEqual(r.headers.getSetCookie(), ["a=1", "b=2"]);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.equal(asked[0].url, "https://accounts.example.run.app/api/v1/auth/oidc/auth0/authorize?client=web&next=%2Fapp%2F");
+  assert.equal(asked[0].redirect, "manual");
+});
+
+test("the site vouches for the visitor, whatever they claim", async () => {
+  await ask("/api/v1/me", { cookie: COOKIE, headers: { "x-patina-proxy-secret": "guess", "x-patina-visitor": "198.51.100.1" } });
+  assert.equal(asked[0].headers.get("x-patina-proxy-secret"), SECRET);
+  assert.equal(asked[0].headers.get("x-patina-visitor"), "203.0.113.7");
+  assert.equal(asked[0].headers.get("cookie"), COOKIE);
+});
+
+test("someone signed in has their own projects, then the published ones", async () => {
+  answer = () => Response.json([{ id: "mine", name: "My study" }]);
+  const list = await (await ask("/api/v1/projects", { cookie: COOKIE })).json();
+  assert.deepEqual(list.map((p) => [p.id, p.mine]), [["mine", true], ["p1", undefined]]);
+});
+
+test("their own projects are the server's, the site's own are not", async () => {
+  const init = { cookie: COOKIE, method: "PUT", body: '{"a":1}', headers: { "x-patina-csrf": "1" } };
+  assert.equal((await ask("/api/v1/projects/mine/slides/s/annotations", init)).status, 200);
+  assert.equal(new TextDecoder().decode(asked[0].body), '{"a":1}');
+  assert.equal(asked[0].method, "PUT");
+  assert.equal(asked[0].headers.get("x-patina-csrf"), "1");
+  asked = [];
+  assert.equal((await ask("/api/v1/projects/p1", { cookie: COOKIE })).status, 200);
+  assert.equal((await ask("/api/v1/projects/p1/slides/s/annotations", init)).status, 405);
+  assert.equal((await ask("/api/v1/projects/catalog.camelyon16.0/slides/s/annotations", init)).status, 405);
+  assert.equal((await ask("/api/v1/projects/p1/slides/s1/opened", { cookie: COOKIE, method: "POST" })).status, 204);
+  assert.deepEqual(asked, []);
+});
+
+test("nothing else of the server can be reached", async () => {
+  for (const [path, method] of [
+    ["/mcp", "POST"],
+    ["/api/v1/users", "GET"],
+    ["/api/v1/audit", "GET"],
+    ["/api/v1/files", "GET"],
+    ["/api/v1/auth/login", "POST"],
+    ["/api/v1/auth/session", "POST"],
+    ["/api/v1/auth/guest", "POST"],
+    ["/api/v1/auth/device", "POST"],
+    ["/api/v1/viewers/connect", "GET"],
+    ["/api/v1/projects/mine/slides/s/notes/changes", "GET"],
+    ["/api/v1/projects/../users", "GET"],
+    ["/api/v1/projects/%2e%2e/users", "GET"],
+    ["/api/v1/projects/..%2fusers", "GET"],
+  ]) {
+    await ask(path, { cookie: COOKIE, method });
+    assert.ok(!paths().some((p) => !p.startsWith("/api/v1/projects/")), `${path} went to ${paths()}`);
+  }
+  assert.ok(!paths().some((p) => p.endsWith("/changes")));
+});
+
+test("signed in, /server is the server's own answer", async () => {
+  answer = (url) => Response.json(url.pathname.endsWith("/me") ? { user: { login: "a" } } : { name: "Patina", anonymous: false });
+  const r = await ask("/api/v1/server", { cookie: COOKIE });
+  assert.deepEqual(await r.json(), { name: "Patina", anonymous: false, public_site: true });
+});
+
+test("a session that is over leaves a visitor, and its cookie goes", async () => {
+  answer = () => Response.json({ error: "unauthorized" }, { status: 401 });
+  const r = await ask("/api/v1/server", { cookie: COOKIE });
+  assert.equal((await r.json()).anonymous, true);
+  assert.match(r.headers.get("set-cookie"), /^__Host-patina_session=; Path=\/; Max-Age=0; .*Secure/);
+  const list = await (await ask("/api/v1/projects", { cookie: COOKIE })).json();
+  assert.deepEqual(list.map((p) => p.id), ["p1"]);
+});
+
+test("with the server down the site still shows everything else", async () => {
+  answer = () => {
+    throw new TypeError("unreachable");
+  };
+  const r = await ask("/api/v1/server", { cookie: COOKIE });
+  assert.equal((await r.json()).anonymous, true);
+  assert.equal(r.headers.get("set-cookie"), null, "the session may still be good");
+  assert.equal((await ask("/api/v1/projects/p1", { cookie: COOKIE })).status, 200);
+  assert.equal((await (await ask("/api/v1/projects", { cookie: COOKIE })).json()).length, 1);
+  const mine = await ask("/api/v1/projects/mine", { cookie: COOKIE });
+  assert.equal(mine.status, 503);
+  assert.match((await mine.json()).message, /can't be reached/);
+});
+
+test("requests to the server are limited per visitor", async () => {
+  const keys = [];
+  env.ACCOUNTS_LIMIT = { limit: async ({ key }) => (keys.push(key), { success: false }) };
+  const r = await ask("/api/v1/me", { cookie: COOKIE });
+  assert.equal(r.status, 429);
+  assert.deepEqual(keys, ["203.0.113.7"]);
+  assert.deepEqual(asked, []);
+});
+
+test("a catalog slide is added by its image id, with who to credit", async () => {
+  const add = (images) => ask("/api/v1/projects/mine/slides/from-catalog", { cookie: COOKIE, method: "POST", body: JSON.stringify({ images }), headers: { "content-length": "9" } });
+  assert.equal((await add([SLIDE])).status, 200);
+  assert.deepEqual(paths(), ["/api/v1/projects/mine/slides/register"]);
+  // The length of what the page sent would cut the new body short.
+  assert.equal(asked[0].headers.get("content-length"), null);
+  assert.deepEqual(JSON.parse(asked[0].body), {
+    slides: [{ path: "s3://open/a.svs", name: "A", case: "C1", metadata: { Stain: "H&E", Dataset: "ONE", Licence: "CC0-1.0", Source: "Someone 2020" } }],
+    source: "catalog:one",
+  });
+  asked = [];
+  for (const [images, status] of [
+    [["ff".repeat(10)], 404],
+    [[SLIDE, OTHER], 400],
+    [[], 400],
+    [["s3://open/a.svs"], 400],
+    [Array(21).fill(SLIDE), 400],
+    [undefined, 400],
+  ]) {
+    assert.equal((await add(images)).status, status, JSON.stringify(images));
+  }
+  assert.deepEqual(asked, []);
+});
+
+test("a slide can't be added by its address, nor work started", async () => {
+  for (const [method, rest] of [
+    ["POST", "/slides"],
+    ["POST", "/slides/register"],
+    ["POST", "/relink"],
+    ["POST", "/catalog/one/load"],
+    ["POST", "/dicomweb/idc"],
+    ["POST", "/dicomweb/studies"],
+    ["POST", "/slides/s/analysis"],
+    ["PUT", "/slides/s/detections"],
+    ["PUT", "/phi"],
+    ["POST", "/workflows"],
+    ["GET", "/slides/s/tiles/0/0/0"],
+  ]) {
+    const r = await ask(`/api/v1/projects/mine${rest}`, { cookie: COOKIE, method });
+    assert.equal(r.status, 403, `${method} ${rest}`);
+  }
+  assert.deepEqual(asked, []);
+  for (const [method, rest] of [
+    ["DELETE", ""],
+    ["GET", "/slides"],
+    ["POST", "/slides/query"],
+    ["POST", "/slides/remove"],
+    ["PUT", "/slides/s/annotations"],
+    ["POST", "/slides/s/notes"],
+    ["POST", "/slides/s/opened"],
+    ["POST", "/tags/apply"],
+  ]) {
+    assert.equal((await ask(`/api/v1/projects/mine${rest}`, { cookie: COOKIE, method })).status, 200, `${method} ${rest}`);
+  }
+});
+
+test("a published project's slides can be asked for as a server's are", async () => {
+  const slides = await ask("/api/v1/projects/catalog.one.0/slides/query", { cookie: COOKIE, method: "POST", body: "{}" });
+  assert.deepEqual((await slides.json()).map((s) => s.name), ["A"]);
+  assert.equal((await ask("/api/v1/projects/catalog.one.0/slides", { cookie: COOKIE, method: "POST", body: "{}" })).status, 405);
+  assert.deepEqual(asked, []);
+});

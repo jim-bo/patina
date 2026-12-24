@@ -8,7 +8,8 @@
 // too, such as patina.bio,view.patina.bio; the zones must be in the same
 // Cloudflare account).
 //   node scripts/config.mjs --staging  for `wrangler preview` instead: the
-//                                      staging copies (src/staging.js)
+//                                      staging copies (src/staging.js);
+// with --accounts URL, people sign in there on the accounts server at URL.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,7 +43,7 @@ if (hosts.length) {
   config.routes = hosts.map((pattern) => ({ pattern, custom_domain: true }));
   config.workers_dev ??= true; // keep the workers.dev address too
 }
-if (args.includes("--staging")) config = staging(config);
+if (args.includes("--staging")) config = staging(config, opt("--accounts"));
 writeFileSync(join(here, "wrangler.generated.json"), JSON.stringify(config, null, 2) + "\n");
 const what = args.includes("--staging") ? "for staging" : args.includes("--no-tiles") ? "without the tile server" : "with the tile server";
 console.log(`wrote wrangler.generated.json (${what})`);
@@ -50,8 +51,9 @@ console.log(`wrote wrangler.generated.json (${what})`);
 /** The settings of a staging copy: a preview of a Worker of its own,
  * patina-staging, which is never deployed itself. Everything the site's
  * Worker is bound to goes under `previews`, so the live site, its tile
- * server, its books and its usage counts are out of reach. */
-function staging(site) {
+ * server, its books and its usage counts are out of reach. So are the live
+ * site's accounts: a copy has none, or those of a server for staging. */
+function staging(site, accounts = "") {
   const { compatibility_date, assets, exports, observability } = site;
   return {
     name: "patina-staging",
@@ -70,7 +72,7 @@ function staging(site) {
       ratelimits: site.ratelimits.map((r) => ({ ...r, namespace_id: `${r.namespace_id}9` })),
       // Tiles nobody has made yet come from the live site, which makes them
       // within its own monthly limit and keeps them.
-      vars: { ...site.vars, TILE_ORIGIN: "https://patina.bio" },
+      vars: { ...site.vars, TILE_ORIGIN: "https://patina.bio", ACCOUNTS_ORIGIN: accounts },
     },
   };
 }

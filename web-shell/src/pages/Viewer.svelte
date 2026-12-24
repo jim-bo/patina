@@ -15,7 +15,7 @@
   import { untrack } from "svelte";
   import { route, href, replaceView, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
-  import { session, signOut, displayName, viewOnly } from "../lib/session.svelte.js";
+  import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
   import { ui, drawn, qcOutlines, act, say, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
@@ -44,6 +44,8 @@
   import Gestures from "../parts/Gestures.svelte";
   import { images, loadImages, siteScan, SLIDE } from "../lib/images.svelte.js";
   import { flip, remember, next, sideBySide, dropped } from "../lib/flip.svelte.js";
+  import { inCatalog } from "../lib/catalog.svelte.js";
+  import AddTo from "../parts/AddTo.svelte";
   import Findings from "../parts/Findings.svelte";
   import AgentMarks from "../parts/AgentMarks.svelte";
   import { agentMarks, readAgentMarks, hideAgentMarks } from "../lib/agentmarks.svelte.js";
@@ -72,7 +74,7 @@
     if (key.startsWith("study:")) return { key, series, slice, link, window: wl, open: { project, study: key.slice(6), ...(series ? { series } : {}), ...(slice != null ? { slice } : {}) } };
     const site = await siteScan(key);
     slice ??= site?.slice ?? null;
-    const index = viewOnly() ? { index: `/radiology/${key.replace(/^idc:/, "")}.json` } : {};
+    const index = publicSite() ? { index: `/radiology/${key.replace(/^idc:/, "")}.json` } : {};
     return { key, slice, link, window: wl ?? (site?.window ? [...site.window] : null), open: { source: key, ...index, ...(slice != null ? { slice } : {}) } };
   }
 
@@ -117,6 +119,18 @@
     api(`/images/${slide}/ready`)
       .then((r) => { if (route.slide === slide && r.paused && !r.full) paused = r; })
       .catch(() => {});
+  });
+
+  // On a public site: the image id of the slide on screen, when it is one
+  // that a signed-in person can put in a project of their own.
+  const home = $derived(publicSite() && !hasOwn() ? "All examples" : "Home");
+  let addable = $state(null);
+  let adding = $state(null);
+  $effect(() => {
+    const uri = hasOwn() && viewOnly() && ui.slides.find((s) => s.key === String(route.slide))?.uri;
+    const image = uri && uri.match(/\/images\/([0-9a-f]{20})$/)?.[1];
+    addable = null;
+    if (image) inCatalog(image).then((yes) => { if (yes && ui.slides.find((s) => s.key === String(route.slide))?.uri === uri) addable = image; });
   });
 
   // On a site that counts usage (patina.bio): where people look.
@@ -451,11 +465,11 @@
           <Explore />
           <CellTable />
           <Classify />
-          {#if !viewOnly()}
+          {#if !publicSite()}
             <h3>Find more cells</h3>
             <Detect {stage} />
           {/if}
-        {:else if viewOnly()}
+        {:else if publicSite()}
           <p class="empty">No cells on this slide.</p>
         {:else}
           <p class="empty">No cells on this slide yet. Find them with a cell detector:</p>
@@ -540,7 +554,7 @@
     </div>
     <div class="float actions">
       <button class="find" aria-label="Find anything" title="Find anything (Ctrl+K)" onclick={() => (ui.palette = true)}><Icon name="search" />{#if !ui.phone}<span>Find anything</span><kbd>⌘K</kbd>{/if}</button>
-      {#if session.me || viewOnly()}
+      {#if session.me || publicSite()}
         <div class="acct">
           {#if session.me}
             <button aria-haspopup="menu" aria-expanded={acctOpen} aria-label="Account: {displayName()}" title={displayName()} onclick={() => (acctOpen = !acctOpen)}><span class="avatar" aria-hidden="true">{displayName().slice(0, 1).toUpperCase()}</span></button>
@@ -549,12 +563,14 @@
           {/if}
           {#if acctOpen}
             <ul class="menu" role="menu">
-              <li role="none"><a role="menuitem" href={href.home()}>{viewOnly() ? "All examples" : "Home"}</a></li>
+              <li role="none"><a role="menuitem" href={href.home()}>{home}</a></li>
+              {#if addable}<li role="none"><button role="menuitem" onclick={() => { acctOpen = false; adding = addable; }}>Add to my project</button></li>{/if}
+              {#if signInUrl()}<li role="none"><a role="menuitem" href={signInUrl()}>Sign in</a></li>{/if}
               {#if catalogPage(route.project)}<li role="none"><a role="menuitem" href={href.catalog()}>Data catalog</a></li>{/if}
               {#if route.project}<li role="none"><a role="menuitem" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a></li>{/if}
               <li role="none"><a role="menuitem" href={classicViewer()}>Classic web viewer</a></li>
               {#if session.me}<li role="none"><button role="menuitem" onclick={signOut}>Sign out {displayName()}</button></li>{/if}
-              {#if viewOnly()}<li role="none"><a role="menuitem" href="/">About Patina</a></li>{/if}
+              {#if publicSite()}<li role="none"><a role="menuitem" href="/">About Patina</a></li>{/if}
               {#if countsUsage}
                 <li role="none"><a role="menuitem" href="/privacy/">Privacy</a></li>
                 <li role="none"><a role="menuitem" href="/terms/">Terms of use</a></li>
@@ -568,9 +584,10 @@
     {#if slideMenu}
       <div class="float slidemenu" aria-label="Images and places">
         <nav class="out" aria-label="Go to">
-          {#if viewOnly()}<a href="/"><Icon name="left" size={16} />Patina's front page</a><a href={href.home()}>All examples</a>
+          {#if publicSite()}<a href="/"><Icon name="left" size={16} />Patina's front page</a><a href={href.home()}>{home}</a>
           {:else}<a href={href.home()}><Icon name="left" size={16} />Home</a>{/if}
           {#if route.project}<a href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a>{/if}
+          {#if addable}<button onclick={() => { slideMenu = false; adding = addable; }}><Icon name="plus" size={16} />Add to my project</button>{/if}
         </nav>
         <h3>{images.scans.length ? "Scans and slides" : "Slides in this project"}</h3>
         <Slides compare done={() => (slideMenu = false)} />
@@ -632,5 +649,6 @@
       </nav>
     {/if}
     {#if ui.palette}<Palette />{/if}
+    {#if adding}<AddTo images={[adding]} onclose={() => (adding = null)} />{/if}
   </div>
 </div>

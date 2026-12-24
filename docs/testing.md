@@ -296,6 +296,9 @@ on Cloud Run, lets made-up people use it with public slides, replaces it with
 an empty copy and checks that nothing is lost. With `--url` it uses a server
 that already runs, such as one on your own machine.
 
+`scripts/gcp-accounts.mjs` is not a test: what it sets up stays, and costs money
+every month ([accounts](view-only.md#accounts)).
+
 **No private key may reach the repository**, which is public. A hook refuses
 a push whose commits hold one, as text or in base64, and the `no private
 keys` check looks again on every pull request. `scripts/dev-setup.sh` turns
@@ -339,6 +342,18 @@ message, the status bar's "Saved", an agent's "looking here" box) is in the
 picture on one machine and gone on another. Step past it before the picture
 (`h.run_steps(20)` is five seconds), and set `StartOptions::user` when a
 picture shows who did something.
+
+**Faster machines, by date.** While the repository variable
+`NAMESPACE_UNTIL` (Settings > Secrets and variables > Actions > Variables)
+holds a date such as `2027-01-20`, a pull request's core and app tests run on
+[Namespace](https://namespace.so)'s machines up to and including that day.
+Delete the variable to go back to GitHub's at once. Main, the full checks,
+deploys and everything with a secret always stay on GitHub.
+`scripts/runners.mjs` holds the machines' sizes. Each keeps its compiled
+`target/` on a disk of its own, and `scripts/source-times.sh` lets cargo reuse
+Patina's own crates from it. A job may still get an empty disk, and then
+compiles for about five minutes. Namespace bills by the minute, and on its
+smallest plan a second pull request at the same moment waits for the first.
 
 **The full checks**, [full.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/full.yml), run every
 quick check for everything, whatever changed, and add the slow ones: all

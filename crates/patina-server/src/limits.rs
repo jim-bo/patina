@@ -335,6 +335,29 @@ pub async fn rate_limit(State(st): State<Arc<Server>>, req: Request<Body>, next:
     next.run(req).await
 }
 
+/// The largest body [`small_body_first`] waits for.
+const SMALL_BODY: usize = 64 * 1024;
+
+/// Middleware: a small body is read before the request is answered. An
+/// answer sent while the body is still on its way (a route that takes none,
+/// a caller who is not signed in) makes the HTTP library close the
+/// connection, and the client's next request fails on it.
+pub async fn small_body_first(req: Request<Body>, next: Next) -> Response {
+    let small = req
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok()?.parse().ok())
+        .is_some_and(|n: usize| (1..=SMALL_BODY).contains(&n));
+    if !small {
+        return next.run(req).await;
+    }
+    let (parts, body) = req.into_parts();
+    match axum::body::to_bytes(body, SMALL_BODY).await {
+        Ok(b) => next.run(Request::from_parts(parts, Body::from(b))).await,
+        Err(_) => StatusCode::BAD_REQUEST.into_response(),
+    }
+}
+
 // ---- behind Cloudflare ----
 
 /// Middleware, with `[server] trusted_proxy = "cloudflare"`: a request

@@ -68,6 +68,9 @@ pub struct ServerInfo {
     /// [`ServerStore::anonymous`].
     #[serde(default)]
     pub anonymous: bool,
+    /// The site also shows published projects, whoever is signed in.
+    #[serde(default)]
+    pub public_site: bool,
 }
 
 /// A single sign-on provider a server offers.
@@ -257,6 +260,9 @@ pub struct ServerStore {
     agents: String,
     /// Nobody is signed in ([`ServerInfo::anonymous`]).
     anonymous: bool,
+    /// Published projects sit beside the person's own
+    /// ([`ServerInfo::public_site`]).
+    public_site: bool,
 }
 
 #[derive(Deserialize)]
@@ -427,6 +433,7 @@ impl ServerStore {
             read_only: info.read_only || info.anonymous,
             agents: info.agents,
             anonymous: info.anonymous,
+            public_site: info.public_site,
         })
     }
 
@@ -1255,6 +1262,11 @@ impl ProjectStore for ServerStore {
             )
             .await?
         };
+        if self.public_site && !self.anonymous {
+            // Its published projects answer with every slide; filtering
+            // the person's own again changes nothing.
+            v = query.apply(v);
+        }
         for s in &mut v {
             self.absolute(&mut s.uri);
         }

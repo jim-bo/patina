@@ -237,7 +237,7 @@ function remove(gcloud, o) {
   say("Nothing is left");
 }
 
-function build() {
+export function build() {
   say("Building the server");
   const env = { ...process.env };
   delete env.GCP_SA_KEY_B64;
@@ -246,27 +246,30 @@ function build() {
 }
 
 /** Run one of the server's own commands beside its database. */
-async function command(gcloud, o, words) {
+const command = (gcloud, o, words) => runJob(gcloud, { ...o, name: NAME }, ["/work/task.sh", ...words]);
+
+/** Run the Cloud Run job `o.name` with these arguments, to its end. */
+export async function runJob(gcloud, o, words) {
   const region = `--region=${o.region}`;
-  const args = `--args=^;^${["/work/task.sh", ...words].join(";")}`;
-  const execution = gcloud.run(["run", "jobs", "execute", NAME, region, args, "--async"]).metadata.name;
+  const args = `--args=^;^${words.join(";")}`;
+  const execution = gcloud.run(["run", "jobs", "execute", o.name, region, args, "--async"]).metadata.name;
   const began = Date.now();
   for (;;) {
     await sleep(o.every);
     const s = gcloud.run(["run", "jobs", "executions", "describe", execution, region]).status ?? {};
     if (s.completionTime) {
       if (s.succeededCount) return Math.round((Date.parse(s.completionTime) - Date.parse(s.startTime)) / 1000);
-      messages(gcloud, "job");
-      throw new Error(`patina-server ${words.slice(0, 2).join(" ")} failed`);
+      messages(gcloud, "job", o.name);
+      throw new Error(`patina-server ${words.slice(-3).join(" ")} failed`);
     }
-    if (Date.now() - began > (TIMEOUT + 300) * 1000) throw new Error(`patina-server ${words[0]} did not end in time`);
+    if (Date.now() - began > (TIMEOUT + 300) * 1000) throw new Error("the job did not end in time");
   }
 }
 
 /** The last lines the server or the job wrote, while they are still there. */
-function messages(gcloud, kind) {
+export function messages(gcloud, kind, name = NAME) {
   const of = kind === "job" ? 'resource.type="cloud_run_job"' : 'resource.type="cloud_run_revision"';
-  const log = gcloud.run(["logging", "read", `${of} AND "${NAME}" AND NOT textPayload:"gcsfuse"`, "--limit=60"], { may_fail: true }) ?? [];
+  const log = gcloud.run(["logging", "read", `${of} AND "${name}" AND NOT textPayload:"gcsfuse"`, "--limit=60"], { may_fail: true }) ?? [];
   for (const l of log.reverse()) if (l.textPayload) console.error(l.textPayload.slice(0, 500));
 }
 

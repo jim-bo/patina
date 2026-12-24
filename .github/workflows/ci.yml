@@ -32,6 +32,10 @@ on:
         description: Run every check, whatever a pull request changes
         type: boolean
         default: false
+      runners:
+        description: github or namespace, whatever NAMESPACE_UNTIL says (scripts/runners.mjs)
+        type: string
+        default: ""
 
 # A new push to a PR cancels that PR's older runs, and a new commit on main
 # cancels main's older run. The newest commit always runs to the end, so
@@ -39,7 +43,7 @@ on:
 concurrency:
   # Called by full.yml, `github.workflow` is full.yml's name: without the
   # prefix the two would share a group and cancel each other.
-  group: ${{ inputs.everything && 'everything-' || '' }}${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ inputs.everything && 'everything-' || '' }}${{ inputs.runners }}${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # Build caches (Swatinem/rust-cache) are saved only by runs on main; PRs
@@ -62,7 +66,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
-      - run: node --test scripts/check-secrets.test.mjs scripts/gcp-tile-test.test.mjs scripts/gcp-warm-catalog.test.mjs scripts/gcp-firestore-test.test.mjs scripts/gcp-server-trial.test.mjs
+      - run: node --test scripts/check-secrets.test.mjs scripts/gcp-tile-test.test.mjs scripts/gcp-warm-catalog.test.mjs scripts/gcp-firestore-test.test.mjs scripts/gcp-server-trial.test.mjs scripts/gcp-accounts.test.mjs
       - run: node --test deploy/backup.test.mjs
       - run: node scripts/check-secrets.mjs
       - if: github.event_name == 'pull_request'
@@ -86,16 +90,28 @@ jobs:
       licences: ${{ steps.plan.outputs.licences }}
       web_shell: ${{ steps.plan.outputs.web_shell }}
       worker: ${{ steps.plan.outputs.worker }}
+      cloud: ${{ steps.runners.outputs.cloud }}
+      machines: ${{ steps.runners.outputs.machines }}
     steps:
       # A pull request is checked out as its merge into main, so the merge's
       # first parent is main and the difference is the pull request.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - name: Check the script that picks
-        run: node --test scripts/test-plan.test.mjs
+      - name: Check the scripts that pick
+        run: node --test scripts/test-plan.test.mjs scripts/runners.test.mjs
+      # GitHub's machines, or for a pull request Namespace's while
+      # NAMESPACE_UNTIL is set (scripts/runners.mjs).
+      - name: Pick the machines
+        id: runners
+        env:
+          NAMESPACE_UNTIL: ${{ vars.NAMESPACE_UNTIL }}
+          RUNNERS: ${{ inputs.runners }}
+        run: node scripts/runners.mjs ${RUNNERS:+--on "$RUNNERS"}
       - name: Pick
         id: plan
+        env:
+          APP_MACHINES: ${{ steps.runners.outputs.app_machines }}
         run: node scripts/test-plan.mjs ${{ github.event_name == 'pull_request' && !inputs.everything && '--base HEAD^1' || '--all' }}
 
   lint:
@@ -183,13 +199,16 @@ jobs:
     name: test (all crates but the app and registration)
     needs: changes
     if: needs.changes.outputs.core != ''
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.machines).test }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       # Own cache key: the ci profile's artifacts differ from dev's, and
       # rust-cache does not save over an exact key hit.
+      - uses: ./.github/actions/namespace-cache
+        if: needs.changes.outputs.cloud == 'namespace'
       - uses: Swatinem/rust-cache@v2
+        if: needs.changes.outputs.cloud == 'github'
         with:
           key: ci-profile-core
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -211,7 +230,7 @@ jobs:
       # compile; the step after that waits for them.
       - name: Start Orthanc, Slurm and the databases in the background
         run: |
-          (scripts/ci-test-services.sh > "$RUNNER_TEMP/services.log" 2>&1; echo $? > "$RUNNER_TEMP/services.exit") &
+          (code=0; scripts/ci-test-services.sh > "$RUNNER_TEMP/services.log" 2>&1 || code=$?; echo $code > "$RUNNER_TEMP/services.exit") &
           echo "PATINA_TEST_ORTHANC=http://localhost:8043" >> "$GITHUB_ENV"
           echo "PATINA_TEST_SLURM=1" >> "$GITHUB_ENV"
           echo "PATINA_TEST_MONGODB=mongodb://127.0.0.1:27017/?replicaSet=rs0" >> "$GITHUB_ENV"
@@ -224,6 +243,8 @@ jobs:
       # The ci profile (Cargo.toml) optimises dependencies; see there.
       - name: Compile the tests
         run: cargo nextest run --cargo-profile ci --workspace --exclude patina-app --exclude patina-register --features patina-server/firestore,patina-server/postgres --no-run
+      - if: needs.changes.outputs.cloud == 'namespace'
+        run: scripts/source-times.sh save
       - name: Wait for Orthanc, Slurm and the databases
         run: |
           for _ in $(seq 600); do [ -f "$RUNNER_TEMP/services.exit" ] && break; sleep 1; done
@@ -288,11 +309,14 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.app) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.machines)[format('app{0}', matrix.id)] }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/namespace-cache
+        if: needs.changes.outputs.cloud == 'namespace'
       - uses: Swatinem/rust-cache@v2
+        if: needs.changes.outputs.cloud == 'github'
         with:
           shared-key: full-tests
           save-if: false
@@ -304,6 +328,8 @@ jobs:
         uses: ./.github/actions/test-slide
       - name: Compile this machine's tests
         run: cargo test --profile ci -p patina-app ${{ matrix.args }} --no-run
+      - if: needs.changes.outputs.cloud == 'namespace'
+        run: scripts/source-times.sh save
       - name: Test the app
         run: cargo test --profile ci -p patina-app ${{ matrix.args }} --no-fail-fast
       - name: Documentation examples

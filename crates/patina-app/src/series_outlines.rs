@@ -1,5 +1,6 @@
-//! Published outlines on a scan: masks that others drew and shared (DICOM
-//! Segmentation files), traced on each slice of the scan they were drawn on.
+//! Published outlines on a scan: masks (DICOM Segmentation) and radiotherapy
+//! contours (RT Structure Set) that others drew and shared, on each slice of
+//! the scan they were drawn on. "Mask" below means either.
 //! They are read where they are published, shown as they are, and kept apart
 //! from the marks a person or an agent makes in Patina
 //! ([`crate::series_marks`]). Patina measures nothing in them.
@@ -10,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use egui::{Color32, Pos2, Rect, Stroke, Vec2};
 use patina_api::{Value, json};
 use patina_radiology::seg::{Loop, Placed};
-use patina_radiology::{IdcSource, Segmentation, Series};
+use patina_radiology::{IdcSource, Published, Series};
 
 /// Most masks shown at once: a chest CT of LIDC-IDRI has up to 49, one for
 /// each nodule and reader.
@@ -29,7 +30,7 @@ const COLORS: [Color32; 8] = [
     Color32::from_rgb(225, 225, 225),
 ];
 
-type Read = Result<Segmentation, String>;
+type Read = Result<Published, String>;
 type Slot = Arc<Mutex<Option<Read>>>;
 /// Edges by slice and structure.
 type Traced = Mutex<HashMap<(usize, u16), Arc<Vec<Loop>>>>;
@@ -73,11 +74,10 @@ fn load(source: &str, ctx: &egui::Context) -> Result<Slot, String> {
     let slot = Slot::default();
     let out = slot.clone();
     let ctx = ctx.clone();
-    if let Some(uuid) = source.strip_prefix("idc:") {
-        let idc = IdcSource::new(uuid);
+    if let Some(idc) = IdcSource::named(source) {
         let read = async move {
             let r = match idc.file().await {
-                Ok(bytes) => Segmentation::read(&bytes),
+                Ok(bytes) => Published::read(&bytes),
                 Err(e) => Err(e),
             };
             if let Ok(mut s) = out.lock() {
@@ -97,7 +97,7 @@ fn load(source: &str, ctx: &egui::Context) -> Result<Slot, String> {
         std::thread::spawn(move || {
             let r = std::fs::read(&path)
                 .map_err(|e| format!("{path}: {e}"))
-                .and_then(|b| Segmentation::read(&b).map_err(|e| e.to_string()));
+                .and_then(|b| Published::read(&b).map_err(|e| e.to_string()));
             if let Ok(mut s) = out.lock() {
                 *s = Some(r);
             }
@@ -107,7 +107,7 @@ fn load(source: &str, ctx: &egui::Context) -> Result<Slot, String> {
     }
     #[cfg(target_arch = "wasm32")]
     Err(format!(
-        "the browser reads masks from the Imaging Data Commons only (idc:<CRDC series UUID>), not {source}"
+        "the browser reads outlines from the Imaging Data Commons only (idc:<CRDC series UUID>), not {source}"
     ))
 }
 
@@ -189,7 +189,7 @@ impl Outlines {
             let placed = read.and_then(|seg| {
                 let s = all
                     .iter()
-                    .find(|s| s.series_instance_uid == seg.series)
+                    .find(|s| s.series_instance_uid == seg.series())
                     .or(all.first())
                     .ok_or("no scan is open")?;
                 let mask = seg.place(s).map_err(|e| e.to_string())?;
@@ -312,7 +312,7 @@ impl Outlines {
     pub fn paint(&self, painter: &egui::Painter, s: &Series, slice: usize, img: Rect) {
         let size = Vec2::new(s.cols as f32, s.rows as f32);
         let screen = |[x, y]: [f64; 2]| img.min + Vec2::new(x as f32, y as f32) / size * img.size();
-        let mut names: Vec<Rect> = Vec::new();
+        let mut named = Vec::new();
         for (m, n, name, color) in self.shown(s) {
             let State::Ready { mask, traced, .. } = &m.state else {
                 continue;
@@ -326,21 +326,34 @@ impl Outlines {
                 .clone();
             drop(traced);
             let mut most = Rect::NOTHING;
+            // A place marked with a point or a short line, not outlined.
+            let marks = loops.iter().all(|l| l.len() < 3);
             for l in loops.iter() {
                 let pts: Vec<Pos2> = l.iter().map(|p| screen(*p)).collect();
+                if let [at] = pts[..] {
+                    most = Rect::from_center_size(at, Vec2::splat(12.0));
+                    for (w, c) in [(3.5, Color32::from_black_alpha(130)), (1.75, color)] {
+                        painter.circle_stroke(at, 5.0, Stroke::new(w, c));
+                    }
+                    continue;
+                }
                 let r = Rect::from_points(&pts);
                 if r.size().length() > most.size().length() || !most.is_positive() {
                     most = r;
                 }
                 for (w, c) in [(3.5, Color32::from_black_alpha(130)), (1.75, color)] {
-                    crate::annotate::outline(painter, &pts, true, Stroke::new(w, c));
+                    crate::annotate::outline(painter, &pts, pts.len() > 2, Stroke::new(w, c));
                 }
             }
             // Its name by its largest piece, where there is room for it.
-            if most.is_positive() && most.size().length() > 40.0 {
-                let r = label(painter, most, &name, color, &names);
-                names.push(r);
+            if !loops.is_empty() && (marks || most.is_positive() && most.size().length() > 40.0) {
+                named.push((most, name, color));
             }
+        }
+        // Over every line.
+        let mut taken: Vec<Rect> = Vec::new();
+        for (most, name, color) in named {
+            taken.extend(label(painter, most, &name, color, &taken));
         }
     }
 }
@@ -381,7 +394,7 @@ fn names(list: &[Mask]) -> Vec<Vec<String>> {
                             }
                             _ => {
                                 let n = mine[..=j].iter().filter(|x| x.0 == *name).count();
-                                format!("{name} {n}")
+                                format!("{name} ({n})")
                             }
                         };
                     }
@@ -502,8 +515,15 @@ pub fn list_ui(
 }
 
 /// The structure's name above its outline, or below it if another name is
-/// there, within the view.
-fn label(painter: &egui::Painter, of: Rect, name: &str, color: Color32, taken: &[Rect]) -> Rect {
+/// there, within the view. With names in both places it goes without: the
+/// list has its colour.
+fn label(
+    painter: &egui::Painter,
+    of: Rect,
+    name: &str,
+    color: Color32,
+    taken: &[Rect],
+) -> Option<Rect> {
     let g = painter.layout_no_wrap(name.to_owned(), egui::FontId::proportional(13.0), color);
     let clip = painter.clip_rect().shrink(4.0);
     let size = g.size() + Vec2::new(10.0, 4.0);
@@ -514,12 +534,8 @@ fn label(painter: &egui::Painter, of: Rect, name: &str, color: Color32, taken: &
     };
     let (above, below) = (at(of.min.y - size.y - 4.0), at(of.max.y + 4.0));
     let free = |r: &Rect| !taken.iter().any(|t| t.intersects(*r));
-    let r = if free(&above) || !free(&below) {
-        above
-    } else {
-        below
-    };
+    let r = [above, below].into_iter().find(free)?;
     painter.rect_filled(r, 4.0, Color32::from_black_alpha(170));
     painter.galley(r.min + Vec2::new(5.0, 2.0), g, color);
-    r
+    Some(r)
 }
