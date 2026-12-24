@@ -600,10 +600,12 @@ change it, edit the file and run the script again.
 In the page, a visitor gets a **Sign in** button. Someone signed in has **My
 projects** on Home, where they make one. They tick slides in the data catalog,
 which remembers the project they came from, or pick *Add to my project* on an
-open one. Slides are added one by one while they go on with something else: a
-card says how far it is, and the project shows them before they are in. In
-their own projects they draw and write notes, and save a slide's annotations as
-GeoJSON, which QuPath reads. The examples and the catalog stay to look at only.
+open one. They organise their projects as on any server: names, datasets, tags,
+and removing slides, with a trash. Slides are added one by one while they go on
+with something else: a card says how far it is, and the project shows them
+before they are in. In their own projects they draw and write notes, and save a
+slide's annotations as GeoJSON, which QuPath reads. The examples and the
+catalog stay to look at only.
 
 Published projects, the catalog and slide images are still answered here,
 signed in or not. When the server can't be reached, only a person's own

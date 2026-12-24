@@ -82,8 +82,9 @@ button:disabled { opacity: 0.6; cursor: progress; }
 .narrow { max-width: 420px; }
 .stack { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 10px; }
 label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 14px; }
-input:not([type="search"]) { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+input:not([type="search"], [type="checkbox"]) { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
   border-radius: 6px; padding: 8px 10px; }
+dialog :is(select, textarea), .page :is(select, textarea) { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 .or { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
 .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 .terms { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 16px;

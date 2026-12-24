@@ -68,6 +68,94 @@ const BEHAVIOURS = [
       await inView("CRC-0006");
     },
   })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "PAR-1",
+    title: `a project is organised in the browser, and all of it can be undone, on ${on}`,
+    size,
+    async play(t) {
+      const { page, until } = t, { id, slides } = t.project;
+      const press = (name) => page.getByRole("button", { name, exact: true }).click();
+      const names = () => page.locator(".grid .name").evaluateAll((all) => all.map((e) => e.firstChild.textContent).sort());
+      const shows = (...want) => until(`the page shows ${want.join(", ") || "no slides"}`, async () => JSON.stringify(await names()) === JSON.stringify(want.sort()));
+      const said = (text) => page.getByRole("status").filter({ hasText: text }).waitFor();
+      const undo = () => page.locator(".said").getByRole("button", { name: "Undo" }).click();
+      const record = async (name) => (await api("GET", `/projects/${id}/slides/query`)).find((s) => s.id === slides[name]);
+      // A phone folds the list of datasets and tags.
+      const place = async (name) => {
+        if (size === PHONE) await page.getByRole("button", { name: /^Show:/ }).click();
+        await page.getByRole("navigation", { name: "Datasets and tags" }).getByRole("listitem").getByRole("button", { name }).click();
+      };
+      const tick = (name) => page.getByLabel(`Tick ${name}`).check();
+      await page.goto(`${page.url().split("#")[0]}#/projects/${id}`);
+      await shows("Damaged", "H&E", "Multiplex");
+
+      // A dataset of two slides, looked at by itself.
+      await tick("H&E");
+      await tick("Damaged");
+      await press("Add to dataset");
+      await page.getByLabel("Name of the new dataset").fill("First cut");
+      await press("Make dataset");
+      await said("Made First cut with 2 slides");
+      await place(/^First cut/);
+      await shows("Damaged", "H&E");
+      await page.screenshot({ path: join(out, `organise-${size.width}.png`) });
+      await tick("Damaged");
+      await press("Take out of First cut");
+      await shows("H&E");
+      await undo();
+      await shows("Damaged", "H&E");
+      await press("Rename dataset");
+      await page.getByLabel("Name", { exact: true }).fill("Second cut");
+      await press("Rename");
+      await said("Renamed to Second cut");
+      await press("Delete dataset");
+      await shows("Damaged", "H&E", "Multiplex");
+      same(0, (await api("GET", `/projects/${id}/datasets`)).length, "datasets");
+      await page.keyboard.press("Control+z");
+      await until("the dataset is back with its slides", async () => (await api("GET", `/projects/${id}/datasets`)).some((d) => d.name === "Second cut" && d.slide_count === 2));
+
+      // A tag on a slide, shown with it.
+      await tick("Multiplex");
+      await press("Tags");
+      await page.getByLabel("New tag").fill("check again");
+      await press("Save tags");
+      await page.getByRole("link", { name: /Multiplex.*check again/ }).waitFor();
+      same("check again", (await record("Multiplex")).tags.join(), "its tags");
+      await undo();
+      await until("the tag is gone", async () => !(await api("GET", `/projects/${id}/tags`)).length);
+
+      // A slide renamed, removed and put back from the trash.
+      await tick("H&E");
+      await press("Rename slide");
+      await page.getByLabel("Name", { exact: true }).fill("Block 7");
+      await press("Rename");
+      await shows("Block 7", "Damaged", "Multiplex");
+      await tick("Block 7");
+      await press("Remove from project");
+      await shows("Damaged", "Multiplex");
+      await press("Trash");
+      await page.screenshot({ path: join(out, `organise-trash-${size.width}.png`) });
+      await press("Put back slide Block 7");
+      await until("the trash lets go of it", async () => !(await page.getByRole("button", { name: "Put back slide Block 7" }).count()));
+      await press("Close");
+      await shows("Block 7", "Damaged", "Multiplex");
+
+      // The project itself.
+      await press("Edit project");
+      await page.getByLabel("Name", { exact: true }).fill("Colon study");
+      await page.getByLabel("Description").fill("Two stains of one block");
+      await press("Save");
+      await page.getByRole("heading", { name: "Colon study" }).waitFor();
+      same("Two stains of one block", (await api("GET", `/projects/${id}`)).description, "its description");
+      await undo();
+      await page.getByRole("heading", { name: "My study" }).waitFor();
+      await press("Delete project");
+      await press("Keep it");
+      await press("Delete project");
+      await press("Delete it");
+      await until("it is gone", async () => !(await api("GET", "/projects")).some((p) => p.id === id));
+    },
+  })),
   {
     rule: "NAV-4",
     title: "a click on another slide opens it, also while the view of the one before still moves",

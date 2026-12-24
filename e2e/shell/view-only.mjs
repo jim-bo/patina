@@ -823,7 +823,7 @@ try {
       await page.getByText(`Added 1 slide to ${second}.`).waitFor({ timeout: 30000 });
       const { project: secondId } = await page.getByRole("link", { name: "Open it there" }).evaluate((a) => ({ project: a.hash.split("/")[2] }));
       await page.getByRole("button", { name: "Close", exact: true }).click();
-      const lists = new RegExp(`/projects/${secondId}/slides$`);
+      const lists = new RegExp(`/projects/${secondId}/slides/query$`);
       let caught;
       const asked = new Promise((ok) => (caught = ok));
       await page.route(lists, (route) => caught(route));
@@ -844,6 +844,15 @@ try {
       await fits("Home");
       await shot(page, `accounts-home${tag}`);
       await card.click();
+      // It is theirs to organise, and what they remove can come back.
+      const tile = page.locator("a.tile").getByText("MADE-UP-1");
+      await page.getByLabel("Tick MADE-UP-1").check();
+      await page.getByRole("button", { name: "Remove from project" }).click();
+      await tile.waitFor({ state: "detached", timeout: 10000 });
+      await page.locator(".said").getByRole("button", { name: "Undo" }).click();
+      await tile.waitFor({ timeout: 10000 });
+      await fits("their project");
+      await shot(page, `accounts-project${tag}`);
       await page.getByRole("button", { name: "Delete project" }).click();
       await page.getByRole("button", { name: "Delete it" }).click();
       await page.getByRole("heading", { name: "My projects" }).waitFor({ timeout: 10000 });

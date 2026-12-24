@@ -39,10 +39,11 @@ export const route = $state({
 /// the open project, the open image (with its view) and the catalog's page.
 export const left = $state({ project: null, viewer: null, catalog: null });
 
-/// Forget a project that is gone.
-export function forget(project) {
-  if (left.project === href.project(project)) left.project = null;
-  if (left.viewer?.startsWith(`${href.project(project)}/`)) left.viewer = null;
+/// Forget a project that is gone, or one slide of it.
+export function forget(project, slide = null) {
+  if (!slide && left.project === href.project(project)) left.project = null;
+  const gone = slide ? href.slide(project, slide) : `${href.project(project)}/`;
+  if (slide ? left.viewer?.split("?")[0] === gone : left.viewer?.startsWith(gone)) left.viewer = null;
 }
 
 // The catalog's filters as last set, for the links back to it.

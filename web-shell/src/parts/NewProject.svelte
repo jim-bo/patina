@@ -1,8 +1,11 @@
 <script>
-  // Make a project: a name and a button.
+  // Make a project: a name, the group it is for where there are several, and
+  // a button.
   import { createProject } from "../lib/projects.svelte.js";
+  import { groups } from "../lib/organise.svelte.js";
   let { onmade } = $props();
   let name = $state("");
+  let group = $state(groups()[0]);
   let busy = $state(false);
   let error = $state(null);
   let slow = $state(false);
@@ -12,7 +15,7 @@
     error = null;
     const t = setTimeout(() => (slow = true), 2500);
     try {
-      const id = await createProject(name.trim());
+      const id = await createProject(name.trim(), group);
       name = "";
       onmade(id);
     } catch (e) {
@@ -26,6 +29,9 @@
 
 <form onsubmit={make}>
   <input aria-label="Name of the new project" placeholder="Name of the new project" required maxlength="100" bind:value={name} disabled={busy} />
+  {#if groups().length > 1}
+    <label>In group <select bind:value={group} disabled={busy}>{#each groups() as g (g)}<option>{g}</option>{/each}</select></label>
+  {/if}
   <button class="primary" type="submit" disabled={busy}>{busy ? "Making…" : "New project"}</button>
 </form>
 {#if slow}<p class="muted" role="status">Still making it. The server sleeps when nobody uses it, so the first step can take some seconds.</p>{/if}
@@ -34,5 +40,6 @@
 <style>
   form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   input { flex: 0 1 240px; min-width: 0; }
-  @media (max-width: 720px) { input, button { min-height: 44px; font-size: 16px; } input { flex: 1; } }
+  label { flex-direction: row; align-items: center; gap: 6px; }
+  @media (max-width: 720px) { input, button, select { min-height: 44px; font-size: 16px; } input { flex: 1; } }
 </style>

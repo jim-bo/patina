@@ -120,7 +120,7 @@ differently.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, slide QC and patient-data checks, guided demos and making a registration run only in the Mac app. In the browser, projects can't be organised yet ([#492](https://github.com/jim-bo/patina/issues/492)) |
+| PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, slide QC and patient-data checks, guided demos and making a registration run only in the Mac app, as do adding slides from files and changing a slide's case, values and pixel size |
 | PAR-2 | Where an interface can't do something, it says so and says where you can. | Checked only for the browser's **Find anything**, and for a view-only site saying that it is one |
 
 ## Agents

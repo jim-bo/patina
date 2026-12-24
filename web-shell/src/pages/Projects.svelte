@@ -29,9 +29,10 @@
       {#if own.length}<ProjectCards projects={own.filter(has)} compact />{/if}
     </section>
   {/if}
+  {#if !publicSite()}<NewProject onmade={(id) => go(href.project(id))} />{/if}
   <section aria-labelledby="all-h">
     {#if publicSite()}<h2 id="all-h">Examples</h2>{:else}<h2 id="all-h" class="sr-only">All projects</h2>{/if}
     {#if rest.length}<ProjectCards projects={rest.filter(has)} />
-    {:else}<p class="muted">No projects yet. Projects shared with you, and ones you make in the desktop app, show here.</p>{/if}
+    {:else}<p class="muted">No projects yet. Make one here, or in the Mac app from slides on your computer. Projects shared with you show here too.</p>{/if}
   </section>
 </main>

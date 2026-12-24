@@ -47,6 +47,16 @@ open project, and Viewer at the same slide and view. **Work** lists the
 cases handed to you and opens their slides; signing them off is in the
 Mac app.
 
+People who may change a project organise it on its page, as in the Mac app:
+its name, description and group; datasets and tags, which also choose what
+is shown; and, for the slides they tick, putting them in a dataset, tagging,
+renaming and removing them. What is removed goes to the project's **Trash**,
+to put back. Undo and Redo (Ctrl+Z or ⌘Z) take back every one of these
+changes for as long as the page is open; only deleting the whole project
+asks first. New projects are made under **Projects**, in the group you
+choose if you are in several. Adding slides from files, and changing a
+slide's case, values or pixel size, is done in the Mac app.
+
 The shell signs in on its own page, with the methods the server offers
 (`GET /api/v1/server`): its single sign-on providers, a password, and "Try
 it as a guest" where `[guests]` is on (`POST /api/v1/auth/session` with

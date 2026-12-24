@@ -86,7 +86,7 @@
       {/if}
     </div>
     {#if list.length === 0}
-      <p class="muted">No projects yet. Projects shared with you, and ones you make in the desktop app, show here.</p>
+      <p class="muted">No projects yet. <a href={href.projects()}>Make one</a>, or wait for one to be shared with you.</p>
     {:else}
       <ProjectCards projects={shown} />
     {/if}
