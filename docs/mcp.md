@@ -114,6 +114,15 @@ Opening a slide or project, or going to another place, waits up to 50 seconds
 for the person's answer on a card in the window, unless they turned on
 [Follow](notes.md). `moved: false` in the reply means nothing moved.
 
+What can't be undone waits for the person's answer on the same card every time,
+Follow on or off: writing a file, clearing cells, and deleting a registration
+or its points, a figure's panel, a density map or a pixel classifier. These
+tools carry `destructiveHint: true`. `done: false` in the reply means the
+person said no or didn't answer, and nothing was done. Every other change
+happens at once and shows in the corner of the window, with **Undo** where there
+is one. With `--headless` or `--automation-port` nobody is at the window, so
+nothing asks.
+
 `viewer` may be left out when one window is connected. Only the user who
 connected a window sees or drives it: not administrators, and guests cannot
 connect one. A call waits up to 120 seconds; a window runs at most 4 at once

@@ -230,6 +230,15 @@ impl State {
         out
     }
 
+    /// Whether the picture of a registration is there to be written.
+    pub(super) fn picture_drawn(&mut self, id: &Value) -> bool {
+        self.alignments.poll();
+        let Some(Ok(r)) = id.as_str().map(|id| self.case(id)) else {
+            return false;
+        };
+        matches!(self.alignments.picture(&key(&r)), Some(Ok(_)))
+    }
+
     /// Start drawing `r` unless something else is being drawn.
     fn draw_alignment(&mut self, r: &RegistrationRecord) -> Result<(), String> {
         if self.alignments.busy() {

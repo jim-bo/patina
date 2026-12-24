@@ -121,6 +121,7 @@ pub fn start() {
                         StartOptions {
                             panels_collapsed: true,
                             agents_ask: true,
+                            attended: true,
                             shell,
                             ..StartOptions::default()
                         },

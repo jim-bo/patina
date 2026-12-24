@@ -235,9 +235,10 @@ fn main() -> eframe::Result {
         }
     }
     opts.adjust = Some(adjust);
-    // Someone is at the window, so agents ask before they move it. The
-    // automation port drives tests.
-    opts.agents_ask = !headless && !follow && opts.automation_port.is_none();
+    // With someone at the window, agents ask before they move it or do what
+    // can't be undone. The automation port drives tests.
+    opts.attended = !headless && opts.automation_port.is_none();
+    opts.agents_ask = opts.attended && !follow;
     opts.config_dir = patina_app::default_config_dir();
 
     #[cfg(feature = "headless")]
