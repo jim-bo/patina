@@ -235,7 +235,8 @@ shared = "/shared"                 # models and de-identified copies; without it
   server need it to be the same one, at the same path: a network share, or on
   Cloud Run [a bucket mounted as a folder](https://docs.cloud.google.com/run/docs/configuring/services/cloud-storage-volume-mounts).
   Mount a bucket, or a folder of one, that holds nothing else, and keep it
-  private. Not yet tried on Google.
+  private. Not yet tried on Google. `deploy/backup.sh` copies the data folder only,
+  so back up a `shared` folder outside it as well.
 - **Slides stay where they are.** One that is de-identified has to be a file that
   the server can open, such as in a mounted bucket.
 - **Safe to lose** with the rest of the data folder: the search index of the
