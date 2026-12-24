@@ -601,8 +601,14 @@ mod tests {
     fn every_kind_has_a_table() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/docs");
         let mut kinds = Vec::new();
-        for f in std::fs::read_dir(dir).unwrap() {
-            let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
+        let mut paths = vec![dir];
+        while let Some(path) = paths.pop() {
+            if path.is_dir() {
+                let inside = std::fs::read_dir(path).unwrap();
+                paths.extend(inside.map(|f| f.unwrap().path()));
+                continue;
+            }
+            let text = std::fs::read_to_string(path).unwrap();
             for line in text.lines() {
                 let kind = line.trim().strip_prefix("const KIND: &'static str = \"");
                 kinds.extend(kind.map(|k| k.trim_end_matches("\";").to_owned()));

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use patina_core::notes::{Author, NoteSet, Op, Post};
 use patina_core::project::{
-    CheckPoints, DisplaySettings, NewSlide, RegistrationRecord, SlideId, SlideUpdate,
+    CheckPoints, DisplaySettings, NewSlide, RegistrationRecord, Restored, SlideId, SlideUpdate,
 };
 use patina_core::study::{Read, ReadStatus, Study};
 use patina_core::work::Workflow;
@@ -966,6 +966,209 @@ async fn a_removed_slide_goes_to_the_trash_with_its_annotations(all: Contents) {
     assert!(trash[0].payload.to_string().contains("Tumor"));
 }
 
+/// The one entry of the trash, put back.
+async fn put_back(s: &Arc<dyn ProjectStore>, p: &String, name: &str) -> Restored {
+    let trash = s.list_trash(p).await.unwrap();
+    let e = trash.iter().rfind(|e| e.name == name).unwrap();
+    s.restore(p, &e.id).await.unwrap()
+}
+
+async fn a_removed_slide_comes_back_whole(all: Contents) {
+    let (p, alice, bob) = shared(&all).await;
+    let a = alice
+        .add_slide(
+            &p,
+            NewSlide {
+                pixel_size: Some([0.5, 0.5]),
+                channel_names: vec!["DAPI".into(), "CD8".into()],
+                ..slide("a")
+            },
+        )
+        .await
+        .unwrap();
+    let b = alice.add_slide(&p, slide("b")).await.unwrap();
+    let one = std::slice::from_ref(&a);
+    let set = alice.create_dataset(&p, "Batch 1", "").await.unwrap();
+    alice.link_slides(&p, &set.id, one).await.unwrap();
+    alice
+        .tag_slides(&p, one, &["Rescan".into()], &[])
+        .await
+        .unwrap();
+    let pairs = [("z".into(), "1".into()), ("age".into(), "60".into())];
+    alice.set_metadata(&p, one, "user", &pairs).await.unwrap();
+    let sized = SlideUpdate {
+        pixel_size: Some(Some([0.25, 0.25])),
+        ..SlideUpdate::default()
+    };
+    alice.update_slide(&p, &a, sized).await.unwrap();
+    alice.save_annotations(&p, &a, geojson(3), 0).await.unwrap();
+    let cells: Vec<u8> = (0..700_000u32).map(|i| (i % 251) as u8).collect();
+    alice
+        .save_detections(&p, &a, Some(cells.clone()))
+        .await
+        .unwrap();
+    alice.set_thumbnail(&p, &a, b"png").await.unwrap();
+    let notes = r#"{"notes":[]}"#.to_owned();
+    alice.save_notes(&p, &a, Some(notes.clone())).await.unwrap();
+    let shown = DisplaySettings::default();
+    alice.save_display(&p, one, Some(&shown)).await.unwrap();
+    let record = json!({
+        "fixed": b, "moving": a, "method": "manual", "transform": { "kind": "identity" },
+    });
+    let record = serde_json::from_value(record).unwrap();
+    alice.save_registration(&p, &record).await.unwrap();
+    let points = json!({
+        "fixed": a, "moving": b, "points": [{ "fixed": [1.0, 2.0], "moving": [3.0, 4.0] }],
+    });
+    let points = serde_json::from_value(points).unwrap();
+    alice.save_check_points(&p, &points).await.unwrap();
+
+    let was = alice.get_slide(&p, &a).await.unwrap();
+    let registered = alice.list_registrations(&p).await.unwrap();
+    let checked = alice.list_check_points(&p).await.unwrap();
+    let same = async || {
+        assert_eq!(alice.get_slide(&p, &a).await.unwrap(), was);
+        let set = alice.load_annotations(&p, &a).await.unwrap();
+        assert_eq!((set.revision, set.features), (1, geojson(3)));
+        let back = alice.load_detections(&p, &a).await.unwrap();
+        assert!(back.as_ref() == Some(&cells));
+        let png = alice.thumbnail(&p, &a).await.unwrap();
+        assert_eq!(png.as_deref(), Some(&b"png"[..]));
+        assert_eq!(alice.load_notes(&p, &a).await.unwrap(), Some(notes.clone()));
+        let display = alice.load_display(&p, &a).await.unwrap();
+        assert_eq!(display, Some(shown.clone()));
+        assert_eq!(alice.list_registrations(&p).await.unwrap(), registered);
+        assert_eq!(alice.list_check_points(&p).await.unwrap(), checked);
+    };
+
+    bob.remove_slides(&p, one).await.unwrap();
+    assert!(alice.list_registrations(&p).await.unwrap().is_empty());
+    let back = put_back(&bob, &p, "a").await;
+    assert_eq!((&*back.kind, &back.id), ("slide", &a));
+    assert!(back.left_out.is_empty(), "{back:?}");
+    same().await;
+    assert!(alice.list_trash(&p).await.unwrap().is_empty());
+    // The size the file gives was kept too.
+    let by_file = SlideUpdate {
+        pixel_size: Some(None),
+        ..SlideUpdate::default()
+    };
+    let s = alice.update_slide(&p, &a, by_file).await.unwrap();
+    assert_eq!(s.pixel_size, Some([0.5, 0.5]));
+    let by_hand = SlideUpdate {
+        pixel_size: Some(Some([0.25, 0.25])),
+        ..SlideUpdate::default()
+    };
+    alice.update_slide(&p, &a, by_hand).await.unwrap();
+    let was = alice.get_slide(&p, &a).await.unwrap();
+
+    // Two slides registered to each other, put back in either order.
+    for first in ["a", "b"] {
+        alice
+            .remove_slides(&p, &[a.clone(), b.clone()])
+            .await
+            .unwrap();
+        for name in [first, if first == "a" { "b" } else { "a" }] {
+            let back = put_back(&alice, &p, name).await;
+            assert!(back.left_out.is_empty(), "{back:?}");
+        }
+        assert_eq!(alice.get_slide(&p, &a).await.unwrap(), was);
+        assert_eq!(alice.list_registrations(&p).await.unwrap(), registered);
+        assert_eq!(alice.list_check_points(&p).await.unwrap(), checked);
+        assert!(alice.list_trash(&p).await.unwrap().is_empty());
+    }
+}
+
+async fn a_deleted_dataset_or_tag_comes_back(all: Contents) {
+    let (p, alice, bob) = shared(&all).await;
+    let a = alice.add_slide(&p, slide("a")).await.unwrap();
+    let b = alice.add_slide(&p, slide("b")).await.unwrap();
+    let both = [a.clone(), b.clone()];
+    let set = alice.create_dataset(&p, "Batch 1", "first").await.unwrap();
+    alice.link_slides(&p, &set.id, &both).await.unwrap();
+    alice
+        .tag_slides(&p, &both, &["Rescan".into()], &[])
+        .await
+        .unwrap();
+    let red = Some(Some("C80000".to_owned()));
+    alice
+        .update_tag(&p, "Rescan", None, None, red)
+        .await
+        .unwrap();
+    bob.delete_dataset(&p, &set.id).await.unwrap();
+    bob.delete_tag(&p, "Rescan").await.unwrap();
+    for name in ["Batch 1", "Rescan"] {
+        let back = put_back(&bob, &p, name).await;
+        assert!(back.left_out.is_empty(), "{back:?}");
+    }
+    let sets = alice.list_datasets(&p).await.unwrap();
+    assert_eq!(sets.len(), 1);
+    let now = (&*sets[0].description, sets[0].slide_count);
+    assert_eq!((&sets[0].id, now), (&set.id, ("first", 2)));
+    let tags = alice.list_tags(&p).await.unwrap();
+    assert_eq!(tags.len(), 1);
+    assert_eq!(tags[0].colour.as_deref(), Some("C80000"));
+    assert_eq!(tags[0].slide_count, 2);
+    // A second time there is nothing to put back.
+    assert!(alice.list_trash(&p).await.unwrap().is_empty());
+    assert!(is_not_found(alice.restore(&p, "1").await));
+
+    // What is gone meanwhile is said, not guessed: the next slide may have
+    // the id of the one removed.
+    alice.delete_dataset(&p, &set.id).await.unwrap();
+    alice.delete_tag(&p, "rescan").await.unwrap();
+    alice
+        .remove_slides(&p, std::slice::from_ref(&b))
+        .await
+        .unwrap();
+    let c = alice.add_slide(&p, slide("c")).await.unwrap();
+    for name in ["Batch 1", "Rescan"] {
+        let back = put_back(&alice, &p, name).await;
+        assert_eq!(back.left_out, ["1 of its 2 slides is not here any more."]);
+    }
+    let c = alice.get_slide(&p, &c).await.unwrap();
+    assert!(c.datasets.is_empty() && c.tags.is_empty(), "{c:?}");
+    let a = alice.get_slide(&p, &a).await.unwrap();
+    assert_eq!((a.datasets, a.tags), (vec![set.id], vec!["Rescan".into()]));
+}
+
+async fn a_slide_added_again_loses_nothing_to_the_trash(all: Contents) {
+    let (p, s, _) = shared(&all).await;
+    let old = s.add_slide(&p, slide("a")).await.unwrap();
+    let one = std::slice::from_ref(&old);
+    s.save_annotations(&p, &old, geojson(3), 0).await.unwrap();
+    s.set_metadata(&p, one, "user", &[("age".into(), "60".into())])
+        .await
+        .unwrap();
+    s.remove_slides(&p, one).await.unwrap();
+    let new = s.add_slide(&p, slide("a")).await.unwrap();
+    s.save_annotations(&p, &new, geojson(1), 0).await.unwrap();
+
+    let back = put_back(&s, &p, "a").await;
+    assert_eq!((&back.id, back.left_out.len()), (&new, 1));
+    assert_eq!(s.count_slides(&p).await.unwrap(), 1);
+    let x = s.get_slide(&p, &new).await.unwrap();
+    assert_eq!(x.value("age"), Some("60"));
+    let shapes = async || s.load_annotations(&p, &new).await.unwrap().features;
+    assert_eq!(shapes().await, geojson(1));
+
+    // The two sets change places, as often as one likes.
+    for n in [3, 1] {
+        let back = put_back(&s, &p, "a").await;
+        assert_eq!(back.kind, "annotations");
+        assert_eq!(shapes().await, geojson(n));
+        let x = s.get_slide(&p, &new).await.unwrap();
+        assert_eq!(x.annotation_counts.values().sum::<usize>(), n);
+        assert_eq!(s.list_trash(&p).await.unwrap().len(), 1);
+    }
+    let one = std::slice::from_ref(&new);
+    s.remove_slides(&p, one).await.unwrap();
+    let trash = s.list_trash(&p).await.unwrap();
+    let e = trash.iter().find(|e| e.kind == "annotations").unwrap();
+    let e = s.restore(&p, &e.id).await.unwrap_err();
+    assert!(e.to_string().contains("not here any more"), "{e}");
+}
+
 async fn a_file_is_one_slide_wherever_it_moves(all: Contents) {
     let (p, alice, bob) = shared(&all).await;
     // Of many who add one file at once, one makes the slide.
@@ -1675,7 +1878,13 @@ async fn a_slide_removed_while_it_changes_leaves_nothing(
         s.remove_slides(&p.id, &[b]).await.unwrap();
     }
     let left = files_in(dir);
-    assert!(left.keys().all(|kind| kind == "trash"), "{left:?}");
+    // The trash keeps one file of each kind for a slide, and no others.
+    let kept = |(kind, n): (&String, &usize)| match &**kind {
+        "trash" => true,
+        "detections" | "thumbnails" => *n <= 5,
+        _ => false,
+    };
+    assert!(left.iter().all(kept), "{left:?}");
     assert!(!stores[0].list_trash(&p.id).await.unwrap().is_empty());
 }
 
@@ -1780,6 +1989,9 @@ macro_rules! every_projects_contents_must {
             stale_annotations_are_refused,
             a_large_set_of_detections_is_kept_whole,
             a_removed_slide_goes_to_the_trash_with_its_annotations,
+            a_removed_slide_comes_back_whole,
+            a_deleted_dataset_or_tag_comes_back,
+            a_slide_added_again_loses_nothing_to_the_trash,
             a_file_is_one_slide_wherever_it_moves,
             a_slides_own_fields_are_changed,
             a_deleted_dataset_or_tag_is_off_every_slide,

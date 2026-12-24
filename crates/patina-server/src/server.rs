@@ -21,7 +21,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use base64::Engine as _;
 use patina_core::project::{
-    AnnotationSet, Dataset, DisplaySettings, NewSlide, ProjectInfo, ProjectStore, Slide,
+    AnnotationSet, Dataset, DisplaySettings, NewSlide, ProjectInfo, ProjectStore, Restored, Slide,
     SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
 };
 use patina_core::{
@@ -3733,6 +3733,59 @@ pub(crate) async fn list_trash(
     Ok(Json(h.store.list_trash(&p_id(&h)).await?))
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/trash/{entry}/restore",
+    tag = "projects",
+    summary = "Put something back from a project's trash",
+    params(("p" = String, Path, description = "Project id"), ("entry" = String, Path, description = "The entry's id in the trash")),
+    responses((status = 200, body = Restored), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn restore(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, entry)): UrlPath<(String, String)>,
+) -> ApiResult<Json<Restored>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let back = h.store.restore(&p_id(&h), &entry).await?;
+    if back.kind == "slide" {
+        st.sync_images(&p, &h).await?;
+    }
+    st.audit(
+        &c.user,
+        "trash_restore",
+        Some(&p),
+        Some(&back.id),
+        json!({ "kind": back.kind, "name": back.name }),
+    )
+    .await;
+    if back.kind == "slide" {
+        // Its PHI status belongs to its file, and is mostly known still.
+        if st.check_phi_on_add() && st.db.phi(&p, &back.id).await.is_ok_and(|s| s == "unknown") {
+            let s = h.store.get_slide(&p_id(&h), &back.id).await?;
+            st.start_phi_check(&c.user, &p, vec![(s.id, s.uri)]);
+        }
+    } else if back.kind == "annotations" {
+        let set = h.store.load_annotations(&p_id(&h), &back.id).await?;
+        let (n, json_text) = (
+            set.features["features"].as_array().map_or(0, Vec::len),
+            set.features.to_string(),
+        );
+        let (by, rev) = (&c.user.login, set.revision);
+        st.db
+            .add_revision(&p, &back.id, rev, by, None, n, &json_text)
+            .await?;
+        st.prune_revisions(&p, &back.id).await;
+        st.notify_changed(
+            &p,
+            &back.id,
+            json!({ "what": "annotations", "revision": rev }),
+        )
+        .await;
+    }
+    Ok(Json(back))
+}
+
 #[derive(Deserialize, utoipa::ToSchema)]
 pub(crate) struct Relink {
     from: String,
@@ -4571,6 +4624,7 @@ pub fn api(server: Arc<Server>) -> Router {
         )
         .route(&format!("{project}/display"), put(save_display))
         .route(&format!("{project}/trash"), get(list_trash))
+        .route(&format!("{project}/trash/{{entry}}/restore"), post(restore))
         .route(&format!("{project}/relink"), post(relink))
         .route("/api/v1/files", get(list_files))
         .route("/api/v1/audit", get(audit_log))

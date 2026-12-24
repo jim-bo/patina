@@ -31,8 +31,8 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use patina_core::project::{
     AnnotationSet, CheckPoints, Dataset, DatasetId, Details, DisplaySettings, KeyValue, NewSlide,
-    ProjectId, ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Slide, SlideId,
-    SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
+    ProjectId, ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Restored, Slide,
+    SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
 };
 use patina_core::setup::{PhiStatus, phi_after_check, phi_by_hand};
 use patina_core::{PatinaError, Result};
@@ -42,6 +42,7 @@ use serde_json::{Value, json};
 
 pub mod qupath;
 mod transfer;
+mod trash;
 
 pub use transfer::{ExportReport, ImportReport};
 
@@ -501,6 +502,7 @@ impl LocalStore {
             );",
         )
         .map_err(db)?;
+        conn.execute_batch(trash::TRASH_PARTS).map_err(db)?;
         // Agent notes counts (Phase 15, N5), for slide lists: added to
         // note_set tables made before them, filled on the next save.
         let has_tally: bool = conn
@@ -1783,9 +1785,11 @@ impl ProjectStore for LocalStore {
                     st.query_map([id], |r| Ok(r.get::<_, i64>(0)?.to_string()))?
                         .collect()
                 })?;
-                let payload = json!({ "dataset": d, "slides": members }).to_string();
                 self.with(|c| {
                     let tx = c.transaction()?;
+                    let files = self.files_of(&tx, &members)?;
+                    let payload =
+                        json!({ "dataset": d, "slides": members, "files": files }).to_string();
                     tx.execute(
                         "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at, project_id)
                          VALUES ('dataset', ?1, ?2, ?3, ?4, ?5)",
@@ -1823,12 +1827,13 @@ impl ProjectStore for LocalStore {
                         .collect::<rusqlite::Result<_>>()?;
                     Ok((slides, links))
                 })?;
-                let payload = json!({
-                    "project": info, "datasets": datasets, "slides": slides, "links": links,
-                })
-                .to_string();
                 self.with(|c| {
                     let tx = c.transaction()?;
+                    let payload = json!({
+                        "project": info, "datasets": datasets, "slides": slides, "links": links,
+                        "files": self.files_of(&tx, &slides)?,
+                    })
+                    .to_string();
                     tx.execute(
                         "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at, project_id)
                          VALUES ('project', ?1, ?2, ?3, ?4, NULL)",
@@ -2117,9 +2122,13 @@ impl ProjectStore for LocalStore {
             let payload = if delete {
                 let ann = self.load_annotations(project, sid).await?;
                 let display = self.load_display(project, sid).await?;
-                json!({ "slide": slide, "annotations": ann, "display": display })
+                let kept = self.whole_slide(*id, slide.clone(), ann, display)?;
+                serde_json::to_value(&kept)
+                    .map_err(|e| PatinaError::Backend(format!("a slide for the trash: {e}")))?
             } else {
-                json!({ "slide": slide })
+                let mut datasets = self.list_datasets(project).await?;
+                datasets.retain(|d| slide.datasets.contains(&d.id));
+                json!({ "slide": slide, "datasets": datasets })
             };
             self.with(|c| {
                 let tx = c.transaction()?;
@@ -2129,6 +2138,7 @@ impl ProjectStore for LocalStore {
                     params![slide.name, payload.to_string(), actor, t, w.project()],
                 )?;
                 if delete {
+                    Self::keep_parts(&tx, *id)?;
                     n += tx.execute("DELETE FROM slide WHERE id = ?1", [id])?;
                 } else if let Within::Project(p) = w {
                     n += Self::remove_members(&tx, p, &[*id], &t)?;
@@ -2221,7 +2231,8 @@ impl ProjectStore for LocalStore {
             let slides: Vec<String> = st
                 .query_map([id], |r| Ok(r.get::<_, i64>(0)?.to_string()))?
                 .collect::<rusqlite::Result<_>>()?;
-            let payload = json!({ "tag": tg, "slides": slides }).to_string();
+            let files = self.files_of(c, &slides)?;
+            let payload = json!({ "tag": tg, "slides": slides, "files": files }).to_string();
             let tx = c.unchecked_transaction()?;
             tx.execute(
                 "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at, project_id)
@@ -2476,6 +2487,10 @@ impl ProjectStore for LocalStore {
             })?
             .collect()
         })
+    }
+
+    async fn restore(&self, project: &ProjectId, entry: &str) -> Result<Restored> {
+        self.put_back(project, entry)
     }
 
     async fn relink(&self, project: &ProjectId, from: &str, to: &str) -> Result<usize> {

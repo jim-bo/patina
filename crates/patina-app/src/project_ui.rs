@@ -327,9 +327,78 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             }
         });
     }
+    ui.add_space(6.0);
+    if organise.is_none()
+        && ui
+            .button("Trash…")
+            .on_hover_text("What was removed from here, to put it back")
+            .clicked()
+    {
+        pending.push(("project.open-trash", json!({})));
+    }
     if let Some(s) = new_scope {
         p.query.filter.scope = s;
         p.apply_query();
+    }
+}
+
+/// What was removed, each with a button that puts it back.
+fn trash_window(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
+    let container = p.words().container;
+    let Some(trash) = &p.ui.trash else { return };
+    let mut close = crate::dialog::escape(ctx);
+    crate::dialog::window(format!("Trash of the {container}"), ctx)
+        .default_width(460.0)
+        .show(ctx, |ui| {
+            match trash {
+                Err(e) => {
+                    ui.colored_label(ERROR, e);
+                }
+                Ok(rows) if rows.is_empty() => {
+                    ui.label("The trash is empty.");
+                }
+                Ok(rows) => {
+                    egui::ScrollArea::vertical().max_height(320.0).show_rows(
+                        ui,
+                        24.0,
+                        rows.len(),
+                        |ui, shown| {
+                            for row in &rows[shown] {
+                                ui.horizontal(|ui| {
+                                    ui.set_height(24.0);
+                                    let back = egui::Layout::right_to_left(egui::Align::Center);
+                                    ui.with_layout(back, |ui| {
+                                        let what = format!(
+                                            "Put back {} {}",
+                                            row.kind.to_lowercase(),
+                                            row.name
+                                        );
+                                        if ui.button("Put back").accessible_name(what).clicked() {
+                                            pending.push((
+                                                "project.restore",
+                                                json!({ "entry": row.id }),
+                                            ));
+                                        }
+                                        ui.weak(&row.when);
+                                        let name = egui::Layout::left_to_right(egui::Align::Center);
+                                        ui.with_layout(name, |ui| {
+                                            ui.weak(row.kind);
+                                            ui.add(egui::Label::new(&row.name).truncate());
+                                        });
+                                    });
+                                });
+                            }
+                        },
+                    );
+                }
+            }
+            ui.add_space(8.0);
+            if ui.button("Close").clicked() {
+                close = true;
+            }
+        });
+    if close {
+        p.ui.trash = None;
     }
 }
 
@@ -1603,8 +1672,8 @@ fn many_details(ui: &mut Ui, p: &mut Session, n: usize, pending: &mut Vec<Edit>)
     }
 }
 
-/// Deleting a tag or a dataset can't be undone, so ask, and say how much it
-/// touches.
+/// Deleting a tag or a dataset touches many slides at once, so ask, and say
+/// how many.
 fn confirm_delete(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
     let Some(what) = p.ui.confirm_delete.clone() else {
         return;
@@ -1635,7 +1704,7 @@ fn confirm_delete(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>)
         .resizable(false)
         .show(ctx, |ui| {
             ui.label(effect);
-            ui.label("This can't be undone.");
+            ui.label("You can put it back from the trash.");
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui
@@ -1655,9 +1724,10 @@ fn confirm_delete(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>)
     }
 }
 
-/// The add-slides, CSV preview, relink, remove and delete dialogs.
+/// The add-slides, CSV preview, relink, remove, delete and trash dialogs.
 pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
     confirm_delete(ctx, p, pending);
+    trash_window(ctx, p, pending);
     let w = p.words();
     if let Some(d) = &mut p.ui.add_dialog {
         let mut close = crate::dialog::escape(ctx);
@@ -1847,11 +1917,11 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
                     w.container
                 ));
                 ui.weak(if p.library_view {
-                    "The slide files are not touched. The slides leave every project, and their annotations go to the library trash."
+                    "The slide files are not touched. The slides leave every project. You can put them back, with their annotations, from the library trash."
                 } else if p.in_library {
-                    "The slide files are not touched, and the slides stay in the library with their annotations."
+                    "The slide files are not touched, and the slides stay in the library with their annotations. You can put them back from the trash."
                 } else {
-                    "The slide files are not touched. Annotations go to the project trash."
+                    "The slide files are not touched. You can put the slides back, with their annotations, from the project trash."
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(crate::theme::primary_button("Remove")).clicked() {

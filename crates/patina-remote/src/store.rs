@@ -15,7 +15,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use patina_core::project::{
     AnnotationSet, Dataset, DatasetId, DetectionPart, DisplaySettings, NewSlide, ProjectId,
-    ProjectInfo, ProjectStore, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
+    ProjectInfo, ProjectStore, Restored, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag,
+    TrashEntry,
 };
 use patina_core::{
     Access, CachedSource, GroupRole, JobStatus, PatinaError, PermissionLevel, Result, RevisionInfo,
@@ -1534,6 +1535,15 @@ impl ProjectStore for ServerStore {
     async fn list_trash(&self, project: &ProjectId) -> Result<Vec<TrashEntry>> {
         self.req_a("GET", &format!("{}/trash", Self::p(project)), None)
             .await
+    }
+
+    async fn restore(&self, project: &ProjectId, entry: &str) -> Result<Restored> {
+        self.req_a(
+            "POST",
+            &format!("{}/trash/{entry}/restore", Self::p(project)),
+            None,
+        )
+        .await
     }
 
     async fn relink(&self, project: &ProjectId, from: &str, to: &str) -> Result<usize> {

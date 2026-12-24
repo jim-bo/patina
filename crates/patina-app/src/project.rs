@@ -147,8 +147,21 @@ pub struct BrowserUi {
     pub confirm_remove: Option<Vec<SlideId>>,
     /// A tag or dataset waiting for its delete to be confirmed.
     pub confirm_delete: Option<ConfirmDelete>,
+    /// The trash, while its window is open.
+    pub trash: Option<Result<Vec<TrashRow>, String>>,
     /// Picking slides from a server's slide folders.
     pub server_files: Option<ServerFiles>,
+}
+
+/// Something in the trash, as its window lists it.
+#[derive(Clone)]
+pub struct TrashRow {
+    pub id: String,
+    /// "Slide", "Dataset"…
+    pub kind: &'static str,
+    pub name: String,
+    /// "2026-12-24 by me".
+    pub when: String,
 }
 
 /// What the delete dialog asks about.
@@ -206,6 +219,7 @@ impl Default for BrowserUi {
             relink_dialog: None,
             confirm_delete: None,
             confirm_remove: None,
+            trash: None,
             server_files: None,
         }
     }
@@ -414,6 +428,34 @@ impl Session {
         self.dirty = false;
         let r = block_on(read_listing(self.store.clone(), self.id.clone()));
         self.apply_listing(r);
+    }
+
+    /// Read the trash for its window, the newest first.
+    pub fn read_trash(&mut self) {
+        let kind = |k: &str| match k {
+            "slide" => "Slide",
+            "dataset" => "Dataset",
+            "tag" => "Tag",
+            "project" => "Project",
+            "annotations" => "Annotations",
+            _ => "Other",
+        };
+        let all = block_on(self.store.list_trash(&self.id)).map_err(|e| e.to_string());
+        self.ui.trash = Some(all.map(|all| {
+            all.into_iter()
+                .rev()
+                .map(|e| TrashRow {
+                    kind: kind(&e.kind),
+                    when: format!(
+                        "{} by {}",
+                        e.deleted_at.get(..10).unwrap_or(""),
+                        e.deleted_by
+                    ),
+                    id: e.id,
+                    name: e.name,
+                })
+                .collect()
+        }));
     }
 
     /// Read some slides' records again: what a sign-off, a saved answer or

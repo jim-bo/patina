@@ -4016,6 +4016,9 @@ impl Viewer for State {
     fn project_changed(&mut self) {
         let Some(p) = &mut self.project else { return };
         p.refresh();
+        if p.ui.trash.is_some() {
+            p.read_trash();
+        }
         self.records_changed();
     }
 
@@ -11607,7 +11610,13 @@ impl eframe::App for ViewerApp {
             self.pick_folder();
         }
         if let Some(kind) = self.state.project_dialog.take() {
-            self.project_dialog(&kind);
+            if kind == "trash" {
+                if let Some(p) = &mut self.state.project {
+                    p.read_trash();
+                }
+            } else {
+                self.project_dialog(&kind);
+            }
         }
         if self.state.servers.busy() {
             self.state.servers.poll();

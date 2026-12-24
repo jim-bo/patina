@@ -441,3 +441,95 @@ fn a_slide_is_found_only_in_its_project() {
     assert_eq!(short[1].uri, "/data/b.svs");
     assert_eq!(block_on(store.list_slides(&lib())).unwrap().len(), 3);
 }
+
+/// Put the newest entry called `name` back, from where `p` is.
+fn put_back(store: &LocalStore, p: &String, name: &str) -> patina_core::Restored {
+    let trash = block_on(store.list_trash(p)).unwrap();
+    let e = trash.iter().rfind(|e| e.name == name).unwrap();
+    block_on(store.restore(p, &e.id)).unwrap()
+}
+
+#[test]
+fn the_library_puts_back_what_was_removed() {
+    let store = LocalStore::library_in_memory("me").unwrap();
+    let lung = store.create_project("Lung", "2026").unwrap().id;
+    let tma = store.create_project("TMA", "").unwrap().id;
+    let a = add(&store, &lung, "/data/a.svs");
+    let b = add(&store, &lung, "/data/b.svs");
+    let one = std::slice::from_ref(&a);
+    block_on(store.link_slides(&lib(), &tma, one)).unwrap();
+    let ds = block_on(store.create_dataset(&lung, "Batch 1", "")).unwrap();
+    block_on(store.link_slides(&lung, &ds.id, one)).unwrap();
+    block_on(store.save_annotations(&lung, &a, feature("Tumor"), 0)).unwrap();
+    let was = block_on(store.get_slide(&lung, &a)).unwrap();
+
+    // Out of one project: it comes back to it, and into its dataset.
+    block_on(store.remove_slides(&lung, one)).unwrap();
+    let back = put_back(&store, &lung, "a.svs");
+    assert!(back.left_out.is_empty(), "{back:?}");
+    assert_eq!(
+        block_on(store.get_slide(&lung, &a)).unwrap().datasets,
+        std::slice::from_ref(&ds.id)
+    );
+
+    // Out of the library: back into every project and dataset.
+    block_on(store.remove_slides(&lib(), one)).unwrap();
+    assert!(block_on(store.get_slide(&tma, &a)).is_err());
+    // One project does not see what the library's trash has.
+    let e = block_on(store.list_trash(&lib())).unwrap().pop().unwrap();
+    assert!(block_on(store.restore(&lung, &e.id)).is_err());
+    let back = put_back(&store, &lib(), "a.svs");
+    assert!(back.left_out.is_empty(), "{back:?}");
+    assert_eq!(block_on(store.get_slide(&lung, &a)).unwrap(), was);
+    assert!(block_on(store.get_slide(&tma, &a)).is_ok());
+
+    // A whole project, one of whose slides has gone.
+    block_on(store.delete_dataset(&lib(), &lung)).unwrap();
+    block_on(store.remove_slides(&lib(), std::slice::from_ref(&b))).unwrap();
+    let c = add(&store, &tma, "/data/c.svs");
+    let back = put_back(&store, &lib(), "Lung");
+    assert_eq!((&*back.kind, &back.id), ("project", &lung));
+    assert_eq!(back.left_out, ["1 of its 2 slides is not here any more."]);
+    let info = block_on(store.project_info(&lung)).unwrap().unwrap();
+    assert_eq!((&*info.name, &*info.description), ("Lung", "2026"));
+    let slides = block_on(store.query_slides(&lung, &SlideQuery::default())).unwrap();
+    assert_eq!(slides.len(), 1);
+    assert_eq!(slides[0].annotation_counts.get("Tumor"), Some(&1));
+    assert_eq!(slides[0].datasets, [ds.id]);
+    assert!(block_on(store.get_slide(&lung, &c)).is_err());
+}
+
+#[test]
+fn a_project_files_trash_moves_with_it() {
+    let dir = temp_dir("trash");
+    let file = dir.join("p.patina");
+    let theirs = LocalStore::create(&file, "Theirs", "them").unwrap();
+    let p = theirs.id().to_owned();
+    add(&theirs, &p, "/data/first.svs");
+    let a = add(&theirs, &p, "/data/a.svs");
+    let one = std::slice::from_ref(&a);
+    block_on(theirs.save_detections(&p, &a, Some(vec![7; 9]))).unwrap();
+    block_on(theirs.tag_slides(&p, one, &["Rescan".into()], &[])).unwrap();
+    block_on(theirs.delete_tag(&p, "Rescan")).unwrap();
+    block_on(theirs.remove_slides(&p, one)).unwrap();
+    drop(theirs);
+
+    // Here, other slides have those ids.
+    let lib1 = LocalStore::library_in_memory("me").unwrap();
+    for n in ["x", "y", "z"] {
+        add(&lib1, LIBRARY_ID, &format!("/data/{n}.svs"));
+    }
+    lib1.import_file(&file, true).unwrap();
+    let back = put_back(&lib1, &p, "a.svs");
+    assert_eq!(
+        block_on(lib1.load_detections(&p, &back.id)).unwrap(),
+        Some(vec![7; 9])
+    );
+    let tag = put_back(&lib1, &p, "Rescan");
+    assert!(tag.left_out.is_empty(), "{tag:?}");
+    let tagged = block_on(lib1.get_slide(&p, &back.id)).unwrap();
+    assert_eq!(tagged.tags, ["Rescan"]);
+    let y = block_on(lib1.query_slides(&lib(), &SlideQuery::default())).unwrap();
+    assert_eq!(y.iter().filter(|s| !s.tags.is_empty()).count(), 1);
+    std::fs::remove_dir_all(dir).ok();
+}

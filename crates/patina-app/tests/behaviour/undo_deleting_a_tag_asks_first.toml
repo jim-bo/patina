@@ -1,5 +1,5 @@
 rule = "UNDO-2"
-title = "Deleting a tag asks first, as it cannot be undone"
+title = "Deleting a tag asks first, and says where it goes"
 issue = 328
 start = "multiplex"
 
@@ -15,7 +15,7 @@ right_click = "Rescan (1)"
 [[steps]]
 click = "Delete tag…"
 expect = { "tags" = ["Rescan"] }
-see = ["It comes off 1 slide. The slides stay."]
+see = ["It comes off 1 slide. The slides stay.", "You can put it back from the trash."]
 
 [[steps]]
 click = "Cancel"

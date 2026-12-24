@@ -101,7 +101,7 @@ The weight of a message matches what it asks of you.
 | --- | --- | --- |
 | UNDO-1 | Any change to your work can be undone with ⌘Z, and Undo names what it will undo. | Annotations only ([#327](https://github.com/jim-bo/patina/issues/327)) |
 | UNDO-2 | What can't be undone asks first, names the thing and its size, and has a button that says what it does. | |
-| UNDO-3 | "Moved to the trash" means you can open the trash and put it back. | Nothing puts things back yet ([#332](https://github.com/jim-bo/patina/issues/332)) |
+| UNDO-3 | "Moved to the trash" means you can open the trash and put it back. | |
 | DLG-1 | A dialog appears only when you asked for it. It has one main button named for the action, and Esc cancels it. | |
 
 ## Words

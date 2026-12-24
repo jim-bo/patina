@@ -277,6 +277,39 @@ fn came_with_notice(came: &[Value]) -> Option<String> {
     Some(line)
 }
 
+fn restore(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let (store, p) = project(v)?;
+    let id = opt_str(args, "entry").ok_or("entry is required: an id from project.trash")?;
+    // Annotations put on the open slide would clash with those on screen.
+    if let Some(open) = v.open_project_slide_id() {
+        let entry = block_on(store.list_trash(&p))
+            .map_err(e)?
+            .into_iter()
+            .find(|t| t.id == id);
+        let uri = block_on(store.get_slide(&p, &open)).map_err(e)?.uri;
+        if entry.is_some_and(|t| match &*t.kind {
+            "annotations" => t.payload["slide"] == open.as_str(),
+            _ => t.payload["slide"]["uri"] == uri.as_str() && !t.payload["annotations"].is_null(),
+        }) {
+            return Err("close the slide before putting its annotations back".into());
+        }
+    }
+    let back = block_on(store.restore(&p, &id)).map_err(e)?;
+    let mut said = match &*back.kind {
+        "annotations" => format!(
+            "The annotations {} had before are back. The others are in the trash now.",
+            back.name
+        ),
+        kind => format!("The {kind} {} is back.", back.name),
+    };
+    for left in &back.left_out {
+        said.push(' ');
+        said.push_str(left);
+    }
+    v.notify(said);
+    changed(v, serde_json::to_value(&back).unwrap_or(Value::Null))
+}
+
 fn obj(props: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": props, "required": required})
 }
@@ -678,7 +711,31 @@ impl Extension for ProjectCommands {
             .read_only()
             .hidden()
             .needs_project()
-            .describe("What was removed from the project (slides with their annotations, datasets, tags), kept for recovery."),
+            .describe("What was removed from the project (slides with their annotations, datasets, tags). project.restore puts one back by its id."),
+        );
+        r.add(
+            Command::new("project.open-trash", "Trash…", Menu::File, |v| {
+                v.request_project_dialog("trash");
+            })
+            .needs_project()
+            .requires(Permission::Organise)
+            .describe("Show what was removed from the open project or the slide library, to put it back. An agent reads it with project.trash."),
+        );
+        r.add(
+            Command::with_args(
+                "project.restore",
+                "Put back from the trash",
+                Menu::File,
+                obj(
+                    json!({"entry": {"type": "string", "description": "The entry's id, from project.trash"}}),
+                    &["entry"],
+                ),
+                restore,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Organise)
+            .describe("Put something back from the trash, by its id in project.trash: a slide with its annotations, cells, tags, values, datasets and registrations; a dataset or a tag on the slides that had it; in the library also a project. The reply's left_out says what could not come back. An entry of kind 'annotations' changes places with the slide's present annotations, which are in the trash afterwards."),
         );
         r.add(
             Command::with_args(
@@ -850,7 +907,7 @@ impl Extension for ProjectCommands {
             .hidden()
             .needs_project()
             .requires(Permission::Organise)
-            .describe("Remove slides from the project. Their annotations go to the project trash; slide files are never touched."),
+            .describe("Remove slides from the project. Their annotations go to the project trash, from which project.restore puts them back; slide files are never touched."),
         );
 
         // ---- Datasets ----
@@ -952,7 +1009,7 @@ impl Extension for ProjectCommands {
             .hidden()
             .needs_project()
             .requires(Permission::Organise)
-            .describe("Delete a dataset. Its slides stay in the project, in their other datasets or Unsorted."),
+            .describe("Delete a dataset. Its slides stay in the project, in their other datasets or Unsorted. It goes to the project trash (project.restore puts it back)."),
         );
         r.add(
             Command::with_args(

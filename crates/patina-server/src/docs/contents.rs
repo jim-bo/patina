@@ -12,9 +12,11 @@
 //! - Whoever adds or changes something of a slide writes the slide's own
 //!   document too, also when that stays the same. Removing the slide then
 //!   clashes with it, and nothing is left behind.
-//! - A slide names its datasets and tags by ids that are never used again.
-//!   Deleting one of those deletes only its document, and an id of nothing
-//!   means nothing.
+//! - A slide names its datasets and tags by ids that are never used again,
+//!   but by the same one when it is put back from the trash. Deleting one of
+//!   those deletes only its document, and an id of nothing means nothing.
+
+mod trash;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -23,8 +25,8 @@ use async_trait::async_trait;
 use patina_core::notes::{NoteSet, Tally};
 use patina_core::project::{
     AnnotationSet, CheckPoints, Dataset, DatasetId, Details, DisplaySettings, KeyValue, NewSlide,
-    ProjectId, ProjectInfo, RegistrationId, RegistrationRecord, Slide, SlideId, SlideQuery,
-    SlideRef, SlideUpdate, Tag, TrashEntry,
+    ProjectId, ProjectInfo, RegistrationId, RegistrationRecord, Restored, Slide, SlideId,
+    SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry, TrashedSlide,
 };
 use patina_core::time::{now_secs, parse_rfc3339};
 use patina_core::{PatinaError, ProjectStore, Result, SOURCE_READER};
@@ -284,6 +286,20 @@ struct TrashDoc {
     payload: Text,
     deleted_by: String,
     deleted_at: String,
+    /// A removed slide's files.
+    #[serde(default)]
+    thumbnail: Option<String>,
+    #[serde(default)]
+    detections: Option<String>,
+}
+
+impl TrashDoc {
+    fn unreadable(&self, e: impl std::fmt::Display) -> PatinaError {
+        failed(format!(
+            "the trash's {} {} is unreadable: {e}",
+            self.kind, self.id
+        ))
+    }
 }
 
 impl Row for TrashDoc {
@@ -648,8 +664,19 @@ impl Project {
         name: &str,
         payload: Value,
     ) -> Result<()> {
+        let entry = self.trash_doc(t, kind, name, payload).await?;
+        t.put(&entry)
+    }
+
+    async fn trash_doc(
+        &self,
+        t: &mut Tx<'_>,
+        kind: &str,
+        name: &str,
+        payload: Value,
+    ) -> Result<TrashDoc> {
         let payload = t.text("trash", &payload.to_string()).await?;
-        t.put(&TrashDoc {
+        Ok(TrashDoc {
             project: self.id.clone(),
             id: new_id()?,
             seq: seq(),
@@ -658,6 +685,8 @@ impl Project {
             payload,
             deleted_by: self.by.clone(),
             deleted_at: now(),
+            thumbnail: None,
+            detections: None,
         })
     }
 
@@ -773,6 +802,17 @@ impl Project {
         Ok(out)
     }
 
+    async fn check_points(&self, c: CheckDoc) -> Result<CheckPoints> {
+        let text = self.docs.read_text(c.points).await?;
+        let [fixed, moving] = c.slides;
+        Ok(CheckPoints {
+            fixed,
+            moving,
+            points: serde_json::from_str(&text)
+                .map_err(|e| failed(format!("the check points are unreadable: {e}")))?,
+        })
+    }
+
     /// Both slides, which there must be, are written as they are.
     async fn both_slides(&self, t: &mut Tx<'_>, slides: &[String; 2]) -> Result<()> {
         self.each_slide(t, slides, |_| {}).await
@@ -786,53 +826,90 @@ impl Project {
             let at = s.key();
             let mut around = self.around(&s).await?;
             t.delete::<SlideDoc>(&at);
-            for file in [s.detections.take(), s.thumbnail.take()] {
-                file.into_iter().for_each(|f| t.drop_file(f));
-            }
+            let (detections, thumbnail) = (s.detections.take(), s.thumbnail.take());
             let shows = key(&[&self.id, &s.uri]);
             let uri: Option<SlideUri> = t.get(&shows).await?;
             if uri.is_some_and(|u| u.slide == slide) {
                 t.delete::<SlideUri>(&shows);
             }
-            let mut texts: HashMap<&str, (u64, Value)> = HashMap::new();
+            let mut texts: HashMap<&str, (u64, String)> = HashMap::new();
             for what in What::ALL {
                 let id = self.text_key(slide, what);
                 if let Some(x) = t.get::<SlideText>(&id).await? {
                     t.delete::<SlideText>(&id);
                     t.drop_text(x.text.clone());
                     let text = self.docs.read_text(x.text).await?;
-                    let v = serde_json::from_str(&text).unwrap_or(Value::Null);
-                    texts.insert(what.name(), (x.revision, v));
+                    texts.insert(what.name(), (x.revision, text));
                 }
             }
             for p in t.find::<PairsDoc>(Query::of("of", &*at)).await? {
                 t.delete::<PairsDoc>(&p.key());
                 t.drop_text(p.pairs);
             }
+            let mut registrations = Vec::new();
             for r in t
                 .find::<RegistrationDoc>(Query::of("slides", slide))
                 .await?
             {
                 t.delete::<RegistrationDoc>(&r.key());
-                t.drop_text(r.record);
+                t.drop_text(r.record.clone());
+                registrations.push(self.registration(r).await?);
             }
+            let mut check_points = Vec::new();
             for c in t.find::<CheckDoc>(Query::of("slides", slide)).await? {
                 t.delete::<CheckDoc>(&c.key());
-                t.drop_text(c.points);
+                t.drop_text(c.points.clone());
+                check_points.push(self.check_points(c).await?);
             }
             let name = s.name.clone();
             let annotations = match texts.remove(What::Annotations.name()) {
-                Some((revision, features)) => AnnotationSet { revision, features },
+                Some((revision, json)) => AnnotationSet {
+                    revision,
+                    features: serde_json::from_str(&json).unwrap_or(Value::Null),
+                },
                 None => AnnotationSet::empty(),
             };
-            let payload = json!({
-                "slide": view(s, &mut around),
-                "annotations": annotations,
-                "display": texts.remove(What::Display.name()).map(|(_, v)| v),
-            });
-            self.put_in_trash(&mut t, "slide", &name, payload).await?;
+            let display = texts.remove(What::Display.name());
+            let file_pixel_size = s.file_pixel_size;
+            let slide = Slide {
+                has_thumbnail: thumbnail.is_some(),
+                ..view(s, &mut around)
+            };
+            let kept = TrashedSlide {
+                datasets: slide
+                    .datasets
+                    .iter()
+                    .filter_map(|d| around.datasets.get(d))
+                    .map(|d| described(d, 0))
+                    .collect(),
+                slide,
+                annotations: Some(annotations),
+                display: display.and_then(|(_, json)| serde_json::from_str(&json).ok()),
+                file_pixel_size,
+                notes: texts.remove(What::Notes.name()).map(|(_, json)| json),
+                registrations,
+                check_points,
+                ..TrashedSlide::default()
+            };
+            let payload = serde_json::to_value(&kept).map_err(failed)?;
+            let entry = self.trash_doc(&mut t, "slide", &name, payload).await?;
+            t.put(&TrashDoc {
+                thumbnail,
+                detections,
+                ..entry
+            })?;
             self.note_change(&mut t).await
         })
+    }
+}
+
+fn described(d: &DatasetDoc, slide_count: usize) -> Dataset {
+    Dataset {
+        id: d.id.clone(),
+        name: d.name.clone(),
+        description: d.description.clone(),
+        slide_count,
+        details: d.details.clone(),
     }
 }
 
@@ -1345,13 +1422,7 @@ impl ProjectStore for Project {
             t.delete::<DatasetDoc>(&at);
             let name = d.name.clone();
             let payload = json!({
-                "dataset": Dataset {
-                    id: d.id,
-                    name: d.name,
-                    description: d.description,
-                    slide_count: slides.len(),
-                    details: d.details,
-                },
+                "dataset": described(&d, slides.len()),
                 "slides": slides,
             });
             self.put_in_trash(&mut t, "dataset", &name, payload).await
@@ -1597,6 +1668,11 @@ impl ProjectStore for Project {
         Ok(out)
     }
 
+    async fn restore(&self, project: &ProjectId, entry: &str) -> Result<Restored> {
+        self.is_mine(project)?;
+        self.put_back(entry).await
+    }
+
     // ---- registrations between slides ----
 
     async fn list_registrations(&self, project: &ProjectId) -> Result<Vec<RegistrationRecord>> {
@@ -1666,14 +1742,7 @@ impl ProjectStore for Project {
             let all: Vec<CheckDoc> = self.docs.find(self.here()).await?;
             let mut out = Vec::with_capacity(all.len());
             for c in all {
-                let text = self.docs.read_text(c.points).await?;
-                let [fixed, moving] = c.slides;
-                out.push(CheckPoints {
-                    fixed,
-                    moving,
-                    points: serde_json::from_str(&text)
-                        .map_err(|e| failed(format!("the check points are unreadable: {e}")))?,
-                });
+                out.push(self.check_points(c).await?);
             }
             Ok(out)
         })

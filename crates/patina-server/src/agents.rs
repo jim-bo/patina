@@ -212,7 +212,9 @@ pub fn scope(method: &Method, route: &str) -> Scope {
         // Names scans and says what was seen in them.
         r if r.starts_with("/api/v1/projects/{p}/findings") => return Scope::Closed,
         // Names deleted slides, whose status is gone.
-        "/api/v1/projects/{p}/trash" => return Scope::Closed,
+        "/api/v1/projects/{p}/trash" | "/api/v1/projects/{p}/trash/{entry}/restore" => {
+            return Scope::Closed;
+        }
         r if r.starts_with("/api/v1/images/{i}/") => return Scope::Image,
         r if r.starts_with("/api/v1/projects/{p}/slides/{s}") => return Scope::Slide,
         r if r.starts_with("/api/v1/projects/{p}") => return Scope::Project,
