@@ -94,8 +94,8 @@ the API runs:
   ones, the lock that keeps two changes to one project apart, and the queue of
   jobs are in the database, tested with two and three servers on one. So are
   the messages that copies send each other, for live updates to open windows and
-  for agents that drive a window on another copy. Not yet tried on Google Cloud
-  with more than one copy.
+  for agents that drive a window on another copy.
+  [Three copies passed the same trial](#three-copies).
 - **What is still in the data folder.** The DICOM archive, uploads,
   de-identified copies and models, which Cloud Run would lose.
 - **The cloud image** has to be built with the driver.
@@ -127,6 +127,24 @@ CPUs and 4 GB, used from another data centre by 40 viewers for a minute:
 
 One copy is slow at tiles for that many people. The tile service
 [grows with them](#the-first-test) and is meant to do that part.
+
+<a id="three-copies"></a>**Three copies on one database passed it too**
+(`--copies 3`, 2026-12-24, one run, all removed), with the same 40 viewers for
+a minute:
+
+| What | One copy | Three copies |
+| --- | --- | --- |
+| Requests that failed | None of 5,089 | None of 10,431 |
+| Tiles a second | 77 | 158 |
+| A tile, half within | 0.48 s | 0.23 s |
+| Opening a slide, half within | 0.35 s | 0.13 s |
+| Loading a slide's annotations, half within | 0.28 s | 0.11 s |
+| Adding a slide | 3.4 s | 3.2 s |
+
+Six open windows, each at whichever copy answered, all heard of five changes:
+half within 0.13 s, 95% within 0.9 s. An agent's request to a window took 0.4 s
+for half of them, 0.6 s for 95%. Not measured: how the copies divided the work,
+and starting more of them under load, as all three ran from the start.
 
 | | Firestore (first after SQLite) | Postgres on Cloud SQL (fallback) |
 | --- | --- | --- |
