@@ -659,6 +659,7 @@ behaviours! {
     range_slider_moves_the_handle_held
     nav_places_close_nothing
     nav_breadcrumb_goes_to_the_project
+    nav_breadcrumb_uses_the_project_name
     nav_click_selects_double_click_opens
     nav_strip_click_opens
     nav_back_undoes_the_move_only
