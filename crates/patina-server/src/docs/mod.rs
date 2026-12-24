@@ -27,6 +27,7 @@
 
 mod access;
 mod accounts;
+mod archive;
 mod bucket;
 mod contents;
 mod files;
@@ -53,6 +54,7 @@ use serde_json::{Map, Value};
 
 use crate::sync::runtime;
 
+pub use archive::Archive;
 pub use bucket::Bucket;
 pub use contents::Projects;
 pub use files::{Files, Folder};
@@ -207,6 +209,8 @@ pub const INDEXES: &[(&str, &[&str])] = &[
     ("check_points", &["project"]),
     ("check_points", &["slides"]),
     ("dataset", &["project", "seq"]),
+    ("dicom_instance", &["series"]),
+    ("dicom_instance", &["study"]),
     ("dicom_study", &["project", "seq"]),
     ("figure", &["project", "seq"]),
     ("finding", &["project", "seq"]),
@@ -323,6 +327,9 @@ fn from_body<R: Row>(id: &str, body: Body) -> Result<R> {
 
 /// How many documents to ask for at once.
 const GET_AT_ONCE: usize = 500;
+
+/// How many files to delete at once.
+const DROP_AT_ONCE: usize = 16;
 
 /// Text longer than this is kept as a file. A database's limits are for the
 /// whole document (16 MB) and the whole commit (10 MB in Firestore).
@@ -460,10 +467,20 @@ impl Docs {
     /// Delete files no document names any more. One that cannot be deleted
     /// only takes room, so that is not the caller's failure.
     async fn drop_files(&self, names: Vec<String>) {
-        for name in names {
-            let (f, n) = (self.files.clone(), name.clone());
-            if let Err(e) = self.go(async move { f.delete(&n).await }).await {
-                log::warn!("could not delete the file {name}: {e}");
+        for some in names.chunks(DROP_AT_ONCE) {
+            let going: Vec<_> = some
+                .iter()
+                .map(|name| {
+                    let (f, name) = (self.files.clone(), name.clone());
+                    runtime().spawn(async move {
+                        if let Err(e) = f.delete(&name).await {
+                            log::warn!("could not delete the file {name}: {e}");
+                        }
+                    })
+                })
+                .collect();
+            for g in going {
+                let _ = g.await;
             }
         }
     }

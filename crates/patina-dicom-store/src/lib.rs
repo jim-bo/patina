@@ -26,7 +26,7 @@ use dicom_dictionary_std::tags;
 use dicom_object::file::ReadPreamble;
 use dicom_object::{DefaultDicomObject, OpenFileOptions};
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 /// What can go wrong storing or finding DICOM.
@@ -42,12 +42,15 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("index: {0}")]
     Index(#[from] rusqlite::Error),
+    /// An archive kept elsewhere than in this crate.
+    #[error("archive: {0}")]
+    Elsewhere(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// One stored instance.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Instance {
     pub sop_instance_uid: String,
     pub sop_class_uid: String,
@@ -63,7 +66,7 @@ pub struct Instance {
 }
 
 /// One series and how many instances it has.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SeriesRow {
     pub series_instance_uid: String,
     pub study_instance_uid: String,
@@ -75,7 +78,7 @@ pub struct SeriesRow {
 }
 
 /// One study with its patient, the modalities in it and its counts.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StudyRow {
     pub study_instance_uid: String,
     pub patient_id: String,
@@ -235,14 +238,18 @@ fn open(bytes: &[u8], header_only: bool) -> Result<DefaultDicomObject> {
         .map_err(|e| Error::NotDicom(e.to_string()))
 }
 
-/// The index row values of one file.
-struct Parsed {
-    instance: Instance,
-    series: SeriesRow,
-    study: StudyRow,
+/// What an archive's index says of one file.
+pub struct Parsed {
+    pub instance: Instance,
+    /// Without its count.
+    pub series: SeriesRow,
+    /// Without its counts and modalities.
+    pub study: StudyRow,
 }
 
-fn read(bytes: &[u8]) -> Result<Parsed> {
+/// Read a Part 10 file for an archive's index. Refuses one that is cut
+/// short or damaged.
+pub fn read(bytes: &[u8]) -> Result<Parsed> {
     // The whole file, Pixel Data included, so a cut-off or damaged file is
     // refused before it can replace a good copy.
     let obj = open(bytes, false)?;

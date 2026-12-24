@@ -226,8 +226,11 @@ files = "gs://my-bucket/patina"    # where large pieces go, or a folder
   slower. What the window answers, pictures included, is in the database until
   it is read, for two minutes at most. Keep the copies' clocks right.
   `[limits.rate]` counts in each copy.
-- **Still in the data folder:** the DICOM archive, uploads, de-identified copies
-  and models. Several copies need it to be the same folder. Slides stay where they are.
+- **The DICOM archive** is there too: its files with the large pieces, and what
+  searches need in the database. A server that already has an archive in its
+  data folder goes on using that one.
+- **Still in the data folder:** de-identified copies and models. Several copies
+  need it to be the same folder. Slides stay where they are.
 - **Nothing is moved.** A server given a `[database]` starts empty.
 
 ### Images: one record per file, shared by projects

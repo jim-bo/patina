@@ -3,7 +3,8 @@
 //! metadata, under `/api/v1/projects/{p}/dicomweb`.
 //!
 //! The archive behind it is one [`DicomStore`] for the whole server:
-//! Patina's own ([`NativeStore`] in `<data>/dicom`) or an Orthanc server
+//! Patina's own ([`NativeStore`] in `<data>/dicom`, or
+//! [`crate::docs::Archive`] with `[database]`) or an Orthanc server
 //! (`[dicom] orthanc`). The archive knows nothing of projects. Which
 //! project holds which study is in the server database
 //! ([`crate::db::Claim`]), and that is what permissions go by: seeing a
@@ -33,7 +34,7 @@ use serde_json::{Value, json};
 use crate::db::Claim;
 use crate::error::ErrorBody;
 use crate::error::{ApiError, ApiResult};
-use crate::server::{Caller, Server, St};
+use crate::server::{Caller, Config, Server, St};
 
 /// `[dicom]` in the config file.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -64,6 +65,25 @@ pub struct DicomConfig {
 /// never make the folder.
 #[derive(Default)]
 pub(crate) struct Archive(OnceLock<Arc<dyn DicomStore>>);
+
+impl Archive {
+    /// Use this one, unless the settings name an Orthanc server or the data
+    /// folder holds an archive already.
+    pub(crate) fn set(&self, c: &Config, archive: Option<Arc<dyn DicomStore>>) {
+        let Some(a) = archive.filter(|_| c.dicom.orthanc.is_none()) else {
+            return;
+        };
+        let folder = c.data_dir.join("dicom");
+        if folder.join("index.db").exists() {
+            log::warn!(
+                "the DICOM archive stays in {}, where other copies of the server can't see it",
+                folder.display()
+            );
+            return;
+        }
+        let _ = self.0.set(a);
+    }
+}
 
 impl Server {
     pub(crate) fn archive(&self) -> ApiResult<Arc<dyn DicomStore>> {

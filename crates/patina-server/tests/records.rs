@@ -1793,6 +1793,93 @@ async fn several_servers_share_one_job_list(servers: [patina_server::docs::Docs;
     assert!(!list.change(&late).await.unwrap());
 }
 
+/// The archive in the database answers as the one in a folder does, and what
+/// two servers store or delete at once is counted right.
+async fn several_servers_share_one_dicom_archive(servers: [patina_server::docs::Docs; 3]) {
+    use patina_dicom_store::{DicomStore, Error, NativeStore, Outcome};
+    use patina_radiology::testing::{Phantom, write_phantom};
+    use patina_server::docs::Archive;
+
+    let work = move || {
+        let dir = tempfile::tempdir().unwrap();
+        let series = |n: i32, slices| {
+            let p = Phantom {
+                slices,
+                series_uid: format!("1.2.826.0.1.3680043.10.1234.{n}"),
+                description: format!("Series {n}"),
+                series_number: n,
+                ..Phantom::default()
+            };
+            let made = write_phantom(&dir.path().join(n.to_string()), &p).unwrap();
+            let files: Vec<Vec<u8>> = made.iter().map(|f| std::fs::read(f).unwrap()).collect();
+            (p.series_uid, files)
+        };
+        let (a, fa) = series(1, 6);
+        let (b, fb) = series(2, 3);
+        let folder = NativeStore::open(dir.path().join("archive")).unwrap();
+        let [x, y, z] = servers.map(Archive::new);
+
+        for f in fa.iter().chain(&fb) {
+            folder.store(f).unwrap();
+        }
+        std::thread::scope(|s| {
+            for (i, f) in fa.iter().chain(&fb).enumerate() {
+                let to = [&x, &y, &z][i % 3];
+                s.spawn(move || assert_eq!(to.store(f).unwrap().outcome, Outcome::Stored));
+            }
+        });
+        assert_eq!(y.store(&fa[0]).unwrap().outcome, Outcome::Unchanged);
+        let study = &folder.studies().unwrap()[0].study_instance_uid;
+        let same = || {
+            assert_eq!(x.studies().unwrap(), folder.studies().unwrap());
+            assert_eq!(y.study(study).unwrap(), folder.study(study).unwrap());
+            assert_eq!(z.series(study).unwrap(), folder.series(study).unwrap());
+            for s in folder.series(study).unwrap() {
+                let uid = &s.series_instance_uid;
+                assert_eq!(x.instances(uid).unwrap(), folder.instances(uid).unwrap());
+            }
+        };
+        same();
+
+        // Replaced on one server, while another has the old one at hand.
+        let one = folder.instances(&a).unwrap().remove(0).sop_instance_uid;
+        assert!(fa.contains(&x.retrieve(&one).unwrap()));
+        let mut other = folder.retrieve(&one).unwrap();
+        *other.last_mut().unwrap() ^= 1;
+        for store in [&folder as &dyn DicomStore, &y] {
+            assert_eq!(store.store(&other).unwrap().outcome, Outcome::Replaced);
+        }
+        assert!(x.retrieve(&one).unwrap() == other);
+        assert_eq!(z.instance(&one).unwrap(), folder.instance(&one).unwrap());
+        same();
+
+        for store in [&folder as &dyn DicomStore, &z] {
+            assert_eq!(store.delete_instance(&one).unwrap(), 1);
+            assert!(matches!(store.retrieve(&one), Err(Error::NotFound(_))));
+            assert!(matches!(
+                store.delete_instance(&one),
+                Err(Error::NotFound(_))
+            ));
+        }
+        same();
+        for store in [&folder as &dyn DicomStore, &x] {
+            assert_eq!(store.delete_series(&b).unwrap(), 3);
+            assert!(matches!(store.instances(&b), Err(Error::NotFound(_))));
+        }
+        same();
+        for store in [&folder as &dyn DicomStore, &y] {
+            assert_eq!(store.delete_study(study).unwrap(), 5);
+            assert!(matches!(store.study(study), Err(Error::NotFound(_))));
+            assert!(matches!(store.delete_study(study), Err(Error::NotFound(_))));
+        }
+        same_empty(&x, &folder);
+    };
+    fn same_empty(a: &dyn DicomStore, b: &dyn DicomStore) {
+        assert!(a.studies().unwrap().is_empty() && b.studies().unwrap().is_empty());
+    }
+    tokio::task::spawn_blocking(work).await.unwrap();
+}
+
 /// How many files the kinds of record that need them have, by kind.
 fn files_in(dir: &std::path::Path) -> std::collections::BTreeMap<String, usize> {
     let kinds = std::fs::read_dir(dir).into_iter().flatten().flatten();
@@ -2239,7 +2326,8 @@ mod documents {
             let servers = [d.another_server(), d.another_server(), d];
             super::several_servers_write_one_log(servers.clone()).await;
             super::several_servers_share_what_is_short_term(servers.clone()).await;
-            super::several_servers_share_one_job_list(servers).await;
+            super::several_servers_share_one_job_list(servers.clone()).await;
+            super::several_servers_share_one_dicom_archive(servers).await;
         });
     }
 
@@ -2448,7 +2536,8 @@ mod mongodb {
             let servers = [d.another_server(), d.another_server(), d];
             super::several_servers_write_one_log(servers.clone()).await;
             super::several_servers_share_what_is_short_term(servers.clone()).await;
-            super::several_servers_share_one_job_list(servers).await;
+            super::several_servers_share_one_job_list(servers.clone()).await;
+            super::several_servers_share_one_dicom_archive(servers).await;
         });
     }
 
@@ -2727,7 +2816,8 @@ mod postgres {
             let servers = [d.another_server(), d.another_server(), d];
             super::several_servers_write_one_log(servers.clone()).await;
             super::several_servers_share_what_is_short_term(servers.clone()).await;
-            super::several_servers_share_one_job_list(servers).await;
+            super::several_servers_share_one_job_list(servers.clone()).await;
+            super::several_servers_share_one_dicom_archive(servers).await;
         });
     }
 

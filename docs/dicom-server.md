@@ -29,7 +29,9 @@ work the same whichever store is used.
 ## DICOMweb on the server
 
 patina-server has one archive for the whole server, `<data>/dicom`, opened
-the first time a study arrives. Each project's studies are under
+the first time a study arrives. With a
+[`[database]`](server.md#in-a-database-instead-of-files) it is there instead,
+the same for every copy of the server. Each project's studies are under
 `/api/v1/projects/{p}/dicomweb`:
 
 | Request | What |
