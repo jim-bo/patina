@@ -178,6 +178,14 @@ impl ByteSource for CopySource {
         self.http()?.read_at(offset, len)
     }
 
+    fn fetch_ahead(&self, ranges: &[(u64, u64)]) {
+        if self.local.read().is_ok_and(|l| l.is_none())
+            && let Ok(h) = self.http()
+        {
+            h.fetch_ahead(ranges);
+        }
+    }
+
     fn name(&self) -> &str {
         &self.name
     }

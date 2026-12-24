@@ -207,6 +207,21 @@ pub struct Tiff {
     len: u64,
 }
 
+/// A pyramid's directories closer to the end of the file than this are read
+/// with everything after them.
+const TAIL_BYTES: u64 = 3 << 20;
+
+/// Bytes one value of a TIFF field type takes; `None` for an unknown type.
+fn type_size(typ: u16) -> Option<u64> {
+    Some(match typ {
+        1 | 2 | 6 | 7 => 1,
+        3 | 8 => 2,
+        4 | 9 | 11 | 13 => 4,
+        5 | 10 | 12 | 16 | 17 | 18 => 8,
+        _ => return None,
+    })
+}
+
 impl Tiff {
     pub fn open(path: &Path) -> Result<Self> {
         Self::from_source(Arc::new(FileSource::open(path)?))
@@ -274,17 +289,44 @@ impl Tiff {
     pub fn ifd_offsets(&self) -> Result<Vec<u64>> {
         let mut out = Vec::new();
         let mut off = self.first_ifd;
+        let mut tail = false;
         let (count_len, entry_len, ptr_len) = self.ifd_sizes();
         while off != 0 {
             if out.len() > 1_000_000 || out.contains(&off) {
                 return Err(bad("IFD chain loops"));
             }
             out.push(off);
+            // The small levels sit together at the end of a pyramid: read
+            // them in one go, not one request each.
+            if !tail && off < self.len && self.len - off <= TAIL_BYTES {
+                tail = true;
+                self.src.fetch_ahead(&[(off, self.len - off)]);
+            }
             let n = self.read_count(off)?;
             let next = self.read_at(off + count_len + n * entry_len, ptr_len as usize)?;
             off = self.ptr(&next);
         }
         Ok(out)
+    }
+
+    /// Fetch what these raw entries point to (tile offsets, byte counts,
+    /// descriptions), which usually sits side by side in the file.
+    fn fetch_values(&self, entries: &[u8], entry_len: usize) {
+        let le = self.little_endian;
+        let ranges: Vec<(u64, u64)> = entries
+            .chunks_exact(entry_len)
+            .filter_map(|e| {
+                let (count, inline) = if self.big_tiff {
+                    (read_u64(&e[4..12], le), &e[12..20])
+                } else {
+                    (u64::from(read_u32(&e[4..8], le)), &e[8..12])
+                };
+                let total = type_size(read_u16(&e[2..4], le))?.saturating_mul(count);
+                (total > inline.len() as u64 && total <= self.len)
+                    .then(|| (self.ptr(inline), total))
+            })
+            .collect();
+        self.src.fetch_ahead(&ranges);
     }
 
     fn ifd_sizes(&self) -> (u64, u64, u64) {
@@ -320,6 +362,7 @@ impl Tiff {
             return Err(bad(format!("IFD at {off} has {n} entries")));
         }
         let raw = self.read_at(off + count_len, (n * entry_len) as usize)?;
+        self.fetch_values(&raw, entry_len as usize);
         let le = self.little_endian;
         let mut tags = HashMap::new();
         for e in raw.chunks_exact(entry_len as usize) {
@@ -330,12 +373,8 @@ impl Tiff {
             } else {
                 (u64::from(read_u32(&e[4..8], le)), &e[8..12])
             };
-            let size: u64 = match typ {
-                1 | 2 | 6 | 7 => 1,
-                3 | 8 => 2,
-                4 | 9 | 11 | 13 => 4,
-                5 | 10 | 12 | 16 | 17 | 18 => 8,
-                _ => continue, // unknown type: skip the entry
+            let Some(size) = type_size(typ) else {
+                continue; // unknown type: skip the entry
             };
             let total = size.saturating_mul(count);
             if total > self.len {
@@ -453,21 +492,15 @@ impl Tiff {
             } else {
                 (u64::from(read_u32(&e[4..8], le)), &e[8..12])
             };
-            let size: u64 = match typ {
-                1 | 2 | 6 | 7 => 1,
-                3 | 8 => 2,
-                4 | 9 | 11 | 13 => 4,
-                5 | 10 | 12 | 16 | 17 | 18 => 8,
-                _ => {
-                    out.push(RawTag {
-                        ifd: String::new(),
-                        tag,
-                        typ,
-                        count,
-                        value: RawValue::Skipped,
-                    });
-                    continue;
-                }
+            let Some(size) = type_size(typ) else {
+                out.push(RawTag {
+                    ifd: String::new(),
+                    tag,
+                    typ,
+                    count,
+                    value: RawValue::Skipped,
+                });
+                continue;
             };
             let total = size.saturating_mul(count);
             let numeric = !matches!(typ, 1 | 2 | 6 | 7);

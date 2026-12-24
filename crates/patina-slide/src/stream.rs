@@ -440,6 +440,13 @@ impl Fetcher for HttpFetcher {
                 .and_then(|v| v.rsplit('/').next())
                 .and_then(|v| v.trim().parse::<u64>().ok())
                 .ok_or_else(|| Retry::Fatal("no length in Content-Range".into()))?;
+            // Read the one byte: a connection with an unread body is closed,
+            // and the next read would pay for a new one.
+            std::io::copy(
+                &mut resp.into_body().into_reader().take(1024),
+                &mut std::io::sink(),
+            )
+            .map_err(|e| Retry::Again(e.to_string()))?;
             Ok((total, etag, last_modified))
         })?;
         *self.etag.lock().map_err(|_| err("lock poisoned"))? = etag.clone();
@@ -732,6 +739,30 @@ impl ByteSource for HttpSource {
             out.extend_from_slice(&block[s as usize..e as usize]);
         }
         Ok(out)
+    }
+
+    fn fetch_ahead(&self, ranges: &[(u64, u64)]) {
+        let mut blocks: Vec<u64> = ranges
+            .iter()
+            .filter(|&&(off, len)| len > 0 && off < self.len)
+            .flat_map(|&(off, len)| {
+                off / BLOCK..=(off.saturating_add(len).min(self.len) - 1) / BLOCK
+            })
+            .collect();
+        blocks.sort_unstable();
+        blocks.dedup();
+        // More than memory holds would push out what was just fetched.
+        blocks.truncate(MEMORY_BYTES / 2 / BLOCK as usize);
+        blocks.retain(|&b| !matches!(self.held(b), Ok(Some(_))));
+        // One after another: a second connection costs a handshake, more
+        // than the few requests a slide's index takes.
+        for run in blocks.chunk_by(|a, b| *b == *a + 1) {
+            let start = run[0] * BLOCK;
+            let last = run[run.len() - 1];
+            let end = last * BLOCK + self.block_len(last);
+            // The read that needs it reports the error.
+            let _ = self.read_at(start, (end - start) as usize);
+        }
     }
 
     fn name(&self) -> &str {
