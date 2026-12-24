@@ -1,6 +1,7 @@
 <script>
   // An agent wants to open a slide or go to another place while Follow is
-  // off. The viewer holds its call until this card is answered.
+  // off, or to do what can't be undone. The viewer holds its call until this
+  // card is answered, and says what the card offers.
   import { run, viewer } from "../lib/viewer.svelte.js";
 
   const ask = $derived(viewer.page?.ask);
@@ -14,11 +15,12 @@
 {#if ask}
   <section class="agent-ask" role="alert" aria-label="An agent asks">
     <p><span class="ai">AI</span> <strong>{ask.agent}</strong> wants to {ask.what}</p>
+    {#if ask.note}<p>{ask.note}</p>{/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div>
-      <button onclick={() => answer("go")} title="Let it do this once">Go there</button>
-      <button onclick={() => answer("follow")} title="Let it move your screen from now on. Follow in the Notes panel turns this off.">Keep following</button>
-      <button onclick={() => answer("stay")} title="Nothing moves, and it is told so">Stay here</button>
+      {#each ask.buttons as b (b.answer)}
+        <button onclick={() => answer(b.answer)} title={b.hint}>{b.label}</button>
+      {/each}
     </div>
   </section>
 {/if}

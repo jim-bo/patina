@@ -846,7 +846,7 @@ pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<V
         }
         "let-move" => {
             if !h.by_person() {
-                return Err("only the person answers whether you may move their screen".into());
+                return Err("only the person answers what you ask on their screen".into());
             }
             let answer = args["answer"].as_str().and_then(Answer::parse);
             let answer = answer.ok_or("answer is go, follow or stay")?;
@@ -854,6 +854,9 @@ pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<V
             // A page may answer a question that was replaced meanwhile.
             if args["ask"].as_u64().is_some_and(|id| id != ask.id) {
                 return Err("the agent is asking something else now".into());
+            }
+            if !ask.buttons().iter().any(|(a, ..)| *a == answer) {
+                return Err("this can't be undone, so the answer is go or stay".into());
             }
             ask.answer = Some(answer);
             Ok(Value::Null)
@@ -1243,14 +1246,14 @@ impl Extension for NotesCommands {
         );
         add(
             "notes.let-move",
-            "Answer an agent that wants to move the screen",
+            "Answer an agent that asks first",
             json!({
-                "answer": {"type": "string", "enum": Answer::NAMES, "description": "go: this once; follow: turn Follow on; stay: nothing moves"},
+                "answer": {"type": "string", "enum": Answer::NAMES, "description": "go: let it, this once; follow: turn Follow on (only when it wants to move the screen); stay: no"},
                 "ask": {"type": "integer", "description": "The question's id; default: the one on screen"}
             }),
             &["answer"],
             false,
-            "Answer the card an agent's call puts up while Follow is off (a person only).",
+            "Answer the card an agent's call puts up before it moves the screen with Follow off, or does what can't be undone (a person only).",
         );
         add(
             "notes.trail",
