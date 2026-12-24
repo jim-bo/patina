@@ -8,7 +8,7 @@ mod common;
 use egui::{Modifiers, Pos2, Vec2};
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{Source, StartOptions, ViewerApp};
-use patina_radiology::testing::{Phantom, write_phantom};
+use patina_radiology::testing::{Phantom, write_mask, write_phantom};
 use serde_json::{Value, json};
 
 const SIZE: Vec2 = egui::vec2(1024.0, 640.0);
@@ -407,6 +407,122 @@ fn findings_are_outlined_on_their_slice() {
             .invoke("series.marks", &bad, Source::Agent)
             .is_err()
     );
+}
+
+/// Step until the masks asked for have been read.
+fn outlines(h: &mut Harness<'_, ViewerApp>) -> Value {
+    for _ in 0..500 {
+        h.step();
+        let o = series(h)["outlines"].clone();
+        let all = o.as_array().unwrap();
+        if !all.is_empty() && all.iter().all(|m| m["status"] != "loading") {
+            return o;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("the masks were not read");
+}
+
+#[test]
+fn published_outlines_show_on_the_scan_they_were_drawn_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom {
+        slices: 24,
+        size: 128,
+        ..Phantom::default()
+    };
+    write_phantom(&dir.path().join("ct"), &phantom).unwrap();
+    let mask = dir.path().join("mask.dcm");
+    write_mask(&mask, &phantom, "SEMIAUTOMATIC").unwrap();
+    let elsewhere = dir.path().join("other.dcm");
+    let other = Phantom {
+        series_uid: "1.2.3.4".into(),
+        ..phantom.clone()
+    };
+    write_mask(&elsewhere, &other, "MANUAL").unwrap();
+    let text = |p: &std::path::Path| p.to_string_lossy().into_owned();
+    let (path, mask, elsewhere) = (text(&dir.path().join("ct")), text(&mask), text(&elsewhere));
+
+    let mut h = shell_harness();
+    settle(&mut h);
+    run(&mut h, "series.open", json!({ "path": path }));
+    settle(&mut h);
+    run(&mut h, "series.overlay", json!({ "on": false }));
+    let plain = h.render().unwrap();
+    run(
+        &mut h,
+        "series.outlines",
+        json!({ "sources": [mask, elsewhere] }),
+    );
+    let o = outlines(&mut h);
+    assert_eq!(
+        (&o[0]["status"], &o[0]["here"]),
+        (&json!("ready"), &json!(true))
+    );
+    let rod = &o[0]["structures"][1];
+    assert_eq!(
+        (&rod["name"], &rod["made"]),
+        (&json!("Rod"), &json!("semiautomatic"))
+    );
+    assert_eq!(rod["slices"], json!([0, 23]));
+    assert_eq!(o[1]["status"], "failed");
+    assert!(
+        o[1]["error"].as_str().unwrap().contains("another scan"),
+        "{o}"
+    );
+
+    // Drawn round the rod: its edge on this slice, in its colour.
+    h.run_steps(2);
+    let at = |x: f32, y: f32| {
+        let px = SIZE.y / 128.0;
+        (
+            ((SIZE.x - 14.0) / 2.0 + (x - 64.0) * px) as u32,
+            (y * px) as u32,
+        )
+    };
+    let color = |image: &image::RgbaImage, (x, y): (u32, u32)| {
+        // The strongest colour near there: lines are thin.
+        (x - 3..=x + 3)
+            .flat_map(|x| (y - 3..=y + 3).map(move |y| (x, y)))
+            .map(|(x, y)| image.get_pixel(x, y).0)
+            .map(|p| {
+                i32::from(*p[..3].iter().max().unwrap()) - i32::from(*p[..3].iter().min().unwrap())
+            })
+            .max()
+            .unwrap()
+    };
+    // The rod's middle is at 32 + 12 * 64 / 24 on slice 12; its radius 7.7.
+    let (edge, inside) = (at(64.0 + 7.7, 64.0), at(64.0, 64.0));
+    let drawn = h.render().unwrap();
+    assert!(color(&plain, edge) < 10);
+    assert!(color(&drawn, edge) > 100, "an edge there");
+    assert!(color(&drawn, inside) < 10, "and nothing inside it");
+
+    // Hidden, and shown again by going to where most of it is.
+    let one = |more: Value| {
+        let mut a = json!({ "source": mask, "number": 2 });
+        a.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        a
+    };
+    run(&mut h, "series.structure", one(json!({ "on": false })));
+    h.run_steps(2);
+    assert!(color(&h.render().unwrap(), edge) < 10);
+    run(&mut h, "series.slice", json!({ "index": 20 }));
+    run(&mut h, "series.structure", one(json!({ "go": true })));
+    let s = series(&h);
+    assert_eq!(s["slice"], s["outlines"][0]["structures"][1]["best"]);
+    assert_eq!(s["outlines"][0]["structures"][1]["on"], true);
+    let none = json!({ "source": mask, "number": 9, "on": false });
+    assert!(
+        h.state_mut()
+            .invoke("series.structure", &none, Source::Agent)
+            .is_err()
+    );
+
+    run(&mut h, "series.outlines", json!({ "sources": [] }));
+    assert_eq!(series(&h)["outlines"], json!([]));
 }
 
 #[test]

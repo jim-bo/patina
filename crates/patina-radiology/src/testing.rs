@@ -7,7 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
-use dicom_core::{DataElement, PrimitiveValue, VR};
+use dicom_core::value::DataSetSequence;
+use dicom_core::{DataElement, PrimitiveValue, Tag, VR};
 use dicom_dictionary_std::{tags, uids};
 use dicom_object::{FileMetaTableBuilder, InMemDicomObject};
 
@@ -169,6 +170,128 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
     }
     put(tags::PIXEL_DATA, VR::OW, PrimitiveValue::from(bytes));
     // with_meta fills in the SOP class and instance from the dataset.
+    let meta = FileMetaTableBuilder::new().transfer_syntax(uids::EXPLICIT_VR_LITTLE_ENDIAN);
+    obj.with_meta(meta)
+        .map_err(|e| e.to_string())?
+        .write_to_file(path)
+        .map_err(|e| e.to_string())
+}
+
+/// Write a mask of the phantom to `path`, as published ones come: a DICOM
+/// Segmentation of its "Body" (1, cylinder and rod) and its "Rod" (2), one
+/// frame for each structure on each slice, with rows stored back to front.
+/// `made` is its Segment Algorithm Type.
+pub fn write_mask(path: &Path, p: &Phantom, made: &str) -> Result<(), String> {
+    let s = |x: &str| PrimitiveValue::from(x);
+    let us = |x: u16| PrimitiveValue::from(x);
+    let item = |all: Vec<(Tag, VR, PrimitiveValue)>| {
+        InMemDicomObject::from_element_iter(
+            all.into_iter().map(|(t, vr, v)| DataElement::new(t, vr, v)),
+        )
+    };
+    let seq = |tag, items: Vec<InMemDicomObject>| {
+        DataElement::new(tag, VR::SQ, DataSetSequence::from(items))
+    };
+    let structure = |n: u16, name: &str| {
+        item(vec![
+            (tags::SEGMENT_NUMBER, VR::US, us(n)),
+            (tags::SEGMENT_LABEL, VR::LO, s(name)),
+            (tags::SEGMENT_ALGORITHM_TYPE, VR::CS, s(made)),
+        ])
+    };
+    let mut frames = Vec::new();
+    let mut bits = Vec::new();
+    // The last row first: the first pixel is the one at the bottom left.
+    let bottom = -100.0 + f64::from(p.size - 1) * 0.8;
+    for (n, least) in [(1u16, 0i16), (2, 1000)] {
+        for k in 0..p.slices {
+            for y in (0..p.size).rev() {
+                bits.extend((0..p.size).map(|x| phantom_hu(p, k, x, y) >= least));
+            }
+            let z = k as f64 * p.spacing_mm;
+            let mut frame = InMemDicomObject::new_empty();
+            frame.put(seq(
+                tags::PLANE_POSITION_SEQUENCE,
+                vec![item(vec![(
+                    tags::IMAGE_POSITION_PATIENT,
+                    VR::DS,
+                    s(&format!("-100\\{bottom}\\{z}")),
+                )])],
+            ));
+            frame.put(seq(
+                tags::SEGMENT_IDENTIFICATION_SEQUENCE,
+                vec![item(vec![(tags::REFERENCED_SEGMENT_NUMBER, VR::US, us(n))])],
+            ));
+            frames.push(frame);
+        }
+    }
+    let count = frames.len();
+    let mut shared = InMemDicomObject::new_empty();
+    shared.put(seq(
+        tags::PLANE_ORIENTATION_SEQUENCE,
+        vec![item(vec![(
+            tags::IMAGE_ORIENTATION_PATIENT,
+            VR::DS,
+            s("1\\0\\0\\0\\-1\\0"),
+        )])],
+    ));
+    shared.put(seq(
+        tags::PIXEL_MEASURES_SEQUENCE,
+        vec![item(vec![(tags::PIXEL_SPACING, VR::DS, s("0.8\\0.8"))])],
+    ));
+    let mut obj = item(vec![
+        (tags::SOP_CLASS_UID, VR::UI, s(uids::SEGMENTATION_STORAGE)),
+        (
+            tags::SOP_INSTANCE_UID,
+            VR::UI,
+            s(&format!("{}.900", p.series_uid)),
+        ),
+        (
+            tags::STUDY_INSTANCE_UID,
+            VR::UI,
+            s("1.2.826.0.1.3680043.10.1234"),
+        ),
+        (
+            tags::SERIES_INSTANCE_UID,
+            VR::UI,
+            s(&format!("{}.9", p.series_uid)),
+        ),
+        (tags::MODALITY, VR::CS, s("SEG")),
+        (tags::SERIES_DESCRIPTION, VR::LO, s("Phantom mask")),
+        (tags::SEGMENTATION_TYPE, VR::CS, s("BINARY")),
+        (tags::SAMPLES_PER_PIXEL, VR::US, us(1)),
+        (tags::ROWS, VR::US, us(p.size as u16)),
+        (tags::COLUMNS, VR::US, us(p.size as u16)),
+        (tags::NUMBER_OF_FRAMES, VR::IS, s(&count.to_string())),
+        (tags::BITS_ALLOCATED, VR::US, us(1)),
+        (
+            tags::PIXEL_DATA,
+            VR::OB,
+            PrimitiveValue::from(
+                bits.chunks(8)
+                    .map(|c| {
+                        c.iter()
+                            .enumerate()
+                            .fold(0u8, |b, (i, on)| b | u8::from(*on) << i)
+                    })
+                    .collect::<Vec<u8>>(),
+            ),
+        ),
+    ]);
+    obj.put(seq(
+        tags::REFERENCED_SERIES_SEQUENCE,
+        vec![item(vec![(
+            tags::SERIES_INSTANCE_UID,
+            VR::UI,
+            s(&p.series_uid),
+        )])],
+    ));
+    obj.put(seq(
+        tags::SEGMENT_SEQUENCE,
+        vec![structure(1, "Body"), structure(2, "Rod")],
+    ));
+    obj.put(seq(tags::SHARED_FUNCTIONAL_GROUPS_SEQUENCE, vec![shared]));
+    obj.put(seq(tags::PER_FRAME_FUNCTIONAL_GROUPS_SEQUENCE, frames));
     let meta = FileMetaTableBuilder::new().transfer_syntax(uids::EXPLICIT_VR_LITTLE_ENDIAN);
     obj.with_meta(meta)
         .map_err(|e| e.to_string())?

@@ -106,6 +106,25 @@ scan or reload the page. Where you can add findings, **Keep … as a finding**
 saves the one picked. The project's own findings are kept apart from them.
 The desktop app draws them but has no list.
 
+### Outlines published with a scan
+
+Many public scans come with outlines someone else made: the tumour, the organs,
+the nodules. In the browser, where the site lists them for a scan, they are
+drawn on every slice they cover and listed under **Published outlines** with who
+made them, whether a person checked them, and their licence. A click on a
+structure goes to the slice that shows most of it, the eye hides it, and the
+slice bar carries a line in its colour along the slices it is on. On patina.bio
+the kidney CT has them. They are the publisher's work: Patina draws them where
+the file puts them, changes nothing and measures nothing from them.
+
+`series.outlines` shows any DICOM Segmentation on the open scan, from a file
+(desktop) or an IDC series (`idc:UUID`), so an agent can do it too. Its slices
+must be the scan's own: a mask made on another scan, in another orientation, or
+with shades instead of edges (a fractional segmentation) is refused with the
+reason. Outlines stored as RTSTRUCT contours are not read yet, nor are masks in
+a project's own DICOM archive, and the desktop app draws outlines but has no
+list.
+
 ## Moving around
 
 The controls follow the OHIF viewer that the Imaging Data Commons uses.

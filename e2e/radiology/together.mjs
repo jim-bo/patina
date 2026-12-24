@@ -32,7 +32,7 @@ const check = (ok, what) => {
 
 const KIDNEY = "770d3e4f-8ddb-4006-be01-50bcd4c9b890";
 const LUNG = "43421f96-9917-43da-923d-bc9b2010873a";
-const CT = "233c2e3c-2f02-493d-9ed8-c5f215502fab";
+const CT = "efd0e3b8-aa47-432e-b9b7-247943a22e84";
 
 const { origin, close } = await serveSnapshot(snap, dist);
 const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: "127.0.0.1" } : undefined;
@@ -85,7 +85,7 @@ async function laptop() {
   await patient.locator("a.tile.scan").click();
   await scanUp(page);
   let s = await seriesState(page);
-  check(s.slice === 44 && s.slices === 132, `the CT opens on its slice (${s.slice + 1} of ${s.slices})`);
+  check(s.slice === 48 && s.slices === 171, `the CT opens on its slice (${s.slice + 1} of ${s.slices})`);
   check(page.url().includes(`/scans/${CT}`), "at an address in the project");
   check((await flip(page, "CT").getAttribute("aria-pressed")) === "true", "the button says CT");
   await tidy(page, "CT");
@@ -95,7 +95,7 @@ async function laptop() {
   const [cx, cy] = middle((await state(page)).parts.series);
   await page.mouse.move(cx, cy);
   for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 120);
-  await until(page, () => window.patina.page().series.slice > 44, null, 5000);
+  await until(page, () => window.patina.page().series.slice > 48, null, 5000);
   const hint = page.locator(".toast.ask");
   check((await hint.innerText()).startsWith("Scrolling moves through the slices on a scan."), "the first scroll says what it does");
   await shot(page, "laptop-hint");

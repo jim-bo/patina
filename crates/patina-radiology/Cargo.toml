@@ -21,6 +21,8 @@ dicom-object = "0.10"
 dicom-core = "0.10"
 dicom-dictionary-std = "0.10"
 dicom-pixeldata = { version = "0.10", default-features = false, features = ["native"] }
+# Deflated files, as some of IDC's masks are; pure Rust.
+dicom-transfer-syntax-registry = { version = "0.10", default-features = false, features = ["deflate"] }
 serde.workspace = true
 thiserror.workspace = true
 log.workspace = true

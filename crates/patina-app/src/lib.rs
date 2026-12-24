@@ -73,6 +73,7 @@ mod review;
 mod review_mode;
 mod series;
 mod series_marks;
+mod series_outlines;
 mod series_web;
 mod server_analysis;
 mod server_cmds;
