@@ -65,11 +65,20 @@ pub struct Layer {
     /// The paper to cite for the labels when it differs from the dataset's.
     #[serde(default)]
     pub citation: String,
+    /// Left out unless asked for by id: set on a layer whose files are too
+    /// big to come with every slide someone adds (TCGA-BRCA's nuclei are
+    /// 238 GB).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_request: bool,
 }
 
 fn annotations() -> String {
     "annotations".into()
 }
+
+/// The most a slide's detections may take stored: SQLite's limit for one
+/// value, less a little for the record of where they came from.
+const MOST_STORED: u64 = 999_000_000;
 
 /// The formats a layer may use.
 pub const FORMATS: &[&str] = &["asap-xml", "geojson", "dicom-ann", "cell-table"];
@@ -130,7 +139,26 @@ impl Layer {
                 .find(|r| r.role == self.role && r.slide == slide)
                 .cloned();
         }
-        self.table_rows().into_iter().find(|r| r.slide == slide)
+        let t = crate::table::layer_table(&self.table).ok()?;
+        let row = t.find("slide", slide)?;
+        Some(self.table_row(&t, row))
+    }
+
+    fn table_row(&self, t: &crate::table::SlideTable, r: &[String]) -> LockRow {
+        let series = t.get(r, "series");
+        LockRow {
+            key: format!("{series}/"),
+            url: format!("s3://idc-open-data/{series}/"),
+            size: t.get(r, "size").parse().unwrap_or(0),
+            checksum: String::new(),
+            case: t.get(r, "case").to_owned(),
+            slide: t.get(r, "slide").to_owned(),
+            role: self.role.clone(),
+            dataset: String::new(),
+            stain: String::new(),
+            licence: self.licence.clone(),
+            action: "fetch".into(),
+        }
     }
 
     /// The layer table's rows as lock rows: each an IDC series folder,
@@ -139,25 +167,7 @@ impl Layer {
         let Ok(t) = crate::table::layer_table(&self.table) else {
             return Vec::new();
         };
-        t.rows
-            .iter()
-            .map(|r| {
-                let series = t.get(r, "series");
-                LockRow {
-                    key: format!("{series}/"),
-                    url: format!("s3://idc-open-data/{series}/"),
-                    size: t.get(r, "size").parse().unwrap_or(0),
-                    checksum: String::new(),
-                    case: t.get(r, "case").to_owned(),
-                    slide: t.get(r, "slide").to_owned(),
-                    role: self.role.clone(),
-                    dataset: String::new(),
-                    stain: String::new(),
-                    licence: self.licence.clone(),
-                    action: "fetch".into(),
-                }
-            })
-            .collect()
+        t.rows.iter().map(|r| self.table_row(&t, r)).collect()
     }
 
     /// The layer table's value of `column` for `slide` ("" when none), such
@@ -165,13 +175,40 @@ impl Layer {
     pub fn table_value(&self, slide: &str, column: &str) -> String {
         crate::table::layer_table(&self.table)
             .ok()
-            .and_then(|t| {
-                t.rows
-                    .iter()
-                    .find(|r| t.get(r, "slide") == slide)
-                    .map(|r| t.get(r, column).to_owned())
-            })
+            .and_then(|t| Some(t.get(t.find("slide", slide)?, column).to_owned()))
             .unwrap_or_default()
+    }
+
+    /// Why a slide's outlines can't be kept, when there are too many of
+    /// them, so nobody waits for a download that can't be saved: a project
+    /// keeps a slide's detections in one database value, which has a limit.
+    pub fn too_many(&self, tag: &str, row: &LockRow) -> Option<String> {
+        let n: u64 = self.table_value(&row.slide, "annotations").parse().ok()?;
+        // As stored: the file's coordinates and areas, and for each outline
+        // its layer's name and 20 bytes more.
+        let stored = row.size + n * (20 + tag.len() as u64);
+        (stored > MOST_STORED).then(|| {
+            format!(
+                "its {:.1} million outlines are more than Patina can keep on one slide yet, so they were not downloaded",
+                n as f64 / 1e6
+            )
+        })
+    }
+
+    /// What the layer's makers found when they checked this slide's labels,
+    /// as a sentence, from the layer table's `check` column; "" when the
+    /// table does not say.
+    pub fn check_note(&self, slide: &str) -> &'static str {
+        match self.table_value(slide, "check").as_str() {
+            "passed" => "The makers sampled this slide's outlines and accepted them",
+            "failed" => {
+                "The makers marked this slide's outlines as not acceptable: expect many missed or wrong ones"
+            }
+            "unchecked" => {
+                "The makers did not check slides of this cancer one by one, and rate their outlines below those of the ten cancers they checked"
+            }
+            _ => "",
+        }
     }
 
     /// What the app's layer details show about this layer: its own words,
@@ -200,19 +237,28 @@ impl Layer {
 
     /// How many of the lock's slides the layer covers.
     pub fn coverage(&self, lock: &Lock) -> usize {
-        let have: std::collections::BTreeSet<String> = if self.table.is_empty() {
+        self.covers(lock).0
+    }
+
+    /// How many of the lock's slides the layer covers, and the size of the
+    /// files it has for them.
+    pub fn covers(&self, lock: &Lock) -> (usize, u64) {
+        let files: Vec<LockRow> = if self.table.is_empty() {
             lock.rows
                 .iter()
                 .filter(|r| r.role == self.role)
-                .map(|r| r.slide.clone())
+                .cloned()
                 .collect()
         } else {
-            self.table_rows().into_iter().map(|r| r.slide).collect()
+            self.table_rows()
         };
+        let have: std::collections::HashMap<&str, u64> =
+            files.iter().map(|r| (r.slide.as_str(), r.size)).collect();
         lock.rows
             .iter()
-            .filter(|r| r.role == "slide" && have.contains(&r.slide))
-            .count()
+            .filter(|r| r.role == "slide")
+            .filter_map(|r| have.get(r.slide.as_str()))
+            .fold((0, 0), |(n, bytes), size| (n + 1, bytes + size))
     }
 
     /// The layer's file for one slide, read, as a GeoJSON
@@ -693,6 +739,74 @@ mod tests {
                 assert!(mapped, "{tag}: no labels in catalog/mappings/");
             }
         }
+    }
+
+    /// Every nuclei layer's table is about the slides its entry lists: IDC
+    /// drew the outlines on those very images, so size and series agree.
+    #[test]
+    fn nuclei_layers_are_about_their_entry_s_own_slides() {
+        let (mut entries, mut slides) = (0, 0);
+        for e in crate::builtin() {
+            let Some(l) = e.layers.iter().find(|l| l.id == "nuclei") else {
+                continue;
+            };
+            let Some(images) = crate::table::table(&e).unwrap() else {
+                assert_eq!(e.id, "tcga-uvm");
+                continue;
+            };
+            assert!(l.on_request, "{}: hundreds of GB must be asked for", e.id);
+            assert!(e.usual_layers().is_empty());
+            let nuclei = crate::table::layer_table(&l.table).unwrap();
+            let by_series: std::collections::HashMap<&str, &Vec<String>> = images
+                .rows
+                .iter()
+                .map(|r| (images.get(r, "series"), r))
+                .collect();
+            let mut seen = std::collections::BTreeSet::new();
+            for r in &nuclei.rows {
+                let image = by_series[nuclei.get(r, "image_series")];
+                for c in ["case", "slide", "width", "height"] {
+                    assert_eq!(nuclei.get(r, c), images.get(image, c), "{} {c}", e.id);
+                }
+                let slide = nuclei.get(r, "slide");
+                assert!(seen.insert(slide), "{}: two layers for {slide}", e.id);
+                assert_ne!(l.check_note(slide), "", "{} {slide}", e.id);
+            }
+            let lock = crate::resolve_table(&e).unwrap();
+            let bytes = nuclei.rows.iter().map(|r| nuclei.get(r, "size"));
+            let bytes: u64 = bytes.map(|s| s.parse::<u64>().unwrap()).sum();
+            assert_eq!(l.covers(&lock), (nuclei.rows.len(), bytes), "{}", e.id);
+            entries += 1;
+            slides += nuclei.rows.len();
+        }
+        assert_eq!((entries, slides), (13, 6_003));
+    }
+
+    #[test]
+    fn a_slide_with_too_many_nuclei_is_refused_before_the_download() {
+        let all = crate::builtin();
+        let e = all.iter().find(|e| e.id == "tcga-skcm").unwrap();
+        let (l, lock) = (&e.layers[0], crate::resolve_table(e).unwrap());
+        let ask = |slide: &str| {
+            let row = l.row_for(&lock, slide).unwrap();
+            l.too_many(&l.tag(&e.id), &row)
+        };
+        let why = ask("TCGA-ER-A19M-01Z-00-DX1").unwrap();
+        assert!(why.contains("6.2 million"), "{why}");
+        assert_eq!(ask("TCGA-RP-A694-01Z-00-DX1"), None);
+    }
+
+    #[test]
+    fn a_slide_s_check_is_the_makers_own() {
+        let all = crate::builtin();
+        let note = |id: &str, slide: &str| {
+            let e = all.iter().find(|e| e.id == id).unwrap();
+            e.layers[0].check_note(slide)
+        };
+        assert!(note("tcga-uvm", "TCGA-WC-A885-01Z-00-DX1").contains("did not check"));
+        assert!(note("tcga-blca", "TCGA-2F-A9KO-01Z-00-DX1").contains("accepted"));
+        assert!(note("tcga-blca", "TCGA-2F-A9KR-01Z-00-DX1").contains("not acceptable"));
+        assert_eq!(note("tcga-uvm", "TCGA-WC-A885-01A-01-TS1"), "");
     }
 
     #[test]

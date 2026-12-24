@@ -14,6 +14,11 @@ slide the annotations were drawn on (`image_series`, `width`, `height`). IDC
 converted the GDC SVS files to DICOM without resampling, so the annotations'
 pixel coordinates are the SVS level-0 pixels; `width` and `height` let
 Patina check that before it adds them.
+
+`check` is what the makers of the Pan-Cancer nuclei found when they looked at
+each slide's outlines, from the list they publish with them: `passed`,
+`failed`, or `unchecked` for the four cancers they did not check slide by slide
+(COAD, READ, STAD, UVM). Empty for another analysis result.
 """
 
 import concurrent.futures
@@ -33,8 +38,14 @@ BASE = (
 )
 COLUMNS = [
     "series", "case", "slide", "size", "annotations", "graphic",
-    "image_series", "width", "height",
+    "image_series", "width", "height", "check",
 ]
+# The makers' own check of each slide, by GDC file name (Hou et al., Scientific
+# Data 2020, "List of histopathology slides").
+CHECKS = (
+    "https://www.cancerimagingarchive.net/wp-content/uploads/"
+    "list_of_verified_wsis.txt"
+)
 
 
 def folder_size(uuid):
@@ -56,6 +67,22 @@ def artifact(name):
     if not path.exists():
         urllib.request.urlretrieve(BASE + name, path)
     return path
+
+
+def checks(result):
+    """Slide barcode: `passed` or `failed`."""
+    if result != "pan_cancer_nuclei_seg_dicom":
+        return None
+    path = Path("/tmp") / "pan-cancer-nuclei-checks.txt"
+    if not path.exists():
+        # The site turns away Python's own user agent.
+        ask = urllib.request.Request(CHECKS, headers={"User-Agent": "Mozilla/5.0"})
+        path.write_bytes(urllib.request.urlopen(ask, timeout=60).read())
+    out = {}
+    for line in path.read_text().splitlines()[1:]:
+        _, name, found = line.split(",")
+        out[name.split(".")[0]] = "failed" if "failed" in found else "passed"
+    return out
 
 
 def main():
@@ -83,6 +110,7 @@ def main():
     """).fetchall()
     with concurrent.futures.ThreadPoolExecutor(16) as ex:
         sizes = list(ex.map(folder_size, [r[0] for r in rows]))
+    checked = checks(result)
     with out.open("w") as f:
         f.write(
             f"# IDC collection {collection}, analysis result {result}, "
@@ -92,6 +120,7 @@ def main():
         for r, size in zip(rows, sizes):
             f.write("\t".join(str(v) for v in [
                 r[0], r[1], r[2], size, r[3], r[4], r[5], r[6], r[7],
+                "" if checked is None else checked.get(r[2], "unchecked"),
             ]) + "\n")
     print(f"{len(rows)} series, {sum(sizes):,} bytes -> {out}")
 

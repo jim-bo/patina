@@ -1,0 +1,22 @@
+# Written by scripts/make-idc-entries.py: change the script, not this file.
+# The nuclei layer has no classes: every shape is a nucleus, which the DICOM
+# files say with a SNOMED CT code. The format is described in
+# docs/reference/mappings.md.
+schema = 1
+dataset = "tcga-stad@idc-v26"
+
+[evidence.dicom]
+text = "The annotation files' own property code (Imaging Data Commons)"
+url = "https://doi.org/10.5281/zenodo.11099004"
+
+[evidence.paper]
+text = "Hou et al., Scientific Data 2020"
+url = "https://doi.org/10.1038/s41597-020-0528-1"
+
+[[labels]]
+layer = "nuclei"
+source = "*"
+label = "nucleus"
+fit = "exact"
+meaning = "One outline per nucleus, drawn by a segmentation model; its cell type is not stated"
+evidence = ["dicom", "paper"]

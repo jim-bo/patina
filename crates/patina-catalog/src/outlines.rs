@@ -143,7 +143,7 @@ pub struct ScanOutline {
 }
 
 fn table() -> SlideTable {
-    crate::table::layer_table(TABLE).expect("a table built in from the catalog folder")
+    crate::table::read_table(TABLE).expect("a table built in from the catalog folder")
 }
 
 /// The file's label for how a mask was made, in words.

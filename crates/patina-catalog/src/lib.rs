@@ -238,6 +238,12 @@ pub struct FileRule {
 }
 
 impl Entry {
+    /// The layers that come when none are named: all but those on request.
+    pub fn usual_layers(&self) -> Vec<Layer> {
+        let usual = self.layers.iter().filter(|l| !l.on_request);
+        usual.cloned().collect()
+    }
+
     /// Parse and check an entry.
     pub fn parse(text: &str) -> Result<Self, String> {
         let e: Entry = toml::from_str(text).map_err(|e| e.to_string())?;

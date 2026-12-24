@@ -13,7 +13,7 @@
 //! catalog's per-slide info as key-values and a dataset per label. Cases as
 //! first-class project objects wait for the bulk import pipeline (Phase 12a).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -865,7 +865,10 @@ fn add_layer<H: CatalogHost>(
     if entry.layers.is_empty() {
         return Err(format!("{id} has no annotation layers"));
     }
-    let layers = pick_layers(&entry, args)?;
+    let mut layers = pick_layers(&entry, args)?;
+    if layers.is_empty() && args["layers"].is_null() {
+        layers = entry.layers.clone();
+    }
     let lock = h
         .catalog_panel()
         .load_lock(&id, config)
@@ -1089,7 +1092,7 @@ impl Extension for CatalogCommands {
         to_project["filter"] = json!({"type": "string", "description": "Words: only slides whose case, slide, label or stain contains each"});
         to_project["where"] = json!({"type": "string", "description": "Field terms, as for catalog.slides: organ:prostate fixative:formalin"});
         to_project["group"] = json!({"type": "boolean", "description": "Put slides in a dataset per catalog label, such as Normal and Tumor (default true)"});
-        to_project["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Annotation layers to add with the slides, by id from catalog.show (default: all the dataset has; [] for none)"});
+        to_project["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Annotation layers to add with the slides, by id from catalog.show (default: all but those catalog.show marks on_request, whose files are large; [] for none)"});
         to_project["background"] = json!({"type": "boolean", "description": "Fetch and add the annotation layers in the background, with a strip across the window that can stop them; follow with catalog.job, stop with catalog.stop. Default: in the background when a person asks, or when the layer files are more than 20 MB in all"});
         to_project["phi_check"] = json!({"type": "boolean", "description": "Check the slides for PHI as they are added (default false: a public dataset's slides were released by their publisher, so they are marked public_source instead)"});
         r.add(
@@ -1144,7 +1147,7 @@ impl Extension for CatalogCommands {
         keep["filter"] = json!({"type": "string", "description": "Words: only slides whose case, slide, label or stain contains each"});
         keep["where"] =
             json!({"type": "string", "description": "Field terms, as for catalog.slides"});
-        keep["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Annotation layers whose files come too, by id (default: all; [] for none)"});
+        keep["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Annotation layers whose files come too, by id (default: all but those marked on_request; [] for none)"});
         keep["folder"] = json!({"type": "string", "description": "Full path of the folder to keep it in; the study gets its own folder inside. Default: the folder chosen last"});
         r.add(
             Command::with_args(
@@ -1188,7 +1191,7 @@ impl Extension for CatalogCommands {
         );
         let mut layer =
             json!({"id": {"type": "string", "description": "A dataset id, such as camelyon16"}});
-        layer["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Layer ids from catalog.show (default: all)"});
+        layer["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Layer ids from catalog.show (default: all but those marked on_request, unless the dataset has no others)"});
         layer["slides"] = json!({"type": "array", "items": {"type": "string"}, "description": "Slide names, keys or project slide ids (default: every slide of the dataset in the project)"});
         layer["background"] = json!({"type": "boolean", "description": "Fetch and add the annotation layers in the background, with a strip across the window that can stop them; follow with catalog.job, stop with catalog.stop. Default: in the background when a person asks, or when the layer files are more than 20 MB in all"});
         r.add(
@@ -1201,7 +1204,7 @@ impl Extension for CatalogCommands {
             )
             .hidden()
             .requires(patina_core::Action::Annotate)
-            .describe("Put a public dataset's annotation layers on the open project's slides from that dataset (matched by source URL). Each layer file is fetched once into the config folder, checked against the lock, and becomes locked annotations credited to their maker, with ids catalog-<dataset>-<layer>-<n>; detection layers (such as IDC's nuclei on TCGA-UVM) become detections whose parent is <dataset>/<layer>. Adding a layer again replaces its shapes or detections; other annotations and detections stay."),
+            .describe("Put a public dataset's annotation layers on the open project's slides from that dataset (matched by source URL). Each layer file is fetched once into the config folder, checked against the lock, and becomes locked annotations credited to their maker, with ids catalog-<dataset>-<layer>-<n>; detection layers (such as IDC's nuclei on TCGA slides) become detections whose parent is <dataset>/<layer>. Adding a layer again replaces its shapes or detections; other annotations and detections stay."),
         );
     }
 }
@@ -1378,16 +1381,34 @@ pub struct Browse {
     pub want_reload: bool,
     /// An add the window asked for.
     pub want_add_to: Option<AddRequest>,
-    /// Annotation layers unticked (`<dataset>/<layer>`); the rest come
-    /// with Add.
-    layers_off: BTreeSet<String>,
+    /// Annotation layers (`<dataset>/<layer>`) ticked or unticked by hand;
+    /// the rest come with Add unless they are on request.
+    layer_ticks: BTreeMap<String, bool>,
     /// "Scan for PHI as they load", off by default.
     phi_check: bool,
 }
 
+impl Browse {
+    /// Whether the entry's layer comes with the slides: as ticked, or as
+    /// the layer is by default.
+    fn brings(&self, e: &Entry, l: &patina_catalog::Layer) -> bool {
+        *self
+            .layer_ticks
+            .get(&l.tag(&e.id))
+            .unwrap_or(&!l.on_request)
+    }
+}
+
 /// What a [`CopyLook`] was for: dataset, rows chosen, their bytes, layers
-/// left out, folder, and files done in the copy.
-type CopyKey = (String, usize, u64, usize, Option<PathBuf>, usize);
+/// ticked by hand, folder, and files done in the copy.
+type CopyKey = (
+    String,
+    usize,
+    u64,
+    BTreeMap<String, bool>,
+    Option<PathBuf>,
+    usize,
+);
 
 /// What keeping a local copy of the chosen slides would take.
 #[derive(Clone)]
@@ -2537,7 +2558,7 @@ struct Page {
     labels: bool,
     /// Slides in the dataset, and how many each annotation layer covers.
     all_slides: usize,
-    coverage: Vec<usize>,
+    coverage: Vec<(usize, u64)>,
 }
 
 impl Page {
@@ -2611,7 +2632,7 @@ impl Page {
             bytes: rows.iter().map(|r| r.lock.size).sum(),
             labels: all.iter().any(|r| !r.lock.dataset.is_empty()),
             all_slides: lock.slide_totals().0,
-            coverage: e.layers.iter().map(|l| l.coverage(lock)).collect(),
+            coverage: e.layers.iter().map(|l| l.covers(lock)).collect(),
             facets: Arc::new(facets),
             rows: Arc::new(rows),
         }
@@ -2657,27 +2678,33 @@ fn layer_ticks(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry, page: &Pa
     let slides = page.all_slides;
     ui.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new("Annotation layers").strong());
-        for (l, covered) in e.layers.iter().zip(&page.coverage) {
-            let tag = l.tag(&e.id);
-            let mut on = !panel.browse.layers_off.contains(&tag);
+        for (l, (covered, bytes)) in e.layers.iter().zip(&page.coverage) {
+            let mut on = panel.browse.brings(e, l);
             let r = ui
                 .checkbox(&mut on, &l.title)
                 .on_hover_text(format!(
-                    "{}{}Added with the slides as locked annotations, credited to their maker. Untick to leave them out.",
+                    "{}{}Added with the slides as {}, credited to their maker. {}",
                     l.description,
-                    if l.description.is_empty() { "" } else { "\n\n" }
+                    if l.description.is_empty() { "" } else { "\n\n" },
+                    if l.detections() { "detections" } else { "locked annotations" },
+                    if l.on_request {
+                        "Off until you tick it, because the files are large: each chosen slide's is downloaded."
+                    } else {
+                        "Untick to leave them out."
+                    }
                 ));
             if r.changed() {
-                if on {
-                    panel.browse.layers_off.remove(&tag);
-                } else {
-                    panel.browse.layers_off.insert(tag);
-                }
+                panel.browse.layer_ticks.insert(l.tag(&e.id), on);
             }
             ui.label(
                 egui::RichText::new(format!(
-                    "{} · {covered} of {slides} slides",
-                    l.maker
+                    "{} · {covered} of {slides} slides{}",
+                    l.maker,
+                    if l.on_request {
+                        format!(", {} for all of them", gb(*bytes))
+                    } else {
+                        String::new()
+                    }
                 ))
                 .small()
                 .weak(),
@@ -3001,7 +3028,7 @@ fn action_bar(
                 layers: e
                     .layers
                     .iter()
-                    .filter(|l| !panel.browse.layers_off.contains(&l.tag(&e.id)))
+                    .filter(|l| panel.browse.brings(e, l))
                     .map(|l| l.id.clone())
                     .collect(),
                 phi_check: panel.browse.phi_check,
@@ -3012,8 +3039,13 @@ fn action_bar(
     });
         ui.label(
             egui::RichText::new(format!(
-                "Slides stream from {}: adding them takes no disk space.{}{}",
+                "Slides stream from {}: adding them takes no disk space.{}{}{}",
                 source_name(e),
+                if e.layers.iter().any(|l| panel.browse.brings(e, l)) {
+                    " The files of the ticked annotation layers are downloaded."
+                } else {
+                    ""
+                },
                 if scans > 0 {
                     " Scans are left out: projects hold slides."
                 } else {
@@ -3256,7 +3288,7 @@ fn copy_rows(
     let layers: Vec<patina_catalog::Layer> = e
         .layers
         .iter()
-        .filter(|l| !panel.browse.layers_off.contains(&l.tag(&e.id)))
+        .filter(|l| panel.browse.brings(e, l))
         .cloned()
         .collect();
     let lock = panel.lock(&e.id)?;
@@ -3278,7 +3310,7 @@ fn look_at_copy(
         e.id.clone(),
         chosen.len(),
         chosen.iter().map(|r| r.size).sum(),
-        panel.browse.layers_off.len(),
+        panel.browse.layer_ticks.clone(),
         folder.map(std::path::Path::to_path_buf),
         status.as_ref().map_or(0, |s| s.files),
     );

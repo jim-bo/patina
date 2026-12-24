@@ -92,7 +92,9 @@ pub fn show_json(e: &Entry, lock: Option<&Lock>) -> Value {
                 "id": l.id, "title": l.title, "maker": l.maker,
                 "format": l.format, "becomes": l.becomes,
                 "description": l.description,
+                "on_request": l.on_request,
                 "slides": lock.map(|k| l.coverage(k)),
+                "bytes": lock.map(|k| l.covers(k).1),
             })
         })
         .collect();
@@ -202,7 +204,7 @@ fn no_match(entry: &Entry, lock: &Lock, args: &Value, wanted: &[&str]) -> String
 /// The layers `args` asks for (`layers`: ids), or all of the entry's.
 pub fn pick_layers(entry: &Entry, args: &Value) -> Result<Vec<Layer>, String> {
     let Some(asked) = args["layers"].as_array() else {
-        return Ok(entry.layers.clone());
+        return Ok(entry.usual_layers());
     };
     asked
         .iter()

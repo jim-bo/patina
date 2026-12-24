@@ -16,7 +16,7 @@ scans = 1731
 size_bytes = 1805926393530
 description = "3,111 slides from 1,098 patients. 1,731 MR scans from 137 patients. 137 patients have both slides and scans. IDC collection TCGA-BRCA."
 organs = ["breast"]
-contents = ["slides", "scans"]
+contents = ["slides", "scans", "cell-outlines"]
 kb = ""
 state = "verified"
 
@@ -26,3 +26,18 @@ bucket = "idc-open-data"
 region = "us-east-1"
 collection = "tcga_brca"
 table = "tcga-brca.tsv"
+
+# The files are large, so they come only when asked for.
+[[layers]]
+id = "nuclei"
+title = "Nuclei (Pan-Cancer segmentation)"
+maker = "Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons"
+role = "nuclei"
+table = "tcga-brca-nuclei.tsv"
+format = "dicom-ann"
+becomes = "detections"
+on_request = true
+licence = "CC-BY-4.0"
+description = "Nuclei across the whole slide, each outlined by a deep-learning segmentation model, with its area; half the slides have more than 665,827. The makers sampled every slide and marked 85 of these 1,087 as not acceptable; the layer's details say which each slide is. 1 slide has more nuclei than Patina can keep on one slide yet, so theirs can't be added. They become detections, which the slide's measurements, classifiers and Explore plots use like Patina's own. Data: doi:10.7937/TCIA.2019.4A4DKP9U; DICOM: doi:10.5281/zenodo.11099004."
+method = "Deep-learning nucleus segmentation run by Stony Brook University across TCGA, stored as DICOM bulk annotations by the Imaging Data Commons"
+citation = "Hou et al., Scientific Data 2020, doi:10.1038/s41597-020-0528-1"

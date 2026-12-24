@@ -1728,7 +1728,8 @@ fn layer_details(ctx: &egui::Context, info: &Value, at: egui::Pos2, open: &mut b
                         .show(ui, |ui| {
                             for (label, key) in crate::layer_info::FIELDS {
                                 let v = &info[*key];
-                                if v.is_null() && matches!(*key, "source" | "dataset" | "homepage")
+                                if v.is_null()
+                                    && matches!(*key, "source" | "dataset" | "homepage" | "check")
                                 {
                                     continue;
                                 }
