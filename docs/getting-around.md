@@ -70,7 +70,9 @@ under **Add a channel**; click one to turn it on, and a channel's name to
 turn it off.
 
 Leaving a task closes what it opened (Compare's extra panes, review mode)
-and puts the drawing tool down. Figure mode (`view.mode`, or **Find
+and puts the drawing tool down. **Esc** steps back once each time you press
+it: it drops the shape you are drawing, then puts the tool down, then clears
+the selection. Figure mode (`view.mode`, or **Find
 anything**) builds a multipanel figure from views of your slides in the
 desktop app.
 
@@ -78,7 +80,8 @@ desktop app.
 
 Next to the menus (in the title bar on a Mac) are **Back** and **Forward**
 (⌘[ and ⌘]) and a breadcrumb that says where you are, such as
-`Tonsil cohort › CRC-033 H&E`. Click the project in the breadcrumb to go
+`Tonsil cohort › CRC-033 H&E`. Back returns to the place or the Viewer's
+task you were in before, and changes nothing you did there. Click the project in the breadcrumb to go
 to its browser. A slide opened from the Data catalog is by itself, in no
 project, and reads `Catalog › its name`; **Add to** your open project is
 beside it.

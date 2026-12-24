@@ -212,6 +212,68 @@ fn enter_finishes_a_polygon_and_escape_closes_dialogs() {
     assert_eq!(count(&h), 1);
 }
 
+/// Esc steps back once: the shape being drawn, the tool, the selection.
+#[test]
+fn escape_steps_back_one_level_at_a_time() {
+    let mut h = harness();
+    let c = center(&h);
+    h.key_press(Key::R);
+    h.run_steps(2);
+    drag(
+        &mut h,
+        c - egui::vec2(50.0, 50.0),
+        c + egui::vec2(50.0, 50.0),
+    );
+    let selected =
+        |h: &Harness<'_, ViewerApp>| h.state().annotations().unwrap().selected_ids().len();
+    assert_eq!((count(&h), selected(&h)), (1, 1));
+
+    // Part way through a second box.
+    let (from, to) = (c + egui::vec2(80.0, 80.0), c + egui::vec2(140.0, 140.0));
+    h.event(egui::Event::PointerMoved(from));
+    h.step();
+    h.event(button(from, true, Modifiers::NONE));
+    h.step();
+    h.event(egui::Event::PointerMoved(from.lerp(to, 0.5)));
+    h.step();
+    h.event(egui::Event::PointerMoved(to));
+    h.step();
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    h.event(button(to, false, Modifiers::NONE));
+    h.run_steps(2);
+    assert_eq!((count(&h), selected(&h)), (1, 1), "the box is dropped");
+    assert_eq!(h.state().tool(), patina_api::Tool::Rectangle);
+
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    assert_eq!(h.state().tool(), patina_api::Tool::Move);
+    assert_eq!(selected(&h), 1);
+
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    assert_eq!((count(&h), selected(&h)), (1, 0));
+}
+
+/// The × on the selection's card clears it, whatever tool is in hand.
+#[test]
+fn closing_the_selection_keeps_the_tool() {
+    let mut h = harness();
+    let c = center(&h);
+    h.key_press(Key::R);
+    h.run_steps(2);
+    drag(
+        &mut h,
+        c - egui::vec2(50.0, 50.0),
+        c + egui::vec2(50.0, 50.0),
+    );
+    h.run_steps(2);
+    h.get_by_label("Close selection").click();
+    h.run_steps(3);
+    assert!(h.state().annotations().unwrap().selected_ids().is_empty());
+    assert_eq!(h.state().tool(), patina_api::Tool::Rectangle);
+}
+
 #[test]
 fn move_tool_selects_and_drags() {
     let mut h = harness();
@@ -227,8 +289,9 @@ fn move_tool_selects_and_drags() {
     assert_eq!(count(&h), 1);
     let before = h.state().annotations().unwrap().all()[0].shape.bounds();
 
-    h.key_press(Key::Escape);
     h.key_press(Key::M);
+    h.run_steps(2);
+    h.key_press(Key::Escape);
     h.run_steps(2);
     assert!(h.state().annotations().unwrap().selected_ids().is_empty());
     click(&mut h, c);

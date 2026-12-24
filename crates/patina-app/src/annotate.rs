@@ -87,9 +87,9 @@ impl Default for Interaction {
 }
 
 impl Interaction {
-    /// Drop any shape being drawn.
-    pub fn cancel(&mut self) {
-        self.drawing = None;
+    /// Drop any shape being drawn; false when there was none.
+    pub fn cancel(&mut self) -> bool {
+        self.drawing.take().is_some()
     }
 
     /// A brush or wand stroke is under way.
@@ -1843,7 +1843,7 @@ pub fn selected(
             )
             .clicked()
             {
-                run.push(("edit.escape", json!({})));
+                run.push(("objects.select", json!({ "ids": [] })));
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let title = if n > 1 {
