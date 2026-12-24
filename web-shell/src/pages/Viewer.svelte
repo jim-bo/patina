@@ -57,6 +57,8 @@
   let canvas, root;
   let stage = $state({ w: 0, h: 0 });
   let opening = $state(false);
+  // What the address asks for that isn't there: "project" or "slide".
+  let missing = $state(null);
   let acctOpen = $state(false);
   // The slide name opens a menu: the way out, and the project's other slides.
   let slideMenu = $state(false);
@@ -78,12 +80,21 @@
     return { key, slice, link, window: wl ?? (site?.window ? [...site.window] : null), open: { source: key, ...index, ...(slice != null ? { slice } : {}) } };
   }
 
+  /// Whether the project, or the slide in it, isn't there for this person.
+  async function notThere(project, slide) {
+    const at = `/projects/${encodeURIComponent(project)}/slides`;
+    const list = await api(at).catch((e) => (e.status === 404 || e.status === 403 ? null : []));
+    if (!list) return "project";
+    return list.length && !list.some((x) => String(x.id) === String(slide)) ? "slide" : null;
+  }
+
   // Start the wasm on first visit, then follow the address bar.
   $effect(() => {
     if (route.name !== "viewer" || !canvas) return;
     const at = { project: route.project, slide: route.slide, view: route.view, scan: route.scan, series: route.series, slice: route.slice, window: route.window };
     let left = false;
     opening = true;
+    missing = null;
     (async () => {
       if (at.scan && !at.project) {
         // A link to a scan alone: go to the patient it belongs to.
@@ -101,9 +112,12 @@
       if (left) return;
       if (at.slide) api(`/projects/${encodeURIComponent(at.project)}/slides/${encodeURIComponent(at.slide)}/opened`, { method: "POST" }).catch(() => {});
       opening = false;
-    })().catch((e) => {
+    })().catch(async (e) => {
       if (left) return;
-      say(e);
+      const gone = at.slide ? await notThere(at.project, at.slide) : null;
+      if (left) return;
+      if (gone) missing = gone;
+      else say(e);
       opening = false;
     });
     return () => (left = true);
@@ -227,7 +241,7 @@
   const backLabel = $derived(route.project ? `Back to ${project?.name ?? "the project"}` : "Back to Home");
   const seriesName = $derived(viewer.page?.series?.series?.[viewer.page?.series?.current] ?? "");
   const scanName = $derived(flip.scan ? (flip.scan.name === flip.scan.label ? [flip.patient?.name, flip.scan.label].filter(Boolean).join(" ") : flip.scan.name) : seriesName);
-  const slideName = $derived(both ? (flip.patient?.name ?? `${flip.scan?.label ?? "Scan"} and ${flip.slide?.label ?? "slide"}`) : scanOnly ? scanName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
+  const slideName = $derived(missing ? "" : both ? (flip.patient?.name ?? `${flip.scan?.label ?? "Scan"} and ${flip.slide?.label ?? "slide"}`) : scanOnly ? scanName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
   $effect(() => {
     document.title = slideName ? `${slideName} – Patina` : "Patina";
   });
@@ -350,7 +364,7 @@
     }
     // The canvas takes Esc itself. With the focus elsewhere, as on the button
     // that picked the tool, it still puts down the tool, then the selection.
-    if (e.key === "Escape" && route.name === "viewer" && !ui.palette && e.target !== canvas && (drawing || s?.selected?.length) && !e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) {
+    if (e.key === "Escape" && route.name === "viewer" && !ui.palette && e.target !== canvas && (drawing || s?.selected?.length || s?.cells_selected || s?.cell != null) && !e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) {
       e.preventDefault();
       e.stopPropagation();
       act("edit.escape");
@@ -358,6 +372,7 @@
     }
     // The canvas takes undo itself. After a button or a tab the focus is on
     // that, and the same keys still take back the last change.
+    if (missing) return;
     const undoes = { z: e.shiftKey ? "edit.redo" : "edit.undo", y: "edit.redo" }[e.key.toLowerCase()];
     if ((e.metaKey || e.ctrlKey) && !e.altKey && undoes && route.name === "viewer" && viewer.status === "ready" && !ui.palette && e.target !== canvas && !writing(e.target)) {
       e.preventDefault();
@@ -486,6 +501,8 @@
             <h3>Find more cells</h3>
             <Detect {stage} />
           {/if}
+        {:else if s?.detections_loading}
+          <p class="empty" role="status">Loading the cells on this slide…</p>
         {:else if publicSite()}
           <p class="empty">No cells on this slide.</p>
         {:else}
@@ -521,7 +538,7 @@
 <div class="vw" bind:this={root}>
   <div class={["app", "canvas", "both", { phone: ui.phone, flips, beside: both }]}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => !e.ctrlKey && notice(e, "scroll")} onpointerdowncapture={down} onpointermovecapture={move} ondragovercapture={(e) => e.dataTransfer.types.includes(SLIDE) && e.preventDefault()} ondropcapture={drop}>
+    <div class="stage" inert={!!missing} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => !e.ctrlKey && notice(e, "scroll")} onpointerdowncapture={down} onpointermovecapture={move} ondragovercapture={(e) => e.dataTransfer.types.includes(SLIDE) && e.preventDefault()} ondropcapture={drop}>
       <canvas bind:this={canvas} id="patina" aria-label={scanOnly ? "Scan viewer" : both ? "Scan and slide viewer" : "Slide viewer"} tabindex="0"></canvas>
     </div>
     {#if viewer.status === "loading"}
@@ -530,6 +547,15 @@
       <div class="loading error" role="alert">The viewer could not start: {viewer.error}</div>
     {:else if opening}
       <div class="busy" role="status">Opening {slideName || (scanOnly ? "scan" : "slide")}…</div>
+    {/if}
+    {#if missing}
+      <!-- Over the canvas, which may still hold the slide before. -->
+      <section class="missing" role="alert">
+        <h1>{missing === "project" ? "This project isn't here" : "This slide isn't here"}</h1>
+        <p>It may have been removed, or it isn't shared with you.</p>
+        {#if missing === "slide"}<a class="button primary" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a>{/if}
+        <a class={["button", { primary: missing === "project" }]} href={href.home()}>{home}</a>
+      </section>
     {/if}
     <div class="toasts">
     {#each ui.problems.slice(-3) as text (text)}

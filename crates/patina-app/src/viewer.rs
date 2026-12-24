@@ -24,6 +24,7 @@ use crate::annotate::{self, Interaction, PropsDraft};
 use crate::automation::{self, Cmd, Toggle};
 use crate::builtin::toggled_layer;
 use crate::decode::Decoded;
+use crate::in_page::InPage;
 use crate::loader::{Job, TileLoader, block_on};
 use crate::overview;
 use crate::readout::{self, Readout};
@@ -2081,6 +2082,21 @@ impl State {
         self.open_project_slide(&id)
     }
 
+    /// What `project.open` says about the project that is now open.
+    fn opened_project_json(&self) -> Value {
+        let Some(p) = &self.project else {
+            return Value::Null;
+        };
+        serde_json::json!({
+            "id": p.id,
+            "name": p.info.name,
+            "path": p.path,
+            "library": p.in_library,
+            "slides": p.slides.len(),
+            "datasets": p.datasets.len(),
+        })
+    }
+
     /// Save and close the project and its slide, nothing more: opening
     /// another project does this, and review mode carries on through it.
     fn close_project_quietly(&mut self) {
@@ -3882,6 +3898,17 @@ impl Viewer for State {
                     Some(name) => (lib.create(name)?, None),
                     None => lib.resolve(path)?,
                 };
+                // The project already open: go there, and close nothing.
+                if create.is_none()
+                    && imported.is_none()
+                    && self
+                        .project
+                        .as_ref()
+                        .is_some_and(|p| p.in_library && p.id == id)
+                {
+                    self.go_place(crate::nav::Place::Projects)?;
+                    return Ok(self.opened_project_json());
+                }
                 (lib.session(&id)?, imported)
             }
             None => (
@@ -3890,18 +3917,11 @@ impl Viewer for State {
             ),
         };
         self.close_project_quietly();
-        let mut info = serde_json::json!({
-            "id": session.id,
-            "name": session.info.name,
-            "path": session.path,
-            "library": session.in_library,
-            "slides": session.slides.len(),
-            "datasets": session.datasets.len(),
-        });
+        self.project = Some(session);
+        let mut info = self.opened_project_json();
         if let Some(r) = imported {
             info["imported"] = r;
         }
-        self.project = Some(session);
         self.refresh_library();
         Ok(info)
     }
@@ -6149,6 +6169,20 @@ impl ViewerApp {
                 };
                 self.invoke_ui("series.zoom", &zoom);
                 continue;
+            }
+            // Delete is for what you see: shapes on the slide, or the slides
+            // picked in the project's list. Elsewhere there is neither.
+            if id == "edit.delete" {
+                match self.state.current_place() {
+                    crate::nav::Place::Viewer => {}
+                    crate::nav::Place::Projects => {
+                        if let Some(p) = &mut self.state.project {
+                            p.ask_to_remove_selected();
+                        }
+                        continue;
+                    }
+                    _ => continue,
+                }
             }
             self.invoke_ui(id, &Value::Object(Default::default()));
         }
@@ -9187,11 +9221,20 @@ impl ViewerApp {
             .iter()
             .filter(|c| !c.hidden)
             .map(|c| {
-                serde_json::json!({
+                let here = self.options.shell.then(|| crate::in_page::of(c.id));
+                let mut j = serde_json::json!({
                     "id": c.id,
-                    "reason": c.disabled_reason(&self.state),
+                    "reason": match here {
+                        Some(InPage::MacApp) => Some(crate::in_page::NEEDS_APP.into()),
+                        _ => c.disabled_reason(&self.state),
+                    },
                     "on": self.command_on(c.id),
-                })
+                });
+                // Find anything lists the others.
+                if here == Some(InPage::Own) {
+                    j["listed"] = false.into();
+                }
+                j
             })
             .collect();
         let s = &self.state;
@@ -9231,6 +9274,7 @@ impl ViewerApp {
                 "undo": s.label_of_undo(),
                 "redo": s.label_of_redo(),
                 "detections": sl.detections.len(),
+                "detections_loading": s.detections_loading(),
                 // Bumped when cells are added, removed or re-classified,
                 // so a cell table or gating panel knows to re-read.
                 "cells_rev": sl.detections.generation(),
@@ -9301,6 +9345,8 @@ impl ViewerApp {
             "messages": s.toasts.page_json(s.undo_step()),
             "slide": slide,
             "panes": panes,
+            // The pane last pressed: the zoom and the overview map are its.
+            "active": s.active_pane_json(),
             "main_place": s.shown_slides().first().map(|(_, place)| place.clone()),
             "series": series,
             // Where each is on the canvas, [left, top, right, bottom].

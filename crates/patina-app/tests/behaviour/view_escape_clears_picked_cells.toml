@@ -1,0 +1,27 @@
+rule = "VIEW-3"
+title = "Invert picks every cell when none is picked, and Esc clears them"
+issue = 461
+start = "multiplex"
+
+[[steps]]
+run = { command = "analysis.detect", args = { rect = [20000, 15000, 4000, 3000] } }
+expect = { analysis = "done", selected_cells = 0 }
+
+[[steps]]
+run = { command = "tools.rectangle" }
+expect = { tool = "rectangle" }
+
+[[steps]]
+run = { command = "selection.invert" }
+only = ["selected_cells"]
+
+# The tool first, and the cells only after that.
+[[steps]]
+key = "Escape"
+expect = { tool = "move" }
+only = ["tool"]
+
+[[steps]]
+key = "Escape"
+expect = { selected_cells = 0 }
+only = ["selected_cells"]

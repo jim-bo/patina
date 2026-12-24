@@ -79,8 +79,8 @@ dialog.names td small.note { display: block; color: var(--soft); white-space: no
 .range { position: relative; height: 18px; }
 .range::before, .range::after { content: ""; position: absolute; left: 7px; right: 7px; top: 7px; height: 3px; border-radius: 2px; background: var(--line); }
 .range::after { background: linear-gradient(90deg, transparent var(--a), var(--c) var(--a), var(--c) var(--b), transparent var(--b)); }
-.range input { position: absolute; left: 0; top: 0; width: 100%; height: 17px; margin: 0; appearance: none; background: none; pointer-events: none; z-index: 1; }
-.range input::-webkit-slider-thumb { appearance: none; pointer-events: auto; width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 3px solid var(--panel); box-shadow: 0 0 0 1px #fff8; cursor: ew-resize; }
+.range input { position: absolute; left: 0; top: 0; width: 100%; height: 17px; margin: 0; padding: 0; border: 0; min-height: 0; appearance: none; background: none; pointer-events: none; z-index: 1; }
+.range input::-webkit-slider-thumb { appearance: none; box-sizing: border-box; pointer-events: auto; width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 3px solid var(--panel); box-shadow: 0 0 0 1px #fff8; cursor: ew-resize; }
 .range input::-moz-range-thumb { pointer-events: auto; width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 3px solid var(--panel); }
 input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accent-color: var(--acc); width: 16px; height: 16px; }
 .adjust { display: grid; gap: 8px; } .adjust label { display: grid; grid-template-columns: 76px 1fr 38px; align-items: center; gap: 8px; } .adjust output { text-align: right; color: var(--soft); font-size: 13px; } .adjust button { justify-self: start; }
@@ -134,7 +134,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
 
 /* Phones: 44 px targets */
 .app.phone .icon, .app.phone .tools button, .app.phone .zoom button { width: 44px; height: 44px; } .app.phone .anns button, .app.phone .types button, .app.phone .chips button { min-height: 44px; } .app.phone select, .app.phone .pick > button { min-height: 44px; font-size: 16px; } .app.phone .seg button { min-height: 38px; } .app.phone .quiet { min-height: 40px; }
-.app.phone .tools.labels button { width: auto; height: 60px; } .app.phone kbd { display: none; } .app.phone .tools:not(.labels) { flex: none; } .app.phone .range { height: 40px; } .app.phone .range input::-webkit-slider-thumb { width: 24px; height: 24px; } .app.phone .range input { top: 12px; height: 26px; }
+.app.phone .tools.labels button { width: auto; height: 60px; } .app.phone kbd { display: none; } .app.phone .tools:not(.labels) { flex: none; } .app.phone .range { height: 40px; } .app.phone .range::before, .app.phone .range::after { left: 12px; right: 12px; top: 23.5px; } .app.phone .range input::-webkit-slider-thumb { width: 24px; height: 24px; } .app.phone .range input { top: 12px; height: 26px; }
 .app.phone .where { max-width: calc(100% - 144px); } .phone .actions { display: flex; } .phone .actions button { display: flex; align-items: center; gap: 4px; padding: 0 12px; } .modemenu { top: 64px; left: auto; right: 12px; } .modemenu button { min-height: 44px; }
 .canvas.phone .dock { left: 12px; right: 12px; transform: none; justify-content: space-between; gap: 0; z-index: 12; } .canvas.phone .dock em { left: calc(50% + 6px); } .canvas.phone .dock button { position: relative; flex: 1; display: grid; justify-items: center; gap: 2px; padding: 6px 2px; font-size: 12.5px; border-radius: 8px; white-space: nowrap; } .canvas.phone .dock button[aria-pressed="true"] { background: var(--acc-bg); } .canvas.phone .dock .wide { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; font-size: 14px; }
 .sheet { position: absolute; z-index: 10; left: 0; right: 0; bottom: 0; max-height: 58%; padding-bottom: 74px; background: var(--panel); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 30px #0009; display: flex; flex-direction: column; } .sheet.low { max-height: 47%; } .grab { height: 28px; flex: none; display: grid; place-items: center; } .grab::after { content: ""; width: 40px; height: 4px; border-radius: 2px; background: #5b6166; }
@@ -173,6 +173,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--acc-bg); color: var(--acc); display: grid; place-items: center; font-weight: 650; font-size: 13px; }
   .acct .menu { left: auto; right: 0; } .acct .menu a { display: flex; padding: 9px 10px; border-radius: 7px; text-decoration: none; } .acct .menu a:hover { background: #373c40; }
   .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--soft); pointer-events: none; z-index: 3; }
+  .missing { position: absolute; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; } .missing h1 { font-size: 20px; } .missing .button { min-height: 44px; }
   .loading.error { color: #ff8a80; }
   /* patina.bio's privacy notice: over the strip, clear of the cards. */
   .float.usage { z-index: 8; left: 50%; bottom: 88px; transform: translateX(-50%); width: 440px; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; font-size: 13.5px; }

@@ -68,7 +68,7 @@ ones.
 | VIEW-1 | A slide opens fitted to the space beside the cards, and stays where you put it after that. | |
 | VIEW-2 | The task decides what the one left card holds. Changing task never changes the slide or your data. | |
 | VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. | |
-| PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin, and the active pane shows no name |
+| PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin |
 | PANE-2 | Clicking a slide in the list fills an empty pane. If the slide is already showing, its pane becomes active. When the panes are full, you drag a slide onto the pane it should replace, and the card says so. A click never replaces a slide. | |
 | PANE-3 | A control for one pane changes that pane only, and says which. | |
 | PANE-4 | Panes move together only in the way the card names. Not linked, each moves alone. | |
@@ -121,7 +121,7 @@ differently.
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
 | PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, slide QC and patient-data checks, guided demos and making a registration run only in the Mac app |
-| PAR-2 | Where an interface can't do something, it says so and says where you can. | Not checked yet |
+| PAR-2 | Where an interface can't do something, it says so and says where you can. | Checked only for the browser's **Find anything** |
 
 ## Agents
 

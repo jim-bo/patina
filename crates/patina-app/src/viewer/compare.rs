@@ -235,6 +235,18 @@ pub(super) struct CompareState {
 }
 
 impl CompareState {
+    /// Where pane `k` is, in words.
+    fn place(&self, k: usize) -> String {
+        match ((self.rows, self.cols), k) {
+            ((1, 2), 0) => "Left".to_owned(),
+            ((1, 2), _) => "Right".to_owned(),
+            ((2, 1), 0) => "Top".to_owned(),
+            ((2, 1), _) => "Bottom".to_owned(),
+            (_, 0) => "Main slide".to_owned(),
+            _ => format!("Slide {}", k + 1),
+        }
+    }
+
     pub fn pane_count(&self) -> usize {
         (self.rows * self.cols).max(1)
     }
@@ -817,6 +829,22 @@ impl State {
         }
     }
 
+    /// The active pane, for a page that draws its zoom and overview map.
+    pub(super) fn active_pane_json(&self) -> Option<Value> {
+        let k = self.active_pane();
+        let sl = self.on_canvas(OnCanvas::Pane(k))?;
+        let r = self.pane_screen(k);
+        Some(json!({
+            "pane": k,
+            "slide": self.pane_slide_id(k),
+            "name": self.name_on_canvas(OnCanvas::Pane(k)),
+            "view": self.pane_viewport(k).map(|v| [v.center.x, v.center.y, v.zoom]),
+            "size": [sl.info().width(), sl.info().height()],
+            "mpp": sl.info().microns_per_pixel,
+            "part": [r.min.x, r.min.y, r.max.x, r.max.y],
+        }))
+    }
+
     /// The pane holding the overlay's slide, whose display the overlay
     /// follows.
     fn overlay_pane(&self) -> Option<usize> {
@@ -856,17 +884,9 @@ impl State {
     /// where each is.
     pub(super) fn shown_slides(&self) -> Vec<(OnCanvas, String)> {
         let c = &self.compare;
-        let place = |k: usize| match ((c.rows, c.cols), k) {
-            ((1, 2), 0) => "Left".to_owned(),
-            ((1, 2), _) => "Right".to_owned(),
-            ((2, 1), 0) => "Top".to_owned(),
-            ((2, 1), _) => "Bottom".to_owned(),
-            (_, 0) => "Main slide".to_owned(),
-            _ => format!("Pane {k}"),
-        };
         let mut out: Vec<_> = (0..c.pane_count())
             .filter(|&k| self.on_canvas(OnCanvas::Pane(k)).is_some())
-            .map(|k| (OnCanvas::Pane(k), place(k)))
+            .map(|k| (OnCanvas::Pane(k), c.place(k)))
             .collect();
         if c.overlay.is_some() && self.overlay_pane().is_none() {
             out.push((OnCanvas::Overlay, "On top".to_owned()));
@@ -2474,6 +2494,9 @@ impl ViewerApp {
         if rects.len() > 1 && pane0_response.is_pointer_button_down_on() {
             st.compare.active = 0;
         }
+        if rects.len() > 1 {
+            paint_header(st, &ui.painter_at(rects[0]), rects[0], 0);
+        }
         let has_project = st.project.is_some();
         for (k, rect) in rects.iter().enumerate().skip(1) {
             let id = ui.scope_id().with(("compare-pane", k));
@@ -2502,9 +2525,9 @@ impl ViewerApp {
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
                     if has_project {
-                        format!("Pane {k}: drag a slide here from the list on the left")
+                        "Drag a slide here"
                     } else {
-                        format!("Pane {k}: open a project, then drag its slides here")
+                        "Open a project, then drag its slides here"
                     },
                     egui::FontId::proportional(14.0),
                     crate::theme::tokens::TEXT_WEAK,
@@ -2575,16 +2598,7 @@ impl ViewerApp {
                 foot.max.y -= workspace::ZOOM_ROOM;
             }
             draw_scale_bar(&painter, foot, &info, &vp);
-            // Header: slide name, link mode and expected error.
-            let header = pane_header(st, k);
-            let galley =
-                painter.layout_no_wrap(header, egui::FontId::proportional(12.0), Color32::WHITE);
-            let bg = ERect::from_min_size(
-                rect.min + EVec2::splat(6.0),
-                galley.size() + EVec2::splat(6.0),
-            );
-            painter.rect_filled(bg, 3.0, Color32::from_black_alpha(160));
-            painter.galley(bg.min + EVec2::splat(3.0), galley, Color32::WHITE);
+            paint_header(st, &painter, *rect, k);
             // Landmark clicks here complete a pair.
             if st.compare.landmarks
                 && response.clicked()
@@ -2608,7 +2622,7 @@ impl ViewerApp {
                     }
                     None => {
                         st.notice = Some(Notice::news(
-                            "Click the point in pane 0 first, then the same point here.",
+                            "Click the point on the first slide, then the same point here.",
                         ));
                     }
                 }
@@ -2796,14 +2810,38 @@ fn bent_notice(pair: &str) -> String {
     )
 }
 
+/// Which slide a pane shows and how it moves, in its top left corner.
+fn paint_header(st: &State, painter: &egui::Painter, rect: ERect, k: usize) {
+    // Two lines, so that a long name never hides how far to trust the link.
+    let mut job = egui::text::LayoutJob::simple(
+        pane_header(st, k),
+        egui::FontId::proportional(12.0),
+        Color32::WHITE,
+        (rect.width() - 18.0).max(0.0),
+    );
+    job.wrap.max_rows = 3;
+    let galley = painter.layout_job(job);
+    let bg = ERect::from_min_size(
+        rect.min + EVec2::splat(6.0),
+        galley.size() + EVec2::splat(6.0),
+    );
+    painter.rect_filled(bg, 3.0, Color32::from_black_alpha(160));
+    painter.galley(bg.min + EVec2::splat(3.0), galley, Color32::WHITE);
+}
+
 fn pane_header(st: &State, k: usize) -> String {
     let name = st.name_on_canvas(OnCanvas::Pane(k)).unwrap_or_default();
     let c = &st.compare;
+    let name = format!("{}: {name}", c.place(k));
+    // How they move belongs to the others: they follow the first.
+    if k == 0 {
+        return name;
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(j) = &c.job
         && st.pane_slide_id(k).as_deref() == Some(j.moving.as_str())
     {
-        return format!("{k}: {name}  ·  {}", j.doing());
+        return format!("{name}\n{}", j.doing());
     }
     let link = match c.link {
         LinkMode::Registered => {
@@ -2812,13 +2850,17 @@ fn pane_header(st: &State, k: usize) -> String {
                 .zip(st.pane_slide_id(k))
                 .and_then(|(a, b)| c.path(&a, &b));
             path.as_ref().map_or_else(
-                || "registered: none for this pair, physical".to_owned(),
-                |p| format!("registered, {}", p.trust()),
+                || "Not registered yet, moves by position".to_owned(),
+                |p| format!("Moves by tissue, {}", p.trust()),
             )
         }
-        m => m.name().to_owned(),
+        // Said only while they do move together: the card has the rest.
+        LinkMode::Off => return name,
+        LinkMode::Screen => "Moves the same way".into(),
+        LinkMode::Physical => "Moves to the same position".into(),
+        LinkMode::Offset => "Moves along, keeping its offset".into(),
     };
-    format!("{k}: {name}  ·  link {link}")
+    format!("{name}\n{link}")
 }
 
 fn draw_cursor(painter: &egui::Painter, p: Pos2) {

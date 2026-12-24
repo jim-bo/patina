@@ -23,6 +23,8 @@ export const images = $state({
   /// { key, name (or null), scans, slides }, in name order.
   patients: [],
   error: null,
+  /// The project that isn't there, or isn't shared with this person.
+  missing: null,
 });
 
 let publicScans = null;
@@ -131,7 +133,7 @@ let asked = 0;
 /// Read what `project` holds into `images` (and `ui.slides`).
 export async function loadImages(project) {
   const mine = ++asked;
-  if (images.project !== project) Object.assign(images, { project: null, scans: [], patients: [], error: null });
+  if (images.project !== project) Object.assign(images, { project: null, scans: [], patients: [], error: null, missing: null });
   try {
     const [found, scans] = await Promise.all([
       api(`/projects/${encodeURIComponent(project)}/slides`),
@@ -153,7 +155,9 @@ export async function loadImages(project) {
     ui.slides = slides;
     Object.assign(images, { project, scans, patients: byPatient(slides, scans), error: null });
   } catch (e) {
-    if (mine === asked) images.error = String(e.message || e);
+    if (mine !== asked) return;
+    if (e.status === 404 || e.status === 403) images.missing = project;
+    else images.error = String(e.message || e);
   }
 }
 

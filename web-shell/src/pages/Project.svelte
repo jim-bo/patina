@@ -5,7 +5,7 @@
   import { href, go } from "../lib/router.svelte.js";
   import { ui } from "../lib/shell.svelte.js";
   import { images, loadImages, linkTo } from "../lib/images.svelte.js";
-  import { hasOwn, session } from "../lib/session.svelte.js";
+  import { hasOwn, publicSite, session } from "../lib/session.svelte.js";
   import { deleteProject } from "../lib/projects.svelte.js";
   import Picture from "../parts/Picture.svelte";
 
@@ -51,6 +51,13 @@
   </li>
 {/snippet}
 
+{#if images.missing === id}
+<main class="page">
+  <h1>This project isn't here</h1>
+  <p role="alert">It may have been removed, or it isn't shared with you.</p>
+  <p><a class="button primary" href={href.home()}>{publicSite() && !hasOwn() ? "All examples" : "Home"}</a></p>
+</main>
+{:else}
 <main class="page">
   <h1>{project?.name ?? "Project"}</h1>
   {#if project?.description}<p class="muted">{project.description}</p>{/if}
@@ -101,6 +108,7 @@
     {/each}
   {/if}
 </main>
+{/if}
 
 <style>
   .patient { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }

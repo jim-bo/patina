@@ -83,9 +83,18 @@
   const to = (c, v) => Math.sqrt(Math.max(0, v) / top(c)) * 1000;
   const from = (c, p) => (p / 1000) ** 2 * top(c);
   const set = (c, args) => change("image.set-channel", { index: c.i, ...args });
-  function range(c, which, p) {
-    let v = from(c, +p);
-    v = which === "min" ? Math.min(v, c.max - 1e-3) : Math.max(v, c.min + 1e-3);
+  // Where the two handles lie on each other, the first move says which is
+  // meant: down is black, up is full colour (as in the Mac app).
+  let held = null;
+  const hold = (c) => (held = { meet: to(c, c.max) - to(c, c.min) < 20, which: null });
+  function range(c, end, input) {
+    let v = from(c, +input.value);
+    if (held?.meet) held.which ??= +input.value < to(c, c.min) - 3 ? "min" : +input.value > to(c, c.max) + 3 ? "max" : null;
+    const which = held?.meet ? held.which : end;
+    if (which) v = which === "min" ? Math.min(v, c.max - 1e-3) : Math.max(v, c.min + 1e-3);
+    // Each stands where its number is, also when held back by the other.
+    input.value = to(c, which === end ? v : c[end]);
+    if (!which) return;
     soon(`${c.i}${which}`, () => set(c, { [which]: v }));
   }
   const fmt = (x) => (Math.abs(x) >= 100 ? Math.round(x).toLocaleString() : Number(x).toFixed(2));
@@ -110,8 +119,8 @@
           <button class="icon" aria-label="Hide {c.name}" title="Hide {c.name}" onclick={() => set(c, { visible: false })}><Icon name="eye" /></button>
         </div>
         <div class="range" style:--c={c.color} style:--a="{to(c, c.min) / 10}%" style:--b="{to(c, c.max) / 10}%">
-          <input type="range" min="0" max="1000" value={to(c, c.min)} aria-label="{c.name}: black at" aria-valuetext={fmt(c.min)} oninput={(e) => range(c, "min", e.currentTarget.value)} />
-          <input type="range" min="0" max="1000" value={to(c, c.max)} aria-label="{c.name}: full colour at" aria-valuetext={fmt(c.max)} oninput={(e) => range(c, "max", e.currentTarget.value)} />
+          <input type="range" min="0" max="1000" value={to(c, c.min)} aria-label="{c.name}: black at" aria-valuetext={fmt(c.min)} onpointerdown={() => hold(c)} onpointerup={() => (held = null)} oninput={(e) => range(c, "min", e.currentTarget)} />
+          <input type="range" min="0" max="1000" value={to(c, c.max)} aria-label="{c.name}: full colour at" aria-valuetext={fmt(c.max)} onpointerdown={() => hold(c)} onpointerup={() => (held = null)} oninput={(e) => range(c, "max", e.currentTarget)} />
         </div>
         <!-- The same words as the Mac app (`channels_ui.rs`). -->
         <div class="ends">

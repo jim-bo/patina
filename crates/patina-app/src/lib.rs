@@ -33,6 +33,7 @@ mod guide;
 mod help;
 mod home_ui;
 mod icons;
+mod in_page;
 #[cfg(not(target_arch = "wasm32"))]
 mod keychain;
 mod layer_info;

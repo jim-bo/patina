@@ -62,7 +62,8 @@ a slide review is running). The task's contents are in one card on the
 left; the selected annotation's name, class, size and the cells inside it
 float on the right. The project's slides run along the bottom, the
 overview and zoom sit bottom right, and **Find anything** (Ctrl+K or ⌘K)
-at the top right searches every command, slide and annotation. The canvas
+at the top right searches slides, annotations and every command that works
+here; what needs the Mac app is grey and says so. The canvas
 is told which edges the cards cover (`view.insets`), so fitting and going
 to an annotation centre in the part you can see.
 

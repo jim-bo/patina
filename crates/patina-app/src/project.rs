@@ -351,6 +351,17 @@ pub struct Words {
 }
 
 impl Session {
+    /// Ask whether to take the slides picked in the list out of the project.
+    /// Nothing where none are, or where this person may not.
+    pub fn ask_to_remove_selected(&mut self) {
+        if self.ui.tab == crate::project_tabs::Tab::Slides
+            && !self.selection.is_empty()
+            && self.check(patina_core::Action::Organise).is_ok()
+        {
+            self.ui.confirm_remove = Some(self.selection.clone());
+        }
+    }
+
     /// The browser's words for this session.
     pub fn words(&self) -> Words {
         if self.library_view {
