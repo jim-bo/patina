@@ -221,6 +221,10 @@ pub struct ProviderConfig {
     /// to write to.
     #[serde(default)]
     pub allowed_emails_help: String,
+    /// Server administrators, by their whole e-mail addresses, which the
+    /// provider has to confirm. For one that sends no groups, such as Google.
+    #[serde(default)]
+    pub admins: Vec<String>,
     /// The confirmed e-mail address says who someone is, not the provider's
     /// id for them. For a provider that itself offers several ways in, such
     /// as Google or an e-mailed code, and gives a person one id for each.
@@ -699,8 +703,23 @@ fn parse_role(s: Option<&str>) -> Result<GroupRole, String> {
     }
 }
 
+/// What a sign-in is given: by the mapping rules, and by its address.
+pub fn granted(cfg: &ProviderConfig, id: &Identity) -> Grants {
+    let mut out = grants(&cfg.map, &id.groups);
+    out.admin |= (id.email.as_deref()).is_some_and(|m| email_allowed(&cfg.admins, m));
+    out
+}
+
 /// Check a provider's rules when the server starts.
 pub fn check_rules(cfg: &ProviderConfig) -> Result<(), String> {
+    // `@institution.org` here would make everyone there an administrator.
+    let whole = |a: &String| split_email(a).is_some_and(|(who, _)| !who.is_empty());
+    if let Some(a) = cfg.admins.iter().find(|a| !whole(a)) {
+        return Err(format!(
+            "provider {}: admins: {a:?} is not a person's whole e-mail address",
+            cfg.id
+        ));
+    }
     if let Some(a) = cfg.allowed_emails.iter().find(|a| split_email(a).is_none()) {
         return Err(format!(
             "provider {}: allowed_emails: {a:?} is neither @institution.org nor an address",
@@ -783,6 +802,28 @@ pub fn grants(rules: &[MapRule], values: &[String]) -> Grants {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn administrators_by_confirmed_address() {
+        let p = provider(r#"admins = ["Jo@hospital.org"]"#);
+        check_rules(&p).unwrap();
+        let admin = |claims| granted(&p, &identity(&p, "i".into(), "1".into(), &claims)).admin;
+        assert!(admin(
+            json!({"email": "jo@hospital.org", "email_verified": true})
+        ));
+        for no in [
+            json!({"email": "jo@hospital.org", "email_verified": false}),
+            json!({"email": "jo@hospital.org"}),
+            json!({"email": "al@hospital.org", "email_verified": true}),
+            json!({"groups": ["jo@hospital.org"]}),
+        ] {
+            assert!(!admin(no));
+        }
+        for bad in ["@hospital.org", "jo"] {
+            let e = check_rules(&provider(&format!("admins = [{bad:?}]"))).unwrap_err();
+            assert!(e.contains("admins"), "{e}");
+        }
+    }
 
     fn provider(map: &str) -> ProviderConfig {
         let text = format!(

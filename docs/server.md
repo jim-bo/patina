@@ -181,9 +181,10 @@ people and projects, the projects' contents, the job list and the access log.
 It is meant for places that keep no files, such as Google Cloud Run, and for
 institutions that run their databases centrally
 ([on premise](on-premise.md#where-the-records-are-kept)). The desktop app and
-most servers do not need it. It is new: the storage tests pass on all three, but
-**no whole server has run on Firestore yet**, so do not keep anything there that
-you can't lose.
+most servers do not need it. It is new: the storage tests pass on all three, and
+servers on Firestore passed short trials on Google Cloud, but **none has been in
+use there yet**, so do not keep anything in it that you can't lose.
+[A script](google-cloud.md) sets one up.
 
 Build the server with it, and add the section to `server.toml`:
 
@@ -191,7 +192,7 @@ Build the server with it, and add the section to `server.toml`:
 cargo build --release -p patina-server --features firestore    # or postgres
 ```
 
-The published server image has `postgres` in it.
+The published server image has both in it.
 
 ```toml
 [database]
@@ -235,7 +236,7 @@ shared = "/shared"                 # models and de-identified copies; without it
   server need it to be the same one, at the same path: a network share, or on
   Cloud Run [a bucket mounted as a folder](https://docs.cloud.google.com/run/docs/configuring/services/cloud-storage-volume-mounts).
   Mount a bucket, or a folder of one, that holds nothing else, and keep it
-  private. Not yet tried on Google. `deploy/backup.sh` copies the data folder only,
+  private. `deploy/backup.sh` copies the data folder only,
   so back up a `shared` folder outside it as well.
 - **Slides stay where they are.** One that is de-identified has to be a file that
   the server can open, such as in a mounted bucket.
