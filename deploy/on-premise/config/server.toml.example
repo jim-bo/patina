@@ -1,0 +1,47 @@
+# Settings of an on-premise Patina server. setup.sh copies this to
+# server.toml and fills in the address. docs/server.md, docs/sign-in.md and
+# docs/storage.md explain every setting. After a change:
+#   docker compose restart patina worker
+
+[server]
+public_url = "https://PATINA_ADDRESS"
+# Turn this on before patient data goes in; it needs the single sign-on below.
+# What is still missing: docker compose run --rm patina phi-mode
+# phi_mode = true
+
+# The institution's sign-in. The provider needs the redirect address
+# <public_url>/api/v1/auth/oidc/callback. Put the client secret in
+# secrets/server/oidc.secret, readable by user 10001.
+# [[auth.oidc]]
+# id = "institution"
+# label = "Sign in with your work account"
+# issuer = "https://sso.example.org/realms/main"
+# client_id = "patina"
+# client_secret_file = "/secrets/oidc.secret"
+# groups_claim = "groups"
+# ca_file = "/trust/ca.crt"      # only for a provider with an in-house CA
+
+# The folder SLIDES_DIR in .env, read-only. "auto": jobs run on a worker when
+# there is one, otherwise on the server.
+[[storage]]
+name = "slides"
+kind = "posix"
+root = "/slides"
+description = "Slides"
+data_class = "identified"
+jobs = "auto"
+
+# A bucket: on site (any store with the S3 API) or in a cloud. What is looked
+# at is kept in CACHE_DIR, so the second look does not leave the building. The
+# key file (docs/storage.md) goes in secrets/storage/, which the server and
+# the workers both read; ./setup.sh again makes it readable for them.
+# [[storage]]
+# name = "research-bucket"
+# kind = "s3"
+# endpoint = "https://s3.example.org"
+# bucket = "slides"
+# credentials_file = "/storage-keys/bucket.key"
+# data_class = "deidentified"
+
+[jobs]
+workers = ["svc-worker"]
