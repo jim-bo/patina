@@ -27,6 +27,7 @@ pub const EVERY: &str = "*";
 const KINDS: &[(&str, &str)] = &[
     ("region", "Marks an area of tissue"),
     ("cell", "Marks single cells"),
+    ("spot", "Marks single spots that are not one type of cell"),
     (
         "cut-out",
         "Cut out of another outline, not a type of tissue",
@@ -54,8 +55,9 @@ pub struct Label {
     pub id: String,
     /// The class people see.
     pub label: String,
-    /// What one shape stands for: `region`, `cell`, `cut-out`, `frame` or
-    /// `other`. The last three are not types of tissue and have no term.
+    /// What one shape stands for: `region`, `cell`, `spot`, `cut-out`,
+    /// `frame` or `other`. All but the first two are not types of tissue or
+    /// cell and have no term.
     pub kind: String,
     /// Its colour (`rrggbb`).
     pub color: String,
@@ -72,6 +74,11 @@ impl Label {
     /// Whether it names a type of tissue or cell.
     pub fn is_type(&self) -> bool {
         matches!(self.kind.as_str(), "region" | "cell")
+    }
+
+    /// Whether it is put on single cells or spots, hundreds to a slide.
+    pub fn is_spot(&self) -> bool {
+        matches!(self.kind.as_str(), "cell" | "spot")
     }
 
     /// The colour as RGB.

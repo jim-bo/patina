@@ -1,0 +1,414 @@
+# The expert labels on childhood leukaemia bone marrow smears. Counted in
+# idc-index-data 26.0.0's ann_group_index: 28,459 labelled cells in 49 classes
+# on 114 slides, 16,346 cells without a label on 97 other slides, 815 regions on
+# all 246. The label is the DICOM annotation group's; the files give each a
+# standard code. The format is described in docs/reference/mappings.md.
+schema = 1
+dataset = "bonemarrowwsi-pediatricleukemia@idc-v26"
+
+[evidence.dicom]
+text = "The annotation files' own codes (Imaging Data Commons)"
+url = "https://doi.org/10.5281/zenodo.14933087"
+
+[evidence.paper]
+text = "Höfener et al. 2025, arXiv:2509.15895"
+url = "https://arxiv.org/abs/2509.15895"
+
+[[labels]]
+layer = "labelled-cells"
+source = "lymphocytic_blast"
+label = "lymphoblast"
+fit = "exact"
+meaning = "A blast of the lymphoid line, the leukaemic cell of ALL and also a normal precursor"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "lymphoid_precursor_cell"
+label = "lymphoid-precursor"
+fit = "exact"
+meaning = "An immature cell of the lymphoid line, not named more closely"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "prolymphocyte"
+label = "prolymphocyte"
+fit = "exact"
+meaning = "A lymphoid cell between lymphoblast and lymphocyte"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "lymphocyte"
+label = "lymphocyte"
+fit = "exact"
+meaning = "A mature lymphocyte"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "lymphoidocyte"
+label = "reactive-lymphocyte"
+fit = "close"
+meaning = "Published as lymphoidocyte, a lymphocyte changed by activation; the files give it the code for a reactive lymphocyte"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "plasma_cell"
+label = "plasma-cell"
+fit = "exact"
+meaning = "A plasma cell"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "myelocytic_blast"
+label = "myeloblast"
+fit = "exact"
+meaning = "A blast of the myeloid line"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "myeloid_precursor_cell"
+label = "myeloid-precursor"
+fit = "exact"
+meaning = "An immature cell of the myeloid line, not named more closely"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "unknown_blast"
+label = "blast"
+fit = "exact"
+meaning = "A blast whose line the experts could not tell"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "promyelocyte"
+label = "promyelocyte"
+fit = "exact"
+meaning = "A granulocyte precursor between myeloblast and myelocyte"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "neutrophilic_myelocyte"
+label = "neutrophilic-myelocyte"
+fit = "exact"
+meaning = "A neutrophil precursor between promyelocyte and metamyelocyte"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "neutrophilic_metamyelocyte"
+label = "neutrophilic-metamyelocyte"
+fit = "exact"
+meaning = "A neutrophil precursor between myelocyte and band form"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "neutrophilic_band"
+label = "band-neutrophil"
+fit = "exact"
+meaning = "A young neutrophil with an unsegmented nucleus"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "segmented_neutrophil"
+label = "segmented-neutrophil"
+fit = "exact"
+meaning = "A mature neutrophil with a segmented nucleus"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "degranulated_neutrophilic_myelocyte"
+label = "hypogranular-neutrophilic-myelocyte"
+fit = "narrower"
+meaning = "A neutrophilic myelocyte that has lost granules"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "degranulated_neutrophilic_metamyelocyte"
+label = "hypogranular-neutrophilic-metamyelocyte"
+fit = "narrower"
+meaning = "A neutrophilic metamyelocyte that has lost granules"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "eosinophilic_myelocyte"
+label = "eosinophilic-myelocyte"
+fit = "exact"
+meaning = "An eosinophil precursor between promyelocyte and metamyelocyte"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "eosinophilic_metamyelocyte"
+label = "eosinophilic-metamyelocyte"
+fit = "exact"
+meaning = "An eosinophil precursor between myelocyte and band form"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "eosinophilic_band"
+label = "band-eosinophil"
+fit = "exact"
+meaning = "A young eosinophil with an unsegmented nucleus"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "segmented_eosinophil"
+label = "segmented-eosinophil"
+fit = "exact"
+meaning = "A mature eosinophil with a segmented nucleus"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "basophilic_myelocyte"
+label = "basophilic-myelocyte"
+fit = "exact"
+meaning = "A basophil precursor between promyelocyte and metamyelocyte"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "basophilic_metamyelocyte"
+label = "basophilic-metamyelocyte"
+fit = "exact"
+meaning = "A basophil precursor between myelocyte and band form"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "basophilic_band"
+label = "band-basophil"
+fit = "exact"
+meaning = "A young basophil with an unsegmented nucleus"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "segmented_basophil"
+label = "segmented-basophil"
+fit = "exact"
+meaning = "A mature basophil with a segmented nucleus"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "monocytic_blast"
+label = "monoblast"
+fit = "exact"
+meaning = "A blast of the monocytic line"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "promonocyte"
+label = "promonocyte"
+fit = "exact"
+meaning = "A monocyte precursor between monoblast and monocyte"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "monocyte"
+label = "monocyte"
+fit = "exact"
+meaning = "A mature monocyte"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "macrophage"
+label = "macrophage"
+fit = "exact"
+meaning = "A macrophage"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "pseudo_gaucher_cell"
+label = "pseudo-gaucher-cell"
+fit = "exact"
+meaning = "A macrophage that looks like a Gaucher cell in someone without Gaucher disease"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "proerythroblast"
+label = "proerythroblast"
+fit = "exact"
+meaning = "The earliest red cell precursor that can be told by eye"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "basophilic_erythroblast"
+label = "basophilic-erythroblast"
+fit = "exact"
+meaning = "A red cell precursor after the proerythroblast"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "polychromatic_erythroblast"
+label = "polychromatic-erythroblast"
+fit = "exact"
+meaning = "A red cell precursor after the basophilic erythroblast"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "orthochromatic_erythroblast"
+label = "orthochromatic-erythroblast"
+fit = "exact"
+meaning = "The last red cell precursor that still has a nucleus"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "erythrocyte"
+label = "erythrocyte"
+fit = "exact"
+meaning = "A red blood cell; only some were boxed"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "promegakaryocyte"
+label = "promegakaryocyte"
+fit = "exact"
+meaning = "A megakaryocyte precursor"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "megakaryocyte"
+label = "megakaryocyte"
+fit = "exact"
+meaning = "The large cell that platelets come from"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "micromegakaryocyte"
+label = "micromegakaryocyte"
+fit = "exact"
+meaning = "An abnormally small megakaryocyte"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "thrombocyte"
+label = "platelet"
+fit = "exact"
+meaning = "A platelet; only some were boxed"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "giant_platelet"
+label = "giant-platelet"
+fit = "exact"
+meaning = "An abnormally large platelet"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "mitosis"
+label = "mitotic-cell"
+fit = "exact"
+meaning = "A cell in mitosis, whatever its type"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "smudge_cell"
+label = "smudge-cell"
+fit = "exact"
+meaning = "A cell crushed while the smear was made; its type can't be told"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "thrombocyte_aggregate"
+label = "platelet-clump"
+meaning = "Several platelets stuck together"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "phagocytosis"
+label = "phagocytosis"
+meaning = "A cell that has taken up another cell or its remains"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "damaged_cell"
+label = "damaged-cell"
+meaning = "A cell too damaged to name its type"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "neutrophil_extracellular_trap"
+label = "neutrophil-extracellular-trap"
+meaning = "Threads of DNA that a neutrophil has thrown out"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "spicule"
+label = "spicule"
+meaning = "A particle of bone marrow in the smear"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "artifact"
+label = "artifact"
+meaning = "Something in the picture that is not a cell, such as stain or dirt"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "technically_unfit"
+label = "unusable-picture"
+meaning = "The picture of this box is not good enough to name what it shows"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "labelled-cells"
+source = "no_consensus_found"
+label = "no-agreed-label"
+meaning = "The experts could not agree on one type for this cell"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "unlabelled-cells"
+source = "haematological_structure"
+label = "cell"
+fit = "narrower"
+meaning = "One box per cell, mostly white blood cells; nobody named its type"
+evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "regions"
+source = "region_of_interest"
+label = "region-of-interest"
+meaning = "An area where the cells lie side by side, chosen for labelling; most cells outside it have no box"
+evidence = ["dicom", "paper"]

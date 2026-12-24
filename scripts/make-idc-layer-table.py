@@ -6,6 +6,13 @@ matched to the slides of a catalog entry by slide barcode.
     python3 scripts/make-idc-layer-table.py tcga_uvm pan_cancer_nuclei_seg_dicom \
         catalog/tables/tcga-uvm-nuclei.tsv
 
+Annotations a collection came with belong to no analysis result: give "-" for
+it, and the series description when the collection has several kinds:
+
+    python3 scripts/make-idc-layer-table.py bonemarrowwsi_pediatricleukemia - \
+        catalog/tables/bonemarrowwsi-pediatricleukemia-regions.tsv \
+        "Monolayer regions of interest for cell classification"
+
 One row per DICOM annotation (ANN) series: its folder in s3://idc-open-data
 (`series`), the patient (`case`), the slide's container id (`slide`, which is
 the GDC slide barcode, so it matches the TCGA entries' slide names), the
@@ -87,6 +94,7 @@ def checks(result):
 
 def main():
     collection, result, out = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+    kind = sys.argv[4] if len(sys.argv) > 4 else None
     sm, ann, groups = (
         artifact("sm_index.parquet"),
         artifact("ann_index.parquet"),
@@ -103,18 +111,20 @@ def main():
         join '{groups}' g on g.SeriesInstanceUID = i.SeriesInstanceUID
         join '{sm}' s on s.SeriesInstanceUID = a.referenced_SeriesInstanceUID
         join '{idx}' im on im.SeriesInstanceUID = a.referenced_SeriesInstanceUID
-        where i.collection_id = '{collection}' and i.analysis_result_id = '{result}'
-          and i.Modality = 'ANN'
+        where i.collection_id = '{collection}' and i.Modality = 'ANN'
+          and i.analysis_result_id is not distinct from $result
+          and ($kind is null or i.SeriesDescription = $kind)
         group by all
         order by i.PatientID, s.ContainerIdentifier, i.crdc_series_uuid
-    """).fetchall()
+    """, params={"result": None if result == "-" else result, "kind": kind}).fetchall()
     with concurrent.futures.ThreadPoolExecutor(16) as ex:
         sizes = list(ex.map(folder_size, [r[0] for r in rows]))
     checked = checks(result)
     with out.open("w") as f:
         f.write(
-            f"# IDC collection {collection}, analysis result {result}, "
-            f"idc-index-data {VERSION}\n"
+            f"# IDC collection {collection}, "
+            + (f"analysis result {result}, " if result != "-" else f"{kind}, ")
+            + f"idc-index-data {VERSION}\n"
         )
         f.write("\t".join(COLUMNS) + "\n")
         for r, size in zip(rows, sizes):

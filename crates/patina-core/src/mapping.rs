@@ -38,6 +38,10 @@ const MARKERS: &str = include_str!("../../../catalog/lists/markers.toml");
 /// Every file in `catalog/mappings/` (a test checks none is missing).
 const MAPPINGS: &[(&str, &str)] = &[
     (
+        "bonemarrowwsi-pediatricleukemia.toml",
+        include_str!("../../../catalog/mappings/bonemarrowwsi-pediatricleukemia.toml"),
+    ),
+    (
         "camelyon16.toml",
         include_str!("../../../catalog/mappings/camelyon16.toml"),
     ),

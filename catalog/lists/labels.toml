@@ -7,6 +7,7 @@
 #
 #   region   an area of tissue
 #   cell     one cell or its nucleus
+#   spot     one spot that is not one type of cell, such as an artifact
 #   cut-out  a part taken out of another outline; not a tissue type
 #   frame    where the labelling was done; not a tissue type
 #   other    everything the other labels leave over; not a tissue type
@@ -127,6 +128,411 @@ color = "ffc800"
 system = "SNOMED CT"
 term = "Nucleus"
 code = "84640000"
+
+# Blood and bone marrow cells, each line in shades of one colour: lymphoid
+# purple, neutrophils green, eosinophils brown to orange, basophils blue,
+# monocytes yellow, red cells dark red to pink, platelets teal. SNOMED CT codes
+# are the ones in the bone marrow dataset's own files; the two band forms it
+# codes in LOINC have Cell Ontology terms here.
+
+[[labels]]
+id = "lymphoblast"
+label = "Lymphoblast"
+kind = "cell"
+color = "e6194b"
+system = "SNOMED CT"
+term = "Lymphoblast"
+code = "15433008"
+
+[[labels]]
+id = "lymphoid-precursor"
+label = "Lymphoid precursor"
+kind = "cell"
+color = "c77dff"
+system = "SNOMED CT"
+term = "Lymphoid precursor cell"
+code = "127910003"
+
+[[labels]]
+id = "prolymphocyte"
+label = "Prolymphocyte"
+kind = "cell"
+color = "9d4edd"
+system = "SNOMED CT"
+term = "Prolymphocyte"
+code = "19394005"
+
+[[labels]]
+id = "reactive-lymphocyte"
+label = "Reactive lymphocyte"
+kind = "cell"
+color = "5a189a"
+system = "NCI Thesaurus"
+term = "Reactive Lymphocyte"
+code = "C12847"
+
+[[labels]]
+id = "plasma-cell"
+label = "Plasma cell"
+kind = "cell"
+color = "e0aaff"
+system = "SNOMED CT"
+term = "Plasma cell"
+code = "113335003"
+
+[[labels]]
+id = "myeloblast"
+label = "Myeloblast"
+kind = "cell"
+color = "ff6d00"
+system = "SNOMED CT"
+term = "Myeloblast"
+code = "15622002"
+
+[[labels]]
+id = "myeloid-precursor"
+label = "Myeloid precursor"
+kind = "cell"
+color = "ff9e5e"
+system = "SNOMED CT"
+term = "Myeloid precursor cell"
+code = "127914007"
+
+[[labels]]
+id = "blast"
+label = "Blast, type not stated"
+kind = "cell"
+color = "ff8fa3"
+system = "SNOMED CT"
+term = "Blast cell"
+code = "312256009"
+
+[[labels]]
+id = "promyelocyte"
+label = "Promyelocyte"
+kind = "cell"
+color = "004b23"
+system = "SNOMED CT"
+term = "Promyelocyte"
+code = "43446009"
+
+[[labels]]
+id = "neutrophilic-myelocyte"
+label = "Neutrophilic myelocyte"
+kind = "cell"
+color = "007200"
+system = "SNOMED CT"
+term = "Neutrophilic myelocyte"
+code = "4717004"
+
+[[labels]]
+id = "neutrophilic-metamyelocyte"
+label = "Neutrophilic metamyelocyte"
+kind = "cell"
+color = "38b000"
+system = "SNOMED CT"
+term = "Neutrophilic metamyelocyte"
+code = "50134008"
+
+[[labels]]
+id = "band-neutrophil"
+label = "Band neutrophil"
+kind = "cell"
+color = "70e000"
+system = "SNOMED CT"
+term = "Band neutrophil"
+code = "702697008"
+
+[[labels]]
+id = "segmented-neutrophil"
+label = "Segmented neutrophil"
+kind = "cell"
+color = "2dc653"
+system = "SNOMED CT"
+term = "Segmented neutrophil"
+code = "80153006"
+
+[[labels]]
+id = "hypogranular-neutrophilic-myelocyte"
+label = "Hypogranular neutrophilic myelocyte"
+kind = "cell"
+color = "6a994e"
+system = "SNOMED CT"
+term = "Hypogranular white blood cell"
+code = "250292003"
+
+[[labels]]
+id = "hypogranular-neutrophilic-metamyelocyte"
+label = "Hypogranular neutrophilic metamyelocyte"
+kind = "cell"
+color = "a7c957"
+system = "NCI Thesaurus"
+term = "Neutrophil with Cytoplasmic Hypogranularity"
+code = "C37174"
+
+[[labels]]
+id = "eosinophilic-myelocyte"
+label = "Eosinophilic myelocyte"
+kind = "cell"
+color = "9c4a00"
+system = "SNOMED CT"
+term = "Eosinophilic myelocyte"
+code = "90961003"
+
+[[labels]]
+id = "eosinophilic-metamyelocyte"
+label = "Eosinophilic metamyelocyte"
+kind = "cell"
+color = "bc6c25"
+system = "SNOMED CT"
+term = "Eosinophilic metamyelocyte"
+code = "80036001"
+
+[[labels]]
+id = "band-eosinophil"
+label = "Band eosinophil"
+kind = "cell"
+color = "dda15e"
+system = "Cell Ontology"
+term = "band form eosinophil"
+code = "CL:0000774"
+
+[[labels]]
+id = "segmented-eosinophil"
+label = "Segmented eosinophil"
+kind = "cell"
+color = "f48c06"
+system = "SNOMED CT"
+term = "Eosinophil, segmented"
+code = "14793004"
+
+[[labels]]
+id = "basophilic-myelocyte"
+label = "Basophilic myelocyte"
+kind = "cell"
+color = "03045e"
+system = "SNOMED CT"
+term = "Basophilic myelocyte"
+code = "17295002"
+
+[[labels]]
+id = "basophilic-metamyelocyte"
+label = "Basophilic metamyelocyte"
+kind = "cell"
+color = "023e8a"
+system = "SNOMED CT"
+term = "Basophilic metamyelocyte"
+code = "63369000"
+
+[[labels]]
+id = "band-basophil"
+label = "Band basophil"
+kind = "cell"
+color = "0077b6"
+system = "Cell Ontology"
+term = "band form basophil"
+code = "CL:0000770"
+
+[[labels]]
+id = "segmented-basophil"
+label = "Segmented basophil"
+kind = "cell"
+color = "3a5cff"
+system = "SNOMED CT"
+term = "Basophil, segmented"
+code = "30061004"
+
+[[labels]]
+id = "monoblast"
+label = "Monoblast"
+kind = "cell"
+color = "b08900"
+system = "SNOMED CT"
+term = "Monoblast"
+code = "53945006"
+
+[[labels]]
+id = "promonocyte"
+label = "Promonocyte"
+kind = "cell"
+color = "d4a017"
+system = "SNOMED CT"
+term = "Promonocyte"
+code = "1075005"
+
+[[labels]]
+id = "macrophage"
+label = "Macrophage"
+kind = "cell"
+color = "ffe14d"
+system = "SNOMED CT"
+term = "Macrophage"
+code = "58986001"
+
+[[labels]]
+id = "pseudo-gaucher-cell"
+label = "Pseudo-Gaucher cell"
+kind = "cell"
+color = "e9d8a6"
+system = "SNOMED CT"
+term = "Gaucher-like cell"
+code = "59870003"
+
+[[labels]]
+id = "proerythroblast"
+label = "Proerythroblast"
+kind = "cell"
+color = "6a040f"
+system = "SNOMED CT"
+term = "Proerythroblast"
+code = "16671004"
+
+[[labels]]
+id = "basophilic-erythroblast"
+label = "Basophilic erythroblast"
+kind = "cell"
+color = "9d0208"
+system = "SNOMED CT"
+term = "Basophilic erythroblast"
+code = "464005"
+
+[[labels]]
+id = "polychromatic-erythroblast"
+label = "Polychromatic erythroblast"
+kind = "cell"
+color = "b5446e"
+system = "SNOMED CT"
+term = "Polychromatophilic erythroblast"
+code = "16779009"
+
+[[labels]]
+id = "orthochromatic-erythroblast"
+label = "Orthochromatic erythroblast"
+kind = "cell"
+color = "d67ba8"
+system = "SNOMED CT"
+term = "Orthochromic erythroblast"
+code = "113334004"
+
+[[labels]]
+id = "erythrocyte"
+label = "Erythrocyte"
+kind = "cell"
+color = "ff4d9e"
+system = "SNOMED CT"
+term = "Erythrocyte"
+code = "41898006"
+
+[[labels]]
+id = "promegakaryocyte"
+label = "Promegakaryocyte"
+kind = "cell"
+color = "005f73"
+system = "SNOMED CT"
+term = "Promegakaryocyte"
+code = "50284009"
+
+[[labels]]
+id = "megakaryocyte"
+label = "Megakaryocyte"
+kind = "cell"
+color = "0a9396"
+system = "SNOMED CT"
+term = "Megakaryocyte"
+code = "23592000"
+
+[[labels]]
+id = "micromegakaryocyte"
+label = "Micromegakaryocyte"
+kind = "cell"
+color = "4fb3bf"
+system = "SNOMED CT"
+term = "Micromegakaryocyte"
+code = "33196003"
+
+[[labels]]
+id = "platelet"
+label = "Platelet"
+kind = "cell"
+color = "48cae4"
+system = "SNOMED CT"
+term = "Thrombocyte"
+code = "16378004"
+
+[[labels]]
+id = "giant-platelet"
+label = "Giant platelet"
+kind = "cell"
+color = "00b4d8"
+system = "SNOMED CT"
+term = "Giant platelet"
+code = "44687006"
+
+[[labels]]
+id = "mitotic-cell"
+label = "Dividing cell"
+kind = "cell"
+color = "ff00ff"
+system = "SNOMED CT"
+term = "Mitotic cell"
+code = "75167008"
+
+[[labels]]
+id = "smudge-cell"
+label = "Smudge cell"
+kind = "cell"
+color = "8d99ae"
+system = "SNOMED CT"
+term = "Smudge cell"
+code = "34717007"
+
+[[labels]]
+id = "platelet-clump"
+label = "Platelet clump"
+kind = "spot"
+color = "90e0ef"
+
+[[labels]]
+id = "phagocytosis"
+label = "Phagocytosis"
+kind = "spot"
+color = "ffd166"
+
+[[labels]]
+id = "damaged-cell"
+label = "Damaged cell"
+kind = "spot"
+color = "6c757d"
+
+[[labels]]
+id = "neutrophil-extracellular-trap"
+label = "Neutrophil extracellular trap"
+kind = "spot"
+color = "76c893"
+
+[[labels]]
+id = "spicule"
+label = "Marrow spicule"
+kind = "spot"
+color = "a98467"
+
+[[labels]]
+id = "artifact"
+label = "Artifact"
+kind = "spot"
+color = "495057"
+
+[[labels]]
+id = "unusable-picture"
+label = "Picture not usable"
+kind = "spot"
+color = "a09ebb"
+
+[[labels]]
+id = "no-agreed-label"
+label = "No agreed label"
+kind = "spot"
+color = "212529"
 
 [[labels]]
 id = "exclusion"
