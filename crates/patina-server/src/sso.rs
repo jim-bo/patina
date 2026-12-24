@@ -359,20 +359,24 @@ impl Server {
             .await;
             return Err("Your account is not in a group allowed to use this server.".into());
         }
-        if !cfg.allowed_emails.is_empty() {
-            let refused = match &id.email {
-                None => Some((
+        let subject = oidc::subject(cfg, id);
+        if !cfg.allowed_emails.is_empty() || subject.is_none() {
+            let listed = |m: &str| {
+                cfg.allowed_emails.is_empty() || oidc::email_allowed(&cfg.allowed_emails, m)
+            };
+            let refused = match (&id.email, &subject) {
+                (None, _) | (_, None) => Some((
                     "no confirmed e-mail address",
                     format!("{pid} sent no confirmed e-mail address for your account."),
                 )),
-                Some(m) if !oidc::email_allowed(&cfg.allowed_emails, m) => Some((
+                (Some(m), _) if !listed(m) => Some((
                     "e-mail address not allowed",
                     format!(
                         "{m} can't sign in here: neither the address nor its institution is on \
                          this server's list yet."
                     ),
                 )),
-                Some(_) => None,
+                _ => None,
             };
             if let Some((reason, message)) = refused {
                 audit(
@@ -387,9 +391,10 @@ impl Server {
                     .to_owned());
             }
         }
+        let subject = subject.expect("refused above without one");
         let user = match self
             .db
-            .user_by_oidc(&id.issuer, &id.subject)
+            .user_by_oidc(&id.issuer, &subject)
             .await
             .map_err(e)?
         {
@@ -404,7 +409,10 @@ impl Server {
                 return Err("This Patina account is disabled.".into());
             }
             Some(u) => {
-                if !id.name.is_empty() && id.name != u.display_name {
+                // A sign-in by e-mailed code has no name to give but the
+                // address.
+                let named = !id.name.is_empty() && Some(&id.name) != id.email.as_ref();
+                if named && id.name != u.display_name {
                     self.db.set_display_name(u.id, &id.name).await.map_err(e)?;
                 }
                 u
@@ -436,14 +444,14 @@ impl Server {
                     .await
                     .map_err(e)?;
                 self.db
-                    .link_oidc(u.id, &id.issuer, &id.subject)
+                    .link_oidc(u.id, &id.issuer, &subject)
                     .await
                     .map_err(e)?;
                 audit(
                     pid,
                     "user_create",
                     Some(&login),
-                    json!({ "provider": pid, "subject": id.subject }),
+                    json!({ "provider": pid, "subject": subject }),
                 )
                 .await;
                 u

@@ -407,6 +407,7 @@ fn provider(id: &str, issuer: &str) -> ProviderConfig {
         required_groups: Vec::new(),
         allowed_emails: Vec::new(),
         allowed_emails_help: String::new(),
+        one_account_per_email: false,
         sync_on_login: true,
         ca_file: None,
         map: Vec::new(),

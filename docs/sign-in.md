@@ -65,6 +65,7 @@ Every key of a provider block:
 | `required_groups` | none | Only people with one of these values in the groups claim may sign in |
 | `allowed_emails` | none | Only people whose e-mail address the provider has confirmed and this list names may sign in (below) |
 | `allowed_emails_help` | none | What someone left out is told to do, such as whom to write to |
+| `one_account_per_email` | `false` | A person is their confirmed e-mail address, not the provider's id for them (below) |
 | `sync_on_login` | `true` | Each sign-in re-applies the mapping (see below) |
 | `ca_file` | system trust store | A PEM CA certificate for a provider with an in-house CA |
 | `map` | none | Group mapping rules (below) |
@@ -96,6 +97,13 @@ allowed_emails_help = "To add your institution, write to help@example.org."
   account to end it at once.
 - Someone left out gets no account, and `login_refused` goes into the audit
   log.
+
+A service such as Auth0 can offer several ways in, such as Google or an
+e-mailed code, and gives the same person another id for each. With
+`one_account_per_email = true` both open one Patina account. Set it before
+anyone signs in: accounts made without it are not found by address. Use it
+only where every way in proves that the address is the person's, and where
+addresses are not handed on to someone else, who would get the account too.
 
 ## Mapping groups
 
