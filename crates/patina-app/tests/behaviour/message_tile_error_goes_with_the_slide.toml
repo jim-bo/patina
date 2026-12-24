@@ -1,0 +1,10 @@
+rule = "MSG-5"
+title = "The message about a damaged slide goes when another slide is opened"
+start = "damaged-slide"
+
+[[steps]]
+see = ["Part of this slide can't be shown"]
+
+[[steps]]
+run = { command = "file.open-path", args = { target = "patina:demo" } }
+not_see = ["Part of this slide can't be shown"]

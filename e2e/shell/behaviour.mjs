@@ -1,0 +1,437 @@
+// How the browser keeps to the rules in docs/design.md: the browser's side
+// of crates/patina-app/tests/behaviour. Each behaviour below names its rule,
+// starts from a freshly opened slide and is played with a real pointer and
+// real keys in headless Chromium, against `patina serve`.
+//
+//   (cd crates/patina-app && trunk build --release)
+//   (cd web-shell && npm ci && npm run build)
+//   node e2e/shell/behaviour.mjs [target/debug/patina] [crates/patina-app/dist] [web-shell/dist] [pattern of the titles to play]
+//
+// A behaviour the browser doesn't keep to yet has a `gap` with its issue: it
+// must then fail, and the run fails on the day it doesn't, so the gap is
+// taken out here and in docs/design.md. A picture of every failure goes to
+// e2e-out/behaviour-*.png.
+import { spawn } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+
+const bin = process.argv[2] || "target/debug/patina";
+const dist = process.argv[3] || "crates/patina-app/dist";
+const shellDist = process.argv[4] || "web-shell/dist";
+const wanted = process.argv[5] || "";
+const out = "e2e-out";
+mkdirSync(out, { recursive: true });
+
+const LAPTOP = { width: 1280, height: 800 };
+const SMALL = { width: 1024, height: 640 };
+const PHONE = { width: 390, height: 844 };
+
+/// Every behaviour. `play` gets the page (see `tools` below) and throws when
+/// the rule is not kept. `slide` is the one that is open, and `size` the
+/// window.
+const BEHAVIOURS = [
+  {
+    rule: "NAV-4",
+    title: "one click in the strip opens the slide",
+    async play(t) {
+      await t.strip("H&E").click();
+      await t.until("the H&E slide is open", async () => (await t.look()).open === "H&E");
+    },
+  },
+  {
+    rule: "NAV-5",
+    title: "Back returns to the task before",
+    gap: 369,
+    async play(t) {
+      await t.task("Annotate");
+      await t.task("Cells");
+      await t.page.goBack();
+      await t.until("Annotate is the task again", async () => (await t.look()).task === "Annotate");
+    },
+  },
+  {
+    rule: "VIEW-2",
+    title: "changing task changes neither the slide nor where you are on it",
+    async play(t) {
+      await t.button("Zoom in").click();
+      await t.still();
+      const before = await t.look();
+      for (const task of ["Annotate", "Cells", "Review", "Compare", "Look"]) {
+        await t.task(task);
+        await t.still();
+        const after = await t.look();
+        same(before.open, after.open, `${task} opened another slide`);
+        same(before.view, after.view, `${task} moved the slide`);
+        same(before.annotations, after.annotations, `${task} changed the annotations`);
+      }
+    },
+  },
+  {
+    rule: "VIEW-3",
+    title: "Esc puts the tool down",
+    gap: 370,
+    async play(t) {
+      await t.task("Annotate");
+      await t.button("Rectangle").click();
+      await t.until("the tool is in hand", async () => (await t.look()).tool === "rectangle");
+      await t.page.keyboard.press("Escape");
+      await t.until("Esc put it down", async () => (await t.look()).tool === "move");
+    },
+  },
+  {
+    rule: "VIEW-3",
+    title: "leaving Annotate puts the tool down",
+    async play(t) {
+      await t.task("Annotate");
+      await t.button("Rectangle").click();
+      await t.until("the tool is in hand", async () => (await t.look()).tool === "rectangle");
+      await t.task("Look");
+      await t.until("leaving Annotate put it down", async () => (await t.look()).tool === "move");
+    },
+  },
+  {
+    rule: "UNDO-1",
+    title: "Undo takes back a shape, and Redo brings it back",
+    async play(t) {
+      await t.draw();
+      await t.button("Undo").click();
+      await t.until("the shape is gone", async () => (await t.look()).annotations === 0);
+      await t.button("Redo").click();
+      await t.until("the shape is back", async () => (await t.look()).annotations === 1);
+    },
+  },
+  {
+    rule: "PANE-2",
+    title: "a click on a slide that is already showing replaces nothing",
+    gap: 371,
+    async play(t) {
+      await t.compare();
+      const before = await t.look();
+      await t.strip("H&E").click();
+      await t.page.waitForTimeout(1500);
+      await t.still();
+      same(before.panes, (await t.look()).panes, "the click replaced a slide");
+    },
+  },
+  {
+    rule: "PANE-4",
+    title: "panes move together only while they are linked",
+    async play(t) {
+      await t.compare();
+      for (const [how, moves] of [["Each on its own", false], ["Together", true]]) {
+        await t.button(how).click();
+        await t.still();
+        const before = await t.look();
+        await t.button("Zoom in").click();
+        await t.still();
+        const after = await t.look();
+        check(before.zooms.join() !== after.zooms.join(), `${how}: nothing zoomed`);
+        const both = before.zooms.every((z, i) => z !== after.zooms[i]);
+        same(moves, both, `${how}: both slides moved is ${both}`);
+      }
+    },
+  },
+  {
+    rule: "MSG-3",
+    title: "cell detection shows that it runs, and Stop ends it with nothing changed",
+    slide: "Multiplex",
+    async play(t) {
+      await t.task("Cells");
+      await t.button("Whole slide").click();
+      await t.page.getByText(/^Finding cells/).waitFor({ timeout: 10000 });
+      await t.button("Stop").click();
+      await t.page.getByText(/^Finding cells/).waitFor({ state: "detached", timeout: 30000 });
+      same(0, (await t.look()).cells, "stopped, but cells were added");
+    },
+  },
+  {
+    rule: "MSG-4",
+    title: "an error stays until it is closed",
+    async play(t) {
+      // Asking for a second detection while one runs is refused.
+      await t.task("Cells");
+      await t.button("Whole slide").click();
+      await t.page.getByText(/^Finding cells/).waitFor();
+      await t.button("Whole slide").click();
+      const error = t.page.getByRole("alert");
+      await error.waitFor({ timeout: 10000 });
+      await t.page.waitForTimeout(14000);
+      check(await error.isVisible(), "the error went by itself");
+      await t.button("Close message").click();
+      await error.waitFor({ state: "detached", timeout: 5000 });
+    },
+  },
+  {
+    rule: "MSG-5",
+    title: "tiles that can't be read say so, and what to do",
+    gap: 372,
+    slide: "Damaged",
+    async play(t) {
+      await t.page.getByText("Part of this slide can't be shown").waitFor({ timeout: 15000 });
+    },
+  },
+  {
+    rule: "MENU-4",
+    title: "a greyed button says why in plain words",
+    async play(t) {
+      await t.task("Annotate");
+      for (const b of await t.page.locator("button:disabled:visible").all()) {
+        const [name, why] = [await nameOf(b), (await b.getAttribute("title")) ?? ""];
+        check(why && !/\b[a-z]+\.[a-z-]+\b/.test(why), `${name} is grey and says ${JSON.stringify(why)}`);
+      }
+    },
+  },
+  {
+    rule: "CTRL-3",
+    title: "each channel's Auto button names its channel",
+    gap: 373,
+    async play(t) {
+      same(0, await t.page.getByRole("button", { name: "Auto", exact: true }).count(), "buttons called just Auto");
+    },
+  },
+  ...[["a laptop", LAPTOP], ["a small laptop", SMALL], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "CTRL-3",
+    title: `every control has its own name and is in reach on ${on}`,
+    size,
+    async play(t) {
+      const wrong = [];
+      for (const task of ["Look", "Annotate", "Cells", "Compare", "Review"]) {
+        await t.task(task);
+        await t.still();
+        wrong.push(...(await controls(t.page, task)));
+      }
+      // #373, which has a behaviour of its own above.
+      const known = /button "Auto" is there twice$/;
+      same([], [...new Set(wrong)].filter((w) => !known.test(w)), "these break CTRL-3 or CTRL-4");
+    },
+  })),
+];
+
+// ---- the server, with the slides the behaviours use ----
+const web = mkdtempSync(join(tmpdir(), "patina-behaviour-web-"));
+cpSync(dist, web, { recursive: true });
+cpSync(shellDist, join(web, "shell"), { recursive: true });
+const data = mkdtempSync(join(tmpdir(), "patina-behaviour-data-"));
+const port = 7300 + Math.floor(Math.random() * 500);
+const origin = `http://127.0.0.1:${port}`;
+const models = resolve("crates/patina-analysis/tests/fixtures");
+const server = spawn(bin, ["serve", "--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--models", models], {
+  stdio: ["ignore", "pipe", "inherit"],
+});
+await new Promise((resolve, reject) => {
+  let buf = "";
+  server.stdout.on("data", (d) => {
+    buf += d;
+    if (buf.includes("Patina server on")) resolve();
+  });
+  server.on("exit", (c) => reject(new Error(`patina serve exited with ${c}`)));
+  setTimeout(() => reject(new Error("patina serve did not start")), 30000);
+});
+const token = readFileSync(join(data, "local-token"), "utf8").trim();
+async function api(method, path, body) {
+  const r = await fetch(origin + "/api/v1" + path, {
+    method,
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: body && JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
+  return r.status === 204 ? null : r.json();
+}
+const signInCode = async () => (await api("POST", "/auth/sign-in-link")).path.split("#sign-in=")[1];
+
+const damaged = join(data, "damaged.svs");
+writeFileSync(damaged, blankTiles(readFileSync("guides/slides/demo-slide-1.svs")));
+
+/// A project of its own for each behaviour, so none sees another's changes.
+async function study() {
+  const p = await api("POST", "/projects", { name: "My study" });
+  const id = p.id ?? p.info?.id;
+  const slides = {};
+  for (const [name, uri] of [["H&E", "patina:demo"], ["Multiplex", "patina:demo-multiplex"], ["Damaged", damaged]])
+    slides[name] = (await api("POST", `/projects/${id}/slides`, { name, uri })).id;
+  return { id, slides };
+}
+
+const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+const browser = await chromium.launch({ args });
+let failed = 0;
+try {
+  const queue = BEHAVIOURS.filter((b) => new RegExp(wanted).test(b.title));
+  // Three at a time: drawing in software keeps a processor busy each.
+  await Promise.all([0, 1, 2].map(async () => {
+    for (let b; (b = queue.shift()); ) if (!(await played(b))) failed++;
+  }));
+} finally {
+  await browser.close();
+  server.kill();
+  for (const d of [web, data]) rmSync(d, { recursive: true, force: true });
+}
+if (failed) {
+  console.error(`${failed} failed`);
+  process.exitCode = 1;
+}
+
+async function played(b) {
+  const context = await browser.newContext({ viewport: b.size ?? LAPTOP });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  const start = performance.now();
+  let error = null;
+  let ready = false;
+  let late;
+  try {
+    await Promise.race([
+      (async () => {
+        const t = await tools(page, b.slide ?? "Multiplex");
+        ready = true;
+        await b.play(t);
+      })(),
+      new Promise((_, no) => (late = setTimeout(no, 90000, new Error("still not done after 90 s")))),
+    ]);
+  } catch (e) {
+    error = e;
+  }
+  clearTimeout(late);
+  const what = `${b.rule}: ${b.title} (${((performance.now() - start) / 1000).toFixed(0)} s)`;
+  const kept = !error;
+  // Not getting as far as the slide is never the gap that was meant.
+  const right = b.gap && ready ? !kept : kept;
+  if (error) await page.screenshot({ path: join(out, `behaviour-${b.title.replace(/\W+/g, "-")}.png`) }).catch(() => {});
+  if (right) console.log(`${kept ? "ok " : "gap"} ${what}${kept ? "" : `, #${b.gap}: ${error.message.split("\n")[0]}`}`);
+  else if (kept) console.error(`FAILED ${what}: holds now, so take out its gap (#${b.gap}), here and in docs/design.md`);
+  else console.error(`FAILED ${what}: ${error.message}`);
+  await context.close();
+  return right;
+}
+
+/// The page with a slide open, and the ways to work it.
+async function tools(page, slide) {
+  const { id, slides } = await study();
+  await page.goto(`${origin}/app/#sign-in=${await signInCode()}`);
+  await page.getByRole("link", { name: /^My study/ }).first().waitFor({ timeout: 60000 });
+  await page.goto(`${origin}/app/#/projects/${id}`);
+  await page.getByRole("link", { name: slide }).click();
+  const named = (id) => Object.keys(slides).find((n) => String(slides[n]) === String(id));
+  const run = (command, a = {}) => page.evaluate(([c, a]) => window.patina.run(c, a), [command, a]);
+  const until = async (what, fn, timeout = 10000) => {
+    const end = Date.now() + timeout;
+    while (Date.now() < end) {
+      if (await fn().catch(() => false)) return;
+      await page.waitForTimeout(100);
+    }
+    throw new Error(`not so after ${timeout / 1000} s: ${what}`);
+  };
+  const still = () => page.evaluate(() => window.patina.call("wait"));
+  await until("the slide is open", () => page.evaluate((id) => String(window.patina?.page?.()?.place?.slide) === id, String(slides[slide])), 40000);
+  const button = (name) => page.getByRole("button", { name, exact: true }).first();
+  const tabs = page.getByRole("navigation", { name: "Task" });
+  const t = {
+    page, run, until, still, button,
+    strip: (name) => page.locator(".strip").getByRole("button", { name }),
+    async task(name) {
+      const tab = tabs.getByRole("button", { name });
+      // On a phone a second press folds the sheet.
+      if ((await tab.getAttribute("aria-pressed")) !== "true") await tab.click();
+    },
+    /// What a person would notice.
+    async look() {
+      const [p, task, c] = [await page.evaluate(() => window.patina.page()), await tabs.locator('[aria-pressed="true"]').innerText(), await run("compare.state")];
+      return {
+        open: named(p.place?.slide),
+        task: task.trim(),
+        view: p.place?.view,
+        tool: p.slide?.tool,
+        annotations: p.slide?.annotations,
+        cells: p.slide?.detections,
+        panes: c.panes.map((x) => named(x.slide)),
+        zooms: c.panes.map((x) => x.zoom),
+      };
+    },
+    async draw() {
+      await t.task("Annotate");
+      await button("Rectangle").click();
+      await until("the tool is in hand", async () => (await t.look()).tool === "rectangle");
+      const box = await page.locator("#patina").boundingBox();
+      const at = (x, y) => [box.x + box.width * x, box.y + box.height * y];
+      await page.mouse.move(...at(0.5, 0.4));
+      await page.mouse.down();
+      await page.mouse.move(...at(0.55, 0.5), { steps: 5 });
+      await page.mouse.move(...at(0.6, 0.55), { steps: 5 });
+      await page.mouse.up();
+      await until("the shape is drawn", async () => (await t.look()).annotations === 1);
+    },
+    async compare() {
+      await t.task("Compare");
+      await page.getByLabel("Compare with").selectOption({ label: "H&E" });
+      await until("two slides are up", async () => (await t.look()).panes.length === 2);
+      await still();
+    },
+  };
+  await still();
+  return t;
+}
+
+function nameOf(b) {
+  return b.evaluate((e) => e.getAttribute("aria-label") || e.innerText.trim());
+}
+
+/// What breaks CTRL-3 (a name of its own, in words) or CTRL-4 (in reach)
+/// among the controls on screen.
+function controls(page, task) {
+  return page.evaluate((task) => {
+    const wrong = [];
+    const seen = new Set();
+    for (const e of document.querySelectorAll("button, a[href], input, select, textarea")) {
+      if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height || e.closest(".sr-only")) continue;
+      const by = e.getAttribute("aria-labelledby");
+      const name = (e.getAttribute("aria-label") || (by && document.getElementById(by)?.innerText) || e.labels?.[0]?.innerText || e.innerText || e.title || "").trim().replace(/\s+/g, " ");
+      const what = `${task}: ${e.tagName.toLowerCase()} ${JSON.stringify(name)}`;
+      if (!/[a-z0-9]/i.test(name)) wrong.push(`${task}: ${e.outerHTML.slice(0, 90)} has no name`);
+      // Two of a kind in one part of the page need different names.
+      const part = e.closest("section, header, nav, [aria-label]:not(button, input, select, a)");
+      const key = `${[...document.querySelectorAll("*")].indexOf(part)} ${e.tagName} ${e.type} ${name}`;
+      if (seen.has(key)) wrong.push(`${what} is there twice`);
+      seen.add(key);
+      // What scrolls can be brought into reach.
+      let scrolls = false;
+      for (let p = e.parentElement; p; p = p.parentElement) scrolls ||= /auto|scroll/.test(getComputedStyle(p).overflow);
+      if (!scrolls && (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)) wrong.push(`${what} is out of reach`);
+    }
+    return wrong;
+  }, task);
+}
+
+/// A TIFF with the data of every tile set to zero: the file opens, and none
+/// of its picture can be read.
+function blankTiles(file) {
+  const u16 = (at) => file.readUInt16LE(at), u32 = (at) => file.readUInt32LE(at);
+  check(file.toString("latin1", 0, 2) === "II" && u16(2) === 42, "the demo slide is not the TIFF this expects");
+  for (let ifd = u32(4); ifd; ) {
+    const n = u16(ifd);
+    const tag = {};
+    for (let i = 0; i < n; i++) {
+      const at = ifd + 2 + 12 * i;
+      const [type, count] = [u16(at + 2), u32(at + 4)];
+      const size = type === 3 ? 2 : 4;
+      const from = count * size <= 4 ? at + 8 : u32(at + 8);
+      if (u16(at) === 324 || u16(at) === 325) tag[u16(at)] = Array.from({ length: count }, (_, k) => (size === 2 ? u16(from + 2 * k) : u32(from + 4 * k)));
+    }
+    tag[324]?.forEach((at, k) => file.fill(0, at, at + tag[325][k]));
+    ifd = u32(ifd + 2 + 12 * n);
+  }
+  return file;
+}
+
+function check(cond, what) {
+  if (!cond) throw new Error(what);
+}
+function same(a, b, what) {
+  check(JSON.stringify(a) === JSON.stringify(b), `${what}: ${JSON.stringify(a)}, then ${JSON.stringify(b)}`);
+}

@@ -377,6 +377,10 @@ jobs:
       - name: HTML shell end to end
         if: matrix.part == 'app and browser'
         run: timeout 900 node e2e/shell/shell.mjs target/release/patina crates/patina-app/dist crates/patina-app/dist/shell
+      # The rules in docs/design.md, in the browser.
+      - name: Expected behaviour in the browser
+        if: matrix.part == 'app and browser'
+        run: timeout 600 node e2e/shell/behaviour.mjs target/release/patina crates/patina-app/dist crates/patina-app/dist/shell
       # The HTML shell on a shared server: sign-in, guests, terms of use,
       # Home, Sign out, and the viewer's Layers tray at laptop and phone
       # sizes.

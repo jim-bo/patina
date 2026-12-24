@@ -1,0 +1,29 @@
+rule = "UNDO-2"
+title = "Removing a slide from a project asks first, and says the file is safe"
+start = "multiplex"
+
+[[steps]]
+click = "Projects"
+
+[[steps]]
+right_click = "Demo slide"
+
+[[steps]]
+click = "Remove from project…"
+expect = { slides = ["Demo multiplex", "Demo slide"] }
+see = ["Remove 1 slide from the project?", "The slide files are not touched"]
+
+[[steps]]
+key = "Escape"
+expect = { slides = ["Demo multiplex", "Demo slide"] }
+not_see = ["Remove 1 slide from the project?"]
+
+[[steps]]
+right_click = "Demo slide"
+
+[[steps]]
+click = "Remove from project…"
+
+[[steps]]
+click = "Remove"
+expect = { slides = ["Demo multiplex"], open = "Demo multiplex" }

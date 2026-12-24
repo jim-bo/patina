@@ -64,19 +64,22 @@ only = ["compare.active"]
 - `start`: `multiplex` (one slide open), `compare-one` or `compare-both` (one
   or both panes filled), each in a project with two demo slides. Or `nothing`
   (no project, no slide), or `damaged-slide` (a file whose tiles can't be read).
+- `size`: the window's width and height in points, 1280 × 800 unless given.
 - Each step does one thing:
   - `click`, `double_click` or `right_click` a control by the name a screen
     reader says. `Compare #2` is the second of that name from the top.
   - `hover` a control, greyed out or not, long enough for its tooltip.
   - `drag` a control `by` some points or onto a `pane`.
   - `click_pane`, `click_slide` or `drag_slide` on the slide itself.
-  - `key`, such as `Escape` or `Cmd+Z`; `drop` a file; `wait` some seconds.
+  - `key`, such as `Escape`, `Cmd+Z` or `Alt+3`; `drop` a file; `wait` some seconds.
   - `run` a command where a pointer can't reach, with `agent = true` to do it
     as an AI agent would, and `refused` where it must be.
 - `expect` is what must be so afterwards, by its path in the state: what
   `state.get` returns, plus `place`, `compare`, `slides` (the project's, by name)
   and `open` (the one in the main pane). `see` and
   `not_see` are words on screen.
+- `meanwhile = true` looks while the work a step starts is still going, such as
+  a cell detection. Otherwise the test waits for it to end.
 - `only` lists all that may change. Anything else that does fails the test,
   which is how a click that quietly does more than it says is caught. Use it
   wherever the step has no wider effect.
@@ -93,14 +96,25 @@ When the rule is met the test fails until the `gap` is taken out, along with the
 one in `design.md`.
 
 `every_control_has_its_own_name_and_place`, in the same file, goes over every
-screen but Review and checks CTRL-3 and CTRL-4 for each control there. It lists
+screen but Review and checks CTRL-3 and CTRL-4 for each control there, in a
+laptop's window, the smallest one the app allows and a large screen. It lists
 what breaks them today, and fails on anything new. It doesn't press the
-controls, open the menus or change the window's size.
+controls. The `every_menu_...` tests open each menu, look for items past the
+window's edge or there twice, and rest on each grey one to read why.
 `every_dialog_names_its_controls` looks for controls with no name in six dialogs.
 
 A new file goes in the list in `behaviour.rs`. For a bug, write the file first
 and see it fail. A control that can't be found by name breaks CTRL-3: give it a
 name rather than a position.
+
+The browser's side is `e2e/shell/behaviour.mjs`, played in headless Chromium
+against `patina serve`, at laptop and phone size. Its behaviours name the same
+rules, and a `gap` there works the same way. It runs in the full checks. To play
+some of them, end the command with a pattern of their titles:
+
+```sh
+node e2e/shell/behaviour.mjs target/debug/patina crates/patina-app/dist web-shell/dist "Undo|Esc"
+```
 
 ## 3. End to end with `--automation`
 
