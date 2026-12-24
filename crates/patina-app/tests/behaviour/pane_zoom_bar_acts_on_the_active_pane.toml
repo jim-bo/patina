@@ -1,7 +1,6 @@
 rule = "PANE-1"
-title = "The zoom bar zooms the active pane only"
+title = "The zoom bar and its keys act on the active pane only"
 issue = 322
-gap = { step = 2, today = "It always zooms the left pane" }
 start = "compare-both"
 
 [[steps]]
@@ -10,4 +9,12 @@ expect = { "compare.active" = 1 }
 
 [[steps]]
 click = "Zoom in a step"
-only = ["compare.panes.1", "gpu_tiles"]
+only = ["compare.panes.1", "compare.link.driver", "gpu_tiles"]
+
+[[steps]]
+key = "-"
+only = ["compare.panes.1", "compare.link.driver", "gpu_tiles"]
+
+[[steps]]
+click = "Fit the slide"
+only = ["compare.panes.1", "compare.link.driver", "gpu_tiles"]

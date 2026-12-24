@@ -1,7 +1,6 @@
 rule = "MSG-4"
 title = "An error stays until it is closed"
 issue = 326
-gap = { step = 2, today = "It leaves after 12 seconds" }
 start = "multiplex"
 
 [[steps]]
@@ -11,3 +10,7 @@ see = ["/no/such/slide.svs"]
 [[steps]]
 wait = 30
 see = ["/no/such/slide.svs"]
+
+[[steps]]
+click = "Close message"
+not_see = ["/no/such/slide.svs"]
