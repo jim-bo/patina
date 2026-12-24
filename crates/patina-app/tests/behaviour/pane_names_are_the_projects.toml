@@ -1,0 +1,15 @@
+rule = "PANE-3"
+title = "Compare calls each slide what the project calls it, not what its file is called"
+issue = 429
+start = "compare-both"
+
+[[steps]]
+run = { command = "project.update-slide", args = { slide = "Demo multiplex", name = "TCGA-55-6987-01Z-00-DX1" } }
+expect = { "compare.panes.0.name" = "TCGA-55-6987-01Z-00-DX1" }
+not_see = ["Demo multiplex"]
+
+[[steps]]
+run = { command = "project.update-slide", args = { slide = "Demo slide", name = "TCGA-55-6987-11A-01-TS1" } }
+expect = { "compare.panes.1.name" = "TCGA-55-6987-11A-01-TS1" }
+see = ["TCGA-55-6987-01Z-00-DX1", "TCGA-55-6987-11A-01-TS1"]
+not_see = ["Demo multiplex", "Demo slide"]

@@ -1271,6 +1271,7 @@ pub struct SignInDraft {
 
 impl State {
     /// The open project slide, as the project lists it.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn open_project_slide_ref(&self) -> Option<&patina_core::Slide> {
         let p = self.project.as_ref()?;
         let id = &p.open.as_ref()?.slide;
@@ -1280,9 +1281,7 @@ impl State {
     /// What to call the open slide on screen: its name in the project, else
     /// the image's own, which for a slide in a bucket can be a code.
     fn open_slide_name(&self) -> Option<String> {
-        let own = &self.slide.as_ref()?.info().name;
-        let listed = self.open_project_slide_ref().map(|s| &s.name);
-        Some(listed.unwrap_or(own).clone())
+        self.name_on_canvas(compare::OnCanvas::Pane(0))
     }
 
     /// The PHI decision sheet for `slide` (the open project slide), when
@@ -9201,7 +9200,7 @@ impl ViewerApp {
             "server": project.and_then(|p| p.server_url.clone()),
             "project": project.map(|p| p.id.to_string()),
             "slide": project.and_then(|p| p.open.as_ref().map(|o| o.slide.to_string())),
-            "slide_name": s.slide.as_ref().map(|sl| sl.info().name.clone()),
+            "slide_name": s.open_slide_name(),
             "browser": project.is_some_and(|p| p.browser),
             "view": s.slide.as_ref().and_then(|sl| sl.viewport).map(|v| [v.center.x, v.center.y, v.zoom]),
         });
@@ -9266,7 +9265,7 @@ impl ViewerApp {
                         compare::OnCanvas::Overlay => serde_json::json!("overlay"),
                     },
                     "place": place,
-                    "name": sl.info().name,
+                    "name": s.name_on_canvas(w),
                     "display": display_json(sl, s.shown_adjust(w)),
                 }))
             })
