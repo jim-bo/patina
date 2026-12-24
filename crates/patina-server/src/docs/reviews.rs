@@ -381,15 +381,15 @@ impl StudyRecords for Docs {
 
     async fn delete_study(&self, id: &str) -> Result<()> {
         whole!(self, |t| {
+            // Read before its reads, so that one saved at this moment, which
+            // holds the study, is not left behind.
+            t.get::<StudyDoc>(&key(&[id])).await?;
             for r in t.find::<ReadDoc>(Query::of("study", id)).await? {
                 t.delete::<ReadDoc>(&r.key());
             }
             for r in t.find::<ReadRevisionDoc>(Query::of("study", id)).await? {
                 t.delete::<ReadRevisionDoc>(&r.key());
             }
-            // Read first, so that a read saved at this moment, which holds
-            // the study, is not left behind.
-            t.get::<StudyDoc>(&key(&[id])).await?;
             t.delete::<StudyDoc>(&key(&[id]));
             Ok(())
         })
@@ -564,12 +564,12 @@ impl Row for AssignmentDoc {
 }
 
 async fn remove_workflow(t: &mut Tx<'_>, id: &str) -> Result<()> {
+    // Read before its cases, so that one given at this moment, which holds
+    // the workflow, is not left behind.
+    t.get::<WorkflowDoc>(&key(&[id])).await?;
     for a in t.find::<AssignmentDoc>(Query::of("workflow", id)).await? {
         t.delete::<AssignmentDoc>(&a.key());
     }
-    // Read first, so that a case given at this moment, which holds the
-    // workflow, is not left behind.
-    t.get::<WorkflowDoc>(&key(&[id])).await?;
     t.delete::<WorkflowDoc>(&key(&[id]));
     Ok(())
 }

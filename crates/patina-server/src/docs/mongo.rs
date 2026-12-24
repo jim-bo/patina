@@ -29,9 +29,6 @@ use crate::sync::runtime;
 
 /// The document's revision, beside its fields.
 const REV: &str = "_rev";
-/// Goes up when a commit holds the document as it is, so that a commit that
-/// changes it at the same moment clashes.
-const HELD: &str = "_held";
 
 /// Changes sent in one command.
 const AT_ONCE: usize = 1000;
@@ -156,7 +153,7 @@ fn commands(ops: Vec<Op>, rev: i64) -> Vec<Command> {
                 "q": q, "u": document(op.id, body, rev), "upsert": was == Was::Any,
             }),
             (Change::Hold, _) => updates.entry(op.kind).or_default().push(doc! {
-                "q": q, "u": { "$inc": { HELD: 1 } },
+                "q": q, "u": { "$set": { REV: rev } },
             }),
             (Change::Delete, Was::Any | Was::Missing) => {
                 sweeps
@@ -237,7 +234,6 @@ fn parse(mut d: Document) -> Result<Doc> {
     };
     let rev = number(&d, REV);
     d.remove(REV);
-    d.remove(HELD);
     let body = d
         .into_iter()
         .map(|(k, v)| Ok((k, json(v)?)))
@@ -379,8 +375,7 @@ mod tests {
         }) else {
             unreachable!()
         };
-        let mut d = document("p|s".into(), body.clone(), 7);
-        d.insert(HELD, 3);
+        let d = document("p|s".into(), body.clone(), 7);
         let back = parse(d).unwrap();
         assert_eq!((&*back.id, back.rev), ("p|s", 7));
         assert_eq!(back.body, body);

@@ -1296,7 +1296,12 @@ mod sqlite {
 
 /// The document version of the records, on the simplest driver.
 mod documents {
+    use std::pin::Pin;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
     use super::*;
+    use patina_core::Result;
+    use patina_server::docs::{Doc, Driver, Op, Query};
     use patina_server::docs::{Docs, Folder, memory::Memory};
 
     fn docs() -> (Docs, tempfile::TempDir) {
@@ -1320,6 +1325,168 @@ mod documents {
     }
 
     every_database_must!(open, jobs, access);
+
+    /// A database where another change goes through just before one of
+    /// the calls: the one that `before` counts down to.
+    struct Between {
+        db: Arc<Memory>,
+        before: AtomicUsize,
+        other: Box<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>,
+    }
+
+    impl Between {
+        async fn step(&self) {
+            // Past zero it wraps to a number no test counts down from.
+            if self.before.fetch_sub(1, Ordering::SeqCst) == 0 {
+                (self.other)().await;
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Driver for Between {
+        async fn get(&self, kind: &'static str, ids: Vec<String>) -> Result<Vec<Doc>> {
+            self.step().await;
+            self.db.get(kind, ids).await
+        }
+
+        async fn find(&self, kind: &'static str, q: Query) -> Result<Vec<Doc>> {
+            self.step().await;
+            self.db.find(kind, q).await
+        }
+
+        async fn count(&self, kind: &'static str, q: Query) -> Result<usize> {
+            self.step().await;
+            self.db.count(kind, q).await
+        }
+
+        async fn commit(&self, ops: Vec<Op>, rev: i64) -> Result<bool> {
+            self.step().await;
+            self.db.commit(ops, rev).await
+        }
+    }
+
+    type Change = fn(Docs) -> Pin<Box<dyn Future<Output = ()> + Send>>;
+
+    /// Make `first`, make `one` with `other` going through before any one of
+    /// its steps, and look with `check`. Then the other way round.
+    fn at_any_moment(first: Change, one: Change, other: Change, check: Change) {
+        let dir = tempfile::tempdir().unwrap();
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            for (one, other) in [(one, other), (other, one)] {
+                for before in 0.. {
+                    let db = Arc::new(Memory::default());
+                    let ran = Arc::new(AtomicBool::new(false));
+                    let plain = || {
+                        let d = Between {
+                            db: db.clone(),
+                            before: AtomicUsize::new(usize::MAX),
+                            other: Box::new(|| Box::pin(async {})),
+                        };
+                        Docs::new(d, Folder::new(dir.path()))
+                    };
+                    first(plain()).await;
+                    let (d, runs) = (plain(), ran.clone());
+                    let d = Between {
+                        db: db.clone(),
+                        before: AtomicUsize::new(before),
+                        other: Box::new(move || {
+                            runs.store(true, Ordering::SeqCst);
+                            other(d.clone())
+                        }),
+                    };
+                    one(Docs::new(d, Folder::new(dir.path()))).await;
+                    if !ran.load(Ordering::SeqCst) {
+                        assert!(before > 2, "there are several steps");
+                        break;
+                    }
+                    check(plain()).await;
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn a_phi_status_set_at_any_moment_of_linking_is_kept() {
+        at_any_moment(
+            |_| Box::pin(async {}),
+            |d| {
+                Box::pin(async {
+                    let s = ["s".to_owned()];
+                    let db = Db::new(d);
+                    db.set_phi("p", &s, "contains_phi", "alice").await.unwrap();
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let l = [("s".to_owned(), "/a.svs".to_owned())];
+                    Db::new(d).link_images("p", &l).await.unwrap();
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let phi = Db::new(d).phi("p", "s").await.unwrap();
+                    assert_eq!(phi, "contains_phi");
+                })
+            },
+        );
+    }
+
+    #[test]
+    fn a_study_deleted_while_it_is_read_takes_the_read_along() {
+        at_any_moment(
+            |d| {
+                Box::pin(async {
+                    let s = Study {
+                        id: "s1".into(),
+                        ..Study::default()
+                    };
+                    Db::new(d).save_study(&s).await.unwrap();
+                })
+            },
+            |d| Box::pin(async { Db::new(d).delete_study("s1").await.unwrap() }),
+            // Refused when the study is gone.
+            |d| {
+                Box::pin(async {
+                    let _ = Db::new(d).put_study_read("s1", &Read::default()).await;
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let db = Db::new(d);
+                    assert!(db.study("s1").await.unwrap().is_none());
+                    assert!(db.study_reads("s1").await.unwrap().is_empty());
+                })
+            },
+        );
+    }
+
+    #[test]
+    fn a_workflow_deleted_while_cases_are_given_takes_them_along() {
+        at_any_moment(
+            |d| {
+                Box::pin(async {
+                    let w = workflow("w1", "p1", &["bob"]);
+                    Db::new(d).save_workflow(&w).await.unwrap();
+                })
+            },
+            |d| Box::pin(async { Db::new(d).delete_workflow("w1").await.unwrap() }),
+            // Refused when the workflow is gone.
+            |d| {
+                Box::pin(async {
+                    let one = ["c1".to_owned()];
+                    let _ = Db::new(d).assign("w1", &one, Some("alice"), "bob").await;
+                })
+            },
+            |d| {
+                Box::pin(async {
+                    let db = Db::new(d);
+                    assert!(db.workflow("w1").await.unwrap().is_none());
+                    assert!(db.assignments("w1").await.unwrap().is_empty());
+                })
+            },
+        );
+    }
 
     #[test]
     fn several_servers_write_one_log() {

@@ -239,6 +239,10 @@ impl Docs {
         let ids: Vec<String> = slides.iter().map(|s| key(&[project, s])).collect();
         let set: PhiFlag = (state.to_owned(), Some(by.to_owned()), Some(now()));
         whole!(self, |t| {
+            // The slide's own status is read before its link: whoever links
+            // it writes that status too. Read the other way round, a link
+            // made between the two would not be seen, nor clash.
+            t.load::<FlagDoc>(ids.iter().cloned()).await?;
             t.load::<LinkDoc>(ids.iter().cloned()).await?;
             let mut old = Vec::with_capacity(slides.len());
             for (slide, at) in slides.iter().zip(&ids) {

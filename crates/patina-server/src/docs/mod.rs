@@ -21,6 +21,8 @@
 //! What to look out for when adding a method: a decision that rests on a
 //! document it does not change needs [`Tx::hold`], and one that rests on a
 //! document *not* being there needs a write that would clash with making it.
+//! Documents are read one after the other, not all as they were at one
+//! moment, so the document that would clash is read first.
 
 mod access;
 mod accounts;
@@ -69,7 +71,8 @@ pub enum Was {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
-    /// None: only `was` matters, until the commit is through.
+    /// The document stays the same, with a new revision: whoever read it
+    /// before this commit and changes it after notices.
     Hold,
     Put(Body),
     Delete,
@@ -517,7 +520,7 @@ impl Tx<'_> {
     }
 
     /// Commit only if this record, which was read and is there, stays as it
-    /// is until then.
+    /// is until then, and let whoever is changing it now notice this commit.
     fn hold<R: Row>(&mut self, id: &str) {
         let at = (R::KIND, id.to_owned());
         if let Some(Some((rev, _))) = self.seen.get(&at) {

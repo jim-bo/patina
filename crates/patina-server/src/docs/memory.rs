@@ -122,7 +122,11 @@ impl Driver for Memory {
         for op in ops {
             let docs = kinds.entry(op.kind).or_default();
             match op.change {
-                Change::Hold => {}
+                Change::Hold => {
+                    if let Some(d) = docs.get_mut(&op.id) {
+                        d.0 = rev;
+                    }
+                }
                 Change::Put(body) => {
                     docs.insert(op.id, (rev, body));
                 }
