@@ -81,9 +81,9 @@ The Review task also holds the slide's agent notes: what an agent reading
 the slide through Patina's MCP tools said and found, with findings to
 accept, reject, put in your own words or make into an annotation,
 questions to answer, and Pause and Stop for a running agent. Compare
-moves two slides through an alignment the project holds, lays one over
+moves two slides through a registration the project holds, lays one over
 the other with a see-through slider, and shows it through a lens; making
-an alignment, the PHI decision sheet, slide QC and figures are in the
+a registration, the PHI decision sheet, slide QC and figures are in the
 Patina app only, not in the browser build.
 
 `scripts/build-web.sh` builds both into `crates/patina-app/dist` (the shell

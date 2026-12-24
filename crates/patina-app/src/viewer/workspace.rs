@@ -661,7 +661,7 @@ impl ViewerApp {
             #[cfg(not(target_arch = "wasm32"))]
             if !st.guides.running() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    crate::guide::show_me(ui, "Alignment", pending);
+                    crate::guide::show_me(ui, "Registration", pending);
                 });
             }
         });
@@ -684,7 +684,7 @@ impl ViewerApp {
             ),
             (
                 compare::LinkMode::Registered,
-                "Aligned by tissue",
+                "Registered by tissue",
                 "compare.link-registered",
             ),
         ];
@@ -709,12 +709,12 @@ impl ViewerApp {
         ui.horizontal_wrapped(|ui| {
             for (name, id, tip) in [
                 (
-                    "Align",
+                    "Register",
                     "registration.run-similarity",
                     "Line the second slide up with the first by their tissue",
                 ),
                 (
-                    "Align finely",
+                    "Register finely",
                     "registration.run-non-rigid",
                     "Line up, then bend to follow the tissue",
                 ),
@@ -734,7 +734,7 @@ impl ViewerApp {
                     .and_then(|c| c.disabled_reason(&self.state));
                 let why = why.or_else(|| {
                     (running.is_some() && id.starts_with("registration."))
-                        .then(|| "An alignment is already running".into())
+                        .then(|| "A registration is already running".into())
                 });
                 let on = lens && name == "Lens";
                 let r = ui.add_enabled(
@@ -1043,11 +1043,15 @@ impl ViewerApp {
             || (s.detections.is_empty() && st.detections_loading())
             || st.measurements_loading()
             || st.readout.is_some();
+        #[cfg(not(target_arch = "wasm32"))]
+        let row = row || st.compare.job.is_some();
         if !row && s.first_error.is_none() {
             return;
         }
         let count = |k: &str| sync.as_ref().map_or(0, |v| v[k].as_u64().unwrap_or(0));
         let mut pick_conflicts = false;
+        #[cfg(not(target_arch = "wasm32"))]
+        let pending = &mut self.pending;
         let mut room = at;
         if !st.hidden.contains(&Layer::ScaleBar) && s.info().microns_per_pixel.is_some() {
             room.max.y -= 42.0;
@@ -1109,6 +1113,19 @@ impl ViewerApp {
                     }
                 } else if s.detections.is_empty() && st.detections_loading() {
                     ui.weak("Loading detections…");
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(j) = &st.compare.job {
+                    let part = j.progress.fraction();
+                    ui.add(
+                        egui::ProgressBar::new(part)
+                            .desired_width(180.0)
+                            .text(format!("Registering: {:.0}%", part * 100.0)),
+                    )
+                    .on_hover_text(format!("Now {}", j.progress.message()));
+                    if ui.button("Cancel").clicked() {
+                        pending.push(("registration.cancel", json!({})));
+                    }
                 }
                 if st.measurements_loading() {
                     ui.weak("Loading measurements…");

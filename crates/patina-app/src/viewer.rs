@@ -6203,88 +6203,93 @@ impl ViewerApp {
             egui::MenuBar::new().ui(ui, |ui| {
                 for menu in Menu::ALL {
                     ui.menu_button(menu.title(), |ui| {
-                        let mut run = None;
-                        let mut run_args: Option<(&'static str, Value)> = None;
-                        let mut last_group = None;
-                        for c in self.registry.in_menu(menu) {
-                            // A divider between groups of related commands.
-                            let group = menu_group(c.id);
-                            if last_group.is_some_and(|g| g != group) {
-                                ui.separator();
-                            }
-                            last_group = Some(group);
-                            // Toggles get a tick column, as in native menus,
-                            // instead of a highlighted row.
-                            let on = self.command_on(c.id);
-                            let text = match on {
-                                Some(on) => crate::icons::ticked(ui, on, c.label),
-                                None => c.label.into(),
-                            };
-                            let mut b = egui::Button::new(text);
-                            if let Some(sc) = c.shortcuts.first() {
-                                b = b.shortcut_text(ui.ctx().format_shortcut(sc));
-                            }
-                            let why = c.disabled_reason(&self.state);
-                            let r = ui.add_enabled(why.is_none(), b);
-                            // What the command does, from its description:
-                            // the same words agents read.
-                            let r = match &why {
-                                Some(w) => r.on_disabled_hover_text(w),
-                                None if !c.description.is_empty() => {
-                                    r.on_hover_text(first_sentence(c.description))
+                        in_window(ui, |ui| {
+                            let mut run = None;
+                            let mut run_args: Option<(&'static str, Value)> = None;
+                            let mut last_group = None;
+                            for c in self.registry.in_menu(menu) {
+                                // A divider between groups of related commands.
+                                let group = menu_group(c.id);
+                                if last_group.is_some_and(|g| g != group) {
+                                    ui.separator();
                                 }
-                                None => r,
-                            };
-                            if r.clicked() {
-                                run = Some(c.id);
-                                ui.close();
-                            }
-                            if c.id == "file.open" {
-                                let recent = self.state.recent_menu();
-                                ui.menu_button("Open Recent", |ui| {
-                                    if recent.is_empty() {
-                                        ui.add_enabled(false, egui::Button::new("No recent items"));
+                                last_group = Some(group);
+                                // Toggles get a tick column, as in native menus,
+                                // instead of a highlighted row.
+                                let on = self.command_on(c.id);
+                                let text = match on {
+                                    Some(on) => crate::icons::ticked(ui, on, c.label),
+                                    None => c.label.into(),
+                                };
+                                let mut b = egui::Button::new(text);
+                                if let Some(sc) = c.shortcuts.first() {
+                                    b = b.shortcut_text(ui.ctx().format_shortcut(sc));
+                                }
+                                let why = c.disabled_reason(&self.state);
+                                let r = ui.add_enabled(why.is_none(), b);
+                                // What the command does, from its description:
+                                // the same words agents read.
+                                let r = match &why {
+                                    Some(w) => r.on_disabled_hover_text(w),
+                                    None if !c.description.is_empty() => {
+                                        r.on_hover_text(first_sentence(c.description))
                                     }
-                                    for it in recent {
-                                        if ui.button(&it.label).clicked() {
-                                            run_args = Some((it.command, it.args));
-                                            ui.close();
+                                    None => r,
+                                };
+                                if r.clicked() {
+                                    run = Some(c.id);
+                                    ui.close();
+                                }
+                                if c.id == "file.open" {
+                                    let recent = self.state.recent_menu();
+                                    ui.menu_button("Open Recent", |ui| {
+                                        if recent.is_empty() {
+                                            ui.add_enabled(
+                                                false,
+                                                egui::Button::new("No recent items"),
+                                            );
                                         }
-                                    }
-                                });
-                            }
-                        }
-                        if menu == Menu::File && !self.headless {
-                            ui.separator();
-                            if ui.button("Settings…").clicked() {
-                                self.settings = true;
-                                ui.close();
-                            }
-                            // A browser tab is closed by the browser, not
-                            // the page.
-                            #[cfg(not(target_arch = "wasm32"))]
-                            {
-                                let quit = egui::KeyboardShortcut::new(
-                                    egui::Modifiers::COMMAND,
-                                    egui::Key::Q,
-                                );
-                                if ui
-                                    .add(
-                                        egui::Button::new("Quit Patina")
-                                            .shortcut_text(ui.ctx().format_shortcut(&quit)),
-                                    )
-                                    .clicked()
-                                {
-                                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                                        for it in recent {
+                                            if ui.button(&it.label).clicked() {
+                                                run_args = Some((it.command, it.args));
+                                                ui.close();
+                                            }
+                                        }
+                                    });
                                 }
                             }
-                        }
-                        if let Some(id) = run {
-                            self.invoke_ui(id, &Value::Object(Default::default()));
-                        }
-                        if let Some((id, args)) = run_args {
-                            self.invoke_ui(id, &args);
-                        }
+                            if menu == Menu::File && !self.headless {
+                                ui.separator();
+                                if ui.button("Settings…").clicked() {
+                                    self.settings = true;
+                                    ui.close();
+                                }
+                                // A browser tab is closed by the browser, not
+                                // the page.
+                                #[cfg(not(target_arch = "wasm32"))]
+                                {
+                                    let quit = egui::KeyboardShortcut::new(
+                                        egui::Modifiers::COMMAND,
+                                        egui::Key::Q,
+                                    );
+                                    if ui
+                                        .add(
+                                            egui::Button::new("Quit Patina")
+                                                .shortcut_text(ui.ctx().format_shortcut(&quit)),
+                                        )
+                                        .clicked()
+                                    {
+                                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                                    }
+                                }
+                            }
+                            if let Some(id) = run {
+                                self.invoke_ui(id, &Value::Object(Default::default()));
+                            }
+                            if let Some((id, args)) = run_args {
+                                self.invoke_ui(id, &args);
+                            }
+                        });
                     });
                 }
                 ui.menu_button("Help", |ui| {
@@ -6298,23 +6303,7 @@ impl ViewerApp {
                     }
                 });
                 ui.separator();
-                let crumbs = self.state.crumbs();
-                crate::nav::breadcrumb(
-                    ui,
-                    &crumbs,
-                    self.state.nav.can_go_back(),
-                    self.state.nav.can_go_forward(),
-                    &mut self.pending,
-                );
-                #[cfg(not(target_arch = "wasm32"))]
-                if let Some(project) = self.state.can_add_open_to() {
-                    crate::nav::add_to_project(ui, project, &mut self.pending);
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let compact = ui.available_width() < 190.0;
-                    crate::nav::find_anything(ui, compact, &mut self.pending);
-                    self.agent_badge(ui);
-                });
+                self.place_and_search(ui);
             });
         });
     }
@@ -6377,6 +6366,41 @@ impl ViewerApp {
         }
     }
 
+    /// Back, forward and the breadcrumb, and the search at the right, which
+    /// always keeps its place: the breadcrumb shortens first.
+    fn place_and_search(&mut self, ui: &mut egui::Ui) {
+        // What lies beside them takes the room it took last frame.
+        let id = egui::Id::unique("beside-breadcrumb");
+        let beside: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
+        let room = ui.available_width() - beside - crate::nav::FIND_ROOM;
+        let crumbs = self.state.crumbs();
+        crate::nav::breadcrumb(
+            ui,
+            &crumbs,
+            room,
+            self.state.nav.can_go_back(),
+            self.state.nav.can_go_forward(),
+            &mut self.pending,
+        );
+        let before = ui.min_rect().right();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(project) = self.state.can_add_open_to() {
+            crate::nav::add_to_project(ui, project, &mut self.pending);
+        }
+        let mut now_beside = ui.min_rect().right() - before;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let compact = ui.available_width() < 190.0;
+            crate::nav::find_anything(ui, compact, &mut self.pending);
+            let find = ui.min_rect().left();
+            self.agent_badge(ui);
+            now_beside += find - ui.min_rect().left();
+        });
+        if (now_beside - beside).abs() > 0.5 {
+            ui.data_mut(|d| d.insert_temp(id, now_beside));
+            ui.ctx().request_repaint();
+        }
+    }
+
     /// The Mac layout's title bar, in place of the menu bar and toolbar:
     /// one 52 pt band, as in Finder or Preview, under the window's
     /// transparent native title bar. The traffic lights sit at its left,
@@ -6416,23 +6440,7 @@ impl ViewerApp {
                     if !fullscreen {
                         ui.add_space(LIGHTS_ROOM - 10.0);
                     }
-                    let crumbs = self.state.crumbs();
-                    crate::nav::breadcrumb(
-                        ui,
-                        &crumbs,
-                        self.state.nav.can_go_back(),
-                        self.state.nav.can_go_forward(),
-                        &mut self.pending,
-                    );
-                    #[cfg(not(target_arch = "wasm32"))]
-                    if let Some(project) = self.state.can_add_open_to() {
-                        crate::nav::add_to_project(ui, project, &mut self.pending);
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let compact = ui.available_width() < 190.0;
-                        crate::nav::find_anything(ui, compact, &mut self.pending);
-                        self.agent_badge(ui);
-                    });
+                    self.place_and_search(ui);
                 });
             });
     }
@@ -11142,6 +11150,23 @@ impl ViewerApp {
             self.settings = true;
         }
     }
+}
+
+/// A menu's items, scrolling when they are longer than the window.
+fn in_window<R>(ui: &mut egui::Ui, items: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    /// The menu's own edge, and a little air.
+    const BELOW: f32 = 14.0;
+    let bottom = ui.ctx().content_rect().bottom() - BELOW;
+    // Always in sight when there is more, so that it can be found.
+    ui.spacing_mut().scroll = egui::style::ScrollStyle::thin();
+    let height = (bottom - ui.cursor().top()).max(80.0);
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    // A popup would stop it at a height of its own.
+    ui.set_max_height(height);
+    egui::ScrollArea::vertical()
+        .max_height(height)
+        .show(ui, items)
+        .inner
 }
 
 /// Settings: which servers' agents may drive this window.

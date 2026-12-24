@@ -1,7 +1,5 @@
 rule = "WORD-1"
 title = "The Compare card calls lining up slides registering, as the rest of Patina does"
-issue = 368
-gap = { step = 1, today = "The buttons say Align and Align finely" }
 start = "compare-both"
 
 [[steps]]

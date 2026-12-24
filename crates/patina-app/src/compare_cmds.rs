@@ -250,7 +250,7 @@ impl Extension for CompareCommands {
                            "point_px": point()}),
                     &["point_px"],
                 ),
-                "Where a point (level-0 pixels) on one slide lies on another, through the registration in use, with how far to trust it. Fails when the two are not aligned.",
+                "Where a point (level-0 pixels) on one slide lies on another, through the registration in use, with how far to trust it. Fails when the two are not registered.",
             )
             .read_only(),
         );
@@ -262,7 +262,7 @@ impl Extension for CompareCommands {
             Menu::Compare,
             "run",
             json!({"method": "similarity"}),
-            "Align pane 1's slide onto pane 0's: features, RANSAC and a similarity transform (VALIS's rigid step).",
+            "Register pane 1's slide onto pane 0's: features, RANSAC and a similarity transform (VALIS's rigid step).",
         ));
         r.add(preset(
             "registration.run-non-rigid",
@@ -270,7 +270,7 @@ impl Extension for CompareCommands {
             Menu::Compare,
             "run",
             json!({"method": "non_rigid"}),
-            "Align pane 1's slide onto pane 0's, then add a smooth non-rigid field (after VALIS).",
+            "Register pane 1's slide onto pane 0's, then add a smooth non-rigid field (after VALIS).",
         ));
         r.add(with_args(
             "registration.run",
@@ -291,7 +291,12 @@ impl Extension for CompareCommands {
             Command::with_args("registration.status", "Registration status", Menu::Compare, obj(json!({}), &[]), |v, a| op(v, "status", a))
                 .read_only()
                 .hidden()
-                .describe("The running or last registration: state, registration id, status (verified, not_verified, failed) and, only when verified, the error in microns that half (error_um) and 90% (error_p90_um) of the tissue is within, as upper limits held with 95% confidence. fit_residual_um is how closely the fit follows its own points, not an error."),
+                .describe("The running or last registration: state (running, with fraction and message; done, failed or cancelled), registration id, status (verified, not_verified, failed) and, only when verified, the error in microns that half (error_um) and 90% (error_p90_um) of the tissue is within, as upper limits held with 95% confidence. fit_residual_um is how closely the fit follows its own points, not an error."),
+        );
+        r.add(
+            Command::with_args("registration.cancel", "Cancel registration", Menu::Compare, obj(json!({}), &[]), |v, a| op(v, "cancel", a))
+                .hidden()
+                .describe("Stop the running registration. Nothing is saved, and the slides' other registrations stay as they were."),
         );
         r.add(
             Command::with_args("registration.list", "Registrations", Menu::Compare, obj(json!({}), &[]), |v, a| op(v, "list", a))
@@ -316,7 +321,7 @@ impl Extension for CompareCommands {
             Menu::Compare,
             "landmark-mode",
             json!({}),
-            "Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair. The alignment is fitted to them.",
+            "Toggle landmark mode: click a point in pane 0, then the same point in another pane, to add a pair. The registration is fitted to them.",
         ));
         r.add(preset(
             "registration.check-mode",
@@ -324,7 +329,7 @@ impl Extension for CompareCommands {
             Menu::Compare,
             "landmark-mode",
             json!({"check": true}),
-            "Toggle placing check points: click a point in pane 0, then the same point in another pane. They measure every alignment of the two slides, and none is ever fitted to them.",
+            "Toggle placing check points: click a point in pane 0, then the same point in another pane. They measure every registration of the two slides, and none is ever fitted to them.",
         ));
         r.add(with_args(
             "registration.add-check-point",
@@ -337,7 +342,7 @@ impl Extension for CompareCommands {
                        "fixed_px": point(), "moving_px": point()}),
                 &["fixed_px", "moving_px"],
             ),
-            "Add one matching point (level-0 pixels) that only checks alignments. No transform changes. With 5 or more, every registration between the two slides, non-rigid ones too, gets its error measured there. Choose points by looking at the tissue, not by mapping one slide's point through the alignment being checked.",
+            "Add one matching point (level-0 pixels) that only checks registrations. No transform changes. With 5 or more, every registration between the two slides, non-rigid ones too, gets its error measured there. Choose points by looking at the tissue, not by mapping one slide's point through the alignment being checked.",
         ));
         r.add(with_args(
             "registration.remove-check-point",
@@ -416,18 +421,18 @@ impl Extension for CompareCommands {
         ));
 
         r.add(
-            Command::new("registration.review", "Check alignments…", Menu::Compare, |v: &mut dyn Viewer| {
+            Command::new("registration.review", "Check registrations…", Menu::Compare, |v: &mut dyn Viewer| {
                 if let Err(e) = op(v, "review", &json!({})) {
                     v.notify_error(e);
                 }
             })
             .needs_project()
-            .describe("Go through the project's alignments in one window: failed and unverified pairs first, with a picture of each to judge it by."),
+            .describe("Go through the project's registrations in one window: failed and unverified pairs first, with a picture of each to judge it by."),
         );
         r.add(
             Command::with_args(
                 "registration.worklist",
-                "Alignments to check",
+                "Registrations to check",
                 Menu::Compare,
                 obj(json!({"status": {"type": "string", "enum": ["failed", "not_verified", "verified"], "description": "Only these"}}), &[]),
                 |v, a| op(v, "worklist", a),
@@ -435,12 +440,12 @@ impl Extension for CompareCommands {
             .needs_project()
             .read_only()
             .hidden()
-            .describe("Every pair of slides that has been aligned, once each with the alignment in use, in the order to check them: failed, then not verified, then verified: those with part of the tissue unmatched, then the largest error first. Counts say how many of each there are. See one with registration.picture."),
+            .describe("Every pair of slides that has been registered, once each with the registration in use, in the order to check them: failed, then not verified, then verified: those with part of the tissue unmatched, then the largest error first. Counts say how many of each there are. See one with registration.picture."),
         );
         r.add(
             with_args(
                 "registration.picture",
-                "Picture of an alignment",
+                "Picture of a registration",
                 Menu::Compare,
                 "picture",
                 obj(
@@ -448,14 +453,14 @@ impl Extension for CompareCommands {
                            "path": {"type": "string", "description": "PNG file to write"}}),
                     &["registration", "path"],
                 ),
-                "Write one picture to judge an alignment by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is.",
+                "Write one picture to judge a registration by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is.",
             )
             .needs_project(),
         );
         r.add(
             with_args(
                 "registration.show",
-                "Show an alignment",
+                "Show a registration",
                 Menu::Compare,
                 "show",
                 obj(
@@ -463,7 +468,7 @@ impl Extension for CompareCommands {
                            "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "Go to this place on the fixed slide, level-0 pixels"}}),
                     &["registration"],
                 ),
-                "Open an alignment's two slides side by side, moving together by tissue.",
+                "Open a registration's two slides side by side, moving together by tissue.",
             )
             .needs_project(),
         );
@@ -490,7 +495,7 @@ impl Extension for CompareCommands {
             Menu::Compare,
             "lens",
             json!({"mode": "registered"}),
-            "A circular lens at the pointer, over any pane: over the main slide it shows the second slide, over another pane the main one, with how far to trust the alignment on its rim.",
+            "A circular lens at the pointer, over any pane: over the main slide it shows the second slide, over another pane the main one, with how far to trust the registration on its rim.",
         ));
         r.add(preset(
             "compare.lens-split",

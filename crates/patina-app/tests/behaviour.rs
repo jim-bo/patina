@@ -859,10 +859,7 @@ fn every_control_has_its_own_name_and_place() {
 
 #[test]
 fn every_control_has_its_place_in_the_smallest_window() {
-    // #366
-    const FIND: &str = "\"Find anything\" is cut off by the window's side";
-    let known = ["Annotate", "Cells", "Compare", "Look"].map(|s| format!("{s}: {FIND}"));
-    sweep(SMALLEST, &known.each_ref().map(String::as_str));
+    sweep(SMALLEST, &[]);
 }
 
 #[test]
@@ -870,11 +867,35 @@ fn every_control_has_its_place_on_a_large_screen() {
     sweep([2560.0, 1440.0], &[]);
 }
 
+/// Turn the wheel over an open menu, at `x`, until the item called `name` lies
+/// in the window. Whether it did.
+fn wheel_to(h: &mut App, name: &str, x: f32, size: [f32; 2]) -> bool {
+    // What lies closer to the edge than this may be cut off.
+    let seen = egui::Rangef::new(24.0, size[1] - 24.0);
+    for _ in 0..60 {
+        let Ok((at, _)) = find(h, name) else {
+            return false;
+        };
+        if seen.contains(at.y) {
+            return (0.0..size[0]).contains(&at.x);
+        }
+        h.event(egui::Event::PointerMoved(egui::pos2(x, size[1] / 2.0)));
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, if at.y > seen.max { -80.0 } else { 80.0 }),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(4);
+    }
+    false
+}
+
 /// The menus, at both ends of the sizes: every item can be reached
 /// (CTRL-4), none is there twice (MENU-1), and a grey one says why in plain
-/// words (MENU-4). `long` lists the menus that run off the window today
-/// (#365).
-fn menus(start: Start, size: [f32; 2], long: &[&str]) {
+/// words (MENU-4).
+fn menus(start: Start, size: [f32; 2]) {
     const BAR: [&str; 9] = [
         "File", "Edit", "View", "Go", "Annotate", "Analyze", "Compare", "Review", "Help",
     ];
@@ -892,9 +913,8 @@ fn menus(start: Start, size: [f32; 2], long: &[&str]) {
             if items[..i].iter().any(|(_, other, _)| other == name) {
                 found.push(format!("{menu}: {name:?} is there twice"));
             }
-            let window = egui::Rect::from_min_size(egui::Pos2::ZERO, size.into());
-            if !window.expand(1.0).contains_rect(*r) {
-                found.push(format!("{menu} is longer than the window"));
+            if !wheel_to(&mut h, name, r.center().x, size) {
+                found.push(format!("{menu}: {name:?} can't be reached"));
                 continue;
             }
             let words = |h: &App| -> Vec<String> {
@@ -905,6 +925,9 @@ fn menus(start: Start, size: [f32; 2], long: &[&str]) {
             let Ok((at, true)) = find(&h, name) else {
                 continue;
             };
+            // Away first: the item before may have shown the same words.
+            h.event(egui::Event::PointerMoved(egui::pos2(1.0, size[1] - 1.0)));
+            h.run_steps(4);
             let was = words(&h);
             h.event(egui::Event::PointerMoved(at));
             h.run_steps(8);
@@ -927,30 +950,22 @@ fn menus(start: Start, size: [f32; 2], long: &[&str]) {
         assert_eq!(controls(&h).len(), before.len(), "Esc left {menu} open");
     }
     found.dedup();
-    let known: Vec<String> = long
-        .iter()
-        .map(|m| format!("{m} is longer than the window"))
-        .collect();
-    assert_eq!(
-        found, known,
-        "what breaks a menu rule, and what is known to"
-    );
+    assert!(found.is_empty(), "these break a menu rule: {found:#?}");
 }
 
 #[test]
 fn every_menu_item_can_be_reached_and_explains_itself() {
-    menus(Start::Multiplex, LAPTOP, &["File", "View"]);
+    menus(Start::Multiplex, LAPTOP);
 }
 
 #[test]
 fn every_menu_explains_itself_with_nothing_open() {
-    menus(Start::Nothing, LAPTOP, &["File", "View"]);
+    menus(Start::Nothing, LAPTOP);
 }
 
 #[test]
 fn every_menu_item_can_be_reached_in_the_smallest_window() {
-    let long = ["File", "View", "Annotate", "Analyze", "Compare"];
-    menus(Start::Multiplex, SMALLEST, &long);
+    menus(Start::Multiplex, SMALLEST);
 }
 
 /// CTRL-3 in the dialogs, which lie over the screen the sweep above looks

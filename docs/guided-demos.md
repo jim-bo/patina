@@ -27,11 +27,11 @@ the ones it needs from its [public repository](https://github.com/jim-bo/patina/
 For a computer without internet access, copy that folder over and point
 `PATINA_GUIDE_SLIDES` at it.
 
-| Alignment | What it shows |
+| Registration | What it shows |
 |---|---|
 | Line up an H&E with its multiplex image | A good alignment: how close it is, and how to check it by eye |
 | The wrong slide | Patina refuses a slide from another person, then lines up the right one |
-| A stretched section | What Align cannot fix, and what Align finely does about it |
+| A stretched section | What Register cannot fix, and what Register finely does about it |
 
 | Slide QC | What it shows |
 |---|---|
@@ -77,10 +77,10 @@ A demo is one TOML file in `guides/`, listed in
 workflow = "slide-qc"          # the template it shows, if it has one
 
 [[steps]]
-title = "Align them"
+title = "Register them"
 say = "What is going on, and why."
-do = "Press **Align** and wait a few seconds."
-click = ["Align"]
+do = "Press **Register** and wait a few seconds."
+click = ["Register"]
 done = { "compare.last_run.state" = "done" }
 expect = { "compare.last_run.status" = "verified" }
 expect_say = "Patina should call this pair verified."
