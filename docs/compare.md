@@ -79,7 +79,7 @@ Every registration has a **status**, and only a verified one carries an error:
 
 | Status | Meaning |
 | --- | --- |
-| `verified` | An independent check matched the tissue in at least half of the places it looked at, or five or more check points were placed; the error is what was measured |
+| `verified` | An independent check matched the tissue in clearly more than half of the places it looked at (70 of 120), or five or more check points were placed. The error is an upper limit for half the tissue, or the median at the check points |
 | `not_verified` | No error is known. Too few places matched, the result is non-rigid (a warp is fitted to the same detail the check reads), or it comes from landmarks or an import |
 | `failed` | The slides could not be matched. What is saved is a rough guess, and no distance is given |
 
@@ -252,15 +252,20 @@ VALIS is MIT licensed; its copyright notice and credit are kept in
    share few cells, so they nearly always stay rigid.
 6. **The check.** VALIS reports the distance between matched features (rTRE).
    That is how well the fit follows its own points, so Patina keeps it only as
-   the fit residual. To measure the error it looks at 40 places spread over
-   the tissue and finds the shift left in each by normalised
+   the fit residual. To measure the error it looks at 120 places spread over
+   the tissue (fewer on a small image) and finds the shift left in each by normalised
    cross-correlation. Every place is tried at five scales, from near-cell
    resolution to 12 times coarser: the same section matches at the finest,
    neighbouring sections, which share layers and glands but not nuclei, at the
    coarser ones. The finest scale that matches counts, and no place reports
    less than its own pixel size. Places that match at no scale count as worse
-   than all that do, so the median is known only when at least half match, and
-   the 90th percentile when 90% do. Only what lies inside
+   than all that do. **The error stated is an upper limit, not the middle
+   value**, which other places would put higher as often as lower: at least
+   half the tissue is within it, with 95% confidence if the places are a fair sample of it. With 120 places that is
+   the 70th smallest shift, so it is known only when 70 match, and otherwise
+   the result is not verified. The limit for 90% of the tissue is the 114th.
+   The first 40 places also judge the steps before; the other 80 are looked at
+   last, and only when half of those 40 matched. Only what lies inside
    the tissue's outline is compared, as different tissues can share an
    outline (round cores do), so the very edge of the tissue is not checked.
    Black fill around an aligned slide is not taken for tissue.
@@ -278,7 +283,7 @@ pairs, against the identity at the landmarks' positions), with the defaults
 | --- | --- | --- | --- | --- | --- | --- |
 | Tile (0.325 µm/px), H&E ← warped H&E | non-rigid | 0.65 µm | 0.03 µm | 0.04 µm | not verified | 16 s |
 | Tile, IF ← warped H&E | non-rigid | 1.3 µm | 0.56 µm | 1.21 µm | not verified | 16 s |
-| Tile, IF ← H&E (same section) | similarity | 2 µm | 0.20 µm | 0.32 µm | 0.38 µm | 6 s |
+| Tile, IF ← H&E (same section) | similarity | 2 µm | 0.20 µm | 0.32 µm | 0.45 µm | 6 s |
 | Whole slide (10.4 µm/px), H&E ← warped H&E | non-rigid | 20.8 µm | 0.88 µm | 2.4 µm | not verified | 12 s |
 | Whole, IF ← warped H&E | non-rigid | 41.6 µm | 1.14 µm | 5.3 µm | not verified | 12 s |
 | Whole, IF ← H&E (same section) | similarity | 20.8 µm | 0.40 µm | 0.43 µm | 10.4 µm (one pixel) | 6 s |
@@ -301,7 +306,9 @@ step makes this pair worse (11.5 µm from theirs), which is why a warp is never
 called verified. These figures are from before the second, finer fit. With
 another DNA channel of the same pair (cycle 10), that fit brings the similarity
 result from 13.7 to 7.8 µm of the authors' alignment, and 21 of 40 places match
-instead of 18.
+instead of 18. With 120 places and an upper limit, both channels stay verified:
+81 and 78 places match, and the stated error is 41 and 32 µm for 4.9 and 7.8 µm
+from the authors' alignment. It still reads high there.
 
 The [registration benchmark](https://github.com/jim-bo/patina/tree/main/e2e/registration-benchmark)
 scores 92 public pairs with known answers or no match.

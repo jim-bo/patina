@@ -160,7 +160,7 @@ each drawing tool, labelled as a demonstration), and the project's
 description. Multiplex slides are saved with the quick look's four
 channels as their display, so the web viewer opens them the same way
 rather than with every channel on. Brightfield slides get
-[slide QC](workflows.md#slide-qc)'s outlines, so visitors can black out the
+[slide QC](workflows.md#slide-qc)'s outlines, so visitors can hide the
 background. The outlines themselves stay hidden until a visitor switches on
 **Slide QC**. The annotation tour is left out, to show only its own shapes.
 

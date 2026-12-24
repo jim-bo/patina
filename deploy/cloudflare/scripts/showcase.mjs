@@ -4,7 +4,7 @@
 // each row's own annotations file, if it has one, added to its slides, and
 // multiplex slides given the quick look's channels (nuclei, epithelium,
 // immune cells, stroma) as their saved display, rather than all at once.
-// Brightfield slides get slide QC's outlines, so visitors can black out the
+// Brightfield slides get slide QC's outlines, so visitors can hide the
 // background.
 //
 //   node scripts/showcase.mjs URL TOKEN showcase.tsv
@@ -98,7 +98,7 @@ async function display(p, s) {
 }
 
 /** Slide QC on a project's brightfield slides: outlines of the tissue and of
- * what spoils it, so the viewer can black out the background. */
+ * what spoils it, so the viewer can hide the background. */
 async function slideQc(p, slides) {
   const w = await api("POST", `/api/v1/projects/${enc(p)}/workflows`, { name: "Slide QC", template: "slide-qc" });
   const id = w.id ?? w.workflow?.id;

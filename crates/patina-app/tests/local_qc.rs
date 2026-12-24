@@ -461,10 +461,33 @@ fn the_dialog_measures_with_the_smallest_piece_picked() {
     assert!(h.query_by_label("Check all slides").is_none());
 }
 
-/// View > Black out background: glass turns black on screen, tissue does
-/// not, and only once slide QC has read the slide.
+/// Mean brightness of 9 x 9 screen pixels round `x`, `y`, in screen points
+/// from the canvas's middle.
+fn grey(h: &mut Harness<'_, ViewerApp>, x: f64, y: f64) -> u32 {
+    let state = h.state().state_json();
+    let c: Vec<f64> = state["canvas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap())
+        .collect();
+    let at = [(c[0] + c[2]) / 2.0 + x, (c[1] + c[3]) / 2.0 + y];
+    let img = h.render().unwrap();
+    let mut sum = 0;
+    for i in 0..81 {
+        let p = img
+            .get_pixel(at[0] as u32 - 4 + i % 9, at[1] as u32 - 4 + i / 9)
+            .0;
+        sum += u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
+    }
+    sum / 243
+}
+
+/// View > Hide background: on a brightfield slide the glass turns plain
+/// white on screen, or black when switched, tissue stays, and only once
+/// slide QC has read the slide. Flagged areas turn grey.
 #[test]
-fn the_background_is_blacked_out_on_screen_after_qc() {
+fn the_background_is_hidden_on_screen_after_qc() {
     let dir = tempfile::tempdir().unwrap();
     let one = dir.path().join("one.svs");
     patina_phi::synth::tissue_slide(&one, 512, 150.0, true, 8.0).unwrap();
@@ -497,43 +520,37 @@ fn the_background_is_blacked_out_on_screen_after_qc() {
         json!({ "center": [256, 256], "zoom": 1 }),
     );
     settle(&mut h);
-    // Mean brightness of 9 x 9 screen pixels round a slide pixel.
-    let grey = |h: &mut Harness<'_, ViewerApp>, x: f64, y: f64| {
-        let state = h.state().state_json();
-        let c: Vec<f64> = state["canvas"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|v| v.as_f64().unwrap())
-            .collect();
-        let at = [
-            (c[0] + c[2]) / 2.0 + x - 256.0,
-            (c[1] + c[3]) / 2.0 + y - 256.0,
-        ];
-        let img = h.render().unwrap();
-        let mut sum = 0;
-        for i in 0..81 {
-            let p = img
-                .get_pixel(at[0] as u32 - 4 + i % 9, at[1] as u32 - 4 + i / 9)
-                .0;
-            sum += u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
-        }
-        sum / 243
-    };
-    let (glass, tissue) = ((256.0, 60.0), (256.0, 330.0));
+    // From the middle of the canvas, where slide pixel 256, 256 is.
+    let (glass, tissue) = ((0.0, -196.0), (0.0, 74.0));
     let before = grey(&mut h, tissue.0, tissue.1);
     assert!(grey(&mut h, glass.0, glass.1) > 230 && before > 100);
-    // The outlines have a card of their own; hiding them leaves the blackout.
+    // The outlines have a card of their own; hiding them leaves the background hidden.
     shot(&mut h, "slide-qc-card.png");
     h.get_by_label("About Slide QC");
     run(&mut h, "view.qc-outlines", json!({ "on": false }));
     settle(&mut h);
     let r = run(&mut h, "view.qc-blackout", json!({}));
-    assert_eq!(r, json!({ "background": true, "flagged": false }));
+    assert_eq!(
+        r,
+        json!({ "background": true, "flagged": false, "fill": "white" })
+    );
     settle(&mut h);
-    shot(&mut h, "slide-qc-blackout.png");
+    shot(&mut h, "slide-qc-white.png");
+    assert_eq!(grey(&mut h, glass.0, glass.1), 255);
+    assert_eq!(grey(&mut h, tissue.0, tissue.1), before);
+
+    // Switched to black, by a click in the dialog.
+    run(&mut h, "qc.dialog", json!({}));
+    settle(&mut h);
+    shot(&mut h, "slide-qc-dialog-fill.png");
+    h.get_by_label("Black").click();
+    settle(&mut h);
+    h.get_by_label("Close").click();
+    settle(&mut h);
     assert_eq!(grey(&mut h, glass.0, glass.1), 0);
     assert_eq!(grey(&mut h, tissue.0, tissue.1), before);
+    let r = run(&mut h, "view.qc-fill", json!({}));
+    assert_eq!(r["fill"], "white", "the other one");
 
     // A person brings back what QC missed by drawing it as tissue.
     run(
@@ -546,4 +563,54 @@ fn the_background_is_blacked_out_on_screen_after_qc() {
     run(&mut h, "view.qc-blackout", json!({ "on": false }));
     settle(&mut h);
     assert_eq!(grey(&mut h, tissue.0, tissue.1), before);
+}
+
+/// On a fluorescence slide the background turns black, a switch to white
+/// is for such slides only, and what QC flagged turns grey on either.
+#[test]
+fn a_fluorescence_background_is_hidden_in_black() {
+    let mut h = harness(StartOptions::default());
+    let qc = |class: &str, x: i32, w: i32| {
+        json!({
+            "type": "Feature",
+            "geometry": { "type": "Polygon", "coordinates": [[[x, 1000], [x + w, 1000], [x + w, 5000], [x, 5000], [x, 1000]]] },
+            "properties": { "objectType": "annotation", "classification": { "name": class }, "qc": true },
+        })
+    };
+    let outlines = json!({ "type": "FeatureCollection", "features": [
+        qc("Tissue", 1000, 4000),
+        qc("Fold", 1000, 1000),
+    ] });
+    let look = |h: &mut Harness<'_, ViewerApp>, demo: &str| {
+        run(h, demo, json!({}));
+        settle(h);
+        run(h, "objects.import", json!({ "geojson": outlines.clone() }));
+        // Glass on the left of slide pixel 1000, the fold on the right.
+        run(
+            h,
+            "view.set",
+            json!({ "center": [1000, 3000], "zoom": 0.2 }),
+        );
+        settle(h);
+    };
+    look(&mut h, "file.demo-multiplex");
+    let r = run(&mut h, "view.qc-blackout-flagged", json!({}));
+    assert_eq!(
+        r,
+        json!({ "background": true, "flagged": true, "fill": "black" })
+    );
+    settle(&mut h);
+    shot(&mut h, "slide-qc-black-flagged.png");
+    assert_eq!(grey(&mut h, -60.0, 0.0), 0);
+    assert_eq!(grey(&mut h, 60.0, 0.0), 128);
+    run(&mut h, "view.qc-fill", json!({ "colour": "white" }));
+    settle(&mut h);
+    assert_eq!(grey(&mut h, -60.0, 0.0), 255);
+    run(&mut h, "view.qc-fill", json!({ "colour": "black" }));
+
+    // A brightfield slide is still covered in white.
+    look(&mut h, "file.demo");
+    shot(&mut h, "slide-qc-white-flagged.png");
+    assert_eq!(grey(&mut h, -60.0, 0.0), 255);
+    assert_eq!(grey(&mut h, 60.0, 0.0), 128);
 }

@@ -17,7 +17,7 @@ labelled by people outside this project it finds 53% of the out-of-focus area,
 | --- | --- | --- |
 | 1. Benchmark, and outlines of blur, folds and pen | Done | [#271](https://github.com/jim-bo/patina/pull/271) |
 | 2. A model that tells tissue from glass | Done | [#276](https://github.com/jim-bo/patina/pull/276) |
-| 3. Black out the background, or the flagged areas | Done | [#273](https://github.com/jim-bo/patina/pull/273) |
+| 3. Hide the background, or the flagged areas | Done | [#273](https://github.com/jim-bo/patina/pull/273) |
 | 4. Two or three people judge 96 slides: accept, rescan or exclude | Waiting for people | [#280](https://github.com/jim-bo/patina/issues/280) |
 | 5. Stop calling dark blood and cartilage a fold | Not agreed | |
 | 6. Clean tissue outline under pen strokes | Not started | [#307](https://github.com/jim-bo/patina/issues/307) |

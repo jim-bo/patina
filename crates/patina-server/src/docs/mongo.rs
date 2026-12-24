@@ -14,6 +14,8 @@
 //! `authMechanism=MONGODB-OIDC&authMechanismProperties=ENVIRONMENT:gcp,TOKEN_RESOURCE:FIRESTORE`
 //! in the address, the server signs in as its own service account.
 
+use std::time::Duration;
+
 use async_trait::async_trait;
 use mongodb::bson::{Bson, Document, doc};
 use mongodb::error::{
@@ -88,7 +90,20 @@ impl Mongo {
                 IndexModel::builder().keys(keys).options(options).build()
             });
             let (c, models) = (mine.collection(kind), models.collect::<Vec<_>>());
-            making.spawn(async move { c.create_indexes(models).await });
+            making.spawn(async move {
+                let mut tries = 0;
+                loop {
+                    match c.create_indexes(models.clone()).await {
+                        // Firestore refuses some while it makes others. Those
+                        // that are there already are no error.
+                        Err(e) if clashed(&e) && tries < 60 => {
+                            tries += 1;
+                            tokio::time::sleep(Duration::from_secs(5)).await;
+                        }
+                        made => return made.map(|_| ()),
+                    }
+                }
+            });
         }
         while let Some(made) = making.join_next().await {
             made.map_err(Error::custom)??;
@@ -346,8 +361,10 @@ impl Driver for Mongo {
     }
 
     async fn commit(&self, ops: Vec<Op>, rev: i64) -> Result<bool> {
-        // One document changes whole or not at all by itself.
-        if ops.len() == 1 {
+        // One document changes whole or not at all by itself. But outside a
+        // transaction Firestore lets two changes of the same revision both
+        // through, so only one that asks for no revision goes without.
+        if matches!(&*ops, [one] if !matches!(one.was, Was::At(_))) {
             return match self.write(ops, rev, None).await {
                 Err(e) if clashed(&e) => Ok(false),
                 done => done.map_err(failed),
@@ -377,7 +394,7 @@ impl Driver for Mongo {
                 // It may have gone through. Asking again is safe, and says.
                 Err(e) if e.contains_label(UNKNOWN_TRANSACTION_COMMIT_RESULT) && tries < 5 => {
                     tries += 1;
-                    tokio::time::sleep(std::time::Duration::from_millis(50 << tries)).await;
+                    tokio::time::sleep(Duration::from_millis(50 << tries)).await;
                 }
                 Err(e) if clashed(&e) => return Ok(false),
                 Err(e) => return Err(failed(e)),
