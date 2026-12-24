@@ -839,18 +839,114 @@ pub struct DisplaySettings {
     pub views: Vec<crate::ChannelView>,
 }
 
-/// Something removed from a project, kept so it can be recovered by hand.
+/// Something removed from a project, kept so [`ProjectStore::restore`] can
+/// put it back.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TrashEntry {
     pub id: String,
-    /// `slide`, `dataset` or `tag`.
+    /// `slide`, `dataset` or `tag`; in the library also `project`. Or
+    /// `annotations`: a second set for a slide that has another now.
     pub kind: String,
     pub name: String,
     /// What was removed, including a slide's annotations as GeoJSON.
     pub payload: serde_json::Value,
     pub deleted_by: String,
     pub deleted_at: String,
+}
+
+/// What a store's trash keeps of a removed slide ([`TrashEntry::payload`]).
+/// Entries made by older versions have the first three fields only.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TrashedSlide {
+    pub slide: Slide,
+    /// `None` when the slide only left a project and its record stayed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotations: Option<AnnotationSet>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<DisplaySettings>,
+    /// The pixel size the file gives, when the slide's was set by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_pixel_size: Option<[f64; 2]>,
+    /// Agents' notes, as stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phi: Option<TrashedPhi>,
+    /// The datasets it was in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub datasets: Vec<Dataset>,
+    /// Its registrations and check points with other slides.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub registrations: Vec<RegistrationRecord>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub check_points: Vec<CheckPoints>,
+    /// The files of the slides named by id above.
+    #[serde(default, skip_serializing_if = "SlideFiles::is_empty")]
+    pub files: SlideFiles,
+}
+
+/// The file of each slide an entry in the trash names by id. A store may
+/// give the id of a removed slide to another one; its file says which it was.
+pub type SlideFiles = std::collections::BTreeMap<SlideId, String>;
+
+/// A removed slide's PHI status, in stores that keep it with the slide.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TrashedPhi {
+    pub state: String,
+    pub reason: String,
+    pub set_by: String,
+    pub set_at: String,
+}
+
+/// What [`ProjectStore::restore`] put back.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Restored {
+    /// As in [`TrashEntry::kind`].
+    pub kind: String,
+    pub name: String,
+    /// The id it has now.
+    pub id: String,
+    /// What could not come back with it, one sentence each.
+    #[serde(default)]
+    pub left_out: Vec<String>,
+}
+
+impl Restored {
+    /// Say that a slide's dataset is not there any more.
+    pub fn no_dataset(&mut self, name: &str) {
+        self.left_out.push(format!(
+            "It was in \"{name}\", which has been deleted since."
+        ));
+    }
+
+    /// Say that `missing` of the `of` slides an entry names are not there.
+    pub fn no_slides(&mut self, missing: usize, of: usize) {
+        if missing > 0 {
+            self.left_out.push(format!(
+                "{missing} of its {of} slide{} {} not here any more.",
+                if of == 1 { "" } else { "s" },
+                if missing == 1 { "is" } else { "are" },
+            ));
+        }
+    }
+
+    /// Say that a registration's other slide is not there.
+    pub fn no_registration(&mut self) {
+        self.left_out.push(
+            "A registration with another slide is gone, as that slide is not here any more.".into(),
+        );
+    }
+
+    /// Say that the slide had been added again, with annotations.
+    pub fn kept_annotations(&mut self) {
+        self.left_out.push(
+            "The slide had been added again and has other annotations now. The ones from before \
+             are still in the trash: put them back to swap the two."
+                .into(),
+        );
+    }
 }
 
 /// A slide's annotations as a GeoJSON `FeatureCollection` in QuPath's
@@ -1278,6 +1374,14 @@ pub trait ProjectStore: MaybeSendSync {
 
     async fn list_trash(&self, _project: &ProjectId) -> Result<Vec<TrashEntry>> {
         unsupported("a trash")
+    }
+
+    /// Put an entry of the trash back as it was, and take it out of the
+    /// trash. A set of `annotations` changes places with the slide's
+    /// present one, which is in the trash afterwards. What an entry refers
+    /// to may be gone by now; [`Restored::left_out`] says what is missing.
+    async fn restore(&self, _project: &ProjectId, _entry: &str) -> Result<Restored> {
+        unsupported("putting things back from the trash")
     }
 
     // ---- Phase 5: permissions and history ----

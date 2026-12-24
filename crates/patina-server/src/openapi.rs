@@ -224,6 +224,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::server::replace_metadata_source,
         crate::server::save_display,
         crate::server::list_trash,
+        crate::server::restore,
         crate::server::relink,
         crate::server::list_files,
         crate::dicomweb::stow,

@@ -376,18 +376,20 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `project.info` | Project info | yes | yes |  | The open project: name, slide count, datasets and tags. |
 | `project.list-slides` | List slides | yes | yes |  | The project's slides that pass a filter (dataset, unsorted or tag node; name text; tags; key-value conditions such as age &gt; 60), sorted by name, date added or a key. |
 | `project.slide` | Slide details | yes | yes |  | Everything the project records about one slide. |
-| `project.trash` | Project trash | yes | yes |  | What was removed from the project (slides with their annotations, datasets, tags), kept for recovery. |
+| `project.trash` | Project trash | yes | yes |  | What was removed from the project (slides with their annotations, datasets, tags). project.restore puts one back by its id. |
+| `project.open-trash` | Trash… |  |  |  | Show what was removed from the open project or the slide library, to put it back. An agent reads it with project.trash. |
+| `project.restore` | Put back from the trash | yes |  |  | Put something back from the trash, by its id in project.trash: a slide with its annotations, cells, tags, values, datasets and registrations; a dataset or a tag on the slides that had it; in the library also a project. The reply's left_out says what could not come back. An entry of kind 'annotations' changes places with the slide's present annotations, which are in the trash afterwards. |
 | `project.recent` | Recent projects | yes | yes | desktop only | The slide library's projects, last opened first: id, name, slide and dataset counts. |
 | `project.open-slide` | Open slide from project | yes |  |  | Open one of the project's slides in the viewer with its saved annotations and display settings. |
 | `project.filter` | Filter slides | yes |  |  | Set the project browser's tree node, filters and order (empty arguments clear them). |
 | `project.select` | Select slides | yes |  |  | Select slides in the project browser; later commands act on the selection by default. |
 | `project.update` | Edit project | yes |  |  | Rename the project or change its description. |
 | `project.update-slide` | Edit slide | yes |  |  | Change a slide's name, description, pixel size (or reset it) or channel names. |
-| `project.remove-slides` | Remove from project | yes |  |  | Remove slides from the project. Their annotations go to the project trash; slide files are never touched. |
+| `project.remove-slides` | Remove from project | yes |  |  | Remove slides from the project. Their annotations go to the project trash, from which project.restore puts them back; slide files are never touched. |
 | `project.datasets` | Datasets | yes | yes |  | The project's datasets with slide counts. |
 | `project.create-dataset` | New dataset | yes |  |  | Create a dataset, optionally with slides in it. |
 | `project.update-dataset` | Edit dataset | yes |  |  | Rename a dataset or change its description. |
-| `project.delete-dataset` | Delete dataset | yes |  |  | Delete a dataset. Its slides stay in the project, in their other datasets or Unsorted. |
+| `project.delete-dataset` | Delete dataset | yes |  |  | Delete a dataset. Its slides stay in the project, in their other datasets or Unsorted. It goes to the project trash (project.restore puts it back). |
 | `project.link` | Add to dataset | yes |  |  | Put slides in a dataset as well as any they are already in. |
 | `project.unlink` | Remove from dataset | yes |  |  | Take slides out of a dataset; they stay in the project. |
 | `project.move` | Move to dataset | yes |  |  | Move slides into a dataset, out of the one named in from (or out of every other). |

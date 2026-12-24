@@ -12324,6 +12324,86 @@
         }
       }
     },
+    "/api/v1/projects/{p}/trash/{entry}/restore": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Put something back from a project's trash",
+        "operationId": "restore",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entry",
+            "in": "path",
+            "description": "The entry's id in the trash",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restored"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/relink": {
       "post": {
         "tags": [
@@ -18105,6 +18185,35 @@
         },
         "additionalProperties": false
       },
+      "Restored": {
+        "type": "object",
+        "description": "What [`ProjectStore::restore`] put back.",
+        "required": [
+          "kind",
+          "name",
+          "id"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "As in [`TrashEntry::kind`]."
+          },
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The id it has now."
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What could not come back with it, one sentence each."
+          }
+        }
+      },
       "RevisionInfo": {
         "type": "object",
         "description": "One saved revision of a slide's annotations, as kept by a store that\nkeeps history (the server).",
@@ -19507,7 +19616,7 @@
       },
       "TrashEntry": {
         "type": "object",
-        "description": "Something removed from a project, kept so it can be recovered by hand.",
+        "description": "Something removed from a project, kept so [`ProjectStore::restore`] can\nput it back.",
         "required": [
           "id",
           "kind",
@@ -19522,7 +19631,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`slide`, `dataset` or `tag`."
+            "description": "`slide`, `dataset` or `tag`; in the library also `project`. Or\n`annotations`: a second set for a slide that has another now."
           },
           "name": {
             "type": "string"

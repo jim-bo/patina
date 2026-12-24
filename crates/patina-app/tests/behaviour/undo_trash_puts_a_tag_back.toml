@@ -1,0 +1,33 @@
+rule = "UNDO-3"
+title = "A deleted tag comes back from the trash, on the slides that had it"
+issue = 332
+start = "multiplex"
+
+[[steps]]
+run = { command = "project.tag", args = { slides = ["Demo slide"], add = ["Rescan"] } }
+
+[[steps]]
+click = "Projects"
+
+[[steps]]
+right_click = "Rescan (1)"
+
+[[steps]]
+click = "Delete tag…"
+
+[[steps]]
+click = "Delete the tag"
+expect = { "tags" = [] }
+
+[[steps]]
+click = "Trash…"
+see = ["Trash of the project"]
+
+[[steps]]
+click = "Put back tag Rescan"
+expect = { "tags" = ["Rescan"] }
+see = ["Rescan (1)", "The trash is empty."]
+
+[[steps]]
+key = "Escape"
+not_see = ["The trash is empty."]

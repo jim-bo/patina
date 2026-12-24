@@ -675,6 +675,8 @@ behaviours! {
     undo_brings_back_a_shape
     undo_takes_back_a_tag
     undo_deleting_a_tag_asks_first
+    undo_trash_puts_a_tag_back
+    undo_trash_puts_a_slide_back
     undo_deleting_a_dataset_asks_first
     dialog_escape_cancels
     message_error_stays
@@ -979,6 +981,7 @@ fn every_dialog_names_its_controls() {
         ("classify.dialog", json!({})),
         ("multiplex.measure-dialog", json!({})),
         ("project.relink", json!({})),
+        ("project.open-trash", json!({})),
         ("qc.dialog", json!({})),
         ("server.sign-in", json!({})),
     ] {

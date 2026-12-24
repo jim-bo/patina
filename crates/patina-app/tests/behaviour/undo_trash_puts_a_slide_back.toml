@@ -1,0 +1,25 @@
+rule = "UNDO-3"
+title = "A slide removed from a project comes back from the trash"
+issue = 332
+start = "multiplex"
+
+[[steps]]
+click = "Projects"
+
+[[steps]]
+right_click = "Demo slide"
+
+[[steps]]
+click = "Remove from project…"
+
+[[steps]]
+click = "Remove"
+expect = { slides = ["Demo multiplex"] }
+
+[[steps]]
+click = "Trash…"
+
+[[steps]]
+click = "Put back slide Demo slide"
+expect = { slides = ["Demo multiplex", "Demo slide"], open = "Demo multiplex" }
+see = ["The slide Demo slide is back.", "The trash is empty."]

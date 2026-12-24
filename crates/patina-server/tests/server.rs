@@ -479,6 +479,11 @@ fn a_server_project_organises_like_a_local_one() {
             .iter()
             .any(|e| e.kind == "slide" && e.name == "multiplex")
     );
+    let e = trash.iter().find(|e| e.name == "multiplex").unwrap();
+    let back = b!(alice.restore(&p, &e.id)).unwrap();
+    assert_eq!((&*back.kind, &back.id), ("slide", &s2));
+    assert!(b!(alice.get_slide(&p, &s2)).is_ok());
+    assert!(b!(alice.restore(&p, &e.id)).is_err());
 }
 
 #[test]

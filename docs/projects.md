@@ -165,6 +165,17 @@ else's work. Removing a slide from a project, deleting a dataset, project or
 tag, and import conflicts are recorded in the trash (`project.trash` lists
 it; in the library view it lists everything).
 
+**Trash…**, below the tags and in the File menu, shows what was removed from
+the open project or the library and puts it back. A slide comes back with its
+annotations, cells, notes, tags, values, display settings, datasets and
+registrations; a dataset or a tag comes back on the slides that had it; in the
+library a project comes back with its datasets, though not with what was in its
+own trash. If part of it is gone by now, such as a dataset deleted since,
+Patina says what is missing. When a slide has been added again and has other
+annotations by then, the two sets change places instead of one replacing the
+other. A project deleted from a server is kept for its administrator, and does
+not come back this way.
+
 ## Display settings
 
 Each slide keeps its brightness, contrast, gamma and, for multichannel
@@ -226,7 +237,7 @@ then the open slide.
 | `project.import-qupath` | `qpproj`, and `path` to create a new Patina project for it |
 | `project.copy-display`, `project.paste-display`, `project.reset-display` | Display settings between slides or onto a `dataset` |
 | `project.relink` | Replace a path prefix (`from`, `to`) for moved files |
-| `project.trash` | What was removed, for recovery |
+| `project.trash`, `project.restore` | What was removed; put one back by its `entry` id |
 
 A query looks like this, and every part is optional:
 
@@ -284,7 +295,5 @@ server can reuse them.
   [reference/projects-compared.md](reference/projects-compared.md).
 - Multi-image files are added as their first image; Patina's readers do not
   list series yet, so there is nothing to group.
-- Restoring from the trash is by hand (its entries hold what was removed);
-  there is no Restore button yet.
 - The library is per computer. Sharing between people is by project files,
   or through a Patina server.

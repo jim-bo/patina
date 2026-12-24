@@ -1,5 +1,5 @@
 rule = "UNDO-2"
-title = "Deleting a dataset asks first, as it cannot be undone"
+title = "Deleting a dataset asks first, and says where it goes"
 issue = 328
 start = "multiplex"
 
@@ -14,12 +14,12 @@ right_click = "Batch 1 (1)"
 
 [[steps]]
 click = "Delete dataset (slides stay)…"
-see = ["Batch 1 (1)", "This can't be undone."]
+see = ["Batch 1 (1)", "You can put it back from the trash."]
 
 [[steps]]
 key = "Escape"
 see = ["Batch 1 (1)"]
-not_see = ["This can't be undone."]
+not_see = ["You can put it back from the trash."]
 
 [[steps]]
 right_click = "Batch 1 (1)"

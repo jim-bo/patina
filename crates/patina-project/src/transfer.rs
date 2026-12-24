@@ -260,23 +260,36 @@ fn copy_project(
             tx.commit()
         })?;
     }
-    let trash: Vec<(String, String, String, String, String)> = src.with(|c| {
+    type Part = (String, Vec<u8>);
+    type Entry = (String, String, String, String, String, Vec<Part>);
+    let trash: Vec<Entry> = src.with(|c| {
+        let mut parts = c.prepare("SELECT what, data FROM trash_part WHERE trash_id = ?1")?;
         let mut st = c.prepare(
-            "SELECT kind, name, payload, deleted_by, deleted_at FROM trash
+            "SELECT kind, name, payload, deleted_by, deleted_at, id FROM trash
              WHERE project_id = ?1 ORDER BY id",
         )?;
         st.query_map([src_pid], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            let parts = parts
+                .query_map([r.get::<_, i64>(5)?], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, parts))
         })?
         .collect()
     })?;
     dst.with(|c| {
-        for (kind, name, payload, by, at) in &trash {
+        for (kind, name, payload, by, at, parts) in &trash {
             c.execute(
                 "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at, project_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![kind, name, payload, by, at, dst_pid],
             )?;
+            let id = c.last_insert_rowid();
+            for (what, data) in parts {
+                c.execute(
+                    "INSERT INTO trash_part (trash_id, what, data) VALUES (?1, ?2, ?3)",
+                    params![id, what, data],
+                )?;
+            }
         }
         Ok(())
     })
@@ -559,6 +572,7 @@ fn copy_slide(
                     let payload = json!({
                         "slide": to.to_string(),
                         "from": origin,
+                        "files": dst.files_of(&tx, &[to.to_string()])?,
                         "annotations": {
                             "revision": rev,
                             "features": serde_json::from_str::<serde_json::Value>(geojson)
