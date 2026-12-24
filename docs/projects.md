@@ -287,8 +287,10 @@ it. A store opened as the library also answers to the pseudo-project
 `library` (`LIBRARY_ID`), whose "datasets" are the projects. A project file
 is the same schema with one project. `LocalStore::open` upgrades version 1
 files (one project per file) in place, which is what the server does with
-its project files; `import_file` reads a copy in memory and leaves the file
-alone. `import_file` and `export_project` (in `transfer.rs`) copy a project
+its project files; `import_file` reads a temporary copy and leaves the file
+alone. A slide's detections are one value in `detection_set`, or, over 256 MB,
+rows of `detection_part`, read and written one at a time (`detections.rs`); a
+Patina from before the parts says that such a set is newer than it is. `import_file` and `export_project` (in `transfer.rs`) copy a project
 between stores, joining slides by their main file. The QuPath reader lives
 there too. The CSV import and the filter logic live in `patina-core`, so a
 server can reuse them.

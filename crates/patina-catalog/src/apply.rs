@@ -41,7 +41,7 @@ fn fetch_shapes(
                     }
                     let r = ctl.fetch(row, dir).and_then(|p| {
                         if layer.format == "dicom-ann" {
-                            return dicom_shapes(&p, row);
+                            return dicom_shapes(&p, row, ctl);
                         }
                         let text = std::fs::read_to_string(&p)
                             .map_err(|e| format!("{}: {e}", p.display()))?;
@@ -73,6 +73,10 @@ pub struct Ctl<'a> {
     /// Hears how many more bytes of the layers' files are here (all of a
     /// file's at once when it was fetched before).
     pub bytes: Option<&'a (dyn Fn(u64) + Sync)>,
+    /// The most bytes one slide's detections may take stored, where they
+    /// have to be sent on: a server's go to every window that opens the
+    /// slide ([`patina_core::MOST_SENT`]).
+    pub most_detections: Option<u64>,
 }
 
 impl Ctl<'_> {
@@ -104,6 +108,12 @@ impl Ctl<'_> {
 struct Stoppable<'a, R> {
     inner: R,
     ctl: Ctl<'a>,
+}
+
+impl<R: std::io::Seek> std::io::Seek for Stoppable<'_, R> {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.inner.seek(to)
+    }
 }
 
 impl<R: std::io::Read> std::io::Read for Stoppable<'_, R> {
@@ -268,32 +278,36 @@ fn detection_layer_slide(
     dir: &std::path::Path,
     ctl: Ctl<'_>,
 ) -> Result<usize, String> {
-    if let Some(why) = layer.too_many(tag, row) {
+    let limits = [ctl.most_detections, store.detections_limit()];
+    if let Some(most) = limits.into_iter().flatten().min()
+        && let Some(why) = layer.too_many(tag, row, most)
+    {
         return Err(why);
     }
     let got = ctl.fetch(row, dir)?;
-    let (columns, rows) = if layer.format == "cell-table" {
+    // The slide's detections change in memory here, and on file only once
+    // the whole layer has been read.
+    let mut dets = pollster::block_on(store.read_detections(p, &sid.to_owned()))
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    dets.remove_where(|d, _| d.parent.as_deref() == Some(tag));
+    dets.runs
+        .retain(|r| r["catalogLayer"].as_str() != Some(tag));
+    let before = dets.len();
+    if layer.format == "cell-table" {
         let f = std::fs::File::open(&got).map_err(|e| format!("{}: {e}", got.display()))?;
         let f = Stoppable { inner: f, ctl };
-        crate::layers::read_cell_table(std::io::BufReader::with_capacity(1 << 20, f), tag)?
+        let (columns, rows) =
+            crate::layers::read_cell_table(std::io::BufReader::with_capacity(1 << 20, f), tag)?;
+        dets.append(&columns, rows);
     } else {
-        dicom_detections(&got, row, tag)?
-    };
+        dicom_detections(&got, row, tag, ctl, &mut dets)?;
+    }
     // Last chance to stop: from here the slide's detections change.
     if ctl.stopped() {
         return Err("stopped".into());
     }
-    let n = rows.len();
-    let mut dets = match pollster::block_on(store.load_detections(p, &sid.to_owned()))
-        .map_err(|e| e.to_string())?
-    {
-        Some(b) => patina_core::Detections::decode(&b)?,
-        None => patina_core::Detections::new(),
-    };
-    dets.remove_where(|d, _| d.parent.as_deref() == Some(tag));
-    dets.runs
-        .retain(|r| r["catalogLayer"].as_str() != Some(tag));
-    dets.append(&columns, rows);
+    let n = dets.len() - before;
     let licence = if layer.licence.is_empty() {
         &entry.licence
     } else {
@@ -311,26 +325,36 @@ fn detection_layer_slide(
     run["detections"] = json!(n);
     run["time"] = json!(crate::resolve::now_rfc3339());
     dets.runs.push(run);
-    pollster::block_on(store.save_detections(p, &sid.to_owned(), Some(dets.encode())))
+    pollster::block_on(store.write_detections(p, &sid.to_owned(), &dets))
         .map_err(|e| e.to_string())?;
     Ok(n)
 }
 
+/// A fetched file, read until a stop.
+fn open_file<'a>(
+    f: &std::path::Path,
+    ctl: Ctl<'a>,
+) -> Result<Stoppable<'a, std::fs::File>, String> {
+    std::fs::File::open(f)
+        .map(|inner| Stoppable { inner, ctl })
+        .map_err(|e| format!("{}: {e}", f.display()))
+}
+
 /// The annotation groups of a fetched DICOM bulk annotation series, checked
-/// to be about the row's slide.
+/// to be about the row's slide, each with the file its shapes are read from.
 fn dicom_groups(
     path: &std::path::Path,
     row: &crate::LockRow,
-) -> Result<Vec<patina_slide::AnnotationGroup>, String> {
+    ctl: Ctl<'_>,
+) -> Result<Vec<(PathBuf, patina_slide::AnnotationGroup)>, String> {
     let mut files = Vec::new();
     dicom_files(path, &mut files);
     if files.is_empty() {
         return Err(format!("{}: no DICOM files", path.display()));
     }
     let mut out = Vec::new();
-    for f in &files {
-        let bytes = std::fs::read(f).map_err(|e| format!("{}: {e}", f.display()))?;
-        let ann = patina_slide::read_annotations(&bytes).map_err(|e| e.to_string())?;
+    for f in files {
+        let ann = patina_slide::read_annotations(open_file(&f, ctl)?).map_err(|e| e.to_string())?;
         if let Some(c) = &ann.container
             && c != &row.slide
         {
@@ -340,18 +364,23 @@ fn dicom_groups(
                 row.slide
             ));
         }
-        out.extend(ann.groups);
+        out.extend(ann.groups.into_iter().map(|g| (f.clone(), g)));
     }
     Ok(out)
 }
 
 /// The shapes of a fetched DICOM bulk annotation series, as annotations:
 /// the label of a shape's group is its published class.
-fn dicom_shapes(path: &std::path::Path, row: &crate::LockRow) -> Result<Vec<LayerShape>, String> {
+fn dicom_shapes(
+    path: &std::path::Path,
+    row: &crate::LockRow,
+    ctl: Ctl<'_>,
+) -> Result<Vec<LayerShape>, String> {
     let mut out = Vec::new();
-    for g in dicom_groups(path, row)? {
-        let group = (!g.label.is_empty()).then_some(g.label);
-        for mut pts in g.shapes {
+    for (f, g) in dicom_groups(path, row, ctl)? {
+        let group = (!g.label.is_empty()).then(|| g.label.clone());
+        for pts in g.shapes(open_file(&f, ctl)?).map_err(|e| e.to_string())? {
+            let mut pts = pts.map_err(|e| e.to_string())?;
             let geometry = match g.graphic.as_str() {
                 "POINT" => json!({"type": "Point", "coordinates": pts[0]}),
                 "POLYLINE" => json!({"type": "LineString", "coordinates": pts}),
@@ -377,57 +406,57 @@ fn dicom_shapes(path: &std::path::Path, row: &crate::LockRow) -> Result<Vec<Laye
     Ok(out)
 }
 
-/// The shapes of a fetched DICOM bulk annotation series, as detections.
+/// Add the shapes of a fetched DICOM bulk annotation series to `dets`, one
+/// at a time: a slide can have millions.
 fn dicom_detections(
     path: &std::path::Path,
     row: &crate::LockRow,
     tag: &str,
-) -> Result<crate::layers::DetectionRows, String> {
-    let mut rows: Vec<(patina_core::Detection, Vec<f32>)> = Vec::new();
-    let mut columns: Vec<String> = Vec::new();
-    for g in dicom_groups(path, row)? {
+    ctl: Ctl<'_>,
+    dets: &mut patina_core::Detections,
+) -> Result<(), String> {
+    for (f, g) in dicom_groups(path, row, ctl)? {
         let prefix = match g.property.as_deref() {
             Some(p) if !p.is_empty() => format!("{p}: "),
             _ => String::new(),
         };
-        let at: Vec<usize> = g
+        let columns: Vec<String> = g
             .measurements
             .iter()
             .map(|m| {
                 let name = format!("{prefix}{} {}", m.name, ucum(&m.unit));
-                let name = name.trim_end().to_owned();
-                columns.iter().position(|c| *c == name).unwrap_or_else(|| {
-                    columns.push(name);
-                    columns.len() - 1
-                })
+                name.trim_end().to_owned()
             })
             .collect();
-        for (i, mut ring) in g.shapes.into_iter().enumerate() {
-            if ring.len() > 1 && ring.first() == ring.last() {
-                ring.pop();
-            }
-            if ring.len() < 3 {
-                continue;
-            }
-            let mut vals = vec![f32::NAN; columns.len()];
-            for (m, &c) in g.measurements.iter().zip(&at) {
-                vals[c] = m.values.get(i).copied().unwrap_or(f32::NAN);
-            }
-            rows.push((
-                patina_core::Detection {
+        let shapes = g.shapes(open_file(&f, ctl)?).map_err(|e| e.to_string())?;
+        let mut failed = None;
+        let rows = shapes
+            .map_while(|ring| ring.map_err(|e| failed = Some(e.to_string())).ok())
+            .enumerate()
+            .filter_map(|(i, mut ring)| {
+                if ring.len() > 1 && ring.first() == ring.last() {
+                    ring.pop();
+                }
+                if ring.len() < 3 {
+                    return None;
+                }
+                let value = |m: &patina_slide::Measurement| m.values.get(i).copied();
+                let vals = g.measurements.iter();
+                let vals = vals.map(|m| value(m).unwrap_or(f32::NAN)).collect();
+                let d = patina_core::Detection {
                     nucleus: ring,
                     parent: Some(tag.to_owned()),
                     ..Default::default()
-                },
-                vals,
-            ));
+                };
+                Some((d, vals))
+            });
+        dets.reserve(g.len());
+        dets.append_each(&columns, rows);
+        if let Some(e) = failed {
+            return Err(e);
         }
     }
-    // Rows made before a later group added columns are shorter; pad them.
-    for (_, v) in &mut rows {
-        v.resize(columns.len(), f32::NAN);
-    }
-    Ok((columns, rows))
+    Ok(())
 }
 
 /// The `.dcm` files in a fetched series folder (and its subfolders).
