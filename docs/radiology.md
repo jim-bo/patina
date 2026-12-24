@@ -139,7 +139,7 @@ where something is, with a point (a small ring) or a short line.
 (desktop) or an IDC series (`idc:UUID`, or `idc-nc:UUID` for one whose licence
 rules out commercial use), so an agent can do it too. Its slices must be the
 scan's own: outlines made on another scan, in another orientation, on a scan
-that gives no pixel size, or with
+that gives no pixel size or doesn't say where its slices are, or with
 shades instead of edges (a fractional segmentation) are refused with the reason.
 Outlines in a project's own DICOM archive are not read yet. Ones that only a
 program made are left out of the desktop's list for now.
@@ -200,6 +200,10 @@ run series.window {"preset": "Lung"}
 run series.slice {"location_mm": -40}
 screenshot chest-lung.png
 ```
+
+A scan whose files don't say where its slices are is shown in the order of its
+image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
+`delta` only.
 
 ## What does not work yet
 

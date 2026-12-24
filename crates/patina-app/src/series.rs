@@ -777,7 +777,7 @@ impl SeriesView {
             "touch_window": self.gestures.swipe == Drag::Contrast,
             "gestures": self.gestures.json(),
             "slice": self.index,
-            "location_mm": slice.map(|x| x.location),
+            "location_mm": slice.and_then(|x| x.location),
             "sop_instance_uid": slice.map(|x| x.sop_instance_uid.clone()),
             "window": {"width": self.window.width, "center": self.window.center},
             "preset": self.preset,
@@ -857,12 +857,10 @@ impl SeriesView {
                         .slices
                         .iter()
                         .enumerate()
-                        .min_by(|a, b| {
-                            (a.1.location - mm)
-                                .abs()
-                                .total_cmp(&(b.1.location - mm).abs())
-                        })
-                        .map_or(0, |(k, _)| k);
+                        .filter_map(|(k, s)| Some((k, (s.location? - mm).abs())))
+                        .min_by(|a, b| a.1.total_cmp(&b.1))
+                        .map(|(k, _)| k)
+                        .ok_or("this scan doesn't say where its slices are: give index or delta")?;
                     self.set_index(k as i64);
                 } else {
                     return Err("give index, delta or location_mm".into());
@@ -1424,8 +1422,8 @@ impl SeriesView {
         );
         let slice = s.slices.get(self.index);
         let mut bl = vec![format!("Im: {} / {}", self.index + 1, s.slices.len())];
-        if let Some(sl) = slice {
-            bl.push(format!("Loc: {:.1} mm", sl.location));
+        if let Some(mm) = slice.and_then(|s| s.location) {
+            bl.push(format!("Loc: {mm:.1} mm"));
         }
         if let Some(t) = s.slice_thickness {
             bl.push(format!("Thick: {t:.1} mm"));

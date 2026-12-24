@@ -59,6 +59,37 @@ fn a_pixel_size_is_given_or_none() {
 }
 
 #[test]
+fn slices_without_positions_have_no_location() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = Phantom {
+        positions: false,
+        ..Phantom::default()
+    };
+    write_phantom(dir.path(), &p).unwrap();
+    let s = scan(dir.path()).unwrap().remove(0);
+    assert!(
+        s.slices
+            .iter()
+            .all(|x| x.position.is_none() && x.location.is_none())
+    );
+    assert_eq!(s.slice_spacing, None);
+    let numbers: Vec<_> = s.slices.iter().map(|x| x.instance_number).collect();
+    assert_eq!(numbers, (1..=12).map(Some).collect::<Vec<_>>());
+
+    // One slice that lacks it: the others still say where they are.
+    let all = Phantom::default();
+    let whole = tempfile::tempdir().unwrap();
+    let paths = write_phantom(whole.path(), &all).unwrap();
+    std::fs::copy(dir.path().join(paths[3].file_name().unwrap()), &paths[3]).unwrap();
+    let s = scan(whole.path()).unwrap().remove(0);
+    assert_eq!(s.slice_spacing, None);
+    let numbers: Vec<_> = s.slices.iter().map(|x| x.instance_number).collect();
+    assert_eq!(numbers, (1..=12).map(Some).collect::<Vec<_>>());
+    assert_eq!(s.slices.iter().filter(|x| x.location.is_none()).count(), 1);
+    assert_eq!(s.slices[0].location, Some(27.5));
+}
+
+#[test]
 fn a_file_opens_its_own_series_first() {
     let dir = tempfile::tempdir().unwrap();
     let a = Phantom {

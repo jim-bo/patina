@@ -118,6 +118,14 @@ pub(crate) fn pixel_size(series: &Series) -> Result<[f64; 2]> {
     series.pixel_spacing.ok_or_else(|| bad(none))
 }
 
+/// Where each slice of the scan is: its position, and how far along the
+/// normal that is. Outlines are put on slices by it.
+pub(crate) fn places(series: &Series) -> Result<Vec<([f64; 3], f64)>> {
+    let none = "the scan doesn't say where its slices are, so there is no telling where they go";
+    let all = series.slices.iter().map(|s| s.position.zip(s.location));
+    all.collect::<Option<_>>().ok_or_else(|| bad(none))
+}
+
 /// How far from a slice something may lie and still be on it, in mm.
 pub(crate) fn near(series: &Series) -> f64 {
     (series.slice_spacing.unwrap_or(1.0).abs() * OFF_SLICE).min(OFF_SLICE_MM)
@@ -311,6 +319,7 @@ impl Segmentation {
             return Err(bad("it was drawn on another scan"));
         }
         let spacing = pixel_size(series)?;
+        let places = places(series)?;
         let n = normal(&series.orientation);
         let near = near(series);
         // How far each frame placed is from its slice: a mask finer than the
@@ -327,7 +336,7 @@ impl Segmentation {
                 return Err(bad("its slices run another way than the scan's"));
             }
             let there = dot(frame.grid.position, n);
-            let off = |k: &usize| (series.slices[*k].location - there).abs();
+            let off = |k: &usize| (places[*k].1 - there).abs();
             // The slice it names, where that is where it sits: a series can
             // hold two slices at one place.
             let slice = frame
@@ -370,11 +379,10 @@ impl Segmentation {
             edges: Edges::Mask {
                 frames: at.into_iter().map(|(k, (_, f, _))| (k, f)).collect(),
                 seg: self,
-                grids: series
-                    .slices
-                    .iter()
-                    .map(|s| Grid {
-                        position: s.position,
+                grids: places
+                    .into_iter()
+                    .map(|(position, _)| Grid {
+                        position,
                         orientation: series.orientation,
                         spacing,
                     })
