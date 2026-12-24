@@ -35,6 +35,8 @@ python score.py labelled grandqc
 
 python tissue.py fetch                       # Conflux's 48 test images, about 200 MB
 python tissue.py score
+
+python under_pen.py held-out                 # the tissue outline under pen
 ```
 
 On GitHub, Actions > Benchmarks does all this on twelve machines. `SHARD=2/8`
@@ -67,6 +69,8 @@ were wrong. The bubble rows stay, so a better model can be compared.
   (`crates/patina-phi/models/tissue-conflux.onnx`) is Conflux's, made from the
   other 194 images of the same set. `qc.rs`'s rule for small loose pieces was
   chosen on 65 of those 194, never on the 48.
+- `under_pen.py` draws strokes on the good slides and compares the tissue
+  outline under them with the outline without pen.
 - `review.py` makes the folder for reviewers and scores their sheets.
 
 ## Data left out

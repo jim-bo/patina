@@ -7,12 +7,12 @@ library = true
 phi_check = true
 about = "Patina checks a slide for patient details, flags something harmless, and you clear it."
 minutes = 1
-credit = "Artery: GTEx, slide GTEX-1HBPI, from the NCI Imaging Data Commons, CC BY 4.0. Saved again as a scanner would."
-open = "demo-slide-1"
+credit = "Nerve: GTEx, slide GTEX-15D79-0325, from the NCI Imaging Data Commons, CC BY 4.0. Saved again as a scanner would."
+open = "demo-slide-3"
 
 [[slides]]
-file = "demo-slide-1.svs"
-name = "demo-slide-1"
+file = "demo-slide-3.svs"
+name = "demo-slide-3"
 
 [[steps]]
 title = "May this slide be shared?"
@@ -26,8 +26,8 @@ done = { "sheet.checked" = true }
 title = "Read what it found"
 say = "The review is on the right. Three of its four parts have a green tick: nothing in the fields, and no photo of a label."
 do = "Look at the box on the slide, then press **Next**."
-on_slide = { how = "point", at = [0.62, 0.28], to = [0.78, 0.28] }
-see = "Patina took part of this ring of tissue for a pen mark. It is not ink: Patina would rather ask once too often than miss a name."
+on_slide = { how = "point", at = [0.69, 0.5], to = [0.89, 0.5] }
+see = "Patina took the red sheath round these nerve bundles for a line of red pen. It is not ink: Patina would rather ask once too often than miss a name."
 
 [[steps]]
 title = "Say it is not ink"

@@ -18,6 +18,11 @@ size = 4541127
 sha256 = "b3220c298a58077321509eba9085a32b96c1b18b5f825cb9e978d774958f6fc2"
 
 [[slides]]
+name = "demo-slide-3.svs"
+size = 2430338
+sha256 = "9b149d499e4bad6fdde51084b3716e818a2060e2761e8b259d994aa11eb1d4e8"
+
+[[slides]]
 name = "muscle-he-damaged.ome.tif"
 size = 5624051
 sha256 = "40ae917e3b5396a46dd460861558e366dc0ff1a695f3af44bef6d9903c076184"
