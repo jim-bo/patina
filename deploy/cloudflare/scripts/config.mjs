@@ -7,6 +7,8 @@
 // --domain HOST[,HOST...] (serve the site on each HOST as a Custom Domain
 // too, such as patina.bio,view.patina.bio; the zones must be in the same
 // Cloudflare account).
+//   node scripts/config.mjs --staging  for `wrangler preview` instead: the
+//                                      staging copies (src/staging.js)
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +26,7 @@ const text = readFileSync(join(here, "wrangler.jsonc"), "utf8")
   .filter((l) => !l.trim().startsWith("//"))
   .map((l) => l.replace(/\s+\/\/ .*$/, ""))
   .join("\n");
-const config = JSON.parse(text);
+let config = JSON.parse(text);
 delete config.$schema;
 if (args.includes("--no-tiles")) {
   const d = config.durable_objects;
@@ -40,5 +42,35 @@ if (hosts.length) {
   config.routes = hosts.map((pattern) => ({ pattern, custom_domain: true }));
   config.workers_dev ??= true; // keep the workers.dev address too
 }
+if (args.includes("--staging")) config = staging(config);
 writeFileSync(join(here, "wrangler.generated.json"), JSON.stringify(config, null, 2) + "\n");
-console.log(`wrote wrangler.generated.json (${args.includes("--no-tiles") ? "without" : "with"} the tile server)`);
+const what = args.includes("--staging") ? "for staging" : args.includes("--no-tiles") ? "without the tile server" : "with the tile server";
+console.log(`wrote wrangler.generated.json (${what})`);
+
+/** The settings of a staging copy: a preview of a Worker of its own,
+ * patina-staging, which is never deployed itself. Everything the site's
+ * Worker is bound to goes under `previews`, so the live site, its tile
+ * server, its books and its usage counts are out of reach. */
+function staging(site) {
+  const { compatibility_date, assets, exports, observability } = site;
+  return {
+    name: "patina-staging",
+    main: "src/staging-index.js",
+    compatibility_date,
+    assets,
+    // Each copy gets books of its own.
+    exports: { Ledger: exports.Ledger },
+    observability,
+    workers_dev: false,
+    preview_urls: true,
+    previews: {
+      r2_buckets: site.r2_buckets,
+      durable_objects: { bindings: site.durable_objects.bindings.filter((b) => b.name === "LEDGER") },
+      // Counted apart from the live site's visitors.
+      ratelimits: site.ratelimits.map((r) => ({ ...r, namespace_id: `${r.namespace_id}9` })),
+      // Tiles nobody has made yet come from the live site, which makes them
+      // within its own monthly limit and keeps them.
+      vars: { ...site.vars, TILE_ORIGIN: "https://patina.bio" },
+    },
+  };
+}

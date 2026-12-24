@@ -1,0 +1,71 @@
+name: Build the view-only site
+description: >
+  Fills deploy/cloudflare/public with everything patina.bio serves as files:
+  the web viewer at /app/, the docs and the data catalog's slide lists. Used
+  by the live deploy (view-only.yml) and by staging (staging.yml), so both
+  put up the same thing.
+
+  The finished wasm viewer is kept under a hash of everything it is built
+  from: a change to only the shell, the front page or the Worker skips the
+  compile.
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: wasm32-unknown-unknown
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Install trunk and mdbook
+      shell: bash
+      env:
+        TRUNK_VERSION: "0.22.2"
+        MDBOOK_VERSION: "0.5.3"
+      run: |
+        mkdir -p "$HOME/.local/bin"
+        curl -fsSL --retry 3 "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$HOME/.local/bin"
+        curl -fsSL --retry 3 "https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$HOME/.local/bin"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        # scripts/wasm-inputs.sh counts it as part of the viewer.
+        echo "TRUNK_VERSION=$TRUNK_VERSION" >> "$GITHUB_ENV"
+    - name: Test the Worker
+      shell: bash
+      run: npm test
+      working-directory: deploy/cloudflare
+    - name: Hash the viewer's code
+      id: wasm
+      shell: bash
+      run: echo "hash=$(scripts/wasm-inputs.sh)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@v4
+      id: viewer
+      with:
+        path: crates/patina-app/dist
+        key: web-viewer-${{ steps.wasm.outputs.hash }}
+    # Compiled dependencies; only main's are kept, for every branch to use.
+    - uses: Swatinem/rust-cache@v2
+      if: steps.viewer.outputs.cache-hit != 'true'
+      with:
+        shared-key: view-only-web
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+    - name: Build the web viewer
+      shell: bash
+      env:
+        HIT: ${{ steps.viewer.outputs.cache-hit }}
+      run: scripts/build-web.sh $([ "$HIT" = true ] && echo --shell-only)
+    # A pull request's own is kept too, so its next push can skip the compile.
+    - uses: actions/cache/save@v4
+      if: steps.viewer.outputs.cache-hit != 'true'
+      with:
+        path: crates/patina-app/dist
+        key: web-viewer-${{ steps.wasm.outputs.hash }}
+    - name: Build the docs and lay out the site
+      shell: bash
+      run: |
+        mdbook build
+        rm -rf deploy/cloudflare/public/docs
+        deploy/cloudflare/scripts/app.sh crates/patina-app/dist deploy/cloudflare/public/app
+        cp -r target/book deploy/cloudflare/public/docs
+        # The data catalog's slide lists, for the slides anyone may show.
+        rm -rf deploy/cloudflare/public/catalog-data
+        python3 deploy/cloudflare/scripts/catalog.py deploy/cloudflare/public/catalog-data
