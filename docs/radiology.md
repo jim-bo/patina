@@ -109,21 +109,31 @@ The desktop app draws them but has no list.
 ### Outlines published with a scan
 
 Many public scans come with outlines someone else made: the tumour, the organs,
-the nodules. In the browser, where the site lists them for a scan, they are
-drawn on every slice they cover and listed under **Published outlines** with who
-made them, whether a person checked them, and their licence. A click on a
-structure goes to the slice that shows most of it, the eye hides it, and the
-slice bar carries a line in its colour along the slices it is on. On patina.bio
-the kidney CT has them. They are the publisher's work: Patina draws them where
-the file puts them, changes nothing and measures nothing from them.
+the nodules. They are drawn on every slice they cover and listed under
+**Published outlines** with where they come from, how they were made and their
+licence. A click on a structure goes to the slice that shows most of it, the eye
+(a box in the desktop app) hides it, and the slice bar carries a line in its
+colour along the slices it is on.
+
+- **In the desktop app** they come with a scan opened from the Data catalog.
+  5,880 of the catalog's scans have outlines that people drew or corrected, from
+  18 published sets: lung nodules, prostates, lymph nodes, livers, kidneys,
+  tumours on PET and more. Their rows say *outlined*, and `outlines:>0` in the
+  dataset's filter finds them. The outlines are read from the Imaging Data
+  Commons each time, so they need a network connection.
+- **On patina.bio** the kidney CT has them.
+
+They are the publisher's work, and so is the label of how they were made. Patina
+draws them where the file puts them, changes nothing and measures nothing from
+them.
 
 `series.outlines` shows any DICOM Segmentation on the open scan, from a file
 (desktop) or an IDC series (`idc:UUID`), so an agent can do it too. Its slices
 must be the scan's own: a mask made on another scan, in another orientation, or
 with shades instead of edges (a fractional segmentation) is refused with the
 reason. Outlines stored as RTSTRUCT contours are not read yet, nor are masks in
-a project's own DICOM archive, and the desktop app draws outlines but has no
-list.
+a project's own DICOM archive. Outlines that only a program made are left out of
+the desktop's list for now.
 
 ## Moving around
 

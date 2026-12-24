@@ -770,6 +770,23 @@ pub(crate) fn files_dir(config: Option<&std::path::Path>, id: &str) -> PathBuf {
         .join(id)
 }
 
+/// A published mask as the slice viewer takes it: where to read it, and what
+/// the list says about it.
+pub fn mask_shown(
+    o: patina_catalog::outlines::ScanOutline,
+) -> (String, crate::series_outlines::About) {
+    let mut words = format!("The publisher labels it as {}. {}.", o.made, o.licence);
+    if !o.note.is_empty() {
+        words = format!("{} {words}", o.note);
+    }
+    let about = crate::series_outlines::About {
+        set: o.set,
+        words,
+        link: format!("https://doi.org/{}", o.doi),
+    };
+    (format!("idc:{}", o.mask), about)
+}
+
 /// Where scans opened from the catalog are kept.
 fn scans_dir(config: Option<&std::path::Path>, id: &str) -> PathBuf {
     files_dir(config, id).join("scans")
@@ -2545,6 +2562,11 @@ impl Page {
                 );
                 parts.extend(field("organ").map(str::to_owned));
                 parts.extend(field("images").map(|n| format!("{n} images")));
+                parts.extend(
+                    field("outlines")
+                        .filter(|n| *n != "0")
+                        .map(|_| "outlined".into()),
+                );
             } else {
                 parts.extend(field("stain").map(str::to_owned));
                 parts.extend(field("organ").map(str::to_owned));
