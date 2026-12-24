@@ -458,7 +458,10 @@ impl LocalStore {
 
     fn setup(conn: &Connection) -> Result<()> {
         conn.execute_batch(
-            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
+            // The limit gives back the room a large set of detections took
+            // in the journal, which would stay until the file is closed.
+            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;
+             PRAGMA journal_size_limit = 67108864;",
         )
         .map_err(db)?;
         // Phase 4. Added with IF NOT EXISTS so Phase 3 projects open
