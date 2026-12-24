@@ -561,6 +561,7 @@ behaviours! {
     message_error_stays
     agent_moves_the_view_only_with_follow
     agent_keeps_your_slide_without_follow
+    agent_keeps_your_place_without_follow
     agent_asks_before_deleting
 }
 

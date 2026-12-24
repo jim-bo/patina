@@ -864,6 +864,135 @@ pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<V
     }
 }
 
+/// What a command does to the window of someone who turned Follow off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Moves {
+    /// It leaves the slide, the view and the place alone.
+    Nothing,
+    /// It moves them only as an extra, which this argument turns off.
+    With(&'static str),
+    /// Moving them is what it is for.
+    Screen,
+}
+
+/// Whether a command opens or closes a slide or project, moves the view or
+/// goes to another place or task (rule AI-4 in `docs/design.md`). A new
+/// command that does belongs here; `follow_off_keeps_the_screen` in
+/// `tests/notes.rs` runs every command to find those that are missing.
+/// Dialogs, layers and colours are not covered.
+pub fn moves(id: &str, args: &Value, project_open: bool) -> Moves {
+    let screen = match id {
+        "review.decide" => return Moves::With("advance"),
+        "embedding.compute" => return Moves::With("plot"),
+        "detections.select" | "selection.set" if args["center"] == true => {
+            return Moves::With("center");
+        }
+        // With no project open, these open the slide library.
+        "project.add-slides" | "project.add-folder" | "catalog.add-to-project" => !project_open,
+        "project.import-qupath" => !args["path"].is_null(),
+        "compare.link" => !args["mode"].is_null(),
+        "go.where" | "go.find-command" => false,
+        "file.open-path"
+        | "file.demo"
+        | "file.demo-multiplex"
+        | "catalog.browse"
+        | "catalog.open"
+        | "catalog.add-open"
+        | "library.open"
+        | "project.new"
+        | "project.open"
+        | "project.close"
+        | "project.browser"
+        | "project.open-slide"
+        | "project.filter"
+        | "server.new-project"
+        | "server.open-project"
+        | "server.open-view-only"
+        | "server.sign-out"
+        | "server.sign-out-menu"
+        | "series.open"
+        | "series.close"
+        | "series.choose"
+        | "series.show"
+        | "series.show-mark"
+        | "series.slice"
+        | "series.zoom"
+        | "compare.open"
+        | "compare.close"
+        | "compare.layout"
+        | "compare.layout-1x1"
+        | "compare.layout-1x2"
+        | "compare.layout-2x2"
+        | "compare.select-pane"
+        | "compare.view"
+        | "compare.nudge"
+        | "compare.link-screen"
+        | "compare.link-physical"
+        | "compare.link-offset"
+        | "compare.link-registered"
+        | "registration.show"
+        | "review.start"
+        | "review.next"
+        | "review.previous"
+        | "review.next-undecided"
+        | "review.mark-pen"
+        | "review.mark-text"
+        | "review.mark-clear"
+        | "review.mark-unsure"
+        | "review.show-item"
+        | "study.open"
+        | "study.start"
+        | "study.next"
+        | "study.close"
+        | "work.open"
+        | "work.enter"
+        | "work.leave"
+        | "work.stay"
+        | "work.open-case"
+        | "work.next-case"
+        | "work.previous-case"
+        | "work.next-slide"
+        | "work.previous-slide"
+        | "work.case-view"
+        | "guide.start"
+        | "guide.next"
+        | "guide.do-step"
+        | "guide.close"
+        | "figure.mode"
+        | "figure.new"
+        | "figure.open"
+        | "explore.panel"
+        | "multiplex.panel"
+        | "stats.open-plot"
+        | "view.set"
+        | "view.mode"
+        | "view.fit"
+        | "view.native"
+        | "view.zoom-in"
+        | "view.zoom-out"
+        | "view.pan-left"
+        | "view.pan-right"
+        | "view.pan-up"
+        | "view.pan-down" => true,
+        _ => id.starts_with("go."),
+    };
+    if screen {
+        Moves::Screen
+    } else {
+        Moves::Nothing
+    }
+}
+
+/// What an agent is told instead of command `id` moving the screen.
+pub fn not_moved(id: &str) -> Value {
+    let why = if id == "view.set" {
+        "The person turned Follow off, so your view changes show as a box on their slide and don't move their view. screenshot with region looks at a region without moving it."
+    } else {
+        "The person turned Follow off, so you can't switch their slide, view or place. This command did nothing, and your other calls still act on the slide that was open before it. Ask the person to do it, or to turn Follow on in the Notes panel."
+    };
+    json!({ "moved": false, "why": why })
+}
+
 /// Note when an agent looks somewhere: its view or a region screenshot
 /// moves the focus box, while it has a live notes session on the slide.
 pub fn agent_looked<H: NotesHost + ?Sized>(h: &mut H, command: &str, args: &Value) {
@@ -1084,7 +1213,7 @@ impl Extension for NotesCommands {
             json!({"on": {"type": "boolean", "description": "Default: toggle."}}),
             &[],
             false,
-            "Whether an agent's view changes move your view (a person only). Off: they show as a box on the slide instead.",
+            "Whether an agent can move your view, switch your slide and go to another place (a person only). Off: a box on the slide shows where it looks instead.",
         );
         add(
             "notes.trail",
@@ -1199,12 +1328,13 @@ pub fn panel(
     if let Some(w) = &n.unsaved {
         ui.label(egui::RichText::new(w).small().weak());
     }
-    if set.sessions.iter().any(|s| s.source != "person") || !n.trail.is_empty() {
+    // Off, it holds agents back on every slide, so it is always in reach.
+    if !follow || set.sessions.iter().any(|s| s.source != "person") || !n.trail.is_empty() {
         ui.horizontal_wrapped(|ui| {
             let mut f = follow;
             if ui
                 .checkbox(&mut f, "Follow")
-                .on_hover_text("Let the agent move your view. Off: where it looks shows as a box.")
+                .on_hover_text("Let the agent move your view, switch slides and go to other places. Off: where it looks shows as a box.")
                 .changed()
             {
                 pending.push(("notes.follow", json!({ "on": f })));

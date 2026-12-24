@@ -39,8 +39,9 @@ comes later.
   its calls are refused at once with a message telling it to stop and tell its user; it can't
   start another session on the slide until you resume it. Reading notes and `notes_wait` still
   work, so it can wait for you. Only a person can pause, resume or stop.
-- **Follow** (on by default). Off, the agent's view changes no longer move your view: they show
-  as its focus box, and the agent is told so.
+- **Follow** (on by default). Off, an agent can't move your view, switch or close your slide or
+  project, or go to another place or task. Where it looks shows as its focus box, and the agent
+  is told that nothing moved. It can still read, annotate and measure the slide you have open.
 - **Trail**: where the agent has looked on this slide while taking notes, as faint outlines. On a server it also shades every part agents have looked at (from `GET .../slides/{s}/views`), stronger the finer the zoom; the PHI decision sheet has the same switch, **Show where agents looked**.
   Kept until the slide closes.
 
