@@ -66,7 +66,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
-      - run: node --test scripts/check-secrets.test.mjs scripts/gcp-tile-test.test.mjs scripts/gcp-warm-catalog.test.mjs scripts/gcp-firestore-test.test.mjs scripts/gcp-server-trial.test.mjs
+      - run: node --test scripts/check-secrets.test.mjs scripts/gcp-tile-test.test.mjs scripts/gcp-warm-catalog.test.mjs scripts/gcp-firestore-test.test.mjs scripts/gcp-server-trial.test.mjs scripts/gcp-accounts.test.mjs
       - run: node --test deploy/backup.test.mjs
       - run: node scripts/check-secrets.mjs
       - if: github.event_name == 'pull_request'

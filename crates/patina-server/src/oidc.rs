@@ -221,6 +221,11 @@ pub struct ProviderConfig {
     /// to write to.
     #[serde(default)]
     pub allowed_emails_help: String,
+    /// The confirmed e-mail address says who someone is, not the provider's
+    /// id for them. For a provider that itself offers several ways in, such
+    /// as Google or an e-mailed code, and gives a person one id for each.
+    #[serde(default)]
+    pub one_account_per_email: bool,
     /// Each sign-in re-applies the mapping: memberships this provider
     /// granted and the claims no longer give are removed. Memberships made
     /// by hand are never touched.
@@ -630,6 +635,17 @@ fn split_email(s: &str) -> Option<(String, String)> {
     ok.then(|| (who.to_ascii_lowercase(), domain.to_ascii_lowercase()))
 }
 
+/// Who someone is at their provider: its id for them or, with
+/// `one_account_per_email`, their confirmed address in lower case. `None`
+/// when that is asked for and there is none.
+pub fn subject(cfg: &ProviderConfig, id: &Identity) -> Option<String> {
+    if !cfg.one_account_per_email {
+        return Some(id.subject.clone());
+    }
+    let (who, domain) = split_email(id.email.as_deref()?)?;
+    (!who.is_empty()).then(|| format!("email:{who}@{domain}"))
+}
+
 /// Whether `allowed` ([`ProviderConfig::allowed_emails`]) names `email`.
 /// `@hospital.org` does not cover `@mail.hospital.org`.
 pub fn email_allowed(allowed: &[String], email: &str) -> bool {
@@ -865,6 +881,39 @@ mod tests {
         assert_eq!(email(json!({"email": a, "email_verified": false})), None);
         assert_eq!(email(json!({"email": a, "email_verified": "false"})), None);
         assert_eq!(email(json!({"email_verified": true})), None);
+    }
+
+    #[test]
+    fn one_person_two_ways_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = crate::server::Server::new(crate::server::Config {
+            data_dir: dir.path().to_owned(),
+            ..Default::default()
+        })
+        .unwrap();
+        let come = |more: &str, subject: &str, claims: Value| {
+            let p = Provider::new(provider(more)).unwrap();
+            let id = identity(&p.cfg, p.cfg.issuer.clone(), subject.into(), &claims);
+            crate::sync::wait(server.sign_in_identity(&p, &id))
+        };
+        let one = "username_claim = \"email\"\none_account_per_email = true";
+        let google = json!({"email": "Jo@Hospital.org", "email_verified": true, "name": "Jo Doe"});
+        // Auth0 calls someone who came by e-mailed code by their address.
+        let code =
+            json!({"email": "jo@hospital.org", "email_verified": true, "name": "jo@hospital.org"});
+        let a = come(one, "google-oauth2|1", google.clone()).unwrap();
+        let b = come(one, "email|2", code.clone()).unwrap();
+        assert_eq!((b.id, b.display_name.as_str()), (a.id, "Jo Doe"));
+        // Another address is another person, and none is nobody.
+        let other = json!({"email": "al@hospital.org", "email_verified": true, "name": "Al"});
+        assert_ne!(come(one, "google-oauth2|3", other).unwrap().id, a.id);
+        let unsure = json!({"email": "jo@hospital.org", "email_verified": false});
+        let e = come(one, "google-oauth2|4", unsure).unwrap_err();
+        assert!(e.contains("no confirmed e-mail address"), "{e}");
+        // Without the setting the provider's ids decide, as before.
+        let c = come("", "google-oauth2|1", google).unwrap();
+        let d = come("", "email|2", code).unwrap();
+        assert!(c.id != d.id && c.id != a.id);
     }
 
     #[test]

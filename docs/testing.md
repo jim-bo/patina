@@ -296,6 +296,9 @@ on Cloud Run, lets made-up people use it with public slides, replaces it with
 an empty copy and checks that nothing is lost. With `--url` it uses a server
 that already runs, such as one on your own machine.
 
+`scripts/gcp-accounts.mjs` is not a test: what it sets up stays, and costs money
+every month ([accounts](view-only.md#accounts)).
+
 **No private key may reach the repository**, which is public. A hook refuses
 a push whose commits hold one, as text or in base64, and the `no private
 keys` check looks again on every pull request. `scripts/dev-setup.sh` turns
