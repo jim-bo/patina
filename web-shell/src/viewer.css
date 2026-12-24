@@ -253,6 +253,9 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   button.add { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 5px 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; text-align: left; } button.add:hover { background: var(--acc-bg); }
   .newfinding, .tofinding { display: grid; gap: 6px; padding-top: 8px; } .newfinding .seg { margin: 0; } .newfinding .seg button { display: grid; place-items: center; }
   .phone .pickf, .phone .spot button, .phone button.add, .phone .findings .edit input { min-height: 44px; } .phone .findings .edit input { font-size: 16px; }
+  /* A question before something that can't be undone. */
+  dialog.ask { margin: auto; width: min(400px, calc(100vw - 24px)); padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); } dialog.ask::backdrop { background: rgb(0 0 0 / .5); }
+  dialog.ask h2 { font-size: 17px; overflow-wrap: anywhere; } dialog.ask p { margin: 8px 0 18px; color: var(--soft); } dialog.ask .line { justify-content: flex-end; } dialog.ask button { min-height: 40px; padding: 8px 14px; border-radius: 8px; font-weight: 600; background: var(--raise); } dialog.ask button:hover { background: #373c40; } dialog.ask .danger { background: #c4373c; color: #fff; } dialog.ask .danger:hover { background: #d4474c; } .phone dialog.ask button { min-height: 44px; }
   .slides .who { padding: 10px 8px 2px; color: var(--soft); font-size: 13px; font-weight: 600; }
   .dock button:disabled, .tasktabs button:disabled { opacity: .38; }
 }

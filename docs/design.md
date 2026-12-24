@@ -78,7 +78,7 @@ ones.
 | CTRL-1 | You move the handle you grabbed, and only that. | |
 | CTRL-2 | A number says what it is: a unit, or words such as "black at". | Channel ranges ([#310](https://github.com/jim-bo/patina/issues/310)) |
 | CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | The eye buttons are named by a symbol, the search fields and those in the slide details have no name, and every channel's number boxes share one ([#331](https://github.com/jim-bo/patina/issues/331)) |
-| CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279), [#316](https://github.com/jim-bo/patina/issues/316) |
+| CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279) |
 
 ## Messages
 
