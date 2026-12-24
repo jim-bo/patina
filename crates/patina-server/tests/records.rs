@@ -1479,6 +1479,109 @@ async fn several_servers_write_one_log(servers: [patina_server::docs::Docs; 3]) 
     assert!(!prev.is_empty());
 }
 
+/// A one-time code is used once, and one holds a project's lock at a time,
+/// whichever servers they ask.
+async fn several_servers_share_what_is_short_term(servers: [patina_server::docs::Docs; 3]) {
+    use patina_server::docs::ShortTerm;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    let servers = servers.map(ShortTerm::shared);
+    let minute = Duration::from_secs(60);
+    servers[0].put("code", "x", &7, minute).await.unwrap();
+    let got = at_once(9, |i| {
+        let s = servers[i % 3].clone();
+        async move { s.take::<i32>("code", "x").await.unwrap() }
+    })
+    .await;
+    assert_eq!(got.iter().flatten().count(), 1);
+
+    let held = Arc::new(AtomicBool::new(false));
+    at_once(9, |i| {
+        let (s, held) = (servers[i % 3].clone(), held.clone());
+        async move {
+            let _lock = s.lock("project p").await.unwrap();
+            assert!(!held.swap(true, Ordering::SeqCst), "one at a time");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            held.store(false, Ordering::SeqCst);
+        }
+    })
+    .await;
+    servers[1]
+        .put("code", "old", &1, Duration::ZERO)
+        .await
+        .unwrap();
+    servers[2].clear(10).await.unwrap();
+    assert_eq!(servers[0].get::<i32>("code", "old").await.unwrap(), None);
+}
+
+/// Each job goes to one worker and ends once, and nobody undoes what another
+/// did, whichever servers they ask.
+async fn several_servers_share_one_job_list(servers: [patina_server::docs::Docs; 3]) {
+    use patina_server::docs::ShortTerm;
+    use patina_server::jobs::Jobs;
+
+    let list = servers[0].shared().unwrap();
+    let before = list.new_number().await.unwrap();
+    let mut numbers = at_once(9, |i| {
+        let list = servers[i % 3].shared().unwrap();
+        async move { list.new_number().await.unwrap() }
+    })
+    .await;
+    numbers.sort_unstable();
+    numbers.dedup();
+    assert_eq!((numbers.len(), numbers[0] > before), (9, true));
+
+    let jobs = tokio::task::spawn_blocking(move || {
+        servers.map(|d| {
+            let seen = ShortTerm::shared(d.clone());
+            Arc::new(Jobs::with_records(1, Arc::new(d), seen).unwrap())
+        })
+    })
+    .await
+    .unwrap();
+    let spec = JobSpec {
+        kind: "detect".into(),
+        location: Some("archive".into()),
+        ..Default::default()
+    };
+    let added = at_once(6, |i| {
+        let (jobs, spec) = (jobs[i % 3].clone(), spec.clone());
+        async move { jobs.run(|j| j.submit_remote(spec).id.clone()).await }
+    })
+    .await;
+    let got = at_once(9, |i| {
+        let here = jobs[i % 3].clone();
+        let next = jobs[(i + 1) % 3].clone();
+        async move {
+            let w = format!("w{i}");
+            let me = w.clone();
+            let claim = here.run(move |j| j.claim(&me, &["archive".into()], &[], &[], None, None));
+            let id = claim.await?.id.clone();
+            let ends = [here, next].map(|jobs| {
+                let (id, w) = (id.clone(), w.clone());
+                tokio::spawn(async move {
+                    let end = jobs.run(move |j| j.complete(&id, &w, Ok(json!({ "n": 1 }))));
+                    end.await.is_ok()
+                })
+            });
+            let [a, b] = ends;
+            assert!(a.await.unwrap() != b.await.unwrap(), "it ends once");
+            Some(id)
+        }
+    })
+    .await;
+    let mut got: Vec<String> = got.into_iter().flatten().collect();
+    let mut added = added;
+    got.sort();
+    added.sort();
+    assert_eq!(got, added);
+    let old = list.job(&got[0]).await.unwrap().unwrap();
+    assert_eq!((old.row.state.as_str(), old.version), ("done", 3));
+    let late = patina_server::records::SharedJob { version: 2, ..old };
+    assert!(!list.change(&late).await.unwrap());
+}
+
 /// How many files the kinds of record that need them have, by kind.
 fn files_in(dir: &std::path::Path) -> std::collections::BTreeMap<String, usize> {
     let kinds = std::fs::read_dir(dir).into_iter().flatten().flatten();
@@ -1914,7 +2017,9 @@ mod documents {
         tokio::runtime::Runtime::new().unwrap().block_on(async {
             let (d, _dir) = docs();
             let servers = [d.another_server(), d.another_server(), d];
-            super::several_servers_write_one_log(servers).await;
+            super::several_servers_write_one_log(servers.clone()).await;
+            super::several_servers_share_what_is_short_term(servers.clone()).await;
+            super::several_servers_share_one_job_list(servers).await;
         });
     }
 
@@ -2121,7 +2226,9 @@ mod mongodb {
         tokio::runtime::Runtime::new().unwrap().block_on(async {
             let (d, _dir) = docs().await;
             let servers = [d.another_server(), d.another_server(), d];
-            super::several_servers_write_one_log(servers).await;
+            super::several_servers_write_one_log(servers.clone()).await;
+            super::several_servers_share_what_is_short_term(servers.clone()).await;
+            super::several_servers_share_one_job_list(servers).await;
         });
     }
 
@@ -2398,7 +2505,9 @@ mod postgres {
         tokio::runtime::Runtime::new().unwrap().block_on(async {
             let (d, _dir) = docs().await;
             let servers = [d.another_server(), d.another_server(), d];
-            super::several_servers_write_one_log(servers).await;
+            super::several_servers_write_one_log(servers.clone()).await;
+            super::several_servers_share_what_is_short_term(servers.clone()).await;
+            super::several_servers_share_one_job_list(servers).await;
         });
     }
 

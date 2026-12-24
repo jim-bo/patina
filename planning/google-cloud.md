@@ -90,10 +90,11 @@ the API runs:
 - **Dropped requests.** A request whose browser goes away is dropped at its
   next wait. A change that has begun to be saved is finished anyway, but its
   line in the log is a second change, and that one can still be missed.
-- **What one copy keeps in memory.** The queue of jobs and which worker has
-  which job, the lock that keeps two changes to one project apart, and one-time
-  sign-in codes are in the server's memory. Several copies have to share them.
-  Until then, one copy runs.
+- **What one copy keeps in memory.** Sign-ins under way, the count of failed
+  ones, the lock that keeps two changes to one project apart, and the queue of
+  jobs are in the database, tested with two and three servers on one. Left are
+  live updates to open windows and an agent's hold on a window, which reach only
+  the copy the window is connected to. Until then, one copy runs.
 - **What is still in the data folder.** The DICOM archive, uploads,
   de-identified copies and models, which Cloud Run would lose.
 - **The cloud image** has to be built with the driver.

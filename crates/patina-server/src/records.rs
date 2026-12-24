@@ -590,7 +590,8 @@ pub trait WorkflowRecords: Send + Sync {
 }
 
 /// The job list, so that it outlives a restart. The server works from a copy
-/// in memory and writes each change here.
+/// in memory and writes each change here. Several servers on one list use
+/// [`SharedJobs`] instead, for all but removing jobs.
 #[async_trait]
 pub trait JobRecords: Send + Sync {
     async fn add_job(&self, job: &JobRow) -> Result<()>;
@@ -607,6 +608,45 @@ pub trait JobRecords: Send + Sync {
 
     /// Every job, oldest first.
     async fn jobs(&self) -> Result<Vec<JobRow>>;
+
+    /// The list as several servers share it, if they may.
+    fn shared(&self) -> Option<Arc<dyn SharedJobs>> {
+        None
+    }
+}
+
+/// A job on a list that several servers share.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SharedJob {
+    pub row: JobRow,
+    /// Goes up by one with every change.
+    pub version: u64,
+    /// The server that runs it, for a job no worker does.
+    pub server: Option<String>,
+    /// When the server or worker that has it loses it unless it reports, in
+    /// milliseconds since 1970.
+    pub lease: Option<i64>,
+}
+
+/// The job list of several servers. Each change says which version of the job
+/// it rests on, so of two servers that give one job away only one does.
+#[async_trait]
+pub trait SharedJobs: Send + Sync {
+    /// A number for a new job, above every one before.
+    async fn new_number(&self) -> Result<u64>;
+
+    /// Add a job, as version 1.
+    async fn add(&self, job: &SharedJob) -> Result<()>;
+
+    /// Change a job that is still at `job.version`, which makes it the next
+    /// one. False, and no change, if it is not or was removed.
+    async fn change(&self, job: &SharedJob) -> Result<bool>;
+
+    async fn job(&self, id: &str) -> Result<Option<SharedJob>>;
+
+    /// Every job that has not finished, and those that finished since `ms`
+    /// (milliseconds since 1970), oldest first.
+    async fn since(&self, ms: i64) -> Result<Vec<SharedJob>>;
 }
 
 /// The access log: who looked at what. It only grows, and there is no way

@@ -217,10 +217,15 @@ files = "gs://my-bucket/patina"    # where large pieces go, or a folder
   same `--data` or `--config`.
 - **The first start on Firestore takes about five minutes**, while it makes the
   indexes.
-- **Run one copy of the server.** The queue of jobs, the lock on a project
-  being changed and one-time sign-in codes are still in its memory.
+- **Several copies of the server** may use one database. They share sign-ins,
+  the count of failed ones, the lock on a project being changed, and the list of
+  jobs: a worker may ask any copy, and when a copy stops, another starts its
+  jobs again within about a minute and a half. Keep the copies' clocks right.
+  Two things are not shared yet, so run one copy unless you can do without
+  them: a change reaches at once only the windows connected to the same copy,
+  and an agent can only drive those. `[limits.rate]` counts in each copy.
 - **Still in the data folder:** the DICOM archive, uploads, de-identified copies
-  and models. Slides stay where they are.
+  and models. Several copies need it to be the same folder. Slides stay where they are.
 - **Nothing is moved.** A server given a `[database]` starts empty.
 
 ### Images: one record per file, shared by projects

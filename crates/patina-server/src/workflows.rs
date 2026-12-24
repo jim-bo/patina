@@ -854,7 +854,7 @@ impl Server {
         let user = crate::sync::wait(self.db.user_by_login(login)).map_err(|e| e.to_string())?;
         let (_, _, h) = crate::sync::wait(self.visible(&user, project)).map_err(|e| e.message)?;
         {
-            let _guard = h.write.blocking_lock();
+            let _guard = crate::sync::wait(h.lock()).map_err(|e| e.to_string())?;
             crate::sync::wait(patina_phi::qc::record(
                 &*h.store,
                 &p_id(&h),

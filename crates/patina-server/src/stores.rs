@@ -13,7 +13,7 @@ use serde::Deserialize;
 
 use crate::access_log::{AccessLog, AccessLogConfig};
 use crate::db::Db;
-use crate::docs::{Bucket, Docs, Folder, Projects};
+use crate::docs::{Bucket, Docs, Folder, Projects, ShortTerm};
 use crate::job_db::SqliteJobs;
 use crate::project_db::SqliteProjects;
 use crate::records::{JobRecords, ProjectContents};
@@ -209,6 +209,14 @@ impl Stores {
             Kind::Sqlite(dir) => Arc::new(SqliteJobs::open(&dir.join("jobs.db"))?),
             Kind::Docs(d) => Arc::new(d.clone()),
         })
+    }
+
+    /// What is only kept for a while.
+    pub fn short_term(&self) -> ShortTerm {
+        match &self.0 {
+            Kind::Sqlite(_) => ShortTerm::alone(),
+            Kind::Docs(d) => ShortTerm::shared(d.clone()),
+        }
     }
 
     pub fn access_log(&self, config: &AccessLogConfig) -> Result<AccessLog> {

@@ -2532,7 +2532,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "Administrators: the workers heard from since the server started",
+        "summary": "Administrators: the workers heard from in the last day",
         "operationId": "list_workers",
         "responses": {
           "200": {
