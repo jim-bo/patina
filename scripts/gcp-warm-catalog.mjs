@@ -44,9 +44,9 @@ const MACHINE_SECOND = CPU * 0.000018 + MEMORY_GB * 0.000002;
 const EGRESS_GB = 0.12;
 const WRITE = 0.005 / 1000;
 const STORE_GB_MONTH = 0.023;
-/** Megabytes of one slide's pack, and the machine seconds it takes: 100 slides
- * on 4 cores in a cloud container, 2026-12-23. */
-const GUESS = { mb: 2.7, seconds: 0.3 };
+/** Megabytes of one slide's pack, and the machine seconds it takes, as the
+ * trial of 2026-12-23 measured them. */
+const GUESS = { mb: 2.7, seconds: 0.6 };
 
 /** What the trial costs in dollars: `[likely, most]`. The most is every
  * machine working until it is stopped, twice. */
