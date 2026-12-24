@@ -51,7 +51,8 @@ env_logger.workspace = true
 # identity provider. openidconnect's own ureq feature is ureq 2; its HTTP
 # trait is implemented over ureq 3 here, so there is one TLS stack. A second
 # `patina serve` also uses it to ask the running one for a new sign-in link.
-openidconnect = { version = "4.1", default-features = false }
+# Some providers write a time as text (Auth0) or a yes as the word.
+openidconnect = { version = "4.1", default-features = false, features = ["accept-rfc3339-timestamps", "accept-string-booleans"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 toml = "1"
 mongodb = { version = "3.11", default-features = false, features = ["compat-3-0-0", "gcp-oidc", "rustls-tls"], optional = true }
