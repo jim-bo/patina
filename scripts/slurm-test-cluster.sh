@@ -14,12 +14,14 @@ fi
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends slurm-wlm munge >/dev/null
 host=$(hostname -s)
+# The addresses below are given as 127.0.0.1 because not every machine can
+# look up its own name.
 cpus=$(nproc)
 mem=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 - 512 ))
 sudo mkdir -p /etc/slurm /var/spool/slurmctld /var/spool/slurmd /var/log/slurm /run/munge
 sudo tee /etc/slurm/slurm.conf >/dev/null <<CONF
 ClusterName=patina-test
-SlurmctldHost=$host
+SlurmctldHost=$host(127.0.0.1)
 SlurmUser=root
 AuthType=auth/munge
 StateSaveLocation=/var/spool/slurmctld
@@ -31,7 +33,7 @@ TaskPlugin=task/none
 SelectType=select/cons_tres
 SchedulerType=sched/backfill
 ReturnToService=2
-NodeName=$host CPUs=$cpus RealMemory=$mem State=UNKNOWN
+NodeName=$host NodeAddr=127.0.0.1 CPUs=$cpus RealMemory=$mem State=UNKNOWN
 PartitionName=debug Nodes=$host Default=YES MaxTime=INFINITE State=UP
 CONF
 if [ ! -s /etc/munge/munge.key ]; then
@@ -47,3 +49,9 @@ for _ in $(seq 30); do
   sleep 1
 done
 sinfo
+# Without a ready node, a job waits in the queue for ever, and so does the test.
+if ! sinfo -h -o %T | grep -q idle; then
+  echo "Slurm's node is not ready:" >&2
+  sudo tail -n 40 /var/log/slurm/slurmctld.log /var/log/slurm/slurmd.log >&2
+  exit 1
+fi
