@@ -1,0 +1,10 @@
+rule = "NAV-2"
+title = "The breadcrumb calls the slide what the project calls it, not what its file is called"
+issue = 421
+start = "multiplex"
+
+[[steps]]
+run = { command = "project.update-slide", args = { slide = "Demo multiplex", name = "TCGA-55-6987-01Z-00-DX1" } }
+expect = { "open" = "TCGA-55-6987-01Z-00-DX1" }
+see = ["TCGA-55-6987-01Z-00-DX1"]
+not_see = ["Demo multiplex"]

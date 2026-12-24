@@ -40,6 +40,25 @@ fn slices_sort_by_position_and_decode_to_hu() {
 }
 
 #[test]
+fn a_pixel_size_is_given_or_none() {
+    for (given, want) in [
+        (Some(0.8), Some([0.8, 0.8])),
+        (None, None),
+        (Some(0.0), None),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Phantom {
+            pixel_mm: given,
+            ..Phantom::default()
+        };
+        write_phantom(dir.path(), &p).unwrap();
+        let s = scan(dir.path()).unwrap().remove(0);
+        assert_eq!(s.pixel_spacing, want);
+        assert_eq!(s.pixel_aspect(), 1.0);
+    }
+}
+
+#[test]
 fn a_file_opens_its_own_series_first() {
     let dir = tempfile::tempdir().unwrap();
     let a = Phantom {

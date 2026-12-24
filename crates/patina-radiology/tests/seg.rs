@@ -75,6 +75,12 @@ fn a_mask_goes_only_on_the_scan_it_was_drawn_on() {
     };
     let e = placed(&sagittal, &p).unwrap_err();
     assert!(e.contains("another way"), "{e}");
+    let unmeasured = Phantom {
+        pixel_mm: None,
+        ..Phantom::default()
+    };
+    let e = placed(&unmeasured, &p).unwrap_err();
+    assert!(e.contains("no pixel size"), "{e}");
 }
 
 #[test]

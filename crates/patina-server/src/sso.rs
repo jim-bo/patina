@@ -23,8 +23,8 @@
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::{ConnectInfo, FromRequestParts, Path as UrlPath, Query, State};
 use axum::http::request::Parts;
@@ -32,19 +32,18 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
 use base64::Engine;
-use moka::sync::Cache;
 use openidconnect::url::Url;
 use patina_core::PatinaError;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::auth;
 use crate::db::User;
-use crate::oidc::{self, Identity, Provider, ProviderInfo, Started};
+use crate::docs::{ShortTerm, now_ms};
+use crate::oidc::{self, Identity, Provider, ProviderInfo};
 use crate::server::Server;
 use crate::site::esc;
-use crate::sync::Locked;
 
 /// A one-time code handed to the desktop app lives this long.
 const CODE_SECS: u64 = 60;
@@ -61,6 +60,7 @@ const BIND_PATH: &str = "/api/v1/auth/oidc";
 /// Letters for user codes: no vowels (no words), nothing easily confused.
 const USER_CODE_LETTERS: &[u8] = b"BCDFGHJKLMNPQRSTVWXZ";
 
+#[derive(Clone, Serialize, Deserialize)]
 enum Target {
     Desktop {
         redirect_uri: String,
@@ -78,14 +78,19 @@ enum Target {
     },
 }
 
+/// A sign-in on its way to the provider and back.
+#[derive(Clone, Serialize, Deserialize)]
 struct Pending {
-    provider: Arc<Provider>,
+    provider: String,
     callback: String,
-    started: Started,
+    nonce: String,
+    verifier: String,
+    /// The hash of what the browser that started it holds in its cookie.
     binding: String,
     target: Target,
 }
 
+#[derive(Serialize, Deserialize)]
 struct Issued {
     user: i64,
     challenge: String,
@@ -94,38 +99,45 @@ struct Issued {
     provider: String,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum DeviceStatus {
     Waiting,
     Approved(i64),
     Denied,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
 struct Device {
     client: String,
     ip: Option<String>,
     asked_at: String,
     status: DeviceStatus,
-    last_poll: Option<Instant>,
+    /// In milliseconds since 1970.
+    last_poll: Option<i64>,
     interval: u64,
 }
 
-/// The broker's state: providers and short-lived codes, in memory. A
-/// restart only cancels sign-ins in progress.
+/// Sign-ins in progress, by the hash of the state sent to the provider.
+const PENDING: &str = "sign_in";
+/// One-time codes for the desktop app, by hash.
+const CODES: &str = "sign_in_code";
+/// Device requests, by the device code's hash.
+const DEVICES: &str = "device";
+/// User code to device code hash.
+const USER_CODES: &str = "device_user_code";
+
+const PENDING_LASTS: Duration = Duration::from_secs(PENDING_SECS);
+
+/// The broker's state: providers, and the short-lived codes. The codes are
+/// where every copy of the server finds them, because the provider may send
+/// the browser back to another copy.
 pub struct Broker {
     providers: Vec<Arc<Provider>>,
-    /// By the state sent to the provider.
-    pending: Cache<String, Arc<Pending>>,
-    /// One-time codes for the desktop app, by hash.
-    codes: Cache<String, Arc<Issued>>,
-    /// Device requests, by the device code's hash.
-    devices: Cache<String, Arc<Mutex<Device>>>,
-    /// User code to device code hash.
-    user_codes: Cache<String, String>,
+    codes: ShortTerm,
 }
 
 impl Broker {
-    pub fn new(cfg: &oidc::AuthConfig) -> Result<Self, String> {
+    pub fn new(cfg: &oidc::AuthConfig, codes: ShortTerm) -> Result<Self, String> {
         let mut providers: Vec<Arc<Provider>> = Vec::new();
         for p in &cfg.oidc {
             oidc::check_rules(p)?;
@@ -134,14 +146,34 @@ impl Broker {
             }
             providers.push(Arc::new(Provider::new(p.clone())?));
         }
-        let ttl = |s| Duration::from_secs(s);
-        Ok(Self {
-            providers,
-            pending: Cache::builder().time_to_live(ttl(PENDING_SECS)).build(),
-            codes: Cache::builder().time_to_live(ttl(CODE_SECS)).build(),
-            devices: Cache::builder().time_to_live(ttl(PENDING_SECS)).build(),
-            user_codes: Cache::builder().time_to_live(ttl(PENDING_SECS)).build(),
-        })
+        Ok(Self { providers, codes })
+    }
+
+    /// The device request that shows `user_code`.
+    async fn device(&self, user_code: &str) -> patina_core::Result<Option<Device>> {
+        match self.codes.get::<String>(USER_CODES, user_code).await? {
+            Some(key) => self.codes.get(DEVICES, &key).await,
+            None => Ok(None),
+        }
+    }
+
+    /// Settle the device request that shows `user_code`, once. `None` if
+    /// there is none, or it was settled before.
+    async fn settle(
+        &self,
+        user_code: &str,
+        status: DeviceStatus,
+    ) -> patina_core::Result<Option<Device>> {
+        let Some(key) = self.codes.take::<String>(USER_CODES, user_code).await? else {
+            return Ok(None);
+        };
+        self.codes
+            .change(DEVICES, &key, None, |d: &mut Option<Device>| {
+                let d = d.as_mut().filter(|d| d.status == DeviceStatus::Waiting)?;
+                d.status = status;
+                Some(d.clone())
+            })
+            .await
     }
 
     pub fn providers(&self) -> Vec<ProviderInfo> {
@@ -173,6 +205,16 @@ impl<S: Send + Sync> FromRequestParts<S> for Peer {
 type St = State<Arc<Server>>;
 
 // ---- small helpers ----
+
+/// The page when the database does not answer.
+fn no_records(st: &Server, e: &PatinaError) -> Response {
+    log::error!("sign-in: {e}");
+    failed(
+        st,
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "The server could not keep this sign-in. Try again.",
+    )
+}
 
 /// A short page in the site's frame (`message.html`): the deployer's
 /// header, notice, footer and stylesheet, with the site's CSP.
@@ -624,12 +666,10 @@ pub(crate) async fn authorize(
         }
     } else if let Some(code) = q.device {
         let code = normalise_user_code(&code);
-        let waiting = st
-            .sso
-            .user_codes
-            .get(&code)
-            .and_then(|h| st.sso.devices.get(&h))
-            .is_some_and(|d| d.locked().status == DeviceStatus::Waiting);
+        let waiting = match st.sso.device(&code).await {
+            Ok(d) => d.is_some_and(|d| d.status == DeviceStatus::Waiting),
+            Err(e) => return no_records(&st, &e),
+        };
         if !waiting {
             return failed(
                 &st,
@@ -654,18 +694,20 @@ pub(crate) async fn authorize(
         Ok(b) => b,
         Err(e) => return failed(&st, StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
-    let url = started.url.clone();
-    st.sso.pending.insert(
-        started.state.clone(),
-        Arc::new(Pending {
-            provider,
-            callback,
-            started,
-            binding: binding.clone(),
-            target,
-        }),
-    );
-    redirect(&url, &[bind_cookie(&st, Some(&binding))])
+    let pending = Pending {
+        provider: provider.cfg.id.clone(),
+        callback,
+        nonce: started.nonce,
+        verifier: started.verifier,
+        binding: auth::token_hash(&binding),
+        target,
+    };
+    let state = auth::token_hash(&started.state);
+    let kept = st.sso.codes.put(PENDING, &state, &pending, PENDING_LASTS);
+    if let Err(e) = kept.await {
+        return no_records(&st, &e);
+    }
+    redirect(&started.url, &[bind_cookie(&st, Some(&binding))])
 }
 
 #[derive(Deserialize)]
@@ -682,7 +724,15 @@ pub(crate) async fn callback(
     Query(q): Query<CallbackQuery>,
     headers: HeaderMap,
 ) -> Response {
-    let Some(pending) = q.state.as_deref().and_then(|s| st.sso.pending.remove(s)) else {
+    let pending: Option<Pending> = match q.state.as_deref().map(auth::token_hash) {
+        Some(state) => match st.sso.codes.take(PENDING, &state).await {
+            Ok(p) => p,
+            Err(e) => return no_records(&st, &e),
+        },
+        None => None,
+    };
+    let provider = pending.as_ref().and_then(|p| st.sso.provider(&p.provider));
+    let (Some(pending), Some(provider)) = (pending, provider) else {
         return failed(
             &st,
             StatusCode::BAD_REQUEST,
@@ -690,14 +740,14 @@ pub(crate) async fn callback(
         );
     };
     let clear = bind_cookie(&st, None);
-    if cookie(&headers, BIND_COOKIE) != Some(pending.binding.as_str()) {
+    if cookie(&headers, BIND_COOKIE).map(auth::token_hash).as_ref() != Some(&pending.binding) {
         return failed(
             &st,
             StatusCode::BAD_REQUEST,
             "This sign-in was started in another browser. Start it again here.",
         );
     }
-    let pid = pending.provider.cfg.id.clone();
+    let pid = pending.provider.clone();
     let result = match (q.error, q.code) {
         (Some(err), _) => Err(match q.error_description {
             Some(d) => format!("{pid} said {err}: {d}"),
@@ -705,14 +755,9 @@ pub(crate) async fn callback(
         }),
         (None, None) => Err(format!("{pid} sent no code")),
         (None, Some(code)) => {
-            let p = pending.clone();
-            match blocking(move || {
-                p.provider
-                    .finish(&p.callback, &code, &p.started.verifier, &p.started.nonce)
-            })
-            .await
-            {
-                Ok(id) => st.sign_in_identity(&pending.provider, &id).await,
+            let (to, p) = (provider.clone(), pending.clone());
+            match blocking(move || to.finish(&p.callback, &code, &p.verifier, &p.nonce)).await {
+                Ok(id) => st.sign_in_identity(&provider, &id).await,
                 Err(e) => Err(e),
             }
         }
@@ -762,16 +807,17 @@ pub(crate) async fn callback(
                 Ok(c) => c,
                 Err(e) => return failed(&st, StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
             };
-            st.sso.codes.insert(
-                auth::token_hash(&code),
-                Arc::new(Issued {
-                    user: user.id,
-                    challenge: challenge.clone(),
-                    redirect_uri: redirect_uri.clone(),
-                    client: client.clone(),
-                    provider: pid,
-                }),
-            );
+            let issued = Issued {
+                user: user.id,
+                challenge: challenge.clone(),
+                redirect_uri: redirect_uri.clone(),
+                client: client.clone(),
+                provider: pid,
+            };
+            let (key, lasts) = (auth::token_hash(&code), Duration::from_secs(CODE_SECS));
+            if let Err(e) = st.sso.codes.put(CODES, &key, &issued, lasts).await {
+                return no_records(&st, &e);
+            }
             redirect(
                 &with_query(redirect_uri, &[("code", &code), ("state", state)]),
                 &[clear],
@@ -850,6 +896,15 @@ fn token_reply(st: &Server, user: &User, token: &str) -> Response {
 /// code and PKCE verifier from the desktop app, or a device code.
 pub(crate) async fn token(State(st): St, Form(r): Form<TokenRequest>) -> Response {
     let bad = |e: &str, d: &str| oauth_error(StatusCode::BAD_REQUEST, e, d);
+    let no_records = |e: PatinaError| {
+        log::error!("sign-in: {e}");
+        let status = StatusCode::INTERNAL_SERVER_ERROR;
+        oauth_error(
+            status,
+            "server_error",
+            "the server's database did not answer",
+        )
+    };
     match r.grant_type.as_str() {
         "authorization_code" => {
             let (Some(code), Some(verifier), Some(redirect_uri)) =
@@ -860,8 +915,12 @@ pub(crate) async fn token(State(st): St, Form(r): Form<TokenRequest>) -> Respons
                     "code, code_verifier and redirect_uri are required",
                 );
             };
-            let Some(issued) = st.sso.codes.remove(&auth::token_hash(&code)) else {
-                return bad("invalid_grant", "the code has expired or was already used");
+            let issued: Issued = match st.sso.codes.take(CODES, &auth::token_hash(&code)).await {
+                Ok(Some(i)) => i,
+                Ok(None) => {
+                    return bad("invalid_grant", "the code has expired or was already used");
+                }
+                Err(e) => return no_records(e),
             };
             if issued.redirect_uri != redirect_uri {
                 return bad("invalid_grant", "redirect_uri does not match");
@@ -893,33 +952,38 @@ pub(crate) async fn token(State(st): St, Form(r): Form<TokenRequest>) -> Respons
                 return bad("invalid_request", "device_code is required");
             };
             let key = auth::token_hash(&dc);
-            let Some(dev) = st.sso.devices.get(&key) else {
-                return bad("expired_token", "the device code has expired");
-            };
-            let (status, client) = {
-                let mut d = dev.locked();
-                let now = Instant::now();
-                if let Some(t) = d.last_poll
-                    && now.duration_since(t) < Duration::from_secs(d.interval)
-                {
-                    d.interval += 5;
-                    d.last_poll = Some(now);
-                    return bad("slow_down", "polling too often");
-                }
+            // What the poll finds; a request that was settled is gone after it.
+            let poll = |dev: &mut Option<Device>| {
+                let d = dev.as_mut()?;
+                let now = now_ms();
+                let too_soon = d.last_poll.is_some_and(|t| {
+                    let passed = u64::try_from(now.saturating_sub(t)).unwrap_or(0);
+                    passed < d.interval * 1000
+                });
                 d.last_poll = Some(now);
-                (d.status, d.client.clone())
+                if too_soon {
+                    d.interval += 5;
+                    return Some(None);
+                }
+                let found = (d.status, d.client.clone());
+                if d.status != DeviceStatus::Waiting {
+                    *dev = None;
+                }
+                Some(Some(found))
+            };
+            let (status, client) = match st.sso.codes.change(DEVICES, &key, None, poll).await {
+                Ok(Some(Some(found))) => found,
+                Ok(Some(None)) => return bad("slow_down", "polling too often"),
+                Ok(None) => return bad("expired_token", "the device code has expired"),
+                Err(e) => return no_records(e),
             };
             match status {
                 DeviceStatus::Waiting => bad(
                     "authorization_pending",
                     "waiting for the person to approve the sign-in",
                 ),
-                DeviceStatus::Denied => {
-                    st.sso.devices.remove(&key);
-                    bad("access_denied", "the person refused the sign-in")
-                }
+                DeviceStatus::Denied => bad("access_denied", "the person refused the sign-in"),
                 DeviceStatus::Approved(uid) => {
-                    st.sso.devices.remove(&key);
                     let user = match st.db.user_by_id(uid).await {
                         Ok(u) if !u.disabled => u,
                         _ => return bad("access_denied", "this account is disabled"),
@@ -968,18 +1032,27 @@ pub(crate) async fn device_start(
     } else {
         r.client.trim().chars().take(120).collect()
     };
-    st.sso.devices.insert(
-        key.clone(),
-        Arc::new(Mutex::new(Device {
-            client,
-            ip: peer.map(|p| p.ip().to_string()),
-            asked_at: crate::db::now(),
-            status: DeviceStatus::Waiting,
-            last_poll: None,
-            interval: POLL_SECS,
-        })),
-    );
-    st.sso.user_codes.insert(user_code.clone(), key);
+    let device = Device {
+        client,
+        ip: peer.map(|p| p.ip().to_string()),
+        asked_at: crate::db::now(),
+        status: DeviceStatus::Waiting,
+        last_poll: None,
+        interval: POLL_SECS,
+    };
+    let kept = async {
+        let codes = &st.sso.codes;
+        codes.put(DEVICES, &key, &device, PENDING_LASTS).await?;
+        codes.put(USER_CODES, &user_code, &key, PENDING_LASTS).await
+    };
+    if let Err(e) = kept.await {
+        log::error!("sign-in: {e}");
+        return oauth_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "server_error",
+            "the server's database did not answer",
+        );
+    }
     let base = public_base(&st, &headers);
     (
         [(header::CACHE_CONTROL, "no-store")],
@@ -1001,21 +1074,15 @@ async fn approve_device(
     user: &User,
     how: &str,
 ) -> Result<String, String> {
-    let dev = st
+    let Device { client, ip, .. } = st
         .sso
-        .user_codes
-        .get(user_code)
-        .and_then(|h| st.sso.devices.get(&h))
-        .ok_or("This code has expired. Ask the tool for a new one.")?;
-    let (client, ip) = {
-        let mut d = dev.locked();
-        if d.status != DeviceStatus::Waiting {
-            return Err("This code was already used.".into());
-        }
-        d.status = DeviceStatus::Approved(user.id);
-        (d.client.clone(), d.ip.clone())
-    };
-    st.sso.user_codes.remove(user_code);
+        .settle(user_code, DeviceStatus::Approved(user.id))
+        .await
+        .map_err(|e| {
+            log::error!("sign-in: {e}");
+            "The server could not keep this sign-in. Ask the tool for a new code."
+        })?
+        .ok_or("This code has expired or was already used. Ask the tool for a new one.")?;
     st.audit_as(
         user,
         "device_approve",
@@ -1053,12 +1120,11 @@ pub(crate) async fn device_page(State(st): St, Query(q): Query<DevicePageQuery>)
             &code_form("<p>Type the code the tool showed you.</p>"),
         );
     };
-    let dev = st
-        .sso
-        .user_codes
-        .get(&code)
-        .and_then(|h| st.sso.devices.get(&h));
-    let Some(dev) = dev else {
+    let dev = match st.sso.device(&code).await {
+        Ok(d) => d,
+        Err(e) => return no_records(&st, &e),
+    };
+    let Some(d) = dev else {
         return page(
             &st,
             StatusCode::NOT_FOUND,
@@ -1068,7 +1134,6 @@ pub(crate) async fn device_page(State(st): St, Query(q): Query<DevicePageQuery>)
             ),
         );
     };
-    let d = dev.locked();
     let mut body = format!(
         r#"<p>Someone asked to sign in to this server as you:</p>
 <p class="who"><b>{client}</b><br>from {ip}<br>at {at}</p>
@@ -1131,23 +1196,13 @@ pub(crate) async fn device_post(
 ) -> Response {
     let code = normalise_user_code(&f.user_code);
     if f.action == "deny" {
-        if let Some(dev) = st
-            .sso
-            .user_codes
-            .remove(&code)
-            .and_then(|h| st.sso.devices.get(&h))
-        {
-            let waiting = {
-                let mut d = dev.locked();
-                let waiting = d.status == DeviceStatus::Waiting;
-                if waiting {
-                    d.status = DeviceStatus::Denied;
-                }
-                waiting.then(|| json!({ "client": d.client, "ip": d.ip }))
-            };
-            if let Some(detail) = waiting {
+        match st.sso.settle(&code, DeviceStatus::Denied).await {
+            Ok(Some(d)) => {
+                let detail = json!({ "client": d.client, "ip": d.ip });
                 let _ = st.db.audit("-", "device_deny", None, None, detail).await;
             }
+            Ok(None) => {}
+            Err(e) => return no_records(&st, &e),
         }
         return page(
             &st,

@@ -150,7 +150,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
 .both .card h3, .both .sheet h3 { flex: 1; } .both .drawn { margin-top: 10px; } .both .drawn h3 { margin: 0; }
 .both:has(.explore) .card.left, .both:has(.card.left .review) .card.left { max-height: calc(100% - 134px); } .both:not(.phone):has(.explore) .overview, .both:not(.phone):has(.card .review) .overview { display: block; }
 .both .filmstrip { left: 312px; bottom: 12px; max-width: calc(100% - 524px); display: flex; align-items: center; gap: 4px; padding: 5px; } .both .filmstrip.shut { padding: 11px 14px; gap: 8px; }
-.both .strip { gap: 3px; scrollbar-width: none; } .both .strip small { display: none; } .both .strip img { width: 42px; height: 42px; } .both .strip button { padding-right: 12px; gap: 9px; } .both .strip li { flex: none; }
+.both .strip { gap: 3px; scrollbar-width: none; } .both .strip strong { max-width: 320px; overflow: hidden; text-overflow: ellipsis; } .both .strip small { display: none; } .both .strip img { width: 42px; height: 42px; } .both .strip button { padding-right: 12px; gap: 9px; } .both .strip li { flex: none; }
 .both:not(.phone) .scale { bottom: 18px; } .both:not(.phone) .soft, .both:not(.phone) .finish, .both:not(.phone) .toasts { bottom: 88px; }
 .both.phone .dock .here { color: var(--acc); } .both.phone .dock [aria-pressed="true"] { color: #fff; } .both.phone .sheet .sec:first-child { border-top: 0; } .both.phone .where { max-width: calc(100% - 84px); } .both.phone .finish { bottom: 88px; } .both.phone .sheet .pad .tools.labels { margin-top: 2px; }
 .both.phone .sheet.short { max-height: 47%; }

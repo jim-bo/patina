@@ -14,6 +14,8 @@ use patina_radiology::Series;
 use serde::Deserialize;
 use std::sync::Arc;
 
+use crate::series_names::Name;
+
 /// Most points kept of a freehand outline.
 const MOST_POINTS: usize = 1000;
 /// Freehand points are at least this far apart, in screen points.
@@ -250,14 +252,13 @@ impl Marks {
             .iter()
             .filter_map(|m| {
                 let (i, slice) = place_of(m, all)?;
-                let [row, col] = all[i].pixel_spacing;
                 let [r, g, b, _] = m.color().to_array();
                 Some(json!({
                     "id": m.id, "name": m.name, "color": format!("#{r:02x}{g:02x}{b:02x}"),
                     "selected": m.selected, "closed": m.closed, "points": m.points,
                     "series": m.series, "instance": m.instance,
                     "series_index": i, "slice": slice,
-                    "spacing": (row > 0.0 && col > 0.0).then_some([row, col]),
+                    "spacing": all[i].pixel_spacing,
                 }))
             })
             .collect();
@@ -380,7 +381,6 @@ impl Marks {
             let least = if shape == Shape::Line { 2 } else { 3 };
             if points.len() >= least && extent(&place.outline(&points)) >= LEAST {
                 self.count += 1;
-                let [row, col] = s.pixel_spacing;
                 self.drawn = Some(json!({
                     "n": self.count,
                     "series": s.series_instance_uid,
@@ -390,7 +390,7 @@ impl Marks {
                     "points": points.iter()
                         .map(|p| p.map(|v| (v * 100.0).round() / 100.0))
                         .collect::<Vec<_>>(),
-                    "spacing": (row > 0.0 && col > 0.0).then_some([row, col]),
+                    "spacing": s.pixel_spacing,
                 }));
                 self.shape = None;
             }
@@ -422,13 +422,21 @@ impl Marks {
         self.path.clear();
     }
 
-    pub fn paint(&self, painter: &egui::Painter, s: &Series, slice: usize, img: Rect) {
+    /// Draw the marks, and give back their names to write over them, the
+    /// picked one's first.
+    pub fn paint(&self, painter: &egui::Painter, s: &Series, slice: usize, img: Rect) -> Vec<Name> {
         let place = Place::new(s, img);
+        let mut names = Vec::new();
         for (m, _) in self.on(s, slice) {
             let pts = place.outline(&m.points);
             line(painter, &pts, m.closed, m.color(), m.selected);
             if extent(&pts) > 40.0 && !m.name.is_empty() {
-                label(painter, &pts, &m.name, m.color());
+                let name = Name {
+                    of: Rect::from_points(&pts),
+                    text: short(&m.name),
+                    color: m.color(),
+                };
+                names.push((!m.selected, name));
             }
         }
         if let Some(shape) = self.shape {
@@ -438,6 +446,8 @@ impl Marks {
                 line(painter, &pts, shape != Shape::Line, color, true);
             }
         }
+        names.sort_by_key(|(later, _)| *later);
+        names.into_iter().map(|(_, n)| n).collect()
     }
 }
 
@@ -465,23 +475,13 @@ fn line(painter: &egui::Painter, pts: &[Pos2], closed: bool, color: Color32, str
     }
 }
 
-/// The finding's name above its outline, within the view.
-fn label(painter: &egui::Painter, pts: &[Pos2], name: &str, color: Color32) {
-    let font = egui::FontId::proportional(13.0);
-    let short: String = if name.chars().count() > 40 {
+/// A name short enough to write beside its outline.
+fn short(name: &str) -> String {
+    if name.chars().count() > 40 {
         name.chars().take(39).chain(['…']).collect()
     } else {
         name.to_owned()
-    };
-    let g = painter.layout_no_wrap(short, font, color);
-    let clip = painter.clip_rect().shrink(4.0);
-    let r = Rect::from_points(pts);
-    let size = g.size() + Vec2::new(10.0, 4.0);
-    let x = (r.center().x - size.x / 2.0).clamp(clip.min.x, (clip.max.x - size.x).max(clip.min.x));
-    let y = (r.min.y - size.y - 4.0).max(clip.min.y);
-    let bg = Rect::from_min_size(Pos2::new(x, y), size);
-    painter.rect_filled(bg, 4.0, Color32::from_black_alpha(170));
-    painter.galley(bg.min + Vec2::new(5.0, 2.0), g, color);
+    }
 }
 
 #[cfg(test)]

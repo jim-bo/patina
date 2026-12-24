@@ -112,6 +112,12 @@ pub(crate) enum Edges {
     Drawn(BTreeMap<(usize, u16), Vec<Loop>>),
 }
 
+/// The scan's pixel size, which outlines given in mm need to be put on it.
+pub(crate) fn pixel_size(series: &Series) -> Result<[f64; 2]> {
+    let none = "the scan gives no pixel size, so there is no telling where they go";
+    series.pixel_spacing.ok_or_else(|| bad(none))
+}
+
 /// How far from a slice something may lie and still be on it, in mm.
 pub(crate) fn near(series: &Series) -> f64 {
     (series.slice_spacing.unwrap_or(1.0).abs() * OFF_SLICE).min(OFF_SLICE_MM)
@@ -304,6 +310,7 @@ impl Segmentation {
         if self.series != series.series_instance_uid {
             return Err(bad("it was drawn on another scan"));
         }
+        let spacing = pixel_size(series)?;
         let n = normal(&series.orientation);
         let near = near(series);
         // How far each frame placed is from its slice: a mask finer than the
@@ -369,7 +376,7 @@ impl Segmentation {
                     .map(|s| Grid {
                         position: s.position,
                         orientation: series.orientation,
-                        spacing: series.pixel_spacing,
+                        spacing,
                     })
                     .collect(),
             },

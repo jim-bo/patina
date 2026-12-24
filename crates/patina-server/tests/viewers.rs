@@ -23,15 +23,33 @@ fn start() -> T {
 /// `single_user`: a `patina serve` server for that login.
 fn start_as(single_user: Option<&str>) -> T {
     let dir = tempfile::tempdir().unwrap();
-    let server = Arc::new(
-        Server::new(Config {
+    let server = Server::new(Config {
+        data_dir: dir.path().to_path_buf(),
+        name: "Test server".into(),
+        single_user: single_user.map(Into::into),
+        ..Config::default()
+    });
+    serve(server.unwrap(), dir)
+}
+
+/// Copies of one server, on one database.
+fn start_copies<const N: usize>() -> [T; N] {
+    use patina_server::docs::{Docs, Folder, memory::Memory};
+    let files = tempfile::tempdir().unwrap().keep();
+    let docs = Docs::new(Memory::default(), Folder::new(&files));
+    [(); N].map(|()| {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = Config {
             data_dir: dir.path().to_path_buf(),
-            name: "Test server".into(),
-            single_user: single_user.map(Into::into),
             ..Config::default()
-        })
-        .unwrap(),
-    );
+        };
+        let stores = patina_server::stores::Stores::documents(docs.another_server());
+        serve(Server::with_stores(cfg, &stores).unwrap(), dir)
+    })
+}
+
+fn serve(server: Server, dir: tempfile::TempDir) -> T {
+    let server = Arc::new(server);
     let rt = tokio::runtime::Runtime::new().unwrap();
     let listener = rt
         .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
@@ -151,6 +169,9 @@ impl FakeViewer {
                             .push((tool.clone(), v["arguments"].clone()));
                         let mut result =
                             json!({"content": [{"type": "text", "text": format!("ran {tool}")}]});
+                        if let Some(n) = v["arguments"]["long"].as_u64() {
+                            result["content"][0]["text"] = "é".repeat(n as usize).into();
+                        }
                         // As a window with Follow off answers.
                         if v["arguments"]["slide"] == "held" {
                             result["structuredContent"] = json!({"moved": false});
@@ -431,4 +452,110 @@ fn the_app_s_own_server_opens_patina_when_no_window_is_open() {
     assert_eq!(v["viewer"]["id"], viewer.id.as_str());
     assert_eq!(std::fs::read_to_string(&mark).unwrap().lines().count(), 1);
     viewer.close();
+}
+
+#[test]
+fn an_agent_drives_a_window_of_another_copy() {
+    let [a, b, c] = start_copies();
+    let alice = user(&a, "alice", false);
+    let bob = user(&a, "bob", false);
+    let v = FakeViewer::connect(&a, &alice, "window 1");
+
+    let list = mcp(&b, &alice, "list_viewers", json!({}));
+    let viewers = &list["structuredContent"]["viewers"];
+    assert_eq!(viewers[0]["id"], v.id.as_str(), "{list}");
+    assert_eq!(viewers.as_array().unwrap().len(), 1);
+    let tools = mcp(&b, &alice, "viewer_tools", json!({}));
+    assert_eq!(tools["structuredContent"]["tools"][0]["name"], "view_set");
+
+    // Its answer comes back, also one that is too long for one record.
+    let long = json!({"tool": "view_set", "arguments": {"long": 700_000}});
+    let r = mcp(&b, &alice, "viewer_call", long);
+    assert!(text(&r) == "é".repeat(700_000), "{} long", text(&r).len());
+    let at = json!({"project": "p1", "slide": "s1"});
+    let r = mcp(&c, &alice, "open_in_viewer", at);
+    assert_eq!(text(&r), "ran project_open_slide", "{r}");
+    assert_eq!(v.calls().len(), 3);
+
+    // The same refusals as on its own copy.
+    let r = mcp(&b, &alice, "viewer_call", json!({"tool": "other"}));
+    assert!(text(&r).contains("no tool other"), "{r}");
+    let theirs = json!({"viewer": v.id, "tool": "view_set"});
+    let r = mcp(&b, &bob, "viewer_call", theirs);
+    assert!(text(&r).contains("no viewer"), "{r}");
+    let w = FakeViewer::connect(&c, &alice, "window 2");
+    let r = mcp(&b, &alice, "viewer_call", json!({"tool": "view_set"}));
+    assert!(text(&r).contains(&v.id) && text(&r).contains(&w.id), "{r}");
+    assert_eq!(v.calls().len(), 3);
+
+    w.close();
+    v.close();
+    wait_for(|| {
+        mcp(&b, &alice, "list_viewers", json!({}))["structuredContent"]["viewers"] == json!([])
+    });
+}
+
+#[test]
+fn windows_hear_of_a_change_saved_through_another_copy() {
+    use patina_core::project::ProjectStore;
+    use patina_core::{GroupRole, PermissionLevel};
+    use patina_server::wait;
+
+    let [a, b] = start_copies();
+    let db = &a.server.db;
+    let tokens = ["alice", "bob"].map(|u| user(&a, u, false));
+    let lab = wait(db.create_group("lab", "", PermissionLevel::ReadAnnotate)).unwrap();
+    let alice = wait(db.user_for_token(&auth::token_hash(&tokens[0])))
+        .unwrap()
+        .unwrap();
+    wait(db.set_member(lab.id, alice.id, GroupRole::Member)).unwrap();
+    let store =
+        patina_remote::ServerStore::with_token(&a.url, &tokens[0], &Default::default()).unwrap();
+    let p = store.create_project("P", "", Some("lab")).unwrap().info.id;
+    let new = patina_core::project::NewSlide {
+        name: "Demo slide".into(),
+        uri: "patina:demo".into(),
+        ..Default::default()
+    };
+    let s = wait(store.add_slide(&p, new)).unwrap();
+
+    // Alice's window is on the other copy, and so is Bob's, who may not see
+    // the project.
+    let mut windows = tokens.each_ref().map(|t| {
+        let mut ws = open_url(&b.url, t, None).unwrap();
+        ws.send(Message::text(json!({"type": "hello"}).to_string()))
+            .unwrap();
+        assert!(ws.read().unwrap().to_string().contains("welcome"));
+        ws
+    });
+    let op = patina_core::notes::Op::Post(patina_core::notes::Post {
+        text: "Look here".into(),
+        ..Default::default()
+    });
+    let who = patina_core::notes::Author {
+        name: "alice".into(),
+        by_person: true,
+        user: "alice".into(),
+        source: "test".into(),
+    };
+    wait(store.apply_notes(&p, &s, &op, &who, None)).unwrap();
+    let mut next = |i: usize, within: u64| {
+        let ws = &mut windows[i];
+        let within = Some(Duration::from_secs(within));
+        ws.get_mut().set_read_timeout(within).unwrap();
+        loop {
+            match ws.read() {
+                Ok(Message::Text(t)) => return serde_json::from_str::<Value>(&t).ok(),
+                Ok(_) => {}
+                Err(_) => return None,
+            }
+        }
+    };
+    let heard = next(0, 10).expect("alice hears of it");
+    assert_eq!(heard["type"], "changed", "{heard}");
+    assert_eq!(
+        (&heard["what"], &heard["slide"]),
+        (&json!("notes"), &json!(s))
+    );
+    assert_eq!(next(1, 2), None, "bob does not");
 }

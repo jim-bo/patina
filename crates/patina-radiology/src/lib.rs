@@ -133,8 +133,9 @@ pub struct Series {
     pub body_part: String,
     pub rows: u32,
     pub cols: u32,
-    /// Row spacing then column spacing, in mm (Pixel Spacing).
-    pub pixel_spacing: [f64; 2],
+    /// Row spacing then column spacing, in mm (Pixel Spacing). None if the
+    /// files don't give it: nothing on the scan can then be measured.
+    pub pixel_spacing: Option<[f64; 2]>,
     /// Median distance between neighbouring slices, in mm.
     pub slice_spacing: Option<f64>,
     pub slice_thickness: Option<f64>,
@@ -170,14 +171,10 @@ impl Series {
             .or_else(|| presets(&self.modality).first().map(|p| p.1))
     }
 
-    /// Size on screen of one pixel, width over height, from Pixel Spacing.
+    /// Size on screen of one pixel, width over height, from Pixel Spacing;
+    /// square without it.
     pub fn pixel_aspect(&self) -> f64 {
-        let [row, col] = self.pixel_spacing;
-        if row > 0.0 && col > 0.0 {
-            col / row
-        } else {
-            1.0
-        }
+        self.pixel_spacing.map_or(1.0, |[row, col]| col / row)
     }
 
     /// A short name for lists and the window title.
@@ -700,7 +697,9 @@ fn build_stack(kept: Vec<Header>) -> Option<Series> {
         body_part: first.body_part.clone(),
         rows: first.rows,
         cols: first.cols,
-        pixel_spacing: first.pixel_spacing.unwrap_or([1.0, 1.0]),
+        pixel_spacing: first
+            .pixel_spacing
+            .filter(|s| s.iter().all(|mm| mm.is_finite() && *mm > 0.0)),
         slice_spacing,
         slice_thickness: first.thickness,
         orientation,

@@ -182,6 +182,36 @@ async function laptop() {
   const both = await page.getByRole("dialog", { name: "Delete “Nodule”?" }).innerText();
   check(/on the CT is deleted too\. Its outline on the H&E stays as an annotation/.test(both), `deleting it would say what stays (${both.replace(/\s+/g, " ")})`);
   await page.keyboard.press("Escape");
+
+  // An outline on the scan is kept only in the finding (UNDO-2): taking it
+  // off asks, and says which one goes and how big it is.
+  const off = list.getByRole("button", { name: "Take the CT outline off Nodule" });
+  const askOff = page.getByRole("dialog", { name: "Delete the CT outline of “Nodule”?" });
+  await off.click();
+  const asked = await askOff.waitFor({ timeout: 5000 }).then(() => askOff.innerText(), () => "");
+  check(/\d (mm|cm)/.test(asked) && /can't undo/.test(asked), `taking the CT outline off asks first, with its size (${asked.replace(/\s+/g, " ")})`);
+  await shot(page, "laptop-take-off");
+  await page.keyboard.press("Escape");
+  await askOff.waitFor({ state: "hidden", timeout: 5000 });
+  await off.click();
+  await askOff.getByRole("button", { name: "Cancel" }).click();
+  await askOff.waitFor({ state: "hidden", timeout: 5000 });
+  await page.waitForTimeout(500);
+  const whole = (await kept())[0];
+  check(whole.marks.length === 2, "Esc and Cancel keep the outline");
+  await off.click();
+  await askOff.getByRole("button", { name: "Delete outline" }).click();
+  await eventually("and then only the CT's outline goes", async () => {
+    const [n] = await kept();
+    return n.marks.length === 1 && n.marks[0].annotation === ann;
+  });
+  // Back for the rest: as it was, by the server.
+  await api("PUT", `/findings/${whole.id}`, { base_revision: (await kept())[0].revision, finding: { name: whole.name, color: whole.color, marks: whole.marks } });
+  await page.reload();
+  await slideUp(page);
+  await list.getByRole("button", { name: "Nodule", exact: true }).click();
+  await until(page, (a) => window.patina.page().slide.selected?.includes(a), ann, 10000);
+
   await page.evaluate(() => window.patina.act("edit.delete"));
   await list.getByText("deleted").waitFor({ timeout: 5000 });
   check(true, "an outline deleted from the slide is marked so");

@@ -55,6 +55,7 @@ pub mod local;
 pub mod mcp;
 pub mod oidc;
 pub mod openapi;
+mod other_copies;
 pub mod packs;
 pub mod phi;
 pub mod phi_mode;

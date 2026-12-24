@@ -1,15 +1,17 @@
 //! The job list.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use patina_core::Result;
 use patina_core::analysis::Region;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Docs, Query, Row, failed, key, whole};
+use super::{Counter, Docs, Query, Row, failed, key, now_ms, whole};
 use crate::job_db::JobRow;
 use crate::jobs::JobSpec;
-use crate::records::JobRecords;
+use crate::records::{JobRecords, SharedJob, SharedJobs};
 
 #[derive(Serialize, Deserialize)]
 struct JobDoc {
@@ -39,6 +41,16 @@ struct JobDoc {
     error: Option<String>,
     worker: Option<String>,
     attempts: u32,
+    /// These are as in [`SharedJob`].
+    #[serde(default)]
+    version: u64,
+    #[serde(default)]
+    server: Option<String>,
+    #[serde(default)]
+    lease: Option<i64>,
+    /// When it finished, in milliseconds since 1970.
+    #[serde(default)]
+    ended: i64,
 }
 
 impl Row for JobDoc {
@@ -86,7 +98,40 @@ impl JobDoc {
             error: j.error.clone(),
             worker: j.worker.clone(),
             attempts: j.attempts,
+            version: 1,
+            server: None,
+            lease: None,
+            ended: if is_finished(&j.state) { now_ms() } else { 0 },
         })
+    }
+
+    /// The same job as `j` says it got on.
+    fn got_on(self, j: &JobRow) -> Self {
+        Self {
+            state: j.state.clone(),
+            finished: is_finished(&j.state),
+            finished_at: j.finished.clone(),
+            seconds: j.seconds,
+            done: j.done,
+            total: j.total,
+            message: j.message.clone(),
+            result: json(&j.result),
+            error: j.error.clone(),
+            worker: j.worker.clone(),
+            attempts: j.attempts,
+            version: self.version + 1,
+            ended: if is_finished(&j.state) { now_ms() } else { 0 },
+            ..self
+        }
+    }
+
+    fn shared(self) -> SharedJob {
+        SharedJob {
+            version: self.version,
+            server: self.server.clone(),
+            lease: self.lease,
+            row: self.row(),
+        }
     }
 
     fn row(self) -> JobRow {
@@ -139,20 +184,7 @@ impl JobRecords for Docs {
         whole!(self, |t| {
             let was: Option<JobDoc> = t.get(&key(&[&j.id])).await?;
             if let Some(was) = was.filter(|w| !w.finished) {
-                t.put(&JobDoc {
-                    state: j.state.clone(),
-                    finished: is_finished(&j.state),
-                    finished_at: j.finished.clone(),
-                    seconds: j.seconds,
-                    done: j.done,
-                    total: j.total,
-                    message: j.message.clone(),
-                    result: json(&j.result),
-                    error: j.error.clone(),
-                    worker: j.worker.clone(),
-                    attempts: j.attempts,
-                    ..was
-                })?;
+                t.put(&was.got_on(j))?;
             }
             Ok(())
         })
@@ -181,4 +213,85 @@ impl JobRecords for Docs {
         let all: Vec<JobDoc> = self.find(Query::all().by("seq")).await?;
         Ok(all.into_iter().map(JobDoc::row).collect())
     }
+
+    fn shared(&self) -> Option<Arc<dyn SharedJobs>> {
+        Some(Arc::new(self.clone()))
+    }
 }
+
+#[async_trait]
+impl SharedJobs for Docs {
+    async fn new_number(&self) -> Result<u64> {
+        whole!(self, |t| {
+            if t.get::<Counter>(NUMBER).await?.is_none() {
+                // Jobs from before they were counted.
+                let q = Query::all().latest("seq").limit(1);
+                let last = t.find::<JobDoc>(q).await?.first().map_or(0, |j| j.seq);
+                t.put(&Counter {
+                    name: NUMBER.into(),
+                    last: i64::try_from(last).map_err(failed)?,
+                })?;
+            }
+            u64::try_from(t.next(NUMBER).await?).map_err(failed)
+        })
+    }
+
+    async fn add(&self, j: &SharedJob) -> Result<()> {
+        let new = JobDoc {
+            server: j.server.clone(),
+            lease: j.lease,
+            ..JobDoc::new(&j.row)?
+        };
+        whole!(self, |t| {
+            if t.get::<JobDoc>(&new.key()).await?.is_some() {
+                return Err(failed(format!("a job {} already exists", j.row.id)));
+            }
+            t.put(&new)
+        })
+    }
+
+    async fn change(&self, j: &SharedJob) -> Result<bool> {
+        whole!(self, |t| {
+            let was: Option<JobDoc> = t.get(&key(&[&j.row.id])).await?;
+            let Some(was) = was.filter(|w| w.version == j.version && !w.finished) else {
+                return Ok(false);
+            };
+            t.put(&JobDoc {
+                server: j.server.clone(),
+                lease: j.lease,
+                ..was.got_on(&j.row)
+            })?;
+            Ok(true)
+        })
+    }
+
+    async fn job(&self, id: &str) -> Result<Option<SharedJob>> {
+        let j: Option<JobDoc> = self.get(&key(&[id])).await?;
+        Ok(j.map(JobDoc::shared))
+    }
+
+    async fn since(&self, ms: i64) -> Result<Vec<SharedJob>> {
+        // In this order, a job that finishes in between is in both.
+        let live: Vec<JobDoc> = self.find(Query::of("finished", false)).await?;
+        let mut ended = Query::of("finished", true);
+        if ms > 0 {
+            ended = ended.from("ended", ms);
+        }
+        let mut all: Vec<SharedJob> = self
+            .find::<JobDoc>(ended)
+            .await?
+            .into_iter()
+            .map(JobDoc::shared)
+            .collect();
+        for j in live {
+            if !all.iter().any(|a| a.row.id == j.id) {
+                all.push(j.shared());
+            }
+        }
+        all.sort_by_key(|j| j.row.seq);
+        Ok(all)
+    }
+}
+
+/// The series that numbers jobs.
+const NUMBER: &str = "job";

@@ -1251,11 +1251,18 @@ pub struct SignInDraft {
 
 impl State {
     /// The open project slide, as the project lists it.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn open_project_slide_ref(&self) -> Option<&patina_core::Slide> {
         let p = self.project.as_ref()?;
         let id = &p.open.as_ref()?.slide;
         p.slides.iter().find(|s| &s.id == id)
+    }
+
+    /// What to call the open slide on screen: its name in the project, else
+    /// the image's own, which for a slide in a bucket can be a code.
+    fn open_slide_name(&self) -> Option<String> {
+        let own = &self.slide.as_ref()?.info().name;
+        let listed = self.open_project_slide_ref().map(|s| &s.name);
+        Some(listed.unwrap_or(own).clone())
     }
 
     /// The PHI decision sheet for `slide` (the open project slide), when
@@ -7832,7 +7839,7 @@ impl ViewerApp {
                 let name = if st.review.as_ref().is_some_and(|r| r.blind) {
                     "the open slide".to_owned()
                 } else {
-                    s.info().name.clone()
+                    st.open_slide_name().unwrap_or_default()
                 };
                 (name, s.overview.clone())
             });
@@ -12663,10 +12670,11 @@ impl State {
                     v.push(crumb(&p, Some("go.projects")));
                 }
                 let blind = self.review.as_ref().is_some_and(|r| r.blind);
-                let name = match &self.slide {
-                    _ if blind => "Slide".to_owned(),
-                    Some(s) => s.info().name.clone(),
-                    None => "Viewer".to_owned(),
+                let name = if blind {
+                    "Slide".to_owned()
+                } else {
+                    self.open_slide_name()
+                        .unwrap_or_else(|| "Viewer".to_owned())
                 };
                 v.push(crumb(&name, None));
                 v

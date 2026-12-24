@@ -8,7 +8,6 @@
 //! if it did not exist.
 
 use crate::error::ErrorBody;
-use crate::sync::Locked;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -35,6 +34,7 @@ use serde_json::{Value, json};
 use crate::annotations;
 use crate::auth;
 use crate::db::{self, AuditEntry, Db, Group, Member, Membership, ProjectRow, User};
+use crate::docs::{Lock, ShortTerm};
 use crate::error::{ApiError, ApiResult};
 use crate::pixels;
 use crate::records::ProjectContents;
@@ -146,6 +146,11 @@ impl Default for SessionPolicy {
     }
 }
 
+/// One-time codes that sign a browser in, for `patina serve`'s sign-in link:
+/// hash to user id.
+const SIGN_IN_LINK: &str = "sign_in_link";
+const LINK_LASTS: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// The session cookie over HTTPS: `__Host-` means the browser only accepts
 /// it Secure, for this host alone, on path `/`.
 pub const SECURE_COOKIE: &str = "__Host-patina_session";
@@ -167,9 +172,15 @@ pub(crate) struct Handle {
     pub(crate) id: String,
     /// Records changes as made by that person.
     pub(crate) store: Arc<dyn ProjectStore>,
-    /// Writes take this, so that what a call reads and then writes is not
-    /// changed by another in between.
-    pub(crate) write: Arc<tokio::sync::Mutex<()>>,
+    short_term: ShortTerm,
+}
+
+impl Handle {
+    /// Writes hold this, so that what a call reads and then writes is not
+    /// changed by another in between, on this server or on another copy.
+    pub(crate) async fn lock(&self) -> patina_core::Result<Lock> {
+        self.short_term.lock(&format!("project {}", self.id)).await
+    }
 }
 
 pub(crate) type TileBytes = Arc<(&'static str, Vec<u8>)>;
@@ -182,13 +193,11 @@ pub struct Server {
     pub(crate) proxy: Option<crate::limits::ProxySecret>,
     cfg: Config,
     contents: Arc<dyn ProjectContents>,
-    /// [`Handle::write`] of each project.
-    writes: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// What every copy of the server has to know for a while: one-time
+    /// sign-in codes, failed sign-ins, who is changing a project.
+    pub(crate) short_term: ShortTerm,
     pub(crate) sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
     pub(crate) tiles: moka::sync::Cache<(String, u32, u64, u64), TileBytes>,
-    /// One-time browser sign-in codes: hash to user id, for `patina serve`'s
-    /// sign-in link. They last ten minutes.
-    codes: moka::sync::Cache<String, i64>,
     /// Failed password sign-ins, per account and per address.
     throttle: crate::throttle::Throttle,
     /// Requests per caller (`[limits.rate]`).
@@ -196,10 +205,6 @@ pub struct Server {
     /// Projects whose use was recorded lately, so a busy project is not
     /// written to the database on every request.
     touched: moka::sync::Cache<String, ()>,
-    /// Guests made this hour (`[guests] per_hour`).
-    guest_hour: Mutex<(i64, u32)>,
-    /// Guests made from each address in the last day.
-    guest_addresses: moka::sync::Cache<String, u32>,
     /// Single sign-on: providers, and sign-ins in progress.
     pub(crate) sso: crate::sso::Broker,
     /// Told when `POST /server/stop` asks a `patina serve` server to stop.
@@ -272,9 +277,9 @@ pub fn image_url(image: &str) -> String {
 }
 
 /// The job list, kept in `stores`; in memory only if that cannot be opened.
-fn open_jobs(workers: usize, stores: &Stores) -> crate::jobs::Jobs {
+fn open_jobs(workers: usize, stores: &Stores, seen: ShortTerm) -> crate::jobs::Jobs {
     let kept = stores.jobs().map_err(|e| e.to_string());
-    match kept.and_then(|r| crate::jobs::Jobs::with_records(workers, r)) {
+    match kept.and_then(|r| crate::jobs::Jobs::with_records(workers, r, seen)) {
         Ok(j) => j,
         Err(e) => {
             log::error!("jobs are kept in memory only: {e}");
@@ -291,7 +296,9 @@ impl Server {
 
     /// A server whose records are in `stores`, whatever `[database]` says.
     pub fn with_stores(cfg: Config, stores: &Stores) -> patina_core::Result<Self> {
-        let sso = crate::sso::Broker::new(&cfg.auth).map_err(PatinaError::Backend)?;
+        let short_term = stores.short_term();
+        let sso =
+            crate::sso::Broker::new(&cfg.auth, short_term.clone()).map_err(PatinaError::Backend)?;
         let site = crate::site::Site::new(cfg.site.clone(), cfg.theme_dev)
             .map_err(PatinaError::Backend)?
             .with_local_docs(cfg.docs_dir.is_some());
@@ -299,7 +306,7 @@ impl Server {
         let proxy = crate::limits::ProxySecret::from_config(&cfg).map_err(PatinaError::Backend)?;
         crate::compute::check(&cfg.jobs.compute).map_err(PatinaError::Backend)?;
         let (db, contents) = (stores.db()?, stores.contents()?);
-        let jobs = open_jobs(cfg.analysis_workers.max(1), stores);
+        let jobs = open_jobs(cfg.analysis_workers.max(1), stores, short_term.clone());
         let access = if cfg.access_log.enabled {
             let log = stores.access_log(&cfg.access_log)?;
             Some(Arc::new(log))
@@ -307,7 +314,7 @@ impl Server {
             log::warn!("no access log is kept ([access_log] enabled = false)");
             None
         };
-        let mut s = Self::with_db(cfg, db, contents, jobs, sso, site);
+        let mut s = Self::with_db(cfg, db, contents, jobs, short_term, sso, site);
         s.access = access;
         s.proxy = proxy;
         crate::sync::wait(async {
@@ -406,23 +413,29 @@ impl Server {
             e
         };
         let hour = patina_core::time::now_secs().unwrap_or(0) / 3600;
-        {
-            let mut h = self.guest_hour.locked();
-            if h.0 != hour {
-                *h = (hour, 0);
-            }
-            if g.per_hour > 0 && h.1 >= g.per_hour {
-                return Err(busy("this hour"));
-            }
-            h.1 += 1;
-        }
-        if let Some(ip) = peer {
-            let key = ip.to_string();
-            let n = self.guest_addresses.get(&key).unwrap_or(0);
-            if g.per_address_per_day > 0 && n >= g.per_address_per_day {
-                return Err(busy("from this address today"));
-            }
-            self.guest_addresses.insert(key, n + 1);
+        let mut counts = vec![format!("hour {hour}")];
+        counts.extend(peer.map(|ip| format!("address {ip}")));
+        let limits = [
+            (g.per_hour, "this hour"),
+            (g.per_address_per_day, "from this address today"),
+        ];
+        let day = std::time::Duration::from_secs(24 * 3600);
+        let full = self
+            .short_term
+            .change_all("guests", &counts, day, |all: &mut [Option<u32>]| {
+                for (n, (most, when)) in all.iter().zip(limits) {
+                    if most > 0 && n.unwrap_or(0) >= most {
+                        return Some(when);
+                    }
+                }
+                for n in all {
+                    *n = Some(n.unwrap_or(0) + 1);
+                }
+                None
+            })
+            .await?;
+        if let Some(when) = full {
+            return Err(busy(when));
         }
         let login = format!("guest-{}", &auth::token_hash(&auth::new_token()?)[..10]);
         let user = self
@@ -476,7 +489,6 @@ impl Server {
         self.db.delete_project_figures(p).await?;
         self.db.delete_project_findings(p).await?;
         self.contents.trash(&row.file).await?;
-        self.writes.locked().remove(p);
         self.release_project_dicom(p).await;
         Ok(())
     }
@@ -664,6 +676,7 @@ impl Server {
         db: Db,
         contents: Arc<dyn ProjectContents>,
         jobs: crate::jobs::Jobs,
+        short_term: ShortTerm,
         sso: crate::sso::Broker,
         site: crate::site::Site,
     ) -> Self {
@@ -674,19 +687,17 @@ impl Server {
             access: None,
             proxy: None,
             jobs: Arc::new(jobs),
-            throttle: crate::throttle::Throttle::new(cfg.auth.rate_limit.clone()),
+            throttle: crate::throttle::Throttle::new(
+                cfg.auth.rate_limit.clone(),
+                short_term.clone(),
+            ),
             rate: crate::limits::RateLimiter::new(cfg.limits.rate.clone()),
             touched: moka::sync::Cache::builder()
                 .max_capacity(100_000)
                 .time_to_live(std::time::Duration::from_secs(3600))
                 .build(),
-            guest_hour: Mutex::new((0, 0)),
             stop: Arc::new(tokio::sync::Notify::new()),
-            viewers: Default::default(),
-            guest_addresses: moka::sync::Cache::builder()
-                .max_capacity(100_000)
-                .time_to_live(std::time::Duration::from_secs(24 * 3600))
-                .build(),
+            viewers: crate::viewers::Viewers::new(short_term.clone()),
             copies: {
                 // `patina serve` keeps its data in `server` inside the
                 // desktop app's settings folder, and uses the app's copies.
@@ -706,10 +717,7 @@ impl Server {
             sso,
             site,
             contents,
-            writes: Mutex::default(),
-            codes: moka::sync::Cache::builder()
-                .time_to_live(std::time::Duration::from_secs(600))
-                .build(),
+            short_term,
             sources: moka::sync::Cache::builder()
                 .max_capacity(OPEN_SLIDES)
                 .time_to_idle(std::time::Duration::from_secs(600))
@@ -792,7 +800,9 @@ impl Server {
     pub async fn sign_in_code(&self, login: &str) -> patina_core::Result<String> {
         let user = self.db.user_by_login(login).await?;
         let code = auth::new_token()?;
-        self.codes.insert(auth::token_hash(&code), user.id);
+        self.short_term
+            .put(SIGN_IN_LINK, &auth::token_hash(&code), &user.id, LINK_LASTS)
+            .await?;
         Ok(code)
     }
 
@@ -801,12 +811,7 @@ impl Server {
         Ok(Arc::new(Handle {
             id: row.uuid.clone(),
             store: self.contents.open(&row.file, by).await?,
-            write: self
-                .writes
-                .locked()
-                .entry(row.uuid.clone())
-                .or_default()
-                .clone(),
+            short_term: self.short_term.clone(),
         }))
     }
 
@@ -825,7 +830,16 @@ impl Server {
     /// Live sync: tell the open windows of everyone who can see project
     /// `p` that slide `s` changed (`what` and details in `note`), so they
     /// look again rather than at their next check.
-    pub(crate) async fn notify_changed(&self, p: &str, s: &str, mut note: Value) {
+    pub(crate) async fn notify_changed(&self, p: &str, s: &str, note: Value) {
+        if let Some(others) = &self.viewers.others {
+            others.changed(p, s, &note);
+        }
+        self.notify_here(p, s, note).await;
+    }
+
+    /// [`Self::notify_changed`], only for the windows connected to this copy
+    /// of the server.
+    pub(crate) async fn notify_here(&self, p: &str, s: &str, mut note: Value) {
         note["type"] = "changed".into();
         note["project"] = p.into();
         note["slide"] = s.into();
@@ -862,10 +876,10 @@ impl Server {
         user: &User,
         project: &str,
         action: Action,
-    ) -> ApiResult<(Arc<Handle>, tokio::sync::OwnedMutexGuard<()>, Access)> {
+    ) -> ApiResult<(Arc<Handle>, Lock, Access)> {
         let (_, access, h) = self.visible(user, project).await?;
         access.check(action).map_err(ApiError::forbidden)?;
-        let guard = h.write.clone().lock_owned().await;
+        let guard = h.lock().await?;
         Ok((h, guard, access))
     }
 
@@ -1291,7 +1305,7 @@ async fn check_password(
     password: String,
     peer: Option<std::net::IpAddr>,
 ) -> ApiResult<User> {
-    let attempt = st.throttle.begin(login, peer).map_err(|wait| {
+    let attempt = st.throttle.begin(login, peer).await?.map_err(|wait| {
         log::warn!(
             "password sign-in for {:?} slowed down: wait {wait:?}",
             login.trim()
@@ -1313,7 +1327,7 @@ async fn check_password(
             .await;
         return Err(ApiError::unauthorized("wrong login or password"));
     };
-    st.throttle.succeeded(attempt);
+    st.throttle.succeeded(attempt).await?;
     if !st.passwords_allowed() && !user.admin {
         return Err(ApiError::unauthorized(
             "this server signs in through single sign-on only",
@@ -1409,7 +1423,9 @@ pub(crate) async fn session_login(
     let user = match &b.code {
         None if b.guest => st.new_guest(peer.map(|p| p.ip())).await?,
         Some(code) => {
-            let id = st.codes.remove(&auth::token_hash(code)).ok_or_else(|| {
+            let code = auth::token_hash(code);
+            let id = st.short_term.take(SIGN_IN_LINK, &code).await?;
+            let id = id.ok_or_else(|| {
                 ApiError::unauthorized("this sign-in link has expired or was used")
             })?;
             let user = st.db.user_by_id(id).await?;

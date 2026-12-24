@@ -410,6 +410,150 @@ fn findings_are_outlined_on_their_slice() {
     );
 }
 
+/// The words painted over the scan that hold one of `of`, and where.
+fn painted(h: &Harness<'_, ViewerApp>, of: &[&str]) -> Vec<(String, egui::Rect)> {
+    fn walk(s: &egui::Shape, of: &[&str], out: &mut Vec<(String, egui::Rect)>) {
+        match s {
+            egui::Shape::Vec(all) => all.iter().for_each(|s| walk(s, of, out)),
+            egui::Shape::Text(t) if of.iter().any(|w| t.galley.text().contains(w)) => {
+                out.push((t.galley.text().to_owned(), t.visual_bounding_rect()));
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for s in &h.output().shapes {
+        walk(&s.shape, of, &mut out);
+    }
+    out
+}
+
+/// Issue 389: a size in millimetres was made up for such a scan.
+#[test]
+fn a_scan_without_a_pixel_size_is_not_measured() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom {
+        slices: 6,
+        size: 128,
+        pixel_mm: None,
+        ..Phantom::default()
+    };
+    write_phantom(&dir.path().join("ct"), &phantom).unwrap();
+    let contours = dir.path().join("rtstruct.dcm");
+    write_contours(&contours, &phantom).unwrap();
+    let mut h = shell_harness();
+    settle(&mut h);
+    let ct = dir.path().join("ct");
+    run(&mut h, "series.open", json!({ "path": ct }));
+    settle(&mut h);
+    let at = series(&h);
+    assert!(at["pixel_spacing_mm"].is_null(), "{at}");
+    assert_eq!(painted(&h, &["no pixel size"]).len(), 3, "said once");
+
+    // What a person draws is kept, without a scale to measure it by.
+    let mid = Pos2::new((SIZE.x - 14.0) / 2.0, SIZE.y / 2.0);
+    run(&mut h, "series.draw", json!({ "shape": "line" }));
+    drag(&mut h, mid, egui::vec2(60.0, 40.0));
+    let drawn = series(&h)["marks"]["drawn"].clone();
+    assert_eq!(drawn["points"].as_array().map(Vec::len), Some(2), "{drawn}");
+    assert!(drawn["spacing"].is_null(), "{drawn}");
+
+    // So is what an agent draws.
+    let mark = json!({ "id": "a", "series": at["series_instance_uid"],
+        "instance": at["sop_instance_uid"], "points": [[10.0, 10.0], [60.0, 60.0]] });
+    run(&mut h, "series.marks", json!({ "marks": [mark] }));
+    let seen = run(&mut h, "series.agent-marks", json!({}));
+    assert_eq!(seen["marks"][0]["id"], "a");
+    assert!(seen["marks"][0]["spacing"].is_null(), "{seen}");
+
+    // Published outlines are in millimetres, so they can't be put on it.
+    run(&mut h, "series.outlines", json!({ "sources": [contours] }));
+    let o = outlines(&mut h);
+    assert_eq!(o[0]["status"], "failed", "{o}");
+    assert!(
+        o[0]["error"].as_str().unwrap().contains("pixel size"),
+        "{o}"
+    );
+}
+
+/// Issue 391: names of close outlines were drawn over each other.
+#[test]
+fn names_of_close_outlines_can_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom {
+        slices: 6,
+        size: 128,
+        ..Phantom::default()
+    };
+    write_phantom(&dir.path().join("ct"), &phantom).unwrap();
+    let contours = dir.path().join("rtstruct.dcm");
+    write_contours(&contours, &phantom).unwrap();
+    let mut h = shell_harness();
+    settle(&mut h);
+    let ct = dir.path().join("ct");
+    run(&mut h, "series.open", json!({ "path": ct }));
+    settle(&mut h);
+    let at = series(&h);
+    // Boxes 40 pixels wide, whose tops are 5 to 10 points apart.
+    let mark = |name: &str, x: f64, y: f64, selected: bool| {
+        json!({ "id": name, "name": name, "series": at["series_instance_uid"],
+                "instance": at["sop_instance_uid"], "selected": selected,
+                "points": [[x, y], [x + 40.0, y], [x + 40.0, y + 40.0], [x, y + 40.0]] })
+    };
+    let all = ["Nodule one", "Nodule two", "Nodule three"];
+    let show = |h: &mut Harness<'_, ViewerApp>, marks: Vec<Value>| {
+        run(h, "series.marks", json!({ "marks": marks }));
+        h.run_steps(2);
+        let names = painted(h, &all);
+        for (i, a) in names.iter().enumerate() {
+            for b in &names[..i] {
+                assert!(!a.1.intersects(b.1), "{a:?} is over {b:?}");
+            }
+        }
+        names.into_iter().map(|n| n.0).collect::<Vec<_>>()
+    };
+
+    // Two find room, above and below.
+    let two = vec![
+        mark(all[0], 40.0, 40.0, false),
+        mark(all[1], 42.0, 41.0, false),
+    ];
+    assert_eq!(show(&mut h, two.clone()).len(), 2);
+
+    // A third in the same place goes without, unless it is the one picked.
+    let with = |picked| [two.clone(), vec![mark(all[2], 41.0, 42.0, picked)]].concat();
+    assert_eq!(show(&mut h, with(false)), all[..2]);
+    let names = show(&mut h, with(true));
+    assert!(names.iter().any(|n| n == all[2]), "{names:?}");
+    assert_eq!(names.len(), 2);
+
+    // Names of published outlines keep clear of them too.
+    run(&mut h, "series.outlines", json!({ "sources": [contours] }));
+    let o = outlines(&mut h);
+    let body = o[0]["structures"][0]["name"].as_str().unwrap().to_owned();
+    h.run_steps(2);
+    let theirs = painted(&h, &[&body]);
+    let ours = painted(&h, &all);
+    assert_eq!((theirs.len(), ours.len()), (1, 2));
+    // An outline just like the published one: its name goes above, where the
+    // published one's was, which makes way.
+    let was = theirs[0].1;
+    let mut same = mark(all[0], 0.0, 0.0, false);
+    same["points"] = json!([
+        [113.0, 113.0],
+        [138.0, 113.0],
+        [138.0, 138.0],
+        [113.0, 138.0]
+    ]);
+    show(&mut h, vec![same]);
+    let ours = painted(&h, &all);
+    assert_eq!(ours.len(), 1);
+    assert!(ours[0].1.intersects(was), "{ours:?}, not {was:?}");
+    for n in painted(&h, &[&body]) {
+        assert!(!n.1.intersects(ours[0].1), "{n:?} is over {ours:?}");
+    }
+}
+
 /// Step until the masks asked for have been read.
 fn outlines(h: &mut Harness<'_, ViewerApp>) -> Value {
     for _ in 0..500 {
