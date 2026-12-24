@@ -247,9 +247,15 @@ together, so they have a machine of their own. The last job,
 **`checks passed`**, is the one check required on main and the one
 auto-merge waits for. The tests run with
 [cargo-nextest](https://nexte.st), all crates side by side and each test in
-its own process; `cargo test` runs the same tests, more slowly. Orthanc and
-Slurm, which a few tests need, are installed while the tests compile
-(`scripts/ci-test-services.sh`).
+its own process; `cargo test` runs the same tests, more slowly. Orthanc,
+Slurm and MongoDB, which a few tests need, are installed while the tests
+compile (`scripts/ci-test-services.sh`). To run the tests of the records on a
+MongoDB of your own, which has to be a replica set:
+
+```sh
+PATINA_TEST_MONGODB='mongodb://127.0.0.1:27017/?replicaSet=rs0' \
+  cargo test -p patina-server --features firestore --test all records::
+```
 
 **No private key may reach the repository**, which is public. A hook refuses
 a push whose commits hold one, as text or in base64, and the `no private

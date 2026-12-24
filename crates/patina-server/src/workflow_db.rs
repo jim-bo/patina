@@ -43,6 +43,16 @@ fn parse(text: &str) -> rusqlite::Result<Workflow> {
     })
 }
 
+/// Whether work in `w` may fall to `login` without a case given to them.
+pub(crate) fn may_concern(w: &Workflow, login: &str) -> bool {
+    let reviews = w.reviewers.iter().any(|l| l == login);
+    // Other workflows' unassigned cases fall to their reviewers.
+    (w.template != patina_core::workflow::PHI_REVIEW && reviews)
+        || (w.second_check > 0
+            && (w.second_checkers.iter().any(|l| l == login)
+                || (w.second_checkers.is_empty() && reviews)))
+}
+
 #[async_trait::async_trait]
 impl WorkflowRecords for SqliteDb {
     async fn save_workflow(&self, w: &Workflow) -> Result<()> {
@@ -100,17 +110,7 @@ impl WorkflowRecords for SqliteDb {
         })?;
         Ok(all
             .into_iter()
-            .filter(|(w, mine)| {
-                *mine
-                    // Other workflows' unassigned cases fall to their
-                    // reviewers.
-                    || (w.template != patina_core::workflow::PHI_REVIEW
-                        && w.reviewers.iter().any(|l| l == login))
-                    || (w.second_check > 0
-                        && (w.second_checkers.iter().any(|l| l == login)
-                            || (w.second_checkers.is_empty()
-                                && w.reviewers.iter().any(|l| l == login))))
-            })
+            .filter(|(w, mine)| *mine || may_concern(w, login))
             .map(|(w, _)| w)
             .collect())
     }
