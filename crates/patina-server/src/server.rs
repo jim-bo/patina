@@ -97,8 +97,11 @@ pub struct Config {
     /// Trying the server without an account (`[guests]`).
     pub guests: crate::limits::GuestsConfig,
     /// `"cloudflare"`: trust `CF-Connecting-IP` on requests from this
-    /// computer (`[server] trusted_proxy`).
+    /// computer. `"worker"`: take requests only from the site in front of
+    /// the server (`[server] trusted_proxy`).
     pub trusted_proxy: Option<String>,
+    /// The secret that site adds (`[server] proxy_secret_file`).
+    pub proxy_secret_file: Option<PathBuf>,
     /// Refuse every change but signing in and out (`[server] read_only`).
     pub read_only: bool,
     /// Jobs run by workers near the data (`[jobs]`).
@@ -175,6 +178,8 @@ pub struct Server {
     pub db: Db,
     /// Who looked at what; `None` when `[access_log]` turns it off.
     pub access: Option<Arc<crate::access_log::AccessLog>>,
+    /// With `trusted_proxy = "worker"`, what the site in front must send.
+    pub(crate) proxy: Option<crate::limits::ProxySecret>,
     cfg: Config,
     contents: Arc<dyn ProjectContents>,
     /// [`Handle::write`] of each project.
@@ -291,6 +296,7 @@ impl Server {
             .map_err(PatinaError::Backend)?
             .with_local_docs(cfg.docs_dir.is_some());
         check_sign_in_order(&cfg).map_err(PatinaError::Backend)?;
+        let proxy = crate::limits::ProxySecret::from_config(&cfg).map_err(PatinaError::Backend)?;
         crate::compute::check(&cfg.jobs.compute).map_err(PatinaError::Backend)?;
         let (db, contents) = (stores.db()?, stores.contents()?);
         let jobs = open_jobs(cfg.analysis_workers.max(1), stores);
@@ -303,6 +309,7 @@ impl Server {
         };
         let mut s = Self::with_db(cfg, db, contents, jobs, sso, site);
         s.access = access;
+        s.proxy = proxy;
         crate::sync::wait(async {
             if s.db.images_are_new().await {
                 s.link_all_images().await;
@@ -665,6 +672,7 @@ impl Server {
         jobs.set_targets(cfg.jobs.compute.clone());
         let s = Self {
             access: None,
+            proxy: None,
             jobs: Arc::new(jobs),
             throttle: crate::throttle::Throttle::new(cfg.auth.rate_limit.clone()),
             rate: crate::limits::RateLimiter::new(cfg.limits.rate.clone()),
@@ -4642,8 +4650,13 @@ pub fn app(server: Arc<Server>) -> Router {
             crate::limits::rate_limit,
         ))
         .layer(axum::middleware::from_fn_with_state(
-            server_for_layers,
+            server_for_layers.clone(),
             crate::limits::real_address,
+        ))
+        // Before anything else looks at the request.
+        .layer(axum::middleware::from_fn_with_state(
+            server_for_layers,
+            crate::limits::only_through_proxy,
         ))
         // The browser build must not be framed by another site, and
         // nothing is sniffed into a different type.

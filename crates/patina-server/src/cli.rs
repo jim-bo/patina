@@ -983,6 +983,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         limits: file.limits,
         guests: file.guests,
         trusted_proxy: file.server.trusted_proxy,
+        proxy_secret_file: file.server.proxy_secret_file,
         read_only: file.server.read_only,
         jobs: file.jobs,
         dicom: file.dicom,
