@@ -20,7 +20,7 @@ use mongodb::error::{
     Error, ErrorKind, TRANSIENT_TRANSACTION_ERROR, UNKNOWN_TRANSACTION_COMMIT_RESULT,
 };
 use mongodb::options::{ClientOptions, IndexOptions, ReadConcern, WriteConcern};
-use mongodb::{Client, ClientSession, Database, IndexModel};
+use mongodb::{Client, ClientSession, Collection, Database, IndexModel};
 use patina_core::Result;
 use serde_json::Value;
 
@@ -36,28 +36,44 @@ const AT_ONCE: usize = 1000;
 pub struct Mongo {
     client: Client,
     db: Database,
+    /// Before the name of every collection.
+    prefix: String,
 }
 
 impl Mongo {
     /// Connect to the database `name` at `uri`, and make the indexes that
     /// are not there yet. Firestore's database has to exist.
     pub async fn open(uri: &str, name: &str) -> Result<Self> {
-        let (uri, name) = (uri.to_owned(), name.to_owned());
+        Self::start(uri, name, "", true).await
+    }
+
+    /// For tests that share a database: the names of the collections begin
+    /// with `prefix`, and there are no indexes, which only make it faster.
+    pub async fn share(uri: &str, name: &str, prefix: &str) -> Result<Self> {
+        Self::start(uri, name, prefix, false).await
+    }
+
+    async fn start(uri: &str, name: &str, prefix: &str, indexes: bool) -> Result<Self> {
+        let (uri, name, prefix) = (uri.to_owned(), name.to_owned(), prefix.to_owned());
         // The client's own work stays on the runtime it starts on.
         runtime()
-            .spawn(async move { Self::connect(&uri, &name).await })
+            .spawn(async move { Self::connect(&uri, &name, prefix, indexes).await })
             .await
             .map_err(failed)?
             .map_err(failed)
     }
 
-    async fn connect(uri: &str, name: &str) -> Result<Self, Error> {
+    async fn connect(uri: &str, name: &str, prefix: String, indexes: bool) -> Result<Self, Error> {
         let mut options = ClientOptions::parse(uri).await?;
         options.app_name.get_or_insert_with(|| "patina".into());
         options.retry_writes = Some(false);
         options.write_concern = Some(WriteConcern::majority());
         let client = Client::with_options(options)?;
         let db = client.database(name);
+        let mine = Self { client, db, prefix };
+        if !indexes {
+            return Ok(mine);
+        }
         let mut kinds: Vec<&str> = INDEXES.iter().map(|(kind, _)| *kind).collect();
         kinds.dedup();
         for kind in kinds {
@@ -69,11 +85,13 @@ impl Mongo {
                 let options = IndexOptions::builder().name(of.join("_")).build();
                 IndexModel::builder().keys(keys).options(options).build()
             });
-            db.collection::<Document>(kind)
-                .create_indexes(models)
-                .await?;
+            mine.collection(kind).create_indexes(models).await?;
         }
-        Ok(Self { client, db })
+        Ok(mine)
+    }
+
+    fn collection(&self, kind: &str) -> Collection<Document> {
+        self.db.collection(&format!("{}{kind}", self.prefix))
     }
 
     /// Send every change; false when one did not find what it needs.
@@ -83,7 +101,7 @@ impl Mongo {
         rev: i64,
         mut session: Option<&mut ClientSession>,
     ) -> Result<bool, Error> {
-        for command in commands(ops, rev) {
+        for command in commands(ops, rev, &self.prefix) {
             let mut run = self.db.run_command(command.send);
             if let Some(s) = session.as_deref_mut() {
                 run = run.session(s);
@@ -131,7 +149,7 @@ fn first_write_error(reply: &Document) -> Option<(i64, String)> {
 
 /// The changes as few commands: a round trip for each would take seconds
 /// for a large project.
-fn commands(ops: Vec<Op>, rev: i64) -> Vec<Command> {
+fn commands(ops: Vec<Op>, rev: i64, prefix: &str) -> Vec<Command> {
     use std::collections::BTreeMap;
     let mut inserts: BTreeMap<&str, Vec<Document>> = BTreeMap::new();
     let mut updates: BTreeMap<&str, Vec<Document>> = BTreeMap::new();
@@ -179,7 +197,7 @@ fn commands(ops: Vec<Op>, rev: i64) -> Vec<Command> {
         for (kind, items) in all {
             for some in items.chunks(AT_ONCE) {
                 out.push(Command {
-                    send: doc! { verb: kind, list: some.to_vec() },
+                    send: doc! { verb: format!("{prefix}{kind}"), list: some.to_vec() },
                     finds: counted.then_some(some.len() as i64),
                 });
             }
@@ -278,7 +296,7 @@ async fn all(mut cursor: mongodb::Cursor<Document>) -> Result<Vec<Doc>> {
 #[async_trait]
 impl Driver for Mongo {
     async fn get(&self, kind: &'static str, ids: Vec<String>) -> Result<Vec<Doc>> {
-        let c = self.db.collection::<Document>(kind);
+        let c = self.collection(kind);
         // Asking for one is common, and cheaper this way.
         if let [id] = &*ids {
             let found = c.find_one(doc! { "_id": id }).await.map_err(failed)?;
@@ -296,7 +314,7 @@ impl Driver for Mongo {
         if q.limit == Some(0) {
             return Ok(Vec::new());
         }
-        let c = self.db.collection::<Document>(kind);
+        let c = self.collection(kind);
         let mut find = c.find(filter(&q));
         if let Some((field, largest_first)) = q.sort {
             find = find.sort(doc! { field: if largest_first { -1 } else { 1 } });
@@ -316,7 +334,7 @@ impl Driver for Mongo {
     }
 
     async fn count(&self, kind: &'static str, q: Query) -> Result<usize> {
-        let c = self.db.collection::<Document>(kind);
+        let c = self.collection(kind);
         let n = c.count_documents(filter(&q)).await.map_err(failed)?;
         usize::try_from(n).map_err(failed)
     }
