@@ -392,7 +392,9 @@ At list prices about $${money.likely.toFixed(2)}, at most $${money.most.toFixed(
   const text = JSON.stringify(result, null, 2);
   if (o.out) writeFileSync(o.out, `${text}\n`);
   console.log(text);
-  if (result.stored < result.asked || result.broken) process.exitCode = 1;
+  // Slides that cannot be made are named in the results; some files are damaged
+  // or have no zoomed-out level.
+  if (result.stopped || result.broken || !result.stored || result.stored < result.made) process.exitCode = 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? resolve(process.argv[1]) : "").href) {
