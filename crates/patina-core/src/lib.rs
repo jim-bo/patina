@@ -66,7 +66,7 @@ pub use channels::{
     ChannelDisplay, ChannelInfo, Channels, PixelType, StainRecord, composite, hidden_channels,
     hidden_note, is_mask_channel,
 };
-pub use detection::{Detection, Detections, Ring};
+pub use detection::{Detection, Detections, MOST_SENT, Ring};
 pub use display::DisplayAdjust;
 pub use error::{PatinaError, Result};
 pub use histogram::{ChannelStats, RangePreset, channel_stats, stats_level};

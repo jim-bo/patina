@@ -513,7 +513,7 @@ def nuclei_layer(eid):
     over = sum(int(r["size"]) + int(r["annotations"]) * (20 + len(f"{eid}/nuclei")) > 999_000_000
                for r in rows)
     if over:
-        check += f" {count(over, 'slide has', 'slides have')} more nuclei than Patina can keep on one slide yet, so theirs can't be added."
+        check += f" {count(over, 'slide has', 'slides have')} more nuclei than a server can give out, so only a project on your own computer can have theirs."
     text = (f"Nuclei across the whole slide, each outlined by a deep-learning segmentation model, with its area; "
             f"half the slides have more than {found[len(found) // 2]:,}. {check} They become detections, which "
             "the slide's measurements, classifiers and Explore plots use like Patina's own. "

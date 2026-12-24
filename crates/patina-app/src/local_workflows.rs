@@ -765,11 +765,7 @@ fn run_detect(
     let progress = patina_core::Progress::new();
     let out = det.detect(src.as_ref(), &region, &json!({}), &progress)?;
     let p = project.to_owned();
-    let mut dets =
-        match block_on(store.load_detections(&p, &slide.id)).map_err(|e| e.to_string())? {
-            Some(b) => patina_core::Detections::decode(&b)?,
-            None => patina_core::Detections::new(),
-        };
+    let mut dets = load_dets(store, &p, &slide.id)?;
     let n = patina_core::analysis::merge_detections(&mut dets, &region, out);
     // Every channel in each compartment, for gating, unless a later step
     // measures.
@@ -780,8 +776,7 @@ fn run_detect(
     if !measured_later {
         measure_all(src.as_ref(), &info, &mut dets)?;
     }
-    let data = (!dets.is_empty()).then(|| dets.encode());
-    block_on(store.save_detections(&p, &slide.id, data)).map_err(|e| e.to_string())?;
+    save_dets(store, &p, &slide.id, &dets)?;
     let region_mm2 = area.unsigned_area() * mpp * mpp / 1e6;
     let per_mm2 = if region_mm2 > 0.0 {
         n as f64 / region_mm2
@@ -903,9 +898,13 @@ fn save_dets(
     slide: &str,
     dets: &patina_core::Detections,
 ) -> Result<(), String> {
-    let data = (!dets.is_empty()).then(|| dets.encode());
-    block_on(store.save_detections(&project.to_owned(), &slide.to_owned(), data))
-        .map_err(|e| e.to_string())
+    let (p, slide) = (project.to_owned(), slide.to_owned());
+    if dets.is_empty() {
+        block_on(store.save_detections(&p, &slide, None))
+    } else {
+        block_on(store.write_detections(&p, &slide, dets))
+    }
+    .map_err(|e| e.to_string())
 }
 
 /// Measure every channel of the slide's cells (MCQuant's step).
@@ -1108,12 +1107,9 @@ fn load_dets(
     project: &str,
     slide: &str,
 ) -> Result<patina_core::Detections, String> {
-    match block_on(store.load_detections(&project.to_owned(), &slide.to_owned()))
-        .map_err(|e| e.to_string())?
-    {
-        Some(b) => patina_core::Detections::decode(&b),
-        None => Ok(patina_core::Detections::new()),
-    }
+    block_on(store.read_detections(&project.to_owned(), &slide.to_owned()))
+        .map(Option::unwrap_or_default)
+        .map_err(|e| e.to_string())
 }
 
 /// `CD8` + `_per_mm2`, as an output name: lower case, `-` and spaces as
