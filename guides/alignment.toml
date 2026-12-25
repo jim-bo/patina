@@ -6,6 +6,8 @@ about = "The same piece of pancreas, stained and scanned twice. Patina lines the
 minutes = 2
 credit = "Pancreas: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. Cut out and compressed again."
 open = "Multiplex"
+# On patina.bio too, with what Register found prepared in advance.
+web = { prepared = "alignment.json" }
 
 [[slides]]
 file = "pancreas-multiplex.ome.tif"
@@ -22,6 +24,9 @@ This is a small piece of pancreas with fluorescent markers: nuclei, keratin 19 i
 
 The same piece was later stained with H&E and scanned again. To read the two together, Patina has to know which spot on one is which spot on the other."""
 
+[steps.web]
+say = "A small piece of pancreas with glowing markers: nuclei, ducts and collagen. The same piece was later stained with H&E and scanned again. Let's lay one over the other."
+
 [[steps]]
 title = "Open Compare"
 say = "Compare shows slides of a project side by side."
@@ -29,12 +34,22 @@ do = "Press **Compare** at the top."
 click = ["Compare"]
 done = { "mode" = "compare" }
 
+[steps.web]
+do = "Press **Compare**."
+done = { "task" = "compare" }
+
 [[steps]]
 title = "Add the H&E"
 do = "Press **H&E** in the list of slides."
 click = ["H&E"]
 done = { "compare.panes.1.name" = { any = true } }
 see = "The H&E on the right. Find the large star-shaped duct in both: the H&E went into the scanner a quarter turn round, so nothing is in the same place."
+
+[steps.web]
+do = "Under **Compare with**, pick **H&E**."
+click = ["Compare with"]
+pick = "H&E"
+see = "Find the large star-shaped duct in both. The H&E went into the scanner a quarter turn round, so nothing is in the same place."
 
 [[steps]]
 title = "Register them"
@@ -46,12 +61,21 @@ expect = { "compare.last_run.status" = "verified", "compare.last_run.error_um" =
 expect_say = "Patina should call this pair verified, and off by less than 5 µm."
 see = "A message at the bottom right: registered, off by at most a micron or so. A cell nucleus is about 6 µm wide, so that is good enough to compare single cells."
 
+[steps.web]
+say = "Patina looks for the same nuclei in both images, then checks its answer at up to 120 places."
+do = "Press **Register**. The Mac app works this out in seconds; here you get what it found."
+see = "Under **Registered** it says how far off the slides can be. A cell nucleus is about 6 µm wide, so this is good enough to compare single cells."
+
 [[steps]]
 title = "Move them together"
 say = "Now that Patina knows how the slides match, one can follow the other."
 do = "Open the **Move together** menu and choose **Registered by tissue**."
 click = ["Move together", "Registered by tissue"]
 done = { "compare.link.mode" = "registered" }
+
+[steps.web]
+do = "Press **By tissue**."
+click = ["By tissue"]
 
 [[steps]]
 title = "Go to the duct"
@@ -60,6 +84,10 @@ on_slide = { pane = 0, how = "zoom", at = [0.34, 0.545] }
 done = { "compare.panes.0.zoom" = { changed = true } }
 see = "The same duct on the right. The picture is still turned, because panes keep each slide the way it was scanned."
 
+[steps.web]
+see = "Both went to the same duct. The picture is still turned, because each side keeps its slide the way it was scanned."
+phone = { do = "Pinch to zoom in on the star-shaped duct, on the upper slide." }
+
 [[steps]]
 title = "Look through the lens"
 say = "The lens lays one slide over the other, turned to match."
@@ -67,11 +95,18 @@ do = "Press **Lens**."
 click = ["Lens"]
 done = { "compare.lens" = { any = true } }
 
+[steps.web]
+phone = { title = "Lay one over the other", say = "Turned and moved to match, the H&E goes on top of the multiplex image.", do = "Tick **Lay the other slide over this one**.", click = ["Lay the other slide over this one"], done = { "compare.overlay" = { any = true } } }
+
 [[steps]]
 title = "Judge it by eye"
 do = "Move the pointer slowly over the duct wall on the left, then press **Next**."
 on_slide = { pane = 0, how = "point", at = [0.34, 0.545], to = [0.44, 0.40] }
 see = "Lines that carry on across the edge of the circle: the duct wall, and the gaps around it. A step at the edge would mean the slides are not lined up there."
+
+[steps.web]
+on_slide = { pane = 0, how = "point", at = [0.42, 0.53] }
+phone = { do = "Drag **See through**, then press **Next**.", click = ["Opacity"], on_slide = false, see = "the duct wall staying put as the stain changes. A jump would mean a bad match." }
 
 [[steps]]
 title = "That is a good match"
@@ -79,3 +114,6 @@ say = """
 You lined up two images of one section, saw how far off they can be, and checked it by eye.
 
 Next, try **The wrong slide**, where Patina should refuse."""
+
+[steps.web]
+say = "You lined up two images of one tissue and checked it by eye. The Mac app does it with your own slides."

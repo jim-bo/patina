@@ -15,10 +15,12 @@
   import Projects from "./pages/Projects.svelte";
   import Work from "./pages/Work.svelte";
   import Project from "./pages/Project.svelte";
+  import Tour from "./pages/Tour.svelte";
   import Viewer from "./pages/Viewer.svelte";
   import Rail from "./parts/Rail.svelte";
   import ViewOnly from "./parts/ViewOnly.svelte";
   import Adding from "./parts/Adding.svelte";
+  import { isGuide } from "./lib/tour.svelte.js";
   import AgentAsk from "./parts/AgentAsk.svelte";
   import { preloadViewer, viewer } from "./lib/viewer.svelte.js";
 
@@ -52,7 +54,7 @@
     if (!ready) return;
     const [listed, id] = [["home", "projects"].includes(route.name), route.project];
     untrack(() => {
-      if (asked && !listed && (!id || catalogPage(id) || projects.list.some((p) => p.id === id))) return;
+      if (asked && !listed && (!id || catalogPage(id) || isGuide(id) || projects.list.some((p) => p.id === id))) return;
       asked = true;
       loadProjects();
     });
@@ -151,6 +153,8 @@
   <Projects projects={projects.list.filter((p) => !catalogPage(p.id))} />
 {:else if route.name === "work"}
   <Work />
+{:else if route.name === "tour"}
+  <Tour />
 {:else if route.name === "project"}
   <Project id={route.project} {project} />
 {/if}

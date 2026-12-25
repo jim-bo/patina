@@ -78,6 +78,19 @@ from its channels. The live slide zooms with Ctrl or ⌘ and the scroll wheel
 slide in the web viewer, `/app/#/projects/ID/slides/ID`, on a laptop or a
 phone alike.
 
+### Guided tours
+
+`/app/#/tours/alignment` walks a visitor through a [guided
+demo](guided-demos.md#in-a-browser) in the viewer. The front page leads with
+it. Every demo with a `web` table in `guides/` gets one.
+
+A tour costs nothing to serve: `guides.py` (below) writes its steps, its
+prepared result and its slides' tile packs into `/guides/tours/` and
+`/guides/packs/`, and the Worker (`src/guides.js`) answers for them as a
+read-only project, `guide.alignment`, without asking R2, the tile server or
+the month's budget. `node e2e/shell/tour.mjs` plays it as a visitor would and
+fails if anything else is asked for.
+
 ### Recordings of the guided demos
 
 `/guides/` shows the [guided demos](guided-demos.md) as videos to watch, with
@@ -694,6 +707,7 @@ deploy this site yourself, rewrite both pages**: they speak for patina.bio.
 | --- | --- |
 | `showcase_open` | A gallery card on the front page is opened (detail: `look` on phones, `app` elsewhere) |
 | `hero_open` | The front page hero's open button |
+| `tour_open` | A guided tour is opened from the front page (detail: `hero` or `section`) |
 | `hero_zoom` | The hero slide is zoomed in (once a page) |
 | `download` | A "Download for Mac" button |
 | `quicklook_open` | The quick look shows a slide (detail: `first`, or `next` for the arrows) |

@@ -8,7 +8,8 @@
 //
 // It also shows the data catalog's open-licence slides (src/catalog.js),
 // from tile packs in R2 (src/packs.js) and, for what those lack, the tile
-// server, within a monthly limit (src/books.js).
+// server, within a monthly limit (src/books.js), and the guided demos'
+// slides (src/guides.js), from static files.
 //
 // Bindings (wrangler.jsonc):
 //   SNAPSHOT     R2 bucket holding current.json, manifests/ and blobs/
@@ -33,6 +34,7 @@ import { accounts, accountsOn, theme } from "./accounts.js";
 import { LEASE_SLACK_MS } from "./books.js";
 import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, catalogSource, forgetLists } from "./catalog.js";
 import { cleanup } from "./cleanup.js";
+import { GUIDE, assetBucket, guidePack, guideProject, isGuideImage, isGuideProject } from "./guides.js";
 import { forgetPacks, openPack, packKey, packThumbnail, packTile } from "./packs.js";
 import { kind, tilePrefix, versions } from "./renderer.js";
 import { postEvent, record } from "./usage.js";
@@ -148,7 +150,8 @@ function tileKey(prefix, image, level, col, row, channels, enc) {
 /** The address of an image this site shows, and whether it is one of its
  * own examples; null for any other image. */
 async function known(env, m, image) {
-  if (m.images.has(image)) return { uri: m.manifest.image_uris?.[image], example: true };
+  if (m?.images.has(image)) return { uri: m.manifest.image_uris?.[image], example: true };
+  if (await isGuideImage(env, image)) return { uri: GUIDE, example: false };
   const c = await catalogImage(env, image);
   return c && { uri: c.uri, example: false };
 }
@@ -157,6 +160,7 @@ async function known(env, m, image) {
  * its tiles have channels is not known before a pack is open, so both kinds'
  * versions are looked for. */
 async function pack(env, which, image, uri) {
+  if (uri === GUIDE) return openPack(store(env, uri), guidePack(image));
   const tried = new Set([...versions(kind(uri, false)), ...versions(kind(uri, true))]);
   for (const v of [...tried].sort((a, b) => b - a)) {
     const p = await openPack(env.TILES, packKey(which, v, image));
@@ -164,6 +168,9 @@ async function pack(env, which, image, uri) {
   }
   return null;
 }
+
+/** Where a slide's pack is. */
+const store = (env, uri) => (uri === GUIDE ? assetBucket(env) : env.TILES);
 
 const visitor = (request) => request.headers.get("cf-connecting-ip") ?? "";
 
@@ -175,6 +182,8 @@ async function limited(limiter, request) {
 
 /** Ask the tile server, if the month's limit allows it. Always answers. */
 async function ask(request, env, image, uri, path) {
+  // All there is of a demo's slide is in its pack.
+  if (uri === GUIDE) return error(404, "not_found", "this slide has no such tile");
   // The tile server has no database: it is told the image's slide URI.
   const headers = uri ? { "x-patina-uri": uri } : {};
   // dnt: a Patina site asked this way must not count it as a visitor.
@@ -240,7 +249,7 @@ async function tile(request, env, ctx, m, match, url) {
     if (channel === null && (channels || enc)) return null;
     for (const which of ["overview", "full"]) {
       const p = await pack(env, which, image, uri);
-      const bytes = p && (await packTile(env.TILES, p, level, col, row, channel));
+      const bytes = p && (await packTile(store(env, uri), p, level, col, row, channel));
       // The slide's file is damaged there: asking the tile server won't help.
       if (bytes && !bytes.length) return error(404, "not_found", "this tile cannot be read from the slide's file", { "cache-control": API_CACHE });
       if (bytes) return pixels(request, bytes, tileType(null, bytes), "stored");
@@ -277,7 +286,7 @@ async function catalogSlide(request, env, ctx, image, uri, part) {
   const p = await pack(env, "overview", image, uri);
   const headers = { "cache-control": API_CACHE };
   if (part === "info") {
-    if (env.LEDGER && request.method === "GET") ctx.waitUntil(books(env).viewed(image));
+    if (env.LEDGER && request.method === "GET" && uri !== GUIDE) ctx.waitUntil(books(env).viewed(image));
     if (p) return json(200, p.header.info, headers);
     const res = await ask(request, env, image, uri, `/api/v1/images/${image}/info`);
     return res.ok ? json(200, await res.json(), headers) : res;
@@ -289,18 +298,19 @@ async function catalogSlide(request, env, ctx, image, uri, part) {
     const state = env.LEDGER ? await books(env).state() : { paused: false };
     return json(200, { overview: !!p, full, paused: state.paused, until: state.until }, headers);
   }
-  const bytes = p && (await packThumbnail(env.TILES, p));
+  const bytes = p && (await packThumbnail(store(env, uri), p));
   if (!bytes) return error(404, "not_found", "no thumbnail yet", headers);
   return pixels(request, bytes, "image/jpeg", "stored");
 }
 
 /** The viewer's questions about the catalog; null when `path` is not one. */
 async function catalog(request, env, ctx, path) {
-  const of = path.match(/^\/api\/v1\/projects\/(catalog\.[^/]+)(\/.*)?$/);
-  const p = of && (await catalogProject(env, decodeURIComponent(of[1])));
-  const slide = path.match(/^\/api\/v1\/(?:images|projects\/catalog\.[^/]+\/slides)\/([0-9a-f]{20})\/(info|stats|thumbnail|ready)$/);
+  const of = path.match(/^\/api\/v1\/projects\/((?:catalog|guide)\.[^/]+)(\/.*)?$/);
+  const id = of && decodeURIComponent(of[1]);
+  const p = id && (await (isGuideProject(id) ? guideProject : catalogProject)(env, id));
+  const slide = path.match(/^\/api\/v1\/(?:images|projects\/(?:catalog|guide)\.[^/]+\/slides)\/([0-9a-f]{20})\/(info|stats|thumbnail|ready)$/);
   if (slide) {
-    const c = await catalogImage(env, slide[1]);
+    const c = await known(env, null, slide[1]);
     if (c) return catalogSlide(request, env, ctx, slide[1], c.uri, slide[2]);
   }
   if (!p) return null;
@@ -327,7 +337,7 @@ async function api(request, env, ctx) {
       const entry = (await manifest(env)).manifest.routes[p];
       return entry ? JSON.parse(await (await env.SNAPSHOT.get(entry.blob)).text()) : null;
     },
-    isPublic: async (id) => id.startsWith("catalog.") || !!(await manifest(env)).manifest.projects?.includes(id),
+    isPublic: async (id) => id.startsWith("catalog.") || isGuideProject(id) || !!(await manifest(env)).manifest.projects?.includes(id),
     catalogSlide: (image) => catalogSource(env, image),
   });
   if (own) return own;

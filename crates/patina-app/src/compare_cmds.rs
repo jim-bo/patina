@@ -409,6 +409,17 @@ impl Extension for CompareCommands {
             "Import landmarks (CSV: moving_x,moving_y,fixed_x,fixed_y) or a Patina transform or registration (JSON).",
         ));
         r.add(with_args(
+            "registration.use",
+            "Use a registration made elsewhere",
+            Menu::Compare,
+            "use",
+            obj(
+                json!({"record": {"type": "object", "description": "A registration as registration.export writes it, with fixed and moving naming two slides of the project"}}),
+                &["record"],
+            ),
+            "Use a registration made elsewhere for two of the project's slides, until Patina closes. Nothing is saved, so it works on projects that can only be looked at. registration.delete puts it away.",
+        ));
+        r.add(with_args(
             "registration.export",
             "Export registration",
             Menu::Compare,

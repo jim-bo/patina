@@ -47,6 +47,8 @@
   import { inCatalog } from "../lib/catalog.svelte.js";
   import ViewOnlyWhy from "../parts/ViewOnlyWhy.svelte";
   import { places } from "../lib/places.svelte.js";
+  import Tour from "../parts/Tour.svelte";
+  import { tour, isGuide } from "../lib/tour.svelte.js";
   import AddTo from "../parts/AddTo.svelte";
   import Findings from "../parts/Findings.svelte";
   import AgentMarks from "../parts/AgentMarks.svelte";
@@ -244,8 +246,8 @@
   const project = $derived(projects.find((p) => p.id === route.project));
   // The way out: back to the project's slides (where Home and, on the
   // view-only site, the front page are one more step away).
-  const backTo = $derived(route.project ? href.project(route.project) : href.home());
-  const backLabel = $derived(route.project ? `Back to ${project?.name ?? "the project"}` : "Back to Home");
+  const backTo = $derived(route.project && !isGuide(route.project) ? href.project(route.project) : href.home());
+  const backLabel = $derived(route.project && !isGuide(route.project) ? `Back to ${project?.name ?? "the project"}` : "Back to Home");
   const seriesName = $derived(viewer.page?.series?.series?.[viewer.page?.series?.current] ?? "");
   const scanName = $derived(flip.scan ? (flip.scan.name === flip.scan.label ? [flip.patient?.name, flip.scan.label].filter(Boolean).join(" ") : flip.scan.name) : seriesName);
   const slideName = $derived(missing ? "" : both ? (flip.patient?.name ?? `${flip.scan?.label ?? "Scan"} and ${flip.slide?.label ?? "slide"}`) : scanOnly ? scanName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
@@ -338,7 +340,10 @@
   // details card lies over the slide instead: making room for it would move
   // the scan from under the pointer that picked an outline there.
   const pad = $derived(
-    ui.phone
+    // During a tour the canvas stops short of the cards above and below.
+    tour.guide && !tour.folded
+      ? { left: !ui.phone && ui.card ? 312 : 0, right: 0, top: ui.phone ? 8 : 64, bottom: 8 }
+      : ui.phone
       ? { left: 0, right: 0, top: route.scan ? 114 : 60, bottom: ui.sheet ? stage.h * 0.47 : flips ? 128 : 74 }
       : { left: ui.card ? 312 : 0, right: details && !both ? 312 : 0, top: now === "annotate" || (route.scan && !ui.card) ? 118 : 64, bottom: ui.film ? 80 : 60 },
   );
@@ -544,7 +549,7 @@
 {/snippet}
 
 <div class="vw" bind:this={root}>
-  <div class={["app", "canvas", "both", { phone: ui.phone, flips, beside: both }]}>
+  <div class={["app", "canvas", "both", { phone: ui.phone, flips, beside: both, touring: !!tour.guide && !tour.folded }]}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="stage" inert={!!missing} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => !e.ctrlKey && notice(e, "scroll")} onpointerdowncapture={down} onpointermovecapture={move} ondragovercapture={(e) => e.dataTransfer.types.includes(SLIDE) && e.preventDefault()} ondropcapture={drop}>
       <canvas bind:this={canvas} id="patina" aria-label={scanOnly ? "Scan viewer" : both ? "Scan and slide viewer" : "Slide viewer"} tabindex="0"></canvas>
@@ -592,7 +597,7 @@
         <p>{paused.overview ? "This slide shows its zoomed-out view only." : "This slide cannot be prepared right now."} This month's budget for preparing close-ups is spent; they are back on {new Date(paused.until).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" })}.</p>
         <button onclick={() => (paused = null)}>OK</button>
       </section>
-    {:else if usage.notice && !scanOnly && !ui.hint && !opening && !(ui.phone && ui.sheet)}
+    {:else if usage.notice && !tour.guide && !scanOnly && !ui.hint && !opening && !(ui.phone && ui.sheet)}
       <section class="float usage" aria-label="Privacy notice">
         <p>We count which areas of slides people look at, so those can load faster. We don't record who you are. <a href="/privacy/">Privacy and how to turn it off</a></p>
         <button onclick={closeNotice}>OK</button>
@@ -603,7 +608,7 @@
     <header class="float where">
       <a class="back" href={backTo} title={backLabel} aria-label={backLabel}><Icon name="left" size={20} /></a>
       <button class="slidename" aria-haspopup="menu" aria-expanded={slideMenu} title="Other images, and the way out" onclick={() => (slideMenu = !slideMenu)}>
-        <span><small>{#if ui.phone && saysViewOnly()}View only ·{" "}{/if}{project?.name ?? (route.project ? "Project" : "Scan")}</small><strong>{slideName || (route.scan ? "Scan" : "Slide")}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
+        <span><small>{#if ui.phone && saysViewOnly()}View only ·{" "}{/if}{project?.name ?? (isGuide(route.project) ? "Guided tour" : route.project ? "Project" : "Scan")}</small><strong>{slideName || (route.scan ? "Scan" : "Slide")}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
       </button>
     </header>
     {#if flips && !ui.phone}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
@@ -628,7 +633,7 @@
               {#if addable}<li role="none"><button role="menuitem" onclick={() => { acctOpen = false; adding = addable; }}>Add to my project</button></li>{/if}
               {#if signInUrl()}<li role="none"><a role="menuitem" href={signInUrl()}>Sign in</a></li>{/if}
               {#if catalogPage(route.project)}<li role="none"><a role="menuitem" href={href.catalog()}>Data catalog</a></li>{/if}
-              {#if route.project}<li role="none"><a role="menuitem" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a></li>{/if}
+              {#if route.project && !isGuide(route.project)}<li role="none"><a role="menuitem" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a></li>{/if}
               <li role="none"><a role="menuitem" href={classicViewer()}>Classic web viewer</a></li>
               {#if session.me}<li role="none"><button role="menuitem" onclick={signOut}>Sign out</button></li>{/if}
               {#if publicSite()}<li role="none"><a role="menuitem" href="/">About Patina</a></li>{/if}
@@ -649,7 +654,7 @@
           <!-- The rail has these on a laptop. -->
           {#if ui.phone}{#each places().filter((p) => p.to && !p.now) as p (p.id)}<a href={p.to}><Icon name={p.icon} size={16} />{p.name}</a>{/each}
           {:else}<a href={href.home()}><Icon name="home" size={16} />{home}</a>{/if}
-          {#if route.project}<a href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a>{/if}
+          {#if route.project && !isGuide(route.project)}<a href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a>{/if}
           {#if addable}<button onclick={() => { slideMenu = false; adding = addable; }}><Icon name="plus" size={16} />Add to my project</button>{/if}
         </nav>
         {#if ui.phone && saysViewOnly()}<ViewOnlyWhy />{/if}
@@ -712,6 +717,7 @@
         {/if}
       </nav>
     {/if}
+    <Tour />
     {#if ui.palette}<Palette />{/if}
     {#if adding}<AddTo slides={[{ image: adding, name: ui.slides.find((s) => s.key === String(route.slide))?.name ?? "Slide" }]} onclose={() => (adding = null)} />{/if}
   </div>

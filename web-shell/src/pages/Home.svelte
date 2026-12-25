@@ -8,6 +8,7 @@
 
   import { catalog, loadCatalog } from "../lib/catalog.svelte.js";
   import ProjectCards from "../parts/ProjectCards.svelte";
+  import Learn from "../parts/Learn.svelte";
   import NewProject from "../parts/NewProject.svelte";
 
   let { projects } = $props();
@@ -74,6 +75,8 @@
       {#if own.length}<ProjectCards projects={own} compact />{/if}
     </section>
   {/if}
+
+  {#if publicSite()}<Learn />{/if}
 
   <section aria-labelledby="projects-h">
     <div class="section-head">

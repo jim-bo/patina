@@ -7,6 +7,7 @@
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { route, go, href } from "../lib/router.svelte.js";
   import { flip } from "../lib/flip.svelte.js";
+  import { tours, loadTours, prepared } from "../lib/tour.svelte.js";
   import { ui, act, keys } from "../lib/shell.svelte.js";
   let state = $state(null);
   const refresh = () => run("compare.state").then((s) => (state = s)).catch(() => (state = null));
@@ -49,6 +50,11 @@
   const best = $derived(
     [...aligned].sort((a, b) => failed(a) - failed(b) || String(b.updated_at).localeCompare(String(a.updated_at)))[0],
   );
+  // In a guided demo Register brings what the Mac app found for the pair.
+  const ready = $derived(prepared(route.slide, other));
+  const register = () => act("registration.use", { record: $state.snapshot(ready) }).then(refresh);
+  loadTours();
+  const lesson = $derived(tours.list.find((t) => t.area === "Registration" && route.project !== `guide.${t.id}`));
   const overlay = $derived(state?.overlay);
   const lens = $derived(state?.lens?.mode ?? "off");
   let opacity = $state(0.5);
@@ -85,6 +91,8 @@
       {#if overlay}
         <div class="opacity"><span>See through</span><input type="range" min="0" max="1" step="0.05" value={overlay.opacity ?? opacity} aria-label="Opacity" oninput={(e) => fade(Number(e.currentTarget.value))} /><span>{Math.round((overlay.opacity ?? opacity) * 100)}%</span></div>
       {/if}
+    {:else if ready}
+      <button class="solid" onclick={register}>Register</button>
     {:else}
       <p class="facts">Not registered yet. Register the two slides in the Patina app (Compare menu); the registration then shows here, and they can move through it.</p>
     {/if}
@@ -102,4 +110,5 @@
   {:else if !others.length && !scans.length}
     <p class="facts">This project has only one slide.</p>
   {/if}
+  {#if lesson}<p class="facts"><a href={href.tour(lesson.id)}>Show me how</a>: line up two slides, step by step.</p>{/if}
 </div>

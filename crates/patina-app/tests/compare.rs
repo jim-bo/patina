@@ -755,3 +755,53 @@ fn alignments_are_checked_from_one_list() {
     assert_eq!(s["link"]["mode"], "registered");
     assert!(h.query_by_label("Open side by side").is_none());
 }
+
+/// A registration made elsewhere is used like the project's own, and put
+/// away: what a guided tour in the browser does.
+#[test]
+fn a_registration_made_elsewhere_is_used_and_put_away() {
+    let dir = temp_dir("compare-given");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let (fixed, moving) = two_panes(&mut h, &dir);
+    let record = json!({
+        "fixed": fixed,
+        "moving": moving,
+        "transform": patina_core::Transform::affine(SyntheticSource::DEMO_MOVED),
+        "method": "similarity",
+        "error_um": 0.5,
+        "details": {"status": "verified"},
+    });
+    let used = run(&mut h, "registration.use", json!({"record": record}));
+    assert_eq!(used["status"], "verified", "{used}");
+    let s = run(&mut h, "compare.link", json!({"mode": "registered"}));
+    assert_eq!(s["last_run"]["state"], "done");
+    assert_eq!(s["last_run"]["error_um"], 0.5);
+    let at = run(
+        &mut h,
+        "compare.map-point",
+        json!({"from": moving, "to": fixed, "point_px": [50_000.0, 40_000.0]}),
+    );
+    assert_eq!(at["registrations"][0], used["registration"], "{at}");
+
+    // Using it again replaces it.
+    run(&mut h, "registration.use", json!({"record": record}));
+    let list = run(&mut h, "registration.list", json!({}));
+    assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
+
+    run(
+        &mut h,
+        "registration.delete",
+        json!({"registration": used["registration"]}),
+    );
+    let list = run(&mut h, "registration.list", json!({}));
+    assert!(list.as_array().unwrap().is_empty(), "{list}");
+
+    let mut same = record;
+    same["moving"] = json!(fixed);
+    assert!(
+        h.state_mut()
+            .invoke("registration.use", &json!({"record": same}), Source::Agent)
+            .is_err()
+    );
+}

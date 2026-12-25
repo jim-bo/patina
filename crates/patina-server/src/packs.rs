@@ -54,6 +54,8 @@ went, as soon as it is written.
   --max-mpx N     pack the coarsest levels that hold at most N megapixels
                   together (default 32; each channel counts)
   --all           pack every level, down to full resolution
+  --files         each line of LIST is a file on this computer, a tab, and the
+                  public address it is a copy of, which gives the image's id
   --slides N      slides made at once (default 4)
   --jobs N        tiles made at once in each slide (default 8)";
 
@@ -167,11 +169,17 @@ pub struct Packed {
     pub bytes: u64,
 }
 
-/// Write `uri`'s pack to `path` (through a `.part` file, so a stopped run
+/// Write the pack of the slide at `from` to `path`, as the image `uri` (through a `.part` file, so a stopped run
 /// leaves no half pack). A few tiles that cannot be made are left empty, as
 /// some published files are damaged in places; more fail the slide.
-pub fn pack(uri: &str, path: &Path, max: Option<u64>, jobs: usize) -> Result<Packed, String> {
-    let source = again(|| crate::server::open_uri(uri).map_err(|e| e.to_string()))?;
+pub fn pack(
+    from: &str,
+    uri: &str,
+    path: &Path,
+    max: Option<u64>,
+    jobs: usize,
+) -> Result<Packed, String> {
+    let source = again(|| crate::server::open_uri(from).map_err(|e| e.to_string()))?;
     let info = source.info().clone();
     let (per_tile, levels) = choose(&info, max)?;
     let multi = !info.channels.is_rgb();
@@ -310,6 +318,7 @@ struct Options {
     max: Option<u64>,
     slides: usize,
     jobs: usize,
+    files: bool,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
@@ -318,6 +327,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         max: Some(32),
         slides: 4,
         jobs: 8,
+        files: false,
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -332,6 +342,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--slides" => o.slides = number()? as usize,
             "--jobs" => o.jobs = number()? as usize,
             "--all" => o.max = None,
+            "--files" => o.files = true,
             "--out" => o.out = it.next().ok_or("--out takes a folder")?.into(),
             _ => return Err(format!("unknown option {a}\n\n{USAGE}")),
         }
@@ -356,20 +367,26 @@ pub fn main(args: &[String]) -> Result<(), String> {
                 loop {
                     let line = lines.lock().ok().and_then(|mut l| l.next());
                     let Some(Ok(line)) = line else { return };
-                    let uri = line.trim();
-                    if uri.is_empty() {
+                    let line = line.trim();
+                    if line.is_empty() {
                         continue;
                     }
+                    let (from, uri) = match line.split_once('\t') {
+                        Some(both) if o.files => both,
+                        _ => (line, line),
+                    };
                     let id = crate::db::image_id(uri);
                     let path = o.out.join(format!("{id}.pack"));
                     let start = Instant::now();
-                    let made =
-                        if crate::publish::publishable(uri, patina_core::setup::PUBLIC_SOURCE, &[])
-                        {
-                            pack(uri, &path, o.max, o.jobs)
-                        } else {
-                            Err("not a public dataset's slide".into())
-                        };
+                    let public =
+                        crate::publish::publishable(uri, patina_core::setup::PUBLIC_SOURCE, &[]);
+                    let made = if o.files && from == uri {
+                        Err("give a file, a tab and its public address".into())
+                    } else if o.files || public {
+                        pack(from, uri, &path, o.max, o.jobs)
+                    } else {
+                        Err("not a public dataset's slide".into())
+                    };
                     let mut report = json!({
                         "image": id, "uri": uri, "ms": start.elapsed().as_millis() as u64,
                     });
@@ -426,7 +443,7 @@ mod tests {
             ("patina:synthetic?size=4000x3000&channels=3", true),
         ] {
             let path = dir.path().join("a.pack");
-            let p = pack(uri, &path, Some(16), 4).unwrap();
+            let p = pack(uri, uri, &path, Some(16), 4).unwrap();
             assert_eq!(std::fs::metadata(&path).unwrap().len(), p.bytes);
             let (h, parts) = read(&path);
             assert_eq!(h.tiles, p.tiles);

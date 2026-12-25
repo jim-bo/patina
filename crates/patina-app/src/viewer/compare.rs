@@ -235,6 +235,9 @@ pub(super) struct CompareState {
     pub lens: Option<Lens>,
     /// The project's registrations, as last read.
     pub registrations: Vec<RegistrationRecord>,
+    /// Registrations made elsewhere, with the project each is for: used like
+    /// the project's own, and never saved.
+    given: Vec<(String, RegistrationRecord)>,
     /// Points placed to check alignments, one set for each two slides.
     pub check_points: Vec<CheckPoints>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -1465,6 +1468,10 @@ impl State {
             .as_ref()
             .and_then(|p| block_on(p.store.list_check_points(&p.id)).ok())
             .unwrap_or_default();
+        if let Some(p) = &self.project {
+            let here = self.compare.given.iter();
+            list.extend(here.filter(|(of, _)| *of == p.id).map(|(_, r)| r.clone()));
+        }
         for r in &mut list {
             let check = checks.iter().find(|c| c.links(&r.fixed, &r.moving));
             r.measure_at(check, self.slide_um(&r.fixed));
@@ -2025,11 +2032,47 @@ impl State {
                         .collect::<Vec<_>>()
                 ))
             }
+            "use" => {
+                let mut rec: RegistrationRecord = serde_json::from_value(args["record"].clone())
+                    .map_err(|e| format!("not a registration: {e}"))?;
+                rec.fixed = self.resolve_slide(&rec.fixed)?;
+                rec.moving = self.resolve_slide(&rec.moving)?;
+                if rec.fixed == rec.moving {
+                    return Err("the fixed and moving slides are the same".into());
+                }
+                rec.id = format!("given-{}-{}", rec.fixed, rec.moving);
+                let p = self.project.as_ref().ok_or("no project is open")?;
+                let of = p.id.clone();
+                self.compare.given.retain(|(_, r)| r.id != rec.id);
+                self.compare.given.push((of, rec.clone()));
+                self.refresh_registrations();
+                self.compare.last_run = json!({
+                    "state": "done",
+                    "registration": rec.id,
+                    "status": rec.status(),
+                    "trust": rec.trust(),
+                    "error_um": rec.verified_error_um().map(|e| e.0),
+                    "error_p90_um": rec.verified_error_um().and_then(|e| e.1),
+                    "seconds": rec.details["seconds"],
+                });
+                Ok(self.compare.last_run.clone())
+            }
             "delete" => {
                 let id = args["registration"]
                     .as_str()
                     .or(args["id"].as_str())
                     .ok_or("give a registration id")?;
+                let given = self.compare.given.len();
+                self.compare.given.retain(|(_, r)| r.id != id);
+                if self.compare.given.len() < given {
+                    self.compare.last_run = Value::Null;
+                    let on = |o: &Overlay| o.registration.as_deref() == Some(id);
+                    if self.compare.overlay.as_ref().is_some_and(on) {
+                        self.compare.overlay = None;
+                    }
+                    self.refresh_registrations();
+                    return Ok(json!({"deleted": id}));
+                }
                 let p = self.project.as_ref().ok_or("no project is open")?;
                 block_on(p.store.delete_registration(&p.id, &id.to_owned()))
                     .map_err(|e| e.to_string())?;
