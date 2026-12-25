@@ -21,7 +21,7 @@ only where your institution allows it.
 | | The app | Your own hardware | Google Cloud | Public server | View-only site |
 | --- | --- | --- | --- | --- | --- |
 | **You need** | A Mac or a Linux PC | A Linux server with Docker | A Google Cloud project with billing on | A small Linux VM, a domain, and Cloudflare and Auth0 accounts | A domain, and a Cloudflare account |
-| **Setting up** | A download | One script, then `docker compose up` | One command, about ten minutes | Five steps by hand, on three websites and the VM | Several steps, with GitHub Actions |
+| **Setting up** | A download | One script, then `docker compose up` | One command, about seven minutes | Five steps by hand, on three websites and the VM | Several steps, with GitHub Actions |
 | **Cost** | Free | Your hardware | A few dollars a month unused, more when busy | The VM; the rest fits free plans | Cloudflare's, by use; making new tiles needs its paid plan |
 | **Signing in** | None | Your Keycloak or another OIDC provider, or passwords | One login the script makes | Social accounts through Auth0, or as a guest | None |
 | **Slides** | Files on your computer, or public ones | Your folders or buckets | A private bucket, or public ones | Public datasets only | Public datasets only |
@@ -62,10 +62,11 @@ This is an example that you can start, look at and delete with one command each.
 It comes with a login and three public slides. It runs on Cloud Run, which stops
 the server when nobody uses it, and keeps its records in Firestore.
 
-**How well tested.** Servers like it passed trials on Google Cloud, as one copy
-and as three. The script that sets one up for you is new. Signing in with Google
-accounts is there as an option, but nobody has tried it with a real Google client
-yet.
+**How well tested.** The script has set up a server on Google Cloud once, and deleted
+it again with nothing left behind. Servers like it passed trials there, as one copy
+and as three. The cost of an unused one is an estimate. Not tried yet: starting it
+from Cloud Shell, switching on Google's services in a new project, and the option of
+signing in with Google accounts.
 
 ## A site for the public
 
