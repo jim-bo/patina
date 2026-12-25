@@ -994,6 +994,19 @@ try {
         await shot(page, `accounts-whole-none${tag}`);
       } else {
         await page.getByText("1 whole slide left today.").waitFor({ timeout: 10000 });
+        // Not before there is a slide to ask about.
+        let open;
+        const opened = new Promise((go) => (open = go));
+        const record = `**/api/v1/projects/${place.project}/slides/${place.slide}`;
+        await page.route(record, async (r) => (await opened, r.continue()));
+        await page.reload();
+        await waitFor(page, () => window.patina?.page?.()?.place);
+        await task(/Cells/);
+        await page.getByText("1 whole slide left today.").waitFor({ timeout: 20000 });
+        check(await wholeSlide.isDisabled(), "the whole slide can be asked for before the slide is open");
+        open();
+        await waitFor(page, () => window.patina?.page?.()?.slide);
+        await page.unroute(record);
         await wholeSlide.click();
         await page.getByText(/About \d+ mm² of tissue, which takes about \d+ minutes/).waitFor({ timeout: 20000 });
         await fits("the Cells card with a whole slide");

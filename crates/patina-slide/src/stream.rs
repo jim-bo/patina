@@ -37,8 +37,13 @@ use crate::source::{ByteSource, check_range};
 pub const BLOCK: u64 = 256 << 10;
 /// Most blocks fetched in one range request.
 const MAX_RUN_BLOCKS: u64 = 64;
-/// Blocks kept in memory per open slide.
+/// Blocks kept in memory per open file, and per slide of many files (a
+/// multiplexed DICOM series has one or more for each channel).
 const MEMORY_BYTES: usize = 64 << 20;
+const SLIDE_MEMORY_BYTES: usize = 256 << 20;
+/// What a file keeps however many there are: only those being looked at fill
+/// up.
+const LEAST_MEMORY_BYTES: usize = 8 << 20;
 /// Default size cap of the disk cache.
 const DEFAULT_DISK_GB: u64 = 20;
 /// Attempts per range request on network errors and 5xx answers.
@@ -628,8 +633,9 @@ impl HttpSource {
         Ok(None)
     }
 
-    /// Fetch blocks `first..=last` in one request and keep them.
-    fn fetch_run(&self, first: u64, last: u64) -> Result<()> {
+    /// Fetch blocks `first..=last` in one request, keep them and add them to
+    /// `have`.
+    fn fetch_run(&self, first: u64, last: u64, have: &mut HashMap<u64, Block>) -> Result<()> {
         let start = first * BLOCK;
         let end = (last * BLOCK + self.block_len(last)).min(self.len);
         let data = self.fetcher.range(start, end)?;
@@ -643,12 +649,13 @@ impl HttpSource {
             if let Some((cache, path)) = self.block_path(b) {
                 cache.put(&path, &block.0);
             }
-            mem.insert(b, block);
+            mem.insert(b, block.clone());
+            have.insert(b, block);
         }
         Ok(())
     }
 
-    fn fetch_mine(&self, mine: &[u64]) -> Result<()> {
+    fn fetch_mine(&self, mine: &[u64], have: &mut HashMap<u64, Block>) -> Result<()> {
         let mut i = 0;
         while i < mine.len() {
             let mut j = i;
@@ -658,7 +665,7 @@ impl HttpSource {
             {
                 j += 1;
             }
-            self.fetch_run(mine[i], mine[j])?;
+            self.fetch_run(mine[i], mine[j], have)?;
             i = j + 1;
         }
         Ok(())
@@ -719,7 +726,8 @@ impl ByteSource for HttpSource {
                 }
                 mine
             };
-            let result = self.fetch_mine(&mine);
+            // Straight into `have`: memory may be too small for them all.
+            let result = self.fetch_mine(&mine, &mut have);
             {
                 let mut fl = self.in_flight.lock().map_err(|_| err("lock poisoned"))?;
                 for b in &mine {
@@ -728,7 +736,6 @@ impl ByteSource for HttpSource {
             }
             self.landed.notify_all();
             result?;
-            // Pick the new blocks up, from memory, on the next pass.
         }
         let mut out = Vec::with_capacity(len);
         for b in first..=last {
@@ -752,7 +759,8 @@ impl ByteSource for HttpSource {
         blocks.sort_unstable();
         blocks.dedup();
         // More than memory holds would push out what was just fetched.
-        blocks.truncate(MEMORY_BYTES / 2 / BLOCK as usize);
+        let most = self.memory.lock().map_or(0, |m| m.budget_bytes());
+        blocks.truncate(most / 2 / BLOCK as usize);
         blocks.retain(|&b| !matches!(self.held(b), Ok(Some(_))));
         // One after another: a second connection costs a handshake, more
         // than the few requests a slide's index takes.
@@ -762,6 +770,13 @@ impl ByteSource for HttpSource {
             let end = last * BLOCK + self.block_len(last);
             // The read that needs it reports the error.
             let _ = self.read_at(start, (end - start) as usize);
+        }
+    }
+
+    fn one_of(&self, files: usize) {
+        if let Ok(mut m) = self.memory.lock() {
+            let share = SLIDE_MEMORY_BYTES / files.max(1);
+            m.set_budget(share.clamp(LEAST_MEMORY_BYTES, MEMORY_BYTES));
         }
     }
 
@@ -1031,6 +1046,22 @@ mod tests {
         assert!(is_stream_url("https://x.s3.amazonaws.com/y"));
         assert!(!is_stream_url("https://patina.example.org/slides/1"));
         assert!(!is_stream_url("/tmp/a.tif"));
+    }
+
+    #[test]
+    fn a_slide_of_many_files_shares_the_memory() {
+        let n = 20 << 20;
+        let (s, ranges, d) = source(n, None);
+        s.read_at(0, n).unwrap();
+        assert!(s.memory.lock().unwrap().used_bytes() > n);
+        s.one_of(36);
+        let used = || s.memory.lock().unwrap().used_bytes();
+        assert!(used() <= LEAST_MEMORY_BYTES, "{}", used());
+        // A read larger than its share is still answered, asking once.
+        ranges.lock().unwrap().clear();
+        assert_eq!(s.read_at(0, 12 << 20).unwrap(), d[..12 << 20]);
+        assert_eq!(ranges.lock().unwrap().len(), 1);
+        assert!(used() <= LEAST_MEMORY_BYTES, "{}", used());
     }
 
     #[test]

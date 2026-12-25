@@ -122,7 +122,7 @@
     {/if}
     {#if whole && !running(status)}
       {#if !look || look.asking}
-        <div class="line wrap"><button class="quiet" disabled={usedUp || look?.asking} onclick={askWhole}>{look?.asking ? "Looking for the tissue…" : "Whole slide…"}</button></div>
+        <div class="line wrap"><button class="quiet" disabled={usedUp || !viewer.page?.place?.slide || look?.asking} onclick={askWhole}>{look?.asking ? "Looking for the tissue…" : "Whole slide…"}</button></div>
       {:else if look.error}
         <p class="facts">{look.error}</p>
       {:else}

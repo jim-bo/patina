@@ -313,7 +313,7 @@ async function run(gcloud, o, settings, work) {
     gcloud.run([
       "run", "jobs", "deploy", cells, ...anyMachine, `--cpu=${CELLS.cpu}`, `--memory=${CELLS.memory_gb}Gi`,
       "--tasks=1", "--max-retries=0", `--task-timeout=${CELLS.most_seconds}s`, `--args=/work/find-cells.sh,${at.program}`,
-      `--set-env-vars=PATINA_SERVER=${url},PATINA_WORKER_NAME=detect,PATINA_MODELS=/work/models,PATINA_STREAM_CACHE_GB=0.25`,
+      `--set-env-vars=PATINA_SERVER=${url},PATINA_WORKER_NAME=detect,PATINA_MODELS=/work/models,PATINA_STREAM_CACHE_GB=1`,
       `--set-secrets=PATINA_TOKEN=${name}-jobs:latest,PATINA_PROXY_SECRET=${name}-proxy:latest`,
     ]);
   }

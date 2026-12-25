@@ -92,6 +92,16 @@ impl<K: Eq + Hash + Clone, V: Weigh> LruCache<K, V> {
         self.used += w;
         self.order.insert(self.tick, key.clone());
         self.entries.insert(key, (value, self.tick));
+        self.fit();
+    }
+
+    /// Change the budget, and evict what no longer fits.
+    pub fn set_budget(&mut self, budget_bytes: usize) {
+        self.budget = budget_bytes;
+        self.fit();
+    }
+
+    fn fit(&mut self) {
         while self.used > self.budget {
             let Some((_, oldest)) = self.order.pop_first() else {
                 break;
