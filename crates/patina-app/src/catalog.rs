@@ -962,16 +962,18 @@ pub(crate) fn layer_message(out: &[Value]) -> String {
 
 use patina_catalog::thousands as fmt_count;
 
-/// "782 slides, 787 scans" for people; the part that is zero is left out.
+/// "782 slides, 787 scan series" for people; the part that is zero is left out.
 fn counts(slides: usize, scans: usize) -> String {
     let n = |n: usize, one: &str| match n {
         1 => format!("1 {one}"),
         n => format!("{} {one}s", fmt_count(n as u64)),
     };
+    // One row is one DICOM series; an examination usually has several.
+    let series = |n: usize| format!("{} scan series", fmt_count(n as u64));
     match (slides, scans) {
         (s, 0) => n(s, "slide"),
-        (0, c) => n(c, "scan"),
-        (s, c) => format!("{}, {}", n(s, "slide"), n(c, "scan")),
+        (0, c) => series(c),
+        (s, c) => format!("{}, {}", n(s, "slide"), series(c)),
     }
 }
 
@@ -2302,7 +2304,7 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
                 row(ui, "Slides", fmt_count(e.slides));
             }
             if e.scans > 0 {
-                row(ui, "Scans", fmt_count(e.scans));
+                row(ui, "Scan series", fmt_count(e.scans));
             }
             row(ui, "Size", gb(e.size_bytes));
             row(ui, "Licence", e.licence.clone());

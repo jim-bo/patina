@@ -98,7 +98,7 @@ pub const STEP_COMMANDS: [(&str, &str); 15] = [
     ("registration.run", "Register one slide onto another"),
     (
         "multiplex.score",
-        "Densities of gated cells and PD-L1 TPS and CPS in the slide's ROIs",
+        "Densities of gated cells in the slide's ROIs, with Patina's estimates of PD-L1 TPS and CPS (its CPS counts every PD-L1+ cell)",
     ),
     ("report.case", "Write the case's results as a CSV report"),
     (
@@ -112,6 +112,16 @@ pub const STEP_COMMANDS: [(&str, &str); 15] = [
     ("detections.export-csv", "Export detections as CSV"),
     ("multiplex.export-counts", "Export phenotype counts"),
 ];
+
+/// What to say wherever `multiplex.score`'s PD-L1 scores are shown. The
+/// clinical CPS counts only tumour cells, lymphocytes and macrophages.
+pub const PD_L1_NOTE: &str = "PD-L1 TPS and CPS are Patina's estimates from the marker thresholds inside the ROIs, not clinical scores. CPS counts every PD-L1+ cell, whatever its type.";
+
+/// Do a step's outputs hold a PD-L1 score, so that [`PD_L1_NOTE`] belongs
+/// beside them?
+pub fn has_pd_l1_scores(outputs: &BTreeMap<String, Value>) -> bool {
+    outputs.contains_key("pd_l1_tps") || outputs.contains_key("pd_l1_cps")
+}
 
 /// Is `command` one a step can run today?
 pub fn command_known(command: &str) -> bool {

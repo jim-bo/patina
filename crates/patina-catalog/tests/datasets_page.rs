@@ -85,7 +85,7 @@ type Column = (&'static str, &'static str, fn(&Entry) -> String);
 const ORGAN: Column = ("Body site", "---", organs);
 const STAIN: Column = ("Stain", "---", stains);
 const SLIDES: Column = ("Slides", "---:", |e| count(e.slides));
-const SCANS: Column = ("Scans", "---:", |e| count(e.scans));
+const SCANS: Column = ("Scan series", "---:", |e| count(e.scans));
 const TYPES: Column = ("Scan types", "---", scan_types);
 const SIZE: Column = ("Size", "---:", |e| size(e.size_bytes));
 const LICENCE: Column = ("Licence", "---", |e| licence(e).to_owned());
@@ -128,7 +128,7 @@ fn page() -> String {
     writeln!(
         out,
         "Patina's Data catalog lists {} public datasets: {} pathology slides and {} \
-         CT, MR and PET scans, {} in all. By default, slides stream from the \
+         CT, MR and PET series, {} in all. By default, slides stream from the \
          bucket their publisher keeps, and a scan is fetched when you open it. You \
          can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of \
          a whole study on your own disk or server.\n",

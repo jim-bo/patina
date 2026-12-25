@@ -496,8 +496,10 @@ impl Tasks {
                     .iter()
                     .take_while(|x| x.id != step)
                     .filter(|x| x.kind == StepKind::Auto)
-                    .filter_map(|x| {
-                        let r = workflow::record(slide, &wf.id, &x.id)?;
+                    .flat_map(|x| {
+                        let Some(r) = workflow::record(slide, &wf.id, &x.id) else {
+                            return Vec::new();
+                        };
                         let parts: Vec<String> = r
                             .outputs
                             .iter()
@@ -508,7 +510,14 @@ impl Tasks {
                                 v => format!("{k} {v}"),
                             })
                             .collect();
-                        (!parts.is_empty()).then(|| format!("{}: {}", x.title(), parts.join(", ")))
+                        let mut lines = Vec::new();
+                        if !parts.is_empty() {
+                            lines.push(format!("{}: {}", x.title(), parts.join(", ")));
+                        }
+                        if workflow::has_pd_l1_scores(&r.outputs) {
+                            lines.push(workflow::PD_L1_NOTE.to_owned());
+                        }
+                        lines
                     })
                     .collect();
                 list.push(Task {

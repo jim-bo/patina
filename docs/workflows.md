@@ -456,7 +456,12 @@ is still to come, so the template has no unmix step yet.
    marker and for CD8+PD-1+, PD-L1 TPS (the share of tumour cells, those
    positive for `tumour_marker`, that are PD-L1+) and CPS (PD-L1+ cells
    per 100 tumour cells, at most 100). Kept as the step's outputs and as
-   `scores` pairs (`Score pd_l1_tps`, ...).
+   `scores` pairs (`Score pd_l1_tps`, ...). Both PD-L1 scores are Patina's
+   estimates from the marker thresholds inside the ROIs, not clinical scores.
+   The combined positive score is [usually defined](https://doi.org/10.1038/s41467-023-40890-x)
+   as PD-L1+ tumour cells, lymphocytes and macrophages per 100 viable tumour
+   cells; Patina counts every PD-L1+ cell, whatever its type. The sign-out
+   sheet and the report say so beside the scores.
 8. **Approve and sign out** (pathologist, for the case): the sheet lists
    the scores; *No* stops the case.
 9. **Report and archive** (automatic, for the case): a CSV with one row

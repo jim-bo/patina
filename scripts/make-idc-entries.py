@@ -652,7 +652,7 @@ def write(c, name, slides, scans, sizes):
         parts.append(f"{count(len(slides), 'slide')} from {count(len(patients), 'subject' if c in ('catch', 'pdxnet', 'gtex') else 'patient')}.")
     if scans:
         kinds_text = kinds[0] if len(kinds) == 1 else ", ".join(kinds[:-1]) + " and " + kinds[-1]
-        parts.append(f"{count(len(scans), kinds_text + ' scan')} from {count(len(scanned), 'patient')}.")
+        parts.append(f"{count(len(scans), kinds_text + ' series', kinds_text + ' series')} from {count(len(scanned), 'patient')}.")
     if both:
         parts.append(f"{count(both, 'patient has', 'patients have')} both slides and scans.")
     if note:

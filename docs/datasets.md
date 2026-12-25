@@ -3,7 +3,7 @@
 
 # Datasets in the catalog
 
-Patina's Data catalog lists 156 public datasets: 97,816 pathology slides and 176,904 CT, MR and PET scans, 76.5 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
+Patina's Data catalog lists 156 public datasets: 97,816 pathology slides and 176,904 CT, MR and PET series, 76.5 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
 
 To use one, open **File > Data catalog…** in the desktop app and search by name, body site, stain or image type, or use its id on the command line:
 
@@ -27,7 +27,7 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 
 36 datasets hold both pathology slides and radiology scans. Not every patient has both; `patina catalog show` says how many do.
 
-| Dataset | Id | Body site | Stain | Slides | Scans | Scan types | Size | Licence |
+| Dataset | Id | Body site | Stain | Slides | Scan series | Scan types | Size | Licence |
 | --- | --- | --- | --- | ---: | ---: | --- | ---: | --- |
 | [CMB-AML: acute myeloid leukaemia](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_aml) | `cmb-aml` | blood, bone marrow | Giemsa, H&E | 54 | 29 | CT, MR | 217 GB | CC-BY-4.0 |
 | [CMB-BRCA: breast cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_brca) | `cmb-brca` | breast | H&E | 98 | 937 | CT, MR, PET | 152 GB | CC-BY-4.0 |
@@ -126,7 +126,7 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 
 71 datasets.
 
-| Dataset | Id | Body site | Scans | Scan types | Size | Licence |
+| Dataset | Id | Body site | Scan series | Scan types | Size | Licence |
 | --- | --- | --- | ---: | --- | ---: | --- |
 | [4D-Lung: breathing CT through radiotherapy](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=4d_lung) | `4d-lung` | lung | 5,880 | CT | 183 GB | CC-BY-3.0 |
 | [ACRIN 6667: MRI of the other breast](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=acrin_contralateral_breast_mr) | `acrin-contralateral-breast-mr` | breast | 9,375 | MR | 199 GB | CC-BY-4.0 |
