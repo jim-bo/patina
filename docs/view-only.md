@@ -1,5 +1,8 @@
 # A view-only site
 
+This is how [patina.bio](https://patina.bio) runs. [Ways to run
+Patina](ways-to-run.md) compares it with the others.
+
 A view-only site shows chosen projects to anyone, with no sign-in, no
 editing and no analysis. It is meant to run without a Patina server at all:
 a Cloudflare Worker answers the viewer's requests from a snapshot kept in
@@ -733,7 +736,7 @@ deploy this site yourself, rewrite both pages**: they speak for patina.bio.
 | `hero_open` | The front page hero's open button |
 | `tour_open` | A guided tour is opened from the front page (detail: `hero` or `section`) |
 | `hero_zoom` | The hero slide is zoomed in (once a page) |
-| `download` | A "Download for Mac" button |
+| `download` | A download button (detail: `app`; `mac` in older rows) |
 | `quicklook_open` | The quick look shows a slide (detail: `first`, or `next` for the arrows) |
 | `deep_zoom` | The quick look or the hero is zoomed to half the scanned size or closer (once a slide) |
 | `view_pick` | A channel view button in the quick look |

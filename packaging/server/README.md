@@ -14,6 +14,6 @@ To run it:
 ```
 
 Settings go in `server.toml` in the data folder. `docs/server.md` describes
-the settings, and the deployment guide in the documentation covers putting
-a public server behind Cloudflare. A Docker image of the same bundle is
+the settings, and `docs/ways-to-run.html` compares the ways to set a server
+up: on your own hardware, on Google Cloud, or for the public. A Docker image of the same bundle is
 published as `ghcr.io/jim-bo/patina-server`.

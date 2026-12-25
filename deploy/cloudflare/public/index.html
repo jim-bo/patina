@@ -149,10 +149,11 @@
   .tool { font: 12.5px var(--mono); color: var(--accent-2); margin: 0 0 10px 4px; overflow-wrap: anywhere; }
   .chat .label { font-size: 12.5px; color: #8a939c; margin: 0 0 12px; }
 
-  .ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
   .way { border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; background: var(--card); display: flex; flex-direction: column; }
   .way h3 { margin: 0 0 6px; font-size: 18px; }
   .way p { color: var(--muted); font-size: 14.5px; margin: 0 0 18px; flex: 1; }
+  .ways + .more { margin: 20px 0 0; color: var(--muted); font-size: 14.5px; }
   .way .btn { align-self: flex-start; min-height: 44px; padding: 10px 16px; font-size: 14.5px; background: var(--accent-soft); color: var(--accent); }
 
   .trust { padding: 30px 0; border-top: 1px solid var(--line); }
@@ -344,9 +345,11 @@
     <p class="sub">Patina is MIT-licensed. Your own slides and scans stay on your computer or your own server.</p>
     <div class="ways">
       <div class="way"><h3>In the browser</h3><p>Right here: look through public slides and scans.</p><a class="btn" href="#examples">Open the examples</a></div>
-      <div class="way"><h3>On your Mac</h3><p>The full app for your own slides and DICOM folders, fast on Apple silicon, with an agent connection built in.</p><a class="btn" href="https://github.com/jim-bo/patina/releases/latest">Download for Mac</a></div>
-      <div class="way"><h3>On your own server</h3><p>One program or a Docker image, with single sign-on, groups, a DICOM archive, PHI checks and workflows for a lab or a hospital.</p><a class="btn" href="/docs/deploy.html">Read the deploy guide</a></div>
+      <div class="way"><h3>On your computer</h3><p>The full app for your own slides and DICOM folders, on a Mac or Linux, with an agent connection built in.</p><a class="btn" href="https://github.com/jim-bo/patina/releases/latest">Download the app</a></div>
+      <div class="way"><h3>On your own hardware</h3><p>A server inside your lab's or hospital's network, with no cloud needed: single sign-on, groups, a DICOM archive, PHI checks and workflows.</p><a class="btn" href="/docs/on-premise.html">Set up a server</a></div>
+      <div class="way"><h3>On Google Cloud</h3><p>A server to try in a project of your own: one command starts it with three public slides, another deletes it. Not for patient data.</p><a class="btn" href="/docs/google-cloud.html">Try it on Google Cloud</a></div>
     </div>
+    <p class="more"><a href="/docs/ways-to-run.html">Compare the ways to run Patina</a>: what you need, what it costs and what each is for.</p>
   </div>
 </section>
 </main>
@@ -566,7 +569,7 @@ import { track, trackLooks, trackOnce } from "./track.js";
     if (a) track("showcase_open", { project: a.dataset.project, slide: a.dataset.slide, where: "front", detail: "app" });
   });
   for (const a of document.querySelectorAll('a[href$="/releases/latest"]')) {
-    a.addEventListener("click", () => track("download", { where: "front", detail: "mac" }));
+    a.addEventListener("click", () => track("download", { where: "front", detail: "app" }));
   }
 
   for (const a of document.querySelectorAll("a[data-tour]")) {
