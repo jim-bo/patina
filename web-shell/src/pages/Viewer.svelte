@@ -588,7 +588,7 @@
       <div class="toast ask problem" role="alert"><span>{m.text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { closeMessage(m); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
     {/each}
     {#each messages().filter((m) => !m.error) as m (m.id)}
-      <div class={["toast", { ask: m.undo }]} role="status"><span>{#if m.agent}<b class="ai">AI</b> <strong>{m.agent}</strong> {/if}{m.text}</span>{#if m.undo}<button title="Take this back" onclick={() => { closeMessage(m); act("edit.undo"); canvas.focus({ preventScroll: true }); }}>Undo</button>{/if}</div>
+      <div class={["toast", { ask: m.undo }]} role="status"><span>{#if m.agent}<b class="ai">AI</b> <strong>{m.agent}</strong>{" "}{/if}{m.text}</span>{#if m.undo}<button title="Take this back" onclick={() => { closeMessage(m); act("edit.undo"); canvas.focus({ preventScroll: true }); }}>Undo</button>{/if}</div>
     {/each}
     {#if ui.notice}<div class="toast" role="status">{ui.notice}</div>{/if}
     {#if ui.hint && !opening}

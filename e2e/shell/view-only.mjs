@@ -905,6 +905,7 @@ try {
       await shot(page, `accounts-cells-large${tag}`);
       await page.evaluate(() => window.patina.run("objects.add", { rectangle: [3000, 3000, 1500, 1200], name: "Small" }));
       const small = await waitFor(page, async ([p, s]) => (await (await fetch(`/api/v1/projects/${p}/slides/${s}/annotations`)).json()).features.features.find((f) => f.properties.name === "Small")?.id, [place.project, place.slide]);
+      await page.getByText("An agent Add rectangle").waitFor({ timeout: 5000 }).catch(() => check(false, "the note runs the agent's name into what it did"));
       await pick(small);
       await fits("the Cells card");
       await find.click();
