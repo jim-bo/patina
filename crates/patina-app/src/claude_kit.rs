@@ -1,8 +1,9 @@
 //! `patina claude-code`: the Claude Code kit for agent notes (Phase 15, N4;
 //! see `docs/claude-code.md`).
 //!
-//! - `install` writes the "Read a slide with Patina" skill into a Claude
-//!   Code settings folder, and with `--mirror` adds the mirror hook.
+//! - `install` writes the skills (how to read a slide with Patina, and the
+//!   wording of pathology and of radiology) into a Claude Code settings
+//!   folder, and with `--mirror` adds the mirror hook.
 //! - `hook` is the mirror hook itself: Claude Code runs it after each
 //!   Patina tool call and when a turn ends. It posts what Claude wrote in
 //!   the chat since the last time as narration in the open window's Notes
@@ -17,10 +18,23 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-/// The skill, as installed.
-pub const SKILL: &str = include_str!("../claude-code/SKILL.md");
-/// Its folder name under `<claude dir>/skills/`.
-pub const SKILL_NAME: &str = "patina-slide-reading";
+/// The skills, as installed: the folder name under `<claude dir>/skills/`
+/// and the text. The two language guides are also what a session working on
+/// this repository loads (`.claude/skills`).
+pub const SKILLS: [(&str, &str); 3] = [
+    (
+        "patina-slide-reading",
+        include_str!("../claude-code/SKILL.md"),
+    ),
+    (
+        "patina-pathology-language",
+        include_str!("../claude-code/patina-pathology-language/SKILL.md"),
+    ),
+    (
+        "patina-radiology-language",
+        include_str!("../claude-code/patina-radiology-language/SKILL.md"),
+    ),
+];
 /// What marks our hook in settings.json.
 const HOOK_MARK: &str = "claude-code hook";
 /// The tools whose calls the hook follows: both of Patina's MCP servers.
@@ -32,13 +46,14 @@ const USAGE: &str = "Usage: patina claude-code install [--claude-dir DIR] [--mir
        patina claude-code uninstall [--claude-dir DIR]
        patina claude-code hook        (run by Claude Code; reads its hook input on stdin)
 
-  install      write the \"Read a slide with Patina\" skill into DIR/skills
+  install      write Patina's skills into DIR/skills: how to read a slide, and the
+               wording of pathology and radiology
   --mirror     also add the mirror hook to DIR/settings.json: what Claude writes
                while using Patina shows as narration in the window's Notes panel.
                Not for the usual settings folder (the PHI profile): set
                PATINA_CONFIG_DIR to an open profile first
   --claude-dir Claude Code's settings folder (default $CLAUDE_CONFIG_DIR or ~/.claude)
-  uninstall    remove the skill and the hook";
+  uninstall    remove the skills and the hook";
 
 pub fn main(args: Vec<String>) -> i32 {
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
@@ -140,7 +155,7 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Write the skill and, with `mirror`, the hook. Returns what it did.
+/// Write the skills and, with `mirror`, the hook. Returns what it did.
 pub fn install(
     claude_dir: &Path,
     mirror: bool,
@@ -157,11 +172,13 @@ pub fn install(
             ));
         }
     }
-    let skill_dir = claude_dir.join("skills").join(SKILL_NAME);
-    std::fs::create_dir_all(&skill_dir).map_err(|e| format!("{}: {e}", skill_dir.display()))?;
-    let file = skill_dir.join("SKILL.md");
-    std::fs::write(&file, SKILL).map_err(|e| format!("{}: {e}", file.display()))?;
-    out.push(format!("Skill written to {}", file.display()));
+    for (name, text) in SKILLS {
+        let skill_dir = claude_dir.join("skills").join(name);
+        std::fs::create_dir_all(&skill_dir).map_err(|e| format!("{}: {e}", skill_dir.display()))?;
+        let file = skill_dir.join("SKILL.md");
+        std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+        out.push(format!("Skill written to {}", file.display()));
+    }
     if mirror {
         let config = config.expect("checked above");
         let settings = claude_dir.join("settings.json");
@@ -204,13 +221,16 @@ pub fn install(
     Ok(out)
 }
 
-/// Take the skill and the hook out again.
+/// Take the skills and the hook out again.
 pub fn uninstall(claude_dir: &Path) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
-    let skill_dir = claude_dir.join("skills").join(SKILL_NAME);
-    if skill_dir.is_dir() {
-        std::fs::remove_dir_all(&skill_dir).map_err(|e| format!("{}: {e}", skill_dir.display()))?;
-        out.push(format!("Removed {}", skill_dir.display()));
+    for (name, _) in SKILLS {
+        let skill_dir = claude_dir.join("skills").join(name);
+        if skill_dir.is_dir() {
+            std::fs::remove_dir_all(&skill_dir)
+                .map_err(|e| format!("{}: {e}", skill_dir.display()))?;
+            out.push(format!("Removed {}", skill_dir.display()));
+        }
     }
     let settings = claude_dir.join("settings.json");
     if settings.is_file() {
@@ -546,10 +566,14 @@ mod tests {
             "/opt/My Apps/patina",
         )
         .unwrap();
-        let skill =
-            std::fs::read_to_string(claude.path().join("skills/patina-slide-reading/SKILL.md"))
-                .unwrap();
-        assert!(skill.starts_with("---\nname: patina-slide-reading\n"));
+        for (name, _) in SKILLS {
+            let file = claude.path().join("skills").join(name).join("SKILL.md");
+            let skill = std::fs::read_to_string(file).unwrap();
+            assert!(
+                skill.starts_with(&format!("---\nname: {name}\ndescription: ")),
+                "{name}"
+            );
+        }
         let v: Value = serde_json::from_str(
             &std::fs::read_to_string(claude.path().join("settings.json")).unwrap(),
         )
@@ -576,7 +600,9 @@ mod tests {
             "{v}"
         );
         assert!(v["hooks"].get("PostToolUse").is_none(), "{v}");
-        assert!(!claude.path().join("skills/patina-slide-reading").exists());
+        for (name, _) in SKILLS {
+            assert!(!claude.path().join("skills").join(name).exists(), "{name}");
+        }
     }
 
     #[test]

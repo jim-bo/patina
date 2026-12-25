@@ -1,10 +1,10 @@
 schema = 1
 id = "alignment-bent"
-title = "A stretched section"
+title = "A distorted section"
 area = "Registration"
-about = "Tissue stretches on its way to the glass. Register gets close, Register finely bends the slide the rest of the way."
+about = "Sections deform during cutting and mounting. Rigid registration finds the region, and deformable registration follows the local distortion."
 minutes = 2
-credit = "Pancreas: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. The H&E was bent by up to 60 µm for this demo."
+credit = "Pancreas: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. The H&E was distorted by up to 60 µm for this demo."
 open = "Multiplex"
 
 [[slides]]
@@ -13,14 +13,14 @@ name = "Multiplex"
 
 [[slides]]
 file = "pancreas-he-stretched.ome.tif"
-name = "H&E, stretched"
+name = "H&E, distorted"
 
 [[steps]]
-title = "Tissue is soft"
+title = "Sections deform"
 say = """
-A section floats on water before it is picked up on the glass, and it can stretch or shrink on the way.
+A paraffin section can stretch, shrink or wrinkle when it is cut, floated on the water bath and mounted.
 
-We bent this H&E by up to 60 µm, about ten nuclei, to show what that does. The slide itself is real."""
+This pancreas H&E was distorted digitally by up to 60 µm, about ten nuclear diameters, to show the effect on registration to the mIF. The tissue itself is real."""
 
 [[steps]]
 title = "Open Compare"
@@ -29,43 +29,44 @@ click = ["Compare"]
 done = { "mode" = "compare" }
 
 [[steps]]
-title = "Add the stretched H&E"
-do = "Press **H&E, stretched** in the list of slides."
-click = ["H&E, stretched"]
+title = "Add the distorted H&E"
+do = "Press **H&E, distorted** in the list of slides."
+click = ["H&E, distorted"]
 done = { "compare.panes.1.name" = { any = true } }
 
 [[steps]]
-title = "Register first"
-say = "Register turns and moves the slide, and nothing else."
+title = "Rigid registration first"
+say = "**Register** is rigid: it rotates and shifts the H&E as a whole and cannot follow local distortion."
 do = "Press **Register**."
 click = ["Register"]
 done = { "compare.last_run.state" = "done" }
 expect = { "compare.last_run.status" = "not_verified", "compare.last_run.error_um" = { any = false } }
-expect_say = "Patina should find the match but not vouch for it."
-see = "Registered, not verified. The right tissue is found, but only a little over half of the places Patina looked at line up closely enough to measure. That is too few to say how far off the slide is."
+expect_say = "Patina should register the pair but not verify it."
+see = "Registered, not verified. The same region is found, but only a little over half of the tissue patches match closely enough to measure. That is too few to state a registration error."
 
 [[steps]]
-title = "Now bend it"
-say = "Register finely starts from the same match, then bends the slide where the cells clearly line up better for it."
+title = "Then deformable registration"
+say = "**Register finely** starts from the rigid result and deforms the H&E only where the nuclei clearly match better for it."
 do = "Press **Register finely**. It takes a little longer."
 click = ["Register finely"]
 done = { "compare.last_run.state" = "done", "compare.last_run" = { changed = true } }
 expect = { "compare.last_run.status" = "not_verified" }
-expect_say = "Patina should bend the slide and say the result is not verified."
-see = "Bent, not verified yet. Patina will not vouch for a bent slide: the bend was fitted to the same nuclei its check would look at."
+expect_say = "Patina should deform the H&E and mark the result not verified."
+see = "Deformed, not verified. The deformation was fitted to the same nuclei the check would measure, so Patina gives no registration error for it."
 
 [[steps]]
-title = "So check it yourself"
+title = "Overlay with the lens"
+say = "With no measured error, the tissue architecture is the check. The lens shows the registered H&E inside the mIF field."
 do = "Press **Lens**."
 click = ["Lens"]
 done = { "compare.lens" = { any = true } }
 
 [[steps]]
-title = "Judge it by eye"
-do = "Move the pointer over the ducts on the left, then press **Next**."
+title = "Check the ducts"
+do = "Move the lens over the ducts on the left, then press **Next**."
 on_slide = { pane = 0, how = "point", at = [0.34, 0.545], to = [0.62, 0.36] }
-see = "Ducts that carry on across the edge of the circle."
+see = "Ductal epithelium should be continuous across the lens border. A step at the border means local misregistration."
 
 [[steps]]
-title = "When to bend"
-say = "Register is enough for finding the same region. Use Register finely when you compare cells, and look at the result before you trust it."
+title = "Which one to use"
+say = "Rigid registration is enough to find the same region on both stains. For cell-level comparison on a distorted section, use **Register finely**, and check it on ducts or vessels in the area you will read."

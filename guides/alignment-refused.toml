@@ -1,10 +1,10 @@
 schema = 1
 id = "alignment-refused"
-title = "The wrong slide"
+title = "An H&E from the wrong patient"
 area = "Registration"
-about = "Someone else's H&E is filed with the multiplex image. Patina should refuse to line them up, and line up the right one."
+about = "Another patient's H&E is filed with this case. Registration to the mIF should fail for it, and succeed for the case's own H&E."
 minutes = 2
-credit = "Pancreas: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. Other person: GTEx, slide GTEX-1445S-1625, NCI Imaging Data Commons, CC BY 4.0. Cut out and compressed again."
+credit = "Pancreas: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. Other patient: a GTEx donor, slide GTEX-1445S-1625, NCI Imaging Data Commons, CC BY 4.0. Cut out and compressed again."
 open = "Multiplex"
 
 [[slides]]
@@ -13,18 +13,18 @@ name = "Multiplex"
 
 [[slides]]
 file = "other-patient-he.ome.tif"
-name = "H&E, wrong person"
+name = "H&E, other patient"
 
 [[slides]]
 file = "pancreas-he.ome.tif"
-name = "H&E, right person"
+name = "H&E, this patient"
 
 [[steps]]
-title = "A slide in the wrong folder"
+title = "A specimen mix-up"
 say = """
-Slides get mixed up. Here the multiplex image comes with two H&E slides, and one is from another person.
+This case has one multiplex immunofluorescence (mIF) image and two H&E slides. One H&E was misfiled and belongs to another patient.
 
-Both show pancreas with a large duct, so at a glance either could be the match. A tool that always gives an answer would be dangerous here."""
+Both show pancreas with a large duct, so the mix-up is easy to miss at low power. Reading marker expression against the wrong patient's morphology would be a serious error."""
 
 [[steps]]
 title = "Open Compare"
@@ -33,46 +33,47 @@ click = ["Compare"]
 done = { "mode" = "compare" }
 
 [[steps]]
-title = "Add the wrong H&E"
-do = "Press **H&E, wrong person** in the list of slides."
-click = ["H&E, wrong person"]
+title = "Add the misfiled H&E"
+do = "Press **H&E, other patient** in the list of slides."
+click = ["H&E, other patient"]
 done = { "compare.panes.1.name" = { any = true } }
 
 [[steps]]
-title = "Try to register them"
+title = "Register it to the mIF"
+say = "Registration looks for the same nuclei on both images. Two patients have none in common."
 do = "Press **Register**."
 click = ["Register"]
 done = { "compare.last_run.state" = "done" }
 expect = { "compare.last_run.status" = "failed" }
-expect_say = "Patina should refuse this pair: the slides are from two people."
-see = "A red message: could not match. No distance is given, because any number would be made up."
+expect_say = "Registration should fail: the slides are from two patients."
+see = "A red message: registration failed. No registration error is given, because there is no matching tissue to measure it on."
 
 [[steps]]
-title = "Swap in the right H&E"
+title = "Replace it with this patient's H&E"
 say = "The slide on the right can be replaced by dragging another onto it."
-do = "Drag **H&E, right person** from the list onto the right-hand slide."
-drag = { from = "H&E, right person", pane = 1 }
+do = "Drag **H&E, this patient** from the list onto the right-hand slide."
+drag = { from = "H&E, this patient", pane = 1 }
 done = { "compare.panes.1.name" = { changed = true } }
 
 [[steps]]
-title = "Register again"
+title = "Register the correct H&E"
 do = "Press **Register**."
 click = ["Register"]
 done = { "compare.last_run.state" = "done", "compare.last_run" = { changed = true } }
 expect = { "compare.last_run.status" = "verified" }
-expect_say = "Patina should call this pair verified."
-see = "Registered, off by at most a micron or so."
+expect_say = "Patina should verify this registration."
+see = "Registered and verified. The median error is at most 0.5 µm, against a nuclear diameter of about 6 µm."
 
 [[steps]]
-title = "Check the whole project"
-say = "With hundreds of pairs nobody opens each one. This list puts the pairs that need a person first."
+title = "Review every registration"
+say = "In a cohort of hundreds of cases, nobody opens every pair. This list puts the registrations that need review first."
 do = "In the menu bar, choose **Compare > Check registrations…**"
 command = "registration.review"
 done = { "alignments_open" = true }
 expect = { "compare.registrations" = { count = 2 } }
 expect_say = "The list should hold two pairs."
-see = "Two pairs, the failed one at the top. Press each to see its picture: on the good one the nuclei turn white where both slides agree."
+see = "Two pairs, the failed one first. Press each to see its overlay: in the verified pair, nuclei are white where the two stains coincide."
 
 [[steps]]
-title = "Refusing is the feature"
-say = "Patina turned down a pair that looked plausible, said so plainly, and kept the failure where you will find it again."
+title = "Mix-up caught"
+say = "The misfiled H&E did not register, and the failure stays on the list for review. A failed registration does not prove a mix-up: a distant level of the block or heavy distortion can fail too, so check the slide's identifiers."
