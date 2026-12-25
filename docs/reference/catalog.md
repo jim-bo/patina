@@ -618,7 +618,7 @@ state = "verified"              # loadable (default) | verified | retired
 retired = ""                    # for a retired entry: when and why (required then)
 
 [source]
-adapter = "s3"                  # s3, idc (a slide table) or zenodo (record = "7418555")
+adapter = "s3"                  # or idc, zenodo, biostudies, zip: see "Other sources"
 bucket = "camelyon-dataset"
 region = "us-east-1"
 prefix = "CAMELYON16/"
@@ -641,6 +641,20 @@ regex; the names fill `case`, `slide`, `dataset` and `stain`, along with
 `{path}`, `{file}` and `{stem}`. Unknown fields are errors, so a typo is
 caught when the entry is read, and so are `contents` words outside the list,
 organs not in lower case, and a retired entry with no `retired` note.
+
+**Other sources.** Each has its own fields instead of `bucket` and `prefix`:
+
+| `adapter` | Fields | What it lists | Checksums | Opens |
+| --- | --- | --- | --- | --- |
+| `idc` | `collection`, `table` | The entry's slide table | None in the lock | Streams |
+| `zenodo` | `record` | A record's files | MD5 | Streams, if TIFF-based |
+| `biostudies` | `record`, `list` | The files named in one of a BioImage Archive study's own lists | None published; size only | Streams, if TIFF-based |
+| `zip` | `archives` | The files inside zip archives | CRC-32 | From a local copy |
+
+A slide in a zip archive is downloaded by itself: Patina reads the archive's
+table of contents, then only that slide. Two ACROBAT slides came out of a
+23 GB archive in 38 seconds. The host has to answer range requests.
+patina.bio lists slides from `s3` and `idc` only.
 
 **States.** `loadable` resolves; `verified` means sample slides were opened
 and the lock is committed under `catalog/locks/`; `retired` keeps an entry
@@ -842,6 +856,8 @@ transform, as libtiff does; levels Aperio rounded down (34018 / 4 = 8504) are
 found; and the pixel size comes from the Aperio description's `MPP` when the
 TIFF resolution tags have none. MRXS and OME-Zarr do not stream yet:
 download them.
+
+**Zeiss CZI** opens from a local copy (SurGen).
 
 **Hamamatsu NDPI** keeps each level as one huge JPEG that starts afresh at
 restart markers, and lists where. Patina's reader takes each stretch between

@@ -35,6 +35,7 @@ mod resolve;
 pub mod search;
 pub mod slides;
 pub mod table;
+mod zipped;
 
 pub mod cli;
 
@@ -147,7 +148,8 @@ pub struct Views {
 #[serde(deny_unknown_fields)]
 pub struct Source {
     /// `s3`, `idc` (Imaging Data Commons DICOM series, from a slide table)
-    /// or `zenodo` (the files of one record). `gcs`, `https-list`, `gdc` and
+    /// `zenodo` (the files of one record), `biostudies` (a study in the
+    /// BioImage Archive) or `zip` (files inside archives). `gcs`, `https-list`, `gdc` and
     /// the rest of the design are later steps.
     pub adapter: String,
     #[serde(default)]
@@ -171,9 +173,18 @@ pub struct Source {
     /// For `idc`: the IDC collection id, such as `cptac_ov`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub collection: String,
-    /// For `zenodo`: the record's number, such as `7418555`.
+    /// For `zenodo`: the record's number, such as `7418555`. For
+    /// `biostudies`: the study's accession, such as `S-BIAD1285`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub record: String,
+    /// For `biostudies`: the study's list of the files wanted, a JSON file
+    /// among its own (`wsi_file_paths_v02.json`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub list: String,
+    /// For `zip`: the archives' addresses. Each file in them is had by
+    /// itself, so the host must answer range requests.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub archives: Vec<String>,
     /// The entry's slide table in `catalog/tables/` (see [`table`]); an
     /// `idc` entry's lock is built from it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -309,7 +320,9 @@ impl Entry {
                 return Err(format!("{}: unknown action {:?}", self.id, r.action));
             }
         }
-        if !["s3", "gcs", "idc", "zenodo"].contains(&self.source.adapter.as_str()) {
+        if !["s3", "gcs", "idc", "zenodo", "biostudies", "zip"]
+            .contains(&self.source.adapter.as_str())
+        {
             return Err(format!(
                 "{}: unknown adapter {:?}",
                 self.id, self.source.adapter
@@ -329,6 +342,27 @@ impl Entry {
         {
             return Err(format!(
                 "{}: a zenodo source needs the record's number",
+                self.id
+            ));
+        }
+        if self.source.adapter == "biostudies" {
+            let ok = |c: u8| c.is_ascii_alphanumeric() || c == b'-';
+            if record.is_empty() || !record.bytes().all(ok) || self.source.list.is_empty() {
+                return Err(format!(
+                    "{}: a biostudies source needs the study's accession (record) and a file list",
+                    self.id
+                ));
+            }
+        }
+        let archives = &self.source.archives;
+        if self.source.adapter == "zip"
+            && (archives.is_empty()
+                || !archives
+                    .iter()
+                    .all(|a| a.starts_with("https://") && a.ends_with(".zip")))
+        {
+            return Err(format!(
+                "{}: a zip source needs its archives' https addresses",
                 self.id
             ));
         }
@@ -364,6 +398,16 @@ impl Entry {
             "gcs" => format!("gs://{}/{}", self.source.bucket, self.source.prefix),
             "idc" => format!("idc:{}", self.source.collection),
             "zenodo" => format!("https://zenodo.org/records/{}", self.source.record),
+            "biostudies" => format!(
+                "https://www.ebi.ac.uk/biostudies/studies/{}",
+                self.source.record
+            ),
+            "zip" => self
+                .source
+                .archives
+                .first()
+                .and_then(|a| a.rsplit_once('/'))
+                .map_or_else(String::new, |(folder, _)| format!("{folder}/")),
             a => format!("{a}:{}", self.source.prefix),
         }
     }

@@ -1,0 +1,32 @@
+# Checked 2026-12-25 against the study's file list and by opening its smallest
+# slide. The CZI files hold a photo of the slide's label and of the whole
+# glass, as published. The same slides are there as zipped OME-Zarr, which are
+# larger. Case numbers repeat between the two cohorts, so the case has both.
+schema = 1
+id = "surgen"
+version = "2026-12-25"
+title = "SurGen: colorectal cancer with genetic markers"
+homepage = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD1285"
+citation = "Myles et al. 2025, https://doi.org/10.1093/gigascience/giaf086"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 1020
+size_bytes = 4319958988256
+description = "Slides from two cohorts: SR386 (primary colorectal cancer, 427 slides) and SR1482 (593 slides of biopsies and resections, mostly of the colon and rectum, some of the liver, peritoneum and omentum). The publisher's tables give stage, mismatch repair and KRAS, NRAS and BRAF results. Zeiss CZI files of 4.2 GB in the middle and 15.4 GB at most, which have to be downloaded to open."
+organs = ["colon", "rectum", "liver", "peritoneum"]
+contents = ["slides", "clinical"]
+
+[source]
+adapter = "biostudies"
+record = "S-BIAD1285"
+list = "wsi_file_paths_v02.json"
+
+[[files]]
+match = "{folder}/{cohort:SR\\d+}_40X_HE_{case:T\\d+}_{n:\\d+}.czi"
+role = "slide"
+case = "{cohort}_{case}"
+slide = "{cohort}_{case}_{n}"
+dataset = "{cohort}"
+stain = "H&E"

@@ -1,0 +1,48 @@
+# Checked 2026-12-25 against the archives' own tables of contents. The slides
+# are inside 7 zip files, 482 GB together; Patina takes one slide out at a
+# time. Patient numbers repeat between the three sets, so the case has both.
+schema = 1
+id = "acrobat"
+version = "2022-190-1"
+title = "ACROBAT: breast cancer in H&E and IHC, for registration"
+homepage = "https://researchdata.se/en/catalogue/dataset/2022-190-1"
+citation = "ACROBAT, https://doi.org/10.5878/z087-vd55"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E", "IHC"]
+slides = 4212
+size_bytes = 517445102994
+description = "Sections of breast cancer resection specimens from 1,153 patients. Each patient has one H&E section and one to four IHC sections (ER, PGR, HER2, Ki-67), so the set gives real pairs for registration across stains. Published at about 0.9 µm per pixel (10x); some files do not say so, and then Patina shows no scale. The slides have to be downloaded to open, one case at a time if you like."
+organs = ["breast"]
+contents = ["slides"]
+
+[source]
+adapter = "zip"
+archives = [
+    "https://ki.open.care.snd.se/downloads/public/2022-190-1/1/data/train_part1.zip",
+    "https://ki.open.care.snd.se/downloads/public/2022-190-1/1/data/train_part2.zip",
+    "https://ki.open.care.snd.se/downloads/public/2022-190-1/1/data/train_part3.zip",
+    "https://ki.open.care.snd.se/downloads/public/2022-190-1/1/data/train_part4.zip",
+    "https://ki.open.care.snd.se/downloads/public/2022-190-1/1/data/train_part5.zip",
+    "https://ki.open.care.snd.se/downloads/public/2022-190-1/1/data/valid.zip",
+    "https://ki.open.care.snd.se/downloads/public/2022-190-1/1/data/test.zip",
+]
+
+[[files]]
+match = "{folder}/{n:\\d+}_HE_{set:train|val|test}.tif"
+role = "slide"
+action = "download"
+case = "{set}_{n}"
+slide = "{set}_{n}_HE"
+dataset = "{set}"
+stain = "H&E"
+
+[[files]]
+match = "{folder}/{n:\\d+}_{marker:ER|PGR|HER2|KI67}_{set:train|val|test}.tif"
+role = "slide"
+action = "download"
+case = "{set}_{n}"
+slide = "{set}_{n}_{marker}"
+dataset = "{set}"
+stain = "{marker}"

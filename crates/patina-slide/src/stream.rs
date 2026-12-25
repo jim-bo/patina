@@ -56,7 +56,7 @@ fn err(msg: impl Into<String>) -> PatinaError {
 /// True for a URL that [`HttpSource`] streams: `s3://`, `gs://`, a
 /// storage location's `loc://` (see [`crate::locations`]; one in a shared
 /// folder is opened as a file), or `https://` and `http://` hosts that
-/// are object stores. Other `http(s)`
+/// are object stores or public [archives](ARCHIVES). Other `http(s)`
 /// URLs may be Patina servers; open those with [`HttpSource::open`]
 /// directly to stream them.
 pub fn is_stream_url(s: &str) -> bool {
@@ -64,7 +64,16 @@ pub fn is_stream_url(s: &str) -> bool {
         || s.starts_with("gs://")
         || crate::locations::is_location_url(s)
         || ((s.starts_with("https://") || s.starts_with("http://")) && is_object_store_host(s))
+        || ARCHIVES.iter().any(|a| s.starts_with(a))
 }
+
+/// Where archives of published data keep files that anyone may read, and that
+/// the data catalog has slides from.
+const ARCHIVES: [&str; 3] = [
+    "https://zenodo.org/records/",
+    "https://ftp.ebi.ac.uk/biostudies/",
+    "https://ki.open.care.snd.se/downloads/public/",
+];
 
 fn is_object_store_host(url: &str) -> bool {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
@@ -521,16 +530,6 @@ pub struct HttpSource {
     disk_hits: AtomicU64,
 }
 
-/// The part of a URL's path that names the file. Zenodo's API ends each
-/// file's address in `/content`.
-fn file_part(path: &str) -> &str {
-    let path = match path.strip_suffix("/content") {
-        Some(p) if p.starts_with("https://zenodo.org/api/records/") => p,
-        _ => path,
-    };
-    path.rsplit('/').next().unwrap_or(path)
-}
-
 impl HttpSource {
     /// Open `url` (`s3://`, `gs://` or `https://`) with the default disk
     /// cache ([`default_cache`]).
@@ -568,7 +567,7 @@ impl HttpSource {
     ) -> Result<Self> {
         let (len, etag) = fetcher.head()?;
         let path = url.split(['?', '#']).next().unwrap_or(url);
-        let name = decode_component(file_part(path));
+        let name = decode_component(path.rsplit('/').next().unwrap_or(path));
         let disk = cache.map(|c| {
             let dir = c.root.join(cache_key(url, len, etag.as_deref()));
             (c, dir)
@@ -1042,11 +1041,12 @@ mod tests {
     }
 
     #[test]
-    fn zenodo_files_keep_their_names() {
-        let api = "https://zenodo.org/api/records/7418555/files/scc_34_nz20.tif/content";
-        assert_eq!(file_part(api), "scc_34_nz20.tif");
-        assert_eq!(file_part("https://example.org/a/content"), "content");
-        assert_eq!(file_part("s3://b/k/a.svs"), "a.svs");
+    fn archives_of_published_data_stream() {
+        assert!(is_stream_url(
+            "https://zenodo.org/records/7418555/files/scc_34_nz20.tif"
+        ));
+        assert!(!is_stream_url("https://zenodo.org.example.org/records/1"));
+        assert!(!is_stream_url("https://example.org/a.tif"));
     }
 
     #[test]

@@ -41,7 +41,7 @@ impl std::fmt::Display for FetchError {
 impl FetchError {
     /// An answer from the source: a refusal (4xx) is about the file, except
     /// being asked to slow down; anything else is the connection's fault.
-    fn from_source(e: String) -> Self {
+    pub(crate) fn from_source(e: String) -> Self {
         let refused = e
             .split("http status: 4")
             .nth(1)
@@ -104,7 +104,7 @@ fn encode(k: &str) -> String {
 /// not answer still fails.
 ///
 /// Shared, so the many small files of a scan reuse their connections.
-fn download_agent() -> ureq::Agent {
+pub(crate) fn download_agent() -> ureq::Agent {
     use std::time::Duration;
     static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     AGENT
@@ -245,6 +245,7 @@ pub fn verify(path: &Path, row: &LockRow) -> Result<String, String> {
     let got = match kind {
         "md5" => hash::<Md5>(path)?,
         "sha256" => hash::<Sha256>(path)?,
+        "crc32" => crc32(path)?,
         _ => return Ok("size".into()),
     };
     if !got.eq_ignore_ascii_case(want) {
@@ -254,6 +255,14 @@ pub fn verify(path: &Path, row: &LockRow) -> Result<String, String> {
         ));
     }
     Ok(format!("size+{kind}"))
+}
+
+/// The checksum a zip archive keeps of each file.
+fn crc32(path: &Path) -> Result<String, String> {
+    let f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut r = flate2::CrcReader::new(std::io::BufReader::with_capacity(1 << 20, f));
+    std::io::copy(&mut r, &mut std::io::sink()).map_err(|e| e.to_string())?;
+    Ok(format!("{:08x}", r.crc().sum()))
 }
 
 fn hash<D: Digest>(path: &Path) -> Result<String, String> {
@@ -314,6 +323,10 @@ pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOut
         });
     }
     let part = dir.join(format!("{name}.part"));
+    if let Some((zip, member)) = crate::zipped::split(&row.url) {
+        crate::zipped::unpack(zip, member, &part, w)?;
+        return keep(row, &part, dest);
+    }
     let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     let url = https(&row.url).map_err(FetchError::File)?;
     let agent = download_agent();
@@ -368,18 +381,24 @@ pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOut
     }
     out.sync_all().map_err(|e| disk(&part, e))?;
     drop(out);
-    let checked = match verify(&part, row) {
+    keep(row, &part, dest)
+}
+
+/// Check a finished download, and give it its name.
+fn keep(row: &LockRow, part: &Path, dest: PathBuf) -> Result<FetchOutcome, FetchError> {
+    let checked = match verify(part, row) {
         Ok(c) => c,
         Err(e) => {
             // A wrong size may be a dropped connection: keep it to resume.
             // A wrong checksum is bad data: remove it.
             if !e.contains("bytes, the lock says") {
-                let _ = std::fs::remove_file(&part);
+                let _ = std::fs::remove_file(part);
             }
             return Err(FetchError::File(e));
         }
     };
-    std::fs::rename(&part, &dest).map_err(|e| disk(&dest, e))?;
+    std::fs::rename(part, &dest)
+        .map_err(|e| FetchError::Disk(format!("{}: {e}", dest.display())))?;
     Ok(FetchOutcome {
         path: dest,
         downloaded: true,
