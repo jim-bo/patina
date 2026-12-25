@@ -180,7 +180,8 @@ may not fit in 40 GB.
 **What was tried.** The recipe's code with a tiny network, on processors: on two machines of a test
 cluster, stopped by Slurm on the way, it ended with exactly the network of a run in one go
 (`scripts/openmidnight-test.sh`). In Patina, a random network of the recipe's kind gives its numbers
-to 0.000002. **Not tried: any GPU, the full-size network, and so whether the model gets as good as the
+to 0.000002. **Not tried: any GPU, the full-size network, the download of
+Meta's weights, and so whether the model gets as good as the
 published one.**
 
 ## 4. Use the model
