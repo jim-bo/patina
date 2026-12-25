@@ -43,6 +43,11 @@ pub struct Cut {
     pub pixel_size_um: f64,
     /// The part of a tile that has to be tissue.
     pub min_tissue: f64,
+    /// Draw from every level of a slide's pyramid as it is stored, and at any
+    /// place, as Midnight and OpenMidnight do. `runs` then only say where the
+    /// tissue is, and a tile counts if it has the colours of [`stained`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub every_level: bool,
 }
 
 /// One slide to make a set of.
@@ -78,15 +83,28 @@ pub struct SetSlide {
     /// Tiles with tissue, as `[row, first column, how many]` of the grid of
     /// tiles that starts at the slide's corner.
     pub runs: Vec<[u32; 3]>,
+    /// Level-0 pixels a pixel of each level covers, where tiles are drawn
+    /// from every level.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<f64>,
 }
 
 impl SetSlide {
+    /// What is drawn from: its tiles, or its levels.
     pub fn tiles(&self) -> u64 {
+        match self.levels.len() {
+            0 => self.cells(),
+            n => n as u64,
+        }
+    }
+
+    /// Places of the grid that have tissue.
+    fn cells(&self) -> u64 {
         self.runs.iter().map(|r| u64::from(r[2])).sum()
     }
 
-    /// The corner of its `k`th tile, level-0 pixels.
-    fn corner(&self, mut k: u64) -> Option<[f64; 2]> {
+    /// The corner of the `k`th place of the grid, level-0 pixels.
+    fn grid_corner(&self, mut k: u64) -> Option<[f64; 2]> {
         for [row, from, n] in &self.runs {
             if k < u64::from(*n) {
                 let col = f64::from(*from) + k as f64;
@@ -154,6 +172,17 @@ fn slide_of(entry: &Entry, cut: &Cut, open: &Open) -> Result<SetSlide> {
     if runs.is_empty() {
         return Err("no tissue found".into());
     }
+    let mut levels = Vec::new();
+    if cut.every_level {
+        // A level that is smaller than a tile has nothing to choose from.
+        let fits = |n: u64| n >= cut.tile as u64;
+        let all = info.levels.iter();
+        let all = all.filter(|l| fits(l.width) && fits(l.height));
+        levels.extend(all.map(|l| l.downsample));
+    }
+    if cut.every_level && levels.is_empty() {
+        return Err("it is smaller than a tile".into());
+    }
     Ok(SetSlide {
         id: entry.id.clone(),
         uri: entry.uri.clone(),
@@ -163,6 +192,7 @@ fn slide_of(entry: &Entry, cut: &Cut, open: &Open) -> Result<SetSlide> {
         size: [info.width(), info.height()],
         side,
         runs,
+        levels,
     })
 }
 
@@ -323,6 +353,33 @@ fn shuffled(n: u64, key: u64, mut i: u64) -> u64 {
     }
 }
 
+/// Whether more than 60% of a tile has the colours of stained tissue: hue 180
+/// to 360 degrees, a saturation of at least 8 and a brightness of at least 103
+/// of 255. The numbers are Midnight's (Karasikov et al. 2025), counted as
+/// OpenCV does.
+fn stained(rgb: &[u8]) -> bool {
+    let is = |p: &&[u8]| {
+        let [r, g, b] = [p[0], p[1], p[2]].map(i32::from);
+        let (most, least) = (r.max(g).max(b), r.min(g).min(b));
+        let range = most - least;
+        if most < 103 || (255.0 * f64::from(range) / f64::from(most)).round() < 8.0 {
+            return false;
+        }
+        let part = |a: i32, b: i32| 30.0 * f64::from(a - b) / f64::from(range);
+        let half = if most == r {
+            part(g, b)
+        } else if most == g {
+            60.0 + part(b, r)
+        } else {
+            120.0 + part(r, g)
+        };
+        let half = half.round();
+        half < 0.0 || half >= 90.0
+    };
+    let tissue = rgb.chunks_exact(3).filter(is).count();
+    tissue as f64 > 0.6 * (rgb.len() / 3) as f64
+}
+
 /// Which tile each step draws. Nothing is drawn a second time before all
 /// others of its kind were drawn once.
 pub struct Order {
@@ -410,7 +467,8 @@ pub struct Steps {
 /// Write the tiles of `steps` to `out` until the reader closes it.
 ///
 /// First a line of JSON about the stream. Then for each tile its step (u64),
-/// slide number in the set (u32), tile number (u32), whether it was read
+/// slide number in the set (u32), tile number (u32; the level, where tiles
+/// are drawn from every level), whether it was read
 /// (u32, 1 or 0) and a length (u32), little-endian, and as many bytes: the
 /// pixels, row by row as RGB, or why they could not be read. Trainers skip
 /// those tiles, so one damaged slide doesn't end a run of days.
@@ -435,7 +493,8 @@ pub fn stream(
     let tile = set.cut.tile;
     let head = json!({
         "set": set.id, "data": set.data, "tile": tile, "channels": 3,
-        "pixel_size_um": set.cut.pixel_size_um, "tiles": order.total(),
+        "pixel_size_um": (!set.cut.every_level).then_some(set.cut.pixel_size_um),
+        "tiles": order.total(),
         "slides": set.slides.iter().map(|s| json!({
             "id": s.id, "group": s.group,
         })).collect::<Vec<_>>(),
@@ -451,7 +510,11 @@ pub fn stream(
         } else {
             order.at(step)
         };
-        let made = slides.pixels(slide, k);
+        let made = if set.cut.every_level {
+            slides.anywhere(slide, k, mix(order.seed ^ mix(step)))
+        } else {
+            slides.pixels(slide, k)
+        };
         let (ok, bytes) = match made {
             Ok(b) => (1u32, b),
             Err(why) => (0, why.into_bytes()),
@@ -535,12 +598,50 @@ impl Slides<'_> {
         let slide = &self.set.slides[n as usize];
         let e = |e: String| format!("{}: {e}", slide.id);
         let source = self.source(n).map_err(e)?;
-        let [x, y] = slide.corner(k).ok_or("no such tile")?;
+        let [x, y] = slide.grid_corner(k).ok_or("no such tile")?;
         let tile = self.set.cut.tile;
         let down = slide.side / tile as f64;
         let image = read_region(source.as_ref(), x, y, tile, tile, down, Bands::All, 255.0);
         let image = image.map_err(|x| e(x.to_string()))?;
         Ok(image.data.iter().map(|v| v.round() as u8).collect())
+    }
+
+    /// A tile at a place that follows from `key`, from level `k` as it is
+    /// stored. Where that level has no place with enough tissue, from the
+    /// next one.
+    fn anywhere(&self, n: u32, k: u64, mut key: u64) -> Result<Vec<u8>> {
+        /// Places to try in a level.
+        const TRIES: usize = 50;
+        let slide = &self.set.slides[n as usize];
+        let e = |e: String| format!("{}: {e}", slide.id);
+        let source = self.source(n).map_err(e)?;
+        let tile = self.set.cut.tile;
+        let mut draw = || {
+            key = mix(key);
+            key as f64 / 2f64.powi(64)
+        };
+        for l in 0..slide.levels.len() {
+            let down = slide.levels[(k as usize + l) % slide.levels.len()];
+            // Whole pixels of that level, all of them on the slide.
+            let most = slide.size.map(|v| (v as f64 / down).floor() - tile as f64);
+            for _ in 0..TRIES {
+                let cell = (draw() * slide.cells() as f64) as u64;
+                let corner = slide.grid_corner(cell).ok_or("no such place")?;
+                let at: [f64; 2] = std::array::from_fn(|i| {
+                    let middle = (corner[i] + draw() * slide.side) / down;
+                    let from = (middle - tile as f64 / 2.0).round();
+                    from.min(most[i]).max(0.0) * down
+                });
+                let [x, y] = at;
+                let image = read_region(source.as_ref(), x, y, tile, tile, down, Bands::All, 255.0);
+                let image = image.map_err(|x| e(x.to_string()))?;
+                let pixels: Vec<u8> = image.data.iter().map(|v| v.round() as u8).collect();
+                if stained(&pixels) {
+                    return Ok(pixels);
+                }
+            }
+        }
+        Err(e("no place with enough stained tissue found".into()))
     }
 }
 
@@ -559,6 +660,7 @@ mod tests {
             size: [1000, 1000],
             side: 10.0,
             runs: vec![[0, 2, tiles[0]], [3, 0, tiles[1]]],
+            levels: Vec::new(),
         }
     }
 
@@ -570,6 +672,7 @@ mod tests {
                 tile: 64,
                 pixel_size_um: 4.0,
                 min_tissue: 0.25,
+                every_level: false,
             },
             data: "public".into(),
             slides,
@@ -641,6 +744,7 @@ mod tests {
             tile: 64,
             pixel_size_um: 4.0,
             min_tissue: 0.25,
+            every_level: false,
         };
         let make = |e: &[Entry]| {
             TrainingSet::freeze(e, cut, 0.3, "public", &source, &|_| {})
@@ -690,6 +794,81 @@ mod tests {
     }
 
     #[test]
+    fn stained_tissue_is_told_as_opencv_does() {
+        let all = |c: [u8; 3]| stained(&c.repeat(100));
+        assert!(all([215, 130, 175]) && all([150, 110, 190]));
+        // Glass, a brown pigment (hue 13), a green pen, and too dark.
+        assert!(!all([243, 243, 243]) && !all([150, 90, 60]));
+        assert!(!all([60, 160, 80]) && !all([60, 30, 90]));
+        let mut part = [215, 130, 175].repeat(60);
+        part.extend([243u8; 3].repeat(40));
+        assert!(!stained(&part), "60% is not more than 60%");
+        part[180..183].copy_from_slice(&[215, 130, 175]);
+        assert!(stained(&part));
+    }
+
+    #[test]
+    fn every_level_is_drawn_from_equally_and_where_there_is_tissue() {
+        let open = |_: &str| -> Result<Arc<dyn TileSource>> {
+            Ok(Arc::new(SyntheticSource::new(12_000, 9_000, 512)))
+        };
+        let entries = ["a", "b"].map(|id| Entry {
+            id: id.into(),
+            uri: "x".into(),
+            ..Entry::default()
+        });
+        let cut = Cut {
+            tile: 64,
+            pixel_size_um: 4.0,
+            min_tissue: 0.25,
+            every_level: true,
+        };
+        let freeze = |cut| {
+            let made = TrainingSet::freeze(&entries, cut, 0.0, "public", &open, &|_| {});
+            made.unwrap().0
+        };
+        let set = freeze(cut);
+        let levels = set.slides[0].levels.len() as u64;
+        assert!(levels >= 3 && set.tiles(false) == 2 * levels);
+        // Sets of one pixel size keep the ids they had before levels existed.
+        let plain = json!(freeze(Cut {
+            every_level: false,
+            ..cut
+        }))
+        .to_string();
+        assert!(!plain.contains("level"));
+
+        let read = |start, end| {
+            let order = Order::new(&set, false, Balance::Tiles, 3).unwrap();
+            let mut out = Vec::new();
+            let steps = Steps {
+                start,
+                end: Some(end),
+                rank: 0,
+                world: 1,
+            };
+            stream(&set, &order, false, steps, &open, &mut out).unwrap();
+            let head = out.iter().position(|b| *b == b'\n').unwrap() + 1;
+            let records = out[head..].chunks_exact(24 + 64 * 64 * 3);
+            assert!(records.remainder().is_empty());
+            records.map(<[u8]>::to_vec).collect::<Vec<_>>()
+        };
+        let n = 10 * 2 * levels;
+        let all = read(0, n);
+        assert_eq!(read(17, n), all[17..], "it goes on where it was");
+        let mut drawn = HashMap::new();
+        for r in &all {
+            *drawn.entry(r[8..16].to_vec()).or_insert(0) += 1;
+            assert!(stained(&r[24..]));
+        }
+        assert!(drawn.len() as u64 == 2 * levels && drawn.values().all(|n| *n == 10));
+        let mut places: Vec<_> = all.iter().map(|r| &r[24..]).collect();
+        places.sort_unstable();
+        places.dedup();
+        assert!(places.len() as u64 > n * 9 / 10, "{} places", places.len());
+    }
+
+    #[test]
     fn a_stream_goes_on_where_it_was_and_splits_between_processes() {
         let real = SyntheticSource::new(4000, 3000, 512);
         let open = |uri: &str| -> Result<Arc<dyn TileSource>> {
@@ -707,6 +886,7 @@ mod tests {
             tile: 64,
             pixel_size_um: 4.0,
             min_tissue: 0.25,
+            every_level: false,
         };
         let (mut set, _) =
             TrainingSet::freeze(&entries, cut, 0.0, "public", &open, &|_| {}).unwrap();
@@ -741,7 +921,7 @@ mod tests {
         // The pixels are the slide's.
         let (_, slide, tile, ok, pixels) = &all[10];
         let [x, y] = set.slides[*slide as usize]
-            .corner(u64::from(*tile))
+            .grid_corner(u64::from(*tile))
             .unwrap();
         let down = set.slides[0].side / 64.0;
         let t = read_region(&real, x, y, 64, 64, down, Bands::All, 255.0).unwrap();

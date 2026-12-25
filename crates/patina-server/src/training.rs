@@ -25,6 +25,10 @@ or no) the list says who is held out, as published test sets do.
   --tile N         tile side in pixels (default 224)
   --pixel-size UM  microns per pixel (default 0.5)
   --min-tissue F   the part of a tile that has to be tissue (default 0.25)
+  --every-level    draw tiles at any place and from every level of the slides as
+                   stored, as Midnight and OpenMidnight do, where more than 60%
+                   has the colours of stained tissue. --pixel-size and
+                   --min-tissue then only say how tissue is looked for
   --held-out F     the part of the patients held out for testing (default 0.1)";
 
 pub const TILES_USAGE: &str = "\
@@ -168,7 +172,7 @@ pub fn set(args: &[String]) -> Result<()> {
         "min-tissue",
         "held-out",
     ];
-    let o = Options::read(args, &known, &[], SET_USAGE)?;
+    let o = Options::read(args, &known, &["every-level"], SET_USAGE)?;
     let need = |name: &str| {
         let v = o.get(name).map(PathBuf::from);
         v.ok_or_else(|| format!("--{name} is needed\n\n{SET_USAGE}"))
@@ -180,6 +184,7 @@ pub fn set(args: &[String]) -> Result<()> {
         tile: o.number("tile")?.unwrap_or(224),
         pixel_size_um: o.number("pixel-size")?.unwrap_or(0.5),
         min_tissue: o.number("min-tissue")?.unwrap_or(0.25),
+        every_level: o.get("every-level").is_some(),
     };
     let part = o.number("held-out")?.unwrap_or(0.1);
     let all = entries.len();
@@ -201,8 +206,9 @@ pub fn set(args: &[String]) -> Result<()> {
         );
     }
     let slides = |held: bool| set.slides.iter().filter(|s| s.held_out == held).count();
+    let what = if cut.every_level { "levels" } else { "tiles" };
     println!(
-        "{}: {} tiles of {} slides to train on, {} of {} held out, {} data",
+        "{}: {} {what} of {} slides to train on, {} of {} held out, {} data",
         set.id,
         set.tiles(false),
         slides(false),
