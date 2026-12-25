@@ -106,6 +106,34 @@ The server image (`ghcr.io/jim-bo/patina-server`, built at each release) has
 with `patina-server worker exec --job ID`. It is built without GPU support;
 a CUDA build needs `--features cuda` (see [analysis.md](analysis.md#on-a-gpu)).
 
+## Trying out a cluster
+
+```sh
+patina-server compute check --slurm --spool /shared/patina/spool \
+  --storage /shared/patina/storage.toml --device cuda \
+  --sbatch-args "--partition gpu --gres gpu:1" \
+  --wrap-with "apptainer exec --nv /shared/patina/patina.sif"
+```
+
+Run it on a login node, with the options that real work gets. It submits four
+small jobs, waits for them (half an hour at most, `--wait`), and says whether
+
+- jobs can be submitted and cancelled;
+- the GPU calculates, and gets the same numbers as the processor;
+- each storage location can be read from there, and how fast. The first file it
+  finds may already be in the machine's memory, which makes it look faster;
+- a program that Slurm tells to stop hears of it, in its container too, and is
+  started again later;
+- two machines can talk to each other, which training on several needs. This is
+  plain TCP: a cluster's faster network, if it has one, is not measured;
+- with `--server URL`, the machines reach the Patina server.
+
+The report, `compute-check.md`, has no names, paths or addresses in it, so it can
+be shared. The reasons for what did not work can hold those, and are only on your
+screen. The jobs' logs stay in the spool folder.
+
+Without `--slurm` it tries out the computer it runs on.
+
 ## Writing a launcher
 
 In Rust, implement `patina_server::launcher::Launcher` and pass it to
@@ -155,7 +183,8 @@ the examples.
 2. the API token is in no file the launcher wrote;
 3. a job that ends without results fails, with the end of its log;
 4. for backends with a queue, cancelling a queued job cancels it on the
-   backend.
+   backend;
+5. with `--stay`, one backend job does several of the server's jobs.
 
 They run against child processes always, and against Slurm with
 `PATINA_TEST_SLURM=1` (after `scripts/slurm-test-cluster.sh`). A new

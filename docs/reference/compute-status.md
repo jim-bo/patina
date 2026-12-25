@@ -11,7 +11,7 @@ The implementer's guide is [docs/compute.md](../compute.md).
 |---|---|---|
 | I1, I2 | Storage locations (`loc://`, posix and S3 with SigV4), tested against Versity S3 Gateway | 181 |
 | I3 | Durable jobs (`jobs.db`), the worker claim/lease protocol, `patina-server worker` | 186 |
-| I4 | Slurm through `sbatch` (`worker --slurm`), one-node test cluster in CI | 186 |
+| I4 | Slurm through `sbatch` (`worker --slurm`), test cluster in CI | 186 |
 | I5 | Placement: `jobs = "server" \| "worker" \| "auto"`, `GET /api/v1/workers` | 201 |
 | GPU | `--device cpu\|cuda[:N]\|metal`, `cuda`/`metal` features. Tried on one NVIDIA L4: StarDist, Cellpose-SAM and embedding agree with the processor; training runs, stops and goes on | 208 |
 | C1 | `Launcher` trait and `drive()`; Slurm is one launcher; `worker --processes` is a second; conformance tests in `tests/launchers.rs` | 222 |
@@ -20,8 +20,9 @@ The implementer's guide is [docs/compute.md](../compute.md).
 | Steps and runs | Measuring, slide QC and the PHI check on workers as well as detection; one step over many slides in batches, which skip finished slides (`crates/patina-server/src/steps.rs`) | 536 |
 | Data tags | Data classes on locations and slides decide which compute may have them; movement log (`governance.rs`) | 536 |
 | Nearer copies | Workers read slides from a mirror, or copy them to scratch first (`patina-slide/src/near.rs`) | 536 |
-| Embedding | Whole slides described by DINOv2 small, in Trident-style HDF5 files next to the slides (`patina-analysis/src/embed.rs`) | not opened yet |
-| Training | Frozen sets of tiles, a stream of them that resumes at any step, a small trainer, and the trained model as an encoder in Patina (`patina-analysis/src/training.rs`, `training/`) | not opened yet |
+| Embedding | Whole slides described by DINOv2 small, in Trident-style HDF5 files next to the slides (`patina-analysis/src/embed.rs`) | 536 |
+| Training | Frozen sets of tiles, a stream of them that resumes at any step, a small trainer, and the trained model as an encoder in Patina (`patina-analysis/src/training.rs`, `training/`) | 536 |
+| Clusters | Training on several machines through Slurm (`training/train.sbatch`), batch jobs that do many jobs (`worker --stay`), `patina-server compute check`. Tried on a test cluster only, without GPUs | PRNUM |
 
 The plan for what comes next is the
 [compute layer plan](https://claude.ai/artifact/1dkZbujcraDmxAsgYqXvtV): GPUs,

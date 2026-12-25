@@ -190,7 +190,17 @@ batch job reports its own progress. A batch job that ends without sending
 results fails the Patina job, with the end of its log. `--max-jobs` (default
 4) caps how many batch jobs are submitted at once.
 
-`scripts/slurm-test-cluster.sh` starts a one-node Slurm cluster on an Ubuntu
+Each batch job waits in the queue and loads its models anew. With `--stay 100`, a
+batch job that is done takes the server's next one itself, for up to 100 minutes
+after it started. It only takes one if there is time for the longest it has had so
+far, and ends when there is nothing left to do or one fails. Keep the number well
+below Slurm's `--time`. A job that Slurm stops all the same is handed out again,
+and [goes on](compute.md#steps-batches-and-runs) after the slides it finished.
+
+Before the first use, let [`patina-server compute check`](compute.md#trying-out-a-cluster)
+try the cluster out.
+
+`scripts/slurm-test-cluster.sh` starts a Slurm cluster of two machines on an Ubuntu
 computer, and `PATINA_TEST_SLURM=1 cargo test -p patina-server --test launchers`
 runs the launcher conformance tests through it. CI does both.
 
@@ -201,7 +211,7 @@ another batch system or cloud, and how to say which compute may run which
 data (`[[jobs.compute]]`), is in [compute.md](compute.md).
 
 For GPU nodes, build the worker with `--features cuda` and add `--device
-cuda` (passed on to each batch job), `--gres gpu:1` in `--sbatch-args`, and
+cuda` (passed on to each batch job; the login node needs no GPU), `--gres gpu:1` in `--sbatch-args`, and
 `--nv` in an Apptainer `--wrap-with`; see
 [analysis.md](analysis.md#on-a-gpu).
 

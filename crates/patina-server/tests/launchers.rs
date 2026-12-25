@@ -16,9 +16,11 @@
 //!    it, and the movement log says so.
 //! 8. A worker far from the slides copies them nearer, where it may.
 //! 9. One backend job goes on with the next Patina jobs, where it may stay.
+//! 10. `patina-server compute check` reports what a cluster can do.
+//! 11. A login node without a GPU can hand out jobs that use one.
 //!
 //! They run against the child-process launcher always, and against Slurm
-//! when `PATINA_TEST_SLURM` is set (a one-node test cluster from
+//! when `PATINA_TEST_SLURM` is set (the test cluster from
 //! `scripts/slurm-test-cluster.sh`). A new launcher adds a case here.
 //!
 //! Also here: `worker exec --job ID`, the way a cloud batch job with no
@@ -405,6 +407,98 @@ fn one_job_does_many(site: &Site, backend: &str, make: &dyn Fn(LaunchOptions) ->
     assert_eq!(logs.count(), 1, "{backend}: one job did it all");
 }
 
+/// 10. `compute check` finds what works here and what does not, and its
+///     report gives away no names.
+fn the_check_tells(site: &Site) {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = dir.path().join("storage.toml");
+    let missing = "[[storage]]\nname = \"attic\"\nkind = \"posix\"\nroot = \"/not/there\"\n";
+    let there = std::fs::read_to_string(&site.storage).unwrap();
+    std::fs::write(&storage, format!("{there}\n{missing}")).unwrap();
+    // Slurm waits two minutes before it runs a job a second time.
+    let done = Arc::new(AtomicBool::new(false));
+    let stop = done.clone();
+    let hurry = std::thread::spawn(move || {
+        let queued = ["-h", "-n", "patina-check-stop", "-t", "PD", "-o", "%i"];
+        while !stop.load(Ordering::Relaxed) {
+            let ids = std::process::Command::new("squeue").args(queued).output();
+            for id in String::from_utf8_lossy(&ids.unwrap().stdout).lines() {
+                let _ = std::process::Command::new("scontrol")
+                    .args(["update", &format!("jobid={id}"), "StartTime=now"])
+                    .status();
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_patina-server"))
+        .args(["compute", "check", "--slurm", "--wait", "4", "--server"])
+        .arg(&site.url)
+        .arg("--spool")
+        .arg(dir.path().join("spool"))
+        .arg("--storage")
+        .arg(&storage)
+        .arg("--out")
+        .arg(dir.path().join("report.md"))
+        .output()
+        .unwrap();
+    done.store(true, Ordering::Relaxed);
+    hurry.join().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    let report = std::fs::read_to_string(dir.path().join("report.md")).expect(&said);
+    let line = |what: &str| {
+        let line = report.lines().find(|l| l.contains(what));
+        line.unwrap_or_else(|| panic!("{what}: {report}"))
+    };
+    for works in [
+        "Submit a job",
+        "Cancel a job",
+        "Run a job on a machine",
+        "The machine calculates",
+        "reaches the Patina server",
+        "storage place 1 (posix)",
+        "go on later",
+        "Two machines talk",
+    ] {
+        assert!(line(works).starts_with("| yes |"), "{report}\n{said}");
+    }
+    assert!(
+        line("storage place 2").starts_with("| **no** |"),
+        "{report}"
+    );
+    assert!(!out.status.success(), "one thing did not work");
+    assert!(said.contains("attic"), "the screen says which: {said}");
+    let folder = dir.path().display().to_string();
+    for private in [
+        "attic",
+        "cluster:",
+        "/not/there",
+        "127.0.0.1",
+        "node1",
+        &folder,
+    ] {
+        assert!(!report.contains(private), "{private}: {report}");
+    }
+}
+
+/// 11. A login node has no GPU: the device is the batch jobs' (issue 549).
+fn the_login_node_needs_no_gpu(site: &Site) {
+    let start = |device: &str| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_patina-server"))
+            .args(["worker", "--slurm", "--once", "--device", device])
+            .args(["--server", "http://127.0.0.1:9", "--storage"])
+            .arg(&site.storage)
+            .env("PATINA_TOKEN", "none")
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    // As far as asking the server for a job, which is not there.
+    let said = start("cuda");
+    assert!(said.contains("/worker/claim"), "{said}");
+    let said = start("tpu");
+    assert!(said.contains("use cpu, cuda"), "{said}");
+}
+
 /// 6. A worker that stops half-way loses one slide's work: the next one is
 ///    told which slides are finished. And a run leaves out what is done.
 fn a_batch_goes_on(site: &Site) {
@@ -579,6 +673,7 @@ fn launchers_conform() {
     many_slides(&site, "process", &|| Launch::Processes(launch()));
     one_job_does_many(&site, "process", &Launch::Processes);
     a_batch_goes_on(&site);
+    the_login_node_needs_no_gpu(&site);
 
     // `worker exec --job ID`: a claimed job run with only the environment,
     // as a cloud batch job runs it.
@@ -652,6 +747,7 @@ fn launchers_conform() {
                 launch: l,
             })
         });
+        the_check_tells(&site);
         // 4. A job held in Slurm's queue is cancelled there when the Patina
         // job is cancelled.
         let spool = tempfile::tempdir().unwrap();

@@ -5,8 +5,8 @@
 #     native DICOM store (crates/patina-dicom-store/tests/side_by_side.rs).
 #     A private instance with scripts/orthanc-test.json, not the service the
 #     package starts;
-#   - a one-node Slurm cluster (scripts/slurm-test-cluster.sh), for the
-#     --slurm worker test;
+#   - a Slurm cluster of two machines (scripts/slurm-test-cluster.sh), for the
+#     --slurm worker test and for training;
 #   - MongoDB on port 27017, for the records kept as documents
 #     (crates/patina-server/tests/records.rs). One machine as a replica set,
 #     because its transactions need one. Firestore speaks the same protocol.

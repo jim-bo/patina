@@ -646,11 +646,19 @@ pub fn main(args: &[String]) -> Result<(), String> {
     }
     let storage = storage.ok_or_else(|| format!("--storage is needed\n\n{USAGE}"))?;
     // The device is opened here, before any job, so a worker asked for a
-    // GPU it cannot use stops at once rather than fail every job.
-    if let Some(d) = &device {
-        patina_analysis::device::choose(d)?;
-    }
-    let device = patina_analysis::device::describe();
+    // GPU it cannot use stops at once rather than fail every job. With Slurm
+    // it is the batch jobs' device: a login node has no GPU to open.
+    let device = match device {
+        Some(d) if slurm => {
+            patina_analysis::device::parse(&d)?;
+            d
+        }
+        Some(d) => {
+            patina_analysis::device::choose(&d)?;
+            patina_analysis::device::describe()
+        }
+        None => patina_analysis::device::describe(),
+    };
     let token = std::env::var("PATINA_TOKEN")
         .map_err(|_| "set PATINA_TOKEN to the worker account's API token".to_owned())?;
     let locations = patina_slide::locations::load_file(&storage).map_err(|e| e.to_string())?;

@@ -39,10 +39,20 @@ if [ -n "${SLURM_CPUS_PER_TASK:-}" ]; then
 fi
 
 echo "== $(date -u +%FT%TZ) job $SLURM_JOB_ID, start $((${SLURM_RESTART_COUNT:-0} + 1)): $SLURM_NTASKS processes on $SLURM_JOB_NUM_NODES machines"
-# If one process fails, the others would wait for it.
-srun --kill-on-bad-exit=1 bash -c '
+# If one process fails, the others would wait for it for ever, so it ends them.
+# Not with --kill-on-bad-exit: to that, code 75 is a failure too, and the first
+# process to stop in good order would take the others down with it.
+# The trap keeps the shell for as long as its program needs to stop.
+srun bash -c '
   export RANK=$SLURM_PROCID WORLD_SIZE=$SLURM_NTASKS LOCAL_RANK=$SLURM_LOCALID
-  exec "$@"' patina "$@"
+  trap : TERM
+  "$@"
+  code=$?
+  if [ $code != 0 ] && [ $code != 75 ]; then
+    echo "== process $RANK failed with code $code" >&2
+    scancel --signal=KILL "$SLURM_JOB_ID.$SLURM_STEP_ID"
+  fi
+  exit $code' patina "$@"
 code=$?
 if [ $code = 75 ]; then
   echo "== stopped early; asking Slurm to queue the job again"

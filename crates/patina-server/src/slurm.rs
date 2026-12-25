@@ -30,7 +30,7 @@ pub struct Slurm {
     pub opts: SlurmOptions,
 }
 
-fn quote(s: &str) -> String {
+pub(crate) fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
@@ -102,7 +102,7 @@ impl Launcher for Slurm {
 }
 
 /// Slurm's state for a job, or `None` once it has left the queue.
-fn state(slurm: &str) -> Option<String> {
+pub(crate) fn state(slurm: &str) -> Option<String> {
     let out = Command::new("squeue")
         .args(["-h", "-j", slurm, "-o", "%T"])
         .output()
