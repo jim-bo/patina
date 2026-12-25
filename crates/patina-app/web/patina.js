@@ -6,7 +6,8 @@
 //   ready                 Promise, resolves once the viewer runs
 //   instructions()        how an agent should use the tools
 //   tools()               MCP tool list: name, title, description,
-//                         inputSchema, annotations, command, menu
+//                         inputSchema, annotations, command, menu; on a
+//                         view-only site, only what a visitor can use
 //   call(name, args)      run a tool: MCP tools/call result
 //                         ({content, structuredContent?, isError?})
 //   run(commandId, args)  run a registry command by id ("view.set"); the
@@ -41,14 +42,80 @@
 
   const parse = (text) => JSON.parse(text);
 
+  /// The server or site behind the page; null when nothing answers.
+  const site = fetch("/api/v1/server").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  /// On a site with published slides (patina.bio): find.js, and whether
+  /// the person can only look.
+  let finder = null;
+  let visiting = false;
+
   async function call(name, args = {}) {
     await ready;
+    if (finder && name === finder.FIND.name) return answer(() => finder.findSlides(args ?? {}));
+    if (finder && name === finder.OPEN.name) return openSlide(args ?? {});
     if (name === "screenshot" && args?.window === true && !args.region && shellMode()) return pageShot(args);
     return viewerCall(name, args);
   }
 
   async function viewerCall(name, args) {
     return parse(await bindings.patina_call(name, JSON.stringify(args ?? {})));
+  }
+
+  /// What `f` resolves to, as an MCP result.
+  async function answer(f) {
+    try {
+      const v = await f();
+      return { content: [{ type: "text", text: JSON.stringify(v) }], structuredContent: v };
+    } catch (e) {
+      return { content: [{ type: "text", text: String(e?.message || e) }], isError: true };
+    }
+  }
+
+  /// open_slide: the viewer's own commands, one after the other, so the
+  /// person is asked once and in the usual way (AI-4 in docs/design.md).
+  async function openSlide({ project, slide, scan }) {
+    const steps = [];
+    let there;
+    try {
+      if (!slide === !scan) throw new Error("give project and slide, or scan, as find_slides lists them");
+      if (scan) {
+        const s = await finder.scan(scan);
+        if (!s) throw new Error(`there is no scan ${scan} here; find_slides lists them`);
+        steps.push(["series_open", s.open]);
+        there = finder.link(s);
+      } else {
+        const now = pageState()?.place;
+        project ??= now?.project;
+        if (!project) throw new Error("say which project the slide is in, as find_slides lists it");
+        if (now?.project !== project) steps.push(["server_open_project", { server: location.origin, project }]);
+        steps.push(["project_open_slide", { slide: String(slide) }]);
+        there = finder.link({ project, slide });
+      }
+    } catch (e) {
+      return { content: [{ type: "text", text: e.message }], isError: true };
+    }
+    for (const [name, args] of steps) {
+      const r = await viewerCall(name, args);
+      if (r.isError || r.structuredContent?.moved === false) return r;
+    }
+    // The page around the canvas goes along with a slide by itself, but
+    // knows a scan by its address.
+    if (scan && shellMode()) location.hash = new URL(there).hash;
+    const shown = scan ? () => pageState()?.series?.loaded > 0 : () => pageState()?.slide && String(pageState().place?.slide) === String(slide);
+    for (let i = 0; i < 600 && !shown(); i++) await new Promise((r) => setTimeout(r, 50));
+    if (!shown()) return { content: [{ type: "text", text: "It is still opening. Call state_get in a moment to see whether it is there." }], isError: true };
+    // Published cells come after the slide: until they are in, everything
+    // that counts them says 0.
+    for (let i = 0; !scan && i < 300 && pageState()?.slide?.detections_loading; i++) await new Promise((r) => setTimeout(r, 50));
+    const { place, series, slide: on } = pageState();
+    return answer(() => ({
+      opened: true,
+      link: there,
+      ...(scan ? { slices: series.slices, slice: series.slice } : { name: place.slide_name, annotations: on?.annotations, cells: on?.detections_loading ? "still loading; state_get says when detections_loading is over" : on?.detections }),
+      next: scan
+        ? "series_state describes it, series_slice and series_window change what is shown, screenshot with window: true shows it."
+        : "state_get describes it, layers_list says what is drawn on it, screenshot shows it.",
+    }));
   }
 
   function toolName(id) {
@@ -67,10 +134,13 @@
     }
   }
 
+  /// Every tool this build has, usable here or not.
+  const allTools = () => (bindings ? parse(bindings.patina_tools()) : []);
+
   const patina = {
     ready,
-    instructions: () => (bindings ? bindings.patina_instructions() : ""),
-    tools: () => (bindings ? parse(bindings.patina_tools()) : []),
+    instructions: () => (!bindings ? "" : visiting ? finder.INSTRUCTIONS : bindings.patina_instructions()),
+    tools: () => [...(finder ? [finder.FIND, finder.OPEN] : []), ...allTools().filter((t) => t.visitor || !visiting)],
     call,
     run: async (id, args = {}) => unwrap(await call(toolName(id), args)),
     /// Run command `id` as the person, for a page's own controls (the HTML
@@ -201,15 +271,17 @@
   // ---- WebMCP ----
 
   /// What a WebMCP execute() returns: text for text results; the MCP
-  /// result object when it holds an image (screenshots).
+  /// result object when it holds an image (screenshots). A failure is
+  /// returned too, not thrown: Chrome tells the agent only "Tool execution
+  /// failed." of what is thrown, and the reason is what it needs.
   function forWebMcp(result) {
     const content = result.content || [];
-    if (result.isError) throw new Error(content.map((c) => c.text || "").join("\n") || "failed");
+    if (result.isError) return `Failed: ${content.map((c) => c.text || "").join("\n") || "no reason given"}`;
     if (content.some((c) => c.type !== "text")) return result;
     return content.map((c) => c.text).join("\n");
   }
 
-  /// Register every tool with the browser's model context, if it has one
+  /// Register the tools() with the browser's model context, if it has one
   /// (document.modelContext; navigator.modelContext in older builds and
   /// polyfills). Without it nothing happens: window.patina still works.
   async function registerWebMcp(tools) {
@@ -217,12 +289,7 @@
     if (!mc || typeof mc.registerTool !== "function") return 0;
     // Nobody can tell which AI the browser's agent is, so a server that
     // shows patient data only to AI it approved offers it nothing here.
-    try {
-      const r = await fetch("/api/v1/server");
-      if (r.ok && ["approved", "off"].includes((await r.json()).agents)) return 0;
-    } catch {
-      // No server behind the page (a published view-only site).
-    }
+    if (["approved", "off"].includes((await site)?.agents)) return 0;
     const done = [];
     for (const t of tools) {
       const tool = {
@@ -231,7 +298,8 @@
         description: t.description,
         inputSchema: t.inputSchema,
         annotations: { readOnlyHint: !!(t.annotations && t.annotations.readOnlyHint) },
-        execute: async (input) => forWebMcp(await call(t.name, input || {})),
+        execute: async (input) =>
+          forWebMcp(await call(t.name, input || {}).catch((e) => ({ isError: true, content: [{ type: "text", text: String(e?.message || e) }] }))),
       };
       try {
         done.push(Promise.resolve(mc.registerTool(tool)));
@@ -355,7 +423,7 @@
   const num = (v, digits = 3) => Number(Number(v).toPrecision(digits)).toLocaleString();
 
   function toolTitle(name) {
-    const t = patina.tools().find((t) => t.command === `tools.${name}`);
+    const t = allTools().find((t) => t.command === `tools.${name}`);
     return t ? t.title || name : name;
   }
 
@@ -756,9 +824,14 @@
     while (!bindings.patina_is_ready()) await new Promise((r) => setTimeout(r, 25));
     const loading = document.getElementById("patina-loading");
     if (loading) loading.hidden = true;
+    const s = await site;
+    if (s?.anonymous || s?.read_only || s?.public_site) {
+      finder = await import("/app/find.js").catch(() => null);
+      visiting = !!finder && !!(s.anonymous || s.read_only);
+    }
     const tools = patina.tools();
     resolveReady(patina);
-    buildCommands(tools);
+    buildCommands(allTools());
     const linked = shellMode() ? null : parsePlace(location.hash);
     if (linked?.project) restoring = true;
     watchPage();

@@ -58,7 +58,7 @@
   // The keys as this computer writes them.
   const FIND_KEYS = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K";
 
-  let { projects } = $props();
+  let { projects, forAgent = false } = $props();
   let canvas, root;
   let stage = $state({ w: 0, h: 0 });
   let opening = $state(false);
@@ -92,6 +92,11 @@
     if (!list) return "project";
     return list.length && !list.some((x) => String(x.id) === String(slide)) ? "slide" : null;
   }
+
+  // Before the first visit, for the browser's agent.
+  $effect(() => {
+    if (forAgent && canvas) startViewer(canvas).catch(() => {});
+  });
 
   // Start the wasm on first visit, then follow the address bar.
   $effect(() => {

@@ -153,7 +153,86 @@ pub const DESKTOP_ONLY: &[&str] = &[
     "server.sign-in-device",
 ];
 
-/// Commands as the MCP tool list, without the desktop-only ones.
+/// What an agent is offered on a view-only site (patina.bio), where nobody
+/// signs in and nothing can be changed: what a visitor can do there, and
+/// what reads the slide or scan on screen. A new command is left out until
+/// it is listed here. `web/patina.js` adds `find_slides` and `open_slide`,
+/// and `e2e/shell/view-only.mjs` calls every one.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub const VISITOR: &[&str] = &[
+    "state.get",
+    // The view, and what is drawn on the slide.
+    "view.set",
+    "view.fit",
+    "view.annotations",
+    "view.annotation-names",
+    "view.detections",
+    "view.qc-outlines",
+    "view.qc-blackout",
+    // How it looks.
+    "image.adjust",
+    "image.reset",
+    "image.auto-range",
+    "image.reset-channels",
+    "image.show-all-channels",
+    "image.hide-all-channels",
+    "image.set-channel",
+    "image.pixel",
+    "channels.views",
+    "channels.view",
+    // The published annotations and cells.
+    "layers.list",
+    "layers.describe",
+    "objects.get",
+    "objects.select",
+    "objects.classes",
+    "detections.summary",
+    "detections.table",
+    "detections.select",
+    "detections.show-class",
+    "multiplex.markers",
+    "multiplex.gating",
+    "multiplex.histogram",
+    "multiplex.counts",
+    "stats.summary",
+    "stats.histogram",
+    "stats.scatter",
+    "stats.class-means",
+    "selection.set",
+    "selection.get",
+    "selection.clear",
+    // The open project.
+    "project.info",
+    "project.list-slides",
+    "project.slide",
+    // Two slides at once.
+    "compare.layout",
+    "compare.open",
+    "compare.close",
+    "compare.view",
+    "compare.state",
+    "compare.link",
+    "compare.map-point",
+    "compare.overlay",
+    "compare.lens",
+    "registration.list",
+    "registration.show",
+    // Scans.
+    "series.state",
+    "series.slice",
+    "series.window",
+    "series.invert",
+    "series.zoom",
+    "series.show",
+    "series.choose",
+    "series.probe",
+    "series.marks",
+    "series.outlines",
+    "series.structure",
+];
+
+/// Commands as the MCP tool list, without the desktop-only ones. Those for
+/// a view-only site ([`VISITOR`]) say `visitor: true`.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub fn web_tools(commands: &[Value]) -> Vec<Value> {
     let commands: Vec<Value> = commands
@@ -171,6 +250,11 @@ pub fn web_tools(commands: &[Value]) -> Vec<Value> {
             t["command"] = c["id"].clone();
             t["menu"] = c["menu"].clone();
         }
+        // `screenshot` and `wait` have no command, and only look.
+        t["visitor"] = t["command"]
+            .as_str()
+            .is_none_or(|id| VISITOR.contains(&id))
+            .into();
     }
     tools
 }
@@ -656,6 +740,34 @@ mod tests {
         let t = tools.iter().find(|t| t["name"] == "view_set").unwrap();
         assert_eq!(t["command"], "view.set");
         assert_eq!(t["menu"], "View");
+    }
+
+    #[test]
+    fn a_view_only_site_offers_only_what_a_visitor_can_do() {
+        let r = crate::extensions::registry();
+        for id in VISITOR {
+            assert!(r.get(id).is_some(), "there is no command {id}");
+            assert!(
+                !DESKTOP_ONLY.contains(id) && !UI_ONLY.contains(id) && !crate::ask::permanent(id),
+                "{id} is not for a visitor"
+            );
+        }
+        let cmds: Vec<Value> = r
+            .commands()
+            .iter()
+            .map(patina_api::Command::describe_json)
+            .collect();
+        let tools = web_tools(&cmds);
+        let visitor: Vec<&str> = tools
+            .iter()
+            .filter(|t| t["visitor"] == true)
+            .filter_map(|t| t["name"].as_str())
+            .collect();
+        assert_eq!(visitor.len(), VISITOR.len() + 2);
+        for n in ["screenshot", "wait", "view_set"] {
+            assert!(visitor.contains(&n), "{n} missing");
+        }
+        assert!(!visitor.contains(&"objects_add"));
     }
 
     #[test]

@@ -21,3 +21,11 @@ cp "$out/shell/index.html" "$out/index.html"
 sed -i.bak 's#</head>#<meta name="patina:usage" content="/track.js"></head>#' "$out/index.html"
 rm "$out/index.html.bak"
 grep -q 'patina:usage' "$out/index.html" || { echo "no </head> in the shell's page" >&2; exit 1; }
+# WebMCP is a trial in Chrome, on for a site whose pages carry its token:
+# the front page's, here too.
+trial=$(grep -o '<meta http-equiv="origin-trial"[^>]*>' "$(dirname "$0")/../public/index.html") || { echo "no origin-trial token on the front page" >&2; exit 1; }
+for page in index.html classic.html; do
+  sed -i.bak "s#</head>#$trial</head>#" "$out/$page"
+  rm "$out/$page.bak"
+  grep -q 'http-equiv="origin-trial"' "$out/$page" || { echo "no </head> in $page" >&2; exit 1; }
+done

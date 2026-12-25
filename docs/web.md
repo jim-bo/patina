@@ -188,8 +188,14 @@ When the browser offers [WebMCP](https://developer.chrome.com/docs/ai/webmcp/imp
 polyfills), `web/patina.js` registers every tool with `registerTool`, with
 its description, input schema and read-only hint. A browser agent then sees
 Patina's tools directly. `execute` returns the tool's text, or the MCP
-result object when it holds an image (screenshots). Without WebMCP nothing
-is registered and `window.patina` still works.
+result object when it holds an image (screenshots). A call that fails
+returns `Failed: ` and the reason, since Chrome tells an agent nothing of an
+error that is thrown. In a browser with WebMCP the shell starts the viewer as
+soon as the page opens, so the tools are there before a slide is. Without
+WebMCP nothing is registered and `window.patina` still works.
+
+On a [view-only site](view-only.md#a-visitors-ai-agent) the tools, WebMCP's
+and `window.patina.tools()`, are the few a visitor can use.
 
 ### Remote MCP on the server
 

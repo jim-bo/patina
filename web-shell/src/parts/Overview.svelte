@@ -34,6 +34,6 @@
 </script>
 {#if s?.size && id}
   <button class="overview" hidden={!loaded} aria-label="Overview of {beside?.name ? `the whole of ${beside.name}` : "the whole slide"}. Click to move there." style:width="{size[0] * k}px" style:height="{size[1] * k}px" onpointerdown={go} onpointermove={go}>
-    <img src={thumbnail(route.project, id)} alt="" draggable="false" onload={() => (loaded = true)} />{#if box}<i style:left="{box.x}px" style:top="{box.y}px" style:width="{box.w}px" style:height="{box.h}px"></i>{/if}
+    <img src={route.project && thumbnail(route.project, id)} alt="" draggable="false" onload={() => (loaded = true)} />{#if box}<i style:left="{box.x}px" style:top="{box.y}px" style:width="{box.w}px" style:height="{box.h}px"></i>{/if}
   </button>
 {/if}
