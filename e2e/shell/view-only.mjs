@@ -14,7 +14,9 @@
 // tiles are slow to come, and that tiles that failed load by themselves
 // later. The data catalog's pages list its slides, find one, open it from
 // its tile pack, and say so when close-ups are paused for the month. No
-// request may be refused as a change.
+// request may be refused as a change. Last, a visitor's AI agent, through
+// Chromium's own WebMCP: it finds a slide, asks to open it, and every tool it
+// is offered works.
 //
 //   scripts/build-web.sh
 //   node e2e/shell/view-only.mjs [target/debug/patina-server] [crates/patina-app/dist] [synthetic_data example]
@@ -967,6 +969,140 @@ try {
       check(errors.length === 0, `page errors: ${errors.join("; ")}`);
       await context.close();
     }
+  }
+
+  // ---- a visitor's AI agent, through the browser's own WebMCP ----
+  {
+    const agentBrowser = await chromium.launch({
+      args: [`--user-agent=${PERSON}`, "--enable-features=WebMCP", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+    });
+    const page = await (await agentBrowser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    last = page;
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    const names = () => page.evaluate(async () => (await document.modelContext.getTools()).map((t) => t.name));
+    /// Call a tool as the browser's agent does; { value } or { error }.
+    const use = (name, args = {}) =>
+      page.evaluate(async ([name, args]) => {
+        const tool = (await document.modelContext.getTools()).find((t) => t.name === name);
+        if (!tool) return { error: `${name} is not offered` };
+        try {
+          const out = await document.modelContext.executeTool(tool, args);
+          if (typeof out !== "string") return { value: out };
+          if (out.startsWith("Failed: ")) return { error: out };
+          try { return { value: JSON.parse(out) }; } catch { return { value: out }; }
+        } catch (e) {
+          return { error: String(e?.message || e) };
+        }
+      }, [name, args]);
+    const ok = async (name, args) => {
+      const r = await use(name, args);
+      check(!r.error, `an agent's ${name} ${JSON.stringify(args ?? {})} fails: ${r.error}`);
+      return r.value;
+    };
+
+    // The front page has no viewer: it says what there is, with links.
+    await page.goto(`${siteOrigin}/`);
+    await waitFor(page, async () => (await document.modelContext.getTools()).length);
+    check((await names()).join() === "find_slides", `the front page offers ${await names()}`);
+    const front = await ok("find_slides", { query: "multiplex" });
+    check(front?.examples.length === 1 && front.examples[0].link === `${siteOrigin}/app/#/projects/${pid}/slides/${M}`, `the front page finds ${JSON.stringify(front)}`);
+
+    // In the app the tools are there before any slide is.
+    await page.goto(`${siteOrigin}/app/`);
+    await waitFor(page, async () => (await document.modelContext.getTools()).length > 5);
+    const offered = await names();
+    check(offered.length < 80, `a visitor's agent is offered ${offered.length} tools`);
+    for (const n of ["objects_add", "analysis_detect", "notes_post", "project_update", "server_sign_out", "file_demo"]) check(!offered.includes(n), `a visitor's agent is offered ${n}`);
+    check((await page.evaluate(() => window.patina.tools().map((t) => t.name))).sort().join() === [...offered].sort().join(), "window.patina.tools() lists others than WebMCP");
+    check(await page.evaluate(() => /nothing can be changed/.test(window.patina.instructions())), "the instructions are not a visitor's");
+    check((await ok("state_get"))?.slide === null, "a slide is open on Home");
+
+    // It opens a slide when the person says so, asking once.
+    const card = page.getByRole("alert", { name: "An agent asks" });
+    const said = async (button, call) => {
+      const r = call();
+      await card.waitFor({ timeout: 15000 });
+      const text = await card.innerText();
+      await card.getByRole("button", { name: button }).click();
+      return [await r, text];
+    };
+    const mifAt = { project: pid, slide: String(M) };
+    const [stay] = await said("Stay here", () => ok("open_slide", mifAt));
+    check(stay?.moved === false && new URL(page.url()).hash.length < 3, "an agent opened a slide after Stay here");
+    const [opened, asked] = await said("Go there", () => ok("open_slide", mifAt));
+    check(/open the project “Examples”/.test(asked), `the card says ${asked}`);
+    check(opened?.opened === true && opened.name === "Synthetic multiplex", `open_slide answers ${JSON.stringify(opened)}`);
+    await page.waitForURL(new RegExp(`/projects/${pid}/slides/${M}`), { timeout: 10000 });
+    await page.locator("section.card.left").waitFor({ timeout: 10000 });
+    await shot(page, "agent-opened");
+
+    // Everything offered works here. Following, so that nothing asks.
+    await page.evaluate(() => window.patina.act("notes.follow", { on: true }));
+    await ok("wait");
+    const anns = (await ok("objects_get")).features;
+    const ann = anns.find((f) => f.geometry.type === "Polygon").id;
+    const column = Object.keys((await ok("detections_table", { limit: 1 })).rows[0].measurements)[0];
+    const layer = (await ok("layers_list")).layers[0].id;
+    const marker = (await ok("multiplex_markers")).markers[1].marker;
+    const with_ = {
+      find_slides: { query: "skin" },
+      open_slide: { slide: String(H) },
+      view_set: { region: [0, 0, 3000, 2000] },
+      image_adjust: { brightness: 0.1 },
+      image_set_channel: { index: 1, visible: false },
+      image_pixel: { x: 100, y: 100 },
+      layers_describe: { id: layer },
+      objects_select: { ids: [ann] },
+      detections_select: { index: 0 },
+      detections_show_class: { class: "", shown: true },
+      multiplex_histogram: { marker },
+      stats_histogram: { measurement: column },
+      stats_scatter: { x: column, y: column, max: 10 },
+      selection_set: { column, min: 0 },
+      project_list_slides: {},
+      project_slide: { slide: String(H) },
+      compare_layout: { rows: 1, cols: 2 },
+      compare_open: { slide: String(H), pane: 1 },
+      compare_view: { pane: 1, zoom: 0.1 },
+      compare_link: { mode: "screen" },
+      compare_lens: { mode: "split" },
+      compare_overlay: { slide: String(H) },
+      compare_close: { pane: 1 },
+      screenshot: { max_size: 128 },
+    };
+    // These need what this small project lacks, and say so.
+    const lacking = {
+      channels_view: [{ name: "none" }, /view/i],
+      compare_map_point: [{ point_px: [10, 10] }, /regist/i],
+      view_qc_blackout: [{ on: true }, /slide QC/i],
+      registration_show: [{ registration: "none" }, /regist/i],
+    };
+    const last_ = ["compare_layout", "compare_open", "compare_view", "compare_link", "compare_lens", "compare_state", "compare_map_point", "compare_overlay", "compare_close", "registration_show", "open_slide"];
+    const order = [...offered.filter((n) => !last_.includes(n)), ...last_.filter((n) => offered.includes(n))];
+    for (const n of order) {
+      if (lacking[n]) {
+        const r = await use(n, lacking[n][0]);
+        check(lacking[n][1].test(r.error ?? ""), `${n} answers ${JSON.stringify(r).slice(0, 300)}`);
+      } else if (n.startsWith("series_")) {
+        // No scan is open.
+        const r = await use(n, { index: 0, on: true, mode: "only", source: "idc:none", sources: [], marks: [], x: 0, y: 0, column: 0, row: 0, fit: true, series: 0, preset: "Lung" });
+        check(!/read-only|cannot|permission|unknown tool|not offered|Mac app/i.test(r.error ?? ""), `${n} answers ${r.error}`);
+      } else await ok(n, with_[n]);
+    }
+    await waitFor(page, (s) => window.patina.page().place.slide === s, String(H));
+
+    // The data catalog: a dataset, its slide, and opening it.
+    const { datasets } = await ok("find_slides", { query: "made-up skin" });
+    check(datasets?.length === 1 && datasets[0].dataset === "made-up", `the catalog gives ${JSON.stringify(datasets)}`);
+    const { slides: [found] } = await ok("find_slides", { dataset: "made-up", query: "CASE-1" });
+    check(found?.project === "catalog.made-up.0" && found.slide === packed.image, `the dataset lists ${JSON.stringify(found)}`);
+    const cat = await ok("open_slide", { project: found.project, slide: found.slide });
+    check(cat?.name === "MADE-UP-1", `opening it answers ${JSON.stringify(cat)}`);
+    await page.waitForURL(/catalog\.made-up\.0/, { timeout: 10000 });
+    check(/no dataset/.test((await use("find_slides", { dataset: "none" })).error ?? ""), "a dataset that isn't there gives no reason");
+    check(errors.length === 0, `page errors with an agent: ${errors.join("; ")}`);
+    await agentBrowser.close();
   }
 
   check(refused.length === 0, `the site refused changes: ${refused.join(", ")}`);

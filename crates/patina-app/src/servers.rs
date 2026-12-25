@@ -212,6 +212,12 @@ pub struct Servers {
 }
 
 impl Servers {
+    /// The name of a server's project, from its id.
+    pub fn project_name(&self, id: &str) -> Option<&str> {
+        let mut all = self.entries.iter().flat_map(|e| &e.projects);
+        all.find(|p| p.info.id == id).map(|p| p.info.name.as_str())
+    }
+
     /// The saved servers, and `patina serve`'s if it has a token file;
     /// each connects in the background.
     /// With `start_local`, `patina serve` is started in the background

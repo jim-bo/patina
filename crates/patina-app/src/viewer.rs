@@ -10310,6 +10310,17 @@ impl ViewerApp {
         if c.disabled_reason(&self.state).is_some() {
             return None;
         }
+        if id == "server.open-project" {
+            let named = args["project"].as_str();
+            match named.and_then(|p| self.state.servers.project_name(p)) {
+                Some(name) => {
+                    let what = format!("open the project {}", crate::ask::quoted(name));
+                    return Some(Wish::Move(what));
+                }
+                None if project.is_none() => return Some(Wish::Move("open a project".into())),
+                None => {}
+            }
+        }
         crate::ask::what(id, c.label, args, |slide| {
             let known = project?.slides.iter().find(|s| s.id == slide)?;
             Some(known.name.clone())
