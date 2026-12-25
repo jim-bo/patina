@@ -88,7 +88,12 @@ pub struct Embedded {
 }
 
 /// The grid of tiles with enough tissue, as level-0 corners.
-fn tissue_tiles(source: &dyn TileSource, side: f64, um0: f64, min: f64) -> Result<Vec<[i64; 2]>> {
+pub(crate) fn tissue_tiles(
+    source: &dyn TileSource,
+    side: f64,
+    um0: f64,
+    min: f64,
+) -> Result<Vec<[i64; 2]>> {
     let info = source.info();
     let (w, h) = (info.width() as f64, info.height() as f64);
     // At least four overview pixels a tile side.

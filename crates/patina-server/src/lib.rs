@@ -79,6 +79,7 @@ pub mod studies;
 mod sync;
 pub mod throttle;
 pub mod tiles_only;
+mod training;
 pub mod viewers;
 pub mod worker;
 pub mod workflows;

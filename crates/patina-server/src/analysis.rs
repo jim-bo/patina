@@ -294,7 +294,7 @@ pub fn detector_json(d: &dyn Detector) -> Value {
     get,
     path = "/api/v1/analysis/detectors",
     tag = "jobs",
-    summary = "The detectors this server can run, with their parameters, and how much the caller may run them",
+    summary = "The detectors and slide encoders this server can run, with their parameters or how they were trained, and how much the caller may run them",
     responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
 pub(crate) async fn list_detectors(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
@@ -308,13 +308,26 @@ pub(crate) async fn list_detectors(State(st): St, c: Caller) -> ApiResult<Json<V
         detection["runs_per_day"] = json!((l.runs_per_day > 0).then_some(l.runs_per_day));
         detection["runs_left"] = json!(st.runs_left(l, &c.user.login).await?);
     }
-    let list = blocking_api(move || {
+    let (list, encoders) = blocking_api(move || {
         st.notice_new_models();
-        Ok(st.detectors())
+        let encoders = patina_analysis::dinov2::installed(&st.model_dirs());
+        Ok((st.detectors(), encoders))
     })
     .await?;
+    let encoders: Vec<Value> = encoders
+        .into_iter()
+        .map(|m| {
+            json!({
+                "id": m.name, "label": m.title, "pixel_size_um": m.pixel_size_um,
+                "licence": m.licence, "training_data": m.training_data,
+                "training": m.training,
+            })
+        })
+        .collect();
     let list: Vec<Value> = list.iter().map(|d| detector_json(d.as_ref())).collect();
-    Ok(Json(json!({ "detectors": list, "detection": detection })))
+    Ok(Json(json!({
+        "detectors": list, "encoders": encoders, "detection": detection,
+    })))
 }
 
 #[utoipa::path(

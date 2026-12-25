@@ -45,6 +45,7 @@ pub mod net;
 pub mod stardist;
 pub mod stardist_net;
 pub mod threshold;
+pub mod training;
 
 pub use detect::StarDistDetector;
 pub use detect_cellpose::CellposeDetector;

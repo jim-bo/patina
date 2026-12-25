@@ -369,13 +369,13 @@ pub const SOURCE_READER: &str = "reader";
 pub const SOURCE_PHI: &str = "phi";
 /// The PHI check's result for a slide: `flagged` or `no_findings`.
 pub const KEY_PHI_CHECK: &str = "PHI check";
-/// The PHI check's whole masked report, as JSON. Kept with the slide but
-/// not shown as a column or in the pairs list.
 /// The start of the key of a record of a slide's embedding, which the name of
 /// the encoder follows. The record is JSON: where the file is and what made it.
 pub const KEY_EMBEDDING: &str = "Embedding record: ";
 /// The source of what is known of a slide's embeddings.
 pub const SOURCE_EMBEDDING: &str = "embedding";
+/// The PHI check's whole masked report, as JSON. Kept with the slide but
+/// not shown as a column or in the pairs list.
 pub const KEY_PHI_REPORT: &str = "PHI report";
 
 /// Is a slide's address a stream from elsewhere (`https://…`, `s3://…`),

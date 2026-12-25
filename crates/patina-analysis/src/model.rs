@@ -103,6 +103,10 @@ pub struct ModelCard {
     pub source: String,
     #[serde(default)]
     pub citation: String,
+    /// How a model trained here was made: the training set, its data tag, the
+    /// recipe, its settings and scores (`training/train_dino.py`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub training: Option<serde_json::Value>,
     /// Folder the card was read from; not stored.
     #[serde(skip)]
     pub dir: PathBuf,
@@ -271,6 +275,11 @@ mod tests {
         assert_eq!(found[0].tile_size, 512);
         assert_eq!(found[0].grid, [2, 2]);
         assert_eq!(found[0].format, WeightsFormat::Onnx);
+        assert_eq!(found[0].training, None);
+        let trained = card.replacen('{', r#"{"training": {"set": "ts-1"},"#, 1);
+        std::fs::write(a.join("m.json"), trained).unwrap();
+        let found = find_models(std::slice::from_ref(&a));
+        assert_eq!(found[0].training.as_ref().unwrap()["set"], "ts-1");
         std::fs::remove_dir_all(&base).ok();
     }
 }

@@ -2269,7 +2269,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "The detectors this server can run, with their parameters, and how much the caller may run them",
+        "summary": "The detectors and slide encoders this server can run, with their parameters or how they were trained, and how much the caller may run them",
         "operationId": "list_detectors",
         "responses": {
           "200": {

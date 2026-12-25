@@ -51,6 +51,7 @@
 - [Front page, sign-in page and themes](site.md)
 - [Storage locations](storage.md)
 - [Compute: Slurm, clouds and other backends](compute.md)
+- [Training networks on your slides](training.md)
 - [The DICOM archive (in progress)](dicom-server.md)
 - [The access log](access-log.md)
 

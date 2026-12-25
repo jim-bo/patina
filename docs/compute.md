@@ -200,6 +200,8 @@ with h5py.File("SLIDE.h5") as f:
     features, coords = f["features"][:], f["coords"][:]
 ```
 
+Networks you [train on your own slides](training.md) work as encoders too.
+
 `cargo run --release -p patina-server --example embed_slide` does the same for one
 file, without a server.
 

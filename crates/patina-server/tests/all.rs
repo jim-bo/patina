@@ -55,6 +55,8 @@ mod site;
 mod sso;
 #[path = "studies.rs"]
 mod studies;
+#[path = "training.rs"]
+mod training;
 #[path = "viewers.rs"]
 mod viewers;
 #[path = "web.rs"]

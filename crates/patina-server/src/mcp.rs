@@ -1937,7 +1937,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "list_detectors",
         title: "List cell detectors",
-        description: "Cell detection models this server can run (StarDist, Cellpose-SAM), whether each is ready, and their parameters. Empty until an administrator downloads models (download_models).",
+        description: "Cell detection models this server can run (StarDist, Cellpose-SAM), whether each is ready, and their parameters; and the encoders that start_run can embed slides with, with how those trained here were trained and how they scored. Empty until an administrator downloads models (download_models).",
         schema: empty_schema,
         read_only: true,
         to_request: |_| Ok(ApiCall::get("/api/v1/analysis/detectors".into())),
