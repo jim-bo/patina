@@ -57,6 +57,25 @@ impl State {
                 let what = format!("delete the pixel classifier {name}");
                 delete(what, "Delete the classifier", "Keep it")
             }
+            "cluster.run" => {
+                let cluster = quoted(args["cluster"].as_str()?);
+                #[cfg(not(target_arch = "wasm32"))]
+                let n = crate::clusters::order(self, args).ok()?.slides.len();
+                #[cfg(target_arch = "wasm32")]
+                let n = 0;
+                let slides = match n {
+                    1 => "1 slide".to_owned(),
+                    n => format!("{n} slides"),
+                };
+                Permanent {
+                    what: format!("run a job over {slides} on the cluster {cluster}"),
+                    note: "Slides the cluster does not see yet are copied there, and removed \
+                           when the job is over."
+                        .into(),
+                    yes: "Run it there",
+                    no: "Don't run it",
+                }
+            }
             "density.remove" => {
                 let id = args["id"].as_u64()?;
                 let maps = &self.explore()?.densities;

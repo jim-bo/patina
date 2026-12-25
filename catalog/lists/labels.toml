@@ -31,6 +31,15 @@ term = "Malignant Neoplasm"
 code = "C9305"
 
 [[labels]]
+id = "invasive-breast-carcinoma"
+label = "Invasive tumor"
+kind = "region"
+color = "c80000"
+system = "NCI Thesaurus"
+term = "Invasive Breast Carcinoma"
+code = "C9245"
+
+[[labels]]
 id = "tumor-in-situ"
 label = "Tumor in situ"
 kind = "region"

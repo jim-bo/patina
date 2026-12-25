@@ -38,6 +38,7 @@ pub mod auth;
 pub mod catalog;
 pub mod cli;
 pub mod cloud_run;
+pub mod cluster;
 pub mod compute;
 mod compute_check;
 pub mod db;

@@ -17,9 +17,9 @@ url = "https://doi.org/10.1038/s41467-026-72956-x"
 [[labels]]
 layer = "regions"
 source = "invasive tumor"
-label = "tumor"
+label = "invasive-breast-carcinoma"
 was = "Tumor"
-fit = "narrower"
+fit = "exact"
 meaning = "Invasive breast cancer of any type, such as ductal or lobular"
 evidence = ["data"]
 

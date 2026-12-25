@@ -7,6 +7,9 @@ add a new one (a site's own cluster setup, Cloud Run, Cloud Batch, AWS
 Batch, Azure, Kubernetes, GA4GH TES), and how to say which compute may run
 which data when there is more than one.
 
+To use a cluster from the desktop app alone, over SSH and with no server, see
+[Your cluster over SSH](clusters.md).
+
 It is written for whoever connects Patina to a cluster or cloud account,
 including an AI assistant doing that work for a site.
 
@@ -133,6 +136,13 @@ be shared. The reasons for what did not work can hold those, and are only on you
 screen. The jobs' logs stay in the spool folder.
 
 Without `--slurm` it tries out the computer it runs on.
+
+### Without a server
+
+The desktop app's [runs over SSH](clusters.md) use the same program and the same
+steps, but nothing talks to a server: `patina-server worker exec --folder DIR`
+reads `DIR/job.json` and leaves each slide's result in `DIR/out`, where the
+app collects it. `patina-server worker about` prints what the program can run.
 
 ## Writing a launcher
 

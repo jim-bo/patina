@@ -50,7 +50,13 @@ async function eventually(what, fn) {
 }
 
 const browser = await chromium.launch({ args: launchArgs });
-const parts = (page) => page.evaluate(() => window.patina.page().parts);
+/// Where the scan and the slide are on the page. Patina gives places on its
+/// canvas, which starts beside the rail.
+const parts = (page) =>
+  page.evaluate(() => {
+    const { left, top } = document.querySelector("#patina").getBoundingClientRect();
+    return Object.fromEntries(Object.entries(window.patina.page().parts).map(([k, r]) => [k, r && [r[0] + left, r[1] + top, r[2] + left, r[3] + top]]));
+  });
 const scanUp = (page) => until(page, () => window.patina?.page?.()?.series?.shown && window.patina.page().parts.series && !document.querySelector(".busy"));
 const slideUp = (page) => until(page, () => window.patina?.page?.()?.parts?.slide && window.patina.page().place.view && !document.querySelector(".busy"));
 const middle = ([x0, y0, x1, y1]) => [(x0 + x1) / 2, (y0 + y1) / 2];
@@ -189,7 +195,7 @@ async function laptop() {
   const askOff = page.getByRole("dialog", { name: "Delete the CT outline of “Nodule”?" });
   await off.click();
   const asked = await askOff.waitFor({ timeout: 5000 }).then(() => askOff.innerText(), () => "");
-  check(/\d (mm|cm)/.test(asked) && /can't undo/.test(asked), `taking the CT outline off asks first, with its size (${asked.replace(/\s+/g, " ")})`);
+  check(/longest diameter \d+(\.\d+)? (mm|cm)/.test(asked) && /can't undo/.test(asked), `taking the CT outline off asks first, with its size (${asked.replace(/\s+/g, " ")})`);
   await shot(page, "laptop-take-off");
   await page.keyboard.press("Escape");
   await askOff.waitFor({ state: "hidden", timeout: 5000 });
@@ -261,6 +267,18 @@ async function laptop() {
   await eventually("an agent's outline can be kept as a finding", async () => (await kept()).find((x) => x.name === "Aorta" && x.color === "#ff66cc" && x.marks[0].on === "scan"));
   await agents.waitFor({ state: "detached", timeout: 5000 });
   check(true, "and then it is no longer among the agent's");
+
+  // A box says its width × height: its longest diameter would be the
+  // diagonal, longer than what it was drawn around.
+  await page.getByRole("group", { name: "Shape to draw" }).getByRole("button", { name: "Box" }).click();
+  await page.getByRole("button", { name: "New finding on the CT" }).click();
+  await until(page, () => window.patina.page().series.marks.draw === "rectangle", null, 5000);
+  await drag(middle((await parts(page)).series), 90, 30);
+  const boxed = await eventually("a box on the CT is kept", async () => (await kept()).find((x) => x.marks[0].points?.length === 4));
+  const { points, spacing } = boxed.marks[0];
+  const cm = (i) => ((Math.max(...points.map((q) => q[i])) - Math.min(...points.map((q) => q[i]))) * spacing[1 - i]) / 10;
+  const said = `${cm(0).toFixed(1)} × ${cm(1).toFixed(1)} cm`;
+  await eventually(`and shows its width × height, ${said}`, async () => (await list.innerText()).includes(said));
   check(!errors.length, `no page errors (${errors.join("; ")})`);
   await context.close();
 }

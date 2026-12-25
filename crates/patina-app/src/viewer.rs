@@ -1065,6 +1065,9 @@ struct State {
     pixel_dialog: Option<crate::pixels::Dialog>,
     #[cfg(not(target_arch = "wasm32"))]
     slide_qc: crate::qc_ui::SlideQc,
+    /// Slurm clusters reached over SSH, and what runs on them.
+    #[cfg(not(target_arch = "wasm32"))]
+    clusters: crate::clusters::Clusters,
     #[cfg(not(target_arch = "wasm32"))]
     figures: crate::figure::Figures,
     /// The open server slide's annotations as last accepted, to undo
@@ -4481,6 +4484,26 @@ impl Viewer for State {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    fn clusters(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let ctx = self.ctx.clone();
+        if op != "run" {
+            return self.clusters.op(&ctx, op, args);
+        }
+        let p = self.project.as_ref().ok_or("no project is open")?;
+        if !p.in_library {
+            return Err("clusters take the slides of this computer's library".into());
+        }
+        let order = crate::clusters::order(self, args)?;
+        let name = args["cluster"].as_str().unwrap_or_default().to_owned();
+        let started = self.clusters.start(&ctx, &name, order)?;
+        if self.by_person() {
+            // Its window shows how it goes.
+            self.clusters.op(&ctx, "dialog", &serde_json::json!({}))?;
+        }
+        Ok(started)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn pixel_classifier(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         // Training again replaces the classifier of that name.
         let before = (op == "train")
@@ -5910,6 +5933,11 @@ impl ViewerApp {
                 pixel_dialog: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 slide_qc: Default::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                clusters: crate::clusters::Clusters::open(
+                    options.config_dir.as_deref().filter(|_| !options.bench),
+                    &cc.egui_ctx,
+                ),
                 #[cfg(not(target_arch = "wasm32"))]
                 figures: Default::default(),
                 ann_baseline: None,
@@ -8435,7 +8463,18 @@ impl ViewerApp {
                 .then(|| (!st.hidden.contains(&Layer::Blackout), st.background_fill()));
             let pending = &mut self.pending;
             let learn = !st.guides.running();
-            crate::qc_ui::dialog(ctx, &mut st.slide_qc, targets, blackout, learn, pending);
+            let clusters: Vec<String> = st.clusters.places().into_iter().map(|p| p.name).collect();
+            crate::qc_ui::dialog(
+                ctx,
+                &mut st.slide_qc,
+                targets,
+                blackout,
+                learn,
+                &clusters,
+                pending,
+            );
+            st.poll_clusters();
+            crate::clusters::dialog(ctx, &mut st.clusters, targets, pending);
         }
         #[cfg(not(target_arch = "wasm32"))]
         st.alignments_window(ctx, &mut self.pending);
@@ -9792,11 +9831,23 @@ impl ViewerApp {
                 .as_ref()
                 .map(|x| x.1.clone())
                 .unwrap_or_default();
+            #[cfg(not(target_arch = "wasm32"))]
+            let clusters: Vec<analysis::ClusterChoice> = if server.is_none() {
+                let all = self.state.clusters.places().into_iter();
+                all.map(|p| (p.name, p.known.then_some(p.detectors)))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            #[cfg(target_arch = "wasm32")]
+            let clusters: Vec<analysis::ClusterChoice> = Vec::new();
+            let selected = self.state.project_selection().len();
             let (keep, run) = analysis::dialog(
                 ctx,
                 d,
                 &self.state.detectors,
                 server.as_deref().map(|n| (n, &remote[..])),
+                (&clusters, selected),
                 &names,
                 region,
             );
@@ -11913,6 +11964,8 @@ impl eframe::App for ViewerApp {
     fn on_exit(&mut self) {
         self.state.project_autosave(f64::INFINITY, true);
         #[cfg(not(target_arch = "wasm32"))]
+        self.state.clusters.close();
+        #[cfg(not(target_arch = "wasm32"))]
         if !self.headless
             && self.state.prefs.local_server_stop_on_quit()
             && let Some(data) = local_server_dir(self.state.config_dir.as_deref())
@@ -12494,6 +12547,55 @@ impl State {
             &r,
             actions::now_rfc3339(),
         );
+    }
+
+    /// Put what clusters sent back on its slide, and tell of runs that ended.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn poll_clusters(&mut self) {
+        // Results wait as files until there is somewhere to put them.
+        if self.library.is_none() {
+            return;
+        }
+        let before = self.clusters.states();
+        if let Some(ready) = self.clusters.poll() {
+            let open = self.open_project_slide_id().as_ref() == Some(&ready.slide)
+                && self.project.as_ref().is_some_and(|p| p.in_library);
+            if open {
+                // What is only on screen yet is part of what is there.
+                self.project_autosave(f64::INFINITY, true);
+            }
+            let kept = match &self.library {
+                Some(l) => crate::clusters::keep(l.store.as_ref(), &ready),
+                None => Err("the slide library is not open".into()),
+            };
+            if kept.is_ok() {
+                if open {
+                    self.sync_open_annotations(&ready.slide);
+                }
+                if let Ok((_, Some(cells))) = &kept
+                    && open
+                {
+                    self.sync_open_detections(&ready.slide);
+                    self.remember_swapped("Find cells".to_owned(), cells.clone());
+                }
+                self.project_changed();
+            }
+            self.clusters.kept(&ready, kept.map(|(says, _)| says));
+        }
+        for r in self.clusters.ended(&before) {
+            let what = format!("{} on {}", r.label, r.cluster.name);
+            self.notice = match r.state {
+                patina_server::cluster::runs::State::Done => Some(Notice::news(format!(
+                    "{what}: {}",
+                    r.message.to_lowercase()
+                ))),
+                patina_server::cluster::runs::State::Failed => {
+                    Some(Notice::error(format!("{what} failed: {}", r.message)))
+                }
+                _ => None,
+            }
+            .or(self.notice.take());
+        }
     }
 
     /// Read again what `workflow.<op>` on a library project changed.

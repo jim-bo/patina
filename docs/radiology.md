@@ -91,9 +91,12 @@ When a patient has a scan, **Look** starts with their findings.
 
 An outline on a slide is an ordinary annotation, so it exports and is
 measured like any other. An outline on a scan is on one slice, and its size
-is the longest distance across it. For a lymph node that is not the short axis,
-which [RECIST 1.1](https://dctd.cancer.gov/research/ctep-trials/for-sites/recist-guidelines-v11.pdf)
-uses (15 mm or more to be measurable), so don't compare the two. A scan whose files give no pixel size says
+is its **longest diameter** on that slice, taken from the outline. A box shows
+its width × height instead: its longest diameter would be the diagonal, longer
+than what it was drawn around. Neither is a [RECIST 1.1](https://dctd.cancer.gov/research/ctep-trials/for-sites/recist-guidelines-v11.pdf)
+measurement, and neither is the short axis that RECIST uses for a lymph node
+(15 mm or more to be measurable), so don't compare them with its limits.
+A scan whose files give no pixel size says
 so, and outlines on it have no size. A finding says that two outlines are the
 same thing, not that the images are registered. Anyone who can annotate in the
 project can add findings; a view-only site shows them. The desktop app does

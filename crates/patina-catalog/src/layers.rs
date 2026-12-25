@@ -716,7 +716,7 @@ mod tests {
                 .unwrap()
                 .to_owned()
         };
-        assert_eq!(of("invasive tumor"), "Tumor");
+        assert_eq!(of("invasive tumor"), "Invasive tumor");
         assert_eq!(of("tumor-bulk"), "Tumor bulk");
         assert_eq!(of("tumor-associated stroma"), "Stroma");
         assert_eq!(of("inflamed stroma"), "Inflamed stroma");
