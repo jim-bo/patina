@@ -434,8 +434,12 @@ is still to come, so the template has no unmix step yet.
 
 1. **Case intake** (automatic): the slide's PHI check, which the library
    runs on import.
-2. **H&E adequacy** (pathologist, for the whole case): at least 100 tumour
-   cells on the H&E? *No* stops the case.
+2. **H&E adequacy** (pathologist, for the whole case): at least 100
+   viable tumour cells on the H&E? *No* stops the case. The paper asks for 100
+   tumour cells; *viable* is Patina's addition, after
+   [a PD-L1 scoring guide](https://pmc.ncbi.nlm.nih.gov/articles/PMC8505133/).
+   Enough tumour on the H&E does not show that the stained section has enough
+   too.
 3. **Select ROIs and draw the tumour border** (technician): 3 to 6 areas of
    class `ROI` and at least one of class `Tumor`. The sheet counts them
    when it is saved and refuses too few or too many.
@@ -463,7 +467,8 @@ is still to come, so the template has no unmix step yet.
    cells; Patina counts every PD-L1+ cell, whatever its type. The sign-out
    sheet and the report say so beside the scores.
 8. **Approve and sign out** (pathologist, for the case): the sheet lists
-   the scores; *No* stops the case.
+   the scores; *No* stops the case. "Sign out" is the paper's word. It approves
+   the results in Patina, which does not issue a patient report.
 9. **Report and archive** (automatic, for the case): a CSV with one row
    per slide of the case, every step's outputs and who answered each
    person's step, written to `reports/<run>/<case>.csv` beside the slide

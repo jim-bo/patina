@@ -129,9 +129,11 @@ same term.
 TCGA-UVM's nuclei. `was` names the class Patina gave the label before it had
 a mapping, where that differed.
 
-Labels that look alike stay apart: TIGER's `invasive tumor` is **Tumor** and
-its `tumor-bulk`, one outline around the whole tumour, is **Tumor bulk**. A
-label nobody mapped keeps its published name.
+Labels that look alike stay apart. TIGER's `invasive tumor` is **Invasive
+tumor** (standard term: Invasive Breast Carcinoma), because the set also has
+**Tumor in situ**, and its `tumor-bulk`, one outline around the whole tumour,
+is **Tumor bulk**. CAMELYON's `Tumor` does not say invasive, so it stays
+**Tumor**. A label nobody mapped keeps its published name.
 
 The layer's details in the app, and the layer at the top of the annotation
 list on the web, show each class with its published label, meaning, term, fit
