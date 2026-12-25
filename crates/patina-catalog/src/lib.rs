@@ -146,9 +146,9 @@ pub struct Views {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
-    /// `s3`, or `idc` (Imaging Data Commons DICOM series, from a slide
-    /// table). `gcs`, `https-list`, `zenodo`, `gdc` and the rest of the
-    /// design are later steps.
+    /// `s3`, `idc` (Imaging Data Commons DICOM series, from a slide table)
+    /// or `zenodo` (the files of one record). `gcs`, `https-list`, `gdc` and
+    /// the rest of the design are later steps.
     pub adapter: String,
     #[serde(default)]
     pub bucket: String,
@@ -171,6 +171,9 @@ pub struct Source {
     /// For `idc`: the IDC collection id, such as `cptac_ov`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub collection: String,
+    /// For `zenodo`: the record's number, such as `7418555`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub record: String,
     /// The entry's slide table in `catalog/tables/` (see [`table`]); an
     /// `idc` entry's lock is built from it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -306,7 +309,7 @@ impl Entry {
                 return Err(format!("{}: unknown action {:?}", self.id, r.action));
             }
         }
-        if !["s3", "gcs", "idc"].contains(&self.source.adapter.as_str()) {
+        if !["s3", "gcs", "idc", "zenodo"].contains(&self.source.adapter.as_str()) {
             return Err(format!(
                 "{}: unknown adapter {:?}",
                 self.id, self.source.adapter
@@ -317,6 +320,15 @@ impl Entry {
         {
             return Err(format!(
                 "{}: an idc source needs collection and table",
+                self.id
+            ));
+        }
+        let record = &self.source.record;
+        if self.source.adapter == "zenodo"
+            && (record.is_empty() || !record.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return Err(format!(
+                "{}: a zenodo source needs the record's number",
                 self.id
             ));
         }
@@ -351,6 +363,7 @@ impl Entry {
             "s3" => format!("s3://{}/{}", self.source.bucket, self.source.prefix),
             "gcs" => format!("gs://{}/{}", self.source.bucket, self.source.prefix),
             "idc" => format!("idc:{}", self.source.collection),
+            "zenodo" => format!("https://zenodo.org/records/{}", self.source.record),
             a => format!("{a}:{}", self.source.prefix),
         }
     }

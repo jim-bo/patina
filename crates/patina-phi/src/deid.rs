@@ -1972,6 +1972,7 @@ mod tests {
                 offsets: vec![],
                 byte_counts: vec![],
                 jpeg_tables: None,
+                jpeg_header: None,
                 sub_ifds: vec![],
             };
             let f = 300 / size;

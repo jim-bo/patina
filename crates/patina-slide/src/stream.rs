@@ -521,6 +521,16 @@ pub struct HttpSource {
     disk_hits: AtomicU64,
 }
 
+/// The part of a URL's path that names the file. Zenodo's API ends each
+/// file's address in `/content`.
+fn file_part(path: &str) -> &str {
+    let path = match path.strip_suffix("/content") {
+        Some(p) if p.starts_with("https://zenodo.org/api/records/") => p,
+        _ => path,
+    };
+    path.rsplit('/').next().unwrap_or(path)
+}
+
 impl HttpSource {
     /// Open `url` (`s3://`, `gs://` or `https://`) with the default disk
     /// cache ([`default_cache`]).
@@ -558,7 +568,7 @@ impl HttpSource {
     ) -> Result<Self> {
         let (len, etag) = fetcher.head()?;
         let path = url.split(['?', '#']).next().unwrap_or(url);
-        let name = decode_component(path.rsplit('/').next().unwrap_or(path));
+        let name = decode_component(file_part(path));
         let disk = cache.map(|c| {
             let dir = c.root.join(cache_key(url, len, etag.as_deref()));
             (c, dir)
@@ -1029,6 +1039,14 @@ mod tests {
         assert_eq!(cap_bytes(Some(" 0.25 ")), 256 << 20);
         assert_eq!(cap_bytes(Some("lots")), 20 << 30);
         assert_eq!(cap_bytes(Some("-1")), 20 << 30);
+    }
+
+    #[test]
+    fn zenodo_files_keep_their_names() {
+        let api = "https://zenodo.org/api/records/7418555/files/scc_34_nz20.tif/content";
+        assert_eq!(file_part(api), "scc_34_nz20.tif");
+        assert_eq!(file_part("https://example.org/a/content"), "content");
+        assert_eq!(file_part("s3://b/k/a.svs"), "a.svs");
     }
 
     #[test]

@@ -127,6 +127,28 @@ pub fn list_s3(bucket: &str, prefix: &str) -> Result<Vec<Object>, String> {
     Err(format!("s3://{bucket}/{prefix}: listing did not end"))
 }
 
+/// The files of a Zenodo record, from its API's answer. Zenodo publishes an
+/// MD5 for each, which goes where a single-part S3 upload has its ETag.
+fn parse_zenodo(json: &str) -> Result<Vec<Object>, String> {
+    let v: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| format!("Zenodo record: {e}"))?;
+    let files = v["files"]
+        .as_array()
+        .ok_or("Zenodo lists no files for this record; they may be restricted")?;
+    files
+        .iter()
+        .map(|f| {
+            let sum = f["checksum"].as_str().unwrap_or("");
+            Some(Object {
+                key: f["key"].as_str()?.to_owned(),
+                size: f["size"].as_u64()?,
+                etag: sum.strip_prefix("md5:").unwrap_or(sum).to_owned(),
+            })
+        })
+        .collect::<Option<_>>()
+        .ok_or_else(|| "Zenodo record: a file has no name or size".into())
+}
+
 /// Look up each of `keys` (relative to `prefix`) in a public S3 bucket, a
 /// few at a time: one listing request per key, which also returns its size
 /// and ETag. Keys the bucket does not have are reported together.
@@ -207,9 +229,22 @@ pub fn resolve(entry: &Entry) -> Result<Lock, String> {
     if s.adapter == "idc" {
         return crate::table::resolve_table(entry);
     }
+    if s.adapter == "zenodo" {
+        let listed_at = now_rfc3339();
+        let url = format!("https://zenodo.org/api/records/{}", s.record);
+        let objects = parse_zenodo(&get_text(&agent(), &url, 64 << 20)?)?;
+        return Ok(resolve_listing(
+            entry,
+            &Listing {
+                objects,
+                checksums: None,
+                listed_at,
+            },
+        ));
+    }
     if s.adapter != "s3" {
         return Err(format!(
-            "{}: the {} adapter is not built yet (schema 1 resolves s3 sources)",
+            "{}: the {} adapter is not built yet",
             entry.id, s.adapter
         ));
     }
@@ -307,6 +342,13 @@ pub fn resolve_listing(entry: &Entry, listing: &Listing) -> Lock {
             key: rel.to_owned(),
             url: match entry.source.adapter.as_str() {
                 "gcs" => format!("gs://{}/{}", entry.source.bucket, o.key),
+                // The API's address: unlike the record page's, a browser may
+                // read it from another site.
+                "zenodo" => format!(
+                    "https://zenodo.org/api/records/{}/files/{}/content",
+                    entry.source.record,
+                    encode_path(&o.key)
+                ),
                 _ => format!("s3://{}/{}", entry.source.bucket, o.key),
             },
             size: o.size,
@@ -326,6 +368,7 @@ pub fn resolve_listing(entry: &Entry, listing: &Listing) -> Lock {
             "{kind} from {file} for {from_list} of {} files; S3 ETags otherwise (etag: = multipart, size check only)",
             rows.len()
         ),
+        None if entry.source.adapter == "zenodo" => "md5 from Zenodo for every file".into(),
         None => "S3 ETags (md5: = single-part upload; etag: = multipart, size check only)".into(),
     };
     Lock {
@@ -473,5 +516,38 @@ mod tests {
     fn dates() {
         assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
         assert_eq!(rfc3339(1_796_000_000), "2026-11-30T00:53:20Z");
+    }
+
+    #[test]
+    fn a_zenodo_record_lists_its_files() {
+        let entry = Entry::parse(include_str!("../../../catalog/multi-scanner-scc.toml")).unwrap();
+        let objects = parse_zenodo(
+            r#"{"id": 7418555, "files": [
+              {"key": "scc_34_nz20.tif", "size": 21870912, "checksum": "md5:1c3ff6d61d4a4f515308ab7f67ec95ed"},
+              {"key": "scc_34_cs2.tif", "size": 20591630, "checksum": "md5:00000000000000000000000000000000"},
+              {"key": "scc.sqlite", "size": 9, "checksum": "md5:00000000000000000000000000000000"}]}"#,
+        )
+        .unwrap();
+        let lock = resolve_listing(
+            &entry,
+            &Listing {
+                objects,
+                ..Default::default()
+            },
+        );
+        assert_eq!(lock.rows.len(), 2, "the label database is left out");
+        let r = &lock.rows[1];
+        assert_eq!(
+            r.url,
+            "https://zenodo.org/api/records/7418555/files/scc_34_nz20.tif/content"
+        );
+        assert_eq!(r.checksum, "md5:1c3ff6d61d4a4f515308ab7f67ec95ed");
+        assert_eq!(
+            (r.case.as_str(), r.slide.as_str()),
+            ("scc_34", "scc_34_nz20")
+        );
+        assert_eq!(lock.rows[0].case, r.case, "one sample, two scanners");
+        assert_eq!(r.action, "stream");
+        assert!(parse_zenodo(r#"{"id": 1}"#).is_err());
     }
 }

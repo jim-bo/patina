@@ -1,0 +1,29 @@
+# Checked 2026-12-25 against Zenodo's record and by opening the five scans of
+# one sample. The TIFFs carry no usable pixel size (their resolution tags are
+# a placeholder), so Patina shows none; the publisher says 4 µm per pixel.
+schema = 1
+id = "multi-scanner-scc"
+version = "2026-12-25"
+title = "Multi-Scanner SCC: canine skin tumours on five scanners"
+homepage = "https://zenodo.org/records/7418555"
+citation = "Wilm et al. 2023, https://arxiv.org/abs/2301.04423"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 220
+size_bytes = 11958744724
+description = "Canine tissue, not human: 44 samples of cutaneous squamous cell carcinoma from dogs, each scanned on five scanners (Aperio CS2 and GT 450, Hamamatsu NanoZoomer S210 and 2.0-HT, 3DHISTECH Pannoramic 1000). Published at low resolution, about 4 µm per pixel: tissue architecture can be read, nuclear detail cannot."
+organs = ["skin"]
+contents = ["slides"]
+
+[source]
+adapter = "zenodo"
+record = "7418555"
+
+[[files]]
+match = "{case:scc_\\d+}_{scanner:cs2|nz20|nz210|p1000|gt450}.tif"
+role = "slide"
+case = "{case}"
+slide = "{case}_{scanner}"
+stain = "H&E"

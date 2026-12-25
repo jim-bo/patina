@@ -618,7 +618,7 @@ state = "verified"              # loadable (default) | verified | retired
 retired = ""                    # for a retired entry: when and why (required then)
 
 [source]
-adapter = "s3"                  # schema 1 resolves s3; the rest are later steps
+adapter = "s3"                  # s3, idc (a slide table) or zenodo (record = "7418555")
 bucket = "camelyon-dataset"
 region = "us-east-1"
 prefix = "CAMELYON16/"
@@ -651,7 +651,7 @@ This is a narrower, checked version of the entry sketched in the design
 (which had `[layout]`, `[[sidecar]]` and `[[annotations]]` tables): those
 become rules with a role. Annotation labels are in the
 dataset's [mapping](mappings.md#annotation-labels). Sidecar joins, `same_as`
-links and query adapters (IDC, GDC, Zenodo, Hugging Face) arrive with 13c
+links and the other query adapters (GDC, Hugging Face) arrive with 13c
 and 13d and will bump the schema when they do.
 
 ### TCGA
@@ -939,7 +939,7 @@ overview levels differ because wsi-rs builds them another way.
   `expect` field, which is more than this step; it fits with 13c's adapters.
   The size-then-checksum rule it needs (the BIF and LuCa truncations) is in
   `patina catalog fetch` already.
-- **Other adapters**: GCS listing, plain HTTPS lists, Zenodo, IDC, GDC,
+- **Other adapters**: GCS listing, plain HTTPS lists, GDC,
   Hugging Face (13c). `gs://` slides already stream; only listing is missing.
 - **Streaming other formats**: OME-Zarr over HTTP, MRXS, NDPI over 4 GB.
 - **Scans in projects**: a scan opens from the catalog, but a project has no
