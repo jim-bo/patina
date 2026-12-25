@@ -697,7 +697,8 @@ pub fn check_path(path: &Path, options: &Options) -> Result<QcReport, String> {
 /// A pair's value when a slide has no pixels fine enough to measure it.
 pub const NOT_MEASURED: &str = "not measured";
 
-fn round(v: f64, places: i32) -> String {
+/// A number as the pairs give it.
+pub fn round(v: f64, places: i32) -> String {
     let f = 10f64.powi(places);
     format!("{}", (v * f).round() / f)
 }

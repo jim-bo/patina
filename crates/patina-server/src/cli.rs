@@ -44,6 +44,10 @@ pub const SERVER_USAGE: &str = "Usage:
                                                    view-only site (pack-tiles --help)
   patina-server worker --server URL --storage FILE run jobs near the data, for a server
                                                    (worker --help)
+  patina-server training-set --slides LIST --out FILE
+                                                   freeze tiles to train a network on
+  patina-server training-tiles --set FILE          stream them to a training program
+                                                   (both: --help)
   patina-server openapi                            print the API's OpenAPI document
   patina-server theme init DIR                     write the built-in theme out to edit
   patina-server [--data DIR | --config FILE] theme check
@@ -887,6 +891,24 @@ fn server(args: Vec<String>) -> Result<(), String> {
             return Ok(());
         }
         return crate::packs::main(&args[1..]);
+    }
+    let training = match args.first().map(String::as_str) {
+        Some("training-set") => Some((
+            crate::training::SET_USAGE,
+            crate::training::set as fn(&_) -> _,
+        )),
+        Some("training-tiles") => Some((
+            crate::training::TILES_USAGE,
+            crate::training::tiles as fn(&_) -> _,
+        )),
+        _ => None,
+    };
+    if let Some((usage, run)) = training {
+        if args.iter().any(|a| a == "-h" || a == "--help") {
+            println!("{usage}");
+            return Ok(());
+        }
+        return run(&args[1..]);
     }
     if args.iter().any(|a| a == "-h" || a == "--help") {
         if args.iter().any(|a| a == "publish-static") {

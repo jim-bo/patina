@@ -170,8 +170,9 @@ impl Dinov2 {
         })
     }
 
-    /// Numbers for the patches of `n` tiles, NCHW and normalised.
-    fn forward(&self, x: Vec<f32>, n: usize) -> candle_core::Result<Vec<f32>> {
+    /// Numbers for `n` tiles, NCHW and normalised: `(n, tokens, dim)`, the
+    /// class token first, then the patches.
+    fn forward(&self, x: Vec<f32>, n: usize) -> candle_core::Result<Tensor> {
         let dev = self.patch_w.device();
         let x = Tensor::from_vec(x, (n, 3, TILE, TILE), dev)?;
         let x = x
@@ -202,10 +203,46 @@ impl Dinov2 {
             let y = b.fc2.forward(&b.fc1.forward(&y)?.gelu_erf()?)?;
             x = (x + y.broadcast_mul(&b.scale2)?)?;
         }
-        ops::layer_norm(&x, &self.norm.0, &self.norm.1, EPS)?
-            .narrow(1, 1, GRID * GRID)?
-            .flatten_all()?
-            .to_vec1()
+        ops::layer_norm(&x, &self.norm.0, &self.norm.1, EPS)
+    }
+}
+
+/// Some of the tokens, as numbers.
+fn tokens(x: &Tensor, from: usize, n: usize) -> Result<Vec<f32>> {
+    let v = x.narrow(1, from, n).and_then(|t| t.flatten_all());
+    v.and_then(|t| t.to_vec1()).map_err(e)
+}
+
+/// A tile is described by the class token, as Meta's own examples do.
+impl crate::embed::TileEncoder for Dinov2 {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn tile(&self) -> usize {
+        TILE
+    }
+
+    fn dim(&self) -> usize {
+        self.dim
+    }
+
+    fn encode(&self, pixels: &[f32], tiles: usize) -> Result<Vec<f32>> {
+        let side = TILE * TILE;
+        let mut out = Vec::with_capacity(tiles * self.dim);
+        for batch in pixels.chunks(BATCH * side * 3) {
+            let n = batch.len() / (side * 3);
+            let mut x = vec![0f32; batch.len()];
+            for (t, tile) in batch.chunks_exact(side * 3).enumerate() {
+                for (i, v) in tile.iter().enumerate() {
+                    let ch = i % 3;
+                    x[(t * 3 + ch) * side + i / 3] = (v / 255.0 - MEAN[ch]) / SD[ch];
+                }
+            }
+            let described = self.forward(x, n).map_err(e)?;
+            out.extend(tokens(&described, 0, 1)?);
+        }
+        Ok(out)
     }
 }
 
@@ -249,6 +286,7 @@ impl Encoder for Dinov2 {
                 }
             }
             let out = self.forward(x, batch.len()).map_err(e)?;
+            let out = tokens(&out, 1, GRID * GRID)?;
             for ((tx, ty), v) in batch.iter().zip(out.chunks_exact(GRID * GRID * self.dim)) {
                 for r in 0..GRID.min(rows - ty) {
                     let n = GRID.min(cols - tx) * self.dim;

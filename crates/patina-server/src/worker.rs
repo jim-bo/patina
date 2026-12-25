@@ -184,19 +184,30 @@ pub(crate) async fn claim(
             }
         }
     }
-    let (worker, target) = (name.clone(), target.map(str::to_owned));
-    let claimed = st.jobs.run(move |jobs| {
-        jobs.claim(
-            &worker,
-            &body.locations,
-            &body.kinds,
-            &body.detectors,
-            body.device.as_deref(),
-            target.as_deref(),
-        )
-    });
-    let Some(job) = claimed.await else {
-        return Ok(Json(json!({ "job": null })));
+    let target = target.map(str::to_owned);
+    let body = Arc::new(body);
+    let job = loop {
+        let (worker, target, body) = (name.clone(), target.clone(), body.clone());
+        let claimed = st.jobs.run(move |jobs| {
+            jobs.claim(
+                &worker,
+                &body.locations,
+                &body.kinds,
+                &body.detectors,
+                body.device.as_deref(),
+                target.as_deref(),
+            )
+        });
+        let Some(job) = claimed.await else {
+            return Ok(Json(json!({ "job": null })));
+        };
+        match st.check_hand_out(&c.user.login, &name, &job, true).await {
+            Ok(()) => break job,
+            // Its slides were tagged more strictly meanwhile, and it has
+            // failed: the next one.
+            Err(e) if e.status == axum::http::StatusCode::FORBIDDEN => {}
+            Err(e) => return Err(e),
+        }
     };
     st.db
         .audit(
@@ -222,6 +233,7 @@ fn handed_out(job: &crate::jobs::Job, worker: &str) -> Value {
             "region": job.spec.region,
             "location": job.spec.location,
             "task": job.spec.task,
+            "finished": job.finished_slides(),
         },
         "worker": worker,
         "lease_seconds": crate::jobs::LEASE.as_secs(),
@@ -246,6 +258,7 @@ pub(crate) async fn claimed(
     let worker = name.clone();
     let held = st.jobs.run(move |jobs| jobs.held_job(&id, &worker));
     let job = held.await.map_err(conflict)?;
+    st.check_hand_out(&login, &name, &job, false).await?;
     Ok(Json(handed_out(&job, &name)))
 }
 
@@ -494,6 +507,8 @@ pub struct WorkerOptions {
     pub ca_cert: Option<PathBuf>,
     /// The locations to claim jobs for; every one set up here if empty.
     pub locations: Vec<String>,
+    /// Folders with models, for the PHI check's OCR.
+    pub models: Vec<PathBuf>,
     /// Where networks run (`cpu`, `cuda:0`), told to the server.
     pub device: String,
     /// The compute target it serves (`[[jobs.compute]]` on the server).
@@ -512,7 +527,8 @@ impl WorkerOptions {
     /// What the worker says when it asks for a job.
     pub(crate) fn claim_body(&self, locations: &[String], detectors: &[String]) -> Value {
         json!({
-            "name": self.name, "locations": locations, "kinds": ["detect"],
+            "name": self.name, "locations": locations,
+            "kinds": crate::steps::KINDS,
             "detectors": detectors, "device": self.device, "target": self.target,
         })
     }
@@ -632,6 +648,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
         poll: Duration::from_secs(poll.max(1)),
         ca_cert,
         locations: Vec::new(),
+        models: dirs,
         device: device.clone(),
         target,
         launch: if slurm || processes {
@@ -683,6 +700,7 @@ pub fn run(
         .iter()
         .filter(|d| d.available().is_ok())
         .map(|d| d.id().to_owned())
+        .chain(crate::steps::encoders(&opts.models))
         .collect();
     log::info!(
         "worker {} for {} with locations {locations:?} and detectors {ids:?}",
@@ -713,8 +731,8 @@ pub fn run(
         }
         let id = job["id"].as_str().unwrap_or_default().to_owned();
         log::info!("job {id}: {}", job["label"].as_str().unwrap_or("?"));
-        match run_detect(&client, &opts.name, job, detectors) {
-            Ok(n) => log::info!("job {id}: sent {n} objects"),
+        match run_job(&client, &opts.name, job, detectors, &opts.models) {
+            Ok(what) => log::info!("job {id}: {what}"),
             Err(e) => {
                 log::warn!("job {id}: {e}");
                 if let Err(e) = client.post_json(
@@ -730,6 +748,81 @@ pub fn run(
         }
     }
     Ok(())
+}
+
+/// Run one claimed job; returns what was sent.
+pub(crate) fn run_job(
+    client: &Client,
+    name: &str,
+    job: &Value,
+    detectors: &[Arc<dyn Detector>],
+    models: &[PathBuf],
+) -> Result<String, String> {
+    if crate::steps::is_batch(job) {
+        let tools = crate::steps::Tools {
+            detectors,
+            models,
+            results: None,
+        };
+        return crate::steps::run(client, name, job, &tools);
+    }
+    run_detect(client, name, job, detectors).map(|n| format!("sent {n} objects"))
+}
+
+/// Do `work` while reporting its progress every few seconds, well inside the
+/// lease, and cancel it when someone cancels the job. `say` gives the units
+/// done and in all, and the message. `part` is this machine's, where several
+/// share the job.
+pub(crate) fn reporting<R>(
+    client: &Client,
+    name: &str,
+    id: &str,
+    part: Option<usize>,
+    progress: &Arc<Progress>,
+    say: impl Fn(&Progress) -> ((usize, usize), String) + Send + 'static,
+    work: impl FnOnce() -> R,
+) -> R {
+    let finished = Arc::new(AtomicBool::new(false));
+    let reporter = {
+        let (client, progress, finished, name, id) = (
+            client.clone(),
+            progress.clone(),
+            finished.clone(),
+            name.to_owned(),
+            id.to_owned(),
+        );
+        std::thread::spawn(move || {
+            let every = (crate::jobs::LEASE / 6).max(Duration::from_secs(1));
+            let tick = Duration::from_millis(50);
+            let mut waited = every;
+            while !finished.load(Ordering::Relaxed) {
+                if waited >= every {
+                    waited = Duration::ZERO;
+                    let ((done, total), message) = say(&progress);
+                    match client.post_json(
+                        &format!("/api/v1/worker/jobs/{id}/report"),
+                        &json!({ "name": name, "done": done, "total": total, "message": message, "part": part }),
+                    ) {
+                        Ok(r) if r["cancel"] == true => progress.cancel(),
+                        Ok(_) => {}
+                        // Not this worker's any more, so nobody wants what
+                        // it finds.
+                        Err(e) if e.contains(": 409 ") => {
+                            log::warn!("job {id}: {e}");
+                            progress.cancel();
+                        }
+                        Err(e) => log::warn!("job {id}: report: {e}"),
+                    }
+                }
+                std::thread::sleep(tick);
+                waited += tick;
+            }
+        })
+    };
+    let out = work();
+    finished.store(true, Ordering::Relaxed);
+    let _ = reporter.join();
+    out
 }
 
 /// Run one claimed detection job; returns how many objects were sent.
@@ -757,7 +850,19 @@ pub(crate) fn run_detect(
     let source = if uri.starts_with("patina:") {
         crate::server::open_uri(uri)
     } else {
-        patina_slide::open_url(uri)
+        let reading = crate::nearer::For {
+            client,
+            name,
+            job: &id,
+            slide: "",
+            all_of_it: false,
+        };
+        let at = reading.place(uri, &|_| true);
+        if at == uri {
+            patina_slide::open_url(uri)
+        } else {
+            crate::server::open_uri(&at)
+        }
     }
     .map_err(|e| format!("{uri}: {e}"))?;
     // The project's own corrections (pixel size, channel names) apply here
@@ -773,46 +878,8 @@ pub(crate) fn run_detect(
 
     let share = crate::parts::mine(task)?;
     let progress = Arc::new(Progress::new());
-    let finished = Arc::new(AtomicBool::new(false));
-    // Report every few seconds, well inside the lease, and stop the
-    // detector when someone cancels.
-    let reporter = {
-        let (client, progress, finished, name, id) = (
-            client.clone(),
-            progress.clone(),
-            finished.clone(),
-            name.to_owned(),
-            id.clone(),
-        );
-        let part = share.map(|s| s.part);
-        std::thread::spawn(move || {
-            let every = (crate::jobs::LEASE / 6).max(Duration::from_secs(1));
-            let tick = Duration::from_millis(200);
-            let mut waited = every;
-            while !finished.load(Ordering::Relaxed) {
-                if waited >= every {
-                    waited = Duration::ZERO;
-                    let (done, total) = progress.counts();
-                    match client.post_json(
-                        &format!("/api/v1/worker/jobs/{id}/report"),
-                        &json!({ "name": name, "done": done, "total": total, "message": progress.message(), "part": part }),
-                    ) {
-                        Ok(r) if r["cancel"] == true => progress.cancel(),
-                        Ok(_) => {}
-                        // Not this worker's any more, so nobody wants what
-                        // it finds.
-                        Err(e) if e.contains(": 409 ") => {
-                            log::warn!("job {id}: {e}");
-                            progress.cancel();
-                        }
-                        Err(e) => log::warn!("job {id}: report: {e}"),
-                    }
-                }
-                std::thread::sleep(tick);
-                waited += tick;
-            }
-        })
-    };
+    let part = share.map(|s| s.part);
+    let say = |p: &Progress| (p.counts(), p.message());
     if let Some(share) = share {
         let job = crate::parts::Shared {
             client,
@@ -820,14 +887,13 @@ pub(crate) fn run_detect(
             id: &id,
             share,
         };
-        let sent = job.run(det.as_ref(), source.as_ref(), &region, &params, &progress);
-        finished.store(true, Ordering::Relaxed);
-        let _ = reporter.join();
-        return sent;
+        return reporting(client, name, &id, part, &progress, say, || {
+            job.run(det.as_ref(), source.as_ref(), &region, &params, &progress)
+        });
     }
-    let out = det.detect(source.as_ref(), &region, &params, &progress);
-    finished.store(true, Ordering::Relaxed);
-    let _ = reporter.join();
+    let out = reporting(client, name, &id, part, &progress, say, || {
+        det.detect(source.as_ref(), &region, &params, &progress)
+    });
     let out = out?;
     if progress.cancelled() {
         return Err(CANCELLED.into());
@@ -962,12 +1028,15 @@ impl Client {
         let r = self
             .signed(self.agent.get(format!("{}{path}", self.base)))
             .call();
-        let mut r = r.map_err(|e| format!("{}{path}: {e}", self.base))?;
-        if !r.status().is_success() {
-            return self.answer(path, Ok(r)).map(|_| Vec::new());
+        match r {
+            Ok(mut r) if r.status().is_success() => r
+                .body_mut()
+                .with_config()
+                .limit(u64::MAX)
+                .read_to_vec()
+                .map_err(|e| format!("{path}: {e}")),
+            r => self.answer(path, r).map(|_| Vec::new()),
         }
-        let body = r.body_mut().with_config().limit(u64::MAX);
-        body.read_to_vec().map_err(|e| format!("{path}: {e}"))
     }
 
     pub(crate) fn post_bytes(&self, path: &str, body: Vec<u8>) -> Result<Value, String> {

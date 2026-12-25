@@ -2563,7 +2563,8 @@ pub(crate) async fn add_slide(
         st.mark_public_source(&c.user, &p, std::slice::from_ref(&id), ds)
             .await;
     } else if st.check_phi_on_add() && st.db.phi(&p, &id).await.is_ok_and(|s| s == "unknown") {
-        st.start_phi_check(&c.user, &p, vec![(id.clone(), b.uri.clone())]);
+        st.start_phi_check(&c.user, &p, vec![(id.clone(), b.uri.clone())])
+            .await;
     }
     Ok(Json(Created { id }))
 }
@@ -2917,7 +2918,7 @@ pub(crate) async fn register_slides_all(
         }
     }
     if !new.is_empty() && st.check_phi_on_add() {
-        st.start_phi_check(&user, &p, new);
+        st.start_phi_check(&user, &p, new).await;
     }
     st.audit(
         &user,
@@ -3240,6 +3241,7 @@ pub(crate) async fn set_metadata(
     Json(b): Json<SetMetadata>,
 ) -> ApiResult<StatusCode> {
     not_by_agent(&headers, patina_core::mapping_draft::reserved(&b.source))?;
+    not_data_tags(crate::governance::reserved(&b.source))?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     h.store
         .set_metadata(&p_id(&h), &b.slides, &b.source, &b.pairs)
@@ -3260,6 +3262,16 @@ fn not_by_agent(headers: &axum::http::HeaderMap, names: bool) -> ApiResult<()> {
     if names && headers.contains_key(AGENT_HEADER) {
         return Err(ApiError::bad(
             "clean channel names are drafted with mapping.draft and approved by a person",
+        ));
+    }
+    Ok(())
+}
+
+/// Data tags have rules of their own on who may change them.
+fn not_data_tags(tags: bool) -> ApiResult<()> {
+    if tags {
+        return Err(ApiError::bad(
+            "data tags are changed with PUT /api/v1/projects/{p}/data-tags, not as key-value pairs",
         ));
     }
     Ok(())
@@ -3294,6 +3306,7 @@ pub(crate) async fn remove_metadata(
         .iter()
         .any(|k| patina_core::mapping_draft::reserved_key(k));
     not_by_agent(&headers, names)?;
+    not_data_tags(b.keys.iter().any(|k| crate::governance::reserved_key(k)))?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let count = h
         .store
@@ -3332,6 +3345,7 @@ pub(crate) async fn replace_metadata_source(
     UrlPath((p, source)): UrlPath<(String, String)>,
     Json(b): Json<ReplaceSource>,
 ) -> ApiResult<StatusCode> {
+    not_data_tags(crate::governance::reserved(&source))?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     h.store
         .replace_metadata_source(&p_id(&h), &source, &b.rows)
@@ -3825,7 +3839,7 @@ pub(crate) async fn restore(
         // Its PHI status belongs to its file, and is mostly known still.
         if st.check_phi_on_add() && st.db.phi(&p, &back.id).await.is_ok_and(|s| s == "unknown") {
             let s = h.store.get_slide(&p_id(&h), &back.id).await?;
-            st.start_phi_check(&c.user, &p, vec![(s.id, s.uri)]);
+            st.start_phi_check(&c.user, &p, vec![(s.id, s.uri)]).await;
         }
     } else if back.kind == "annotations" {
         let set = h.store.load_annotations(&p_id(&h), &back.id).await?;
@@ -4712,6 +4726,8 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::analysis::routes())
         .merge(crate::worker::routes())
         .merge(crate::parts::routes())
+        .merge(crate::steps::routes())
+        .merge(crate::governance::routes())
         .merge(crate::phi::routes())
         .merge(crate::catalog::routes())
         .merge(crate::review::routes())

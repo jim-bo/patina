@@ -38,7 +38,8 @@ pixels. Annotations are QuPath-compatible GeoJSON FeatureCollections; save_annot
 revision you read (a newer one on the server is a conflict, never an overwrite), and you may change \
 only annotations your access allows. Every change is kept in the annotation history and audit log. \
 Cell detection and measuring run on the server as background jobs (detect_cells, measure_cells): \
-poll job_status, then read detections_summary. To set up a study: create_project, find the files \
+poll job_status, then read detections_summary. start_run does a step (detect, measure, slide_qc, \
+phi_check, embed) on many slides at once; poll run_status. To set up a study: create_project, find the files \
 with list_server_files, then register_slides with each slide's case, a dataset and tags (the tag \
 needs-review queues slides for review). Registered slides are checked for PHI in a \
 background job (phi_check runs it again); phi_status shows each slide's PHI status and set_phi can \
@@ -1936,7 +1937,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "list_detectors",
         title: "List cell detectors",
-        description: "Cell detection models this server can run (StarDist, Cellpose-SAM), whether each is ready, and their parameters. Empty until an administrator downloads models (download_models).",
+        description: "Cell detection models this server can run (StarDist, Cellpose-SAM), whether each is ready, and their parameters; and the encoders that start_run can embed slides with, with how those trained here were trained and how they scored. Empty until an administrator downloads models (download_models).",
         schema: empty_schema,
         read_only: true,
         to_request: |_| Ok(ApiCall::get("/api/v1/analysis/detectors".into())),
@@ -2039,6 +2040,79 @@ const TOOLS: &[Tool] = &[
                 Method::POST,
                 format!("{}/analysis", slide(a)?),
                 json!({ "kind": "measure", "params": params }),
+            ))
+        },
+    },
+    Tool {
+        name: "start_run",
+        title: "Run a step on many slides",
+        description: "Run one step on many slides of a project in the background: cell detection over whole slides (detect), measuring cells (measure), slide QC (slide_qc), the PHI check (phi_check) or describing the tissue in numbers for later models (embed; the numbers stay in a file next to the slide). Each slide is worked on near its data, by a worker or cluster where there is one. Slides that have this step's result with the same settings are left out unless again is true. Returns the run's id, its jobs, and the slides left out; poll run_status. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "step": { "type": "string", "enum": crate::steps::KINDS },
+                    "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide ids; every slide of the project when left out." },
+                    "detector": { "type": "string", "description": "For detect: detector id from list_detectors. For embed: the encoder, dinov2-small when left out." },
+                    "params": { "type": "object", "description": "The step's settings: the detector's, those of measure_cells, min_part_mm2 for slide_qc, or pixel_size_um and min_tissue for embed." },
+                    "again": { "type": "boolean", "description": "Also do slides already done with these settings." }
+                }),
+                &["project", "step"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            let mut body = json!({ "step": text(a, "step")? });
+            for k in ["slides", "detector", "params", "again"] {
+                if !a[k].is_null() {
+                    body[k] = a[k].clone();
+                }
+            }
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/runs", project(a)?),
+                body,
+            ))
+        },
+    },
+    Tool {
+        name: "run_status",
+        title: "Run status",
+        description: "How a run over many slides (start_run) is getting on: slides done of all, each slide's error, and its jobs with where each runs and why.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string" },
+                    "run": { "type": "string", "description": "Run id, from start_run." }
+                }),
+                &["project", "run"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::get(format!(
+                "{}/runs/{}",
+                project(a)?,
+                seg(&text(a, "run")?)
+            )))
+        },
+    },
+    Tool {
+        name: "cancel_run",
+        title: "Cancel a run",
+        description: "Stop what is left of a run over many slides. Slides already done keep their results.",
+        schema: || {
+            props(
+                json!({ "project": { "type": "string" }, "run": { "type": "string" } }),
+                &["project", "run"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/runs/{}/cancel", project(a)?, seg(&text(a, "run")?)),
+                json!({}),
             ))
         },
     },

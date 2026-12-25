@@ -249,7 +249,8 @@ pub fn merge_measurements(
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct JobStatus {
     pub id: String,
-    /// `detect`, `measure` or `models` (a model download).
+    /// `detect`, `measure`, `slide_qc`, `phi_check` or `models` (a model
+    /// download).
     pub kind: String,
     /// `queued`, `running`, `cancelling`, `done`, `failed` or `cancelled`.
     /// A job the server was running when it stopped is `failed` with an
@@ -300,6 +301,10 @@ pub struct JobStatus {
     /// archive (jobs = auto, gpu-1 asked 12 s ago)".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<String>,
+    /// What the jobs started together share, such as those of one run over
+    /// many slides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
 }
 
 impl JobStatus {

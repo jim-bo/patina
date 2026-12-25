@@ -206,6 +206,7 @@ fn a_worker_near_the_data_runs_the_job() {
         poll: Duration::from_millis(50),
         ca_cert: None,
         locations: Vec::new(),
+        models: Vec::new(),
         device: "cpu".into(),
         target: None,
         launch: None,

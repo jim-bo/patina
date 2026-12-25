@@ -31,6 +31,7 @@
 //!   `POST /api/v1/jobs/{id}/cancel`.
 
 use crate::error::ErrorBody;
+use crate::governance::Tag;
 use crate::sync::{Locked, Shared};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -155,7 +156,7 @@ impl Server {
     }
 
     /// A slide's stored detections.
-    fn read_detections(
+    pub(crate) fn read_detections(
         &self,
         user: &User,
         project: &str,
@@ -241,6 +242,10 @@ impl Server {
             log::info!("starting job {} again after the restart", job.id);
             return Some(work);
         }
+        if let Some(work) = self.step_again(job) {
+            log::info!("starting job {} again after the restart", job.id);
+            return Some(work);
+        }
         if spec.kind != "detect" {
             return None;
         }
@@ -311,7 +316,7 @@ pub fn detector_json(d: &dyn Detector) -> Value {
     get,
     path = "/api/v1/analysis/detectors",
     tag = "jobs",
-    summary = "The detectors this server can run, with their parameters, and how much the caller may run them",
+    summary = "The detectors and slide encoders this server can run, with their parameters or how they were trained, and how much the caller may run them",
     responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
 pub(crate) async fn list_detectors(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
@@ -332,13 +337,26 @@ pub(crate) async fn list_detectors(State(st): St, c: Caller) -> ApiResult<Json<V
             });
         }
     }
-    let list = blocking_api(move || {
+    let (list, encoders) = blocking_api(move || {
         st.notice_new_models();
-        Ok(st.detectors())
+        let encoders = patina_analysis::dinov2::installed(&st.model_dirs());
+        Ok((st.detectors(), encoders))
     })
     .await?;
+    let encoders: Vec<Value> = encoders
+        .into_iter()
+        .map(|m| {
+            json!({
+                "id": m.name, "label": m.title, "pixel_size_um": m.pixel_size_um,
+                "licence": m.licence, "training_data": m.training_data,
+                "training": m.training,
+            })
+        })
+        .collect();
     let list: Vec<Value> = list.iter().map(|d| detector_json(d.as_ref())).collect();
-    Ok(Json(json!({ "detectors": list, "detection": detection })))
+    Ok(Json(json!({
+        "detectors": list, "encoders": encoders, "detection": detection,
+    })))
 }
 
 #[utoipa::path(
@@ -485,6 +503,7 @@ pub(crate) async fn start_analysis(
         .map_err(|e| ApiError::forbidden(format!("analysis stores detections: {e}")))?;
     let (_, source) = slide_source(&st, &c, &p, &s).await?;
     let rec = h.store.get_slide(&p_id(&h), &s).await?;
+    let tag = Tag::of(&rec);
     let info = rec.apply_to(source.info());
     let mut params = body.get("params").cloned().unwrap_or_else(|| json!({}));
     let mut on_cloud = false;
@@ -496,10 +515,21 @@ pub(crate) async fn start_analysis(
                 .as_str()
                 .ok_or_else(|| ApiError::bad("detector is required (see list_detectors)"))?;
             let location = patina_slide::locations::name_in(&rec.uri).map(str::to_owned);
-            let (on_worker, placement) = place(&st, &rec.uri, id).await?;
+            let slide = (s.clone(), rec.uri.clone());
+            let placed = place_or_log(&st, &c.user, &p, slide, tag, "detect", Some(id)).await;
+            let (on_worker, placement) = placed?;
             // A slide that no worker is near, on a server that starts a
             // machine for each run.
             on_cloud = !on_worker && location.is_none() && st.config().jobs.cloud_run.is_some();
+            if on_cloud
+                && patina_slide::is_stream_url(&rec.uri)
+                && let Err(why) = crate::compute::on_started_machine(tag)
+            {
+                let slide = [(s.clone(), rec.uri.clone())];
+                st.log_refused(&c.user, &p, &slide, &location, tag, &why)
+                    .await;
+                return Err(ApiError::forbidden(why));
+            }
             let placement = if on_cloud {
                 "on a machine started for it".to_owned()
             } else {
@@ -574,6 +604,7 @@ pub(crate) async fn start_analysis(
                 task: Some(json!({
                     "uri": rec.uri, "record": rec, "params": params, "placement": placement,
                     "parts": whole.as_ref().map(Whole::parts),
+                    "data": tag,
                 })),
             };
             let work = match det {
@@ -591,14 +622,32 @@ pub(crate) async fn start_analysis(
             (spec, work)
         }
         "measure" => {
-            let names: Vec<String> = match &info.channels {
-                patina_core::Channels::Multi { channels, .. } => {
-                    channels.iter().map(|c| c.name.clone()).collect()
-                }
-                patina_core::Channels::Rgb => Vec::new(),
-            };
+            let names = crate::steps::channel_names(&info.channels);
             let mp = patina_analysis::compartments::MeasureParams::from_args(&params, &names)
                 .map_err(ApiError::bad)?;
+            let slide = (s.clone(), rec.uri.clone());
+            if place_or_log(&st, &c.user, &p, slide, tag, "measure", None)
+                .await?
+                .0
+            {
+                let step = crate::steps::Step {
+                    kind: crate::steps::MEASURE,
+                    label: "Measure cell compartments".into(),
+                    detector: None,
+                    params,
+                };
+                let slides = vec![(s.clone(), rec.uri.clone())];
+                let jobs = st.start_step(&c.user, &p, step, slides).await;
+                let job = jobs.into_iter().next();
+                let job = job.ok_or_else(|| ApiError::internal("no job was started"))?;
+                let detail = json!({
+                    "kind": kind, "params": body.get("params"), "location": job.location,
+                    "job": job.id,
+                });
+                st.audit(&c.user, "analysis_start", Some(&p), Some(&s), detail)
+                    .await;
+                return Ok(Json(job));
+            }
             let spec = JobSpec {
                 kind: "measure".into(),
                 user: c.user.login.clone(),
@@ -833,11 +882,36 @@ async fn start_machines(
         .map_err(|why| ApiError::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, why))
 }
 
-/// Where detection with `detector` on the slide at `uri` runs: on a worker
-/// (`true`) or the server, and why, for the job's status. Data is never
+/// [`place`], with a refusal in the movement log.
+async fn place_or_log(
+    st: &Server,
+    user: &User,
+    project: &str,
+    slide: (String, String),
+    tag: Tag,
+    kind: &'static str,
+    detector: Option<&str>,
+) -> ApiResult<(bool, String)> {
+    let placed = place(st, &slide.1, tag, kind, detector).await;
+    if let Err(e) = &placed {
+        let location = patina_slide::locations::name_in(&slide.1).map(str::to_owned);
+        st.log_refused(user, project, &[slide], &location, tag, &e.message)
+            .await;
+    }
+    placed
+}
+
+/// Where a `kind` of job (with `detector`, for detection) on the slide at
+/// `uri` runs: on a worker (`true`) or the server, and why, for the job's status. Data is never
 /// moved to reach compute: a location set to `worker` waits for a worker
 /// rather than fall back to the server.
-async fn place(st: &Server, uri: &str, detector: &str) -> ApiResult<(bool, String)> {
+pub(crate) async fn place(
+    st: &Server,
+    uri: &str,
+    tag: Tag,
+    kind: &'static str,
+    detector: Option<&str>,
+) -> ApiResult<(bool, String)> {
     use patina_slide::locations::JobsAt;
     let Some(loc) = patina_slide::locations::location_of(uri) else {
         return Ok((false, "on the server".into()));
@@ -847,18 +921,28 @@ async fn place(st: &Server, uri: &str, detector: &str) -> ApiResult<(bool, Strin
     let targets = st.jobs.targets();
     if !targets.is_empty()
         && loc.jobs != JobsAt::Server
-        && !targets.iter().any(|t| t.may_run(&loc.name))
+        && !targets.iter().any(|t| t.may_run(&loc.name, tag))
     {
-        let why = crate::compute::why_none(&loc.name);
+        let why = crate::compute::why_none(&loc.name, tag);
         return match loc.jobs {
             JobsAt::Worker => Err(ApiError::bad(why)),
             _ => Ok((false, format!("on the server ({why})"))),
         };
     }
-    let (name, detector) = (loc.name.clone(), detector.to_owned());
+    // Without targets, a worker may have what its location is tagged for.
+    if targets.is_empty()
+        && loc.jobs != JobsAt::Server
+        && let Err(why) = crate::governance::may_go(tag, &loc.name, None, &targets)
+    {
+        return match loc.jobs {
+            JobsAt::Worker => Err(ApiError::bad(why)),
+            _ => Ok((false, format!("on the server ({why})"))),
+        };
+    }
+    let (name, detector) = (loc.name.clone(), detector.map(str::to_owned));
     let live = st
         .jobs
-        .run(move |jobs| jobs.live_worker(&name, "detect", Some(&detector)))
+        .run(move |jobs| jobs.live_worker(&name, tag, kind, detector.as_deref()))
         .await;
     Ok(match (loc.jobs, live) {
         (JobsAt::Server, _) => (

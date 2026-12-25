@@ -25,8 +25,9 @@ use serde_json::{Value, json};
 
 use crate::db::User;
 use crate::error::{ApiError, ApiResult};
-use crate::jobs::{Job, JobSpec, Work};
+use crate::jobs::{Job, Work};
 use crate::server::{Caller, Server, St, p_id};
+use crate::steps::Step;
 
 /// `[phi]` in the server's config file.
 #[derive(Debug, Clone, Deserialize)]
@@ -77,7 +78,7 @@ static READER: Mutex<Option<Arc<Ocrs>>> = Mutex::new(None);
 
 /// The OCR reader, once its models are in the server's model folder
 /// (`ocrs` beside the detectors).
-fn reader(models: &Path) -> Option<Arc<Ocrs>> {
+pub(crate) fn reader(models: &Path) -> Option<Arc<Ocrs>> {
     let mut r = READER.lock().ok()?;
     if r.is_none() {
         let dir = models.join(OCR_MODELS);
@@ -147,30 +148,16 @@ impl Server {
         self.config().phi.check_on_add
     }
 
-    /// Check slides (id, path) of a project in one background job.
-    pub(crate) fn start_phi_check(
+    /// Check slides (id, path) of a project in the background, each where
+    /// its data is worked on ([`crate::steps`]). At least one job.
+    pub(crate) async fn start_phi_check(
         self: &Arc<Self>,
         user: &User,
         project: &str,
         slides: Vec<(String, String)>,
-    ) -> JobStatus {
-        let ids: Vec<&str> = slides.iter().map(|(id, _)| id.as_str()).collect();
-        let spec = JobSpec {
-            kind: "phi_check".into(),
-            user: user.login.clone(),
-            project: Some(project.to_owned()),
-            slide: (slides.len() == 1).then(|| slides[0].0.clone()),
-            label: format!(
-                "Check {} slide{} for PHI",
-                slides.len(),
-                if slides.len() == 1 { "" } else { "s" }
-            ),
-            // Enough to start again after a restart.
-            task: Some(json!({ "slides": ids })),
-            ..Default::default()
-        };
-        let work = self.phi_work(user.login.clone(), project.to_owned(), slides);
-        self.jobs.submit(spec, work).status()
+    ) -> Vec<JobStatus> {
+        self.start_step(user, project, Step::phi_check(), slides)
+            .await
     }
 
     /// The work of a check the server was running when it stopped: the
@@ -202,7 +189,7 @@ impl Server {
         Some(self.phi_work(user.login, project, left))
     }
 
-    fn phi_work(
+    pub(crate) fn phi_work(
         self: &Arc<Self>,
         login: String,
         project: String,
@@ -261,9 +248,7 @@ impl Server {
         rules: &Rules,
     ) -> Result<Value, String> {
         // A file on this server, or a slide it streams from a public bucket.
-        if !patina_slide::is_stream_url(uri) && !Path::new(uri).exists() {
-            return Err("not a file on this server".into());
-        }
+        crate::steps::readable(uri)?;
         let reader = reader(&self.models_dir());
         let report = patina_phi::check_with(
             Path::new(uri),
@@ -273,6 +258,17 @@ impl Server {
                 overview: true,
             },
         );
+        self.keep_phi(login, project, slide, &report)
+    }
+
+    /// Keep the result of a check with its slide.
+    pub(crate) fn keep_phi(
+        &self,
+        login: &str,
+        project: &str,
+        slide: &str,
+        report: &patina_phi::Report,
+    ) -> Result<Value, String> {
         let user = crate::sync::wait(self.db.user_by_login(login)).map_err(|e| e.to_string())?;
         let (_, _, h) = crate::sync::wait(self.visible(&user, project)).map_err(|e| e.message)?;
         let done = {
@@ -281,7 +277,7 @@ impl Server {
                 &*h.store,
                 &p_id(&h),
                 &slide.to_owned(),
-                &report,
+                report,
             ))
             .map_err(|e| e.to_string())?
         };
@@ -360,7 +356,13 @@ pub(crate) async fn check(
     if slides.is_empty() {
         return Err(ApiError::bad("the project has no slides"));
     }
-    Ok(Json(st.start_phi_check(&c.user, &p, slides)))
+    // With slides in several places there are several jobs, all with the run id
+    // of the first.
+    let jobs = st.start_phi_check(&c.user, &p, slides).await;
+    jobs.into_iter()
+        .next()
+        .map(Json)
+        .ok_or_else(|| ApiError::internal("no check was started"))
 }
 
 /// The project's slides with their pairs, and each one's PHI status.

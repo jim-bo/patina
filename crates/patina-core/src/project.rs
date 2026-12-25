@@ -369,6 +369,11 @@ pub const SOURCE_READER: &str = "reader";
 pub const SOURCE_PHI: &str = "phi";
 /// The PHI check's result for a slide: `flagged` or `no_findings`.
 pub const KEY_PHI_CHECK: &str = "PHI check";
+/// The start of the key of a record of a slide's embedding, which the name of
+/// the encoder follows. The record is JSON: where the file is and what made it.
+pub const KEY_EMBEDDING: &str = "Embedding record: ";
+/// The source of what is known of a slide's embeddings.
+pub const SOURCE_EMBEDDING: &str = "embedding";
 /// The PHI check's whole masked report, as JSON. Kept with the slide but
 /// not shown as a column or in the pairs list.
 pub const KEY_PHI_REPORT: &str = "PHI report";
@@ -395,12 +400,13 @@ pub struct KeyValue {
 /// Whether a pair is Patina's own record, not something to list or offer as
 /// a column: a whole PHI report, a channel mapping or a draft of one.
 pub fn is_internal_key(key: &str) -> bool {
-    [
-        KEY_PHI_REPORT,
-        crate::mapping::KEY_MAPPING,
-        crate::mapping_draft::KEY_DRAFT,
-    ]
-    .contains(&key)
+    key.starts_with(KEY_EMBEDDING)
+        || [
+            KEY_PHI_REPORT,
+            crate::mapping::KEY_MAPPING,
+            crate::mapping_draft::KEY_DRAFT,
+        ]
+        .contains(&key)
 }
 
 /// Everything a project knows about one slide.

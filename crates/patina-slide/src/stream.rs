@@ -780,7 +780,7 @@ impl ByteSource for HttpSource {
 
 /// A stable 64-bit FNV-1a hash, as hex: the cache folder of one version of
 /// one file.
-fn cache_key(url: &str, len: u64, etag: Option<&str>) -> String {
+pub(crate) fn cache_key(url: &str, len: u64, etag: Option<&str>) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in url
         .bytes()
