@@ -1191,6 +1191,9 @@ impl DicomSlide {
         if sources.is_empty() {
             return Err(bad(format!("{name}: no DICOM files")));
         }
+        for s in &sources {
+            s.one_of(sources.len());
+        }
         let on_demand = ON_DEMAND.load(std::sync::atomic::Ordering::Relaxed);
         // Headers in parallel: each is a request or two. A multiplexed
         // series can have hundreds of files.
