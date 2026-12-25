@@ -9,6 +9,10 @@
 //! 4. For backends with a queue: a job cancelled while queued is cancelled
 //!    on the backend too.
 //!
+//! 5. A run over several slides: each step does them all in one job, and
+//!    says which it could not do.
+//! 6. A batch of slides that is interrupted goes on where it stopped.
+//!
 //! They run against the child-process launcher always, and against Slurm
 //! when `PATINA_TEST_SLURM` is set (a one-node test cluster from
 //! `scripts/slurm-test-cluster.sh`). A new launcher adds a case here.
@@ -30,7 +34,7 @@ use patina_server::launcher::LaunchOptions;
 use patina_server::slurm::SlurmOptions;
 use patina_server::worker::{Launch, WorkerOptions};
 use patina_server::{Config, Server, auth};
-use serde_json::json;
+use serde_json::{Value, json};
 
 const PASSWORD: &str = "a good password";
 
@@ -89,6 +93,7 @@ impl Site {
     fn start(compute: &str) -> Self {
         let share = tempfile::tempdir().unwrap();
         svs(&share.path().join("a.svs"));
+        svs(&share.path().join("b.svs"));
         let toml = format!(
             "[[storage]]\nname = \"cluster\"\nkind = \"posix\"\nroot = {:?}\njobs = \"worker\"\ndata_class = \"deidentified\"\n",
             share.path().display().to_string()
@@ -174,10 +179,199 @@ impl Site {
             poll: Duration::from_millis(200),
             ca_cert: None,
             locations: Vec::new(),
+            models: Vec::new(),
             device: "cpu".into(),
             target: None,
             launch,
         }
+    }
+}
+
+impl Site {
+    /// A call as `who`, and its answer.
+    fn call(&self, who: &ServerStore, path: &str, body: Option<serde_json::Value>) -> Value {
+        let (url, auth) = (
+            format!("{}/api/v1/{path}", self.url),
+            format!("Bearer {}", who.token()),
+        );
+        let agent = ureq::Agent::new_with_defaults();
+        let answer = match body {
+            Some(b) => agent
+                .post(url)
+                .header("authorization", auth)
+                .header("content-type", "application/json")
+                .send(b.to_string()),
+            None => agent.get(url).header("authorization", auth).call(),
+        };
+        let text = answer.unwrap().body_mut().read_to_string().unwrap();
+        serde_json::from_str(&text).unwrap()
+    }
+
+    fn start_run(&self, body: Value) -> Value {
+        self.call(
+            &self.alice,
+            &format!("projects/{}/runs", self.project),
+            Some(body),
+        )
+    }
+
+    fn run_status(&self, run: &Value) -> Value {
+        let id = run["run"].as_str().unwrap();
+        self.call(
+            &self.alice,
+            &format!("projects/{}/runs/{id}", self.project),
+            None,
+        )
+    }
+
+    /// Two more slides, one of whose files is not there.
+    fn more_slides(&self) {
+        let folder = self.storage.parent().unwrap();
+        std::fs::copy(folder.join("b.svs"), folder.join("gone.svs")).unwrap();
+        for f in ["b.svs", "gone.svs"] {
+            let slide = NewSlide {
+                name: f.into(),
+                uri: format!("loc://cluster/{f}"),
+                ..Default::default()
+            };
+            pollster::block_on(self.alice.add_slide(&self.project, slide)).unwrap();
+        }
+        std::fs::remove_file(folder.join("gone.svs")).unwrap();
+    }
+}
+
+/// 5. A run of each step over several slides: on the backend, with every
+///    slide's result kept, and a slide that cannot be read reported as such.
+fn many_slides(site: &Site, backend: &str, launch: &dyn Fn() -> Launch) {
+    let steps = [
+        json!({ "step": "detect", "detector": "nuclei-threshold", "again": true }),
+        json!({ "step": "measure", "params": { "stats": ["mean"] } }),
+        json!({ "step": "slide_qc", "again": true }),
+        json!({ "step": "phi_check", "again": true }),
+    ];
+    for body in steps {
+        let step = body["step"].as_str().unwrap().to_owned();
+        let started = site.start_run(body);
+        assert_eq!(started["slides"], 3, "{backend} {step}: {started}");
+        run(&site.worker(Some(launch())));
+        let r = site.run_status(&started);
+        eprintln!("{backend} {step}: {} s", r["jobs"][0]["seconds"]);
+        assert_eq!(r["state"], "done", "{backend} {step}: {r}");
+        assert_eq!(r["done"], 3, "{backend} {step}: {r}");
+        assert_eq!(r["jobs"][0]["worker"], "admin/login-1", "{r}");
+        let errors = r["errors"].as_array().unwrap();
+        // The PHI check reports a file it cannot open as a finding.
+        let expected = usize::from(step != "phi_check");
+        assert_eq!(errors.len(), expected, "{backend} {step}: {r}");
+    }
+    let slides = pollster::block_on(
+        site.alice
+            .query_slides(&site.project, &patina_core::project::SlideQuery::default()),
+    )
+    .unwrap();
+    let whole: Vec<_> = slides.iter().filter(|s| s.name != "gone.svs").collect();
+    assert_eq!(whole.len(), 2);
+    for s in whole {
+        let cells = pollster::block_on(site.alice.load_detections(&site.project, &s.id))
+            .unwrap()
+            .expect("cells stored");
+        let cells = patina_core::Detections::decode(&cells).unwrap();
+        assert!(cells.len() > 900, "{}", cells.len());
+        assert_eq!(cells.runs.last().unwrap()["worker"], "login-1");
+        let measured = |c: &String| c.contains("Cell: ") || c.contains("Nucleus: ");
+        assert!(
+            cells.columns().iter().any(measured),
+            "{:?}",
+            cells.columns()
+        );
+        for source in ["qc", "phi"] {
+            assert!(s.metadata.iter().any(|kv| kv.source == source), "{source}");
+        }
+    }
+}
+
+/// 6. A worker that stops half-way loses one slide's work: the next one is
+///    told which slides are finished. And a run leaves out what is done.
+fn a_batch_goes_on(site: &Site) {
+    let started = site.start_run(json!({ "step": "slide_qc", "again": true }));
+    let id = started["jobs"][0]["id"].as_str().unwrap().to_owned();
+    let claim = |name: &str| {
+        let body = json!({ "name": name, "locations": ["cluster"] });
+        site.call(&site.admin, "worker/claim", Some(body))["job"].clone()
+    };
+    let job = claim("w1");
+    assert_eq!(job["id"], id.as_str());
+    assert_eq!(job["finished"], json!([]));
+    let slides = job["task"]["slides"].as_array().unwrap();
+    let first = slides[0]["slide"].as_str().unwrap();
+    let send = |slide: &str, name: &str, body: &str| {
+        ureq::Agent::new_with_defaults()
+            .post(format!(
+                "{}/api/v1/worker/jobs/{id}/slides/{slide}?name={name}",
+                site.url
+            ))
+            .header("authorization", auth_of(site))
+            .config()
+            .http_status_as_error(false)
+            .build()
+            .send(body)
+            .unwrap()
+            .status()
+            .as_u16()
+    };
+    let failed = "{\"kind\":\"failed\",\"error\":\"no light\"}\n";
+    assert_eq!(send(first, "w2", failed), 409, "not its job");
+    assert_eq!(send("another", "w1", failed), 400, "not in the job");
+    let cells = "{\"kind\":\"detect\"}\n";
+    assert_eq!(send(first, "w1", cells), 400, "another step's result");
+    assert_eq!(send(first, "w1", failed), 200);
+    assert_eq!(send(first, "w1", failed), 200, "sent twice");
+    let half = site.run_status(&started);
+    assert_eq!(
+        (&half["state"], &half["done"]),
+        (&json!("running"), &json!(1))
+    );
+
+    // Its batch job ends; the launcher that took over runs the rest.
+    let held = site.call(&site.admin, &format!("worker/jobs/{id}?name=w1"), None);
+    assert_eq!(held["job"]["finished"], json!([first]));
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_patina-server"))
+        .args(["worker", "exec", "--job", &id])
+        .env("PATINA_SERVER", &site.url)
+        .env("PATINA_TOKEN", site.admin.token())
+        .env("PATINA_WORKER_NAME", "w1")
+        .env("PATINA_STORAGE", &site.storage)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("results of 2 slides"), "{text}");
+    let r = site.run_status(&started);
+    assert_eq!(
+        (&r["state"], &r["done"]),
+        (&json!("done"), &json!(3)),
+        "{r}"
+    );
+    let first_error = r["errors"][0]["error"].as_str().unwrap();
+    assert_eq!(
+        first_error, "no light",
+        "the first slide was not done again"
+    );
+
+    // Two slides have a result made with these settings; other settings are
+    // other work.
+    let same = site.start_run(json!({ "step": "slide_qc" }));
+    assert_eq!(same["slides"], 1, "only the one with no file: {same}");
+    assert_eq!(same["unchanged"].as_array().unwrap().len(), 2);
+    let other = site.start_run(json!({ "step": "slide_qc", "params": { "min_part_mm2": 0.5 } }));
+    assert_eq!(other["slides"], 3);
+    for r in [same, other] {
+        let path = format!(
+            "projects/{}/runs/{}/cancel",
+            site.project,
+            r["run"].as_str().unwrap()
+        );
+        let c = site.call(&site.alice, &path, Some(json!({})));
+        assert_eq!(c["state"], "cancelled");
     }
 }
 
@@ -255,6 +449,19 @@ fn launchers_conform() {
     // Child processes: always.
     conformance(&site, "process", &|l| Launch::Processes(l));
 
+    site.more_slides();
+    let spool = tempfile::tempdir().unwrap();
+    let launch = || LaunchOptions {
+        wrap_with: vec![],
+        spool: spool.path().to_path_buf(),
+        max_jobs: 2,
+        exe: env!("CARGO_BIN_EXE_patina-server").into(),
+        storage: site.storage.clone(),
+        models: None,
+    };
+    many_slides(&site, "process", &|| Launch::Processes(launch()));
+    a_batch_goes_on(&site);
+
     // `worker exec --job ID`: a claimed job run with only the environment,
     // as a cloud batch job runs it.
     let job = site.start_job(Some([0, 0, 512, 512]));
@@ -313,6 +520,12 @@ fn launchers_conform() {
             Launch::Slurm(SlurmOptions {
                 sbatch_args: vec!["--time=5".into()],
                 launch: l,
+            })
+        });
+        many_slides(&site, "Slurm", &|| {
+            Launch::Slurm(SlurmOptions {
+                sbatch_args: vec!["--time=5".into()],
+                launch: launch(),
             })
         });
         // 4. A job held in Slurm's queue is cancelled there when the Patina

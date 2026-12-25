@@ -1,7 +1,7 @@
 # Compute: Slurm, clouds and other backends
 
-A Patina server can run cell detection itself, or leave it for a **worker**
-next to the data (see [storage.md](storage.md#jobs-next-to-the-data)). This page
+A Patina server can run cell detection, cell measuring, slide QC and the PHI
+check itself, or leave them for a **worker** next to the data (see [storage.md](storage.md#jobs-next-to-the-data)). This page
 is about the second case: how a worker hands jobs to a batch system, how to
 add a new one (a site's own cluster setup, Cloud Run, Cloud Batch, AWS
 Batch, Azure, Kubernetes, GA4GH TES), and how to say which compute may run
@@ -34,10 +34,45 @@ calls it `<account>/<name>`.
 | `GET /api/v1/worker/jobs/{id}?name=` | The job again, for the worker that claimed it only: how a cloud batch job with no shared folder gets its job. |
 | `POST /api/v1/worker/jobs/{id}/report` `{name, done, total, message}` | Progress. Renews the lease. Answers `{"cancel": true}` once someone cancelled. |
 | `POST /api/v1/worker/jobs/{id}/detections?name=` | The results (Patina's detections encoding). Finishes the job. |
+| `POST /api/v1/worker/jobs/{id}/slides/{slide}?name=` | One slide's result, for a job over a batch of slides (below). The last one finishes the job. |
+| `GET /api/v1/worker/jobs/{id}/slides/{slide}/detections?name=` | The slide's stored cells, for measuring them. |
 | `POST /api/v1/worker/jobs/{id}/fail` `{name, error}` | It failed (or stopped: `error` = `"cancelled"`). |
 
 A claim that is not renewed runs out and the job goes back in the queue;
 after three tries it fails. The full schemas are in the API reference.
+
+## Steps, batches and runs
+
+A **step** is one kind of work done slide by slide: `detect`, `measure`,
+`slide_qc` or `phi_check`. A **run** does one step on many slides:
+
+```sh
+curl -H "Authorization: Bearer $PATINA_TOKEN" -H "Content-Type: application/json" \
+  -d '{"step": "slide_qc"}' https://patina.example.org/api/v1/projects/PROJECT/runs
+```
+
+The body takes `step`, `slides` (left out: all of the project's), `detector`,
+`params` and `again`. Agents have the same as `start_run`, `run_status` and
+`cancel_run`.
+
+- **Each slide runs where its data is.** Slides are grouped by storage location,
+  and each group goes to a worker or stays on the server by the same rules as
+  a single detection.
+- **A worker gets slides in batches** of 10 (more in a run of over 2,000 slides),
+  as one job: one Slurm job does several slides, and does not wait in the queue
+  for each.
+- **An interrupted batch goes on where it stopped.** Each slide's result is sent
+  when it is ready, and whoever claims the job next is told which are
+  `finished`. A slide that fails does not stop the others; `run_status` lists it
+  with the reason.
+- **Slides already done are left out:** those whose stored result was made by
+  the same step with the same settings, unless `again` is true. Measuring is
+  always done, because the cells may have changed.
+
+The PHI check on a worker uses the server's rules, and needs the same OCR
+models: a worker without them fails the slide instead of finding less.
+Update workers together with the server. A worker of an older version takes
+detection jobs only, and can't do them in batches.
 
 ## What a job runs
 

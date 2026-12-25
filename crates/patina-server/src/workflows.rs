@@ -50,7 +50,6 @@ use patina_core::Action;
 use patina_core::project::{Slide, SlideQuery};
 use patina_core::work::{self, Workflow};
 use patina_core::workflow::{self as wft, TemplateSummary};
-use patina_core::{JobStatus, Progress};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -762,10 +761,11 @@ pub(crate) async fn run(
     if !qc.is_empty() {
         let options = patina_phi::qc::Options::from_value(&wft::setting(&t, &w, "min_part_mm2"))
             .map_err(ApiError::bad)?;
-        jobs.push(st.start_qc(&c.user, &p, qc.clone(), options));
+        let step = crate::steps::Step::slide_qc(&options);
+        jobs.extend(st.start_step(&c.user, &p, step, qc.clone()).await);
     }
     if !phi.is_empty() {
-        jobs.push(st.start_phi_check(&c.user, &p, phi.clone()));
+        jobs.extend(st.start_phi_check(&c.user, &p, phi.clone()).await);
     }
     st.audit(
         &c.user,
@@ -796,61 +796,14 @@ fn runs_elsewhere(id: &str, name: &str, cmd: &str) -> String {
 }
 
 impl Server {
-    /// Slide QC on slides (id, path) of a project in one background job.
-    pub(crate) fn start_qc(
-        self: &Arc<Self>,
-        user: &crate::db::User,
-        project: &str,
-        slides: Vec<(String, String)>,
-        options: patina_phi::qc::Options,
-    ) -> JobStatus {
-        let spec = crate::jobs::JobSpec {
-            kind: "slide_qc".into(),
-            user: user.login.clone(),
-            project: Some(project.to_owned()),
-            slide: (slides.len() == 1).then(|| slides[0].0.clone()),
-            label: format!(
-                "Slide QC on {} slide{}",
-                slides.len(),
-                if slides.len() == 1 { "" } else { "s" }
-            ),
-            ..Default::default()
-        };
-        let (server, login, proj) = (self.clone(), user.login.clone(), project.to_owned());
-        let job = self.jobs.submit(
-            spec,
-            Box::new(move |pr: &Progress| {
-                pr.set_total(slides.len());
-                let mut out = Vec::new();
-                for (id, uri) in &slides {
-                    if pr.cancelled() {
-                        return Err(patina_core::analysis::CANCELLED.into());
-                    }
-                    pr.set_message("Measuring tissue and focus");
-                    out.push(match server.qc_one(&login, &proj, id, uri, &options) {
-                        Ok(v) => v,
-                        Err(e) => json!({ "slide": id, "error": e }),
-                    });
-                    pr.step();
-                }
-                Ok(json!({ "measured": out.len(), "slides": out }))
-            }),
-        );
-        job.status()
-    }
-
-    fn qc_one(
+    /// Keep the QC of a slide with it.
+    pub(crate) fn keep_qc(
         &self,
         login: &str,
         project: &str,
         slide: &str,
-        uri: &str,
-        options: &patina_phi::qc::Options,
+        r: &patina_phi::qc::QcReport,
     ) -> Result<Value, String> {
-        if !patina_slide::is_stream_url(uri) && !std::path::Path::new(uri).exists() {
-            return Err("not a file on this server".into());
-        }
-        let r = patina_phi::qc::check_path(std::path::Path::new(uri), options)?;
         let user = crate::sync::wait(self.db.user_by_login(login)).map_err(|e| e.to_string())?;
         let (_, _, h) = crate::sync::wait(self.visible(&user, project)).map_err(|e| e.message)?;
         {
@@ -859,7 +812,7 @@ impl Server {
                 &*h.store,
                 &p_id(&h),
                 &slide.to_owned(),
-                &r,
+                r,
             ))
             .map_err(|e| e.to_string())?;
         }

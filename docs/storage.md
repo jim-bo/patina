@@ -106,7 +106,8 @@ when `PATINA_TEST_VERSITYGW` names the `versitygw` binary.
 
 ## Jobs next to the data
 
-Cell detection normally runs on the Patina server. For a location whose
+Cell detection, cell measuring, slide QC and the PHI check normally run on the
+Patina server. For a location whose
 slides are better read where they sit (a cluster's parallel file system, a
 GPU box beside the archive), set `jobs = "worker"`:
 
@@ -121,7 +122,7 @@ jobs = "worker"
 workers = ["svc-worker"]   # accounts allowed to run jobs as workers
 ```
 
-Detection on those slides is then queued for a worker instead of run by the
+That work on those slides is then queued for a worker instead of run by the
 server. A worker is the same `patina-server` program, started on a computer
 that reaches the storage, with its own `[[storage]]` tables using the same
 names (the path may differ there):
@@ -133,15 +134,15 @@ PATINA_TOKEN=... patina-server worker --server https://patina.example.org \
 
 The worker signs in with an API token of an administrator or an account in
 `[jobs] workers`, asks for queued jobs on the locations it has, reads the
-slide from its own storage, runs the detector there, and sends back only the
-detections. People see the job's progress and which worker runs it, and can
+slide from its own storage, does the work there, and sends back only the
+results. People see the job's progress and which worker runs it, and can
 cancel it, as with any job. A worker that stops reporting for a minute loses
 the job to the next worker (after three tries the job fails). The worker
 needs no inbound port: it only calls the server.
 
 `jobs` takes three values:
 
-| `jobs` | Where detection on the location's slides runs |
+| `jobs` | Where work on the location's slides runs |
 | --- | --- |
 | `server` (the default) | on the Patina server |
 | `worker` | only on a worker that reaches the storage; the job waits for one, and is never moved to the server |
@@ -155,7 +156,7 @@ when it last asked, at `GET /api/v1/workers`.
 
 Jobs are kept in `jobs.db` in the server's data folder, so they outlive a
 restart: finished jobs stay listed, jobs waiting for a worker keep waiting,
-and cell detection the server was running itself starts again (other jobs
+and work on slides that the server was running itself starts again (other jobs
 fail with a note to start them again).
 
 ### On a Slurm cluster

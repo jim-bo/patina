@@ -17,6 +17,11 @@ The implementer's guide is [docs/compute.md](../compute.md).
 | C1 | `Launcher` trait and `drive()`; Slurm is one launcher; `worker --processes` is a second; conformance tests in `tests/launchers.rs` | 222 |
 | C2 | `worker exec --job ID` with only environment variables, and `GET /api/v1/worker/jobs/{id}` | 222 |
 | C3 | `[[jobs.compute]]` targets (`reaches`, `allows` data classes, `accounts`, `rank`, `overflow_after`) and `worker --target` | 222 |
+| Steps and runs | Measuring, slide QC and the PHI check on workers as well as detection; one step over many slides in batches, which skip finished slides (`crates/patina-server/src/steps.rs`) | this one |
+
+The plan for what comes next is the
+[compute layer plan](https://claude.ai/artifact/1dkZbujcraDmxAsgYqXvtV): GPUs,
+data governance, whole-slide embedding and training.
 
 ## Decisions so far
 

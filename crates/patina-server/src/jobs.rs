@@ -162,6 +162,11 @@ fn state_name(s: &str) -> &'static str {
     }
 }
 
+/// What is known of each slide of a batch.
+fn slides_in(result: &Value) -> &[Value] {
+    result["slides"].as_array().map_or(&[], Vec::as_slice)
+}
+
 fn is_finished(state: &str) -> bool {
     matches!(state, "done" | "failed" | "cancelled")
 }
@@ -248,6 +253,7 @@ impl Job {
                 .as_ref()
                 .and_then(|t| t["placement"].as_str())
                 .map(str::to_owned),
+            run: self.run().map(str::to_owned),
         }
     }
 
@@ -275,6 +281,19 @@ impl Job {
 
     pub fn is_finished(&self) -> bool {
         is_finished(self.state.locked().state)
+    }
+
+    /// What the jobs started together with it share.
+    pub fn run(&self) -> Option<&str> {
+        self.spec.task.as_ref()?["run"].as_str()
+    }
+
+    /// The slides of a worker's batch that are done (see [`crate::steps`]).
+    pub fn finished_slides(&self) -> Vec<String> {
+        slides_in(&self.state.locked().result)
+            .iter()
+            .filter_map(|s| s["slide"].as_str().map(str::to_owned))
+            .collect()
     }
 
     fn state(&self) -> &'static str {
@@ -959,7 +978,7 @@ impl Jobs {
                         st.seconds_before += t.elapsed().as_secs_f64();
                     }
                 }
-                job.progress.set_done(0);
+                job.progress.set_done(job.finished_slides().len());
                 job.progress.set_message(format!(
                     "Waiting for a worker that can reach {} ({worker} stopped reporting)",
                     job.spec.location.as_deref().unwrap_or("the data")
@@ -1093,6 +1112,30 @@ impl Jobs {
             return Err(not_held(id, worker, "someone else's"));
         }
         Ok(job.progress.cancelled())
+    }
+
+    /// Add what `worker` made of one slide of its batch, and return what
+    /// there is by now. The batch got on, so the times it was handed out
+    /// before no longer count against it.
+    pub fn add_slide(&self, id: &str, worker: &str, slide: Value) -> Result<Vec<Value>, String> {
+        let job = self.held(id, worker)?;
+        let slides = {
+            let mut st = job.state.locked();
+            let mut slides = slides_in(&st.result).to_vec();
+            slides.retain(|s| s["slide"] != slide["slide"]);
+            slides.push(slide);
+            st.result = serde_json::json!({ "slides": slides });
+            st.lease = Some(Instant::now() + self.lease);
+            st.attempts = 1;
+            slides
+        };
+        if job.progress.counts().1 > 1 {
+            job.progress.set_done(slides.len());
+        }
+        if !self.save(&job) {
+            return Err(not_held(id, worker, "someone else's"));
+        }
+        Ok(slides)
     }
 
     /// Workers heard from in the last day, most recent first.

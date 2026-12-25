@@ -71,6 +71,7 @@ pub mod server;
 pub mod site;
 pub mod slurm;
 pub mod sso;
+pub mod steps;
 pub mod stores;
 pub mod studies;
 mod sync;

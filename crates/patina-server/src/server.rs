@@ -2553,7 +2553,8 @@ pub(crate) async fn add_slide(
         st.mark_public_source(&c.user, &p, std::slice::from_ref(&id), ds)
             .await;
     } else if st.check_phi_on_add() && st.db.phi(&p, &id).await.is_ok_and(|s| s == "unknown") {
-        st.start_phi_check(&c.user, &p, vec![(id.clone(), b.uri.clone())]);
+        st.start_phi_check(&c.user, &p, vec![(id.clone(), b.uri.clone())])
+            .await;
     }
     Ok(Json(Created { id }))
 }
@@ -2907,7 +2908,7 @@ pub(crate) async fn register_slides_all(
         }
     }
     if !new.is_empty() && st.check_phi_on_add() {
-        st.start_phi_check(&user, &p, new);
+        st.start_phi_check(&user, &p, new).await;
     }
     st.audit(
         &user,
@@ -3801,7 +3802,7 @@ pub(crate) async fn restore(
         // Its PHI status belongs to its file, and is mostly known still.
         if st.check_phi_on_add() && st.db.phi(&p, &back.id).await.is_ok_and(|s| s == "unknown") {
             let s = h.store.get_slide(&p_id(&h), &back.id).await?;
-            st.start_phi_check(&c.user, &p, vec![(s.id, s.uri)]);
+            st.start_phi_check(&c.user, &p, vec![(s.id, s.uri)]).await;
         }
     } else if back.kind == "annotations" {
         let set = h.store.load_annotations(&p_id(&h), &back.id).await?;
@@ -4687,6 +4688,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route("/api/v1/audit", get(audit_log))
         .merge(crate::analysis::routes())
         .merge(crate::worker::routes())
+        .merge(crate::steps::routes())
         .merge(crate::phi::routes())
         .merge(crate::catalog::routes())
         .merge(crate::review::routes())

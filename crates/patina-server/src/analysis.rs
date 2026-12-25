@@ -152,7 +152,7 @@ impl Server {
     }
 
     /// A slide's stored detections.
-    fn read_detections(
+    pub(crate) fn read_detections(
         &self,
         user: &User,
         project: &str,
@@ -219,6 +219,10 @@ impl Server {
         let spec = &job.spec;
         if spec.kind == "phi_check" {
             let work = self.phi_work_again(job)?;
+            log::info!("starting job {} again after the restart", job.id);
+            return Some(work);
+        }
+        if let Some(work) = self.step_again(job) {
             log::info!("starting job {} again after the restart", job.id);
             return Some(work);
         }
@@ -465,7 +469,7 @@ pub(crate) async fn start_analysis(
                 .as_str()
                 .ok_or_else(|| ApiError::bad("detector is required (see list_detectors)"))?;
             let location = patina_slide::locations::name_in(&rec.uri).map(str::to_owned);
-            let (on_worker, placement) = place(&st, &rec.uri, id).await?;
+            let (on_worker, placement) = place(&st, &rec.uri, "detect", Some(id)).await?;
             // A slide that no worker is near, on a server that starts a
             // machine for each run.
             on_cloud = !on_worker && location.is_none() && st.config().jobs.cloud_run.is_some();
@@ -553,14 +557,28 @@ pub(crate) async fn start_analysis(
             (spec, work)
         }
         "measure" => {
-            let names: Vec<String> = match &info.channels {
-                patina_core::Channels::Multi { channels, .. } => {
-                    channels.iter().map(|c| c.name.clone()).collect()
-                }
-                patina_core::Channels::Rgb => Vec::new(),
-            };
+            let names = crate::steps::channel_names(&info.channels);
             let mp = patina_analysis::compartments::MeasureParams::from_args(&params, &names)
                 .map_err(ApiError::bad)?;
+            if place(&st, &rec.uri, "measure", None).await?.0 {
+                let step = crate::steps::Step {
+                    kind: crate::steps::MEASURE,
+                    label: "Measure cell compartments".into(),
+                    detector: None,
+                    params,
+                };
+                let slides = vec![(s.clone(), rec.uri.clone())];
+                let jobs = st.start_step(&c.user, &p, step, slides).await;
+                let job = jobs.into_iter().next();
+                let job = job.ok_or_else(|| ApiError::internal("no job was started"))?;
+                let detail = json!({
+                    "kind": kind, "params": body.get("params"), "location": job.location,
+                    "job": job.id,
+                });
+                st.audit(&c.user, "analysis_start", Some(&p), Some(&s), detail)
+                    .await;
+                return Ok(Json(job));
+            }
             let spec = JobSpec {
                 kind: "measure".into(),
                 user: c.user.login.clone(),
@@ -656,11 +674,16 @@ async fn start_machine(st: &Arc<Server>, spec: JobSpec) -> ApiResult<Arc<Job>> {
         .map_err(|why| ApiError::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, why))
 }
 
-/// Where detection with `detector` on the slide at `uri` runs: on a worker
-/// (`true`) or the server, and why, for the job's status. Data is never
+/// Where a `kind` of job (with `detector`, for detection) on the slide at
+/// `uri` runs: on a worker (`true`) or the server, and why, for the job's status. Data is never
 /// moved to reach compute: a location set to `worker` waits for a worker
 /// rather than fall back to the server.
-async fn place(st: &Server, uri: &str, detector: &str) -> ApiResult<(bool, String)> {
+pub(crate) async fn place(
+    st: &Server,
+    uri: &str,
+    kind: &'static str,
+    detector: Option<&str>,
+) -> ApiResult<(bool, String)> {
     use patina_slide::locations::JobsAt;
     let Some(loc) = patina_slide::locations::location_of(uri) else {
         return Ok((false, "on the server".into()));
@@ -678,10 +701,10 @@ async fn place(st: &Server, uri: &str, detector: &str) -> ApiResult<(bool, Strin
             _ => Ok((false, format!("on the server ({why})"))),
         };
     }
-    let (name, detector) = (loc.name.clone(), detector.to_owned());
+    let (name, detector) = (loc.name.clone(), detector.map(str::to_owned));
     let live = st
         .jobs
-        .run(move |jobs| jobs.live_worker(&name, "detect", Some(&detector)))
+        .run(move |jobs| jobs.live_worker(&name, kind, detector.as_deref()))
         .await;
     Ok(match (loc.jobs, live) {
         (JobsAt::Server, _) => (
