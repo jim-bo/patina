@@ -29,7 +29,8 @@ only.
    A low share means the classes look alike at that resolution: draw more
    examples, or try another resolution.
 
-Training again with the same name replaces the classifier.
+Training again with the same name replaces the classifier; Undo brings the
+earlier one back.
 
 ## Drafts and held-out slides
 
