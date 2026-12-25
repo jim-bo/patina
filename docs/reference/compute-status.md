@@ -22,7 +22,7 @@ The implementer's guide is [docs/compute.md](../compute.md).
 | Nearer copies | Workers read slides from a mirror, or copy them to scratch first (`patina-slide/src/near.rs`) | 536 |
 | Embedding | Whole slides described by DINOv2 small, in Trident-style HDF5 files next to the slides (`patina-analysis/src/embed.rs`) | 536 |
 | Training | Frozen sets of tiles, a stream of them that resumes at any step, a small trainer, and the trained model as an encoder in Patina (`patina-analysis/src/training.rs`, `training/`) | 536 |
-| Clusters | Training on several machines through Slurm (`training/train.sbatch`), batch jobs that do many jobs (`worker --stay`), `patina-server compute check`. Tried on a test cluster only, without GPUs | PRNUM |
+| Clusters | Training on several machines through Slurm (`training/train.sbatch`), batch jobs that do many jobs (`worker --stay`), `patina-server compute check`. Tried on a test cluster only, without GPUs | 550 |
 
 The plan for what comes next is the
 [compute layer plan](https://claude.ai/artifact/1dkZbujcraDmxAsgYqXvtV): GPUs,
