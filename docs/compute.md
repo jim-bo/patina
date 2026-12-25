@@ -46,7 +46,8 @@ ways:
 
 - `patina-server worker exec FILE`: the details the launcher wrote to FILE,
   in a folder the job also sees (Slurm, child processes).
-- `patina-server worker exec --job ID`: the job is read from the server.
+- `patina-server worker exec --job ID`, or without arguments and with the id in
+  `PATINA_JOB`: the job is read from the server.
   Everything else comes from the environment, which suits cloud batch jobs:
 
 | Variable | |
@@ -58,6 +59,7 @@ ways:
 | `PATINA_MODELS` | model folders (optional) |
 | `PATINA_DEVICE` | `cpu`, `cuda`, `cuda:N` or `metal` (optional) |
 | `PATINA_CA_CERT` | the server's own CA certificate file, if it has one (optional) |
+| `PATINA_PROXY_SECRET` | the secret in the server's `proxy_secret_file`, when it answers [another site](server.md#a-server-open-to-the-public) only (optional) |
 
 Either way the job reads the slide through its own view of the storage,
 reports progress (so it keeps the claim alive and sees cancels), and sends
@@ -172,9 +174,43 @@ Then:
 Allowed data classes are `identified`, `limited`, `deidentified` and
 `public`. `GET /api/v1/workers` shows which target each worker serves.
 
+## A machine for each run, on Cloud Run
+
+A launcher needs a worker that is always there. A server that itself runs on
+Google Cloud can do without: it starts a
+[Cloud Run job](https://docs.cloud.google.com/run/docs/create-jobs) for each
+cell detection, and nothing runs, or costs anything, in between.
+
+```toml
+[jobs]
+token_file = "/secrets/jobs/value"     # 32 characters or more, on the first line
+
+[jobs.cloud_run]
+job = "projects/PROJECT/locations/REGION/jobs/NAME"
+```
+
+- **The job** runs `patina-server worker exec`, with `PATINA_SERVER`,
+  `PATINA_WORKER_NAME=detect`, `PATINA_MODELS`, and `PATINA_TOKEN` set to the
+  secret in `token_file` (from Secret Manager). The server adds `PATINA_JOB`.
+  Give it no retries, and a timeout that you are willing to pay for.
+- **The server** starts it as its own service account, which needs
+  `run.jobs.runWithOverrides` on the job (in the role Cloud Run Developer).
+- **That secret** opens only the calls about a job that such a machine has. It
+  can't claim others or read a project.
+- **Which runs.** Detection on slides at public addresses, or made up. Slides
+  in storage locations go to their workers as always.
+- **Only the models of the server itself are offered**, so both need the same
+  models folder.
+- **When a machine never reports**, the run fails after four minutes; when one
+  stops halfway, after a minute. It is not tried again by itself.
+
+Set [`[limits.detection]`](server.md#a-server-open-to-the-public) with it, so
+that the bill has a limit. `scripts/gcp-accounts.mjs` sets all of this up, and
+says what it costs.
+
 ## Not yet
 
-- Cloud launchers (Cloud Run jobs and Cloud Batch first, then AWS Batch,
+- Cloud launchers for queued jobs (Cloud Run jobs and Cloud Batch first, then AWS Batch,
   Azure, Kubernetes and GA4GH TES). Each needs a real account to test
   beyond recorded API answers.
 - A CUDA build of the server image.

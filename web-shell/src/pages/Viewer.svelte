@@ -38,6 +38,7 @@
   import Classify from "../parts/Classify.svelte";
   import Review from "../parts/Review.svelte";
   import Detect from "../parts/Detect.svelte";
+  import { askDetection, canDetect } from "../lib/detection.svelte.js";
   import Palette from "../parts/Palette.svelte";
   import Contrast from "../parts/Contrast.svelte";
   import Flip from "../parts/Flip.svelte";
@@ -278,6 +279,10 @@
     run("objects.classes").then((c) => (ui.classes = c)).catch(() => {});
   });
   // The cells' summary (classes, colours, measurements) when they change.
+  $effect(() => {
+    void route.slide;
+    if (session.me && !viewOnly()) untrack(askDetection);
+  });
   const cellKey = $derived(s ? `${route.slide}|${s.detections}|${s.cells_rev}` : "");
   $effect(() => {
     if (!cellKey || !untrack(() => s?.detections)) {
@@ -510,16 +515,16 @@
           <Explore />
           <CellTable />
           <Classify />
-          {#if !publicSite()}
+          {#if canDetect()}
             <h3>Find more cells</h3>
             <Detect {stage} />
           {/if}
         {:else if s?.detections_loading}
           <p class="empty" role="status">Loading the cells on this slide…</p>
-        {:else if publicSite()}
+        {:else if !canDetect()}
           <p class="empty">No cells on this slide.</p>
         {:else}
-          <p class="empty">No cells on this slide yet. Find them with a cell detector:</p>
+          <p class="empty">No cells on this slide yet.{publicSite() ? "" : " Find them with a cell detector:"}</p>
           <Detect {stage} />
         {/if}
       {:else if now === "compare"}

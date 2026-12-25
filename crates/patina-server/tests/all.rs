@@ -15,6 +15,8 @@ mod agent_triage;
 mod agents;
 #[path = "analysis.rs"]
 mod analysis;
+#[path = "cloud_detection.rs"]
+mod cloud_detection;
 #[path = "copies.rs"]
 mod copies;
 #[path = "dicomweb.rs"]

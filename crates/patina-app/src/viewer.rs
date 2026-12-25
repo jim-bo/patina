@@ -2855,7 +2855,7 @@ impl State {
         if !job.poll(now) {
             self.ctx
                 .request_repaint_after(std::time::Duration::from_secs_f64(
-                    crate::server_analysis::POLL_SECS,
+                    crate::server_analysis::poll_secs(job.status.seconds),
                 ));
             return;
         }

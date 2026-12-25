@@ -37,6 +37,7 @@ pub mod annotations;
 pub mod auth;
 pub mod catalog;
 pub mod cli;
+pub mod cloud_run;
 pub mod compute;
 pub mod db;
 pub mod dicomweb;

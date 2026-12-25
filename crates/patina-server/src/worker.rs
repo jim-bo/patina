@@ -32,7 +32,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::extract::{FromRequestParts, Path as UrlPath, Query, State};
+use axum::http::request::Parts;
 use axum::routing::post;
 use axum::{Json, Router};
 use patina_core::analysis::{CANCELLED, merge_detections};
@@ -51,9 +52,55 @@ pub struct JobsConfig {
     /// workers. Give a worker its own account, not a person's.
     #[serde(default)]
     pub workers: Vec<String>,
+    /// A file with the secret (its first line) by which the machines of
+    /// `cloud_run` say who they are. It opens only the calls about a job
+    /// such a machine has.
+    #[serde(default)]
+    pub token_file: Option<PathBuf>,
+    /// Run cell detection on Cloud Run (see [`crate::cloud_run`]).
+    #[serde(default)]
+    pub cloud_run: Option<crate::cloud_run::CloudRunConfig>,
     /// Where worker jobs may run (`[[jobs.compute]]`): see [`crate::compute`].
     #[serde(default)]
     pub compute: Vec<crate::compute::ComputeTarget>,
+}
+
+impl JobsConfig {
+    /// The hash of the token of `cloud_run`'s machines, or what is wrong with
+    /// the settings.
+    pub(crate) fn machines_token(&self) -> Result<Option<String>, String> {
+        let Some(run) = &self.cloud_run else {
+            return Ok(None);
+        };
+        run.check()?;
+        let file = self.token_file.as_ref();
+        let file = file.ok_or("[jobs.cloud_run] needs [jobs] token_file")?;
+        let secret = crate::limits::secret_in(file)?;
+        Ok(Some(crate::auth::token_hash(&secret)))
+    }
+}
+
+/// Who a job was given to: a worker's account, or a machine started for it.
+pub(crate) struct HasJob(String);
+
+impl FromRequestParts<Arc<Server>> for HasJob {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, st: &Arc<Server>) -> ApiResult<Self> {
+        let given = crate::server::request_token_hash(&parts.headers, parts.uri.path());
+        if given.is_some() && given == st.machines {
+            return Ok(Self(crate::cloud_run::LOGIN.into()));
+        }
+        let c = <Caller as FromRequestParts<Arc<Server>>>::from_request_parts(parts, st).await?;
+        may_work(st, &c)?;
+        // Not a person's to claim: it would be taken for such a machine.
+        if c.user.login == crate::cloud_run::LOGIN {
+            return Err(ApiError::forbidden(
+                "this account's name is taken by the server",
+            ));
+        }
+        Ok(Self(c.user.login))
+    }
 }
 
 fn may_work(st: &Server, c: &Caller) -> ApiResult<()> {
@@ -67,10 +114,10 @@ fn may_work(st: &Server, c: &Caller) -> ApiResult<()> {
 }
 
 /// The name a worker goes by: the one it gives, after the account's login.
-fn worker_name(c: &Caller, name: Option<&str>) -> String {
+fn worker_name(login: &str, name: Option<&str>) -> String {
     match name.map(str::trim).filter(|n| !n.is_empty()) {
-        Some(n) => format!("{}/{n}", c.user.login),
-        None => c.user.login.clone(),
+        Some(n) => format!("{login}/{n}"),
+        None => login.to_owned(),
     }
 }
 
@@ -109,7 +156,7 @@ pub(crate) async fn claim(
     Json(body): Json<Claim>,
 ) -> ApiResult<Json<Value>> {
     may_work(&st, &c)?;
-    let name = worker_name(&c, body.name.as_deref());
+    let name = worker_name(&c.user.login, body.name.as_deref());
     let targets = &st.config().jobs.compute;
     let target = body
         .target
@@ -189,12 +236,11 @@ fn handed_out(job: &crate::jobs::Job, worker: &str) -> Value {
 )]
 pub(crate) async fn claimed(
     State(st): St,
-    c: Caller,
+    HasJob(login): HasJob,
     UrlPath(id): UrlPath<String>,
     Query(q): Query<Named>,
 ) -> ApiResult<Json<Value>> {
-    may_work(&st, &c)?;
-    let name = worker_name(&c, q.name.as_deref());
+    let name = worker_name(&login, q.name.as_deref());
     let worker = name.clone();
     let held = st.jobs.run(move |jobs| jobs.held_job(&id, &worker));
     let job = held.await.map_err(conflict)?;
@@ -224,12 +270,11 @@ pub(crate) struct Report {
 )]
 pub(crate) async fn report(
     State(st): St,
-    c: Caller,
+    HasJob(login): HasJob,
     UrlPath(id): UrlPath<String>,
     Json(body): Json<Report>,
 ) -> ApiResult<Json<Value>> {
-    may_work(&st, &c)?;
-    let name = worker_name(&c, body.name.as_deref());
+    let name = worker_name(&login, body.name.as_deref());
     let report = st
         .jobs
         .run(move |jobs| jobs.report(&id, &name, body.done, body.total, body.message));
@@ -258,13 +303,12 @@ pub(crate) struct Named {
 )]
 pub(crate) async fn detections(
     State(st): St,
-    c: Caller,
+    HasJob(login): HasJob,
     UrlPath(id): UrlPath<String>,
     Query(q): Query<Named>,
     body: Bytes,
 ) -> ApiResult<Json<patina_core::JobStatus>> {
-    may_work(&st, &c)?;
-    let name = worker_name(&c, q.name.as_deref());
+    let name = worker_name(&login, q.name.as_deref());
     let (job_id, worker) = (id.clone(), name.clone());
     let held = st.jobs.run(move |jobs| jobs.holding(&job_id, &worker));
     let job = held.await.map_err(conflict)?;
@@ -324,12 +368,11 @@ pub(crate) struct Fail {
 )]
 pub(crate) async fn fail(
     State(st): St,
-    c: Caller,
+    HasJob(login): HasJob,
     UrlPath(id): UrlPath<String>,
     Json(body): Json<Fail>,
 ) -> ApiResult<Json<patina_core::JobStatus>> {
-    may_work(&st, &c)?;
-    let name = worker_name(&c, body.name.as_deref());
+    let name = worker_name(&login, body.name.as_deref());
     let end = st
         .jobs
         .run(move |jobs| jobs.complete(&id, &name, Err(body.error)));
@@ -427,7 +470,8 @@ A launcher runs each job with one of:
   patina-server worker exec FILE       the details a launcher wrote to FILE
   patina-server worker exec --job ID   the job a launcher claimed, read from
                                        the server; the rest comes from the
-                                       environment (see docs/compute.md)";
+                                       environment (see docs/compute.md)
+  patina-server worker exec            the same, for the job in PATINA_JOB";
 
 /// How a worker runs.
 pub struct WorkerOptions {
@@ -489,6 +533,12 @@ pub fn main(args: &[String]) -> Result<(), String> {
     if args.first().map(String::as_str) == Some("exec") {
         return match (args.get(1).map(String::as_str), args.get(2)) {
             (Some("--job"), Some(id)) => crate::launcher::exec_job(id),
+            (None, None) => match std::env::var("PATINA_JOB") {
+                Ok(id) if !id.is_empty() => crate::launcher::exec_job(&id),
+                _ => Err(format!(
+                    "exec needs a file, --job ID, or PATINA_JOB\n\n{USAGE}"
+                )),
+            },
             (Some(file), None) if !file.starts_with('-') => {
                 crate::launcher::exec_file(std::path::Path::new(file))
             }
@@ -692,7 +742,14 @@ pub(crate) fn run_detect(
     let region: Region = serde_json::from_value(job["region"].clone())
         .map_err(|e| format!("the job's region: {e}"))?;
     let params = task.get("params").cloned().unwrap_or_else(|| json!({}));
-    let source = patina_slide::open_url(uri).map_err(|e| format!("{uri}: {e}"))?;
+    // Made-up slides (`patina:`) are the same on every machine; any other
+    // slide is read from its address.
+    let source = if uri.starts_with("patina:") {
+        crate::server::open_uri(uri)
+    } else {
+        patina_slide::open_url(uri)
+    }
+    .map_err(|e| format!("{uri}: {e}"))?;
     // The project's own corrections (pixel size, channel names) apply here
     // as they do on the server.
     let source: Arc<dyn TileSource> =
@@ -782,6 +839,9 @@ pub(crate) struct Client {
     agent: ureq::Agent,
     base: String,
     auth: String,
+    /// What a server behind a site wants of whoever goes around the site
+    /// (`PATINA_PROXY_SECRET`).
+    proxy: Option<String>,
 }
 
 impl Client {
@@ -818,6 +878,10 @@ impl Client {
             agent,
             base: server.trim_end_matches('/').to_owned(),
             auth: format!("Bearer {}", token.trim()),
+            proxy: std::env::var("PATINA_PROXY_SECRET")
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty()),
         })
     }
 
@@ -837,11 +901,17 @@ impl Client {
         Ok(v)
     }
 
+    fn signed<B>(&self, r: ureq::RequestBuilder<B>) -> ureq::RequestBuilder<B> {
+        let r = r.header("authorization", &self.auth);
+        match &self.proxy {
+            Some(s) => r.header(crate::limits::PROXY_SECRET, s),
+            None => r,
+        }
+    }
+
     pub(crate) fn post_json(&self, path: &str, body: &Value) -> Result<Value, String> {
         let r = self
-            .agent
-            .post(format!("{}{path}", self.base))
-            .header("authorization", &self.auth)
+            .signed(self.agent.post(format!("{}{path}", self.base)))
             .header("content-type", "application/json")
             .send(body.to_string());
         self.answer(path, r)
@@ -849,18 +919,14 @@ impl Client {
 
     pub(crate) fn get_json(&self, path: &str) -> Result<Value, String> {
         let r = self
-            .agent
-            .get(format!("{}{path}", self.base))
-            .header("authorization", &self.auth)
+            .signed(self.agent.get(format!("{}{path}", self.base)))
             .call();
         self.answer(path, r)
     }
 
     fn post_bytes(&self, path: &str, body: Vec<u8>) -> Result<Value, String> {
         let r = self
-            .agent
-            .post(format!("{}{path}", self.base))
-            .header("authorization", &self.auth)
+            .signed(self.agent.post(format!("{}{path}", self.base)))
             .header("content-type", "application/octet-stream")
             .send(&body[..]);
         self.answer(path, r)

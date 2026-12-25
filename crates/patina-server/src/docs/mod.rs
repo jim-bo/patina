@@ -56,6 +56,7 @@ use crate::sync::runtime;
 
 pub use archive::Archive;
 pub use bucket::Bucket;
+pub(crate) use bucket::TOKEN as GOOGLE_TOKEN;
 pub use contents::Projects;
 pub use files::{Files, Folder};
 pub(crate) use short_term::now_ms;

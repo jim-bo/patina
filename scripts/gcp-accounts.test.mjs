@@ -9,16 +9,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { check, mostAMonth } from "./gcp-accounts.mjs";
+import { aRun, check, mostAMonth, mostCellsAMonth } from "./gcp-accounts.mjs";
 
 const script = fileURLToPath(new URL("gcp-accounts.mjs", import.meta.url));
 const SETTINGS = { site: "https://patina.bio", issuer: "https://t.us.auth0.com/", client_id: "abc", allowed_emails: ["@hospital.org"], help: "Write to us." };
 
-async function runWith({ args = ["--run"], open = false, dir, secret = "THE-CLIENT-SECRET", site = SETTINGS.site }) {
+async function runWith({ args = ["--run"], open = false, dir, secret = "THE-CLIENT-SECRET", site = SETTINGS.site, more = {} }) {
   const http = createServer((req, res) => res.writeHead(open || req.headers["x-patina-proxy-secret"] === "THE-PROXY-SECRET" ? 200 : 403).end("{}"));
   await new Promise((done) => http.listen(0, "127.0.0.1", done));
   for (const d of ["bin", "tmp", "there"]) mkdirSync(join(dir, d), { recursive: true });
-  writeFileSync(join(dir, "settings.json"), JSON.stringify({ ...SETTINGS, site }));
+  writeFileSync(join(dir, "settings.json"), JSON.stringify({ ...SETTINGS, site, ...more.settings }));
   writeFileSync(
     join(dir, "bin/gcloud"),
     `#!/bin/bash
@@ -30,6 +30,8 @@ case "$*" in
   "firestore databases describe"*) [ -f "$there/database" ] || exit 1; echo '{"uid":"u-1","locationId":"us-east4"}' ;;
   "storage buckets create"*) touch "$there/bucket" ;;
   "storage buckets describe"*) [ -f "$there/bucket" ] || exit 1; echo "{}" ;;
+  "storage cp"*) echo "$*" | grep -q "models/$" && touch "$there/$(basename "$3")"; true ;;
+  "storage objects describe"*) [ -f "$there/$(basename "$4")" ] || exit 1; echo "{}" ;;
   "secrets create"*) touch "$there/$3" ;;
   "secrets describe"*) [ -f "$there/$3" ] || exit 1; echo "{}" ;;
   "secrets versions access"*) echo "THE-PROXY-SECRET" ;;
@@ -45,7 +47,7 @@ esac
   const key = { type: "service_account", project_id: "test-project", client_email: "t@example.com", private_key: "THE-KEY" };
   const env = { PATH: `${dir}/bin:${process.env.PATH}`, TMPDIR: join(dir, "tmp"), GCP_SA_KEY_B64: Buffer.from(JSON.stringify(key)).toString("base64"), ...(secret && { PATINA_OIDC_SECRET: secret }) };
   const r = await new Promise((done) =>
-    execFile(process.execPath, [script, ...args, "--settings", join(dir, "settings.json"), "--program", "/dev/null", "--every", "1"], { env }, (e, stdout, stderr) => done({ status: e?.code ?? 0, stdout, stderr })),
+    execFile(process.execPath, [script, ...args, "--settings", join(dir, "settings.json"), "--program", "/dev/null", "--every", "1", ...(more.args ?? [])], { env }, (e, stdout, stderr) => done({ status: e?.code ?? 0, stdout, stderr })),
   );
   http.close();
   const read = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : "");
@@ -91,6 +93,33 @@ test("for the staging copy, it says how to switch on that one", inFolder(async (
   assert.doesNotMatch(r.stdout, /wrangler\.jsonc| wrangler secret put/);
 }));
 
+test("finding cells gets a machine that is only there for a run", inFolder(async (dir) => {
+  const detection = { max_area_mm2: 2, runs_per_day: 10, runs_per_day_everyone: 50 };
+  const without = await runWith({ dir });
+  assert.ok(!without.calls.some((c) => c.includes("patina-accounts-cells") || c.includes("models/")), "nobody asked for it");
+  assert.doesNotMatch(without.settings, /detection|\[jobs/);
+
+  // Weights that are not the published ones never reach the bucket.
+  for (const m of ["stardist-he.h5", "stardist-fluo.h5"]) writeFileSync(join(dir, m), "not a model");
+  const more = { settings: { detection }, args: ["--models", dir] };
+  const wrong = await runWith({ dir, more });
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, /stardist-\w+\.h5 is not the file its authors published/);
+  assert.ok(!wrong.calls.some((c) => c.includes("models/") && c.startsWith("storage cp")));
+
+  // As if an earlier run had put them there.
+  for (const m of ["stardist-he.json", "stardist-fluo.json"]) writeFileSync(join(dir, "there", m), "");
+  const r = await runWith({ dir, more });
+  assert.equal(r.status, 0, r.stderr);
+  const job = r.calls.find((c) => c.startsWith("run jobs deploy patina-accounts-cells "));
+  for (const flag of ["--max-retries=0", "--task-timeout=300s", "--tasks=1", "PATINA_SERVER=http://127.0.0.1:", "PATINA_TOKEN=patina-accounts-jobs:latest", "PATINA_PROXY_SECRET=patina-accounts-proxy:latest"]) assert.ok(job?.includes(flag), `${flag}: ${job}`);
+  for (const line of ["runs_per_day_everyone = 50", "analysis_admins_only = true", 'token_file = "/secrets/jobs/value"', 'job = "projects/test-project/locations/us-east4/jobs/patina-accounts-cells"']) assert.ok(r.settings.includes(line), line);
+  const server = r.calls.find((c) => c.startsWith("run deploy"));
+  assert.ok(server.includes("/secrets/jobs/value=patina-accounts-jobs:latest") && server.includes("--models,/work/models"), server);
+  const stop = await runWith({ dir, args: ["--stop"] });
+  assert.ok(stop.calls.some((c) => c.startsWith("run jobs delete patina-accounts-cells ")));
+}));
+
 test("a server that answers anyone fails the run", inFolder(async (dir) => {
   const r = await runWith({ dir, open: true });
   assert.equal(r.status, 1);
@@ -107,5 +136,9 @@ test("settings that would let everyone in are refused", () => {
   check(SETTINGS);
   for (const [k, v] of [["allowed_emails", []], ["allowed_emails", undefined], ["allowed_emails", ["hospital.org"]], ["issuer", "http://x.com/"], ["site", ""]])
     assert.throws(() => check({ ...SETTINGS, [k]: v }), new RegExp(k));
+  const detection = { max_area_mm2: 2, runs_per_day: 10, runs_per_day_everyone: 50 };
+  check({ ...SETTINGS, detection });
+  for (const k of Object.keys(detection)) assert.throws(() => check({ ...SETTINGS, detection: { ...detection, [k]: 0 } }), /detection/);
   assert.ok(mostAMonth() < 100);
+  assert.ok(aRun(10) === aRun(60) && aRun(60) < 0.005 && mostCellsAMonth(detection) < 40);
 });

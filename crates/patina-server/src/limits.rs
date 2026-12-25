@@ -18,6 +18,7 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+use crate::error::{ApiError, ApiResult};
 use crate::server::Server;
 use crate::sync::Locked;
 
@@ -88,10 +89,121 @@ pub struct LimitsConfig {
     /// Delete projects in personal groups after this many days with no
     /// activity (opened, viewed or changed by anyone).
     pub idle_days: u32,
-    /// Only server administrators run cell detection and measuring.
+    /// Only server administrators run cell detection and measuring (see
+    /// `detection` for the first).
     pub analysis_admins_only: bool,
     /// Requests per caller (`[limits.rate]`).
     pub rate: RateConfig,
+    /// Cell detection for everyone, within bounds (`[limits.detection]`),
+    /// whatever `analysis_admins_only` says.
+    pub detection: Option<DetectionLimits>,
+}
+
+/// `[limits.detection]`: how much cell detection there may be. It holds for
+/// administrators too, because each run costs the same. 0 leaves a limit off.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct DetectionLimits {
+    /// The largest region of one run, in mm²: the rectangle around it, which
+    /// is what the detector reads.
+    pub max_area_mm2: f64,
+    /// Runs one person may start in a day (UTC).
+    pub runs_per_day: u32,
+    /// Runs in a day, from everyone together.
+    pub runs_per_day_everyone: u32,
+}
+
+/// The pixel size of a slide that doesn't say, in µm. Detectors run at about
+/// this size, and on such a slide at its own.
+const PIXEL_UM: f64 = 0.5;
+
+impl DetectionLimits {
+    /// Refuse a region of `width` by `height` pixels that is too large.
+    pub fn check_area(&self, width: f64, height: f64, um: Option<f64>) -> Result<(), String> {
+        let um = um.filter(|m| *m > 0.0).unwrap_or(PIXEL_UM);
+        let area = width * height * um * um / 1e6;
+        // Written so that a region that isn't a number is refused.
+        if self.max_area_mm2 <= 0.0 || area <= self.max_area_mm2 {
+            return Ok(());
+        }
+        Err(format!(
+            "This area is {area:.1} mm², and cells can be found in at most {} mm² at a time here. Draw a smaller one",
+            self.max_area_mm2
+        ))
+    }
+}
+
+/// What the runs of a day are counted as ([`crate::docs::ShortTerm`]). With
+/// SQLite the counts are in memory, and a restart forgets them.
+const RUNS: &str = "detection_runs";
+/// Longer than the day they are for.
+const RUNS_LAST: Duration = Duration::from_secs(48 * 3600);
+
+impl Server {
+    /// The counts of today's runs: the person's, and everyone's.
+    fn runs_today(login: &str) -> [String; 2] {
+        let day = crate::docs::now_ms().div_euclid(86_400_000);
+        [format!("{day} by {login}"), format!("{day}")]
+    }
+
+    /// Count one more detection run of `login`, unless the day's are used up.
+    /// Returns the counts, for [`Self::give_run_back`].
+    pub(crate) async fn count_run(
+        &self,
+        limits: &DetectionLimits,
+        login: &str,
+    ) -> ApiResult<[String; 2]> {
+        let ids = Self::runs_today(login);
+        let most = [limits.runs_per_day, limits.runs_per_day_everyone];
+        let full = self
+            .short_term
+            .change_all(RUNS, &ids, RUNS_LAST, |n: &mut [Option<u32>]| {
+                let full = (0..2).find(|&i| most[i] > 0 && n[i].unwrap_or(0) >= most[i]);
+                if full.is_none() {
+                    n.iter_mut().for_each(|n| *n = Some(n.unwrap_or(0) + 1));
+                }
+                full
+            })
+            .await?;
+        let why = match full {
+            None => return Ok(ids),
+            Some(0) => format!(
+                "You have used today's {} cell detection runs. You can start more after midnight UTC",
+                limits.runs_per_day
+            ),
+            Some(_) => "Today's cell detection runs on this site are used up. There are more after midnight UTC".into(),
+        };
+        Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, why))
+    }
+
+    /// Take back a count: nothing ran.
+    pub(crate) async fn give_run_back(&self, ids: &[String; 2]) {
+        let back = |n: &mut [Option<u32>]| {
+            n.iter_mut()
+                .for_each(|n| *n = n.map(|n| n.saturating_sub(1)));
+        };
+        if let Err(e) = self.short_term.change_all(RUNS, ids, None, back).await {
+            log::warn!("a detection run that never started still counts: {e}");
+        }
+    }
+
+    /// How many runs `login` can still start today, if there is a limit.
+    pub(crate) async fn runs_left(
+        &self,
+        limits: &DetectionLimits,
+        login: &str,
+    ) -> ApiResult<Option<u32>> {
+        let mut left = None;
+        let most = [limits.runs_per_day, limits.runs_per_day_everyone];
+        for (id, most) in Self::runs_today(login).iter().zip(most) {
+            if most > 0 {
+                let used: u32 = self.short_term.get(RUNS, id).await?.unwrap_or(0);
+                let l = most.saturating_sub(used);
+                left = Some(left.map_or(l, |x: u32| x.min(l)));
+            }
+        }
+        Ok(left)
+    }
 }
 
 /// `[limits.rate]`: requests per caller, a signed-in person by their token
@@ -395,6 +507,22 @@ pub const PROXY_SECRET: &str = "x-patina-proxy-secret";
 /// visitor's address needs a name of its own.
 pub const PROXY_VISITOR: &str = "x-patina-visitor";
 
+/// The shortest secret accepted, in characters.
+const SHORTEST: usize = 32;
+
+/// The secret in the first line of `file`.
+pub(crate) fn secret_in(file: &std::path::Path) -> Result<String, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let secret = text.lines().next().unwrap_or_default().trim();
+    if secret.chars().count() < SHORTEST {
+        return Err(format!(
+            "{}: the secret needs at least {SHORTEST} characters",
+            file.display()
+        ));
+    }
+    Ok(secret.to_owned())
+}
+
 /// The secret that shows a request came through the site in front of the
 /// server, with `[server] trusted_proxy = "worker"`. The server's own
 /// address is then of no use to anyone who finds it, and cannot be used to
@@ -403,9 +531,6 @@ pub const PROXY_VISITOR: &str = "x-patina-visitor";
 pub struct ProxySecret([u8; 32]);
 
 impl ProxySecret {
-    /// The shortest secret accepted, in characters.
-    const SHORTEST: usize = 32;
-
     fn hash(s: &[u8]) -> [u8; 32] {
         use sha2::Digest;
         sha2::Sha256::digest(s).into()
@@ -427,16 +552,7 @@ impl ProxySecret {
                 return Err(format!("trusted_proxy {p:?}: use cloudflare or worker"));
             }
         };
-        let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let secret = text.lines().next().unwrap_or_default().trim();
-        if secret.chars().count() < Self::SHORTEST {
-            return Err(format!(
-                "{}: the secret needs at least {} characters",
-                file.display(),
-                Self::SHORTEST
-            ));
-        }
-        Ok(Some(Self(Self::hash(secret.as_bytes()))))
+        Ok(Some(Self(Self::hash(secret_in(file)?.as_bytes()))))
     }
 }
 

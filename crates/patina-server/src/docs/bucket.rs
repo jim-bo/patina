@@ -16,7 +16,7 @@ use super::Files;
 use crate::sync::Locked;
 
 const STORAGE: &str = "https://storage.googleapis.com";
-const TOKEN: &str =
+pub(crate) const TOKEN: &str =
     "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
 
 /// How often a request is sent before it counts as failed.

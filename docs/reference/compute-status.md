@@ -40,7 +40,9 @@ account had not been created.
 
 ## Left to do
 
-- C4 GCP launchers: Cloud Run jobs first, then Cloud Batch.
+- C4 GCP launchers: Cloud Run jobs first, then Cloud Batch. (A server on Google
+  Cloud can already start a Cloud Run job for each cell detection on a public
+  slide, without a worker: see [compute.md](../compute.md#a-machine-for-each-run-on-cloud-run).)
 - C5 Kubernetes, C6 AWS Batch, C7 Azure, C8 GA4GH TES.
 - C9 short-lived per-job tokens.
 - A CUDA build of the server image.

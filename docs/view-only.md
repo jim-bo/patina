@@ -603,7 +603,7 @@ requests and no others:
 - signing in with the provider, and signing out;
 - with a session: `/me`, `/home`, `/my-work`, `/terms`, and the person's own projects:
   everything in them can be read, and `CHANGES` lists what can be changed
-  (annotations, notes, findings, tags, display). The project list has their
+  (annotations, notes, findings, tags, display, cells). The project list has their
   own first, marked `mine`, then the published ones;
 - `POST /projects/{p}/slides/from-catalog` with `{"images": [...]}`, which
   adds slides of the data catalog to a project. The Worker looks up their
@@ -611,6 +611,8 @@ requests and no others:
   slide come along (`src/outlines.js`): locked, credited to their maker, and
   thinned if one has more points than the server takes. Adding the slide again
   brings only those that are missing;
+- `/analysis/detectors`, and `/jobs/{id}` with its `/cancel`, for the cell
+  detection they started;
 - `/server`, which without a session answers as published, plus
   `sign_in_url`, where the page's button goes. Both ways it says
   `public_site`;
@@ -621,7 +623,9 @@ it up to date: one copy on Cloud Run that stops when nobody uses it, records in
 Firestore, files in a private bucket, secrets in Secret Manager. It says what
 it would do and cost until you add `--run`. People's projects are deleted after
 90 days unopened, which is checked each time the server starts and hourly while
-it runs. Who may sign in is in a settings file kept outside the repository; to
+it runs. With `"detection"` in its settings people can
+[find cells](compute.md#a-machine-for-each-run-on-cloud-run), each run on a
+machine of its own that is there for about a minute. Who may sign in is in a settings file kept outside the repository; to
 change it, edit the file and run the script again.
 
 In the page, a visitor gets a **Sign in** button. Someone signed in has **My
@@ -631,12 +635,14 @@ open one. They organise their projects as on any server: names, datasets, tags,
 and removing slides, with a trash. Slides are added one by one while they go on
 with something else: a card says how far it is, and the project shows them
 before they are in. In their own projects they draw and write notes, and save a
-slide's annotations as GeoJSON, which QuPath reads. The examples and the
+slide's annotations as GeoJSON, which QuPath reads. If the server allows it,
+**Cells** finds the cells in an area they draw, and says how large it may be and
+how many runs are left today. The examples and the
 catalog stay to look at only.
 
 Published projects, the catalog and slide images are still answered here,
 signed in or not. When the server can't be reached, only a person's own
-projects are missing. Adding a slide by its address, uploads, cell detection,
+projects are missing. Adding a slide by its address, uploads, measuring,
 workflows, passwords, agents (`/mcp`), the desktop app's sign-in
 and waiting for others' notes are not sent on.
 

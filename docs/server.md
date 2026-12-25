@@ -230,7 +230,7 @@ shared = "/shared"                 # models and de-identified copies; without it
   any copy, and an agent can drive a window on another one, a second or two
   slower. What the window answers, pictures included, is in the database until
   it is read, for two minutes at most. Keep the copies' clocks right.
-  `[limits.rate]` counts in each copy.
+  `[limits.rate]` counts in each copy; `[limits.detection]` counts across them.
 - **The DICOM archive** is there too: its files with the large pieces, and what
   searches need in the database. A server that already has an archive in its
   data folder goes on using that one.
@@ -325,6 +325,11 @@ personal_groups = true            # each person gets a private group "personal-<
 idle_days = 14                    # personal projects unused this long are deleted
 analysis_admins_only = true       # cell detection and other jobs
 
+[limits.detection]                # cell detection for everyone, within bounds
+max_area_mm2 = 2                  # the rectangle around the region of a run
+runs_per_day = 10                 # by one person
+runs_per_day_everyone = 50        # by all of them together
+
 [limits.rate]                     # per caller: token, session or address
 api_per_sec = 20
 api_burst = 60
@@ -339,6 +344,13 @@ mcp_per_minute = 60
   address, which the limits count by. A request without the secret gets a 403
   whatever it asks for, so nobody can use the server's own address to go
   around the site. The site must drop both headers from what visitors send.
+- **Cell detection.** With `[limits.detection]`, everybody who may annotate
+  a project can find cells in it, whatever `analysis_admins_only` says;
+  measuring stays with administrators. The limits hold for administrators too,
+  0 leaves one off, and a day is a day in UTC. A run that is refused, or that no
+  machine could be started for, doesn't count. With SQLite the counts are in
+  memory, so a restart forgets them. Runs can have
+  [a machine each on Cloud Run](compute.md#a-machine-for-each-run-on-cloud-run).
 - **Personal projects.** With `personal_groups`, a project made without
   naming a group goes to the person's own group. Administrators have none:
   what they make is shared and kept. Opening, reading or changing a project

@@ -271,6 +271,8 @@ job ends; nothing has to stay connected meanwhile.
 - **Permissions.** Starting a job needs the right to annotate the project,
   the same as storing detections, and the check is repeated when results
   are written. Every start, finish, failure and cancel is in the audit log.
+  A server open to the public can [limit it](server.md#a-server-open-to-the-public)
+  to areas of some size and so many runs a day.
 - **Agents.** In the viewer, `analysis.detect` and `multiplex.measure` take
   `on: "server"` (`analysis.detect` picks the server by itself when this
   computer lacks the model); `analysis.detectors` lists the server's as

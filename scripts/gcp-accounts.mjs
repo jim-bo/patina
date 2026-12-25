@@ -16,12 +16,17 @@
 //                     repository, which is public: it names institutions
 //   --name patina-accounts   give a copy for staging another name
 //   --region us-east4  --login  --project ID   as in gcp-server-trial.mjs
+//   --models DIR      detection models that are here already
 //
 // The settings, in JSON:
 //   { "site": "https://patina.bio",
 //     "issuer": "https://TENANT.us.auth0.com/", "client_id": "...",
 //     "allowed_emails": ["@hospital.org", "jo@example.com"],
-//     "help": "To add your institution, write to ..." }
+//     "help": "To add your institution, write to ...",
+//     "detection": { "max_area_mm2": 2, "runs_per_day": 10, "runs_per_day_everyone": 50 } }
+// "detection" lets people find cells in their own projects: each run gets a
+// machine of its own for a minute or so. Without it nobody can, and it costs
+// nothing.
 // The provider's client secret is in PATINA_OIDC_SECRET, needed the first time
 // and to change it. The secret shared with the Worker is made here. Neither is
 // printed.
@@ -51,18 +56,35 @@ const SECOND = CPU * 0.000024 + MEMORY_GB * 0.0000025;
 /** The most the one copy can cost in a month, busy day and night. */
 export const mostAMonth = () => 31 * 86400 * SECOND;
 
+/** The machine that finds the cells of one run. Four CPUs do 2 mm² in 40
+ * seconds on H&E and 75 on 19 channels, in 1.3 GB, and Google charges for a
+ * minute at least. */
+const CELLS = { cpu: 4, memory_gb: 4, most_seconds: 300 };
+const MODELS = ["stardist-he", "stardist-fluo"];
+// The same page's prices for jobs, read 2026-12-25.
+const CELLS_SECOND = CELLS.cpu * 0.000018 + CELLS.memory_gb * 0.000002;
+
+/** What a run costs that takes `seconds`. */
+export const aRun = (seconds) => Math.max(60, seconds) * CELLS_SECOND;
+/** The most that finding cells can cost in a month: every run of every day
+ * used, and each stopped for taking too long. */
+export const mostCellsAMonth = (d) => 31 * d.runs_per_day_everyone * aRun(CELLS.most_seconds);
+
 /** The parts of the settings that are missing or wrong. */
 export function check(s) {
   const wrong = ["site", "issuer", "client_id"].filter((k) => typeof s[k] !== "string" || !s[k]);
   for (const k of ["site", "issuer"]) if (!wrong.includes(k) && !/^https:\/\/[^/]+\/?$/.test(s[k])) wrong.push(k);
   // An empty list would let everyone in.
   if (!Array.isArray(s.allowed_emails) || !s.allowed_emails.length || !s.allowed_emails.every((a) => /^[^\s@]*@[^\s@]+\.[^\s@]+$/.test(a))) wrong.push("allowed_emails");
+  // Each has to be there: without a limit the bill has none.
+  if (s.detection && !["max_area_mm2", "runs_per_day", "runs_per_day_everyone"].every((k) => s.detection[k] > 0)) wrong.push("detection");
   if (wrong.length) throw new Error(`The settings file needs a right value for: ${wrong.join(", ")}`);
   return s;
 }
 
 /** The server's settings. TOML's strings and lists are written as JSON's. */
-export function serverToml(s, { database, name, files, prefixes }) {
+export function serverToml(s, { database, name, files, prefixes, cells }) {
+  const d = s.detection;
   const q = JSON.stringify;
   return `[server]
 public_url = ${q(s.site.replace(/\/$/, ""))}
@@ -80,7 +102,7 @@ sources = "catalog"
 allowed_prefixes = ${q(prefixes)}
 
 [limits]
-max_request_mb = 8
+max_request_mb = ${d ? 32 : 8}
 max_features_per_slide = 20000
 max_vertices_per_feature = 5000
 max_annotation_mb_per_user = 50
@@ -105,7 +127,22 @@ one_account_per_email = true
 signed_out_url = ${q(new URL("/app/", s.site).href)}
 allowed_emails = ${q(s.allowed_emails)}
 allowed_emails_help = ${q(s.help ?? "")}
-`;
+${
+  d
+    ? `
+[limits.detection]
+max_area_mm2 = ${d.max_area_mm2}
+runs_per_day = ${d.runs_per_day}
+runs_per_day_everyone = ${d.runs_per_day_everyone}
+
+[jobs]
+token_file = "/secrets/jobs/value"
+
+[jobs.cloud_run]
+job = ${q(cells)}
+`
+    : ""
+}`;
 }
 
 /** The public buckets that the site's catalog is in. */
@@ -127,6 +164,32 @@ settings="/work/$2"
 shift 2
 exec /tmp/patina-server --data /tmp/data --config "$settings" "$@"
 `;
+
+/** Runs on the machine that finds the cells of one run. */
+const FIND_CELLS = `set -eu
+cp "/work/$1" /tmp/patina-server
+chmod +x /tmp/patina-server
+export SSL_CERT_FILE=/work/roots.pem
+exec /tmp/patina-server worker exec
+`;
+
+/** Put the detection models in the bucket, from `folder` or where their
+ * authors publish them, with the checks of the server's own download. */
+async function models(gcloud, work, bucket, folder) {
+  const { models: all } = JSON.parse(readFileSync(join(ROOT, "crates/patina-analysis/src/catalogue.json"), "utf8"));
+  for (const m of all.filter((m) => MODELS.includes(m.name))) {
+    const [file] = m.files;
+    const card = join(work, `${m.name}.json`);
+    // The card goes last, so that it is there only with its weights.
+    if (gcloud.run(["storage", "objects", "describe", `gs://${bucket}/models/${m.name}.json`], { may_fail: true })) continue;
+    say(`Fetching the model ${m.name}`);
+    const bytes = folder ? readFileSync(join(folder, file.name)) : Buffer.from(await (await fetch(file.url)).arrayBuffer());
+    if (createHash("sha256").update(bytes).digest("hex") !== file.sha256) throw new Error(`${file.name} is not the file its authors published`);
+    writeFileSync(join(work, file.name), bytes);
+    writeFileSync(card, JSON.stringify(m.card));
+    for (const f of [join(work, file.name), card]) gcloud.run(["storage", "cp", f, `gs://${bucket}/models/`]);
+  }
+}
 
 /** The database and the private bucket of server `name`, made if they are not
  * there yet. Returns the database's description. */
@@ -165,27 +228,36 @@ async function run(gcloud, o, settings, work) {
 
   say(`Records, files and secrets in ${gcloud.project}, ${o.region}`);
   const database = places(gcloud, o, bucket);
+  const cells = settings.detection && `${name}-cells`;
   const has = (secret) => gcloud.run(["secrets", "describe", secret], { may_fail: true });
   if (process.env.PATINA_OIDC_SECRET) keep(gcloud, work, `${name}-oidc`, process.env.PATINA_OIDC_SECRET);
   else if (!has(`${name}-oidc`)) throw new Error("The first time, the provider's client secret has to be in PATINA_OIDC_SECRET");
   if (!has(`${name}-proxy`)) keep(gcloud, work, `${name}-proxy`, randomBytes(32).toString("base64url"));
 
+  if (cells) {
+    if (!has(`${name}-jobs`)) keep(gcloud, work, `${name}-jobs`, randomBytes(32).toString("base64url"));
+    await models(gcloud, work, bucket, o.models);
+  }
+
   // Under names of their own, so a copy of the version before still finds its.
-  const toml = serverToml(settings, { database: address(database, name), name, files: `gs://${bucket}/files`, prefixes });
+  const toml = serverToml(settings, { database: address(database, name), name, files: `gs://${bucket}/files`, prefixes, cells: `projects/${gcloud.project}/locations/${o.region}/jobs/${cells}` });
   const mark = (data) => createHash("sha256").update(data).digest("hex").slice(0, 12);
   const at = { program: `programs/${mark(readFileSync(program))}`, settings: `settings/${mark(toml)}.toml` };
   writeFileSync(join(work, "server.toml"), toml);
   writeFileSync(join(work, "roots.pem"), `${rootCertificates.join("\n")}\n`);
   writeFileSync(join(work, "start.sh"), START);
+  writeFileSync(join(work, "find-cells.sh"), FIND_CELLS);
   gcloud.run(["storage", "cp", program, `gs://${bucket}/${at.program}`]);
   gcloud.run(["storage", "cp", join(work, "server.toml"), `gs://${bucket}/${at.settings}`]);
-  gcloud.run(["storage", "cp", join(work, "roots.pem"), join(work, "start.sh"), `gs://${bucket}/`]);
-  const machine = [
-    region, "--image=docker.io/library/ubuntu:24.04", "--command=bash", `--cpu=${CPU}`, `--memory=${MEMORY_GB}Gi`,
-    LITTLE_MEMORY,
+  gcloud.run(["storage", "cp", join(work, "roots.pem"), join(work, "start.sh"), join(work, "find-cells.sh"), `gs://${bucket}/`]);
+  const anyMachine = [
+    region, "--image=docker.io/library/ubuntu:24.04", "--command=bash",
     ...(gcloud.account ? [`--service-account=${gcloud.account}`] : []),
     `--add-volume=name=work,type=cloud-storage,bucket=${bucket},readonly=true`, "--add-volume-mount=volume=work,mount-path=/work",
-    `--set-secrets=/secrets/proxy/value=${name}-proxy:latest,/secrets/oidc/value=${name}-oidc:latest`,
+  ];
+  const machine = [
+    ...anyMachine, `--cpu=${CPU}`, `--memory=${MEMORY_GB}Gi`, LITTLE_MEMORY,
+    `--set-secrets=/secrets/proxy/value=${name}-proxy:latest,/secrets/oidc/value=${name}-oidc:latest${cells ? `,/secrets/jobs/value=${name}-jobs:latest` : ""}`,
   ];
   const start = ["/work/start.sh", at.program, at.settings];
 
@@ -201,12 +273,21 @@ async function run(gcloud, o, settings, work) {
     // Google lets every caller through: the server answers only those with
     // the Worker's secret.
     "--allow-unauthenticated", "--port=8080",
-    `--args=${[...start, "--addr", "0.0.0.0:8080", "--https-proxy", "--name", "Patina"].join(",")}`,
+    `--args=${[...start, "--addr", "0.0.0.0:8080", "--https-proxy", "--name", "Patina", ...(cells ? ["--models", "/work/models"] : [])].join(",")}`,
     // One copy: several can't share the queue of jobs and the locks yet. It
     // also bounds the bill.
     "--min-instances=0", "--max-instances=1", "--concurrency=200", "--timeout=60", "--cpu-boost",
   ]);
   const { url } = service.status;
+  if (cells) {
+    // Never tried again: the server tells the person, and each try costs.
+    gcloud.run([
+      "run", "jobs", "deploy", cells, ...anyMachine, `--cpu=${CELLS.cpu}`, `--memory=${CELLS.memory_gb}Gi`,
+      "--tasks=1", "--max-retries=0", `--task-timeout=${CELLS.most_seconds}s`, `--args=/work/find-cells.sh,${at.program}`,
+      `--set-env-vars=PATINA_SERVER=${url},PATINA_WORKER_NAME=detect,PATINA_MODELS=/work/models,PATINA_STREAM_CACHE_GB=0.25`,
+      `--set-secrets=PATINA_TOKEN=${name}-jobs:latest,PATINA_PROXY_SECRET=${name}-proxy:latest`,
+    ]);
+  }
   const answers = async (headers) => (await fetch(`${url}/api/v1/server`, { headers, signal: AbortSignal.timeout(120_000) })).status;
   const secret = gcloud.text(["secrets", "versions", "access", "latest", `--secret=${name}-proxy`]);
   const got = [await answers({}), await answers({ "x-patina-proxy-secret": secret, "x-patina-visitor": "192.0.2.1" })];
@@ -239,7 +320,7 @@ async function main() {
       settings: { type: "string" }, project: { type: "string" },
       name: { type: "string", default: "patina-accounts" }, region: { type: "string", default: "us-east4" },
       // For the script's own test.
-      program: { type: "string" }, every: { type: "string", default: "10000" },
+      models: { type: "string" }, program: { type: "string" }, every: { type: "string", default: "10000" },
     },
   });
   if (!/^[a-z][a-z0-9-]{3,40}$/.test(o.name)) throw new Error("--name takes small letters, digits and -");
@@ -252,6 +333,8 @@ async function main() {
      nobody uses it and answers only patina.bio's Worker.
 It stays. Unused it costs about $2 a month. If someone kept it busy day and night,
 the machine could cost up to $${mostAMonth().toFixed(0)} a month, and reads and writes come on top.
+With "detection" in the settings, finding cells costs $${aRun(60).toFixed(3)} to $${aRun(120).toFixed(3)} a run, and at 50 runs
+a day at most $${mostCellsAMonth({ runs_per_day_everyone: 50 }).toFixed(0)} a month on top.
 Nothing was done. Add --run --settings FILE to do it, with the owner's OK.`);
     return;
   }
@@ -265,6 +348,7 @@ Nothing was done. Add --run --settings FILE to do it, with the owner's OK.`);
   for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
   if (o.stop) {
     gcloud.run(["run", "services", "delete", o.name, `--region=${o.region}`]);
+    gcloud.run(["run", "jobs", "delete", `${o.name}-cells`, `--region=${o.region}`], { may_fail: true });
     say("The server is gone. The projects are kept in Firestore and the bucket, for about $2 a month.");
     return;
   }
