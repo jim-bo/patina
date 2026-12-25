@@ -207,6 +207,8 @@ jobs:
       # rust-cache does not save over an exact key hit.
       - uses: ./.github/actions/namespace-cache
         if: needs.changes.outputs.cloud == 'namespace'
+        with:
+          main-key: v0-rust-ci-profile-core-test-Linux-x64
       - uses: Swatinem/rust-cache@v2
         if: needs.changes.outputs.cloud == 'github'
         with:
@@ -315,6 +317,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: ./.github/actions/namespace-cache
         if: needs.changes.outputs.cloud == 'namespace'
+        with:
+          main-key: v0-rust-full-tests-Linux-x64
       - uses: Swatinem/rust-cache@v2
         if: needs.changes.outputs.cloud == 'github'
         with:

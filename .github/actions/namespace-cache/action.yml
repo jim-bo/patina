@@ -3,12 +3,46 @@ description: >
   Keeps Cargo's downloads and target/ on the cache volume attached to a
   Namespace machine (scripts/runners.mjs), in place of Swatinem/rust-cache on
   GitHub's machines.
+inputs:
+  main-key:
+    description: >
+      How the keys of main's saved build begin (Swatinem/rust-cache prints
+      them), for a volume without a build this machine can use.
+    required: true
 runs:
   using: composite
   steps:
     - uses: namespacelabs/nscloud-cache-action@v1
       with:
         cache: rust
+    # A build by another Rust or system is of no use and would stay on the
+    # volume beside the new one until both no longer fit.
+    - id: build
+      shell: bash
+      run: |
+        { rustc -vV; grep ^VERSION_ID= /etc/os-release; } > "$RUNNER_TEMP/made-by"
+        if ! cmp -s "$RUNNER_TEMP/made-by" target/.made-by; then
+          echo "No build on the volume for this Rust and system"
+          find target -mindepth 1 -delete
+          cp "$RUNNER_TEMP/made-by" target/.made-by
+          echo "empty=true" >> "$GITHUB_OUTPUT"
+        fi
+        echo "home=$HOME" >> "$GITHUB_OUTPUT"
+    # Not by rust-cache itself: its key names every Rust on the machine, and
+    # Namespace's have one more than GitHub's. A cache is found only by the
+    # same paths in the same order, so these are rust-cache's.
+    - if: steps.build.outputs.empty == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        key: ${{ inputs.main-key }}-newest
+        restore-keys: ${{ inputs.main-key }}-
+        path: |
+          ${{ steps.build.outputs.home }}/.cargo/bin
+          ${{ steps.build.outputs.home }}/.cargo/.crates.toml
+          ${{ steps.build.outputs.home }}/.cargo/.crates2.json
+          ${{ steps.build.outputs.home }}/.cargo/registry
+          ${{ steps.build.outputs.home }}/.cargo/git
+          ${{ github.workspace }}/target
     # Patina's own crates too, not only the dependencies. The job calls
     # `scripts/source-times.sh save` once everything is compiled.
     - shell: bash
