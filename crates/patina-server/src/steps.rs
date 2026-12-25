@@ -71,16 +71,16 @@ const MOST_JOBS: usize = 200;
 
 /// One slide of a batch, as the job names it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct SlideTask {
-    slide: String,
-    uri: String,
+pub(crate) struct SlideTask {
+    pub slide: String,
+    pub uri: String,
     /// Its address, when `uri` is that of a copy nearer by.
     #[serde(skip)]
-    at: String,
+    pub at: String,
     /// Its pixel size and channel names as the project has them, for the
     /// steps that go by them. Never its metadata.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    record: Option<Slide>,
+    pub record: Option<Slide>,
 }
 
 /// A slide's embedding: the file, which stays next to the slide, and what
@@ -95,6 +95,35 @@ pub(crate) struct EmbeddingFile {
     tiles: usize,
     dim: usize,
     pixel_size_um: f64,
+}
+
+impl EmbeddingFile {
+    /// The key-values a slide keeps about it. `more` is added to its record.
+    pub(crate) fn pairs(&self, more: Value) -> [(String, String); 2] {
+        let mut record = json!(self);
+        if let (Some(r), Value::Object(more)) = (record.as_object_mut(), more) {
+            r.extend(more);
+            r.insert("at".into(), json!(patina_core::time::now_rfc3339()));
+        }
+        [
+            (
+                format!("Embedding: {}", self.encoder),
+                format!("{} tiles of {} numbers", self.tiles, self.dim),
+            ),
+            (
+                format!("{KEY_EMBEDDING}{}", self.encoder),
+                record.to_string(),
+            ),
+        ]
+    }
+
+    pub(crate) fn tiles(&self) -> usize {
+        self.tiles
+    }
+
+    pub(crate) fn path(&self) -> &str {
+        &self.path
+    }
 }
 
 /// What a step made of one slide.
@@ -212,7 +241,7 @@ pub(crate) fn open(uri: &str, record: Option<Slide>) -> Result<Arc<dyn TileSourc
 
 /// Do a step on one slide. `cells` fetches the slide's stored detections,
 /// for the steps that start from them.
-fn compute(
+pub(crate) fn compute(
     kind: &str,
     detector: Option<&str>,
     task: &Value,
@@ -233,7 +262,11 @@ fn compute(
             let source = open(&slide.uri, slide.record.clone())?;
             let info = source.info();
             det.fits(&info.channels)?;
-            let region = Region::rect(0.0, 0.0, info.width() as f64, info.height() as f64);
+            // The whole slide, unless the task is about a part of it.
+            let region = match &task["region"] {
+                Value::Null => Region::rect(0.0, 0.0, info.width() as f64, info.height() as f64),
+                r => serde_json::from_value(r.clone()).map_err(|e| format!("region: {e}"))?,
+            };
             let out = det.detect(source.as_ref(), &region, params, progress)?;
             let mut found = Detections::new();
             found.append(&out.columns, out.rows);
@@ -401,7 +434,10 @@ fn rules_of(v: &Value) -> Result<patina_phi::Rules, String> {
 
 /// [`compute`], where a crash or an error is the slide's outcome. `None`
 /// when cancelled.
-fn outcome(progress: &Progress, f: impl FnOnce() -> Result<Outcome, String>) -> Option<Outcome> {
+pub(crate) fn outcome(
+    progress: &Progress,
+    f: impl FnOnce() -> Result<Outcome, String>,
+) -> Option<Outcome> {
     let r = catch_unwind(AssertUnwindSafe(f))
         .unwrap_or_else(|_| Err("the program crashed on this slide".into()));
     if progress.cancelled() {
@@ -494,7 +530,7 @@ pub(crate) fn run(
 }
 
 /// Add to the record of the run that made these cells.
-fn stamped(
+pub(crate) fn stamped(
     cells: &[u8],
     f: impl FnOnce(&mut serde_json::Map<String, Value>),
 ) -> Result<Vec<u8>, String> {
@@ -858,20 +894,7 @@ impl Server {
         task: &Value,
         file: &EmbeddingFile,
     ) -> Result<Value, String> {
-        let mut record = json!(file);
-        record["mark"] = task["mark"].clone();
-        record["data"] = task["data"].clone();
-        record["at"] = json!(patina_core::time::now_rfc3339());
-        let pairs = [
-            (
-                format!("Embedding: {}", file.encoder),
-                format!("{} tiles of {} numbers", file.tiles, file.dim),
-            ),
-            (
-                format!("{KEY_EMBEDDING}{}", file.encoder),
-                record.to_string(),
-            ),
-        ];
+        let pairs = file.pairs(json!({ "mark": task["mark"], "data": task["data"] }));
         let user = wait(self.db.user_by_login(login)).map_err(|e| e.to_string())?;
         let (h, _g, _) =
             wait(self.writable(&user, project, Action::Annotate)).map_err(|e| e.message)?;

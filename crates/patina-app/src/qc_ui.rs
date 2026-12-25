@@ -23,6 +23,8 @@ pub struct SlideQc {
 struct Dialog {
     /// The smallest piece that counts, mm², as typed.
     min_part: String,
+    /// The cluster to measure on; this computer when none.
+    cluster: Option<String>,
 }
 
 /// A check in the background: slides are read and measured on a thread of
@@ -91,6 +93,7 @@ impl SlideQc {
                 let min_part = Options::from_value(&args["min_part_mm2"])?.min_part_mm2;
                 self.dialog = Some(Dialog {
                     min_part: min_part.to_string(),
+                    cluster: None,
                 });
             }
             "status" => {
@@ -192,13 +195,14 @@ fn summary(slides: &[Value]) -> (bool, String) {
 /// is open.
 /// `background` is whether the open slide's background is hidden and what
 /// would cover it, or `None` when it has no QC outlines to do that with. `learn` offers the
-/// guided demos.
+/// guided demos. `clusters`: the clusters that could measure instead.
 pub fn dialog(
     ctx: &egui::Context,
     qc: &mut SlideQc,
     targets: usize,
     background: Option<(bool, BackgroundFill)>,
     learn: bool,
+    clusters: &[String],
     pending: &mut Vec<Edit>,
 ) {
     let running = qc.running();
@@ -240,9 +244,32 @@ pub fn dialog(
             if min.is_none() {
                 ui.colored_label(crate::theme::tokens::WARNING, "Type an area from 0 to 100 mm².");
             }
+            if !clusters.is_empty() {
+                ui.horizontal(|ui| {
+                    let l = ui.label("Run on");
+                    egui::ComboBox::from_id_salt("qc-run-on")
+                        .selected_text(dlg.cluster.as_deref().unwrap_or("This computer"))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut dlg.cluster, None, "This computer");
+                            for c in clusters {
+                                ui.selectable_value(&mut dlg.cluster, Some(c.clone()), c);
+                            }
+                        })
+                        .response
+                        .labelled_by(l.id);
+                });
+            }
+            let cluster = dlg.cluster.clone().filter(|c| clusters.contains(c));
+            // What this computer measures does not stand in a cluster's way.
+            let running = running && cluster.is_none();
             ui.add_space(6.0);
             let mut check = |mut args: Value| {
-                if let Some(m) = min {
+                if let (Some(m), Some(c)) = (min, &cluster) {
+                    args["cluster"] = json!(c);
+                    args["step"] = json!("slide_qc");
+                    args["params"] = json!({ "min_part_mm2": m.min_part_mm2 });
+                    pending.push(("cluster.run", args));
+                } else if let Some(m) = min {
                     args["min_part_mm2"] = json!(m.min_part_mm2);
                     args["background"] = json!(true);
                     pending.push(("qc.check", args));

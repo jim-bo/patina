@@ -43,6 +43,12 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
 fn main() -> eframe::Result {
     use patina_app::{StartOptions, ViewerApp};
 
+    // Started by `ssh` to hand out the passphrase of a key Patina made.
+    if let Ok(key) = std::env::var(patina_server::cluster::ssh::ASKPASS) {
+        let prompt = std::env::args().nth(1).unwrap_or_default();
+        std::process::exit(patina_app::clusters::askpass(&key, &prompt));
+    }
+
     env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or("info,wgpu=warn,naga=warn"),
     )

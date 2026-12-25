@@ -261,6 +261,12 @@ An agent starts a run with `analysis_detect`, then calls `wait` (which
 returns when the run and every visible tile have finished) or polls
 `analysis_status`.
 
+## On a cluster
+
+The desktop app can run detection as a Slurm job on a cluster you sign in to
+over SSH: choose it under **Run on** in the dialog. See
+[Your cluster over SSH](clusters.md).
+
 ## On a Patina server
 
 A slide in a server project can be analysed by the server itself: the
