@@ -332,6 +332,11 @@ max_area_mm2 = 2                  # the rectangle around the region of a run
 runs_per_day = 10                 # by one person
 runs_per_day_everyone = 50        # by all of them together
 
+[limits.detection.whole_slide]    # whole slides too; needs [jobs.cloud_run]
+max_tissue_mm2 = 400              # glass is not counted
+runs_per_day = 2                  # counted apart from the others
+runs_per_day_everyone = 3
+
 [limits.rate]                     # per caller: token, session or address
 api_per_sec = 20
 api_burst = 60
@@ -352,7 +357,8 @@ mcp_per_minute = 60
   0 leaves one off, and a day is a day in UTC. A run that is refused, or that no
   machine could be started for, doesn't count. With SQLite the counts are in
   memory, so a restart forgets them. Runs can have
-  [a machine each on Cloud Run](compute.md#a-machine-for-each-run-on-cloud-run).
+  [a machine each on Cloud Run](compute.md#a-machine-for-each-run-on-cloud-run),
+  and there [several can share a whole slide](compute.md#a-whole-slide-shared-by-several).
 - **Personal projects.** With `personal_groups`, a project made without
   naming a group goes to the person's own group. Administrators have none:
   what they make is shared and kept. Opening, reading or changing a project

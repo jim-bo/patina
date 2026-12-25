@@ -211,6 +211,8 @@ pub struct Server {
     /// What every copy of the server has to know for a while: one-time
     /// sign-in codes, failed sign-ins, who is changing a project.
     pub(crate) short_term: ShortTerm,
+    /// The parts of jobs that several machines share.
+    pub(crate) parts: crate::parts::Parts,
     pub(crate) sources: moka::sync::Cache<String, Arc<dyn TileSource>>,
     pub(crate) tiles: moka::sync::Cache<(String, u32, u64, u64), TileBytes>,
     /// Failed password sign-ins, per account and per address.
@@ -334,6 +336,7 @@ impl Server {
         s.access = access;
         s.proxy = proxy;
         s.machines = machines;
+        s.parts = crate::parts::Parts::new(stores.files());
         s.dicom.set(&s.cfg, stores.archive());
         crate::sync::wait(async {
             if s.db.images_are_new().await {
@@ -732,6 +735,7 @@ impl Server {
             detectors: std::sync::RwLock::new(Vec::new()),
             extra_detectors: Mutex::new(Vec::new()),
             db,
+            parts: crate::parts::Parts::new(Arc::new(crate::docs::Folder::new(&cfg.data_dir))),
             cfg,
             sso,
             site,
@@ -3435,6 +3439,19 @@ pub(crate) async fn set_thumbnail(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Sets of detections larger than this are read one at a time: a whole
+/// slide's takes several times its size in memory.
+const LARGE_SET: usize = 32 << 20;
+
+/// To hold while a set of so many bytes is decoded.
+pub(crate) async fn turn_to_decode(bytes: usize) -> Option<tokio::sync::SemaphorePermit<'static>> {
+    static TURN: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    if bytes < LARGE_SET {
+        return None;
+    }
+    TURN.acquire().await.ok()
+}
+
 /// A slide's stored detections (an opaque blob the app writes).
 #[utoipa::path(
     get,
@@ -3464,6 +3481,7 @@ pub(crate) async fn get_detections(
                     )));
                 }
             };
+            let _turn = turn_to_decode(data.len()).await;
             let data = tokio::task::spawn_blocking(move || {
                 patina_core::Detections::decode(&data).map(|d| encode(&d))
             })
@@ -4687,6 +4705,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route("/api/v1/audit", get(audit_log))
         .merge(crate::analysis::routes())
         .merge(crate::worker::routes())
+        .merge(crate::parts::routes())
         .merge(crate::phi::routes())
         .merge(crate::catalog::routes())
         .merge(crate::review::routes())

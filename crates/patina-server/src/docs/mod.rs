@@ -443,6 +443,11 @@ impl Docs {
 
     // ---- files ----
 
+    /// Where the large pieces go, for files that no document names.
+    pub(crate) fn files(&self) -> Arc<dyn Files> {
+        self.files.clone()
+    }
+
     async fn keep_file(&self, kind: &str, bytes: Vec<u8>) -> Result<String> {
         let name = format!("{kind}/{:x}-{:016x}", seq(), random()?);
         let (f, n) = (self.files.clone(), name.clone());

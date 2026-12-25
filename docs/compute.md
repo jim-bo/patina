@@ -204,6 +204,34 @@ job = "projects/PROJECT/locations/REGION/jobs/NAME"
 - **When a machine never reports**, the run fails after four minutes; when one
   stops halfway, after a minute. It is not tried again by itself.
 
+### A whole slide, shared by several
+
+With `[limits.detection.whole_slide]`, people can also find the cells of a
+whole slide. One machine would take hours, so several share it:
+
+- **Where to look.** The server looks at an overview of the slide and leaves out
+  glass and dark background (the detector's `skip_empty`). `POST
+  .../analysis/estimate` says how much tissue there is, and how many machines
+  and minutes it takes, without starting anything.
+- **How many.** One for every 600 tiles of 0.037 mm² (`tiles_per_machine` in
+  `[jobs.cloud_run]`), 40 at most. It is one Cloud Run execution with as many
+  tasks, and each machine takes the part with its number
+  (`CLOUD_RUN_TASK_INDEX`). A machine may take 20 minutes, whatever the job's
+  own timeout is, and the project's CPU quota has to allow four for each.
+- **Joining.** The machines leave their parts with the server, among its large
+  pieces. The one that is done last puts them together, and finds what one
+  machine would have: a cell on a seam is counted once.
+- **What is kept.** Less of each cell (`compact`): the nucleus, with fewer
+  points, its shape, and the mean of each channel. About 200 bytes, or 100 MB
+  for half a million cells. They replace every cell the slide had. A slide with
+  more than 1.2 million cells is refused in the end, because the server could
+  not send them.
+- **When a machine stops** or fails, the run fails, and nothing changes on the
+  slide.
+- **Changing them.** Google Cloud takes 32 MB in a request, so sets of more
+  than about 150,000 cells can be looked at, measured and taken off on such a
+  site, but not given classes there.
+
 Set [`[limits.detection]`](server.md#a-server-open-to-the-public) with it, so
 that the bill has a limit. `scripts/gcp-accounts.mjs` sets all of this up, and
 says what it costs.

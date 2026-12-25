@@ -34,6 +34,7 @@ pub mod detect;
 pub mod detect_cellpose;
 pub mod device;
 pub mod dinov2;
+mod empty;
 pub mod fetch;
 pub mod image;
 pub mod measure;

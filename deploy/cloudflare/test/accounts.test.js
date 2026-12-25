@@ -139,6 +139,7 @@ test("finding cells in one's own project is the server's to allow", async () => 
   for (const [method, path] of [
     ["GET", "/api/v1/analysis/detectors"],
     ["POST", "/api/v1/projects/mine/slides/s/analysis"],
+    ["POST", "/api/v1/projects/mine/slides/s/analysis/estimate"],
     ["GET", "/api/v1/jobs/j1-ab"],
     ["POST", "/api/v1/jobs/j1-ab/cancel"],
     ["PUT", "/api/v1/projects/mine/slides/s/detections"],
@@ -148,10 +149,17 @@ test("finding cells in one's own project is the server's to allow", async () => 
     assert.equal((await ask(path, { ...init, method })).status, 200, path);
     assert.deepEqual(paths(), [path]);
   }
+  // More than Google Cloud takes is refused in words.
+  asked = [];
+  const many = await ask("/api/v1/projects/mine/slides/s/detections", { ...init, method: "PUT", body: new Uint8Array(32_000_001) });
+  assert.equal(many.status, 413);
+  assert.match((await many.json()).message, /too many cells/);
+  assert.deepEqual(asked, []);
   // Not on the site's own slides, not everyone's runs, and not without a
   // session.
   asked = [];
   assert.equal((await ask("/api/v1/projects/p1/slides/s/analysis", { ...init, method: "POST" })).status, 405);
+  assert.equal((await ask("/api/v1/projects/p1/slides/s/analysis/estimate", { ...init, method: "POST" })).status, 405);
   assert.equal((await ask("/api/v1/projects/p1/slides/s/detections", { ...init, method: "PUT" })).status, 405);
   await ask("/api/v1/jobs", init);
   await ask("/api/v1/worker/jobs/j1-ab/detections", { ...init, method: "POST" });
@@ -348,4 +356,29 @@ test("a published project's slides can be asked for as a server's are", async ()
   assert.deepEqual((await slides.json()).map((s) => s.name), ["A"]);
   assert.equal((await ask("/api/v1/projects/catalog.one.0/slides", { cookie: COOKIE, method: "POST", body: "{}" })).status, 405);
   assert.deepEqual(asked, []);
+});
+
+test("a server that does not answer is given up on, but a long download is not cut off", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const real = AbortSignal.timeout;
+  AbortSignal.timeout = (ms) => {
+    const c = new AbortController();
+    setTimeout(() => c.abort(), ms);
+    return c.signal;
+  };
+  try {
+    const path = "/api/v1/projects/mine/slides/s/detections";
+    assert.equal((await ask(path, { cookie: COOKIE })).status, 200);
+    t.mock.timers.tick(10 * 60_000);
+    assert.equal(asked[0].signal.aborted, false, "cut off while it is being read");
+
+    answer = (_, { signal }) =>
+      new Promise((_, no) => {
+        signal.addEventListener("abort", () => no(signal.reason));
+        setImmediate(() => t.mock.timers.tick(60_000));
+      });
+    assert.ok((await ask(path, { cookie: COOKIE })).status >= 500);
+  } finally {
+    AbortSignal.timeout = real;
+  }
 });

@@ -22,6 +22,8 @@
 //! - `POST jobs/{id}/fail` `{name, error}`: the job failed (`"cancelled"`
 //!   when it stopped because it was cancelled).
 //!
+//! Machines that share one job have more calls: [`crate::parts`].
+//!
 //! A worker that stops reporting loses its claim when the lease runs out,
 //! and the job goes back to the queue for another (at most
 //! [`crate::jobs::MAX_ATTEMPTS`] times).
@@ -81,7 +83,7 @@ impl JobsConfig {
 }
 
 /// Who a job was given to: a worker's account, or a machine started for it.
-pub(crate) struct HasJob(String);
+pub(crate) struct HasJob(pub(crate) String);
 
 impl FromRequestParts<Arc<Server>> for HasJob {
     type Rejection = ApiError;
@@ -114,7 +116,7 @@ fn may_work(st: &Server, c: &Caller) -> ApiResult<()> {
 }
 
 /// The name a worker goes by: the one it gives, after the account's login.
-fn worker_name(login: &str, name: Option<&str>) -> String {
+pub(crate) fn worker_name(login: &str, name: Option<&str>) -> String {
     match name.map(str::trim).filter(|n| !n.is_empty()) {
         Some(n) => format!("{login}/{n}"),
         None => login.to_owned(),
@@ -257,6 +259,9 @@ pub(crate) struct Report {
     total: usize,
     #[serde(default)]
     message: Option<String>,
+    /// Which part of a shared job this is about ([`crate::parts`]).
+    #[serde(default)]
+    part: Option<usize>,
 }
 
 #[utoipa::path(
@@ -275,21 +280,26 @@ pub(crate) async fn report(
     Json(body): Json<Report>,
 ) -> ApiResult<Json<Value>> {
     let name = worker_name(&login, body.name.as_deref());
-    let report = st
-        .jobs
-        .run(move |jobs| jobs.report(&id, &name, body.done, body.total, body.message));
-    let cancel = report.await.map_err(conflict)?;
+    let cancel = match body.part {
+        Some(part) => crate::parts::report(&st, id, name, part, body.done, body.message).await?,
+        None => {
+            let report = st
+                .jobs
+                .run(move |jobs| jobs.report(&id, &name, body.done, body.total, body.message));
+            report.await.map_err(conflict)?
+        }
+    };
     Ok(Json(json!({ "cancel": cancel })))
 }
 
-fn conflict(e: String) -> ApiError {
+pub(crate) fn conflict(e: String) -> ApiError {
     ApiError::new(axum::http::StatusCode::CONFLICT, e)
 }
 
 #[derive(Deserialize)]
 pub(crate) struct Named {
     #[serde(default)]
-    name: Option<String>,
+    pub(crate) name: Option<String>,
 }
 
 #[utoipa::path(
@@ -339,7 +349,7 @@ pub(crate) async fn detections(
 
 /// A worker's detections as a detector's output, to merge like the
 /// server's own.
-fn output_of(d: Detections) -> DetectorOutput {
+pub(crate) fn output_of(d: Detections) -> DetectorOutput {
     let rows = (0..d.len())
         .filter_map(|i| Some((d.get(i)?.clone(), d.row(i).to_vec())))
         .collect();
@@ -761,6 +771,7 @@ pub(crate) fn run_detect(
             Err(_) => source,
         };
 
+    let share = crate::parts::mine(task)?;
     let progress = Arc::new(Progress::new());
     let finished = Arc::new(AtomicBool::new(false));
     // Report every few seconds, well inside the lease, and stop the
@@ -773,6 +784,7 @@ pub(crate) fn run_detect(
             name.to_owned(),
             id.clone(),
         );
+        let part = share.map(|s| s.part);
         std::thread::spawn(move || {
             let every = (crate::jobs::LEASE / 6).max(Duration::from_secs(1));
             let tick = Duration::from_millis(200);
@@ -783,10 +795,16 @@ pub(crate) fn run_detect(
                     let (done, total) = progress.counts();
                     match client.post_json(
                         &format!("/api/v1/worker/jobs/{id}/report"),
-                        &json!({ "name": name, "done": done, "total": total, "message": progress.message() }),
+                        &json!({ "name": name, "done": done, "total": total, "message": progress.message(), "part": part }),
                     ) {
                         Ok(r) if r["cancel"] == true => progress.cancel(),
                         Ok(_) => {}
+                        // Not this worker's any more, so nobody wants what
+                        // it finds.
+                        Err(e) if e.contains(": 409 ") => {
+                            log::warn!("job {id}: {e}");
+                            progress.cancel();
+                        }
                         Err(e) => log::warn!("job {id}: report: {e}"),
                     }
                 }
@@ -795,6 +813,18 @@ pub(crate) fn run_detect(
             }
         })
     };
+    if let Some(share) = share {
+        let job = crate::parts::Shared {
+            client,
+            name,
+            id: &id,
+            share,
+        };
+        let sent = job.run(det.as_ref(), source.as_ref(), &region, &params, &progress);
+        finished.store(true, Ordering::Relaxed);
+        let _ = reporter.join();
+        return sent;
+    }
     let out = det.detect(source.as_ref(), &region, &params, &progress);
     finished.store(true, Ordering::Relaxed);
     let _ = reporter.join();
@@ -805,12 +835,7 @@ pub(crate) fn run_detect(
     let n = out.rows.len();
     let mut dets = Detections::new();
     dets.append(&out.columns, out.rows);
-    let mut run = out.run;
-    if let Some(o) = run.as_object_mut() {
-        o.insert("worker".into(), json!(name));
-        o.insert("device".into(), json!(patina_analysis::device::describe()));
-    }
-    dets.runs.push(run);
+    dets.runs.push(run_by(name, out.run));
     client.post_bytes(
         &format!(
             "/api/v1/worker/jobs/{id}/detections?name={}",
@@ -819,6 +844,15 @@ pub(crate) fn run_detect(
         dets.encode(),
     )?;
     Ok(n)
+}
+
+/// A run's record, with where it ran.
+pub(crate) fn run_by(name: &str, mut run: Value) -> Value {
+    if let Some(o) = run.as_object_mut() {
+        o.insert("worker".into(), json!(name));
+        o.insert("device".into(), json!(patina_analysis::device::describe()));
+    }
+    run
 }
 
 pub(crate) fn urlencode(s: &str) -> String {
@@ -924,7 +958,19 @@ impl Client {
         self.answer(path, r)
     }
 
-    fn post_bytes(&self, path: &str, body: Vec<u8>) -> Result<Value, String> {
+    pub(crate) fn get_bytes(&self, path: &str) -> Result<Vec<u8>, String> {
+        let r = self
+            .signed(self.agent.get(format!("{}{path}", self.base)))
+            .call();
+        let mut r = r.map_err(|e| format!("{}{path}: {e}", self.base))?;
+        if !r.status().is_success() {
+            return self.answer(path, Ok(r)).map(|_| Vec::new());
+        }
+        let body = r.body_mut().with_config().limit(u64::MAX);
+        body.read_to_vec().map_err(|e| format!("{path}: {e}"))
+    }
+
+    pub(crate) fn post_bytes(&self, path: &str, body: Vec<u8>) -> Result<Value, String> {
         let r = self
             .signed(self.agent.post(format!("{}{path}", self.base)))
             .header("content-type", "application/octet-stream")

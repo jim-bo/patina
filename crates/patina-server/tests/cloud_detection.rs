@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use patina_core::JobStatus;
 use patina_server::cloud_run::CloudRunConfig;
-use patina_server::limits::{DetectionLimits, LimitsConfig};
+use patina_server::limits::{DetectionLimits, LimitsConfig, WholeSlideLimits};
 use patina_server::worker::JobsConfig;
 use patina_server::{Config, Server, auth};
 use serde_json::{Value, json};
@@ -17,6 +17,11 @@ use serde_json::{Value, json};
 const PASSWORD: &str = "a good password";
 const PROXY: &str = "the-site-in-front-adds-this-secret";
 const MACHINES: &str = "the-machines-say-who-they-are-with-it";
+/// A model with fixed weights, for tests.
+const MODELS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../patina-analysis/tests/fixtures"
+);
 const JOB: &str = "projects/p/locations/us-east4/jobs/cells";
 
 /// What the stand-in for Google does when asked for a machine.
@@ -25,6 +30,8 @@ enum Google {
     Starts,
     /// It says yes, and the machine never comes.
     Forgets,
+    /// Of several machines, the first never comes.
+    LosesOne,
     Refuses,
 }
 
@@ -68,10 +75,17 @@ fn site(limits: DetectionLimits) -> Site {
                 let why = json!({ "error": { "message": "Quota exceeded" } });
                 return (axum::http::StatusCode::TOO_MANY_REQUESTS, axum::Json(why));
             }
-            if does == Google::Starts {
+            let tasks = body["overrides"]["taskCount"].as_u64();
+            assert_eq!(tasks.is_some(), body["overrides"]["timeout"].is_string());
+            for task in 0..tasks.unwrap_or(1) {
+                if does != Google::Starts && !(does == Google::LosesOne && task > 0) {
+                    continue;
+                }
                 let machine = Command::new(env!("CARGO_BIN_EXE_patina-server"))
                     .args(["worker", "exec"])
                     .env("PATINA_JOB", env["value"].as_str().unwrap())
+                    .env("CLOUD_RUN_TASK_INDEX", task.to_string())
+                    .env("PATINA_MODELS", MODELS)
                     .env("PATINA_SERVER", &url)
                     .env("PATINA_WORKER_NAME", "detect")
                     .env("PATINA_TOKEN", MACHINES)
@@ -100,6 +114,7 @@ fn site(limits: DetectionLimits) -> Site {
     };
     let cfg = Config {
         data_dir: dir.path().to_path_buf(),
+        models_dir: Some(MODELS.into()),
         trusted_proxy: Some("worker".into()),
         proxy_secret_file: secret("proxy", PROXY),
         limits: LimitsConfig {
@@ -113,6 +128,7 @@ fn site(limits: DetectionLimits) -> Site {
                 job: JOB.into(),
                 token_url: Some(format!("{api}/token")),
                 api: Some(api),
+                tiles_per_machine: Some(40),
             }),
             ..Default::default()
         },
@@ -204,6 +220,14 @@ impl Site {
         self.ask("POST", &format!("{}/analysis", self.slide), who, body)
     }
 
+    /// Another slide in the project, by its address.
+    fn add(&self, uri: &str) -> String {
+        let at = self.slide.rsplit_once('/').unwrap().0;
+        let new = json!({ "name": "Another", "uri": uri });
+        let slide = self.ok("POST", at, &self.sign_in("admin"), new);
+        format!("{at}/{}", slide["id"].as_str().unwrap())
+    }
+
     fn left(&self, who: &str) -> Value {
         self.ok("GET", "/analysis/detectors", who, Value::Null)["detection"].clone()
     }
@@ -227,6 +251,7 @@ fn limits() -> DetectionLimits {
         max_area_mm2: 1.0,
         runs_per_day: 2,
         runs_per_day_everyone: 3,
+        whole_slide: None,
     }
 }
 
@@ -349,6 +374,7 @@ fn settings_that_leave_the_machines_shut_out_stop_the_server() {
             job: job.into(),
             api: None,
             token_url: None,
+            tiles_per_machine: None,
         };
         let cfg = Config {
             data_dir: dir.path().to_path_buf(),
@@ -366,4 +392,131 @@ fn settings_that_leave_the_machines_shut_out_stop_the_server() {
     std::fs::write(&short, "guess").unwrap();
     assert!(start(JOB, Some(short.clone())).contains("32 characters"));
     assert!(start("cells", Some(short)).contains("projects/PROJECT"));
+}
+
+fn with_whole_slides(max_tissue_mm2: f64) -> DetectionLimits {
+    DetectionLimits {
+        whole_slide: Some(WholeSlideLimits {
+            max_tissue_mm2,
+            runs_per_day: 1,
+            runs_per_day_everyone: 2,
+        }),
+        ..limits()
+    }
+}
+
+const FLUORESCENT: &str = "patina:synthetic?size=5000x4000&channels=2";
+
+#[test]
+fn machines_share_a_whole_slide() {
+    let s = site(with_whole_slides(100.0));
+    let ann = s.sign_in("ann");
+    let slide = s.add(FLUORESCENT);
+    // As a window asks for it.
+    let whole = json!({
+        "detector": "tiny-stardist", "region": { "bounds": [0.0, 0.0, 5000.0, 4000.0] },
+    });
+
+    // What it takes, before anything starts.
+    let est = s.ok(
+        "POST",
+        &format!("{slide}/analysis/estimate"),
+        &ann,
+        json!({ "detector": "tiny-stardist" }),
+    );
+    let machines = est["machines"].as_u64().unwrap();
+    assert!((2..=6).contains(&machines), "{est}");
+    assert!(est["tissue_mm2"].as_f64().unwrap() > 0.0, "{est}");
+    assert!(est["minutes"].as_u64().unwrap() >= 1, "{est}");
+    assert_eq!(s.left(&ann)["whole_slide"]["runs_left"], 1);
+
+    let at = format!("{slide}/analysis");
+    let job = s.ok("POST", &at, &ann, whole.clone());
+    let end = s.ended(&ann, &job);
+    assert_eq!(end.state, "done", "{:?}", end.error);
+    assert_eq!(end.total as u64, est["tiles"].as_u64().unwrap());
+    let found = end.result["objects"].as_u64().unwrap();
+    assert!(found > 0);
+    let kept = s.ok(
+        "GET",
+        &format!("{slide}/detections/summary"),
+        &ann,
+        Value::Null,
+    );
+    assert_eq!(kept["count"].as_u64(), Some(found));
+    let run = &kept["runs"][0];
+    assert_eq!(run["machines"].as_u64(), Some(machines));
+    assert_eq!(run["tiles"], est["tiles"]);
+    assert_eq!(s.machines.lock().unwrap().len() as u64, machines);
+
+    // The pieces it came in are gone.
+    let pieces = s._dir.path().join("parts").join(&end.id);
+    for _ in 0..50 {
+        if std::fs::read_dir(&pieces).unwrap().next().is_none() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(std::fs::read_dir(&pieces).unwrap().count(), 0);
+
+    // The day's whole slide is used up, and the other runs are not.
+    let left = s.left(&ann);
+    assert_eq!(left["whole_slide"]["runs_left"], 0);
+    assert_eq!(left["runs_left"], 2);
+    let (status, why) = s.ask("POST", &at, &ann, whole);
+    assert_eq!(status, 429, "{why}");
+    let why = why["message"].as_str().unwrap();
+    assert!(why.contains("today's whole-slide run."), "{why}");
+}
+
+#[test]
+fn a_whole_slide_that_is_too_much_is_refused() {
+    let s = site(with_whole_slides(0.1));
+    let ann = s.sign_in("ann");
+    let slide = s.add(FLUORESCENT);
+    let at = format!("{slide}/analysis");
+    let whole = json!({ "detector": "tiny-stardist", "whole_slide": true });
+    let (status, why) = s.ask("POST", &at, &ann, whole.clone());
+    assert_eq!(status, 400, "{why}");
+    let why = why["message"].as_str().unwrap();
+    assert!(why.contains("at most 0.1 mm²"), "{why}");
+    assert_eq!(s.left(&ann)["whole_slide"]["runs_left"], 1);
+
+    // A server without whole slides.
+    let s = site(limits());
+    let ann = s.sign_in("ann");
+    let at = format!("{}/analysis/estimate", s.add(FLUORESCENT));
+    assert_eq!(s.ask("POST", &at, &ann, json!({})).0, 400);
+    assert_eq!(s.left(&ann)["whole_slide"], Value::Null);
+}
+
+#[test]
+fn a_stopped_whole_slide_stops_every_machine_and_leaves_the_cells_alone() {
+    let s = site(with_whole_slides(100.0));
+    *s.google.lock().unwrap() = Google::LosesOne;
+    let ann = s.sign_in("ann");
+    let slide = s.add(FLUORESCENT);
+    let whole = json!({ "detector": "tiny-stardist", "whole_slide": true });
+    let job = s.ok("POST", &format!("{slide}/analysis"), &ann, whole);
+    // The others are done, and wait for nobody: one part is missing.
+    for m in s.machines.lock().unwrap().iter_mut() {
+        assert!(m.wait().unwrap().success());
+    }
+    let id = job["id"].as_str().unwrap();
+    let now = s.ok("GET", &format!("/jobs/{id}"), &ann, Value::Null);
+    assert_eq!(now["state"], "running", "{now}");
+    s.ok("POST", &format!("/jobs/{id}/cancel"), &ann, json!({}));
+
+    // One that comes late is told so, and can't end it any other way.
+    let late = json!({ "name": "detect", "part": 0, "done": 0, "total": 9 });
+    let at = format!("/worker/jobs/{id}");
+    let said = s.ok("POST", &format!("{at}/report"), MACHINES, late);
+    assert_eq!(said["cancel"], true);
+    let kept = s.ok(
+        "GET",
+        &format!("{slide}/detections/summary"),
+        &ann,
+        Value::Null,
+    );
+    assert_eq!(kept["count"], 0);
 }

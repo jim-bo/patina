@@ -6,10 +6,11 @@
 use std::path::Path;
 
 use patina_analysis::memory::MemorySource;
+use patina_analysis::threshold::ThresholdDetector;
 use patina_analysis::{ModelCard, StarDistDetector};
 use patina_core::analysis::CANCELLED;
 use patina_core::detection::ring_centroid;
-use patina_core::{Detector, Progress, Region};
+use patina_core::{Detections, Detector, DetectorOutput, Progress, Region, Share, TileSource};
 use serde_json::json;
 
 fn card() -> ModelCard {
@@ -199,4 +200,116 @@ fn a_model_says_up_front_which_slides_it_reads() {
     );
     let e = det.fits(&patina_core::Channels::Rgb).unwrap_err();
     assert!(e.contains("this slide is RGB"), "{e}");
+}
+
+/// Several machines each do a share of a slide; together they find what one
+/// does.
+#[test]
+fn shares_joined_are_the_whole() {
+    let (src, _) = slide();
+    let region = Region::rect(0.0, 0.0, 600.0, 500.0);
+    let params = json!({ "skip_empty": true, "threads": 2 });
+    joined_are_the_whole(&StarDistDetector::new(card()), &src, &region, &params);
+    let src = patina_core::SyntheticSource::multiplex(5000, 3000, 256, 2);
+    let region = Region::rect(100.0, 0.0, 5000.0, 3000.0);
+    for params in [json!({}), json!({ "compact": true, "skip_empty": true })] {
+        joined_are_the_whole(&ThresholdDetector, &src, &region, &params);
+    }
+}
+
+fn joined_are_the_whole(
+    det: &dyn Detector,
+    src: &dyn TileSource,
+    region: &Region,
+    params: &serde_json::Value,
+) {
+    let progress = Progress::new();
+    let whole = det.detect(src, region, params, &progress).unwrap();
+    assert!(!whole.rows.is_empty());
+    let plan = det.plan(src, region, params).unwrap().unwrap();
+    assert_eq!(progress.counts().1, plan.tiles);
+
+    let of = 5;
+    // As they come back from other machines.
+    let sent = |out: DetectorOutput| {
+        let mut d = Detections::new();
+        d.append(&out.columns, out.rows);
+        let d = Detections::decode(&d.encode()).unwrap();
+        let rows = (0..d.len()).map(|i| (d.get(i).unwrap().clone(), d.row(i).to_vec()));
+        DetectorOutput {
+            columns: out.columns,
+            rows: rows.collect(),
+            run: out.run,
+        }
+    };
+    let share = |part| {
+        let share = Share { part, of };
+        sent(
+            det.detect_share(src, region, params, share, &Progress::new())
+                .unwrap(),
+        )
+    };
+    let found: Vec<DetectorOutput> = (0..of).map(share).collect();
+    let more: usize = found.iter().map(|s| s.rows.len()).sum();
+    assert!(more >= whole.rows.len());
+    let joined = det.join(found).unwrap();
+    assert_eq!(joined.columns, whole.columns);
+    let of = |out: &DetectorOutput| -> Vec<_> {
+        let rows = out.rows.iter();
+        rows.map(|(d, v)| (d.nucleus.clone(), d.cell.clone(), v.clone()))
+            .collect()
+    };
+    assert!(of(&joined) == of(&whole), "{} differs", det.id());
+    assert_eq!(joined.run["tiles"], whole.run["tiles"]);
+}
+
+#[test]
+fn empty_parts_are_left_out_and_nothing_is_missed() {
+    // The same disks in one corner of a large dark slide.
+    let (w, h) = (3000usize, 2000usize);
+    let mut dapi = vec![2.0f32; w * h];
+    let mut n = 0;
+    for cy in (1020..1400).step_by(37) {
+        for cx in (1620..2300).step_by(37) {
+            n += 1;
+            for y in cy - 7..=cy + 7 {
+                for x in cx - 7..=cx + 7 {
+                    let r =
+                        ((x as f32 - cx as f32).powi(2) + (y as f32 - cy as f32).powi(2)).sqrt();
+                    if r <= 6.0 {
+                        dapi[y * w + x] = 100.0 * (1.0 - r / 8.0);
+                    }
+                }
+            }
+        }
+    }
+    let src = MemorySource::channels(w as u32, h as u32, vec![("DAPI".into(), dapi)], Some(1.0));
+    let det = StarDistDetector::new(card());
+    let region = Region::rect(0.0, 0.0, w as f64, h as f64);
+    let all = det.plan(&src, &region, &json!({})).unwrap().unwrap();
+    let params = json!({ "skip_empty": true, "compact": true, "cell_expansion_um": 0 });
+    let some = det.plan(&src, &region, &params).unwrap().unwrap();
+    assert!(some.tiles * 8 < all.tiles, "{some:?} of {all:?}");
+    let area = some.area_mm2.unwrap();
+    assert!((0.26..0.45).contains(&area), "{area}");
+
+    let out = det
+        .detect(&src, &region, &params, &Progress::new())
+        .unwrap();
+    assert_eq!(out.rows.len(), n);
+    // Compact: a mean, and no more of each channel; fewer points.
+    assert!(out.columns.contains(&"Nucleus: DAPI mean".to_owned()));
+    assert!(!out.columns.iter().any(|c| c.ends_with("DAPI max")));
+    for (d, v) in &out.rows {
+        assert_eq!(v.len(), out.columns.len());
+        assert!((4..32).contains(&d.nucleus.len()), "{}", d.nucleus.len());
+    }
+
+    // Nothing at all is no failure.
+    let src = MemorySource::channels(900, 900, vec![("DAPI".into(), vec![2.0; 810_000])], None);
+    let region = Region::rect(0.0, 0.0, 900.0, 900.0);
+    let out = det
+        .detect(&src, &region, &params, &Progress::new())
+        .unwrap();
+    assert_eq!((out.rows.len(), out.run["tiles"].as_u64()), (0, Some(0)));
 }

@@ -97,12 +97,12 @@ fn to_geo(p: &[[f32; 2]]) -> Polygon<f64> {
 /// Indices of the objects to keep, from `polys` sorted most probable
 /// first. Two polygons overlap by their intersection area over the smaller
 /// polygon's area.
-pub fn nms(polys: &[Vec<[f32; 2]>], threshold: f32) -> Vec<usize> {
+pub fn nms<P: AsRef<[[f32; 2]]>>(polys: &[P], threshold: f32) -> Vec<usize> {
     let n = polys.len();
     if n == 0 {
         return Vec::new();
     }
-    let bbox: Vec<[f32; 4]> = polys.iter().map(|p| bounds(p)).collect();
+    let bbox: Vec<[f32; 4]> = polys.iter().map(|p| bounds(p.as_ref())).collect();
     let cell = bbox
         .iter()
         .map(|b| (b[2] - b[0]).max(b[3] - b[1]))
@@ -117,7 +117,7 @@ pub fn nms(polys: &[Vec<[f32; 2]>], threshold: f32) -> Vec<usize> {
     for (i, b) in bbox.iter().enumerate() {
         grid.entry(key(b)).or_default().push(i);
     }
-    let geo: Vec<Polygon<f64>> = polys.iter().map(|p| to_geo(p)).collect();
+    let geo: Vec<Polygon<f64>> = polys.iter().map(|p| to_geo(p.as_ref())).collect();
     let areas: Vec<f64> = geo.iter().map(|p| p.unsigned_area()).collect();
     let mut suppressed = vec![false; n];
     let mut kept = Vec::new();
