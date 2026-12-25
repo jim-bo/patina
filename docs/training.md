@@ -57,6 +57,9 @@ with Tiles("set.json", balance="groups", seed=1, start=step * batch) as tiles:
   second time before all others of its kind came once.
 - **The order can be worked out for any step.** To go on after a stop, start at the
   step where it stopped: there is nothing else to save.
+- **One GPU** has been tried: an NVIDIA L4 on Google Cloud, 300 steps of 32 tiles. It was stopped
+  halfway and went on; its weights then differed by at most 0.00002 from a run that never
+  stopped. That is a check of the machinery, not of the model, which did not get better.
 - **Several GPUs** each get their own part with `rank` and `world`. `start` counts over
   all of them, so a run can go on with another number of GPUs.
 - **A tile that can't be read** comes with the reason instead of ending the run.

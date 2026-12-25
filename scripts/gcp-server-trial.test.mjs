@@ -82,7 +82,7 @@ function standIn(flaw) {
       return w.send({ type: "call", id: 1, tool: body.tool });
     }
     if (what === "POST /projects/p/dicomweb/studies") return (scan = sent), say({});
-    if (path.endsWith("/instances")) return say(Array(scan.toString("latin1").split("DICM").length - 1).fill({}));
+    if (path.endsWith("/instances")) return say(Array(slicesIn(scan)).fill({}));
     // Every slice at once, which holds the one that was asked for.
     if (path.includes("/instances/")) return res.end(scan);
     if (what === "POST /analysis/models/download") return say({ id: "j", state: "running" });
@@ -107,6 +107,11 @@ function standIn(flaw) {
     });
   });
   return new Promise((done) => http.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${http.address().port}`, passes, close: () => http.close() })));
+}
+
+/** A slice starts with 128 empty bytes and "DICM"; its picture may hold those letters too. */
+function slicesIn(sent) {
+  return sent.toString("latin1").split(`${"\0".repeat(128)}DICM`).length - 1;
 }
 
 async function runWith({ failAt, flaw, more = [] } = {}) {
@@ -165,6 +170,11 @@ function allGone(r) {
     assert.ok(r.calls.some((x) => x.startsWith(c)), c);
   }
 }
+
+test("a picture that says DICM is not another slice", () => {
+  const slice = Buffer.concat([Buffer.alloc(128), Buffer.from("DICM, and a picture: \x07\x01DICM\x03")]);
+  assert.equal(slicesIn(Buffer.concat([slice, slice])), 2);
+});
 
 test("a run says how it went and removes everything", async () => {
   assert.ok(mostItCosts({ viewers: 40, seconds: 60 }) < 1);

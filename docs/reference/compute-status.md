@@ -13,7 +13,7 @@ The implementer's guide is [docs/compute.md](../compute.md).
 | I3 | Durable jobs (`jobs.db`), the worker claim/lease protocol, `patina-server worker` | 186 |
 | I4 | Slurm through `sbatch` (`worker --slurm`), one-node test cluster in CI | 186 |
 | I5 | Placement: `jobs = "server" \| "worker" \| "auto"`, `GET /api/v1/workers` | 201 |
-| GPU | `--device cpu\|cuda[:N]\|metal`, `cuda`/`metal` features. Only type-checked against CUDA 12.0; never run on a GPU | 208 |
+| GPU | `--device cpu\|cuda[:N]\|metal`, `cuda`/`metal` features. Tried on one NVIDIA L4: StarDist, Cellpose-SAM and embedding agree with the processor; training runs, stops and goes on | 208 |
 | C1 | `Launcher` trait and `drive()`; Slurm is one launcher; `worker --processes` is a second; conformance tests in `tests/launchers.rs` | 222 |
 | C2 | `worker exec --job ID` with only environment variables, and `GET /api/v1/worker/jobs/{id}` | 222 |
 | C3 | `[[jobs.compute]]` targets (`reaches`, `allows` data classes, `accounts`, `rank`, `overflow_after`) and `worker --target` | 222 |

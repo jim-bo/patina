@@ -1,5 +1,5 @@
 //! The Cellpose-SAM network (`cpsam`), built natively from the PyTorch
-//! weights file its authors publish, and run on the CPU with candle.
+//! weights file its authors publish, and run with candle.
 //!
 //! The network is the image encoder of Segment Anything (ViT-L: 24
 //! transformer blocks of width 1024, 16 heads, decomposed relative position
@@ -12,7 +12,7 @@
 use std::path::Path;
 
 use candle_core::pickle::PthTensors;
-use candle_core::{D, DType, Module, Tensor};
+use candle_core::{D, DType, Device, Module, Tensor};
 use candle_nn::{Linear, ops};
 use rayon::prelude::*;
 
@@ -85,7 +85,11 @@ fn resize_rows(t: &[f32], rows: usize, cols: usize, n: usize) -> Vec<f32> {
 
 /// A tensor saved as a strided view (such as `pos_embed[:, ::2, ::2]`),
 /// which candle's reader refuses: read its storage and gather.
-fn read_strided(path: &Path, info: &candle_core::pickle::TensorInfo) -> Result<Tensor> {
+fn read_strided(
+    path: &Path,
+    info: &candle_core::pickle::TensorInfo,
+    dev: &Device,
+) -> Result<Tensor> {
     use std::io::Read;
     if info.dtype != DType::F32 {
         return Err(format!(
@@ -129,7 +133,7 @@ fn read_strided(path: &Path, info: &candle_core::pickle::TensorInfo) -> Result<T
             idx[d] = 0;
         }
     }
-    Tensor::from_vec(out, dims, &crate::device::device()).map_err(e)
+    Tensor::from_vec(out, dims, dev).map_err(e)
 }
 
 /// `get_rel_pos(GRID, GRID, rel_pos)`: (query, key, head_dim).
@@ -145,7 +149,7 @@ fn rel_pos(t: &Tensor) -> Result<Tensor> {
             out.extend_from_slice(&r[idx * cols..(idx + 1) * cols]);
         }
     }
-    Tensor::from_vec(out, (GRID, GRID, cols), &crate::device::device()).map_err(e)
+    Tensor::from_vec(out, (GRID, GRID, cols), t.device()).map_err(e)
 }
 
 /// LayerNorm over channels of an NCHW tensor (`LayerNorm2d`).
@@ -157,9 +161,80 @@ fn layer_norm_2d(x: &Tensor, (w, b): &(Tensor, Tensor)) -> Result<Tensor> {
         .map_err(e)
 }
 
+/// What every head adds up, `q`, `k` and `v` being (heads, tokens, numbers a
+/// head) and `relative` the position tables for rows and columns, each
+/// (`GRID`, numbers a head, `GRID`).
+///
+/// For the processor: one head per task. The heads' matrices are small, so
+/// running them side by side keeps every core busy.
+fn heads_side_by_side(
+    q: &Tensor,
+    k: &Tensor,
+    v: &Tensor,
+    (rh_t, rw_t): (&Tensor, &Tensor),
+) -> Result<Tensor> {
+    let (heads, n, hd) = q.dims3().map_err(e)?;
+    let scale = 1.0 / (hd as f64).sqrt();
+    let head = |i: usize| -> candle_core::Result<Tensor> {
+        let (q, k, v) = (q.get(i)?, k.get(i)?, v.get(i)?);
+        let attn = (&q * scale)?.matmul(&k.t()?)?;
+        // Decomposed relative positions (with the unscaled q):
+        // rel_h[h, w, kh] = q[h, w, :] . Rh[h, kh, :]
+        // rel_w[h, w, kw] = q[h, w, :] . Rw[w, kw, :]
+        let rq = q.reshape((GRID, GRID, hd))?;
+        let rel_h = rq.matmul(rh_t)?;
+        let rel_w = rq.transpose(0, 1)?.contiguous()?.matmul(rw_t)?;
+        let attn = attn
+            .reshape((GRID, GRID, GRID, GRID))?
+            .broadcast_add(&rel_h.unsqueeze(3)?)?
+            .broadcast_add(&rel_w.transpose(0, 1)?.unsqueeze(2)?)?
+            .reshape((n, n))?;
+        ops::softmax_last_dim(&attn)?.matmul(&v)
+    };
+    let out: candle_core::Result<Vec<Tensor>> = (0..heads).into_par_iter().map(head).collect();
+    out.and_then(|heads| Tensor::stack(&heads, 0)).map_err(e)
+}
+
+/// The same for a GPU: all heads in one go, sent from one thread. Heads sent
+/// side by side gave an NVIDIA GPU wrong numbers, without an error (issue 544).
+fn heads_together(
+    q: &Tensor,
+    k: &Tensor,
+    v: &Tensor,
+    (rh_t, rw_t): (&Tensor, &Tensor),
+) -> candle_core::Result<Tensor> {
+    let (heads, n, hd) = q.dims3()?;
+    let scale = 1.0 / (hd as f64).sqrt();
+    let attn = (q * scale)?.matmul(&k.t()?)?;
+    let rq = q.reshape((heads, GRID, GRID, hd))?;
+    // The row (or column) goes first, so that each has its own table.
+    let rel_h = rq
+        .permute((1, 0, 2, 3))?
+        .reshape((GRID, heads * GRID, hd))?
+        .matmul(rh_t)?
+        .reshape((GRID, heads, GRID, GRID))?
+        .permute((1, 0, 2, 3))?;
+    let rel_w = rq
+        .permute((2, 0, 1, 3))?
+        .reshape((GRID, heads * GRID, hd))?
+        .matmul(rw_t)?
+        .reshape((GRID, heads, GRID, GRID))?
+        .permute((1, 2, 0, 3))?;
+    let attn = attn
+        .reshape((heads, GRID, GRID, GRID, GRID))?
+        .broadcast_add(&rel_h.unsqueeze(4)?)?
+        .broadcast_add(&rel_w.unsqueeze(3)?)?
+        .reshape((heads, n, n))?;
+    ops::softmax_last_dim(&attn)?.matmul(v)
+}
+
 impl CpSam {
     /// Load the weights file (`cpsam`, a PyTorch state dict).
     pub fn load(path: &Path) -> Result<Self> {
+        Self::load_on(path, &crate::device::device())
+    }
+
+    fn load_on(path: &Path, dev: &Device) -> Result<Self> {
         let pth =
             PthTensors::new(path, None).map_err(|err| format!("{}: {err}", path.display()))?;
         let get = |name: &str| -> Result<Tensor> {
@@ -172,10 +247,10 @@ impl CpSam {
             let t = if info.layout.is_contiguous() {
                 pth.get(name).map_err(e)?.expect("listed")
             } else {
-                read_strided(path, info)?
+                read_strided(path, info, dev)?
             };
             t.to_dtype(DType::F32)
-                .and_then(|t| t.to_device(&crate::device::device()))
+                .and_then(|t| t.to_device(dev))
                 .map_err(e)
         };
         let norm = |p: &str| -> Result<(Tensor, Tensor)> {
@@ -239,6 +314,11 @@ impl CpSam {
     /// Run on a batch of tiles, NCHW with 1 to 3 channels, 256 x 256.
     /// Returns N x 3 x 256 x 256: Y flow, X flow, cell probability.
     pub fn forward(&self, x: &Tensor) -> Result<Tensor> {
+        self.forward_as(x, !x.device().is_cpu())
+    }
+
+    /// `together`: all attention heads in one go, or side by side.
+    fn forward_as(&self, x: &Tensor, together: bool) -> Result<Tensor> {
         let (b, c, h, w) = x.dims4().map_err(e)?;
         if h != TILE || w != TILE || c == 0 || c > 3 {
             return Err(format!(
@@ -261,7 +341,7 @@ impl CpSam {
             .and_then(|t| t.broadcast_add(&self.pos_embed))
             .map_err(e)?;
         for blk in &self.blocks {
-            x = self.block(blk, &x, b)?;
+            x = self.block(blk, &x, b, together)?;
         }
         // Neck.
         let x = x
@@ -285,7 +365,7 @@ impl CpSam {
             .map_err(e)
     }
 
-    fn block(&self, blk: &Block, x: &Tensor, b: usize) -> Result<Tensor> {
+    fn block(&self, blk: &Block, x: &Tensor, b: usize, together: bool) -> Result<Tensor> {
         let dim = x.dim(D::Minus1).map_err(e)?;
         let hd = dim / HEADS;
         let n = GRID * GRID;
@@ -308,7 +388,6 @@ impl CpSam {
         let q = qkv.get(0).and_then(|t| t.contiguous()).map_err(e)?;
         let k = qkv.get(1).and_then(|t| t.contiguous()).map_err(e)?;
         let v = qkv.get(2).and_then(|t| t.contiguous()).map_err(e)?;
-        let scale = 1.0 / (hd as f64).sqrt();
         let rh_t = blk
             .rel_h
             .transpose(1, 2)
@@ -319,41 +398,12 @@ impl CpSam {
             .transpose(1, 2)
             .and_then(|t| t.contiguous())
             .map_err(e)?;
-        // One head per task: the heads' matrices are small, so running them
-        // side by side keeps every core busy.
-        let heads: Vec<Result<Tensor>> = (0..b * HEADS)
-            .into_par_iter()
-            .map(|i| -> Result<Tensor> {
-                let (q, k, v) = (
-                    q.get(i).map_err(e)?,
-                    k.get(i).map_err(e)?,
-                    v.get(i).map_err(e)?,
-                );
-                let attn = (&q * scale).and_then(|q| q.matmul(&k.t()?)).map_err(e)?;
-                // Decomposed relative positions (with the unscaled q):
-                // rel_h[h, w, kh] = q[h, w, :] . Rh[h, kh, :]
-                // rel_w[h, w, kw] = q[h, w, :] . Rw[w, kw, :]
-                let rq = q.reshape((GRID, GRID, hd)).map_err(e)?;
-                let rel_h = rq.matmul(&rh_t).map_err(e)?;
-                let rel_w = rq
-                    .transpose(0, 1)
-                    .and_then(|t| t.contiguous())
-                    .and_then(|t| t.matmul(&rw_t))
-                    .and_then(|t| t.transpose(0, 1))
-                    .map_err(e)?;
-                let attn = attn
-                    .reshape((GRID, GRID, GRID, GRID))
-                    .and_then(|a| a.broadcast_add(&rel_h.unsqueeze(3)?))
-                    .and_then(|a| a.broadcast_add(&rel_w.unsqueeze(2)?))
-                    .and_then(|a| a.reshape((n, n)))
-                    .map_err(e)?;
-                ops::softmax_last_dim(&attn)
-                    .and_then(|a| a.matmul(&v))
-                    .map_err(e)
-            })
-            .collect();
-        let heads = heads.into_iter().collect::<Result<Vec<_>>>()?;
-        let attn = Tensor::stack(&heads, 0).map_err(e)?;
+        let relative = (&rh_t, &rw_t);
+        let attn = if together {
+            heads_together(&q, &k, &v, relative).map_err(e)?
+        } else {
+            heads_side_by_side(&q, &k, &v, relative)?
+        };
         let y = attn
             .reshape((b, HEADS, GRID, GRID, hd))
             .and_then(|t| t.permute((0, 2, 3, 1, 4)))
@@ -383,7 +433,8 @@ impl Network for CpSam {
     /// flow and cell probability, channels last.
     fn run(&self, input: &Image) -> Result<Vec<Output>> {
         let (h, w, c) = (input.height, input.width, input.channels);
-        let x = Tensor::from_slice(&input.data, (1, h, w, c), &crate::device::device())
+        let _turn = crate::device::turn();
+        let x = Tensor::from_slice(&input.data, (1, h, w, c), self.pos_embed.device())
             .and_then(|t| t.permute((0, 3, 1, 2)))
             .and_then(|t| t.contiguous())
             .map_err(e)?;
@@ -415,5 +466,57 @@ mod tests {
         for (a, b) in r.iter().zip(want) {
             assert!((a - b).abs() < 1e-5, "{r:?}");
         }
+    }
+
+    #[test]
+    fn heads_together_or_side_by_side_are_the_same() {
+        let (heads, hd) = (2, 4);
+        let random = |dims: &[usize]| Tensor::randn(0f32, 1.0, dims, &Device::Cpu).unwrap();
+        let [q, k, v] = [(); 3].map(|()| random(&[heads, GRID * GRID, hd]));
+        let (rh, rw) = (random(&[GRID, hd, GRID]), random(&[GRID, hd, GRID]));
+        let a = heads_side_by_side(&q, &k, &v, (&rh, &rw)).unwrap();
+        let b = heads_together(&q, &k, &v, (&rh, &rw)).unwrap();
+        let apart = (a - b).unwrap().abs().unwrap().max_all().unwrap();
+        let apart = apart.to_scalar::<f32>().unwrap();
+        assert!(apart < 1e-5, "{apart}");
+    }
+
+    /// Needs a GPU and the weights: `PATINA_TEST_CPSAM=.../cellpose-sam.pt
+    /// PATINA_DEVICE=cuda cargo test --release --features cuda -- --ignored
+    /// --nocapture gpu_and_processor`.
+    #[test]
+    #[ignore]
+    fn gpu_and_processor_agree() {
+        let path = std::env::var("PATINA_TEST_CPSAM").expect("PATINA_TEST_CPSAM");
+        let gpu = crate::device::open(&std::env::var("PATINA_DEVICE").unwrap()).unwrap();
+        // Dark discs on a light ground, with some grain.
+        let pixel = |i: usize| {
+            let (c, y, x) = (i / (TILE * TILE), i / TILE % TILE, i % TILE);
+            let nucleus = ((y % 36) as f32 - 18.0).hypot((x % 36) as f32 - 18.0) < 10.0;
+            let colour = if nucleus {
+                [0.4, 0.2, 0.5]
+            } else {
+                [0.9, 0.7, 0.85]
+            };
+            colour[c] + ((x * 7919 + y * 104_729) % 97) as f32 / 970.0
+        };
+        let tile: Vec<f32> = (0..3 * TILE * TILE).map(pixel).collect();
+        let run = |dev: &Device, together: &[bool]| -> Vec<Tensor> {
+            let net = CpSam::load_on(Path::new(&path), dev).unwrap();
+            let x = Tensor::from_slice(&tile, (1, 3, TILE, TILE), dev).unwrap();
+            let out = together.iter().map(|&t| net.forward_as(&x, t).unwrap());
+            out.map(|t| t.to_device(&Device::Cpu).unwrap()).collect()
+        };
+        let right = &run(&Device::Cpu, &[false])[0];
+        let apart = |t: &Tensor| {
+            let largest = (t - right).unwrap().abs().unwrap().max_all().unwrap();
+            largest.to_scalar::<f32>().unwrap()
+        };
+        let got: Vec<f32> = run(&gpu, &[true, true, false, false])
+            .iter()
+            .map(apart)
+            .collect();
+        println!("largest difference, heads together (twice) and side by side (twice): {got:?}");
+        assert!(got[0] < 0.01 && got[1] < 0.01, "{got:?}");
     }
 }

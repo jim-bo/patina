@@ -239,6 +239,7 @@ impl crate::embed::TileEncoder for Dinov2 {
                     x[(t * 3 + ch) * side + i / 3] = (v / 255.0 - MEAN[ch]) / SD[ch];
                 }
             }
+            let _turn = crate::device::turn();
             let described = self.forward(x, n).map_err(e)?;
             out.extend(tokens(&described, 0, 1)?);
         }
@@ -285,6 +286,7 @@ impl Encoder for Dinov2 {
                     }
                 }
             }
+            let _turn = crate::device::turn();
             let out = self.forward(x, batch.len()).map_err(e)?;
             let out = tokens(&out, 1, GRID * GRID)?;
             for ((tx, ty), v) in batch.iter().zip(out.chunks_exact(GRID * GRID * self.dim)) {
