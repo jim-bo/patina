@@ -3,8 +3,8 @@
 This page sets up Patina inside an institution's own network with Docker
 Compose: a server, a worker that runs jobs next to the slides, and nothing
 that depends on a cloud. People sign in through a Keycloak you already run; if
-you have none, the setup can run one too. For a public server behind Cloudflare, see
-[Running a public server](deploy.md).
+you have none, the setup can run one too. [Ways to run Patina](ways-to-run.md)
+compares this with the others.
 
 | Part | What it does |
 | --- | --- |

@@ -1,5 +1,8 @@
 # Install
 
+This page is about the app on your own computer. For a server, or to see what
+else there is, start at [Ways to run Patina](ways-to-run.md).
+
 ## Download
 
 Each [release](https://github.com/jim-bo/patina/releases) has:

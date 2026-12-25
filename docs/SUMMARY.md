@@ -4,6 +4,7 @@
 
 # Getting started
 
+- [Ways to run Patina](ways-to-run.md)
 - [Install](install.md)
 - [Patina on the Mac](mac.md)
 - [Getting around](getting-around.md)
@@ -31,24 +32,27 @@
 - [My work and review workflows](workflows.md)
     - [How well slide QC works](slide-qc-evidence.md)
 - [Review queues](review.md)
+- [Reader studies](studies.md)
 - [PHI check](phi.md)
     - [How well the PHI check works](phi-evidence.md)
 
-# Server and browser
+# Setting up a server or a site
+
+- [Patina on your own hardware](on-premise.md)
+- [Trying a server on Google Cloud](google-cloud.md)
+- [Running a public server](deploy.md)
+- [A view-only site](view-only.md)
+
+# How the server works
 
 - [The Patina server](server.md)
-- [The access log](access-log.md)
+- [Patina in the browser](web.md)
+- [Single sign-on](sign-in.md)
+- [Front page, sign-in page and themes](site.md)
 - [Storage locations](storage.md)
 - [Compute: Slurm, clouds and other backends](compute.md)
 - [The DICOM archive (in progress)](dicom-server.md)
-- [Single sign-on](sign-in.md)
-- [Trying one on Google Cloud](google-cloud.md)
-- [Front page, sign-in page and themes](site.md)
-- [Patina on your own hardware](on-premise.md)
-- [Running a public server](deploy.md)
-- [A view-only site](view-only.md)
-- [Patina in the browser](web.md)
-- [Reader studies](studies.md)
+- [The access log](access-log.md)
 
 # AI and agents
 

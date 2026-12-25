@@ -6,7 +6,8 @@ for you and three public slides to look at. Another line deletes it again.
 It runs on Cloud Run, which starts the server when someone comes and stops it
 when they leave, and keeps its records in Firestore and its files in a private
 bucket. It is an example of how to run Patina there: **do not keep patient data in
-it**.
+it**. [Ways to run Patina](ways-to-run.md) has the others, such as [your own
+hardware](on-premise.md).
 
 ## Start it
 

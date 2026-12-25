@@ -18,6 +18,7 @@ copy for its own version at `/docs/`.
 
 | You want to | Read |
 | --- | --- |
+| Choose between the app, a server and a cloud | [Ways to run Patina](ways-to-run.md) |
 | Install Patina and open a slide | [Install](install.md) |
 | Find your way around the app | [Getting around](getting-around.md) |
 | Open a CT, MRI or PET scan | [Radiology: the slice viewer](radiology.md) |
@@ -25,7 +26,8 @@ copy for its own version at `/docs/`.
 | Find public slides and scans to open | [Datasets in the catalog](datasets.md) |
 | Detect and measure cells | [Cell detection and measurements](analysis.md) |
 | Work with multiplexed images | [Multiplex](multiplex.md) |
-| Run a server for a lab | [The Patina server](server.md), then [Single sign-on](sign-in.md) and [Front page and themes](site.md) |
+| Run a server for a lab or a hospital | [Patina on your own hardware](on-premise.md), then [The Patina server](server.md) for groups and settings |
+| Try a server on Google Cloud | [Trying a server on Google Cloud](google-cloud.md) |
 | Use Patina in a browser | [Patina in the browser](web.md) |
 | Connect Claude or another agent | [Driving Patina from an AI agent](mcp.md) |
 | Run a reader study | [Reader studies](studies.md) |
