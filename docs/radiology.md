@@ -1,6 +1,6 @@
 # Radiology: the slice viewer
 
-Patina opens CT, MR and PET series and shows them one slice at a time: from
+Patina opens CT, MRI and PET series and shows them one slice at a time: from
 DICOM files on disk (desktop), from a study in a server project's DICOM archive
 (desktop and browser, phones included) or straight from the Imaging Data
 Commons' public bucket (browser, as patina.bio links to it). This is the first step of the radiology plan: research use
@@ -62,7 +62,7 @@ tasks, card, strip of images and zoom buttons around them.
   the other on a phone), at `#/projects/P/slides/S?with=study:UID` or
   `?with=idc:UUID`. Each moves on its own: Patina does not know where on the
   scan the slide was cut.
-- Over a scan scrolling moves through slices and dragging sets the contrast;
+- Over a scan scrolling moves through slices and dragging sets the window;
   over a slide scrolling zooms. **Scroll** and **Drag** by the zoom buttons
   (**Swipe** on a phone) switch either to what the other does, and a hint says so
   the first time. **×** or **Esc** closes the hint, and no more of them come. The
@@ -91,9 +91,11 @@ When a patient has a scan, **Look** starts with their findings.
 
 An outline on a slide is an ordinary annotation, so it exports and is
 measured like any other. An outline on a scan is on one slice, and its size
-is the longest distance across it. A scan whose files give no pixel size says
+is the longest distance across it. For a lymph node that is not the short axis,
+which [RECIST 1.1](https://dctd.cancer.gov/research/ctep-trials/for-sites/recist-guidelines-v11.pdf)
+uses (15 mm or more to be measurable), so don't compare the two. A scan whose files give no pixel size says
 so, and outlines on it have no size. A finding says that two outlines are the
-same thing, not that the images are aligned. Anyone who can annotate in the
+same thing, not that the images are registered. Anyone who can annotate in the
 project can add findings; a view-only site shows them. The desktop app does
 not show them yet.
 
@@ -120,7 +122,7 @@ these or on findings, is left to the list.
 - **In the desktop app** they come with a scan opened from the Data catalog.
   12,065 of the catalog's scans have outlines that people drew or corrected, from
   32 published sets: lung nodules, prostates, lymph nodes, livers, kidneys,
-  tumours on CT, MRI and PET, and the organs radiotherapy steers clear of. Their
+  tumours on CT, MRI and PET, and organs at risk in radiotherapy. Their
   rows say *outlined*, and `outlines:>0` in the dataset's filter finds them. The
   outlines are read from the Imaging Data Commons each time, so they need a
   network connection.
@@ -179,7 +181,7 @@ The controls follow the OHIF viewer that the Imaging Data Commons uses.
 | Double-click, or **Fit** | Fit the image to the view |
 | The bar on the right | Jump to a slice |
 | Touch: one finger up or down | Move through slices |
-| Touch: **Swipe** set to **Contrast** (**W/L** on the desktop), then one finger | Window/level |
+| Touch: **Swipe** set to **Window** (**W/L** on the desktop), then one finger | Window/level |
 | Touch: two fingers | Pinch to zoom, move to pan |
 
 Over a network the slices next to the one shown come first, then every
@@ -189,8 +191,8 @@ shown, with a note saying which ("Loading slice 60, showing 57").
 **Window** presets for CT are the OHIF ones: Soft tissue (W 400, L 40), Lung
 (1500, −600), Liver (150, 90), Bone (2500, 480) and Brain (80, 40). **Default**
 is the window stored in the file and **Auto** spans the 1st to 99th percentile
-of the slice. **Invert** (**Black on white** in the browser) turns the greys
-round. **Overlay** (**Text in the corners**) hides or shows the corner text.
+of the slice. **Invert** turns the greys
+round. **Overlay text** hides or shows the corner text.
 
 The corners show the modality, series description and body part; the slice
 number, its position in mm, the slice thickness and the image size; the

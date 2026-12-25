@@ -110,7 +110,7 @@ aliases = ["MKI67"]
 [[markers]]
 id = "panck"
 label = "PanCK"
-name = "Keratins, several types at once"
+name = "Pan-cytokeratin: several cytokeratins, by an antibody cocktail or a broad antibody"
 aliases = ["Pan-Cytokeratin", "Pan-CK"]
 
 [[markers]]

@@ -3,7 +3,7 @@
 
 # Datasets in the catalog
 
-Patina's Data catalog lists 156 public datasets: 97,816 pathology slides and 176,904 CT, MR and PET scans, 76.5 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
+Patina's Data catalog lists 156 public datasets: 97,816 pathology slides and 176,904 CT, MRI and PET series, 76.5 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
 
 To use one, open **File > Data catalog…** in the desktop app and search by name, body site, stain or image type, or use its id on the command line:
 
@@ -27,44 +27,44 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 
 36 datasets hold both pathology slides and radiology scans. Not every patient has both; `patina catalog show` says how many do.
 
-| Dataset | Id | Body site | Stain | Slides | Scans | Scan types | Size | Licence |
+| Dataset | Id | Body site | Stain | Slides | Scan series | Scan types | Size | Licence |
 | --- | --- | --- | --- | ---: | ---: | --- | ---: | --- |
-| [CMB-AML: acute myeloid leukaemia](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_aml) | `cmb-aml` | blood, bone marrow | Giemsa, H&E | 54 | 29 | CT, MR | 217 GB | CC-BY-4.0 |
-| [CMB-BRCA: breast cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_brca) | `cmb-brca` | breast | H&E | 98 | 937 | CT, MR, PET | 152 GB | CC-BY-4.0 |
-| [CMB-CRC: colorectal cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_crc) | `cmb-crc` | colon, rectum | H&E | 166 | 2,174 | CT, MR, PET | 298 GB | CC-BY-4.0 |
-| [CMB-GEC: gastro-oesophageal cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_gec) | `cmb-gec` | esophagus, stomach | H&E, Unstained | 20 | 216 | CT, MR, PET | 34 GB | CC-BY-4.0 |
-| [CMB-LCA: lung cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_lca) | `cmb-lca` | lung | H&E, IHC | 234 | 2,255 | CT, MR, PET | 331 GB | CC-BY-4.0 |
-| [CMB-MEL: melanoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_mel) | `cmb-mel` | skin | H&E | 116 | 580 | CT, PET, MR | 170 GB | CC-BY-4.0 |
-| [CMB-MML: multiple myeloma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_mml) | `cmb-mml` | bone marrow, blood | Giemsa, H&E, Unstained | 529 | 857 | MR, CT, PET | 2.8 TB | CC-BY-4.0 |
-| [CMB-OV: ovarian cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_ov) | `cmb-ov` | ovary | H&E | 53 | 468 | CT, MR | 119 GB | CC-BY-4.0 |
-| [CMB-PCA: prostate cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_pca) | `cmb-pca` | prostate, lung | H&E, Unstained | 66 | 295 | CT, MR, PET | 64 GB | CC-BY-4.0 |
+| [CMB-AML: acute myeloid leukaemia](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_aml) | `cmb-aml` | blood, bone marrow | Giemsa, H&E | 54 | 29 | CT, MRI | 217 GB | CC-BY-4.0 |
+| [CMB-BRCA: breast cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_brca) | `cmb-brca` | breast | H&E | 98 | 937 | CT, MRI, PET | 152 GB | CC-BY-4.0 |
+| [CMB-CRC: colorectal cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_crc) | `cmb-crc` | colon, rectum | H&E | 166 | 2,174 | CT, MRI, PET | 298 GB | CC-BY-4.0 |
+| [CMB-GEC: gastro-oesophageal cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_gec) | `cmb-gec` | esophagus, stomach | H&E, Unstained | 20 | 216 | CT, MRI, PET | 34 GB | CC-BY-4.0 |
+| [CMB-LCA: lung cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_lca) | `cmb-lca` | lung | H&E, IHC | 234 | 2,255 | CT, MRI, PET | 331 GB | CC-BY-4.0 |
+| [CMB-MEL: melanoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_mel) | `cmb-mel` | skin | H&E | 116 | 580 | CT, PET, MRI | 170 GB | CC-BY-4.0 |
+| [CMB-MML: multiple myeloma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_mml) | `cmb-mml` | bone marrow, blood | Giemsa, H&E, Unstained | 529 | 857 | MRI, CT, PET | 2.8 TB | CC-BY-4.0 |
+| [CMB-OV: ovarian cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_ov) | `cmb-ov` | ovary | H&E | 53 | 468 | CT, MRI | 119 GB | CC-BY-4.0 |
+| [CMB-PCA: prostate cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_pca) | `cmb-pca` | prostate, lung | H&E, Unstained | 66 | 295 | CT, MRI, PET | 64 GB | CC-BY-4.0 |
 | [CPTAC-AML: acute myeloid leukaemia](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_aml) | `cptac-aml` | bone marrow | H&E | 122 | 39 | CT | 425 GB | CC-BY-4.0 |
-| [CPTAC-CCRCC: clear cell kidney cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_ccrcc) | `cptac-ccrcc` | kidney | H&E | 782 | 787 | CT, MR | 277 GB | CC-BY-4.0 |
-| [CPTAC-CM: cutaneous melanoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_cm) | `cptac-cm` | skin | H&E | 411 | 230 | CT, MR, PET | 167 GB | CC-BY-4.0 |
+| [CPTAC-CCRCC: clear cell renal cell carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_ccrcc) | `cptac-ccrcc` | kidney | H&E | 782 | 787 | CT, MRI | 277 GB | CC-BY-4.0 |
+| [CPTAC-CM: cutaneous melanoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_cm) | `cptac-cm` | skin | H&E | 411 | 230 | CT, MRI, PET | 167 GB | CC-BY-4.0 |
 | [CPTAC-LSCC: lung squamous cell carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_lscc) | `cptac-lscc` | lung | H&E | 1,081 | 204 | CT, PET | 510 GB | CC-BY-4.0 |
-| [CPTAC-LUAD: lung adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_luad) | `cptac-luad` | lung | H&E | 1,137 | 374 | CT, PET, MR | 521 GB | CC-BY-4.0 |
-| [CPTAC-PDA: pancreatic ductal adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_pda) | `cptac-pda` | pancreas | H&E | 557 | 1,003 | CT, MR, PET | 170 GB | CC-BY-4.0 |
-| [CPTAC-SAR: sarcomas](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_sar) | `cptac-sar` | soft tissue | H&E | 305 | 239 | MR, CT, PET | 99 GB | CC-BY-4.0 |
-| [CPTAC-UCEC: endometrial carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_ucec) | `cptac-ucec` | uterus | H&E | 883 | 1,806 | MR, CT, PET | 253 GB | CC-BY-4.0 |
-| [ICDC-Glioma: canine brain tumours](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=icdc_glioma) | `icdc-glioma` | brain | H&E | 84 | 637 | MR | 194 GB | CC-BY-4.0 |
-| [TCGA-BLCA: bladder cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_blca) | `tcga-blca` | bladder | H&E | 926 | 801 | CT, MR, PET | 931 GB | CC-BY-3.0 |
-| [TCGA-BRCA: breast cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_brca) | `tcga-brca` | breast | H&E | 3,111 | 1,731 | MR | 1.8 TB | CC-BY-3.0 |
-| [TCGA-CESC: cervical cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_cesc) | `tcga-cesc` | cervix | H&E | 604 | 488 | MR | 339 GB | CC-BY-3.0 |
+| [CPTAC-LUAD: lung adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_luad) | `cptac-luad` | lung | H&E | 1,137 | 374 | CT, PET, MRI | 521 GB | CC-BY-4.0 |
+| [CPTAC-PDA: pancreatic ductal adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_pda) | `cptac-pda` | pancreas | H&E | 557 | 1,003 | CT, MRI, PET | 170 GB | CC-BY-4.0 |
+| [CPTAC-SAR: sarcomas](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_sar) | `cptac-sar` | soft tissue | H&E | 305 | 239 | MRI, CT, PET | 99 GB | CC-BY-4.0 |
+| [CPTAC-UCEC: endometrial carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_ucec) | `cptac-ucec` | uterus | H&E | 883 | 1,806 | MRI, CT, PET | 253 GB | CC-BY-4.0 |
+| [ICDC-Glioma: canine brain tumours](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=icdc_glioma) | `icdc-glioma` | brain | H&E | 84 | 637 | MRI | 194 GB | CC-BY-4.0 |
+| [TCGA-BLCA: bladder urothelial carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_blca) | `tcga-blca` | bladder | H&E | 926 | 801 | CT, MRI, PET | 931 GB | CC-BY-3.0 |
+| [TCGA-BRCA: invasive breast carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_brca) | `tcga-brca` | breast | H&E | 3,111 | 1,731 | MRI | 1.8 TB | CC-BY-3.0 |
+| [TCGA-CESC: cervical squamous cell carcinoma and adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_cesc) | `tcga-cesc` | cervix | H&E | 604 | 488 | MRI | 339 GB | CC-BY-3.0 |
 | [TCGA-COAD: colon adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_coad) | `tcga-coad` | colon | H&E | 1,442 | 59 | CT | 462 GB | CC-BY-3.0 |
-| [TCGA-ESCA: oesophageal cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_esca) | `tcga-esca` | esophagus | H&E | 396 | 107 | CT | 253 GB | CC-BY-3.0 |
-| [TCGA-KICH: chromophobe kidney cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_kich) | `tcga-kich` | kidney | H&E | 326 | 94 | CT, MR | 319 GB | CC-BY-3.0 |
-| [TCGA-KIRC: clear cell kidney cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_kirc) | `tcga-kirc` | kidney | H&E | 2,173 | 2,213 | CT, MR | 922 GB | CC-BY-3.0 |
-| [TCGA-KIRP: papillary kidney cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_kirp) | `tcga-kirp` | kidney | H&E | 773 | 338 | MR, CT, PET | 432 GB | CC-BY-3.0 |
-| [TCGA-LIHC: liver cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_lihc) | `tcga-lihc` | liver | H&E | 870 | 1,484 | MR, CT, PET | 698 GB | CC-BY-3.0 |
+| [TCGA-ESCA: oesophageal carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_esca) | `tcga-esca` | esophagus | H&E | 396 | 107 | CT | 253 GB | CC-BY-3.0 |
+| [TCGA-KICH: chromophobe renal cell carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_kich) | `tcga-kich` | kidney | H&E | 326 | 94 | CT, MRI | 319 GB | CC-BY-3.0 |
+| [TCGA-KIRC: clear cell renal cell carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_kirc) | `tcga-kirc` | kidney | H&E | 2,173 | 2,213 | CT, MRI | 922 GB | CC-BY-3.0 |
+| [TCGA-KIRP: papillary renal cell carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_kirp) | `tcga-kirp` | kidney | H&E | 773 | 338 | MRI, CT, PET | 432 GB | CC-BY-3.0 |
+| [TCGA-LIHC: hepatocellular carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_lihc) | `tcga-lihc` | liver | H&E | 870 | 1,484 | MRI, CT, PET | 698 GB | CC-BY-3.0 |
 | [TCGA-LUAD: lung adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_luad) | `tcga-luad` | lung | H&E | 1,608 | 413 | CT, PET | 665 GB | CC-BY-3.0 |
 | [TCGA-LUSC: lung squamous cell carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_lusc) | `tcga-lusc` | lung | H&E | 1,612 | 206 | CT, PET | 640 GB | CC-BY-3.0 |
-| [TCGA-OV: ovarian cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_ov) | `tcga-ov` | ovary | H&E | 1,481 | 649 | CT, MR | 516 GB | CC-BY-3.0 |
-| [TCGA-PRAD: prostate cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_prad) | `tcga-prad` | prostate | H&E | 1,172 | 193 | MR, CT, PET | 614 GB | CC-BY-3.0 |
-| [TCGA-READ: rectal cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_read) | `tcga-read` | rectum | H&E | 530 | 30 | MR, CT | 143 GB | CC-BY-3.0 |
-| [TCGA-SARC: sarcomas](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_sarc) | `tcga-sarc` | soft tissue | H&E | 890 | 28 | MR, CT | 1.2 TB | CC-BY-3.0 |
-| [TCGA-STAD: stomach cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_stad) | `tcga-stad` | stomach | H&E | 1,197 | 257 | CT | 710 GB | CC-BY-3.0 |
-| [TCGA-THCA: thyroid cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_thca) | `tcga-thca` | thyroid | H&E | 1,158 | 24 | CT, PET | 766 GB | CC-BY-3.0 |
-| [TCGA-UCEC: endometrial carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_ucec) | `tcga-ucec` | uterus | H&E | 1,371 | 676 | CT, MR, PET | 1.1 TB | CC-BY-3.0 |
+| [TCGA-OV: ovarian serous cystadenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_ov) | `tcga-ov` | ovary | H&E | 1,481 | 649 | CT, MRI | 516 GB | CC-BY-3.0 |
+| [TCGA-PRAD: prostate adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_prad) | `tcga-prad` | prostate | H&E | 1,172 | 193 | MRI, CT, PET | 614 GB | CC-BY-3.0 |
+| [TCGA-READ: rectal adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_read) | `tcga-read` | rectum | H&E | 530 | 30 | MRI, CT | 143 GB | CC-BY-3.0 |
+| [TCGA-SARC: sarcomas](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_sarc) | `tcga-sarc` | soft tissue | H&E | 890 | 28 | MRI, CT | 1.2 TB | CC-BY-3.0 |
+| [TCGA-STAD: stomach adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_stad) | `tcga-stad` | stomach | H&E | 1,197 | 257 | CT | 710 GB | CC-BY-3.0 |
+| [TCGA-THCA: thyroid carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_thca) | `tcga-thca` | thyroid | H&E | 1,158 | 24 | CT, PET | 766 GB | CC-BY-3.0 |
+| [TCGA-UCEC: endometrial carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_ucec) | `tcga-ucec` | uterus | H&E | 1,371 | 676 | CT, MRI, PET | 1.1 TB | CC-BY-3.0 |
 
 ## Slides
 
@@ -85,7 +85,7 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [CPTAC-BRCA: breast cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_brca) | `cptac-brca` | breast | H&E | 653 | 123 GB | CC-BY-4.0 |
 | [CPTAC-COAD: colon adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_coad) | `cptac-coad` | colon | H&E | 372 | 70 GB | CC-BY-4.0 |
 | [CPTAC-GBM: glioblastoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_gbm) | `cptac-gbm` | brain | H&E | 462 | 101 GB | CC-BY-4.0 |
-| [CPTAC-HNSCC: head and neck cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_hnscc) | `cptac-hnscc` | head and neck | H&E | 390 | 111 GB | CC-BY-4.0 |
+| [CPTAC-HNSCC: head and neck squamous cell carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_hnscc) | `cptac-hnscc` | head and neck | H&E | 390 | 111 GB | CC-BY-4.0 |
 | [CPTAC-OV: ovarian serous cystadenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_ov) | `cptac-ov` | ovary | H&E | 222 | 58 GB | CC-BY-4.0 |
 | [EAGLE: lung adenocarcinoma, frozen sections](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cddp_eagle_1) | `cddp-eagle-1` | lung | H&E | 49 | 23 GB | CC-BY-4.0 |
 | [GTEx: normal tissue from 40 body sites](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=gtex) | `gtex` | 27 body sites | H&E | 25,503 | 8.6 TB | CC-BY-4.0 |
@@ -106,19 +106,19 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [REG2026: slides with pathology reports, seven organs](https://reg2026.grand-challenge.org/) | `reg-2026` |  | H&E | 11,570 | 2.5 TB | CC-BY-NC-SA-4.0 |
 | [Rhabdomyosarcoma, for mutation prediction](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=rms_mutation_prediction) | `rms-mutation-prediction` | soft tissue | H&E | 419 | 3.4 TB | CC-BY-4.0 |
 | [TCGA-ACC: adrenocortical carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_acc) | `tcga-acc` | adrenal gland | H&E | 323 | 431 GB | CC-BY-3.0 |
-| [TCGA-CHOL: Cholangiocarcinoma](https://portal.gdc.cancer.gov/projects/TCGA-CHOL) | `tcga-chol` | bile duct | H&E | 110 | 95 GB | Not stated |
-| [TCGA-DLBC: Lymphoid Neoplasm Diffuse Large B-cell Lymphoma](https://portal.gdc.cancer.gov/projects/TCGA-DLBC) | `tcga-dlbc` | lymph node | H&E | 103 | 54 GB | Not stated |
+| [TCGA-CHOL: cholangiocarcinoma](https://portal.gdc.cancer.gov/projects/TCGA-CHOL) | `tcga-chol` | bile duct | H&E | 110 | 95 GB | Not stated |
+| [TCGA-DLBC: diffuse large B-cell lymphoma](https://portal.gdc.cancer.gov/projects/TCGA-DLBC) | `tcga-dlbc` | lymph node | H&E | 103 | 54 GB | Not stated |
 | [TCGA-GBM: glioblastoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_gbm) | `tcga-gbm` | brain | H&E | 2,053 | 655 GB | CC-BY-3.0 |
-| [TCGA-HNSC: head and neck cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_hnsc) | `tcga-hnsc` | head and neck | H&E | 1,263 | 574 GB | CC-BY-3.0 |
+| [TCGA-HNSC: head and neck squamous cell carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_hnsc) | `tcga-hnsc` | head and neck | H&E | 1,263 | 574 GB | CC-BY-3.0 |
 | [TCGA-LGG: lower grade glioma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_lgg) | `tcga-lgg` | brain | H&E | 1,572 | 1.2 TB | CC-BY-3.0 |
 | [TCGA-MESO: mesothelioma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_meso) | `tcga-meso` | pleura | H&E | 175 | 115 GB | CC-BY-3.0 |
-| [TCGA-PAAD: pancreatic cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_paad) | `tcga-paad` | pancreas | H&E | 466 | 317 GB | CC-BY-3.0 |
+| [TCGA-PAAD: pancreatic adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_paad) | `tcga-paad` | pancreas | H&E | 466 | 317 GB | CC-BY-3.0 |
 | [TCGA-PCPG: phaeochromocytoma and paraganglioma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_pcpg) | `tcga-pcpg` | adrenal gland | H&E | 385 | 355 GB | CC-BY-3.0 |
 | [TCGA-SKCM: melanoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_skcm) | `tcga-skcm` | skin | H&E | 950 | 739 GB | CC-BY-3.0 |
 | [TCGA-TGCT: testicular germ cell tumours](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_tgct) | `tcga-tgct` | testis | H&E | 413 | 473 GB | CC-BY-3.0 |
 | [TCGA-THYM: thymoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_thym) | `tcga-thym` | thymus | H&E | 318 | 327 GB | CC-BY-3.0 |
 | [TCGA-UCS: uterine carcinosarcoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_ucs) | `tcga-ucs` | uterus | H&E | 154 | 168 GB | CC-BY-3.0 |
-| [TCGA-UVM: Uveal Melanoma](https://portal.gdc.cancer.gov/projects/TCGA-UVM) | `tcga-uvm` | eye | H&E | 150 | 97 GB | Not stated |
+| [TCGA-UVM: uveal melanoma](https://portal.gdc.cancer.gov/projects/TCGA-UVM) | `tcga-uvm` | eye | H&E | 150 | 97 GB | Not stated |
 | [TCGA: patients with radiology and pathology](https://portal.gdc.cancer.gov/) | `tcga-rad-path` | kidney, lung, prostate | H&E | 3 | 4 GB | Not stated |
 | [TIGER: tumour-infiltrating lymphocytes in breast cancer](https://tiger.grand-challenge.org/Data/) | `tiger` | breast | H&E | 370 | 164 GB | CC-BY-NC-4.0 |
 
@@ -126,32 +126,32 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 
 71 datasets.
 
-| Dataset | Id | Body site | Scans | Scan types | Size | Licence |
+| Dataset | Id | Body site | Scan series | Scan types | Size | Licence |
 | --- | --- | --- | ---: | --- | ---: | --- |
-| [4D-Lung: breathing CT through radiotherapy](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=4d_lung) | `4d-lung` | lung | 5,880 | CT | 183 GB | CC-BY-3.0 |
-| [ACRIN 6667: MRI of the other breast](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=acrin_contralateral_breast_mr) | `acrin-contralateral-breast-mr` | breast | 9,375 | MR | 199 GB | CC-BY-4.0 |
-| [ACRIN 6668: lung cancer FDG-PET](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=acrin_nsclc_fdg_pet) | `acrin-nsclc-fdg-pet` | lung | 2,668 | CT, PET, MR | 142 GB | CC-BY-3.0 |
+| [4D-Lung: respiratory-correlated (4D) CT during radiotherapy](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=4d_lung) | `4d-lung` | lung | 5,880 | CT | 183 GB | CC-BY-3.0 |
+| [ACRIN 6667: MRI of the contralateral breast](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=acrin_contralateral_breast_mr) | `acrin-contralateral-breast-mr` | breast | 9,375 | MRI | 199 GB | CC-BY-4.0 |
+| [ACRIN 6668: lung cancer FDG-PET](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=acrin_nsclc_fdg_pet) | `acrin-nsclc-fdg-pet` | lung | 2,668 | CT, PET, MRI | 142 GB | CC-BY-3.0 |
 | [ACRIN 6688: FLT-PET/CT of breast cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=acrin_flt_breast) | `acrin-flt-breast` | breast | 1,315 | PET, CT | 69 GB | CC-BY-3.0 |
-| [ACRIN 6698: breast diffusion MRI (I-SPY 2)](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=acrin_6698) | `acrin-6698` | breast | 15,996 | MR | 833 GB | CC-BY-4.0 |
+| [ACRIN 6698: breast diffusion MRI (I-SPY 2)](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=acrin_6698) | `acrin-6698` | breast | 15,996 | MRI | 833 GB | CC-BY-4.0 |
 | [Adrenocortical carcinoma CT with Ki-67](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=adrenal_acc_ki67_seg) | `adrenal-acc-ki67-seg` | adrenal gland | 124 | CT | 10 GB | CC-BY-4.0 |
-| [Advanced breast MRI of lesions](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=advanced_mri_breast_lesions) | `advanced-mri-breast-lesions` | breast | 6,089 | MR | 626 GB | CC-BY-4.0 |
+| [Advanced breast MRI of lesions](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=advanced_mri_breast_lesions) | `advanced-mri-breast-lesions` | breast | 6,089 | MRI | 626 GB | CC-BY-4.0 |
 | [Anti-PD-1 immunotherapy: lung CT and PET/CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=anti_pd_1_lung) | `anti-pd-1-lung` | lung | 557 | CT, PET | 58 GB | CC-BY-3.0 |
-| [Breast MRI through chemotherapy (pilot)](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=breast_mri_nact_pilot) | `breast-mri-nact-pilot` | breast | 1,838 | MR | 18 GB | CC-BY-3.0 |
-| [BREAST-DIAGNOSIS: breast MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=breast_diagnosis) | `breast-diagnosis` | breast | 371 | MR, CT, PET | 60 GB | CC-BY-3.0 |
-| [Cervical cancer PET/CT and MRI through radiotherapy](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cc_tumor_heterogeneity) | `cc-tumor-heterogeneity` | cervix | 656 | MR, PET, CT | 28 GB | CC-BY-4.0 |
+| [Breast MRI during neoadjuvant chemotherapy (pilot)](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=breast_mri_nact_pilot) | `breast-mri-nact-pilot` | breast | 1,838 | MRI | 18 GB | CC-BY-3.0 |
+| [BREAST-DIAGNOSIS: breast MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=breast_diagnosis) | `breast-diagnosis` | breast | 371 | MRI, CT, PET | 60 GB | CC-BY-3.0 |
+| [Cervical cancer PET/CT and MRI during radiotherapy](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cc_tumor_heterogeneity) | `cc-tumor-heterogeneity` | cervix | 656 | MRI, PET, CT | 28 GB | CC-BY-4.0 |
 | [Colorectal liver metastases CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=colorectal_liver_metastases) | `colorectal-liver-metastases` | liver | 197 | CT | 9 GB | CC-BY-4.0 |
 | [COVID-19 chest imaging (Arkansas)](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=covid_19_ar) | `covid-19-ar` | lung | 149 | CT | 15 GB | CC-BY-4.0 |
 | [CPTAC-STAD: stomach adenocarcinoma CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_stad) | `cptac-stad` | stomach | 93 | CT | 21 GB | CC-BY-4.0 |
 | [CT colonography screening (ACRIN 6664)](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ct_colonography) | `ct-colonography` | colon | 1,748 | CT | 494 GB | CC-BY-3.0 |
 | [CT of lymph nodes, chest and abdomen](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ct_lymph_nodes) | `ct-lymph-nodes` | lymph node | 176 | CT | 58 GB | CC-BY-3.0 |
-| [Duke breast cancer MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=duke_breast_cancer_mri) | `duke-breast-cancer-mri` | breast | 5,034 | MR | 368 GB | CC-BY-NC-4.0 |
-| [EA1141: abbreviated breast MRI screening](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ea1141) | `ea1141` | breast | 5,159 | MR, CT | 369 GB | CC-BY-4.0 |
-| [ExACT: anal cancer staging](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=exact) | `exact` | anus | 178 | MR | 2 GB | CC-BY-4.0 |
-| [I-SPY 1: breast MRI through chemotherapy](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ispy1) | `ispy1` | breast | 6,224 | MR | 70 GB | CC-BY-3.0 |
-| [I-SPY 2: breast MRI through chemotherapy](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ispy2) | `ispy2` | breast | 29,621 | MR | 1.7 TB | CC-BY-4.0 |
+| [Duke breast cancer MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=duke_breast_cancer_mri) | `duke-breast-cancer-mri` | breast | 5,034 | MRI | 368 GB | CC-BY-NC-4.0 |
+| [EA1141: abbreviated breast MRI screening](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ea1141) | `ea1141` | breast | 5,159 | MRI, CT | 369 GB | CC-BY-4.0 |
+| [ExACT: anal cancer staging](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=exact) | `exact` | anus | 178 | MRI | 2 GB | CC-BY-4.0 |
+| [Hepatocellular carcinoma CT before and after TACE](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=hcc_tace_seg) | `hcc-tace-seg` | liver | 572 | CT | 27 GB | CC-BY-4.0 |
+| [I-SPY 1: breast MRI during neoadjuvant chemotherapy](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ispy1) | `ispy1` | breast | 6,224 | MRI | 70 GB | CC-BY-3.0 |
+| [I-SPY 2: breast MRI during neoadjuvant chemotherapy](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ispy2) | `ispy2` | breast | 29,621 | MRI | 1.7 TB | CC-BY-4.0 |
 | [KiTS19: kidney tumour CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=c4kc_kits) | `c4kc-kits` | kidney | 411 | CT | 38 GB | CC-BY-3.0 |
 | [LIDC-IDRI: lung nodule CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=lidc_idri) | `lidc-idri` | lung | 1,018 | CT | 128 GB | CC-BY-3.0 |
-| [Liver cancer CT before and after TACE](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=hcc_tace_seg) | `hcc-tace-seg` | liver | 572 | CT | 27 GB | CC-BY-4.0 |
 | [Low-dose CT of head, chest and abdomen](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ldct_and_projection_data) | `ldct-and-projection-data` | lung, liver, brain | 698 | CT | 863 GB | CC-BY-4.0 |
 | [Lung cancer CT and PET/CT with diagnosis](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=lung_pet_ct_dx) | `lung-pet-ct-dx` | lung | 989 | CT, PET | 82 GB | CC-BY-4.0 |
 | [Lung CT fused with pathology](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=lung_fused_ct_pathology) | `lung-fused-ct-pathology` | lung | 16 | CT | 2 GB | CC-BY-3.0 |
@@ -161,7 +161,7 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [Mediastinal lymph node CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=mediastinal_lymph_node_seg) | `mediastinal-lymph-node-seg` | lymph node | 513 | CT | 35 GB | CC-BY-4.0 |
 | [Multiple myeloma of the spine, dual-energy CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=spinal_multiple_myeloma_seg) | `spinal-multiple-myeloma-seg` | bone, bone marrow | 576 | CT | 298 GB | CC-BY-4.0 |
 | [NaF-PET/CT of prostate cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=naf_prostate) | `naf-prostate` | prostate, bone | 214 | PET, CT | 13 GB | CC-BY-3.0 |
-| [NCI-MATCH (EAY131): scans of many tumour types](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=eay131) | `eay131` | whole body | 14,434 | CT, MR, PET | 796 GB | CC-BY-4.0 |
+| [NCI-MATCH (EAY131): scans of many tumour types](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=eay131) | `eay131` | whole body | 14,434 | CT, MRI, PET | 796 GB | CC-BY-4.0 |
 | [NSCLC Radiogenomics: lung CT and PET/CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=nsclc_radiogenomics) | `nsclc-radiogenomics` | lung | 1,107 | CT, PET | 97 GB | CC-BY-3.0 |
 | [NSCLC-Radiomics (Lung1): lung cancer CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=nsclc_radiomics) | `nsclc-radiomics` | lung | 422 | CT | 27 GB | CC-BY-NC-3.0 |
 | [NSCLC-Radiomics-Genomics (Lung3): lung CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=nsclc_radiomics_genomics) | `nsclc-radiomics-genomics` | lung | 89 | CT | 7 GB | CC-BY-NC-3.0 |
@@ -172,32 +172,32 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [Pancreatic neuroendocrine tumour CT before sunitinib](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ctpred_sunitinib_pannet) | `ctpred-sunitinib-pannet` | pancreas | 76 | CT | 12 GB | CC-BY-4.0 |
 | [Pelvic CT pairs for registration](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=pelvic_reference_data) | `pelvic-reference-data` | prostate, anus | 116 | CT | 7 GB | CC-BY-3.0 |
 | [Prostate CT with unusual anatomy](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_anatomical_edge_cases) | `prostate-anatomical-edge-cases` | prostate | 131 | CT | 17 GB | CC-BY-4.0 |
-| [Prostate MRI fused with pathology](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_fused_mri_pathology) | `prostate-fused-mri-pathology` | prostate | 321 | MR | 5 GB | CC-BY-3.0 |
-| [Prostate MRI with biopsy (UCLA)](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_mri_us_biopsy) | `prostate-mri-us-biopsy` | prostate | 3,057 | MR | 12 GB | CC-BY-4.0 |
-| [Prostate-3T: prostate MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_3t) | `prostate-3t` | prostate | 64 | MR | 298 MB | CC-BY-3.0 |
-| [PROSTATE-DIAGNOSIS: prostate MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_diagnosis) | `prostate-diagnosis` | prostate | 368 | MR | 6 GB | CC-BY-3.0 |
-| [PROSTATE-MRI: prostate MRI before surgery](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_mri) | `prostate-mri` | prostate | 182 | MR | 3 GB | CC-BY-3.0 |
-| [PROSTATEx: prostate MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostatex) | `prostatex` | prostate | 18,201 | MR | 16 GB | CC-BY-3.0 |
+| [Prostate MRI fused with pathology](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_fused_mri_pathology) | `prostate-fused-mri-pathology` | prostate | 321 | MRI | 5 GB | CC-BY-3.0 |
+| [Prostate MRI with biopsy (UCLA)](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_mri_us_biopsy) | `prostate-mri-us-biopsy` | prostate | 3,057 | MRI | 12 GB | CC-BY-4.0 |
+| [Prostate-3T: prostate MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_3t) | `prostate-3t` | prostate | 64 | MRI | 298 MB | CC-BY-3.0 |
+| [PROSTATE-DIAGNOSIS: prostate MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_diagnosis) | `prostate-diagnosis` | prostate | 368 | MRI | 6 GB | CC-BY-3.0 |
+| [PROSTATE-MRI: prostate MRI before surgery](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostate_mri) | `prostate-mri` | prostate | 182 | MRI | 3 GB | CC-BY-3.0 |
+| [PROSTATEx: prostate MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=prostatex) | `prostatex` | prostate | 18,201 | MRI | 16 GB | CC-BY-3.0 |
 | [PSMA PET/CT of prostate cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=psma_pet_ct_lesions) | `psma-pet-ct-lesions` | prostate, whole body | 1,194 | CT, PET | 117 GB | CC-BY-4.0 |
-| [QIN Breast DCE-MRI: contrast MRI through treatment](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_breast_dce_mri) | `qin-breast-dce-mri` | breast | 632 | MR | 16 GB | CC-BY-3.0 |
-| [QIN Breast: PET/CT and MRI through treatment](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_breast) | `qin-breast` | breast | 536 | MR, CT, PET | 11 GB | CC-BY-3.0 |
+| [QIN Breast DCE-MRI: dynamic contrast-enhanced MRI during treatment](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_breast_dce_mri) | `qin-breast-dce-mri` | breast | 632 | MRI | 16 GB | CC-BY-3.0 |
+| [QIN Breast: PET/CT and MRI during treatment](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_breast) | `qin-breast` | breast | 536 | MRI, CT, PET | 11 GB | CC-BY-3.0 |
 | [QIN Lung CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_lung_ct) | `qin-lung-ct` | lung | 47 | CT | 2 GB | CC-BY-3.0 |
-| [QIN Prostate: repeat MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_prostate_repeatability) | `qin-prostate-repeatability` | prostate | 150 | MR | 15 GB | CC-BY-4.0 |
-| [QIN-BREAST-02: breast MRI through treatment](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_breast_02) | `qin-breast-02` | breast | 235 | MR | 4 GB | CC-BY-4.0 |
-| [QIN-SARCOMA: soft tissue sarcoma MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_sarcoma) | `qin-sarcoma` | soft tissue | 2,168 | MR | 10 GB | CC-BY-4.0 |
-| [ReMIND: brain tumour surgery MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=remind) | `remind` | brain | 670 | MR | 20 GB | CC-BY-4.0 |
-| [RIDER breast MRI: repeat scans](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=rider_breast_mri) | `rider-breast-mri` | breast | 40 | MR | 402 MB | CC-BY-3.0 |
+| [QIN Prostate: repeat MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_prostate_repeatability) | `qin-prostate-repeatability` | prostate | 150 | MRI | 15 GB | CC-BY-4.0 |
+| [QIN-BREAST-02: breast MRI during treatment](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_breast_02) | `qin-breast-02` | breast | 235 | MRI | 4 GB | CC-BY-4.0 |
+| [QIN-SARCOMA: soft tissue sarcoma MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_sarcoma) | `qin-sarcoma` | soft tissue | 2,168 | MRI | 10 GB | CC-BY-4.0 |
+| [ReMIND: brain tumour surgery MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=remind) | `remind` | brain | 670 | MRI | 20 GB | CC-BY-4.0 |
+| [RIDER breast MRI: repeat scans](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=rider_breast_mri) | `rider-breast-mri` | breast | 40 | MRI | 402 MB | CC-BY-3.0 |
 | [RIDER lung CT: repeat scans](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=rider_lung_ct) | `rider-lung-ct` | lung | 499 | CT | 43 GB | CC-BY-4.0 |
 | [RIDER lung PET/CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=rider_lung_pet_ct) | `rider-lung-pet-ct` | lung | 1,190 | CT, PET | 83 GB | CC-BY-3.0 |
 | [RIDER pilot: lung cancer CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=rider_pilot) | `rider-pilot` | lung | 133 | CT | 11 GB | CC-BY-4.0 |
-| [Soft tissue sarcoma PET/CT and MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=soft_tissue_sarcoma) | `soft-tissue-sarcoma` | soft tissue | 306 | MR, CT, PET | 10 GB | CC-BY-3.0 |
+| [Soft tissue sarcoma PET/CT and MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=soft_tissue_sarcoma) | `soft-tissue-sarcoma` | soft tissue | 306 | MRI, CT, PET | 10 GB | CC-BY-3.0 |
 | [SPIE-AAPM lung nodule challenge CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=spie_aapm_lung_ct_challenge) | `spie-aapm-lung-ct-challenge` | lung | 70 | CT | 12 GB | CC-BY-3.0 |
 | [Spine metastases CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=spine_mets_ct_seg) | `spine-mets-ct-seg` | bone | 55 | CT | 19 GB | CC-BY-4.0 |
 | [Stage II colorectal cancer CT](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=stageii_colorectal_ct) | `stageii-colorectal-ct` | colon, rectum | 230 | CT | 7 GB | CC-BY-4.0 |
-| [UPenn-GBM: glioblastoma MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=upenn_gbm) | `upenn-gbm` | brain | 3,671 | MR | 139 GB | CC-BY-4.0 |
-| [VA APOLLO: scans of veterans with cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=varepop_apollo) | `varepop-apollo` | lung, esophagus, pancreas, rectum, head and neck | 1,254 | CT, MR, PET | 106 GB | CC-BY-4.0 |
-| [Vestibular schwannoma MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=vestibular_schwannoma_seg) | `vestibular-schwannoma-seg` | brain | 484 | MR | 23 GB | CC-BY-4.0 |
-| [Vestibular schwannoma MRI, several centres](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=vestibular_schwannoma_mc_rc) | `vestibular-schwannoma-mc-rc` | brain | 487 | MR | 14 GB | CC-BY-4.0 |
+| [UPenn-GBM: glioblastoma MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=upenn_gbm) | `upenn-gbm` | brain | 3,671 | MRI | 139 GB | CC-BY-4.0 |
+| [VA APOLLO: scans of veterans with cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=varepop_apollo) | `varepop-apollo` | lung, esophagus, pancreas, rectum, head and neck | 1,254 | CT, MRI, PET | 106 GB | CC-BY-4.0 |
+| [Vestibular schwannoma MRI](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=vestibular_schwannoma_seg) | `vestibular-schwannoma-seg` | brain | 484 | MRI | 23 GB | CC-BY-4.0 |
+| [Vestibular schwannoma MRI, several centres](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=vestibular_schwannoma_mc_rc) | `vestibular-schwannoma-mc-rc` | brain | 487 | MRI | 14 GB | CC-BY-4.0 |
 | [Whole-body FDG-PET/CT with lesions (Tübingen)](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=fdg_pet_ct_lesions) | `fdg-pet-ct-lesions` | whole body | 2,028 | CT, PET | 412 GB | CC-BY-4.0 |
 
 ## Annotations that come with the slides

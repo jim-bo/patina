@@ -114,7 +114,7 @@ async function laptop() {
   await page.mouse.up();
   await page.waitForTimeout(200);
   check(String((await seriesState(page)).window) !== String(w0), "dragging sets the contrast");
-  check((await hint.innerText()).startsWith("Dragging changes the contrast"), "the first drag says so");
+  check((await hint.innerText()).startsWith("Dragging changes the window width and level"), "the first drag says so");
   await page.keyboard.press("Escape");
   check(!(await hint.count()), "Esc closes the hint");
   const ct = await seriesState(page);
@@ -233,7 +233,7 @@ async function phone() {
   check(!(await page.locator(".toast.ask").count()), "a tap on × closes it");
   await swipe(at, 60);
   check(!(await page.locator(".toast.ask").count()), "and it stays away");
-  await page.getByRole("group", { name: "Swipe on a scan" }).getByRole("button", { name: "Contrast" }).tap();
+  await page.getByRole("group", { name: "Swipe on a scan" }).getByRole("button", { name: "Window" }).tap();
   a = await seriesState(page);
   await swipe(at, -100);
   b = await seriesState(page);

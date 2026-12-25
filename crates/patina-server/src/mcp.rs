@@ -1086,7 +1086,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "register_slides",
-        title: "Register slides",
+        title: "Add slides with their cases",
         description: "Add server files to a project as slides, each with its case (kept as the 'Case' key-value) and optional key-values, and put them all in a dataset (by id or name; created if missing) and under tags. Each file is opened first; a file already in the project is reused, not added twice, so a retry is safe. One bad file does not stop the rest: the reply lists each file's slide id or error. At most 200 files per call. Tag slides 'needs-review' to queue them for people to review. Needs the rights to organise and annotate.",
         schema: || patina_core::setup::register_schema(true, "File path from list_server_files."),
         read_only: false,

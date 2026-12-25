@@ -356,8 +356,13 @@ fn immunoprofile_runs_on_a_library_project() {
 
     // The pathologist signs out; the case report is written.
     assert!(
-        h.query_by_label_contains("pd_l1_tps").is_some(),
+        h.query_by_label("PD-L1 TPS: 25%").is_some(),
         "no scores on the sheet"
+    );
+    assert!(
+        h.query_by_label_contains("CPS counts every PD-L1+ cell")
+            .is_some(),
+        "the sheet does not say what the scores are"
     );
     shot(&mut h, "mif-sign-out.png");
     h.get_by_label("yes").click();
@@ -375,6 +380,7 @@ fn immunoprofile_runs_on_a_library_project() {
     let csv = std::fs::read_to_string(&path).unwrap();
     assert!(csv.contains("score.pd_l1_tps"), "{csv}");
     assert!(csv.contains("sign-out.by"), "{csv}");
+    assert!(csv.contains("CPS counts every PD-L1+ cell"), "{csv}");
     assert!(
         states(&mut h, &wid).iter().all(|(_, s)| s == "done"),
         "{:?}",

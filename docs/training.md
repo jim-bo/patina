@@ -33,6 +33,11 @@ patina-server training-set --slides list.csv --out set.json --storage storage.to
   one side to the other, unless the set is so small that a side would be empty.
   A `held_out` column decides it instead, as published test sets do. Fill in
   `patient`: a slide without one counts as a patient of its own.
+- **`--every-level`** takes tiles from any place in the tissue and from every zoom level the
+  file holds, instead of a grid at one size, as [OpenMidnight](#a-published-recipe-openmidnight)
+  does. Levels of a slide count as its tiles do, so `balance="tiles"` draws each level of each
+  slide equally often. A place is kept when more than 60% of it is stained by that
+  recipe's rule of colour, which is made for haematoxylin and eosin (H&E): use it for H&E slides only.
 - **The set has an id** that follows from what is in it. The same slides stored
   elsewhere are the same set. Patina refuses a set that was changed by hand.
 - **Its data tag** is the strictest of its slides'. A plain file whose `data` is
@@ -129,6 +134,55 @@ sbatch --nodes 2 --ntasks-per-node 4 --gpus-per-node h100:4 --cpus-per-task 16 \
 This was tried on processors, on a test cluster whose machines are one computer. Several GPUs,
 and a real cluster, have not been tried. First see what yours can do with
 [`compute check`](compute.md#trying-out-a-cluster).
+
+### A published recipe: OpenMidnight
+
+[OpenMidnight](https://github.com/MedARC-AI/openmidnight) ([paper](https://arxiv.org/abs/2611.00064),
+code under Apache-2.0) is an open recipe for a pathology foundation model: a ViT-g/14 that starts from
+Meta's DINOv2 and goes on with DINO and iBOT on H&E slides of TCGA. `training/train_openmidnight.py` runs
+its own code, unchanged, and gives it tiles straight from your slides:
+
+```sh
+git clone https://github.com/MedARC-AI/openmidnight
+git -C openmidnight checkout 3cbf163cfd04cf9285ddd7e1f887ae7ea7afc24e
+(cd openmidnight && ./install.sh)      # Python 3.10, PyTorch 2.8, xFormers
+
+patina-server training-set --slides list.csv --out set.json --every-level --held-out 0
+
+sbatch --nodes 1 --ntasks-per-node 8 --gpus-per-node h100:8 --cpus-per-task 12 \
+  --time 2-00:00:00 --partition gpu \
+  training/train.sbatch openmidnight/.venv/bin/python training/train_openmidnight.py \
+    --code openmidnight --set set.json --out /shared/run --name my-encoder \
+    train.num_workers=6
+```
+
+- **What is the recipe's**: the network, losses, crops and colour changes, schedules and settings.
+  Other settings go at the end of the command, as `optim.base_lr=2e-4`. The learning rate follows
+  the number of GPUs by the recipe's own rule.
+- **What is Patina's**: the tiles, drawn as the recipe draws them but without its prepared list of
+  places; saving and stopping; and the finished model.
+- **Stopping is safe**, as above. The state is saved every 1,250 steps (`--save-every`). A run goes on only
+  with the same number of GPUs, and says so otherwise.
+- **The finished model** is the average of the last five teachers, one saved every 12,500 steps, as in the
+  paper. Patina reads slides for it at 0.5 microns per pixel (`--use-at`).
+- **Nothing is sent to Weights & Biases**, which the recipe does by default. `--wandb` turns it on; it
+  is an outside service that gets the settings, the losses and the code. The first start downloads
+  Meta's weights from the internet.
+- **Room**: about 40 GB for the state while it is being replaced, and 5 GB for each saved teacher, 12 in a
+  whole run. These are worked out from the network's size, not measured.
+
+**Time.** The paper's run took about 40 hours on eight H100s for 137,500 steps of 384 tiles. That is 46
+tiles a second for each GPU. On processors of a cloud machine, reading them from TCGA slides on a local
+disk took 2.1 processors and the recipe's crops 1.8, so give each GPU at least 6, and more when
+slides come over a network. Other GPUs have not been tried; a network this large at 48 tiles each
+may not fit in 40 GB.
+
+**What was tried.** The recipe's code with a tiny network, on processors: on two machines of a test
+cluster, stopped by Slurm on the way, it ended with exactly the network of a run in one go
+(`scripts/openmidnight-test.sh`). In Patina, a random network of the recipe's kind gives its numbers
+to 0.000002. **Not tried: any GPU, the full-size network, the download of
+Meta's weights, and so whether the model gets as good as the
+published one.**
 
 ## 4. Use the model
 

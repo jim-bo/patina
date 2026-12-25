@@ -16,27 +16,7 @@ work=$(mktemp -d)
 job= failing=
 trap 'scancel $job $failing 2>/dev/null || true; rm -rf "$work"' EXIT
 
-"$python" - "$work" <<'PY'
-import sys
-import numpy as np, tifffile
-rng = np.random.default_rng(1)
-rows = ["uri,id,patient,group,data"]
-for i in range(6):
-    # Pink or purple tissue with dark nuclei, on glass.
-    colour = [(215, 130, 175), (150, 110, 190)][i % 2]
-    image = np.full((1792, 1792, 3), 243, np.uint8)
-    image[224:1568, 224:1568] = colour
-    for y, x in rng.integers(240, 1540, (1500, 2)):
-        image[y : y + 12, x : x + 12] = (70, 45, 120)
-    noise = rng.integers(-12, 12, image.shape)
-    image = np.clip(image + noise, 0, 255).astype(np.uint8)
-    about = {"axes": "YXS", "PhysicalSizeX": 0.5, "PhysicalSizeXUnit": "µm",
-             "PhysicalSizeY": 0.5, "PhysicalSizeYUnit": "µm"}
-    tifffile.imwrite(f"{sys.argv[1]}/{i}.ome.tif", image, tile=(256, 256),
-                     photometric="rgb", metadata=about)
-    rows.append(f"{i}.ome.tif,{i},P{i},{'ab'[i % 2]},public")
-open(f"{sys.argv[1]}/list.csv", "w").write("\n".join(rows) + "\n")
-PY
+"$python" scripts/make-training-slides.py "$work"
 "$PATINA_SERVER_PROGRAM" training-set --slides "$work/list.csv" --out "$work/set.json" --held-out 0.3
 
 train=("$python" training/train_dino.py --set "$work/set.json" --steps 200 --batch 4

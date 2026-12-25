@@ -3,7 +3,7 @@
 schema = 1
 id = "qin-breast-dce-mri"
 version = "idc-v26"
-title = "QIN Breast DCE-MRI: contrast MRI through treatment"
+title = "QIN Breast DCE-MRI: dynamic contrast-enhanced MRI during treatment"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_breast_dce_mri"
 citation = "IDC collection QIN Breast DCE-MRI, doi:10.7937/k9/tcia.2014.a2n1ixox"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = []
 slides = 0
 scans = 632
 size_bytes = 15851522436
-description = "632 MR scans from 10 patients. IDC collection QIN Breast DCE-MRI."
+description = "632 MRI series from 10 patients. IDC collection QIN Breast DCE-MRI."
 organs = ["breast"]
 contents = ["scans"]
 kb = ""

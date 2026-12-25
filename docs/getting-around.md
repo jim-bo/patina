@@ -53,7 +53,7 @@ and one card on the left holds what that task needs:
 | Look | Everything on the slide: annotations, cells and catalog layers, each with its count, colours and an eye to hide it; the channels (or brightness and colour); the slide's details |
 | Annotate | The class new shapes get, how annotations are drawn, and the list of them. The drawing tools and undo sit under the tabs |
 | Cells | Detected cells by type, **Detect cells…**, the measurement table, markers and gates, and selections, populations and plots |
-| Compare | The layout, how the panes move together, alignment and the lens, and the project's slides: drag one onto the pane it should go in, or click it to fill an empty pane or to make the pane it is in the active one; then channels, brightness and contrast for each slide on the canvas |
+| Compare | The layout, how the panes move together, registration and the lens, and the project's slides: drag one onto the pane it should go in, or click it to fill an empty pane or to make the pane it is in the active one; then channels, brightness and contrast for each slide on the canvas |
 | Review | Review mode: work through the cases a workflow hands you |
 
 The arrows at the top of the card fold it to a button that says what is on

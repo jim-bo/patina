@@ -962,16 +962,18 @@ pub(crate) fn layer_message(out: &[Value]) -> String {
 
 use patina_catalog::thousands as fmt_count;
 
-/// "782 slides, 787 scans" for people; the part that is zero is left out.
+/// "782 slides, 787 scan series" for people; the part that is zero is left out.
 fn counts(slides: usize, scans: usize) -> String {
     let n = |n: usize, one: &str| match n {
         1 => format!("1 {one}"),
         n => format!("{} {one}s", fmt_count(n as u64)),
     };
+    // One row is one DICOM series; an examination usually has several.
+    let series = |n: usize| format!("{} scan series", fmt_count(n as u64));
     match (slides, scans) {
         (s, 0) => n(s, "slide"),
-        (0, c) => n(c, "scan"),
-        (s, c) => format!("{}, {}", n(s, "slide"), n(c, "scan")),
+        (0, c) => series(c),
+        (s, c) => format!("{}, {}", n(s, "slide"), series(c)),
     }
 }
 
@@ -1077,7 +1079,7 @@ impl Extension for CatalogCommands {
             open,
             &[],
             false,
-            "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MR or PET scan is fetched whole into the config folder in the background (follow with catalog.job), then opens in the slice viewer. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan by its key), or url.",
+            "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MRI or PET scan is fetched whole into the config folder in the background (follow with catalog.job), then opens in the slice viewer. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan by its key), or url.",
         );
         add(
             "catalog.add-open",
@@ -1801,6 +1803,9 @@ fn facet_value(f: Facet, v: &str) -> String {
         (Facet::Licence, "not-stated") => "Not stated".into(),
         (Facet::Source, "aws") => "Amazon S3".into(),
         (Facet::Source, "google") => "Google Cloud".into(),
+        (Facet::Has, "region-annotations") => "Outlined regions".into(),
+        // A slide's label is the one on the glass.
+        (Facet::Has, "slide-labels") => "Slide-level labels".into(),
         (Facet::Has, "scans") => "Scans (CT, MRI, PET)".into(),
         (Facet::Modality, "brightfield") => "Brightfield slides".into(),
         (Facet::Modality, "multiplex") => "Multiplex slides".into(),
@@ -2302,7 +2307,7 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
                 row(ui, "Slides", fmt_count(e.slides));
             }
             if e.scans > 0 {
-                row(ui, "Scans", fmt_count(e.scans));
+                row(ui, "Scan series", fmt_count(e.scans));
             }
             row(ui, "Size", gb(e.size_bytes));
             row(ui, "Licence", e.licence.clone());

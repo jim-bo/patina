@@ -94,7 +94,7 @@ Columns are named as in QuPath: `Cell: CD3 mean`, `Nucleus: DNA_6 mean`.
 It runs in the background at full resolution by default (`pixel_size_um`
 measures at a coarser level), in blocks of about 64 MB across up to eight
 threads, and can be cancelled like detection. On an RGB slide it measures the
-hematoxylin and eosin optical densities from colour deconvolution instead.
+haematoxylin and eosin optical densities from colour deconvolution instead.
 
 ## Gates: calling cells positive
 

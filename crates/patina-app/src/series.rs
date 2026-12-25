@@ -528,7 +528,7 @@ impl SeriesView {
     ) -> Result<Self, String> {
         let all: Vec<Arc<Series>> = found.series.into_iter().map(Arc::new).collect();
         let Some(series) = all.first().cloned() else {
-            return Err(format!("no CT, MR or PET series in {}", source.name()));
+            return Err(format!("no CT, MRI or PET series in {}", source.name()));
         };
         let n = series.slices.len();
         let index = start.map_or(n / 2, |k| k.min(n.saturating_sub(1)));
@@ -1106,8 +1106,8 @@ impl SeriesView {
         }
         ui.separator();
         ui.toggle_value(&mut self.invert, "Invert");
-        ui.toggle_value(&mut self.overlay, "Overlay")
-            .on_hover_text("Show the corner text over the image");
+        ui.toggle_value(&mut self.overlay, "Overlay text")
+            .on_hover_text("Slice, location and window in the corners of the image");
         let mut touch_window = self.gestures.swipe == Drag::Contrast;
         if (ui.input(|i| i.any_touches()) || touch_window)
             && ui
@@ -1629,7 +1629,7 @@ impl Extension for SeriesCommands {
             "Open DICOM series",
             "open",
             obj(
-                json!({"path": {"type": "string", "description": "Desktop: a DICOM file or a folder of them (CT, MR, PET); searched four folders deep"},
+                json!({"path": {"type": "string", "description": "Desktop: a DICOM file or a folder of them (CT, MRI, PET); searched four folders deep"},
                        "project": {"type": "string", "description": "With study: the server project whose DICOM archive holds it"},
                        "study": {"type": "string", "description": "A Study Instance UID in that project's archive"},
                        "series": {"type": "string", "description": "Only this Series Instance UID of the study"},
@@ -1714,7 +1714,7 @@ impl Extension for SeriesCommands {
                 json!({"mode": {"type": "string", "enum": ["only", "beside", "hidden"], "description": "only: the series; beside: the series and the slide side by side (one above the other on a tall screen); hidden: the slide"}}),
                 &["mode"],
             ),
-            "Web viewer: which of the open series and the open slide is on screen. Both stay open where they were, each with its own place, zoom and contrast. Side by side they move on their own: the scan and the slide are not aligned.",
+            "Web viewer: which of the open series and the open slide is on screen. Both stay open where they were, each with its own place, zoom and contrast. Side by side they move on their own: the scan and the slide are not registered.",
         ));
         r.add(with_args(
             "series.gestures",

@@ -396,7 +396,8 @@ pub struct Task {
     /// Who answered, when it is done.
     pub by: String,
     /// What the run's automatic steps before this one found on the
-    /// slide, one line each ("Classify tissue: tumour_mm2 2.1, ...").
+    /// slide: the step's name, then a line for each result ("Classify
+    /// tissue:", "Tumour area: 2.1 mm²").
     pub facts: Vec<String>,
     /// Why it came back, when a reviewer sent it back.
     pub note: String,
@@ -496,19 +497,18 @@ impl Tasks {
                     .iter()
                     .take_while(|x| x.id != step)
                     .filter(|x| x.kind == StepKind::Auto)
-                    .filter_map(|x| {
-                        let r = workflow::record(slide, &wf.id, &x.id)?;
-                        let parts: Vec<String> = r
-                            .outputs
-                            .iter()
-                            // Its own bookkeeping, nothing to read.
-                            .filter(|(k, _)| !k.starts_with('_'))
-                            .map(|(k, v)| match v {
-                                serde_json::Value::String(s) => format!("{k} {s}"),
-                                v => format!("{k} {v}"),
-                            })
-                            .collect();
-                        (!parts.is_empty()).then(|| format!("{}: {}", x.title(), parts.join(", ")))
+                    .flat_map(|x| {
+                        let Some(r) = workflow::record(slide, &wf.id, &x.id) else {
+                            return Vec::new();
+                        };
+                        let mut lines = workflow::output_lines(&r.outputs);
+                        if !lines.is_empty() {
+                            lines.insert(0, format!("{}:", x.title()));
+                        }
+                        if workflow::has_pd_l1_scores(&r.outputs) {
+                            lines.push(workflow::PD_L1_NOTE.to_owned());
+                        }
+                        lines
                     })
                     .collect();
                 list.push(Task {
@@ -604,7 +604,10 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, examples: &str, pending: &mut Vec<Ed
         ui.label(RichText::new(&task.help).color(tokens::TEXT_SECONDARY));
     }
     for f in &task.facts {
-        ui.label(RichText::new(f).small());
+        // The name of the step the lines under it are from.
+        let heading = f.ends_with(':');
+        let text = RichText::new(f).small();
+        ui.label(if heading { text.strong() } else { text });
     }
     ui.add_space(4.0);
     let mut missing = Vec::new();

@@ -3,7 +3,7 @@
 schema = 1
 id = "4d-lung"
 version = "idc-v26"
-title = "4D-Lung: breathing CT through radiotherapy"
+title = "4D-Lung: respiratory-correlated (4D) CT during radiotherapy"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=4d_lung"
 citation = "IDC collection 4D-Lung, doi:10.7937/k9/tcia.2016.eln8ygle"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = []
 slides = 0
 scans = 5880
 size_bytes = 182841365322
-description = "5,880 CT scans from 20 patients. IDC collection 4D-Lung."
+description = "5,880 CT series from 20 patients. IDC collection 4D-Lung."
 organs = ["lung"]
 contents = ["scans"]
 kb = ""

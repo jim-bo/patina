@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-esca"
 version = "idc-v26"
-title = "TCGA-ESCA: oesophageal cancer"
+title = "TCGA-ESCA: oesophageal carcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_esca"
 citation = "IDC collection TCGA-ESCA, doi:10.5281/zenodo.12690012, doi:10.7937/k9/tcia.2016.vptnrgfy"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 396
 scans = 107
 size_bytes = 253233114340
-description = "396 slides from 185 patients. 107 CT scans from 16 patients. 16 patients have both slides and scans. IDC collection TCGA-ESCA."
+description = "396 slides from 185 patients. 107 CT series from 16 patients. 16 patients have both slides and scans. Oesophageal cancer. IDC collection TCGA-ESCA."
 organs = ["esophagus"]
 contents = ["slides", "scans"]
 kb = ""

@@ -113,7 +113,7 @@ fn reading(src: &dyn TileSource) -> Result<(usize, u32, f64), String> {
         .ok_or("the slide has no pixel size")?;
     if mpp > COARSEST_UM {
         return Err(format!(
-            "the slide's finest pixels are {mpp:.1} µm; blur, folds and pen need {COARSEST_UM} µm or finer"
+            "the slide's finest pixels are {mpp:.1} µm; artefact outlines need {COARSEST_UM} µm per pixel or finer"
         ));
     }
     let full = info.width() as f64;

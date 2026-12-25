@@ -3,7 +3,7 @@
 schema = 1
 id = "ispy2"
 version = "idc-v26"
-title = "I-SPY 2: breast MRI through chemotherapy"
+title = "I-SPY 2: breast MRI during neoadjuvant chemotherapy"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=ispy2"
 citation = "IDC collection ISPY2, doi:10.7937/tcia.d8z0-9t85"
 licence = "CC-BY-4.0"
@@ -14,7 +14,7 @@ stains = []
 slides = 0
 scans = 29621
 size_bytes = 1720366935996
-description = "29,621 MR scans from 719 patients. IDC collection ISPY2."
+description = "29,621 MRI series from 719 patients. IDC collection ISPY2."
 organs = ["breast"]
 contents = ["scans"]
 kb = ""

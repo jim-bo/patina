@@ -2,7 +2,7 @@
 // study from the Imaging Data Commons (see server.mjs): the project page
 // lists the study, it opens in the slice viewer, and its controls work at a
 // laptop size (wheel, keys, presets, invert, overlay, series picker, fit)
-// and on a phone (swipe through slices, pinch to zoom, Contrast then a swipe
+// and on a phone (swipe through slices, pinch to zoom, Window then a swipe
 // for window/level, nothing scrolling sideways). Then the pixels: three
 // slices rendered in the browser (decoded by the server, from DICOMweb)
 // must match the desktop app's rendering of the same files read from disk
@@ -100,15 +100,15 @@ try {
     await until(page, () => window.patina.page().series.preset === "Bone", null, 5000);
     s = await seriesState(page);
     check(s.window[0] === 2500 && s.window[1] === 480, `Bone window (${s.window})`);
-    await page.getByRole("switch", { name: "Black on white" }).click();
+    await page.getByRole("switch", { name: "Invert" }).click();
     await until(page, () => window.patina.page().series.invert, null, 5000);
     check(true, "Invert turns on");
     await shot(page, "laptop-bone-inverted");
-    await page.getByRole("switch", { name: "Black on white" }).click();
-    await page.getByRole("switch", { name: "Text in the corners" }).click();
+    await page.getByRole("switch", { name: "Invert" }).click();
+    await page.getByRole("switch", { name: "Overlay text" }).click();
     await until(page, () => !window.patina.page().series.overlay, null, 5000);
     check(await page.locator(".slicepos").isVisible(), "with the overlay off the page shows the slice number");
-    await page.getByRole("switch", { name: "Text in the corners" }).click();
+    await page.getByRole("switch", { name: "Overlay text" }).click();
     // Left drag sets window/level.
     const w0 = (await seriesState(page)).window;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -199,13 +199,13 @@ try {
     const z = (await seriesState(page)).zoom;
     check(z > 1.3, `a pinch zooms in (zoom ${z.toFixed(2)})`);
     await shot(page, "phone-pinched");
-    // Swipe set to Contrast: the same swipe sets window/level instead.
-    await page.getByRole("group", { name: "Swipe on a scan" }).getByRole("button", { name: "Contrast" }).click();
+    // Swipe set to Window: the same swipe sets window/level instead.
+    await page.getByRole("group", { name: "Swipe on a scan" }).getByRole("button", { name: "Window" }).click();
     await until(page, () => window.patina.page().series.touch_window, null, 5000);
     s0 = await seriesState(page);
     await swipe(-120);
     s1 = await seriesState(page);
-    check(s1.slice === s0.slice && s1.window[1] !== s0.window[1], `with Swipe on Contrast a swipe changes the level, not the slice (${s0.window} → ${s1.window})`);
+    check(s1.slice === s0.slice && s1.window[1] !== s0.window[1], `with Swipe on Window a swipe changes the level, not the slice (${s0.window} → ${s1.window})`);
     check(errors.length === 0, `no page errors on the phone (${errors.join("; ")})`);
     await page.context().close();
   }

@@ -256,7 +256,7 @@ fn he_tumour_workflow_runs_on_a_library_project() {
         "no region check"
     );
     assert!(
-        h.query_by_label_contains("tumour_mm2").is_some(),
+        h.query_by_label_contains("Tumour area: ").is_some(),
         "no facts"
     );
     shot(&mut h, "he-tumour-region.png");
@@ -300,7 +300,10 @@ fn he_tumour_workflow_runs_on_a_library_project() {
             .is_some(),
         "no counts check"
     );
-    assert!(h.query_by_label_contains("cells_per_mm2").is_some());
+    assert!(
+        h.query_by_label("Cell detector: Nuclei by threshold")
+            .is_some()
+    );
     shot(&mut h, "he-tumour-counts.png");
     // The region check, done, has made way for it.
     assert!(

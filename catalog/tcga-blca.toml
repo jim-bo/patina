@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-blca"
 version = "idc-v26"
-title = "TCGA-BLCA: bladder cancer"
+title = "TCGA-BLCA: bladder urothelial carcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_blca"
 citation = "IDC collection TCGA-BLCA, doi:10.5281/zenodo.12690045, doi:10.7937/k9/tcia.2016.8lng8xdr"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 926
 scans = 801
 size_bytes = 930965650688
-description = "926 slides from 412 patients. 801 CT, MR and PET scans from 120 patients. 120 patients have both slides and scans. IDC collection TCGA-BLCA."
+description = "926 slides from 412 patients. 801 CT, MRI and PET series from 120 patients. 120 patients have both slides and scans. Bladder cancer. IDC collection TCGA-BLCA."
 organs = ["bladder"]
 contents = ["slides", "scans", "cell-outlines"]
 kb = ""

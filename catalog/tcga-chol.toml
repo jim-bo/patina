@@ -9,7 +9,7 @@
 schema = 1
 id = "tcga-chol"
 version = "2026-12-13"
-title = "TCGA-CHOL: Cholangiocarcinoma"
+title = "TCGA-CHOL: cholangiocarcinoma"
 homepage = "https://portal.gdc.cancer.gov/projects/TCGA-CHOL"
 citation = "Farshidfar et al., Cell Reports 2017, pmid:28297679"
 licence = "NOASSERTION"
