@@ -42,7 +42,7 @@
 - [Compute: Slurm, clouds and other backends](compute.md)
 - [The DICOM archive (in progress)](dicom-server.md)
 - [Single sign-on](sign-in.md)
-- [On Google Cloud](google-cloud.md)
+- [Trying one on Google Cloud](google-cloud.md)
 - [Front page, sign-in page and themes](site.md)
 - [Patina on your own hardware](on-premise.md)
 - [Running a public server](deploy.md)

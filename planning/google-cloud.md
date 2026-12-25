@@ -34,8 +34,11 @@ One container image, run on Cloud Run as three parts:
 - **People sign in with their Google accounts**, through Patina's own
   [single sign-on](../docs/sign-in.md), which the on-premise version uses with
   Keycloak. Google sends no groups, so Patina keeps them; sign-in can be limited
-  to one Workspace domain. `scripts/gcp-server.mjs` sets it up; nobody has
+  to one Workspace domain. `scripts/gcp-server.mjs` can set it up; nobody has
   signed in with a real Google client yet. (Owner, 2026-12-23.)
+- **The server that anyone can set up is an example to try**, not one the project
+  runs. So it starts with one login that the script makes, and the Google sign-in
+  is a choice. (Owner, 2026-12-24.)
 
 ## The database
 
@@ -102,9 +105,10 @@ the API runs:
   bucket. [Both passed on Google](#the-files). Cloud Run takes and gives at most
   [32 MB at once over HTTP/1](https://docs.cloud.google.com/run/quotas), so larger
   scans have to go in parts, or over HTTP/2, which is not tried.
-- **Setting up a server that stays.** `scripts/gcp-server.mjs` does it, with
-  Google sign-in ([guide](../docs/google-cloud.md)). Not run on Google yet: it
-  needs a Google sign-in client, which only the project's owner can make.
+- **A server for others to try.** `scripts/gcp-server.mjs` sets one up in one line,
+  with a login and three public slides, and deletes it in another
+  ([guide](../docs/google-cloud.md)). Not run on Google yet: that needs a published
+  server image with Firestore in it.
 
 Measured on Firestore in `us-east4`, from Cloud Run in the same region, once:
 
