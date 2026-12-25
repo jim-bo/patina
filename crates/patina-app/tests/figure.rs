@@ -334,6 +334,60 @@ fn a_person_builds_and_exports_a_figure() {
     assert_eq!(back["name"], "Figure 1");
 }
 
+/// Issue 439: a figure started under a kept one's name replaced it.
+#[test]
+fn a_new_figure_leaves_the_kept_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    };
+    let start = || {
+        let mut h = harness(options.clone());
+        settle(&mut h);
+        h.state_mut().automate(Cmd::Demo);
+        settle(&mut h);
+        h
+    };
+    let panels = |h: &mut Harness<'_, ViewerApp>, name: &str| {
+        let f = run(h, "figure.open", json!({ "name": name }));
+        f["panels"].as_array().unwrap().len()
+    };
+    let region = json!({ "region": [400, 400, 3000, 3000] });
+    let mut h = start();
+    run(&mut h, "figure.new", json!({}));
+    run(&mut h, "figure.add", region.clone());
+    let second = run(&mut h, "figure.new", json!({}));
+    assert_eq!(second["name"], "Figure 2");
+    // Nothing is lost with an empty one, so its name is used again.
+    let again = run(&mut h, "figure.new", json!({}));
+    assert_eq!(again["name"], "Figure 2");
+    let named = run(&mut h, "figure.new", json!({ "name": "Figure 1" }));
+    assert_eq!(named["name"], "Figure 2");
+    // Nor can one be renamed over another.
+    let e = h
+        .state_mut()
+        .invoke("figure.set", &json!({"name": "Figure 1"}), Source::Agent)
+        .unwrap_err();
+    assert!(e.contains("Another figure is kept as Figure 1"), "{e}");
+    assert_eq!(panels(&mut h, "Figure 1"), 1);
+
+    // An export's own copy, older than the kept figure.
+    let out = dir.path().join("old.png");
+    run(&mut h, "figure.export", json!({ "path": out }));
+    run(&mut h, "figure.add", region.clone());
+    let old = json!({ "path": dir.path().join("old.png.json") });
+    assert_eq!(run(&mut h, "figure.open", old)["name"], "Figure 2");
+    assert_eq!(panels(&mut h, "Figure 1"), 2);
+
+    // The next time Patina starts, the first panel starts a figure.
+    drop(h);
+    let mut h = start();
+    let f = run(&mut h, "figure.add", region);
+    assert_eq!(f["name"], "Figure 3");
+    assert_eq!(panels(&mut h, "Figure 1"), 2);
+}
+
 #[test]
 fn multiplex_panels_get_a_colour_key_and_colour_checks() {
     let dir = tempfile::tempdir().unwrap();

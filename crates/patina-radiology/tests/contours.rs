@@ -74,6 +74,13 @@ fn contours_go_only_on_the_scan_they_were_drawn_on() {
     };
     let e = placed(&unplaced, &p).unwrap_err();
     assert!(e.contains("where its slices are"), "{e}");
+    // Or which way they face.
+    let unturned = Phantom {
+        oriented: false,
+        ..Phantom::default()
+    };
+    let e = placed(&unturned, &p).unwrap_err();
+    assert!(e.contains("which way its slices face"), "{e}");
     // Two slices of the outlines beyond the scan's end.
     let short = Phantom {
         slices: p.slices - 2,

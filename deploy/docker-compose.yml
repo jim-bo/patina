@@ -9,9 +9,6 @@ services:
     restart: unless-stopped
     volumes:
       - ./data:/data
-    # Only cloudflared reaches it, over the compose network.
-    expose:
-      - "7171"
     environment:
       RUST_LOG: info
 
@@ -19,6 +16,10 @@ services:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
     command: tunnel --no-autoupdate run
+    # In Patina's own network, so that its requests come from localhost: the
+    # only place Patina believes a visitor's address from. The tunnel's
+    # service is http://localhost:7171.
+    network_mode: "service:patina"
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN from the Cloudflare dashboard}
     depends_on:

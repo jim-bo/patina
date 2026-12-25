@@ -67,6 +67,14 @@ enum What {
         /// go and come back together.
         shape: Option<u64>,
     },
+    /// A pixel classifier that was trained again. Kept in a file of its
+    /// own, whatever slide or project is open.
+    #[cfg(not(target_arch = "wasm32"))]
+    Classifier {
+        file: std::path::PathBuf,
+        /// What the file held, or none where there was no file.
+        to: Option<String>,
+    },
     Project {
         /// Where the project is, and its id there.
         project: (String, String),
@@ -113,6 +121,8 @@ impl State {
             What::Cells { slide, .. }
             | What::Swapped { slide, .. }
             | What::Finding { slide, .. } => self.slide.as_ref().is_some_and(|s| is(s, slide)),
+            #[cfg(not(target_arch = "wasm32"))]
+            What::Classifier { .. } => true,
             What::Project { project, .. } => self.this_project().as_ref() == Some(project),
         }
     }
@@ -220,6 +230,8 @@ impl State {
             | What::Cells { slide, .. }
             | What::Swapped { slide, .. }
             | What::Finding { slide, .. } => slide.strong_count() > 0,
+            #[cfg(not(target_arch = "wasm32"))]
+            What::Classifier { .. } => true,
             What::Project { .. } => true,
         });
         keep(&mut h.done, CELL_STEPS, |w| matches!(w, What::Cells { .. }));
@@ -319,6 +331,21 @@ impl State {
             now: Box::new(s.detections.marks()),
         };
         self.add_step(label, what);
+    }
+
+    /// The classifier kept in `file` was trained again; the file held
+    /// `before`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn remember_classifier(
+        &mut self,
+        label: String,
+        file: std::path::PathBuf,
+        before: String,
+    ) {
+        let to = Some(before);
+        if std::fs::read_to_string(&file).ok() != to {
+            self.add_step(label, What::Classifier { file, to });
+        }
     }
 
     /// The decision on finding `id` before a command that may change it.
@@ -472,6 +499,25 @@ impl State {
                 }
                 std::mem::swap(to, now);
                 // The note may be out of sight.
+                self.notify(done_again(&label, verb));
+                Ok(())
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            What::Classifier { file, to } => {
+                // It may have been scored or trained elsewhere since: what
+                // is there now is kept for the way back.
+                let now = std::fs::read_to_string(&*file).ok();
+                let put = match &*to {
+                    Some(text) => std::fs::write(&*file, text),
+                    None => std::fs::remove_file(&*file),
+                };
+                if let Err(e) = put {
+                    let h = &mut self.history;
+                    if again { &mut h.undone } else { &mut h.done }.insert(i, s);
+                    return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                }
+                *to = now;
+                crate::pixels::refresh(self);
                 self.notify(done_again(&label, verb));
                 Ok(())
             }

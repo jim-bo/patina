@@ -1410,8 +1410,8 @@ impl SeriesView {
         if !s.description.is_empty() {
             tl.push(s.description.clone());
         }
-        if s.several {
-            tl.push(s.plane().to_owned());
+        if let Some(p) = s.plane().filter(|_| s.several) {
+            tl.push(p.to_owned());
         }
         if !s.body_part.is_empty() {
             tl.push(s.body_part.clone());

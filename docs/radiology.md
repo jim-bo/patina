@@ -139,8 +139,8 @@ where something is, with a point (a small ring) or a short line.
 (desktop) or an IDC series (`idc:UUID`, or `idc-nc:UUID` for one whose licence
 rules out commercial use), so an agent can do it too. Its slices must be the
 scan's own: outlines made on another scan, in another orientation, on a scan
-that gives no pixel size or doesn't say where its slices are, or with
-shades instead of edges (a fractional segmentation) are refused with the reason.
+that gives no pixel size or doesn't say where its slices are or which way they
+face, or with shades instead of edges (a fractional segmentation) are refused with the reason.
 Published ones that only a program made are left out of the desktop's list for
 now.
 

@@ -90,6 +90,23 @@ fn slices_without_positions_have_no_location() {
 }
 
 #[test]
+fn slices_that_dont_say_which_way_they_face_have_no_plane_or_location() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = Phantom {
+        oriented: false,
+        ..Phantom::default()
+    };
+    write_phantom(dir.path(), &p).unwrap();
+    let s = scan(dir.path()).unwrap().remove(0);
+    assert_eq!((s.plane(), s.orientation), (None, None));
+    assert!(s.slices.iter().all(|x| x.position.is_some()));
+    assert!(s.slices.iter().all(|x| x.location.is_none()));
+    assert_eq!(s.slice_spacing, None);
+    let numbers: Vec<_> = s.slices.iter().map(|x| x.instance_number).collect();
+    assert_eq!(numbers, (1..=12).map(Some).collect::<Vec<_>>());
+}
+
+#[test]
 fn a_file_opens_its_own_series_first() {
     let dir = tempfile::tempdir().unwrap();
     let a = Phantom {
@@ -176,7 +193,7 @@ fn orientations_of_one_series_are_separate_stacks() {
         std::fs::copy(p, dir.path().join(format!("a/sag{k}.dcm"))).unwrap();
     }
     let one = scan(&dir.path().join("a/sag.dcm")).unwrap();
-    assert_eq!(one[0].plane(), "sagittal");
+    assert_eq!(one[0].plane(), Some("sagittal"));
 }
 
 /// JPEG-LS slices, which DICOM-rs's Rust codecs do not read, open like any

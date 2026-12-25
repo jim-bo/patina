@@ -88,6 +88,13 @@ fn a_mask_goes_only_on_the_scan_it_was_drawn_on() {
     };
     let e = placed(&unplaced, &p).unwrap_err();
     assert!(e.contains("where its slices are"), "{e}");
+    // Or which way they face.
+    let unturned = Phantom {
+        oriented: false,
+        ..Phantom::default()
+    };
+    let e = placed(&unturned, &p).unwrap_err();
+    assert!(e.contains("which way its slices face"), "{e}");
 }
 
 #[test]
