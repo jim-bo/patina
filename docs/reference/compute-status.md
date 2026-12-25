@@ -20,6 +20,7 @@ The implementer's guide is [docs/compute.md](../compute.md).
 | Steps and runs | Measuring, slide QC and the PHI check on workers as well as detection; one step over many slides in batches, which skip finished slides (`crates/patina-server/src/steps.rs`) | 536 |
 | Data tags | Data classes on locations and slides decide which compute may have them; movement log (`governance.rs`) | 536 |
 | Nearer copies | Workers read slides from a mirror, or copy them to scratch first (`patina-slide/src/near.rs`) | 536 |
+| Embedding | Whole slides described by DINOv2 small, in Trident-style HDF5 files next to the slides (`patina-analysis/src/embed.rs`) | not opened yet |
 
 The plan for what comes next is the
 [compute layer plan](https://claude.ai/artifact/1dkZbujcraDmxAsgYqXvtV): GPUs,

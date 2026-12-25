@@ -82,6 +82,67 @@ fn wait(store: &ServerStore, job: &JobStatus) -> JobStatus {
     panic!("job {} did not finish", job.id);
 }
 
+/// An encoder with the shape of DINOv2, one layer deep, that knows nothing.
+fn small_encoder(folder: &Path) {
+    const DIM: usize = 64;
+    let mut shapes: Vec<(String, Vec<usize>)> = vec![
+        ("embeddings.cls_token".into(), vec![1, 1, DIM]),
+        ("embeddings.position_embeddings".into(), vec![1, 257, DIM]),
+        (
+            "embeddings.patch_embeddings.projection.weight".into(),
+            vec![DIM, 3, 14, 14],
+        ),
+        (
+            "embeddings.patch_embeddings.projection.bias".into(),
+            vec![DIM],
+        ),
+        ("layernorm.weight".into(), vec![DIM]),
+        ("layernorm.bias".into(), vec![DIM]),
+    ];
+    let mut layer = |name: &str, out: usize, of: Option<usize>| {
+        let p = format!("encoder.layer.0.{name}");
+        let mut weight = vec![out];
+        weight.extend(of);
+        shapes.push((format!("{p}.weight"), weight));
+        shapes.push((format!("{p}.bias"), vec![out]));
+    };
+    for name in ["norm1", "norm2"] {
+        layer(name, DIM, None);
+    }
+    for name in ["query", "key", "value"] {
+        layer(&format!("attention.attention.{name}"), DIM, Some(DIM));
+    }
+    layer("attention.output.dense", DIM, Some(DIM));
+    layer("mlp.fc1", 2 * DIM, Some(DIM));
+    layer("mlp.fc2", DIM, Some(2 * DIM));
+    for scale in ["layer_scale1", "layer_scale2"] {
+        shapes.push((format!("encoder.layer.0.{scale}.lambda1"), vec![DIM]));
+    }
+    let (mut head, mut data) = (serde_json::Map::new(), Vec::new());
+    for (name, shape) in shapes {
+        let from = data.len();
+        for i in 0..shape.iter().product::<usize>() {
+            data.extend(((i * 7919 % 101) as f32 / 505.0 - 0.1).to_le_bytes());
+        }
+        let about = json!({ "dtype": "F32", "shape": shape, "data_offsets": [from, data.len()] });
+        head.insert(name, about);
+    }
+    let mut head = Value::Object(head).to_string();
+    head.push_str(&" ".repeat(head.len().next_multiple_of(8) - head.len()));
+    let mut file = (head.len() as u64).to_le_bytes().to_vec();
+    file.extend(head.as_bytes());
+    file.extend(data);
+    std::fs::create_dir_all(folder).unwrap();
+    std::fs::write(folder.join("tiny.safetensors"), file).unwrap();
+    let card = json!({
+        "name": "tiny", "title": "Tiny", "kind": "dinov2", "file": "tiny.safetensors",
+        "format": "safetensors", "input": "rgb", "channels_in": 3, "pixel_size_um": 0.5,
+        "tile_size": 224, "tile_overlap": 0, "licence": "none", "training_data": "none",
+        "training_data_licence": "none", "source": "made here", "citation": "",
+    });
+    std::fs::write(folder.join("tiny.json"), card.to_string()).unwrap();
+}
+
 struct Site {
     url: String,
     admin: ServerStore,
@@ -99,9 +160,11 @@ impl Site {
         svs(&share.path().join("a.svs"));
         svs(&share.path().join("b.svs"));
         let toml = format!(
-            "[[storage]]\nname = \"cluster\"\nkind = \"posix\"\nroot = {:?}\njobs = \"worker\"\ndata_class = \"deidentified\"\n",
-            share.path().display().to_string()
+            "[[storage]]\nname = \"cluster\"\nkind = \"posix\"\nroot = {:?}\njobs = \"worker\"\ndata_class = \"deidentified\"\nresults_in = {:?}\n",
+            share.path().display().to_string(),
+            share.path().join("results").display().to_string()
         );
+        small_encoder(&share.path().join("models"));
         let storage = share.path().join("storage.toml");
         std::fs::write(&storage, &toml).unwrap();
         let file: patina_server::oidc::ServerFile =
@@ -252,12 +315,15 @@ fn many_slides(site: &Site, backend: &str, launch: &dyn Fn() -> Launch) {
         json!({ "step": "measure", "params": { "stats": ["mean"] } }),
         json!({ "step": "slide_qc", "again": true }),
         json!({ "step": "phi_check", "again": true }),
+        json!({ "step": "embed", "detector": "tiny", "again": true }),
     ];
     for body in steps {
         let step = body["step"].as_str().unwrap().to_owned();
         let started = site.start_run(body);
         assert_eq!(started["slides"], 3, "{backend} {step}: {started}");
-        run(&site.worker(Some(launch())));
+        let mut w = site.worker(Some(launch()));
+        w.models = vec![site.storage.with_file_name("models")];
+        run(&w);
         let r = site.run_status(&started);
         eprintln!("{backend} {step}: {} s", r["jobs"][0]["seconds"]);
         assert_eq!(r["state"], "done", "{backend} {step}: {r}");
@@ -288,7 +354,26 @@ fn many_slides(site: &Site, backend: &str, launch: &dyn Fn() -> Launch) {
             "{:?}",
             cells.columns()
         );
-        for source in ["qc", "phi"] {
+        // The numbers are in a file that says what it holds; the server has
+        // where it is.
+        let kv = |kv: &&patina_core::project::KeyValue| kv.key == "Embedding record: tiny";
+        let record: Value =
+            serde_json::from_str(&s.metadata.iter().find(kv).unwrap().value).unwrap();
+        let path = Path::new(record["path"].as_str().unwrap());
+        assert!(path.starts_with(site.storage.with_file_name("results")));
+        assert!(path.ends_with(format!("{}.h5", s.id)), "{}", path.display());
+        let bytes = std::fs::read(path).unwrap();
+        assert_eq!(record["bytes"], bytes.len());
+        assert_eq!(&bytes[..4], b"\x89HDF");
+        assert_eq!(
+            (&record["dim"], &record["data"]["class"]),
+            (&json!(64), &json!("deidentified"))
+        );
+        assert!(
+            (1..=16).contains(&record["tiles"].as_u64().unwrap()),
+            "{record}"
+        );
+        for source in ["qc", "phi", "embedding"] {
             assert!(s.metadata.iter().any(|kv| kv.source == source), "{source}");
         }
     }
@@ -461,7 +546,7 @@ fn launchers_conform() {
         max_jobs: 2,
         exe: env!("CARGO_BIN_EXE_patina-server").into(),
         storage: site.storage.clone(),
-        models: None,
+        models: Some(site.storage.with_file_name("models")),
     };
     many_slides(&site, "process", &|| Launch::Processes(launch()));
     a_batch_goes_on(&site);

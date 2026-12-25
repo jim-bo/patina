@@ -3070,7 +3070,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "Run a step (cell detection, measuring, slide QC, PHI check) on many slides, each near its data; slides already done with the same settings are left out",
+        "summary": "Run a step (cell detection, measuring, slide QC, PHI check, embedding) on many slides, each near its data; slides already done with the same settings are left out",
         "operationId": "start_run",
         "parameters": [
           {

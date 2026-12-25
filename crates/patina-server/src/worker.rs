@@ -690,6 +690,7 @@ pub fn run(
         .iter()
         .filter(|d| d.available().is_ok())
         .map(|d| d.id().to_owned())
+        .chain(crate::steps::encoders(&opts.models))
         .collect();
     log::info!(
         "worker {} for {} with locations {locations:?} and detectors {ids:?}",
@@ -748,7 +749,11 @@ pub(crate) fn run_job(
     models: &[PathBuf],
 ) -> Result<String, String> {
     if crate::steps::is_batch(job) {
-        let tools = crate::steps::Tools { detectors, models };
+        let tools = crate::steps::Tools {
+            detectors,
+            models,
+            results: None,
+        };
         return crate::steps::run(client, name, job, &tools);
     }
     run_detect(client, name, job, detectors).map(|n| format!("sent {n} objects"))

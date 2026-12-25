@@ -39,7 +39,7 @@ revision you read (a newer one on the server is a conflict, never an overwrite),
 only annotations your access allows. Every change is kept in the annotation history and audit log. \
 Cell detection and measuring run on the server as background jobs (detect_cells, measure_cells): \
 poll job_status, then read detections_summary. start_run does a step (detect, measure, slide_qc, \
-phi_check) on many slides at once; poll run_status. To set up a study: create_project, find the files \
+phi_check, embed) on many slides at once; poll run_status. To set up a study: create_project, find the files \
 with list_server_files, then register_slides with each slide's case, a dataset and tags (the tag \
 needs-review queues slides for review). Registered slides are checked for PHI in a \
 background job (phi_check runs it again); phi_status shows each slide's PHI status and set_phi can \
@@ -2046,15 +2046,15 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "start_run",
         title: "Run a step on many slides",
-        description: "Run one step on many slides of a project in the background: cell detection over whole slides (detect), measuring cells (measure), slide QC (slide_qc) or the PHI check (phi_check). Each slide is worked on near its data, by a worker or cluster where there is one. Slides that have this step's result with the same settings are left out unless again is true. Returns the run's id, its jobs, and the slides left out; poll run_status. Needs the right to annotate.",
+        description: "Run one step on many slides of a project in the background: cell detection over whole slides (detect), measuring cells (measure), slide QC (slide_qc), the PHI check (phi_check) or describing the tissue in numbers for later models (embed; the numbers stay in a file next to the slide). Each slide is worked on near its data, by a worker or cluster where there is one. Slides that have this step's result with the same settings are left out unless again is true. Returns the run's id, its jobs, and the slides left out; poll run_status. Needs the right to annotate.",
         schema: || {
             props(
                 json!({
                     "project": { "type": "string", "description": "Project id, from list_projects." },
                     "step": { "type": "string", "enum": crate::steps::KINDS },
                     "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide ids; every slide of the project when left out." },
-                    "detector": { "type": "string", "description": "For detect: detector id from list_detectors." },
-                    "params": { "type": "object", "description": "The step's settings: the detector's, those of measure_cells, or min_part_mm2 for slide_qc." },
+                    "detector": { "type": "string", "description": "For detect: detector id from list_detectors. For embed: the encoder, dinov2-small when left out." },
+                    "params": { "type": "object", "description": "The step's settings: the detector's, those of measure_cells, min_part_mm2 for slide_qc, or pixel_size_um and min_tissue for embed." },
                     "again": { "type": "boolean", "description": "Also do slides already done with these settings." }
                 }),
                 &["project", "step"],

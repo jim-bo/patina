@@ -29,6 +29,7 @@ description = "Pathology archive"   # what the file picker shows
 site = "main-dc"                     # where it is, for placing jobs later
 data_class = "identified"            # identified, limited, deidentified or public
 sensitive = false                    # true: only goes to compute that takes sensitive data
+results_in = "/mnt/pathology/patina" # where large results go, such as embeddings
 ```
 
 `data_class` and `sensitive` decide which compute may have the slides

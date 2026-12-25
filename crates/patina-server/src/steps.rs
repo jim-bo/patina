@@ -1,8 +1,9 @@
 //! Work over many slides, run where the slides are.
 //!
 //! A step is one kind of work done slide by slide: cell detection
-//! (`detect`), measuring cells (`measure`), slide QC (`slide_qc`) and the PHI
-//! check (`phi_check`). [`Server::start_step`] starts one over a list of
+//! (`detect`), measuring cells (`measure`), slide QC (`slide_qc`), the PHI
+//! check (`phi_check`) and describing the tissue in numbers (`embed`).
+//! [`Server::start_step`] starts one over a list of
 //! slides. Slides that a worker should read ([`crate::analysis::place`]) go
 //! to workers, a batch of slides to a job; the rest run on this server. The
 //! jobs started together share a run id.
@@ -16,6 +17,9 @@
 //! A run leaves out slides whose stored result was made by the same step
 //! with the same settings ([`Server::is_done`]), unless told `again`.
 //! Measuring is always done again, because its cells may have changed.
+//!
+//! Large results, such as embeddings, are files next to the data
+//! (`results_in` of the location); the server keeps where each is.
 //!
 //! To add a step: a kind in [`KINDS`], an [`Outcome`], an arm in [`compute`]
 //! and one in [`Server::keep`].
@@ -32,7 +36,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::analysis::{CANCELLED, merge_detections, merge_measurements};
-use patina_core::project::{Slide, SlideQuery};
+use patina_core::project::{KEY_EMBEDDING, SOURCE_EMBEDDING, Slide, SlideQuery};
 use patina_core::{
     Action, Channels, Detections, Detector, JobStatus, Progress, Region, TileSource, WithInfo,
 };
@@ -53,8 +57,10 @@ pub const MEASURE: &str = "measure";
 pub const SLIDE_QC: &str = "slide_qc";
 pub const PHI_CHECK: &str = "phi_check";
 
+pub const EMBED: &str = "embed";
+
 /// What a worker of this version runs.
-pub const KINDS: [&str; 4] = [DETECT, MEASURE, SLIDE_QC, PHI_CHECK];
+pub const KINDS: [&str; 5] = [DETECT, MEASURE, SLIDE_QC, PHI_CHECK, EMBED];
 
 /// Slides given to a worker at once.
 const BATCH: usize = 10;
@@ -68,10 +74,27 @@ const MOST_JOBS: usize = 200;
 struct SlideTask {
     slide: String,
     uri: String,
+    /// Its address, when `uri` is that of a copy nearer by.
+    #[serde(skip)]
+    at: String,
     /// Its pixel size and channel names as the project has them, for the
     /// steps that go by them. Never its metadata.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     record: Option<Slide>,
+}
+
+/// A slide's embedding: the file, which stays next to the slide, and what
+/// made it. The server keeps this, not the numbers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct EmbeddingFile {
+    /// On the computer that made it, and on those that share the folder.
+    path: String,
+    bytes: u64,
+    sha256: String,
+    encoder: String,
+    tiles: usize,
+    dim: usize,
+    pixel_size_um: f64,
 }
 
 /// What a step made of one slide.
@@ -85,6 +108,8 @@ pub(crate) enum Outcome {
     },
     Qc(Box<patina_phi::qc::QcReport>),
     Phi(Box<patina_phi::Report>),
+    /// A file next to the data, and what is in it.
+    Embedded(EmbeddingFile),
     /// It could not be done, and why.
     Failed(String),
 }
@@ -104,6 +129,7 @@ impl Outcome {
             }
             Outcome::Qc(r) => (json!({ "kind": SLIDE_QC, "report": r }), Vec::new()),
             Outcome::Phi(r) => (json!({ "kind": PHI_CHECK, "report": r }), Vec::new()),
+            Outcome::Embedded(f) => (json!({ "kind": EMBED, "report": f }), Vec::new()),
             Outcome::Failed(e) => (json!({ "kind": "failed", "error": e }), Vec::new()),
         };
         let mut out = serde_json::to_vec(&head).map_err(|e| e.to_string())?;
@@ -141,6 +167,7 @@ impl Outcome {
             }
             SLIDE_QC => Outcome::Qc(serde_json::from_value(report).map_err(bad)?),
             PHI_CHECK => Outcome::Phi(serde_json::from_value(report).map_err(bad)?),
+            EMBED => Outcome::Embedded(serde_json::from_value(report).map_err(bad)?),
             "failed" => Outcome::Failed(head["error"].as_str().unwrap_or("it failed").to_owned()),
             other => return Err(format!("no step {other:?}")),
         })
@@ -152,6 +179,7 @@ impl Outcome {
             Outcome::Measured { .. } => Some(MEASURE),
             Outcome::Qc(_) => Some(SLIDE_QC),
             Outcome::Phi(_) => Some(PHI_CHECK),
+            Outcome::Embedded(_) => Some(EMBED),
             Outcome::Failed(_) => None,
         }
     }
@@ -163,8 +191,10 @@ impl Outcome {
 /// What the computer at hand has for running steps.
 pub(crate) struct Tools<'a> {
     pub detectors: &'a [Arc<dyn Detector>],
-    /// Where the PHI check's OCR models are looked for.
+    /// Where encoders and the PHI check's OCR models are looked for.
     pub models: &'a [PathBuf],
+    /// Where large results go when the slide's location doesn't say.
+    pub results: Option<PathBuf>,
 }
 
 /// Open a slide for a job, with the project's own pixel size and channel
@@ -260,8 +290,88 @@ fn compute(
             );
             Ok(Outcome::Phi(Box::new(report)))
         }
+        EMBED => {
+            let id = detector.ok_or("the job names no encoder")?;
+            let project = task["project"].as_str().ok_or("the job names no project")?;
+            let folder = results_for(&slide.at, tools)?;
+            let encoder = patina_analysis::dinov2::open(id, tools.models)?;
+            let params = patina_analysis::embed::Params::from_value(params)?;
+            let source = open(&slide.uri, slide.record.clone())?;
+            let made = patina_analysis::embed::embed(
+                source.as_ref(),
+                encoder.as_ref(),
+                &params,
+                progress,
+            )?;
+            let um = params.pixel_size_um;
+            let folder = folder.join("embeddings").join(plain(project)).join(format!(
+                "{}_{}px_{um}um",
+                plain(id),
+                made.tile
+            ));
+            let e = |e: std::io::Error| format!("{}: {e}", folder.display());
+            patina_slide::near::private_dir(&folder, true).map_err(e)?;
+            // By the slide's id, because its name may tell who the patient is.
+            let path = folder.join(format!("{}.h5", plain(&slide.slide)));
+            let tag = task["data"].clone();
+            let tag = serde_json::from_value::<Tag>(tag).unwrap_or(Tag::STRICTEST);
+            made.save(&path, &slide.slide, &tag.to_string())?;
+            let (bytes, sha256) = checksum(&path).map_err(e)?;
+            Ok(Outcome::Embedded(EmbeddingFile {
+                path: path.display().to_string(),
+                bytes,
+                sha256,
+                encoder: id.to_owned(),
+                tiles: made.coords.len(),
+                dim: made.dim,
+                pixel_size_um: um,
+            }))
+        }
         other => Err(format!("no step {other:?} here")),
     }
+}
+
+/// The encoders among the models in these folders.
+pub(crate) fn encoders(models: &[PathBuf]) -> Vec<String> {
+    let cards = patina_analysis::dinov2::installed(models).into_iter();
+    cards.map(|c| c.name).collect()
+}
+
+/// Where large results of the slide at `uri` go.
+fn results_for(uri: &str, tools: &Tools) -> Result<PathBuf, String> {
+    let location = patina_slide::locations::location_of(uri);
+    let own = location.as_ref().and_then(|l| l.results.clone());
+    own.or_else(|| tools.results.clone()).ok_or_else(|| {
+        let name = location.map_or_else(|| uri.to_owned(), |l| l.name.clone());
+        format!("set results_in for the storage location {name}, where embeddings are written")
+    })
+}
+
+/// An id as the name of a file or folder.
+fn plain(id: &str) -> String {
+    let keep = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
+    let name: String = id.chars().map(|c| if keep(c) { c } else { '_' }).collect();
+    // Never `..`, or a hidden file.
+    format!("{}{}", if name.starts_with('.') { "_" } else { "" }, name)
+}
+
+fn checksum(path: &Path) -> std::io::Result<(u64, String)> {
+    use sha2::Digest;
+    use std::io::Read;
+    let mut f = std::fs::File::open(path)?;
+    let mut hash = sha2::Sha256::new();
+    let mut buf = vec![0; 1 << 20];
+    let mut bytes = 0;
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+        bytes += n as u64;
+    }
+    let hex = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok((bytes, hex))
 }
 
 pub(crate) fn channel_names(channels: &Channels) -> Vec<String> {
@@ -342,6 +452,7 @@ pub(crate) fn run(
         let out = reporting(client, name, id, &progress, say, || {
             outcome(&progress, || {
                 let mut s = s.clone();
+                s.at = s.uri.clone();
                 // The PHI check reads little, and the slide's own address.
                 if kind != PHI_CHECK {
                     let reading = crate::nearer::For {
@@ -349,7 +460,7 @@ pub(crate) fn run(
                         name,
                         job: id,
                         slide: &s.slide,
-                        all_of_it: matches!(kind, DETECT | MEASURE),
+                        all_of_it: matches!(kind, DETECT | MEASURE | EMBED),
                     };
                     s.uri = reading.place(&s.uri, &|m| {
                         progress.set_message(m);
@@ -552,7 +663,7 @@ impl Server {
         placement: &str,
     ) -> Value {
         let mut records = std::collections::HashMap::new();
-        if matches!(step.kind, DETECT | MEASURE)
+        if matches!(step.kind, DETECT | MEASURE | EMBED)
             && let Ok((_, _, h)) = self.visible(user, project).await
         {
             for (id, _) in slides {
@@ -569,6 +680,7 @@ impl Server {
             .map(|(id, uri)| SlideTask {
                 slide: id.clone(),
                 uri: uri.clone(),
+                at: String::new(),
                 record: records.remove(id),
             })
             .collect();
@@ -576,6 +688,9 @@ impl Server {
             "slides": list, "params": step.params, "run": run, "placement": placement,
             "mark": step.mark(),
         });
+        if step.kind == EMBED {
+            task["project"] = json!(project);
+        }
         if step.kind == PHI_CHECK {
             let rules = &self.config().phi.rules;
             // Its own file is not on the worker.
@@ -607,13 +722,19 @@ impl Server {
             let tools = Tools {
                 detectors: &detectors,
                 models: &models,
+                results: Some(server.config().data_dir.join("results")),
             };
-            let several = slides.len() > 1;
+            let all = slides.len();
+            let several = all > 1;
             if several {
-                progress.set_total(slides.len());
+                progress.set_total(all);
             }
             let mut done = Vec::new();
-            for (i, s) in slides.iter().enumerate() {
+            for (i, s) in slides.into_iter().enumerate() {
+                let s = &SlideTask {
+                    at: s.uri.clone(),
+                    ..s
+                };
                 if progress.cancelled() {
                     return Err(CANCELLED.into());
                 }
@@ -626,7 +747,7 @@ impl Server {
                     Ok(d.encode())
                 };
                 if several {
-                    progress.set_message(format!("Slide {} of {}", i + 1, slides.len()));
+                    progress.set_message(format!("Slide {} of {all}", i + 1));
                 }
                 // Several slides are counted, not the tiles of each.
                 let own = Progress::new();
@@ -699,6 +820,7 @@ impl Server {
             }
             Outcome::Qc(r) => self.keep_qc(login, project, slide, &r),
             Outcome::Phi(r) => self.keep_phi(login, project, slide, &r),
+            Outcome::Embedded(f) => self.keep_embedding(login, project, slide, task, &f),
         };
         let mut v = kept.unwrap_or_else(|e| json!({ "error": e }));
         v["slide"] = json!(slide);
@@ -727,6 +849,41 @@ impl Server {
         Ok(json!({ "objects": n, "total": total }))
     }
 
+    /// Keep where a slide's embedding is, with the slide.
+    fn keep_embedding(
+        &self,
+        login: &str,
+        project: &str,
+        slide: &str,
+        task: &Value,
+        file: &EmbeddingFile,
+    ) -> Result<Value, String> {
+        let mut record = json!(file);
+        record["mark"] = task["mark"].clone();
+        record["data"] = task["data"].clone();
+        record["at"] = json!(patina_core::time::now_rfc3339());
+        let pairs = [
+            (
+                format!("Embedding: {}", file.encoder),
+                format!("{} tiles of {} numbers", file.tiles, file.dim),
+            ),
+            (
+                format!("{KEY_EMBEDDING}{}", file.encoder),
+                record.to_string(),
+            ),
+        ];
+        let user = wait(self.db.user_by_login(login)).map_err(|e| e.to_string())?;
+        let (h, _g, _) =
+            wait(self.writable(&user, project, Action::Annotate)).map_err(|e| e.message)?;
+        let slides = [slide.to_owned()];
+        wait(
+            h.store
+                .set_metadata(&p_id(&h), &slides, SOURCE_EMBEDDING, &pairs),
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(json!(file))
+    }
+
     /// Whether the slide's stored result was made by this step with these
     /// settings.
     fn is_done(&self, user: &User, project: &str, step: &Step, slide: &str) -> bool {
@@ -739,6 +896,20 @@ impl Server {
                 let mark = step.mark();
                 self.read_detections(user, project, slide)
                     .is_ok_and(|d| d.runs.last().is_some_and(|r| r["mark"] == mark.as_str()))
+            }
+            EMBED => {
+                let Some(s) = record() else { return false };
+                let key = format!(
+                    "{KEY_EMBEDDING}{}",
+                    step.detector.as_deref().unwrap_or_default()
+                );
+                let mark = step.mark();
+                s.metadata.iter().any(|kv| {
+                    kv.source == SOURCE_EMBEDDING
+                        && kv.key == key
+                        && serde_json::from_str::<Value>(&kv.value)
+                            .is_ok_and(|r| r["mark"] == mark.as_str())
+                })
             }
             SLIDE_QC => {
                 let Some(s) = record() else { return false };
@@ -771,7 +942,7 @@ impl Server {
 fn summary(kind: &str, slides: Vec<Value>) -> Result<Value, String> {
     let error = |v: &Value| v["error"].as_str().map(str::to_owned);
     let failed = slides.iter().filter(|s| error(s).is_some()).count();
-    if matches!(kind, DETECT | MEASURE) {
+    if matches!(kind, DETECT | MEASURE | EMBED) {
         // Nothing came of it.
         if failed == slides.len()
             && let Some(e) = slides.first().and_then(error)
@@ -906,11 +1077,12 @@ pub(crate) struct RunBody {
     /// Slide ids; all of the project's when left out.
     #[serde(default)]
     slides: Vec<String>,
-    /// For `detect`: which detector (see `/analysis/detectors`).
+    /// For `detect`: which detector (see `/analysis/detectors`). For
+    /// `embed`: which encoder, `dinov2-small` when left out.
     #[serde(default)]
     detector: Option<String>,
-    /// The step's settings: the detector's, the measuring's, or
-    /// `min_part_mm2` for slide QC.
+    /// The step's settings: the detector's, the measuring's, `min_part_mm2`
+    /// for slide QC, or `pixel_size_um` and `min_tissue` for embedding.
     #[serde(default)]
     params: Option<Value>,
     /// Also do slides that have this step's result with these settings.
@@ -922,7 +1094,7 @@ pub(crate) struct RunBody {
     post,
     path = "/api/v1/projects/{p}/runs",
     tag = "jobs",
-    summary = "Run a step (cell detection, measuring, slide QC, PHI check) on many slides, each near its data; slides already done with the same settings are left out",
+    summary = "Run a step (cell detection, measuring, slide QC, PHI check, embedding) on many slides, each near its data; slides already done with the same settings are left out",
     params(("p" = String, Path, description = "Project id")),
     request_body = RunBody,
     responses((status = 200, body = serde_json::Value, description = "`run` (its id), `jobs`, `slides` started and `unchanged` slide ids"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
@@ -956,6 +1128,19 @@ pub(crate) async fn start_run(
         SLIDE_QC => Step::slide_qc(
             &patina_phi::qc::Options::from_value(&params["min_part_mm2"]).map_err(ApiError::bad)?,
         ),
+        EMBED => {
+            let id = body
+                .detector
+                .unwrap_or_else(|| patina_analysis::dinov2::SMALL.to_owned());
+            let params =
+                patina_analysis::embed::Params::from_value(&params).map_err(ApiError::bad)?;
+            Step {
+                kind,
+                label: format!("Embed tissue with {id}"),
+                params: params.to_value(),
+                detector: Some(id),
+            }
+        }
         MEASURE => Step {
             kind,
             label: "Measure cell compartments".into(),

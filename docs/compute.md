@@ -1,7 +1,7 @@
 # Compute: Slurm, clouds and other backends
 
-A Patina server can run cell detection, cell measuring, slide QC and the PHI
-check itself, or leave them for a **worker** next to the data (see [storage.md](storage.md#jobs-next-to-the-data)). This page
+A Patina server can run cell detection, cell measuring, slide QC, embedding and
+the PHI check itself, or leave them for a **worker** next to the data (see [storage.md](storage.md#jobs-next-to-the-data)). This page
 is about the second case: how a worker hands jobs to a batch system, how to
 add a new one (a site's own cluster setup, Cloud Run, Cloud Batch, AWS
 Batch, Azure, Kubernetes, GA4GH TES), and how to say which compute may run
@@ -45,7 +45,7 @@ after three tries it fails. The full schemas are in the API reference.
 ## Steps, batches and runs
 
 A **step** is one kind of work done slide by slide: `detect`, `measure`,
-`slide_qc` or `phi_check`. A **run** does one step on many slides:
+`slide_qc`, `phi_check` or [`embed`](#embedding-slides). A **run** does one step on many slides:
 
 ```sh
 curl -H "Authorization: Bearer $PATINA_TOKEN" -H "Content-Type: application/json" \
@@ -162,6 +162,46 @@ They run against child processes always, and against Slurm with
 launcher adds a case: `conformance(&site, "MyBackend", &|l| ...)`. For a
 site's own cluster, run the same test there with that site's `sbatch`
 options.
+
+## Embedding slides
+
+The step `embed` cuts a slide's tissue into tiles and describes each one in
+numbers with a pretrained image network. Models of whole slides learn from these
+instead of from pixels.
+
+```sh
+curl -H "Authorization: Bearer $PATINA_TOKEN" -H "Content-Type: application/json" \
+  -d '{"step": "embed", "params": {"pixel_size_um": 0.5}}' \
+  https://patina.example.org/api/v1/projects/PROJECT/runs
+```
+
+- **The encoder** is `detector`, DINOv2 small when left out: the one network of this
+  sort Patina has so far. It was trained on photographs, not on pathology, so take
+  it as a check that everything works more than as the best features. Install it
+  with the other [models](analysis.md); a worker needs it in its `--models` folder.
+- **The tiles** are 224 x 224 pixels, side by side, read at `pixel_size_um` microns
+  per pixel (0.5 when left out). A tile counts as tissue when at least
+  `min_tissue` of it (0.25) has colour. Pen marks have colour too. Only brightfield
+  slides with a known pixel size can be embedded.
+- **The numbers stay next to the slide**, in the folder the location names with
+  `results_in`, at `embeddings/PROJECT/ENCODER_224px_0.5um/SLIDE.h5`. Files are named by slide
+  id, not slide name. Without a location that names one, the server uses
+  `results` in its data folder; a worker fails the slide and says what to set.
+- **The server keeps where the file is**, with its size, SHA-256 and what made it, in
+  the slide's key-values. The slide's [data tag](#where-data-may-go) is in the
+  record and in the file: what is made from a slide is as private as the slide.
+- **The file** is laid out as [Trident](https://github.com/mahmoodlab/TRIDENT)'s are:
+  `features` (tiles x numbers) and `coords` (each tile's top-left corner in
+  full-resolution pixels, with `patch_size` and `patch_size_level0`).
+
+```python
+import h5py
+with h5py.File("SLIDE.h5") as f:
+    features, coords = f["features"][:], f["coords"][:]
+```
+
+`cargo run --release -p patina-server --example embed_slide` does the same for one
+file, without a server.
 
 ## Several compute targets
 
@@ -284,7 +324,7 @@ keep_allows = ["deidentified"]          # data it takes (left out: public only)
 - **A slide found in `copies` or `keep_in` is read from there**, if its size is
   still that of the one in the store. A copy in `keep_in` is also given up when
   the store says the file changed.
-- **Before a run's cell detection or measuring**, which read most of a slide, it is
+- **Before a run's cell detection, measuring or embedding**, which read most of a slide, it is
   copied into `keep_in` whole. Work that reads little streams it instead.
 - **The slides used longest ago make room**, but none used in the last 24 hours. When
   there is no room, or anything goes wrong, the slide is read from the store.

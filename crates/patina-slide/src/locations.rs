@@ -93,6 +93,11 @@ pub struct LocationConfig {
     #[serde(default)]
     pub keep_allows: Option<Vec<String>>,
 
+    /// A folder of this computer for large results made from its slides, such
+    /// as embeddings. They stay there; the server keeps where they are.
+    #[serde(default)]
+    pub results_in: Option<PathBuf>,
+
     /// `posix`: the folder, an absolute path.
     #[serde(default)]
     pub root: Option<PathBuf>,
@@ -163,6 +168,8 @@ pub struct Location {
     pub copies: Vec<PathBuf>,
     /// Where its slides may be kept on this computer.
     pub keep: Option<crate::near::Keep>,
+    /// Where large results made from its slides go.
+    pub results: Option<PathBuf>,
     pub kind: Kind,
 }
 
@@ -176,7 +183,8 @@ fn keep_of(c: &LocationConfig) -> Result<Option<crate::near::Keep>> {
     if !far && (!c.copies.is_empty() || c.keep_in.is_some()) {
         return bad("copies and keep_in are for kind s3".into());
     }
-    if let Some(p) = c.copies.iter().chain(&c.keep_in).find(|p| !p.is_absolute()) {
+    let mut folders = c.copies.iter().chain(&c.keep_in).chain(&c.results_in);
+    if let Some(p) = folders.find(|p| !p.is_absolute()) {
         return bad(format!("{} is not an absolute path", p.display()));
     }
     let allows = c
@@ -366,6 +374,7 @@ impl Location {
             jobs,
             copies: c.copies,
             keep,
+            results: c.results_in,
             kind,
         })
     }

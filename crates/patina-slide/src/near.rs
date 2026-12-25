@@ -258,7 +258,7 @@ fn clear_parts(folder: &Path) {
 
 /// Make a folder, and those it is in, that nobody else on the computer reads:
 /// slides may be patient data. One that is there already stays as it is.
-fn private_dir(p: &Path, parents: bool) -> std::io::Result<()> {
+pub fn private_dir(p: &Path, parents: bool) -> std::io::Result<()> {
     let mut b = fs::DirBuilder::new();
     b.recursive(parents);
     #[cfg(unix)]
