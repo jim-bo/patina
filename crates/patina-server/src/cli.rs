@@ -44,6 +44,8 @@ pub const SERVER_USAGE: &str = "Usage:
                                                    view-only site (pack-tiles --help)
   patina-server worker --server URL --storage FILE run jobs near the data, for a server
                                                    (worker --help)
+  patina-server compute check --slurm              try out a cluster, and write a
+                                                   report (compute check --help)
   patina-server training-set --slides LIST --out FILE
                                                    freeze tiles to train a network on
   patina-server training-tiles --set FILE          stream them to a training program
@@ -884,6 +886,9 @@ fn server(args: Vec<String>) -> Result<(), String> {
     // The worker has options of its own.
     if args.first().map(String::as_str) == Some("worker") {
         return crate::worker::main(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("compute") {
+        return crate::compute_check::main(&args[1..]);
     }
     if args.first().map(String::as_str) == Some("pack-tiles") {
         if args.iter().any(|a| a == "-h" || a == "--help") {

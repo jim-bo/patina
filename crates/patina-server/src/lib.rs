@@ -39,6 +39,7 @@ pub mod catalog;
 pub mod cli;
 pub mod cloud_run;
 pub mod compute;
+mod compute_check;
 pub mod db;
 pub mod dicomweb;
 pub mod docs;

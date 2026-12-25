@@ -486,6 +486,9 @@ of its own here instead (in a container too, with --wrap-with).
   --spool DIR          a folder the jobs also see, for each job's details and
                        log (default ./patina-spool)
   --max-jobs N         jobs given to Slurm (or run) at once (default 4)
+  --stay MINUTES       let one Slurm job (or process) do job after job, with its
+                       models loaded, until this long after its start or
+                       nothing is left to do; keep it below Slurm's --time
   --exe PATH           the patina-server the jobs run (default: this one)
 
 A launcher runs each job with one of:
@@ -526,12 +529,36 @@ pub enum Launch {
 impl WorkerOptions {
     /// What the worker says when it asks for a job.
     pub(crate) fn claim_body(&self, locations: &[String], detectors: &[String]) -> Value {
-        json!({
-            "name": self.name, "locations": locations,
-            "kinds": crate::steps::KINDS,
-            "detectors": detectors, "device": self.device, "target": self.target,
-        })
+        let target = self.target.as_deref();
+        ask(&self.name, &self.device, target, locations, detectors)
     }
+}
+
+/// The request for a job, from a worker of this name.
+pub(crate) fn ask(
+    name: &str,
+    device: &str,
+    target: Option<&str>,
+    locations: &[String],
+    detectors: &[String],
+) -> Value {
+    json!({
+        "name": name, "locations": locations, "kinds": crate::steps::KINDS,
+        "detectors": detectors, "device": device, "target": target,
+    })
+}
+
+/// The storage locations set up in this process.
+pub(crate) fn locations_here() -> Vec<String> {
+    let all = patina_slide::locations::all();
+    all.iter().map(|l| l.name.clone()).collect()
+}
+
+/// The detectors and encoders that can run here.
+pub(crate) fn detectors_here(detectors: &[Arc<dyn Detector>], models: &[PathBuf]) -> Vec<String> {
+    let ready = detectors.iter().filter(|d| d.available().is_ok());
+    let ids = ready.map(|d| d.id().to_owned());
+    ids.chain(crate::steps::encoders(models)).collect()
 }
 
 /// `patina-server worker ...`.
@@ -555,6 +582,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
     let mut spool = PathBuf::from("patina-spool");
     let mut max_jobs = 4usize;
     let mut exe = None;
+    let mut stay = None;
     let mut device = None;
     if args.first().map(String::as_str) == Some("exec") {
         return match (args.get(1).map(String::as_str), args.get(2)) {
@@ -601,6 +629,12 @@ pub fn main(args: &[String]) -> Result<(), String> {
                     .parse()
                     .map_err(|_| "--max-jobs takes a whole number".to_owned())?;
             }
+            "--stay" => {
+                let minutes: u64 = value()?
+                    .parse()
+                    .map_err(|_| "--stay takes whole minutes".to_owned())?;
+                stay = Some(Duration::from_secs(minutes * 60));
+            }
             "--exe" => exe = Some(PathBuf::from(value()?)),
             "--device" => device = Some(value()?),
             other => return Err(format!("unknown option {other}\n\n{USAGE}")),
@@ -612,11 +646,19 @@ pub fn main(args: &[String]) -> Result<(), String> {
     }
     let storage = storage.ok_or_else(|| format!("--storage is needed\n\n{USAGE}"))?;
     // The device is opened here, before any job, so a worker asked for a
-    // GPU it cannot use stops at once rather than fail every job.
-    if let Some(d) = &device {
-        patina_analysis::device::choose(d)?;
-    }
-    let device = patina_analysis::device::describe();
+    // GPU it cannot use stops at once rather than fail every job. With Slurm
+    // it is the batch jobs' device: a login node has no GPU to open.
+    let device = match device {
+        Some(d) if slurm => {
+            patina_analysis::device::parse(&d)?;
+            d
+        }
+        Some(d) => {
+            patina_analysis::device::choose(&d)?;
+            patina_analysis::device::describe()
+        }
+        None => patina_analysis::device::describe(),
+    };
     let token = std::env::var("PATINA_TOKEN")
         .map_err(|_| "set PATINA_TOKEN to the worker account's API token".to_owned())?;
     let locations = patina_slide::locations::load_file(&storage).map_err(|e| e.to_string())?;
@@ -665,6 +707,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
                 storage: std::path::absolute(&storage)
                     .map_err(|e| format!("{}: {e}", storage.display()))?,
                 models: std::path::absolute(&models).ok(),
+                stay,
             };
             Some(if slurm {
                 Launch::Slurm(crate::slurm::SlurmOptions {
@@ -689,19 +732,11 @@ pub fn run(
 ) -> Result<(), String> {
     let client = Client::new(&opts.server, &opts.token, opts.ca_cert.as_deref())?;
     let locations: Vec<String> = if opts.locations.is_empty() {
-        patina_slide::locations::all()
-            .iter()
-            .map(|l| l.name.clone())
-            .collect()
+        locations_here()
     } else {
         opts.locations.clone()
     };
-    let ids: Vec<String> = detectors
-        .iter()
-        .filter(|d| d.available().is_ok())
-        .map(|d| d.id().to_owned())
-        .chain(crate::steps::encoders(&opts.models))
-        .collect();
+    let ids = detectors_here(detectors, &opts.models);
     log::info!(
         "worker {} for {} with locations {locations:?} and detectors {ids:?}",
         opts.name,

@@ -5,8 +5,8 @@ training program, and takes the trained network back as an
 [encoder](compute.md#embedding-slides). The training itself is a Python program
 with PyTorch: yours, a published recipe, or the small one that comes with Patina.
 
-So far this runs on one machine, on brightfield slides, by commands. Starting it
-from the server, on Slurm or in a cloud, comes later.
+It runs on one machine or on several of a Slurm cluster, on brightfield slides, by
+commands. Starting it from the server, or in a cloud, comes later.
 
 ## 1. Freeze a training set
 
@@ -95,6 +95,40 @@ without register tokens. Needs PyTorch and safetensors.
   its own group. It is given next to chance and to the same network before
   training, because colour alone tells many tissues apart. It needs a `group`
   for at least two kinds of slides.
+
+### On several GPUs and machines
+
+On a Slurm cluster, give the same command to `training/train.sbatch`:
+
+```sh
+sbatch --nodes 2 --ntasks-per-node 4 --gpus-per-node h100:4 --cpus-per-task 16 \
+  --time 1-00:00:00 --partition gpu \
+  training/train.sbatch \
+  apptainer exec --nv image.sif \
+  python training/train_dino.py --set set.json --out /shared/run --name my-encoder \
+    --steps 100000 --batch 1024
+```
+
+- **One process for each GPU** (`--ntasks-per-node`). `--batch` is shared out over all of
+  them, so it has to divide evenly, and the model is the same however many there are, but for
+  rounding. Keep to one type of GPU: every step waits for the slowest.
+- **`--out` and the slides** have to be where every machine sees them.
+- **When the time is nearly up**, or Slurm takes the machines back, the program saves and the job
+  goes back in the queue, as often as it takes. It goes on after a machine is lost too, from the
+  last save. Slurm itself waits about two minutes before it runs a job again. `scancel` ends it
+  for good; the same command goes on from there.
+- **Any other error ends the job** on all machines, and it is not tried again.
+- **Is it reading or computing?** Each line of the log has `tiles_a_second` and
+  `part_spent_waiting_for_tiles`. If the second is more than a few hundredths, the GPUs are waiting for
+  slides: give each process more processors, or bring the slides nearer.
+- **On one machine without Slurm**: `torchrun --nproc-per-node 4 training/train_dino.py ...`.
+- **Your own program** can use `train.sbatch` too, if it reads `RANK`, `WORLD_SIZE`, `LOCAL_RANK`,
+  `MASTER_ADDR` and `MASTER_PORT`, as PyTorch's do, and ends with code 75 when it wants
+  to be run again.
+
+This was tried on processors, on a test cluster whose machines are one computer. Several GPUs,
+and a real cluster, have not been tried. First see what yours can do with
+[`compute check`](compute.md#trying-out-a-cluster).
 
 ## 4. Use the model
 

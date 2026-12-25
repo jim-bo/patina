@@ -9,13 +9,13 @@
 
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
-use candle_core::Device;
+use candle_core::{Device, Tensor};
 
 static CHOSEN: OnceLock<Device> = OnceLock::new();
 
-/// Open the device `name` names: `cpu`, `cuda`, `cuda:N`, `metal` or
-/// `metal:N`.
-pub fn open(name: &str) -> Result<Device, String> {
+/// Read a device's name into its kind and number, without opening it: for a
+/// login node, which has no GPU but names the one its jobs use.
+pub fn parse(name: &str) -> Result<(String, usize), String> {
     let name = name.trim().to_ascii_lowercase();
     let (kind, n) = match name.split_once(':') {
         Some((k, n)) => (
@@ -26,14 +26,23 @@ pub fn open(name: &str) -> Result<Device, String> {
         None => (name.clone(), 0),
     };
     match kind.as_str() {
+        "cpu" | "cuda" | "gpu" | "metal" => Ok((kind, n)),
+        _ => Err(format!("device {name}: use cpu, cuda, cuda:N or metal")),
+    }
+}
+
+/// Open the device `name` names: `cpu`, `cuda`, `cuda:N`, `metal` or
+/// `metal:N`.
+pub fn open(name: &str) -> Result<Device, String> {
+    let (kind, n) = parse(name)?;
+    match kind.as_str() {
         "cpu" => Ok(Device::Cpu),
         "cuda" | "gpu" => Device::new_cuda(n).map_err(|e| {
             format!("device {name}: {e} (a CUDA build is made with --features cuda, on a computer with the CUDA toolkit)")
         }),
-        "metal" => Device::new_metal(n).map_err(|e| {
+        _ => Device::new_metal(n).map_err(|e| {
             format!("device {name}: {e} (a Metal build is made with --features metal, on a Mac)")
         }),
-        _ => Err(format!("device {name}: use cpu, cuda, cuda:N or metal")),
     }
 }
 
@@ -81,6 +90,30 @@ fn turn_on(device: &Device) -> Option<MutexGuard<'static, ()>> {
     (!device.is_cpu()).then(|| TURN.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
+/// Multiply two matrices on the device and on the processor, and compare: the
+/// largest difference, which is a rounding error where the device works.
+pub fn try_out() -> Result<f32, String> {
+    let device = device();
+    let product = |d: &Device| -> candle_core::Result<Vec<f32>> {
+        let n = 512;
+        let of = |k: usize| (0..n * n).map(move |i| ((i * k) % 1009) as f32 / 1009.0 - 0.5);
+        let a = Tensor::from_iter(of(7919), d)?.reshape((n, n))?;
+        let b = Tensor::from_iter(of(104_729), d)?.reshape((n, n))?;
+        a.matmul(&b)?.flatten_all()?.to_vec1()
+    };
+    let here = {
+        let _turn = turn();
+        product(&device).map_err(|e| e.to_string())?
+    };
+    let right = product(&Device::Cpu).map_err(|e| e.to_string())?;
+    let apart = here.iter().zip(&right).map(|(a, b)| (a - b).abs());
+    // NaN must not pass for zero.
+    Ok(apart.fold(
+        0.0,
+        |m, d| if d.is_nan() { f32::INFINITY } else { d.max(m) },
+    ))
+}
+
 /// `cpu`, `cuda:0` or `metal:0`, for logs and job records.
 pub fn describe() -> String {
     describe_device(&device())
@@ -108,6 +141,8 @@ mod tests {
     fn names_are_checked() {
         assert!(matches!(open("cpu"), Ok(Device::Cpu)));
         assert!(matches!(open(" CPU "), Ok(Device::Cpu)));
+        assert_eq!(parse("cuda:1"), Ok(("cuda".into(), 1)));
+        assert_eq!(try_out(), Ok(0.0));
         assert!(open("tpu").unwrap_err().contains("use cpu"));
         assert!(open("cuda:x").unwrap_err().contains("whole number"));
         // This build has no CUDA: the error says how to get one.

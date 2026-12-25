@@ -36,6 +36,13 @@ test("everything runs for main, dependencies, CI and files no rule knows", () =>
   }
 });
 
+test("a change to training runs the server's tests, which train a model", () => {
+  for (const file of ["training/train_dino.py", "training/train.sbatch", "scripts/training-test.sh"]) {
+    assert.equal(planned(file).core, "package(=patina-server)", file);
+  }
+  assert.equal(planned("training/README.md").core, "");
+});
+
 test("a change in the core crate runs every crate built on it", () => {
   const p = planned("crates/patina-core/src/lib.rs");
   assert.ok(p.jobs.register && p.jobs.app && p.jobs.wasm);

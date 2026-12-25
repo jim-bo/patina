@@ -14,6 +14,7 @@ step where it stopped. Needs numpy.
 
 import json
 import os
+import signal
 import struct
 import subprocess
 from typing import Iterator, NamedTuple, Optional
@@ -71,7 +72,16 @@ class Tiles:
         env = dict(os.environ)
         if threads:
             env["RAYON_NUM_THREADS"] = str(threads)
-        self._process = subprocess.Popen(command, stdout=subprocess.PIPE, env=env)
+        # A signal that tells the training to stop in good order must not stop
+        # the reader first: Ctrl-C reaches a whole session, and Slurm's SIGTERM
+        # every process of the job. The reader ends when nobody reads.
+        self._process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            env=env,
+            start_new_session=True,
+            preexec_fn=lambda: signal.signal(signal.SIGTERM, signal.SIG_IGN),
+        )
         head = self._process.stdout.readline()
         if not head:
             raise RuntimeError(f"patina-server stopped with code {self._process.wait()}")
@@ -100,7 +110,7 @@ class Tiles:
     def close(self) -> None:
         """Stop reading. The process ends when its output is closed."""
         self._process.stdout.close()
-        self._process.terminate()
+        self._process.kill()
         self._process.wait()
 
     def __enter__(self) -> "Tiles":

@@ -45,6 +45,8 @@ export const RULES = [
   { match: /^docs\/openapi\.json$/, needs: ["patina-server"] },
   // Data compiled into the crates, or read by their tests.
   { match: /^catalog\//, needs: ["patina-core", "patina-catalog", "worker"] },
+  // Training runs patina-server, on the Slurm cluster its tests start.
+  { match: /^(training\/.*\.(py|sbatch)|scripts\/training-test\.sh)$/, needs: ["patina-server"] },
   { match: /^workflows\//, needs: ["patina-core", "patina-app"] },
   { match: /^guides\//, needs: ["patina-app", "patina-server", "worker"] },
   { match: /^packaging\/icons\//, needs: ["patina-app"] },
