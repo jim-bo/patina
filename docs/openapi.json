@@ -2269,7 +2269,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "The detectors this server can run, with their parameters",
+        "summary": "The detectors this server can run, with their parameters, and how much the caller may run them",
         "operationId": "list_detectors",
         "responses": {
           "200": {
@@ -2458,6 +2458,26 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The day's runs are used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No machine could be started",
             "content": {
               "application/json": {
                 "schema": {

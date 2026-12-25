@@ -262,7 +262,22 @@ const LONG_NAME = "jo.withquitealongname@pathologydepartment.example.org";
 async function startAccounts() {
   const dir = mkdtempSync(join(tmpdir(), "patina-accounts-"));
   writeFileSync(join(dir, "proxy.secret"), SECRET);
-  writeFileSync(join(dir, "server.toml"), `[server]\ntrusted_proxy = "worker"\nproxy_secret_file = ${JSON.stringify(join(dir, "proxy.secret"))}\n[limits]\npersonal_groups = true\nmax_projects_per_user = 5\nanalysis_admins_only = true\n`);
+  const machines = "machines-".padEnd(40, "x");
+  writeFileSync(join(dir, "machines.secret"), machines);
+  // Google Cloud, which starts a machine for each run of cell detection.
+  const google = createServer(async (req, res) => {
+    if (req.url === "/token") return res.end('{"access_token":"t"}');
+    let body = "";
+    for await (const part of req) body += part;
+    const [{ value }] = JSON.parse(body).overrides.containerOverrides[0].env;
+    const machine = spawn(bin, ["worker", "exec"], { stdio: "inherit", env: { ...process.env, PATINA_JOB: value, PATINA_SERVER: `http://127.0.0.1:${accountsPort}`, PATINA_WORKER_NAME: "detect", PATINA_TOKEN: machines, PATINA_PROXY_SECRET: SECRET } });
+    process.on("exit", () => machine.kill());
+    res.end("{}");
+  });
+  await new Promise((ok) => google.listen(0, "127.0.0.1", ok));
+  process.on("exit", () => google.close());
+  const api = `http://127.0.0.1:${google.address().port}`;
+  writeFileSync(join(dir, "server.toml"), `[server]\ntrusted_proxy = "worker"\nproxy_secret_file = ${JSON.stringify(join(dir, "proxy.secret"))}\n[limits]\npersonal_groups = true\nmax_projects_per_user = 5\nanalysis_admins_only = true\n[limits.detection]\nmax_area_mm2 = 1\nruns_per_day = 2\nruns_per_day_everyone = 50\n[jobs]\ntoken_file = ${JSON.stringify(join(dir, "machines.secret"))}\n[jobs.cloud_run]\njob = "projects/p/locations/r/jobs/cells"\napi = "${api}"\ntoken_url = "${api}/token"\n`);
   execFileSync(bin, ["--data", dir, "user", "add", LONG_NAME], { env: { ...process.env, PATINA_PASSWORD: PASSWORD }, stdio: "inherit" });
   const accounts = spawn(bin, ["--data", dir, "--addr", `127.0.0.1:${accountsPort}`, "--https-proxy"], { stdio: ["ignore", "pipe", "inherit"] });
   process.on("exit", () => accounts.kill());
@@ -869,6 +884,48 @@ try {
         await page.locator(".notes .note").getByText("Ask about this edge").waitFor({ timeout: 60000 });
         await shot(page, `accounts-note${tag}`);
       } else check(false, `nowhere to write a note${tag}`);
+
+      // Find cells in an area they drew: not in one that is too large, and
+      // as often as a day allows. The cells are kept, and Undo takes them off.
+      const pick = (id) => page.evaluate((id) => window.patina.run("objects.select", { ids: [id] }), id);
+      const cells = () => page.evaluate(() => window.patina.page().slide.detections);
+      const task = async (name) => page.locator(phone ? "nav.dock" : 'nav[aria-label="Task"]').getByRole("button", { name }).click();
+      await waitFor(page, () => window.patina?.page?.()?.slide);
+      await page.evaluate(() => window.patina.run("objects.select", { ids: [] }));
+      await task(/Cells/);
+      const find = page.getByRole("button", { name: "Find cells in the selected area" });
+      const left = phone ? "1 run left today." : "2 runs left today.";
+      await page.getByText(left).waitFor({ timeout: 10000 });
+      await page.getByRole("button", { name: "Draw an area" }).waitFor({ timeout: 5000 });
+      check(!(await page.getByRole("button", { name: "Whole slide", exact: true }).count()), "the whole slide is offered");
+      await shot(page, `accounts-cells-none${tag}`);
+      await pick(mineId);
+      await page.getByText(/Draw a smaller one/).waitFor({ timeout: 5000 });
+      check(await find.isDisabled(), "an area that is too large can be used");
+      await shot(page, `accounts-cells-large${tag}`);
+      await page.evaluate(() => window.patina.run("objects.add", { rectangle: [3000, 3000, 1500, 1200], name: "Small" }));
+      const small = await waitFor(page, async ([p, s]) => (await (await fetch(`/api/v1/projects/${p}/slides/${s}/annotations`)).json()).features.features.find((f) => f.properties.name === "Small")?.id, [place.project, place.slide]);
+      await page.getByText("An agent Add rectangle").waitFor({ timeout: 5000 }).catch(() => check(false, "the note runs the agent's name into what it did"));
+      await pick(small);
+      await fits("the Cells card");
+      await find.click();
+      await page.getByText("Getting ready").waitFor({ timeout: 10000 }).catch(() => check(false, `nothing says that cells are being looked for${tag}`));
+      await shot(page, `accounts-cells-busy${tag}`);
+      await waitFor(page, () => window.patina.page().slide.detections > 0, undefined, 60000);
+      await page.waitForTimeout(1000);
+      await shot(page, `accounts-cells-found${tag}`);
+      const count = await cells();
+      const kept = () => page.evaluate(async ([p, s]) => (await (await fetch(`/api/v1/projects/${p}/slides/${s}/detections/summary`)).json()).count, [place.project, place.slide]);
+      check((await kept()) === count, `${count} cells show and ${await kept()} are kept`);
+      if (phone) {
+        await page.getByText("Today's runs are used up.").waitFor({ timeout: 10000 });
+        check(await find.isDisabled(), "a run can be started with none left");
+      }
+      await page.evaluate(() => window.patina.run("edit.undo"));
+      await waitFor(page, () => window.patina.page().slide.detections === 0, undefined, 20000);
+      await waitFor(page, async ([p, s]) => !(await (await fetch(`/api/v1/projects/${p}/slides/${s}/detections/summary`)).json()).count, [place.project, place.slide], 20000);
+      await page.evaluate((id) => window.patina.run("objects.select", { ids: [id] }).then(() => window.patina.run("edit.delete")), small);
+      await waitFor(page, async ([p, s]) => (await (await fetch(`/api/v1/projects/${p}/slides/${s}/annotations`)).json()).features.features.length === 2, [place.project, place.slide], 20000);
 
       // The same slide in the catalog is still to look at only, and can be
       // added from the viewer.

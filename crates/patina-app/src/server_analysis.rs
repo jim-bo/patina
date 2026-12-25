@@ -87,8 +87,11 @@ pub fn detectors(store: &ServerStore) -> Result<Vec<Arc<dyn Detector>>, String> 
         .collect())
 }
 
-/// How often a running job's status is fetched, in seconds.
-pub const POLL_SECS: f64 = 0.5;
+/// How often a running job's status is fetched, in seconds, when it has run
+/// for `seconds`: a job of a minute need not be asked after twice a second.
+pub fn poll_secs(seconds: f64) -> f64 {
+    if seconds < 10.0 { 0.5 } else { 2.0 }
+}
 
 /// A job running on the server for the open slide.
 pub struct ServerJob {
@@ -132,7 +135,7 @@ impl ServerJob {
         if self.status.finished() {
             return true;
         }
-        if now - self.polled < POLL_SECS {
+        if now - self.polled < poll_secs(self.status.seconds) {
             return false;
         }
         self.polled = now;

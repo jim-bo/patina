@@ -21,13 +21,17 @@ const PATIENCE_MS = 60_000;
 /** What of their own projects a person may change, as [method, the path
  * after the project]. Anything not here is refused, above all the server's
  * ways to add a slide by its address: slides come from this site's catalog
- * only (FROM_CATALOG). Detection, workflows and uploads are not offered. */
+ * only (FROM_CATALOG). Cell detection is the server's to allow and to limit
+ * ([limits.detection] in docs/server.md); taking its cells off again, or
+ * giving them classes, sends the cells. Workflows and uploads are not
+ * offered. */
 const CHANGES = [
   ["PATCH DELETE", /^$/],
   ["POST", /^\/slides\/(query|remove)$/],
   ["PATCH", /^\/slides\/[^/]+$/],
   ["PUT", /^\/slides\/[^/]+\/(annotations|thumbnail)$/],
-  ["POST", /^\/slides\/[^/]+\/(notes|opened)$/],
+  ["POST", /^\/slides\/[^/]+\/(notes|opened|analysis)$/],
+  ["PUT DELETE", /^\/slides\/[^/]+\/detections$/],
   ["PUT", /^\/display$/],
   ["POST PUT DELETE", /^\/findings(\/[^/]+)?$/],
   ["POST PATCH DELETE", /^\/datasets(\/[^/]+(\/(link|unlink))?)?$/],
@@ -44,6 +48,13 @@ const FROM_CATALOG = "/slides/from-catalog";
 const AT_ONCE = 20;
 const SIGNING_IN = /^\/api\/v1\/auth\/oidc\/(callback|[A-Za-z0-9_-]+\/authorize)$/;
 const ABOUT_ME = /^\/api\/v1\/(me|home|my-work|terms|terms\/accept)$/;
+/** Which cell detectors there are and how much the person may run them, and
+ * how a run gets on or that it should stop: the server answers people about
+ * their own runs only. */
+const DETECTION = [
+  ["GET", /^\/api\/v1\/(analysis\/detectors|jobs\/[^/]+)$/],
+  ["POST", /^\/api\/v1\/jobs\/[^/]+\/cancel$/],
+];
 const PROJECT = /^\/api\/v1\/projects\/([^/]+)(\/.*)?$/;
 
 export const accountsOn = (env) => !!(env.ACCOUNTS_ORIGIN && env.ACCOUNTS_SECRET);
@@ -177,7 +188,7 @@ export async function accounts(request, env, path, site) {
   const read = request.method === "GET" || request.method === "HEAD";
   if (path === "/api/v1/server" && read) return server(request, env, () => site.published(path));
   if (!signedIn(request)) return null;
-  if (ABOUT_ME.test(path)) return pass(request, env);
+  if (ABOUT_ME.test(path) || DETECTION.some(([method, what]) => method === request.method && what.test(path))) return pass(request, env);
   if (path === "/api/v1/projects") return read ? projects(request, env, () => site.published(path)) : pass(request, env);
   const [, id, rest = ""] = path.match(PROJECT) ?? [];
   if (!id || (await site.isPublic(decodeURIComponent(id)))) return null;

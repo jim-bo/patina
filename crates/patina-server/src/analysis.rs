@@ -289,17 +289,27 @@ pub fn detector_json(d: &dyn Detector) -> Value {
     get,
     path = "/api/v1/analysis/detectors",
     tag = "jobs",
-    summary = "The detectors this server can run, with their parameters",
+    summary = "The detectors this server can run, with their parameters, and how much the caller may run them",
     responses((status = 200, body = serde_json::Value), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
-pub(crate) async fn list_detectors(State(st): St, _c: Caller) -> ApiResult<Json<Value>> {
+pub(crate) async fn list_detectors(State(st): St, c: Caller) -> ApiResult<Json<Value>> {
+    let limits = &st.config().limits;
+    // Whether the caller may use them, and how much.
+    let mut detection = json!({
+        "open": limits.detection.is_some() || !limits.analysis_admins_only || c.user.admin,
+    });
+    if let Some(l) = &limits.detection {
+        detection["max_area_mm2"] = json!((l.max_area_mm2 > 0.0).then_some(l.max_area_mm2));
+        detection["runs_per_day"] = json!((l.runs_per_day > 0).then_some(l.runs_per_day));
+        detection["runs_left"] = json!(st.runs_left(l, &c.user.login).await?);
+    }
     let list = blocking_api(move || {
         st.notice_new_models();
         Ok(st.detectors())
     })
     .await?;
     let list: Vec<Value> = list.iter().map(|d| detector_json(d.as_ref())).collect();
-    Ok(Json(json!({ "detectors": list })))
+    Ok(Json(json!({ "detectors": list, "detection": detection })))
 }
 
 #[utoipa::path(
@@ -422,7 +432,7 @@ pub(crate) async fn download_models(
     summary = "Run detection or measuring on a slide in a background job",
     params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
     request_body = serde_json::Value,
-    responses((status = 200, body = JobStatus), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+    responses((status = 200, body = JobStatus), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody), (status = 429, description = "The day's runs are used up", body = ErrorBody), (status = 503, description = "No machine could be started", body = ErrorBody))
 )]
 pub(crate) async fn start_analysis(
     State(st): St,
@@ -430,10 +440,15 @@ pub(crate) async fn start_analysis(
     UrlPath((p, s)): UrlPath<(String, String)>,
     Json(body): Json<Value>,
 ) -> ApiResult<Json<JobStatus>> {
-    if st.config().limits.analysis_admins_only && !c.user.admin {
-        return Err(ApiError::forbidden(
-            "Cell detection and measuring are not open to everyone on this server",
-        ));
+    let kind = body["kind"].as_str().unwrap_or("detect");
+    let limits = (kind == "detect")
+        .then_some(st.config().limits.detection.as_ref())
+        .flatten();
+    if limits.is_none() && st.config().limits.analysis_admins_only && !c.user.admin {
+        return Err(ApiError::forbidden(match kind {
+            "measure" => "Measuring cells is not open to everyone on this server",
+            _ => "Cell detection is not open to everyone on this server",
+        }));
     }
     let (_, access, h) = st.visible(&c.user, &p).await?;
     access
@@ -443,7 +458,7 @@ pub(crate) async fn start_analysis(
     let rec = h.store.get_slide(&p_id(&h), &s).await?;
     let info = rec.apply_to(source.info());
     let params = body.get("params").cloned().unwrap_or_else(|| json!({}));
-    let kind = body["kind"].as_str().unwrap_or("detect");
+    let mut on_cloud = false;
     let (spec, work): (JobSpec, Option<crate::jobs::Work>) = match kind {
         "detect" => {
             let id = body["detector"]
@@ -451,6 +466,14 @@ pub(crate) async fn start_analysis(
                 .ok_or_else(|| ApiError::bad("detector is required (see list_detectors)"))?;
             let location = patina_slide::locations::name_in(&rec.uri).map(str::to_owned);
             let (on_worker, placement) = place(&st, &rec.uri, id).await?;
+            // A slide that no worker is near, on a server that starts a
+            // machine for each run.
+            on_cloud = !on_worker && location.is_none() && st.config().jobs.cloud_run.is_some();
+            let placement = if on_cloud {
+                "on a machine started for it".to_owned()
+            } else {
+                placement
+            };
             // On a worker near the data, the worker has the models, so the
             // server need not.
             let det = match st.detector(id) {
@@ -494,6 +517,10 @@ pub(crate) async fn start_analysis(
             if region.width() <= 0.0 || region.height() <= 0.0 {
                 return Err(ApiError::bad("the region is empty"));
             }
+            if let Some(l) = limits {
+                l.check_area(region.width(), region.height(), info.microns_per_pixel)
+                    .map_err(ApiError::bad)?;
+            }
             let spec = JobSpec {
                 kind: "detect".into(),
                 user: c.user.login.clone(),
@@ -512,7 +539,7 @@ pub(crate) async fn start_analysis(
                 })),
             };
             let work = match det {
-                Some(det) if !on_worker => Some(detect_work(
+                Some(det) if !on_worker && !on_cloud => Some(detect_work(
                     st.clone(),
                     c.user.clone(),
                     p.clone(),
@@ -582,8 +609,22 @@ pub(crate) async fn start_analysis(
         "region": spec.region.as_ref().map(|r| r.bounds), "params": body.get("params"),
         "location": spec.location,
     });
+    // Last, so that what is refused doesn't count.
+    let counted = match limits {
+        Some(l) => Some(st.count_run(l, &c.user.login).await?),
+        None => None,
+    };
     let job = match work {
         Some(work) => st.jobs.submit(spec, work),
+        None if on_cloud => match start_machine(&st, spec).await {
+            Ok(job) => job,
+            Err(e) => {
+                if let Some(ids) = &counted {
+                    st.give_run_back(ids).await;
+                }
+                return Err(e);
+            }
+        },
         None => st.jobs.submit_remote(spec),
     };
     let mut detail = detail;
@@ -591,6 +632,28 @@ pub(crate) async fn start_analysis(
     st.audit(&c.user, "analysis_start", Some(&p), Some(&s), detail)
         .await;
     Ok(Json(job.status()))
+}
+
+/// List a job and start the machine that runs it ([`crate::cloud_run`]).
+async fn start_machine(st: &Arc<Server>, spec: JobSpec) -> ApiResult<Arc<Job>> {
+    use crate::cloud_run::{LOGIN, NAME, START};
+    let run = st.config().jobs.cloud_run.clone();
+    let run = run.ok_or_else(|| ApiError::internal("no [jobs.cloud_run]"))?;
+    let started = st.jobs.run(move |jobs| {
+        let worker = format!("{LOGIN}/{NAME}");
+        let job = jobs.submit_to(spec, &worker, START);
+        run.start(&job.id).map(|()| job.clone()).map_err(|e| {
+            log::error!("job {}: {e}", job.id);
+            let why = "No machine could be started to find the cells. Try again in a few minutes";
+            if let Err(e) = jobs.complete(&job.id, &worker, Err(why.into())) {
+                log::warn!("job {}: {e}", job.id);
+            }
+            why
+        })
+    });
+    started
+        .await
+        .map_err(|why| ApiError::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, why))
 }
 
 /// Where detection with `detector` on the slide at `uri` runs: on a worker

@@ -431,6 +431,8 @@ pub fn exec_job(id: &str) -> Result<(), String> {
     let storage = match (var("PATINA_STORAGE"), var("PATINA_STORAGE_TOML")) {
         (Some(f), _) => json!({ "file": f }),
         (None, Some(t)) => json!({ "toml": t }),
+        // Enough for a slide streamed from a public address.
+        (None, None) if got["job"]["location"].is_null() => json!({ "toml": "" }),
         (None, None) => {
             let e = "neither PATINA_STORAGE nor PATINA_STORAGE_TOML is set".to_owned();
             fail(&client, &name, id, &e);

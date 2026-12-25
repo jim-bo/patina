@@ -203,6 +203,9 @@ pub struct Server {
     pub access: Option<Arc<crate::access_log::AccessLog>>,
     /// With `trusted_proxy = "worker"`, what the site in front must send.
     pub(crate) proxy: Option<crate::limits::ProxySecret>,
+    /// The hash of the token of the machines started for a job
+    /// (`[jobs] token_file`).
+    pub(crate) machines: Option<String>,
     cfg: Config,
     contents: Arc<dyn ProjectContents>,
     /// What every copy of the server has to know for a while: one-time
@@ -316,6 +319,7 @@ impl Server {
             .with_local_docs(cfg.docs_dir.is_some());
         check_sign_in_order(&cfg).map_err(PatinaError::Backend)?;
         let proxy = crate::limits::ProxySecret::from_config(&cfg).map_err(PatinaError::Backend)?;
+        let machines = cfg.jobs.machines_token().map_err(PatinaError::Backend)?;
         crate::compute::check(&cfg.jobs.compute).map_err(PatinaError::Backend)?;
         let (db, contents) = (stores.db()?, stores.contents()?);
         let jobs = open_jobs(cfg.analysis_workers.max(1), stores, short_term.clone());
@@ -329,6 +333,7 @@ impl Server {
         let mut s = Self::with_db(cfg, db, contents, jobs, short_term, sso, site);
         s.access = access;
         s.proxy = proxy;
+        s.machines = machines;
         s.dicom.set(&s.cfg, stores.archive());
         crate::sync::wait(async {
             if s.db.images_are_new().await {
@@ -699,6 +704,7 @@ impl Server {
         let s = Self {
             access: None,
             proxy: None,
+            machines: None,
             jobs: Arc::new(jobs),
             throttle: crate::throttle::Throttle::new(
                 cfg.auth.rate_limit.clone(),

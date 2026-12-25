@@ -93,6 +93,9 @@ pub const MAX_ATTEMPTS: u32 = 3;
 /// What a server restart says about a job it could not start again.
 pub const INTERRUPTED: &str = "The server stopped before this job finished. Start it again.";
 
+/// What is said when the machine started for a job never reported or stopped.
+pub const GONE: &str = "The machine it ran on stopped before it finished. Start it again.";
+
 /// The work itself: runs on a worker thread, reports to the progress, and
 /// returns what it produced (shown as the job's `result`).
 pub type Work = Box<dyn FnOnce(&Progress) -> Result<Value, String> + Send>;
@@ -758,6 +761,25 @@ impl Jobs {
         self.new_job(spec, true, &message)
     }
 
+    /// List a job that `worker` has from the start, because a machine is being
+    /// started for it alone. It has `starting` to report for the first time;
+    /// after that it is like any worker, but nobody else gets the job if it
+    /// stops.
+    pub fn submit_to(&self, spec: JobSpec, worker: &str, starting: Duration) -> Arc<Job> {
+        debug_assert!(spec.location.is_none(), "a job others may claim");
+        let job = self.new_job(spec, true, "Starting a machine for it");
+        {
+            let mut st = job.state.locked();
+            st.state = "running";
+            st.started = Some(Instant::now());
+            st.worker = Some(worker.to_owned());
+            st.lease = Some(Instant::now() + starting);
+            st.attempts = 1;
+        }
+        self.save_if_first(&job);
+        job
+    }
+
     pub fn set_on_finish(&self, f: Arc<dyn Fn(&Job) + Send + Sync>) {
         *self.on_finish.locked() = Some(f);
     }
@@ -907,6 +929,12 @@ impl Jobs {
             };
             if job.progress.cancelled() {
                 finish(&job, now, Err(CANCELLED.into()));
+                if self.save_if_first(&job) {
+                    self.tell_finished(&job);
+                }
+            } else if job.spec.location.is_none() {
+                // Its machine was for this job only ([`Self::submit_to`]).
+                finish(&job, now, Err(GONE.into()));
                 if self.save_if_first(&job) {
                     self.tell_finished(&job);
                 }
@@ -1319,6 +1347,30 @@ pub(crate) fn short_random() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_machine_that_never_reports_loses_its_job_for_good() {
+        let jobs = Arc::new(Jobs::new(1));
+        let spec = || JobSpec {
+            kind: "detect".into(),
+            ..Default::default()
+        };
+        let lost = jobs.submit_to(spec(), "cloud/x", Duration::ZERO);
+        let kept = jobs.submit_to(spec(), "cloud/x", Duration::from_secs(60));
+        assert!(!jobs.report(&kept.id, "cloud/x", 1, 2, None).unwrap());
+        let s = jobs.get(&lost.id).unwrap().status();
+        assert_eq!(
+            (s.state.as_str(), s.error.as_deref()),
+            ("failed", Some(GONE))
+        );
+        assert!(jobs.report(&lost.id, "cloud/x", 1, 2, None).is_err());
+        assert_eq!(jobs.get(&kept.id).unwrap().status().state, "running");
+        // No worker is given either, whatever it says it reaches.
+        assert!(
+            jobs.claim("w", &[String::new()], &[], &[], None, None)
+                .is_none()
+        );
+    }
 
     fn outcome(job: &Job) -> JobStatus {
         // Up to 30 s: a job that panics waits on its backtrace being

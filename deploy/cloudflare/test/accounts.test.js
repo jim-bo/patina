@@ -134,6 +134,33 @@ test("their own projects are the server's, the site's own are not", async () => 
   assert.deepEqual(asked, []);
 });
 
+test("finding cells in one's own project is the server's to allow", async () => {
+  const init = { cookie: COOKIE, headers: { "x-patina-csrf": "1" } };
+  for (const [method, path] of [
+    ["GET", "/api/v1/analysis/detectors"],
+    ["POST", "/api/v1/projects/mine/slides/s/analysis"],
+    ["GET", "/api/v1/jobs/j1-ab"],
+    ["POST", "/api/v1/jobs/j1-ab/cancel"],
+    ["PUT", "/api/v1/projects/mine/slides/s/detections"],
+    ["DELETE", "/api/v1/projects/mine/slides/s/detections"],
+  ]) {
+    asked = [];
+    assert.equal((await ask(path, { ...init, method })).status, 200, path);
+    assert.deepEqual(paths(), [path]);
+  }
+  // Not on the site's own slides, not everyone's runs, and not without a
+  // session.
+  asked = [];
+  assert.equal((await ask("/api/v1/projects/p1/slides/s/analysis", { ...init, method: "POST" })).status, 405);
+  assert.equal((await ask("/api/v1/projects/p1/slides/s/detections", { ...init, method: "PUT" })).status, 405);
+  await ask("/api/v1/jobs", init);
+  await ask("/api/v1/worker/jobs/j1-ab/detections", { ...init, method: "POST" });
+  await ask("/api/v1/analysis/models/download", { ...init, method: "POST" });
+  await ask("/api/v1/jobs/j1-ab");
+  await ask("/api/v1/analysis/detectors");
+  assert.deepEqual(asked, []);
+});
+
 test("nothing else of the server can be reached", async () => {
   for (const [path, method] of [
     ["/mcp", "POST"],
@@ -292,8 +319,6 @@ test("a slide can't be added by its address, nor work started", async () => {
     ["POST", "/catalog/one/load"],
     ["POST", "/dicomweb/idc"],
     ["POST", "/dicomweb/studies"],
-    ["POST", "/slides/s/analysis"],
-    ["PUT", "/slides/s/detections"],
     ["PUT", "/phi"],
     ["POST", "/workflows"],
     ["GET", "/slides/s/tiles/0/0/0"],
