@@ -1,0 +1,106 @@
+# Training networks on your slides
+
+Patina prepares slides for training an image network, feeds the tiles to the
+training program, and takes the trained network back as an
+[encoder](compute.md#embedding-slides). The training itself is a Python program
+with PyTorch: yours, a published recipe, or the small one that comes with Patina.
+
+So far this runs on one machine, on brightfield slides, by commands. Starting it
+from the server, on Slurm or in a cloud, comes later.
+
+## 1. Freeze a training set
+
+List the slides in a CSV file:
+
+```csv
+uri,id,patient,group,data,held_out
+loc://archive/a.svs,a,P1,artery,deidentified,no
+loc://archive/b.svs,b,P2,pancreas,deidentified,yes
+```
+
+Only `uri` is needed: a file, from the list's folder, or a
+[slide address](storage.md).
+
+```sh
+patina-server training-set --slides list.csv --out set.json --storage storage.toml
+```
+
+- **Tissue** is found on every slide and cut into tiles of 224 pixels at 0.5 microns
+  per pixel (`--tile`, `--pixel-size`). Tiles that are less than a quarter tissue
+  are left out (`--min-tissue`).
+- **Patients are held out whole**, a tenth of them (`--held-out`). The choice goes by
+  the patient's name in the list alone, so adding slides later moves nobody from
+  one side to the other, unless the set is so small that a side would be empty.
+  A `held_out` column decides it instead, as published test sets do. Fill in
+  `patient`: a slide without one counts as a patient of its own.
+- **The set has an id** that follows from what is in it. The same slides stored
+  elsewhere are the same set. Patina refuses a set that was changed by hand.
+- **Its data tag** is the strictest of its slides'. A plain file whose `data` is
+  empty counts as identified. See [where data may go](compute.md#where-data-may-go).
+
+The file holds the names from your list and the slides' addresses. Keep it as
+safely as the list.
+
+## 2. Read the tiles
+
+```python
+from patina_tiles import Tiles   # training/patina_tiles.py, needs numpy
+
+with Tiles("set.json", balance="groups", seed=1, start=step * batch) as tiles:
+    for tile in tiles:
+        tile.pixels      # height x width x 3, or None with tile.error
+```
+
+- **Any slide Patina opens** can be read, at the set's microns per pixel, whatever
+  the scanner's.
+- **`balance`** draws `tiles`, `slides` or `groups` equally often. Nothing comes a
+  second time before all others of its kind came once.
+- **The order can be worked out for any step.** To go on after a stop, start at the
+  step where it stopped: there is nothing else to save.
+- **Several GPUs** each get their own part with `rank` and `world`. `start` counts over
+  all of them, so a run can go on with another number of GPUs.
+- **A tile that can't be read** comes with the reason instead of ending the run.
+- **`held_out=True`** gives the held-out tiles, each once.
+
+It starts `patina-server training-tiles`, which has to be on the `PATH`, or named
+in `PATINA_SERVER_PROGRAM`.
+
+Patina's [data rules](compute.md#where-data-may-go) are kept by the server when it
+hands out jobs. These commands are run by you, without a server, so where they
+run is up to you, and reading the slides is not in the movement log.
+
+## 3. Train
+
+```sh
+python training/train_dino.py --set set.json --out run --name my-encoder \
+  --steps 10000 --batch 64
+```
+
+This small trainer teaches a DINOv2-shaped network by self-distillation (DINO). It
+proves the way from slides to a model. **It is not a recipe for a foundation
+model, and it has not yet made a useful one.** In a first try, 800 steps on 832 tiles
+of three people, it told artery from pancreas in two other people no better
+(51%) than untrained networks (51 to 58%). DINOv2 small as published got 92% on the same
+tiles. `--init` starts from published DINOv2 weights
+without register tokens. Needs PyTorch and safetensors.
+
+- **Stopping is safe.** The state is saved every 100 steps, and at once on SIGTERM,
+  which Slurm sends before it takes a machine back. The program then ends with
+  code 75; the same command goes on. On processors the result is the same as
+  without the stop, bit for bit.
+- **The score** is how often a held-out tile's ten nearest training tiles vote for
+  its own group. It is given next to chance and to the same network before
+  training, because colour alone tells many tissues apart. It needs a `group`
+  for at least two kinds of slides.
+
+## 4. Use the model
+
+Copy the two files in `run/model/` into Patina's models folder, on the server and
+on the workers. The model is then an encoder for the step `embed`: give its name as
+`detector`, and the `pixel_size_um` it was trained at. `GET /api/v1/analysis/detectors`, and
+`list_detectors` for agents, show how it was made: the training set's id and data
+tag, the recipe and its checksum, the settings and the scores.
+
+A model trained on patient data should be treated as patient data until someone
+has decided otherwise. Its data tag says so, but Patina doesn't stop you from
+copying the files.

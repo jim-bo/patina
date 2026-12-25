@@ -34,7 +34,9 @@ pub mod detect;
 pub mod detect_cellpose;
 pub mod device;
 pub mod dinov2;
+pub mod embed;
 pub mod fetch;
+pub mod hdf5;
 pub mod image;
 pub mod measure;
 pub mod memory;
@@ -43,6 +45,7 @@ pub mod net;
 pub mod stardist;
 pub mod stardist_net;
 pub mod threshold;
+pub mod training;
 
 pub use detect::StarDistDetector;
 pub use detect_cellpose::CellposeDetector;

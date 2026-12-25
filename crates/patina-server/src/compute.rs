@@ -24,12 +24,14 @@
 //!
 //! A worker says which target it serves (`worker --target NAME`). It is
 //! handed a job only if the target reaches the job's location, allows the
-//! location's data class, and no better ranked target that could run the
+//! data's tag ([`crate::governance`]), and no better ranked target that could run the
 //! job is live (unless the job has waited longer than that target's
 //! `overflow_after`). A job on a location that no target may run is
 //! refused at the start, rather than left waiting or moved.
 
 use serde::Deserialize;
+
+use crate::governance::{Class, Tag};
 
 /// One `[[jobs.compute]]` table.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -46,8 +48,8 @@ pub struct ComputeTarget {
     /// Storage locations it reaches; empty for whichever its workers name.
     #[serde(default)]
     pub reaches: Vec<String>,
-    /// Data classes it may touch; left out for any. A location with no
-    /// data class is only run on targets that leave this out.
+    /// Data classes it may touch, and `sensitive` if it may touch sensitive
+    /// data of them; left out for public data only.
     #[serde(default)]
     pub allows: Option<Vec<String>>,
     /// Lower is tried first.
@@ -59,31 +61,40 @@ pub struct ComputeTarget {
     pub overflow_after: Option<u64>,
 }
 
-/// The data classes a storage location can have.
-const CLASSES: [&str; 4] = ["identified", "limited", "deidentified", "public"];
+/// In `allows`, beside the data classes.
+const SENSITIVE: &str = "sensitive";
 
 fn one() -> u32 {
     1
 }
 
 impl ComputeTarget {
-    /// Whether it may run jobs on `location` (by name).
-    pub fn may_run(&self, location: &str) -> bool {
+    /// Whether it may touch data tagged `tag`.
+    pub fn may_touch(&self, tag: Tag) -> bool {
+        match &self.allows {
+            Some(allowed) => allows(allowed, tag),
+            None => tag.class == Class::Public && !tag.sensitive,
+        }
+    }
+
+    /// Whether it may run jobs on data tagged `tag` in `location` (by name).
+    pub fn may_run(&self, location: &str, tag: Tag) -> bool {
         if !self.reaches.is_empty() && !self.reaches.iter().any(|r| r == location) {
             return false;
         }
-        match &self.allows {
-            None => true,
-            Some(allowed) => patina_slide::locations::get(location)
-                .and_then(|l| l.data_class.clone())
-                .is_some_and(|c| allowed.contains(&c)),
-        }
+        self.may_touch(tag)
     }
 
     /// Whether `account` may serve it.
     pub fn admits(&self, account: &str) -> bool {
         self.accounts.is_empty() || self.accounts.iter().any(|a| a == account)
     }
+}
+
+/// Whether a list of data classes, and `sensitive`, takes data tagged `tag`.
+pub fn allows(list: &[String], tag: Tag) -> bool {
+    let has = |what: &str| list.iter().any(|a| a == what);
+    has(tag.class.name()) && (!tag.sensitive || has(SENSITIVE))
 }
 
 /// Check the targets: names unique and not empty.
@@ -100,11 +111,11 @@ pub fn check(targets: &[ComputeTarget]) -> Result<(), String> {
             ));
         }
         for c in t.allows.iter().flatten() {
-            if !CLASSES.contains(&c.as_str()) {
+            if c != SENSITIVE && Class::parse(c).is_none() {
                 return Err(format!(
-                    "[[jobs.compute]] {}: allows {c:?}, which is not {}",
+                    "[[jobs.compute]] {}: allows {c:?}, which is not {} or {SENSITIVE}",
                     t.name,
-                    CLASSES.join(", ")
+                    Class::ALL.map(Class::name).join(", ")
                 ));
             }
         }
@@ -112,12 +123,21 @@ pub fn check(targets: &[ComputeTarget]) -> Result<(), String> {
     Ok(())
 }
 
-/// Why no target may run jobs on `location`, for the refusal.
-pub fn why_none(location: &str) -> String {
-    let class = patina_slide::locations::get(location)
-        .and_then(|l| l.data_class.clone())
-        .map_or_else(|| "no data class".to_owned(), |c| format!("data class {c}"));
+/// Why no target may run jobs on data tagged `tag` in `location`, for the
+/// refusal.
+pub fn why_none(location: &str, tag: Tag) -> String {
     format!(
-        "no compute target in [[jobs.compute]] may run jobs on {location} ({class}): add {location} to a target's reaches, and its data class to the target's allows"
+        "no compute target in [[jobs.compute]] may run jobs on {tag} data in {location}: a target needs {location} in its reaches, and what the data is tagged in its allows"
     )
+}
+
+/// Whether a machine started for one job, outside the site
+/// ([`crate::cloud_run`]), may have data tagged `tag`: public data only.
+pub fn on_started_machine(tag: Tag) -> Result<(), String> {
+    if tag.class == Class::Public && !tag.sensitive {
+        return Ok(());
+    }
+    Err(format!(
+        "the slide is tagged {tag}, and only public slides go to the machines this server starts"
+    ))
 }

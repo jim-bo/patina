@@ -46,7 +46,7 @@ export const RULES = [
   // Data compiled into the crates, or read by their tests.
   { match: /^catalog\//, needs: ["patina-core", "patina-catalog", "worker"] },
   { match: /^workflows\//, needs: ["patina-core", "patina-app"] },
-  { match: /^guides\//, needs: ["patina-app", "worker"] },
+  { match: /^guides\//, needs: ["patina-app", "patina-server", "worker"] },
   { match: /^packaging\/icons\//, needs: ["patina-app"] },
   { match: /^scripts\/make-ome-fixtures\.py$/, needs: ["patina-slide"] },
   { match: /^deploy\/cloudflare\/test\/fixtures\//, needs: ["patina-catalog", "worker"] },
@@ -56,7 +56,7 @@ export const RULES = [
   // Nothing in the quick checks reads these. The end-to-end scripts run in
   // full.yml.
   { match: /\.md$/, needs: [] },
-  { match: /^(docs|brand|e2e|mockups|packaging|scripts|spikes|theme|deploy|test-corpus|\.githooks)\//, needs: [] },
+  { match: /^(docs|brand|e2e|mockups|packaging|scripts|spikes|theme|training|deploy|test-corpus|\.githooks)\//, needs: [] },
   { match: /^(LICENSE|book\.toml|\.gitignore|\.gitattributes)$/, needs: [] },
 ];
 

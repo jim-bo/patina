@@ -1,0 +1,30 @@
+//! Describe the tissue of a slide in numbers, without a server, to compare
+//! with other programs:
+//!
+//!     cargo run --release -p patina-server --example embed_slide -- \
+//!         dinov2-small.safetensors slide.svs out.h5 [microns per pixel]
+
+use std::path::Path;
+
+use patina_analysis::dinov2::Dinov2;
+use patina_analysis::embed::{Params, embed};
+use patina_core::Progress;
+use serde_json::json;
+
+fn main() -> Result<(), String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let [weights, slide, out, rest @ ..] = args.as_slice() else {
+        return Err("usage: embed_slide WEIGHTS SLIDE OUT [MICRONS PER PIXEL]".into());
+    };
+    let um = rest.first().map(|s| s.parse::<f64>()).transpose();
+    let um = um.map_err(|e| e.to_string())?;
+    let params = Params::from_value(&json!({ "pixel_size_um": um }))?;
+    let net = Dinov2::load("dinov2-small", Path::new(weights))?;
+    let source = patina_slide::open(slide).map_err(|e| e.to_string())?;
+    let t = std::time::Instant::now();
+    let r = embed(source.as_ref(), &net, &params, &Progress::new())?;
+    let s = t.elapsed().as_secs_f64();
+    let n = r.coords.len();
+    eprintln!("{n} tiles of {} numbers in {s:.1} s", r.dim);
+    r.save(Path::new(out), "slide", "public")
+}

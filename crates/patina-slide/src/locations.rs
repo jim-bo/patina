@@ -65,9 +65,13 @@ pub struct LocationConfig {
     #[serde(default)]
     pub site: Option<String>,
     /// The data it holds: `identified`, `limited`, `deidentified` or
-    /// `public`. Recorded now; used by study rules later.
+    /// `public`. It decides which compute may touch it; left out, it counts
+    /// as `identified`.
     #[serde(default)]
     pub data_class: Option<String>,
+    /// The data also needs a place that says it takes sensitive data.
+    #[serde(default)]
+    pub sensitive: bool,
     /// Where analysis jobs on this location's slides run: `server` (the
     /// default, on the Patina server's own threads), `worker` (only a
     /// `patina-server worker` that can reach the same storage claims them)
@@ -75,6 +79,24 @@ pub struct LocationConfig {
     /// server).
     #[serde(default)]
     pub jobs: Option<String>,
+
+    /// `s3`: folders of this computer with the same files at the same
+    /// paths, the nearest first (see [`crate::near`]).
+    #[serde(default)]
+    pub copies: Vec<PathBuf>,
+    /// `s3`: a folder of this computer where slides may be copied to before
+    /// long work on them, how many GB of them, and which data.
+    #[serde(default)]
+    pub keep_in: Option<PathBuf>,
+    #[serde(default)]
+    pub keep_gb: Option<u64>,
+    #[serde(default)]
+    pub keep_allows: Option<Vec<String>>,
+
+    /// A folder of this computer for large results made from its slides, such
+    /// as embeddings. They stay there; the server keeps where they are.
+    #[serde(default)]
+    pub results_in: Option<PathBuf>,
 
     /// `posix`: the folder, an absolute path.
     #[serde(default)]
@@ -139,9 +161,53 @@ pub struct Location {
     pub description: Option<String>,
     pub site: Option<String>,
     pub data_class: Option<String>,
+    pub sensitive: bool,
     /// Where analysis jobs on this location's slides run.
     pub jobs: JobsAt,
+    /// Folders of this computer with the same files.
+    pub copies: Vec<PathBuf>,
+    /// Where its slides may be kept on this computer.
+    pub keep: Option<crate::near::Keep>,
+    /// Where large results made from its slides go.
+    pub results: Option<PathBuf>,
     pub kind: Kind,
+}
+
+/// The data classes, and what else a place can say it takes.
+const CLASSES: [&str; 4] = ["identified", "limited", "deidentified", "public"];
+const SENSITIVE: &str = "sensitive";
+
+fn keep_of(c: &LocationConfig) -> Result<Option<crate::near::Keep>> {
+    let bad = |what: String| Err(err(format!("{}: {what}", c.name)));
+    let far = c.kind == "s3";
+    if !far && (!c.copies.is_empty() || c.keep_in.is_some()) {
+        return bad("copies and keep_in are for kind s3".into());
+    }
+    let mut folders = c.copies.iter().chain(&c.keep_in).chain(&c.results_in);
+    if let Some(p) = folders.find(|p| !p.is_absolute()) {
+        return bad(format!("{} is not an absolute path", p.display()));
+    }
+    let allows = c
+        .keep_allows
+        .clone()
+        .unwrap_or_else(|| vec!["public".into()]);
+    let known = |a: &&String| CLASSES.contains(&a.as_str()) || a.as_str() == SENSITIVE;
+    if let Some(a) = allows.iter().find(|a| !known(a)) {
+        return bad(format!(
+            "keep_allows {a:?} is not identified, limited, deidentified, public or sensitive"
+        ));
+    }
+    let Some(folder) = c.keep_in.clone() else {
+        if c.keep_gb.is_some() || c.keep_allows.is_some() {
+            return bad("keep_gb and keep_allows need keep_in".into());
+        }
+        return Ok(None);
+    };
+    Ok(Some(crate::near::Keep {
+        folder,
+        max_bytes: c.keep_gb.unwrap_or(100) << 30,
+        allows,
+    }))
 }
 
 /// Where analysis jobs on a location's slides run (`jobs` in its table).
@@ -176,6 +242,7 @@ pub enum Kind {
 impl Location {
     /// Check a settings entry and read its credentials.
     pub fn from_config(c: LocationConfig) -> Result<Self> {
+        let keep = keep_of(&c)?;
         if c.name.is_empty()
             || !c
                 .name
@@ -188,7 +255,7 @@ impl Location {
             )));
         }
         if let Some(d) = &c.data_class
-            && !["identified", "limited", "deidentified", "public"].contains(&d.as_str())
+            && !CLASSES.contains(&d.as_str())
         {
             return Err(err(format!(
                 "{}: data_class {d:?} is not identified, limited, deidentified or public",
@@ -303,7 +370,11 @@ impl Location {
             description: c.description,
             site: c.site,
             data_class: c.data_class,
+            sensitive: c.sensitive,
             jobs,
+            copies: c.copies,
+            keep,
+            results: c.results_in,
             kind,
         })
     }

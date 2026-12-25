@@ -484,11 +484,11 @@ fn exec(d: &Value) -> Result<(), String> {
             dirs.push(PathBuf::from(m));
         }
         let detectors = patina_analysis::detectors_in(&dirs);
-        crate::worker::run_detect(&client, name, job, &detectors)
+        crate::worker::run_job(&client, name, job, &detectors, &dirs)
     })();
     match result {
-        Ok(n) => {
-            println!("job {id}: sent {n} objects");
+        Ok(what) => {
+            println!("job {id}: {what}");
             Ok(())
         }
         Err(e) => {

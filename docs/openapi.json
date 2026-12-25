@@ -2269,7 +2269,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "The detectors this server can run, with their parameters, and how much the caller may run them",
+        "summary": "The detectors and slide encoders this server can run, with their parameters or how they were trained, and how much the caller may run them",
         "operationId": "list_detectors",
         "responses": {
           "200": {
@@ -2875,6 +2875,671 @@
           },
           "403": {
             "description": "Not a worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not this worker's job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/jobs/{id}/slides/{slide}": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Workers: send one slide's result of a job over several slides; the last one finishes the job",
+        "operationId": "slide_result",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slide",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The worker's name, as it claimed the job",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A line of JSON (`kind`, and `report`, `columns` or `error`), then the cells or measurements",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "u-int8",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a result of this job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not this worker's job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/jobs/{id}/slides/{slide}/detections": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Workers: the stored cells of a slide of a measuring job",
+        "operationId": "slide_cells",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slide",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The worker's name, as it claimed the job",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "u-int8",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not this worker's job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/runs": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Run a step (cell detection, measuring, slide QC, PHI check, embedding) on many slides, each near its data; slides already done with the same settings are left out",
+        "operationId": "start_run",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`run` (its id), `jobs`, `slides` started and `unchanged` slide ids",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/runs/{run}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "How a run over many slides is getting on: slides done, errors, and its jobs with where each runs",
+        "operationId": "get_run",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "description": "Run id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/runs/{run}/cancel": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Cancel what is left of a run; finished slides keep their results",
+        "operationId": "cancel_run",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "description": "Run id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/data-tags": {
+      "get": {
+        "tags": [
+          "slides"
+        ],
+        "summary": "Each slide's data class and whether it is sensitive: the stricter of its place's tag and its own",
+        "operationId": "data_tags",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "slides"
+        ],
+        "summary": "Tag slides with a data class. Making a tag stricter needs the right to organise; loosening one, an administrator and a reason",
+        "operationId": "set_data_tags",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTag"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`slides` with their tags, and `stopped` jobs that may no longer have them",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/movements": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The movement log, newest first: slide data handed to other machines or copied, copies deleted, and what was refused. `next` is where to go on",
+        "operationId": "movements",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "One project's; without it, every project's (administrators).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "slide",
+            "in": "path",
+            "description": "One slide's.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "before",
+            "in": "path",
+            "description": "Entries before this id: `next` of the page before.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "At most this many, 200 unless said.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`movements` and `next`",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/jobs/{id}/moves": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Workers: ask to copy a slide nearer, and tell the movement log what was copied or deleted",
+        "operationId": "worker_move",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkerMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a worker, or the slide may not be copied there",
             "content": {
               "application/json": {
                 "schema": {
@@ -15570,6 +16235,16 @@
           }
         }
       },
+      "Class": {
+        "type": "string",
+        "description": "How freely data may move, the freest first.",
+        "enum": [
+          "public",
+          "deidentified",
+          "limited",
+          "identified"
+        ]
+      },
       "Contrast": {
         "type": "string",
         "description": "How multichannel intensities become brightness.",
@@ -16486,7 +17161,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`detect`, `measure` or `models` (a model download)."
+            "description": "`detect`, `measure`, `slide_qc`, `phi_check` or `models` (a model\ndownload)."
           },
           "state": {
             "type": "string",
@@ -16588,6 +17263,13 @@
               "null"
             ],
             "description": "Why it runs where it does, for people: \"on a worker next to\narchive (jobs = auto, gpu-1 asked 12 s ago)\"."
+          },
+          "run": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the jobs started together share, such as those of one run over\nmany slides."
           }
         }
       },
@@ -18669,6 +19351,32 @@
           }
         }
       },
+      "SetTag": {
+        "type": "object",
+        "required": [
+          "slides",
+          "class"
+        ],
+        "properties": {
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slide ids."
+          },
+          "class": {
+            "$ref": "#/components/schemas/Class"
+          },
+          "sensitive": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why. Needed to loosen a tag."
+          }
+        }
+      },
       "SignInLink": {
         "type": "object",
         "description": "A one-time browser sign-in link.",
@@ -19841,6 +20549,66 @@
           }
         ],
         "description": "One line of a person's My work list: a case of theirs in one workflow."
+      },
+      "WorkerMove": {
+        "type": "object",
+        "description": "What a worker is about to do with a slide's data, or did.",
+        "required": [
+          "what",
+          "to"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The worker's name, as it claimed the job."
+          },
+          "what": {
+            "type": "string",
+            "description": "`copy`, before copying the slide to its computer: ask first, and only\ngo on when the answer is yes. `copied`, when it is there. `deleted`,\nwhen it removed copies."
+          },
+          "slide": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The slide, for `copy` and `copied`."
+          },
+          "to": {
+            "type": "string",
+            "description": "The folder."
+          },
+          "allows": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The data classes the folder takes, and `sensitive`."
+          },
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "u-int64",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses of the slides whose copies were deleted."
+          }
+        }
       }
     },
     "securitySchemes": {

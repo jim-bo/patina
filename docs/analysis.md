@@ -278,7 +278,7 @@ job ends; nothing has to stay connected meanwhile.
   computer lacks the model); `analysis.detectors` lists the server's as
   `server_detectors`; `analysis.status`, `analysis.cancel` and `wait` follow
   the job. Without a viewer, remote MCP has `list_detectors`, `list_models`,
-  `download_models`, `detect_cells`, `measure_cells`, `job_status`,
+  `download_models`, `detect_cells`, `measure_cells`, `start_run`, `job_status`,
   `list_jobs`, `cancel_job` and `detections_summary` ([web.md](web.md)).
 
 ## Does it match StarDist in Python?

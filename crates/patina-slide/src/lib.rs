@@ -31,6 +31,7 @@ pub mod copies;
 mod dicom;
 mod jpeg2000;
 pub mod locations;
+pub mod near;
 mod ome_tiff;
 mod ome_zarr;
 pub mod sigv4;

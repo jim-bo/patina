@@ -182,7 +182,10 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/projects/{p}/workflows/{w}"
         | "/api/v1/projects/{p}/findings"
         | "/api/v1/projects/{p}/figures"
+        | "/api/v1/projects/{p}/runs/{run}"
+        | "/api/v1/projects/{p}/data-tags"
         | "/home/thumbnails/{p}/{s}" => log("project.browse", Nothing),
+        "/api/v1/worker/jobs/{id}/slides/{slide}/detections" => log("slide.data", Param("slide")),
         "/api/v1/projects/{p}/review/sheet" => log("slide.data", SlideQuery),
         "/api/v1/projects/{p}/review/values" => log("slide.identifiers", SlideQuery),
         "/api/v1/projects/{p}/review/export" | "/api/v1/projects/{p}/phi/certificate" => {
@@ -209,9 +212,10 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/studies/{id}/results" => log("study.browse", Param("id")),
         "/api/v1/studies/{id}/export/{kind}" => export(Param("id")),
         "/api/v1/files" => log("files.browse", Nothing),
-        "/api/v1/audit" | "/api/v1/access-log" | "/api/v1/access-log/verify" => {
-            log("log.read", Nothing)
-        }
+        "/api/v1/audit"
+        | "/api/v1/movements"
+        | "/api/v1/access-log"
+        | "/api/v1/access-log/verify" => log("log.read", Nothing),
         "/home" | "/api/v1/home" | "/api/v1/my-work" => log("home.browse", Nothing),
         // Names of projects and studies, accounts, jobs, settings, public
         // datasets, pages and scripts.
