@@ -641,6 +641,63 @@ fn painted(h: &Harness<'_, ViewerApp>, words: &str) -> bool {
     h.output().shapes.iter().any(|s| holds(&s.shape, words))
 }
 
+/// Where text holding `words` is painted, in the window's points.
+fn places(h: &Harness<'_, ViewerApp>, words: &str) -> Vec<egui::Rect> {
+    fn find(s: &egui::Shape, words: &str, out: &mut Vec<egui::Rect>) {
+        match s {
+            egui::Shape::Vec(all) => all.iter().for_each(|s| find(s, words, out)),
+            egui::Shape::Text(t) if t.galley.text().contains(words) => {
+                out.push(t.visual_bounding_rect());
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for s in &h.output().shapes {
+        find(&s.shape, words, &mut out);
+    }
+    out
+}
+
+/// Issue 516: low in a pane the caption was drawn over the scale bar.
+#[test]
+fn the_lens_caption_keeps_clear_of_the_scale_bar() {
+    let dir = temp_dir("compare-lens-caption");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let (stained, multiplex) = stained_and_multiplex(&mut h, &dir);
+    for (slide, name) in [(&stained, "Stained"), (&multiplex, "Multiplex")] {
+        let args = json!({"slide": slide, "name": name});
+        run(&mut h, "project.update-slide", args);
+    }
+    run(&mut h, "compare.link-off", json!({}));
+    for pane in [0, 1] {
+        let view = json!({"pane": pane, "center_px": [2000.0, 2000.0], "zoom": 0.2});
+        run(&mut h, "compare.view", view);
+    }
+    run(&mut h, "compare.lens-registered", json!({}));
+    for (pane, other) in [(0, "Multiplex\n"), (1, "Stained\n")] {
+        settle(&mut h);
+        let bar = places(&h, " µm")[pane];
+        // Just above the bar, over it, and beside it.
+        for from_bar in [[0.0, -60.0], [0.0, -110.0], [0.0, 0.0], [60.0, -20.0]] {
+            h.event(egui::Event::PointerMoved(bar.center() + from_bar.into()));
+            settle(&mut h);
+            let caption = places(&h, other);
+            assert_eq!(
+                caption.len(),
+                1,
+                "one caption, with the lens at {from_bar:?}"
+            );
+            assert!(
+                !caption[0].expand(3.0).intersects(bar),
+                "pane {pane}, {from_bar:?}: {:?} over {bar:?}",
+                caption[0]
+            );
+        }
+    }
+}
+
 /// Issue 429: the image's own name can be a code.
 #[test]
 fn headers_and_lens_use_the_projects_names() {

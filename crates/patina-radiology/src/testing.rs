@@ -31,6 +31,9 @@ pub struct Phantom {
     pub pixel_mm: Option<f64>,
     /// Give each slice its Image Position; false leaves it out of the files.
     pub positions: bool,
+    /// Say which way the slices face (Image Orientation); false leaves it
+    /// out of the files.
+    pub oriented: bool,
 }
 
 impl Default for Phantom {
@@ -47,6 +50,7 @@ impl Default for Phantom {
             sagittal: false,
             pixel_mm: Some(0.8),
             positions: true,
+            oriented: true,
         }
     }
 }
@@ -137,15 +141,17 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
             }),
         );
     }
-    put(
-        tags::IMAGE_ORIENTATION_PATIENT,
-        VR::DS,
-        s(if p.sagittal {
-            "0\\1\\0\\0\\0\\-1"
-        } else {
-            "1\\0\\0\\0\\1\\0"
-        }),
-    );
+    if p.oriented {
+        put(
+            tags::IMAGE_ORIENTATION_PATIENT,
+            VR::DS,
+            s(if p.sagittal {
+                "0\\1\\0\\0\\0\\-1"
+            } else {
+                "1\\0\\0\\0\\1\\0"
+            }),
+        );
+    }
     if let Some(mm) = p.pixel_mm {
         put(tags::PIXEL_SPACING, VR::DS, s(&format!("{mm}\\{mm}")));
     }

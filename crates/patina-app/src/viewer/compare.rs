@@ -2751,6 +2751,7 @@ impl ViewerApp {
         ui: &mut egui::Ui,
         rects: &[ERect],
         pane0_response: &egui::Response,
+        pane0_bar: Option<ERect>,
     ) -> PanesFrame {
         let ctx = ui.ctx().clone();
         let mut loaded = true;
@@ -2781,6 +2782,8 @@ impl ViewerApp {
             paint_header(st, &ui.painter_at(rects[0]), rects[0], 0);
         }
         let has_project = st.project.is_some();
+        let mut bars = vec![None; rects.len()];
+        bars[0] = pane0_bar;
         for (k, rect) in rects.iter().enumerate().skip(1) {
             let turn = st.pane_turn(k);
             let id = ui.scope_id().with(("compare-pane", k));
@@ -2903,7 +2906,7 @@ impl ViewerApp {
             if k == rects.len() - 1 && rect.width() < 360.0 {
                 foot.max.y -= workspace::ZOOM_ROOM;
             }
-            draw_scale_bar(&painter, foot, &info, &vp);
+            bars[k] = draw_scale_bar(&painter, foot, &info, &vp);
             paint_header(st, &painter, *rect, k);
             // Landmark clicks here complete a pair.
             if st.compare.landmarks
@@ -2948,7 +2951,7 @@ impl ViewerApp {
         }
         let d = st.compare.driver.min(st.compare.pane_count() - 1);
         st.sync_panes(d);
-        loaded &= paint_lens(st, ui, rects, hover);
+        loaded &= paint_lens(st, ui, rects, &bars, hover);
         // Which pane the display keys and menus act on.
         let active = st.active_pane();
         if st.compare.panes.iter().any(Option::is_some)
@@ -2971,7 +2974,15 @@ impl ViewerApp {
 /// a circle showing the other slide (or the pane's own, magnified) at the
 /// matching place. Runs after every pane has asked for its tiles, so the
 /// lens's come after them. Returns false while its tiles load.
-fn paint_lens(st: &mut State, ui: &egui::Ui, rects: &[ERect], hover: Option<Pos2>) -> bool {
+///
+/// `bars` are the panes' scale bars, which its caption keeps clear of.
+fn paint_lens(
+    st: &mut State,
+    ui: &egui::Ui,
+    rects: &[ERect],
+    bars: &[Option<ERect>],
+    hover: Option<Pos2>,
+) -> bool {
     let Some(lens) = st.compare.lens else {
         return true;
     };
@@ -3110,6 +3121,19 @@ fn paint_lens(st: &mut State, ui: &egui::Ui, rects: &[ERect], hover: Option<Pos2
         (screen_e.min.x + 4.0 - bg.min.x).max(0.0) - (bg.max.x - screen_e.max.x + 4.0).max(0.0);
     let shift_y = -(bg.max.y - screen_e.max.y + 4.0).max(0.0);
     bg = bg.translate(EVec2::new(shift_x, shift_y));
+    // Above the lens instead where it would cover the scale bar, or just
+    // above the bar where there is no room for that.
+    if let Some(bar) = bars.get(host).copied().flatten()
+        && bg.intersects(bar)
+    {
+        let above = centre.y - radius - 6.0;
+        let foot = if above - bg.height() >= screen_e.min.y + 4.0 {
+            above
+        } else {
+            bar.min.y - 4.0
+        };
+        bg = bg.translate(EVec2::new(0.0, foot - bg.max.y));
+    }
     painter.rect_filled(bg, 3.0, Color32::from_black_alpha(170));
     painter.galley(bg.min + EVec2::splat(3.0), galley, Color32::WHITE);
     loaded

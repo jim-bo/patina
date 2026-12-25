@@ -164,6 +164,31 @@ fn autosave<H: FigureHost + ?Sized>(h: &mut H) -> Result<Option<PathBuf>, String
     Ok(Some(f))
 }
 
+/// The kept figure that one named `name` would be saved over, if it has
+/// panels to lose.
+fn in_the_way<H: FigureHost + ?Sized>(h: &H, name: &str) -> Option<(PathBuf, Option<Figure>)> {
+    let file = |f: &Figure| Some(h.figure_dir()?.join(format!("{}.json", f.file_stem())));
+    let path = file(&Figure::new(name))?;
+    let text = std::fs::read_to_string(&path).ok()?;
+    let kept: Option<Figure> = serde_json::from_str(&text).ok();
+    (!kept.as_ref().is_some_and(|f| f.panels.is_empty())).then_some((path, kept))
+}
+
+/// `name`, or with the next number that no kept figure has: "Figure 2".
+fn free_name<H: FigureHost + ?Sized>(h: &H, name: &str) -> String {
+    let (base, n) = name
+        .rsplit_once(' ')
+        .and_then(|(b, n)| Some((b, n.parse::<u32>().ok()?)))
+        .unwrap_or((name, 1));
+    let mut free = name.to_owned();
+    let mut next = n;
+    while in_the_way(h, &free).is_some() {
+        next = next.saturating_add(1);
+        free = format!("{base} {next}");
+    }
+    free
+}
+
 /// After a change: bump the revision, save, redraw the preview.
 fn changed<H: FigureHost + ?Sized>(h: &mut H) -> Result<Value, String> {
     h.figures().revision += 1;
@@ -266,16 +291,21 @@ fn new_figure<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, 
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("Figure 1");
-    let mut fig = Figure::new(name);
+    let name = free_name(h, name);
+    let mut fig = Figure::new(&name);
     fig.project = h.figure_project();
     h.figures().figure = Some(fig);
     h.figures().open = true;
-    set(h, args)
+    let mut args = args.clone();
+    if let Some(a) = args.as_object_mut() {
+        a.remove("name");
+    }
+    set(h, &args)
 }
 
 fn ensure_figure<H: FigureHost + ?Sized>(h: &mut H) {
     if h.figures_ref().figure.is_none() {
-        let mut fig = Figure::new("Figure 1");
+        let mut fig = Figure::new(&free_name(h, "Figure 1"));
         fig.project = h.figure_project();
         h.figures().figure = Some(fig);
     }
@@ -321,6 +351,16 @@ fn inset<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
 
 fn set<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
     ensure_figure(h);
+    if let Some(name) = args["name"].as_str().map(str::trim)
+        && let new = Figure::new(name).file_stem()
+        && !name.is_empty()
+        && figure(h)?.file_stem() != new
+        && in_the_way(h, name).is_some()
+    {
+        return Err(format!(
+            "Another figure is kept as {name}: give this one another name"
+        ));
+    }
     edit::set(figure(h)?, args)?;
     changed(h)
 }
@@ -499,7 +539,15 @@ fn open_saved<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, 
         std::fs::read_to_string(&path).map_err(|_| format!("no figure {key} (figure.list)"))?;
     // A figure file, or an export's sidecar.
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("{key}: {e}"))?;
-    let fig = edit::parse(v).map_err(|e| format!("{key}: {e}"))?;
+    let mut fig = edit::parse(v).map_err(|e| format!("{key}: {e}"))?;
+    // An export's own copy goes beside the kept figure where that has
+    // changed since, not over it.
+    if let Some((kept_at, kept)) = in_the_way(h, &fig.name)
+        && kept_at != path
+        && !kept.is_some_and(|k| json!(k) == json!(fig))
+    {
+        fig.name = free_name(h, &fig.name);
+    }
     h.figures().figure = Some(fig);
     h.figures().open = true;
     changed(h)
@@ -639,7 +687,7 @@ impl Extension for FigureCommands {
                 |v, args| v.figure("new", args),
             )
             .hidden()
-            .describe("Start a new, empty figure (the current one stays saved). Defaults: double column (183 mm), 2 panels a row, 300 dpi, 7 pt text, 8 pt letters."),
+            .describe("Start a new, empty figure (the current one stays saved, and so does a kept one of the same name: the new one then gets the next number). Defaults: double column (183 mm), 2 panels a row, 300 dpi, 7 pt text, 8 pt letters."),
         );
         r.add(
             Command::with_args(

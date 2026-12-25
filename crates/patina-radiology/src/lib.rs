@@ -122,7 +122,8 @@ pub struct Slice {
     /// doesn't give it: nothing says where the slice is, then.
     pub position: Option<[f64; 3]>,
     /// Distance along the series normal, in mm: what slices sort by. None
-    /// without a position.
+    /// without a position, or where the files don't say which way the
+    /// slices face.
     pub location: Option<f64>,
     pub slope: f64,
     pub intercept: f64,
@@ -148,7 +149,9 @@ pub struct Series {
     pub slice_spacing: Option<f64>,
     pub slice_thickness: Option<f64>,
     /// Image Orientation (Patient): row then column direction cosines.
-    pub orientation: [f64; 6],
+    /// None if the files don't give it: nothing says which way the slices
+    /// face, then.
+    pub orientation: Option<[f64; 6]>,
     /// MONOCHROME1: low values are white.
     pub inverted: bool,
     /// 1 for greyscale. Colour series are found but do not decode yet.
@@ -192,25 +195,24 @@ impl Series {
         } else {
             &self.description
         };
-        let plane = if self.several {
-            format!(", {}", self.plane())
-        } else {
-            String::new()
-        };
+        let plane = self
+            .plane()
+            .filter(|_| self.several)
+            .map_or_else(String::new, |p| format!(", {p}"));
         format!("{} {d}{plane}, {} slices", self.modality, self.slices.len())
     }
 
     /// Which way the slices run: axial, coronal or sagittal, whichever is
-    /// nearest.
-    pub fn plane(&self) -> &'static str {
-        let n = normal(&self.orientation).map(f64::abs);
-        if n[2] >= n[0] && n[2] >= n[1] {
+    /// nearest. None if the files don't say.
+    pub fn plane(&self) -> Option<&'static str> {
+        let n = normal(&self.orientation?).map(f64::abs);
+        Some(if n[2] >= n[0] && n[2] >= n[1] {
             "axial"
         } else if n[1] >= n[0] {
             "coronal"
         } else {
             "sagittal"
-        }
+        })
     }
 }
 
@@ -675,20 +677,23 @@ fn build_series(headers: Vec<Header>) -> Vec<Series> {
 /// One stack: images of one series with the same orientation and size.
 fn build_stack(kept: Vec<Header>) -> Option<Series> {
     let first = kept.first()?.clone();
-    let orientation = first.orientation.unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
-    let n = normal(&orientation);
+    let orientation = first.orientation;
+    let n = orientation.map(|o| normal(&o));
     let mut slices: Vec<Slice> = kept
         .iter()
-        .filter(|h| {
-            h.orientation
-                .is_none_or(|o| same_orientation(&o, &orientation))
+        .filter(|h| match (h.orientation, orientation) {
+            (Some(a), Some(b)) => same_orientation(&a, &b),
+            _ => true,
         })
         .map(|h| Slice {
             key: h.key.clone(),
             sop_instance_uid: h.sop_instance.clone(),
             instance_number: h.instance,
             position: h.position,
-            location: h.position.map(|p| p[0] * n[0] + p[1] * n[1] + p[2] * n[2]),
+            location: h
+                .position
+                .zip(n)
+                .map(|(p, n)| p[0] * n[0] + p[1] * n[1] + p[2] * n[2]),
             slope: h.slope,
             intercept: h.intercept,
             window: h.window,

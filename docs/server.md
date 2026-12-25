@@ -379,7 +379,8 @@ mcp_per_minute = 60
 - **Over a limit** a request gets 403 with the reason, or 429 with
   `Retry-After` when it comes too fast.
 - `GET /api/v1/server` reports `slide_sources` (`files` or `catalog`) so
-  clients can hide the server-folder browser.
+  clients can hide the server-folder browser, and `max_request_bytes`, so they
+  can say that something is too big before it is downloaded or sent.
 
 ## In the desktop app
 

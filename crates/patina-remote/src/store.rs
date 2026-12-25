@@ -72,6 +72,10 @@ pub struct ServerInfo {
     /// The site also shows published projects, whoever is signed in.
     #[serde(default)]
     pub public_site: bool,
+    /// The largest request the server takes, in bytes (0 on older servers,
+    /// which don't say).
+    #[serde(default)]
+    pub max_request_bytes: u64,
 }
 
 /// A single sign-on provider a server offers.
@@ -261,6 +265,8 @@ pub struct ServerStore {
     agents: String,
     /// Nobody is signed in ([`ServerInfo::anonymous`]).
     anonymous: bool,
+    /// [`ServerInfo::max_request_bytes`].
+    max_request_bytes: u64,
     /// Published projects sit beside the person's own
     /// ([`ServerInfo::public_site`]).
     public_site: bool,
@@ -435,6 +441,7 @@ impl ServerStore {
             agents: info.agents,
             anonymous: info.anonymous,
             public_site: info.public_site,
+            max_request_bytes: info.max_request_bytes,
         })
     }
 
@@ -589,12 +596,12 @@ impl ServerStore {
         self.req("GET", &format!("{}/phi", Self::p(project)), None)
     }
 
-    /// `GET /my-work`: the signed-in user's review cases across projects.
     /// The caller's home page data (`GET /api/v1/home`).
     pub fn home(&self) -> Result<patina_core::home::HomeSummary> {
         self.req("GET", "/home", None)
     }
 
+    /// `GET /my-work`: the signed-in user's review cases across projects.
     pub fn my_work(&self) -> Result<patina_core::work::MyWork> {
         self.req("GET", "/my-work", None)
     }
@@ -1533,7 +1540,11 @@ impl ProjectStore for ServerStore {
     }
 
     fn detections_limit(&self) -> Option<u64> {
-        Some(patina_core::MOST_SENT)
+        // What one request may bring there, and one answer back.
+        Some(match self.max_request_bytes {
+            0 => patina_core::MOST_SENT,
+            most => most.min(patina_core::MOST_SENT),
+        })
     }
 
     async fn list_trash(&self, project: &ProjectId) -> Result<Vec<TrashEntry>> {

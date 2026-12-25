@@ -217,6 +217,8 @@ const env = { SNAPSHOT: bucket, TILES: bucket, ASSETS: assets, TILE_SERVER: tile
 const PERSON = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 const ctx = { waitUntil: (p) => p?.catch?.(() => {}) };
 const refused = [];
+// Asked for by a visitor's page, though only someone signed in has them.
+const notThere = [];
 // Tiles of these channels are held back, as when the tile server still has
 // to render them.
 const held = { channels: new Set(), waiting: [], failing: false, failed: 0 };
@@ -238,6 +240,7 @@ const http = createServer(async (req, res) => {
     const body = req.method === "GET" || req.method === "HEAD" ? undefined : Readable.toWeb(req);
     const request = new Request(siteOrigin + req.url, { method: req.method, headers: req.headers, body, duplex: "half" });
     const r = await worker.fetch(request, env, ctx);
+    if (r.status === 404 && /^\/api\/v1\/(home|my-work)\b/.test(req.url)) notThere.push(req.url);
     if (r.status === 405 || req.url.includes("/null")) refused.push(`${req.method} ${req.url}`);
     const headers = Object.fromEntries(r.headers);
     res.writeHead(r.status, headers);
@@ -1162,6 +1165,7 @@ try {
     await agentBrowser.close();
   }
 
+  check(notThere.length === 0, `a visitor's page asked for ${notThere.join(", ")}`);
   check(refused.length === 0, `the site refused changes: ${refused.join(", ")}`);
 } catch (e) {
   failures.push(String(e?.stack || e));

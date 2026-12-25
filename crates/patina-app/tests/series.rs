@@ -522,6 +522,28 @@ fn a_scan_without_slice_positions_gives_no_location() {
     );
 }
 
+/// Issue 438: a scan that doesn't say which way it faces was called axial.
+#[test]
+fn a_scan_without_an_orientation_has_no_plane_or_location() {
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom {
+        slices: 6,
+        size: 128,
+        oriented: false,
+        ..Phantom::default()
+    };
+    write_phantom(&dir.path().join("ct"), &phantom).unwrap();
+    let mut h = shell_harness();
+    settle(&mut h);
+    let ct = dir.path().join("ct");
+    run(&mut h, "series.open", json!({ "path": ct }));
+    settle(&mut h);
+    let at = series(&h);
+    assert!(at["location_mm"].is_null(), "{at}");
+    assert!(at["series"][0]["plane"].is_null(), "{at}");
+    assert_eq!(painted(&h, &["Loc:"]), []);
+}
+
 /// Issue 391: names of close outlines were drawn over each other.
 #[test]
 fn names_of_close_outlines_can_be_read() {

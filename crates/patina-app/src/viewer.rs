@@ -4482,7 +4482,16 @@ impl Viewer for State {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn pixel_classifier(&mut self, op: &str, args: &Value) -> Result<Value, String> {
-        crate::pixels::run(self, op, args)
+        // Training again replaces the classifier of that name.
+        let before = (op == "train")
+            .then(|| crate::pixels::kept_file(self.config_dir.as_deref()?, args["name"].as_str()?))
+            .flatten();
+        let out = crate::pixels::run(self, op, args)?;
+        if let Some((file, before)) = before {
+            let name = out["name"].as_str().unwrap_or_default();
+            self.remember_classifier(format!("Train {name} again"), file, before);
+        }
+        Ok(out)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -9024,9 +9033,9 @@ impl ViewerApp {
                 &names,
             );
         }
-        if !st.hidden.contains(&Layer::ScaleBar) {
-            draw_scale_bar(&painter, to_erect(clear), &info, &vp);
-        }
+        let bar = (!st.hidden.contains(&Layer::ScaleBar))
+            .then(|| draw_scale_bar(&painter, to_erect(clear), &info, &vp))
+            .flatten();
         self.compare_paint_pane0_extras(&painter, screen_e);
         let st = &mut self.state;
         let Some(s) = &mut st.slide else { return };
@@ -9041,7 +9050,7 @@ impl ViewerApp {
             || st.embed.is_some()
             || lens_busy;
         let panes = if st.compare.active() {
-            self.compare_paint_panes(ui, &pane_rects, &response)
+            self.compare_paint_panes(ui, &pane_rects, &response, bar)
         } else {
             compare::PanesFrame { loaded: true }
         };
@@ -11717,11 +11726,15 @@ fn spawn_automation_server(port: u16, ctx: egui::Context) -> Receiver<AutoJob> {
     rx
 }
 
-/// A scale bar in the bottom-left corner, when the slide's pixel size is known.
-fn draw_scale_bar(painter: &egui::Painter, screen: ERect, info: &SlideInfo, vp: &Viewport) {
-    let Some(mpp) = info.microns_per_pixel else {
-        return;
-    };
+/// A scale bar in the bottom-left corner, when the slide's pixel size is
+/// known. Returns where it is.
+fn draw_scale_bar(
+    painter: &egui::Painter,
+    screen: ERect,
+    info: &SlideInfo,
+    vp: &Viewport,
+) -> Option<ERect> {
+    let mpp = info.microns_per_pixel?;
     let (len, label) = scale_bar_length(mpp / vp.zoom, 120.0);
     let px = (len / (mpp / vp.zoom)) as f32;
     let origin = screen.left_bottom() + EVec2::new(16.0, -16.0);
@@ -11741,6 +11754,7 @@ fn draw_scale_bar(painter: &egui::Painter, screen: ERect, info: &SlideInfo, vp: 
         egui::FontId::proportional(13.0),
         Color32::WHITE,
     );
+    Some(bg)
 }
 
 /// A round length (1, 2 or 5 times a power of ten) in microns that is at

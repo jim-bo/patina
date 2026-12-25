@@ -168,6 +168,10 @@ impl ServerEntry {
                 self.error = Some(e.to_string());
             }
         }
+        // A visitor has no cases and no Home of their own to ask for.
+        if s.is_anonymous() {
+            return;
+        }
         self.work = s.my_work().ok();
         self.home = s.home().ok();
     }
