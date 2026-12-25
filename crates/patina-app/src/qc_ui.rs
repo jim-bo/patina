@@ -173,13 +173,13 @@ fn summary(slides: &[Value]) -> (bool, String) {
         text += &format!(" {ignored} small piece{s} ignored.");
     }
     if let Some(why) = s["not_outlined"].as_str() {
-        text += &format!(" Blur, folds and pen were not outlined: {why}.");
+        text += &format!(" Artefacts were not outlined: {why}.");
         return (false, text);
     }
     for (key, name) in [
         ("blur", "out of focus"),
         ("fold", "folded"),
-        ("pen", "under pen"),
+        ("pen", "covered by pen marks"),
     ] {
         if n(key) >= 0.0005 {
             text += &format!(" {:.1}% {name}.", n(key) * 100.0);
@@ -216,7 +216,7 @@ pub fn dialog(
         .default_width(400.0)
         .resizable(false)
         .show(ctx, |ui| {
-            ui.weak("Outlines the tissue and what spoils it: blur, folds and pen. Bubbles are not looked for. Glass is left out. Pieces of tissue below the size set here are shown as Ignored and not measured.");
+            ui.weak("Outlines the tissue and its artefacts: out-of-focus areas, tissue folds and pen marks. Air bubbles are not looked for. Glass is left out. Pieces of tissue below the size set here are shown as Ignored and not measured.");
             ui.add_space(6.0);
             ui.label("Smallest piece that counts");
             let size = |v: f64| v.to_string();

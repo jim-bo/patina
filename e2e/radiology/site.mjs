@@ -235,7 +235,7 @@ try {
     say("fast scroll once loaded", r);
     check(r.longest < 100, `once loaded, scrolling never waits for a slice (${r.longest} ms at most)`);
     check(idc === loaded, `scrolling a loaded series downloads nothing more (${idc - loaded} bytes)`);
-    const button = page.getByRole("switch", { name: "Text in the corners" });
+    const button = page.getByRole("switch", { name: "Overlay text" });
     const toggles = [];
     for (let i = 0; i < 20; i++) {
       const was = (await seriesState(page)).overlay;

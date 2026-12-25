@@ -31,11 +31,11 @@ role = "analyst"
 sign_off = "any"
 basis = "assumed"
 cite = "MCMICRO registers cycles with ASHLAR before segmentation; Patina takes registered images and has a person check them"
-help = "Look through the channels: is every cycle aligned (the DNA channels overlap) and is each channel named after its marker? Rename channels with Set channel names if not."
+help = "Look through the channels: is every cycle registered (nuclei overlap in the DNA channels) and is each channel named after its marker? Rename channels with Set channel names if not."
 
 [step.sheet]
 items = [
-  { id = "aligned", type = "choice", question = "Are the cycles aligned and the channels named?", options = ["yes", "no"] },
+  { id = "aligned", type = "choice", question = "Are the cycles registered and the channels named?", options = ["yes", "no"] },
   { id = "note", type = "text", optional = true },
 ]
 outcome = { from = "aligned", stop_on = ["no"] }

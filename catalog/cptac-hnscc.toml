@@ -3,7 +3,7 @@
 schema = 1
 id = "cptac-hnscc"
 version = "idc-v26"
-title = "CPTAC-HNSCC: head and neck cancer"
+title = "CPTAC-HNSCC: head and neck squamous cell carcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_hnscc"
 citation = "IDC collection CPTAC-HNSCC, doi:10.5281/zenodo.12666803"
 licence = "CC-BY-4.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 390
 scans = 0
 size_bytes = 111422180436
-description = "390 slides from 112 patients. IDC collection CPTAC-HNSCC."
+description = "390 slides from 112 patients. Head and neck cancer. IDC collection CPTAC-HNSCC."
 organs = ["head and neck"]
 contents = ["slides"]
 kb = "cptac"

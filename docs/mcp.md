@@ -172,7 +172,7 @@ a PHI status per slide that an agent may tighten but never clear.
 | Setting up a study | `patina-desktop` (open project) | `patina-server` |
 |---|---|---|
 | New project | `project_new` | `create_project` |
-| Register slides with cases | `project_register_slides` | `register_slides` |
+| Add slides with their cases | `project_register_slides` | `register_slides` |
 | Datasets | `project_create_dataset`, `project_link`, `project_unlink` | `create_dataset`, `link_slides`, `unlink_slides` |
 | Check for PHI | `phi_check` (files on this computer) | `phi_check` (files on the server, as a job) |
 | Public datasets | `catalog_search`, `catalog_show`, `catalog_slides`, `catalog_plan`, `catalog_add_to_project`; local copies: `catalog_keep_copy`, `catalog_copies`, `catalog_pause_copy` | `catalog_search`, `catalog_describe`, `catalog_slides`, `catalog_plan`, `catalog_load` (as a job); for administrators `catalog_keep_copy`, `catalog_copies`, `catalog_pause_copy` ([catalog.md](reference/catalog.md#on-a-server-the-catalog-over-mcp)) |

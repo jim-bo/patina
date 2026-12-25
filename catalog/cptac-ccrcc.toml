@@ -3,7 +3,7 @@
 schema = 1
 id = "cptac-ccrcc"
 version = "idc-v26"
-title = "CPTAC-CCRCC: clear cell kidney cancer"
+title = "CPTAC-CCRCC: clear cell renal cell carcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_ccrcc"
 citation = "IDC collection CPTAC-CCRCC, doi:10.5281/zenodo.12666768, doi:10.7937/k9/tcia.2018.oblamn27"
 licence = "CC-BY-4.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 782
 scans = 787
 size_bytes = 276616039720
-description = "782 slides from 222 patients. 787 CT and MR series from 71 patients. 60 patients have both slides and scans. IDC collection CPTAC-CCRCC."
+description = "782 slides from 222 patients. 787 CT and MRI series from 71 patients. 60 patients have both slides and scans. Kidney cancer. IDC collection CPTAC-CCRCC."
 organs = ["kidney"]
 contents = ["slides", "scans"]
 kb = "cptac"

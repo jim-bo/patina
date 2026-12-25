@@ -184,7 +184,7 @@ impl RegJob {
     /// The work under way, in the words of the button that starts it.
     pub fn doing(&self) -> &'static str {
         if self.method == patina_register::Method::NonRigid {
-            "Registering finely…"
+            "Running deformable registration…"
         } else {
             "Registering…"
         }
@@ -1835,7 +1835,7 @@ impl State {
             && reg.status != RegistrationStatus::Failed
             && reg.transform.kind() != "warp";
         let bend = if rigid_kept {
-            ". Bending did not clearly bring the cells closer, so the slide was kept straight"
+            ". Deformable registration did not clearly bring the nuclei closer, so the rigid result was kept"
         } else {
             ""
         };
@@ -3139,12 +3139,12 @@ fn paint_lens(
     loaded
 }
 
-/// What a bent result says once saved. The error before the bend is left
+/// What a deformable result says once saved. The error before it is left
 /// out: it reads as the result's own, which nothing has measured.
 #[cfg(not(target_arch = "wasm32"))]
 fn bent_notice(pair: &str) -> String {
     format!(
-        "Registered {pair} and bent it where that brought the cells closer. Not verified: some \
+        "Registered {pair} and warped it where that brought the nuclei closer. Not verified: some \
          places may still be well off. Look it over with the lens, or place check points to \
          measure it"
     )

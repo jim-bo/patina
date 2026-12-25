@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-ov"
 version = "idc-v26"
-title = "TCGA-OV: ovarian cancer"
+title = "TCGA-OV: ovarian serous cystadenocarcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_ov"
 citation = "IDC collection TCGA-OV, doi:10.5281/zenodo.12689954, doi:10.7937/k9/tcia.2016.ndo1mdfq"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 1481
 scans = 649
 size_bytes = 515789581322
-description = "1,481 slides from 590 patients. 649 CT and MR series from 143 patients. 142 patients have both slides and scans. IDC collection TCGA-OV."
+description = "1,481 slides from 590 patients. 649 CT and MRI series from 143 patients. 142 patients have both slides and scans. Ovarian cancer. IDC collection TCGA-OV."
 organs = ["ovary"]
 contents = ["slides", "scans"]
 kb = ""

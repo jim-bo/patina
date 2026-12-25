@@ -35,7 +35,7 @@ role = "analyst"
 sign_off = "any"
 basis = "sourced"
 cite = "CyLinter selectROIs: tissue damage, antibody aggregates and illumination aberrations"
-help = "Draw areas of class Artefact over folds, antibody aggregates, bubbles and bright or dark aberrations. Cells in them are removed. None is fine."
+help = "Draw areas of class Artefact over folds, antibody aggregates, air bubbles and bright or dark aberrations. Cells in them are removed. None is fine."
 
 [step.sheet]
 items = [

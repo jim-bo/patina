@@ -1079,7 +1079,7 @@ impl Extension for CatalogCommands {
             open,
             &[],
             false,
-            "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MR or PET scan is fetched whole into the config folder in the background (follow with catalog.job), then opens in the slice viewer. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan by its key), or url.",
+            "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MRI or PET scan is fetched whole into the config folder in the background (follow with catalog.job), then opens in the slice viewer. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan by its key), or url.",
         );
         add(
             "catalog.add-open",
@@ -1803,6 +1803,9 @@ fn facet_value(f: Facet, v: &str) -> String {
         (Facet::Licence, "not-stated") => "Not stated".into(),
         (Facet::Source, "aws") => "Amazon S3".into(),
         (Facet::Source, "google") => "Google Cloud".into(),
+        (Facet::Has, "region-annotations") => "Outlined regions".into(),
+        // A slide's label is the one on the glass.
+        (Facet::Has, "slide-labels") => "Slide-level labels".into(),
         (Facet::Has, "scans") => "Scans (CT, MRI, PET)".into(),
         (Facet::Modality, "brightfield") => "Brightfield slides".into(),
         (Facet::Modality, "multiplex") => "Multiplex slides".into(),

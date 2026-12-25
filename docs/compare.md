@@ -79,7 +79,7 @@ slide. It is stored in the project (`registration` table: slides, transform,
 method, landmarks, status, error, author, revision), so synced panes,
 overlays and the lens reuse it, and it survives reopening the project.
 Transforms are affine (rigid, similarity or full affine) or a warp: an
-affine plus a smooth displacement field on a coarse grid (non-rigid).
+affine plus a smooth displacement field on a coarse grid (deformable, or non-rigid).
 Registrations chain: two slides registered to the same reference link to
 each other through it.
 
@@ -88,7 +88,7 @@ Every registration has a **status**, and only a verified one carries an error:
 | Status | Meaning |
 | --- | --- |
 | `verified` | An independent check matched the tissue in clearly more than half of the places it looked at (70 of 120), or five or more check points were placed. The error is an upper limit for half the tissue, or the median at the check points |
-| `not_verified` | No error is known. Too few places matched, the result is non-rigid (a warp is fitted to the same detail the check reads), or it comes from landmarks or an import |
+| `not_verified` | No error is known. Too few places matched, the result is deformable (a warp is fitted to the same detail the check reads), or it comes from landmarks or an import |
 | `failed` | The slides could not be matched. What is saved is a rough guess, and no distance is given |
 
 An unknown error is saved as unknown, never as 0. Registrations saved by
@@ -108,13 +108,13 @@ Three ways to make one:
   verify it.
   `registration.add-landmark {"fixed_px": [x, y], "moving_px": [x, y]}`
   does the same for agents.
-- **Automatic.** **Compare > Register panes (rigid)** or **(non-rigid)**, or
+- **Automatic.** **Compare > Register panes (rigid)** or **(deformable)**, or
   `registration.run {"method": "similarity" | "rigid" | "affine" |
   "non_rigid"}`. It runs in the background (seconds for rigid, 10 to 30 s for
-  non-rigid); poll `registration.status`, or call the `wait` tool. The result
+  deformable, also called non-rigid); poll `registration.status`, or call the `wait` tool. The result
   is saved whatever is on screen by then. Its progress and **Cancel** are at the
   bottom left (`registration.cancel`); a cancelled one saves nothing. When the slides cannot be matched
-  the non-rigid step is not run, as it would bend tissue into a convincing
+  the deformable step is not run, as it would warp tissue into a convincing
   wrong answer; `"continue_anyway": true` runs it all the same, and the
   result stays failed. See below for how it works.
 - **Import.** `registration.import` reads landmark CSVs
@@ -174,8 +174,8 @@ Each pair has one picture, drawn in the background from the slides themselves:
   is the worst match, the second a place with no match if there is one, and the
   others are spread out. Click one to open both slides there.
 
-A bent slide matches the checked places too easily, because it was bent to
-them, so judge it by the nuclei. The picture changes no status: to verify a
+A deformed image matches the checked places too easily, because it was warped to
+fit them, so judge it by the nuclei. The picture changes no status: to verify a
 pair, place [check points](#check-points-measuring-any-registration). Agents get
 the same list from `registration.worklist` and the picture as a PNG file from
 `registration.picture`. All of this is in the desktop app; the browser has no
@@ -186,7 +186,7 @@ registrations yet.
 `compare.overlay {"slide": "<id>", "opacity": 0.5}` draws another slide over
 pane 0 through the best registration between them (or one you name). Its
 tiles are drawn as meshes: one quad per tile for an affine, an 8 x 8 grid
-per tile for a warp, so non-rigid registration shows correctly. With no
+per tile for a warp, so deformable registration shows correctly. With no
 registration the slides are lined up physically.
 
 The lens (**Lens** in the Compare card, **Compare > Lens: registered
@@ -246,17 +246,17 @@ VALIS is MIT licensed; its copyright notice and credit are kept in
    the second one worse. A small image has no room for
    both sets of places; it is matched near its full resolution anyway and is
    not fitted again. VALIS's micro-registration measures similar patches, but
-   to bend the image.
-5. **Non-rigid step:** a dense displacement field between the processed
+   to warp the image.
+5. **Deformable (non-rigid) step:** a dense displacement field between the processed
    fixed image and the rigidly registered moving one, about 2048 pixels across
    (VALIS's default size). VALIS uses OpenCV's DeepFlow optical flow; Patina
    uses coarse-to-fine symmetric demons on locally normalised images, with
    Gaussian regularisation and a confidence weight, so regions with no
-   structure in one stain (fat in DAPI) follow their neighbours. **The bend is
+   structure in one stain (fat in DAPI) follow their neighbours. **The warp is
    kept only where it clearly beats the rigid result.** Patina measures the
    shift each leaves at up to 120 places, at the scale of single cells, and
    fades the field out around the places where rigid is better. So a slide with
-   a torn-off part is bent in that part only. When fewer than a tenth of the
+   a torn-off part is warped in that part only. When fewer than a tenth of the
    places gain, the whole result stays rigid and says so. Neighbouring sections
    share few cells, so they nearly always stay rigid.
 6. **The check.** VALIS reports the distance between matched features (rTRE).
@@ -283,18 +283,18 @@ VALIS is MIT licensed; its copyright notice and credit are kept in
 
 `scripts/make-registration-pairs.py` builds test pairs from the public Orion
 CRC01 slide (same-section H&E and 6-channel IF; Lin et al. 2023), including
-H&E warped by a known affine plus smooth non-rigid transform with 40 exact
+H&E warped by a known affine plus smooth deformable transform with 40 exact
 landmark pairs. True error against those landmarks (for the same-section
 pairs, against the identity at the landmarks' positions), with the defaults
 (`cargo test -p patina-register --test orion`, on a 4-core container):
 
 | Pair | Method | Target | True median | True p90 | Reported | Time |
 | --- | --- | --- | --- | --- | --- | --- |
-| Tile (0.325 µm/px), H&E ← warped H&E | non-rigid | 0.65 µm | 0.03 µm | 0.04 µm | not verified | 16 s |
-| Tile, IF ← warped H&E | non-rigid | 1.3 µm | 0.56 µm | 1.21 µm | not verified | 16 s |
+| Tile (0.325 µm/px), H&E ← warped H&E | deformable | 0.65 µm | 0.03 µm | 0.04 µm | not verified | 16 s |
+| Tile, IF ← warped H&E | deformable | 1.3 µm | 0.56 µm | 1.21 µm | not verified | 16 s |
 | Tile, IF ← H&E (same section) | similarity | 2 µm | 0.20 µm | 0.32 µm | 0.45 µm | 6 s |
-| Whole slide (10.4 µm/px), H&E ← warped H&E | non-rigid | 20.8 µm | 0.88 µm | 2.4 µm | not verified | 12 s |
-| Whole, IF ← warped H&E | non-rigid | 41.6 µm | 1.14 µm | 5.3 µm | not verified | 12 s |
+| Whole slide (10.4 µm/px), H&E ← warped H&E | deformable | 20.8 µm | 0.88 µm | 2.4 µm | not verified | 12 s |
+| Whole, IF ← warped H&E | deformable | 41.6 µm | 1.14 µm | 5.3 µm | not verified | 12 s |
 | Whole, IF ← H&E (same section) | similarity | 20.8 µm | 0.40 µm | 0.43 µm | 10.4 µm (one pixel) | 6 s |
 
 Targets are from the script's `pairs.json`: two pixels for the synthetic
@@ -310,7 +310,7 @@ HTAN SARDANA (public, NCI Imaging Data Commons, CC BY 4.0) has an H&E of a
 section next to its multiplex one, already registered by its authors. At
 1.3 µm/px, from an unregistered start, the similarity fit lands a median 4.4 µm
 from theirs. The check matches 26 of 40 places and reports 28 µm: the
-sections themselves differ, so it reads high rather than low. The non-rigid
+sections themselves differ, so it reads high rather than low. The deformable
 step makes this pair worse (11.5 µm from theirs), which is why a warp is never
 called verified. These figures are from before the second, finer fit. With
 another DNA channel of the same pair (cycle 10), that fit brings the similarity
@@ -376,7 +376,7 @@ wait on `registration.status`, `compare.link registered`, `compare.overlay`,
 
 ## Testing
 
-- `crates/patina-register/tests/synthetic.rs`: rotations, a non-rigid bump,
+- `crates/patina-register/tests/synthetic.rs`: rotations, a deformable bump,
   landmark fits, the demo pair, slides that do not match, shifts put in on
   purpose and black fill, against known transforms. Runs in CI.
 - `crates/patina-register/tests/orion.rs`: the table above; skipped

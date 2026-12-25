@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-stad"
 version = "idc-v26"
-title = "TCGA-STAD: stomach cancer"
+title = "TCGA-STAD: stomach adenocarcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_stad"
 citation = "IDC collection TCGA-STAD, doi:10.5281/zenodo.12690037, doi:10.7937/k9/tcia.2016.gdhl9kim"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 1197
 scans = 257
 size_bytes = 709616034200
-description = "1,197 slides from 443 patients. 257 CT series from 46 patients. 46 patients have both slides and scans. IDC collection TCGA-STAD."
+description = "1,197 slides from 443 patients. 257 CT series from 46 patients. 46 patients have both slides and scans. Stomach cancer. IDC collection TCGA-STAD."
 organs = ["stomach"]
 contents = ["slides", "scans", "cell-outlines"]
 kb = ""

@@ -356,7 +356,7 @@ fn immunoprofile_runs_on_a_library_project() {
 
     // The pathologist signs out; the case report is written.
     assert!(
-        h.query_by_label_contains("pd_l1_tps").is_some(),
+        h.query_by_label("PD-L1 TPS: 25%").is_some(),
         "no scores on the sheet"
     );
     assert!(

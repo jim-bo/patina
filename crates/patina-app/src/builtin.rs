@@ -124,7 +124,7 @@ impl Extension for Builtins {
             // Shift+Cmd+O is Open project, as in QuPath.
             .shortcut(cmd | Modifiers::ALT, Key::O)
             .describe(
-                "Show a folder dialog and open an OME-Zarr (.zarr) folder, or a folder of CT, MR or PET DICOM files in the slice viewer.",
+                "Show a folder dialog and open an OME-Zarr (.zarr) folder, or a folder of CT, MRI or PET DICOM files in the slice viewer.",
             ),
         );
         r.add(

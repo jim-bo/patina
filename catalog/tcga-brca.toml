@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-brca"
 version = "idc-v26"
-title = "TCGA-BRCA: breast cancer"
+title = "TCGA-BRCA: invasive breast carcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_brca"
 citation = "IDC collection TCGA-BRCA, doi:10.5281/zenodo.12689962, doi:10.7937/k9/tcia.2016.ab2nazrp"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 3111
 scans = 1731
 size_bytes = 1805926393530
-description = "3,111 slides from 1,098 patients. 1,731 MR series from 137 patients. 137 patients have both slides and scans. IDC collection TCGA-BRCA."
+description = "3,111 slides from 1,098 patients. 1,731 MRI series from 137 patients. 137 patients have both slides and scans. Breast cancer. IDC collection TCGA-BRCA."
 organs = ["breast"]
 contents = ["slides", "scans", "cell-outlines"]
 kb = ""

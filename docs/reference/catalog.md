@@ -417,7 +417,7 @@ space first.
 
 ```sh
 patina serve &                                  # or any server, with --server URL
-patina catalog add tcga-chol --wait             # project "TCGA-CHOL: Cholangiocarcinoma"
+patina catalog add tcga-chol --wait             # project "TCGA-CHOL: cholangiocarcinoma"
 patina catalog add tcga-uvm --project "TCGA-UVM" --filter Diagnostic
 ```
 

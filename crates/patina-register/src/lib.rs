@@ -349,7 +349,7 @@ pub fn register_with(
         Some((a, inl)) if inl.iter().filter(|f| **f).count() >= 8 => (a, inl),
         _ => {
             notes.push(format!(
-                "too few reliable feature matches ({} of {}); fell back to aligning tissue \
+                "too few reliable feature matches ({} of {}); fell back to matching tissue \
                  centres and principal axes, which is only a rough guess",
                 fitted
                     .as_ref()
@@ -476,11 +476,11 @@ pub fn register_with(
 
     if opts.method == Method::NonRigid && status == RegistrationStatus::Failed {
         notes.push(if opts.continue_anyway {
-            "the slides could not be matched, and the non-rigid step was run on the rough guess \
-             anyway: it can bend tissue into a convincing wrong answer"
+            "the slides could not be matched, and the deformable step was run on the rough guess \
+             anyway: it can warp tissue into a convincing wrong answer"
                 .into()
         } else {
-            "the slides could not be matched, so the non-rigid step was not run: it would bend \
+            "the slides could not be matched, so the deformable step was not run: it would warp \
              tissue to fit a rough guess"
                 .to_owned()
         });
@@ -502,14 +502,14 @@ pub fn register_with(
             let p = apply(&inv, Vec2::new((x + 0.5) * dsf, (y + 0.5) * dsf));
             (p.x / dsm - 0.5, p.y / dsm - 0.5)
         });
-        begin(6, "bending the slide")?;
+        begin(6, "warping the image")?;
         let flow = nonrigid::flow(&f2.image, &moving_rigid, opts.flow);
         // Keep the field where there is tissue in either image; fade to
         // zero over glass, where there is nothing to match.
         let mut field = to_field(&flow, dsf, 128);
         // Bending a rough guess was asked for: there is nothing to compare.
         let mut helps = true;
-        begin(7, "checking the bend")?;
+        begin(7, "checking the deformation")?;
         if status != RegistrationStatus::Failed {
             let warp = Transform::Warp {
                 affine: rigid_l0,
@@ -546,7 +546,7 @@ pub fn register_with(
                 status = RegistrationStatus::NotVerified;
             }
             notes.push(
-                "a non-rigid result cannot be verified automatically: the field was fitted to \
+                "a deformable result cannot be verified automatically: the field was fitted to \
                  the same tissue detail a check would compare"
                     .into(),
             );
@@ -587,8 +587,8 @@ pub fn register_with(
 }
 
 /// Why a non-rigid registration can come back rigid.
-const NOT_BENT: &str = "kept the rigid result: bending the slide did not clearly bring \
-     the cells closer together";
+const NOT_BENT: &str = "kept the rigid result: deformable registration did not clearly bring \
+     the nuclei closer together";
 
 /// Places in the tissue [`register`] judges its steps at.
 const CHECK_PLACES: usize = 40;

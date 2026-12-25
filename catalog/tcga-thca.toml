@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-thca"
 version = "idc-v26"
-title = "TCGA-THCA: thyroid cancer"
+title = "TCGA-THCA: thyroid carcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_thca"
 citation = "IDC collection TCGA-THCA, doi:10.5281/zenodo.12689958, doi:10.7937/k9/tcia.2016.9zfrvf1b"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 1158
 scans = 24
 size_bytes = 766132568244
-description = "1,158 slides from 507 patients. 24 CT and PET series from 6 patients. 6 patients have both slides and scans. IDC collection TCGA-THCA."
+description = "1,158 slides from 507 patients. 24 CT and PET series from 6 patients. 6 patients have both slides and scans. Thyroid cancer. IDC collection TCGA-THCA."
 organs = ["thyroid"]
 contents = ["slides", "scans"]
 kb = ""

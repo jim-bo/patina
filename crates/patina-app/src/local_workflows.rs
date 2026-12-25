@@ -220,7 +220,7 @@ pub fn told(out: &Value) -> Notice {
     }
     if let Some(t) = all.iter().find(|v| v["job"] == "classify.train") {
         let score = crate::pixels::score_text(&t["held_out"])
-            .map(|s| format!(" On held-out slides (1 is perfect): {s}."))
+            .map(|s| format!(" Dice on held-out slides (0 to 1): {s}."))
             .unwrap_or_default();
         return Notice::news(format!(
             "Trained {} on {} slide(s).{score}",

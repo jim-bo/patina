@@ -23,7 +23,7 @@ detector = { type = "text", default = "", help = "Cell detector id; blank picks 
 
 [[step]]
 id = "register"
-name = "Register case"
+name = "Case intake"
 kind = "auto"
 on = "case"
 command = "phi.check"

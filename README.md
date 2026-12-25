@@ -20,7 +20,7 @@ Patina is in early development and for research use only, not for diagnosis.
   many channels. It reads Aperio SVS, Hamamatsu NDPI, MIRAX, Philips, Leica
   SCN, Ventana BIF, Zeiss ZVI, Olympus VSI, OME-TIFF, OME-Zarr, DICOM and
   plain tiled TIFF.
-- **View scans**: [CT, MR and PET series](docs/radiology.md) from DICOM files,
+- **View scans**: [CT, MRI and PET series](docs/radiology.md) from DICOM files,
   a server or the Imaging Data Commons, slice by slice.
 - **Open public data**: the Data catalog lists public slide and scan
   collections and opens them from where they are published. See [every dataset
@@ -33,7 +33,7 @@ Patina is in early development and for research use only, not for diagnosis.
   Cellpose-SAM, a [pixel classifier](docs/pixel-classifier.md), [marker gating
   and phenotypes](docs/multiplex.md), and [linked plots](docs/explore.md) with
   UMAP and PCA.
-- **Compare** slides side by side, [aligned](docs/compare.md), with an overlay
+- **Compare** slides side by side, [registered](docs/compare.md), with an overlay
   or a lens.
 - **Review**: hand out cases through [review workflows](docs/workflows.md), and
   run blinded [reader studies](docs/studies.md) with agreement statistics.
@@ -170,10 +170,10 @@ has its own MCP endpoint at `/mcp`, limited by the user's permissions.
 | `crates/patina-app` | The desktop app (`patina` binary, eframe/egui) and the slide canvas the browser version uses. Tiles load and decode on worker threads and draw through a wgpu shader that applies brightness, contrast and gamma. `trunk build` here makes the browser version (`index.html`, `web/`, `src/web.rs`). |
 | `crates/patina-server` | The optional server (axum, rustls, moka): accounts, groups and permission levels, projects stored as Patina project files, annotation checks and history, audit log, browser sessions, the landing and sign-in pages (themeable, `site.rs`), the browser version at `/app/` and remote MCP at `/mcp`; `patina-server` and `patina serve`. The desktop app never needs it. |
 | `crates/patina-catalog` | The Data catalog: reads the entries in `catalog/`, searches them, lists each dataset's files into a lock file, and fetches or streams them from the publisher. |
-| `crates/patina-radiology` | CT, MR and PET series: finds them in DICOM files, sorts the slices in patient space, decodes them to Hounsfield or other modality values and renders window/level views. |
+| `crates/patina-radiology` | CT, MRI and PET series: finds them in DICOM files, sorts the slices in patient space, decodes them to Hounsfield or other modality values and renders window/level views. |
 | `crates/patina-dicom-store` | The server's DICOM archive: instances as files with an SQLite index, behind a `DicomStore` trait that an Orthanc server can also fill. |
 | `crates/patina-dicom-codecs` | Pure-Rust decoders for JPEG-LS and 12-bit JPEG, so DICOM needs no C libraries. |
-| `crates/patina-register` | Slide registration in pure Rust: landmark fits, automatic rigid and affine alignment, and non-rigid alignment after VALIS's method. |
+| `crates/patina-register` | Slide registration in pure Rust: landmark fits, automatic rigid and affine registration, and deformable (non-rigid) registration after VALIS's method. |
 | `crates/patina-macos` | The few AppKit calls the Mac app needs: files opened from Finder, the pasteboard, the accent colour. |
 | `web-shell` | The browser version's pages, toolbar and panels (Svelte), around the Rust slide canvas. |
 | `extensions/example` | An example extension (a threshold detector and a command), built into the app with `--features ext-example`. |

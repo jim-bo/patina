@@ -250,10 +250,10 @@ impl RegistrationRecord {
         match self.status() {
             RegistrationStatus::Failed => match self.checked() {
                 Some(c) => format!(
-                    "alignment failed, {:.0} µm off at {} check points",
+                    "registration failed, {:.0} µm off at {} check points",
                     c.median_um, c.count
                 ),
-                None => "alignment failed, a rough guess only".into(),
+                None => "registration failed, a rough guess only".into(),
             },
             RegistrationStatus::Verified => match self.verified_error_um() {
                 Some((e, p90)) => {
@@ -282,14 +282,14 @@ impl RegistrationRecord {
                 None => "checked, but the slides have no pixel size".into(),
             },
             RegistrationStatus::NotVerified => {
-                // The error before a bend says nothing about the bent result,
+                // The error before the deformable step says nothing about its result,
                 // so it stays in the details.
                 if self.details["error_before_warp"].is_number() {
-                    "bent to follow the tissue, not verified".into()
+                    "deformable registration, not verified".into()
                 } else if self.method == "landmarks" {
                     format!("from {} landmarks, not verified", self.landmarks.len())
                 } else {
-                    "alignment not verified".into()
+                    "registration not verified".into()
                 }
             }
         }
@@ -1902,10 +1902,10 @@ mod tests {
         let old = registration(json!({"checks": 0, "inliers": 0}), Some(0.0));
         assert_eq!(old.status(), RegistrationStatus::Failed);
         assert_eq!(old.verified_error_um(), None);
-        assert!(old.trust().starts_with("alignment failed"));
+        assert!(old.trust().starts_with("registration failed"));
         let old = registration(json!({"checks": 2, "inliers": 143}), Some(14.4));
         assert_eq!(old.status(), RegistrationStatus::NotVerified);
-        assert_eq!(old.trust(), "alignment not verified");
+        assert_eq!(old.trust(), "registration not verified");
         let old = registration(json!({"checks": 24, "inliers": 143}), Some(1.5));
         assert_eq!(old.verified_error_um(), Some((1.5, None)));
         // As saved now.
@@ -1918,7 +1918,7 @@ mod tests {
             json!({"status": "not_verified", "error_before_warp": 0.6}),
             None,
         );
-        assert_eq!(new.trust(), "bent to follow the tissue, not verified");
+        assert_eq!(new.trust(), "deformable registration, not verified");
     }
 
     fn check(points: &[([f64; 2], [f64; 2])]) -> CheckPoints {
@@ -1971,7 +1971,7 @@ mod tests {
         assert_eq!(failed.status(), RegistrationStatus::Failed);
         assert_eq!(
             failed.trust(),
-            "alignment failed, 400 µm off at 6 check points"
+            "registration failed, 400 µm off at 6 check points"
         );
         failed.measure_at(Some(&off(6)), Some(0.5));
         assert_eq!(failed.status(), RegistrationStatus::Verified);

@@ -113,7 +113,7 @@ fn classes(
         .map(|(name, color, n)| {
             let label = match (name.is_empty(), detections) {
                 (false, _) => name.as_str(),
-                (true, true) => "Not typed yet",
+                (true, true) => "Unclassified",
                 (true, false) => "No class",
             };
             json!({

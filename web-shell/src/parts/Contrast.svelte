@@ -1,5 +1,5 @@
 <script>
-  // A scan's contrast, as Channels is a slide's: the window presets, width
+  // A scan's window, as Channels is a slide's: the window presets, width
   // and level, invert; which series of the study; and the text in the
   // picture's corners.
   import { viewer } from "../lib/viewer.svelte.js";
@@ -23,15 +23,15 @@
         </select>
       </label>
     {/if}
-    <div class="chips" role="group" aria-label="Contrast preset">
+    <div class="chips" role="group" aria-label="Window preset">
       {#each s.presets as n (n)}<button aria-pressed={s.preset === n} onclick={() => act("series.window", { preset: n })}>{n}</button>{/each}
     </div>
     <div class="adjust">
-      <label><span title="Window width: how wide a range of values runs from black to white">Range</span><input type="range" min="1" max={reach} value={w} oninput={(e) => set(Number(e.currentTarget.value), l)} /><output>{Math.round(w)}</output></label>
-      <label><span title="Window level: the value shown as middle grey">Middle</span><input type="range" min={-reach} max={reach} value={l} oninput={(e) => set(w, Number(e.currentTarget.value))} /><output>{Math.round(l)}</output></label>
+      <label><span title="Window width: how wide a range of values runs from black to white">Window width (W)</span><input type="range" min="1" max={reach} value={w} oninput={(e) => set(Number(e.currentTarget.value), l)} /><output>{Math.round(w)}</output></label>
+      <label><span title="Window level: the value shown as middle grey">Window level (L)</span><input type="range" min={-reach} max={reach} value={l} oninput={(e) => set(w, Number(e.currentTarget.value))} /><output>{Math.round(l)}</output></label>
     </div>
-    <button class="switch" role="switch" aria-checked={s.invert} onclick={() => act("series.invert")}>Black on white<i></i></button>
-    <button class="switch" role="switch" aria-checked={s.overlay} onclick={() => act("series.overlay")}>Text in the corners<i></i></button>
+    <button class="switch" role="switch" aria-checked={s.invert} title="Show low values bright and high values dark" onclick={() => act("series.invert")}>Invert<i></i></button>
+    <button class="switch" role="switch" aria-checked={s.overlay} title="Slice, location and window in the corners of the image" onclick={() => act("series.overlay")}>Overlay text<i></i></button>
     {#if s.error}<p class="facts" role="alert">Could not show this slice: {s.error}</p>{/if}
   </div>
 {/if}

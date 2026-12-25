@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-prad"
 version = "idc-v26"
-title = "TCGA-PRAD: prostate cancer"
+title = "TCGA-PRAD: prostate adenocarcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_prad"
 citation = "IDC collection TCGA-PRAD, doi:10.5281/zenodo.12689935, doi:10.7937/k9/tcia.2016.yxoglm4y"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 1172
 scans = 193
 size_bytes = 614427939018
-description = "1,172 slides from 500 patients. 193 MR, CT and PET series from 14 patients. 14 patients have both slides and scans. IDC collection TCGA-PRAD."
+description = "1,172 slides from 500 patients. 193 MRI, CT and PET series from 14 patients. 14 patients have both slides and scans. Prostate cancer. IDC collection TCGA-PRAD."
 organs = ["prostate"]
 contents = ["slides", "scans", "cell-outlines"]
 kb = ""

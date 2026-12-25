@@ -75,7 +75,7 @@ help = "Look at the masks over the slide. Accept it, ask for a rescan or exclude
 [step.sheet]
 items = [
   { id = "verdict", type = "choice", question = "What happens to this slide?", options = ["accept", "rescan", "exclude"] },
-  { id = "reasons", type = "checklist", question = "Why?", options = ["out of focus", "fold", "bubble", "pen", "too little tissue", "stain"], optional = true },
+  { id = "reasons", type = "checklist", question = "Why?", options = ["out of focus", "fold", "air bubble", "pen", "too little tissue", "staining problem"], optional = true },
   { id = "note", type = "text", optional = true },
 ]
 outcome = { from = "verdict", stop_on = ["rescan", "exclude"] }

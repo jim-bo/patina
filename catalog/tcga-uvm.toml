@@ -9,7 +9,7 @@
 schema = 1
 id = "tcga-uvm"
 version = "2026-12-13"
-title = "TCGA-UVM: Uveal Melanoma"
+title = "TCGA-UVM: uveal melanoma"
 homepage = "https://portal.gdc.cancer.gov/projects/TCGA-UVM"
 citation = "Robertson et al., Cancer Cell 2017, pmid:28810145"
 licence = "NOASSERTION"

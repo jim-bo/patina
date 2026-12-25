@@ -21,10 +21,10 @@
   const dataset = $derived(data?.datasets.find((d) => d.id === route.dataset));
 
   // ---- the filters, kept in the address ----
-  const SCANS = ["CT", "MR", "PET"];
+  const SCANS = { CT: "CT", MR: "MRI", PET: "PET" };
   const TYPES = { brightfield: "Brightfield", multiplex: "Multiplex" };
-  const MARKS = { "region-annotations": "Tumour outlines", masks: "Masks", "slide-labels": "Slide labels" };
-  const DRAWN = "Outlines are drawn on the slides that have them. Masks and slide labels are only in the published dataset.";
+  const MARKS = { "region-annotations": "Outlined regions", masks: "Masks", "slide-labels": "Slide-level labels" };
+  const DRAWN = "Outlines are drawn on the slides that have them. Masks and slide-level labels are only in the published dataset.";
   const DATASET_GROUPS = [
     { key: "type", label: "Slide type" },
     { key: "scans", label: "Scans of the same patients", note: "In the dataset, but not shown in this catalog." },
@@ -39,7 +39,12 @@
   ];
   const groups = $derived(route.dataset ? SLIDE_GROUPS : DATASET_GROUPS);
   const keys = $derived(groups.map((g) => g.key));
-  const picked = $derived(readPicked(route.query, keys));
+  const picked = $derived.by(() => {
+    const p = readPicked(route.query, keys);
+    // Links made while the filter still said MR.
+    if (p.scans) p.scans = [...new Set(p.scans.map((v) => SCANS[v] ?? v))];
+    return p;
+  });
   // What is typed, ahead of the address by a keystroke at most.
   let words = $state("");
   $effect(() => {
@@ -61,7 +66,7 @@
     text: [d.id, d.title, d.description, ...d.organs, ...d.stains].join(" "),
     has: {
       type: d.modalities.map((m) => TYPES[m]).filter(Boolean),
-      scans: d.modalities.filter((m) => SCANS.includes(m)),
+      scans: d.modalities.map((m) => SCANS[m]).filter(Boolean),
       marks: d.contents.map((c) => MARKS[c]).filter(Boolean),
       stain: d.stains,
       organ: d.organs,

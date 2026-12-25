@@ -498,6 +498,27 @@ mod tests {
     }
 
     #[test]
+    fn everyday_names_find_datasets_titled_with_the_precise_one() {
+        let all = crate::builtin();
+        for (typed, id) in [
+            ("kidney cancer", "tcga-kirc"),
+            ("kidney cancer", "cptac-ccrcc"),
+            ("liver cancer", "tcga-lihc"),
+            ("liver cancer", "hcc-tace-seg"),
+            ("bladder cancer", "tcga-blca"),
+            ("ovarian cancer", "tcga-ov"),
+            ("cervical cancer", "tcga-cesc"),
+            ("stomach cancer", "tcga-stad"),
+            ("breast cancer", "tcga-brca"),
+            ("breast chemotherapy", "ispy2"),
+            ("lung radiotherapy", "4d-lung"),
+        ] {
+            let found = search(&all, &Query::parse(typed));
+            assert!(found.iter().any(|e| e.id == id), "{typed} misses {id}");
+        }
+    }
+
+    #[test]
     fn counts_leave_out_their_own_facet() {
         let e = entries();
         let q = Query::parse("organ:eye");

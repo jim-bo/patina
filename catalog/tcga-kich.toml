@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-kich"
 version = "idc-v26"
-title = "TCGA-KICH: chromophobe kidney cancer"
+title = "TCGA-KICH: chromophobe renal cell carcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_kich"
 citation = "IDC collection TCGA-KICH, doi:10.5281/zenodo.12690004, doi:10.7937/k9/tcia.2016.yu3rbczn"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 326
 scans = 94
 size_bytes = 318780026354
-description = "326 slides from 113 patients. 94 CT and MR series from 15 patients. 15 patients have both slides and scans. IDC collection TCGA-KICH."
+description = "326 slides from 113 patients. 94 CT and MRI series from 15 patients. 15 patients have both slides and scans. Kidney cancer. IDC collection TCGA-KICH."
 organs = ["kidney"]
 contents = ["slides", "scans"]
 kb = ""

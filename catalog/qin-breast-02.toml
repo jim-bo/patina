@@ -3,7 +3,7 @@
 schema = 1
 id = "qin-breast-02"
 version = "idc-v26"
-title = "QIN-BREAST-02: breast MRI through treatment"
+title = "QIN-BREAST-02: breast MRI during treatment"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_breast_02"
 citation = "IDC collection QIN-BREAST-02, doi:10.7937/tcia.2019.4cfm06rr"
 licence = "CC-BY-4.0"
@@ -14,7 +14,7 @@ stains = []
 slides = 0
 scans = 235
 size_bytes = 4188423964
-description = "235 MR series from 13 patients. IDC collection QIN-BREAST-02."
+description = "235 MRI series from 13 patients. IDC collection QIN-BREAST-02."
 organs = ["breast"]
 contents = ["scans"]
 kb = ""

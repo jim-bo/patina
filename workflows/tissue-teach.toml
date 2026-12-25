@@ -14,7 +14,7 @@ roles = ["pathologist"]
 [settings]
 classifier = { type = "text", default = "Tissue", help = "The name to keep the classifier under" }
 classes = { type = "text", default = "Tumor, Stroma, Immune cells, Necrosis", help = "The annotation classes to learn, separated by commas" }
-model = { type = "text", default = "dinov2-small", help = "The pretrained model it learns from (Analyze > Download models…); blank learns from color and texture alone" }
+model = { type = "text", default = "dinov2-small", help = "The pretrained model it learns from (Analyze > Download models…); blank learns from colour and texture alone" }
 um_per_px = { type = "number", default = 2.0, help = "Resolution to read slides at, µm per pixel" }
 
 [[step]]

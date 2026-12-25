@@ -18,9 +18,9 @@
 {:else}
   <ul class="types" aria-label="Cells by class">
     {#each rows as [name, n] (name)}
-      <li><button aria-pressed={!hidden.has(name)} title="Show or hide {name || 'cells with no class'}" onclick={() => flip(name)}>
+      <li><button aria-pressed={!hidden.has(name)} title="Show or hide {name || 'unclassified cells'}" onclick={() => flip(name)}>
         <i class="dot" style:background={hidden.has(name) ? "transparent" : classColor(name)} style:border-color={classColor(name)}></i>
-        <span>{name || "No class"}</span><b style:width="{(n / max) * 56}px" style:background={classColor(name)}></b><small>{n.toLocaleString()}</small></button></li>
+        <span>{name || "Unclassified"}</span><b style:width="{(n / max) * 56}px" style:background={classColor(name)}></b><small>{n.toLocaleString()}</small></button></li>
     {/each}
   </ul>
   {#if style}

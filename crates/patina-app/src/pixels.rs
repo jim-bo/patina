@@ -261,7 +261,7 @@ pub fn run<H: PixelHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, Str
             Ok(v) if op == "train" => (
                 true,
                 format!(
-                    "Learnt {} from {} {}; {:.0}% of held-back ones right.{}",
+                    "Learnt {} from {} {}; accuracy {:.0}% on held-back {2} of the same slides.{}",
                     v["name"].as_str().unwrap_or(""),
                     v["trained_on"]
                         .as_object()
@@ -273,7 +273,7 @@ pub fn run<H: PixelHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, Str
                     },
                     v["accuracy"].as_f64().unwrap_or(0.0) * 100.0,
                     score_text(&v["held_out"]).map_or_else(String::new, |s| format!(
-                        " On held-out slides (1 is perfect): {s}."
+                        " Dice on held-out slides (0 to 1): {s}."
                     )),
                 ),
             ),
@@ -836,7 +836,7 @@ pub fn dialog(ctx: &egui::Context, d: &mut Option<Dialog>, pending: &mut Vec<Edi
                             dlg.models
                                 .iter()
                                 .find(|x| x.0 == m)
-                                .map_or("Color and texture".to_owned(), |x| x.1.clone())
+                                .map_or("Colour and texture".to_owned(), |x| x.1.clone())
                         };
                         let before = dlg.model.clone();
                         let mut model = before.clone();
@@ -846,7 +846,7 @@ pub fn dialog(ctx: &egui::Context, d: &mut Option<Dialog>, pending: &mut Vec<Edi
                                 for (m, t) in &dlg.models {
                                     ui.selectable_value(&mut model, m.clone(), t);
                                 }
-                                ui.selectable_value(&mut model, String::new(), "Color and texture");
+                                ui.selectable_value(&mut model, String::new(), "Colour and texture");
                             }).response.accessible_name("Learns from");
                         if model != before {
                             dlg.um = if model.is_empty() { DEFAULT_UM } else { MODEL_UM };
@@ -917,7 +917,7 @@ pub fn dialog(ctx: &egui::Context, d: &mut Option<Dialog>, pending: &mut Vec<Edi
                     ui.horizontal(|ui| {
                         ui.strong(name);
                         ui.weak(format!(
-                            "{} classes at {} µm per pixel, {:.0}% right",
+                            "{} classes at {} µm per pixel, accuracy {:.0}% on held-back examples",
                             s["classes"].as_array().map_or(0, Vec::len),
                             s["um_per_px"],
                             s["accuracy"].as_f64().unwrap_or(0.0) * 100.0
@@ -925,7 +925,7 @@ pub fn dialog(ctx: &egui::Context, d: &mut Option<Dialog>, pending: &mut Vec<Edi
                         .on_hover_text(s["classes"].to_string());
                     });
                     if let Some(t) = score_text(&s["held_out"]) {
-                        ui.weak(format!("Held-out slides (1 is perfect): {t}"));
+                        ui.weak(format!("Dice on held-out slides (0 to 1): {t}"));
                     }
                     if s["from_drafts"] == true {
                         ui.colored_label(crate::theme::tokens::WARNING, "Learnt from drafts nobody has approved");

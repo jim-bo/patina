@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-kirp"
 version = "idc-v26"
-title = "TCGA-KIRP: papillary kidney cancer"
+title = "TCGA-KIRP: papillary renal cell carcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_kirp"
 citation = "IDC collection TCGA-KIRP, doi:10.5281/zenodo.12689919, doi:10.7937/k9/tcia.2016.acwogbef"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 773
 scans = 338
 size_bytes = 432366094778
-description = "773 slides from 291 patients. 338 MR, CT and PET series from 33 patients. 33 patients have both slides and scans. IDC collection TCGA-KIRP."
+description = "773 slides from 291 patients. 338 MRI, CT and PET series from 33 patients. 33 patients have both slides and scans. Kidney cancer. IDC collection TCGA-KIRP."
 organs = ["kidney"]
 contents = ["slides", "scans"]
 kb = ""

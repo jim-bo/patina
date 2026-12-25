@@ -19,7 +19,7 @@ const SETS: &[(&str, &str, &str)] = &[
     (
         "4d_lung",
         "4D-Lung",
-        "One radiation oncologist outlined each of the ten phases of a breath.",
+        "One radiation oncologist outlined the targets and organs at risk on all ten respiratory phases.",
     ),
     ("adrenal_acc_ki67_seg", "Adrenal-ACC-Ki67-Seg", ""),
     (
@@ -36,7 +36,7 @@ const SETS: &[(&str, &str, &str)] = &[
     (
         "cc_tumor_heterogeneity",
         "CC-Tumor-Heterogeneity",
-        "The names were changed when the scans were made anonymous. The publisher says the smaller outline is the tumour and the larger one the uterus.",
+        "The names of the outlines were changed when the scans were de-identified. The publisher says the smaller outline is the tumour and the larger one the uterus.",
     ),
     (
         "colorectal_liver_metastases",
@@ -75,12 +75,12 @@ const SETS: &[(&str, &str, &str)] = &[
     (
         "mediastinal_lymph_node_seg",
         "Mediastinal-Lymph-Node-SEG",
-        "On many of these scans only some of the enlarged nodes are outlined.",
+        "On many of these scans only some of the enlarged lymph nodes are outlined.",
     ),
     (
         "nsclc_radiomics",
         "NSCLC-Radiomics",
-        "A radiation oncologist outlined the tumour (GTV-1) for treatment.",
+        "A radiation oncologist outlined the primary tumour (gross tumour volume, GTV-1).",
     ),
     (
         "nsclc_radiomics_interobserver1",
@@ -92,12 +92,12 @@ const SETS: &[(&str, &str, &str)] = &[
     (
         "pediatric_ct_seg",
         "Pediatric-CT-SEG",
-        "Most of these scans were resampled to 2 mm slices, which can spoil the first and last ones.",
+        "Most of these scans were resampled to 2 mm slices, which can cause artefacts in the first and last ones.",
     ),
     (
         "prostate_anatomical_edge_cases",
         "Prostate-Anatomical-Edge-Cases",
-        "Outlines used to plan treatment, mostly of unusual anatomy.",
+        "Outlines used for radiotherapy planning, mostly of unusual anatomy.",
     ),
     (
         "prostate_mri_us_biopsy_dicom_annotations",
@@ -116,7 +116,7 @@ const SETS: &[(&str, &str, &str)] = &[
     (
         "soft_tissue_sarcoma",
         "Soft-tissue-Sarcoma",
-        "Drawn on one MRI (T2, fat-suppressed) and carried over to the patient's other scans, where an edge can be a little off.",
+        "Drawn on the fat-suppressed T2-weighted MRI series and copied to the patient's other series by rigid registration, so an edge can be a little off.",
     ),
     ("spine_mets_ct_seg", "Spine-Mets-CT-SEG", ""),
     (

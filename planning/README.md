@@ -44,7 +44,7 @@ Work that belongs to no goal is in the
 
 | Area | What there is |
 | --- | --- |
-| Viewer | Slides, multiplex images, and CT, MR and PET series |
+| Viewer | Slides, multiplex images, and CT, MRI and PET series |
 | Annotation and analysis | QuPath's tools and format, cell detection, tissue classes, gating, linked plots |
 | Compare | Linked panes, automatic registration, overlay and lens |
 | Projects and data | Local and server projects, and a catalog of public slides and scans |

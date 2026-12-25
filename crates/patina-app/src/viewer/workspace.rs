@@ -711,12 +711,12 @@ impl ViewerApp {
                 (
                     "Register",
                     "registration.run-similarity",
-                    "Line the second slide up with the first by their tissue",
+                    "Bring the second slide into the first one's position by their tissue: rotation, shift and scale",
                 ),
                 (
-                    "Register finely",
+                    "Deformable registration",
                     "registration.run-non-rigid",
-                    "Line up, then bend to follow the tissue",
+                    "Register, then warp the second slide's image to follow local distortion of the tissue",
                 ),
                 (
                     "Lens",
