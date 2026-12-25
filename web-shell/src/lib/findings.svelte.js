@@ -7,6 +7,7 @@
 // and kept with the finding. A finding belongs to the patient whose images
 // its marks are on. It says nothing of where one image lies on another.
 import { api } from "./api.js";
+import { lengthOf, measured, named } from "./measure.js";
 import { route, go, href } from "./router.svelte.js";
 import { images } from "./images.svelte.js";
 import { flip } from "./flip.svelte.js";
@@ -68,7 +69,8 @@ export const findingOf = (annotation) => mineNow.find((f) => f.marks.some((m) =>
 export const gone = (m) => m.on === "slide" && m.slide === route.slide && annotationsRead() && !ui.features.some((f) => f.id === m.annotation);
 const annotationsRead = () => ui.featuresOf === route.slide;
 
-/// A mark's size: across for an outline on a scan, its length for a line;
+/// A mark's size: on a scan, a box's width × height, any other outline's
+/// longest diameter, a line's length;
 /// a slide's outline as the slide measures it, while that slide is open.
 export function sizeOf(m) {
   if (m.on === "slide") {
@@ -77,16 +79,12 @@ export function sizeOf(m) {
     if (f && um && !f.geometry?.type?.includes("Polygon")) return lengthOf(um / 1000);
     return f ? area(f) : "";
   }
-  if (!m.spacing) return "";
-  const [dy, dx] = m.spacing;
-  const pts = m.points.map(([x, y]) => [x * dx, y * dy]);
-  let most = 0;
-  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) most = Math.max(most, Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]));
-  return lengthOf(most);
+  return m.spacing ? measured(m).text : "";
 }
+/// The same, saying what was measured on a scan.
+export const sizeSaid = (m) => (m.on === "slide" ? sizeOf(m) : m.spacing ? named(m) : "");
 /// The open scan gives no pixel size, so nothing on it has a size.
 export const unmeasured = () => !!route.scan && viewer.page?.series?.pixel_size === false;
-const lengthOf = (mm) => (mm >= 10 ? `${(mm / 10).toFixed(1)} cm` : mm >= 1 ? `${mm.toFixed(1)} mm` : `${Math.round(mm * 1000)} µm`);
 
 const markId = (f, i) => `${f.id}/${i}`;
 /// The open scan's marks, as series.marks takes them.
@@ -229,8 +227,8 @@ export async function keep(id, mark, { name = nextName(), color = COLORS[mineNow
     const made = await api(path(route.project), { method: "POST", body: { name, color, marks: [mark] } });
     findings.list.push(made);
     findings.picked = made.id;
-    const size = sizeOf(mark);
-    ui.notice = size ? `${made.name}: ${size}${mark.on === "scan" && mark.closed ? " across" : ""}` : `${made.name} added`;
+    const size = sizeSaid(mark);
+    ui.notice = size ? `${made.name}: ${size}` : `${made.name} added`;
     setTimeout(() => (ui.notice = null), 4000);
     return true;
   } catch (e) {

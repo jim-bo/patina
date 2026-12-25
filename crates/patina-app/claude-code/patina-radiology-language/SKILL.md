@@ -152,7 +152,7 @@ So, in Patina (our rule, not a published standard):
 
 **Patina's own words**
 
-- The size of an outline on a scan is its **longest distance across**. For a lymph node that is not the short axis, so do not compare it with the 15 mm limit.
+- The size of an outline on a scan is its **longest diameter** on that slice; a box shows width × height instead. For a lymph node neither is the short axis, so do not compare it with the 15 mm limit.
 - A finding links outlines that a person says are the same thing. It does not mean the scan and the slide are registered.
 - Published outlines belong to their publisher. Say who made them and how, and keep their names.
 - Prose is British ("tumour", "grey"). Write "MRI". "MR" stays only where DICOM's modality code is meant, such as `modality:mr`.

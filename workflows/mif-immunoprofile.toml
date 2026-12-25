@@ -38,12 +38,13 @@ on = "case"
 needs = ["register"]
 role = "pathologist"
 sign_off = "person"
+help = "Viable is Patina's addition to the published protocol, after PD-L1 scoring guides. Enough tumour on the H&E does not show that the stained section has enough too."
 basis = "sourced"
 cite = "An H&E slide from the best tumour block was reviewed to ensure a minimum of 100 tumour cells"
 
 [step.sheet]
 items = [
-  { id = "cells", type = "choice", question = "At least 100 tumour cells on the H&E?", options = ["yes", "no"] },
+  { id = "cells", type = "choice", question = "At least 100 viable tumour cells on the H&E?", options = ["yes", "no"] },
 ]
 outcome = { from = "cells", stop_on = ["no"] }
 
@@ -125,6 +126,7 @@ on = "case"
 needs = ["score"]
 role = "pathologist"
 sign_off = "person"
+help = "Signing out approves these results in Patina. Patina does not issue a patient report."
 basis = "sourced"
 cite = "A pathologist approved and signed out the image analysis results and the final scores"
 

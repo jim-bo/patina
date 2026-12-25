@@ -87,6 +87,10 @@ name = "all"
 path = "tests/all.rs"
 
 [[test]]
+name = "clusters"
+path = "tests/clusters.rs"
+
+[[test]]
 name = "launchers"
 path = "tests/launchers.rs"
 

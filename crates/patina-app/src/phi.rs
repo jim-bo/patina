@@ -93,13 +93,17 @@ fn summary(report: &Report) -> Value {
 
 pub type Ctx = (Arc<dyn ProjectStore>, ProjectId);
 
-fn project(v: &dyn Viewer) -> Result<Ctx, String> {
+pub(crate) fn project(v: &dyn Viewer) -> Result<Ctx, String> {
     v.project().ok_or_else(|| "no project is open".to_owned())
 }
 
 /// The slides a command means: `slides` (ids or names), `all`, or else the
 /// selection, or else the open slide.
-fn targets(v: &dyn Viewer, ctx: &Ctx, args: &Value) -> Result<Vec<patina_core::Slide>, String> {
+pub(crate) fn targets(
+    v: &dyn Viewer,
+    ctx: &Ctx,
+    args: &Value,
+) -> Result<Vec<patina_core::Slide>, String> {
     let all =
         block_on(ctx.0.query_slides(&ctx.1, &Default::default())).map_err(|e| e.to_string())?;
     if args["all"].as_bool() == Some(true) {

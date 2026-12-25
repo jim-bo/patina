@@ -162,11 +162,14 @@ pub const DELETES: &[&str] = &[
     "registration.remove-landmark",
 ];
 
+/// Commands that send slides to another computer, which nothing takes back.
+pub const SENDS: &[&str] = &["cluster.run"];
+
 /// Whether what command `id` does can't be taken back, so that an agent has
 /// to ask first. `a_new_command_is_undoable_or_asks` finds one that belongs
 /// here by its name.
 pub fn permanent(id: &str) -> bool {
-    DELETES.contains(&id) || EXPORTS.iter().any(|(e, _)| *e == id)
+    DELETES.contains(&id) || SENDS.contains(&id) || EXPORTS.iter().any(|(e, _)| *e == id)
 }
 
 /// The question about writing `what` to `path`, and to `also`.
@@ -379,6 +382,7 @@ mod tests {
             // Empties the selection, not the cells.
             "selection.clear",
             // Only a person can.
+            "cluster.remove",
             "mapping.discard",
             // Records a decision, or keeps answers.
             "review.mark-clear",
@@ -394,7 +398,7 @@ mod tests {
                 "{id}: can Undo take it back? If not, add it to EXPORTS or DELETES"
             );
         }
-        let listed = EXPORTS.iter().map(|(e, _)| e).chain(DELETES);
+        let listed = EXPORTS.iter().map(|(e, _)| e).chain(DELETES).chain(SENDS);
         for id in listed.chain(&undone).chain(&nothing_lost) {
             assert!(ids.contains(id), "there is no command {id}");
         }

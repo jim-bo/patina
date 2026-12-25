@@ -90,7 +90,7 @@ The weight of a message matches what it asks of you.
 | --- | --- | --- | --- |
 | MSG-1 | You can see it worked | No message | |
 | MSG-2 | It worked, but you can't see it, such as a copy or an export | Short, bottom right above the overview map, or at the bottom middle in the browser, about 5 seconds | |
-| MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Cell detection and registration do; downloads and catalog jobs show progress elsewhere |
+| MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Cell detection and registration do; downloads, catalog jobs and runs on a cluster show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |
 | MSG-5 | One part of the screen has a problem, such as tiles that won't load | On that part, until it is fixed. Says what is wrong and what to do; technical details sit behind a click | |
 | MSG-6 | Any of these | Its kind comes from the code, never guessed from its words | |
@@ -120,7 +120,7 @@ differently.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, slide QC and patient-data checks, guided demos and making a registration run only in the Mac app, as do adding slides from files and changing a slide's case, values and pixel size |
+| PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, slide QC and patient-data checks, guided demos, making a registration and runs on a cluster over SSH work only in the Mac app, as do adding slides from files and changing a slide's case, values and pixel size |
 | PAR-2 | Where an interface can't do something, it says so and says where you can. | Checked only for the browser's **Find anything**, and for a view-only site saying that it is one |
 
 ## Agents
@@ -148,7 +148,7 @@ panel to talk in, marks on the thing itself, and what it just did.
 | AI-3 | An agent uses the same commands as you, with your permissions and never more. | |
 | AI-4 | An agent opens a slide or goes to another place only when you let it: once with **Go there** on the card that says what it wants, or from then on with **Keep following**. **Follow** is off when Patina starts. Until you answer nothing moves, and a box shows where it is looking on your slide. | |
 | AI-5 | A judgement from an AI is a suggestion until a person accepts, edits or rejects it. Only a person signs off. | |
-| AI-6 | When an agent needs your answer, it asks in Patina, always on the same kind of card, which says what will happen and to what. It asks before anything Undo can't take back: writing a file, or deleting a registration, a figure's panel or a classifier. It also asks before clearing cells, which Undo brings back only until the slide closes. Everything else it changes happens at once and shows what it did, with Undo where there is one. | |
+| AI-6 | When an agent needs your answer, it asks in Patina, always on the same kind of card, which says what will happen and to what. It asks before anything Undo can't take back: writing a file, sending slides to a cluster, or deleting a registration, a figure's panel or a classifier. It also asks before clearing cells, which Undo brings back only until the slide closes. Everything else it changes happens at once and shows what it did, with Undo where there is one. | |
 | AI-7 | Work over many slides starts with a short plan you can change: the steps, how many slides, how long, and a sample first. | There is no plan to approve |
 | AI-8 | A claim links to its place on the slide and to the numbers behind it, and says how sure it is. | Notes can carry all three, but nothing requires them |
 | AI-9 | A result keeps its history: which agent and model, what it did, where it looked, and who accepted it. | What an agent did has no screen |

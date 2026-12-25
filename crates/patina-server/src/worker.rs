@@ -497,7 +497,14 @@ A launcher runs each job with one of:
   patina-server worker exec --job ID   the job a launcher claimed, read from
                                        the server; the rest comes from the
                                        environment (see docs/compute.md)
-  patina-server worker exec            the same, for the job in PATINA_JOB";
+  patina-server worker exec            the same, for the job in PATINA_JOB
+
+The Patina app on someone's own computer uses these over SSH, with no
+server (see docs/clusters.md):
+
+  patina-server worker exec --folder DIR     do the work DIR/job.json asks
+                                             for, and leave the results in DIR
+  patina-server worker about [--models DIR]  what this program can run, as JSON";
 
 /// How a worker runs.
 pub struct WorkerOptions {
@@ -584,9 +591,21 @@ pub fn main(args: &[String]) -> Result<(), String> {
     let mut exe = None;
     let mut stay = None;
     let mut device = None;
+    if args.first().map(String::as_str) == Some("about") {
+        let models = match (args.get(1).map(String::as_str), args.get(2)) {
+            (Some("--models"), Some(dir)) => Some(dir.as_str()),
+            (None, _) => None,
+            _ => return Err(format!("about takes --models DIR\n\n{USAGE}")),
+        };
+        println!("{}", crate::cluster::folder::about(models));
+        return Ok(());
+    }
     if args.first().map(String::as_str) == Some("exec") {
         return match (args.get(1).map(String::as_str), args.get(2)) {
             (Some("--job"), Some(id)) => crate::launcher::exec_job(id),
+            (Some("--folder"), Some(dir)) => {
+                crate::cluster::folder::exec(std::path::Path::new(dir))
+            }
             (None, None) => match std::env::var("PATINA_JOB") {
                 Ok(id) if !id.is_empty() => crate::launcher::exec_job(&id),
                 _ => Err(format!(
