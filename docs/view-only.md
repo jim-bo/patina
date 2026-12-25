@@ -124,10 +124,14 @@ scans and the data catalog's lists. `open_slide` opens what it found, after the
 same card as any agent's ([AI-4](design.md#agents)): the person presses **Go
 there** or **Keep following**.
 
-Chrome and Edge have WebMCP only as an origin trial: without the site's token,
-`document.modelContext` is missing and nothing is offered. To try it, start
-Chromium with `--enable-features=WebMCP`, or turn on
-`chrome://flags/#enable-webmcp-testing`.
+Chrome and Edge have WebMCP only as an origin trial, on sites whose pages
+carry a token. Chrome's for `https://patina.bio` is in the front page's
+`origin-trial` meta tag, and `scripts/app.sh` copies it to `/app/`. It ends on
+25 May 2027: register again on
+[Chrome's trial page](https://developer.chrome.com/origintrials/) before then
+and replace it, or the tools disappear without an error. There is none for Edge
+or for `view.patina.bio`. To try WebMCP on another address, start Chromium with
+`--enable-features=WebMCP`, or turn on `chrome://flags/#enable-webmcp-testing`.
 
 The quick look (`public/look/`, `/look/#PROJECT/SLIDE`), which the front
 page gave phones before the viewer had a phone layout, still answers its
