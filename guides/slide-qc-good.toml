@@ -1,8 +1,8 @@
 schema = 1
 id = "slide-qc-good"
-title = "A good slide"
+title = "A slide of good quality"
 area = "Slide QC"
-about = "Measure how much usable tissue a slide has, and hide the empty glass."
+about = "Measure the tissue area on a section of artery, check it for artefacts, and mask the empty glass."
 minutes = 1
 credit = "Artery: GTEx, slide GTEX-1MJK2, from the NCI Imaging Data Commons, CC BY 4.0. Cut out and compressed again."
 open = "Artery"
@@ -12,11 +12,11 @@ file = "artery-he.ome.tif"
 name = "Artery"
 
 [[steps]]
-title = "Is this slide fit to use?"
+title = "Is this slide adequate?"
 say = """
-This is a ring of artery, stained with H&E.
+Artery in cross-section, H&E.
 
-Before anyone measures or reads a slide, it is worth knowing how much tissue is on it, and whether blur, folds or pen spoil any of it."""
+Before a slide is read or analysed, check how much tissue it holds and whether any of it is out of focus, folded or under pen."""
 
 [[steps]]
 title = "Open Slide QC"
@@ -25,26 +25,26 @@ command = "qc.dialog"
 done = { "qc.dialog" = true }
 
 [[steps]]
-title = "Check it"
-say = "Patina outlines the tissue first, then looks inside it for areas that are out of focus, folded or under pen."
+title = "Run the check"
+say = "Patina outlines the tissue, then looks within it for out-of-focus areas, tissue folds and pen."
 do = "Press **Check this slide** and wait a few seconds."
 click = ["Check this slide"]
 done = { "qc.running" = false, "qc.done" = 1 }
 expect = { "qc.slides.0.tissue_mm2" = { min = 15.0, max = 30.0 }, "qc.slides.0.blur" = { max = 0.01 }, "qc.slides.0.fold" = { max = 0.01 }, "qc.slides.0.pen" = { max = 0.01 } }
-expect_say = "Patina should find 15 to 30 mm² of tissue and nothing wrong with it."
-see = "A green outline round the artery wall. The hole in the middle is left out, because it is glass. All of the tissue is usable."
+expect_say = "Patina should find 15 to 30 mm² of tissue and no artefacts."
+see = "The vessel wall is outlined in green, about 23 mm² of tissue. The lumen is empty glass and is excluded. No blur, folds or pen were found, so the whole area counts as usable."
 
 [[steps]]
-title = "Hide the glass"
-say = "This only changes what you see. The slide file keeps every pixel."
+title = "Mask the glass"
+say = "This changes the display only. The slide file keeps every pixel."
 do = "Tick **Hide the background of the open slide**."
 click = ["Hide the background of the open slide"]
 done = { "layers.blackout" = true }
-see = "Everything outside the outline is plain white. Look along the edge: if any tissue were white too, the outline would be wrong there."
+see = "Everything outside the outline is plain white. Follow the outer edge of the wall: tissue missing there would mean the outline is wrong."
 
 [[steps]]
-title = "Nothing to worry about"
+title = "Adequate for reading"
 say = """
-You know how much tissue there is, and that none of it is spoiled.
+You measured the tissue area and found no blur, folds or pen in it. Staining quality was not assessed.
 
-Next, try **A damaged slide**."""
+Next, try **A slide with artefacts**."""

@@ -1,13 +1,13 @@
 schema = 1
 id = "phi-review-clean"
-title = "A clean slide with a false alarm"
+title = "A false-positive pen mark"
 area = "PHI review"
 workflow = "phi-review"
 library = true
 phi_check = true
-about = "Patina checks a slide for patient details, flags something harmless, and you clear it."
+about = "The PHI check flags connective tissue on a nerve section as pen. Dismiss it and sign the slide off as de-identified."
 minutes = 1
-credit = "Nerve: GTEx, slide GTEX-15D79-0325, from the NCI Imaging Data Commons, CC BY 4.0. Saved again as a scanner would."
+credit = "Peripheral nerve: GTEx, slide GTEX-15D79-0325, from the NCI Imaging Data Commons, CC BY 4.0. Saved again as a scanner would."
 open = "demo-slide-3"
 
 [[slides]]
@@ -15,22 +15,22 @@ file = "demo-slide-3.svs"
 name = "demo-slide-3"
 
 [[steps]]
-title = "May this slide be shared?"
+title = "Is this slide de-identified?"
 say = """
-A slide file can give away who the patient is: in its hidden fields, on the photo of its label, or in pen on the glass. PHI is short for these protected health details.
+Peripheral nerve, H&E, to be shared for research. A whole-slide image can carry protected health information (PHI) in its metadata, in the image of the slide label, or handwritten on the glass.
 
-Patina checks each slide when you add it. It is doing so now, which takes a few seconds."""
+Patina checks each slide for PHI when it is added. That is running now and takes a few seconds."""
 done = { "sheet.checked" = true }
 
 [[steps]]
-title = "Read what it found"
-say = "The review is on the right. Three of its four parts have a green tick: nothing in the fields, and no photo of a label."
+title = "Review the finding"
+say = "The PHI review is on the right. Metadata, label image and macro image have a green tick: nothing was flagged in them. One mark on the slide needs an answer."
 do = "Look at the box on the slide, then press **Next**."
 on_slide = { how = "point", at = [0.69, 0.5], to = [0.89, 0.5] }
-see = "Patina took the red sheath round these nerve bundles for a line of red pen. It is not ink: Patina would rather ask once too often than miss a name."
+see = "A false positive. The box is on eosinophilic connective tissue around the nerve fascicles, which the check took for red pen. It is set to over-call, because a missed name is worse than an extra question."
 
 [[steps]]
-title = "Say it is not ink"
+title = "Dismiss the false positive"
 do = "Press **Not ink: dismiss**."
 click = ["Not ink: dismiss"]
 done = { "sheet.outcome.answered" = 1 }
@@ -38,17 +38,17 @@ see = "1 of 1 answered, and **Sign off** can be pressed."
 
 [[steps]]
 title = "Sign off"
-say = "Patina never clears a slide by itself. A person does, and their name is kept with it."
+say = "Patina never clears a slide by itself. A reviewer signs it off, and their name is recorded with the decision."
 do = "Press **Sign off**."
 click = ["Sign off"]
 done = { "sheet.signed_off" = { any = true } }
 expect = { "sheet.signed_off.outcome" = "deidentified" }
-expect_say = "The slide should count as holding no patient details."
+expect_say = "The slide should be recorded as de-identified."
 see = "Signed off: de-identified as it stands."
 
 [[steps]]
-title = "Cleared"
+title = "Cleared for sharing"
 say = """
-The slide can be shared as it is, and it is on record who decided so.
+No PHI was found on this slide, and the record shows who reviewed it.
 
-Next, try **A name on the glass**, where there is something to catch."""
+Next, try **A patient name on the slide**, where there is PHI to remove."""

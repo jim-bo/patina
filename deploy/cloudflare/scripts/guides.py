@@ -29,9 +29,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 # In the order to watch them; a demo missing here stops the build.
 ORDER = [
-    ("Alignment", "Two images of one piece of tissue, laid over each other", ["alignment", "alignment-refused", "alignment-bent"]),
-    ("Slide QC", "Is a slide good enough to use?", ["slide-qc-good", "slide-qc-damaged", "slide-qc-sort"]),
-    ("PHI review", "Finding patient details before a slide is shared", ["phi-review-clean", "phi-review-writing"]),
+    ("Registration", "H&E and multiplex immunofluorescence of one section, brought into the same position", ["alignment", "alignment-refused", "alignment-bent"]),
+    ("Slide QC", "Tissue area and artefacts: is the slide adequate to read?", ["slide-qc-good", "slide-qc-damaged", "slide-qc-sort"]),
+    ("PHI review", "Protected health information (PHI), found and removed before a slide is shared", ["phi-review-clean", "phi-review-writing"]),
 ]
 # Shown under a demo, for what its own text doesn't say.
 NOTES = {"slide-qc-sort": "This workflow is still being tested, so the app offers it only as a demo for now."}
@@ -121,7 +121,7 @@ def page(demos):
     template = (Path(__file__).parent / "guides.html").read_text()
     slug = lambda area: area.lower().replace(" ", "-") + "-demos"
     sections = "".join(
-        f'<section id="{slug(area)}"><h2>{area}</h2><p class="sub">{line}</p><div class="demos">{"".join(demo(demos[i]) for i in ids)}</div></section>'
+        f'<section id="{slug(area)}"><h2>{area}</h2><p class="sub">{html.escape(line)}</p><div class="demos">{"".join(demo(demos[i]) for i in ids)}</div></section>'
         for area, line, ids in ORDER
     )
     jump = "".join(f'<a href="#{slug(area)}">{area}</a>' for area, _, _ in ORDER)
