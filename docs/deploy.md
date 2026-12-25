@@ -1,10 +1,14 @@
 # Running a public server
 
-For a server inside your own network, see
-[Patina on your own hardware](on-premise.md).
-
 This page sets up a public Patina server on a small virtual machine behind
-Cloudflare, the way the demo at `patina.bio` runs:
+Cloudflare. Anyone can sign in and work on public slides; it is not for patient
+data. [Ways to run Patina](ways-to-run.md) compares it with a server inside your
+own network and the others.
+
+**Nobody has run this recipe from start to finish yet.** patina.bio runs as [a
+view-only site](view-only.md) instead. One problem is known: all visitors count
+as one address, so with the settings here only five guests a day get in, from everyone together
+([#521](https://github.com/jim-bo/patina/issues/521)).
 
 - **Slides.** They stream from public datasets (CAMELYON16, TCGA, IDC,
   ORION). The server never stores slide files.
@@ -14,7 +18,7 @@ Cloudflare, the way the demo at `patina.bio` runs:
   server, and the web viewer, the desktop app and agents (over `/mcp`) all
   reach them.
 
-The pieces:
+The pieces, with `demo.example.org` standing for your domain:
 
 | Piece | What it does |
 | --- | --- |
@@ -22,7 +26,7 @@ The pieces:
 | Cloudflare (free plan) | DNS for the domain, the Tunnel, the edge cache for public tiles |
 | Cloudflare R2 | Nightly copies of the server's databases |
 | Auth0 (free plan) | Sign-in with Google, GitHub, Microsoft and others |
-| GitHub | Builds the server bundle and the Docker image on each release tag |
+| GitHub | Has the server's image, `ghcr.io/jim-bo/patina-server`, ready to use |
 
 Nothing on the VM listens on a public port. `cloudflared` dials out to
 Cloudflare, and Cloudflare sends the domain's traffic back through that
@@ -53,20 +57,11 @@ The files are in the repository's `deploy/` folder:
    1. Create a tenant in a US region. In Applications > Create Application,
       choose *Regular Web Application*.
    2. Under Settings:
-      - Allowed Callback URLs: `https://patina.bio/api/v1/auth/oidc/callback`
-      - Allowed Logout URLs: `https://patina.bio/`
+      - Allowed Callback URLs: `https://demo.example.org/api/v1/auth/oidc/callback`
+      - Allowed Logout URLs: `https://demo.example.org/`
    3. Note the Domain, the Client ID and the Client Secret.
    4. Under Authentication > Social, turn on the providers you want, such
       as Google, GitHub, Microsoft or Apple.
-4. **Linux releases.** Releases build only macOS unless told otherwise. In
-   the GitHub repository, go to Settings > Secrets and variables > Actions >
-   Variables and set `RELEASE_PLATFORMS` to `macos,linux`. Tagged releases
-   then also build the server bundle and push the Docker image.
-5. **Release.**
-   1. Push a version tag, such as `v0.2.0`.
-   2. When the Release workflow finishes, open the repository's Packages,
-      choose `patina-server`, then Package settings > Change visibility >
-      Public. The VM can then pull the image without signing in.
 
 ## 2. The VM
 
@@ -81,8 +76,9 @@ curl -fsSL -o data/server.toml https://raw.githubusercontent.com/jim-bo/patina/m
 curl -fsSL -o data/theme/terms.md https://raw.githubusercontent.com/jim-bo/patina/main/deploy/theme/terms.md
 ```
 
-1. In `data/server.toml`, set `issuer` (`https://<Auth0 domain>/`, with the
-   trailing slash) and `client_id`.
+1. In `data/server.toml`, set `public_url` (your site's address),
+   `issuer` (`https://<Auth0 domain>/`, with the trailing slash) and
+   `client_id`.
 2. Put the client secret in `data/auth0.secret`:
    `sudo sh -c 'cat > data/auth0.secret' && sudo chmod 600 data/auth0.secret`,
    then paste the secret and press Ctrl-D.
@@ -102,7 +98,7 @@ curl -fsSL -o data/theme/terms.md https://raw.githubusercontent.com/jim-bo/patin
 2. Copy the token from the install command it shows (the long string after
    `--token`).
 3. Under Public hostnames, add one:
-   - Hostname: `patina.bio` (path left empty)
+   - Hostname: `demo.example.org` (path left empty)
    - Service: `http://patina:7171`, which is the compose service's name.
 4. Start both containers:
 
@@ -113,7 +109,7 @@ curl -fsSL -o data/theme/terms.md https://raw.githubusercontent.com/jim-bo/patin
    docker compose logs -f patina     # "Patina server on http://0.0.0.0:7171"
    ```
 
-`https://patina.bio` now shows the landing page.
+`https://demo.example.org` now shows the landing page.
 
 ## 4. Caching public tiles
 

@@ -298,7 +298,7 @@ an empty copy and checks that nothing is lost. With `--url` it uses a server
 that already runs, such as one on your own machine.
 
 `scripts/gcp-accounts.mjs` and `scripts/gcp-server.mjs` are not tests: what they
-set up stays, and costs money every month ([accounts](view-only.md#accounts),
+set up stays until it is removed, and costs money ([accounts](view-only.md#accounts),
 [a server on Google Cloud](google-cloud.md)).
 
 **No private key may reach the repository**, which is public. A hook refuses

@@ -394,6 +394,10 @@ jobs:
       - name: View-only site end to end
         if: matrix.part == 'view-only site'
         run: timeout 600 node e2e/shell/view-only.mjs target/release/patina-server crates/patina-app/dist target/release/examples/synthetic_data
+      # The guided tour a visitor clicks through there.
+      - name: Guided tour in the browser
+        if: matrix.part == 'view-only site'
+        run: timeout 300 node e2e/shell/tour.mjs crates/patina-app/dist
       - name: Run the automation script
         if: matrix.part == 'app and browser'
         run: |

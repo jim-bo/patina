@@ -1,0 +1,10 @@
+{
+ "pancreas-he.ome.tif": {
+  "image": "0188e2669548247ce372",
+  "sha256": "3e1372667034a7e724488455f3be88f012e22a5ccc9dc05f761a5e830e31acbe"
+ },
+ "pancreas-multiplex.ome.tif": {
+  "image": "584e7cafcad33d0e4062",
+  "sha256": "1765fb7790c1e792d946568ced3147610bc1cd2ef7c2f8d5da0358da1bd1c7d4"
+ }
+}

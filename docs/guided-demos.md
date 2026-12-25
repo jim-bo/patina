@@ -19,7 +19,8 @@ Any of these leads to the same demos:
 
 A demo opens a project of its own and starts fresh each time. Your own
 project is saved and closed first, and your slide library is left alone.
-Demos are part of the desktop app; the browser does not have them yet.
+The first demo of the table below also runs [in a browser](#in-a-browser);
+the others are part of the desktop app.
 
 The app does not carry the slides. When you pick a demo, Patina downloads
 the ones it needs from its [public repository](https://github.com/jim-bo/patina/tree/main/guides/slides)
@@ -29,7 +30,7 @@ For a computer without internet access, copy that folder over and point
 
 | Registration | What it shows |
 |---|---|
-| Line up an H&E with its multiplex image | A good alignment: how close it is, and how to check it by eye |
+| Register an H&E to multiplex immunofluorescence | A good registration: its error, and how to check it on the tissue |
 | The wrong slide | Patina refuses a slide from another person, then lines up the right one |
 | A stretched section | What Register cannot fix, and what Register finely does about it |
 
@@ -62,6 +63,16 @@ offered unless `PATINA_EXPERIMENTAL_WORKFLOWS=1` is set.
   picture of the window in `guides/reports` in Patina's settings folder.
   Nothing is sent anywhere.
 - If the app does something else than the demo expects, the card says so.
+
+## In a browser
+
+[patina.bio](https://patina.bio) opens **Register an H&E to multiplex
+immunofluorescence** in its viewer, on a laptop or a phone, with no account: from the
+front page, from **Learn Patina** on the viewer's Home, or from **Show me
+how** in Compare. The card and the ring work as in the app. Nothing is worked
+out there and nothing is saved: **Register** shows the result the app found
+beforehand, and the slides are files of the site. See
+[Guided tours](view-only.md#guided-tours).
 
 ## Write one
 
@@ -100,6 +111,12 @@ see = "What should be on screen now."
   check its slides for PHI, as it does with slides people add.
 - `command` does the step for **Do it for me** where the control is in the
   Mac's menu bar, which cannot be ringed.
+- `web = { prepared = "FILE.json" }` at the top puts the demo in the browser
+  too, with the results in `guides/web/FILE.json`. A `[steps.web]` table holds
+  what a step says or does otherwise there, and `phone = { ... }` in it what a
+  phone does otherwise. There, `done` can also look at `task`, and `pick` is
+  the choice to make in a list. `python3 guides/make-web.py` makes the slides'
+  tiles and the result; run it again when the demo's slides change.
 - Slides go in `guides/slides`. Keep them to a few MB, with a licence that
   allows reposting, say where they come from in the README there, and list
   them in `index.toml` with their size and SHA-256 (the scripts in `guides/`
@@ -109,7 +126,8 @@ see = "What should be on screen now."
 `cargo test -p patina-app --test guides` plays every demo with real pointer
 input and fails if a control is gone, a step does nothing, or the result is
 not what the demo promises. Set `PATINA_GUIDE_SHOTS=dir` for a picture of
-each step.
+each step. `node e2e/shell/tour.mjs` does the same for the browser, on a
+laptop's and a phone's window.
 
 ## Record one
 

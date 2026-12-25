@@ -18,6 +18,7 @@
 export const EVENTS = new Set([
   "showcase_open", //  front page: a gallery card (detail: look or app; ct, mri or pet for a scan)
   "hero_open", //      front page: the hero's open button (look or app)
+  "tour_open", //      front page: a guided tour that runs in the browser (hero or section)
   "hero_zoom", //      front page: zoomed the hero slide (once a page)
   "download", //       front page: a download button (mac)
   "quicklook_open", // quick look: a slide shown (first, or next)

@@ -121,6 +121,19 @@
   .f h3 { margin: 0 0 6px; font-size: 17px; }
   .f p { margin: 0; color: var(--muted); font-size: 14.5px; }
 
+  /* The first tour is large, the others are stacked beside it. */
+  .tours { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 20px; }
+  .tourcard { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; color: inherit; text-decoration: none; }
+  .tourcard:hover b { text-decoration: underline; }
+  .tourcard.big { grid-row: span 2; }
+  .tourcard img { width: 100%; flex: 1 1 0; min-height: 130px; object-fit: cover; object-position: 50% 15%; background: #000; }
+  .tourcard .body { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px 18px; font-size: 14.5px; }
+  .tourcard .body > span { color: var(--muted); }
+  .tourcard small { color: var(--accent); font-weight: 600; font-size: 13px; }
+  .tourcard b { font-size: 17px; }
+  .tourcard.big b { font-size: 22px; } .tourcard.big .body { padding: 20px 24px 24px; font-size: 16px; }
+  .tourcard .btn { align-self: flex-start; margin-top: 12px; font-style: normal; }
+
   .watch { margin: 24px 0 0; font-weight: 600; }
   .watch a { display: inline-flex; align-items: center; min-height: 44px; }
 
@@ -136,10 +149,11 @@
   .tool { font: 12.5px var(--mono); color: var(--accent-2); margin: 0 0 10px 4px; overflow-wrap: anywhere; }
   .chat .label { font-size: 12.5px; color: #8a939c; margin: 0 0 12px; }
 
-  .ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
   .way { border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; background: var(--card); display: flex; flex-direction: column; }
   .way h3 { margin: 0 0 6px; font-size: 18px; }
   .way p { color: var(--muted); font-size: 14.5px; margin: 0 0 18px; flex: 1; }
+  .ways + .more { margin: 20px 0 0; color: var(--muted); font-size: 14.5px; }
   .way .btn { align-self: flex-start; min-height: 44px; padding: 10px 16px; font-size: 14.5px; background: var(--accent-soft); color: var(--accent); }
 
   .trust { padding: 30px 0; border-top: 1px solid var(--line); }
@@ -172,6 +186,8 @@
     .sub { font-size: 16px; margin-bottom: 24px; }
     .gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 18px; gap: 14px; margin: 0 -18px; padding: 0 18px 8px; }
     .gallery .slide { flex: 0 0 78%; scroll-snap-align: start; }
+    .tours { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .tourcard.big { grid-row: auto; } .tourcard img { flex: none; height: auto; } .tourcard .btn { align-self: stretch; }
     .feat, .ways, .two { grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .two { gap: 28px; }
     .phonecard { display: block; }
@@ -188,9 +204,9 @@
   <div class="wrap">
     <a class="brand" href="/"><svg viewBox="0 0 102.43 28" role="img" aria-label="Patina"><path fill="#C98248" d="M0 0H6V28H0Z"/><path fill="#A3DACB" d="M8 0H14A10 10 0 0 1 17.74 0.73Q19.17 1.44 18.23 2.73L16.08 5.69Q15.61 6.34 14.85 6.09A4 4 0 0 0 14 6H8Z"/><path fill="#6FB8A4" d="M17.46 6.69L19.6 3.73C20.23 2.86 21.02 2.81 21.67 3.58A10 10 0 0 1 21.67 16.42C21.02 17.19 20.23 17.14 19.6 16.27L17.46 13.31C17.2 12.95 17.2 12.46 17.45 12.02A4 4 0 0 0 17.45 7.98C17.2 7.54 17.2 7.05 17.46 6.69Z"/><path fill="#EDBB80" d="M8 20H14A10 10 0 0 0 17.74 19.27Q19.17 18.56 18.23 17.27L16.08 14.31Q15.61 13.66 14.85 13.91A4 4 0 0 1 14 14H8Z"/><path fill="#E9ECEF" d="M37.98 20.26Q36.62 20.26 35.53 19.71Q34.44 19.16 33.79 18.19Q33.13 17.22 33.08 15.98V11.52Q33.13 10.29 33.8 9.3Q34.46 8.32 35.55 7.75Q36.64 7.18 37.98 7.18Q39.72 7.18 41.1 8.05Q42.48 8.91 43.27 10.39Q44.06 11.87 44.06 13.74Q44.06 15.59 43.27 17.07Q42.48 18.54 41.1 19.4Q39.72 20.26 37.98 20.26ZM31 25.27V7.44H34.42V10.74L33.84 13.8L34.39 16.84V25.27ZM37.39 17.11Q38.33 17.11 39.04 16.68Q39.76 16.25 40.17 15.48Q40.58 14.71 40.58 13.72Q40.58 12.72 40.17 11.96Q39.76 11.19 39.05 10.76Q38.33 10.33 37.4 10.33Q36.46 10.33 35.74 10.76Q35.01 11.19 34.61 11.95Q34.21 12.72 34.21 13.72Q34.21 14.72 34.61 15.48Q35 16.25 35.73 16.68Q36.45 17.11 37.39 17.11ZM51.02 20.26Q49.3 20.26 47.94 19.4Q46.57 18.54 45.78 17.07Q44.99 15.59 44.99 13.74Q44.99 11.87 45.78 10.39Q46.57 8.91 47.94 8.05Q49.3 7.18 51.02 7.18Q52.37 7.18 53.44 7.73Q54.5 8.29 55.15 9.26Q55.8 10.22 55.84 11.46V15.98Q55.8 17.22 55.16 18.19Q54.52 19.16 53.45 19.71Q52.37 20.26 51.02 20.26ZM51.66 17.11Q53.09 17.11 53.96 16.16Q54.84 15.21 54.84 13.72Q54.84 12.72 54.45 11.96Q54.05 11.19 53.33 10.76Q52.62 10.33 51.66 10.33Q50.73 10.33 50.01 10.76Q49.3 11.19 48.88 11.96Q48.47 12.73 48.47 13.72Q48.47 14.72 48.88 15.48Q49.29 16.25 50.01 16.68Q50.73 17.11 51.66 17.11ZM54.67 20V16.63L55.21 13.57L54.67 10.53V7.44H58.05V20ZM62.38 20V2.23H65.8V20ZM59.46 10.43V7.44H68.73V10.43ZM70.14 20V7.44H73.56V20ZM71.85 5.43Q71.03 5.43 70.48 4.86Q69.93 4.3 69.93 3.48Q69.93 2.65 70.48 2.09Q71.03 1.53 71.85 1.53Q72.7 1.53 73.24 2.09Q73.77 2.65 73.77 3.48Q73.77 4.3 73.24 4.86Q72.7 5.43 71.85 5.43ZM84.51 20V12.8Q84.51 11.68 83.81 10.97Q83.1 10.27 82.01 10.27Q81.27 10.27 80.69 10.59Q80.12 10.91 79.8 11.48Q79.48 12.06 79.48 12.8L78.14 12.12Q78.14 10.65 78.78 9.54Q79.42 8.44 80.55 7.81Q81.68 7.18 83.11 7.18Q84.5 7.18 85.59 7.87Q86.68 8.56 87.3 9.67Q87.93 10.78 87.93 12.04V20ZM76.06 20V7.44H79.48V20ZM95.4 20.26Q93.69 20.26 92.32 19.4Q90.95 18.54 90.16 17.07Q89.37 15.59 89.37 13.74Q89.37 11.87 90.16 10.39Q90.95 8.91 92.32 8.05Q93.69 7.18 95.4 7.18Q96.75 7.18 97.82 7.73Q98.89 8.29 99.53 9.26Q100.18 10.22 100.22 11.46V15.98Q100.18 17.22 99.54 18.19Q98.91 19.16 97.83 19.71Q96.75 20.26 95.4 20.26ZM96.04 17.11Q97.47 17.11 98.35 16.16Q99.22 15.21 99.22 13.72Q99.22 12.72 98.83 11.96Q98.43 11.19 97.72 10.76Q97 10.33 96.05 10.33Q95.11 10.33 94.39 10.76Q93.68 11.19 93.27 11.96Q92.85 12.73 92.85 13.72Q92.85 14.72 93.26 15.48Q93.67 16.25 94.39 16.68Q95.11 17.11 96.04 17.11ZM99.05 20V16.63L99.59 13.57L99.05 10.53V7.44H102.43V20Z"/></svg></a>
     <nav aria-label="Sections">
+      <a href="#tours">Tours</a>
       <a href="#examples">Examples</a>
       <a href="#features">Features</a>
-      <a href="/guides/">See how it works</a>
       <a href="#agents">Agents</a>
       <a href="#get">Download</a>
       <a href="/docs/">Docs</a>
@@ -208,7 +224,8 @@
       <h1>Cancer imaging, from scan to slide.</h1>
       <p class="lede">One viewer for pathology slides and radiology scans, in your browser. See a patient's tumour on CT, MRI or PET, then cell by cell on the slide, and let Claude or another agent look with you.</p>
       <div class="ctas">
-        <a class="btn primary" href="#examples">Explore examples <small>· no sign-up</small></a>
+        <a class="btn primary" href="/app/#/tours/alignment" data-tour="hero">Take the 2-minute tour</a>
+        <a class="btn ghost" href="#examples">Explore examples</a>
         <a class="btn ghost mac" href="https://github.com/jim-bo/patina/releases/latest">Download for Mac</a>
       </div>
       <p class="fine">Nothing to install, no account. We count which parts of slides people look at, not who looks. <a href="/privacy/">Privacy</a></p>
@@ -230,6 +247,29 @@
     </figure>
   </div>
 </div>
+
+<section id="tours">
+  <div class="wrap">
+    <div class="kicker">Guided tours</div>
+    <h2>Work through a case</h2>
+    <p class="sub">Each tour takes a public slide through one workflow. The first is interactive and runs in your browser; the others are short recordings. No account needed.</p>
+    <div class="tours">
+      <a class="tourcard big" href="/app/#/tours/alignment" data-tour="section">
+        <img src="front/tour-alignment.jpg" width="1240" height="640" alt="The same pancreatic duct on multiplex immunofluorescence and on H&amp;E, registered side by side">
+        <span class="body"><small>Try it yourself · 2 min</small><b>Register an H&amp;E to multiplex immunofluorescence</b><span>One pancreas section, two stains. Register them, read the registration error, and check it on the ductal epithelium with the overlay lens.</span><i class="btn primary">Start the tour</i></span>
+      </a>
+      <a class="tourcard" href="/guides/#phi-review-writing">
+        <img src="front/tour-name.jpg" width="720" height="450" loading="lazy" alt="A slide with a fictitious name handwritten on the glass, outlined for redaction">
+        <span class="body"><small>Watch · 1 min</small><b>PHI review: handwriting on the glass</b><span>Patient identifiers on the slide and its label are flagged and redacted before sharing. The patient is fictitious.</span></span>
+      </a>
+      <a class="tourcard" href="/guides/#slide-qc-damaged">
+        <img src="front/tour-damage.jpg" width="720" height="450" loading="lazy" alt="A tissue slide with a fold, blur and pen outlined">
+        <span class="body"><small>Watch · 1 min</small><b>Slide QC: focus, folds and pen</b><span>Out-of-focus areas, tissue folds and pen marks are outlined and excluded from the usable tissue area.</span></span>
+      </a>
+    </div>
+    <p class="watch"><a href="/guides/">See all eight tours</a></p>
+  </div>
+</section>
 
 <section id="examples">
   <div class="wrap">
@@ -275,7 +315,6 @@
       <div class="f"><h3>Measure cells</h3><p>StarDist and Cellpose detection, measurements, gating and phenotypes, linked plots and UMAP.</p></div>
       <div class="f"><h3>Compare and review</h3><p>Synced panes, H&amp;E registered to multiplex, a lens overlay, and blinded reader studies.</p></div>
     </div>
-    <p class="watch"><a href="/guides/">See how it works: eight short recordings</a></p>
   </div>
 </section>
 
@@ -306,9 +345,11 @@
     <p class="sub">Patina is MIT-licensed. Your own slides and scans stay on your computer or your own server.</p>
     <div class="ways">
       <div class="way"><h3>In the browser</h3><p>Right here: look through public slides and scans.</p><a class="btn" href="#examples">Open the examples</a></div>
-      <div class="way"><h3>On your Mac</h3><p>The full app for your own slides and DICOM folders, fast on Apple silicon, with an agent connection built in.</p><a class="btn" href="https://github.com/jim-bo/patina/releases/latest">Download for Mac</a></div>
-      <div class="way"><h3>On your own server</h3><p>One program or a Docker image, with single sign-on, groups, a DICOM archive, PHI checks and workflows for a lab or a hospital.</p><a class="btn" href="/docs/deploy.html">Read the deploy guide</a></div>
+      <div class="way"><h3>On your computer</h3><p>The full app for your own slides and DICOM folders, on a Mac or Linux, with an agent connection built in.</p><a class="btn" href="https://github.com/jim-bo/patina/releases/latest">Download the app</a></div>
+      <div class="way"><h3>On your own hardware</h3><p>A server inside your lab's or hospital's network, with no cloud needed: single sign-on, groups, a DICOM archive, PHI checks and workflows.</p><a class="btn" href="/docs/on-premise.html">Set up a server</a></div>
+      <div class="way"><h3>On Google Cloud</h3><p>A server to try in a project of your own: one command starts it with three public slides, another deletes it. Not for patient data.</p><a class="btn" href="/docs/google-cloud.html">Try it on Google Cloud</a></div>
     </div>
+    <p class="more"><a href="/docs/ways-to-run.html">Compare the ways to run Patina</a>: what you need, what it costs and what each is for.</p>
   </div>
 </section>
 </main>
@@ -528,7 +569,11 @@ import { track, trackLooks, trackOnce } from "./track.js";
     if (a) track("showcase_open", { project: a.dataset.project, slide: a.dataset.slide, where: "front", detail: "app" });
   });
   for (const a of document.querySelectorAll('a[href$="/releases/latest"]')) {
-    a.addEventListener("click", () => track("download", { where: "front", detail: "mac" }));
+    a.addEventListener("click", () => track("download", { where: "front", detail: "app" }));
+  }
+
+  for (const a of document.querySelectorAll("a[data-tour]")) {
+    a.addEventListener("click", () => track("tour_open", { where: "front", detail: a.dataset.tour }));
   }
 
   small.addEventListener("change", () => {

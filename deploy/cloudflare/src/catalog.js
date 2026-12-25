@@ -18,9 +18,10 @@ const lists = new Map();
 export const forgetLists = () => lists.clear();
 
 /** A list file, parsed; null when there is none. */
-async function list(env, path) {
+export async function list(env, name, folder = LISTS) {
+  const path = folder + name;
   if (lists.has(path)) return lists.get(path);
-  const res = await env.ASSETS.fetch(new Request(`https://assets${LISTS}${path}`));
+  const res = await env.ASSETS.fetch(new Request(`https://assets${path}`));
   // Asked for a missing file, the assets may answer with a page.
   const found = res.ok && (res.headers.get("content-type") ?? "").includes("json") ? await res.json() : null;
   if (found) {

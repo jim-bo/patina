@@ -6,11 +6,13 @@ borrowed from OMERO, shared projects, annotations checked per owner with
 every revision kept, and an append-only audit log. A hospital or lab runs it
 centrally, or you run it on your own computer with `patina serve`.
 
+This page explains how the server works and every setting. To set one up, start
+at [Ways to run Patina](ways-to-run.md).
+
 The desktop app reaches it through `ServerStore` (crate `patina-remote`),
 which implements the same `ProjectStore` trait as a local project file, so a
-server project opens and behaves like a local one. The app's source list,
-sign-in dialog and greyed-out controls come in the next pull request; this
-one is the server and the client store.
+server project opens and behaves like a local one. In the
+app, **Sign in to a server…** on Home adds one.
 
 ## Run it
 

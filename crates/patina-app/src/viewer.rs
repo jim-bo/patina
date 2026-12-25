@@ -3648,9 +3648,9 @@ impl Viewer for State {
     }
 
     fn pan_by_fraction(&mut self, fx: f64, fy: f64) {
-        self.with_viewport(|vp, _, screen, _| {
-            vp.pan_by_screen(Vec2::new(-fx * screen.width(), -fy * screen.height()));
-        });
+        let screen = self.target_screen().unwrap_or(self.screen);
+        let d = self.turned_delta(Vec2::new(-fx * screen.width(), -fy * screen.height()));
+        self.with_viewport(|vp, _, _, _| vp.pan_by_screen(d));
     }
 
     fn display_adjust(&self) -> DisplayAdjust {
@@ -10572,7 +10572,8 @@ impl ViewerApp {
             Cmd::Pan(dx, dy) => {
                 need(st)?;
                 let (dx, dy) = (*dx, *dy);
-                st.with_viewport(|vp, _, _, _| vp.pan_by_screen(Vec2::new(-dx, -dy)));
+                let d = st.turned_delta(Vec2::new(-dx, -dy));
+                st.with_viewport(|vp, _, _, _| vp.pan_by_screen(d));
             }
             Cmd::Adjust(b, c, g) => st.set_display_adjust(DisplayAdjust {
                 brightness: *b,

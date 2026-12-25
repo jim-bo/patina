@@ -52,6 +52,20 @@ app. The full manual is at
 [jim-bo.github.io/patina](https://jim-bo.github.io/patina/), built from
 [docs/](docs/README.md).
 
+## Ways to run it
+
+| You want to | Use |
+| --- | --- |
+| Look at public slides and scans | [patina.bio](https://patina.bio), with nothing to install |
+| Work on your own slides and scans | [The app](#install), on a Mac or Linux |
+| Share projects in a lab or a hospital | [A server on your own hardware](docs/on-premise.md), with Docker Compose |
+| See what a server is like, then delete it | [A server on Google Cloud](docs/google-cloud.md), started with one command. Not for patient data |
+| Put public slides on a site of your own | [A public server](docs/deploy.md) or [a view-only site](docs/view-only.md) |
+
+[Ways to run Patina](docs/ways-to-run.md) compares them: what you need, what it
+costs, how people sign in, whether it suits patient data and how well it is
+tested.
+
 ## Install
 
 Each [release](https://github.com/jim-bo/patina/releases) has the app for macOS
@@ -117,13 +131,13 @@ open like local ones.
 
 | To | Read |
 | --- | --- |
-| Set up a server, groups and permissions | [docs/server.md](docs/server.md) |
+| Choose where to run it and set it up | [docs/ways-to-run.md](docs/ways-to-run.md) |
+| Understand groups, permissions and every setting | [docs/server.md](docs/server.md) |
 | Sign in through Keycloak, Entra ID, Google or another OpenID Connect provider | [docs/sign-in.md](docs/sign-in.md) |
 | Use or build the browser version | [docs/web.md](docs/web.md) |
 | Store and search radiology studies over DICOMweb | [docs/dicom-server.md](docs/dicom-server.md) |
 | Run analysis next to the data, on Slurm for example | [docs/compute.md](docs/compute.md) |
 | Put your own name, logo and colours on the front page | [docs/site.md](docs/site.md) |
-| Publish a read-only site like patina.bio | [docs/view-only.md](docs/view-only.md) |
 
 ## Driving it from an AI agent
 
