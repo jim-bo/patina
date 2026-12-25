@@ -358,7 +358,7 @@ fn shuffled(n: u64, key: u64, mut i: u64) -> u64 {
 /// of 255. The numbers are Midnight's (Karasikov et al. 2025), counted as
 /// OpenCV does.
 fn stained(rgb: &[u8]) -> bool {
-    let is = |p: &&[u8]| {
+    let is = |p: &&[u8; 3]| {
         let [r, g, b] = [p[0], p[1], p[2]].map(i32::from);
         let (most, least) = (r.max(g).max(b), r.min(g).min(b));
         let range = most - least;
@@ -376,7 +376,7 @@ fn stained(rgb: &[u8]) -> bool {
         let half = half.round();
         half < 0.0 || half >= 90.0
     };
-    let tissue = rgb.chunks_exact(3).filter(is).count();
+    let tissue = rgb.as_chunks::<3>().0.iter().filter(is).count();
     tissue as f64 > 0.6 * (rgb.len() / 3) as f64
 }
 
@@ -849,9 +849,9 @@ mod tests {
             };
             stream(&set, &order, false, steps, &open, &mut out).unwrap();
             let head = out.iter().position(|b| *b == b'\n').unwrap() + 1;
-            let records = out[head..].chunks_exact(24 + 64 * 64 * 3);
-            assert!(records.remainder().is_empty());
-            records.map(<[u8]>::to_vec).collect::<Vec<_>>()
+            let (records, rest) = out[head..].as_chunks::<{ 24 + 64 * 64 * 3 }>();
+            assert!(rest.is_empty());
+            records.iter().map(|r| r.to_vec()).collect::<Vec<_>>()
         };
         let n = 10 * 2 * levels;
         let all = read(0, n);
