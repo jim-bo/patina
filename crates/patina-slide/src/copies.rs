@@ -14,6 +14,7 @@
 //! ([`CopySource`]).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -64,6 +65,8 @@ pub struct CopySource {
     http: OnceLock<HttpSource>,
     opening: Mutex<()>,
     looked: Mutex<Instant>,
+    /// How many files the slide has.
+    files: AtomicUsize,
 }
 
 impl CopySource {
@@ -95,6 +98,7 @@ impl CopySource {
             http,
             opening: Mutex::new(()),
             looked: Mutex::new(Instant::now()),
+            files: AtomicUsize::new(1),
         })
     }
 
@@ -123,6 +127,7 @@ impl CopySource {
                 self.len
             )));
         }
+        h.one_of(self.files.load(Ordering::Relaxed));
         Ok(self.http.get_or_init(|| h))
     }
 
@@ -183,6 +188,13 @@ impl ByteSource for CopySource {
             && let Ok(h) = self.http()
         {
             h.fetch_ahead(ranges);
+        }
+    }
+
+    fn one_of(&self, files: usize) {
+        self.files.store(files, Ordering::Relaxed);
+        if let Some(h) = self.http.get() {
+            h.one_of(files);
         }
     }
 

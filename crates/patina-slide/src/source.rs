@@ -35,6 +35,10 @@ pub trait ByteSource: Send + Sync {
     /// that answers small reads quickly.
     fn fetch_ahead(&self, _ranges: &[(u64, u64)]) {}
 
+    /// This is one of `files` files of a slide, which share the memory a
+    /// slide's blocks may take.
+    fn one_of(&self, _files: usize) {}
+
     /// The name to show for the slide: the file name, or the last part of
     /// a URL's path.
     fn name(&self) -> &str;
