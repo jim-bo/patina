@@ -15,6 +15,7 @@
 //! 7. Data tagged more strictly than a compute target allows is not handed to
 //!    it, and the movement log says so.
 //! 8. A worker far from the slides copies them nearer, where it may.
+//! 9. One backend job goes on with the next Patina jobs, where it may stay.
 //!
 //! They run against the child-process launcher always, and against Slurm
 //! when `PATINA_TEST_SLURM` is set (a one-node test cluster from
@@ -379,6 +380,31 @@ fn many_slides(site: &Site, backend: &str, launch: &dyn Fn() -> Launch) {
     }
 }
 
+/// 9. One backend job does several Patina jobs when it may stay.
+fn one_job_does_many(site: &Site, backend: &str, make: &dyn Fn(LaunchOptions) -> Launch) {
+    let steps = ["slide_qc", "phi_check", "measure"];
+    let start = |step| site.start_run(json!({ "step": step, "again": true }));
+    let started: Vec<Value> = steps.map(start).into();
+    let spool = tempfile::tempdir().unwrap();
+    run(&site.worker(Some(make(LaunchOptions {
+        wrap_with: vec![],
+        spool: spool.path().to_path_buf(),
+        max_jobs: 1,
+        exe: env!("CARGO_BIN_EXE_patina-server").into(),
+        storage: site.storage.clone(),
+        models: None,
+        stay: Some(Duration::from_secs(300)),
+    }))));
+    for (r, step) in started.iter().zip(steps) {
+        let r = site.run_status(r);
+        assert_eq!(r["state"], "done", "{backend} {step}: {r}");
+        assert_eq!(r["jobs"][0]["worker"], "admin/login-1", "{r}");
+    }
+    let files = std::fs::read_dir(spool.path()).unwrap();
+    let logs = files.filter(|f| f.as_ref().unwrap().path().extension() == Some("log".as_ref()));
+    assert_eq!(logs.count(), 1, "{backend}: one job did it all");
+}
+
 /// 6. A worker that stops half-way loses one slide's work: the next one is
 ///    told which slides are finished. And a run leaves out what is done.
 fn a_batch_goes_on(site: &Site) {
@@ -489,6 +515,7 @@ fn conformance(site: &Site, backend: &str, make: &dyn Fn(LaunchOptions) -> Launc
         exe: env!("CARGO_BIN_EXE_patina-server").into(),
         storage: site.storage.clone(),
         models: None,
+        stay: None,
     };
 
     // 1. The job runs there and its cells come back.
@@ -547,8 +574,10 @@ fn launchers_conform() {
         exe: env!("CARGO_BIN_EXE_patina-server").into(),
         storage: site.storage.clone(),
         models: Some(site.storage.with_file_name("models")),
+        stay: None,
     };
     many_slides(&site, "process", &|| Launch::Processes(launch()));
+    one_job_does_many(&site, "process", &Launch::Processes);
     a_batch_goes_on(&site);
 
     // `worker exec --job ID`: a claimed job run with only the environment,
@@ -617,6 +646,12 @@ fn launchers_conform() {
                 launch: launch(),
             })
         });
+        one_job_does_many(&site, "Slurm", &|l| {
+            Launch::Slurm(SlurmOptions {
+                sbatch_args: vec!["--time=5".into()],
+                launch: l,
+            })
+        });
         // 4. A job held in Slurm's queue is cancelled there when the Patina
         // job is cancelled.
         let spool = tempfile::tempdir().unwrap();
@@ -630,6 +665,7 @@ fn launchers_conform() {
                 exe: env!("CARGO_BIN_EXE_patina-server").into(),
                 storage: site.storage.clone(),
                 models: None,
+                stay: None,
             },
         })));
         let t = std::thread::spawn(move || run(&w));
@@ -690,6 +726,7 @@ fn launchers_conform() {
         exe: env!("CARGO_BIN_EXE_patina-server").into(),
         storage: site.storage.clone(),
         models: None,
+        stay: None,
     })));
     w.target = Some("cloud".into());
     run(&w);
@@ -754,6 +791,7 @@ fn slides_come_nearer() {
             exe: env!("CARGO_BIN_EXE_patina-server").into(),
             storage,
             models: None,
+            stay: None,
         }))));
         let r = site.run_status(&started);
         assert_eq!(

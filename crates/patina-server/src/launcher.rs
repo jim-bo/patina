@@ -28,6 +28,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -121,6 +122,7 @@ pub fn drive(
                         "name": opts.name,
                         "ca_cert": opts.ca_cert,
                         "device": opts.device,
+                        "target": opts.target,
                         "job": job,
                     }),
                 };
@@ -249,6 +251,9 @@ pub struct LaunchOptions {
     pub storage: PathBuf,
     /// The models folder, as the job sees it.
     pub models: Option<PathBuf>,
+    /// How long one backend job goes on taking Patina jobs, counted from its
+    /// start; without it, each does one.
+    pub stay: Option<Duration>,
 }
 
 impl LaunchOptions {
@@ -262,6 +267,7 @@ impl LaunchOptions {
         if let Some(o) = details.as_object_mut() {
             o.insert("storage".into(), json!(self.storage));
             o.insert("models".into(), json!(self.models));
+            o.insert("stay_seconds".into(), json!(self.stay.map(|s| s.as_secs())));
         }
         write_private(&file, details.to_string().as_bytes())?;
         let _ = std::fs::remove_file(done_file(&file));
@@ -450,17 +456,31 @@ pub fn exec_job(id: &str) -> Result<(), String> {
     }))
 }
 
-/// Run one job from its details, report it, and send its results.
+/// Run one job from its details, report it, and send its results; then take
+/// more of the server's jobs while there is time for them (`stay_seconds`).
 fn exec(d: &Value) -> Result<(), String> {
+    let began = Instant::now();
     let token = std::env::var("PATINA_TOKEN")
         .map_err(|_| "PATINA_TOKEN is not set in the job's environment".to_owned())?;
     let server = d["server"].as_str().ok_or("no server")?;
     let name = d["name"].as_str().ok_or("no worker name")?;
     let ca = d["ca_cert"].as_str().map(PathBuf::from);
     let client = Client::new(server, &token, ca.as_deref())?;
-    let job = &d["job"];
-    let id = job["id"].as_str().unwrap_or_default().to_owned();
-    let result = (|| {
+    let said = |job: &Value, result: Result<String, String>| {
+        let id = job["id"].as_str().unwrap_or_default();
+        match result {
+            Ok(what) => {
+                println!("job {id}: {what}");
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("job {id}: {e}");
+                fail(&client, name, id, &e);
+                Err(e)
+            }
+        }
+    };
+    let ready = (|| {
         if let Some(dev) = d["device"].as_str() {
             patina_analysis::device::choose(dev)?;
         }
@@ -484,17 +504,38 @@ fn exec(d: &Value) -> Result<(), String> {
             dirs.push(PathBuf::from(m));
         }
         let detectors = patina_analysis::detectors_in(&dirs);
-        crate::worker::run_job(&client, name, job, &detectors, &dirs)
+        Ok((detectors, dirs))
     })();
-    match result {
-        Ok(what) => {
-            println!("job {id}: {what}");
-            Ok(())
+    let (detectors, models) = match ready {
+        Ok(r) => r,
+        Err(e) => return said(&d["job"], Err(e)),
+    };
+    let run = |job: &Value| {
+        let result = crate::worker::run_job(&client, name, job, &detectors, &models);
+        said(job, result)
+    };
+    run(&d["job"])?;
+    let Some(stay) = d["stay_seconds"].as_u64().map(Duration::from_secs) else {
+        return Ok(());
+    };
+    let ask = crate::worker::ask(
+        name,
+        &patina_analysis::device::describe(),
+        d["target"].as_str(),
+        &crate::worker::locations_here(),
+        &crate::worker::detectors_here(&detectors, &models),
+    );
+    // Only start what there is time for, going by the longest so far. With
+    // nothing to do, or after a failure, give the machine back.
+    let mut longest = began.elapsed();
+    while began.elapsed() + longest < stay {
+        let got = client.post_json("/api/v1/worker/claim", &ask)?;
+        if got["job"].is_null() {
+            break;
         }
-        Err(e) => {
-            eprintln!("job {id}: {e}");
-            fail(&client, name, &id, &e);
-            Err(e)
-        }
+        let start = Instant::now();
+        run(&got["job"])?;
+        longest = longest.max(start.elapsed());
     }
+    Ok(())
 }
