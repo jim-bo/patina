@@ -1,14 +1,17 @@
-"""Train a small image network on a Patina training set, on one machine.
+"""Train a small image network on a Patina training set.
 
     python train_dino.py --set set.json --out run --name my-encoder
+
+On several GPUs or machines, start it once for each GPU, with `torchrun` or
+with train.sbatch on Slurm. They share the work of every step.
 
 This is self-distillation with multiple crops (DINO, Caron et al. 2021) on a
 DINOv2-shaped network. It is here to prove the way from slides to a model in
 Patina; it is not a published recipe for a foundation model, and has not yet
 made a useful one (docs/training.md). It saves its state regularly and when told to stop (SIGTERM,
 which Slurm sends before it takes a machine back), and the same command goes
-on from there. On processors the result is the same as without the stop, bit
-for bit.
+on from there, on as many GPUs as it then gets. On the same number of
+processors the result is the same as without the stop, bit for bit.
 
 The result is `run/model/`: weights and a model card. Copy both into Patina's
 models folder and it embeds slides with them. Needs PyTorch and safetensors.
@@ -23,16 +26,18 @@ import os
 import signal
 import sys
 import time
+from datetime import timedelta
 from pathlib import Path
 
 import torch
+import torch.distributed as dist
 import torch.nn.functional as F
 from safetensors.torch import load_file, save_file
 from torch import nn
 
 from patina_tiles import Tiles
 
-VERSION = 1
+VERSION = 2
 MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
 SD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
 PATCH = 14
@@ -123,11 +128,11 @@ class Head(nn.Module):
         return F.linear(F.normalize(self.mlp(x), dim=-1), F.normalize(self.last, dim=-1))
 
 
-def crop(tiles, size, area, rng):
+def crop(tiles, size, area, rngs):
     """A random square of each tile, turned, mirrored and recoloured a little."""
     side = tiles.shape[-1]
     out = []
-    for t in tiles:
+    for t, rng in zip(tiles, rngs):
         a, x, y, turn, flip, light, *tint = torch.rand(9, generator=rng).tolist()
         n = max(PATCH, round(side * math.sqrt(area[0] + a * (area[1] - area[0]))))
         x, y = (int(v * (side - n + 1)) for v in (x, y))
@@ -140,6 +145,53 @@ def crop(tiles, size, area, rng):
         out.append((c * (0.8 + 0.4 * light) * tint).clamp(0, 1))
     x = torch.cat(out)
     return (x - MEAN.to(x)) / SD.to(x)
+
+
+class Team:
+    """The processes that train one network together; often just this one.
+
+    Each has its own share of every step's tiles. What they add up is the same
+    whoever has which tile, so a run can go on with another number of them.
+    """
+
+    def __init__(self, a):
+        env = os.environ
+        # torchrun's names, else Slurm's.
+        self.rank = int(env.get("RANK", env.get("SLURM_PROCID", 0)))
+        self.world = int(env.get("WORLD_SIZE", env.get("SLURM_NTASKS", 1)))
+        if "MASTER_ADDR" not in env:
+            # Not started as a team, even if from a shell inside a Slurm job.
+            self.rank, self.world = 0, 1
+        self.device = a.device
+        if self.world == 1:
+            return
+        if a.device == "cuda":
+            local = int(env.get("LOCAL_RANK", env.get("SLURM_LOCALID", 0)))
+            # Slurm may show each process only its own GPU.
+            self.device = f"cuda:{local % torch.cuda.device_count()}"
+            torch.cuda.set_device(self.device)
+        dist.init_process_group(
+            "nccl" if a.device == "cuda" else "gloo",
+            rank=self.rank,
+            world_size=self.world,
+            timeout=timedelta(minutes=10),
+        )
+
+    def add(self, *tensors):
+        """Replace each tensor by its sum over the team, in one message."""
+        if self.world > 1:
+            flat = torch.cat([t.reshape(-1).float() for t in tensors])
+            dist.all_reduce(flat)
+            for t, s in zip(tensors, flat.split([t.numel() for t in tensors])):
+                t.copy_(s.view_as(t))
+
+    def wait(self):
+        if self.world > 1:
+            dist.barrier()
+
+    def leave(self):
+        if self.world > 1:
+            dist.destroy_process_group()
 
 
 def loss_of(views, targets, center, a):
@@ -232,7 +284,7 @@ def arguments():
     p.add_argument("--depth", type=int, default=6)
     p.add_argument("--prototypes", type=int, default=4096)
     p.add_argument("--steps", type=int, default=1000)
-    p.add_argument("--batch", type=int, default=32)
+    p.add_argument("--batch", type=int, default=32, help="tiles a step, of all GPUs together")
     p.add_argument("--local-crops", type=int, default=4)
     p.add_argument("--rate", type=float, default=5e-4)
     p.add_argument("--momentum", type=float, default=0.996)
@@ -255,6 +307,11 @@ def main():
     a.out.mkdir(parents=True, exist_ok=True)
     # Lines of the log appear as they are written.
     sys.stdout.reconfigure(line_buffering=True)
+    team = Team(a)
+    if a.batch % team.world:
+        sys.exit(f"--batch {a.batch} can't be shared evenly by {team.world} processes")
+    share = a.batch // team.world
+    first_one = team.rank == 0
     state_file = a.out / "state.pt"
     # What has to be the same for a run to go on.
     fixed = {
@@ -289,21 +346,25 @@ def main():
     nets[1].load_state_dict(nets[0].state_dict())
     heads[1].load_state_dict(heads[0].state_dict())
     first = copy.deepcopy(nets[1])
-    student = nn.ModuleDict({"net": nets[0], "head": heads[0]}).to(a.device)
-    teacher = nn.ModuleDict({"net": nets[1], "head": heads[1]}).to(a.device).requires_grad_(False)
+    student = nn.ModuleDict({"net": nets[0], "head": heads[0]}).to(team.device)
+    teacher = nn.ModuleDict({"net": nets[1], "head": heads[1]}).to(team.device).requires_grad_(False)
     optimizer = torch.optim.AdamW(student.parameters(), lr=a.rate, weight_decay=0.04)
-    center = torch.zeros(1, a.prototypes, device=a.device)
+    # A process whose tiles all fail to read still adds its part, nothing.
+    for p in student.parameters():
+        p.grad = torch.zeros_like(p)
+    center = torch.zeros(1, a.prototypes, device=team.device)
     step, seconds, skipped = 0, 0.0, 0
 
     if state_file.exists():
-        s = torch.load(state_file, map_location=a.device, weights_only=True)
+        s = torch.load(state_file, map_location=team.device, weights_only=True)
         if s["fixed"] != json.dumps(fixed, sort_keys=True):
             sys.exit(f"{state_file} is of a run with other settings: use another --out")
         student.load_state_dict(s["student"])
         teacher.load_state_dict(s["teacher"])
         optimizer.load_state_dict(s["optimizer"])
         center, step, seconds, skipped = s["center"], s["step"], s["seconds"], s["skipped"]
-        print(f"going on at step {step} of {a.steps}")
+        if first_one:
+            print(f"going on at step {step} of {a.steps}")
 
     stop = []
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -311,6 +372,9 @@ def main():
     began = time.monotonic()
 
     def save():
+        # All have the same numbers, so one of them writes.
+        if not first_one:
+            return
         state = {
             "fixed": json.dumps(fixed, sort_keys=True),
             "student": student.state_dict(),
@@ -324,54 +388,90 @@ def main():
         save_whole(lambda p: torch.save(state, p), state_file)
 
     if step < a.steps:
-        options = {"balance": a.balance, "seed": a.seed}
+        options = {"balance": a.balance, "seed": a.seed, "rank": team.rank, "world": team.world}
         with tiles_of(a, start=step * a.batch, end=a.steps * a.batch, **options) as tiles:
-            while step < a.steps and not stop:
-                read = [next(tiles) for _ in range(a.batch)]
-                good = [torch.from_numpy(t.pixels) for t in read if t.pixels is not None]
+            since, waited, from_step = time.monotonic(), 0.0, step
+            while step < a.steps:
+                asked = time.monotonic()
+                read = [next(tiles) for _ in range(share)]
+                waited += time.monotonic() - asked
+                good = [t for t in read if t.pixels is not None]
+                # Everyone stops at the same step, though the signal may
+                # reach them at different ones.
+                counts = torch.tensor([len(good), len(read) - len(good), len(stop)], device=team.device)
+                team.add(counts)
+                together, bad, told = counts.tolist()
+                if told:
+                    break
                 for t in read:
                     if t.error and skipped < 20:
                         print(f"skipped a tile: {t.error}")
-                    skipped += t.error is not None
+                skipped += bad
                 if skipped > 1000 and skipped > 0.1 * (step + 1) * a.batch:
                     save()
+                    team.wait()
                     sys.exit("more than a tenth of the tiles can't be read")
                 step += 1
-                if not good:
+                if not together:
                     continue
-                x = torch.stack(good).to(a.device).permute(0, 3, 1, 2).float() / 255
-                # Random numbers follow from the step, so a resumed run draws
-                # the ones it would have drawn.
-                rng = torch.Generator().manual_seed(a.seed * 1_000_003 + step)
-                views = [crop(x, big, (0.32, 1.0), rng) for _ in range(2)]
-                views += [crop(x, small, (0.05, 0.32), rng) for _ in range(a.local_crops)]
                 part = step / a.steps
                 warm = min(1.0, step / max(1, a.steps // 10))
                 for g in optimizer.param_groups:
                     g["lr"] = a.rate * warm * (0.02 + 0.98 * (1 + math.cos(math.pi * part)) / 2)
-                with torch.no_grad():
-                    targets = [teacher["head"](teacher["net"](v)) for v in views[:2]]
-                out = [student["head"](student["net"](v)) for v in views]
-                loss = loss_of(out, targets, center, a)
+                loss = torch.zeros((), device=team.device)
+                seen = torch.zeros_like(center)
+                optimizer.zero_grad(set_to_none=False)
+                if good:
+                    pixels = torch.stack([torch.from_numpy(t.pixels) for t in good])
+                    x = pixels.to(team.device).permute(0, 3, 1, 2).float() / 255
+                    # A tile's random numbers follow from its place in the
+                    # order, so they are the same after a stop and whoever
+                    # has the tile.
+                    rngs = [torch.Generator().manual_seed(a.seed * 1_000_003 + t.step) for t in good]
+                    views = [crop(x, big, (0.32, 1.0), rngs) for _ in range(2)]
+                    views += [crop(x, small, (0.05, 0.32), rngs) for _ in range(a.local_crops)]
+                    with torch.no_grad():
+                        targets = [teacher["head"](teacher["net"](v)) for v in views[:2]]
+                    out = [student["head"](student["net"](v)) for v in views]
+                    # This process's part of the mean over all tiles.
+                    mine = len(good) / together
+                    loss = loss_of(out, targets, center, a) * mine
+                    loss.backward()
+                    loss = loss.detach()
+                    seen = torch.cat(targets).mean(0, keepdim=True) * mine
+                team.add(loss, seen, *(p.grad for p in student.parameters()))
                 if not torch.isfinite(loss):
                     sys.exit(f"the loss is {loss.item()} at step {step}: lower --rate")
-                optimizer.zero_grad()
-                loss.backward()
                 nn.utils.clip_grad_norm_(student.parameters(), 3.0)
                 optimizer.step()
                 with torch.no_grad():
                     m = 1 - (1 - a.momentum) * (1 + math.cos(math.pi * part)) / 2
                     for t, s in zip(teacher.parameters(), student.parameters()):
                         t.lerp_(s, 1 - m)
-                    center = center * 0.9 + torch.cat(targets).mean(0, keepdim=True) * 0.1
-                if step % 10 == 0 or step == a.steps:
-                    print(json.dumps({"step": step, "loss": round(loss.item(), 4)}))
+                    center = center * 0.9 + seen * 0.1
+                if first_one and (step % 10 == 0 or step == a.steps):
+                    now = time.monotonic()
+                    print(json.dumps({
+                        "step": step,
+                        "loss": round(loss.item(), 4),
+                        "tiles_a_second": round((step - from_step) * a.batch / (now - since), 1),
+                        # Near 1, reading slides holds the GPU up.
+                        "part_spent_waiting_for_tiles": round(waited / (now - since), 2),
+                    }))
+                    since, waited, from_step = now, 0.0, step
                 if step % a.save_every == 0:
                     save()
         save()
+        team.wait()
     if step < a.steps:
-        print(f"stopped at step {step} of {a.steps}; run the same command to go on")
+        if first_one:
+            print(f"stopped at step {step} of {a.steps}; run the same command to go on")
+        team.leave()
         sys.exit(AGAIN)
+    team.leave()
+    if not first_one:
+        return
+    a.device = team.device
     finish(a, teacher["net"], first.to(a.device), about, seconds + time.monotonic() - began, skipped)
 
 
