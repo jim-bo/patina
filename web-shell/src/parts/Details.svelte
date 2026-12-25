@@ -63,7 +63,7 @@
     {/if}
     {#if inside && total}
       <p class="big">{total.toLocaleString()} <small>cells inside</small></p>
-      <ul class="bars">{#each top as [name, n]}<li><span>{name || "No class"}</span><i><b style:width="{(n / total) * 100}%" style:background={classColor(name)}></b></i><small>{Math.round((n / total) * 100)}%</small></li>{/each}</ul>
+      <ul class="bars">{#each top as [name, n]}<li><span>{name || "Unclassified"}</span><i><b style:width="{(n / total) * 100}%" style:background={classColor(name)}></b></i><small>{Math.round((n / total) * 100)}%</small></li>{/each}</ul>
     {/if}
   </div>
 {/if}

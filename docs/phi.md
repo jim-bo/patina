@@ -89,7 +89,7 @@ same mark gets the same answer on a small biopsy and on a whole resection.
 **Ink.** A pixel is ink when it is black or dark grey (but not dark brown:
 melanin, haemosiderin and DAB), green or blue-green (hue 70-220°: nothing in
 H&E), or a saturated blue (hue 220-250°, saturation at least 0.55;
-hematoxylin reaches those hues but measured no higher than about 0.57 on
+haematoxylin reaches those hues but measured no higher than about 0.57 on
 TCGA slides, against 0.85-0.92 for blue marker). Overviews finer than 4 µm a
 pixel are averaged to about 4 µm first, so nuclei blur into the tissue.
 Only solid ink counts (a pixel whose eight neighbours are ink too): marker

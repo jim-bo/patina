@@ -99,6 +99,15 @@
       .filter((p) => p.scans.length + p.slides.length);
   });
   const scans = $derived(images.scans.length);
+  // What the scans are: whole studies in a server's archive, single series
+  // on a view-only site.
+  const scanCount = $derived.by(() => {
+    const studies = images.scans.filter((s) => s.key.startsWith("study:")).length;
+    const parts = [];
+    if (studies) parts.push(studies === 1 ? "1 study" : `${studies} studies`);
+    if (scans > studies) parts.push(`${scans - studies} series`);
+    return parts.join(", ");
+  });
   const count = $derived(shown.reduce((n, p) => n + p.scans.length + p.slides.length, 0));
   const total = $derived(images.scans.length + ui.slides.length);
   const filtering = $derived(!!filter.trim() || scope.kind !== "all");
@@ -187,7 +196,7 @@
       <span class="sr-only">Filter {scans ? "images" : "slides"}</span>
       <input type="search" placeholder={scans ? "Filter images" : "Filter slides"} bind:value={filter} />
     </label>
-    {#if ready}<span class="muted" role="status">{scans ? (filtering ? `${count} of ${how(total, "image")}` : `${how(scans, "scan")}, ${how(ui.slides.length, "slide")}`) : `${count} of ${ui.slides.length} slides`}</span>{/if}
+    {#if ready}<span class="muted" role="status">{scans ? (filtering ? `${count} of ${how(total, "image")}` : `${scanCount}, ${how(ui.slides.length, "slide")}`) : `${count} of ${ui.slides.length} slides`}</span>{/if}
   </div>
 
   {#if onTheirWay.length}

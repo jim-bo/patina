@@ -593,7 +593,8 @@ impl State {
             p.sampled
         );
         if r.transform.is_non_rigid() {
-            words += " A bent slide matches these places too easily, so judge it by the nuclei.";
+            words +=
+                " A deformed image matches these places too easily, so judge it by the nuclei.";
         }
         ui.add(egui::Label::new(egui::RichText::new(words).weak()).wrap());
     }

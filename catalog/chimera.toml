@@ -1,4 +1,6 @@
 # Checked 2026-12-22 against the bucket's listing and its AWS Open Data registry page.
+# How the specimens were taken: arXiv:2608.21497 (prostate) and the challenge's
+# design document, doi:10.5281/zenodo.15045553 (bladder).
 schema = 1
 id = "chimera"
 version = "v2"
@@ -12,7 +14,7 @@ modalities = ["brightfield"]
 stains = ["H&E"]
 slides = 548
 size_bytes = 1189102701552
-description = "Removed prostates and bladder tumours with clinical data on recurrence. The challenge's prostate MRI is in a format Patina does not open yet, so it is not listed."
+description = "H&E slides of radical prostatectomy specimens and of bladder tumours removed by transurethral resection (TURBT), with clinical data on recurrence. The challenge's prostate MRI is in a format Patina does not open yet, so it is not listed."
 organs = ["prostate", "bladder"]
 contents = ["slides"]
 

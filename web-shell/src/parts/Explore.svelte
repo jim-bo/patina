@@ -100,6 +100,6 @@
   </div>
   {#if selectedCells}
     <p class="big">{selectedCells.toLocaleString()} <small>of {(pts?.cells ?? 0).toLocaleString()} cells picked</small> <button class="quiet" onclick={clear}>Clear</button></p>
-    {#if top.length}<ul class="bars">{#each top as t}<li><span>{t.name || "No class"}</span><i><b style:width="{t.f * 100}%" style:background={classColor(t.name)}></b></i><small>{Math.round(t.f * 100)}%</small></li>{/each}</ul>{/if}
+    {#if top.length}<ul class="bars">{#each top as t}<li><span>{t.name || "Unclassified"}</span><i><b style:width="{t.f * 100}%" style:background={classColor(t.name)}></b></i><small>{Math.round(t.f * 100)}%</small></li>{/each}</ul>{/if}
   {:else}<p class="facts">Drag a box on the plot to pick cells. They light up on the slide.{pts && pts.step > 1 ? ` Showing 1 in ${pts.step} cells.` : ""}</p>{/if}
 </div>

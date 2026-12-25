@@ -1,6 +1,6 @@
 # How well slide QC works
 
-On 281 cases whose problems people outlined, slide QC found about half of the out-of-focus area and a sixth of the folds. Before this version it outlined none of them. When it did outline blur or a fold there, it was usually right. It does not look for bubbles. Use the outlines to direct a person's eye. A slide with nothing outlined is not a clean slide.
+On 281 cases whose problems people outlined, slide QC found about half of the out-of-focus area and a sixth of the folds. Before this version it outlined none of them. When it did outline blur (the class `Out of focus`) or a fold there, it was usually right. It does not look for air bubbles. Use the outlines to direct a person's eye. A slide with nothing outlined is not a clean slide.
 
 This page is for someone deciding how far to trust the outlines. What slide QC does is in [Slide QC](workflows.md#slide-qc). How to repeat the scores is in the [benchmark's README](https://github.com/jim-bo/patina/blob/main/e2e/qc-benchmark/README.md).
 
@@ -92,7 +92,7 @@ A very dark, overstained slide was also partly called fold and pen when the mode
 
 ## What is not looked for
 
-- **Air bubbles and the edge of the cover glass.** The model can outline drawn bubbles but not real ones, so its bubble outlines are off. Some large bubbles are outlined as `Out of focus` instead.
+- **Air bubbles and the edge of the coverslip.** The model can outline drawn bubbles but not real ones, so its bubble outlines are off. Some large bubbles are outlined as `Out of focus` instead.
 - **Stain that is too pale, too dark or off colour.** The mean colour is reported, but nothing judges it. Extreme stain can also make tissue go missing: in the worst try, on a very dark slide, 72% was kept.
 - **Dust, threads, tears, knife marks and dark spots.**
 - **Fine focus.** The model reads 2 µm pixels, so a slide that is only slightly soft at 40x passes.

@@ -3,7 +3,7 @@
 schema = 1
 id = "hcc-tace-seg"
 version = "idc-v26"
-title = "Liver cancer CT before and after TACE"
+title = "Hepatocellular carcinoma CT before and after TACE"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=hcc_tace_seg"
 citation = "IDC collection HCC-TACE-Seg, doi:10.7937/tcia.5fna-0924"
 licence = "CC-BY-4.0"
@@ -14,7 +14,7 @@ stains = []
 slides = 0
 scans = 572
 size_bytes = 27325219806
-description = "572 CT scans from 105 patients. IDC collection HCC-TACE-Seg."
+description = "572 CT series from 105 patients. Liver cancer. IDC collection HCC-TACE-Seg."
 organs = ["liver"]
 contents = ["scans"]
 kb = ""

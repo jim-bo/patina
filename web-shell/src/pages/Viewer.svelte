@@ -451,7 +451,7 @@
     ...(agentMarks.list.length ? [["agent", "Drawn by an agent", `${agentMarks.list.length}`, null]] : []),
     ...(storedMasks ? [["stored", "Outlines stored with the scan", "", null]] : []),
     ...(published.length ? [["pub", "Published outlines", "", null]] : []),
-    ...(route.scan ? [["scan", both ? `${flip.scan?.label ?? "Scan"} contrast` : "Contrast", viewer.page?.series?.preset ?? "", null]] : []),
+    ...(route.scan ? [["scan", both ? `${flip.scan?.label ?? "Scan"} window` : "Window", viewer.page?.series?.preset ?? "", null]] : []),
     ...(scanOnly ? [] : slideSections()),
   ]);
   function slideSections() { return [

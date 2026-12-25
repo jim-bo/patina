@@ -220,7 +220,7 @@ pub fn told(out: &Value) -> Notice {
     }
     if let Some(t) = all.iter().find(|v| v["job"] == "classify.train") {
         let score = crate::pixels::score_text(&t["held_out"])
-            .map(|s| format!(" On held-out slides (1 is perfect): {s}."))
+            .map(|s| format!(" Dice on held-out slides (0 to 1): {s}."))
             .unwrap_or_default();
         return Notice::news(format!(
             "Trained {} on {} slide(s).{score}",
@@ -1123,8 +1123,9 @@ fn key(name: &str) -> String {
 
 /// Score a slide's gated cells in its ROIs: cells per mm² positive for
 /// each marker (and CD8+PD-1+ when the panel has both), PD-L1 TPS (the
-/// share of tumour cells that are PD-L1+) and CPS (PD-L1+ cells per 100
-/// tumour cells, at most 100), as in ImmunoProfile. Kept as the step's
+/// share of tumour cells that are PD-L1+) and CPS (PD-L1+ cells of any type
+/// per 100 tumour cells, at most 100). Both are estimates: see
+/// [`wft::PD_L1_NOTE`]. Kept as the step's
 /// outputs and as `scores` pairs.
 fn run_score(
     store: &LocalStore,
@@ -1198,10 +1199,13 @@ fn run_score(
         }
         outputs.insert("tumour_cells".to_owned(), json!(tumour_cells));
     }
-    let pairs: Vec<(String, String)> = outputs
+    let mut pairs: Vec<(String, String)> = outputs
         .iter()
         .map(|(k, v)| (format!("Score {k}"), v.to_string()))
         .collect();
+    if wft::has_pd_l1_scores(&outputs) {
+        pairs.push(("Score pd_l1_note".to_owned(), wft::PD_L1_NOTE.to_owned()));
+    }
     block_on(store.set_metadata(
         &project.to_owned(),
         std::slice::from_ref(&slide.id),
@@ -1260,6 +1264,9 @@ fn run_report(
                     v => v.to_string(),
                 };
                 row.insert(format!("{}.{k}", st.id), v);
+            }
+            if wft::has_pd_l1_scores(&r.outputs) {
+                row.insert(format!("{}.pd_l1_note", st.id), wft::PD_L1_NOTE.to_owned());
             }
             if !matches!(st.kind, wft::StepKind::Auto) && !r.by.is_empty() {
                 row.insert(format!("{}.by", st.id), r.by.clone());

@@ -266,11 +266,11 @@ impl Extension for CompareCommands {
         ));
         r.add(preset(
             "registration.run-non-rigid",
-            "Register panes (non-rigid)",
+            "Register panes (deformable)",
             Menu::Compare,
             "run",
             json!({"method": "non_rigid"}),
-            "Register pane 1's slide onto pane 0's, then add a smooth non-rigid field (after VALIS).",
+            "Register pane 1's slide onto pane 0's, then add a smooth deformable (non-rigid) field (after VALIS).",
         ));
         r.add(with_args(
             "registration.run",
@@ -281,8 +281,8 @@ impl Extension for CompareCommands {
                 json!({"fixed": {"type": "string", "description": "Slide id, name or path; default pane 0"},
                        "moving": {"type": "string", "description": "Default pane 1, or the overlay slide"},
                        "method": {"type": "string", "enum": ["rigid", "similarity", "affine", "non_rigid"]},
-                       "non_rigid_dim": {"type": "integer", "description": "Longest side for the non-rigid field (default 2048)"},
-                       "continue_anyway": {"type": "boolean", "description": "Run the non-rigid step even when the slides could not be matched. Off by default: it can bend tissue into a convincing wrong answer"}}),
+                       "non_rigid_dim": {"type": "integer", "description": "Longest side for the deformable field (default 2048)"},
+                       "continue_anyway": {"type": "boolean", "description": "Run the deformable step even when the slides could not be matched. Off by default: it can warp tissue into a convincing wrong answer"}}),
                 &[],
             ),
             "Start an automatic registration in the background; poll registration.status. The result is saved in the project with a status: verified (with its error), not_verified or failed.",
@@ -342,7 +342,7 @@ impl Extension for CompareCommands {
                        "fixed_px": point(), "moving_px": point()}),
                 &["fixed_px", "moving_px"],
             ),
-            "Add one matching point (level-0 pixels) that only checks registrations. No transform changes. With 5 or more, every registration between the two slides, non-rigid ones too, gets its error measured there. Choose points by looking at the tissue, not by mapping one slide's point through the alignment being checked.",
+            "Add one matching point (level-0 pixels) that only checks registrations. No transform changes. With 5 or more, every registration between the two slides, deformable ones too, gets its error measured there. Choose points by looking at the tissue, not by mapping one slide's point through the registration being checked.",
         ));
         r.add(with_args(
             "registration.remove-check-point",
@@ -498,7 +498,7 @@ impl Extension for CompareCommands {
                        "remove": {"type": "boolean"}}),
                 &[],
             ),
-            "Draw another slide over pane 0 through a registration (warped for non-rigid), with an opacity.",
+            "Draw another slide over pane 0 through a registration (warped for deformable), with an opacity.",
         ));
         r.add(preset(
             "compare.lens-registered",

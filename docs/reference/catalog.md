@@ -417,7 +417,7 @@ space first.
 
 ```sh
 patina serve &                                  # or any server, with --server URL
-patina catalog add tcga-chol --wait             # project "TCGA-CHOL: Cholangiocarcinoma"
+patina catalog add tcga-chol --wait             # project "TCGA-CHOL: cholangiocarcinoma"
 patina catalog add tcga-uvm --project "TCGA-UVM" --filter Diagnostic
 ```
 
@@ -724,7 +724,7 @@ MD5 and the folder's total size.
 radiotherapy contours belong to which scan, written by `scripts/make-idc-entries.py outlines` after the others.
 [`outlines.rs`](https://github.com/jim-bo/patina/blob/main/crates/patina-catalog/src/outlines.rs) holds what is said about each set.
 
-The entries hold about 77,600 slides and 177,000 scans from IDC release 26
+The entries hold about 77,600 slides and 177,000 scans (one per DICOM series) from IDC release 26
 (December 2026). Left out:
 
 - NLST's CT scans (the collection has 203,000 series; its

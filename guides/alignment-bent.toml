@@ -46,9 +46,9 @@ see = "Registered, not verified. The same region is found, but only a little ove
 
 [[steps]]
 title = "Then deformable registration"
-say = "**Register finely** starts from the rigid result and deforms the H&E only where the nuclei clearly match better for it."
-do = "Press **Register finely**. It takes a little longer."
-click = ["Register finely"]
+say = "**Deformable registration** starts from the rigid result and deforms the H&E only where the nuclei clearly match better for it."
+do = "Press **Deformable registration**. It takes a little longer."
+click = ["Deformable registration"]
 done = { "compare.last_run.state" = "done", "compare.last_run" = { changed = true } }
 expect = { "compare.last_run.status" = "not_verified" }
 expect_say = "Patina should deform the H&E and mark the result not verified."
@@ -69,4 +69,4 @@ see = "Ductal epithelium should be continuous across the lens border. A step at 
 
 [[steps]]
 title = "Which one to use"
-say = "Rigid registration is enough to find the same region on both stains. For cell-level comparison on a distorted section, use **Register finely**, and check it on ducts or vessels in the area you will read."
+say = "Rigid registration is enough to find the same region on both stains. For cell-level comparison on a distorted section, use **Deformable registration**, and check it on ducts or vessels in the area you will read."

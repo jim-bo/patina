@@ -1172,11 +1172,11 @@ fn phi_findings(ui: &mut egui::Ui, slide: &patina_core::Slide) {
     };
     let n = report.findings.len();
     if n == 0 {
-        ui.label("PHI check: no findings");
+        ui.label("PHI check: nothing flagged");
         return;
     }
     let title = format!(
-        "PHI check: {n} finding{}, {} high",
+        "PHI check: {n} item{} to review, {} high risk",
         if n == 1 { "" } else { "s" },
         report.high()
     );

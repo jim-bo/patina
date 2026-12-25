@@ -16,7 +16,7 @@ title = "Is this slide adequate?"
 say = """
 Artery in cross-section, H&E.
 
-Before a slide is read or analysed, check how much tissue it holds and whether any of it is out of focus, folded or under pen."""
+Before a slide is read or analysed, check how much tissue it holds and whether any of it is out of focus, folded or covered by pen marks."""
 
 [[steps]]
 title = "Open Slide QC"

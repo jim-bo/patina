@@ -700,7 +700,7 @@ impl Extension for ProjectCommands {
         r.add(
             Command::with_args(
                 "project.register-slides",
-                "Register slides",
+                "Add slides with their cases",
                 Menu::File,
                 patina_core::setup::register_schema(
                     false,

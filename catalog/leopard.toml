@@ -12,7 +12,7 @@ modalities = ["brightfield"]
 stains = ["H&E"]
 slides = 508
 size_bytes = 2141195688926
-description = "Slides of removed prostates, with whether and when the cancer came back (the outcome table is on the challenge page)."
+description = "H&E slides of radical prostatectomy specimens, with time to biochemical recurrence (the outcome table is on the challenge page)."
 organs = ["prostate"]
 contents = ["slides", "masks"]
 

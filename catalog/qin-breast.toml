@@ -3,7 +3,7 @@
 schema = 1
 id = "qin-breast"
 version = "idc-v26"
-title = "QIN Breast: PET/CT and MRI through treatment"
+title = "QIN Breast: PET/CT and MRI during treatment"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=qin_breast"
 citation = "IDC collection QIN-BREAST, doi:10.7937/k9/tcia.2016.21juebh0"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = []
 slides = 0
 scans = 536
 size_bytes = 11410861186
-description = "536 MR, CT and PET scans from 68 patients. IDC collection QIN-BREAST."
+description = "536 MRI, CT and PET series from 68 patients. IDC collection QIN-BREAST."
 organs = ["breast"]
 contents = ["scans"]
 kb = ""

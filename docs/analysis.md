@@ -185,7 +185,7 @@ StarDist:
 - Cells grow from each nucleus along its rays by the expansion distance
   (5 µm by default, QuPath's default) and are clipped halfway between
   neighbouring nuclei, so cells never overlap.
-- H&E images are separated into hematoxylin and eosin optical density with
+- H&E images are separated into haematoxylin and eosin optical density with
   QuPath's default stain vectors before measuring.
 
 Cellpose-SAM, following `CellposeModel.eval` in Cellpose 4 step by step:

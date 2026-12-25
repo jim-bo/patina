@@ -108,7 +108,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| WORD-1 | One name per idea in menus, cards, messages and this manual. Lining up slides is "register". | Parts of this manual say "align" |
+| WORD-1 | One name per idea in menus, cards, messages and this manual. Lining up slides is "register". | |
 | WORD-2 | The browser and the Mac app use the same names. | Compare's ways of linking panes are named differently |
 | WORD-3 | A result says how far to trust it, and never shows a guess as a measurement. | |
 

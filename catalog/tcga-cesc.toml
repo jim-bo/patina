@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-cesc"
 version = "idc-v26"
-title = "TCGA-CESC: cervical cancer"
+title = "TCGA-CESC: cervical squamous cell carcinoma and adenocarcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_cesc"
 citation = "IDC collection TCGA-CESC, doi:10.5281/zenodo.12689956, doi:10.7937/k9/tcia.2016.sq4m8yp4"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 604
 scans = 488
 size_bytes = 338927754250
-description = "604 slides from 307 patients. 488 MR scans from 54 patients. 54 patients have both slides and scans. IDC collection TCGA-CESC."
+description = "604 slides from 307 patients. 488 MRI series from 54 patients. 54 patients have both slides and scans. Cervical cancer. IDC collection TCGA-CESC."
 organs = ["cervix"]
 contents = ["slides", "scans", "cell-outlines"]
 kb = ""

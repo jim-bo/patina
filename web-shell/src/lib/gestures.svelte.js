@@ -10,10 +10,10 @@ export const CHOICES = {
   scan: { scroll: ["slices", "zoom"], drag: ["contrast", "move"], swipe: ["slices", "move", "contrast"] },
   slide: { scroll: ["zoom", "move"] },
 };
-export const WORD = { slices: "Slices", zoom: "Zoom", move: "Move", contrast: "Contrast" };
+export const WORD = { slices: "Slices", zoom: "Zoom", move: "Move", contrast: "Window" };
 export const NAME = { scroll: "Scroll", drag: "Drag", swipe: "Swipe" };
 const DOING = { scroll: "Scrolling", drag: "Dragging", swipe: "Swiping" };
-const SAYS = { slices: "moves through the slices", zoom: "zooms", move: "moves the picture", contrast: "changes the contrast" };
+const SAYS = { slices: "moves through the slices", zoom: "zooms", move: "moves the picture", contrast: "changes the window width and level" };
 
 const KEY = "patina.gestures";
 const read = () => {

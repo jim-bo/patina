@@ -243,7 +243,7 @@ ask for a rescan or exclude it.
    over glass. A thin strip beside the tissue's edge is part of the tissue.
    Pieces apart from it and smaller than `min_part_mm2` are outlined as
    `Ignored` and not measured. A second model then reads the tissue
-   at about 2 µm per pixel and outlines what spoils it: `Out of focus`,
+   at about 2 µm per pixel and outlines its artefacts: `Out of focus`,
    `Fold` and `Pen`. Kept as pairs under the source `qc`: tissue
    and usable tissue in mm² (`QC tissue mm2`, `QC usable mm2`), the share of
    the tissue under each problem (`QC blur`, `QC fold`,
@@ -366,7 +366,7 @@ trained ([pixel-classifier.md](pixel-classifier.md)) with a tumour class.
 
 Set up asks for the settings, with the defaults shown. The check beside a
 slide lists what the automatic steps before it found, such as
-"Classify tissue: tumour_mm2 0.672". A finished check makes way for the
+"Tumour area: 0.672 mm²". A finished check makes way for the
 run's next one.
 
 Library projects run every step on this computer: **Run automatic
@@ -386,7 +386,7 @@ there.
 ## Teach a tissue classifier (H&E)
 
 `tissue-teach@1` turns a few corrected areas into a classifier that maps
-tumor, stroma, immune cells and necrosis, or any classes you name. An
+tumour, stroma, immune cells and necrosis, or any classes you name. An
 agent can prepare it by drafting example areas; the decisions are a
 person's.
 
@@ -410,7 +410,7 @@ the slide, or in Progress) trains once for all of them. It runs in the
 background, so you can go on to the next slide.
 
 Settings: the `classifier` name to keep, the `classes`, the pretrained
-`model` (blank for color and texture) and the resolution `um_per_px`.
+`model` (blank for colour and texture) and the resolution `um_per_px`.
 Slides with the pair `Classifier use` = `held out` have nothing to do in
 the run; they only score it.
 
@@ -432,7 +432,7 @@ unmixed**: inForm or Phenochart component images, or any multichannel
 OME-TIFF with the panel's channel names. Spectral unmixing inside Patina
 is still to come, so the template has no unmix step yet.
 
-1. **Register case** (automatic): the slide's PHI check, which the library
+1. **Case intake** (automatic): the slide's PHI check, which the library
    runs on import.
 2. **H&E adequacy** (pathologist, for the whole case): at least 100 tumour
    cells on the H&E? *No* stops the case.
@@ -456,7 +456,12 @@ is still to come, so the template has no unmix step yet.
    marker and for CD8+PD-1+, PD-L1 TPS (the share of tumour cells, those
    positive for `tumour_marker`, that are PD-L1+) and CPS (PD-L1+ cells
    per 100 tumour cells, at most 100). Kept as the step's outputs and as
-   `scores` pairs (`Score pd_l1_tps`, ...).
+   `scores` pairs (`Score pd_l1_tps`, ...). Both PD-L1 scores are Patina's
+   estimates from the marker thresholds inside the ROIs, not clinical scores.
+   The combined positive score is [usually defined](https://doi.org/10.1038/s41467-023-40890-x)
+   as PD-L1+ tumour cells, lymphocytes and macrophages per 100 viable tumour
+   cells; Patina counts every PD-L1+ cell, whatever its type. The sign-out
+   sheet and the report say so beside the scores.
 8. **Approve and sign out** (pathologist, for the case): the sheet lists
    the scores; *No* stops the case.
 9. **Report and archive** (automatic, for the case): a CSV with one row
@@ -483,7 +488,7 @@ slides come in **stitched and registered** (MCMICRO's ASHLAR output, or any
 multichannel OME-TIFF with one channel per marker and cycle); registering
 cycles inside Patina is still to come.
 
-1. **Channel and cycle check** (analyst): are the cycles aligned and the
+1. **Channel and cycle check** (analyst): are the cycles registered and the
    channels named? *No* stops the slide.
 2. **Segment cells** (automatic): the whole slide, with StarDist's
    fluorescence model when installed, otherwise nuclei by threshold on the
@@ -505,7 +510,7 @@ cycles inside Patina is still to come.
 
 1. **Segment cells** (automatic): as above, measuring every channel.
 2. **Mark artefact regions** (analyst): areas of class `Artefact` over
-   folds, antibody aggregates, bubbles and aberrations; none is fine.
+   folds, antibody aggregates, air bubbles and aberrations; none is fine.
 3. **DNA intensity and nucleus area cut-offs** (analyst): lowest and
    highest nucleus mean of the first DNA channel and smallest and largest
    nucleus in µm², read off the histograms (Marker histogram). Blank is no

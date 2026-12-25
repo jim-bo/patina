@@ -16,7 +16,7 @@
     return [...by.values()].sort((a, b) => b.um2 - a.um2);
   });
 </script>
-<p class="facts">Patina's automatic check of the slide: where the tissue is and what may spoil it. Not drawn by a person, and it can be wrong.</p>
+<p class="facts">Patina's automatic check of the slide: where the tissue is and which artefacts it has. Not drawn by a person, and it can be wrong.</p>
 {#if shown}
   <ul class="kinds" aria-label="Slide QC outlines">
     {#each kinds as k (k.c)}<li><i class="dot" style:background={classColor(k.c)}></i><span>{QC_WORDS[k.c] ?? k.c}{k.n > 1 ? ` (${k.n})` : ""}</span><small>{areaText(k.um2)}</small></li>{/each}

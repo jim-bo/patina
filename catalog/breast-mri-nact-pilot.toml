@@ -3,7 +3,7 @@
 schema = 1
 id = "breast-mri-nact-pilot"
 version = "idc-v26"
-title = "Breast MRI through chemotherapy (pilot)"
+title = "Breast MRI during neoadjuvant chemotherapy (pilot)"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=breast_mri_nact_pilot"
 citation = "IDC collection Breast-MRI-NACT-Pilot, doi:10.7937/k9/tcia.2016.qhsyhjky"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = []
 slides = 0
 scans = 1838
 size_bytes = 18132850866
-description = "1,838 MR scans from 64 patients. IDC collection Breast-MRI-NACT-Pilot."
+description = "1,838 MRI series from 64 patients. IDC collection Breast-MRI-NACT-Pilot."
 organs = ["breast"]
 contents = ["scans"]
 kb = ""

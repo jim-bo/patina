@@ -1,4 +1,4 @@
-# TCGA-DLBC (Lymphoid Neoplasm Diffuse Large B-cell Lymphoma) whole-slide images, from the copy of the
+# TCGA-DLBC (diffuse large B-cell lymphoma) whole-slide images, from the copy of the
 # GDC open-access files that NCI keeps in the AWS Open Data bucket
 # tcga-2-open (one folder per GDC file id). Checked 2026-12-13: 103 Aperio SVS
 # slides (44 diagnostic FFPE, 59 frozen), 48 patients, 53.9 GB;
@@ -9,7 +9,7 @@
 schema = 1
 id = "tcga-dlbc"
 version = "2026-12-13"
-title = "TCGA-DLBC: Lymphoid Neoplasm Diffuse Large B-cell Lymphoma"
+title = "TCGA-DLBC: diffuse large B-cell lymphoma"
 homepage = "https://portal.gdc.cancer.gov/projects/TCGA-DLBC"
 citation = "The Cancer Genome Atlas Research Network (https://www.cancer.gov/tcga)"
 licence = "NOASSERTION"

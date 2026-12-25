@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-hnsc"
 version = "idc-v26"
-title = "TCGA-HNSC: head and neck cancer"
+title = "TCGA-HNSC: head and neck squamous cell carcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_hnsc"
 citation = "IDC collection TCGA-HNSC, doi:10.5281/zenodo.12690033"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 1263
 scans = 0
 size_bytes = 573956999294
-description = "1,263 slides from 523 patients. IDC collection TCGA-HNSC."
+description = "1,263 slides from 523 patients. Head and neck cancer. IDC collection TCGA-HNSC."
 organs = ["head and neck"]
 contents = ["slides"]
 kb = ""

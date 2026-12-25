@@ -19,14 +19,14 @@ only.
 3. Pick a resolution. 4 µm per pixel suits tissue classes; 2 µm sees finer
    texture but is slower; 8 or 16 µm is for coarse regions on large
    slides.
-4. Pick what it learns from. **Color and texture** needs nothing else.
+4. Pick what it learns from. **Colour and texture** needs nothing else.
    **DINOv2 small**, a pretrained image model, is slower and carries over
    far better to slides it was not taught on; download it once with
    **Analyze > Download models…** (88 MB). See [the scores](#scores).
 5. Name it and click **Train**. It reports how many example pixels (or,
-   with a model, patches) it learnt from, and the share of held-back
-   examples it labels right.
-   A low share means the classes look alike at that resolution: draw more
+   with a model, patches) it learnt from, and its accuracy on examples held
+   back from the same slides: the share it labels right.
+   A low accuracy means the classes look alike at that resolution: draw more
    examples, or try another resolution.
 
 Training again with the same name replaces the classifier; Undo brings the
@@ -44,7 +44,7 @@ them anyway and marks the classifier *Learnt from drafts nobody has
 approved*.
 
 The held-back examples come from the same slides as the others, so their
-share flatters a classifier. To measure it honestly, keep some slides out:
+accuracy flatters a classifier. To measure it honestly, keep some slides out:
 give each the pair `Classifier use` = `held out` and draw what is there.
 Training skips those slides, and then compares the new classifier's map
 with your areas on them. The dialog and `classify.list` show the result
@@ -109,7 +109,7 @@ resampling the slides.
 | Stroma | 0.38 (0.30 to 0.46) | 0.76 (0.70 to 0.81) | 0.78 (0.73 to 0.83) |
 | Immune cells | 0.34 (0.24 to 0.42) | 0.57 (0.52 to 0.62) | 0.61 (0.55 to 0.66) |
 | Necrosis | 0.12 (0.06 to 0.20) | 0.47 (0.32 to 0.56) | 0.53 (0.37 to 0.67) |
-| Pixels right | 40% (35 to 46) | 72% (69 to 75) | 75% (71 to 78) |
+| Pixel accuracy | 40% (35 to 46) | 72% (69 to 75) | 75% (71 to 78) |
 
 The last column was taught on the experts' outlines of the same 16 slides,
 which cover far more tissue than the drafts. It suggests what correcting the

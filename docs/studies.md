@@ -15,7 +15,7 @@ A study is **study > arm > case list > task form > read > reference**:
 | Case list | Slides of a server project, each with an optional region, a blinded id (`C001`...), a training flag and a seeded-error flag; frozen when the study opens |
 | Task form | Questions: `category`, `ordinal`, `percentage` (optionally the share of cells positive for a marker), `count`, `points`, `region`, `cells` (outlines with per-marker positive/negative calls) |
 | Read | One reader's answers for one case in one arm, with active time, the viewport trail, every AI event, and the first answers in a second-read arm |
-| Reference | The coordinator's ground truth per case |
+| Reference | The coordinator's reference standard for each case |
 
 The rules (assignment, washout, AI visibility, answer checks) are in
 `patina_core::study`, the numbers in `patina_core::study_results` and the

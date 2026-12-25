@@ -330,16 +330,18 @@ impl Entry {
         Ok(())
     }
 
-    /// What the dataset holds, for people: "782 slides, 787 scans".
+    /// What the dataset holds, for people: "782 slides, 787 scan series".
     pub fn count_text(&self) -> String {
         let n = |n: u64, one: &str| match n {
             1 => format!("1 {one}"),
             n => format!("{} {one}s", thousands(n)),
         };
+        // A scan here is one DICOM series; an examination usually has several.
+        let series = |n: u64| format!("{} scan series", thousands(n));
         match (self.slides, self.scans) {
             (s, 0) => n(s, "slide"),
-            (0, c) => n(c, "scan"),
-            (s, c) => format!("{}, {}", n(s, "slide"), n(c, "scan")),
+            (0, c) => series(c),
+            (s, c) => format!("{}, {}", n(s, "slide"), series(c)),
         }
     }
 

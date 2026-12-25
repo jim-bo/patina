@@ -98,7 +98,7 @@ pub const STEP_COMMANDS: [(&str, &str); 15] = [
     ("registration.run", "Register one slide onto another"),
     (
         "multiplex.score",
-        "Densities of gated cells and PD-L1 TPS and CPS in the slide's ROIs",
+        "Densities of gated cells in the slide's ROIs, with Patina's estimates of PD-L1 TPS and CPS (its CPS counts every PD-L1+ cell)",
     ),
     ("report.case", "Write the case's results as a CSV report"),
     (
@@ -112,6 +112,133 @@ pub const STEP_COMMANDS: [(&str, &str); 15] = [
     ("detections.export-csv", "Export detections as CSV"),
     ("multiplex.export-counts", "Export phenotype counts"),
 ];
+
+/// What to say wherever `multiplex.score`'s PD-L1 scores are shown. The
+/// clinical CPS counts only tumour cells, lymphocytes and macrophages.
+pub const PD_L1_NOTE: &str = "PD-L1 TPS and CPS are Patina's estimates from the marker thresholds inside the ROIs, not clinical scores. CPS counts every PD-L1+ cell, whatever its type.";
+
+/// Do a step's outputs hold a PD-L1 score, so that [`PD_L1_NOTE`] belongs
+/// beside them?
+pub fn has_pd_l1_scores(outputs: &BTreeMap<String, Value>) -> bool {
+    outputs.contains_key("pd_l1_tps") || outputs.contains_key("pd_l1_cps")
+}
+
+/// A whole number with thousands separators, others as they are: 3,906.
+fn figure(v: &Value) -> String {
+    let Some(x) = v.as_f64().filter(|x| x.fract() == 0.0 && x.abs() < 1e15) else {
+        return match v {
+            Value::String(s) => s.clone(),
+            v => v.to_string(),
+        };
+    };
+    let digits = format!("{:.0}", x.abs());
+    let mut out = String::from(if x < 0.0 { "-" } else { "" });
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A part of an output's name as a person writes it: `cytotoxic_t` is
+/// "Cytotoxic T".
+fn words(key: &str) -> String {
+    let mut out: Vec<String> = key
+        .split('_')
+        .filter(|w| !w.is_empty())
+        .map(|w| match w {
+            "t" | "b" | "nk" => w.to_uppercase(),
+            w => w.to_owned(),
+        })
+        .collect();
+    if let Some(first) = out.first_mut() {
+        let mut c = first.chars();
+        *first = c
+            .next()
+            .map(|f| f.to_uppercase().chain(c).collect())
+            .unwrap_or_default();
+    }
+    out.join(" ")
+}
+
+/// The marker an output's name was made from: `pd_1` is PD-1.
+fn marker_name(key: &str) -> String {
+    let same = |s: &str| {
+        s.chars()
+            .map(|c| match c.is_ascii_alphanumeric() {
+                true => c.to_ascii_lowercase(),
+                false => '_',
+            })
+            .eq(key.chars())
+    };
+    crate::mapping::markers()
+        .iter()
+        .find(|m| same(&m.label) || m.aliases.iter().any(|a| same(a)))
+        .map_or_else(|| key.to_uppercase().replace('_', "-"), |m| m.label.clone())
+}
+
+/// What an automatic step found, in the words and units of a report:
+/// `cd8_per_mm2` 977 is "CD8+ cells: 977 per mm²". The reports' columns
+/// keep the names in `outputs`.
+pub fn output_lines(outputs: &BTreeMap<String, Value>) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (k, v) in outputs {
+        // Its own bookkeeping, nothing to read; and the tumour class's area
+        // is there under its own name too.
+        if k.starts_with('_') || (k == "tumor_mm2" && outputs.contains_key("tumour_mm2")) {
+            continue;
+        }
+        let n = figure(v);
+        lines.push(match k.as_str() {
+            "cells_per_mm2" => format!("Cells: {n} per mm²"),
+            "cd8_pd_1_per_mm2" => format!("CD8+ PD-1+ cells: {n} per mm²"),
+            "pd_l1_tps" => format!("PD-L1 TPS: {n}%"),
+            "pd_l1_cps" => format!("PD-L1 CPS: {n}"),
+            "roi_mm2" => format!("ROI area: {n} mm²"),
+            "region_mm2" => format!("Area searched for cells: {n} mm²"),
+            "detector" => format!(
+                "Cell detector: {}",
+                match n.as_str() {
+                    "nuclei-threshold" => "Nuclei by threshold",
+                    "stardist-he" => "StarDist H&E nuclei",
+                    "stardist-fluo" => "StarDist fluorescence nuclei",
+                    "cellpose-sam" => "Cellpose-SAM whole cells",
+                    other => other,
+                }
+            ),
+            "classifier" => format!("Tissue classifier: {n}"),
+            "trained_at" => format!("Trained: {n}"),
+            "held_out_dice" => format!("Dice on held-out slides: {n}"),
+            "slides" => format!("Slides: {n}"),
+            "columns" => format!("Measurements per cell: {n}"),
+            "phenotypes" => format!("Phenotypes: {n}"),
+            "report" => format!("Report: {n}"),
+            "kept" => format!("Cells kept: {n}"),
+            "removed" => format!("Cells removed: {n}"),
+            "in_artefacts" => format!("Removed in artefact regions: {n}"),
+            "dna_cutoff" => format!("Removed by the DNA cut-offs: {n}"),
+            "area_cutoff" => format!("Removed by the nucleus area cut-offs: {n}"),
+            "cycle_loss" => format!("Removed for DNA lost between cycles: {n}"),
+            k => {
+                if let Some(m) = k.strip_suffix("_per_mm2") {
+                    format!("{}+ cells: {n} per mm²", marker_name(m))
+                } else if let Some(class) = k.strip_suffix("_mm2") {
+                    format!("{} area: {n} mm²", words(class))
+                } else if let Some(p) = k.strip_suffix("_cells") {
+                    // A phenotype called "T cell" is `t_cell_cells`.
+                    let p = p.strip_suffix("_cells").unwrap_or(p);
+                    let p = p.strip_suffix("_cell").unwrap_or(p);
+                    format!("{} cells: {n}", words(p))
+                } else {
+                    format!("{}: {n}", words(k))
+                }
+            }
+        });
+    }
+    lines
+}
 
 /// Is `command` one a step can run today?
 pub fn command_known(command: &str) -> bool {
@@ -2223,6 +2350,45 @@ mod tests {
             reviewers: vec!["ann".into(), "bob".into()],
             ..Workflow::phi("p")
         }
+    }
+
+    #[test]
+    fn a_steps_results_read_as_a_report_writes_them() {
+        let lines = |v: Value| output_lines(&serde_json::from_value(v).unwrap());
+        assert_eq!(
+            lines(serde_json::json!({
+                "cd8_per_mm2": 977.0, "cd8_pd_1_per_mm2": 488.0, "foxp3_per_mm2": 488.0,
+                "pd_1_per_mm2": 1200.0, "pd_l1_cps": 25.0, "pd_l1_tps": 25.5, "roi_mm2": 0.197,
+                "tumour_cells": 1384, "xyz_2_per_mm2": 3.0,
+            })),
+            [
+                "CD8+ PD-1+ cells: 488 per mm²",
+                "CD8+ cells: 977 per mm²",
+                "FOXP3+ cells: 488 per mm²",
+                "PD-1+ cells: 1,200 per mm²",
+                "PD-L1 CPS: 25",
+                "PD-L1 TPS: 25.5%",
+                "ROI area: 0.197 mm²",
+                "Tumour cells: 1,384",
+                "XYZ-2+ cells: 3 per mm²",
+            ]
+        );
+        assert_eq!(
+            lines(serde_json::json!({
+                "_examples": "ab", "cells": 640, "cells_per_mm2": 3906.0, "cytotoxic_t_cells": 64,
+                "detector": "nuclei-threshold", "immune cells_mm2": 0.1, "t_cell_cells": 128,
+                "tumor_mm2": 0.672, "tumour_mm2": 0.672,
+            })),
+            [
+                "Cells: 640",
+                "Cells: 3,906 per mm²",
+                "Cytotoxic T cells: 64",
+                "Cell detector: Nuclei by threshold",
+                "Immune cells area: 0.1 mm²",
+                "T cells: 128",
+                "Tumour area: 0.672 mm²",
+            ]
+        );
     }
 
     #[test]

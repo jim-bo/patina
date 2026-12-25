@@ -165,8 +165,8 @@ fn detects_cells_and_shows_the_table() {
     settle(&mut h);
     // The layer list: one card for the run, whose legend holds only what is
     // on the slide; untyped cells say so and offer the gating panel.
-    assert!(h.query_by_label("Not typed yet").is_some());
-    assert!(h.query_by_label("Type cells by markers…").is_some());
+    assert!(h.query_by_label("Unclassified").is_some());
+    assert!(h.query_by_label("Classify cells by markers…").is_some());
     assert!(
         h.query_by_label("Necrosis").is_none(),
         "empty drawing classes stay in the toolbar picker"
@@ -200,7 +200,7 @@ fn detects_cells_and_shows_the_table() {
         h.query_all_by_label("Positive").count() >= 1,
         "the legend follows the classes"
     );
-    assert!(h.query_by_label("Not typed yet").is_none());
+    assert!(h.query_by_label("Unclassified").is_none());
     let dir = temp_dir("detections");
     let csv = dir.join("cells.csv");
     let geo = dir.join("cells.geojson");

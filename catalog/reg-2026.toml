@@ -1,4 +1,6 @@
 # Checked 2026-12-22 against the bucket's listing and its AWS Open Data registry page.
+# Pixel sizes: the TIFF tags of 400 files picked at random on 2026-12-25. 176 say
+# 0.50 µm, 30 say 0.20 to 0.26 µm, and 194 a placeholder (1 mm or 0.35 mm).
 schema = 1
 id = "reg-2026"
 version = "2026.1"
@@ -12,7 +14,7 @@ modalities = ["brightfield"]
 stains = ["H&E"]
 slides = 11570
 size_bytes = 2480168459419
-description = "Slides at 20x with short pathology reports (one JSON file for the whole set). Cancers, precancers and benign tissue from seven organs."
+description = "Slides at 20x, by the organisers' account, with short pathology reports (one JSON file for the whole set). Cancers, precancers and benign tissue from seven organs. About half of the files give a pixel size, mostly 0.5 µm and some 0.20 to 0.26 µm; the rest give none that can be used."
 organs = []
 contents = ["slides"]
 

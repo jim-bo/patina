@@ -1303,7 +1303,7 @@ pub struct LayerList<'a> {
     /// The detections by source, each with its classes.
     pub detections: Vec<crate::analysis::DetLayer>,
     /// The detections carry measurements (marker intensities, say), so they
-    /// can be typed with gates.
+    /// can be classified with gates.
     pub has_measurements: bool,
     /// The record of the layer whose details are open, if any.
     pub info: Option<Value>,
@@ -1331,13 +1331,13 @@ pub fn catalog_layer(a: &Annotation) -> Option<&str> {
     a.extra.get("catalogLayer").and_then(|v| v.as_str())
 }
 
-/// What an unclassified row is called: cells nobody has typed yet, or
+/// What an unclassified row is called: cells without a class, or
 /// shapes with no class.
 fn class_label(name: &str, detections: bool) -> &str {
     match (name.is_empty(), detections) {
         (false, _) if name == crate::blackout::IGNORED_CLASS => "Too small to measure",
         (false, _) => name,
-        (true, true) => "Not typed yet",
+        (true, true) => "Unclassified",
         (true, false) => "No class",
     }
 }
@@ -1485,8 +1485,12 @@ fn detection_card(
                 layers.filter.hidden_sources.remove(&d.tag);
             }
         }
-        let typed = d.classes.iter().any(|c| !c.0.is_empty());
-        let what = if typed { "cells, typed" } else { "cells" };
+        let classified = d.classes.iter().any(|c| !c.0.is_empty());
+        let what = if classified {
+            "cells, classified"
+        } else {
+            "cells"
+        };
         let line = if d.maker.is_empty() {
             format!("{} {what}", thousands(d.count))
         } else {
@@ -1508,7 +1512,7 @@ fn detection_card(
             untyped && layers.has_measurements && layers.hidden.contains(&Layer::GatingPanel);
         if offer
             && ui
-                .button("Type cells by markers…")
+                .button("Classify cells by markers…")
                 .on_hover_text(
                     "Open the gating panel: set a threshold per marker and name the cell types",
                 )

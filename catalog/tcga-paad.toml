@@ -3,7 +3,7 @@
 schema = 1
 id = "tcga-paad"
 version = "idc-v26"
-title = "TCGA-PAAD: pancreatic cancer"
+title = "TCGA-PAAD: pancreatic adenocarcinoma"
 homepage = "https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_paad"
 citation = "IDC collection TCGA-PAAD, doi:10.5281/zenodo.12689972"
 licence = "CC-BY-3.0"
@@ -14,7 +14,7 @@ stains = ["H&E"]
 slides = 466
 scans = 0
 size_bytes = 317122543226
-description = "466 slides from 185 patients. IDC collection TCGA-PAAD."
+description = "466 slides from 185 patients. Pancreatic cancer. IDC collection TCGA-PAAD."
 organs = ["pancreas"]
 contents = ["slides", "cell-outlines"]
 kb = ""

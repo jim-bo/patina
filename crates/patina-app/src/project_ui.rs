@@ -1018,7 +1018,7 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                             ui.colored_label(crate::theme::tokens::WARNING, "flagged");
                         }
                         Some("no_findings") => {
-                            ui.label("no findings");
+                            ui.label("nothing flagged");
                         }
                         Some(other) => {
                             ui.label(other);
