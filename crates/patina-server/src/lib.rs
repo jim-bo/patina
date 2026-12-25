@@ -46,6 +46,7 @@ pub mod error;
 pub mod figures;
 pub mod findings;
 pub mod frames;
+pub mod governance;
 pub mod home;
 pub mod idc;
 pub mod job_db;

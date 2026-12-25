@@ -42,6 +42,7 @@ use serde_json::{Value, json};
 
 use crate::db::User;
 use crate::error::{ApiError, ApiResult, ErrorBody};
+use crate::governance::Tag;
 use crate::jobs::{Job, JobSpec, Work};
 use crate::server::{Caller, Server, St, p_id};
 use crate::sync::wait;
@@ -439,31 +440,42 @@ impl Server {
             crate::jobs::short_random(),
             crate::jobs::short_random()
         );
-        // By storage location, which is what decides the place.
-        let mut groups: BTreeMap<Option<String>, Vec<(String, String)>> = BTreeMap::new();
-        for s in slides {
+        // By storage location and tag, which are what decide the place.
+        let ids: Vec<String> = slides.iter().map(|(id, _)| id.clone()).collect();
+        let tags = self.tags_of(user, project, &ids).await;
+        let mut groups: BTreeMap<_, Vec<(String, String)>> = BTreeMap::new();
+        for (s, tag) in slides.into_iter().zip(tags) {
             let at = patina_slide::locations::name_in(&s.1).map(str::to_owned);
-            groups.entry(at).or_default().push(s);
+            groups
+                .entry((at, tag.class, tag.sensitive))
+                .or_default()
+                .push(s);
         }
         let mut here = Vec::new();
         let mut jobs = Vec::new();
-        for (location, slides) in groups {
+        for ((location, class, sensitive), slides) in groups {
+            let tag = Tag { class, sensitive };
             let uri = slides[0].1.clone();
-            let at = crate::analysis::place(self, &uri, step.kind, step.detector.as_deref()).await;
+            let at =
+                crate::analysis::place(self, &uri, tag, step.kind, step.detector.as_deref()).await;
             match at {
                 Ok((false, _)) => here.extend(slides),
                 Ok((true, placement)) => {
                     let size = BATCH.max(slides.len().div_ceil(MOST_JOBS));
                     for batch in slides.chunks(size) {
-                        let task = self.batch(user, project, &step, batch, &run, &placement);
-                        let spec =
-                            self.spec(user, project, &step, batch, location.clone(), task.await);
+                        let mut task = self
+                            .batch(user, project, &step, batch, &run, &placement)
+                            .await;
+                        task["data"] = json!(tag);
+                        let spec = self.spec(user, project, &step, batch, location.clone(), task);
                         let job = self.jobs.run(move |jobs| jobs.submit_remote(spec));
                         jobs.push(job.await.status());
                     }
                 }
                 Err(e) => {
-                    let task = json!({ "run": run, "placement": "nowhere" });
+                    let task = json!({ "run": run, "placement": "nowhere", "data": tag });
+                    self.log_refused(user, project, &slides, &location, tag, &e.message)
+                        .await;
                     let spec = self.spec(user, project, &step, &slides, location, task);
                     let why = e.message;
                     jobs.push(self.jobs.submit(spec, Box::new(move |_| Err(why))).status());
@@ -773,7 +785,7 @@ fn summary(kind: &str, slides: Vec<Value>) -> Result<Value, String> {
 }
 
 /// The slides a job's task names.
-fn named_in(job: &Job) -> Vec<String> {
+pub(crate) fn named_in(job: &Job) -> Vec<String> {
     let task = job.spec.task.as_ref();
     task.and_then(|t| t["slides"].as_array())
         .into_iter()

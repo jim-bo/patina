@@ -12,6 +12,8 @@
 //! 5. A run over several slides: each step does them all in one job, and
 //!    says which it could not do.
 //! 6. A batch of slides that is interrupted goes on where it stopped.
+//! 7. Data tagged more strictly than a compute target allows is not handed to
+//!    it, and the movement log says so.
 //!
 //! They run against the child-process launcher always, and against Slurm
 //! when `PATINA_TEST_SLURM` is set (a one-node test cluster from
@@ -605,6 +607,115 @@ fn launchers_conform() {
     w.target = Some("cloud".into());
     run(&w);
     assert_eq!(wait(&site.alice, &job).state, "done");
+    tagged_slides_stay(&site, &w);
+}
+
+/// A slide tagged more strictly than the target allows goes nowhere, whether
+/// it is tagged before the job starts, while it waits or while it runs.
+fn tagged_slides_stay(site: &Site, w: &WorkerOptions) {
+    let tags = format!("projects/{}/data-tags", site.project);
+    let send = |who: &ServerStore, method: &str, path: &str, body: Value, agent: bool| {
+        let mut r = ureq::http::Request::builder()
+            .method(method)
+            .uri(format!("{}/api/v1/{path}", site.url))
+            .header("authorization", format!("Bearer {}", who.token()))
+            .header("content-type", "application/json");
+        if agent {
+            r = r.header("x-patina-agent", "1");
+        }
+        let http = ureq::Agent::new_with_defaults();
+        let r = http.configure_request(r.body(body.to_string()).unwrap());
+        let mut answer = http.run(r.http_status_as_error(false).build()).unwrap();
+        let text = answer.body_mut().read_to_string().unwrap();
+        (answer.status().as_u16(), text)
+    };
+    let tag = |class: &str, sensitive: bool, reason: &str| json!({ "slides": [site.slide], "class": class, "sensitive": sensitive, "reason": reason });
+    let set = |b: Value| {
+        let (status, text) = send(&site.admin, "PUT", &tags, b, false);
+        assert_eq!(status, 200, "{text}");
+        serde_json::from_str::<Value>(&text).unwrap()
+    };
+    let moves = |slide: &str| {
+        let path = format!("movements?project={}&slide={slide}", site.project);
+        site.call(&site.admin, &path, None)["movements"].clone()
+    };
+    let first = &moves(&site.slide)[0];
+    assert_eq!(first["detail"]["what"], "hand_out");
+    assert_eq!(first["detail"]["from"], "cluster");
+    assert_eq!(first["detail"]["to"], "cloud (admin/login-1)");
+    assert_eq!(first["detail"]["data"]["class"], "deidentified");
+
+    // While it waits: the worker does not get it.
+    let waiting = site.start_job(Some([0, 0, 256, 256]));
+    set(tag("identified", false, ""));
+    run(w);
+    let failed = wait(&site.alice, &waiting);
+    assert_eq!(failed.state, "failed");
+    let why = failed.error.unwrap();
+    assert!(why.contains("cloud may not have identified data"), "{why}");
+    let last = &moves(&site.slide)[0];
+    assert_eq!(last["detail"]["what"], "refused");
+    assert_eq!(last["detail"]["job"], waiting.id.as_str());
+
+    // Before it starts: refused at once, alone and in a run.
+    let body = json!({ "detector": "nuclei-threshold", "whole_slide": true });
+    let refused = site
+        .alice
+        .start_analysis(&site.project, &site.slide, body)
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("identified data in cluster"), "{refused}");
+    let r = site.start_run(json!({ "step": "slide_qc", "again": true }));
+    std::thread::sleep(Duration::from_millis(300));
+    let r = site.run_status(&r);
+    assert_eq!(r["state"], "failed", "{r}");
+
+    // Who may loosen it.
+    let loose = tag("deidentified", false, "a checked copy");
+    let (status, _) = send(&site.admin, "PUT", &tags, loose.clone(), true);
+    assert_eq!(status, 403, "an agent");
+    let (status, _) = send(&site.alice, "PUT", &tags, loose.clone(), false);
+    assert_eq!(status, 403, "not an administrator");
+    let (status, _) = send(
+        &site.admin,
+        "PUT",
+        &tags,
+        tag("deidentified", false, " "),
+        false,
+    );
+    assert_eq!(status, 400, "no reason");
+    // Not around it either, as plain key-value pairs.
+    for (path, body) in [
+        (
+            "set",
+            json!({ "slides": [site.slide], "source": "governance", "pairs": [["Data class", "public"]] }),
+        ),
+        (
+            "remove",
+            json!({ "slides": [site.slide], "keys": ["data class"] }),
+        ),
+    ] {
+        let path = format!("projects/{}/metadata/{path}", site.project);
+        let (status, text) = send(&site.admin, "POST", &path, body, false);
+        assert_eq!(status, 400, "{text}");
+    }
+    let source = format!("projects/{}/metadata/sources/governance", site.project);
+    let (status, _) = send(&site.admin, "PUT", &source, json!({ "rows": [] }), false);
+    assert_eq!(status, 400);
+    let now = set(loose);
+    assert_eq!(now["slides"][0]["tag"]["class"], "deidentified");
+
+    // While it runs: it is stopped.
+    let running = site.start_job(Some([0, 0, 256, 256]));
+    let claim = json!({ "name": "login-1", "locations": ["cluster"], "target": "cloud" });
+    let job = site.call(&site.admin, "worker/claim", Some(claim));
+    assert_eq!(job["job"]["id"], running.id.as_str());
+    let now = set(tag("deidentified", true, ""));
+    assert_eq!(now["stopped"], json!([running.id]));
+    let report = json!({ "name": "login-1", "done": 0, "total": 1 });
+    let path = format!("worker/jobs/{}/report", running.id);
+    let told = site.call(&site.admin, &path, Some(report));
+    assert_eq!(told["cancel"], true);
 }
 
 fn auth_of(site: &Site) -> String {

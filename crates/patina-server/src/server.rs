@@ -3231,6 +3231,7 @@ pub(crate) async fn set_metadata(
     Json(b): Json<SetMetadata>,
 ) -> ApiResult<StatusCode> {
     not_by_agent(&headers, patina_core::mapping_draft::reserved(&b.source))?;
+    not_data_tags(crate::governance::reserved(&b.source))?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     h.store
         .set_metadata(&p_id(&h), &b.slides, &b.source, &b.pairs)
@@ -3251,6 +3252,16 @@ fn not_by_agent(headers: &axum::http::HeaderMap, names: bool) -> ApiResult<()> {
     if names && headers.contains_key(AGENT_HEADER) {
         return Err(ApiError::bad(
             "clean channel names are drafted with mapping.draft and approved by a person",
+        ));
+    }
+    Ok(())
+}
+
+/// Data tags have rules of their own on who may change them.
+fn not_data_tags(tags: bool) -> ApiResult<()> {
+    if tags {
+        return Err(ApiError::bad(
+            "data tags are changed with PUT /api/v1/projects/{p}/data-tags, not as key-value pairs",
         ));
     }
     Ok(())
@@ -3285,6 +3296,7 @@ pub(crate) async fn remove_metadata(
         .iter()
         .any(|k| patina_core::mapping_draft::reserved_key(k));
     not_by_agent(&headers, names)?;
+    not_data_tags(b.keys.iter().any(|k| crate::governance::reserved_key(k)))?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let count = h
         .store
@@ -3323,6 +3335,7 @@ pub(crate) async fn replace_metadata_source(
     UrlPath((p, source)): UrlPath<(String, String)>,
     Json(b): Json<ReplaceSource>,
 ) -> ApiResult<StatusCode> {
+    not_data_tags(crate::governance::reserved(&source))?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     h.store
         .replace_metadata_source(&p_id(&h), &source, &b.rows)
@@ -4689,6 +4702,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::analysis::routes())
         .merge(crate::worker::routes())
         .merge(crate::steps::routes())
+        .merge(crate::governance::routes())
         .merge(crate::phi::routes())
         .merge(crate::catalog::routes())
         .merge(crate::review::routes())

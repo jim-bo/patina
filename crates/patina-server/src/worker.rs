@@ -182,19 +182,30 @@ pub(crate) async fn claim(
             }
         }
     }
-    let (worker, target) = (name.clone(), target.map(str::to_owned));
-    let claimed = st.jobs.run(move |jobs| {
-        jobs.claim(
-            &worker,
-            &body.locations,
-            &body.kinds,
-            &body.detectors,
-            body.device.as_deref(),
-            target.as_deref(),
-        )
-    });
-    let Some(job) = claimed.await else {
-        return Ok(Json(json!({ "job": null })));
+    let target = target.map(str::to_owned);
+    let body = Arc::new(body);
+    let job = loop {
+        let (worker, target, body) = (name.clone(), target.clone(), body.clone());
+        let claimed = st.jobs.run(move |jobs| {
+            jobs.claim(
+                &worker,
+                &body.locations,
+                &body.kinds,
+                &body.detectors,
+                body.device.as_deref(),
+                target.as_deref(),
+            )
+        });
+        let Some(job) = claimed.await else {
+            return Ok(Json(json!({ "job": null })));
+        };
+        match st.check_hand_out(&c.user.login, &name, &job, true).await {
+            Ok(()) => break job,
+            // Its slides were tagged more strictly meanwhile, and it has
+            // failed: the next one.
+            Err(e) if e.status == axum::http::StatusCode::FORBIDDEN => {}
+            Err(e) => return Err(e),
+        }
     };
     st.db
         .audit(
@@ -245,6 +256,7 @@ pub(crate) async fn claimed(
     let worker = name.clone();
     let held = st.jobs.run(move |jobs| jobs.held_job(&id, &worker));
     let job = held.await.map_err(conflict)?;
+    st.check_hand_out(&login, &name, &job, false).await?;
     Ok(Json(handed_out(&job, &name)))
 }
 

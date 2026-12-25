@@ -25,6 +25,7 @@
 //! silent for a [`LEASE`] are taken over by another.
 
 use crate::compute::ComputeTarget;
+use crate::governance::Tag;
 use crate::sync::{Locked, Shared, wait};
 use std::collections::VecDeque;
 use std::path::Path;
@@ -766,8 +767,9 @@ impl Jobs {
     /// says which storage it needs, `spec.task` what to do).
     pub fn submit_remote(&self, spec: JobSpec) -> Arc<Job> {
         let at = spec.location.clone().unwrap_or_default();
+        let tag = Tag::of_spec(&spec);
         let live = self
-            .live_worker(&at, &spec.kind, spec.detector.as_deref())
+            .live_worker(&at, tag, &spec.kind, spec.detector.as_deref())
             .is_some();
         let message = if live {
             format!("Waiting for a worker that can reach {at}")
@@ -1027,8 +1029,11 @@ impl Jobs {
                 let Some(loc) = j.spec.location.as_deref() else {
                     return false;
                 };
+                if crate::governance::may_go(Tag::of_job(j), loc, mine, &targets).is_err() {
+                    return false;
+                }
                 if let Some(t) = mine
-                    && (!t.may_run(loc) || self.better_target(t, &targets, &seen, j))
+                    && (self.better_target(t, &targets, &seen, j))
                 {
                     return false;
                 }
@@ -1149,10 +1154,11 @@ impl Jobs {
     }
 
     /// A worker that asked lately ([`RECENT`]) and would take this job
-    /// (and, with compute targets listed, serves one that may run it).
+    /// and may have data with this tag.
     pub fn live_worker(
         &self,
         location: &str,
+        tag: Tag,
         kind: &str,
         detector: Option<&str>,
     ) -> Option<String> {
@@ -1160,12 +1166,11 @@ impl Jobs {
         self.workers()
             .into_iter()
             .find(|w| {
-                w.is_live()
-                    && w.takes(location, kind, detector)
-                    && (targets.is_empty()
-                        || w.target.as_deref().is_some_and(|t| {
-                            targets.iter().any(|x| x.name == t && x.may_run(location))
-                        }))
+                w.is_live() && w.takes(location, kind, detector) && {
+                    let name = w.target.as_deref();
+                    let mine = name.and_then(|t| targets.iter().find(|x| x.name == t));
+                    crate::governance::may_go(tag, location, mine, &targets).is_ok()
+                }
             })
             .map(|w| w.name)
     }
@@ -1194,7 +1199,7 @@ impl Jobs {
         };
         targets.iter().any(|b| {
             b.rank < t.rank
-                && b.may_run(loc)
+                && b.may_run(loc, Tag::of_job(job))
                 && b.overflow_after
                     .is_none_or(|s| job.queued_at.elapsed() < Duration::from_secs(s))
                 && seen.iter().any(|w| {
@@ -1734,6 +1739,7 @@ mod tests {
             ),
             t("cloud", &["research"], &["deidentified"], 2, Some(0)),
         ]);
+        let tag = Tag::of_location("hosp");
         let all: Vec<String> = vec!["hosp".into(), "research".into()];
         let hosp = jobs.submit_remote(remote_spec("hosp"));
         // A worker naming no target, or an unknown one, gets nothing.
@@ -1747,13 +1753,13 @@ mod tests {
             jobs.claim("c1", &all, &[], &[], None, Some("cloud"))
                 .is_none()
         );
-        assert_eq!(jobs.live_worker("hosp", "detect", None), None);
+        assert_eq!(jobs.live_worker("hosp", tag, "detect", None), None);
         let got = jobs
             .claim("h1", &all, &[], &[], None, Some("cluster"))
             .unwrap();
         assert_eq!(got.id, hosp.id);
         assert_eq!(
-            jobs.live_worker("hosp", "detect", None).as_deref(),
+            jobs.live_worker("hosp", tag, "detect", None).as_deref(),
             Some("h1")
         );
 
@@ -1804,7 +1810,8 @@ mod tests {
         assert_eq!(b.position(&job), Some(0));
         assert_eq!(claim(&b, "w1").unwrap().id, job);
         assert_eq!(
-            a.live_worker("archive", "detect", None).as_deref(),
+            a.live_worker("archive", Tag::of_location("archive"), "detect", None)
+                .as_deref(),
             Some("w1")
         );
         assert_eq!(state(&c, &job), "running");

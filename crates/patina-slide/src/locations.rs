@@ -65,9 +65,13 @@ pub struct LocationConfig {
     #[serde(default)]
     pub site: Option<String>,
     /// The data it holds: `identified`, `limited`, `deidentified` or
-    /// `public`. Recorded now; used by study rules later.
+    /// `public`. It decides which compute may touch it; left out, it counts
+    /// as `identified`.
     #[serde(default)]
     pub data_class: Option<String>,
+    /// The data also needs a place that says it takes sensitive data.
+    #[serde(default)]
+    pub sensitive: bool,
     /// Where analysis jobs on this location's slides run: `server` (the
     /// default, on the Patina server's own threads), `worker` (only a
     /// `patina-server worker` that can reach the same storage claims them)
@@ -139,6 +143,7 @@ pub struct Location {
     pub description: Option<String>,
     pub site: Option<String>,
     pub data_class: Option<String>,
+    pub sensitive: bool,
     /// Where analysis jobs on this location's slides run.
     pub jobs: JobsAt,
     pub kind: Kind,
@@ -303,6 +308,7 @@ impl Location {
             description: c.description,
             site: c.site,
             data_class: c.data_class,
+            sensitive: c.sensitive,
             jobs,
             kind,
         })
