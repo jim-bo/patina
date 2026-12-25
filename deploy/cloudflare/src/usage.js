@@ -7,7 +7,8 @@
 // project and slide, the page it came from, a country and "phone" or
 // "desktop". Nothing names or follows a visitor: no cookie, no IP address,
 // no user agent string, no visitor id; browsers that send Do Not Track or
-// Global Privacy Control are not counted, here or in public/track.js.
+// Global Privacy Control are not counted, here or in public/track.js, nor
+// are those left out by scripts/not-counted.js.
 //
 // "look" is different: one row per area of a slide somebody looked at, with
 // the seconds, and no country or device, so that few visitors on a slide
@@ -34,19 +35,22 @@ export const EVENTS = new Set([
 //                    or the tile server), so deep zoom in /app/ shows up too
 const WHERE = new Set(["front", "look", "app"]);
 const ID = /^[\w.~-]{1,80}$/;
-const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|curl|wget|python|node-fetch/i;
+const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|curl|wget|python|node-fetch|^node$|^$/i;
+// A browser its owner, or a test, asked to leave out (scripts/not-counted.js).
+const LEFT_OUT = "x-patina-not-counted";
 
 function device(request) {
   if (request.headers.get("sec-ch-ua-mobile") === "?1") return "phone";
   return /Mobi|Android|iPhone|iPad/.test(request.headers.get("user-agent") ?? "") ? "phone" : "desktop";
 }
 
-const asksNotToTrack = (request) => request.headers.get("dnt") === "1" || request.headers.get("sec-gpc") === "1";
+/** Robots, scripts, and browsers that ask not to be counted. */
+const notCounted = ({ headers }) =>
+  BOT.test(headers.get("user-agent") ?? "") || headers.has(LEFT_OUT) || headers.get("dnt") === "1" || headers.get("sec-gpc") === "1";
 
 /** Write one event, if the site has the EVENTS binding. Never throws. */
 export function record(env, request, event, { project = "", slide = "", where = "", detail = "" } = {}) {
-  if (!env.EVENTS) return;
-  if (BOT.test(request.headers.get("user-agent") ?? "") || asksNotToTrack(request)) return;
+  if (!env.EVENTS || notCounted(request)) return;
   try {
     env.EVENTS.writeDataPoint({
       indexes: [event],
@@ -68,7 +72,7 @@ const CHANNELS = /^(\d{1,3}(,\d{1,3}){0,63})?$/;
  * zoom, col, row, seconds. */
 function recordLooks(env, request, { project, slide, where, areas }) {
   if (!env.EVENTS || !project || !slide || !Array.isArray(areas)) return;
-  if (BOT.test(request.headers.get("user-agent") ?? "") || asksNotToTrack(request)) return;
+  if (notCounted(request)) return;
   for (const a of areas.slice(0, MAX_AREAS)) {
     if (!Array.isArray(a)) continue;
     const [zoom, col, row, seconds, channels] = a;
