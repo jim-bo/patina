@@ -59,7 +59,7 @@ pub mod work;
 pub mod workflow;
 
 pub use access::{Access, Action, GroupRole, PermissionLevel};
-pub use analysis::{Detector, DetectorOutput, JobStatus, Progress, Region};
+pub use analysis::{Detector, DetectorOutput, JobStatus, Plan, Progress, Region, Share};
 pub use annotation::{Annotation, Annotations, PathClass, Shape};
 pub use cache::{CacheStats, CachedSource, LruCache, Weigh};
 pub use channels::{

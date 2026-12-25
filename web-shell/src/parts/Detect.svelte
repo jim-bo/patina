@@ -2,9 +2,10 @@
   // Find cells: run a cell detector on the selected area, the part of the
   // slide in view, or the whole slide, and follow its progress. On a public
   // site it is an area that the person drew, of a size and as often as the
-  // site allows.
+  // site allows, or the whole slide once they have seen what it takes.
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { act, areaText, selectedFeature, ui } from "../lib/shell.svelte.js";
+  import { api } from "../lib/api.js";
   import { publicSite } from "../lib/session.svelte.js";
   import { askDetection, detectionTerms } from "../lib/detection.svelte.js";
   let { stage } = $props();
@@ -34,6 +35,23 @@
     const size = side(0) * side(1) * um * um;
     return size > most * 1e6 ? `The rectangle around this area is ${areaText(size)}, and at most ${most} mm² fits in a run. Draw a smaller one.` : null;
   });
+  // The whole slide, on a site that does those. How much tissue there is and
+  // how long it takes comes first: it is one of few, and replaces every cell.
+  const whole = $derived(terms?.whole_slide ?? null);
+  const usedUp = $derived(whole?.runs_left === 0);
+  let look = $state(null);
+  async function askWhole() {
+    const { project, slide } = viewer.page.place;
+    const mine = (look = { asking: true, slide });
+    const answer = await api(`/projects/${project}/slides/${slide}/analysis/estimate`, { method: "POST", body: detector ? { detector } : {} })
+      .catch((e) => ({ error: e.message }));
+    if (look?.slide === mine.slide) look = { ...answer, slide, detector };
+  }
+  // Not for another slide or detector than it was asked for.
+  $effect(() => {
+    if (look && !look.asking && (look.slide !== viewer.page?.place?.slide || look.detector !== detector)) look = null;
+  });
+  const tissue = $derived(look?.tissue_mm2 ? `About ${Math.max(1, Math.round(look.tissue_mm2)).toLocaleString()} mm² of tissue, which takes about ${look.minutes} minutes.` : "");
   function draw() {
     act("tools.rectangle");
     if (ui.phone) ui.sheet = false;
@@ -62,6 +80,7 @@
       args.rect = [cx - w / 2, cy - h / 2, w, h];
     }
     const r = await act("analysis.detect", args);
+    look = null;
     if (r !== undefined) poll();
     askDetection();
   }
@@ -100,6 +119,22 @@
     {/if}
     {#if terms?.runs_left != null && !(refused && terms.runs_left === 0)}
       <p class="facts">{terms.max_area_mm2 ? `Up to ${terms.max_area_mm2} mm² at a time. ` : ""}{terms.runs_left === 1 ? "1 run" : `${terms.runs_left} runs`} left today.</p>
+    {/if}
+    {#if whole && !running(status)}
+      {#if !look || look.asking}
+        <div class="line wrap"><button class="quiet" disabled={usedUp || look?.asking} onclick={askWhole}>{look?.asking ? "Looking for the tissue…" : "Whole slide…"}</button></div>
+      {:else if look.error}
+        <p class="facts">{look.error}</p>
+      {:else}
+        <p class="facts">{tissue} You can close the page meanwhile. It finds the nuclei, and they replace the cells this slide has now.</p>
+        <div class="line wrap">
+          <button class="solid" onclick={() => start("slide")}>Find cells in the whole slide</button>
+          <button class="quiet" onclick={() => (look = null)}>Cancel</button>
+        </div>
+      {/if}
+      {#if whole.runs_left != null}
+        <p class="facts">{usedUp ? "No whole slide is left today. There are more after midnight UTC." : `${whole.runs_left === 1 ? "1 whole slide" : `${whole.runs_left} whole slides`} left today.`}</p>
+      {/if}
     {/if}
   {/if}
   {#if running(status)}

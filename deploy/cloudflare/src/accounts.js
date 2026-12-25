@@ -18,6 +18,8 @@ import { keepable } from "./outlines.js";
 const COOKIE = "__Host-patina_session";
 /** Long enough for a sleeping server to wake up. */
 const PATIENCE_MS = 60_000;
+/** Google Cloud takes 32 MB in a request, and says so in a page of its own. */
+const MOST_SENT = 32_000_000;
 /** What of their own projects a person may change, as [method, the path
  * after the project]. Anything not here is refused, above all the server's
  * ways to add a slide by its address: slides come from this site's catalog
@@ -30,7 +32,7 @@ const CHANGES = [
   ["POST", /^\/slides\/(query|remove)$/],
   ["PATCH", /^\/slides\/[^/]+$/],
   ["PUT", /^\/slides\/[^/]+\/(annotations|thumbnail)$/],
-  ["POST", /^\/slides\/[^/]+\/(notes|opened|analysis)$/],
+  ["POST", /^\/slides\/[^/]+\/(notes|opened|analysis|analysis\/estimate)$/],
   ["PUT DELETE", /^\/slides\/[^/]+\/detections$/],
   ["PUT", /^\/display$/],
   ["POST PUT DELETE", /^\/findings(\/[^/]+)?$/],
@@ -84,12 +86,18 @@ async function pass(request, env, path, init) {
   headers.delete("content-length");
   const method = init?.method ?? request.method;
   const body = method === "GET" || method === "HEAD" ? undefined : (init?.body ?? (await request.arrayBuffer()));
+  if (body?.byteLength > MOST_SENT) return problem(413, "too_large", "This slide has too many cells to change them here");
   let res;
+  // Until it answers: the cells of a whole slide take longer to come than that.
+  const waited = new AbortController();
+  const timer = setTimeout(() => waited.abort(), PATIENCE_MS);
   try {
     // Its redirects are the browser's to follow, cookies and all.
-    res = await fetch(to, { method, headers, body, redirect: "manual", signal: AbortSignal.timeout(PATIENCE_MS) });
+    res = await fetch(to, { method, headers, body, redirect: "manual", signal: waited.signal });
   } catch {
     return problem(503, "accounts_unavailable", "Accounts can't be reached right now, so your own projects can't be shown or changed. Everything else on this site still works. Try again in a minute.", { "retry-after": "60" });
+  } finally {
+    clearTimeout(timer);
   }
   const out = new Response(res.body, res);
   if (!out.headers.has("cache-control")) out.headers.set("cache-control", "no-store");

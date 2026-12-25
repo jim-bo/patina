@@ -653,7 +653,9 @@ with something else: a card says how far it is, and the project shows them
 before they are in. In their own projects they draw and write notes, and save a
 slide's annotations as GeoJSON, which QuPath reads. If the server allows it,
 **Cells** finds the cells in an area they draw, and says how large it may be and
-how many runs are left today. The examples and the
+how many runs are left today. It can also find those of a whole slide, if the
+server allows that: it says how much tissue there is and how long it takes, and
+starts when they agree. The examples and the
 catalog stay to look at only.
 
 Published projects, the catalog and slide images are still answered here,

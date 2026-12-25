@@ -35,6 +35,7 @@ pub mod detect_cellpose;
 pub mod device;
 pub mod dinov2;
 pub mod embed;
+mod empty;
 pub mod fetch;
 pub mod hdf5;
 pub mod image;

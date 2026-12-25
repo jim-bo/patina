@@ -22,6 +22,8 @@
 //! - `POST jobs/{id}/fail` `{name, error}`: the job failed (`"cancelled"`
 //!   when it stopped because it was cancelled).
 //!
+//! Machines that share one job have more calls: [`crate::parts`].
+//!
 //! A worker that stops reporting loses its claim when the lease runs out,
 //! and the job goes back to the queue for another (at most
 //! [`crate::jobs::MAX_ATTEMPTS`] times).
@@ -270,6 +272,9 @@ pub(crate) struct Report {
     total: usize,
     #[serde(default)]
     message: Option<String>,
+    /// Which part of a shared job this is about ([`crate::parts`]).
+    #[serde(default)]
+    part: Option<usize>,
 }
 
 #[utoipa::path(
@@ -288,10 +293,15 @@ pub(crate) async fn report(
     Json(body): Json<Report>,
 ) -> ApiResult<Json<Value>> {
     let name = worker_name(&login, body.name.as_deref());
-    let report = st
-        .jobs
-        .run(move |jobs| jobs.report(&id, &name, body.done, body.total, body.message));
-    let cancel = report.await.map_err(conflict)?;
+    let cancel = match body.part {
+        Some(part) => crate::parts::report(&st, id, name, part, body.done, body.message).await?,
+        None => {
+            let report = st
+                .jobs
+                .run(move |jobs| jobs.report(&id, &name, body.done, body.total, body.message));
+            report.await.map_err(conflict)?
+        }
+    };
     Ok(Json(json!({ "cancel": cancel })))
 }
 
@@ -761,11 +771,13 @@ pub(crate) fn run_job(
 
 /// Do `work` while reporting its progress every few seconds, well inside the
 /// lease, and cancel it when someone cancels the job. `say` gives the units
-/// done and in all, and the message.
+/// done and in all, and the message. `part` is this machine's, where several
+/// share the job.
 pub(crate) fn reporting<R>(
     client: &Client,
     name: &str,
     id: &str,
+    part: Option<usize>,
     progress: &Arc<Progress>,
     say: impl Fn(&Progress) -> ((usize, usize), String) + Send + 'static,
     work: impl FnOnce() -> R,
@@ -789,10 +801,16 @@ pub(crate) fn reporting<R>(
                     let ((done, total), message) = say(&progress);
                     match client.post_json(
                         &format!("/api/v1/worker/jobs/{id}/report"),
-                        &json!({ "name": name, "done": done, "total": total, "message": message }),
+                        &json!({ "name": name, "done": done, "total": total, "message": message, "part": part }),
                     ) {
                         Ok(r) if r["cancel"] == true => progress.cancel(),
                         Ok(_) => {}
+                        // Not this worker's any more, so nobody wants what
+                        // it finds.
+                        Err(e) if e.contains(": 409 ") => {
+                            log::warn!("job {id}: {e}");
+                            progress.cancel();
+                        }
                         Err(e) => log::warn!("job {id}: report: {e}"),
                     }
                 }
@@ -858,9 +876,22 @@ pub(crate) fn run_detect(
             Err(_) => source,
         };
 
+    let share = crate::parts::mine(task)?;
     let progress = Arc::new(Progress::new());
+    let part = share.map(|s| s.part);
     let say = |p: &Progress| (p.counts(), p.message());
-    let out = reporting(client, name, &id, &progress, say, || {
+    if let Some(share) = share {
+        let job = crate::parts::Shared {
+            client,
+            name,
+            id: &id,
+            share,
+        };
+        return reporting(client, name, &id, part, &progress, say, || {
+            job.run(det.as_ref(), source.as_ref(), &region, &params, &progress)
+        });
+    }
+    let out = reporting(client, name, &id, part, &progress, say, || {
         det.detect(source.as_ref(), &region, &params, &progress)
     });
     let out = out?;
@@ -870,12 +901,7 @@ pub(crate) fn run_detect(
     let n = out.rows.len();
     let mut dets = Detections::new();
     dets.append(&out.columns, out.rows);
-    let mut run = out.run;
-    if let Some(o) = run.as_object_mut() {
-        o.insert("worker".into(), json!(name));
-        o.insert("device".into(), json!(patina_analysis::device::describe()));
-    }
-    dets.runs.push(run);
+    dets.runs.push(run_by(name, out.run));
     client.post_bytes(
         &format!(
             "/api/v1/worker/jobs/{id}/detections?name={}",
@@ -884,6 +910,15 @@ pub(crate) fn run_detect(
         dets.encode(),
     )?;
     Ok(n)
+}
+
+/// A run's record, with where it ran.
+pub(crate) fn run_by(name: &str, mut run: Value) -> Value {
+    if let Some(o) = run.as_object_mut() {
+        o.insert("worker".into(), json!(name));
+        o.insert("device".into(), json!(patina_analysis::device::describe()));
+    }
+    run
 }
 
 pub(crate) fn urlencode(s: &str) -> String {

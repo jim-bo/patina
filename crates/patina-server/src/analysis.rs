@@ -24,6 +24,8 @@
 //! * `GET  /api/v1/analysis/models`: models on offer and installed.
 //! * `POST /api/v1/analysis/models/download`: (administrators) download.
 //! * `POST /api/v1/projects/{p}/slides/{s}/analysis`: start a job.
+//! * `POST /api/v1/projects/{p}/slides/{s}/analysis/estimate`: what a whole
+//!   slide takes.
 //! * `GET  /api/v1/projects/{p}/slides/{s}/detections/summary`.
 //! * `GET  /api/v1/jobs`, `GET /api/v1/jobs/{id}`,
 //!   `POST /api/v1/jobs/{id}/cancel`.
@@ -39,7 +41,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::analysis::{merge_detections, merge_measurements};
 use patina_core::{
-    Action, Detections, Detector, JobStatus, Progress, Region, TileSource, WithInfo,
+    Action, Detections, Detector, JobStatus, Plan, Progress, Region, TileSource, WithInfo,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -48,6 +50,7 @@ use crate::db::User;
 use crate::dicomweb::blocking_api;
 use crate::error::{ApiError, ApiResult};
 use crate::jobs::{Job, JobSpec};
+use crate::limits::WholeSlideLimits;
 use crate::server::{Caller, Server, St, p_id, slide_source};
 use crate::sync::wait;
 
@@ -178,6 +181,27 @@ impl Server {
         slide: &str,
         f: impl FnOnce(&mut Detections) -> R,
     ) -> Result<R, String> {
+        self.change_detections(user, project, slide, |had| {
+            let mut dets = match had()? {
+                Some(b) => Detections::decode(&b)?,
+                None => Detections::new(),
+            };
+            let r = f(&mut dets);
+            Ok((r, (!dets.is_empty()).then(|| dets.encode())))
+        })
+    }
+
+    /// [`Self::update_detections`], in the form they are stored in. `f` gets
+    /// a way to read what is there.
+    pub(crate) fn change_detections<R>(
+        &self,
+        user: &str,
+        project: &str,
+        slide: &str,
+        f: impl FnOnce(
+            &dyn Fn() -> Result<Option<Vec<u8>>, String>,
+        ) -> Result<(R, Option<Vec<u8>>), String>,
+    ) -> Result<R, String> {
         let user = wait(self.db.user_by_login(user)).map_err(|e| e.to_string())?;
         if user.disabled {
             return Err(format!("{} is disabled; results not stored", user.login));
@@ -189,13 +213,8 @@ impl Server {
         let _guard = wait(h.lock()).map_err(|e| e.to_string())?;
         let pid = p_id(&h);
         let slide = slide.to_owned();
-        let mut dets =
-            match wait(h.store.load_detections(&pid, &slide)).map_err(|e| e.to_string())? {
-                Some(b) => Detections::decode(&b)?,
-                None => Detections::new(),
-            };
-        let r = f(&mut dets);
-        let data = (!dets.is_empty()).then(|| dets.encode());
+        let had = || wait(h.store.load_detections(&pid, &slide)).map_err(|e| e.to_string());
+        let (r, data) = f(&had)?;
         let fingerprint = data.as_deref().map(Detections::fingerprint);
         wait(h.store.save_detections(&pid, &slide, data)).map_err(|e| e.to_string())?;
         wait(self.notify_changed(
@@ -266,6 +285,9 @@ impl Server {
                 "job": s.id, "kind": s.kind, "detector": s.detector,
                 "seconds": s.seconds, "result": s.result, "error": s.error,
             });
+            if crate::parts::is_shared(&job.spec) {
+                st.parts.over(&st.short_term, &job.id);
+            }
             if let Err(e) = wait(st.db.audit(
                 &s.user,
                 action,
@@ -306,7 +328,14 @@ pub(crate) async fn list_detectors(State(st): St, c: Caller) -> ApiResult<Json<V
     if let Some(l) = &limits.detection {
         detection["max_area_mm2"] = json!((l.max_area_mm2 > 0.0).then_some(l.max_area_mm2));
         detection["runs_per_day"] = json!((l.runs_per_day > 0).then_some(l.runs_per_day));
-        detection["runs_left"] = json!(st.runs_left(l, &c.user.login).await?);
+        detection["runs_left"] = json!(st.runs_left(l.runs(), &c.user.login).await?);
+        if let (Some(w), Some(_)) = (&l.whole_slide, &st.config().jobs.cloud_run) {
+            detection["whole_slide"] = json!({
+                "max_tissue_mm2": (w.max_tissue_mm2 > 0.0).then_some(w.max_tissue_mm2),
+                "runs_per_day": (w.runs_per_day > 0).then_some(w.runs_per_day),
+                "runs_left": st.runs_left(w.runs(), &c.user.login).await?,
+            });
+        }
     }
     let (list, encoders) = blocking_api(move || {
         st.notice_new_models();
@@ -476,8 +505,10 @@ pub(crate) async fn start_analysis(
     let rec = h.store.get_slide(&p_id(&h), &s).await?;
     let tag = Tag::of(&rec);
     let info = rec.apply_to(source.info());
-    let params = body.get("params").cloned().unwrap_or_else(|| json!({}));
+    let mut params = body.get("params").cloned().unwrap_or_else(|| json!({}));
     let mut on_cloud = false;
+    // What limits a whole slide that machines share.
+    let mut whole: Option<Whole> = None;
     let (spec, work): (JobSpec, Option<crate::jobs::Work>) = match kind {
         "detect" => {
             let id = body["detector"]
@@ -547,7 +578,13 @@ pub(crate) async fn start_analysis(
             if region.width() <= 0.0 || region.height() <= 0.0 {
                 return Err(ApiError::bad("the region is empty"));
             }
-            if let Some(l) = limits {
+            if let Some(most) = whole_slides(&st).filter(|_| on_cloud && is_whole(&region, w, h_)) {
+                let det = det
+                    .clone()
+                    .ok_or_else(|| ApiError::internal("no detector"))?;
+                params = whole_params(params);
+                whole = Some(Whole::plan(&st, most, det, &rec, &region, &params).await?);
+            } else if let Some(l) = limits {
                 l.check_area(region.width(), region.height(), info.microns_per_pixel)
                     .map_err(ApiError::bad)?;
             }
@@ -566,6 +603,7 @@ pub(crate) async fn start_analysis(
                 // run it: the slide's file and record, and the parameters.
                 task: Some(json!({
                     "uri": rec.uri, "record": rec, "params": params, "placement": placement,
+                    "parts": whole.as_ref().map(Whole::parts),
                     "data": tag,
                 })),
             };
@@ -659,17 +697,22 @@ pub(crate) async fn start_analysis(
         "location": spec.location,
     });
     // Last, so that what is refused doesn't count.
-    let counted = match limits {
-        Some(l) => Some(st.count_run(l, &c.user.login).await?),
+    let runs = match (&whole, limits) {
+        (Some(w), _) => Some(w.limits.runs()),
+        (None, Some(l)) => Some(l.runs()),
+        (None, None) => None,
+    };
+    let counted = match runs {
+        Some(runs) => Some((runs, st.count_run(runs, &c.user.login).await?)),
         None => None,
     };
     let job = match work {
         Some(work) => st.jobs.submit(spec, work),
-        None if on_cloud => match start_machine(&st, spec).await {
+        None if on_cloud => match start_machines(&st, spec, whole.map(|w| w.machines)).await {
             Ok(job) => job,
             Err(e) => {
-                if let Some(ids) = &counted {
-                    st.give_run_back(ids).await;
+                if let Some((runs, ids)) = &counted {
+                    st.give_run_back(*runs, ids).await;
                 }
                 return Err(e);
             }
@@ -683,22 +726,156 @@ pub(crate) async fn start_analysis(
     Ok(Json(job.status()))
 }
 
-/// List a job and start the machine that runs it ([`crate::cloud_run`]).
-async fn start_machine(st: &Arc<Server>, spec: JobSpec) -> ApiResult<Arc<Job>> {
+/// The limits for whole slides that machines share, on a server that does
+/// them.
+fn whole_slides(st: &Server) -> Option<&WholeSlideLimits> {
+    st.config().jobs.cloud_run.as_ref()?;
+    st.config().limits.detection.as_ref()?.whole_slide.as_ref()
+}
+
+/// Whether a region is all of a slide. A window sends the region itself, so
+/// `whole_slide` need not be there.
+fn is_whole(r: &Region, width: f64, height: f64) -> bool {
+    r.rings.is_empty() && r.bounds == [0.0, 0.0, width, height]
+}
+
+/// A whole slide has hundreds of thousands of cells, so there is less of
+/// each: the nucleus alone, and only the mean of each channel.
+fn whole_params(params: Value) -> Value {
+    let mut p = match params {
+        Value::Object(p) => p,
+        _ => serde_json::Map::new(),
+    };
+    p.insert("skip_empty".into(), json!(true));
+    p.insert("compact".into(), json!(true));
+    p.insert("cell_expansion_um".into(), json!(0));
+    Value::Object(p)
+}
+
+/// A whole slide, and how many machines share it.
+struct Whole {
+    limits: WholeSlideLimits,
+    plan: Plan,
+    machines: usize,
+}
+
+impl Whole {
+    /// Look where the slide has tissue. Refused if it is more than the
+    /// limits say.
+    async fn plan(
+        st: &Arc<Server>,
+        limits: &WholeSlideLimits,
+        det: Arc<dyn Detector>,
+        rec: &patina_core::project::Slide,
+        region: &Region,
+        params: &Value,
+    ) -> ApiResult<Self> {
+        let (server, rec) = (st.clone(), rec.clone());
+        let (region, params) = (region.clone(), params.clone());
+        let plan = blocking_api(move || {
+            let source = server.open_source(&rec.uri).map_err(ApiError::internal)?;
+            let info = rec.apply_to(source.info());
+            let source = WithInfo::new(source, info);
+            let plan = det.plan(&source, &region, &params);
+            plan.map_err(ApiError::bad)?.ok_or_else(|| {
+                ApiError::bad(format!("{} can't do a whole slide here", det.label()))
+            })
+        });
+        let plan = plan.await?;
+        if plan.tiles == 0 {
+            return Err(ApiError::bad("No tissue was found on this slide"));
+        }
+        limits.check_tissue(plan.area_mm2).map_err(ApiError::bad)?;
+        let run = st.config().jobs.cloud_run.as_ref();
+        Ok(Self {
+            limits: limits.clone(),
+            plan,
+            machines: run.map_or(1, |r| r.machines(plan.tiles)),
+        })
+    }
+
+    /// For the machines ([`crate::parts`]).
+    fn parts(&self) -> Value {
+        json!({ "of": self.machines, "tiles": self.plan.tiles })
+    }
+
+    /// Minutes until the cells are there: starting, about a second a tile on
+    /// each machine, and putting it all together.
+    fn minutes(&self) -> usize {
+        (90 + self.plan.tiles.div_ceil(self.machines)).div_ceil(60)
+    }
+}
+
+/// `POST .../analysis/estimate`: what finding the cells of the whole slide
+/// takes, without starting it.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/slides/{s}/analysis/estimate",
+    tag = "jobs",
+    summary = "How much tissue a whole slide has, and how long finding its cells takes; starts nothing",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    request_body(content = serde_json::Value, description = "detector (default: the first that suits the slide) and params"),
+    responses((status = 200, description = "tissue_mm2, machines and minutes", body = serde_json::Value), (status = 400, description = "Not on this slide or this server", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn estimate_analysis(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+    Json(body): Json<Value>,
+) -> ApiResult<Json<Value>> {
+    let limits = whole_slides(&st)
+        .ok_or_else(|| ApiError::bad("This server doesn't do whole slides on machines"))?;
+    let (_, access, h) = st.visible(&c.user, &p).await?;
+    access
+        .check(Action::Annotate)
+        .map_err(|e| ApiError::forbidden(format!("analysis stores detections: {e}")))?;
+    let (_, source) = slide_source(&st, &c, &p, &s).await?;
+    let rec = h.store.get_slide(&p_id(&h), &s).await?;
+    let info = rec.apply_to(source.info());
+    let det = match body["detector"].as_str() {
+        Some(id) => st.detector(id)?,
+        None => {
+            let mut all = st.detectors().into_iter();
+            all.find(|d| d.available().is_ok() && d.fits(&info.channels).is_ok())
+                .ok_or_else(|| ApiError::bad("no detector here suits this slide"))?
+        }
+    };
+    det.fits(&info.channels).map_err(ApiError::bad)?;
+    let region = Region::rect(0.0, 0.0, info.width() as f64, info.height() as f64);
+    let params = whole_params(body["params"].clone());
+    let whole = Whole::plan(&st, limits, det, &rec, &region, &params).await?;
+    Ok(Json(json!({
+        "tissue_mm2": whole.plan.area_mm2.map(|a| (a * 10.0).round() / 10.0),
+        "tiles": whole.plan.tiles,
+        "machines": whole.machines,
+        "minutes": whole.minutes(),
+    })))
+}
+
+/// List a job and start the machine that runs it, or those that share it
+/// ([`crate::cloud_run`]).
+async fn start_machines(
+    st: &Arc<Server>,
+    spec: JobSpec,
+    share: Option<usize>,
+) -> ApiResult<Arc<Job>> {
     use crate::cloud_run::{LOGIN, NAME, START};
     let run = st.config().jobs.cloud_run.clone();
     let run = run.ok_or_else(|| ApiError::internal("no [jobs.cloud_run]"))?;
     let started = st.jobs.run(move |jobs| {
         let worker = format!("{LOGIN}/{NAME}");
         let job = jobs.submit_to(spec, &worker, START);
-        run.start(&job.id).map(|()| job.clone()).map_err(|e| {
-            log::error!("job {}: {e}", job.id);
-            let why = "No machine could be started to find the cells. Try again in a few minutes";
-            if let Err(e) = jobs.complete(&job.id, &worker, Err(why.into())) {
-                log::warn!("job {}: {e}", job.id);
-            }
-            why
-        })
+        run.start(&job.id, share)
+            .map(|()| job.clone())
+            .map_err(|e| {
+                log::error!("job {}: {e}", job.id);
+                let why =
+                    "No machine could be started to find the cells. Try again in a few minutes";
+                if let Err(e) = jobs.complete(&job.id, &worker, Err(why.into())) {
+                    log::warn!("job {}: {e}", job.id);
+                }
+                why
+            })
     });
     started
         .await
@@ -941,6 +1118,7 @@ pub(crate) async fn detections_summary(
     let Some(bytes) = h.store.load_detections(&p_id(&h), &s).await? else {
         return Ok(Json(json!({ "count": 0 })));
     };
+    let _turn = crate::server::turn_to_decode(bytes.len()).await;
     let d = tokio::task::spawn_blocking(move || Detections::decode(&bytes))
         .await
         .map_err(ApiError::internal)?
@@ -980,6 +1158,10 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route("/api/v1/analysis/models", get(list_models))
         .route("/api/v1/analysis/models/download", post(download_models))
         .route(&format!("{slide}/analysis"), post(start_analysis))
+        .route(
+            &format!("{slide}/analysis/estimate"),
+            post(estimate_analysis),
+        )
         .route(
             &format!("{slide}/detections/summary"),
             get(detections_summary),

@@ -111,6 +111,70 @@ pub struct DetectionLimits {
     pub runs_per_day: u32,
     /// Runs in a day, from everyone together.
     pub runs_per_day_everyone: u32,
+    /// Whole slides too, counted apart (`[limits.detection.whole_slide]`),
+    /// on a server that starts machines for them ([`crate::cloud_run`]).
+    pub whole_slide: Option<WholeSlideLimits>,
+}
+
+/// `[limits.detection.whole_slide]`. 0 leaves a limit off.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct WholeSlideLimits {
+    /// The most tissue on a slide, in mm². Glass is not looked at.
+    pub max_tissue_mm2: f64,
+    pub runs_per_day: u32,
+    pub runs_per_day_everyone: u32,
+}
+
+impl WholeSlideLimits {
+    /// Refuse a slide with more tissue than that, or that doesn't say.
+    pub fn check_tissue(&self, mm2: Option<f64>) -> Result<(), String> {
+        if self.max_tissue_mm2 <= 0.0 {
+            return Ok(());
+        }
+        match mm2 {
+            Some(a) if a <= self.max_tissue_mm2 => Ok(()),
+            Some(a) => Err(format!(
+                "This slide has about {a:.0} mm² of tissue, and at most {} mm² can be done at once here. Draw around the part you want",
+                self.max_tissue_mm2
+            )),
+            None => {
+                Err("This slide doesn't say how large it is. Draw around the part you want".into())
+            }
+        }
+    }
+}
+
+/// Runs that are counted together, and how many there may be in a day.
+#[derive(Clone, Copy)]
+pub(crate) struct Runs {
+    /// What they are counted as ([`crate::docs::ShortTerm`]). With SQLite the
+    /// counts are in memory, and a restart forgets them.
+    counted: &'static str,
+    /// In words, for one and for several.
+    called: [&'static str; 2],
+    /// By one person, and by everyone.
+    most: [u32; 2],
+}
+
+impl DetectionLimits {
+    pub(crate) fn runs(&self) -> Runs {
+        Runs {
+            counted: "detection_runs",
+            called: ["cell detection run", "cell detection runs"],
+            most: [self.runs_per_day, self.runs_per_day_everyone],
+        }
+    }
+}
+
+impl WholeSlideLimits {
+    pub(crate) fn runs(&self) -> Runs {
+        Runs {
+            counted: "whole_slide_runs",
+            called: ["whole-slide run", "whole-slide runs"],
+            most: [self.runs_per_day, self.runs_per_day_everyone],
+        }
+    }
 }
 
 /// The pixel size of a slide that doesn't say, in µm. Detectors run at about
@@ -133,10 +197,7 @@ impl DetectionLimits {
     }
 }
 
-/// What the runs of a day are counted as ([`crate::docs::ShortTerm`]). With
-/// SQLite the counts are in memory, and a restart forgets them.
-const RUNS: &str = "detection_runs";
-/// Longer than the day they are for.
+/// How long a day's counts are kept: longer than the day they are for.
 const RUNS_LAST: Duration = Duration::from_secs(48 * 3600);
 
 impl Server {
@@ -146,18 +207,14 @@ impl Server {
         [format!("{day} by {login}"), format!("{day}")]
     }
 
-    /// Count one more detection run of `login`, unless the day's are used up.
+    /// Count one more run of `login`, unless the day's are used up.
     /// Returns the counts, for [`Self::give_run_back`].
-    pub(crate) async fn count_run(
-        &self,
-        limits: &DetectionLimits,
-        login: &str,
-    ) -> ApiResult<[String; 2]> {
+    pub(crate) async fn count_run(&self, runs: Runs, login: &str) -> ApiResult<[String; 2]> {
         let ids = Self::runs_today(login);
-        let most = [limits.runs_per_day, limits.runs_per_day_everyone];
+        let most = runs.most;
         let full = self
             .short_term
-            .change_all(RUNS, &ids, RUNS_LAST, |n: &mut [Option<u32>]| {
+            .change_all(runs.counted, &ids, RUNS_LAST, |n: &mut [Option<u32>]| {
                 let full = (0..2).find(|&i| most[i] > 0 && n[i].unwrap_or(0) >= most[i]);
                 if full.is_none() {
                     n.iter_mut().for_each(|n| *n = Some(n.unwrap_or(0) + 1));
@@ -167,37 +224,40 @@ impl Server {
             .await?;
         let why = match full {
             None => return Ok(ids),
-            Some(0) => format!(
-                "You have used today's {} cell detection runs. You can start more after midnight UTC",
-                limits.runs_per_day
+            Some(0) if most[0] == 1 => format!(
+                "You have used today's {}. There is another after midnight UTC",
+                runs.called[0]
             ),
-            Some(_) => "Today's cell detection runs on this site are used up. There are more after midnight UTC".into(),
+            Some(0) => format!(
+                "You have used today's {} {}. You can start more after midnight UTC",
+                most[0], runs.called[1]
+            ),
+            Some(_) => format!(
+                "Today's {} on this site are used up. There are more after midnight UTC",
+                runs.called[1]
+            ),
         };
         Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, why))
     }
 
     /// Take back a count: nothing ran.
-    pub(crate) async fn give_run_back(&self, ids: &[String; 2]) {
+    pub(crate) async fn give_run_back(&self, runs: Runs, ids: &[String; 2]) {
         let back = |n: &mut [Option<u32>]| {
             n.iter_mut()
                 .for_each(|n| *n = n.map(|n| n.saturating_sub(1)));
         };
-        if let Err(e) = self.short_term.change_all(RUNS, ids, None, back).await {
+        let done = self.short_term.change_all(runs.counted, ids, None, back);
+        if let Err(e) = done.await {
             log::warn!("a detection run that never started still counts: {e}");
         }
     }
 
     /// How many runs `login` can still start today, if there is a limit.
-    pub(crate) async fn runs_left(
-        &self,
-        limits: &DetectionLimits,
-        login: &str,
-    ) -> ApiResult<Option<u32>> {
+    pub(crate) async fn runs_left(&self, runs: Runs, login: &str) -> ApiResult<Option<u32>> {
         let mut left = None;
-        let most = [limits.runs_per_day, limits.runs_per_day_everyone];
-        for (id, most) in Self::runs_today(login).iter().zip(most) {
+        for (id, most) in Self::runs_today(login).iter().zip(runs.most) {
             if most > 0 {
-                let used: u32 = self.short_term.get(RUNS, id).await?.unwrap_or(0);
+                let used: u32 = self.short_term.get(runs.counted, id).await?.unwrap_or(0);
                 let l = most.saturating_sub(used);
                 left = Some(left.map_or(l, |x: u32| x.min(l)));
             }

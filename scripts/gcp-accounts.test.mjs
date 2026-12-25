@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { aRun, check, mostAMonth, mostCellsAMonth } from "./gcp-accounts.mjs";
+import { aRun, aWholeSlide, check, mostAMonth, mostCellsAMonth, mostWholeSlidesAMonth, serverToml } from "./gcp-accounts.mjs";
 
 const script = fileURLToPath(new URL("gcp-accounts.mjs", import.meta.url));
 const SETTINGS = { site: "https://patina.bio", issuer: "https://t.us.auth0.com/", client_id: "abc", allowed_emails: ["@hospital.org"], help: "Write to us." };
@@ -139,6 +139,14 @@ test("settings that would let everyone in are refused", () => {
   const detection = { max_area_mm2: 2, runs_per_day: 10, runs_per_day_everyone: 50 };
   check({ ...SETTINGS, detection });
   for (const k of Object.keys(detection)) assert.throws(() => check({ ...SETTINGS, detection: { ...detection, [k]: 0 } }), /detection/);
+  const whole_slide = { max_tissue_mm2: 400, runs_per_day: 2, runs_per_day_everyone: 3 };
+  const whole = { ...SETTINGS, detection: { ...detection, whole_slide } };
+  check(whole);
+  for (const k of Object.keys(whole_slide)) assert.throws(() => check({ ...SETTINGS, detection: { ...detection, whole_slide: { ...whole_slide, [k]: 0 } } }), /whole_slide/);
+  const where = { database: "d", name: "n", files: "f", prefixes: [], cells: "c" };
+  assert.match(serverToml(whole, where), /\n\[limits.detection.whole_slide\]\nmax_tissue_mm2 = 400\nruns_per_day = 2\nruns_per_day_everyone = 3\n\n\[jobs\]/);
+  assert.doesNotMatch(serverToml({ ...SETTINGS, detection }, where), /whole_slide/);
+  assert.ok(aWholeSlide(400) < 2 && aWholeSlide(400, true) < 3 && mostWholeSlidesAMonth(whole_slide, true) < 300);
   assert.ok(mostAMonth() < 100);
   assert.ok(aRun(10) === aRun(60) && aRun(60) < 0.005 && mostCellsAMonth(detection) < 40);
 });
