@@ -3406,7 +3406,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "The movement log, newest first: slide data handed to other machines, and what was refused. `next` is where to go on",
+        "summary": "The movement log, newest first: slide data handed to other machines or copied, copies deleted, and what was refused. `next` is where to go on",
         "operationId": "movements",
         "parameters": [
           {
@@ -3481,6 +3481,75 @@
           },
           "403": {
             "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/worker/jobs/{id}/moves": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Workers: ask to copy a slide nearer, and tell the movement log what was copied or deleted",
+        "operationId": "worker_move",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkerMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a worker, or the slide may not be copied there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not this worker's job",
             "content": {
               "application/json": {
                 "schema": {
@@ -20474,6 +20543,66 @@
           }
         ],
         "description": "One line of a person's My work list: a case of theirs in one workflow."
+      },
+      "WorkerMove": {
+        "type": "object",
+        "description": "What a worker is about to do with a slide's data, or did.",
+        "required": [
+          "what",
+          "to"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The worker's name, as it claimed the job."
+          },
+          "what": {
+            "type": "string",
+            "description": "`copy`, before copying the slide to its computer: ask first, and only\ngo on when the answer is yes. `copied`, when it is there. `deleted`,\nwhen it removed copies."
+          },
+          "slide": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The slide, for `copy` and `copied`."
+          },
+          "to": {
+            "type": "string",
+            "description": "The folder."
+          },
+          "allows": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The data classes the folder takes, and `sensitive`."
+          },
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "u-int64",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses of the slides whose copies were deleted."
+          }
+        }
       }
     },
     "securitySchemes": {

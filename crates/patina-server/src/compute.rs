@@ -71,11 +71,10 @@ fn one() -> u32 {
 impl ComputeTarget {
     /// Whether it may touch data tagged `tag`.
     pub fn may_touch(&self, tag: Tag) -> bool {
-        let Some(allowed) = &self.allows else {
-            return tag.class == Class::Public && !tag.sensitive;
-        };
-        let has = |what: &str| allowed.iter().any(|a| a == what);
-        has(tag.class.name()) && (!tag.sensitive || has(SENSITIVE))
+        match &self.allows {
+            Some(allowed) => allows(allowed, tag),
+            None => tag.class == Class::Public && !tag.sensitive,
+        }
     }
 
     /// Whether it may run jobs on data tagged `tag` in `location` (by name).
@@ -90,6 +89,12 @@ impl ComputeTarget {
     pub fn admits(&self, account: &str) -> bool {
         self.accounts.is_empty() || self.accounts.iter().any(|a| a == account)
     }
+}
+
+/// Whether a list of data classes, and `sensitive`, takes data tagged `tag`.
+pub fn allows(list: &[String], tag: Tag) -> bool {
+    let has = |what: &str| list.iter().any(|a| a == what);
+    has(tag.class.name()) && (!tag.sensitive || has(SENSITIVE))
 }
 
 /// Check the targets: names unique and not empty.

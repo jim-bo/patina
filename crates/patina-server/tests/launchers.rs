@@ -14,6 +14,7 @@
 //! 6. A batch of slides that is interrupted goes on where it stopped.
 //! 7. Data tagged more strictly than a compute target allows is not handed to
 //!    it, and the movement log says so.
+//! 8. A worker far from the slides copies them nearer, where it may.
 //!
 //! They run against the child-process launcher always, and against Slurm
 //! when `PATINA_TEST_SLURM` is set (a one-node test cluster from
@@ -27,6 +28,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use patina_core::project::{NewSlide, ProjectStore};
@@ -608,6 +610,107 @@ fn launchers_conform() {
     run(&w);
     assert_eq!(wait(&site.alice, &job).state, "done");
     tagged_slides_stay(&site, &w);
+    drop(site);
+    slides_come_nearer();
+}
+
+/// A store with the files of `folder` at `/slides/...`, which answers range
+/// requests. Returns its address, and counts the bytes it gave.
+fn store(folder: PathBuf, rt: &tokio::runtime::Runtime) -> (String, Arc<AtomicU64>) {
+    use axum::http::{HeaderMap, StatusCode};
+    let given = Arc::new(AtomicU64::new(0));
+    let count = given.clone();
+    let get = move |axum::extract::Path(f): axum::extract::Path<String>, h: HeaderMap| {
+        let (folder, count) = (folder.clone(), count.clone());
+        async move {
+            let Ok(all) = std::fs::read(folder.join(f)) else {
+                return Err(StatusCode::NOT_FOUND);
+            };
+            let range = h["range"].to_str().unwrap().strip_prefix("bytes=").unwrap();
+            let (a, b) = range.split_once('-').unwrap();
+            let (a, b): (usize, usize) = (a.parse().unwrap(), b.parse().unwrap());
+            let b = b.min(all.len() - 1);
+            count.fetch_add((b - a + 1) as u64, Ordering::Relaxed);
+            let of = format!("bytes {a}-{b}/{}", all.len());
+            let headers = [("content-range", of), ("etag", "\"v1\"".to_owned())];
+            Ok((StatusCode::PARTIAL_CONTENT, headers, all[a..=b].to_vec()))
+        }
+    };
+    let app = axum::Router::new().route("/slides/{*f}", axum::routing::get(get));
+    let listener = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    rt.spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (url, given)
+}
+
+/// 8. A worker that only has the slides on a store copies them nearer once,
+///    if the folder takes such data, and the movement log has it.
+fn slides_come_nearer() {
+    let site = Site::start("");
+    let folder = site.storage.parent().unwrap().to_owned();
+    let (url, given) = store(folder.clone(), &site._rt);
+    let scratch = tempfile::tempdir().unwrap();
+    let kept = scratch.path().join("kept");
+    let work = |allows: &str| {
+        let storage = folder.join("far.toml");
+        let toml = format!(
+            "[[storage]]\nname = \"cluster\"\nkind = \"s3\"\nendpoint = {url:?}\nbucket = \"slides\"\nkeep_in = {kept:?}\nkeep_allows = [{allows:?}]\n"
+        );
+        std::fs::write(&storage, toml).unwrap();
+        let started = site.start_run(json!({
+            "step": "detect", "detector": "nuclei-threshold", "again": true,
+        }));
+        run(&site.worker(Some(Launch::Processes(LaunchOptions {
+            wrap_with: vec![],
+            spool: tempfile::tempdir().unwrap().keep(),
+            max_jobs: 1,
+            exe: env!("CARGO_BIN_EXE_patina-server").into(),
+            storage,
+            models: None,
+        }))));
+        let r = site.run_status(&started);
+        assert_eq!(
+            (&r["state"], &r["errors"]),
+            (&json!("done"), &json!([])),
+            "{r}"
+        );
+    };
+    let moves = || {
+        let path = format!("movements?project={}", site.project);
+        let all = site.call(&site.admin, &path, None)["movements"].clone();
+        let list = all.as_array().unwrap().iter();
+        list.map(|m| m["detail"].clone()).collect::<Vec<_>>()
+    };
+    let what = |m: &[Value]| {
+        let list = m
+            .iter()
+            .rev()
+            .map(|m| m["what"].as_str().unwrap().to_owned());
+        list.collect::<Vec<_>>()
+    };
+
+    // The slide is de-identified, and the folder takes public data only: the
+    // work is done, without a copy.
+    work("public");
+    assert!(!kept.exists());
+    assert_eq!(what(&moves()), ["hand_out", "refused"]);
+
+    work("deidentified");
+    let m = moves();
+    assert_eq!(what(&m)[2..], ["hand_out", "copy", "copied"]);
+    let size = std::fs::metadata(folder.join("a.svs")).unwrap().len();
+    assert_eq!(m[0]["bytes"], size);
+    assert_eq!(m[0]["sha256"].as_str().unwrap().len(), 64);
+    assert_eq!(m[0]["slides"], json!([site.slide]));
+
+    // The copy is used: the store is only asked whether the slide changed.
+    let before = given.load(Ordering::Relaxed);
+    work("deidentified");
+    assert_eq!(what(&moves())[5..], ["hand_out"]);
+    let asked = given.load(Ordering::Relaxed) - before;
+    assert!(asked < 10, "{asked} bytes from the store");
 }
 
 /// A slide tagged more strictly than the target allows goes nowhere, whether

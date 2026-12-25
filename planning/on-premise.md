@@ -19,6 +19,7 @@ The first two steps are done. The rest is a proposed order.
 | 2. Sign-in with Keycloak over OIDC, and PHI mode | Agreed 2026-12-23: Keycloak is something the site already runs, and bundling one is optional | Done: `--sign-in` connects an existing Keycloak, `--with-keycloak` adds one. Tested against Keycloak in containers, not yet against a site's own |
 | 3. A GPU image | Cell detection on the site's own GPUs; workers use only the processor now. Needs a computer with an NVIDIA GPU to test | Not started |
 | 3a. All analysis on workers | Measuring, slide QC and the PHI check run beside the data like cell detection, over many slides at once | Done: [steps, batches and runs](../docs/compute.md#steps-batches-and-runs), tested on a one-node Slurm |
+| 3b. Data governance | Tagged data goes only to compute that may have it, with a log of what went where | Done: [where data may go](../docs/compute.md#where-data-may-go) |
 | 4. Postgres behind the storage interface | The backups and failover an IT department already runs, and a step towards more than one server | Done: `--database` uses an existing PostgreSQL, `--with-postgres` adds one. Every storage test passes on PostgreSQL 17. Not yet: moving a site's files into it |
 | 5. Tiles kept on disk | A slide's second viewing is quick after a restart, and several servers can share the tiles | Not started; parts of slides read from a bucket are already kept |
 

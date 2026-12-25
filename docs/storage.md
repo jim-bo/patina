@@ -28,7 +28,12 @@ root = "/mnt/pathology/archive"
 description = "Pathology archive"   # what the file picker shows
 site = "main-dc"                     # where it is, for placing jobs later
 data_class = "identified"            # identified, limited, deidentified or public
+sensitive = false                    # true: only goes to compute that takes sensitive data
 ```
+
+`data_class` and `sensitive` decide which compute may have the slides
+([where data may go](compute.md#where-data-may-go)). A location without a class
+counts as `identified`.
 
 Any folder the computer can read works: an NFS or SMB share, GPFS, Lustre or
 a local disk. Slides are opened as files. A path may not contain `.` or `..`

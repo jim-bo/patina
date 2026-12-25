@@ -15,13 +15,13 @@
 //! Anyone who may organise a project can make a slide's tag stricter. Only an
 //! administrator can loosen one, with a reason, and not through an agent.
 //!
-//! Each time slide data is handed to another machine, or refused, there is an
-//! entry with the action [`MOVE`] in the audit log ([`movements`]).
+//! Each time slide data is handed to another machine, copied there
+//! ([`crate::nearer`]), deleted from it or refused, there is an entry with the action [`MOVE`] in the audit log ([`movements`]).
 
 use std::sync::Arc;
 
 use axum::extract::{Path as UrlPath, Query, State};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use patina_core::Action;
 use patina_core::project::{KeyValue, Slide, SlideQuery};
@@ -33,6 +33,7 @@ use crate::db::{AuditEntry, User};
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::jobs::{Job, JobSpec};
 use crate::server::{Caller, Server, St, p_id, require_admin};
+use crate::worker::{HasJob, conflict, worker_name};
 
 /// The action of every entry of the movement log.
 pub const MOVE: &str = "data_move";
@@ -223,7 +224,8 @@ pub fn may_go(
 /// One line of the movement log.
 #[derive(Debug, Clone, Default, Serialize)]
 pub(crate) struct Movement<'a> {
-    /// `hand_out` or `refused`.
+    /// `hand_out`, `refused`, `copy` (about to be made), `copied` or
+    /// `deleted`.
     pub what: &'a str,
     pub slides: Vec<String>,
     pub from: String,
@@ -235,7 +237,15 @@ pub(crate) struct Movement<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
     /// What allowed or refused it.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub rule: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    /// The address of a slide whose copy was deleted.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub addresses: Vec<String>,
 }
 
 impl Server {
@@ -349,6 +359,7 @@ impl Server {
                 (_, Some(t)) => format!("{} allows {tag}", t.name),
                 (_, None) => format!("workers at {location} may have {tag}"),
             },
+            ..Movement::default()
         };
         let logged = self.log_move(login, job.spec.project.as_deref(), &m).await;
         let (why, error) = match (verdict, logged) {
@@ -523,6 +534,104 @@ pub(crate) async fn set_data_tags(
     Ok(Json(json!({ "slides": tagged, "stopped": stopped })))
 }
 
+/// What a worker is about to do with a slide's data, or did.
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct WorkerMove {
+    /// The worker's name, as it claimed the job.
+    #[serde(default)]
+    name: Option<String>,
+    /// `copy`, before copying the slide to its computer: ask first, and only
+    /// go on when the answer is yes. `copied`, when it is there. `deleted`,
+    /// when it removed copies.
+    what: String,
+    /// The slide, for `copy` and `copied`.
+    #[serde(default)]
+    slide: Option<String>,
+    /// The folder.
+    to: String,
+    /// The data classes the folder takes, and `sensitive`.
+    #[serde(default)]
+    allows: Vec<String>,
+    #[serde(default)]
+    bytes: Option<u64>,
+    #[serde(default)]
+    sha256: Option<String>,
+    /// The addresses of the slides whose copies were deleted.
+    #[serde(default)]
+    addresses: Vec<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/worker/jobs/{id}/moves",
+    tag = "jobs",
+    summary = "Workers: ask to copy a slide nearer, and tell the movement log what was copied or deleted",
+    params(("id" = String, Path, description = "Job id")),
+    request_body = WorkerMove,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 403, description = "Not a worker, or the slide may not be copied there", body = ErrorBody), (status = 409, description = "Not this worker's job", body = ErrorBody))
+)]
+pub(crate) async fn worker_move(
+    State(st): St,
+    HasJob(login): HasJob,
+    UrlPath(id): UrlPath<String>,
+    Json(b): Json<WorkerMove>,
+) -> ApiResult<Json<Value>> {
+    let what = match b.what.as_str() {
+        "copy" => "copy",
+        "copied" => "copied",
+        "deleted" => "deleted",
+        other => return Err(ApiError::bad(format!("no movement {other:?}"))),
+    };
+    let worker = worker_name(&login, b.name.as_deref());
+    let (job, by) = (id.clone(), worker.clone());
+    let held = st.jobs.run(move |jobs| jobs.held_job(&job, &by)).await;
+    let job = held.map_err(conflict)?;
+    let mut m = Movement {
+        what,
+        from: job.spec.location.clone().unwrap_or_default(),
+        to: format!("{} on {worker}", b.to),
+        job: Some(id),
+        run: job.run().map(str::to_owned),
+        bytes: b.bytes,
+        sha256: b.sha256,
+        addresses: b.addresses,
+        ..Movement::default()
+    };
+    if what == "deleted" {
+        // They may be of any project.
+        m.from = m.to;
+        m.to = String::new();
+        st.log_move(&login, None, &m).await?;
+        return Ok(Json(json!({ "ok": true })));
+    }
+    let slide = b
+        .slide
+        .filter(|s| slides_of(&job).contains(s))
+        .ok_or_else(|| ApiError::bad("name a slide of the job"))?;
+    let project = job.spec.project.as_deref();
+    let user = st.db.user_by_login(&job.spec.user).await?;
+    let slides = vec![slide];
+    let tags = st
+        .tags_of(&user, project.unwrap_or_default(), &slides)
+        .await;
+    let tag = tags.into_iter().next().unwrap_or(Tag::STRICTEST);
+    m.slides = slides;
+    m.data = Some(tag);
+    let allowed = crate::compute::allows(&b.allows, tag);
+    if what == "copy" && !allowed {
+        m.what = "refused";
+        m.rule = format!("keep_allows of {} leaves out {tag}", b.to);
+        let why = m.rule.clone();
+        st.log_move(&login, project, &m).await?;
+        return Err(ApiError::forbidden(why));
+    }
+    if what == "copy" {
+        m.rule = format!("keep_allows of {} takes {tag}", b.to);
+    }
+    st.log_move(&login, project, &m).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
 #[derive(Deserialize, utoipa::IntoParams)]
 pub(crate) struct MovesQuery {
     /// One project's; without it, every project's (administrators).
@@ -542,7 +651,7 @@ const LOOK_THROUGH: usize = 20_000;
     get,
     path = "/api/v1/movements",
     tag = "admin",
-    summary = "The movement log, newest first: slide data handed to other machines, and what was refused. `next` is where to go on",
+    summary = "The movement log, newest first: slide data handed to other machines or copied, copies deleted, and what was refused. `next` is where to go on",
     params(MovesQuery),
     responses((status = 200, body = serde_json::Value, description = "`movements` and `next`"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody))
 )]
@@ -594,6 +703,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
             "/api/v1/projects/{p}/data-tags",
             put(set_data_tags).get(data_tags),
         )
+        .route("/api/v1/worker/jobs/{id}/moves", post(worker_move))
         .route("/api/v1/movements", get(movements))
 }
 

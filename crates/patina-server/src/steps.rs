@@ -341,11 +341,26 @@ pub(crate) fn run(
         };
         let out = reporting(client, name, id, &progress, say, || {
             outcome(&progress, || {
+                let mut s = s.clone();
+                // The PHI check reads little, and the slide's own address.
+                if kind != PHI_CHECK {
+                    let reading = crate::nearer::For {
+                        client,
+                        name,
+                        job: id,
+                        slide: &s.slide,
+                        all_of_it: matches!(kind, DETECT | MEASURE),
+                    };
+                    s.uri = reading.place(&s.uri, &|m| {
+                        progress.set_message(m);
+                        !progress.cancelled()
+                    });
+                }
                 compute(
                     kind,
                     job["detector"].as_str(),
                     task,
-                    s,
+                    &s,
                     tools,
                     &cells,
                     &progress,

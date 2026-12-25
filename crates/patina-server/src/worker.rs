@@ -827,7 +827,19 @@ pub(crate) fn run_detect(
     let source = if uri.starts_with("patina:") {
         crate::server::open_uri(uri)
     } else {
-        patina_slide::open_url(uri)
+        let reading = crate::nearer::For {
+            client,
+            name,
+            job: &id,
+            slide: "",
+            all_of_it: false,
+        };
+        let at = reading.place(uri, &|_| true);
+        if at == uri {
+            patina_slide::open_url(uri)
+        } else {
+            crate::server::open_uri(&at)
+        }
     }
     .map_err(|e| format!("{uri}: {e}"))?;
     // The project's own corrections (pixel size, channel names) apply here

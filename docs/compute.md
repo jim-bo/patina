@@ -36,6 +36,7 @@ calls it `<account>/<name>`.
 | `POST /api/v1/worker/jobs/{id}/detections?name=` | The results (Patina's detections encoding). Finishes the job. |
 | `POST /api/v1/worker/jobs/{id}/slides/{slide}?name=` | One slide's result, for a job over a batch of slides (below). The last one finishes the job. |
 | `GET /api/v1/worker/jobs/{id}/slides/{slide}/detections?name=` | The slide's stored cells, for measuring them. |
+| `POST /api/v1/worker/jobs/{id}/moves` `{name, what, slide, to, allows, ...}` | Asks to copy a slide nearer, and says what was copied or deleted ([movement log](#the-movement-log)). |
 | `POST /api/v1/worker/jobs/{id}/fail` `{name, error}` | It failed (or stopped: `error` = `"cancelled"`). |
 
 A claim that is not renewed runs out and the job goes back in the queue;
@@ -166,7 +167,7 @@ options.
 
 With more than one place to run jobs (a hospital cluster and a cloud
 project, say), list them in `server.toml`. Each says what storage it
-reaches, which data classes (from the storage location's `data_class`) it
+reaches, which [data classes](#where-data-may-go) it
 may touch, and in what order to use them:
 
 ```toml
@@ -178,7 +179,7 @@ name     = "hospital-a100"
 launcher = "slurm"                          # for people; not checked
 accounts = ["svc-slurm"]                    # who may serve it (empty: any worker)
 reaches  = ["pathology-share", "versity"]   # storage locations (empty: any)
-allows   = ["identified", "deidentified"]   # data classes (left out: any)
+allows   = ["identified", "deidentified"]   # data classes (left out: public only)
 rank     = 1                                # lower goes first
 overflow_after = 600                        # seconds before lower ranks may help
 
@@ -196,18 +197,100 @@ Then:
 - each worker says which target it serves: `worker --target hospital-a100`.
   A worker that names none, or one it may not serve, gets no jobs;
 - a worker is handed a job only if its target reaches the job's location
-  and allows the location's data class (a location with no data class only
-  goes to targets that leave `allows` out);
+  and allows what the slides are tagged;
 - while a better ranked target that may run the job has a live worker, the
   others leave the job to it, until the job has waited that target's
   `overflow_after` (left out: never). "Cluster first, cloud when the queue
   is long" is a rank and an `overflow_after`;
 - a job on a location that no target may run is refused when it is started
   (`jobs = "worker"`), or runs on the server (`jobs = "auto"`), with the
-  reason. Data is never moved to make a job fit.
+  reason.
 
-Allowed data classes are `identified`, `limited`, `deidentified` and
-`public`. `GET /api/v1/workers` shows which target each worker serves.
+`GET /api/v1/workers` shows which target each worker serves.
+
+## Where data may go
+
+Every slide has a **data tag**: a class, and whether the data is *sensitive*.
+The classes, the strictest first, are `identified`, `limited`, `deidentified`
+and `public`. Sensitive data is any that needs a place that says it takes it,
+whatever its class.
+
+- **A storage location has a tag** for all its slides: `data_class` and
+  `sensitive = true` in its `[[storage]]` table. Without a class it counts as
+  `identified`, as do files on the server itself. Slides streamed from public
+  addresses are `public`.
+- **A slide can have one of its own**, set with
+  `PUT /api/v1/projects/{p}/data-tags`. The stricter of the two holds, so a
+  slide's own tag can't open up what its location closes.
+- **A compute target takes what it lists** in `allows`: classes, and
+  `"sensitive"` for sensitive data of those classes. With no list it takes
+  public data only.
+- **With no targets listed at all**, a worker may have what its location is
+  tagged for. A slide tagged more strictly than its location waits until you
+  list a target that allows it.
+- **Machines the server starts on Cloud Run** get public slides only.
+
+The tag is checked when work is started, when a worker claims it, and when the
+batch job begins. If a slide's tag gets stricter meanwhile, jobs that may no
+longer have it are stopped.
+
+```sh
+curl -X PUT -H "Authorization: Bearer $PATINA_TOKEN" -H "Content-Type: application/json" \
+  -d '{"slides": ["SLIDE"], "class": "identified", "sensitive": true}' \
+  https://patina.example.org/api/v1/projects/PROJECT/data-tags
+```
+
+Whoever may organise a project can make a tag stricter. Loosening one takes an
+administrator and a `reason`, is kept in the audit log, and is refused to agents.
+
+These rules cover work on other machines. Who may look at a slide in Patina is
+decided by its project, as before. Copies that people make of a public dataset,
+exports and DICOM uploads are not checked against the tag; they are in the audit
+and access logs.
+
+### The movement log
+
+`GET /api/v1/movements` lists, newest first, each time slide data went to another
+machine or was refused: administrators see all, and a project's managers see
+theirs with `?project=`. `?slide=` narrows it to one slide.
+
+| `what` | When |
+|---|---|
+| `hand_out` | A worker was given a job |
+| `copy`, `copied` | A worker was allowed to copy a slide nearer, and it is there (with its size and SHA-256) |
+| `deleted` | A worker removed copies to make room |
+| `refused` | Any of these was not allowed |
+
+Each entry has the slides, from where, to where, their tag, the job, the run, who
+asked, and the rule that allowed or refused it. If the entry can't be written, the
+data does not go.
+
+## Reading slides from nearby
+
+A worker whose slides are on an object store can read them from closer by. In its
+own storage file:
+
+```toml
+[[storage]]
+name        = "archive"
+kind        = "s3"
+# endpoint, bucket, keys...
+copies      = ["/mnt/mirror/archive"]   # folders with the same files, nearest first
+keep_in     = "/scratch/patina"         # slides may be copied here
+keep_gb     = 500                       # at most this much (100 when left out)
+keep_allows = ["deidentified"]          # data it takes (left out: public only)
+```
+
+- **A slide found in `copies` or `keep_in` is read from there**, if its size is
+  still that of the one in the store. A copy in `keep_in` is also given up when
+  the store says the file changed.
+- **Before a run's cell detection or measuring**, which read most of a slide, it is
+  copied into `keep_in` whole. Work that reads little streams it instead.
+- **The slides used longest ago make room**, but none used in the last 24 hours. When
+  there is no room, or anything goes wrong, the slide is read from the store.
+- **Only one-file formats are copied:** SVS, TIFF, NDPI, SCN, BIF and QPTIFF.
+- The folder is made readable by the worker's account only. One that is already
+  there keeps its permissions.
 
 ## A machine for each run, on Cloud Run
 
@@ -250,4 +333,7 @@ says what it costs.
   beyond recorded API answers.
 - A CUDA build of the server image.
 - Short-lived tokens minted per job.
+- Choosing the worker that already has a copy of the slide: targets go by `rank`.
+- Copying from a slow shared folder to a node's own disk; `keep_in` is for
+  object stores.
 - Ranking by queue depth or cost, beyond `rank` and `overflow_after`.

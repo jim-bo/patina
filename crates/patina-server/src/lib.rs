@@ -55,6 +55,7 @@ pub mod launcher;
 pub mod limits;
 pub mod local;
 pub mod mcp;
+mod nearer;
 pub mod oidc;
 pub mod openapi;
 mod other_copies;

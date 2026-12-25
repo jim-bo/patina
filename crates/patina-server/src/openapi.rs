@@ -107,6 +107,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::governance::data_tags,
         crate::governance::set_data_tags,
         crate::governance::movements,
+        crate::governance::worker_move,
         crate::phi::check,
         crate::phi::triage,
         crate::phi::certificate,
