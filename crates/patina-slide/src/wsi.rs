@@ -139,13 +139,35 @@ impl TileSource for WsiSlide {
     }
 
     async fn associated(&self, name: &str) -> Result<Tile> {
-        let img = self
-            .slide
-            .read_associated(name)
-            .map_err(backend)?
-            .into_rgba()
-            .map_err(backend)?;
+        let img = self.slide.read_associated(name).map_err(backend)?;
+        // Zeiss keeps a CZI's label and macro in 16 bits per colour, of
+        // which the camera fills 12 or 14.
+        let img = if let wsi_rs::CpuTileData::U16(v) = img.data() {
+            let brightest = v.iter().copied().max().unwrap_or(0);
+            let whole = wsi_rs::DisplayWindow::new(0.0, f64::from(white(brightest)));
+            let whole = whole.map_err(backend)?;
+            img.to_rgba_windowed(&whole).map_err(backend)?
+        } else {
+            img.into_rgba().map_err(backend)?
+        };
         let (w, h) = img.dimensions();
         Ok(Tile::rgba(w, h, img.into_raw()))
+    }
+}
+
+/// The value shown as white for a picture whose brightest value is this: the
+/// top of the smallest whole number of bits that holds it.
+fn white(brightest: u16) -> u32 {
+    (u32::from(brightest.max(255)) + 1).next_power_of_two() - 1
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn white_is_the_top_of_the_cameras_range() {
+        assert_eq!(super::white(3600), 4095);
+        assert_eq!(super::white(9000), 16383);
+        assert_eq!(super::white(u16::MAX), 65535);
+        assert_eq!(super::white(0), 255);
     }
 }

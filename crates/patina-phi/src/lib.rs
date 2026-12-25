@@ -330,6 +330,24 @@ pub fn check_with(path: &Path, opts: &Options) -> Report {
     }
 }
 
+/// Where a scan that could not read the file says so.
+const UNREAD: &str = "error/scan";
+
+/// Add the slide's label, macro and other images that `items` lack. The scan
+/// lists them by reading the file itself; of a format it does not know, such
+/// as Zeiss CZI, it lists none, and the sheet would say there is no label.
+fn add_images(items: &mut Vec<Item>, associated: &[String]) {
+    for name in associated {
+        let location = format!("image/{name}");
+        if !items.iter().any(|i| i.location == location) {
+            items.push(Item {
+                location,
+                value: ItemValue::Image,
+            });
+        }
+    }
+}
+
 /// Read the label, macro and other images (and the overview when asked):
 /// each image item is replaced by the text and barcodes found on it. An
 /// image that cannot be read, or whose text is unread for want of an OCR
@@ -340,18 +358,22 @@ fn read_images(
     opts: &Options,
     engines: &mut serde_json::Map<String, serde_json::Value>,
 ) -> (Vec<Region>, Vec<[f64; 4]>) {
-    let names: Vec<String> = items
-        .iter()
-        .filter(|i| matches!(i.value, ItemValue::Image))
-        .filter_map(|i| i.location.strip_prefix("image/").map(str::to_owned))
-        .collect();
     let mut regions = Vec::new();
-    if names.is_empty() && !opts.overview {
+    let unread = items.iter().any(|i| i.location == UNREAD);
+    if !items.iter().any(|i| matches!(i.value, ItemValue::Image)) && !unread && !opts.overview {
         return (regions, Vec::new());
     }
     let Ok(src) = patina_slide::open(path) else {
         return (regions, Vec::new());
     };
+    if unread {
+        add_images(items, &src.info().associated);
+    }
+    let names: Vec<String> = items
+        .iter()
+        .filter(|i| matches!(i.value, ItemValue::Image))
+        .filter_map(|i| i.location.strip_prefix("image/").map(str::to_owned))
+        .collect();
     engines.insert("barcodes".into(), "rxing 0.9".into());
     if let Some(r) = opts.reader {
         engines.insert("ocr".into(), r.engine().into());
@@ -787,6 +809,21 @@ mod tests {
             group_key("dicom/file[0]/(0010,0020)"),
             "dicom/file[*]/(0010,0020)"
         );
+    }
+
+    #[test]
+    fn a_format_the_scan_does_not_know_still_has_its_label_reviewed() {
+        let mut items = vec![Item {
+            location: UNREAD.into(),
+            value: ItemValue::Text("a.czi: not a format the PHI check can read".into()),
+        }];
+        add_images(&mut items, &["label".into(), "macro".into()]);
+        add_images(&mut items, &["label".into()]);
+        let (found, _) = evaluate(&items, &Rules::default_rules());
+        let at: Vec<&str> = found.iter().map(|f| f.location.as_str()).collect();
+        assert!(at.contains(&"image/label"), "{at:?}");
+        assert!(at.contains(&"image/macro"), "{at:?}");
+        assert_eq!(items.len(), 3);
     }
 
     #[test]
