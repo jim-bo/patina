@@ -63,9 +63,14 @@ drives; the others follow, so there are no feedback loops):
 
 **Shared cursor** (`compare.link {"cursor": true}`) draws the pointer's
 matching position in every other pane. Each pane's header shows its slide,
-the link mode and, when registered, how far to trust it. Panes do not rotate:
-a registered follower shows the right place at the right scale but keeps
-north up; the overlay and the lens show the rotation.
+the link mode and, when registered, how far to trust it.
+
+While panes move through a registration, every pane is turned (and mirrored,
+if a slide was scanned face down) so that its tissue lies as on the first
+slide. A drag, a scroll or a zoom in any of them then moves the same tissue the
+same way in all. The other links leave each slide as it was scanned.
+Registering two slides that are side by side links them this way at once, if
+the result is verified and they were not linked already.
 
 ## Registrations
 
@@ -203,7 +208,7 @@ with `"at": [x, y]` and `"pane"` for screenshots. Modes:
 
 No fisheye: pathologists rejected it for distorting cell shape. The rim
 shows the slide's name and how far to trust the registration. A verified one
-gives its error with a plain reading: "cell level" up to 5 µm, "a few cells"
+gives its error with a plain reading: "single-cell level" up to 5 µm, "a few cells"
 up to 30 µm, "region level only" beyond (a cell is about 10 µm across). Any
 other says "not verified" or "registration failed", and a failed one turns the
 rim red.
@@ -388,7 +393,6 @@ wait on `registration.status`, `compare.link registered`, `compare.overlay`,
 
 - **Micro-registration:** VALIS can refine a warp on high-resolution tiles.
   Patina refines only the rigid step there, not the warp.
-- **Rotated panes:** followers keep north up (above).
 - **Annotations across slides:** drawing in one pane does not yet appear in
   the others through the registration.
 - **Server projects:** registrations are stored in local projects; the

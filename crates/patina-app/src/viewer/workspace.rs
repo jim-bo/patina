@@ -684,7 +684,7 @@ impl ViewerApp {
             ),
             (
                 compare::LinkMode::Registered,
-                "Registered by tissue",
+                "Registered",
                 "compare.link-registered",
             ),
         ];

@@ -476,6 +476,74 @@ impl RegPath {
     }
 }
 
+/// How a pane's slide is turned on screen, so that its tissue lies as on
+/// the main slide: a rotation about the pane's middle, mirrored first when
+/// one of the two was scanned face down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Turn([[f64; 2]; 2]);
+
+impl Turn {
+    /// The turn in `map` around `c`, measured over `reach` pixels; none when
+    /// the slides already lie the same way.
+    fn of(map: impl Fn(Vec2) -> Option<Vec2>, c: Vec2, reach: f64) -> Option<Self> {
+        let across = |dx: f64, dy: f64| {
+            let a = map(Vec2::new(c.x - dx, c.y - dy))?;
+            let b = map(Vec2::new(c.x + dx, c.y + dy))?;
+            Some([b.x - a.x, b.y - a.y])
+        };
+        let (x, y) = (across(reach, 0.0)?, across(0.0, reach)?);
+        let mirrored = x[0] * y[1] - x[1] * y[0] < 0.0;
+        // The nearest pure turn, so stretch and shear change nothing.
+        let s = if mirrored { -1.0 } else { 1.0 };
+        let (sin, cos) = (x[1] - s * y[0]).atan2(x[0] + s * y[1]).sin_cos();
+        let still = !mirrored && sin.abs() < 1e-6 && cos > 0.0;
+        (!still && sin.is_finite()).then_some(Self([[cos, -s * sin], [sin, s * cos]]))
+    }
+
+    /// A direction or a slide position, turned.
+    fn apply(&self, p: Vec2) -> Vec2 {
+        let [a, b] = self.0;
+        Vec2::new(a[0] * p.x + a[1] * p.y, b[0] * p.x + b[1] * p.y)
+    }
+
+    fn degrees(self) -> f64 {
+        let d = self.0[1][0].atan2(self.0[0][0]).to_degrees();
+        (d * 10.0).round() / 10.0
+    }
+
+    fn undo(&self, p: Vec2) -> Vec2 {
+        let [a, b] = self.0;
+        Vec2::new(a[0] * p.x + b[0] * p.y, a[1] * p.x + b[1] * p.y)
+    }
+
+    /// The view in which the slide's pixels, turned, land where the turned
+    /// pane shows them.
+    fn view(&self, vp: &Viewport) -> Viewport {
+        Viewport {
+            center: self.apply(vp.center),
+            zoom: vp.zoom,
+        }
+    }
+}
+
+/// A position in a pane, as [`Viewport`] lays it out, on the turned pane.
+fn turned(turn: Option<Turn>, p: Vec2, screen: Rect) -> Vec2 {
+    let c = screen.center();
+    turn.map_or(p, |t| {
+        let d = t.apply(Vec2::new(p.x - c.x, p.y - c.y));
+        Vec2::new(c.x + d.x, c.y + d.y)
+    })
+}
+
+/// The reverse: where a pointer over a turned pane is for its [`Viewport`].
+fn unturned(turn: Option<Turn>, p: Vec2, screen: Rect) -> Vec2 {
+    let c = screen.center();
+    turn.map_or(p, |t| {
+        let d = t.undo(Vec2::new(p.x - c.x, p.y - c.y));
+        Vec2::new(c.x + d.x, c.y + d.y)
+    })
+}
+
 /// How one slide's level-0 pixels land on another's, for drawing the one
 /// over the other. Exact both ways, also through a warp.
 #[derive(Clone)]
@@ -483,6 +551,8 @@ enum SlideMap {
     /// No registration: the same position in microns.
     Physical(f64),
     Path(RegPath),
+    /// The first, then the turn of the pane it is drawn in.
+    Turned(Box<SlideMap>, Turn),
 }
 
 impl SlideMap {
@@ -490,6 +560,14 @@ impl SlideMap {
         match self {
             Self::Physical(k) => Some(Vec2::new(p.x * k, p.y * k)),
             Self::Path(r) => r.map(p),
+            Self::Turned(m, t) => m.forward(p).map(|q| t.apply(q)),
+        }
+    }
+
+    fn turned(self, turn: Option<Turn>) -> Self {
+        match turn {
+            Some(t) => Self::Turned(Box::new(self), t),
+            None => self,
         }
     }
 
@@ -497,6 +575,7 @@ impl SlideMap {
         match self {
             Self::Physical(k) => Some(Vec2::new(q.x / k, q.y / k)),
             Self::Path(r) => r.unmap(q),
+            Self::Turned(m, t) => m.inverse(t.undo(q)),
         }
     }
 
@@ -504,16 +583,23 @@ impl SlideMap {
         match self {
             Self::Physical(k) => Self::Physical(1.0 / k),
             Self::Path(r) => Self::Path(r.reversed()),
+            // Only a drawn map is turned, and those are not reversed.
+            Self::Turned(m, _) => m.reversed(),
         }
     }
 
     fn is_non_rigid(&self) -> bool {
-        matches!(self, Self::Path(r) if r.is_non_rigid())
+        match self {
+            Self::Physical(_) => false,
+            Self::Path(r) => r.is_non_rigid(),
+            Self::Turned(m, _) => m.is_non_rigid(),
+        }
     }
 
     fn kind(&self) -> &'static str {
         match self {
             Self::Physical(_) => "affine",
+            Self::Turned(m, _) => m.kind(),
             Self::Path(RegPath::Same) => "identity",
             Self::Path(RegPath::Forward(r) | RegPath::Inverse(r)) => r.transform.kind(),
             Self::Path(RegPath::Via(..)) if self.is_non_rigid() => "chain",
@@ -526,6 +612,7 @@ impl SlideMap {
         match self {
             Self::Physical(_) => "not registered, same position on the glass".into(),
             Self::Path(p) => p.trust(),
+            Self::Turned(m, _) => m.trust(),
         }
     }
 
@@ -1140,6 +1227,55 @@ impl State {
         }
     }
 
+    /// How pane `k` is turned: while the panes move through a registration,
+    /// so that its tissue lies as in pane 0 and both move the same way.
+    pub(super) fn pane_turn(&self, k: usize) -> Option<Turn> {
+        if k == 0 || self.compare.link != LinkMode::Registered {
+            return None;
+        }
+        let path = self
+            .compare
+            .path(&self.pane_slide_id(k)?, &self.pane_slide_id(0)?)?;
+        let (w, h) = self
+            .pane_info(k)
+            .map(|i| (i.width() as f64, i.height() as f64))?;
+        // Over much of the slide: a bend here or there must not tilt it.
+        Turn::of(|p| path.map(p), Vec2::new(w / 2.0, h / 2.0), w.min(h) / 4.0)
+    }
+
+    /// Where slide position `p` is in pane `k`, on the canvas.
+    pub(super) fn pane_point(&self, k: usize, p: Vec2) -> Option<Vec2> {
+        let screen = self.pane_screen(k);
+        let at = self.pane_viewport(k)?.slide_to_screen(p, screen);
+        Some(turned(self.pane_turn(k), at, screen))
+    }
+
+    /// Move the view of the pane display commands act on by `delta` on
+    /// screen.
+    pub(super) fn turned_delta(&self, delta: Vec2) -> Vec2 {
+        match self.compare.target {
+            Some(OnCanvas::Pane(k)) => self.pane_turn(k).map_or(delta, |t| t.undo(delta)),
+            _ => delta,
+        }
+    }
+
+    /// Once two slides beside each other are registered they move together
+    /// through it, unless the person has already said how they should move.
+    fn link_once_registered(&mut self, r: &RegistrationRecord) {
+        let shown = |id: &str| {
+            (0..self.compare.pane_count()).any(|k| self.pane_slide_id(k).as_deref() == Some(id))
+        };
+        if r.status() == RegistrationStatus::Verified
+            && self.compare.link == LinkMode::Off
+            && shown(&r.fixed)
+            && shown(&r.moving)
+        {
+            self.compare.link = LinkMode::Registered;
+            self.compare.last.clear();
+            self.sync_panes(0);
+        }
+    }
+
     pub(super) fn pane_info(&self, k: usize) -> Option<&SlideInfo> {
         if k == 0 {
             self.slide.as_ref().map(OpenSlide::info)
@@ -1533,6 +1669,8 @@ impl State {
                     "center": vp.map(|v| [v.center.x, v.center.y]),
                     "zoom": vp.map(|v| v.zoom),
                     "center_um": vp.zip(info).map(|(v, i)| [v.center.x * mpp(i), v.center.y * mpp(i)]),
+                    // How the picture lies on screen, in degrees clockwise.
+                    "turned": self.pane_turn(k).map(Turn::degrees),
                     "offset_um": if k == 0 { Some(c.offset0_um) } else {
                         c.panes.get(k - 1).and_then(Option::as_ref).map(|p| p.offset_um)
                     },
@@ -1642,6 +1780,7 @@ impl State {
                 // Into the project it was started in, whichever is open now.
                 let saved = block_on(j.store.save_registration(&j.project, &record))
                     .map_err(|e| e.to_string());
+                let made = saved.as_ref().ok().cloned();
                 match saved {
                     Ok(r) => {
                         let error = r.verified_error_um();
@@ -1663,6 +1802,10 @@ impl State {
                     }
                 }
                 self.refresh_registrations();
+                let here = self.project.as_ref().is_some_and(|p| p.id == j.project);
+                if let Some(r) = made.filter(|_| here) {
+                    self.link_once_registered(&r);
+                }
             }
             Err(e) => {
                 self.compare.last_run = json!({"state": "failed", "error": e});
@@ -2055,6 +2198,7 @@ impl State {
                     "error_p90_um": rec.verified_error_um().and_then(|e| e.1),
                     "seconds": rec.details["seconds"],
                 });
+                self.link_once_registered(&rec);
                 Ok(self.compare.last_run.clone())
             }
             "delete" => {
@@ -2382,7 +2526,7 @@ impl State {
                     };
                     let reg = match &map {
                         SlideMap::Path(p) => Some(p.ids()).filter(|i| i.len() == 1),
-                        SlideMap::Physical(_) => None,
+                        SlideMap::Physical(_) | SlideMap::Turned(..) => None,
                     }
                     .map(|mut i| i.remove(0));
                     let renderer = self.new_renderer()?;
@@ -2637,6 +2781,7 @@ impl ViewerApp {
         }
         let has_project = st.project.is_some();
         for (k, rect) in rects.iter().enumerate().skip(1) {
+            let turn = st.pane_turn(k);
             let id = ui.scope_id().with(("compare-pane", k));
             let response = ui.interact(*rect, id, Sense::click_and_drag());
             let painter = ui.painter_at(*rect);
@@ -2678,32 +2823,38 @@ impl ViewerApp {
                 .slide
                 .viewport
                 .get_or_insert_with(|| Viewport::fit(&info, screen));
+            // The viewport knows nothing of the turn: what the pointer does
+            // is turned back for it.
+            let moved = |d: EVec2| {
+                let d = Vec2::new(f64::from(d.x), f64::from(d.y));
+                turn.map_or(d, |t| t.undo(d))
+            };
+            let under = |p: Pos2| unturned(turn, to_vec(p), screen);
             if response.dragged() {
-                let d = response.drag_delta();
-                vp.pan_by_screen(Vec2::new(f64::from(d.x), f64::from(d.y)));
+                vp.pan_by_screen(moved(response.drag_delta()));
             }
             if response.hovered() {
                 driver = Some(k);
                 let (scroll, pinch) = ctx.input(|i| (i.smooth_scroll_delta(), i.zoom_delta()));
                 let scroll = if st.slide_scroll == Some(patina_api::SlideScroll::Move) {
-                    vp.pan_by_screen(Vec2::new(f64::from(scroll.x), f64::from(scroll.y)));
+                    vp.pan_by_screen(moved(scroll));
                     0.0
                 } else {
                     scroll.y
                 };
                 let factor = (f64::from(scroll) * 0.002).exp() * f64::from(pinch);
                 if (factor - 1.0).abs() > 1e-6 {
-                    let anchor = hover.map_or(screen.center(), to_vec);
+                    let anchor = hover.map_or(screen.center(), under);
                     vp.zoom_at(anchor, factor, &info, screen);
                 }
                 if let Some(h) = hover {
-                    st.compare.hover = Some((k, vp.screen_to_slide(to_vec(h), screen)));
+                    st.compare.hover = Some((k, vp.screen_to_slide(under(h), screen)));
                 }
             }
             if response.double_clicked() {
                 let anchor = response
                     .interact_pointer_pos()
-                    .map_or(screen.center(), to_vec);
+                    .map_or(screen.center(), under);
                 vp.zoom_at(anchor, 2.0, &info, screen);
             }
             vp.clamp_to_slide(&info);
@@ -2711,25 +2862,41 @@ impl ViewerApp {
             if response.is_pointer_button_down_on() {
                 st.compare.active = k;
             }
-            let plan = plan_tiles(
-                &pane.slide,
-                &mut pane.renderer,
-                &vp,
-                screen,
-                st.ppp,
-                st.frame,
-            );
-            pane.slide.channels_loading = plan
-                .wanted
+            let (wanted, has_all) = if let Some(t) = turn {
+                paint_mapped(
+                    &pane.slide,
+                    &mut pane.renderer,
+                    &SlideMap::Path(RegPath::Same).turned(turn),
+                    &painter,
+                    *rect,
+                    &t.view(&vp),
+                    st.ppp,
+                    st.frame,
+                    pane.adjust,
+                    1.0,
+                    MeshClip::None,
+                )
+            } else {
+                let plan = plan_tiles(
+                    &pane.slide,
+                    &mut pane.renderer,
+                    &vp,
+                    screen,
+                    st.ppp,
+                    st.frame,
+                );
+                let quads: Vec<(TileKey, ERect)> =
+                    plan.draw.iter().map(|(k, r)| (*k, to_erect(*r))).collect();
+                painter.add(pane.renderer.paint_callback(*rect, &quads, pane.adjust));
+                pane.renderer
+                    .evict(MAX_TEXTURES, |key| key.level == info.coarsest_level());
+                (plan.wanted, plan.loaded)
+            };
+            pane.slide.channels_loading = wanted
                 .iter()
                 .any(|k| pane.renderer.missing_channels(k).is_some());
-            want(&pane.slide, &pane.renderer, plan.wanted, false);
-            loaded &= plan.loaded;
-            let quads: Vec<(TileKey, ERect)> =
-                plan.draw.iter().map(|(k, r)| (*k, to_erect(*r))).collect();
-            painter.add(pane.renderer.paint_callback(*rect, &quads, pane.adjust));
-            pane.renderer
-                .evict(MAX_TEXTURES, |key| key.level == info.coarsest_level());
+            want(&pane.slide, &pane.renderer, wanted, false);
+            loaded &= has_all;
             // Above the zoom bar where a small pane has both along its foot.
             let mut foot = *rect;
             if k == rects.len() - 1 && rect.width() < 360.0 {
@@ -2742,7 +2909,7 @@ impl ViewerApp {
                 && response.clicked()
                 && let Some(p) = response.interact_pointer_pos()
             {
-                let mv = vp.screen_to_slide(to_vec(p), screen);
+                let mv = vp.screen_to_slide(unturned(turn, to_vec(p), screen), screen);
                 match st.compare.pending_fixed.take() {
                     Some(fx) => {
                         let moving = st.pane_slide_id(k).unwrap_or_default();
@@ -2771,7 +2938,7 @@ impl ViewerApp {
                 && st.compare.shared_cursor
                 && let Some(p) = st.link_map(h, k, q)
             {
-                let sp = vp.slide_to_screen(p, screen);
+                let sp = turned(turn, vp.slide_to_screen(p, screen), screen);
                 draw_cursor(&painter, Pos2::new(sp.x as f32, sp.y as f32));
             }
         }
@@ -2818,9 +2985,12 @@ fn paint_lens(st: &mut State, ui: &egui::Ui, rects: &[ERect], hover: Option<Pos2
         return true;
     };
     let screen = to_rect(screen_e);
+    // Over a turned pane the lens is turned with it.
+    let turn = st.pane_turn(host);
+    let vp = turn.map_or(vp, |t| t.view(&vp));
     let centre = match (lens.pinned, hover) {
         (Some((_, p)), _) => {
-            let sp = vp.slide_to_screen(p, screen);
+            let sp = vp.slide_to_screen(turn.map_or(p, |t| t.apply(p)), screen);
             Pos2::new(sp.x as f32, sp.y as f32)
         }
         (None, Some(h)) => h,
@@ -2897,6 +3067,7 @@ fn paint_lens(st: &mut State, ui: &egui::Ui, rects: &[ERect], hover: Option<Pos2
         crate::theme::tokens::BG_CANVAS,
         egui::Stroke::NONE,
     ));
+    let map = map.turned(turn);
     let (wanted, loaded) = paint_mapped(
         s, renderer, &map, painter, screen_e, &view, ppp, frame, adjust, 1.0, clip,
     );
@@ -2922,7 +3093,13 @@ fn paint_lens(st: &mut State, ui: &egui::Ui, rects: &[ERect], hover: Option<Pos2
         _ => format!("{}\n{}", partner_label.0, partner_label.1),
     };
     let pos = centre + EVec2::new(0.0, radius + 4.0);
-    let galley = painter.layout_no_wrap(label, egui::FontId::proportional(13.0), Color32::WHITE);
+    let width = (screen_e.width() - 14.0).max(0.0);
+    let galley = painter.layout(
+        label,
+        egui::FontId::proportional(13.0),
+        Color32::WHITE,
+        width,
+    );
     let mut bg = ERect::from_center_size(
         pos + EVec2::new(0.0, galley.size().y / 2.0 + 2.0),
         galley.size() + EVec2::splat(6.0),
@@ -2989,7 +3166,7 @@ fn pane_header(st: &State, k: usize) -> String {
                 .and_then(|(a, b)| c.path(&a, &b));
             path.as_ref().map_or_else(
                 || "Not registered yet, moves by position".to_owned(),
-                |p| format!("Moves by tissue, {}", p.trust()),
+                |p| format!("Registered, {}", p.trust()),
             )
         }
         // Said only while they do move together: the card has the rest.
@@ -3017,10 +3194,12 @@ fn draw_landmarks(st: &State, painter: &egui::Painter, k: usize, vp: &Viewport, 
     let Some(base) = st.pane_slide_id(0) else {
         return;
     };
+    let turn = st.pane_turn(k);
     let colour = Color32::from_rgb(255, 120, 200);
     let check_colour = Color32::from_rgb(120, 230, 120);
     let mark = |p: [f64; 2], label: String, colour: Color32| {
         let sp = vp.slide_to_screen(Vec2::new(p[0], p[1]), screen);
+        let sp = turned(turn, sp, screen);
         let c = Pos2::new(sp.x as f32, sp.y as f32);
         painter.circle_stroke(
             c,
@@ -3111,6 +3290,35 @@ mod tests {
 
     /// A failed run never stands in for a good one, however new it is, and
     /// whichever way round either was made.
+    /// A slide turned on the glass, or scanned face down, is shown the way
+    /// its registration says; one that is only moved or stretched is not
+    /// turned.
+    #[test]
+    fn a_pane_is_turned_as_its_registration_says() {
+        let of = |m: [f64; 4]| {
+            Turn::of(
+                move |p| {
+                    Some(Vec2::new(
+                        m[0] * p.x + m[1] * p.y + 70.0,
+                        m[2] * p.x + m[3] * p.y,
+                    ))
+                },
+                Vec2::new(500.0, 300.0),
+                100.0,
+            )
+        };
+        let close = |a: Vec2, x: f64, y: f64| (a.x - x).abs() < 1e-9 && (a.y - y).abs() < 1e-9;
+        assert_eq!(of([2.0, 0.0, 0.0, 2.1]), None);
+        let quarter = of([0.0, -0.5, 0.5, 0.0]).unwrap();
+        assert!(close(quarter.apply(Vec2::new(1.0, 0.0)), 0.0, 1.0));
+        assert_eq!(quarter.degrees(), 90.0);
+        let mirrored = of([-1.0, 0.0, 0.0, 1.0]).unwrap();
+        assert!(close(mirrored.apply(Vec2::new(3.0, 4.0)), -3.0, 4.0));
+        for t in [quarter, mirrored] {
+            assert!(close(t.undo(t.apply(Vec2::new(3.0, 4.0))), 3.0, 4.0));
+        }
+    }
+
     #[test]
     fn a_failed_registration_never_beats_a_good_one() {
         let reg = |id: &str, moving: &str, fixed: &str, status: &str, at: &str| {

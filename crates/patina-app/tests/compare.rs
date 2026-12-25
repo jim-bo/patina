@@ -353,7 +353,7 @@ fn check_points_measure_alignments_and_points_map_across() {
     );
     assert_eq!(
         regs[0]["trust"],
-        "±10.0 µm at 5 check points (worst 10.0 µm), a few cells"
+        "median error 10.0 µm at 5 check points (largest 10.0 µm), a few cells"
     );
 
     // A landmark would replace that alignment with a fit to one point.
@@ -774,7 +774,9 @@ fn a_registration_made_elsewhere_is_used_and_put_away() {
     });
     let used = run(&mut h, "registration.use", json!({"record": record}));
     assert_eq!(used["status"], "verified", "{used}");
-    let s = run(&mut h, "compare.link", json!({"mode": "registered"}));
+    // The panes are linked by it at once.
+    let s = run(&mut h, "compare.state", json!({}));
+    assert_eq!(s["link"]["mode"], "registered", "{s}");
     assert_eq!(s["last_run"]["state"], "done");
     assert_eq!(s["last_run"]["error_um"], 0.5);
     let at = run(
@@ -804,4 +806,84 @@ fn a_registration_made_elsewhere_is_used_and_put_away() {
             .invoke("registration.use", &json!({"record": same}), Source::Agent)
             .is_err()
     );
+}
+
+/// Two slides scanned at different angles: registered, the second is turned
+/// to lie as the first, and a drag or a scroll in either pane moves the same
+/// tissue the same way in both.
+#[test]
+fn registered_panes_move_the_same_way() {
+    let dir = temp_dir("compare-turned");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let (fixed, moving) = two_panes(&mut h, &dir);
+    // The second slide lies a quarter turn round.
+    let turn = patina_core::Transform::affine([0.0, -1.0, 80_000.0, 1.0, 0.0, 0.0]);
+    let record = json!({
+        "fixed": fixed, "moving": moving, "transform": turn, "method": "similarity",
+        "error_um": 0.5, "details": {"status": "verified"},
+    });
+    run(&mut h, "registration.use", json!({"record": record}));
+    run(
+        &mut h,
+        "compare.view",
+        json!({"pane": 0, "center_px": [40_000.0, 40_000.0], "zoom": 0.02}),
+    );
+    settle(&mut h);
+    let panes = |h: &mut Harness<'_, ViewerApp>| {
+        let s = run(h, "compare.state", json!({}));
+        [0, 1].map(|k| {
+            let p = &s["panes"][k];
+            let c = [0, 1].map(|i| p["center"][i].as_f64().unwrap());
+            // Where the middle of the pane is on the first slide.
+            let on_first = if k == 0 { c } else { [80_000.0 - c[1], c[0]] };
+            let r = [0, 1, 2, 3].map(|i| p["rect"][i].as_f64().unwrap() as f32);
+            let mid = egui::pos2(r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+            (
+                on_first,
+                p["zoom"].as_f64().unwrap(),
+                mid,
+                p["turned"].clone(),
+            )
+        })
+    };
+    let start = panes(&mut h);
+    assert_eq!(start[0].3, Value::Null);
+    assert_eq!(start[1].3, json!(90.0));
+    for k in [1, 0] {
+        let before = panes(&mut h);
+        let from = before[k].2;
+        for e in [
+            egui::Event::PointerMoved(from),
+            egui::Event::PointerButton {
+                pos: from,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            },
+            egui::Event::PointerMoved(from + egui::vec2(30.0, 0.0)),
+            egui::Event::PointerMoved(from + egui::vec2(60.0, 0.0)),
+            egui::Event::PointerButton {
+                pos: from + egui::vec2(60.0, 0.0),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            },
+        ] {
+            h.event(e);
+            h.step();
+        }
+        settle(&mut h);
+        let after = panes(&mut h);
+        for j in [0, 1] {
+            let moved = (after[j].0[0] - before[j].0[0]) * before[j].1;
+            let aside = (after[j].0[1] - before[j].0[1]) * before[j].1;
+            assert!(
+                (moved + 60.0).abs() < 8.0 && aside.abs() < 0.1,
+                "dragging pane {k} to the right moved pane {j} by {moved}, {aside}"
+            );
+        }
+    }
+    let p = panes(&mut h);
+    assert!((p[0].0[0] - p[1].0[0]).abs() < 1.0 && (p[0].1 - p[1].1).abs() < 1e-9);
 }

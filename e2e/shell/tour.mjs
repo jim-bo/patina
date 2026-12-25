@@ -95,6 +95,43 @@ async function layout(page, where) {
   for (const w of wrong) check(false, `${where}: ${w}`);
 }
 
+/// Dragging or zooming either image moves the same tissue the same way on
+/// screen in both, though the H&E was scanned at another angle.
+async function movesTogether(page, where, phone) {
+  const context = page.context();
+  const canvas = await page.locator("#patina").boundingBox();
+  const { registrations } = JSON.parse(readFileSync(join(site, "guides/tours/alignment.json")));
+  const [a, b, c, d, e, f] = registrations[0].transform.matrix;
+  const look = async () => {
+    const { panes } = await page.evaluate(() => window.patina.run("compare.state", {}));
+    const [x, y] = panes[1].center;
+    return panes.map((p, k) => ({ at: k ? [a * x + b * y + c, d * x + e * y + f] : p.center, zoom: p.zoom, turned: p.turned, x: canvas.x + p.rect[0] + p.rect[2] / 2, y: canvas.y + p.rect[1] + p.rect[3] / 2 }));
+  };
+  const first = await look();
+  check(Math.abs(first[1].turned - 90) < 1, `${where}: the H&E is turned by ${first[1].turned}`);
+  for (const k of [1, 0]) {
+    const before = await look();
+    const { x, y } = before[k];
+    if (phone) {
+      const cdp = await context.newCDPSession(page);
+      const touch = (type, dx) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: dx === null ? [] : [{ x: x + dx, y, id: 0 }] });
+      await touch("touchStart", 0);
+      for (let dx = 5; dx <= 60; dx += 5) await touch("touchMove", dx), await page.waitForTimeout(30);
+      await touch("touchEnd", null);
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 60, y, { steps: 8 });
+      await page.mouse.up();
+    }
+    await page.waitForTimeout(800);
+    const after = await look();
+    const by = [0, 1].map((j) => [0, 1].map((i) => (after[j].at[i] - before[j].at[i]) * before[0].zoom));
+    check(by.every(([across, along]) => across < -40 && Math.abs(along) < 1) && Math.abs(by[0][0] - by[1][0]) < 1, `${where}: dragging image ${k + 1} to the right moved the two by ${JSON.stringify(by)}`);
+    check(Math.hypot(after[0].at[0] - after[1].at[0], after[0].at[1] - after[1].at[1]) < 1, `${where}: the two show different tissue`);
+  }
+}
+
 async function walk(name, viewport, helped) {
   const phone = viewport.width < 600;
   const context = await browser.newContext({ viewport, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
@@ -146,6 +183,7 @@ async function walk(name, viewport, helped) {
           await card.getByRole("button", { name: "Next" }).waitFor({ timeout: 20000 });
           await page.waitForTimeout(helped ? 0 : 1200);
           if (!helped) {
+            if (s.title === "Examine the duct") await movesTogether(page, where, phone);
             await shot(`${i + 1}-done`);
             await layout(page, `${where}, done`);
           }

@@ -30,7 +30,7 @@ For a computer without internet access, copy that folder over and point
 
 | Registration | What it shows |
 |---|---|
-| Line up an H&E with its multiplex image | A good alignment: how close it is, and how to check it by eye |
+| Register an H&E to multiplex immunofluorescence | A good registration: its error, and how to check it on the tissue |
 | The wrong slide | Patina refuses a slide from another person, then lines up the right one |
 | A stretched section | What Register cannot fix, and what Register finely does about it |
 
@@ -66,8 +66,8 @@ offered unless `PATINA_EXPERIMENTAL_WORKFLOWS=1` is set.
 
 ## In a browser
 
-[patina.bio](https://patina.bio) opens **Line up an H&E with its multiplex
-image** in its viewer, on a laptop or a phone, with no account: from the
+[patina.bio](https://patina.bio) opens **Register an H&E to multiplex
+immunofluorescence** in its viewer, on a laptop or a phone, with no account: from the
 front page, from **Learn Patina** on the viewer's Home, or from **Show me
 how** in Compare. The card and the ring work as in the app. Nothing is worked
 out there and nothing is saved: **Register** shows the result the app found

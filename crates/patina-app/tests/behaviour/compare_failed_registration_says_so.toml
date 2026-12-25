@@ -1,5 +1,5 @@
 rule = "WORD-3"
-title = "Registering two slides that don't match says it failed, and doesn't link them by tissue"
+title = "Registering two slides that don't match says it failed, and doesn't link them"
 start = "compare-both"
 
 [[steps]]

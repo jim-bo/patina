@@ -479,7 +479,7 @@ impl Extension for CompareCommands {
                            "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "Go to this place on the fixed slide, level-0 pixels"}}),
                     &["registration"],
                 ),
-                "Open a registration's two slides side by side, moving together by tissue.",
+                "Open a registration's two slides side by side, linked through the registration.",
             )
             .needs_project(),
         );

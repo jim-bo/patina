@@ -757,10 +757,7 @@ impl ViewerApp {
             full.width as f64 * f64::from(x),
             full.height as f64 * f64::from(y),
         );
-        let p = self
-            .state
-            .pane_viewport(k)?
-            .slide_to_screen(on_slide, to_rect(pane));
+        let p = self.state.pane_point(k, on_slide)?;
         let p = Pos2::new(p.x as f32, p.y as f32);
         pane.contains(p).then_some(p)
     }

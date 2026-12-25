@@ -79,22 +79,22 @@
       <button aria-pressed={stacked} onclick={() => arrange(2, 1)}>Stacked</button>
     </div>
     <div class="seg" role="group" aria-label="How they move">
-      <button aria-pressed={link === "off"} onclick={() => linkTo("off")}>Each on its own</button>
-      <button aria-pressed={link !== "off" && link !== "registered"} onclick={() => linkTo("physical")}>Together</button>
-      {#if aligned.length}<button aria-pressed={link === "registered"} onclick={() => linkTo("registered")}>By tissue</button>{/if}
+      <button aria-pressed={link === "off"} onclick={() => linkTo("off")}>Unlinked</button>
+      <button aria-pressed={link !== "off" && link !== "registered"} onclick={() => linkTo("physical")}>Linked</button>
+      {#if aligned.length}<button aria-pressed={link === "registered"} onclick={() => linkTo("registered")}>Registered</button>{/if}
     </div>
-    <p class="facts">{link === "off" ? "Each side moves on its own." : link === "registered" ? "Both move together through the registration, so the same tissue stays side by side." : "Both move together, by position on the glass."}</p>
+    <p class="facts">{link === "off" ? "The two slides pan and zoom independently." : link === "registered" ? "The two slides pan and zoom together through the registration, rotated to the same orientation." : "The two slides pan and zoom together, by position on the glass."}</p>
     {#if aligned.length}
-      <h3>Registered</h3>
-      <p class="facts">{best.method === "landmarks" ? "From matching points" : `Automatic (${best.method.replace("_", "-")})`}{best.trust ? `: ${best.trust}` : ""}.</p>
-      <label class="check"><input type="checkbox" checked={!!overlay} onchange={(e) => lay(e.currentTarget.checked)} /> Lay the other slide over this one</label>
+      <h3>Registration</h3>
+      <p class="facts">{best.method === "landmarks" ? "From landmarks" : `Automatic, ${best.method.replace("_", "-")}`}{best.trust ? `: ${best.trust}` : ""}.</p>
+      <label class="check"><input type="checkbox" checked={!!overlay} onchange={(e) => lay(e.currentTarget.checked)} /> Overlay the other slide</label>
       {#if overlay}
-        <div class="opacity"><span>See through</span><input type="range" min="0" max="1" step="0.05" value={overlay.opacity ?? opacity} aria-label="Opacity" oninput={(e) => fade(Number(e.currentTarget.value))} /><span>{Math.round((overlay.opacity ?? opacity) * 100)}%</span></div>
+        <div class="opacity"><span>Opacity</span><input type="range" min="0" max="1" step="0.05" value={overlay.opacity ?? opacity} aria-label="Opacity" oninput={(e) => fade(Number(e.currentTarget.value))} /><span>{Math.round((overlay.opacity ?? opacity) * 100)}%</span></div>
       {/if}
     {:else if ready}
       <button class="solid" onclick={register}>Register</button>
     {:else}
-      <p class="facts">Not registered yet. Register the two slides in the Patina app (Compare menu); the registration then shows here, and they can move through it.</p>
+      <p class="facts">Not registered yet. Register the two slides in the Patina app (Compare menu); the registration then shows here, and the two can be viewed in register.</p>
     {/if}
     {#if others.length > 1 && !ui.phone}<p class="facts">To replace a slide, drag another from the strip onto it.</p>{/if}
     <h3>Lens</h3>
@@ -110,5 +110,5 @@
   {:else if !others.length && !scans.length}
     <p class="facts">This project has only one slide.</p>
   {/if}
-  {#if lesson}<p class="facts"><a href={href.tour(lesson.id)}>Show me how</a>: line up two slides, step by step.</p>{/if}
+  {#if lesson}<p class="facts"><a href={href.tour(lesson.id)}>Show me how</a>: register an H&E to its immunofluorescence, step by step.</p>{/if}
 </div>
