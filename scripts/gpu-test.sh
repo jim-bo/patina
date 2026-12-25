@@ -34,7 +34,7 @@ PATINA_TEST_CPSAM=data/models/cellpose-sam.pt PATINA_DEVICE=cuda \
   timeout 300 ./analysis_tests --ignored --nocapture gpu_and_processor
 
 step "Networks on the GPU"
-PATINA_TRY_CELLPOSE_SAM_ON_GPU=1 PATINA_DEVICE=cuda timeout 420 ./device_check data/models slides/pancreas-he.ome.tif gpu.json
+PATINA_DEVICE=cuda timeout 420 ./device_check data/models slides/pancreas-he.ome.tif gpu.json
 cp gpu.json /work/out/
 
 step "Networks on this computer's processor"

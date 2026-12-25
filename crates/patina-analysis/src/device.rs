@@ -7,7 +7,7 @@
 //! else the CPU. Networks loaded through tract (ONNX files) always run on
 //! the CPU.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use candle_core::Device;
 
@@ -68,6 +68,19 @@ pub fn device() -> Device {
         .clone()
 }
 
+/// Wait until no other thread is using the GPU, and keep it until the guard
+/// is dropped. An NVIDIA GPU sent work by several threads at once gave wrong
+/// numbers without an error (issue 544), so a network holds this from its
+/// first tensor until its answer is read. On the processor nothing waits.
+pub fn turn() -> Option<MutexGuard<'static, ()>> {
+    turn_on(&device())
+}
+
+fn turn_on(device: &Device) -> Option<MutexGuard<'static, ()>> {
+    static TURN: Mutex<()> = Mutex::new(());
+    (!device.is_cpu()).then(|| TURN.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
 /// `cpu`, `cuda:0` or `metal:0`, for logs and job records.
 pub fn describe() -> String {
     describe_device(&device())
@@ -84,6 +97,12 @@ fn describe_device(d: &Device) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_processor_is_shared() {
+        let (a, b) = (turn_on(&Device::Cpu), turn_on(&Device::Cpu));
+        assert!(a.is_none() && b.is_none());
+    }
 
     #[test]
     fn names_are_checked() {

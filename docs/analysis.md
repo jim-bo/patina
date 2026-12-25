@@ -99,7 +99,7 @@ Any ONNX model with a card (`"format": "onnx"`) runs through
 
 ### On a GPU
 
-StarDist and the DINOv2 embedding (networks candle runs) can run on a GPU in a
+StarDist, Cellpose-SAM and the DINOv2 embedding (networks candle runs) can run on a GPU in a
 build that has one compiled in:
 
 ```sh
@@ -117,7 +117,7 @@ make one. ONNX models stay on the CPU.
 On a computer without a GPU, tell the CUDA build which kind to build for:
 `CUDA_COMPUTE_CAP=80` is the A100, and newer GPUs run it too.
 
-Patina's automated checks have no GPU. It was tried once, on 25 December
+Patina's automated checks have no GPU. It was tried on 25 December
 2026, on an NVIDIA L4 (driver 580) with a public H&E slide, against a
 processor with 8 cores:
 
@@ -125,12 +125,13 @@ processor with 8 cores:
 |---|---|---|---|
 | StarDist, a 1 mm square | yes, all 4,764 cells | 1.5 s | 18 s |
 | DINOv2 small embedding, 132 tiles | yes, to 0.00003 | 0.6 s | 16 s |
-| Cellpose-SAM, a 250 µm square | **no: 1 cell, not 251** | | |
+| Cellpose-SAM, a 250 µm square | yes, all 251 cells | 3.7 s | 88 s |
 
-**Cellpose-SAM therefore refuses to run on a GPU**, and says so, until
-[issue 544](https://github.com/jim-bo/patina/issues/544) is solved: give it a
-worker with `--device cpu`. Apple GPUs have not been compared at all, so check
-a few regions against the processor before relying on one.
+At first Cellpose-SAM found 1 cell there instead of 251, without an error: its
+work reached the GPU from many threads at once
+([issue 544](https://github.com/jim-bo/patina/issues/544)). Now one network at
+a time uses the GPU. Apple GPUs have not been compared at all, so check a few
+regions against the processor before relying on one.
 
 `scripts/gcp-gpu-test.mjs` makes this comparison on a rented GPU. It costs
 money (at most about $1).

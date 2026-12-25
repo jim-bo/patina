@@ -30,24 +30,6 @@ const EPS: f64 = 1e-6;
 
 type Result<T> = std::result::Result<T, String>;
 
-/// Set to 1 to run the network on a GPU all the same, to find out whether it
-/// is right there.
-const TRY_GPU: &str = "PATINA_TRY_CELLPOSE_SAM_ON_GPU";
-
-/// On an NVIDIA GPU this network found 1 cell where the processor found 251,
-/// without an error (issue 544). Until a GPU gives the processor's
-/// cells, refuse rather than answer wrongly.
-fn may_run(on_processor: bool, trying: bool) -> Result<()> {
-    if on_processor || trying {
-        return Ok(());
-    }
-    Err(
-        "Cellpose-SAM finds the wrong cells on a GPU, so it only runs on the processor \
-         for now: use --device cpu (or PATINA_DEVICE=cpu)"
-            .into(),
-    )
-}
-
 fn e(err: candle_core::Error) -> String {
     err.to_string()
 }
@@ -213,7 +195,8 @@ fn heads_side_by_side(
     out.and_then(|heads| Tensor::stack(&heads, 0)).map_err(e)
 }
 
-/// The same for a GPU: all heads in one go, sent from one thread.
+/// The same for a GPU: all heads in one go, sent from one thread. Heads sent
+/// side by side gave an NVIDIA GPU wrong numbers, without an error (issue 544).
 fn heads_together(
     q: &Tensor,
     k: &Tensor,
@@ -248,10 +231,7 @@ fn heads_together(
 impl CpSam {
     /// Load the weights file (`cpsam`, a PyTorch state dict).
     pub fn load(path: &Path) -> Result<Self> {
-        let dev = crate::device::device();
-        let trying = std::env::var(TRY_GPU).is_ok_and(|v| v == "1");
-        may_run(dev.is_cpu(), trying)?;
-        Self::load_on(path, &dev)
+        Self::load_on(path, &crate::device::device())
     }
 
     fn load_on(path: &Path, dev: &Device) -> Result<Self> {
@@ -453,6 +433,7 @@ impl Network for CpSam {
     /// flow and cell probability, channels last.
     fn run(&self, input: &Image) -> Result<Vec<Output>> {
         let (h, w, c) = (input.height, input.width, input.channels);
+        let _turn = crate::device::turn();
         let x = Tensor::from_slice(&input.data, (1, h, w, c), self.pos_embed.device())
             .and_then(|t| t.permute((0, 3, 1, 2)))
             .and_then(|t| t.contiguous())
@@ -498,13 +479,6 @@ mod tests {
         let apart = (a - b).unwrap().abs().unwrap().max_all().unwrap();
         let apart = apart.to_scalar::<f32>().unwrap();
         assert!(apart < 1e-5, "{apart}");
-    }
-
-    #[test]
-    fn a_gpu_is_refused_until_it_is_right() {
-        assert!(may_run(true, false).is_ok());
-        assert!(may_run(false, true).is_ok());
-        assert!(may_run(false, false).unwrap_err().contains("--device cpu"));
     }
 
     /// Needs a GPU and the weights: `PATINA_TEST_CPSAM=.../cellpose-sam.pt

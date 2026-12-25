@@ -231,6 +231,7 @@ impl Network for StarDistNet {
     /// x w x rays), channels last as StarDist's Keras outputs.
     fn run(&self, input: &Image) -> Result<Vec<Output>> {
         let (h, w, c) = (input.height, input.width, input.channels);
+        let _turn = crate::device::turn();
         let x = Tensor::from_slice(&input.data, (1, h, w, c), &crate::device::device())
             .and_then(|t| t.permute((0, 3, 1, 2)))
             .and_then(|t| t.contiguous())
