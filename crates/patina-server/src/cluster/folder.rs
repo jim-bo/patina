@@ -185,7 +185,8 @@ fn one(
     let over = AtomicBool::new(false);
     let made = std::thread::scope(|scope| {
         let saying = scope.spawn(|| {
-            while !over.load(Ordering::Relaxed) {
+            // Said at least once, also of a slide that is over at once.
+            loop {
                 let (done, total) = progress.counts();
                 let said = Said {
                     slides: n,
@@ -198,6 +199,9 @@ fn one(
                     json!(said).to_string().as_bytes(),
                 ) {
                     eprintln!("{e}");
+                }
+                if over.load(Ordering::Relaxed) {
+                    break;
                 }
                 std::thread::park_timeout(SAY);
             }
@@ -245,7 +249,7 @@ mod tests {
             kind: crate::steps::DETECT.into(),
             detector: Some("nuclei-threshold".into()),
             params: json!({}),
-            region: Some(patina_core::Region::rect(0.0, 0.0, 600.0, 600.0)),
+            region: Some(patina_core::Region::rect(700.0, 700.0, 1300.0, 1300.0)),
             project: "library".into(),
             models: None,
             device: None,
@@ -274,7 +278,7 @@ mod tests {
         // Only in the region asked for.
         assert!((0..cells.len()).all(|i| {
             let c = cells.centroid(i);
-            c[0] < 600.0 && c[1] < 600.0
+            c.iter().all(|v| (700.0..1300.0).contains(v))
         }));
         assert!(matches!(
             Outcome::decode(&read("1")).unwrap(),
