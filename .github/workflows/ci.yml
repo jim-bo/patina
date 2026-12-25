@@ -206,10 +206,11 @@ jobs:
       # Own cache key: the ci profile's artifacts differ from dev's, and
       # rust-cache does not save over an exact key hit.
       - uses: ./.github/actions/namespace-cache
-        id: volume
         if: needs.changes.outputs.cloud == 'namespace'
+        with:
+          main-key: v0-rust-ci-profile-core-test-Linux-x64
       - uses: Swatinem/rust-cache@v2
-        if: needs.changes.outputs.cloud == 'github' || steps.volume.outputs.empty == 'true'
+        if: needs.changes.outputs.cloud == 'github'
         with:
           key: ci-profile-core
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -315,10 +316,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: ./.github/actions/namespace-cache
-        id: volume
         if: needs.changes.outputs.cloud == 'namespace'
+        with:
+          main-key: v0-rust-full-tests-Linux-x64
       - uses: Swatinem/rust-cache@v2
-        if: needs.changes.outputs.cloud == 'github' || steps.volume.outputs.empty == 'true'
+        if: needs.changes.outputs.cloud == 'github'
         with:
           shared-key: full-tests
           save-if: false
