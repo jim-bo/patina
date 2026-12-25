@@ -292,15 +292,15 @@ pub const OVERVIEW_MAX: u32 = 2048;
 /// The whole slide at the coarsest level no larger than about
 /// [`OVERVIEW_MAX`] on its longer side, stitched from tiles, and the
 /// downsample from level 0. `None` for multichannel slides.
-pub fn overview(src: &dyn TileSource) -> Option<(Rgb, f64)> {
+pub fn overview(src: &dyn TileSource) -> Option<(Rgb, f64, Unread)> {
     let info = src.info();
     if !matches!(info.channels, patina_core::Channels::Rgb) {
         return None;
     }
     let level = overview_level(info);
-    let img = stitch(src, level, 8192)?;
+    let (img, unread) = stitch(src, level, 8192)?;
     let down = info.width() as f64 / f64::from(img.width.max(1));
-    Some((img, down))
+    Some((img, down, unread))
 }
 
 /// The finest level no larger than [`OVERVIEW_MAX`] on its longer side;
@@ -433,14 +433,44 @@ pub fn channel_overview(src: &dyn TileSource) -> Option<(Planes, f64)> {
     ))
 }
 
+/// Tiles that could not be read: white in the image, which must not pass
+/// for empty glass.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Unread {
+    pub tiles: usize,
+    pub of: usize,
+    /// Why the first of them could not be read.
+    pub why: String,
+}
+
+impl Unread {
+    /// An error naming the first reason when any tile is missing.
+    pub fn none(&self) -> Result<(), String> {
+        if self.tiles == 0 {
+            return Ok(());
+        }
+        Err(format!(
+            "{} of {} parts of the slide's image can't be read: {}",
+            self.tiles, self.of, self.why
+        ))
+    }
+}
+
+/// One tile as RGB, or why there is none.
+fn read_rgb(src: &dyn TileSource, key: TileKey) -> Result<Rgb, String> {
+    let t = pollster::block_on(src.tile(key)).map_err(|e| e.to_string())?;
+    tile_rgb(&t).ok_or_else(|| "a tile that is not RGB".into())
+}
+
 /// One level of an RGB slide, stitched from its tiles, at most `max` on
-/// each side.
-fn stitch(src: &dyn TileSource, level: usize, max: u64) -> Option<Rgb> {
+/// each side, and the tiles missing from it.
+fn stitch(src: &dyn TileSource, level: usize, max: u64) -> Option<(Rgb, Unread)> {
     let info = src.info();
     let lv = info.levels.get(level)?;
     let (w, h) = (lv.width.min(max) as u32, lv.height.min(max) as u32);
     let (cols, rows) = info.tile_grid(level as u32)?;
     let mut out = vec![255u8; (w as usize) * (h as usize) * 3];
+    let mut unread = Unread::default();
     for row in 0..rows {
         for col in 0..cols {
             let key = TileKey::new(level as u32, col, row);
@@ -448,12 +478,16 @@ fn stitch(src: &dyn TileSource, level: usize, max: u64) -> Option<Rgb> {
             if x0 >= u64::from(w) || y0 >= u64::from(h) {
                 continue;
             }
-            let Some(t) = pollster::block_on(src.tile(key))
-                .ok()
-                .as_ref()
-                .and_then(tile_rgb)
-            else {
-                continue;
+            unread.of += 1;
+            let t = match read_rgb(src, key) {
+                Ok(t) => t,
+                Err(why) => {
+                    unread.tiles += 1;
+                    if unread.tiles == 1 {
+                        unread.why = why;
+                    }
+                    continue;
+                }
             };
             for ty in 0..t.height {
                 let y = y0 + u64::from(ty);
@@ -467,16 +501,25 @@ fn stitch(src: &dyn TileSource, level: usize, max: u64) -> Option<Rgb> {
             }
         }
     }
-    Some(Rgb {
+    let img = Rgb {
         width: w,
         height: h,
         pixels: out,
-    })
+    };
+    Some((img, unread))
 }
 
 /// A part of one level of an RGB slide: `w` x `h` pixels from `(x, y)`,
-/// which may lie past the slide's edge. White where there is no tile.
-pub fn region(src: &dyn TileSource, level: usize, x: i64, y: i64, w: u32, h: u32) -> Rgb {
+/// which may lie past the slide's edge, where it is white. An error when a
+/// tile can't be read.
+pub fn region(
+    src: &dyn TileSource,
+    level: usize,
+    x: i64,
+    y: i64,
+    w: u32,
+    h: u32,
+) -> Result<Rgb, String> {
     let info = src.info();
     let (wi, hi) = (i64::from(w), i64::from(h));
     let mut out = vec![255u8; w as usize * h as usize * 3];
@@ -486,7 +529,7 @@ pub fn region(src: &dyn TileSource, level: usize, x: i64, y: i64, w: u32, h: u32
         pixels,
     };
     let Some((cols, rows)) = info.tile_grid(level as u32) else {
-        return blank(out);
+        return Ok(blank(out));
     };
     let side = i64::from(info.tile_size.max(1));
     let range = |from: i64, len: i64, n: u64| {
@@ -504,13 +547,7 @@ pub fn region(src: &dyn TileSource, level: usize, x: i64, y: i64, w: u32, h: u32
             let Some((tx, ty, _, _)) = info.tile_bounds(key) else {
                 continue;
             };
-            let Some(t) = pollster::block_on(src.tile(key))
-                .ok()
-                .as_ref()
-                .and_then(tile_rgb)
-            else {
-                continue;
-            };
+            let t = read_rgb(src, key)?;
             let (dx, dy) = (tx as i64 - x, ty as i64 - y);
             let (x0, x1) = (dx.max(0), (dx + i64::from(t.width)).min(wi));
             if x1 <= x0 {
@@ -524,7 +561,7 @@ pub fn region(src: &dyn TileSource, level: usize, x: i64, y: i64, w: u32, h: u32
             }
         }
     }
-    blank(out)
+    Ok(blank(out))
 }
 
 /// Largest side [`at_resolution`] reads.
@@ -565,7 +602,8 @@ pub fn at_resolution(src: &dyn TileSource, um_per_px: f64) -> Result<(Rgb, f64),
             "at {um_per_px} µm the slide is {ow} x {oh} pixels; use a coarser resolution (at most {RESOLUTION_MAX} on a side)"
         ));
     }
-    let img = stitch(src, level, u64::MAX).ok_or("could not read the slide")?;
+    let (img, unread) = stitch(src, level, u64::MAX).ok_or("could not read the slide")?;
+    unread.none()?;
     Ok((shrink(&img, k), downs[level] * f64::from(k)))
 }
 

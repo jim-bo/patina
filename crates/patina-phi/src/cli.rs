@@ -269,7 +269,7 @@ fn run_images(slides: &[PathBuf], out: Option<&std::path::Path>) -> i32 {
                 Some((n.clone(), crate::images::tile_rgb(&t)?))
             })
             .collect();
-        if let Some((o, _)) = crate::images::overview(src.as_ref()) {
+        if let Some((o, _, _)) = crate::images::overview(src.as_ref()) {
             imgs.push(("overview".into(), o));
         }
         for (name, img) in imgs {

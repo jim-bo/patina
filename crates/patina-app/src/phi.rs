@@ -222,8 +222,8 @@ pub fn qc_one(
     };
     json!({
         "slide": s.id,
-        "tissue_mm2": r.tissue_mm2,
-        "usable_mm2": r.usable_mm2,
+        "tissue_mm2": r.mm2(r.tissue_mm2),
+        "usable_mm2": r.mm2(r.usable_mm2),
         "blur": r.blur,
         "fold": r.fold,
         "pen": r.pen,
@@ -234,7 +234,7 @@ pub fn qc_one(
         "pen_marks": r.pen_marks,
         "tissue_parts": r.tissue.len(),
         "ignored_parts": r.ignored.len(),
-        "ignored_mm2": r.ignored_mm2,
+        "ignored_mm2": r.mm2(r.ignored_mm2),
         "min_part_mm2": r.min_part_mm2,
         // What it did to the slide's annotations (N23).
         "annotations": {

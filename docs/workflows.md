@@ -250,6 +250,8 @@ ask for a rescan or exclude it.
    `QC pen`), brightness, contrast, mean stain colour and the number of pen
    marks. Brightness, contrast, colour and focus are judged on the stained
    tissue only, because pale fat has none to judge.
+   A slide that states no pixel size has no area in mm²: the pairs say
+   `no pixel size`, and the next step sends the slide to the reviewer.
 2. **Within limits?** (gate): at least `min_tissue_mm2` of tissue (1 mm²
    unless the run's settings say otherwise). **In focus?** (gate): at most
    `max_blur` of the tissue out of focus (0.3). A slide outside a limit is

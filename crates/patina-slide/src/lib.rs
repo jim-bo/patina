@@ -92,6 +92,12 @@ pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
         }
         return Ok(Arc::new(ome));
     }
+    // wsi-rs can't decode these.
+    if ome_tiff::lacks_huffman_tables(path)
+        && let Ok(slide) = OmeTiffSlide::open(path)
+    {
+        return Ok(Arc::new(slide));
+    }
     WsiSlide::open(path)
         .map(|w| Arc::new(w) as Arc<dyn TileSource>)
         .map_err(|e| damaged(path, e))

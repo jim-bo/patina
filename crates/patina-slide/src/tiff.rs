@@ -832,6 +832,31 @@ impl Tiff {
         Ok(img)
     }
 
+    /// Whether tiles of this image leave out their Huffman tables, and the
+    /// file's shared tables have none either: the standard ones are meant,
+    /// which not every reader puts in. The first tile may well have them, so
+    /// the second is looked at.
+    pub fn tiles_lack_huffman_tables(&self, img: &Image) -> bool {
+        const HEAD: u64 = 4096;
+        if img.compression != 7 || !img.tiled {
+            return false;
+        }
+        // Tables alone never reach a picture; a scan after them would.
+        if let Some(t) = img.jpeg_tables.as_ref().filter(|t| t.len() > 4) {
+            let mut t = t[..t.len() - 2].to_vec();
+            t.extend([0xFF, 0xDA, 0, 2]);
+            if !lacks_huffman_tables(&t) {
+                return false;
+            }
+        }
+        let i = 1.min(img.offsets.len().saturating_sub(1));
+        let (Some(&off), Some(&len)) = (img.offsets.get(i), img.byte_counts.get(i)) else {
+            return false;
+        };
+        self.read_at(off, len.min(HEAD) as usize)
+            .is_ok_and(|head| lacks_huffman_tables(&head))
+    }
+
     /// Read and decode one chunk. The result holds `rows_in_chunk(cy)` rows
     /// of `chunk_row_bytes()` each, samples little-endian.
     pub fn read_chunk(&self, img: &Image, cx: u64, cy: u64, sample: u16) -> Result<Vec<u8>> {
@@ -1016,6 +1041,13 @@ fn restart_chunk(header: &mut [u8]) -> Option<(u64, u64)> {
 /// out of both the tile and the TIFF's shared tables: the smaller levels of
 /// the TIGER challenge's slides are stored so.
 fn add_huffman_tables(data: &mut Vec<u8>) {
+    if lacks_huffman_tables(data) {
+        data.splice(2..2, standard_huffman_tables());
+    }
+}
+
+/// Whether a baseline JPEG gets to its picture without defining a table.
+fn lacks_huffman_tables(data: &[u8]) -> bool {
     let mut i = 2; // after SOI
     while i + 4 <= data.len() && data[i] == 0xFF {
         match data[i + 1] {
@@ -1025,16 +1057,14 @@ fn add_huffman_tables(data: &mut Vec<u8>) {
             }
             // DHT: it brings its own. SOF1 and up: not the baseline mode
             // the standard tables are for.
-            0xC1..=0xCF => return,
+            0xC1..=0xCF => return false,
             // SOS: the picture starts, and no table was defined.
-            0xDA => {
-                data.splice(2..2, standard_huffman_tables());
-                return;
-            }
+            0xDA => return true,
             _ => {}
         }
         i += 2 + usize::from(u16::from_be_bytes([data[i + 2], data[i + 3]]));
     }
+    false
 }
 
 /// The four tables of Annex K.3 as DHT segments.

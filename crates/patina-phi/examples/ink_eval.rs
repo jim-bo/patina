@@ -87,7 +87,7 @@ fn fetch(list: &Path, cache: &Path) -> Result<(), String> {
 fn fetch_one(key: &str, cache: &Path, name: &str) -> Result<f64, String> {
     let src = patina_slide::open(Path::new(&url(key))).map_err(|e| e.to_string())?;
     let mpp = src.info().microns_per_pixel;
-    let (img, down) = patina_phi::images::overview(src.as_ref()).ok_or("no RGB overview")?;
+    let (img, down, _) = patina_phi::images::overview(src.as_ref()).ok_or("no RGB overview")?;
     let um = mpp.map(|m| m * down);
     let out = image::RgbImage::from_raw(img.width, img.height, img.pixels).ok_or("bad size")?;
     out.save(cache.join(format!("{name}.png")))

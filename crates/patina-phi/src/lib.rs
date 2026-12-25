@@ -348,6 +348,14 @@ fn add_images(items: &mut Vec<Item>, associated: &[String]) {
     }
 }
 
+/// The item for an overview that was not looked at, or not all of it.
+fn overview_unread() -> Item {
+    Item {
+        location: patina_core::phi_triage::OVERVIEW_UNREAD.into(),
+        value: ItemValue::Image,
+    }
+}
+
 /// Read the label, macro and other images (and the overview when asked):
 /// each image item is replaced by the text and barcodes found on it. An
 /// image that cannot be read, or whose text is unread for want of an OCR
@@ -364,6 +372,9 @@ fn read_images(
         return (regions, Vec::new());
     }
     let Ok(src) = patina_slide::open(path) else {
+        if opts.overview {
+            items.push(overview_unread());
+        }
         return (regions, Vec::new());
     };
     if unread {
@@ -442,8 +453,12 @@ fn read_images(
     }
     let mut specks = Vec::new();
     if opts.overview
-        && let Some((img, down)) = images::overview(src.as_ref())
+        && let Some((img, down, unread)) = images::overview(src.as_ref())
     {
+        if unread.tiles > 0 {
+            // Part of it was not looked at, which is not the same as clean.
+            items.push(overview_unread());
+        }
         // Writing on the slide is marker ink: find the ink, sort it by
         // size and shape (see `ink`), and read what is inside the marks
         // that could be writing. Specks go in the report only; pen marks
@@ -500,6 +515,9 @@ fn read_images(
         // handwriting under tissue, and a misread is worse than a look.
         let mpp = src.info().microns_per_pixel.unwrap_or(ink::ASSUMED_MPP);
         if let Some((img, down)) = images::channel_overview(src.as_ref()) {
+            if img.planes.iter().flatten().any(|v| v.is_nan()) {
+                items.push(overview_unread());
+            }
             engines.insert("multiplex-ink".into(), multiplex_ink::RULES.into());
             let (mut n_writing, mut n_ink) = (0, 0);
             for mark in multiplex_ink::ink_marks(&img, mpp * down) {
@@ -516,11 +534,7 @@ fn read_images(
                 *n += 1;
             }
         } else if src.info().channels.count() > 1 {
-            // Not looked at is not the same as clean.
-            items.push(Item {
-                location: "image/overview".into(),
-                value: ItemValue::Image,
-            });
+            items.push(overview_unread());
         }
     }
     (regions, specks)

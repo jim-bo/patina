@@ -390,6 +390,39 @@ fn jpeg_tiles_without_huffman_tables_read_with_the_standard_ones() {
     }
 }
 
+/// The same tiles read from a file on disk, where wsi-rs would take the
+/// slide (issue 587). As in the COBRA slides, the first tile of each level
+/// brings its tables and the others do not.
+#[test]
+fn a_local_file_without_huffman_tables_opens_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, bytes: Vec<u8>| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+    let whole = write("whole.tif", write_tiff_with(7, 6, |t| jpeg(&t)));
+    let n = std::cell::Cell::new(0);
+    let some = write_tiff_with(7, 6, |t| {
+        n.set(n.get() + 1);
+        if n.get() == 1 {
+            jpeg(&t)
+        } else {
+            without_huffman_tables(&jpeg(&t))
+        }
+    });
+    let slide = patina_slide::open(write("bare.tif", some)).unwrap();
+    let whole = OmeTiffSlide::open(&whole).unwrap();
+    let info = slide.info();
+    for level in 0..info.levels.len() as u32 {
+        let (cols, rows) = info.tile_grid(level).unwrap();
+        for key in (0..rows).flat_map(|r| (0..cols).map(move |c| TileKey::new(level, c, r))) {
+            let tile = pollster::block_on(slide.tile(key)).unwrap();
+            assert_eq!(rgba(&tile), rgba(&whole.read_tile(key).unwrap()), "{key:?}");
+        }
+    }
+}
+
 #[test]
 fn a_server_without_ranges_is_refused() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

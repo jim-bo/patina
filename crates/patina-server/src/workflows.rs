@@ -821,12 +821,12 @@ impl Server {
             "slide_qc",
             Some(project),
             Some(slide),
-            json!({ "tissue_mm2": r.tissue_mm2, "blur": r.blur, "pen_marks": r.pen_marks }),
+            json!({ "tissue_mm2": r.mm2(r.tissue_mm2), "blur": r.blur, "pen_marks": r.pen_marks }),
         ));
         Ok(json!({
             "slide": slide,
-            "tissue_mm2": r.tissue_mm2,
-            "usable_mm2": r.usable_mm2,
+            "tissue_mm2": r.mm2(r.tissue_mm2),
+            "usable_mm2": r.mm2(r.usable_mm2),
             "blur": r.blur,
             "pen_marks": r.pen_marks,
         }))

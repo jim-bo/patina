@@ -123,6 +123,19 @@ pub fn is_ome_tiff(path: &Path) -> bool {
     matches!(t.description(t.first_ifd()), Ok(Some(d)) if d.contains("<OME"))
 }
 
+/// A TIFF whose JPEG tiles leave out their Huffman tables, in any of its
+/// levels: the COBRA and TIGER slides (#311, #587).
+pub fn lacks_huffman_tables(path: &Path) -> bool {
+    let Ok(t) = Tiff::open(path) else {
+        return false;
+    };
+    t.ifd_offsets().is_ok_and(|ifds| {
+        ifds.iter()
+            .filter_map(|&off| t.image(off).ok())
+            .any(|img| t.tiles_lack_huffman_tables(&img))
+    })
+}
+
 impl OmeTiffSlide {
     pub fn open(path: &Path) -> Result<Self> {
         Self::from_tiff(Tiff::open(path)?)
