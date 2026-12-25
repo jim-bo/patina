@@ -136,6 +136,11 @@ pub struct Guide {
     pub phi_check: bool,
     /// The name of the slide open at the start.
     pub open: String,
+    /// What patina.bio needs to offer the demo in the browser
+    /// (`deploy/cloudflare/scripts/guides.py`).
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub web: Option<toml::Value>,
     pub steps: Vec<Step>,
 }
 
@@ -182,6 +187,11 @@ pub struct Step {
     /// What the person should see now. The guide waits for Next.
     #[serde(default)]
     pub see: String,
+    /// The step's keys that differ in the browser, where controls have
+    /// other names; `phone` in it holds those that differ on a phone.
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub web: Option<toml::Value>,
 }
 
 impl Step {

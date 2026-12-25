@@ -96,7 +96,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
 .bars { display: grid; gap: 6px; } .bars li { display: grid; grid-template-columns: 96px 1fr 34px; gap: 8px; align-items: center; font-size: 13px; } .bars i { height: 8px; background: var(--raise); border-radius: 3px; overflow: hidden; } .bars b { display: block; height: 100%; } .bars small { text-align: right; }
 .slides { display: grid; gap: 4px; } .slides li { display: flex; align-items: center; border-radius: 9px; } .slides li.now { background: var(--acc-bg); } .slides li > button:first-child { display: flex; align-items: center; gap: 11px; flex: 1; padding: 6px; text-align: left; border-radius: 9px; } .slides li:not(.now) > button:first-child:hover { background: var(--raise); }
 .slides img, .strip img { width: 54px; height: 54px; object-fit: cover; border-radius: 6px; flex: none; } .slides span, .strip span { display: grid; } .slides strong, .strip strong { font-weight: 600; overflow-wrap: anywhere; }
-.compare { display: grid; gap: 10px; } .compare label { display: grid; gap: 5px; color: var(--soft); font-size: 13px; } select { background: var(--raise); border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; color: var(--text); width: 100%; font-size: 14px; } .compare .seg { margin: 0; }
+.compare { display: grid; gap: 10px; } .compare label { display: grid; gap: 5px; color: var(--soft); font-size: 13px; } select { background: var(--raise); border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; color: var(--text); width: 100%; font-size: 14px; } .compare .seg { margin: 0; } .compare .seg button { flex: 1 1 auto; padding: 5px 6px; } .compare label.check { display: flex; }
 .axes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; } .axes label { display: grid; gap: 4px; color: var(--soft); font-size: 13px; }
 .plot { position: relative; background: #0a0b0c; border-radius: 8px; overflow: hidden; margin-bottom: 10px; } .plot canvas { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; } .plot i { position: absolute; border: 1.5px solid #fff; background: #ffffff1c; pointer-events: none; }
 .review { display: grid; gap: 14px; } .review strong { flex: 1; text-align: center; } .ask { font-size: 16px; line-height: 1.45; } .verdict { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .verdict button { min-height: 44px; background: var(--raise); border-radius: 8px; font-weight: 600; } .verdict button:hover { background: #373c40; } .verdict button[aria-pressed="true"] { background: var(--acc); color: #0c1a17; }
@@ -276,4 +276,22 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   @media (max-width: 1000px) { .both:not(.phone, .flips) .tasktabs button { padding: 8px 7px; } .both:not(.phone) .tasktabs svg { display: none; } .both:not(.phone, .flips) .where { max-width: clamp(110px, calc(50% - 190px), 288px); } }
   /* Between the two cards. */
   .both:not(.phone) .stage-tip { width: max-content; max-width: max(240px, calc(100% - 640px)); white-space: normal; text-align: center; }
+
+  /* A guided tour: the card keeps its room, so the slides stay put from step
+     to step. */
+  .tour { z-index: 11; left: 312px; right: 216px; bottom: 12px; max-width: 720px; height: 224px; display: flex; flex-direction: column; gap: 6px; padding: 8px 14px 10px; font-size: 15px; }
+  .tour h2 { font-size: 17px; margin: 2px 0 4px; } .tour .words { display: grid; gap: 6px; align-content: start; } .tour b { color: #fff; } .tour .todo { color: #ffd479; } .tour .todo b { color: #ffe3a6; }
+  .tour .steps i { height: 4px; } .tour a.quiet { text-decoration: none; } .tour a.solid { text-decoration: none; display: inline-flex; align-items: center; } .tour .line:last-child { min-height: 38px; flex-wrap: wrap; } .tour .does { border: 1px solid var(--line); color: var(--text); padding: 8px 12px; font-size: 14px; }
+  .tour.shut { flex-direction: row; align-items: center; height: auto; right: auto; padding: 11px 14px; gap: 8px; font-weight: 600; font-size: 14px; }
+  .touring:not(.phone) .stage { bottom: 248px; } .touring:not(.phone) .toasts { bottom: 260px; } .canvas:has(.tour) .filmstrip { display: none; }
+  .touring:not(.phone) .card.left { max-height: calc(100% - 82px); }
+  .tour-ring { position: absolute; z-index: 45; pointer-events: none; border: 3px solid #ffc53d; box-shadow: 0 0 0 3px #0008, 0 0 18px 4px #ffc53d80; animation: tour-ring 1.3s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .tour-ring { animation: none; } }
+  .phone .tour { left: 12px; right: 12px; top: 66px; bottom: auto; height: 262px; } .phone .tour.shut { height: auto; right: auto; } .phone .tour .solid, .phone .tour .quiet { min-height: 44px; }
+  .phone .tour .line:last-child { flex-wrap: nowrap; gap: 4px; } .phone .tour .line:last-child > * { padding: 0 10px; white-space: nowrap; }
+  .touring.phone .stage { top: 334px; bottom: 74px; }
+  /* Low enough to leave the upper slide in view. */
+  .both.touring.phone .sheet:is(.short, *) { max-height: 264px; }
 }
+
+@keyframes tour-ring { 50% { box-shadow: 0 0 0 3px #0008, 0 0 26px 9px #ffc53da0; } }

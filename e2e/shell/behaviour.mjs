@@ -798,7 +798,7 @@ const BEHAVIOURS = [
     title: "Compare has the slides, view and link it had when you left it",
     async play(t) {
       await t.compare();
-      await t.button("Each on its own").click();
+      await t.button("Unlinked").click();
       await t.button("Zoom in").click();
       await t.still();
       const before = await t.look();
@@ -808,7 +808,7 @@ const BEHAVIOURS = [
       await t.until("the right side is filled again", async () => (await t.look()).panes.join() === before.panes.join());
       await t.still();
       same(before.zooms, (await t.look()).zooms, "a side was zoomed");
-      same("true", await t.button("Each on its own").getAttribute("aria-pressed"), "Each on its own is not in use any more");
+      same("true", await t.button("Unlinked").getAttribute("aria-pressed"), "Unlinked is not in use any more");
     },
   },
   {
@@ -842,7 +842,7 @@ const BEHAVIOURS = [
     title: "panes move together only while they are linked",
     async play(t) {
       await t.compare();
-      for (const [how, moves] of [["Each on its own", false], ["Together", true]]) {
+      for (const [how, moves] of [["Unlinked", false], ["Linked", true]]) {
         await t.button(how).click();
         await t.still();
         const before = await t.look();

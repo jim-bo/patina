@@ -1,11 +1,13 @@
 schema = 1
 id = "alignment"
-title = "Line up an H&E with its multiplex image"
+title = "Register an H&E to multiplex immunofluorescence"
 area = "Registration"
-about = "The same piece of pancreas, stained and scanned twice. Patina lines the two up and says how far off it can be."
+about = "One pancreas section imaged by multiplex immunofluorescence (mIF) and by H&E. Register the two, read the registration error, and check it on the ductal epithelium."
 minutes = 2
 credit = "Pancreas: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. Cut out and compressed again."
 open = "Multiplex"
+# On patina.bio too, with what Register found prepared in advance.
+web = { prepared = "alignment.json" }
 
 [[slides]]
 file = "pancreas-multiplex.ome.tif"
@@ -16,66 +18,90 @@ file = "pancreas-he.ome.tif"
 name = "H&E"
 
 [[steps]]
-title = "One piece of tissue, two images"
+title = "One section, two stains"
 say = """
-This is a small piece of pancreas with fluorescent markers: nuclei, keratin 19 in the ducts, and collagen around them.
+Pancreas, multiplex immunofluorescence (mIF). DAPI (blue) marks nuclei, keratin 19 (green) the ductal epithelium, and collagen I (red) the stroma.
 
-The same piece was later stained with H&E and scanned again. To read the two together, Patina has to know which spot on one is which spot on the other."""
+The same section was also stained with H&E. Registering the two lets you read morphology and marker expression in the same cells."""
+
+[steps.web]
+say = "Pancreas, multiplex immunofluorescence (mIF): DAPI (blue) marks nuclei, keratin 19 (green) ductal epithelium, collagen I (red) stroma. The same section was also stained with H&E."
 
 [[steps]]
 title = "Open Compare"
-say = "Compare shows slides of a project side by side."
+say = "Compare shows two slides of a case side by side."
 do = "Press **Compare** at the top."
 click = ["Compare"]
 done = { "mode" = "compare" }
+
+[steps.web]
+do = "Press **Compare**."
+done = { "task" = "compare" }
 
 [[steps]]
 title = "Add the H&E"
 do = "Press **H&E** in the list of slides."
 click = ["H&E"]
 done = { "compare.panes.1.name" = { any = true } }
-see = "The H&E on the right. Find the large star-shaped duct in both: the H&E went into the scanner a quarter turn round, so nothing is in the same place."
+see = "The large duct with the stellate lumen is on both images, but the H&E was scanned at 90° to the mIF, so the two fields do not correspond yet."
+
+[steps.web]
+do = "Under **Compare with**, pick **H&E**."
+click = ["Compare with"]
+pick = "H&E"
 
 [[steps]]
-title = "Register them"
-say = "Patina looks for the same pattern of nuclei in both images, then checks its own answer at up to 120 places across the tissue."
+title = "Register the H&E to the mIF"
+say = "Registration matches the nuclei on both images, then measures the remaining error at up to 120 tissue patches."
 do = "Press **Register** and wait a few seconds."
 click = ["Register"]
 done = { "compare.last_run.state" = "done" }
-expect = { "compare.last_run.status" = "verified", "compare.last_run.error_um" = { max = 5.0 } }
-expect_say = "Patina should call this pair verified, and off by less than 5 µm."
-see = "A message at the bottom right: registered, off by at most a micron or so. A cell nucleus is about 6 µm wide, so that is good enough to compare single cells."
+expect = { "compare.last_run.status" = "verified", "compare.last_run.error_um" = { max = 5.0 }, "compare.link.mode" = "registered" }
+expect_say = "Patina should verify this registration, with a median error under 5 µm."
+see = "The H&E has been rotated into the orientation of the mIF, and the two now pan and zoom together. The median error is at most 0.5 µm, against a nuclear diameter of about 6 µm, so single cells can be compared."
+
+[steps.web]
+say = "Registration matches the nuclei on both images, then measures the remaining error."
+do = "Press **Register**. The result shown was computed in the desktop app."
+see = "The H&E is rotated to match, and both images now pan and zoom together. Median error is at most 0.5 µm; a nucleus is about 6 µm."
 
 [[steps]]
-title = "Move them together"
-say = "Now that Patina knows how the slides match, one can follow the other."
-do = "Open the **Move together** menu and choose **Registered by tissue**."
-click = ["Move together", "Registered by tissue"]
-done = { "compare.link.mode" = "registered" }
-
-[[steps]]
-title = "Go to the duct"
-do = "Point at the star-shaped duct on the left and scroll to zoom in."
+title = "Examine the duct"
+do = "Point at the duct on the left and scroll to zoom in."
 on_slide = { pane = 0, how = "zoom", at = [0.34, 0.545] }
 done = { "compare.panes.0.zoom" = { changed = true } }
-see = "The same duct on the right. The picture is still turned, because panes keep each slide the way it was scanned."
+see = "The same field on both. The keratin 19-positive layer on the mIF is the ductal epithelium on the H&E, and the collagen I around it is the periductal stroma. Drag either image and the other follows."
+
+[steps.web]
+phone = { do = "Pinch to zoom in on the duct, on the upper image.", see = "The same field on both: the keratin 19-positive layer is the ductal epithelium on the H&E. Drag either image and the other follows." }
 
 [[steps]]
-title = "Look through the lens"
-say = "The lens lays one slide over the other, turned to match."
+title = "Overlay with the lens"
+say = "The lens shows the registered H&E inside the mIF field."
 do = "Press **Lens**."
 click = ["Lens"]
 done = { "compare.lens" = { any = true } }
 
+[steps.web]
+phone = { title = "Overlay the H&E", say = "Draw the registered H&E over the mIF.", do = "Tick **Overlay the other slide**.", click = ["Overlay the other slide"], done = { "compare.overlay" = { any = true } } }
+
 [[steps]]
-title = "Judge it by eye"
-do = "Move the pointer slowly over the duct wall on the left, then press **Next**."
+title = "Check the registration"
+do = "Move the lens along the ductal epithelium, then press **Next**."
 on_slide = { pane = 0, how = "point", at = [0.34, 0.545], to = [0.44, 0.40] }
-see = "Lines that carry on across the edge of the circle: the duct wall, and the gaps around it. A step at the edge would mean the slides are not lined up there."
+see = "Epithelium and stroma should be continuous across the lens border. A step at the border means local misregistration."
+
+[steps.web]
+on_slide = { pane = 0, how = "point", at = [0.42, 0.53] }
+see = "epithelium and stroma that are continuous across the lens border. A step at the border means local misregistration."
+phone = { do = "Adjust **Opacity**, then press **Next**.", click = ["Opacity"], on_slide = false, see = "epithelium that stays in place from one stain to the other. A shift means local misregistration." }
 
 [[steps]]
-title = "That is a good match"
+title = "Registration confirmed"
 say = """
-You lined up two images of one section, saw how far off they can be, and checked it by eye.
+You registered an H&E to the mIF of the same section, read the registration error, and confirmed it against the tissue architecture.
 
-Next, try **The wrong slide**, where Patina should refuse."""
+Next, try **The wrong slide**, where registration should fail."""
+
+[steps.web]
+say = "You registered an H&E to mIF from the same section and confirmed it on the ductal epithelium. The desktop app does this with your own slides."

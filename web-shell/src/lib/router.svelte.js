@@ -15,6 +15,8 @@
 //                                       view-only site that shows them; N
 //                                       from 1. Its filters are in the query
 //                                       too: q, and a key per filter
+//   #/tours/ID                          a guided demo to click through, on a
+//                                       view-only site; goes to its slide
 //   #/work                              the cases handed to you
 //   #radiology=idc:UUID[&slice=N][&window=W,L] the same series, without
 //                                       saying which project it is in
@@ -30,6 +32,8 @@ export const route = $state({
   slice: null,
   window: null,
   dataset: null,
+  /// The guided demo asked for.
+  tour: null,
   page: 1,
   /// The catalog's query, as written.
   query: "",
@@ -102,9 +106,11 @@ function parse() {
     parts[2] === "studies" && parts[3] ? `study:${parts[3]}`
     : parts[2] === "scans" && parts[3] ? `idc:${parts[3]}`
     : route.slide ? q.get("with") : null;
+  // A demo's slides are a project too, whose page is the demo.
+  route.tour = parts[0] === "tours" ? (parts[1] ?? null) : route.project && !parts[2] ? (route.project.match(/^guide\.(.+)$/)?.[1] ?? null) : null;
   route.series = route.slide ? null : q.get("series");
   sliceOf(q);
-  route.name = route.slide || route.scan ? "viewer" : route.project ? "project" : ["projects", "work"].includes(parts[0]) ? parts[0] : "home";
+  route.name = route.slide || route.scan ? "viewer" : route.tour ? "tour" : route.project ? "project" : ["projects", "work"].includes(parts[0]) ? parts[0] : "home";
 }
 
 /// The dataset and page (from 1) behind a catalog project's id, else null.
@@ -117,6 +123,7 @@ export const href = {
   home: () => "#/",
   projects: () => "#/projects",
   work: () => "#/work",
+  tour: (id) => `#/tours/${encodeURIComponent(id)}`,
   catalog: (dataset, page = 1) =>
     dataset ? `#/catalog/${encodeURIComponent(dataset)}${page > 1 ? `?page=${page}` : ""}` : `#/catalog${datasetFilters ? `?${datasetFilters}` : ""}`,
   catalogSlide: (dataset, page, image) => `#/projects/catalog.${dataset}.${page - 1}/slides/${image}`,
@@ -206,7 +213,7 @@ function seen() {
   shown = { image: image(), address: location.pathname + location.search + location.hash };
   if (route.name === "viewer") left.viewer = location.hash;
   if (route.name === "catalog") left.catalog = location.hash;
-  if (route.project && !catalogPage(route.project)) left.project = href.project(route.project);
+  if (route.project && !catalogPage(route.project) && !route.project.startsWith("guide.")) left.project = href.project(route.project);
 }
 parse();
 seen();

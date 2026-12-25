@@ -7,11 +7,19 @@ The words come from the demos themselves (guides/*.toml) and the videos from
 the recordings in docs/img (docs/guided-demos.md, "Record one"), so a changed
 demo changes the page. Needs ffmpeg, unless --no-video. Videos already in the
 folder are kept when they were made from the same recording.
+
+A demo with a `web` table can also be clicked through in the browser viewer
+(web-shell/src/lib/tour.svelte.js). For those it writes tours/ (the steps, with
+what the Mac app found prepared in advance) and packs/ (the slides' tiles),
+from guides/web/, which guides/make-web.py makes.
 """
 
 import hashlib
 import html
+import json
 import re
+import shutil
+import struct
 import subprocess
 import sys
 import tomllib
@@ -48,14 +56,60 @@ def step(s):
     return f"<li>{''.join(parts)}</li>"
 
 
+def web_step(s):
+    """A step as the browser takes it, with its `web` keys in place of the app's."""
+    s = {**s, **s.get("web", {})}
+    s.pop("web", None)
+    s.pop("command", None)
+    return s
+
+
+def header(pack):
+    """A tile pack's header (crates/patina-server/src/packs.rs)."""
+    with pack.open("rb") as f:
+        assert f.read(4) == b"PTP1", f"{pack} is not a tile pack"
+        return json.loads(f.read(struct.unpack("<I", f.read(4))[0]))
+
+
+def tours(demos, out):
+    """What the browser viewer needs to walk someone through a demo."""
+    web = ROOT / "guides/web"
+    files, packs = out / "tours", out / "packs"
+    for folder in (files, packs):
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+    made = json.loads((web / "slides.json").read_text())
+    listed = {s["name"]: s["sha256"] for s in tomllib.loads((ROOT / "guides/slides/index.toml").read_text())["slides"]}
+    index, images = [], set()
+    for d in (demos[i] for _, _, ids in ORDER for i in ids if demos[i].get("web")):
+        slides = []
+        for s in d["slides"]:
+            pack = made.get(s["file"])
+            if not pack or pack["sha256"] != listed[s["file"]]:
+                sys.exit(f"guides/web has no pack of {s['file']} as it is now: run guides/make-web.py")
+            file = web / f"{pack['image']}.pack"
+            full = header(file)["info"]["levels"][0]
+            slides.append({"image": pack["image"], "name": s["name"], "size": [full["width"], full["height"]]})
+            images.add(pack["image"])
+            shutil.copy(file, packs)
+        about = {k: d[k] for k in ("id", "title", "area", "about", "minutes")}
+        index.append(about)
+        prepared = json.loads((web / d["web"]["prepared"]).read_text())
+        tour = {**about, "credit": d["credit"], "open": d["open"], "project": f"guide.{d['id']}", "slides": slides, "steps": [web_step(s) for s in d["steps"]], **prepared}
+        (files / f"{d['id']}.json").write_text(json.dumps(tour, ensure_ascii=False))
+    (files / "index.json").write_text(json.dumps(index, ensure_ascii=False))
+    (files / "images.json").write_text(json.dumps(sorted(images)))
+
+
 def demo(d):
     i, title = d["id"], html.escape(d["title"])
     note = f'<p class="note">{html.escape(NOTES[i])}</p>' if i in NOTES else ""
+    go = f'<p><a class="btn" href="/app/#/tours/{i}">Try it yourself</a></p>' if d.get("web") else ""
     return f"""
 <article id="{i}">
   <video controls muted playsinline preload="none" width="1280" height="800" poster="{i}.jpg" aria-label="Recording: {title}"><source src="{i}.mp4" type="video/mp4">Your browser can't play this video. <a href="{i}.mp4">Download it</a>.</video>
   <h3>{title}</h3>
-  <p>{html.escape(d["about"])}</p>{note}
+  <p>{html.escape(d["about"])}</p>{go}{note}
   <details><summary>Read the steps</summary><ol>{"".join(step(s) for s in d["steps"])}</ol></details>
   <p class="credit">{html.escape(d["credit"])}</p>
 </article>"""
@@ -100,6 +154,7 @@ def main():
     if "--no-video" not in sys.argv:
         with ThreadPoolExecutor(2) as pool:
             list(pool.map(lambda i: video(i, out), listed))
+    tours(demos, out)
     (out / "index.html").write_text(page(demos))
 
 

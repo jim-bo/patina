@@ -258,7 +258,7 @@ impl RegistrationRecord {
             RegistrationStatus::Verified => match self.verified_error_um() {
                 Some((e, p90)) => {
                     let level = if e <= 5.0 {
-                        "cell level"
+                        "single-cell level"
                     } else if e <= 30.0 {
                         "a few cells"
                     } else {
@@ -266,13 +266,17 @@ impl RegistrationRecord {
                     };
                     if let Some(c) = self.checked() {
                         return format!(
-                            "±{e:.1} µm at {} check points (worst {:.1} µm), {level}",
+                            "median error {e:.1} µm at {} check points (largest {:.1} µm), {level}",
                             c.count, c.worst_um
                         );
                     }
                     match p90 {
-                        Some(p) => format!("±{e:.1} µm (p90 {p:.1} µm), {level}"),
-                        None => format!("±{e:.1} µm in half the tissue, the rest unknown, {level}"),
+                        Some(p) => {
+                            format!("median error ≤{e:.1} µm (90th percentile ≤{p:.1} µm), {level}")
+                        }
+                        None => format!(
+                            "median error ≤{e:.1} µm, 90th percentile not established, {level}"
+                        ),
                     }
                 }
                 None => "checked, but the slides have no pixel size".into(),
@@ -1902,7 +1906,7 @@ mod tests {
         let new = registration(json!({"status": "verified"}), Some(12.0));
         assert_eq!(
             new.trust(),
-            "±12.0 µm in half the tissue, the rest unknown, a few cells"
+            "median error ≤12.0 µm, 90th percentile not established, a few cells"
         );
         let new = registration(
             json!({"status": "not_verified", "error_before_warp": 0.6}),
@@ -1943,7 +1947,7 @@ mod tests {
         assert_eq!(warp.verified_error_um(), Some((2.0, Some(3.0))));
         assert_eq!(
             warp.trust(),
-            "±2.0 µm at 6 check points (worst 3.0 µm), cell level"
+            "median error 2.0 µm at 6 check points (largest 3.0 µm), single-cell level"
         );
         // The same points saved the other way round say the same.
         warp.measure_at(Some(&off(6).towards("b")), Some(0.5));
