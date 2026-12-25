@@ -102,7 +102,8 @@ fn answer(h: &mut Harness<'_, ViewerApp>, date: &str) {
 }
 
 /// A library project of synthetic slides: (case, slide file) pairs, all
-/// flagged by the PHI check. Returns slide names to ids.
+/// flagged by the PHI check. An empty case leaves the slide without one.
+/// Returns slide names to ids.
 fn project(
     h: &mut Harness<'_, ViewerApp>,
     files: &std::path::Path,
@@ -138,11 +139,13 @@ fn project(
             .find(|(n, _)| n.starts_with(file.trim_end_matches(".svs")))
             .map(|(_, id)| id.clone())
             .unwrap_or_else(|| panic!("no slide for {file}: {list}"));
-        run(
-            h,
-            "project.set-metadata",
-            json!({ "slides": [id], "source": "user", "pairs": {"Case": case} }),
-        );
+        if !case.is_empty() {
+            run(
+                h,
+                "project.set-metadata",
+                json!({ "slides": [id], "source": "user", "pairs": {"Case": case} }),
+            );
+        }
         run(
             h,
             "project.set-metadata",
@@ -427,6 +430,32 @@ fn review_mode_walks_the_cases_on_this_computer() {
     assert_eq!(c["done"], 5, "{w}");
     assert_eq!(c["second_look"], 0, "{w}");
     assert!(h.query_by_label("My work").is_some());
+}
+
+/// A slide with no case of its own goes by its name for both: the bar said
+/// "Signed off s1 s1 · opened s2 s2" (issue 538).
+#[test]
+fn a_slide_with_no_case_is_named_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let mut h = harness(&dir.path().join("config"));
+    settle(&mut h);
+    project(
+        &mut h,
+        files.path(),
+        "Alone",
+        &[("", "s1.svs"), ("", "s2.svs")],
+    );
+    run(&mut h, "work.list", json!({}));
+    h.query_all_by_label("Continue").next().unwrap().click();
+    settle(&mut h);
+    answer(&mut h, "strip");
+    h.get_by_label("Sign off").click();
+    settle(&mut h);
+    let p = position(&mut h);
+    let moved = p["moved"]["text"].as_str().unwrap();
+    assert_eq!(moved.matches("s1").count(), 1, "{moved}");
+    assert_eq!(moved.matches("s2").count(), 1, "{moved}");
 }
 
 /// A slide sent for a second look but never checked: the sheet offers the
