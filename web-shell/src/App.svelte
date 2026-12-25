@@ -26,8 +26,11 @@
   let menuOpen = $state(false);
 
   const ready = $derived(session.stage === "ready");
+  // A browser with WebMCP gets it at once: the viewer holds the tools its
+  // agent is offered, so without it there would be none before a slide.
+  const forAgent = !!document.modelContext && !navigator.connection?.saveData;
   $effect(() => {
-    if (ready && route.name === "viewer") viewerMounted = true;
+    if (ready && (forAgent || route.name === "viewer")) viewerMounted = true;
   });
 
   // Where an agent went, with the person's leave: the page goes along.
@@ -159,7 +162,7 @@
 
 {#if viewerMounted}
   <div class="viewer-host" hidden={!ready || route.name !== "viewer"}>
-    <Viewer projects={projects.list} />
+    <Viewer projects={projects.list} {forAgent} />
   </div>
   <AgentAsk />
 {/if}

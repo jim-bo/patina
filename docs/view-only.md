@@ -109,6 +109,26 @@ can change things. Links made for the classic viewer
 shell. `e2e/shell/view-only.mjs` checks all of this against a local copy of
 the site: a published snapshot served by the Worker itself.
 
+### A visitor's AI agent
+
+In a browser with [WebMCP](web.md#webmcp), a visitor's AI agent can use the
+site without signing in. It is offered what the visitor can do and nothing
+else: `find_slides` and `open_slide`, moving the view, channels and colours,
+the published annotations and cells, Compare, scans, `screenshot` and `wait`.
+The list is `VISITOR` in `crates/patina-app/src/mcp.rs`; a new command is left
+out until it is added there. The front page, which has no viewer, offers
+`find_slides` alone, and its answers link to the app.
+
+`find_slides` (`crates/patina-app/web/find.js`) searches the showcase, its
+scans and the data catalog's lists. `open_slide` opens what it found, after the
+same card as any agent's ([AI-4](design.md#agents)): the person presses **Go
+there** or **Keep following**.
+
+Chrome and Edge have WebMCP only as an origin trial: without the site's token,
+`document.modelContext` is missing and nothing is offered. To try it, start
+Chromium with `--enable-features=WebMCP`, or turn on
+`chrome://flags/#enable-webmcp-testing`.
+
 The quick look (`public/look/`, `/look/#PROJECT/SLIDE`), which the front
 page gave phones before the viewer had a phone layout, still answers its
 old links: a small pan-and-zoom viewer with

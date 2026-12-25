@@ -328,6 +328,10 @@
 </footer>
 
 <script type="module">
+// A browser with WebMCP: its agent can find something to open from here.
+if (document.modelContext) import("/app/find.js").then((f) => f.offer(document.modelContext)).catch(() => {});
+</script>
+<script type="module">
 import { QuickLook, imageId, isRgb, multiplexLook, channelCanvas, slideOverlay } from "./look/look.js";
 import { track, trackLooks, trackOnce } from "./track.js";
 {
