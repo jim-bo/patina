@@ -76,6 +76,15 @@ term = "Necrosis"
 code = "C36184"
 
 [[labels]]
+id = "epidermis"
+label = "Epidermis"
+kind = "region"
+color = "3a7bd5"
+system = "NCI Thesaurus"
+term = "Epidermis"
+code = "C12708"
+
+[[labels]]
 id = "healthy-breast-glands"
 label = "Healthy glands"
 kind = "region"

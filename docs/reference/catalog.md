@@ -221,6 +221,7 @@ id = "tumour-contours"          # lower case, digits and -; unique in the entry
 title = "Tumour contours"
 maker = "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists"
 role = "annotation"             # the lock rows that hold it, matched to slides by slide name
+files = ""                      # start of their path, when several layers have this role
 format = "asap-xml"             # asap-xml | geojson
 becomes = "annotations"         # the only kind yet (detections, overlays and tables come later)
 licence = ""                    # when it differs from the dataset's
@@ -839,8 +840,16 @@ the codestream applied its own colour transform; JPEG tiles of an image whose
 Photometric is RGB (Aperio "JPEG/RGB") are decoded without a colour
 transform, as libtiff does; levels Aperio rounded down (34018 / 4 = 8504) are
 found; and the pixel size comes from the Aperio description's `MPP` when the
-TIFF resolution tags have none. NDPI, MRXS and OME-Zarr do not stream yet:
+TIFF resolution tags have none. MRXS and OME-Zarr do not stream yet:
 download them.
+
+**Hamamatsu NDPI** keeps each level as one huge JPEG that starts afresh at
+restart markers, and lists where. Patina's reader takes each stretch between
+two markers as a tile of its own (4,096 x 8 pixels in GRAPE), so a view reads
+that part of the file only: 36 tiles at full resolution took 102 MB of a
+3.6 GB slide, because a row of tiles lies side by side in the file. The macro
+image comes too. Slides over 4 GB and slides without markers must be
+downloaded.
 
 **DICOM** streams as a series: a URL ending in `/` (an `s3://` folder) is
 listed, and its `.dcm` files become the pyramid levels (VOLUME) and the
@@ -932,7 +941,7 @@ overview levels differ because wsi-rs builds them another way.
   `patina catalog fetch` already.
 - **Other adapters**: GCS listing, plain HTTPS lists, Zenodo, IDC, GDC,
   Hugging Face (13c). `gs://` slides already stream; only listing is missing.
-- **Streaming other formats**: OME-Zarr over HTTP, NDPI.
+- **Streaming other formats**: OME-Zarr over HTTP, MRXS, NDPI over 4 GB.
 - **Scans in projects**: a scan opens from the catalog, but a project has no
   place for it yet.
 - **Clinical fields** (stage, diagnosis, age) are not in IDC's slide index;

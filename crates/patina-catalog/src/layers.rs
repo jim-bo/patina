@@ -44,6 +44,10 @@ pub struct Layer {
     /// The lock rows that hold the layer: this role, matched to slides by
     /// slide name.
     pub role: String,
+    /// Where the layer's files start, for an entry with several layers of one
+    /// role (`annotations/tumor/`); empty when the role says enough.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub files: String,
     /// A layer table naming each slide's file instead of the lock (see the
     /// module notes); empty when the files are in the lock.
     #[serde(default)]
@@ -132,6 +136,11 @@ impl Layer {
         format!("{entry}/{}", self.id)
     }
 
+    /// Whether a row of the lock is one of the layer's files.
+    pub fn has(&self, row: &LockRow) -> bool {
+        self.table.is_empty() && row.role == self.role && row.key.starts_with(&self.files)
+    }
+
     /// The layer's file for one slide: a row of the lock, or one made from
     /// the layer table.
     pub fn row_for(&self, lock: &Lock, slide: &str) -> Option<LockRow> {
@@ -139,7 +148,7 @@ impl Layer {
             return lock
                 .rows
                 .iter()
-                .find(|r| r.role == self.role && r.slide == slide)
+                .find(|r| self.has(r) && r.slide == slide)
                 .cloned();
         }
         let t = crate::table::layer_table(&self.table).ok()?;
@@ -246,11 +255,7 @@ impl Layer {
     /// files it has for them.
     pub fn covers(&self, lock: &Lock) -> (usize, u64) {
         let files: Vec<LockRow> = if self.table.is_empty() {
-            lock.rows
-                .iter()
-                .filter(|r| r.role == self.role)
-                .cloned()
-                .collect()
+            lock.rows.iter().filter(|r| self.has(r)).cloned().collect()
         } else {
             self.table_rows()
         };
@@ -420,8 +425,8 @@ pub fn read_asap(text: &str) -> Result<Vec<LayerShape>, String> {
     Ok(out)
 }
 
-/// GeoJSON features: geometry kept, the class (`classification.name`) as
-/// the group.
+/// GeoJSON features: geometry kept, the class as the group. QuPath writes it
+/// as `classification.name`, others as plain text in `class`.
 fn read_geojson(text: &str) -> Result<Vec<LayerShape>, String> {
     let v: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
     let features = match v["type"].as_str() {
@@ -434,7 +439,8 @@ fn read_geojson(text: &str) -> Result<Vec<LayerShape>, String> {
         .filter(|f| f["geometry"].is_object())
         .map(|f| LayerShape {
             name: f["properties"]["name"].as_str().map(str::to_owned),
-            group: patina_core::geojson::class_name(&f["properties"]["classification"]),
+            group: patina_core::geojson::class_name(&f["properties"]["classification"])
+                .or_else(|| f["properties"]["class"].as_str().map(str::to_owned)),
             geometry: f["geometry"].clone(),
         })
         .collect())
@@ -636,6 +642,48 @@ mod tests {
         );
         assert_eq!(s[2].group, None, "PartOfGroup None is no group");
         assert!(read_asap("<Other/>").unwrap_err().contains("not ASAP"));
+    }
+
+    /// COBRA keeps two kinds of outline for a slide in two files, and its
+    /// GeoJSON names the class in plain `class`.
+    #[test]
+    fn two_layers_of_one_role_keep_to_their_own_files() {
+        let e = crate::find(&crate::builtin(), "cobra-resections")
+            .unwrap()
+            .clone();
+        let o = |k: &str, size| crate::Object {
+            key: format!("packages/resections/{k}"),
+            size,
+            etag: String::new(),
+        };
+        let lock = crate::resolve_listing(
+            &e,
+            &crate::Listing {
+                objects: vec![
+                    o("images/ab12.tif", 1000),
+                    o("images/cd34.tif", 1000),
+                    o("annotations/epidermis/polygons/ab12.geojson", 30),
+                    o("annotations/tumor/masks/ab12.tif", 40),
+                    o("annotations/tumor/polygons/ab12.geojson", 20),
+                ],
+                ..Default::default()
+            },
+        );
+        for (layer, size, class) in [(0, 20, "tumor"), (1, 30, "epidermis")] {
+            let l = &e.layers[layer];
+            assert_eq!(l.row_for(&lock, "ab12").unwrap().size, size, "{}", l.id);
+            assert!(l.row_for(&lock, "cd34").is_none());
+            assert_eq!(l.covers(&lock), (1, size));
+            let text = json!({"type": "FeatureCollection", "features": [{
+                "type": "Feature", "properties": {"class": class},
+                "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [4, 0], [4, 4], [0, 0]]]}
+            }]});
+            let fc = l.features(&e, "ab12", &text.to_string()).unwrap();
+            let p = &fc["features"][0]["properties"];
+            assert_eq!(p["catalogLabel"]["published"], class, "{p}");
+            let shown = p["classification"]["name"].as_str().unwrap();
+            assert_eq!(shown.to_lowercase(), class);
+        }
     }
 
     #[test]

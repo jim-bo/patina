@@ -1,0 +1,25 @@
+# COBRA's published annotation labels on the resections: one label in each kind
+# of file, seen in 20 of the 196 pairs on 2026-12-25.
+# The format is described in docs/reference/mappings.md.
+schema = 1
+dataset = "cobra-resections@2026-12-25"
+
+[evidence.data]
+text = "COBRA dataset pages"
+url = "https://daangeijs.github.io/cobra/"
+
+[[labels]]
+layer = "tumour"
+source = "tumor"
+label = "tumor"
+fit = "narrower"
+meaning = "Basal cell carcinoma"
+evidence = ["data"]
+
+[[labels]]
+layer = "epidermis"
+source = "epidermis"
+label = "epidermis"
+fit = "exact"
+meaning = "The epidermis, the outer layer of the skin"
+evidence = ["data"]

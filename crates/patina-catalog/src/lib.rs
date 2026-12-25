@@ -598,7 +598,7 @@ pub(crate) fn fill(template: &str, vars: &BTreeMap<String, String>) -> String {
 /// File extensions `patina_slide` can stream (TIFF-based formats).
 pub fn streams(path: &str) -> bool {
     let p = path.to_ascii_lowercase();
-    [".tif", ".tiff", ".svs", ".btf", ".tf8"]
+    [".tif", ".tiff", ".svs", ".btf", ".tf8", ".ndpi"]
         .iter()
         .any(|e| p.ends_with(e))
 }
