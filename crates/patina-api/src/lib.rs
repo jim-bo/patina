@@ -841,6 +841,13 @@ pub trait Viewer {
         Err("slide QC is not available here".into())
     }
 
+    /// Slurm clusters reached over SSH, and what runs on them (see the
+    /// `cluster.*` commands).
+    fn clusters(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("clusters are not available here".into())
+    }
+
     /// Run a pixel classifier operation (`dialog`, `train`, `apply`,
     /// `list`, `delete`; see the `classify.*` commands).
     fn pixel_classifier(&mut self, op: &str, args: &Value) -> Result<Value, String> {

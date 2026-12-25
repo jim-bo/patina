@@ -283,7 +283,8 @@ auto-merge waits for. The tests run with
 [cargo-nextest](https://nexte.st), all crates side by side and each test in
 its own process; `cargo test` runs the same tests, more slowly. Orthanc,
 Slurm, MongoDB and PostgreSQL, which a few tests need, are installed while the tests
-compile (`scripts/ci-test-services.sh`). To run the tests of the records on a
+compile (`scripts/ci-test-services.sh`). `scripts/slurm-test-cluster.sh` sets up Slurm alone;
+with `PATINA_TEST_SLURM=1`, `--test launchers` and `--test clusters` (over SSH) use it. To run the tests of the records on a
 MongoDB of your own, which has to be a replica set, or on a PostgreSQL:
 
 ```sh

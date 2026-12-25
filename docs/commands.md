@@ -64,6 +64,21 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `classify.list` | List pixel classifiers | yes | yes |  | The pixel classifiers kept: name, classes, resolution, accuracy, examples per class, the pretrained model it learnt from, whether unapproved drafts were learnt from, and its score on held-out slides. |
 | `classify.delete` | Delete pixel classifier | yes |  |  | Delete a kept pixel classifier. Annotations it made stay. |
 
+## `cluster`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `cluster.dialog` | Clusters… | yes |  |  | Set up a Slurm cluster that this computer reaches over SSH, and follow what runs there. |
+| `cluster.list` | List clusters and their runs | yes | yes |  | The Slurm clusters set up on this computer, the detectors and encoders each has, and the runs given to them with the state of every slide. |
+| `cluster.set` | Set up a cluster | yes |  |  | Add a cluster or change one. Only a person can: the settings are commands that run on it. |
+| `cluster.remove` | Remove a cluster | yes |  |  | Forget a cluster and delete the key made for it. Nothing changes on the cluster. Only a person can. |
+| `cluster.make-key` | Make a key for a cluster | yes |  |  | Make a new SSH key pair for Patina and one cluster, and return the line to add to authorized_keys there. Only a person can. |
+| `cluster.test` | Test a cluster | yes |  |  | Sign in to a cluster and try what a run needs, in the background: Slurm, the folder, the options and the patina-server there. cluster.test-status has the outcome. |
+| `cluster.test-status` | How the test of a cluster went | yes | yes |  | Whether the test that cluster.test started is over, and what it found. |
+| `cluster.run` | Run on a cluster | yes |  |  | Run cell detection, slide QC or embedding on a Slurm cluster, as one job. Slides the cluster doesn't see are copied there and removed at the end. The results come back to the slides by themselves; follow it with cluster.list. |
+| `cluster.cancel` | Cancel a run on a cluster | yes |  |  | Stop a run and remove what it put on the cluster. Results that came back already stay. |
+| `cluster.retry` | Connect to clusters again | yes |  |  | Try again now to reach clusters with runs, also those that refused to let Patina in. |
+
 ## `compare`
 
 | Command | Label | Args | Read | Notes | What it does |

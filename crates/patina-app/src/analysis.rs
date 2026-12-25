@@ -1646,7 +1646,14 @@ pub struct DetectDraft {
     pub whole_slide: bool,
     /// Run on the server the slide is on, not this computer.
     pub on_server: bool,
+    /// Or on this cluster.
+    pub cluster: Option<String>,
+    /// On a cluster: every selected slide, not only the open one.
+    pub selected: bool,
 }
+
+/// A cluster by name, with its detectors once it was tested.
+pub type ClusterChoice = (String, Option<Vec<Arc<dyn Detector>>>);
 
 /// Whether a detector takes Cellpose's settings (a cell diameter) rather
 /// than StarDist's.
@@ -1669,6 +1676,8 @@ impl DetectDraft {
             flow_threshold: 0.4,
             whole_slide: false,
             on_server: false,
+            cluster: None,
+            selected: false,
         };
         if let Some(d) = d {
             draft.defaults_from(d.as_ref(), channels);
@@ -1724,12 +1733,14 @@ impl DetectDraft {
 }
 
 /// The cell detection window. Returns the draft to keep (None when closed)
-/// and a command to run.
+/// and a command to run. `clusters`: those set up, and how many slides are
+/// selected, which one can take together.
 pub fn dialog(
     ctx: &egui::Context,
     mut d: DetectDraft,
     local: &[Arc<dyn Detector>],
     server: Option<(&str, &[Arc<dyn Detector>])>,
+    (clusters, selected): (&[ClusterChoice], usize),
     channels: &[String],
     region: Result<String, String>,
 ) -> (Option<DetectDraft>, Option<Edit>) {
@@ -1758,8 +1769,50 @@ pub fn dialog(
                 }
                 ui.separator();
             }
-            let detectors = match server {
-                Some((_, list)) if d.on_server => list,
+            if !clusters.is_empty() {
+                let before = d.cluster.clone();
+                ui.horizontal(|ui| {
+                    let label = ui.label("Run on");
+                    egui::ComboBox::from_id_salt("run-on-cluster")
+                        .selected_text(d.cluster.as_deref().unwrap_or("This computer"))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut d.cluster, None, "This computer");
+                            for (name, _) in clusters {
+                                ui.selectable_value(&mut d.cluster, Some(name.clone()), name)
+                                    .on_hover_text("A Slurm job there; the cells come back here");
+                            }
+                        })
+                        .response
+                        .labelled_by(label.id);
+                });
+                if before != d.cluster {
+                    let there = clusters.iter().find(|c| Some(&c.0) == d.cluster.as_ref());
+                    let list = match there {
+                        Some((_, l)) => l.as_deref().unwrap_or_default(),
+                        None => local,
+                    };
+                    if let Some(x) =
+                        pick_detector(list, channels.len() > 1).or_else(|| list.first().cloned())
+                    {
+                        d.detector = x.id().to_owned();
+                        d.defaults_from(x.as_ref(), channels);
+                    }
+                }
+                ui.separator();
+            }
+            let there = clusters.iter().find(|c| Some(&c.0) == d.cluster.as_ref());
+            if let Some((name, None)) = there {
+                ui.label(format!(
+                    "Test the connection to {name} first, to see its models."
+                ));
+                if ui.button("Clusters…").clicked() {
+                    run = Some(("cluster.dialog", json!({})));
+                }
+                return;
+            }
+            let detectors = match (server, there) {
+                (_, Some((_, Some(list)))) => &list[..],
+                (Some((_, list)), _) if d.on_server => list,
                 _ => local,
             };
             if detectors.is_empty() && d.on_server {
@@ -1816,8 +1869,19 @@ pub fn dialog(
                     }
                 });
             ui.separator();
-            ui.checkbox(&mut d.whole_slide, "Whole slide");
+            let many = there.is_some() && selected > 1;
+            if many {
+                ui.checkbox(
+                    &mut d.selected,
+                    format!("The {selected} selected slides, each as a whole"),
+                );
+            }
+            let many = many && d.selected;
+            if !many {
+                ui.checkbox(&mut d.whole_slide, "Whole slide");
+            }
             let ok = match (&region, d.whole_slide) {
+                _ if many => true,
                 (_, true) => {
                     ui.weak("Runs over every tile of the slide; this can take a while.");
                     true
@@ -1875,6 +1939,17 @@ pub fn dialog(
                 }
                 if server.is_some() {
                     args["on"] = json!(if d.on_server { "server" } else { "local" });
+                }
+                if let Some((name, _)) = there {
+                    args["cluster"] = json!(name);
+                    args["step"] = json!("detect");
+                    if many {
+                        // The selection itself: `cluster.run` reads the open
+                        // slide otherwise.
+                        args["selected"] = json!(true);
+                    }
+                    run = Some(("cluster.run", args));
+                    return;
                 }
                 run = Some(("analysis.detect", args));
             }
