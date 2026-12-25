@@ -242,6 +242,15 @@ fn type_size(typ: u16) -> Option<u64> {
     })
 }
 
+/// Whether an image this many pixels wide could be of a slide, at `mpp`
+/// microns per pixel. Some converters write a placeholder resolution (10
+/// pixels per mm), which makes a section metres wide; no scale is better
+/// than that one.
+pub(crate) fn fits_glass(mpp: f64, width: u64) -> bool {
+    const WIDEST_UM: f64 = 300_000.0;
+    mpp * width as f64 <= WIDEST_UM
+}
+
 impl Tiff {
     pub fn open(path: &Path) -> Result<Self> {
         Self::from_source(Arc::new(FileSource::open(path)?))
@@ -643,6 +652,10 @@ impl Tiff {
     /// give a plausible pixel size.
     pub fn mpp(&self, off: u64) -> Result<Option<f64>> {
         let tags = self.read_tags(off)?;
+        let width = match tags.get(&IMAGE_WIDTH) {
+            Some(Value::Ints(v)) => v.first().copied().unwrap_or(0),
+            _ => 0,
+        };
         let unit_um = match tags.get(&RESOLUTION_UNIT) {
             Some(Value::Ints(v)) if v.first() == Some(&3) => 10_000.0,
             Some(Value::Ints(v)) if v.first() == Some(&1) => return Ok(None),
@@ -653,7 +666,8 @@ impl Tiff {
                 .first()
                 .filter(|&&r| r > 0.0)
                 .map(|r| unit_um / r)
-                .filter(|m| (0.01..=100.0).contains(m)),
+                .filter(|m| (0.01..=100.0).contains(m))
+                .filter(|&m| fits_glass(m, width)),
             _ => None,
         })
     }
@@ -1302,6 +1316,14 @@ fn undo_float_predictor(buf: &mut [u8], img: &Image, row_bytes: usize) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_placeholder_resolution_is_not_a_scale() {
+        // Some of ACROBAT's files say 100 pixels per cm: 39,360 pixels, 3.9 m wide.
+        assert!(!fits_glass(100.0, 39_360));
+        assert!(fits_glass(0.22, 300_000));
+        assert!(fits_glass(20.0, 4_000));
+    }
 
     #[test]
     fn jpeg_rgb_marking_renames_frame_and_scan_ids() {

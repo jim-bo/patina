@@ -63,7 +63,8 @@ impl WsiSlide {
             .properties
             .get("openslide.mpp-x")
             .and_then(|v| v.trim().parse::<f64>().ok())
-            .filter(|v| v.is_finite() && *v > 0.0);
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .filter(|&v| crate::tiff::fits_glass(v, levels[0].width));
         let vendor = ds.properties.get("openslide.vendor").map(str::to_owned);
         let mut associated: Vec<String> = ds.associated_images.keys().cloned().collect();
         associated.sort();
