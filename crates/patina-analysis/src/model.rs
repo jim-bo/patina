@@ -19,6 +19,8 @@ pub enum InputKind {
     /// channel of a fluorescence slide.
     #[serde(rename = "cyto_nuclear")]
     CytoNuclear,
+    /// The channels of a fluorescence slide that the card names.
+    Fluorescence,
 }
 
 /// How a model's weights file is stored, which says how Patina builds the
@@ -107,6 +109,12 @@ pub struct ModelCard {
     /// recipe, its settings and scores (`training/train_dino.py`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub training: Option<serde_json::Value>,
+    /// The channels a network for fluorescence slides reads, and the mean and
+    /// standard deviation of each, where 1 is the channel's `white`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fluorescence: Option<crate::fluorescence::Fluorescence>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spread: Vec<[f64; 2]>,
     /// Folder the card was read from; not stored.
     #[serde(skip)]
     pub dir: PathBuf,

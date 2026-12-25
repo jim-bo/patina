@@ -37,6 +37,7 @@ pub mod dinov2;
 pub mod embed;
 mod empty;
 pub mod fetch;
+pub mod fluorescence;
 pub mod hdf5;
 pub mod image;
 pub mod measure;

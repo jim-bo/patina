@@ -5,7 +5,7 @@ training program, and takes the trained network back as an
 [encoder](compute.md#embedding-slides). The training itself is a Python program
 with PyTorch: yours, a published recipe, or the small one that comes with Patina.
 
-It runs on one machine or on several of a Slurm cluster, on brightfield slides, by
+It runs on one machine or on several of a Slurm cluster, on brightfield and fluorescence slides, by
 commands. Starting it from the server, or in a cloud, comes later.
 
 ## 1. Freeze a training set
@@ -38,6 +38,13 @@ patina-server training-set --slides list.csv --out set.json --storage storage.to
   does. Levels of a slide count as its tiles do, so `balance="tiles"` draws each level of each
   slide equally often. A place is kept when more than 60% of it is stained by that
   recipe's rule of colour, which is made for haematoxylin and eosin (H&E): use it for H&E slides only.
+- **`--channels "DAPI=200,CD8=200"`** is for fluorescence slides: the channels the network is given, in
+  this order, by the names the slides have, and the intensity of each that counts as full. What is
+  brighter is cut off there. `--subtract Autofluorescence` takes a channel away from each of them first.
+  Slides without one of the channels are left out, and named. Tiles are then chosen by brightness, as
+  [AdvDINO](https://arxiv.org/abs/2508.04955) does: the mean of a tile is above Otsu's threshold for the slide in at least one
+  channel, and next to nothing in none. `--min-tissue` has no part in it. The set also holds each
+  channel's mean and standard deviation over up to 4,096 of its tiles.
 - **The set has an id** that follows from what is in it. The same slides stored
   elsewhere are the same set. Patina refuses a set that was changed by hand.
 - **Its data tag** is the strictest of its slides'. A plain file whose `data` is
@@ -53,7 +60,7 @@ from patina_tiles import Tiles   # training/patina_tiles.py, needs numpy
 
 with Tiles("set.json", balance="groups", seed=1, start=step * batch) as tiles:
     for tile in tiles:
-        tile.pixels      # height x width x 3, or None with tile.error
+        tile.pixels      # height x width x 3 (or the set's channels), or None with tile.error
 ```
 
 - **Any slide Patina opens** can be read, at the set's microns per pixel, whatever
@@ -174,21 +181,34 @@ sbatch --nodes 1 --ntasks-per-node 8 --gpus-per-node h100:8 --cpus-per-task 12 \
 **Time.** The paper's run took about 40 hours on eight H100s for 137,500 steps of 384 tiles. That is 46
 tiles a second for each GPU. On processors of a cloud machine, reading them from TCGA slides on a local
 disk took 2.1 processors and the recipe's crops 1.8, so give each GPU at least 6, and more when
-slides come over a network. Other GPUs have not been tried; a network this large at 48 tiles each
-may not fit in 40 GB.
+slides come over a network. A network this large at 48 tiles each may not fit in 40 GB.
 
-**What was tried.** The recipe's code with a tiny network, on processors: on two machines of a test
-cluster, stopped by Slurm on the way, it ended with exactly the network of a run in one go
-(`scripts/openmidnight-test.sh`). In Patina, a random network of the recipe's kind gives its numbers
-to 0.000002. **Not tried: any GPU, the full-size network, the download of
-Meta's weights, and so whether the model gets as good as the
-published one.**
+**GPUs newer than the recipe.** Its attention library, xFormers 0.0.32, does not run on NVIDIA's Blackwell
+GPUs. `--plain-attention` uses PyTorch's own instead, which gives the same numbers but for rounding. It
+should not be needed on A100, H100 and H200, where neither has been tried.
+
+**What was tried.**
+
+- **The full-size network on one GPU**, an RTX PRO 6000 with 96 GB on Google Cloud, with
+  `--plain-attention`: 200 steps from Meta's weights, on three public slides. It was stopped after 102 steps, saved in
+  12 seconds and went on. A step of 32 tiles took 1.02 seconds, 31 tiles a second, and it did not wait for tiles. The recipe's
+  48 tiles a step did not fit: one GPU has to hold all of the optimiser's state, which the recipe spreads
+  over eight.
+- **The finished model** gave the same numbers in Patina as in PyTorch, to 0.00006, where a number is about 0.9.
+- **Stopping, on a GPU**: the recipe's smallest network, stopped halfway, ended within 0.00012 of one that
+  never stopped. Two runs that never stopped were 0.0001 apart, because GPUs do not add in a fixed order.
+- **Two machines** of a test cluster, on processors with a tiny network: stopped by Slurm on the way, it ended with
+  exactly the network of a run in one go (`scripts/recipe-test.sh openmidnight`).
+
+That shows that the machinery works. **200 steps on three slides say nothing about how good a model gets. Not
+tried: several GPUs, a whole run, and so whether the result is as good as the published one.**
 
 ## 4. Use the model
 
 Copy the two files in `run/model/` into Patina's models folder, on the server and
 on the workers. The model is then an encoder for the step `embed`: give its name as
-`detector`, and the `pixel_size_um` it was trained at. `GET /api/v1/analysis/detectors`, and
+`detector`, and the `pixel_size_um` it was trained at. One for fluorescence slides finds its channels by
+name and says so when a slide lacks one. `GET /api/v1/analysis/detectors`, and
 `list_detectors` for agents, show how it was made: the training set's id and data
 tag, the recipe and its checksum, the settings and the scores.
 

@@ -111,7 +111,7 @@ impl StarDistDetector {
         let what = match card.input {
             InputKind::Rgb => "brightfield H&E",
             InputKind::Nuclear => "a nuclear channel (DAPI, Hoechst) of fluorescence or multiplex",
-            InputKind::CytoNuclear => "cells",
+            InputKind::CytoNuclear | InputKind::Fluorescence => "cells",
         };
         Self {
             id: card.name.clone(),
@@ -200,7 +200,7 @@ impl StarDistDetector {
                     _ => nuclear_channel(&names),
                 })
             }
-            InputKind::CytoNuclear => {
+            InputKind::CytoNuclear | InputKind::Fluorescence => {
                 return Err(format!("{} is not a StarDist model", card.title));
             }
         };
@@ -235,7 +235,9 @@ impl StarDistDetector {
     fn input<'a>(&self, nuclear: &'a [u32]) -> (Bands<'a>, f32) {
         match self.card.input {
             InputKind::Rgb => (Bands::All, 255.0),
-            InputKind::Nuclear | InputKind::CytoNuclear => (Bands::Some(nuclear), 0.0),
+            InputKind::Nuclear | InputKind::CytoNuclear | InputKind::Fluorescence => {
+                (Bands::Some(nuclear), 0.0)
+            }
         }
     }
 

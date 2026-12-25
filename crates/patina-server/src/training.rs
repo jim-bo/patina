@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use patina_analysis::fluorescence::{Channel, Fluorescence};
 use patina_analysis::training::{Balance, Cut, Entry, Order, Steps, TrainingSet, stream};
 use patina_core::TileSource;
 
@@ -29,6 +30,13 @@ or no) the list says who is held out, as published test sets do.
                    stored, as Midnight and OpenMidnight do, where more than 60%
                    has the colours of stained tissue. --pixel-size and
                    --min-tissue then only say how tissue is looked for
+  --channels LIST  for fluorescence slides: the channels to train on and the
+                   intensity of each that counts as full, as
+                   \"DAPI=200,CD8=200\". Slides without one of them are left
+                   out. Tiles are then found by how bright they are, not with
+                   --min-tissue
+  --subtract NAME  a channel to take away from each of those, such as the one
+                   of autofluorescence
   --held-out F     the part of the patients held out for testing (default 0.1)";
 
 pub const TILES_USAGE: &str = "\
@@ -161,6 +169,22 @@ fn listed(path: &Path) -> Result<(Vec<Entry>, Tag)> {
     Ok((entries, strictest))
 }
 
+/// `NAME=WHITE,NAME=WHITE`.
+fn channels(list: &str) -> Result<Vec<Channel>> {
+    let one = |c: &str| {
+        let (name, white) = c.rsplit_once('=')?;
+        let white = white.trim().parse().ok()?;
+        let name = name.trim().to_owned();
+        (!name.is_empty()).then_some(Channel { name, white })
+    };
+    let read = |c: &str| {
+        one(c).ok_or_else(|| {
+            format!("--channels takes NAME=INTENSITY, with commas between, not {c:?}")
+        })
+    };
+    list.split(',').map(read).collect()
+}
+
 /// `patina-server training-set`.
 pub fn set(args: &[String]) -> Result<()> {
     let known = [
@@ -171,6 +195,8 @@ pub fn set(args: &[String]) -> Result<()> {
         "pixel-size",
         "min-tissue",
         "held-out",
+        "channels",
+        "subtract",
     ];
     let o = Options::read(args, &known, &["every-level"], SET_USAGE)?;
     let need = |name: &str| {
@@ -180,11 +206,21 @@ pub fn set(args: &[String]) -> Result<()> {
     let (list, out) = (need("slides")?, need("out")?);
     storage(&o)?;
     let (entries, tag) = listed(&list)?;
+    let subtract = o.get("subtract").map(str::to_owned);
+    let fluorescence = match o.get("channels") {
+        Some(list) => Some(Fluorescence {
+            channels: channels(list)?,
+            subtract,
+        }),
+        None if subtract.is_some() => return Err("--subtract goes with --channels".into()),
+        None => None,
+    };
     let cut = Cut {
         tile: o.number("tile")?.unwrap_or(224),
         pixel_size_um: o.number("pixel-size")?.unwrap_or(0.5),
         min_tissue: o.number("min-tissue")?.unwrap_or(0.25),
         every_level: o.get("every-level").is_some(),
+        fluorescence,
     };
     let part = o.number("held-out")?.unwrap_or(0.1);
     let all = entries.len();
@@ -206,7 +242,11 @@ pub fn set(args: &[String]) -> Result<()> {
         );
     }
     let slides = |held: bool| set.slides.iter().filter(|s| s.held_out == held).count();
-    let what = if cut.every_level { "levels" } else { "tiles" };
+    let what = if set.cut.every_level {
+        "levels"
+    } else {
+        "tiles"
+    };
     println!(
         "{}: {} {what} of {} slides to train on, {} of {} held out, {} data",
         set.id,

@@ -22,6 +22,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::embed::tissue_tiles;
+use crate::fluorescence::Fluorescence;
 use crate::image::{Bands, read_region};
 
 type Result<T> = std::result::Result<T, String>;
@@ -35,7 +36,7 @@ const OPEN: usize = 256;
 const TOGETHER: usize = 64;
 
 /// How a set is cut from its slides.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Cut {
     /// Tile side, pixels.
     pub tile: usize,
@@ -48,6 +49,20 @@ pub struct Cut {
     /// tissue is, and a tile counts if it has the colours of [`stained`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub every_level: bool,
+    /// The channels to train on, of fluorescence slides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fluorescence: Option<Fluorescence>,
+}
+
+impl Cut {
+    /// Where a slide has the channels asked for: nowhere on a brightfield one.
+    fn bands(&self, has: &Channels) -> Result<Vec<u32>> {
+        match (&self.fluorescence, has) {
+            (Some(f), _) => f.bands(has),
+            (None, Channels::Rgb) => Ok(Vec::new()),
+            (None, _) => Err("it has fluorescence channels: name those to train on".into()),
+        }
+    }
 }
 
 /// One slide to make a set of.
@@ -87,6 +102,10 @@ pub struct SetSlide {
     /// from every level.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub levels: Vec<f64>,
+    /// Where this slide has the channels of the set, and after them the one
+    /// that is taken away.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bands: Vec<u32>,
 }
 
 impl SetSlide {
@@ -129,6 +148,11 @@ pub struct TrainingSet {
     /// too.
     pub data: String,
     pub slides: Vec<SetSlide>,
+    /// Mean and standard deviation of each fluorescence channel over tiles to
+    /// train on, where 1 is its `white`. Networks are given intensities less
+    /// the one, divided by the other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spread: Vec<[f64; 2]>,
 }
 
 /// Which patients to hold out: about `part` of them, the same ones whichever
@@ -154,14 +178,16 @@ pub type Open<'a> = dyn Fn(&str) -> Result<Arc<dyn TileSource>> + Sync + 'a;
 fn slide_of(entry: &Entry, cut: &Cut, open: &Open) -> Result<SetSlide> {
     let source = open(&entry.uri)?;
     let info = source.info();
-    if !matches!(info.channels, Channels::Rgb) {
-        return Err("only brightfield slides can be in a training set so far".into());
-    }
+    let bands = cut.bands(&info.channels)?;
     let um = info.microns_per_pixel.filter(|x| *x > 0.0);
     let um = um.ok_or("its pixel size is not known")?;
     let side = cut.tile as f64 * cut.pixel_size_um / um;
     let mut runs: Vec<[u32; 3]> = Vec::new();
-    for [x, y] in tissue_tiles(source.as_ref(), side, um, cut.min_tissue)? {
+    let found = match &cut.fluorescence {
+        None => tissue_tiles(source.as_ref(), side, um, cut.min_tissue)?,
+        Some(f) => f.tiles(source.as_ref(), side, &bands)?,
+    };
+    for [x, y] in found {
         let at = |v: i64| (v as f64 / side).round() as u32;
         let (col, row) = (at(x), at(y));
         match runs.last_mut() {
@@ -193,6 +219,7 @@ fn slide_of(entry: &Entry, cut: &Cut, open: &Open) -> Result<SetSlide> {
         side,
         runs,
         levels,
+        bands,
     })
 }
 
@@ -213,6 +240,12 @@ impl TrainingSet {
             || !(0.0..=0.9).contains(&part)
         {
             return Err("a setting of the training set is out of range".into());
+        }
+        if let Some(f) = &cut.fluorescence {
+            f.check()?;
+            if cut.every_level {
+                return Err("tiles of every level are for slides in stained colours".into());
+            }
         }
         let mut ids: Vec<&str> = entries.iter().map(|e| e.id.as_str()).collect();
         ids.sort_unstable();
@@ -260,9 +293,62 @@ impl TrainingSet {
             cut,
             data: data.to_owned(),
             slides,
+            spread: Vec::new(),
         };
+        set.spread = set.measure_spread(open)?;
         set.id = set.own_id();
         Ok((set, left))
+    }
+
+    /// How bright each fluorescence channel is, from some thousands of tiles.
+    fn measure_spread(&self, open: &Open) -> Result<Vec<[f64; 2]>> {
+        const TILES: u64 = 4096;
+        let Some(f) = &self.cut.fluorescence else {
+            return Ok(Vec::new());
+        };
+        let n = f.channels.len();
+        let order = Order::new(self, false, Balance::Tiles, 0)?;
+        let slides = Slides {
+            set: self,
+            open,
+            kept: Mutex::default(),
+        };
+        // Whole numbers, so that their sum is the same in any order.
+        let add = |mut a: Vec<[u64; 2]>, b: Vec<[u64; 2]>| {
+            for (a, b) in a.iter_mut().zip(b) {
+                *a = [a[0] + b[0], a[1] + b[1]];
+            }
+            a
+        };
+        let none = || vec![[0; 2]; n + 1];
+        let sums = (0..order.total().min(TILES)).into_par_iter().map(|i| {
+            let (slide, k) = order.at(i);
+            let mut sums = none();
+            // One that can't be read is skipped in training too.
+            for (j, v) in slides
+                .pixels(slide, k)
+                .unwrap_or_default()
+                .iter()
+                .enumerate()
+            {
+                let v = u64::from(*v);
+                sums[j % n][0] += v;
+                sums[j % n][1] += v * v;
+                sums[n][0] += u64::from(j % n == 0);
+            }
+            sums
+        });
+        let sums = sums.reduce(none, add);
+        let count = sums[n][0] as f64;
+        if count == 0.0 {
+            return Err("none of the tiles could be read".into());
+        }
+        let of = |[sum, squares]: &[u64; 2]| {
+            let mean = *sum as f64 / count;
+            let var = (*squares as f64 / count - mean * mean).max(0.0);
+            [mean / 255.0, var.sqrt() / 255.0]
+        };
+        Ok(sums[..n].iter().map(of).collect())
     }
 
     /// The id that follows from what is in it.
@@ -470,7 +556,7 @@ pub struct Steps {
 /// slide number in the set (u32), tile number (u32; the level, where tiles
 /// are drawn from every level), whether it was read
 /// (u32, 1 or 0) and a length (u32), little-endian, and as many bytes: the
-/// pixels, row by row as RGB, or why they could not be read. Trainers skip
+/// pixels, row by row as RGB or the channels of the set, or why they could not be read. Trainers skip
 /// those tiles, so one damaged slide doesn't end a run of days.
 ///
 /// `in_turn` gives each tile of this part once, one slide after another,
@@ -491,12 +577,16 @@ pub fn stream(
         (e, false) => e,
     };
     let tile = set.cut.tile;
+    let fluorescence = set.cut.fluorescence.as_ref();
+    let channels = fluorescence.map_or(3, |f| f.channels.len());
     let head = json!({
-        "set": set.id, "data": set.data, "tile": tile, "channels": 3,
+        "set": set.id, "data": set.data, "tile": tile, "channels": channels,
         "pixel_size_um": (!set.cut.every_level).then_some(set.cut.pixel_size_um),
         "tiles": order.total(),
+        "fluorescence": set.cut.fluorescence,
+        "spread": set.spread,
         "slides": set.slides.iter().map(|s| json!({
-            "id": s.id, "group": s.group,
+            "id": s.id, "group": s.group, "held_out": s.held_out,
         })).collect::<Vec<_>>(),
     });
     let slides = Slides {
@@ -581,8 +671,10 @@ impl Slides<'_> {
         let slide = &self.set.slides[n as usize];
         let source = (self.open)(&slide.uri)?;
         let info = source.info();
-        if [info.width(), info.height()] != slide.size || !info.channels.is_rgb() {
-            return Err("not the slide that was frozen: its size differs".into());
+        if [info.width(), info.height()] != slide.size
+            || self.set.cut.bands(&info.channels)? != slide.bands
+        {
+            return Err("not the slide that was frozen: its size or channels differ".into());
         }
         let (clock, kept) = &mut *lock();
         if kept.len() >= OPEN
@@ -601,6 +693,11 @@ impl Slides<'_> {
         let [x, y] = slide.grid_corner(k).ok_or("no such tile")?;
         let tile = self.set.cut.tile;
         let down = slide.side / tile as f64;
+        if let Some(f) = &self.set.cut.fluorescence {
+            return f
+                .read(source.as_ref(), [x, y], tile, down, &slide.bands)
+                .map_err(e);
+        }
         let image = read_region(source.as_ref(), x, y, tile, tile, down, Bands::All, 255.0);
         let image = image.map_err(|x| e(x.to_string()))?;
         Ok(image.data.iter().map(|v| v.round() as u8).collect())
@@ -661,6 +758,7 @@ mod tests {
             side: 10.0,
             runs: vec![[0, 2, tiles[0]], [3, 0, tiles[1]]],
             levels: Vec::new(),
+            bands: Vec::new(),
         }
     }
 
@@ -673,9 +771,11 @@ mod tests {
                 pixel_size_um: 4.0,
                 min_tissue: 0.25,
                 every_level: false,
+                fluorescence: None,
             },
             data: "public".into(),
             slides,
+            spread: Vec::new(),
         };
         set.id = set.own_id();
         set
@@ -745,9 +845,10 @@ mod tests {
             pixel_size_um: 4.0,
             min_tissue: 0.25,
             every_level: false,
+            fluorescence: None,
         };
         let make = |e: &[Entry]| {
-            TrainingSet::freeze(e, cut, 0.3, "public", &source, &|_| {})
+            TrainingSet::freeze(e, cut.clone(), 0.3, "public", &source, &|_| {})
                 .unwrap()
                 .0
         };
@@ -794,6 +895,118 @@ mod tests {
     }
 
     #[test]
+    fn fluorescence_channels_are_found_by_name_and_scaled() {
+        // Tissue in the middle columns of a dim slide. The scanner saw
+        // nothing in the last ones.
+        const SIDE: u32 = 64;
+        let plane = |dim: f32, bright: f32| -> Vec<f32> {
+            let of = |i: u32| match i % (SIDE * 8) / SIDE {
+                2..=4 => bright,
+                7 => 0.0,
+                _ => dim,
+            };
+            (0..SIDE * 8 * SIDE * 4).map(of).collect()
+        };
+        let slide = |order: &[usize]| {
+            let all = [
+                ("DAPI", plane(12.0, 150.0)),
+                ("Autofluorescence", plane(10.0, 50.0)),
+                ("CD8", plane(10.0, 850.0)),
+            ];
+            let planes = order
+                .iter()
+                .map(|i| (all[*i].0.to_owned(), all[*i].1.clone()));
+            crate::memory::MemorySource::channels(SIDE * 8, SIDE * 4, planes.collect(), Some(0.5))
+        };
+        // The same channels in another order, and one that has too few.
+        let source = |uri: &str| -> Result<Arc<dyn TileSource>> {
+            Ok(match uri {
+                "a" => Arc::new(slide(&[0, 1, 2])),
+                "b" => Arc::new(slide(&[2, 0, 1])),
+                "few" => Arc::new(slide(&[0, 1])),
+                _ => Arc::new(SyntheticSource::new(4000, 3000, 512)),
+            })
+        };
+        let entries = ["a", "b", "few", "stained"].map(|id| Entry {
+            id: id.into(),
+            uri: id.into(),
+            ..Entry::default()
+        });
+        let channel = |name: &str, white: f64| crate::fluorescence::Channel {
+            name: name.into(),
+            white,
+        };
+        let cut = Cut {
+            tile: SIDE as usize,
+            pixel_size_um: 0.5,
+            min_tissue: 0.25,
+            every_level: false,
+            fluorescence: Some(Fluorescence {
+                channels: vec![channel("cd8", 1000.0), channel("DAPI", 200.0)],
+                subtract: Some("Autofluorescence".into()),
+            }),
+        };
+        let freeze = |cut: &Cut, e: &[Entry]| {
+            TrainingSet::freeze(e, cut.clone(), 0.0, "public", &source, &|_| {})
+        };
+        let (set, left) = freeze(&cut, &entries).unwrap();
+        let why = [
+            ("few", "it has no channel cd8, only DAPI, Autofluorescence"),
+            ("stained", "it is brightfield: it has no channels"),
+        ];
+        assert_eq!(left, why.map(|(a, b)| (a.to_owned(), b.to_owned())));
+        assert_eq!(set.slides[0].bands, [2, 0, 1]);
+        assert_eq!(set.slides[1].bands, [0, 1, 2]);
+        for s in &set.slides {
+            assert_eq!(s.runs, [0, 1, 2, 3].map(|row| [row, 2, 3]));
+        }
+        // (850 - 50) of 1000 and (150 - 50) of 200, as bytes.
+        for (got, want) in set.spread.iter().zip([204.0, 128.0]) {
+            assert!(
+                (got[0] - want / 255.0).abs() < 1e-9 && got[1] < 1e-6,
+                "{got:?}"
+            );
+        }
+        let order = Order::new(&set, false, Balance::Slides, 0).unwrap();
+        let steps = Steps {
+            start: 0,
+            end: Some(4),
+            rank: 0,
+            world: 1,
+        };
+        let mut out = Vec::new();
+        stream(&set, &order, false, steps, &source, &mut out).unwrap();
+        let at = out.iter().position(|b| *b == b'\n').unwrap();
+        let head: serde_json::Value = serde_json::from_slice(&out[..at]).unwrap();
+        assert_eq!(head["channels"], 2);
+        assert_eq!(head["fluorescence"]["channels"][1]["name"], "DAPI");
+        let body = &out[at + 1..];
+        let size = (SIDE * SIDE * 2) as usize;
+        assert_eq!(body.len(), 4 * (24 + size));
+        for tile in body.chunks_exact(24 + size) {
+            assert!(
+                tile[24..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .all(|p| *p == [204, 128])
+            );
+        }
+        // Without channels these slides are not guessed at.
+        let plain = Cut {
+            fluorescence: None,
+            ..cut.clone()
+        };
+        let none = freeze(&plain, &entries[..1]).unwrap_err();
+        assert!(none.ends_with("name those to train on"), "{none}");
+        let every = Cut {
+            every_level: true,
+            ..cut
+        };
+        assert!(freeze(&every, &entries).is_err());
+    }
+
+    #[test]
     fn stained_tissue_is_told_as_opencv_does() {
         let all = |c: [u8; 3]| stained(&c.repeat(100));
         assert!(all([215, 130, 175]) && all([150, 110, 190]));
@@ -822,17 +1035,19 @@ mod tests {
             pixel_size_um: 4.0,
             min_tissue: 0.25,
             every_level: true,
+            fluorescence: None,
         };
         let freeze = |cut| {
             let made = TrainingSet::freeze(&entries, cut, 0.0, "public", &open, &|_| {});
             made.unwrap().0
         };
-        let set = freeze(cut);
+        let set = freeze(cut.clone());
         let levels = set.slides[0].levels.len() as u64;
         assert!(levels >= 3 && set.tiles(false) == 2 * levels);
         // Sets of one pixel size keep the ids they had before levels existed.
         let plain = json!(freeze(Cut {
             every_level: false,
+            fluorescence: None,
             ..cut
         }))
         .to_string();
@@ -887,6 +1102,7 @@ mod tests {
             pixel_size_um: 4.0,
             min_tissue: 0.25,
             every_level: false,
+            fluorescence: None,
         };
         let (mut set, _) =
             TrainingSet::freeze(&entries, cut, 0.0, "public", &open, &|_| {}).unwrap();

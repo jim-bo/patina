@@ -23,7 +23,8 @@ The implementer's guide is [docs/compute.md](../compute.md).
 | Embedding | Whole slides described by DINOv2 small, in Trident-style HDF5 files next to the slides (`patina-analysis/src/embed.rs`) | 536 |
 | Training | Frozen sets of tiles, a stream of them that resumes at any step, a small trainer, and the trained model as an encoder in Patina (`patina-analysis/src/training.rs`, `training/`) | 536 |
 | Clusters | Training on several machines through Slurm (`training/train.sbatch`), batch jobs that do many jobs (`worker --stay`), `patina-server compute check`. Tried on a test cluster only, without GPUs | 550 |
-| OpenMidnight | The published recipe for a pathology foundation model, on Patina's tiles, with saving and stopping (`training/train_openmidnight.py`, `training-set --every-level`); encoders with registers and gated layers. Tried with a tiny network on processors only; a real run needs the owner's OK | 575 |
+| OpenMidnight | The published recipe for a pathology foundation model, on Patina's tiles, with saving and stopping (`training/train_openmidnight.py`, `training-set --every-level`); encoders with registers and gated layers. The full-size network ran for 200 steps on one rented GPU; no whole run is planned | 575 |
+| Fluorescence | Training sets of chosen fluorescence channels, and embedding of fluorescence slides with an encoder trained on them (`patina-analysis/src/fluorescence.rs`). Tried with a tiny network on processors only | |
 
 The plan for what comes next is the
 [compute layer plan](https://claude.ai/artifact/1dkZbujcraDmxAsgYqXvtV): GPUs,

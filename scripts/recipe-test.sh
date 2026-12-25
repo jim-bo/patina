@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Train a tiny network with the published OpenMidnight recipe, without a GPU:
-# on two machines of a Slurm cluster, with Slurm stopping it on the way, and
-# again in one go. The two have to be the same. Takes about two minutes.
+# Train a tiny network with a published recipe, without a GPU: on two machines
+# of a Slurm cluster, with Slurm stopping it on the way, and again in one go.
+# The two have to be the same. Takes about a minute.
 #
 #   scripts/slurm-test-cluster.sh        # once
-#   PYTHON=... OPENMIDNIGHT=... scripts/openmidnight-test.sh
+#   PYTHON=... CODE=... scripts/recipe-test.sh openmidnight
 #
-# OPENMIDNIGHT is a copy of github.com/MedARC-AI/openmidnight at the commit that
-# training/train_openmidnight.py names, PYTHON one with the packages it asks for
-# (xFormers aside), and with tifffile. Not in the automatic checks, as those
-# packages are many.
+# CODE is a copy of the recipe's code at the commit that training/train_*.py
+# names, PYTHON one with the packages of scripts/openmidnight-gpu-test.txt and
+# PyTorch 2.8. Not in the automatic checks, as those packages are many.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+recipe=$1
 python=${PYTHON:-python3}
 PATINA_SERVER_PROGRAM=$(realpath "${PATINA_SERVER_PROGRAM:-target/debug/patina-server}")
 export PATINA_SERVER_PROGRAM OMP_NUM_THREADS=1 PYTHONWARNINGS=ignore
@@ -19,16 +19,26 @@ work=$(mktemp -d)
 jobs=
 trap 'scancel $jobs 2>/dev/null || true; rm -rf "$work"' EXIT
 
-"$python" scripts/make-training-slides.py "$work"
+
+
+case $recipe in
+  openmidnight)
+    config=vits14_reg4.yaml slides= cut=(--every-level)
+    settings=(train.use_pretrained=false optim.early_stop=5 crops.local_crops_size=56)
+    options=(--average 3)
+    ;;
+  *) echo "openmidnight" >&2; exit 2 ;;
+esac
+"$python" scripts/make-training-slides.py "$work" $slides
 "$PATINA_SERVER_PROGRAM" training-set --slides "$work/list.csv" --out "$work/set.json" \
-  --held-out 0.3 --every-level
+  --held-out 0.3 "${cut[@]}"
 
 # As the recipe, but small, for few steps, and in full precision.
-settings=(
-  train.use_pretrained=false train.batch_size_per_gpu=2 train.num_workers=1
-  train.OFFICIAL_EPOCH_LENGTH=4 optim.epochs=5 optim.early_stop=5 optim.warmup_epochs=1
+settings+=(
+  train.batch_size_per_gpu=2 train.num_workers=1
+  train.OFFICIAL_EPOCH_LENGTH=4 optim.epochs=5 optim.warmup_epochs=1
   teacher.warmup_teacher_temp_epochs=2 crops.local_crops_number=2
-  crops.global_crops_size=112 crops.local_crops_size=56 compute_precision.grad_scaler=false
+  crops.global_crops_size=112 compute_precision.grad_scaler=false
 )
 for part in dino ibot; do
   settings+=($part.head_n_prototypes=64 $part.head_hidden_dim=64)
@@ -42,17 +52,18 @@ for who in student teacher; do
 done
 submit() {
   sbatch --parsable --nodes 2 --ntasks-per-node 1 --cpus-per-task 1 --output "$work/$1.log" \
-    training/train.sbatch "$python" scripts/openmidnight_on_cpu.py \
-    --code "$OPENMIDNIGHT" --config "$OPENMIDNIGHT/dinov2/configs/train/vits14_reg4.yaml" \
-    --set "$work/set.json" --out "$work/$1" --name m \
-    --save-every 8 --teacher-every 4 --average 3 "${settings[@]}"
+    training/train.sbatch "$python" scripts/recipe_on_cpu.py "$recipe" \
+    --code "$CODE" --config "$CODE/dinov2/configs/train/$config" \
+    --set "$work/set.json" --out "$work/$1" --name m --plain-attention \
+    --save-every 8 --teacher-every 4 "${options[@]}" "${settings[@]}"
 }
 wait_for() {
   for _ in $(seq 360); do
     grep -q "$3" "$work/$1.log" 2>/dev/null && return
-    # Slurm waits two minutes before it runs a job a second time.
+    # Slurm waits two minutes before it runs a job a second time. It needs one
+    # second: before that it refuses the job for good (credential revoked).
     [ "$(squeue -h -j "$2" -o %T 2>/dev/null)" != PENDING ] ||
-      scontrol update "jobid=$2" StartTime=now 2>/dev/null || true
+      { sleep 2; scontrol update "jobid=$2" StartTime=now 2>/dev/null; } || true
     sleep 0.5
   done
   echo "$1 never came to $3:" >&2

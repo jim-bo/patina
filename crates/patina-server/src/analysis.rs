@@ -349,7 +349,7 @@ pub(crate) async fn list_detectors(State(st): St, c: Caller) -> ApiResult<Json<V
             json!({
                 "id": m.name, "label": m.title, "pixel_size_um": m.pixel_size_um,
                 "licence": m.licence, "training_data": m.training_data,
-                "training": m.training,
+                "training": m.training, "fluorescence": m.fluorescence,
             })
         })
         .collect();
