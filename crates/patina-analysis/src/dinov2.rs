@@ -7,7 +7,9 @@
 //! 224 x 224 pixel tiles, and each patch's output (384 numbers in the small
 //! model) describes that patch in the light of its whole tile. It follows
 //! `Dinov2Model` in Hugging Face's transformers; `examples/embed_image.rs`
-//! compares the two.
+//! compares the two. Networks with register tokens
+//! (`Dinov2WithRegistersModel`) and with the gated layers of the largest size
+//! are read too, such as those `training/train_openmidnight.py` makes.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -39,6 +41,27 @@ fn e(err: candle_core::Error) -> String {
     err.to_string()
 }
 
+/// The part of a block that works on each token by itself.
+enum Mlp {
+    /// One hidden layer.
+    Plain(Linear, Linear),
+    /// The hidden layer in two halves, one of which lets the other through
+    /// (SwiGLU): the largest size.
+    Gated(Linear, Linear),
+}
+
+impl Mlp {
+    fn forward(&self, x: &Tensor) -> candle_core::Result<Tensor> {
+        match self {
+            Self::Plain(first, last) => last.forward(&first.forward(x)?.gelu_erf()?),
+            Self::Gated(first, last) => {
+                let halves = first.forward(x)?.chunk(2, D::Minus1)?;
+                last.forward(&(halves[0].silu()? * &halves[1])?)
+            }
+        }
+    }
+}
+
 struct Block {
     norm1: (Tensor, Tensor),
     query: Linear,
@@ -47,8 +70,7 @@ struct Block {
     out: Linear,
     scale1: Tensor,
     norm2: (Tensor, Tensor),
-    fc1: Linear,
-    fc2: Linear,
+    mlp: Mlp,
     scale2: Tensor,
 }
 
@@ -59,6 +81,9 @@ pub struct Dinov2 {
     patch_w: Tensor,
     patch_b: Tensor,
     class_token: Tensor,
+    /// Tokens of no place in the tile, between the class token and the
+    /// patches: `(1, registers, dim)`.
+    registers: Option<Tensor>,
     position: Tensor,
     blocks: Vec<Block>,
     norm: (Tensor, Tensor),
@@ -138,8 +163,17 @@ impl Dinov2 {
                 out: linear(&format!("{p}.attention.output.dense"))?,
                 scale1: get(&format!("{p}.layer_scale1.lambda1"))?,
                 norm2: norm(&format!("{p}.norm2"))?,
-                fc1: linear(&format!("{p}.mlp.fc1"))?,
-                fc2: linear(&format!("{p}.mlp.fc2"))?,
+                mlp: if tensors.contains_key(&format!("{p}.mlp.weights_in.weight")) {
+                    Mlp::Gated(
+                        linear(&format!("{p}.mlp.weights_in"))?,
+                        linear(&format!("{p}.mlp.weights_out"))?,
+                    )
+                } else {
+                    Mlp::Plain(
+                        linear(&format!("{p}.mlp.fc1"))?,
+                        linear(&format!("{p}.mlp.fc2"))?,
+                    )
+                },
                 scale2: get(&format!("{p}.layer_scale2.lambda1"))?,
             });
         }
@@ -156,6 +190,11 @@ impl Dinov2 {
         let v: Vec<f32> = pos.flatten_all().and_then(|t| t.to_vec1()).map_err(e)?;
         let mut position = v[..dim].to_vec();
         position.extend(resize_positions(&v[dim..], from, GRID, dim));
+        let registers = "embeddings.register_tokens";
+        let registers = tensors
+            .contains_key(registers)
+            .then(|| get(registers))
+            .transpose()?;
         Ok(Self {
             id: id.to_owned(),
             dim,
@@ -164,6 +203,7 @@ impl Dinov2 {
                 .reshape((1, dim, 1, 1))
                 .map_err(e)?,
             class_token: get("embeddings.cls_token")?,
+            registers,
             position: Tensor::from_vec(position, (1, GRID * GRID + 1, dim), &dev).map_err(e)?,
             blocks,
             norm: norm("layernorm")?,
@@ -171,7 +211,7 @@ impl Dinov2 {
     }
 
     /// Numbers for `n` tiles, NCHW and normalised: `(n, tokens, dim)`, the
-    /// class token first, then the patches.
+    /// class token first, then the registers, then the patches.
     fn forward(&self, x: Vec<f32>, n: usize) -> candle_core::Result<Tensor> {
         let dev = self.patch_w.device();
         let x = Tensor::from_vec(x, (n, 3, TILE, TILE), dev)?;
@@ -182,8 +222,14 @@ impl Dinov2 {
             .transpose(1, 2)?;
         let class = self.class_token.broadcast_as((n, 1, self.dim))?;
         let mut x = Tensor::cat(&[&class, &x], 1)?.broadcast_add(&self.position)?;
+        // Registers have no place, so they come in after the positions.
+        if let Some(r) = &self.registers {
+            let own = r.broadcast_as((n, r.dim(1)?, self.dim))?;
+            let patches = x.narrow(1, 1, GRID * GRID)?;
+            x = Tensor::cat(&[&x.narrow(1, 0, 1)?, &own, &patches], 1)?;
+        }
         let heads = self.dim / HEAD_DIM;
-        let tokens = GRID * GRID + 1;
+        let tokens = x.dim(1)?;
         for b in &self.blocks {
             let y = ops::layer_norm(&x, &b.norm1.0, &b.norm1.1, EPS)?;
             let split = |l: &Linear| {
@@ -200,7 +246,7 @@ impl Dinov2 {
                 .reshape((n, tokens, self.dim))?;
             x = (x + b.out.forward(&y)?.broadcast_mul(&b.scale1)?)?;
             let y = ops::layer_norm(&x, &b.norm2.0, &b.norm2.1, EPS)?;
-            let y = b.fc2.forward(&b.fc1.forward(&y)?.gelu_erf()?)?;
+            let y = b.mlp.forward(&y)?;
             x = (x + y.broadcast_mul(&b.scale2)?)?;
         }
         ops::layer_norm(&x, &self.norm.0, &self.norm.1, EPS)
@@ -288,7 +334,8 @@ impl Encoder for Dinov2 {
             }
             let _turn = crate::device::turn();
             let out = self.forward(x, batch.len()).map_err(e)?;
-            let out = tokens(&out, 1, GRID * GRID)?;
+            let first = out.dim(1).map_err(e)? - GRID * GRID;
+            let out = tokens(&out, first, GRID * GRID)?;
             for ((tx, ty), v) in batch.iter().zip(out.chunks_exact(GRID * GRID * self.dim)) {
                 for r in 0..GRID.min(rows - ty) {
                     let n = GRID.min(cols - tx) * self.dim;
@@ -358,5 +405,67 @@ mod tests {
         }
         // The same size changes nothing.
         assert_eq!(resize_positions(&v, 4, 4, 1), v);
+    }
+
+    /// A made-up network of one block with registers and a gated layer, and
+    /// what Hugging Face's `Dinov2WithRegistersModel` makes of a tile with it.
+    #[test]
+    fn registers_and_gated_layers_work_as_in_transformers() {
+        const DIM: usize = 64;
+        let wave =
+            |n: usize, f: f64| -> Vec<f64> { (0..n).map(|i| (i as f64 * f).sin()).collect() };
+        let mut weights = std::collections::HashMap::new();
+        let mut add = |name: &str, shape: &[usize]| {
+            let v = wave(shape.iter().product(), 0.1 + name.len() as f64 / 100.0);
+            let v: Vec<f32> = v.iter().map(|v| (0.3 * v) as f32).collect();
+            let t = Tensor::from_vec(v, shape, &candle_core::Device::Cpu).unwrap();
+            weights.insert(name.to_owned(), t);
+        };
+        add("embeddings.cls_token", &[1, 1, DIM]);
+        add("embeddings.register_tokens", &[1, 2, DIM]);
+        add("embeddings.position_embeddings", &[1, 257, DIM]);
+        let patches = "embeddings.patch_embeddings.projection";
+        add(&format!("{patches}.weight"), &[DIM, 3, PATCH, PATCH]);
+        add(&format!("{patches}.bias"), &[DIM]);
+        add("layernorm.weight", &[DIM]);
+        add("layernorm.bias", &[DIM]);
+        for (part, shape) in [
+            ("norm1", vec![DIM]),
+            ("norm2", vec![DIM]),
+            ("attention.attention.query", vec![DIM, DIM]),
+            ("attention.attention.key", vec![DIM, DIM]),
+            ("attention.attention.value", vec![DIM, DIM]),
+            ("attention.output.dense", vec![DIM, DIM]),
+            ("mlp.weights_in", vec![352, DIM]),
+            ("mlp.weights_out", vec![DIM, 176]),
+        ] {
+            add(&format!("encoder.layer.0.{part}.weight"), &shape);
+            add(&format!("encoder.layer.0.{part}.bias"), &shape[..1]);
+        }
+        add("encoder.layer.0.layer_scale1.lambda1", &[DIM]);
+        add("encoder.layer.0.layer_scale2.lambda1", &[DIM]);
+        let file = std::env::temp_dir().join(format!("patina-gated-{}", std::process::id()));
+        candle_core::safetensors::save(&weights, &file).unwrap();
+        let net = Dinov2::load("gated", &file);
+        std::fs::remove_file(&file).unwrap();
+        let tile = wave(3 * TILE * TILE, 0.37)
+            .iter()
+            .map(|v| *v as f32)
+            .collect();
+        let out = net.unwrap().forward(tile, 1).unwrap();
+        assert_eq!(out.dims3().unwrap(), (1, 259, DIM));
+        for (token, [a, b]) in [
+            (0, [0.04619, 0.46605]),
+            (1, [0.0251, 0.43161]),
+            (3, [0.11281, 0.12092]),
+            (258, [-0.00955, 0.28892]),
+        ] {
+            let v = tokens(&out, token, 1).unwrap();
+            assert!(
+                (v[1] - a).abs() < 1e-4 && (v[2] - b).abs() < 1e-4,
+                "{token}: {:?}",
+                &v[..3]
+            );
+        }
     }
 }
