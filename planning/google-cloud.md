@@ -107,8 +107,11 @@ the API runs:
   scans have to go in parts, or over HTTP/2, which is not tried.
 - **A server for others to try.** `scripts/gcp-server.mjs` sets one up in one line,
   with a login and three public slides, and deletes it in another
-  ([guide](../docs/google-cloud.md)). Not run on Google yet: that needs a published
-  server image with Firestore in it.
+  ([guide](../docs/google-cloud.md)). It ran on Google once (2026-12-25): 6 min 46 s,
+  five and a half of them for the indexes; signing in, the slides and the browser
+  worked, and `--remove` left nothing, in 26 s. That run used a service account made
+  beforehand (`--account`) in a project with the services on, so switching them on
+  and making the account are not tried yet, nor is Cloud Shell.
 
 Measured on Firestore in `us-east4`, from Cloud Run in the same region, once:
 

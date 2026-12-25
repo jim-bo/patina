@@ -21,7 +21,7 @@ already, and choose the project:
 gcloud config set project MY-PROJECT
 git clone --depth 1 https://github.com/jim-bo/patina && cd patina
 node scripts/gcp-server.mjs          # says what it would do and cost, and does nothing
-node scripts/gcp-server.mjs --run    # does it, in about ten minutes
+node scripts/gcp-server.mjs --run    # does it, in about seven minutes
 ```
 
 At the end it prints the server's address, the login `admin` and its password.

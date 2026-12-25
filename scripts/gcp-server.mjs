@@ -332,7 +332,7 @@ async function main() {
      it and ${o.copies} at most;
   3. make one login, "${LOGIN}", and a project with three public slides. Anyone can
      reach the sign-in page, and only that login gets further.
-It takes about ten minutes and stays until you remove it. Unused it costs a few
+It takes about seven minutes and stays until you remove it. Unused it costs a few
 dollars a month at most, for what is stored. Busy day and night, its machines
 could cost up to $${mostAMonth(Number(o.copies)).toFixed(0)} a month; reads, writes and traffic come on top.
 Nothing was done. Add --run to do it, with the OK of the project's owner.`);
