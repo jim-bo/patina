@@ -1244,6 +1244,7 @@ impl State {
     }
 
     /// Where slide position `p` is in pane `k`, on the canvas.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn pane_point(&self, k: usize, p: Vec2) -> Option<Vec2> {
         let screen = self.pane_screen(k);
         let at = self.pane_viewport(k)?.slide_to_screen(p, screen);
