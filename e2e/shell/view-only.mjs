@@ -123,6 +123,7 @@ run(["publish-static", "--out", snap, "--project", pid]);
 const site = mkdtempSync(join(tmpdir(), "patina-view-only-site-"));
 cpSync("deploy/cloudflare/public", site, { recursive: true });
 execFileSync("deploy/cloudflare/scripts/app.sh", [dist, join(site, "app")], { stdio: "inherit" });
+execFileSync("node", ["deploy/cloudflare/scripts/stamp.mjs", site], { stdio: "inherit" });
 
 // The data catalog, as scripts/catalog.py lists it: one dataset with one
 // generated slide, its zoomed-out levels in a tile pack.
@@ -295,8 +296,9 @@ async function sessionCookie() {
 }
 
 // ---- the browser ----
+// Not marked as driven by a program, whose visits the site leaves out.
 const browser = await chromium.launch({
-  args: [`--user-agent=${PERSON}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+  args: [`--user-agent=${PERSON}`, "--disable-blink-features=AutomationControlled", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
 });
 let last = null;
 async function freshPage(viewport = { width: 1280, height: 800 }) {
@@ -565,15 +567,66 @@ try {
       check(col * size < 8000 && row * size < 6000 && seconds > 0 && seconds < 15, `an odd look: ${r.doubles}`);
     }
     // The privacy page turns it off, for this browser.
-    await page.getByText("is on in this browser").waitFor({ timeout: 5000 });
+    await page.getByText("Counting is on in this browser").waitFor({ timeout: 5000 });
     await shot(page, "privacy");
     await page.getByRole("button", { name: "Turn counting off" }).click();
-    await page.getByText("is off in this browser").waitFor({ timeout: 5000 });
+    await page.getByText("Counting is off in this browser").waitFor({ timeout: 5000 });
     const before = looks().length;
     await look();
     check(looks().length === before, "looks are counted after being turned off");
     check((await context.cookies()).length === 0, "the site set a cookie");
+    // Turned on again, a reload of the page leaves it on.
+    await page.getByRole("button", { name: "Turn counting on" }).click();
+    await page.reload();
+    await page.getByText("Counting is on in this browser").waitFor({ timeout: 5000 });
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+    await context.close();
+  }
+  // ---- a browser can be left out of every count by opening a link ----
+  // Cloudflare adds its counting script to the end of each page; here a
+  // stand-in does, and says when it ran.
+  for (const [who, link, driven] of [["a visitor", null, false], ["someone who opened the link", "/privacy/#do-not-count", false], ["a test's browser", null, true]]) {
+    const { page, context, errors } = await freshPage();
+    let visits = 0;
+    const CLOUDFLARE = "https://static.cloudflareinsights.com/beacon.min.js";
+    await context.route(CLOUDFLARE, (r) => r.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: 'fetch("/cdn-cgi/rum", { method: "POST" })' }));
+    await context.route("**/cdn-cgi/rum", (r) => {
+      visits += 1;
+      return r.fulfill({ status: 204 });
+    });
+    await context.route((u) => u.origin === siteOrigin && /(\/|\.html)$/.test(u.pathname), async (r) => {
+      const res = await r.fetch();
+      const html = await res.text();
+      return r.fulfill({ response: res, body: html.replace(/<\/body>/, `<script type="module" src="${CLOUDFLARE}"></script></body>`) });
+    });
+    if (driven) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, "webdriver", { get: () => true }));
+    if (link) {
+      await page.goto(siteOrigin + link);
+      await page.getByText("Counting is off in this browser").waitFor({ timeout: 5000 });
+      check(!page.url().includes("#"), "the link's ending stays in the address");
+    }
+    const before = rows.length;
+    await page.goto(`${siteOrigin}/look/#${pid}/${H}`);
+    await page.waitForTimeout(1500);
+    // Close enough for full-detail tiles, which the Worker counts.
+    await page.locator("canvas").first().hover();
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -500);
+    await page.waitForTimeout(2500);
+    await shot(page, `counted-look-${driven ? "driven" : link ? "link" : "visitor"}`);
+    await page.goto(`${siteOrigin}/app/#/projects/${pid}/slides/${H}`);
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, H);
+    await waitFor(page, async () => !(await window.patina.state()).tiles_loading);
+    await page.goto(`${siteOrigin}/`);
+    await page.waitForTimeout(1000);
+    const events = new Set(rows.slice(before).map((r) => r.blobs[0]));
+    if (link || driven) {
+      check(!visits, `${who} counts as ${visits} page visits`);
+      check(!events.size, `${who} is counted: ${[...events]}`);
+    } else {
+      check(visits === 3, `${who}'s 3 page visits count as ${visits}`);
+      for (const e of ["quicklook_open", "full_res_tile", "viewer_open"]) check(events.has(e), `${who}'s ${e} is not counted`);
+    }
+    check(errors.length === 0, `page errors, ${who}: ${errors.join("; ")}`);
     await context.close();
   }
   // The notice shows until it is closed, on a laptop and a phone.

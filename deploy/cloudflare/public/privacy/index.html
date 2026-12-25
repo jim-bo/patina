@@ -35,7 +35,7 @@
 <main class="wrap">
 <!-- Says what src/usage.js and track.js do: change them together. -->
 <h1>Privacy</h1>
-<p class="muted">Last changed 22 December 2026</p>
+<p class="muted">Last changed 25 December 2026</p>
 <p>This site shows public research slides and scans, with no accounts. We count how the slides are used so we can make the parts people look at load faster and decide what to improve. The counts don't include your name, IP address or any visitor id, and we don't use them for advertising or sell them.</p>
 
 <h2>What we count</h2>
@@ -59,10 +59,11 @@
 <p>Your browser's storage on this device holds a few settings, such as having closed a notice or turned counting off below. They aren't sent to us.</p>
 
 <h2>Turn it off</h2>
-<p id="state">Turning counting off needs JavaScript. Without it, no slide areas or buttons are counted.</p>
+<p id="state">Turning counting off needs JavaScript. Without it, no slide areas, buttons or page visits are counted.</p>
 <p><button type="button" id="choice" hidden></button></p>
-<p>The button stops the counts of slide areas and buttons in this browser. Slides opened, full-detail tiles loaded and page visits are still counted.</p>
-<p>If your browser sends Do Not Track or Global Privacy Control, we also leave out slides opened and tiles loaded. Cloudflare's page visit counts are separate from ours; a content blocker stops those.</p>
+<p>The button stops every count listed above in this browser, from the next page you open. The choice is kept in this browser's storage, so turn counting off in each browser you use, and again if you clear its data. Safari can clear it by itself when you haven't used this site for a week.</p>
+<p>To turn counting off, the site's own pages tell our server to leave this browser out, and stop Cloudflare's counting script from running. That message is the same for everyone and we don't keep it.</p>
+<p>If your browser sends Do Not Track or Global Privacy Control, we leave you out of our counts of slides and buttons without being asked. Cloudflare's page visit counts are separate; the button stops those too.</p>
 
 <h2>Who handles the data, and for how long</h2>
 <p>To keep robots from using up the site, Cloudflare counts how many requests come from each IP address over a minute, and refuses more than a set number. That count is only for this and is not kept with the usage counts.</p>
@@ -84,13 +85,13 @@ function show(failed) {
   const off = optedOut();
   state.textContent = failed
     ? "Your browser did not let this site keep that choice, so nothing changed."
-    : asksNotToTrack()
-      ? "Your browser asks sites not to track you, so counting is off."
-      : off
-        ? "Counting of slide areas and buttons is off in this browser."
-        : "Counting of slide areas and buttons is on in this browser.";
+    : off
+      ? "Counting is off in this browser."
+      : asksNotToTrack()
+        ? "Your browser asks sites not to track you, so only page visits are counted."
+        : "Counting is on in this browser.";
   button.textContent = off ? "Turn counting on" : "Turn counting off";
-  button.hidden = asksNotToTrack();
+  button.hidden = false;
 }
 button.addEventListener("click", () => {
   try {
@@ -100,7 +101,14 @@ button.addEventListener("click", () => {
     show(true);
   }
 });
-show(false);
+// /privacy/#do-not-count turned it off before anything was counted
+// (scripts/not-counted.js). Drop it, or a reload would undo "Turn counting on".
+const asked = () => location.hash === "#do-not-count";
+addEventListener("hashchange", () => asked() && location.reload());
+if (asked()) {
+  history.replaceState(null, "", location.pathname);
+  show(!optedOut());
+} else show(false);
 </script>
 </main>
 </body>

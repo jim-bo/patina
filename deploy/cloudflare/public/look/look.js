@@ -319,6 +319,24 @@ export async function slideOverlay(base, project, slide) {
   return { features };
 }
 
+/** Point `img` at a tile. In a browser left out of the counts it is fetched
+ * by script, which can say so to the Worker and a plain image cannot. */
+async function setSource(img, url) {
+  if (!globalThis.patinaNotCounted) {
+    img.src = url;
+    return;
+  }
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(String(r.status));
+    const at = URL.createObjectURL(await r.blob());
+    for (const e of ["load", "error"]) img.addEventListener(e, () => URL.revokeObjectURL(at), { once: true });
+    img.src = at;
+  } catch {
+    img.src = "data:,"; // so that the image reports an error, as it would
+  }
+}
+
 export class QuickLook {
   /**
    * @param {HTMLElement} host  element to fill; it gets a canvas
@@ -423,7 +441,7 @@ export class QuickLook {
       img = channelCanvas(await (await fetch(url + this.look.query)).arrayBuffer(), this.look);
     } else {
       img = new Image();
-      img.src = url;
+      await setSource(img, url);
       await img.decode();
     }
     const c = document.createElement("canvas");
@@ -608,7 +626,7 @@ export class QuickLook {
       img.decoding = "async";
       img.onload = () => done(img);
       img.onerror = () => done(null);
-      img.src = url;
+      setSource(img, url);
     }
     if (this.tiles.size > 1500) {
       for (const [k, t] of this.tiles) {

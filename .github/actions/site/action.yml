@@ -82,3 +82,5 @@ runs:
         # The data catalog's slide lists, for the slides anyone may show.
         rm -rf deploy/cloudflare/public/catalog-data
         python3 deploy/cloudflare/scripts/catalog.py deploy/cloudflare/public/catalog-data
+        # Last: every page can be left out of the visit counts.
+        node deploy/cloudflare/scripts/stamp.mjs deploy/cloudflare/public
