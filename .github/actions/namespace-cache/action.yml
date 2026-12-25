@@ -3,15 +3,31 @@ description: >
   Keeps Cargo's downloads and target/ on the cache volume attached to a
   Namespace machine (scripts/runners.mjs), in place of Swatinem/rust-cache on
   GitHub's machines.
+outputs:
+  empty:
+    description: >
+      "true" when the volume holds no build this Rust can use. The job then
+      restores the one main saved with Swatinem/rust-cache.
+    value: ${{ steps.build.outputs.empty }}
 runs:
   using: composite
   steps:
     - uses: namespacelabs/nscloud-cache-action@v1
       with:
         cache: rust
-    # Patina's own crates too, not only the dependencies. The job calls
-    # `scripts/source-times.sh save` once everything is compiled.
-    - shell: bash
+    # A build by another Rust is of no use and would stay on the volume beside
+    # the new one until both no longer fit. Then Patina's own crates too, not
+    # only the dependencies: the job calls `scripts/source-times.sh save` once
+    # everything is compiled.
+    - id: build
+      shell: bash
       run: |
+        rustc -vV > "$RUNNER_TEMP/rust"
+        if ! cmp -s "$RUNNER_TEMP/rust" target/.rust; then
+          echo "No build by this Rust on the volume"
+          find target -mindepth 1 -delete
+          cp "$RUNNER_TEMP/rust" target/.rust
+          echo "empty=true" >> "$GITHUB_OUTPUT"
+        fi
         scripts/source-times.sh restore
         du -sh target ~/.cargo/registry || true

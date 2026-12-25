@@ -353,8 +353,9 @@ Delete the variable to go back to GitHub's at once. Main, the full checks,
 deploys and everything with a secret always stay on GitHub.
 `scripts/runners.mjs` holds the machines' sizes. Each keeps its compiled
 `target/` on a disk of its own, and `scripts/source-times.sh` lets cargo reuse
-Patina's own crates from it. A job may still get an empty disk, and then
-compiles for about five minutes. Namespace bills by the minute, and on its
+Patina's own crates from it. A job may still get an empty disk, or
+one whose build an older Rust made; it then starts from main's saved build, as
+on GitHub. Namespace bills by the minute, and on its
 smallest plan a second pull request at the same moment waits for the first.
 
 **The full checks**, [full.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/full.yml), run every
