@@ -99,7 +99,10 @@ curl -fsSL -o data/theme/terms.md https://raw.githubusercontent.com/jim-bo/patin
    `--token`).
 3. Under Public hostnames, add one:
    - Hostname: `demo.example.org` (path left empty)
-   - Service: `http://patina:7171`, which is the compose service's name.
+   - Service: `http://localhost:7171`. `cloudflared` shares Patina's network,
+     so that Patina counts each visitor under their own address and not all of
+     them under the tunnel's. A tunnel set up before with `http://patina:7171`
+     needs this changed too.
 4. Start both containers:
 
    ```sh

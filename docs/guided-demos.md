@@ -31,21 +31,21 @@ For a computer without internet access, copy that folder over and point
 | Registration | What it shows |
 |---|---|
 | Register an H&E to multiplex immunofluorescence | A good registration: its error, and how to check it on the tissue |
-| The wrong slide | Patina refuses a slide from another person, then lines up the right one |
-| A stretched section | What Register cannot fix, and what Register finely does about it |
+| An H&E from the wrong patient | Registration fails for a misfiled slide, then succeeds for the case's own H&E |
+| A distorted section | Rigid and deformable registration of a section that deformed on the way to the glass |
 
 | Slide QC | What it shows |
 |---|---|
-| A good slide | How much tissue there is, and hiding the glass |
-| A damaged slide | Blur, a fold and pen are found, and how to check that by eye |
-| Sort slides: use, rescan or leave out | The slide QC workflow on a project: the slide outside the limits comes first, and you decide |
+| A slide of good quality | Tissue area, a check for artefacts, and masking the glass |
+| A slide with artefacts | Focus loss, folds and pen, how to confirm them, and masking them |
+| Slide QC of a cohort: accept or rescan | The slide QC workflow on a project: the slide outside the limits comes first, and you decide |
 
 | PHI review | What it shows |
 |---|---|
-| A clean slide with a false alarm | Clearing something harmless, and signing off |
-| A name on the glass | Patient details in the file, on the label and in pen, and a copy that is safe to share |
+| A false-positive pen mark | Dismissing a finding that is tissue, and signing off |
+| A patient name on the slide | PHI in the metadata, on the slide label and handwritten on the glass, and a de-identified copy |
 
-The damage and the patient in these are made up; the tissue is real and
+The artefacts and the patient in these are made up; the tissue is real and
 public.
 
 The slide QC workflow is still being tested, so outside its demo it is not
@@ -80,6 +80,9 @@ beforehand, and the slides are files of the site. See
 well, and one shows it going wrong or being refused, since that is what
 people need to recognise. A test fails for a template in `workflows/` that
 has none.
+
+Write it in the words of pathology or radiology: see the
+[language guides](claude-code.md) and check the text against them.
 
 A demo is one TOML file in `guides/`, listed in
 `crates/patina-app/src/guide.rs`:
@@ -136,21 +139,22 @@ PATINA_GUIDE_SLIDES=guides/slides patina --record-guide alignment alignment.gif 
 ```
 
 plays the demo offscreen and saves an animated GIF, with the waiting cut
-out. `gifsicle -O3 --lossy=80 --colors 256` makes it about half the size.
+out. Leave `PATINA_CONFIG_DIR` unset, or the profile's name is in the picture;
+set `HOME` to an empty folder instead. `gifsicle -O3 --lossy=80 --colors 256` makes it about half the size.
 The ones on this page are kept in `docs/img`. [patina.bio](https://patina.bio)
 shows them too, as [videos with the steps to read](view-only.md#recordings-of-the-guided-demos):
 add a new demo to the list in `deploy/cloudflare/scripts/guides.py`.
 
-![A demo in which slide QC finds blur, a fold and pen](img/guide-slide-qc-damaged.gif)
+![A demo in which slide QC finds out-of-focus tissue, folds and pen](img/guide-slide-qc-damaged.gif)
 
 ![A demo of the slide QC workflow on a project](img/guide-slide-qc-sort.gif)
 
-![A demo in which a good slide passes slide QC](img/guide-slide-qc-good.gif)
+![A demo in which a slide of good quality passes slide QC](img/guide-slide-qc-good.gif)
 
-![A demo of clearing a false alarm in a PHI review](img/guide-phi-review-clean.gif)
+![A demo of dismissing a false-positive pen mark in a PHI review](img/guide-phi-review-clean.gif)
 
-![A demo of a name on the glass, blacked out in the copy](img/guide-phi-review-writing.gif)
+![A demo of a patient name handwritten on the slide, blacked out in the de-identified copy](img/guide-phi-review-writing.gif)
 
-![A demo in which Patina refuses the wrong person's slide](img/guide-alignment-refused.gif)
+![A demo in which another patient's H&E fails to register](img/guide-alignment-refused.gif)
 
-![A demo in which a stretched section is bent to fit](img/guide-alignment-bent.gif)
+![A demo in which a distorted section is registered by deforming it](img/guide-alignment-bent.gif)

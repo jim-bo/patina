@@ -301,6 +301,15 @@ fn requests_are_limited_per_caller() {
     assert_eq!(ask("203.0.113.2").status(), 200);
 }
 
+/// Issue 443: too many nuclei were refused only after their download.
+#[test]
+fn the_most_detections_a_slide_can_have_fit_one_request() {
+    for (mb, most) in [(8, 8 << 20), (0, 256 << 20), (4096, patina_core::MOST_SENT)] {
+        let t = start(|c| c.limits.max_request_mb = mb);
+        assert_eq!(login(&t, "admin").detections_limit(), Some(most));
+    }
+}
+
 #[test]
 fn a_server_behind_a_worker_takes_only_its_requests() {
     let secret = "0123456789abcdef0123456789abcdef";

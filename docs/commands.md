@@ -150,7 +150,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `figure.mode` | Figure mode… | yes |  |  | Open Figure mode: the multipanel figure being built, its preview, and checks against figure guidance. Starts an empty figure if there is none. Returns the figure. |
 | `figure.add` | Add view to figure | yes |  |  | Add the open slide's view (or a region of it) as a new panel, with the current brightness/contrast or channel settings. Starts a figure if none is open. Returns the figure with its panels, issues and draft legend. |
 | `figure.inset` | Add inset from selection | yes |  |  | Add a magnified panel of a region inside another panel (by default the last panel of the open slide). A box in the inset's colour marks the region on the parent, and the inset gets a frame in the same colour. |
-| `figure.new` | New figure | yes |  |  | Start a new, empty figure (the current one stays saved). Defaults: double column (183 mm), 2 panels a row, 300 dpi, 7 pt text, 8 pt letters. |
+| `figure.new` | New figure | yes |  |  | Start a new, empty figure (the current one stays saved, and so does a kept one of the same name: the new one then gets the next number). Defaults: double column (183 mm), 2 panels a row, 300 dpi, 7 pt text, 8 pt letters. |
 | `figure.set` | Figure settings | yes |  |  | Change the figure's page width, columns, gutter, resolution, text sizes or letter style. |
 | `figure.panel` | Change figure panel | yes |  |  | Change one panel: caption, group, scale bar, inset colour, region, or take its region and display settings from the open view. |
 | `figure.remove` | Remove figure panel | yes |  |  | Remove a panel. Its insets stay as plain panels. |

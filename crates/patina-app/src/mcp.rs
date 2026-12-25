@@ -50,6 +50,8 @@ When you examine a slide, tell the person what you see in Patina itself, not onl
 notes_start names your session (pass agent, your name), notes_post posts narration as you go and observations, \
 findings and a closing summary, each anchored where you saw it (anchor \"view\" or {\"region\": [x0, y0, x1, y1]}); \
 post anything the person should check as kind finding, and numbers only from Patina's tools. \
+Word notes as a pathologist or radiologist would: describe what you see before what it may mean, write 'not seen' rather than 'absent' \
+and say what you looked at, put how sure you are in confidence and the reason in the text, and never word a finding as a diagnosis. \
 notes_focus shows where you are looking without moving their view; notes_list shows their replies and which \
 findings they accepted or rejected; notes_end closes with a summary. \
 notes_ask asks the person a question and waits for the answer (up to timeout seconds). \

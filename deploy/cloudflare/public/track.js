@@ -1,8 +1,9 @@
 // Usage counts for this site: which slides people open, how, and which
 // parts of them they look at (src/usage.js in the Worker says what is kept;
 // /privacy/ tells visitors). No cookies and no visitor id; nothing is sent
-// when the browser asks not to be tracked, or after "Stop counting" on
-// /privacy/, whose choice is the one thing kept in the browser.
+// when the browser asks not to be tracked, is driven by a program, or was
+// told on /privacy/ to stop, a choice kept only in the browser
+// (scripts/not-counted.js stops the site's other counts by it).
 
 const CHOICE = "patina.usage";
 
@@ -27,7 +28,7 @@ export function setOptedOut(off) {
 }
 
 // Asked each time, so a choice made in another tab counts at once.
-const off = () => asksNotToTrack() || optedOut() || !navigator.sendBeacon;
+const off = () => asksNotToTrack() || optedOut() || navigator.webdriver === true || !navigator.sendBeacon;
 const sent = new Set();
 
 /** Count `event` (one of src/usage.js EVENTS) with project, slide, where, detail. */

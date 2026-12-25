@@ -434,6 +434,8 @@ jobs:
           name: release-app
       - run: tar xzf release-app.tar.gz
       - run: sudo env "PATH=$PATH" timeout 900 node e2e/on-premise.mjs --server target/release/patina-server
+      # deploy/docker-compose.yml, the public server's setup.
+      - run: timeout 300 node e2e/public-server.mjs
 
   layout:
     needs: [release-app, release-web]

@@ -40,11 +40,17 @@ y down).
    `"selection"`) and a `confidence`. Say what you saw and why, with sizes in
    µm or mm. Put numbers from tools in `evidence` (action-log `seq`), not
    from memory. One finding per thing to check.
+   Load the `patina-pathology-language` skill before you write your first
+   observation or finding, and check the text against it: describe before
+   you interpret, say how sure you are in `confidence` and why in the text,
+   and write "not seen" rather than "absent". For a scan, use
+   `patina-radiology-language`.
 5. **Ask when the answer changes what you do.** `notes_ask` posts a question,
    with `options` for one-click answers, and waits for the reply. Don't ask
    what you can check yourself.
 6. **Finish.** `notes_end` with a `summary`: your slide-level read, what you
-   looked at, what you did not, and which findings need a decision.
+   looked at, what you did not, and which findings need a decision. Go down
+   the "Reviewing text" list of the language skill before you post it.
 
 ## Rules
 

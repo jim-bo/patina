@@ -110,8 +110,9 @@ impl Contours {
         }
         let [row, col] = seg::pixel_size(series)?;
         let places = seg::places(series)?;
-        let n = normal(&series.orientation);
-        let (r, c) = axes(&series.orientation);
+        let orientation = seg::facing(series)?;
+        let n = normal(&orientation);
+        let (r, c) = axes(&orientation);
         let near = seg::near(series);
         let mut edges: BTreeMap<(usize, u16), Vec<Loop>> = BTreeMap::new();
         let mut unplaced = self.other;

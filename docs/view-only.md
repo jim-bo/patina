@@ -733,10 +733,8 @@ deploy this site yourself, rewrite both pages**: they speak for patina.bio.
   the project and slide, the page (`front`, `look` or `app`), a detail,
   the visitor's country and `phone` or `desktop`; nothing else from the
   request is kept. Browsers that send Do Not Track or Global Privacy
-  Control are not counted, by the pages or the Worker, and robots are
-  skipped. "Turn counting off" on `/privacy/` stops the pages' own events
-  in that browser (`localStorage`, never sent); the Worker's two,
-  `viewer_open` and `full_res_tile`, still count.
+  Control are not counted, by the pages or the Worker, and robots and
+  scripts are skipped.
 
 | Event | When |
 | --- | --- |
@@ -778,6 +776,26 @@ nothing is counted there, nor in the desktop app.
 
 `scripts/usage.sh 30 area` lists the areas looked at longest on each slide.
 
+### Leaving a browser out
+
+Open `https://patina.bio/privacy/#do-not-count` once in a browser, or press
+"Turn counting off" on `/privacy/`, and nothing it does is counted from
+then on: not by the pages, the Worker or Web Analytics. The choice is in
+that browser's `localStorage`, so it takes one visit per browser, private
+windows and browsers inside other apps have their own, and Safari may
+forget it after a week without a visit. Counts from before stay: nothing
+says whose they were.
+
+Browsers driven by a program (`navigator.webdriver`: Playwright, and so our
+tests) are left out without being told. A person's own browser that an
+agent works in is not, so open the link there.
+
+`scripts/not-counted.js` does it, and `scripts/stamp.mjs` puts that into the
+head of every page as the last step of laying out the site. In a browser
+left out it adds a Content-Security-Policy that keeps Cloudflare's script
+from running, and puts `x-patina-not-counted` on requests to `/api/`, which
+the Worker does not count or keep.
+
 ### Reading the counts
 
 Analytics Engine keeps rows for three months. To read them, make an API
@@ -789,6 +807,11 @@ CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... deploy/cloudflare/scripts/usa
 
 for the last 7 days by slide (or by `day`, `page`, `country`, `device`
 or `detail`; `area` as above).
+
+`scripts/stats.mjs OUT_DIR` writes both counts as rows, `visits.json` from
+Web Analytics without its robots and `events.json` with slides' names, for
+a statistics page. `--since DAY` leaves out what came before our own visits
+were left out. The files are for the site's owner: don't publish them.
 
 ## Not built yet
 

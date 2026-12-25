@@ -1,7 +1,7 @@
 # Claude Code and Patina
 
 Claude Code can drive Patina through its MCP servers (see [MCP](mcp.md)) and
-post [agent notes](notes.md) that you read live in the Notes panel. Two extras
+post [agent notes](notes.md) that you read live in the Notes panel. Three extras
 make that work well:
 
 - **The skill**, "Read a slide with Patina": tells Claude how to read a slide
@@ -10,6 +10,12 @@ make that work well:
   wait while you pause it, stop when you stop it, and end with a summary. It
   also tells Claude never to copy label text, file names or metadata
   identifiers into notes.
+- **Two language guides**, one for pathology and one for radiology: the
+  places where correct-sounding words say the wrong thing, such as "absent"
+  for "not seen", or a percentage with no denominator. Claude loads the one
+  that fits when it writes or checks notes, findings, legends or dataset
+  descriptions. **No pathologist or radiologist has checked them yet**, and
+  they say so themselves.
 - **The mirror hook** (optional, off by default): after each Patina tool call
   and when a turn ends, what Claude wrote in the chat since the last time is
   posted as narration into its live notes session, so you can follow along in
@@ -20,12 +26,12 @@ make that work well:
 ## Install
 
 ```sh
-patina claude-code install            # the skill, into ~/.claude/skills
+patina claude-code install            # the skills, into ~/.claude/skills
 ```
 
 With `--claude-dir DIR` it goes into another Claude Code settings folder
-(default `$CLAUDE_CONFIG_DIR`, else `~/.claude`). Claude Code picks the skill up
-in new sessions.
+(default `$CLAUDE_CONFIG_DIR`, else `~/.claude`). Claude Code picks the skills up
+in new sessions. Run it again after updating Patina to get their new text.
 
 To add the mirror hook as well, run it for an open profile:
 
@@ -50,7 +56,7 @@ a profile set by `PATINA_CONFIG_DIR` (see [MCP](mcp.md)).
 patina claude-code uninstall [--claude-dir DIR]
 ```
 
-removes the skill and only Patina's hooks.
+removes the skills and only Patina's hooks.
 
 ## How the hook finds the window
 

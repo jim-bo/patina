@@ -27,3 +27,22 @@ An idea or a missing feature is not a bug: ask before filing one.
 The repository is public. Leave out personal details, employers, private servers,
 patient data and test answers. If a bug can't be described without them, tell the
 owner instead of filing it. The same goes for a security hole.
+
+## Use the words of pathology and radiology
+
+Text about tissue or scans has to read right to a pathologist or a radiologist:
+interface text, guided demos, docs, dataset descriptions, release notes and
+the notes agents post.
+
+1. **Before you write or review such text, load the guide for it**: the skill
+   [patina-pathology-language](crates/patina-app/claude-code/patina-pathology-language/SKILL.md)
+   for slides, [patina-radiology-language](crates/patina-app/claude-code/patina-radiology-language/SKILL.md)
+   for scans. Load the one that fits, not both.
+2. **Check your draft** against the guide's "Reviewing text" list. When you
+   review a pull request that changes such text, do the same.
+3. **No specialist has checked the guides.** If a pathologist or radiologist
+   says otherwise, they are right: correct the guide in the same pull request.
+
+The guides live in `crates/patina-app/claude-code/`, because `patina claude-code
+install` gives them to other people's agents too; `.claude/skills` links to them.
+Keep names of private places and people out of them.

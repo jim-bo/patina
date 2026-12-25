@@ -1,13 +1,13 @@
 schema = 1
 id = "phi-review-writing"
-title = "A name on the glass"
+title = "A patient name on the slide"
 area = "PHI review"
 workflow = "phi-review"
 library = true
 phi_check = true
-about = "A made-up patient's name is in the file, on the label and in pen on the glass. Find all three and make a copy that is safe to share."
+about = "A fictitious patient's name is in the metadata, on the slide label and handwritten on the glass. Find all three and make a de-identified copy."
 minutes = 3
-credit = "Pituitary gland: GTEx, slide GTEX-11WQK, from the NCI Imaging Data Commons, CC BY 4.0. The writing, label, name, numbers and date are made up."
+credit = "Pituitary gland: GTEx, slide GTEX-11WQK, from the NCI Imaging Data Commons, CC BY 4.0. The handwriting, label, name, numbers and date are fictitious."
 open = "demo-slide-2"
 
 [[slides]]
@@ -15,37 +15,37 @@ file = "demo-slide-2.svs"
 name = "demo-slide-2"
 
 [[steps]]
-title = "A slide that names someone"
+title = "A slide with PHI"
 say = """
-Somebody wrote the patient's name on the glass before this slide was scanned. The same name is also in two places you cannot see on the slide.
+Pituitary gland, H&E. The patient's name was handwritten on the glass before scanning. The same name is also in the file's metadata and on the slide label, which you do not see in the viewer.
 
-The patient does not exist: every detail here is made up."""
+The patient is fictitious, and so is every identifier here."""
 done = { "sheet.checked" = true }
 
 [[steps]]
-title = "The hidden fields"
-say = "Scanners write details into the file. Here that is a name and a case number."
+title = "Name and accession number"
+say = "Scanners write metadata into the image file. Here it holds the patient's name and the accession number."
 do = "Under 1.1, press **PHI: strip**."
 click = ["PHI: strip"]
 done = { "sheet.outcome.answered" = 1 }
 
 [[steps]]
 title = "The date"
-say = "An exact date can point to a person too. Only the year on its own is safe."
+say = "Under the HIPAA Safe Harbor method, a date tied to a patient is an identifier. Only the year may stay."
 do = "Under 1.2, press **PHI: strip**."
 click = ["PHI: strip #2"]
 done = { "sheet.outcome.answered" = 2 }
 
 [[steps]]
-title = "The label"
-say = "Scanners also photograph the paper label. Patina shows you the photo it found in the file."
+title = "The slide label"
+say = "Most scanners also save an image of the slide label. This is the one in this file."
 do = "Read the label, then press **Has PHI: drop**."
 click = ["Has PHI: drop"]
 done = { "sheet.outcome.answered" = 3 }
 
 [[steps]]
-title = "The pen"
-say = "Patina saw marks the size and shape of letters, and put a box round them."
+title = "Handwriting on the glass"
+say = "The check found marks the size and shape of letters beside the tissue, and outlined them."
 do = "Check that the box covers every letter, then press **Writing: redact**."
 click = ["Writing: redact"]
 done = { "sheet.outcome.answered" = 4 }
@@ -56,22 +56,22 @@ do = "Press **Sign off**."
 click = ["Sign off"]
 done = { "sheet.signed_off" = { any = true } }
 expect = { "sheet.signed_off.outcome" = "contains_phi" }
-expect_say = "The slide should count as holding patient details."
-see = "Signed off: it contains PHI and needs a de-identified copy. The slide itself is not changed."
+expect_say = "The slide should be recorded as containing PHI."
+see = "Signed off: contains PHI, needs a de-identified copy. The original file is not changed."
 
 [[steps]]
-title = "Make a safe copy"
+title = "Make the de-identified copy"
 do = "Press **Make de-identified copy** and wait a moment."
 click = ["Make de-identified copy"]
 done = { "copy.made" = { any = true } }
 
 [[steps]]
-title = "Look at the copy"
+title = "Check the copy"
 do = "Press **Open copy**."
 click = ["Open copy"]
 done = { "copy.is_one" = true }
-see = "The name is gone, with black where the pen was. The fields and the label photo are not in this file at all."
+see = "The handwriting is blacked out. The flagged metadata and the label image are not in this file."
 
 [[steps]]
-title = "Safe, once someone else agrees"
-say = "Patina asks for a second person to look at a copy with something blacked out before it is shared. The original stays as it was, on this computer."
+title = "Second review before sharing"
+say = "A copy with redacted pixels needs a second reviewer before it is shared. The original, with its PHI, stays unchanged on this computer."

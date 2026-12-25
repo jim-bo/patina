@@ -121,9 +121,17 @@ pub(crate) fn pixel_size(series: &Series) -> Result<[f64; 2]> {
 /// Where each slice of the scan is: its position, and how far along the
 /// normal that is. Outlines are put on slices by it.
 pub(crate) fn places(series: &Series) -> Result<Vec<([f64; 3], f64)>> {
+    facing(series)?;
     let none = "the scan doesn't say where its slices are, so there is no telling where they go";
     let all = series.slices.iter().map(|s| s.position.zip(s.location));
     all.collect::<Option<_>>().ok_or_else(|| bad(none))
+}
+
+/// Which way the scan's slices face, as Image Orientation gives it.
+pub(crate) fn facing(series: &Series) -> Result<[f64; 6]> {
+    let none =
+        "the scan doesn't say which way its slices face, so there is no telling where they go";
+    series.orientation.ok_or_else(|| bad(none))
 }
 
 /// How far from a slice something may lie and still be on it, in mm.
@@ -320,7 +328,8 @@ impl Segmentation {
         }
         let spacing = pixel_size(series)?;
         let places = places(series)?;
-        let n = normal(&series.orientation);
+        let orientation = facing(series)?;
+        let n = normal(&orientation);
         let near = near(series);
         // How far each frame placed is from its slice: a mask finer than the
         // scan has several near one, and the nearest is that slice's.
@@ -383,7 +392,7 @@ impl Segmentation {
                     .into_iter()
                     .map(|(position, _)| Grid {
                         position,
-                        orientation: series.orientation,
+                        orientation,
                         spacing,
                     })
                     .collect(),

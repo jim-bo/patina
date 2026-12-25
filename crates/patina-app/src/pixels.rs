@@ -292,12 +292,17 @@ pub fn run<H: PixelHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, Str
         });
     }
     if matches!(op, "train" | "delete" | "score") && out.is_ok() {
-        let dir = dir_of(h)?;
-        if let Some(d) = h.pixel_dialog().as_mut() {
-            d.saved = saved(&dir).iter().map(summary).collect();
-        }
+        refresh(h);
     }
     out
+}
+
+/// Show the classifiers kept now in the dialog, if it is open.
+pub fn refresh<H: PixelHost>(h: &mut H) {
+    let Ok(dir) = dir_of(h) else { return };
+    if let Some(d) = h.pixel_dialog().as_mut() {
+        d.saved = saved(&dir).iter().map(summary).collect();
+    }
 }
 
 fn open_dialog<H: PixelHost>(h: &mut H, args: &Value) -> Result<Value, String> {
@@ -531,6 +536,13 @@ pub fn score(
         tallies.push(c.tally(&map, &view(&img), &areas));
     }
     Ok((!tallies.is_empty()).then(|| pc::Score::of(&c.classes, &tallies)))
+}
+
+/// The file that keeps classifier `name`, and what is in it now.
+pub fn kept_file(config_dir: &Path, name: &str) -> Option<(PathBuf, String)> {
+    let f = file_of(&folder(config_dir), name).ok()?;
+    let text = std::fs::read_to_string(&f).ok()?;
+    Some((f, text))
 }
 
 /// Keep a classifier in `dir`, replacing one of its name.

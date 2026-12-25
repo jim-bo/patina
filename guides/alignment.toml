@@ -101,7 +101,7 @@ title = "Registration confirmed"
 say = """
 You registered an H&E to the mIF of the same section, read the registration error, and confirmed it against the tissue architecture.
 
-Next, try **The wrong slide**, where registration should fail."""
+Next, try **An H&E from the wrong patient**, where registration should fail."""
 
 [steps.web]
 say = "You registered an H&E to mIF from the same section and confirmed it on the ductal epithelium. The desktop app does this with your own slides."

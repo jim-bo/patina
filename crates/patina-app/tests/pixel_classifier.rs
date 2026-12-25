@@ -174,6 +174,25 @@ fn a_person_trains_a_pixel_classifier_and_applies_it() {
     let all = run(&mut h, "objects.get", json!({}));
     assert_eq!(all["features"].as_array().map(Vec::len), Some(4), "{all}");
 
+    // Issue 440: training again under the same name can be undone.
+    let trained_at = |h: &mut Harness<'_, ViewerApp>| {
+        let list = run(h, "classify.list", json!({}));
+        assert_eq!(list["classifiers"].as_array().map(Vec::len), Some(1));
+        list["classifiers"][0]["um_per_px"].clone()
+    };
+    let first = trained_at(&mut h);
+    run(
+        &mut h,
+        "classify.train",
+        json!({"name": "Tissue", "classes": ["Tumor", "Stroma"], "um_per_px": 8.0}),
+    );
+    let second = trained_at(&mut h);
+    assert_ne!(first, second);
+    run(&mut h, "edit.undo", json!({}));
+    assert_eq!(trained_at(&mut h), first);
+    run(&mut h, "edit.redo", json!({}));
+    assert_eq!(trained_at(&mut h), second);
+
     // Training needs two classes with examples.
     let e = h
         .state_mut()

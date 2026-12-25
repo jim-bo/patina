@@ -309,7 +309,11 @@ test("odd, unknown, large or robot events are dropped, still with a 204", async 
   for (const body of ["not json", "null", { event: "steal" }, { event: "hero_zoom", pad: "x".repeat(5000) }]) {
     assert.equal((await post("/api/v1/events", body)).status, 204);
   }
-  await post("/api/v1/events", { event: "hero_zoom" }, { "user-agent": "Googlebot/2.1" });
+  // A script's requests (`node` is check-live.mjs's) are nobody's visit.
+  for (const ua of ["Googlebot/2.1", "node", ""]) {
+    await post("/api/v1/events", { event: "hero_zoom" }, { "user-agent": ua });
+    await post(`${P}/slides/s9/opened`, "", { "user-agent": ua });
+  }
   assert.equal(env.EVENTS.points.length, 0);
   // Fields that aren't ids are blanked rather than stored.
   await post("/api/v1/events", { event: "deep_zoom", project: "<script>", slide: 7, where: "elsewhere", detail: "A B" });
@@ -333,9 +337,9 @@ test("where people look is kept per area, with no country or device", async () =
   assert.equal(env.EVENTS.points.length, 42);
 });
 
-test("nothing is counted for a browser that asks not to be tracked", async () => {
+test("nothing is counted for a browser that asks not to be tracked, or is left out", async () => {
   env.EVENTS = new Dataset();
-  for (const h of [{ dnt: "1" }, { "sec-gpc": "1" }]) {
+  for (const h of [{ dnt: "1" }, { "sec-gpc": "1" }, { "x-patina-not-counted": "1" }]) {
     const headers = { ...UA, ...h };
     await post("/api/v1/events", { event: "hero_zoom" }, headers);
     await post("/api/v1/events", { event: "look", project: "p", slide: "s", areas: [[0, 0, 0, 1]] }, headers);

@@ -222,6 +222,11 @@ another one. Each part takes a minute or two (`--part site`, `patient-data` or
 `postgres` for one). They use the published server image unless `--image` names
 another; `--server target/release/patina-server` puts your own build in it.
 
+**Public server run.** `node e2e/public-server.mjs` starts the two containers of
+`deploy/docker-compose.yml`, with `curl` in the place of `cloudflared`, and
+checks that each visitor is counted under their own address. It takes seconds
+and needs Docker.
+
 **Layout run.** `node e2e/layout/run.mjs` starts `patina-server` on a copy of
 that data with the browser build and walks the key screens at laptop and
 phone sizes (`--sizes laptop,wide,tablet,phone`): landing, sign-in, Home,

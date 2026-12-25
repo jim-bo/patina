@@ -1220,6 +1220,11 @@ pub struct ServerInfo {
     /// snapshot, `patina-server publish-static`). Clients skip sign-in.
     #[serde(default)]
     pub anonymous: bool,
+    /// The largest request body taken, in bytes (`[limits]
+    /// max_request_mb`), so a client can say that something is too big
+    /// before it prepares or downloads it.
+    #[serde(default)]
+    pub max_request_bytes: u64,
 }
 
 /// The PHI rules a server checks slides under.
@@ -1289,6 +1294,7 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
         phi_mode: st.cfg.phi_mode,
         agents: st.cfg.agents.name().into(),
         anonymous: false,
+        max_request_bytes: st.cfg.limits.max_request_bytes() as u64,
     })
 }
 

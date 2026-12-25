@@ -152,7 +152,7 @@ fn found_from_home_and_compare_and_folds_away() {
     let mut h = harness("ways-in");
     h.run_steps(4);
     shot(&mut h, "home", 0);
-    h.get_by_label("A stretched section (2 min)").click();
+    h.get_by_label("A distorted section (2 min)").click();
     h.run_steps(6);
     let s = run(&mut h, "guide.state", json!({}));
     assert_eq!(
@@ -181,5 +181,5 @@ fn found_from_home_and_compare_and_folds_away() {
     run(&mut h, "guide.open", json!({}));
     h.run_steps(4);
     shot(&mut h, "list", 0);
-    h.get_by_label("Start The wrong slide");
+    h.get_by_label("Start An H&E from the wrong patient");
 }

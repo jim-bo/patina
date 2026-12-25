@@ -172,5 +172,5 @@ and a slide up to 10,000.
 ## Claude Code
 
 `patina claude-code install` adds a skill that tells Claude Code how to read a slide with these
-tools, and `--mirror` adds an optional hook that copies Claude's chat text into its session as
+tools and guides to the wording of pathology and radiology, and `--mirror` adds an optional hook that copies Claude's chat text into its session as
 narration (refused for the PHI profile). See [Claude Code](claude-code.md).
