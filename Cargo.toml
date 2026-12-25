@@ -20,6 +20,8 @@ members = [
     "crates/patina-macos",
     "extensions/example",
 ]
+# Patched copies of other people's crates: built, but not ours to lint.
+exclude = ["vendor"]
 default-members = [
     "crates/patina-core",
     "crates/patina-stats",

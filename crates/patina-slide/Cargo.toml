@@ -24,8 +24,9 @@ zstd = "0.13"
 # builds this decoder for local files.
 j2k = "0.13.1"
 j2k-core = "0.13.1"
-# For the few tiles j2k refuses (src/jpeg2000.rs). Pure Rust.
-hayro-jpeg2000 = { version = "0.6", default-features = false, features = ["simd"] }
+# For the tiles j2k refuses (src/jpeg2000.rs). Pure Rust. A copy with one
+# change: vendor/hayro-jpeg2000/PATINA.md.
+hayro-jpeg2000 = { path = "../../vendor/hayro-jpeg2000", version = "0.6", default-features = false, features = ["simd"] }
 roxmltree = "0.21"
 # Storage locations: settings and SigV4 signing for S3-compatible stores.
 toml = "1"

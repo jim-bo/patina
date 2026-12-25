@@ -36,7 +36,7 @@ use patina_core::{
 };
 
 use crate::source::ByteSource;
-use crate::tiff::{Image, SampleKind, Tiff};
+use crate::tiff::{Image, NdpiImage, SampleKind, Tiff};
 use crate::wsi::TILE_SIZE;
 
 /// Decoded compressed chunks kept for neighbouring tiles. Strips span the
@@ -98,6 +98,8 @@ pub struct OmeTiffSlide {
     /// in the main chain rather than in SubIFDs. Their images may be
     /// padded to whole tiles.
     chain_levels: Option<Vec<u64>>,
+    /// A Hamamatsu NDPI file: see [`Tiff::ndpi_level`].
+    ndpi: bool,
     level0_tiled: bool,
     /// Associated image name to the IFD offset of its first plane.
     associated: HashMap<String, u64>,
@@ -143,6 +145,7 @@ impl OmeTiffSlide {
         let ifds = tiff.ifd_offsets()?;
         let first = *ifds.first().ok_or_else(|| bad("no IFDs"))?;
         let file_name = tiff.source().name().to_owned();
+        let ndpi = tiff.ndpi(first)?.is_some();
         let (ome, associated_idx, chain) =
             match tiff.description(first)?.filter(|d| d.contains("<OME")) {
                 Some(xml) => {
@@ -164,7 +167,7 @@ impl OmeTiffSlide {
             })
         };
 
-        let base0 = Arc::new(tiff.image(ifd_at(ome.ifd_index[0])?)?);
+        let base0 = Arc::new(level_image(&tiff, ndpi, ifd_at(ome.ifd_index[0])?)?);
         let kind = base0.sample;
         let spp = base0.samples_per_pixel;
         if spp != ome.samples_per_channel && ome.samples_per_channel != 1 {
@@ -217,7 +220,7 @@ impl OmeTiffSlide {
         let mut level_images = vec![base0.clone()];
         if let Some(chain) = &chain {
             for &(off, ds) in chain {
-                let img = tiff.image(off)?;
+                let img = level_image(&tiff, ndpi, off)?;
                 levels.push(LevelInfo {
                     width: (base0.width as f64 / ds).ceil() as u64,
                     height: (base0.height as f64 / ds).ceil() as u64,
@@ -294,7 +297,14 @@ impl OmeTiffSlide {
             levels,
             tile_size: TILE_SIZE,
             microns_per_pixel: ome.mpp,
-            vendor: Some(if chain.is_some() { "TIFF" } else { "OME-TIFF" }.into()),
+            vendor: Some(
+                match (ndpi, &chain) {
+                    (true, _) => "Hamamatsu NDPI",
+                    (false, Some(_)) => "TIFF",
+                    (false, None) => "OME-TIFF",
+                }
+                .into(),
+            ),
             associated: associated_names,
             channels,
         };
@@ -309,6 +319,7 @@ impl OmeTiffSlide {
             images,
             stored_levels,
             chain_levels,
+            ndpi,
             associated,
             chunks: Mutex::new(LruCache::new(CHUNK_CACHE_BYTES)),
             virtual_tiles: Mutex::new(LruCache::new(VIRTUAL_CACHE_BYTES)),
@@ -343,11 +354,11 @@ impl OmeTiffSlide {
         if let Some(img) = slot.lock().map_err(|_| bad("lock poisoned"))?.as_ref() {
             return Ok(img.clone());
         }
-        let base = self.tiff.image(self.planes[channel].ifd)?;
+        let base = level_image(&self.tiff, self.ndpi, self.planes[channel].ifd)?;
         let img = if level == 0 {
             base
         } else if let Some(chain) = &self.chain_levels {
-            self.tiff.image(chain[level - 1])?
+            level_image(&self.tiff, self.ndpi, chain[level - 1])?
         } else {
             let off = *base
                 .sub_ifds
@@ -404,6 +415,18 @@ impl OmeTiffSlide {
 
         let (cx0, cx1) = (x / img.chunk_width, (x + w - 1) / img.chunk_width);
         let (cy0, cy1) = (y / img.chunk_height, (y + h - 1) / img.chunk_height);
+        if img.jpeg_header.is_some() {
+            // NDPI: a tile is many thin chunks, near each other in the file.
+            let held = self.chunks.lock().map_err(|_| bad("lock poisoned"))?;
+            let ranges: Vec<(u64, u64)> = (cy0..=cy1)
+                .flat_map(|cy| (cx0..=cx1).map(move |cx| (cx, cy)))
+                .map(|(cx, cy)| img.chunk_index(cx, cy, sample))
+                .filter(|&i| !held.contains(&(img.ifd_offset, i)))
+                .map(|i| (img.offsets[i], img.byte_counts[i]))
+                .collect();
+            drop(held);
+            self.tiff.source().fetch_ahead(&ranges);
+        }
         for cy in cy0..=cy1 {
             let rows = img.rows_in_chunk(cy);
             let top = cy * img.chunk_height;
@@ -844,6 +867,15 @@ fn philips_mpp(desc: &str) -> Option<f64> {
         .filter(|m| (0.01..=100.0).contains(m))
 }
 
+/// The image of a level of the slide.
+fn level_image(tiff: &Tiff, ndpi: bool, off: u64) -> Result<Image> {
+    if ndpi {
+        tiff.ndpi_level(off)
+    } else {
+        tiff.image(off)
+    }
+}
+
 /// A plain pyramidal TIFF as an [`OmeImage`], with the main-chain IFDs of
 /// its levels (offset, downsample) and its associated images.
 #[allow(clippy::type_complexity)]
@@ -865,7 +897,16 @@ fn plain_pyramid(
     let mut prev_ds = 1.0;
     for (i, &off) in ifds.iter().enumerate().skip(1) {
         let Ok(img) = tiff.image(off) else { continue };
-        if !img.tiled {
+        let ndpi = tiff.ndpi(off)?;
+        match ndpi {
+            Some(NdpiImage::Macro) => {
+                associated.push(("macro".into(), i));
+                continue;
+            }
+            Some(NdpiImage::Other) => continue,
+            Some(NdpiImage::Level) | None => {}
+        }
+        if !img.tiled && ndpi.is_none() {
             let desc = tiff
                 .description(off)
                 .ok()
@@ -1169,6 +1210,120 @@ mod tests {
         assert_eq!(img.name, "main");
         assert_eq!(img.ifd_index, vec![1, 7]);
         assert_eq!(assoc, vec![("macro".to_string(), 0)]);
+    }
+
+    /// A made-up NDPI file: each level one JPEG with restart markers, and the
+    /// macro. `width` must be a whole number of 64-pixel restart intervals.
+    fn ndpi(levels: &[(u16, u16)]) -> Vec<u8> {
+        let jpeg = |w: u16, h: u16, restart: u16| {
+            let px: Vec<u8> = (0..h)
+                .flat_map(|y| (0..w).flat_map(move |x| [(x / 4) as u8, (y / 2) as u8, 90]))
+                .collect();
+            let mut out = Vec::new();
+            let mut enc = jpeg_encoder::Encoder::new(&mut out, 100);
+            enc.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_4_4);
+            enc.set_restart_interval(restart);
+            enc.encode(&px, w, h, jpeg_encoder::ColorType::Rgb).unwrap();
+            out
+        };
+        let mut file = b"II*\0\0\0\0\0".to_vec();
+        let mut link = 4;
+        let images = levels
+            .iter()
+            .map(|&s| (s, 40.0f32))
+            .chain([((160, 40), -1.0)]);
+        for ((w, h), lens) in images {
+            let level = lens > 0.0;
+            let data = jpeg(w, h, if level { 8 } else { 0 });
+            // Where the scan starts, then after each restart marker.
+            let sos = data.windows(2).position(|p| p == [0xFF, 0xDA]).unwrap();
+            let mut starts = vec![(sos + 2 + 12) as u32];
+            let marks = data.windows(2).enumerate().skip(sos);
+            starts.extend(
+                marks
+                    .filter(|(_, p)| p[0] == 0xFF && (0xD0..=0xD7).contains(&p[1]))
+                    .map(|(i, _)| i as u32 + 2),
+            );
+            let mut data = data;
+            // Levels too large for JPEG say 0; so does every one here.
+            let sof = data.windows(2).position(|p| p == [0xFF, 0xC0]).unwrap();
+            if level {
+                data[sof + 5..sof + 9].fill(0);
+            }
+            let at = file.len() as u32;
+            file.extend(&data);
+            let bits_at = file.len() as u32;
+            file.extend([8u16, 8, 8].iter().flat_map(|v| v.to_le_bytes()));
+            let starts_at = file.len() as u32;
+            file.extend(starts.iter().flat_map(|v| v.to_le_bytes()));
+            let mut tags = vec![
+                (256u16, 4u16, 1u32, u32::from(w)),
+                (257, 4, 1, u32::from(h)),
+                (258, 3, 3, bits_at),
+                (259, 3, 1, 7),
+                (262, 3, 1, 6),
+                (273, 4, 1, at),
+                (277, 3, 1, 3),
+                (278, 4, 1, u32::from(h)),
+                (279, 4, 1, data.len() as u32),
+                (65420, 4, 1, 1),
+                (65421, 11, 1, lens.to_bits()),
+            ];
+            if level {
+                tags.push((65426, 4, starts.len() as u32, starts_at));
+            }
+            let ifd = file.len() as u32;
+            file[link..link + 4].copy_from_slice(&ifd.to_le_bytes());
+            file.extend((tags.len() as u16).to_le_bytes());
+            for (tag, typ, count, value) in tags {
+                file.extend(tag.to_le_bytes());
+                file.extend(typ.to_le_bytes());
+                file.extend(count.to_le_bytes());
+                file.extend(value.to_le_bytes());
+            }
+            link = file.len();
+            file.extend([0; 8]);
+        }
+        file
+    }
+
+    #[test]
+    fn an_ndpi_slide_streams_by_its_restart_markers() {
+        let open = |b: Vec<u8>| crate::open_source(Arc::new(crate::MemorySource::new("a.ndpi", b)));
+        let s = open(ndpi(&[(1024, 600), (512, 300)])).unwrap();
+        let info = s.info();
+        assert_eq!(info.vendor.as_deref(), Some("Hamamatsu NDPI"));
+        assert_eq!(info.associated, ["macro"]);
+        assert_eq!((info.width(), info.height()), (1024, 600));
+        for (key, w, h) in [
+            (TileKey::new(0, 1, 1), 512, 88),
+            (TileKey::new(1, 0, 0), 512, 300),
+        ] {
+            let t = pollster::block_on(s.tile(key)).unwrap();
+            assert_eq!((t.width, t.height), (w, h));
+            let TileData::Rgba8(px) = &t.data else {
+                panic!("not RGBA");
+            };
+            let (left, top) = (key.col * 512, key.row * 512);
+            for (x, y) in [(3, 3), (70, 9), (511, h - 1), (300, 60)] {
+                let p = &px[((y * w + x) * 4) as usize..][..3];
+                let at = |v: u64, by: u64| (v / by) as u8;
+                let want = [at(left + u64::from(x), 4), at(top + u64::from(y), 2), 90];
+                let near = p.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 4);
+                assert!(near, "{key:?} at {x},{y}: {p:?}, not {want:?}");
+            }
+        }
+        let glass = pollster::block_on(s.associated("macro")).unwrap();
+        assert_eq!((glass.width, glass.height), (160, 40));
+
+        // A marker list that does not fit the picture is refused, not drawn.
+        let mut short = ndpi(&[(1024, 600)]);
+        let at = short
+            .windows(4)
+            .position(|w| w == [0x92, 0xFF, 4, 0])
+            .unwrap();
+        short[at + 4] -= 1;
+        assert!(matches!(open(short), Err(PatinaError::Unsupported(_))));
     }
 
     #[test]

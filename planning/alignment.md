@@ -3,7 +3,7 @@
 **Goal:** when Patina lines up two slides, the error it states can be relied
 on, and pairs it cannot align are handled or refused.
 
-**Status, 2026-12-24:** partly done, nothing in progress.
+**Status, 2026-12-25:** partly done, nothing in progress.
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/1).
 How it works today: [Compare mode](../docs/compare.md).
 
@@ -42,8 +42,9 @@ show weak spots; they do not certify an error rate.
 
 ## Next
 
-1. Read the SARDANA nuclear channel without converting it
-   ([#295](https://github.com/jim-bo/patina/issues/295)).
+No agreed step is left. The SARDANA nuclear channel now reads without
+converting it ([#295](https://github.com/jim-bo/patina/issues/295)), and that
+pair of slides aligns as "verified", with a stated error of 28 µm.
 
 ## Not agreed
 

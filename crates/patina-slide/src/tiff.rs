@@ -49,6 +49,11 @@ const X_RESOLUTION: u16 = 282;
 const RESOLUTION_UNIT: u16 = 296;
 const SAMPLE_FORMAT: u16 = 339;
 const JPEG_TABLES: u16 = 347;
+// Hamamatsu's own tags, in every NDPI file.
+const NDPI_FORMAT: u16 = 65420;
+const NDPI_SOURCE_LENS: u16 = 65421;
+const NDPI_FOCAL_PLANE: u16 = 65424;
+const NDPI_MCU_STARTS: u16 = 65426;
 
 /// Upper bound on one decoded strip or tile. A plane stored as a single
 /// compressed strip is decoded whole, so a huge one is refused rather than
@@ -99,6 +104,7 @@ enum Value {
     Ints(Vec<u64>),
     Bytes(Vec<u8>),
     Floats(Vec<f64>),
+    Singles(Vec<f32>),
 }
 
 /// How a sample is stored, after decoding.
@@ -147,7 +153,21 @@ pub struct Image {
     pub offsets: Vec<u64>,
     pub byte_counts: Vec<u64>,
     pub jpeg_tables: Option<Vec<u8>>,
+    /// NDPI: what goes before each chunk to make it a JPEG of its own; see
+    /// [`Tiff::ndpi_level`].
+    pub jpeg_header: Option<Vec<u8>>,
     pub sub_ifds: Vec<u64>,
+}
+
+/// What an IFD of a Hamamatsu NDPI file holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NdpiImage {
+    /// A level of the slide, in focus.
+    Level,
+    /// The picture of the whole glass, label included.
+    Macro,
+    /// The same picture at another focal plane, or the scanner's map.
+    Other,
 }
 
 impl Image {
@@ -420,6 +440,13 @@ impl Tiff {
                                 f64::from(read_u32(&b[..4], le)) / f64::from(d)
                             }
                         })
+                        .collect(),
+                ),
+                11 => Value::Singles(
+                    data.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|b| f32::from_bits(read_u32(b, le)))
                         .collect(),
                 ),
                 _ => continue, // other rationals and floats: not needed
@@ -705,6 +732,7 @@ impl Tiff {
                 Some(Value::Bytes(b)) => Some(b.clone()),
                 _ => None,
             },
+            jpeg_header: None,
             sub_ifds: ints(SUB_IFDS),
         };
         if img.samples_per_pixel == 1 {
@@ -722,6 +750,71 @@ impl Tiff {
                 img.offsets.len().min(img.byte_counts.len())
             )));
         }
+        Ok(img)
+    }
+
+    /// What the IFD at `off` holds, in a Hamamatsu NDPI file; `None` in any
+    /// other TIFF.
+    pub fn ndpi(&self, off: u64) -> Result<Option<NdpiImage>> {
+        let tags = self.read_tags(off)?;
+        if !tags.contains_key(&NDPI_FORMAT) {
+            return Ok(None);
+        }
+        let in_focus = match tags.get(&NDPI_FOCAL_PLANE) {
+            Some(Value::Ints(v)) => v.first().is_none_or(|&z| z == 0),
+            _ => true,
+        };
+        Ok(Some(match tags.get(&NDPI_SOURCE_LENS) {
+            Some(Value::Singles(v)) if v.first() == Some(&-1.0) => NdpiImage::Macro,
+            Some(Value::Singles(v)) if v.first() > Some(&0.0) && in_focus => NdpiImage::Level,
+            _ => NdpiImage::Other,
+        }))
+    }
+
+    /// Parse the IFD at `off` as a level of an NDPI slide.
+    ///
+    /// NDPI keeps a level as one JPEG, often wider and taller than JPEG
+    /// allows (the header then says 0). It starts afresh every so many
+    /// blocks, at a restart marker, and a tag lists where. So each stretch
+    /// between two markers is a chunk that decodes by itself, a few thousand
+    /// pixels wide and one block tall, once the header is put before it with
+    /// the chunk's own size.
+    pub fn ndpi_level(&self, off: u64) -> Result<Image> {
+        // Offsets past 4 GB keep their upper half in a place of their own.
+        if self.len > u64::from(u32::MAX) {
+            return Err(unsupported("an NDPI file over 4 GB; download it"));
+        }
+        let mut img = self.image(off)?;
+        let mut starts = match self.read_tags(off)?.remove(&NDPI_MCU_STARTS) {
+            Some(Value::Ints(v)) if v.len() > 1 => v,
+            // A small level can be a plain JPEG, read whole.
+            _ if img.width.max(img.height) <= 4096 => return Ok(img),
+            _ => return Err(unsupported("an NDPI level without restart markers")),
+        };
+        let ([at], [len], 7) = (&img.offsets[..], &img.byte_counts[..], img.compression) else {
+            return Err(unsupported("an NDPI level that is not one JPEG"));
+        };
+        let (at, len) = (*at, *len);
+        // An increasing list of places inside the JPEG, the first after its
+        // header.
+        if starts[0] > 64 << 10 || !starts.is_sorted() || starts[starts.len() - 1] >= len {
+            return Err(bad("the NDPI restart markers are not in order"));
+        }
+        let mut header = self.read_at(at, starts[0] as usize)?;
+        let (w, h) = restart_chunk(&mut header).ok_or_else(|| bad("a damaged NDPI JPEG header"))?;
+        img.tiled = true;
+        (img.chunk_width, img.chunk_height) = (w, h);
+        let chunks = (img.chunks_across() * img.chunks_down()) as usize;
+        if starts.len() != chunks {
+            return Err(unsupported(format!(
+                "an NDPI level with {} restart markers where its size needs {chunks}",
+                starts.len()
+            )));
+        }
+        starts.push(len);
+        img.offsets = starts[..chunks].iter().map(|s| at + s).collect();
+        img.byte_counts = starts.windows(2).map(|w| w[1] - w[0]).collect();
+        img.jpeg_header = Some(header);
         Ok(img)
     }
 
@@ -811,8 +904,16 @@ impl Tiff {
         // JPEGTables holds the shared quantisation and Huffman tables as a
         // stream ending in EOI; each chunk is a stream starting with SOI.
         // Splice them into one stream.
-        let data = match &img.jpeg_tables {
-            Some(t) if t.len() > 4 && raw.len() > 2 => {
+        let data = match (&img.jpeg_header, &img.jpeg_tables) {
+            (Some(header), _) => {
+                // The restart marker (or end) after the chunk ends it here.
+                let end = match raw {
+                    [.., 0xFF, 0xD0..=0xD9] => raw.len() - 2,
+                    _ => raw.len(),
+                };
+                [header, &raw[..end], &[0xFF, 0xD9]].concat()
+            }
+            (None, Some(t)) if t.len() > 4 && raw.len() > 2 => {
                 let mut d = Vec::with_capacity(t.len() + raw.len());
                 d.extend_from_slice(&t[..t.len() - 2]);
                 d.extend_from_slice(&raw[2..]);
@@ -856,6 +957,44 @@ impl Tiff {
         }
         Ok(out)
     }
+}
+
+/// Make the header of an NDPI level's JPEG the header of one chunk: the
+/// blocks between two restart markers, side by side. Returns the chunk's
+/// width and height in pixels, and `None` for a header that is not a JPEG's
+/// or has no restart markers.
+fn restart_chunk(header: &mut [u8]) -> Option<(u64, u64)> {
+    let mut i = 2;
+    let (mut frame, mut interval) = (None, None);
+    loop {
+        let marker = header.get(i..i + 4)?;
+        let len = usize::from(u16::from_be_bytes([marker[2], marker[3]]));
+        let body = header.get(i + 4..i + 2 + len)?;
+        match (marker[0], marker[1]) {
+            // Baseline or extended: precision, height, width, count, then
+            // (id, sampling, table) for each component.
+            (0xFF, 0xC0 | 0xC1) => {
+                let sampling = body.get(6..)?.as_chunks::<3>().0;
+                let across = sampling.iter().map(|c| c[1] >> 4).max()?;
+                let down = sampling.iter().map(|c| c[1] & 15).max()?;
+                frame = Some((i + 5, u64::from(across) * 8, u64::from(down) * 8));
+            }
+            (0xFF, 0xDD) => interval = Some(u64::from(u16::from_be_bytes(body.try_into().ok()?))),
+            // The scan: the header must end with it.
+            (0xFF, 0xDA) if i + 2 + len == header.len() => break,
+            (0xFF, 0xC4 | 0xDB | 0xE0..=0xEF | 0xFE) => {}
+            _ => return None,
+        }
+        i += 2 + len;
+    }
+    let ((at, w, h), blocks) = (frame?, interval?);
+    let w = w * blocks;
+    if w == 0 || h == 0 {
+        return None;
+    }
+    header[at..at + 2].copy_from_slice(&u16::try_from(h).ok()?.to_be_bytes());
+    header[at + 2..at + 4].copy_from_slice(&u16::try_from(w).ok()?.to_be_bytes());
+    Some((w, h))
 }
 
 /// Give a baseline JPEG that defines no Huffman tables at all the standard

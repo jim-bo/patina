@@ -17,8 +17,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("usage: register FIXED MOVING [METHOD] [LANDMARKS.csv]");
         std::process::exit(2);
     }
-    let fixed = patina_slide::open(&args[0])?;
-    let moving = patina_slide::open(&args[1])?;
+    // A file, or the address of a public slide (`s3://…`), read as it streams.
+    let open = |at: &str| {
+        if at.contains("://") {
+            patina_slide::open_url(at)
+        } else {
+            patina_slide::open(at)
+        }
+    };
+    let fixed = open(&args[0])?;
+    let moving = open(&args[1])?;
     let method = args
         .get(2)
         .and_then(|m| Method::parse(m))

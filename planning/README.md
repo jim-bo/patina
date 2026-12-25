@@ -4,7 +4,7 @@ Patina is an open cancer imaging platform: pathology slides and radiology
 scans in one place, on the desktop, in the browser and on a server. People and
 AI agents use the same tools. It is for research use only, not for diagnosis.
 
-**Status, 2026-12-23:** the viewer, analysis, server and browser version are
+**Status, 2026-12-25:** the viewer, analysis, server and browser version are
 built, and [patina.bio](https://patina.bio) is live. The latest
 release is v0.2.1. The work now is less about new features than about showing
 that the results can be trusted, making the app consistent to use, and getting
@@ -15,7 +15,7 @@ ready for patient data.
 | Goal | Finished when | Status | Next step |
 | --- | --- | --- | --- |
 | [Consistent, dependable UX](https://github.com/jim-bo/patina/milestone/8) | The [design rules](../docs/design.md) hold, and the standard flows are tested against them | Rules written down, and the standard flows tested against them in the app and the browser; most rules for agents are still to be built | Close the gaps the rules list, each of which has an issue once a test shows it |
-| [Trustworthy alignment](alignment.md) | The stated error can be relied on, and hard pairs are handled or refused | Partly done, nothing in progress | [Read the SARDANA nuclear channel (#295)](https://github.com/jim-bo/patina/issues/295) |
+| [Trustworthy alignment](alignment.md) | The stated error can be relied on, and hard pairs are handled or refused | Partly done, nothing in progress | Agree which of the steps left to take |
 | [PHI testing](patient-data/phi-testing.md) | People who don't know the answers have scored the PHI check | Waiting for reviewers | [Blind review of 60 slides (#281)](https://github.com/jim-bo/patina/issues/281) |
 | [Ready for patient data](patient-data/README.md) | The remaining gaps in the HIPAA review are closed | First three steps done, nothing in progress | [Decide what a deleted project leaves behind (#283)](https://github.com/jim-bo/patina/issues/283) |
 | [Guided demos](../docs/guided-demos.md) | A new user can learn the main workflows inside the app | Eight demos: alignment, slide QC and PHI review; the first also runs in the browser on patina.bio | Choose which workflows get a demo next |

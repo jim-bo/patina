@@ -2,8 +2,8 @@
 //!
 //! `j2k` decodes them, and `hayro-jpeg2000` the few it refuses. Some files
 //! in the Imaging Data Commons have tiles whose last code block is cut
-//! short, or are wrapped in JP2 boxes `j2k` does not accept. OpenJPEG shows
-//! both; so does this.
+//! short, are wrapped in JP2 boxes `j2k` does not accept, or have more than
+//! its 32 quality layers. OpenJPEG shows all three; so does this.
 
 use patina_core::{PatinaError, Result};
 
@@ -30,13 +30,7 @@ pub(crate) fn decode(raw: &[u8], format: j2k_core::PixelFormat) -> Result<(Vec<u
         Ok(d) => return Ok(d),
         Err(e) => e,
     };
-    let channels = match format {
-        j2k_core::PixelFormat::Rgb8 => 3,
-        j2k_core::PixelFormat::Gray8 => 1,
-        // The second decoder gives 8 bits.
-        _ => return Err(bad(first)),
-    };
-    tolerant(raw, channels).ok_or_else(|| bad(first))
+    tolerant(raw, format).ok_or_else(|| bad(first))
 }
 
 fn strict(
@@ -52,12 +46,29 @@ fn strict(
     Ok((px, w, h))
 }
 
-fn tolerant(raw: &[u8], channels: usize) -> Option<(Vec<u8>, usize, usize)> {
+fn tolerant(raw: &[u8], format: j2k_core::PixelFormat) -> Option<(Vec<u8>, usize, usize)> {
     use hayro_jpeg2000::{DecodeSettings, DecoderContext, Image};
     let img = Image::new(raw, &DecodeSettings::default()).ok()?;
     let (w, h) = (img.width() as usize, img.height() as usize);
     let mut ctx = DecoderContext::default();
-    let px = img.decode(&mut ctx).ok()?.data_u8().ok()?;
+    let decoded = img.decode(&mut ctx).ok()?;
+    let (channels, px) = match format {
+        j2k_core::PixelFormat::Rgb8 => (3, decoded.data_u8().ok()?),
+        j2k_core::PixelFormat::Gray8 => (1, decoded.data_u8().ok()?),
+        // Its own 8-bit output would scale the samples; a multiplex channel
+        // needs the values as stored.
+        j2k_core::PixelFormat::Gray16 => {
+            let [c] = decoded.components() else {
+                return None;
+            };
+            let px = c.samples().iter();
+            (
+                2,
+                px.flat_map(|&v| (v.round() as u16).to_le_bytes()).collect(),
+            )
+        }
+        _ => return None,
+    };
     (px.len() == w * h * channels).then_some((px, w, h))
 }
 
@@ -104,5 +115,25 @@ mod tests {
             }
         }
         assert!(decode(b"not one", j2k_core::PixelFormat::Rgb8).is_err());
+    }
+
+    #[test]
+    fn reads_33_quality_layers() {
+        // 64 x 64 made-up 16-bit samples, lossless in 33 quality layers, as
+        // the multiplex slide of HTAN SARDANA has. Written with OpenJPEG
+        // 2.5.4, which gives back the same sum and samples.
+        let raw = include_bytes!("../testdata/33-layers.j2k");
+        assert!(strict(raw, j2k_core::PixelFormat::Gray16).is_err());
+        let (px, w, h) = decode(raw, j2k_core::PixelFormat::Gray16).unwrap();
+        assert_eq!((w, h, px.len()), (64, 64, 64 * 64 * 2));
+        let px: Vec<u16> = px
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| u16::from_le_bytes(*b))
+            .collect();
+        assert_eq!(px.iter().map(|&v| u64::from(v)).sum::<u64>(), 84_860_353);
+        assert_eq!(px[..4], [20603, 22432, 23402, 25713]);
+        assert_eq!(px[31 * 64 + 17], 13287);
     }
 }

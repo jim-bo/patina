@@ -43,6 +43,7 @@ export const RULES = [
   { match: /^docs\/design\.md$/, needs: ["patina-app"] },
   { match: /^docs\/datasets\.md$/, needs: ["patina-catalog"] },
   { match: /^docs\/openapi\.json$/, needs: ["patina-server"] },
+  { match: /^vendor\/hayro-jpeg2000\/.*\.(rs|toml|icc)$/, needs: ["patina-slide"] },
   // Data compiled into the crates, or read by their tests.
   { match: /^catalog\//, needs: ["patina-core", "patina-catalog", "worker"] },
   // Training runs patina-server, on the Slurm cluster its tests start.
