@@ -334,6 +334,8 @@ fn open_dialog<H: PixelHost>(h: &mut H, args: &Value) -> Result<Value, String> {
     let saved: Vec<Value> = saved(&dir).iter().map(summary).collect();
     let models: Vec<(String, String)> = dinov2::installed(&patina_analysis::model_dirs())
         .into_iter()
+        // The classifier reads stained slides.
+        .filter(|c| c.fluorescence.is_none())
         .map(|c| (c.name, c.title))
         .collect();
     let d = Dialog {

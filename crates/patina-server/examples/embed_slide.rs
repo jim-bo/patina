@@ -3,9 +3,12 @@
 //!
 //!     cargo run --release -p patina-server --example embed_slide -- \
 //!         dinov2-small.safetensors slide.svs out.h5 [microns per pixel]
+//!
+//! In place of the weights it takes a model's card, a .json file.
 
 use std::path::Path;
 
+use patina_analysis::ModelCard;
 use patina_analysis::dinov2::Dinov2;
 use patina_analysis::embed::{Params, embed};
 use patina_core::Progress;
@@ -19,7 +22,11 @@ fn main() -> Result<(), String> {
     let um = rest.first().map(|s| s.parse::<f64>()).transpose();
     let um = um.map_err(|e| e.to_string())?;
     let params = Params::from_value(&json!({ "pixel_size_um": um }))?;
-    let net = Dinov2::load("dinov2-small", Path::new(weights))?;
+    let net = if weights.ends_with(".json") {
+        Dinov2::load_card(&ModelCard::read(Path::new(weights))?)?
+    } else {
+        Dinov2::load("dinov2-small", Path::new(weights))?
+    };
     let source = patina_slide::open(slide).map_err(|e| e.to_string())?;
     let t = std::time::Instant::now();
     let r = embed(source.as_ref(), &net, &params, &Progress::new())?;

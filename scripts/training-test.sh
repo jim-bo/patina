@@ -31,9 +31,10 @@ job=$(sbatch --parsable --nodes 2 --ntasks-per-node 1 --cpus-per-task 1 --output
 wait_for() {
   for _ in $(seq 240); do
     grep -q "$1" "$log" && return
-    # Slurm waits two minutes before it runs a job a second time.
+    # Slurm waits two minutes before it runs a job a second time. It needs one
+    # second: before that it refuses the job for good (credential revoked).
     [ "$(squeue -h -j "$job" -o %T 2>/dev/null)" != PENDING ] ||
-      scontrol update "jobid=$job" StartTime=now 2>/dev/null || true
+      { sleep 2; scontrol update "jobid=$job" StartTime=now 2>/dev/null; } || true
     sleep 0.5
   done
   echo "never came to $1:" >&2

@@ -13,6 +13,7 @@ use patina_core::{Channels, Progress, TileSource};
 use rayon::prelude::*;
 use serde_json::{Value, json};
 
+use crate::fluorescence::Fluorescence;
 use crate::hdf5::{self, Attribute, Dataset, Numbers};
 use crate::image::{Bands, read_region};
 
@@ -36,7 +37,12 @@ pub trait TileEncoder: Send + Sync {
     fn tile(&self) -> usize;
     /// Numbers per tile.
     fn dim(&self) -> usize;
-    /// Describe tiles of RGB pixels (0 to 255), one after another.
+    /// The channels it reads, if it is for fluorescence slides.
+    fn fluorescence(&self) -> Option<&Fluorescence> {
+        None
+    }
+    /// Describe tiles of RGB pixels (0 to 255), or of those channels, one
+    /// after another.
     fn encode(&self, pixels: &[f32], tiles: usize) -> Result<Vec<f32>>;
 }
 
@@ -44,7 +50,8 @@ pub trait TileEncoder: Send + Sync {
 pub struct Params {
     /// Microns per pixel the tiles are read at.
     pub pixel_size_um: f64,
-    /// The part of a tile that has to be tissue.
+    /// The part of a tile that has to be tissue. Of fluorescence slides,
+    /// tiles are found by how bright they are instead.
     pub min_tissue: f64,
 }
 
@@ -142,16 +149,29 @@ pub fn embed(
     progress: &Progress,
 ) -> Result<Embedded> {
     let info = source.info();
-    if !matches!(info.channels, Channels::Rgb) {
-        return Err("the encoder reads brightfield slides, and this one has channels".into());
-    }
+    let glow = match (encoder.fluorescence(), &info.channels) {
+        (None, Channels::Rgb) => None,
+        (None, _) => {
+            return Err("the encoder reads brightfield slides, and this one has channels".into());
+        }
+        (Some(f), has) => {
+            let bands = f.bands(has);
+            Some((
+                f,
+                bands.map_err(|e| format!("the slide can't be read by this encoder: {e}"))?,
+            ))
+        }
+    };
     let um0 = info.microns_per_pixel.filter(|x| *x > 0.0);
     let um0 = um0.ok_or("the slide's pixel size is not known: set it first")?;
     let down = params.pixel_size_um / um0;
     let (tile, dim) = (encoder.tile(), encoder.dim());
     let side = tile as f64 * down;
     progress.set_message("Finding tissue");
-    let coords = tissue_tiles(source, side, um0, params.min_tissue)?;
+    let coords = match &glow {
+        None => tissue_tiles(source, side, um0, params.min_tissue)?,
+        Some((f, bands)) => f.tiles(source, side, bands)?,
+    };
     if coords.is_empty() {
         return Err("no tissue found on the slide".into());
     }
@@ -170,6 +190,10 @@ pub fn embed(
                     .par_iter()
                     .map(|[x, y]| {
                         let (x, y) = (*x as f64, *y as f64);
+                        if let Some((f, bands)) = &glow {
+                            let pixels = f.read(source, [x, y], tile, down, bands)?;
+                            return Ok(pixels.into_iter().map(f32::from).collect());
+                        }
                         read_region(source, x, y, tile, tile, down, Bands::All, 255.0)
                             .map(|i| i.data)
                             .map_err(|e| e.to_string())
@@ -295,6 +319,66 @@ mod tests {
             let tiles = pixels.chunks_exact(one);
             Ok(tiles.flat_map(|t| [0, 1, 2].map(|c| mean(t, c))).collect())
         }
+    }
+
+    /// The same for two channels, less a third.
+    struct Glow(Fluorescence);
+
+    impl TileEncoder for Glow {
+        fn id(&self) -> &str {
+            "glow"
+        }
+        fn tile(&self) -> usize {
+            64
+        }
+        fn dim(&self) -> usize {
+            2
+        }
+        fn fluorescence(&self) -> Option<&Fluorescence> {
+            Some(&self.0)
+        }
+        fn encode(&self, pixels: &[f32], tiles: usize) -> Result<Vec<f32>> {
+            let tiles = pixels.chunks_exact(pixels.len() / tiles);
+            let mean = |t: &[f32], c| t.iter().skip(c).step_by(2).sum::<f32>() / 4096.0;
+            Ok(tiles.flat_map(|t| [mean(t, 0), mean(t, 1)]).collect())
+        }
+    }
+
+    #[test]
+    fn a_fluorescence_slide_is_described_by_its_channels() {
+        use crate::fluorescence::Channel;
+        // Four tiles, the second of which is bright.
+        let plane = |dim: f32, bright: f32| -> Vec<f32> {
+            let of = |i: usize| if i % 256 / 64 == 1 { bright } else { dim };
+            (0..256 * 64).map(of).collect()
+        };
+        let planes = [
+            ("DAPI", plane(10.0, 110.0)),
+            ("AF", plane(5.0, 10.0)),
+            ("CD8", plane(8.0, 60.0)),
+        ];
+        let planes = planes.map(|(n, p)| (n.to_owned(), p)).to_vec();
+        let source = crate::memory::MemorySource::channels(256, 64, planes, Some(0.5));
+        let channel = |name: &str, white: f64| Channel {
+            name: name.into(),
+            white,
+        };
+        let glow = |name: &str| {
+            Glow(Fluorescence {
+                channels: vec![channel(name, 100.0), channel("DAPI", 200.0)],
+                subtract: Some("AF".into()),
+            })
+        };
+        let params = Params::from_value(&Value::Null).unwrap();
+        let run = |net: &dyn TileEncoder| embed(&source, net, &params, &Progress::new());
+        let made = run(&glow("cd8")).unwrap();
+        assert_eq!(made.coords, [[64, 0]]);
+        // Half of full, as bytes.
+        assert_eq!(made.features, [128.0, 128.0]);
+        assert!(run(&glow("CD3")).unwrap_err().contains("no channel CD3"));
+        assert!(run(&Mean).unwrap_err().contains("brightfield"));
+        let stained = SyntheticSource::new(1000, 1000, 256);
+        assert!(embed(&stained, &glow("CD8"), &params, &Progress::new()).is_err());
     }
 
     #[test]

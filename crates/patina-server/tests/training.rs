@@ -84,6 +84,47 @@ fn a_list_of_slides_becomes_a_stream_of_tiles() {
 }
 
 #[test]
+fn a_fluorescence_slide_is_read_by_the_channels_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let slides = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../guides/slides");
+    let list = ["pancreas-multiplex.ome.tif", "pancreas-he.ome.tif"].map(|f| {
+        std::fs::copy(slides.join(f), dir.path().join(f)).unwrap();
+        format!("{f},public\n")
+    });
+    let list = format!("uri,data\n{}", list.concat());
+    let set = |more: &[&str]| {
+        let mut all = vec!["--held-out", "0", "--channels"];
+        all.extend(more);
+        freeze(dir.path(), &list, &all)
+    };
+    let one = set(&["keratin 19=200, DAPI=100", "--subtract", "Collagen I"]).unwrap();
+    // The H&E slide has no channels.
+    assert_eq!(one["slides"].as_array().unwrap().len(), 1);
+    assert_eq!(one["slides"][0]["bands"], json!([1, 0, 2]));
+    assert_eq!(one["spread"].as_array().unwrap().len(), 2);
+    let path = dir.path().join("set.json");
+    let out = run(&[
+        "training-tiles",
+        "--set",
+        path.to_str().unwrap(),
+        "--end",
+        "3",
+    ]);
+    let head = out.stdout.iter().position(|b| *b == b'\n').unwrap() + 1;
+    assert_eq!(out.stdout.len() - head, 3 * (24 + 64 * 64 * 2));
+    // What is wrong is said.
+    for (more, why) in [
+        (&["CD8=200"][..], "no channel CD8, only DAPI, Keratin 19"),
+        (&["DAPI"], "NAME=INTENSITY"),
+        (&["DAPI=0"], "above 0"),
+        (&["DAPI=200", "--every-level"], "stained colours"),
+    ] {
+        let said = set(more).unwrap_err();
+        assert!(said.contains(why), "{said}");
+    }
+}
+
+#[test]
 fn a_model_trained_here_is_listed_with_its_record() {
     let data = tempfile::tempdir().unwrap();
     let models = data.path().join("models");

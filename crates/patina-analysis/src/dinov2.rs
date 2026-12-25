@@ -9,7 +9,8 @@
 //! `Dinov2Model` in Hugging Face's transformers; `examples/embed_image.rs`
 //! compares the two. Networks with register tokens
 //! (`Dinov2WithRegistersModel`) and with the gated layers of the largest size
-//! are read too, such as those `training/train_openmidnight.py` makes.
+//! are read too, such as those `training/train_openmidnight.py` makes, and so
+//! are networks with other patches and for the channels of fluorescence slides.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -19,13 +20,10 @@ use candle_nn::{Linear, Module, ops};
 use patina_core::pixel_classifier::{Embedding, Encoder, Rgb};
 
 use crate::ModelCard;
+use crate::fluorescence::Fluorescence;
 
 /// Tile side, pixels.
 pub const TILE: usize = 224;
-/// Patch side, pixels.
-pub const PATCH: usize = 14;
-/// Patches per tile side.
-const GRID: usize = TILE / PATCH;
 const EPS: f32 = 1e-6;
 /// Tiles run at once.
 const BATCH: usize = 8;
@@ -87,6 +85,12 @@ pub struct Dinov2 {
     position: Tensor,
     blocks: Vec<Block>,
     norm: (Tensor, Tensor),
+    /// Patch side, pixels: 14 in Meta's.
+    patch: usize,
+    /// Mean and spread of what goes in, where 1 is the brightest.
+    spread: Vec<[f32; 2]>,
+    /// What goes in, when it isn't red, green and blue.
+    fluorescence: Option<Fluorescence>,
 }
 
 /// Weights of the four neighbours of a point `t` past the second of them,
@@ -189,7 +193,13 @@ impl Dinov2 {
         }
         let v: Vec<f32> = pos.flatten_all().and_then(|t| t.to_vec1()).map_err(e)?;
         let mut position = v[..dim].to_vec();
-        position.extend(resize_positions(&v[dim..], from, GRID, dim));
+        let patch_w = get("embeddings.patch_embeddings.projection.weight")?;
+        let (_, depth, patch, _) = patch_w.dims4().map_err(e)?;
+        if patch == 0 || !TILE.is_multiple_of(patch) {
+            return Err(format!("{}: patches of {patch} pixels", path.display()));
+        }
+        let grid = TILE / patch;
+        position.extend(resize_positions(&v[dim..], from, grid, dim));
         let registers = "embeddings.register_tokens";
         let registers = tensors
             .contains_key(registers)
@@ -198,25 +208,60 @@ impl Dinov2 {
         Ok(Self {
             id: id.to_owned(),
             dim,
-            patch_w: get("embeddings.patch_embeddings.projection.weight")?,
+            patch_w,
             patch_b: get("embeddings.patch_embeddings.projection.bias")?
                 .reshape((1, dim, 1, 1))
                 .map_err(e)?,
             class_token: get("embeddings.cls_token")?,
             registers,
-            position: Tensor::from_vec(position, (1, GRID * GRID + 1, dim), &dev).map_err(e)?,
+            position: Tensor::from_vec(position, (1, grid * grid + 1, dim), &dev).map_err(e)?,
             blocks,
             norm: norm("layernorm")?,
+            patch,
+            spread: match depth {
+                3 => MEAN.iter().zip(SD).map(|(m, s)| [*m, s]).collect(),
+                _ => Vec::new(),
+            },
+            fluorescence: None,
         })
+    }
+
+    /// The network of a model card, which says what goes into those for
+    /// fluorescence slides.
+    pub fn load_card(card: &ModelCard) -> Result<Self> {
+        let path = card.weights_path();
+        let mut net = Self::load(&card.name, &path)?;
+        if let Some(f) = &card.fluorescence {
+            f.check()?;
+            net.spread = card.spread.iter().map(|x| x.map(|v| v as f32)).collect();
+            if net.spread.len() != f.channels.len()
+                || net.spread.iter().any(|x| x[1].is_nan() || x[1] <= 0.0)
+            {
+                return Err(format!("{}: a mean and spread for each channel", card.name));
+            }
+            net.fluorescence = Some(f.clone());
+        }
+        let depth = net.patch_w.dim(1).map_err(e)?;
+        if depth != net.spread.len() {
+            let (has, says) = (depth, net.spread.len());
+            return Err(format!("{}: reads {has} channels, not {says}", card.name));
+        }
+        Ok(net)
+    }
+
+    /// Patches per tile side.
+    fn grid(&self) -> usize {
+        TILE / self.patch
     }
 
     /// Numbers for `n` tiles, NCHW and normalised: `(n, tokens, dim)`, the
     /// class token first, then the registers, then the patches.
     fn forward(&self, x: Vec<f32>, n: usize) -> candle_core::Result<Tensor> {
         let dev = self.patch_w.device();
-        let x = Tensor::from_vec(x, (n, 3, TILE, TILE), dev)?;
+        let depth = x.len() / (n * TILE * TILE);
+        let x = Tensor::from_vec(x, (n, depth, TILE, TILE), dev)?;
         let x = x
-            .conv2d(&self.patch_w, 0, PATCH, 1, 1)?
+            .conv2d(&self.patch_w, 0, self.patch, 1, 1)?
             .broadcast_add(&self.patch_b)?
             .flatten_from(2)?
             .transpose(1, 2)?;
@@ -225,7 +270,7 @@ impl Dinov2 {
         // Registers have no place, so they come in after the positions.
         if let Some(r) = &self.registers {
             let own = r.broadcast_as((n, r.dim(1)?, self.dim))?;
-            let patches = x.narrow(1, 1, GRID * GRID)?;
+            let patches = x.narrow(1, 1, self.grid() * self.grid())?;
             x = Tensor::cat(&[&x.narrow(1, 0, 1)?, &own, &patches], 1)?;
         }
         let heads = self.dim / HEAD_DIM;
@@ -273,16 +318,21 @@ impl crate::embed::TileEncoder for Dinov2 {
         self.dim
     }
 
+    fn fluorescence(&self) -> Option<&Fluorescence> {
+        self.fluorescence.as_ref()
+    }
+
     fn encode(&self, pixels: &[f32], tiles: usize) -> Result<Vec<f32>> {
-        let side = TILE * TILE;
+        let (side, depth) = (TILE * TILE, self.spread.len());
         let mut out = Vec::with_capacity(tiles * self.dim);
-        for batch in pixels.chunks(BATCH * side * 3) {
-            let n = batch.len() / (side * 3);
+        for batch in pixels.chunks(BATCH * side * depth) {
+            let n = batch.len() / (side * depth);
             let mut x = vec![0f32; batch.len()];
-            for (t, tile) in batch.chunks_exact(side * 3).enumerate() {
+            for (t, tile) in batch.chunks_exact(side * depth).enumerate() {
                 for (i, v) in tile.iter().enumerate() {
-                    let ch = i % 3;
-                    x[(t * 3 + ch) * side + i / 3] = (v / 255.0 - MEAN[ch]) / SD[ch];
+                    let ch = i % depth;
+                    let [mean, sd] = self.spread[ch];
+                    x[(t * depth + ch) * side + i / depth] = (v / 255.0 - mean) / sd;
                 }
             }
             let _turn = crate::device::turn();
@@ -299,17 +349,21 @@ impl Encoder for Dinov2 {
     }
 
     fn cell(&self) -> usize {
-        PATCH
+        self.patch
     }
 
     fn embed(&self, img: &Rgb, want: &(dyn Fn(usize, usize) -> bool + Sync)) -> Result<Embedding> {
-        let (cols, rows) = (img.width.div_ceil(PATCH), img.height.div_ceil(PATCH));
+        if self.fluorescence.is_some() {
+            return Err(format!("{} reads fluorescence slides", self.id));
+        }
+        let (patch, grid) = (self.patch, self.grid());
+        let (cols, rows) = (img.width.div_ceil(patch), img.height.div_ceil(patch));
         let mut data = vec![0f32; cols * rows * self.dim];
         let mut tiles = Vec::new();
-        for ty in (0..rows).step_by(GRID) {
-            for tx in (0..cols).step_by(GRID) {
-                let any = (ty..(ty + GRID).min(rows))
-                    .any(|r| (tx..(tx + GRID).min(cols)).any(|c| want(c, r)));
+        for ty in (0..rows).step_by(grid) {
+            for tx in (0..cols).step_by(grid) {
+                let any = (ty..(ty + grid).min(rows))
+                    .any(|r| (tx..(tx + grid).min(cols)).any(|c| want(c, r)));
                 if any {
                     tiles.push((tx, ty));
                 }
@@ -323,9 +377,9 @@ impl Encoder for Dinov2 {
                 for ch in 0..3 {
                     let plane = &mut x[(t * 3 + ch) * side..][..side];
                     plane.fill((244.0 / 255.0 - MEAN[ch]) / SD[ch]);
-                    for y in 0..TILE.min(img.height - ty * PATCH) {
-                        for px in 0..TILE.min(img.width - tx * PATCH) {
-                            let i = ((ty * PATCH + y) * img.width + tx * PATCH + px) * 3 + ch;
+                    for y in 0..TILE.min(img.height - ty * patch) {
+                        for px in 0..TILE.min(img.width - tx * patch) {
+                            let i = ((ty * patch + y) * img.width + tx * patch + px) * 3 + ch;
                             plane[y * TILE + px] =
                                 (f32::from(img.pixels[i]) / 255.0 - MEAN[ch]) / SD[ch];
                         }
@@ -334,13 +388,13 @@ impl Encoder for Dinov2 {
             }
             let _turn = crate::device::turn();
             let out = self.forward(x, batch.len()).map_err(e)?;
-            let first = out.dim(1).map_err(e)? - GRID * GRID;
-            let out = tokens(&out, first, GRID * GRID)?;
-            for ((tx, ty), v) in batch.iter().zip(out.chunks_exact(GRID * GRID * self.dim)) {
-                for r in 0..GRID.min(rows - ty) {
-                    let n = GRID.min(cols - tx) * self.dim;
+            let first = out.dim(1).map_err(e)? - grid * grid;
+            let out = tokens(&out, first, grid * grid)?;
+            for ((tx, ty), v) in batch.iter().zip(out.chunks_exact(grid * grid * self.dim)) {
+                for r in 0..grid.min(rows - ty) {
+                    let n = grid.min(cols - tx) * self.dim;
                     data[((ty + r) * cols + tx) * self.dim..][..n]
-                        .copy_from_slice(&v[r * GRID * self.dim..][..n]);
+                        .copy_from_slice(&v[r * grid * self.dim..][..n]);
                 }
             }
         }
@@ -384,7 +438,7 @@ pub fn open(id: &str, dirs: &[std::path::PathBuf]) -> Result<Arc<Dinov2>> {
     {
         return Ok(m);
     }
-    let m = Arc::new(Dinov2::load(id, &path)?);
+    let m = Arc::new(Dinov2::load_card(&card)?);
     loaded.retain(|(_, m)| m.strong_count() > 0);
     loaded.push((path, Arc::downgrade(&m)));
     Ok(m)
@@ -425,7 +479,7 @@ mod tests {
         add("embeddings.register_tokens", &[1, 2, DIM]);
         add("embeddings.position_embeddings", &[1, 257, DIM]);
         let patches = "embeddings.patch_embeddings.projection";
-        add(&format!("{patches}.weight"), &[DIM, 3, PATCH, PATCH]);
+        add(&format!("{patches}.weight"), &[DIM, 3, 14, 14]);
         add(&format!("{patches}.bias"), &[DIM]);
         add("layernorm.weight", &[DIM]);
         add("layernorm.bias", &[DIM]);

@@ -210,8 +210,10 @@ curl -H "Authorization: Bearer $PATINA_TOKEN" -H "Content-Type: application/json
   with the other [models](analysis.md); a worker needs it in its `--models` folder.
 - **The tiles** are 224 x 224 pixels, side by side, read at `pixel_size_um` microns
   per pixel (0.5 when left out). A tile counts as tissue when at least
-  `min_tissue` of it (0.25) has colour. Pen marks have colour too. Only brightfield
-  slides with a known pixel size can be embedded.
+  `min_tissue` of it (0.25) has colour. Pen marks have colour too. Slides need a
+  known pixel size. Fluorescence slides need an encoder
+  [trained on their channels](training.md), which finds tiles by
+  brightness instead.
 - **The numbers stay next to the slide**, in the folder the location names with
   `results_in`, at `embeddings/PROJECT/ENCODER_224px_0.5um/SLIDE.h5`. Files are named by slide
   id, not slide name. Without a location that names one, the server uses
