@@ -4,8 +4,8 @@
 
 This is self-distillation with multiple crops (DINO, Caron et al. 2021) on a
 DINOv2-shaped network. It is here to prove the way from slides to a model in
-Patina, and for small experiments; it is not a published recipe for a
-foundation model. It saves its state regularly and when told to stop (SIGTERM,
+Patina; it is not a published recipe for a foundation model, and has not yet
+made a useful one (docs/training.md). It saves its state regularly and when told to stop (SIGTERM,
 which Slurm sends before it takes a machine back), and the same command goes
 on from there. On processors the result is the same as without the stop, bit
 for bit.

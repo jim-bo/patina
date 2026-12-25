@@ -77,8 +77,11 @@ python training/train_dino.py --set set.json --out run --name my-encoder \
 ```
 
 This small trainer teaches a DINOv2-shaped network by self-distillation (DINO). It
-proves the way from slides to a model and is good for small experiments. **It is
-not a recipe for a foundation model.** `--init` starts from published DINOv2 weights
+proves the way from slides to a model. **It is not a recipe for a foundation
+model, and it has not yet made a useful one.** In a first try, 800 steps on 832 tiles
+of three people, it told artery from pancreas in two other people no better
+(51%) than untrained networks (51 to 58%). DINOv2 small as published got 92% on the same
+tiles. `--init` starts from published DINOv2 weights
 without register tokens. Needs PyTorch and safetensors.
 
 - **Stopping is safe.** The state is saved every 100 steps, and at once on SIGTERM,
