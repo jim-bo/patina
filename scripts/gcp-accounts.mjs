@@ -23,10 +23,12 @@
 //     "issuer": "https://TENANT.us.auth0.com/", "client_id": "...",
 //     "allowed_emails": ["@hospital.org", "jo@example.com"],
 //     "help": "To add your institution, write to ...",
-//     "detection": { "max_area_mm2": 2, "runs_per_day": 10, "runs_per_day_everyone": 50 } }
+//     "detection": { "max_area_mm2": 2, "runs_per_day": 10, "runs_per_day_everyone": 50,
+//       "whole_slide": { "max_tissue_mm2": 400, "runs_per_day": 2, "runs_per_day_everyone": 3 } } }
 // "detection" lets people find cells in their own projects: each run gets a
-// machine of its own for a minute or so. Without it nobody can, and it costs
-// nothing.
+// machine of its own for a minute or so, and with "whole_slide", which may be
+// left out, a whole slide gets up to 19 of them for ten minutes or so. Without
+// "detection" nobody can, and it costs nothing.
 // The provider's client secret is in PATINA_OIDC_SECRET, needed the first time
 // and to change it. The secret shared with the Worker is made here. Neither is
 // printed.
@@ -70,6 +72,22 @@ export const aRun = (seconds) => Math.max(60, seconds) * CELLS_SECOND;
  * used, and each stopped for taking too long. */
 export const mostCellsAMonth = (d) => 31 * d.runs_per_day_everyone * aRun(CELLS.most_seconds);
 
+/** Whole slides are shared by machines like that one, each with about this
+ * many tiles, for this long at most (crates/patina-server/src/cloud_run.rs). */
+const SHARE = { tiles: 600, most: 40, most_seconds: 1200, tile_mm2: 0.0369 };
+
+/** What a whole slide costs with so much tissue: a second a tile at most, and
+ * a machine's start; or, for the worst, each machine stopped for taking too
+ * long. */
+export function aWholeSlide(mm2, worst = false) {
+  const tiles = mm2 / SHARE.tile_mm2;
+  const machines = Math.min(SHARE.most, Math.ceil(tiles / SHARE.tiles));
+  return machines * aRun(worst ? SHARE.most_seconds : 40 + tiles / machines);
+}
+/** The most that whole slides can cost in a month, on top. */
+export const mostWholeSlidesAMonth = (w, worst = false) => 31 * w.runs_per_day_everyone * aWholeSlide(w.max_tissue_mm2, worst);
+const LARGEST = { max_tissue_mm2: 400, runs_per_day_everyone: 3 };
+
 /** The parts of the settings that are missing or wrong. */
 export function check(s) {
   const wrong = ["site", "issuer", "client_id"].filter((k) => typeof s[k] !== "string" || !s[k]);
@@ -78,6 +96,8 @@ export function check(s) {
   if (!Array.isArray(s.allowed_emails) || !s.allowed_emails.length || !s.allowed_emails.every((a) => /^[^\s@]*@[^\s@]+\.[^\s@]+$/.test(a))) wrong.push("allowed_emails");
   // Each has to be there: without a limit the bill has none.
   if (s.detection && !["max_area_mm2", "runs_per_day", "runs_per_day_everyone"].every((k) => s.detection[k] > 0)) wrong.push("detection");
+  const whole = s.detection?.whole_slide;
+  if (whole && !["max_tissue_mm2", "runs_per_day", "runs_per_day_everyone"].every((k) => whole[k] > 0)) wrong.push("detection.whole_slide");
   if (wrong.length) throw new Error(`The settings file needs a right value for: ${wrong.join(", ")}`);
   return s;
 }
@@ -134,7 +154,16 @@ ${
 max_area_mm2 = ${d.max_area_mm2}
 runs_per_day = ${d.runs_per_day}
 runs_per_day_everyone = ${d.runs_per_day_everyone}
-
+${
+  d.whole_slide
+    ? `
+[limits.detection.whole_slide]
+max_tissue_mm2 = ${d.whole_slide.max_tissue_mm2}
+runs_per_day = ${d.whole_slide.runs_per_day}
+runs_per_day_everyone = ${d.whole_slide.runs_per_day_everyone}
+`
+    : ""
+}
 [jobs]
 token_file = "/secrets/jobs/value"
 
@@ -276,7 +305,7 @@ async function run(gcloud, o, settings, work) {
     `--args=${[...start, "--addr", "0.0.0.0:8080", "--https-proxy", "--name", "Patina", ...(cells ? ["--models", "/work/models"] : [])].join(",")}`,
     // One copy: several can't share the queue of jobs and the locks yet. It
     // also bounds the bill.
-    "--min-instances=0", "--max-instances=1", "--concurrency=200", "--timeout=60", "--cpu-boost",
+    "--min-instances=0", "--max-instances=1", "--concurrency=200", "--timeout=300", "--cpu-boost",
   ]);
   const { url } = service.status;
   if (cells) {
@@ -335,6 +364,9 @@ It stays. Unused it costs about $2 a month. If someone kept it busy day and nigh
 the machine could cost up to $${mostAMonth().toFixed(0)} a month, and reads and writes come on top.
 With "detection" in the settings, finding cells costs $${aRun(60).toFixed(3)} to $${aRun(120).toFixed(3)} a run, and at 50 runs
 a day at most $${mostCellsAMonth({ runs_per_day_everyone: 50 }).toFixed(0)} a month on top.
+With "whole_slide" as well, a slide with 100 mm² of tissue costs about $${aWholeSlide(100).toFixed(2)}, and one with 400
+mm² $${aWholeSlide(400).toFixed(2)}. With 3 of the largest every day that is $${mostWholeSlidesAMonth(LARGEST).toFixed(0)} a month on top, or $${mostWholeSlidesAMonth(LARGEST, true).toFixed(0)} if every
+machine were to hang until it is stopped.
 Nothing was done. Add --run --settings FILE to do it, with the owner's OK.`);
     return;
   }

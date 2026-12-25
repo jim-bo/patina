@@ -268,20 +268,24 @@ async function startAccounts() {
   writeFileSync(join(dir, "proxy.secret"), SECRET);
   const machines = "machines-".padEnd(40, "x");
   writeFileSync(join(dir, "machines.secret"), machines);
-  // Google Cloud, which starts a machine for each run of cell detection.
+  // Google Cloud, which starts a machine for each run of cell detection, and
+  // several for a whole slide.
   const google = createServer(async (req, res) => {
     if (req.url === "/token") return res.end('{"access_token":"t"}');
     let body = "";
     for await (const part of req) body += part;
-    const [{ value }] = JSON.parse(body).overrides.containerOverrides[0].env;
-    const machine = spawn(bin, ["worker", "exec"], { stdio: "inherit", env: { ...process.env, PATINA_JOB: value, PATINA_SERVER: `http://127.0.0.1:${accountsPort}`, PATINA_WORKER_NAME: "detect", PATINA_TOKEN: machines, PATINA_PROXY_SECRET: SECRET } });
-    process.on("exit", () => machine.kill());
+    const { containerOverrides, taskCount = 1 } = JSON.parse(body).overrides;
+    const [{ value }] = containerOverrides[0].env;
+    for (let task = 0; task < taskCount; task++) {
+      const machine = spawn(bin, ["worker", "exec"], { stdio: "inherit", env: { ...process.env, PATINA_JOB: value, CLOUD_RUN_TASK_INDEX: String(task), PATINA_SERVER: `http://127.0.0.1:${accountsPort}`, PATINA_WORKER_NAME: "detect", PATINA_TOKEN: machines, PATINA_PROXY_SECRET: SECRET } });
+      process.on("exit", () => machine.kill());
+    }
     res.end("{}");
   });
   await new Promise((ok) => google.listen(0, "127.0.0.1", ok));
   process.on("exit", () => google.close());
   const api = `http://127.0.0.1:${google.address().port}`;
-  writeFileSync(join(dir, "server.toml"), `[server]\ntrusted_proxy = "worker"\nproxy_secret_file = ${JSON.stringify(join(dir, "proxy.secret"))}\n[limits]\npersonal_groups = true\nmax_projects_per_user = 5\nanalysis_admins_only = true\n[limits.detection]\nmax_area_mm2 = 1\nruns_per_day = 2\nruns_per_day_everyone = 50\n[jobs]\ntoken_file = ${JSON.stringify(join(dir, "machines.secret"))}\n[jobs.cloud_run]\njob = "projects/p/locations/r/jobs/cells"\napi = "${api}"\ntoken_url = "${api}/token"\n`);
+  writeFileSync(join(dir, "server.toml"), `[server]\ntrusted_proxy = "worker"\nproxy_secret_file = ${JSON.stringify(join(dir, "proxy.secret"))}\n[limits]\npersonal_groups = true\nmax_projects_per_user = 5\nanalysis_admins_only = true\n[limits.detection]\nmax_area_mm2 = 1\nruns_per_day = 2\nruns_per_day_everyone = 50\n[limits.detection.whole_slide]\nmax_tissue_mm2 = 600\nruns_per_day = 1\nruns_per_day_everyone = 5\n[jobs]\ntoken_file = ${JSON.stringify(join(dir, "machines.secret"))}\n[jobs.cloud_run]\njob = "projects/p/locations/r/jobs/cells"\napi = "${api}"\ntoken_url = "${api}/token"\ntiles_per_machine = 60\n`);
   execFileSync(bin, ["--data", dir, "user", "add", LONG_NAME], { env: { ...process.env, PATINA_PASSWORD: PASSWORD }, stdio: "inherit" });
   const accounts = spawn(bin, ["--data", dir, "--addr", `127.0.0.1:${accountsPort}`, "--https-proxy"], { stdio: ["ignore", "pipe", "inherit"] });
   process.on("exit", () => accounts.kill());
@@ -980,6 +984,34 @@ try {
       await page.evaluate(() => window.patina.run("edit.undo"));
       await waitFor(page, () => window.patina.page().slide.detections === 0, undefined, 20000);
       await waitFor(page, async ([p, s]) => !(await (await fetch(`/api/v1/projects/${p}/slides/${s}/detections/summary`)).json()).count, [place.project, place.slide], 20000);
+
+      // The whole slide: what it takes comes first, and one is all there is
+      // in a day.
+      const wholeSlide = page.getByRole("button", { name: "Whole slide…" });
+      if (phone) {
+        await page.getByText("No whole slide is left today.").waitFor({ timeout: 10000 });
+        check(await wholeSlide.isDisabled(), "a whole slide can be started with none left");
+        await shot(page, `accounts-whole-none${tag}`);
+      } else {
+        await page.getByText("1 whole slide left today.").waitFor({ timeout: 10000 });
+        await wholeSlide.click();
+        await page.getByText(/About \d+ mm² of tissue, which takes about \d+ minutes/).waitFor({ timeout: 20000 });
+        await fits("the Cells card with a whole slide");
+        await shot(page, `accounts-whole${tag}`);
+        await page.getByRole("button", { name: "Cancel", exact: true }).click();
+        await wholeSlide.click();
+        await page.getByRole("button", { name: "Find cells in the whole slide" }).click();
+        await page.getByText(/Finding cells: \d+%/).waitFor({ timeout: 60000 }).catch(() => check(false, "nothing says how far the whole slide is"));
+        await shot(page, `accounts-whole-busy${tag}`);
+        await waitFor(page, () => window.patina.page().slide.detections > 0, undefined, 180000);
+        const all = await cells();
+        check(all > count, `${all} cells on the whole slide, and ${count} in a part of it`);
+        check((await kept()) === all, `${all} cells show and ${await kept()} are kept`);
+        await page.waitForTimeout(1000);
+        await shot(page, `accounts-whole-found${tag}`);
+        await page.evaluate(() => window.patina.run("edit.undo"));
+        await waitFor(page, () => window.patina.page().slide.detections === 0, undefined, 20000);
+      }
       await page.evaluate((id) => window.patina.run("objects.select", { ids: [id] }).then(() => window.patina.run("edit.delete")), small);
       await waitFor(page, async ([p, s]) => (await (await fetch(`/api/v1/projects/${p}/slides/${s}/annotations`)).json()).features.features.length === 2, [place.project, place.slide], 20000);
 

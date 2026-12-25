@@ -44,7 +44,20 @@ pub struct CloudRunConfig {
     pub api: Option<String>,
     #[serde(default)]
     pub token_url: Option<String>,
+    /// A whole slide is shared among as many machines as it takes for each to
+    /// have about this many tiles (default 600, about ten minutes).
+    #[serde(default)]
+    pub tiles_per_machine: Option<usize>,
 }
+
+/// Machines for one run at most, however large the slide.
+const MOST_MACHINES: usize = 40;
+const TILES: usize = 600;
+
+/// How long one of the machines that share a slide may take, in seconds:
+/// twice what it should. For a run on one machine it is what the Cloud Run
+/// job says.
+const SHARE_SECONDS: usize = 1200;
 
 impl CloudRunConfig {
     pub fn check(&self) -> Result<(), String> {
@@ -65,19 +78,32 @@ impl CloudRunConfig {
         }
     }
 
-    /// Start a machine for the Patina job `id`. It waits for Google's
-    /// answer, so call it away from the threads that answer requests.
-    pub fn start(&self, id: &str) -> Result<(), String> {
+    /// How many machines share a slide with this many tiles to look at.
+    pub fn machines(&self, tiles: usize) -> usize {
+        let each = self.tiles_per_machine.unwrap_or(TILES).max(1);
+        tiles.div_ceil(each).clamp(1, MOST_MACHINES)
+    }
+
+    /// Start a machine for the Patina job `id`, or as many as share it. It
+    /// waits for Google's answer, so call it away from the threads that
+    /// answer requests.
+    pub fn start(&self, id: &str, share: Option<usize>) -> Result<(), String> {
         let agent = agent();
         let token_url = self.token_url.as_deref();
         let token = token(&agent, token_url.unwrap_or(crate::docs::GOOGLE_TOKEN))?;
         let api = self.api.as_deref().unwrap_or(API);
         let env = json!([{ "name": "PATINA_JOB", "value": id }]);
+        let mut overrides = json!({ "containerOverrides": [{ "env": env }] });
+        if let Some(machines) = share {
+            // Each finds its number in CLOUD_RUN_TASK_INDEX.
+            overrides["taskCount"] = json!(machines);
+            overrides["timeout"] = json!(format!("{SHARE_SECONDS}s"));
+        }
         let mut r = agent
             .post(format!("{api}/v2/{}:run", self.job))
             .header("authorization", format!("Bearer {token}"))
             .header("content-type", "application/json")
-            .send(json!({ "overrides": { "containerOverrides": [{ "env": env }] } }).to_string())
+            .send(json!({ "overrides": overrides }).to_string())
             .map_err(|e| format!("Cloud Run: {e}"))?;
         if r.status().is_success() {
             return Ok(());
@@ -125,6 +151,7 @@ mod tests {
             job: job.into(),
             api: None,
             token_url: None,
+            tiles_per_machine: None,
         };
         assert!(
             named("projects/p-1/locations/us-east4/jobs/cells")
@@ -138,5 +165,8 @@ mod tests {
         ] {
             assert!(named(bad).check().is_err(), "{bad}");
         }
+        let run = named("projects/p/locations/r/jobs/j");
+        let machines = [0, 600, 601, 12_800, 1_000_000].map(|n| run.machines(n));
+        assert_eq!(machines, [1, 1, 2, 22, MOST_MACHINES]);
     }
 }

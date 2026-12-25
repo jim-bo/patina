@@ -211,6 +211,8 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/studies/{id}/progress"
         | "/api/v1/studies/{id}/results" => log("study.browse", Param("id")),
         "/api/v1/studies/{id}/export/{kind}" => export(Param("id")),
+        // Cells of the job's slide.
+        "/api/v1/worker/jobs/{id}/pieces/{piece}" => log("slide.data", Param("id")),
         "/api/v1/files" => log("files.browse", Nothing),
         "/api/v1/audit"
         | "/api/v1/movements"

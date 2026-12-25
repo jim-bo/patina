@@ -8,7 +8,7 @@
 
 use std::time::Instant;
 
-use patina_core::analysis::{Detector, DetectorOutput, Progress, Region};
+use patina_core::analysis::{Detector, DetectorOutput, Plan, Progress, Region, Share};
 use patina_core::detection::{Detection, ring_centroid};
 use patina_core::{Channels, TileSource};
 use serde_json::{Value, json};
@@ -37,6 +37,79 @@ struct Params {
     min_px: usize,
     max_px: usize,
     expand_um: f64,
+    skip_empty: bool,
+    compact: bool,
+}
+
+/// Where a run looks.
+struct Grid {
+    p: Params,
+    /// The nuclear channel of a fluorescence slide.
+    nuclear: Option<u32>,
+    /// Level-0 pixels per analysis pixel.
+    ds: f64,
+    /// The region's size in analysis pixels, and in tiles.
+    size: [usize; 2],
+    n: [usize; 2],
+    /// The tiles to look at.
+    tiles: Vec<usize>,
+}
+
+impl Grid {
+    fn new(source: &dyn TileSource, region: &Region, p: &Value) -> Result<Self, String> {
+        let p = params(p)?;
+        let info = source.info();
+        let nuclear: Option<u32> = match &info.channels {
+            Channels::Rgb => None,
+            Channels::Multi { channels, .. } => {
+                let names: Vec<String> = channels.iter().map(|c| c.name.to_lowercase()).collect();
+                let i = match &p.channel {
+                    Some(c) => names
+                        .iter()
+                        .position(|n| *n == c.to_lowercase())
+                        .ok_or_else(|| format!("no channel {c}"))?,
+                    None => names
+                        .iter()
+                        .position(|n| {
+                            ["dna", "dapi", "hoechst", "nuclear", "nuclei"]
+                                .iter()
+                                .any(|k| n.contains(k))
+                        })
+                        .unwrap_or(0),
+                };
+                Some(i as u32)
+            }
+        };
+        let mpp = info.microns_per_pixel.filter(|m| *m > 0.0);
+        let ds = mpp.map_or(1.0, |m| (p.pixel_um / m).max(1.0));
+        let across = |v: f64| (v / ds).ceil().max(1.0) as usize;
+        let size = [across(region.width()), across(region.height())];
+        let n = size.map(|v| v.div_ceil(TILE));
+        let mut tiles: Vec<usize> = (0..n[0] * n[1]).collect();
+        if p.skip_empty {
+            let (bands, fill) = input(&nuclear);
+            let at = [region.bounds[0], region.bounds[1]];
+            let step = TILE as f64 * ds;
+            let seen = crate::empty::something(source, at, step, n, bands, fill)?;
+            tiles.retain(|&k| seen[k]);
+        }
+        Ok(Self {
+            p,
+            nuclear,
+            ds,
+            size,
+            n,
+            tiles,
+        })
+    }
+}
+
+/// What to read, and what there is off the slide.
+fn input(nuclear: &Option<u32>) -> (Bands<'_>, f32) {
+    match nuclear {
+        Some(c) => (Bands::Some(std::slice::from_ref(c)), 0.0),
+        None => (Bands::All, 255.0),
+    }
 }
 
 fn params(p: &Value) -> Result<Params, String> {
@@ -64,6 +137,8 @@ fn params(p: &Value) -> Result<Params, String> {
         min_px: (lo / px2).ceil().max(1.0) as usize,
         max_px: (hi / px2).floor().max(1.0) as usize,
         expand_um,
+        skip_empty: p["skip_empty"].as_bool().unwrap_or(false),
+        compact: p["compact"].as_bool().unwrap_or(false),
     })
 }
 
@@ -200,7 +275,9 @@ impl Detector for ThresholdDetector {
                 "channel": {"type": "string", "description": "Fluorescence: the nuclear channel (default: one named DNA, DAPI, Hoechst or nuclear, else the first)"},
                 "min_area_um2": {"type": "number", "description": format!("Smallest nucleus, µm² (default {DEFAULT_MIN_AREA_UM2})")},
                 "max_area_um2": {"type": "number", "description": format!("Largest nucleus, µm² (default {DEFAULT_MAX_AREA_UM2})")},
-                "cell_expansion_um": {"type": "number", "description": format!("Grow cells this far around nuclei; 0 for nuclei only (default {DEFAULT_EXPANSION_UM})")}
+                "cell_expansion_um": {"type": "number", "description": format!("Grow cells this far around nuclei; 0 for nuclei only (default {DEFAULT_EXPANSION_UM})")},
+                "skip_empty": {"type": "boolean", "description": "Leave out glass and dark background: for whole slides (default false)"},
+                "compact": {"type": "boolean", "description": "Keep the nuclei only (default false)"}
             }
         })
     }
@@ -212,42 +289,47 @@ impl Detector for ThresholdDetector {
         params_in: &Value,
         progress: &Progress,
     ) -> Result<DetectorOutput, String> {
+        let all = self.detect_share(source, region, params_in, Share::ALL, progress)?;
+        self.join(vec![all])
+    }
+
+    fn plan(
+        &self,
+        source: &dyn TileSource,
+        region: &Region,
+        params_in: &Value,
+    ) -> Result<Option<Plan>, String> {
+        let grid = Grid::new(source, region, params_in)?;
+        let mpp = source.info().microns_per_pixel.filter(|m| *m > 0.0);
+        let side_mm = |m: f64| TILE as f64 * grid.ds * m / 1000.0;
+        let tiles = grid.tiles.len();
+        Ok(Some(Plan {
+            tiles,
+            area_mm2: mpp.map(|m| tiles as f64 * side_mm(m).powi(2)),
+        }))
+    }
+
+    /// The nuclei of a share, without cells or measurements: a cell stops
+    /// where the next one begins, and that may be another share's.
+    fn detect_share(
+        &self,
+        source: &dyn TileSource,
+        region: &Region,
+        params_in: &Value,
+        share: Share,
+        progress: &Progress,
+    ) -> Result<DetectorOutput, String> {
         let started = Instant::now();
-        let p = params(params_in)?;
-        let info = source.info();
-        // The nuclear channel of a fluorescence slide.
-        let nuclear: Option<u32> = match &info.channels {
-            Channels::Rgb => None,
-            Channels::Multi { channels, .. } => {
-                let names: Vec<String> = channels.iter().map(|c| c.name.to_lowercase()).collect();
-                let i = match &p.channel {
-                    Some(c) => names
-                        .iter()
-                        .position(|n| *n == c.to_lowercase())
-                        .ok_or_else(|| format!("no channel {c}"))?,
-                    None => names
-                        .iter()
-                        .position(|n| {
-                            ["dna", "dapi", "hoechst", "nuclear", "nuclei"]
-                                .iter()
-                                .any(|k| n.contains(k))
-                        })
-                        .unwrap_or(0),
-                };
-                Some(i as u32)
-            }
-        };
-        let mpp = info.microns_per_pixel.filter(|m| *m > 0.0);
-        // Level-0 pixels per analysis pixel.
-        let ds = mpp.map_or(1.0, |m| (p.pixel_um / m).max(1.0));
-        let um = mpp.map_or(1.0, |m| m * ds);
-        let unit = if mpp.is_some() { "µm" } else { "px" };
-        let [rx0, ry0, rx1, ry1] = region.bounds;
-        let (aw, ah) = (
-            ((rx1 - rx0) / ds).ceil().max(1.0) as usize,
-            ((ry1 - ry0) / ds).ceil().max(1.0) as usize,
-        );
-        let (nx, ny) = (aw.div_ceil(TILE), ah.div_ceil(TILE));
+        let Grid {
+            p,
+            nuclear,
+            ds,
+            size: [aw, ah],
+            n: [nx, _],
+            tiles,
+        } = Grid::new(source, region, params_in)?;
+        let mpp = source.info().microns_per_pixel.filter(|m| *m > 0.0);
+        let [rx0, ry0, ..] = region.bounds;
         let threshold = match (nuclear, p.threshold) {
             (None, t) => t.unwrap_or(DEFAULT_THRESHOLD as f32),
             (Some(_), Some(t)) => t,
@@ -267,102 +349,131 @@ impl Detector for ThresholdDetector {
                 .ok_or("the nuclear channel is empty here")?
             }
         };
-        progress.set_total(nx * ny);
+        let tiles = &tiles[share.range(tiles.len())];
+        progress.set_total(tiles.len());
         progress.set_message("Finding nuclei");
         let mut nuclei: Vec<Poly> = Vec::new();
-        for ty in 0..ny {
-            for tx in 0..nx {
-                if progress.cancelled() {
-                    return Err(patina_core::analysis::CANCELLED.into());
-                }
-                // The tile with its margin, in analysis pixels.
-                let (cx0, cy0) = (tx * TILE, ty * TILE);
-                let ox = cx0 as f64 - PAD as f64;
-                let oy = cy0 as f64 - PAD as f64;
-                let (w, h) = (TILE + 2 * PAD, TILE + 2 * PAD);
-                let (bands, fill) = match &nuclear {
-                    Some(c) => (Bands::Some(std::slice::from_ref(c)), 0.0),
-                    None => (Bands::All, 255.0),
-                };
-                let img = read_region(source, rx0 + ox * ds, ry0 + oy * ds, w, h, ds, bands, fill)
-                    .map_err(|e| e.to_string())?;
-                let signal: Vec<f32> = if nuclear.is_some() {
-                    img.data.clone()
-                } else {
-                    let he = deconvolve_he(&img);
-                    (0..w * h).map(|i| he.data[i * 2]).collect()
-                };
-                let signal = blur(&signal, w, h);
-                let mask: Vec<bool> = signal.iter().map(|&v| v > threshold).collect();
-                for part in parts(&mask, w, h) {
-                    if part.len() < p.min_px || part.len() > p.max_px {
-                        continue;
-                    }
-                    let Some(ring) = outline(&part, w) else {
-                        continue;
-                    };
-                    // Each nucleus belongs to the tile its centre is in.
-                    let c = ring_centroid(&ring);
-                    let (lx, ly) = (c[0] - PAD as f64, c[1] - PAD as f64);
-                    if lx < 0.0 || ly < 0.0 || lx >= TILE as f64 || ly >= TILE as f64 {
-                        continue;
-                    }
-                    // In level-0 pixels.
-                    let ring: Poly = ring
-                        .iter()
-                        .map(|q| {
-                            [
-                                (rx0 + (ox + f64::from(q[0])) * ds) as f32,
-                                (ry0 + (oy + f64::from(q[1])) * ds) as f32,
-                            ]
-                        })
-                        .collect();
-                    let c0 = ring_centroid(&ring);
-                    if region.contains([c0[0], c0[1]]) {
-                        nuclei.push(ring);
-                    }
-                }
-                progress.step();
+        for k in tiles {
+            let (tx, ty) = (k % nx, k / nx);
+            if progress.cancelled() {
+                return Err(patina_core::analysis::CANCELLED.into());
             }
+            // The tile with its margin, in analysis pixels.
+            let (cx0, cy0) = (tx * TILE, ty * TILE);
+            let ox = cx0 as f64 - PAD as f64;
+            let oy = cy0 as f64 - PAD as f64;
+            let (w, h) = (TILE + 2 * PAD, TILE + 2 * PAD);
+            let (bands, fill) = input(&nuclear);
+            let img = read_region(source, rx0 + ox * ds, ry0 + oy * ds, w, h, ds, bands, fill)
+                .map_err(|e| e.to_string())?;
+            let signal: Vec<f32> = if nuclear.is_some() {
+                img.data.clone()
+            } else {
+                let he = deconvolve_he(&img);
+                (0..w * h).map(|i| he.data[i * 2]).collect()
+            };
+            let signal = blur(&signal, w, h);
+            let mask: Vec<bool> = signal.iter().map(|&v| v > threshold).collect();
+            for part in parts(&mask, w, h) {
+                if part.len() < p.min_px || part.len() > p.max_px {
+                    continue;
+                }
+                let Some(ring) = outline(&part, w) else {
+                    continue;
+                };
+                // Each nucleus belongs to the tile its centre is in.
+                let c = ring_centroid(&ring);
+                let (lx, ly) = (c[0] - PAD as f64, c[1] - PAD as f64);
+                if lx < 0.0 || ly < 0.0 || lx >= TILE as f64 || ly >= TILE as f64 {
+                    continue;
+                }
+                // In level-0 pixels.
+                let ring: Poly = ring
+                    .iter()
+                    .map(|q| {
+                        [
+                            (rx0 + (ox + f64::from(q[0])) * ds) as f32,
+                            (ry0 + (oy + f64::from(q[1])) * ds) as f32,
+                        ]
+                    })
+                    .collect();
+                let c0 = ring_centroid(&ring);
+                if region.contains([c0[0], c0[1]]) {
+                    nuclei.push(ring);
+                }
+            }
+            progress.step();
         }
-        let cells = if p.expand_um > 0.0 {
-            expand_cells(&nuclei, (p.expand_um / um * ds) as f32)
-        } else {
-            nuclei.clone()
-        };
-        let names = shape_names(unit);
-        let mut columns: Vec<String> = names.iter().map(|n| format!("Nucleus: {n}")).collect();
-        columns.extend(names.iter().map(|n| format!("Cell: {n}")));
-        let scale = mpp.unwrap_or(1.0);
-        let rows = nuclei
-            .into_iter()
-            .zip(cells)
-            .map(|(n, c)| {
-                let mut v: Vec<f32> = shape(&n, scale).iter().map(|x| *x as f32).collect();
-                v.extend(shape(&c, scale).iter().map(|x| *x as f32));
-                (
-                    Detection {
-                        id: 0,
-                        nucleus: n,
-                        cell: c,
-                        class: None,
-                        parent: region.parent.clone(),
-                    },
-                    v,
-                )
-            })
-            .collect();
+        let nuclei = nuclei.into_iter().map(|nucleus| {
+            let d = Detection {
+                nucleus,
+                parent: region.parent.clone(),
+                ..Default::default()
+            };
+            (d, Vec::new())
+        });
         Ok(DetectorOutput {
-            columns,
-            rows,
+            columns: Vec::new(),
+            rows: nuclei.collect(),
             run: json!({
                 "detector": ID,
                 "pixel_size_um": p.pixel_um,
+                "slide_pixel_size_um": mpp,
                 "threshold": threshold,
                 "channel": nuclear,
                 "cell_expansion_um": p.expand_um,
+                "skip_empty": p.skip_empty,
+                "compact": p.compact,
+                "tiles": tiles.len(),
                 "seconds": started.elapsed().as_secs_f64(),
             }),
+        })
+    }
+
+    fn join(&self, shares: Vec<DetectorOutput>) -> Result<DetectorOutput, String> {
+        let started = Instant::now();
+        let mut shares = shares.into_iter();
+        let mut first = shares.next().ok_or("no shares")?;
+        let mut run = first.run.take();
+        let mut tiles = run["tiles"].as_u64().unwrap_or(0);
+        let mut seconds = run["seconds"].as_f64().unwrap_or(0.0);
+        let mut found = first.rows;
+        for s in shares {
+            if s.run["threshold"] != run["threshold"] {
+                return Err("the shares are not of the same run".into());
+            }
+            tiles += s.run["tiles"].as_u64().unwrap_or(0);
+            seconds = seconds.max(s.run["seconds"].as_f64().unwrap_or(0.0));
+            found.extend(s.rows);
+        }
+        let mpp = run["slide_pixel_size_um"].as_f64();
+        let scale = mpp.unwrap_or(1.0);
+        let names = shape_names(if mpp.is_some() { "µm" } else { "px" });
+        let mut columns: Vec<String> = names.iter().map(|n| format!("Nucleus: {n}")).collect();
+        let measured = |p: &Poly| shape(p, scale).map(|x| x as f32);
+        for (d, v) in &mut found {
+            v.extend(measured(&d.nucleus));
+        }
+        if run["compact"] != true {
+            columns.extend(names.iter().map(|n| format!("Cell: {n}")));
+            let expand = run["cell_expansion_um"].as_f64().unwrap_or(0.0) / scale;
+            let nuclei: Vec<Poly> = found.iter().map(|(d, _)| d.nucleus.clone()).collect();
+            let cells = if expand > 0.0 {
+                expand_cells(&nuclei, expand as f32)
+            } else {
+                nuclei
+            };
+            for ((d, v), cell) in found.iter_mut().zip(cells) {
+                v.extend(measured(&cell));
+                d.cell = cell;
+            }
+        }
+        run["tiles"] = json!(tiles);
+        run["seconds"] = json!(seconds + started.elapsed().as_secs_f64());
+        Ok(DetectorOutput {
+            columns,
+            rows: found,
+            run,
         })
     }
 }

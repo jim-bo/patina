@@ -223,6 +223,15 @@ impl Stores {
         }
     }
 
+    /// Where the machines that share a run leave what they found
+    /// ([`crate::parts`]).
+    pub(crate) fn files(&self) -> Arc<dyn crate::docs::Files> {
+        match &self.0 {
+            Kind::Sqlite(dir) => Arc::new(Folder::new(dir)),
+            Kind::Docs(d) => d.files(),
+        }
+    }
+
     /// What is only kept for a while.
     pub fn short_term(&self) -> ShortTerm {
         match &self.0 {

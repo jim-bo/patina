@@ -6,7 +6,9 @@ use std::time::Instant;
 
 use patina_core::analysis::CANCELLED;
 use patina_core::detection::ring_centroid;
-use patina_core::{Channels, Detection, Detector, DetectorOutput, Progress, Region, TileSource};
+use patina_core::{
+    Channels, Detection, Detector, DetectorOutput, Plan, Progress, Region, Share, TileSource,
+};
 use serde_json::{Value, json};
 
 use crate::image::{Bands, Image, percentiles, read_region};
@@ -22,6 +24,12 @@ pub const DEFAULT_CELL_EXPANSION_UM: f64 = 5.0;
 /// Largest side, in pixels, of the image percentiles are computed from.
 const NORMALISE_MAX_SIDE: usize = 2048;
 
+/// With `skip_empty`, how many tiles the percentiles come from instead.
+const NORMALISE_TILES: usize = 24;
+
+/// With `compact`, how far an outline may move, in analysis pixels.
+const THIN_PX: f64 = 0.25;
+
 /// Parameters of one run, after defaults are applied.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Params {
@@ -33,7 +41,58 @@ pub struct Params {
     /// 0 for nuclei only.
     pub cell_expansion_um: f64,
     pub measure: bool,
+    /// Leave out the tiles with nothing in them ([`crate::empty`]).
+    pub skip_empty: bool,
+    /// Keep less of each object.
+    pub compact: bool,
     pub threads: usize,
+}
+
+/// The tiles of a run, in analysis pixels.
+struct Grid {
+    /// Level-0 pixels per analysis pixel.
+    ds: f64,
+    x0: i64,
+    y0: i64,
+    /// The region's size.
+    w: usize,
+    h: usize,
+    nx: usize,
+    ny: usize,
+    pad: usize,
+    stride: usize,
+}
+
+impl Grid {
+    fn new(card: &ModelCard, p: &Params, region: &Region, mpp: Option<f64>) -> Self {
+        let ds = mpp
+            .filter(|m| *m > 0.0)
+            .map_or(1.0, |m| p.pixel_size_um / m);
+        let pad = card.tile_overlap.min(card.tile_size / 4);
+        let stride = card.tile_size - 2 * pad;
+        let x0 = (region.bounds[0] / ds).floor() as i64;
+        let y0 = (region.bounds[1] / ds).floor() as i64;
+        let w = ((region.bounds[2] / ds).ceil() as i64 - x0).max(1) as usize;
+        let h = ((region.bounds[3] / ds).ceil() as i64 - y0).max(1) as usize;
+        Self {
+            ds,
+            x0,
+            y0,
+            w,
+            h,
+            nx: w.div_ceil(stride),
+            ny: h.div_ceil(stride),
+            pad,
+            stride,
+        }
+    }
+
+    /// Where the core of tile `k` starts, in analysis pixels.
+    fn core(&self, k: usize) -> (i64, i64) {
+        let (tx, ty) = ((k % self.nx) as i64, (k / self.nx) as i64);
+        let stride = self.stride as i64;
+        (self.x0 + tx * stride, self.y0 + ty * stride)
+    }
 }
 
 /// A StarDist model as a detector. The network loads on first use.
@@ -165,9 +224,153 @@ impl StarDistDetector {
             nms_threshold: f("nms_threshold").map_or(card.nms_threshold, |v| v as f32),
             cell_expansion_um: expand,
             measure: params["measure"].as_bool().unwrap_or(true),
+            skip_empty: params["skip_empty"].as_bool().unwrap_or(false),
+            compact: params["compact"].as_bool().unwrap_or(false),
             threads,
         })
     }
+
+    /// The bands the network reads, and the fill for pixels off the slide
+    /// (white for brightfield, black for fluorescence).
+    fn input<'a>(&self, nuclear: &'a [u32]) -> (Bands<'a>, f32) {
+        match self.card.input {
+            InputKind::Rgb => (Bands::All, 255.0),
+            InputKind::Nuclear | InputKind::CytoNuclear => (Bands::Some(nuclear), 0.0),
+        }
+    }
+
+    /// The tiles to look at.
+    fn tiles(
+        &self,
+        source: &dyn TileSource,
+        region: &Region,
+        p: &Params,
+        grid: &Grid,
+    ) -> Result<Vec<usize>, String> {
+        let n = grid.nx * grid.ny;
+        if !p.skip_empty {
+            return Ok((0..n).collect());
+        }
+        let nuclear: Vec<u32> = p.channel.map(|c| c as u32).into_iter().collect();
+        let (bands, fill) = self.input(&nuclear);
+        let at = [grid.x0 as f64 * grid.ds, grid.y0 as f64 * grid.ds];
+        let step = grid.stride as f64 * grid.ds;
+        let seen = crate::empty::something(source, at, step, [grid.nx, grid.ny], bands, fill)?;
+        let near = |k: usize| {
+            // A rectangle around the tile's core meets the region's outline,
+            // or the outline is all inside: the corners and the middle tell
+            // for all but slivers, so ask at a few points more.
+            region.rings.is_empty() || {
+                let (cx, cy) = grid.core(k);
+                let on = |i: usize, o: i64| (o as f64 + step / grid.ds * i as f64 / 8.0) * grid.ds;
+                (0..=8).any(|i| (0..=8).any(|j| region.contains([on(i, cx), on(j, cy)])))
+            }
+        };
+        Ok((0..n).filter(|&k| seen[k] && near(k)).collect())
+    }
+
+    /// The intensities that become 0 and 1.
+    fn normalise(
+        &self,
+        source: &dyn TileSource,
+        p: &Params,
+        grid: &Grid,
+        tiles: &[usize],
+    ) -> Result<(f32, f32), String> {
+        let nuclear: Vec<u32> = p.channel.map(|c| c as u32).into_iter().collect();
+        let (bands, fill) = self.input(&nuclear);
+        let [plo, phi] = self.card.normalize_percentiles;
+        let ds = grid.ds;
+        if p.skip_empty {
+            // Some of the tiles, in full. On an overview of a whole slide
+            // each pixel is the mean of many, so its darkest is far from a
+            // nucleus.
+            let some = tiles.len().min(NORMALISE_TILES);
+            let mut data = Vec::new();
+            for i in 0..some {
+                let (x, y) = grid.core(tiles[i * tiles.len() / some]);
+                let side = grid.stride;
+                let (x, y) = (x as f64 * ds, y as f64 * ds);
+                let img = read_region(source, x, y, side, side, ds, bands, fill)
+                    .map_err(|e| e.to_string())?;
+                data.extend(img.data);
+            }
+            return Ok(percentiles(&data, plo, phi));
+        }
+        // Percentiles over the whole region, read small enough to be quick
+        // (exact for regions up to 2048 analysis pixels on a side).
+        let f = (grid.w.max(grid.h) as f64 / NORMALISE_MAX_SIDE as f64).max(1.0);
+        let small = read_region(
+            source,
+            grid.x0 as f64 * ds,
+            grid.y0 as f64 * ds,
+            ((grid.w as f64 / f).ceil() as usize).max(1),
+            ((grid.h as f64 / f).ceil() as usize).max(1),
+            ds * f,
+            bands,
+            fill,
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(percentiles(&small.data, plo, phi))
+    }
+
+    /// The names of what [`TileCtx::run`] measures.
+    fn columns(p: &Params, unit: &str, channels: &[String]) -> Vec<String> {
+        let mut columns = vec![PROBABILITY.to_owned()];
+        if !p.measure {
+            return columns;
+        }
+        let cells = p.cell_expansion_um > 0.0;
+        let names = measure::shape_names(unit);
+        columns.extend(names.iter().map(|n| format!("Nucleus: {n}")));
+        if cells {
+            columns.extend(names.iter().map(|n| format!("Cell: {n}")));
+            columns.push("Nucleus/Cell area ratio".into());
+        }
+        for ch in channels {
+            for stat in ["mean", "std", "min", "max"] {
+                columns.push(format!("Nucleus: {ch} {stat}"));
+            }
+            if cells {
+                for stat in ["mean", "std"] {
+                    columns.push(format!("Cytoplasm: {ch} {stat}"));
+                }
+                for stat in ["mean", "std", "min", "max"] {
+                    columns.push(format!("Cell: {ch} {stat}"));
+                }
+            }
+        }
+        columns
+    }
+}
+
+/// The first column: how sure the model is.
+const PROBABILITY: &str = "Detection probability";
+
+/// Whether `compact` leaves out the measurement `name`.
+fn left_out(name: &str) -> bool {
+    [" std", " min", " max"].iter().any(|s| name.ends_with(s))
+}
+
+/// An outline with fewer points, none of it further than [`THIN_PX`] from
+/// where it was, on a grid fine enough not to show and coarse enough to
+/// compress well.
+fn thin(ring: &[[f32; 2]], ds: f64) -> Vec<[f32; 2]> {
+    use geo::Simplify;
+    let mut line: Vec<geo::Coord<f64>> = ring
+        .iter()
+        .map(|p| geo::Coord {
+            x: f64::from(p[0]),
+            y: f64::from(p[1]),
+        })
+        .collect();
+    line.extend(line.first().copied());
+    let step = (THIN_PX * ds).max(0.125);
+    let out = geo::LineString(line).simplify(THIN_PX * ds);
+    let on = |v: f64| ((v / step).round() * step) as f32;
+    let mut out: Vec<[f32; 2]> = out.0.iter().map(|c| [on(c.x), on(c.y)]).collect();
+    out.pop();
+    if out.len() < 4 { ring.to_vec() } else { out }
 }
 
 /// The likely nuclear channel: the first cycle's DAPI, Hoechst or DNA by
@@ -178,7 +381,6 @@ pub fn nuclear_channel(names: &[String]) -> usize {
 
 /// One object found in a tile, in level-0 pixels.
 struct Found {
-    prob: f32,
     nucleus: Vec<[f32; 2]>,
     cell: Vec<[f32; 2]>,
     values: Vec<f32>,
@@ -228,6 +430,8 @@ impl Detector for StarDistDetector {
                 "nms_threshold": {"type": "number", "description": format!("Overlap threshold (default {})", self.card.nms_threshold)},
                 "cell_expansion_um": {"type": "number", "description": "Grow cells this far around nuclei; 0 for nuclei only (default 5)"},
                 "measure": {"type": "boolean", "description": "Add shape and intensity measurements (default true)"},
+                "skip_empty": {"type": "boolean", "description": "Leave out glass and dark background, and set the contrast by the rest: for whole slides (default false)"},
+                "compact": {"type": "boolean", "description": "Keep less of each object: outlines with fewer points, and only the mean of each channel (default false)"},
                 "threads": {"type": "integer"}
             }
         });
@@ -256,69 +460,73 @@ impl Detector for StarDistDetector {
         params: &Value,
         progress: &Progress,
     ) -> Result<DetectorOutput, String> {
+        let all = self.detect_share(source, region, params, Share::ALL, progress)?;
+        let out = self.join(vec![all])?;
+        progress.set_message(format!(
+            "{}: {} objects in {:.1} s",
+            self.card.title,
+            out.rows.len(),
+            out.run["seconds"].as_f64().unwrap_or_default()
+        ));
+        Ok(out)
+    }
+
+    fn plan(
+        &self,
+        source: &dyn TileSource,
+        region: &Region,
+        params: &Value,
+    ) -> Result<Option<Plan>, String> {
+        let p = self.params(source, params)?;
+        let mpp = source.info().microns_per_pixel.filter(|m| *m > 0.0);
+        let grid = Grid::new(&self.card, &p, region, mpp);
+        let tiles = self.tiles(source, region, &p, &grid)?.len();
+        let side_mm = grid.stride as f64 * p.pixel_size_um / 1000.0;
+        Ok(Some(Plan {
+            tiles,
+            area_mm2: mpp.map(|_| tiles as f64 * side_mm * side_mm),
+        }))
+    }
+
+    fn detect_share(
+        &self,
+        source: &dyn TileSource,
+        region: &Region,
+        params: &Value,
+        share: Share,
+        progress: &Progress,
+    ) -> Result<DetectorOutput, String> {
         let started = Instant::now();
         let p = self.params(source, params)?;
         let card = &self.card;
         let info = source.info();
-        let mpp = info.microns_per_pixel;
-        // Level-0 pixels per analysis pixel.
-        let ds = match mpp {
-            Some(m) if m > 0.0 => p.pixel_size_um / m,
-            _ => 1.0,
-        };
+        let mpp = info.microns_per_pixel.filter(|m| *m > 0.0);
+        let grid = Grid::new(card, &p, region, mpp);
+        let ds = grid.ds;
         let (unit, um) = match mpp {
-            Some(m) if m > 0.0 => ("µm", ds * m),
-            _ => ("px", 1.0),
+            Some(m) => ("µm", ds * m),
+            None => ("px", 1.0),
         };
-        let tile = card.tile_size;
-        let pad = card.tile_overlap.min(tile / 4);
-        let stride = tile - 2 * pad;
-        let ax0 = (region.bounds[0] / ds).floor() as i64;
-        let ay0 = (region.bounds[1] / ds).floor() as i64;
-        let aw = ((region.bounds[2] / ds).ceil() as i64 - ax0).max(1) as usize;
-        let ah = ((region.bounds[3] / ds).ceil() as i64 - ay0).max(1) as usize;
-        let (nx, ny) = (aw.div_ceil(stride), ah.div_ceil(stride));
         let net = self.network()?;
-        progress.set_total(nx * ny);
         progress.set_message(format!("{}: normalising", card.title));
-
-        // Input bands, and the fill for pixels off the slide (white for
-        // brightfield, black for fluorescence).
-        let in_bands: Vec<u32> = p.channel.map(|c| vec![c as u32]).unwrap_or_default();
-        let (bands, fill) = match card.input {
-            InputKind::Rgb => (Bands::All, 255.0),
-            InputKind::Nuclear | InputKind::CytoNuclear => (Bands::Some(&in_bands), 0.0),
-        };
-        // Percentiles over the whole region, read small enough to be quick
-        // (exact for regions up to 2048 analysis pixels on a side).
-        let f = (aw.max(ah) as f64 / NORMALISE_MAX_SIDE as f64).max(1.0);
-        let small = read_region(
-            source,
-            ax0 as f64 * ds,
-            ay0 as f64 * ds,
-            ((aw as f64 / f).ceil() as usize).max(1),
-            ((ah as f64 / f).ceil() as usize).max(1),
-            ds * f,
-            bands,
-            fill,
-        )
-        .map_err(|e| e.to_string())?;
-        let [plo, phi] = card.normalize_percentiles;
-        let (lo, hi) = percentiles(&small.data, plo, phi);
-        drop(small);
+        let all = self.tiles(source, region, &p, &grid)?;
+        let tiles = &all[share.range(all.len())];
+        progress.set_total(tiles.len());
+        // The same for every share.
+        let norm = self.normalise(source, &p, &grid, &all)?;
+        let (_, fill) = self.input(&[]);
 
         let channel_names: Vec<String> = match &info.channels {
             Channels::Rgb => vec!["Hematoxylin OD".into(), "Eosin OD".into()],
             Channels::Multi { channels, .. } => channels.iter().map(|c| c.name.clone()).collect(),
         };
-        let cells = p.cell_expansion_um > 0.0;
-        let expand_px = (p.cell_expansion_um / p.pixel_size_um) as f32;
+        let columns = Self::columns(&p, unit, &channel_names);
 
         let found: Mutex<Vec<Found>> = Mutex::new(Vec::new());
         let next = std::sync::atomic::AtomicUsize::new(0);
         let failure: Mutex<Option<String>> = Mutex::new(None);
         progress.set_message(format!("{}: detecting", card.title));
-        let workers = p.threads.min(nx * ny).max(1);
+        let workers = p.threads.min(tiles.len()).max(1);
         std::thread::scope(|s| {
             for _ in 0..workers {
                 s.spawn(|| {
@@ -327,12 +535,10 @@ impl Detector for StarDistDetector {
                             return;
                         }
                         let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if k >= nx * ny {
+                        let Some(&k) = tiles.get(k) else {
                             return;
-                        }
-                        let (tx, ty) = ((k % nx) as i64, (k / nx) as i64);
-                        let ox = ax0 + tx * stride as i64 - pad as i64;
-                        let oy = ay0 + ty * stride as i64 - pad as i64;
+                        };
+                        let (cx, cy) = grid.core(k);
                         let ctx = TileCtx {
                             source,
                             region,
@@ -341,14 +547,14 @@ impl Detector for StarDistDetector {
                             net: net.as_ref(),
                             ds,
                             um,
-                            ox,
-                            oy,
-                            pad,
-                            stride,
-                            norm: (lo, hi),
+                            ox: cx - grid.pad as i64,
+                            oy: cy - grid.pad as i64,
+                            pad: grid.pad,
+                            stride: grid.stride,
+                            norm,
                             fill,
-                            cells,
-                            expand_px,
+                            cells: p.cell_expansion_um > 0.0,
+                            expand_px: (p.cell_expansion_um / p.pixel_size_um) as f32,
                             slide_w: (info.width() as f64 / ds).floor() as i64,
                             slide_h: (info.height() as f64 / ds).floor() as i64,
                         };
@@ -370,53 +576,27 @@ impl Detector for StarDistDetector {
         if progress.cancelled() {
             return Err(CANCELLED.into());
         }
-
-        // Objects that straddle a seam can be found by both tiles; run NMS
-        // once more over everything, most probable first.
-        let mut found = found.into_inner().expect("lock");
-        found.sort_by(|a, b| b.prob.total_cmp(&a.prob));
-        let polys: Vec<Vec<[f32; 2]>> = found.iter().map(|f| f.nucleus.clone()).collect();
-        let keep: HashSet<usize> = stardist::nms(&polys, p.nms_threshold).into_iter().collect();
-
-        let mut columns = vec!["Detection probability".to_owned()];
-        if p.measure {
-            let names = measure::shape_names(unit);
-            columns.extend(names.iter().map(|n| format!("Nucleus: {n}")));
-            if cells {
-                columns.extend(names.iter().map(|n| format!("Cell: {n}")));
-                columns.push("Nucleus/Cell area ratio".into());
-            }
-            for ch in &channel_names {
-                for stat in ["mean", "std", "min", "max"] {
-                    columns.push(format!("Nucleus: {ch} {stat}"));
-                }
-                if cells {
-                    for stat in ["mean", "std"] {
-                        columns.push(format!("Cytoplasm: {ch} {stat}"));
-                    }
-                    for stat in ["mean", "std", "min", "max"] {
-                        columns.push(format!("Cell: {ch} {stat}"));
-                    }
-                }
-            }
-        }
-        let rows: Vec<(Detection, Vec<f32>)> = found
-            .into_iter()
-            .enumerate()
-            .filter(|(i, _)| keep.contains(i))
-            .map(|(_, f)| {
-                (
-                    Detection {
-                        nucleus: f.nucleus,
-                        cell: f.cell,
-                        parent: region.parent.clone(),
-                        ..Default::default()
-                    },
-                    f.values,
-                )
-            })
+        let found = found.into_inner().expect("lock");
+        let kept: Vec<bool> = columns
+            .iter()
+            .map(|c| !(p.compact && left_out(c)))
             .collect();
-        let secs = started.elapsed().as_secs_f64();
+        let only = |values: Vec<f32>| -> Vec<f32> {
+            let v = values.into_iter().zip(&kept);
+            v.filter(|(_, k)| **k).map(|(v, _)| v).collect()
+        };
+        let rows = found.into_iter().map(|f| {
+            let d = Detection {
+                nucleus: f.nucleus,
+                cell: f.cell,
+                parent: region.parent.clone(),
+                ..Default::default()
+            };
+            (d, only(f.values))
+        });
+        let rows: Vec<(Detection, Vec<f32>)> = rows.collect();
+        let columns = columns.iter().zip(&kept).filter(|(_, k)| **k);
+        let columns = columns.map(|(c, _)| c.clone()).collect();
         let run = json!({
             "detector": self.id,
             "model": card.title,
@@ -431,21 +611,79 @@ impl Detector for StarDistDetector {
             "channel": p.channel.map(|c| channel_names.get(c).cloned().unwrap_or_default()),
             "pixel_size_um": p.pixel_size_um,
             "slide_pixel_size_known": mpp.is_some(),
+            "slide_pixels_per_pixel": ds,
             "prob_threshold": p.prob_threshold,
             "nms_threshold": p.nms_threshold,
             "cell_expansion_um": p.cell_expansion_um,
-            "normalise": [lo, hi],
-            "tiles": nx * ny,
+            "skip_empty": p.skip_empty,
+            "compact": p.compact,
+            "normalise": [norm.0, norm.1],
+            "tiles": tiles.len(),
             "objects": rows.len(),
-            "seconds": (secs * 100.0).round() / 100.0,
+            "seconds": to_hundredths(started.elapsed().as_secs_f64()),
         });
-        progress.set_message(format!(
-            "{}: {} objects in {secs:.1} s",
-            card.title,
-            rows.len()
-        ));
         Ok(DetectorOutput { columns, rows, run })
     }
+
+    fn join(&self, shares: Vec<DetectorOutput>) -> Result<DetectorOutput, String> {
+        let started = Instant::now();
+        let mut shares = shares.into_iter();
+        let DetectorOutput {
+            columns,
+            mut rows,
+            mut run,
+        } = shares.next().ok_or("no shares")?;
+        let mut tiles = run["tiles"].as_u64().unwrap_or(0);
+        let mut seconds = run["seconds"].as_f64().unwrap_or(0.0);
+        for s in shares {
+            if s.columns != columns || s.run["normalise"] != run["normalise"] {
+                return Err("the shares are not of the same run".into());
+            }
+            rows.extend(s.rows);
+            tiles += s.run["tiles"].as_u64().unwrap_or(0);
+            // They ran side by side.
+            seconds = seconds.max(s.run["seconds"].as_f64().unwrap_or(0.0));
+        }
+        // Objects that straddle a seam can be found by both tiles; run NMS
+        // once more over everything, most probable first. Two as probable go
+        // by their place, so that the order they were found in is no matter.
+        let first = |r: &(Detection, Vec<f32>)| r.0.nucleus.first().copied().unwrap_or_default();
+        rows.sort_by(|a, b| {
+            let place = || {
+                let (a, b) = (first(a), first(b));
+                a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0]))
+            };
+            b.1[0].total_cmp(&a.1[0]).then_with(place)
+        });
+        let threshold = run["nms_threshold"].as_f64();
+        let threshold = threshold.map_or(self.card.nms_threshold, |t| t as f32);
+        let keep: HashSet<usize> = {
+            let nuclei: Vec<&[[f32; 2]]> = rows.iter().map(|r| r.0.nucleus.as_slice()).collect();
+            stardist::nms(&nuclei, threshold).into_iter().collect()
+        };
+        let mut i = 0;
+        rows.retain(|_| {
+            i += 1;
+            keep.contains(&(i - 1))
+        });
+        if run["compact"] == true {
+            let ds = run["slide_pixels_per_pixel"].as_f64().unwrap_or(1.0);
+            for (d, _) in &mut rows {
+                d.nucleus = thin(&d.nucleus, ds);
+                if !d.cell.is_empty() {
+                    d.cell = thin(&d.cell, ds);
+                }
+            }
+        }
+        run["tiles"] = json!(tiles);
+        run["objects"] = json!(rows.len());
+        run["seconds"] = json!(to_hundredths(seconds + started.elapsed().as_secs_f64()));
+        Ok(DetectorOutput { columns, rows, run })
+    }
+}
+
+fn to_hundredths(seconds: f64) -> f64 {
+    (seconds * 100.0).round() / 100.0
 }
 
 /// Everything one tile needs.
@@ -591,7 +829,6 @@ impl TileCtx<'_> {
                 values.extend(self.measure(m, &nuclei[k], cells.get(k)));
             }
             out.push(Found {
-                prob: c.prob,
                 nucleus,
                 cell,
                 values,

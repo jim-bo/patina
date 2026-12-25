@@ -449,7 +449,7 @@ pub(crate) fn run(
             (_, m) if m.is_empty() => ((i, all), format!("Slide {} of {all}", i + 1)),
             (_, m) => ((i, all), format!("Slide {} of {all}: {m}", i + 1)),
         };
-        let out = reporting(client, name, id, &progress, say, || {
+        let out = reporting(client, name, id, None, &progress, say, || {
             outcome(&progress, || {
                 let mut s = s.clone();
                 s.at = s.uri.clone();

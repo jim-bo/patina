@@ -314,6 +314,34 @@ impl JobStatus {
     }
 }
 
+/// What a detector would look at, before it does ([`Detector::plan`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Plan {
+    /// Work units, all about as long as each other.
+    pub tiles: usize,
+    /// What they cover, in mm²; `None` when the slide has no pixel size.
+    pub area_mm2: Option<f64>,
+}
+
+/// One machine's share of a detection that several do together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Share {
+    /// From 0.
+    pub part: usize,
+    pub of: usize,
+}
+
+impl Share {
+    pub const ALL: Self = Self { part: 0, of: 1 };
+
+    /// Which of `n` units are this share's. The shares have as many each, or
+    /// one more, and together they are all of them, once.
+    pub fn range(&self, n: usize) -> std::ops::Range<usize> {
+        let at = |part: usize| part * n / self.of.max(1);
+        at(self.part)..at(self.part + 1)
+    }
+}
+
 /// Work that reads tiles and writes detections.
 ///
 /// Implementations block (they run on a worker thread) and should check
@@ -350,6 +378,33 @@ pub trait Detector: Send + Sync {
         params: &Value,
         progress: &Progress,
     ) -> Result<DetectorOutput, String>;
+
+    /// What [`Self::detect`] would look at. `None` for a detector whose work
+    /// can't be shared: then [`Self::detect_share`] and [`Self::join`] fail.
+    fn plan(
+        &self,
+        _source: &dyn TileSource,
+        _region: &Region,
+        _params: &Value,
+    ) -> Result<Option<Plan>, String> {
+        Ok(None)
+    }
+    /// Do one share of [`Self::detect`]. [`Self::join`] of every share gives
+    /// what `detect` does, whichever machines did them.
+    fn detect_share(
+        &self,
+        _source: &dyn TileSource,
+        _region: &Region,
+        _params: &Value,
+        _share: Share,
+        _progress: &Progress,
+    ) -> Result<DetectorOutput, String> {
+        Err(format!("{} can't share its work", self.label()))
+    }
+    /// Put the shares together, and count once what two of them found.
+    fn join(&self, _shares: Vec<DetectorOutput>) -> Result<DetectorOutput, String> {
+        Err(format!("{} can't share its work", self.label()))
+    }
 }
 
 #[cfg(test)]
@@ -367,6 +422,16 @@ mod tests {
         ];
         assert!(r.contains([10.0, 10.0]));
         assert!(!r.contains([50.0, 50.0]));
+    }
+
+    #[test]
+    fn shares_are_everything_once() {
+        for (n, of) in [(0, 3), (2, 5), (7, 3), (600, 1), (1201, 40)] {
+            let all: Vec<usize> = (0..of)
+                .flat_map(|part| Share { part, of }.range(n))
+                .collect();
+            assert_eq!(all, (0..n).collect::<Vec<_>>(), "{n} in {of}");
+        }
     }
 
     #[test]
