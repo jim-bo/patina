@@ -23,9 +23,10 @@ is never run in CI. Downloads only fetch the chosen tier, but index.json
 always lists every slide already on disk, so a later core run still tests
 the large slides you fetched once.
 
-A site that is down (timeouts, refused connections, 5xx) is not a failure:
-its slides are listed as missing with a warning, the rest of that site's
-slides are not tried, and the exit code stays 0. In CI the slides normally
+When a site is down (timeouts, refused connections, 5xx), the Internet
+Archive's copy is tried, for slides whose SHA-256 is in the manifest. If that
+fails too it is not a failure: its slides are listed as missing with a
+warning, and the exit code stays 0. A site that is down is asked only once. In CI the slides normally
 come from the cache that slides.yml keeps, so this only matters for slides
 not in it. Exits non-zero when a core-tier download is really broken: the
 file is gone (4xx) or its SHA-256 is wrong.
@@ -61,6 +62,9 @@ TIERS = {
 # Seconds without a connection or any data before an attempt is given up.
 TIMEOUT = 30
 ATTEMPTS = 3
+# The file as it was saved ("id_": without the Archive's own changes), from the
+# newest copy.
+ARCHIVE = "https://web.archive.org/web/2id_/"
 # Sites that stopped answering during this run; not tried again.
 down_hosts: set[str] = set()
 
@@ -134,6 +138,25 @@ def download(url: str, dest: Path, quiet_missing: bool = False) -> None:
     tmp.unlink(missing_ok=True)
     down_hosts.add(host)
     raise SiteDown(f"{host} is not answering: {last}")
+
+
+def fetch_checked(slide: dict, dest: Path) -> None:
+    """Download a slide and check it, from the Internet Archive when its own
+    site is down. Only a pinned SHA-256 says the copy is the same file."""
+    url = slide["url"]
+    print(f"[{slide['id']}] downloading {url}")
+    try:
+        download(url, dest)
+    except SiteDown:
+        if not slide.get("sha256"):
+            raise
+        print(f"[{slide['id']}] its site is down, trying the Internet Archive", flush=True)
+        try:
+            download(ARCHIVE + url, dest)
+        except RuntimeError as e:
+            # Not archived, or the Archive is down too: still the site's fault.
+            raise SiteDown(f"{e}, and its own site is down") from e
+    check_sha(slide, dest)
 
 
 def safe_extract(zip_path: Path, dest: Path) -> None:
@@ -225,9 +248,7 @@ def fetch_one(slide: dict, out: Path, index_only: bool) -> dict:
             marker = folder / ".extracted"
             if not marker.exists():
                 zpath = folder / name
-                print(f"[{sid}] downloading {url}")
-                download(url, zpath)
-                check_sha(slide, zpath)
+                fetch_checked(slide, zpath)
                 print(f"[{sid}] unpacking")
                 safe_extract(zpath, folder)
                 zpath.unlink()
@@ -235,9 +256,7 @@ def fetch_one(slide: dict, out: Path, index_only: bool) -> dict:
         else:
             dest = folder / slide["file"]
             if not dest.exists():
-                print(f"[{sid}] downloading {url}")
-                download(url, dest)
-                check_sha(slide, dest)
+                fetch_checked(slide, dest)
 
     found = resolve_file(folder, slide["file"])
     if found is None:
