@@ -14,7 +14,7 @@ jobs:
       - run: |
           sudo gem install aspera-cli --no-document > /dev/null
           ascli --version
-          ascli transferd install > /dev/null
+          ascli config transferd install > /dev/null
           mkdir out
           time timeout 600 python3 scripts/tcia-files.py sln-breast > out/sln-breast.tsv 2> out/sln-breast.err || { tail -3 out/*.err; exit 1; }
           head -4 out/sln-breast.tsv

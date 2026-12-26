@@ -10,7 +10,7 @@ path, size and MD5 of every slide file, for the catalog's tables.
 The archive's server lists names without sizes, so this asks Aspera for the
 first bytes of each file, which tells its size, and reads the MD5 list where
 a package has one. Needs IBM's `ascli` (gem install aspera-cli, then
-ascli transferd install) and a network that lets its connections out (TCP and
+ascli config transferd install) and a network that lets its connections out (TCP and
 UDP port 33001), but no account: each page has a public link to its packages.
 """
 
