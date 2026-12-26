@@ -649,7 +649,10 @@ fn add_to_project<H: CatalogHost>(
     // marked public_source instead).
     let phi_check = args["phi_check"].as_bool().unwrap_or(false);
     let (listed, lock, picked) = chosen_rows(h, args, config)?;
-    access::need_access(&listed, h.project_server_url().is_some())?;
+    access::need_access(
+        &listed,
+        h.project_server_url().is_some() && !h.project_server_own_accounts(),
+    )?;
     let picked: Vec<&patina_catalog::LockRow> = picked.iter().collect();
     let (rows, skipped): (Vec<_>, Vec<_>) = picked
         .into_iter()
@@ -1251,6 +1254,8 @@ pub enum AddTarget {
 pub struct ServerChoice {
     pub url: String,
     pub name: String,
+    /// It takes slides each person opens with their own account.
+    pub own_accounts: bool,
 }
 
 /// What the app tells the window about where slides can go.
@@ -1261,6 +1266,8 @@ pub struct Targets {
     pub project: Option<(String, String)>,
     /// The open project is on a server: its URL.
     pub project_server: Option<String>,
+    /// That server takes slides each person opens with their own account.
+    pub project_own_accounts: bool,
     pub servers: Vec<ServerChoice>,
 }
 
@@ -3014,14 +3021,15 @@ fn action_bar(
     targets: &Targets,
 ) {
     let busy = panel.browse.job.is_some();
-    // Slides that need the person's own access stay off servers.
-    let refused = e.server_refusal();
-    let servers: &[ServerChoice] = if refused.is_some() {
-        &[]
-    } else {
-        &targets.servers
-    };
-    let to_server = refused.is_some() && targets.project_server.is_some();
+    // Slides that need the person's own access go only on servers that take
+    // each person's own account.
+    let own = e.server_refusal().is_some();
+    let servers: Vec<&ServerChoice> = targets
+        .servers
+        .iter()
+        .filter(|s| !own || s.own_accounts)
+        .collect();
+    let to_server = own && targets.project_server.is_some() && !targets.project_own_accounts;
     let ready = !chosen.is_empty() && !busy && !to_server && panel.access.granted(e);
     let ticked = if panel.browse.ticked.is_empty() {
         ""
@@ -3048,7 +3056,9 @@ fn action_bar(
             None => AddTarget::Here,
         });
     }
-    if refused.is_some() {
+    if own
+        && matches!(&panel.browse.target, Some(AddTarget::Server(u)) if !servers.iter().any(|s| s.url == *u))
+    {
         panel.browse.target = Some(AddTarget::Here);
     }
     let target = panel.browse.target.clone().unwrap_or(AddTarget::Here);
@@ -3080,7 +3090,7 @@ fn action_bar(
             .selected_text(target_label)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut panel.browse.target, Some(AddTarget::Here), here_label.clone());
-                for s in servers {
+                for s in &servers {
                     ui.selectable_value(
                         &mut panel.browse.target,
                         Some(AddTarget::Server(s.url.clone())),
@@ -3128,8 +3138,10 @@ fn action_bar(
                 } else {
                     ""
                 },
-                if refused.is_some() {
-                    " They cannot go on a server."
+                if own && (to_server || servers.is_empty()) && !targets.project_own_accounts {
+                    " They can go only on a server where each person connects their own account."
+                } else if own {
+                    " On a server, each person connects their own account to see them."
                 } else if targets.servers.is_empty() {
                     " Sign in to a server (File > Servers) to add there."
                 } else {

@@ -89,7 +89,10 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
         .iter()
         .find(|e| e.id == *id)
         .ok_or_else(|| format!("no dataset {id:?} in the catalog (`patina catalog list`)"))?;
-    if let Some(why) = entry.server_refusal() {
+    let store = connect(&url, config.as_deref())?;
+    if !store.own_accounts()
+        && let Some(why) = entry.server_refusal()
+    {
         return Err(why);
     }
 
@@ -123,7 +126,6 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
         return Err(format!("{id} has no streamable slides that match"));
     }
 
-    let store = connect(&url, config.as_deref())?;
     let name = project.unwrap_or_else(|| entry.title.clone());
     let (pid, created) = server_project(&store, &name, entry)?;
     eprintln!(

@@ -21,6 +21,8 @@
   import ViewOnly from "./parts/ViewOnly.svelte";
   import Adding from "./parts/Adding.svelte";
   import { isGuide } from "./lib/tour.svelte.js";
+  import HuggingFace from "./parts/HuggingFace.svelte";
+  import { hf, ownAccounts } from "./lib/huggingface.svelte.js";
   import AgentAsk from "./parts/AgentAsk.svelte";
   import { preloadViewer, viewer } from "./lib/viewer.svelte.js";
 
@@ -128,6 +130,9 @@
           {#if session.me.terms}
             <li role="none"><a role="menuitem" href="/terms" target="_blank" rel="noopener">{session.me.terms.title}</a></li>
           {/if}
+          {#if ownAccounts()}
+            <li role="none"><button role="menuitem" onclick={() => { menuOpen = false; hf.asked = true; }}>Hugging Face account…</button></li>
+          {/if}
           <li role="none"><a role="menuitem" href={classicViewer()}>Classic web viewer</a></li>
           <li role="none"><button role="menuitem" onclick={signOut}>Sign out</button></li>
         </ul>
@@ -161,6 +166,8 @@
 {:else if route.name === "project"}
   <Project id={route.project} {project} />
 {/if}
+
+{#if ready && hf.asked}<HuggingFace />{/if}
 
 {#if ready && hasOwn()}<Adding over={route.name === "viewer"} />{/if}
 

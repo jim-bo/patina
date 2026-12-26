@@ -242,11 +242,13 @@ pub fn access_json(e: &Entry) -> Value {
 }
 
 /// Nothing, or why the dataset's slides cannot be read or go where asked.
-pub fn need_access(e: &Entry, on_server: bool) -> Result<(), String> {
+/// `refusing_server`: they are going to a server that does not take slides
+/// each person needs their own account for.
+pub fn need_access(e: &Entry, refusing_server: bool) -> Result<(), String> {
     if !e.needs_account() {
         return Ok(());
     }
-    if on_server && let Some(why) = e.server_refusal() {
+    if refusing_server && let Some(why) = e.server_refusal() {
         return Err(why);
     }
     let Some(repo) = e.account_repo() else {

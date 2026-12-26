@@ -148,9 +148,11 @@ The list of files is public, so the slides show before you have access;
   the dataset, and exits with an error if not.
 - **Agents** can ask with `catalog.access`. They cannot accept terms or connect
   an account, and no command takes a token.
-- **Servers refuse these slides**, the one on your own computer included. A
-  slide on a server is open to everyone in the project, whoever has accepted the
-  terms. Use them in the slide library or a project on your computer.
+- **Servers refuse these slides**, the one on your own computer included,
+  because a slide on a server is open to everyone in the project, whoever has
+  accepted the terms. A server whose administrator turned on
+  [people's own accounts](../server.md#slides-that-need-each-persons-own-account)
+  takes them, and shows each to the people who have access and to nobody else.
 - **Nothing on disk is locked**: a local copy, and the parts of slides in the
   stream cache, stay readable to anyone who can read your files. The dataset's
   terms still apply to them.

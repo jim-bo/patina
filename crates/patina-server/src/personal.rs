@@ -188,7 +188,7 @@ fn no_access(why: &Access) -> ApiError {
         ..ApiError::forbidden(match why {
             // The desktop app's words for it name a place this server lacks.
             Access::NoToken => {
-                "This dataset needs your own Hugging Face account. Accept its terms on its page, then connect your account in Patina, from the menu under your name.".into()
+                "This dataset needs your own Hugging Face account. Accept its terms on its page, then connect your account on this server's web page, from the menu under your name.".into()
             }
             why => why.message(),
         })

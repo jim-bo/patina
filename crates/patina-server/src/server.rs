@@ -1231,6 +1231,10 @@ pub struct ServerInfo {
     /// published read-only snapshot): clients hide editing and analysis.
     #[serde(default)]
     pub read_only: bool,
+    /// The server takes slides that each person reads with their own Hugging
+    /// Face account (`[slides] own_accounts`).
+    #[serde(default)]
+    pub own_accounts: bool,
     /// The server is set up for patient data (`[server] phi_mode`).
     #[serde(default)]
     pub phi_mode: bool,
@@ -1314,6 +1318,7 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
             crate::limits::SlideSources::Catalog => "catalog".into(),
         },
         read_only: st.cfg.read_only,
+        own_accounts: st.personal.is_some(),
         phi_mode: st.cfg.phi_mode,
         agents: st.cfg.agents.name().into(),
         anonymous: false,

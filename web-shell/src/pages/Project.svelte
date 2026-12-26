@@ -13,6 +13,7 @@
   import { cover } from "../lib/catalog.svelte.js";
   import { arrived, coming, fill } from "../lib/adding.svelte.js";
   import * as o from "../lib/organise.svelte.js";
+  import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
   import Icon from "../parts/Icon.svelte";
   import Organise from "../parts/Organise.svelte";
   import Picture from "../parts/Picture.svelte";
@@ -24,6 +25,11 @@
     void arrived(id);
     const p = id;
     untrack(() => void loadImages(p));
+  });
+
+  $effect(() => {
+    const p = id;
+    untrack(() => loadAccount(p)).catch(() => {});
   });
 
   // ---- organising ----
@@ -142,6 +148,10 @@
 <main class="page">
   <h1>{project?.name ?? "Project"}</h1>
   {#if project?.description}<p class="muted">{project.description}</p>{/if}
+
+  {#if closed(id).length}
+    <p class="own" role="status"><span class="grow">You can't see some of these slides yet: their publisher asks each person to accept terms with their own Hugging Face account.</span> <button class="primary" onclick={() => (hf.asked = true)}>Get access…</button></p>
+  {/if}
 
   {#if canOrganise}
     <div class="bar">
@@ -266,6 +276,8 @@
 {/if}
 
 <style>
+  .own { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; }
+  .own .grow { flex: 1 1 16rem; } .own button { min-height: 44px; }
   .tick { position: absolute; left: 0; top: 0; padding: 10px; cursor: pointer; }
   .tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
   .grid li { position: relative; }

@@ -4182,6 +4182,11 @@ impl Viewer for State {
         self.project.as_ref()?.server_url.clone()
     }
 
+    fn project_server_own_accounts(&self) -> bool {
+        let server = self.project.as_ref().and_then(|p| p.server.as_ref());
+        server.is_some_and(|s| s.own_accounts())
+    }
+
     fn remember(&mut self, label: String, back: Vec<patina_api::undo::ProjectEdit>) {
         self.remember_edits(label, back);
     }
@@ -6383,6 +6388,12 @@ impl ViewerApp {
                 .as_ref()
                 .filter(|s| !s.library_view)
                 .and_then(|s| s.server_url.clone()),
+            project_own_accounts: self
+                .state
+                .project
+                .as_ref()
+                .and_then(|s| s.server.as_ref())
+                .is_some_and(|s| s.own_accounts()),
             servers: self
                 .state
                 .servers
@@ -6392,6 +6403,7 @@ impl ViewerApp {
                 .map(|e| crate::catalog::ServerChoice {
                     url: e.url.clone(),
                     name: e.label(),
+                    own_accounts: e.store.as_ref().is_some_and(|s| s.own_accounts()),
                 })
                 .collect(),
         };
@@ -6432,7 +6444,9 @@ impl ViewerApp {
                     Some(Err(format!("{} is not listed yet", req.id)));
                 return;
             };
-            if let Some(why) = entry.server_refusal() {
+            if !store.own_accounts()
+                && let Some(why) = entry.server_refusal()
+            {
                 self.state.catalog.browse.message = Some(Err(why));
                 return;
             }

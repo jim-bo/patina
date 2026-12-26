@@ -76,6 +76,10 @@ pub struct ServerInfo {
     /// which don't say).
     #[serde(default)]
     pub max_request_bytes: u64,
+    /// The server takes slides that each person opens with their own
+    /// Hugging Face account.
+    #[serde(default)]
+    pub own_accounts: bool,
 }
 
 /// A single sign-on provider a server offers.
@@ -267,6 +271,8 @@ pub struct ServerStore {
     anonymous: bool,
     /// [`ServerInfo::max_request_bytes`].
     max_request_bytes: u64,
+    /// [`ServerInfo::own_accounts`].
+    own_accounts: bool,
     /// Published projects sit beside the person's own
     /// ([`ServerInfo::public_site`]).
     public_site: bool,
@@ -442,6 +448,7 @@ impl ServerStore {
             anonymous: info.anonymous,
             public_site: info.public_site,
             max_request_bytes: info.max_request_bytes,
+            own_accounts: info.own_accounts,
         })
     }
 
@@ -454,6 +461,12 @@ impl ServerStore {
     /// `approved` or `off`, as it was when signing in.
     pub fn agents(&self) -> &str {
         &self.agents
+    }
+
+    /// The server takes slides that each person opens with their own
+    /// Hugging Face account, connected on its web page.
+    pub fn own_accounts(&self) -> bool {
+        self.own_accounts
     }
 
     /// A view-only site: nobody is signed in.

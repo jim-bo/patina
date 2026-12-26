@@ -388,6 +388,50 @@ mcp_per_minute = 60
   clients can hide the server-folder browser, and `max_request_bytes`, so they
   can say that something is too big before it is downloaded or sent.
 
+## Slides that need each person's own account
+
+Some public datasets, such as HEST-1k, are given only to people who accept the
+publisher's terms with their own Hugging Face account. A server refuses their
+slides unless you turn this on:
+
+```toml
+[slides]
+own_accounts = true
+# The key that encrypts people's tokens. Left out, the server makes one in its
+# data folder (account-tokens.key). Needed when [database] is shared by several
+# copies of the server: the same file on each.
+# account_key_file = "/etc/patina/account-tokens.key"
+```
+
+Each person then connects their own account on the server's web page: the menu
+under their name, **Hugging Face account…**. They accept the terms on Hugging
+Face and paste a token that can only read. In a project with such slides, those
+who can't see them yet get a **Get access…** button. People who use the desktop
+app with the server connect on the web page too: the account they connected in
+the app is for slides on their own computer.
+
+- **Who sees a slide**: a member of the project whose own account has access.
+  The server asks Hugging Face with that person's token before it shows
+  anything, and again every 5 minutes, so access that is taken away on Hugging
+  Face ends here within 5 minutes. For anyone else the slide's name is listed
+  and its picture is not.
+- **What is kept**: nothing of the slide on disk. Parts of it stay in memory for
+  a while, behind the same check.
+- **What does not work on these slides**: cell detection, workflows, figures,
+  the PHI check and copies on the server. Their results would be open to
+  everyone in the project.
+- **What the check does not cover**: outlines, cells and notes that people add
+  are shared with the project, like those on any slide.
+- **Tokens**: encrypted in the server's records, sent to Hugging Face only, and
+  never shown again, to the person or to an administrator. Someone who can read
+  both the records and the key file could decrypt them, so ask people for
+  read-only tokens. Keep the key file out of the backups of the records. Without
+  it, people connect again.
+- **Agents** read these slides as the person they work for. They cannot connect
+  or disconnect an account.
+- It can't be combined with guests, `public_tiles` or `sources = "catalog"`,
+  and the server does not start if it is.
+
 ## In the desktop app
 
 Home's title says where the projects below it are, and clicking it lists the

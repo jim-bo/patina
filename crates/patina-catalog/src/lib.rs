@@ -429,17 +429,19 @@ impl Entry {
         }
     }
 
-    /// Why this dataset cannot go on a server, if it cannot.
+    /// Why this dataset cannot go on a server, if it cannot: one that does
+    /// not let each person connect their own account (`[slides]
+    /// own_accounts`).
     pub fn server_refusal(&self) -> Option<String> {
         let why = if self.needs_account() {
-            "each person needs their own access to this dataset, and slides on a server are open to everyone in the project"
+            "each person needs their own access to this dataset, and slides on this server are open to everyone in the project"
         } else if self.source.adapter == "huggingface" {
             "servers do not read datasets from Hugging Face yet"
         } else {
             return None;
         };
         Some(format!(
-            "{}: {why}. Use it in the desktop app, in a project on your own computer",
+            "{}: {why}. Use it in the desktop app, in a project on your own computer, or on a server where each person connects their own account",
             self.id
         ))
     }
