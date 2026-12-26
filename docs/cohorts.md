@@ -10,7 +10,7 @@ It is for research only. A group is a finding about a cohort, not a prognosis fo
 patina cohort run cohorts/lung-ct-immune/study.toml --out lung-ct-immune
 ```
 
-The study comes with Patina and uses public data only: 144 patients of the collection [NSCLC Radiogenomics](https://doi.org/10.7937/K9/TCIA.2017.7hs46erv), 117 of whom also have RNA sequencing. The scans are read from the Imaging Data Commons, about 100 MB each, and not kept. All 117 took about 15 minutes on a cloud machine with 4 cores. A second run takes about a minute, because the features are kept in `features.csv`.
+The study comes with Patina and uses public data only: 144 patients of the collection [NSCLC Radiogenomics](https://doi.org/10.7937/K9/TCIA.2017.7hs46erv), 117 of whom also have RNA sequencing. The scans are read from the Imaging Data Commons, about 100 MB each, and not kept. Measuring all 117, three at a time, took 4 minutes on a cloud machine with 4 cores and a fast connection. A second run takes about a minute, because the features are kept in `features.csv`.
 
 Open `report.html` in the folder you named. `groups.csv`, `differences.csv` and `features.csv` hold the numbers behind it.
 
