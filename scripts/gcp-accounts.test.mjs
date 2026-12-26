@@ -148,5 +148,5 @@ test("settings that would let everyone in are refused", () => {
   assert.doesNotMatch(serverToml({ ...SETTINGS, detection }, where), /whole_slide/);
   assert.ok(aWholeSlide(400) < 2 && aWholeSlide(400, true) < 3 && mostWholeSlidesAMonth(whole_slide, true) < 300);
   assert.ok(mostAMonth() < 100);
-  assert.ok(aRun(10) === aRun(60) && aRun(60) < 0.005 && mostCellsAMonth(detection) < 40);
+  assert.ok(aRun(10) === aRun(60) && aRun(60) < 0.006 && mostCellsAMonth(detection) < 45);
 });

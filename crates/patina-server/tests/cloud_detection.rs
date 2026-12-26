@@ -520,3 +520,34 @@ fn a_stopped_whole_slide_stops_every_machine_and_leaves_the_cells_alone() {
     );
     assert_eq!(kept["count"], 0);
 }
+
+/// Takes a little over a minute, which is how long a machine may be silent.
+#[test]
+fn when_one_machine_is_lost_the_others_are_told_to_stop() {
+    let s = site(with_whole_slides(100.0));
+    *s.google.lock().unwrap() = Google::LosesOne;
+    let ann = s.sign_in("ann");
+    let slide = s.add(FLUORESCENT);
+    let whole = json!({ "detector": "tiny-stardist", "whole_slide": true });
+    let job = s.ok("POST", &format!("{slide}/analysis"), &ann, whole);
+    for m in s.machines.lock().unwrap().iter_mut() {
+        assert!(m.wait().unwrap().success());
+    }
+    let id = job["id"].as_str().unwrap();
+    let says = |part: usize| {
+        let body = json!({ "name": "detect", "part": part, "done": 0, "total": 9 });
+        s.ok("POST", &format!("/worker/jobs/{id}/report"), MACHINES, body)["cancel"] == true
+    };
+    // The first says one thing and is never heard again.
+    assert!(!says(0));
+    let start = std::time::Instant::now();
+    while !says(1) {
+        assert!(start.elapsed().as_secs() < 80, "nobody misses it");
+        std::thread::sleep(std::time::Duration::from_secs(10));
+    }
+    assert!(start.elapsed().as_secs() >= 60);
+    let now = s.ok("GET", &format!("/jobs/{id}"), &ann, Value::Null);
+    assert_eq!(now["state"], "failed", "{now}");
+    let why = now["error"].as_str().unwrap_or_default();
+    assert!(why.contains("stopped before it finished"), "{now}");
+}
