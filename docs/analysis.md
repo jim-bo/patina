@@ -17,6 +17,8 @@ do all of it.
 | StarDist `2D_versatile_fluo` | DAPI / Hoechst nuclei | `stardist-fluo` | BSD-3-Clause, 5.8 MB ([Zenodo 6348085](https://zenodo.org/records/6348085)) | DSB 2018 subset (CC0) |
 | Cellpose-SAM (`cpsam`) | Whole cells, brightfield or fluorescence | `cellpose-sam` | BSD-3-Clause, 1.2 GB ([Hugging Face mouseland/cellpose-sam](https://huggingface.co/mouseland/cellpose-sam)) | Cellpose-SAM training set; includes datasets under non-commercial licences (TissueNet, LIVECell CC BY-NC 4.0) |
 | DINOv2 small | Tissue classes, through a [pixel classifier](pixel-classifier.md); it detects no cells | `dinov2-small` | Apache-2.0, 88 MB ([Hugging Face facebook/dinov2-small](https://huggingface.co/facebook/dinov2-small)) | LVD-142M: photographs Meta gathered from the web, not published; no pathology images |
+| UNI2-h | Slides in numbers ([embedding](compute.md#pathology-encoders)); it detects no cells | `uni2-h` | CC BY-NC-ND 4.0, 2.7 GB, only for people the authors approve ([Hugging Face MahmoodLab/UNI2-h](https://huggingface.co/MahmoodLab/UNI2-h)) | Over 200 million H&E and IHC tiles, not published |
+| CONCH v1.5 | The same, for slide-level models | `conch-v1.5` | CC BY-NC-ND 4.0, 1.2 GB, only for people the authors approve ([Hugging Face MahmoodLab/conchv1_5](https://huggingface.co/MahmoodLab/conchv1_5)) | 1.17 million histopathology images with captions, not published |
 
 Patina hosts no model files: the weights are not in this repository, the
 installers or any Patina release. The app downloads them from where their
@@ -53,7 +55,7 @@ Zenodo record (as the BioImage Model Zoo publishes it), and Cellpose-SAM's
 `cpsam` at a fixed Hugging Face commit. For a machine with no internet, or
 a mirror inside a hospital network, put the files under the catalogue's
 names (`stardist-he.h5`, `stardist-fluo.h5`, `cellpose-sam.pt`,
-`dinov2-small.safetensors`) in a folder
+`dinov2-small.safetensors`, `uni2-h.bin`, `conch-v1.5.bin`) in a folder
 or at a URL and set `PATINA_MODELS_URL` to it (or pass `source` to the
 commands); they are checked against the catalogue just the same. A source
 with its own `models.json` offers its own models. Downloads use the

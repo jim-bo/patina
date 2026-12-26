@@ -339,7 +339,7 @@ pub(crate) async fn list_detectors(State(st): St, c: Caller) -> ApiResult<Json<V
     }
     let (list, encoders) = blocking_api(move || {
         st.notice_new_models();
-        let encoders = patina_analysis::dinov2::installed(&st.model_dirs());
+        let encoders = patina_analysis::embed::installed(&st.model_dirs());
         Ok((st.detectors(), encoders))
     })
     .await?;
@@ -377,7 +377,7 @@ pub(crate) async fn list_models(State(st): St, c: Caller) -> ApiResult<Json<Valu
         .map(|o| {
             let size: u64 = o.files.iter().map(|f| f.size).sum();
             json!({
-                "name": o.name, "title": o.title, "licence": o.licence,
+                "name": o.name, "title": o.title, "licence": o.licence, "gated": o.gated,
                 "training_data_licence": o.training_data_licence, "bytes": size,
                 "installed": installed.contains(&o.name),
             })

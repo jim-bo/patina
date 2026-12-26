@@ -2053,7 +2053,7 @@ const TOOLS: &[Tool] = &[
                     "project": { "type": "string", "description": "Project id, from list_projects." },
                     "step": { "type": "string", "enum": crate::steps::KINDS },
                     "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide ids; every slide of the project when left out." },
-                    "detector": { "type": "string", "description": "For detect: detector id from list_detectors. For embed: the encoder, dinov2-small when left out." },
+                    "detector": { "type": "string", "description": "For detect: detector id from list_detectors. For embed: the encoder, such as uni2-h or conch-v1.5 where installed, dinov2-small when left out." },
                     "params": { "type": "object", "description": "The step's settings: the detector's, those of measure_cells, min_part_mm2 for slide_qc, or pixel_size_um and min_tissue for embed." },
                     "again": { "type": "boolean", "description": "Also do slides already done with these settings." }
                 }),

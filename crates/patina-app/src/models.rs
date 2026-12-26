@@ -179,6 +179,7 @@ fn offers_json(source: &str, m: &Manifest) -> Value {
                 "name": o.name,
                 "title": o.title,
                 "licence": o.licence,
+                "gated": o.gated,
                 "training_data_licence": o.training_data_licence,
                 "size": o.files.iter().map(|f| f.size).sum::<u64>(),
                 "installed": installed.contains(&o.name),
@@ -319,7 +320,12 @@ pub fn dialog(
                         {
                             lic.push_str(&format!("; training data {t}"));
                         }
-                        ui.indent(name.as_str(), |ui| ui.weak(lic));
+                        ui.indent(name.as_str(), |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(lic).weak()).wrap());
+                            if let Some(page) = m["gated"].as_str() {
+                                ui.hyperlink_to("Ask its authors for access", page);
+                            }
+                        });
                     }
                 }
             }

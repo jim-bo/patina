@@ -214,29 +214,29 @@ curl -H "Authorization: Bearer $PATINA_TOKEN" -H "Content-Type: application/json
   https://patina.example.org/api/v1/projects/PROJECT/runs
 ```
 
-- **The encoder** is `detector`, DINOv2 small when left out: the one network of this
-  sort Patina has so far. It was trained on photographs, not on pathology, so take
-  it as a check that everything works more than as the best features. Install it
-  with the other [models](analysis.md); a worker needs it in its `--models` folder.
-- **The tiles** are 224 x 224 pixels, side by side, read at `pixel_size_um` microns
-  per pixel (0.5 when left out). A tile counts as tissue when at least
+- **The encoder** is `detector`, DINOv2 small when left out. That one was trained on
+  photographs, not on pathology, so take it as a check that everything works more
+  than as the best features. [UNI2-h and CONCH v1.5](#pathology-encoders) were
+  trained on tissue. Install an encoder with the other [models](analysis.md); a
+  worker needs it in its `--models` folder.
+- **The tiles** lie side by side, read at `pixel_size_um` microns
+  per pixel (0.5 when left out). They are 224 x 224 pixels for DINOv2 small,
+  256 x 256 for UNI2-h and 512 x 512 for CONCH v1.5. A tile counts as tissue when at least
   `min_tissue` of it (0.25) has colour. Pen marks have colour too. Slides need a
   known pixel size. Fluorescence slides need an encoder
   [trained on their channels](training.md), which finds tiles by
   brightness instead.
 - **The numbers stay next to the slide**, in the folder the location names with
-  `results_in`, at `embeddings/PROJECT/ENCODER_224px_0.5um/SLIDE.h5`. Files are named by slide
+  `results_in`, at `embeddings/PROJECT/ENCODER_224px_0.5um/SLIDE.h5` (with the encoder's own tile size). Files are named by slide
   id, not slide name. Without a location that names one, the server uses
   `results` in its data folder; a worker fails the slide and says what to set.
 - **The server keeps where the file is**, with its size, SHA-256 and what made it, in
   the slide's key-values. The slide's [data tag](#where-data-may-go) is in the
   record and in the file: what is made from a slide is as private as the slide.
-- **The file** is laid out as [Trident](https://github.com/mahmoodlab/TRIDENT)'s are:
+- **The file** has the layout many pathology tools use for features:
   `features` (tiles x numbers) and `coords` (each tile's top-left corner in
-  full-resolution pixels, with `patch_size` and `patch_size_level0`). Trident 0.3.2
-  reads these files: it opens them, cuts the same tiles and averages them into
-  one vector for the slide. h5py gives the file's text attributes as bytes, where it gives
-  Trident's as text.
+  full-resolution pixels, with `patch_size` and `patch_size_level0`). [Trident](trident.md) 0.3.2, for one, reads it.
+  h5py gives the file's text attributes as bytes.
 
 ```python
 import h5py
@@ -245,6 +245,40 @@ with h5py.File("SLIDE.h5") as f:
 ```
 
 Networks you [train on your own slides](training.md) work as encoders too.
+
+### Pathology encoders
+
+| Encoder | Describes | A tile becomes | Weights |
+| --- | --- | --- | --- |
+| [UNI2-h](https://huggingface.co/MahmoodLab/UNI2-h) (`uni2-h`) | Tiles of 256 pixels, 128 µm across at 0.5 µm per pixel | 1,536 numbers | 2.7 GB |
+| [CONCH v1.5](https://huggingface.co/MahmoodLab/conchv1_5) (`conch-v1.5`) | Tiles of 512 pixels, 256 µm across at 0.5 µm per pixel | 768 numbers, which slide-level models such as TITAN learn from | 1.2 GB |
+
+Both are from the Mahmood Lab, who publish the weights under their own terms
+(CC BY-NC-ND 4.0). Patina contains no weights and passes none on:
+
+- **They are for non-commercial, academic research.** The terms also cover models
+  trained on what these encoders put out.
+- **Everyone who uses them needs their own approval**, others in your organisation
+  too. Ask on the model's page, with a Hugging Face account whose primary e-mail
+  is your institution's. Before you put one on a shared server, make sure that everyone
+  who can start runs there has been approved.
+- **To download one**, set `HF_TOKEN` to an access token of your account and run
+  `patina-server models download uni2-h`, or start the app from a terminal that has
+  `HF_TOKEN` and use **Analyze > Download models…**. The file is checked before it is used. You can also
+  download it in your browser and set `PATINA_MODELS_URL` to its folder, with the
+  file named `uni2-h.bin` or `conch-v1.5.bin`.
+
+They need a GPU for whole slides: on four processor cores, a tile took about 2 s
+with UNI2-h and 5 s with CONCH v1.5. Given the same tiles, Patina's numbers
+are PyTorch's to within 0.00005, on a processor. For CONCH v1.5 that is PyTorch
+with the loader in common use, which stores the places of patches more
+coarsely than the published file; with the file's own places the numbers of
+12 tiles differed by up to 1.5% (one minus the cosine).
+
+How a slide is read matters more than that. Patina averages the pixels when it
+makes a tile smaller; other tools do it in their own way. On a public slide read at 1 µm per
+pixel, numbers from another reader differed by 0.1 to 3% (8 tiles). So use one
+tool for all the slides of a study.
 
 `cargo run --release -p patina-server --example embed_slide` does the same for one
 file, without a server.

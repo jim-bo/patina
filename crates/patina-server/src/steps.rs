@@ -327,7 +327,7 @@ pub(crate) fn compute(
             let id = detector.ok_or("the job names no encoder")?;
             let project = task["project"].as_str().ok_or("the job names no project")?;
             let folder = results_for(&slide.at, tools)?;
-            let encoder = patina_analysis::dinov2::open(id, tools.models)?;
+            let encoder = patina_analysis::embed::open(id, tools.models)?;
             let params = patina_analysis::embed::Params::from_value(params)?;
             let source = open(&slide.uri, slide.record.clone())?;
             let made = patina_analysis::embed::embed(
@@ -366,7 +366,7 @@ pub(crate) fn compute(
 
 /// The encoders among the models in these folders.
 pub(crate) fn encoders(models: &[PathBuf]) -> Vec<String> {
-    let cards = patina_analysis::dinov2::installed(models).into_iter();
+    let cards = patina_analysis::embed::installed(models).into_iter();
     cards.map(|c| c.name).collect()
 }
 

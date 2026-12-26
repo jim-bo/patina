@@ -12,7 +12,7 @@
 //! are read too, such as those `training/train_openmidnight.py` makes, and so
 //! are networks with other patches and for the channels of fluorescence slides.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use candle_core::{D, DType, Tensor};
@@ -26,12 +26,12 @@ use crate::fluorescence::Fluorescence;
 pub const TILE: usize = 224;
 const EPS: f32 = 1e-6;
 /// Tiles run at once.
-const BATCH: usize = 8;
+pub(crate) const BATCH: usize = 8;
 /// Width of each attention head, the same in every size of the model.
-const HEAD_DIM: usize = 64;
+pub(crate) const HEAD_DIM: usize = 64;
 /// The mean and spread of the photographs it was trained on.
-const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
-const SD: [f32; 3] = [0.229, 0.224, 0.225];
+pub(crate) const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
+pub(crate) const SD: [f32; 3] = [0.229, 0.224, 0.225];
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -40,7 +40,7 @@ fn e(err: candle_core::Error) -> String {
 }
 
 /// The part of a block that works on each token by itself.
-enum Mlp {
+pub(crate) enum Mlp {
     /// One hidden layer.
     Plain(Linear, Linear),
     /// The hidden layer in two halves, one of which lets the other through
@@ -60,33 +60,43 @@ impl Mlp {
     }
 }
 
-struct Block {
-    norm1: (Tensor, Tensor),
-    query: Linear,
-    key: Linear,
-    value: Linear,
-    out: Linear,
-    scale1: Tensor,
-    norm2: (Tensor, Tensor),
-    mlp: Mlp,
-    scale2: Tensor,
+pub(crate) struct Block {
+    pub norm1: (Tensor, Tensor),
+    pub query: Linear,
+    pub key: Linear,
+    pub value: Linear,
+    pub out: Linear,
+    pub scale1: Tensor,
+    pub norm2: (Tensor, Tensor),
+    pub mlp: Mlp,
+    pub scale2: Tensor,
+}
+
+/// The vision transformer itself, which networks from elsewhere share
+/// ([`crate::timm`]).
+pub(crate) struct Transformer {
+    pub dim: usize,
+    /// Tile side, pixels.
+    pub side: usize,
+    /// Patch side, pixels: 14 in Meta's.
+    pub patch: usize,
+    pub patch_w: Tensor,
+    /// `(1, dim, 1, 1)`.
+    pub patch_b: Tensor,
+    pub class_token: Tensor,
+    /// Tokens of no place in the tile, between the class token and the
+    /// patches: `(1, registers, dim)`.
+    pub registers: Option<Tensor>,
+    /// The class token's, then the patches': `(1, 1 + patches, dim)`.
+    pub position: Tensor,
+    pub blocks: Vec<Block>,
+    pub norm: (Tensor, Tensor),
 }
 
 /// The network, ready to run.
 pub struct Dinov2 {
     id: String,
-    dim: usize,
-    patch_w: Tensor,
-    patch_b: Tensor,
-    class_token: Tensor,
-    /// Tokens of no place in the tile, between the class token and the
-    /// patches: `(1, registers, dim)`.
-    registers: Option<Tensor>,
-    position: Tensor,
-    blocks: Vec<Block>,
-    norm: (Tensor, Tensor),
-    /// Patch side, pixels: 14 in Meta's.
-    patch: usize,
+    net: Transformer,
     /// Mean and spread of what goes in, where 1 is the brightest.
     spread: Vec<[f32; 2]>,
     /// What goes in, when it isn't red, green and blue.
@@ -103,9 +113,15 @@ fn cubic(t: f64) -> [f64; 4] {
 }
 
 /// Position embeddings for a square of `from` patches a side, resized to
-/// `to` a side: `F.interpolate(mode="bicubic", align_corners=False)`.
-fn resize_positions(v: &[f32], from: usize, to: usize, dim: usize) -> Vec<f32> {
-    let scale = from as f64 / to as f64;
+/// `to` a side, `scale` old ones apart:
+/// `F.interpolate(mode="bicubic", align_corners=False)`.
+pub(crate) fn resize_positions(
+    v: &[f32],
+    from: usize,
+    to: usize,
+    scale: f64,
+    dim: usize,
+) -> Vec<f32> {
     let taps: Vec<([usize; 4], [f64; 4])> = (0..to)
         .map(|i| {
             let at = (i as f64 + 0.5) * scale - 0.5;
@@ -199,15 +215,22 @@ impl Dinov2 {
             return Err(format!("{}: patches of {patch} pixels", path.display()));
         }
         let grid = TILE / patch;
-        position.extend(resize_positions(&v[dim..], from, grid, dim));
+        position.extend(resize_positions(
+            &v[dim..],
+            from,
+            grid,
+            from as f64 / grid as f64,
+            dim,
+        ));
         let registers = "embeddings.register_tokens";
         let registers = tensors
             .contains_key(registers)
             .then(|| get(registers))
             .transpose()?;
-        Ok(Self {
-            id: id.to_owned(),
+        let net = Transformer {
             dim,
+            side: TILE,
+            patch,
             patch_w,
             patch_b: get("embeddings.patch_embeddings.projection.bias")?
                 .reshape((1, dim, 1, 1))
@@ -217,7 +240,10 @@ impl Dinov2 {
             position: Tensor::from_vec(position, (1, grid * grid + 1, dim), &dev).map_err(e)?,
             blocks,
             norm: norm("layernorm")?,
-            patch,
+        };
+        Ok(Self {
+            id: id.to_owned(),
+            net,
             spread: match depth {
                 3 => MEAN.iter().zip(SD).map(|(m, s)| [*m, s]).collect(),
                 _ => Vec::new(),
@@ -241,25 +267,27 @@ impl Dinov2 {
             }
             net.fluorescence = Some(f.clone());
         }
-        let depth = net.patch_w.dim(1).map_err(e)?;
+        let depth = net.net.patch_w.dim(1).map_err(e)?;
         if depth != net.spread.len() {
             let (has, says) = (depth, net.spread.len());
             return Err(format!("{}: reads {has} channels, not {says}", card.name));
         }
         Ok(net)
     }
+}
 
+impl Transformer {
     /// Patches per tile side.
-    fn grid(&self) -> usize {
-        TILE / self.patch
+    pub fn grid(&self) -> usize {
+        self.side / self.patch
     }
 
     /// Numbers for `n` tiles, NCHW and normalised: `(n, tokens, dim)`, the
     /// class token first, then the registers, then the patches.
-    fn forward(&self, x: Vec<f32>, n: usize) -> candle_core::Result<Tensor> {
+    pub fn forward(&self, x: Vec<f32>, n: usize) -> candle_core::Result<Tensor> {
         let dev = self.patch_w.device();
-        let depth = x.len() / (n * TILE * TILE);
-        let x = Tensor::from_vec(x, (n, depth, TILE, TILE), dev)?;
+        let depth = x.len() / (n * self.side * self.side);
+        let x = Tensor::from_vec(x, (n, depth, self.side, self.side), dev)?;
         let x = x
             .conv2d(&self.patch_w, 0, self.patch, 1, 1)?
             .broadcast_add(&self.patch_b)?
@@ -299,7 +327,7 @@ impl Dinov2 {
 }
 
 /// Some of the tokens, as numbers.
-fn tokens(x: &Tensor, from: usize, n: usize) -> Result<Vec<f32>> {
+pub(crate) fn tokens(x: &Tensor, from: usize, n: usize) -> Result<Vec<f32>> {
     let v = x.narrow(1, from, n).and_then(|t| t.flatten_all());
     v.and_then(|t| t.to_vec1()).map_err(e)
 }
@@ -315,7 +343,7 @@ impl crate::embed::TileEncoder for Dinov2 {
     }
 
     fn dim(&self) -> usize {
-        self.dim
+        self.net.dim
     }
 
     fn fluorescence(&self) -> Option<&Fluorescence> {
@@ -324,7 +352,7 @@ impl crate::embed::TileEncoder for Dinov2 {
 
     fn encode(&self, pixels: &[f32], tiles: usize) -> Result<Vec<f32>> {
         let (side, depth) = (TILE * TILE, self.spread.len());
-        let mut out = Vec::with_capacity(tiles * self.dim);
+        let mut out = Vec::with_capacity(tiles * self.net.dim);
         for batch in pixels.chunks(BATCH * side * depth) {
             let n = batch.len() / (side * depth);
             let mut x = vec![0f32; batch.len()];
@@ -336,7 +364,7 @@ impl crate::embed::TileEncoder for Dinov2 {
                 }
             }
             let _turn = crate::device::turn();
-            let described = self.forward(x, n).map_err(e)?;
+            let described = self.net.forward(x, n).map_err(e)?;
             out.extend(tokens(&described, 0, 1)?);
         }
         Ok(out)
@@ -349,16 +377,16 @@ impl Encoder for Dinov2 {
     }
 
     fn cell(&self) -> usize {
-        self.patch
+        self.net.patch
     }
 
     fn embed(&self, img: &Rgb, want: &(dyn Fn(usize, usize) -> bool + Sync)) -> Result<Embedding> {
         if self.fluorescence.is_some() {
             return Err(format!("{} reads fluorescence slides", self.id));
         }
-        let (patch, grid) = (self.patch, self.grid());
+        let (patch, grid) = (self.net.patch, self.net.grid());
         let (cols, rows) = (img.width.div_ceil(patch), img.height.div_ceil(patch));
-        let mut data = vec![0f32; cols * rows * self.dim];
+        let mut data = vec![0f32; cols * rows * self.net.dim];
         let mut tiles = Vec::new();
         for ty in (0..rows).step_by(grid) {
             for tx in (0..cols).step_by(grid) {
@@ -387,21 +415,24 @@ impl Encoder for Dinov2 {
                 }
             }
             let _turn = crate::device::turn();
-            let out = self.forward(x, batch.len()).map_err(e)?;
+            let out = self.net.forward(x, batch.len()).map_err(e)?;
             let first = out.dim(1).map_err(e)? - grid * grid;
             let out = tokens(&out, first, grid * grid)?;
-            for ((tx, ty), v) in batch.iter().zip(out.chunks_exact(grid * grid * self.dim)) {
+            for ((tx, ty), v) in batch
+                .iter()
+                .zip(out.chunks_exact(grid * grid * self.net.dim))
+            {
                 for r in 0..grid.min(rows - ty) {
-                    let n = grid.min(cols - tx) * self.dim;
-                    data[((ty + r) * cols + tx) * self.dim..][..n]
-                        .copy_from_slice(&v[r * grid * self.dim..][..n]);
+                    let n = grid.min(cols - tx) * self.net.dim;
+                    data[((ty + r) * cols + tx) * self.net.dim..][..n]
+                        .copy_from_slice(&v[r * grid * self.net.dim..][..n]);
                 }
             }
         }
         Ok(Embedding {
             cols,
             rows,
-            dim: self.dim,
+            dim: self.net.dim,
             data,
         })
     }
@@ -409,7 +440,7 @@ impl Encoder for Dinov2 {
 
 /// The model cards of networks a tissue classifier can learn from, among
 /// the models in `dirs`.
-pub fn installed(dirs: &[std::path::PathBuf]) -> Vec<ModelCard> {
+pub fn installed(dirs: &[PathBuf]) -> Vec<ModelCard> {
     crate::find_models(dirs)
         .into_iter()
         .filter(|c| c.kind == KIND)
@@ -423,22 +454,30 @@ pub const SMALL: &str = "dinov2-small";
 
 /// The network named `id` from the models in `dirs`, loaded once and shared
 /// while anything uses it.
-pub fn open(id: &str, dirs: &[std::path::PathBuf]) -> Result<Arc<Dinov2>> {
-    static LOADED: Mutex<Vec<(std::path::PathBuf, Weak<Dinov2>)>> = Mutex::new(Vec::new());
+pub fn open(id: &str, dirs: &[PathBuf]) -> Result<Arc<Dinov2>> {
+    static LOADED: Loaded<Dinov2> = Mutex::new(Vec::new());
     let card = installed(dirs)
         .into_iter()
         .find(|c| c.name == id)
         .ok_or_else(|| format!("the model {id} is not installed (Analyze > Download models…)"))?;
-    let path = card.weights_path();
-    let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(m) = loaded
-        .iter()
-        .find(|(p, _)| *p == path)
-        .and_then(|(_, m)| m.upgrade())
-    {
+    shared(&LOADED, card.weights_path(), || Dinov2::load_card(&card))
+}
+
+/// Networks in use, by their weights file.
+pub(crate) type Loaded<T> = Mutex<Vec<(PathBuf, Weak<T>)>>;
+
+/// The network in `path`, loaded once and shared while anything uses it.
+pub(crate) fn shared<T>(
+    loaded: &Loaded<T>,
+    path: PathBuf,
+    load: impl FnOnce() -> Result<T>,
+) -> Result<Arc<T>> {
+    let mut loaded = loaded.lock().unwrap_or_else(PoisonError::into_inner);
+    let there = loaded.iter().find(|(p, _)| *p == path);
+    if let Some(m) = there.and_then(|(_, m)| m.upgrade()) {
         return Ok(m);
     }
-    let m = Arc::new(Dinov2::load_card(&card)?);
+    let m = Arc::new(load()?);
     loaded.retain(|(_, m)| m.strong_count() > 0);
     loaded.push((path, Arc::downgrade(&m)));
     Ok(m)
@@ -453,12 +492,12 @@ mod tests {
         // F.interpolate(arange(16).view(1, 1, 4, 4), size=(2, 2),
         // mode="bicubic", align_corners=False)
         let v: Vec<f32> = (0..16).map(|x| x as f32).collect();
-        let r = resize_positions(&v, 4, 2, 1);
+        let r = resize_positions(&v, 4, 2, 2.0, 1);
         for (a, b) in r.iter().zip([2.03125, 4.21875, 10.78125, 12.96875]) {
             assert!((a - b).abs() < 1e-4, "{r:?}");
         }
         // The same size changes nothing.
-        assert_eq!(resize_positions(&v, 4, 4, 1), v);
+        assert_eq!(resize_positions(&v, 4, 4, 1.0, 1), v);
     }
 
     /// A made-up network of one block with registers and a gated layer, and
@@ -506,7 +545,7 @@ mod tests {
             .iter()
             .map(|v| *v as f32)
             .collect();
-        let out = net.unwrap().forward(tile, 1).unwrap();
+        let out = net.unwrap().net.forward(tile, 1).unwrap();
         assert_eq!(out.dims3().unwrap(), (1, 259, DIM));
         for (token, [a, b]) in [
             (0, [0.04619, 0.46605]),

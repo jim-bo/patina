@@ -58,6 +58,11 @@ pub struct Offer {
     /// The model card, written as `<name>.json` beside the weights.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<serde_json::Value>,
+    /// The page where each person has to ask for access, when the authors
+    /// give the weights only to people they approve. Left out of a download
+    /// of every model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gated: Option<String>,
 }
 
 /// One file of a model.
@@ -102,15 +107,41 @@ fn agent() -> ureq::Agent {
 
 fn get(url: &str) -> Result<Box<dyn Read>, String> {
     let resp = agent().get(url).call().map_err(|e| format!("{url}: {e}"))?;
-    Ok(Box::new(
-        resp.into_body().into_with_config().limit(MAX_FILE).reader(),
-    ))
+    Ok(body(resp))
+}
+
+fn body(resp: ureq::http::Response<ureq::Body>) -> Box<dyn Read> {
+    Box::new(resp.into_body().into_with_config().limit(MAX_FILE).reader())
+}
+
+/// Read weights that Hugging Face gives only to people their authors
+/// approved, as the person whose access token is in `HF_TOKEN`. `page` is
+/// where they ask. The token goes to Hugging Face alone: a redirect to the
+/// host that has the file doesn't take it along.
+fn get_gated(url: &str, page: &str) -> Result<Box<dyn Read>, String> {
+    let mut req = agent().get(url);
+    let token = std::env::var("HF_TOKEN").unwrap_or_default();
+    let token = token.trim();
+    if !token.is_empty() && url.starts_with("https://huggingface.co/") {
+        req = req.header("Authorization", &format!("Bearer {token}"));
+    }
+    req.call().map(body).map_err(|e| match e {
+        ureq::Error::StatusCode(401 | 403) if token.is_empty() => format!(
+            "the authors give this model only to people they approve. Ask for access at {page}, \
+             then set HF_TOKEN to an access token of your own Hugging Face account"
+        ),
+        ureq::Error::StatusCode(401 | 403) => format!(
+            "your Hugging Face account has no access to this model, or HF_TOKEN is not valid. Ask \
+             for access at {page}"
+        ),
+        e => format!("{url}: {e}"),
+    })
 }
 
 /// Open one file for reading: from a mirror source (a folder or URL with
 /// the files by name) when there is one, else from where its authors
 /// publish it.
-fn open(source: &str, f: &FileEntry) -> Result<Box<dyn Read>, String> {
+fn open(source: &str, f: &FileEntry, gated: Option<&str>) -> Result<Box<dyn Read>, String> {
     let name = &f.name;
     if name.contains('/') || name.contains('\\') || name.starts_with('.') {
         return Err(format!("bad file name in catalogue: {name}"));
@@ -120,7 +151,10 @@ fn open(source: &str, f: &FileEntry) -> Result<Box<dyn Read>, String> {
             .url
             .as_deref()
             .ok_or_else(|| format!("{name}: no download address in the catalogue"))?;
-        return get(url);
+        return match gated {
+            Some(page) => get_gated(url, page),
+            None => get(url),
+        };
     }
     if is_url(source) {
         return get(&format!("{}/{name}", source.trim_end_matches('/')));
@@ -165,7 +199,7 @@ pub fn manifest(source: &str) -> Result<Manifest, String> {
     Ok(m)
 }
 
-/// Download `names` (every model when empty) from `source` into `dest`,
+/// Download `names` (when empty, every model that is open to all) from `source` into `dest`,
 /// checking sizes and SHA-256 against the catalogue, and write each
 /// model's card. Returns the models installed. Files land under a
 /// temporary name and are renamed into place only when all of a model's
@@ -179,7 +213,8 @@ pub fn install(
 ) -> Result<Vec<Offer>, String> {
     let m = manifest(source)?;
     let chosen: Vec<Offer> = if names.is_empty() {
-        m.models
+        let open = m.models.into_iter().filter(|o| o.gated.is_none());
+        open.collect()
     } else {
         let mut out = Vec::new();
         for n in names {
@@ -202,7 +237,7 @@ pub fn install(
                 }
                 progress.set_message(format!("Downloading {}", f.name));
                 let tmp = dest.join(format!(".{}.part", f.name));
-                download(source, f, &tmp, progress)?;
+                download(source, f, offer.gated.as_deref(), &tmp, progress)?;
                 staged.push((tmp, dest.join(&f.name)));
                 progress.step();
             }
@@ -249,7 +284,7 @@ pub fn fetch_files(
     for f in files.iter().filter(|f| !has_file(dest, f)) {
         progress.set_message(format!("Downloading {}", f.name));
         let tmp = dest.join(format!(".{}.part", f.name));
-        download(source, f, &tmp, progress)?;
+        download(source, f, None, &tmp, progress)?;
         let path = dest.join(&f.name);
         std::fs::rename(&tmp, &path).map_err(|e| format!("{}: {e}", path.display()))?;
     }
@@ -262,8 +297,14 @@ pub fn has_file(dest: &Path, f: &FileEntry) -> bool {
     std::fs::metadata(dest.join(&f.name)).is_ok_and(|m| m.len() == f.size)
 }
 
-fn download(source: &str, f: &FileEntry, tmp: &Path, progress: &Progress) -> Result<(), String> {
-    let mut r = open(source, f)?;
+fn download(
+    source: &str,
+    f: &FileEntry,
+    gated: Option<&str>,
+    tmp: &Path,
+    progress: &Progress,
+) -> Result<(), String> {
+    let mut r = open(source, f, gated)?;
     let mut out = std::fs::File::create(tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
     let mut hash = Sha256::new();
     let mut n = 0u64;
@@ -384,6 +425,7 @@ mod tests {
                 training_data_licence: String::new(),
                 files,
                 card: None,
+                gated: None,
             }],
         };
         std::fs::write(src.join("models.json"), serde_json::to_string(&m).unwrap()).unwrap();
@@ -434,12 +476,22 @@ mod tests {
                 "stardist-he",
                 "stardist-fluo",
                 "cellpose-sam",
-                "dinov2-small"
+                "dinov2-small",
+                "uni2-h",
+                "conch-v1.5"
             ]
         );
+        // Those that need the authors' approval say so.
+        let gated: Vec<&str> = c
+            .models
+            .iter()
+            .filter(|o| o.gated.is_some())
+            .map(|o| o.name.as_str())
+            .collect();
+        assert_eq!(gated, ["uni2-h", "conch-v1.5"]);
         // A folder without models.json is a mirror of the catalogue.
         let mirror = temp("mirror");
-        assert_eq!(manifest(mirror.to_str().unwrap()).unwrap().models.len(), 4);
+        assert_eq!(manifest(mirror.to_str().unwrap()).unwrap().models.len(), 6);
         std::fs::remove_dir_all(mirror).ok();
     }
 
@@ -467,6 +519,7 @@ mod tests {
                     sha256: sha256_file(&weights).unwrap(),
                 }],
                 card: Some(card),
+                gated: None,
             }],
         };
         std::fs::write(src.join("models.json"), serde_json::to_string(&m).unwrap()).unwrap();
@@ -479,6 +532,26 @@ mod tests {
             Some(m.models[0].files[0].sha256.as_str())
         );
         assert!(cards[0].weights_path().is_file());
+        std::fs::remove_dir_all(src).ok();
+        std::fs::remove_dir_all(dest).ok();
+    }
+
+    /// Asking for every model leaves out those each person needs their own
+    /// approval for; asking for one by name does not.
+    #[test]
+    fn gated_models_are_installed_only_by_name() {
+        let (src, dest) = (source(), temp("dest-gated"));
+        let list = src.join("models.json");
+        let mut m: Manifest =
+            serde_json::from_str(&std::fs::read_to_string(&list).unwrap()).unwrap();
+        m.models[0].gated = Some("https://example.org/ask".into());
+        std::fs::write(&list, serde_json::to_string(&m).unwrap()).unwrap();
+        let from = src.to_str().unwrap();
+        let p = Progress::new();
+        assert!(install(from, &dest, &[], &p).unwrap().is_empty());
+        assert_eq!(crate::find_models(std::slice::from_ref(&dest)).len(), 0);
+        let one = install(from, &dest, &["tiny-stardist".into()], &p).unwrap();
+        assert_eq!(one.len(), 1);
         std::fs::remove_dir_all(src).ok();
         std::fs::remove_dir_all(dest).ok();
     }

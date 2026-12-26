@@ -346,6 +346,7 @@ fn model_source(dir: &std::path::Path) -> std::path::PathBuf {
             training_data_licence: String::new(),
             files,
             card: None,
+            gated: None,
         }],
     };
     std::fs::write(src.join("models.json"), serde_json::to_string(&m).unwrap()).unwrap();

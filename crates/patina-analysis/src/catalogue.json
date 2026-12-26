@@ -139,6 +139,70 @@
         "source": "https://huggingface.co/facebook/dinov2-small",
         "citation": "Oquab, Darcet, Moutakanni et al. DINOv2: Learning Robust Visual Features without Supervision. TMLR 2024."
       }
+    },
+    {
+      "name": "uni2-h",
+      "title": "UNI2-h, describes H&E and IHC tiles",
+      "licence": "CC BY-NC-ND 4.0: non-commercial academic research only, and each user needs the authors' approval",
+      "training_data_licence": "not published",
+      "gated": "https://huggingface.co/MahmoodLab/UNI2-h",
+      "files": [
+        {
+          "name": "uni2-h.bin",
+          "url": "https://huggingface.co/MahmoodLab/UNI2-h/resolve/d517a8dd47902dd7c308b3c36f63bce47e7b9a43/pytorch_model.bin",
+          "size": 2725669217,
+          "sha256": "6e077eda234bebc595868d918d3458d9dd32a050199b0ff04443b2f46a0a3b1e"
+        }
+      ],
+      "card": {
+        "name": "uni2-h",
+        "title": "UNI2-h, describes H&E and IHC tiles",
+        "kind": "timm",
+        "file": "uni2-h.bin",
+        "format": "pytorch",
+        "input": "rgb",
+        "channels_in": 3,
+        "pixel_size_um": 0.5,
+        "tile_size": 256,
+        "tile_overlap": 0,
+        "licence": "CC BY-NC-ND 4.0: non-commercial academic research only, and each user needs the authors' approval",
+        "training_data": "Over 200 million tiles of over 350,000 H&E and IHC slides, mostly from Mass General Brigham",
+        "training_data_licence": "not published",
+        "source": "https://huggingface.co/MahmoodLab/UNI2-h",
+        "citation": "Chen, Ding, Lu et al. Towards a general-purpose foundation model for computational pathology. Nature Medicine 2024."
+      }
+    },
+    {
+      "name": "conch-v1.5",
+      "title": "CONCH v1.5, describes tiles for slide-level models",
+      "licence": "CC BY-NC-ND 4.0: non-commercial academic research only, and each user needs the authors' approval",
+      "training_data_licence": "not published",
+      "gated": "https://huggingface.co/MahmoodLab/conchv1_5",
+      "files": [
+        {
+          "name": "conch-v1.5.bin",
+          "url": "https://huggingface.co/MahmoodLab/conchv1_5/resolve/3e5766a5d1500d53c73c03005e24c30c1f27be13/pytorch_model_vision.bin",
+          "size": 1226956806,
+          "sha256": "0c2588cef394daab46cbd5b64a556bf1d5d032262492d81d0e0d19c3118a5520"
+        }
+      ],
+      "card": {
+        "name": "conch-v1.5",
+        "title": "CONCH v1.5, describes tiles for slide-level models",
+        "kind": "timm",
+        "file": "conch-v1.5.bin",
+        "format": "pytorch",
+        "input": "rgb",
+        "channels_in": 3,
+        "pixel_size_um": 0.5,
+        "tile_size": 512,
+        "tile_overlap": 0,
+        "licence": "CC BY-NC-ND 4.0: non-commercial academic research only, and each user needs the authors' approval",
+        "training_data": "UNI's training slides, then 1.17 million histopathology images with captions",
+        "training_data_licence": "not published",
+        "source": "https://huggingface.co/MahmoodLab/conchv1_5",
+        "citation": "Ding, Wagner, Song et al. Multimodal whole slide foundation model for pathology. arXiv 2411.19666, 2024."
+      }
     }
   ]
 }

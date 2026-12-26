@@ -18,6 +18,7 @@
 //!   haematoxylin threshold, built in and needing no model.
 //! * [`trident`]: reads (and corrects) the output folder of Trident.
 //! * [`dinov2`]: a pretrained network tissue classifiers learn from.
+//! * [`timm`]: pathology networks that describe tiles: UNI2-h, CONCH v1.5.
 //! * [`cellpose`] and [`detect_cellpose`]: Cellpose's flow following and
 //!   mask step, ported from Python, and [`CellposeDetector`] for whole
 //!   cells.
@@ -48,6 +49,7 @@ pub mod net;
 pub mod stardist;
 pub mod stardist_net;
 pub mod threshold;
+pub mod timm;
 pub mod training;
 pub mod trident;
 

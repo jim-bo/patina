@@ -1,156 +1,44 @@
 {
-  "meta": {},
-  "resume": {
-    "last_status": "completed",
-    "last_task": "patch_features:kaiko-vits16:20x_256px_0px_overlap",
-    "last_updated_at": "2026-12-26T11:31:45+0000"
-  },
-  "schema_version": 2,
-  "slide": {
-    "abs_path": "/tmp/tri/fix/disc.svs",
-    "ext": ".svs",
-    "id": "disc.svs__95a47744db86",
-    "name": "disc",
-    "reader_type": "OpenSlideWSI",
-    "rel_path": null
-  },
-  "summary": {
-    "coords": {
-      "10x_256px_64px_overlap": "completed",
-      "20x_256px_0px_overlap": "completed"
-    },
-    "patch_features": {
-      "kaiko-vits16:20x_256px_0px_overlap": "completed"
-    },
-    "segmentation": "completed"
-  },
-  "tasks": {
-    "coords:10x_256px_64px_overlap": {
-      "_active_attempt_id": null,
-      "attempts": [
-        {
-          "attempt_id": "92ac1d3c4cfd",
-          "duration_s": 0.39835190773010254,
-          "error": null,
-          "finished_at": "2026-12-26T11:31:34+0000",
-          "finished_epoch": 1798284694.5053473,
-          "result": "completed",
-          "started_at": "2026-12-26T11:31:34+0000",
-          "started_epoch": 1798284694.1069953
-        }
-      ],
-      "message": "Patch coords generated.",
-      "outputs": {
-        "coords_h5": {
-          "bytes": 10664,
-          "exists": true,
-          "path": "disc-out/10x_256px_64px_overlap/patches/disc_patches.h5"
-        },
-        "coords_viz": {
-          "bytes": 94672,
-          "exists": true,
-          "path": "disc-out/10x_256px_64px_overlap/visualization/disc.jpg"
-        }
-      },
-      "reason": null,
-      "status": "completed"
-    },
-    "coords:20x_256px_0px_overlap": {
-      "_active_attempt_id": null,
-      "attempts": [
-        {
-          "attempt_id": "329b5960b5b1",
-          "duration_s": 0.279376745223999,
-          "error": null,
-          "finished_at": "2026-12-26T11:31:26+0000",
-          "finished_epoch": 1798284686.103196,
-          "result": "completed",
-          "started_at": "2026-12-26T11:31:25+0000",
-          "started_epoch": 1798284685.8238192
-        }
-      ],
-      "message": "Patch coords generated.",
-      "outputs": {
-        "coords_h5": {
-          "bytes": 11032,
-          "exists": true,
-          "path": "disc-out/20x_256px_0px_overlap/patches/disc_patches.h5"
-        },
-        "coords_viz": {
-          "bytes": 122098,
-          "exists": true,
-          "path": "disc-out/20x_256px_0px_overlap/visualization/disc.jpg"
-        }
-      },
-      "reason": null,
-      "status": "completed"
-    },
-    "patch_features:kaiko-vits16:20x_256px_0px_overlap": {
-      "_active_attempt_id": null,
-      "attempts": [
-        {
-          "attempt_id": "fc6f73e5f96b",
-          "duration_s": 1.6682333946228027,
-          "error": null,
-          "finished_at": "2026-12-26T11:31:45+0000",
-          "finished_epoch": 1798284705.0640426,
-          "result": "completed",
-          "started_at": "2026-12-26T11:31:43+0000",
-          "started_epoch": 1798284703.3958092
-        }
-      ],
-      "message": "Patch features extracted.",
-      "outputs": {
-        "coords_path": {
-          "bytes": 11032,
-          "exists": true,
-          "path": "disc-out/20x_256px_0px_overlap/patches/disc_patches.h5"
-        },
-        "features_path": {
-          "bytes": 62440,
-          "exists": true,
-          "path": "disc-out/20x_256px_0px_overlap/features_kaiko-vits16/disc.h5"
-        }
-      },
-      "reason": null,
-      "status": "completed"
-    },
-    "segmentation": {
-      "_active_attempt_id": null,
-      "attempts": [
-        {
-          "attempt_id": "9fd7d57033f1",
-          "duration_s": 1.4250128269195557,
-          "error": null,
-          "finished_at": "2026-12-26T11:31:18+0000",
-          "finished_epoch": 1798284678.5158918,
-          "result": "completed",
-          "started_at": "2026-12-26T11:31:17+0000",
-          "started_epoch": 1798284677.090879
-        }
-      ],
-      "message": "Tissue segmented.",
-      "outputs": {
-        "contour_geojson": {
-          "bytes": 101604,
-          "exists": true,
-          "path": "disc-out/contours_geojson/disc.geojson"
-        },
-        "contour_jpg": {
-          "bytes": 212521,
-          "exists": true,
-          "path": "disc-out/contours/disc.jpg"
-        },
-        "thumbnail": {
-          "bytes": 89598,
-          "exists": true,
-          "path": "disc-out/thumbnails/disc.jpg"
-        }
-      },
-      "reason": null,
-      "status": "completed"
+ "slide": {
+  "name": "disc",
+  "abs_path": "/tmp/tri/fix/disc.svs"
+ },
+ "tasks": {
+  "coords:10x_256px_64px_overlap": {
+   "attempts": [
+    {
+     "result": "completed",
+     "started_at": "2026-12-26T11:31:34+0000",
+     "finished_at": "2026-12-26T11:31:34+0000"
     }
+   ]
   },
-  "trident_version": "0.3.2",
-  "updated_at": "2026-12-26T11:31:45+0000"
+  "coords:20x_256px_0px_overlap": {
+   "attempts": [
+    {
+     "result": "completed",
+     "started_at": "2026-12-26T11:31:25+0000",
+     "finished_at": "2026-12-26T11:31:26+0000"
+    }
+   ]
+  },
+  "patch_features:kaiko-vits16:20x_256px_0px_overlap": {
+   "attempts": [
+    {
+     "result": "completed",
+     "started_at": "2026-12-26T11:31:43+0000",
+     "finished_at": "2026-12-26T11:31:45+0000"
+    }
+   ]
+  },
+  "segmentation": {
+   "attempts": [
+    {
+     "result": "completed",
+     "started_at": "2026-12-26T11:31:17+0000",
+     "finished_at": "2026-12-26T11:31:18+0000"
+    }
+   ]
+  }
+ }
 }
