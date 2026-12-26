@@ -7,6 +7,8 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
        patina catalog [--help] public datasets: list, resolve to a lock file, fetch,
                                keep a local copy
        patina phi [--help]     check slides for PHI (metadata, file names, label images)
+       patina cohort [--help]  run a cohort study: tumour features on CT, survival,
+                               immune cells
        patina ai [--help]      approve AI connections for patient data on this computer
        patina claude-code [--help] add the Claude Code skill (and the optional mirror hook)
 
@@ -122,6 +124,11 @@ fn main() -> eframe::Result {
     // `patina phi`: the local PHI check (Phase 10a).
     if std::env::args().nth(1).as_deref() == Some("phi") {
         std::process::exit(patina_phi::cli::main(std::env::args().skip(2).collect()));
+    }
+
+    // `patina cohort`: a study of many patients' scans.
+    if std::env::args().nth(1).as_deref() == Some("cohort") {
+        std::process::exit(patina_cohort::cli::main(std::env::args().skip(2).collect()));
     }
 
     let mut opts = StartOptions {

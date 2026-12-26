@@ -1,0 +1,145 @@
+patient,scan,outline,days,died,age,sex,smoking,histology,grade,T stage,N stage,M stage,EGFR,KRAS,recurrence
+R01-001,idc:e128f136-d069-4521-b9a3-56e68c59f66b,idc:9e52a92e-81b0-4d05-bdb0-6ff88b4689d4,3036,0,79,Female,Former,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,,,no
+R01-002,idc:01e52f78-2571-43c4-b8b1-6e9b4ed8faec,idc:0aed0b42-5d48-4d3f-80ee-d44e337b67e7,47,0,65,Female,Nonsmoker,Adenocarcinoma,G1 Well differentiated,T1a,N0,M0,,,no
+R01-003,idc:26f65afb-3040-4db3-b908-ec977ddaa6ad,idc:fcec6cd0-b8b8-4e51-b8c8-4bc4caa72e17,641,0,65,Male,Current,Adenocarcinoma,"Other, Type I: Well to moderately differentiated",T3,N0,M0,Mutant,Mutant,no
+R01-004,idc:78badadc-7599-4019-a392-3c753e930ca6,idc:e48af725-40c9-4243-a475-79e81c4a3462,1083,0,67,Male,Former,Squamous cell carcinoma,G2 Moderately differentiated,T1b,N2,M0,Wildtype,Wildtype,yes
+R01-005,idc:6fe34efa-3fba-482d-a8e5-ca49a8fb9488,idc:2f101608-68d7-4443-8c24-085ad1398df4,1456,1,84,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T2a,N0,M0,Wildtype,,yes
+R01-006,idc:35f0d15c-d4c9-4a6f-ac2e-a43ca052910a,idc:75385317-5c4e-4af2-b1bf-40987fded80b,1982,0,62,Male,Former,Adenocarcinoma,G1 Well differentiated,T1b,N0,M0,Wildtype,Wildtype,no
+R01-007,idc:b351e0c7-a9d9-4e67-a133-3b26cb8f1184,idc:a63f582a-c108-4951-b5c0-5cdabe919aea,1048,1,68,Male,Former,Squamous cell carcinoma,G3 Poorly differentiated,T1a,N1,M0,Wildtype,Wildtype,yes
+R01-008,idc:01d8d016-db41-473d-865d-08e0a6ea36f8,idc:55bba091-4886-4e13-a709-ac32413f1641,2264,0,73,Male,Nonsmoker,Adenocarcinoma,G1 Well differentiated,Tis,N0,M0,Wildtype,Mutant,no
+R01-010,idc:603a06ba-9c56-4653-8e1c-5e99eb7b89a6,idc:f178700a-c0f6-4872-ac04-13ae04c82276,3199,0,72,Male,Former,Squamous cell carcinoma,G2 Moderately differentiated,T3,N0,M0,Wildtype,Wildtype,yes
+R01-011,idc:6e7261ce-054d-469c-9e65-e87f00224ceb,idc:8f1ccc1b-bb25-4055-ac7a-1c978ebb0d74,3074,0,65,Female,Nonsmoker,Squamous cell carcinoma,G3 Poorly differentiated,T1a,N2,M0,,,no
+R01-012,idc:6436eb7f-0a12-40db-aeb4-b9cdb15c3c82,idc:3b7098c0-4664-4e9a-bb86-b7d44ae3250d,3059,0,70,Female,Nonsmoker,Adenocarcinoma,G2 Moderately differentiated,T2a,N0,M0,Wildtype,Wildtype,yes
+R01-013,idc:88fa20d5-6831-4aae-905a-380043ec1572,idc:9a426ba0-1b0b-4d91-b5cb-f9fcad447ac1,3388,0,46,Female,Former,Adenocarcinoma,G2 Moderately differentiated,T2a,N0,M0,,,no
+R01-014,idc:78a4e239-ac1a-4ff1-8ae0-73566a18e183,idc:987c65f4-a7c1-4738-bcbe-db9eb1077353,1907,0,52,Female,Former,Adenocarcinoma,G1 Well differentiated,Tis,N0,M0,,,no
+R01-015,idc:aba6c485-559e-4cda-a96d-7b75ef53dcd5,idc:ed33fdb5-bddd-4a64-a391-f122e6ced770,430,1,74,Male,Nonsmoker,Adenocarcinoma,G3 Poorly differentiated,T2a,N0,M0,Wildtype,Wildtype,no
+R01-016,idc:342a2663-8080-4c0c-8457-51c2debcf9e0,idc:aaefa0a8-6a8b-4f4d-bcdd-a865be877ca4,3106,0,64,Male,Current,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,yes
+R01-017,idc:f165cf91-f362-44e2-996c-320ce1bdb1a1,idc:07bf353a-2dbb-44ca-9440-bcef0b672cd3,474,1,77,Male,Former,Adenocarcinoma,G1 Well differentiated,T1a,N0,M0,,,no
+R01-018,idc:37abe96d-c8cc-49ce-aeb1-5d10ae4aaeda,idc:641e91a8-ead3-4db2-8857-56fb67dfd3d9,1176,1,67,Male,Former,Squamous cell carcinoma,G3 Poorly differentiated,T4,N0,M0,Wildtype,Wildtype,yes
+R01-019,idc:76d2896e-0943-4b5b-9bf1-eda966f86dbe,idc:28aad8e3-f7cd-4e55-84d7-e93884c063ed,6,1,71,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T1b,N0,M0,Wildtype,Mutant,no
+R01-020,idc:be6e236b-ba56-4147-a33e-3a1373011319,idc:3f62962d-39ee-452b-85f6-f6ebf4700e61,2353,0,63,Female,Nonsmoker,Adenocarcinoma,G2 Moderately differentiated,T3,N0,M0,Wildtype,,yes
+R01-021,idc:e1124d29-dd50-4295-a16c-5f055d12ff46,idc:91cf3c7b-2393-440c-b55d-aa7b9646bfa7,2139,0,61,Female,Nonsmoker,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,,,no
+R01-022,idc:af3957b2-f96e-4173-a255-e9802d133b33,idc:18f61059-421a-4acc-b2fc-52057f3d391a,3190,0,62,Male,Nonsmoker,Adenocarcinoma,G2 Moderately differentiated,Tis,N0,M0,,Wildtype,yes
+R01-023,idc:255d0319-6f4e-4cd5-a897-0bd8b6db61bf,idc:a6420071-a336-42ce-b198-8d953e4a7dda,993,0,81,Male,Former,Adenocarcinoma,G2 Moderately differentiated,Tis,N0,M0,Wildtype,Wildtype,no
+R01-024,idc:360ee12a-c240-4d5d-9579-7a431f31d784,idc:973670f0-91d7-4855-9ba7-a7e8fca5ac23,366,1,52,Male,Current,Adenocarcinoma,G1 Well differentiated,T2a,N0,M0,,Mutant,yes
+R01-025,idc:8a22a0d2-9309-4aa8-9162-01aeb37fedbb,idc:d776fda1-20b1-4f69-9c4d-ab5b98775131,623,1,68,Male,Current,Adenocarcinoma,G1 Well differentiated,T2a,N0,M0,Wildtype,,no
+R01-026,idc:f697a4d9-b8ce-4cb3-b6a3-ed663d441fd0,idc:362941a2-ad79-45e5-927a-92cca788f6bb,2356,1,59,Male,Nonsmoker,Adenocarcinoma,G2 Moderately differentiated,T1b,N0,M0,Mutant,Wildtype,yes
+R01-027,idc:b99aaa01-e8ed-4ab1-bcdd-1541c315f8dd,idc:d6629a4d-f7c8-4d38-87bd-8344a0b02e3f,2184,0,76,Male,Former,NSCLC NOS (not otherwise specified),G3 Poorly differentiated,T4,N0,M0,Wildtype,Wildtype,no
+R01-028,idc:ee11f2e2-3335-4dec-ba2e-b492a61ff4bf,idc:247f2ff9-9b0e-4a59-a8b7-cc617cfd7f33,2117,0,67,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T2a,N0,M0,Wildtype,Mutant,no
+R01-029,idc:46c8e546-45c9-4058-a2c5-54c89b73e6db,idc:d611d819-e41d-48d1-8d11-0be13957319d,286,1,76,Male,Former,NSCLC NOS (not otherwise specified),G2 Moderately differentiated,T3,N2,M0,Wildtype,Mutant,yes
+R01-030,idc:aedae454-4182-4c44-bc35-7863812efbb1,idc:afc62ceb-f1c1-46f7-b417-e97923c66c31,360,1,86,Male,Former,Adenocarcinoma,G1 Well differentiated,T1a,N2,M0,Wildtype,,yes
+R01-031,idc:344663c8-675e-4351-a1c5-90ae71c5876f,idc:8becf395-607b-4052-b852-197764cb9713,1890,1,64,Male,Former,NSCLC NOS (not otherwise specified),G3 Poorly differentiated,T1b,N0,M0,Wildtype,Wildtype,yes
+R01-032,idc:3a6a3af3-d728-472f-99a7-ae9934b85236,idc:9eb3ca0f-e70e-44c5-93ae-e9f60d5df2e5,2553,0,63,Male,Former,Adenocarcinoma,"Other, Type II: Moderately to poorly differentiated",T2a,N0,M0,Wildtype,Wildtype,no
+R01-033,idc:758d5cfd-a6a2-40e5-a315-d101b635112d,idc:14869ef1-fa49-4332-ac73-9371427c009f,514,1,69,Male,Former,Adenocarcinoma,"Other, Type I: Well to moderately differentiated",T1b,N2,M0,,,yes
+R01-034,idc:28f29ba9-3817-4d6e-8660-216dcbd60e81,idc:9ee0db31-3fef-42cc-8d0b-a1beb54b93a4,2525,0,64,Male,Nonsmoker,Adenocarcinoma,G2 Moderately differentiated,T2a,N1,M0,Wildtype,Wildtype,no
+R01-035,idc:2151a806-e341-4c7d-b2fa-b4abd5231a86,idc:af16e505-5574-4fd1-b414-014b8a47f508,1798,1,78,Male,Current,Adenocarcinoma,G1 Well differentiated,T2a,N2,M0,Wildtype,Wildtype,yes
+R01-036,idc:cc856de1-1374-416a-b115-b96c045d597d,idc:876089e4-06da-4034-85bd-6c1264b4923f,792,1,43,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T3,N2,M0,Wildtype,Wildtype,yes
+R01-037,idc:09d4e68c-9092-4f4a-b637-d34306dca585,idc:4a0e3388-5092-4bb1-bb84-730cabf7181d,28,1,84,Male,Former,Adenocarcinoma,"Other, Type II: Moderately to poorly differentiated",T2a,N0,M0,Mutant,Wildtype,no
+R01-038,idc:02450376-a123-4a03-91c5-454fc6d9b7d5,idc:1f7e59d1-8d5a-427d-9aa1-c7f5878ba695,124,0,59,Male,Former,Squamous cell carcinoma,G2 Moderately differentiated,T2a,N0,M0,Wildtype,Wildtype,no
+R01-039,idc:8ccd1ec0-4025-4e3f-930e-5089a6e2269e,idc:30d4c9f7-96a7-4095-830b-3f32fa22dbb2,41,1,78,Male,Former,Squamous cell carcinoma,G1 Well differentiated,T1b,N0,M0,,,no
+R01-040,idc:a008376d-e2a3-4c0d-9a47-e5f80d5a9478,idc:bb197b3e-f172-49c1-9a3e-88e63300ecdc,2041,1,64,Male,Former,Squamous cell carcinoma,G2 Moderately differentiated,T2a,N0,M0,Wildtype,Wildtype,no
+R01-041,idc:154b95d4-ce6b-4606-a821-2d270753bede,idc:53dda855-2002-4209-8114-4e6876ea0b3a,2481,0,57,Female,Former,Squamous cell carcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-042,idc:726b259f-7f22-4f53-95c9-feb9978b29f9,idc:87a81631-257a-4d0e-ab13-0ed583597d60,42,1,76,Male,Current,Squamous cell carcinoma,"Other, Type I: Well to moderately differentiated",T2b,N0,M0,,,no
+R01-043,idc:32c4f80b-6f29-449f-8f7c-3a64d692cbb1,idc:00054dfd-1919-4653-b1e7-25e4a5f34519,1784,0,81,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Mutant,no
+R01-044,idc:c393f281-fa26-48e9-ba60-de812526ef81,idc:2b9f4ca0-0c86-46a1-bbb2-f6b17669354e,2413,0,72,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-045,idc:a636d841-f863-483f-a840-415c9a83739f,idc:a6577f50-e9fc-4dfe-b9c0-8f761521563a,1662,0,66,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Mutant,no
+R01-046,idc:04179262-ac76-4f2f-816e-ae51640733b0,idc:2f01f808-0f3b-4955-bf12-023b21b7b514,2161,0,66,Male,Former,Squamous cell carcinoma,G2 Moderately differentiated,T1b,N0,M0,Wildtype,Wildtype,no
+R01-047,idc:df95792d-59d8-41c4-af23-68b3b76f0e01,idc:b984f2ea-be1a-4003-b9c0-768b3b506abf,2126,0,87,Male,Former,Adenocarcinoma,G1 Well differentiated,T2a,N0,M0,Mutant,Wildtype,no
+R01-048,idc:4bc5040e-78c6-440d-b6f6-c3ce52811b8a,idc:cb64bab1-6398-418d-a2de-1d06c8a08557,2246,0,77,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T1b,N0,M0,Wildtype,Wildtype,no
+R01-049,idc:8ed0df44-1560-4be2-a13b-ccfe211614a5,idc:dee6c752-d81b-4878-9c27-260ffd3f11bb,1950,0,70,Female,Current,Squamous cell carcinoma,G2 Moderately differentiated,T1a,N0,M0,,,no
+R01-050,idc:eb142c44-963e-42a5-b6d8-06dc2f993d5f,idc:8a1c995b-6258-4012-be08-6b6a8ff9dc8d,1258,1,73,Female,Current,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,yes
+R01-051,idc:76342227-de9e-4c40-a506-3f7f888e8f3f,idc:1ade221e-a696-481c-ad32-ab0fa30703f4,261,1,70,Male,Nonsmoker,Adenocarcinoma,G2 Moderately differentiated,T1b,N1,M0,Wildtype,Wildtype,yes
+R01-052,idc:d664db49-26d0-4b61-b0d9-6960b38c85b3,idc:a1c2d97a-5618-42fd-8ed8-6ee15dc4b232,2119,0,75,Male,Nonsmoker,Adenocarcinoma,G1 Well differentiated,T2a,N0,M0,,,no
+R01-053,idc:92abfac2-d81a-4c82-b462-31df096aeb24,idc:e26ce1aa-9ec2-454e-90df-3d21b1ba0bdd,2130,0,62,Male,Current,Adenocarcinoma,G3 Poorly differentiated,T1a,N0,M0,Wildtype,Mutant,no
+R01-054,idc:10d90904-7179-4dc4-b199-0c52e4c7fe92,idc:0b2058bd-9f15-45c2-8a56-7f63b0bf0800,2114,0,56,Male,Current,Adenocarcinoma,G2 Moderately differentiated,T3,N1,M0,Wildtype,Mutant,yes
+R01-055,idc:e8a4e873-3451-4e9c-9c3d-274d148342d7,idc:4f56cdd8-bcec-45dd-803e-258ff6fb430f,1165,1,69,Male,Former,Squamous cell carcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-056,idc:5f2ea77d-2dc1-4591-aecb-966b66f5dc6d,idc:bff4bad6-1f34-411d-8110-fb469ad03e8f,2106,0,71,Male,Former,Adenocarcinoma,"Other, Type I: Well to moderately differentiated",T2a,N1,M0,Mutant,Wildtype,no
+R01-057,idc:144fa4bd-4036-4105-b410-085e8fcd5c84,idc:cb939b9b-7717-498b-a72f-b93d09f67947,1123,1,65,Male,Current,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-058,idc:518dbdff-2247-46ad-8b10-26d986df0fc0,idc:3547227a-0fee-4940-95a3-0317e3b67677,2099,0,63,Male,Nonsmoker,Adenocarcinoma,"Other, Type I: Well to moderately differentiated",T1b,N0,M0,Mutant,Wildtype,no
+R01-059,idc:3236ab34-d602-41f2-8ee1-5d291e40e1e2,idc:8531db22-cc40-4dea-a939-c49e99c93961,2054,0,67,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T1a,N1,M0,Wildtype,Mutant,no
+R01-060,idc:b97afca1-cdeb-4772-83d8-382809f07ea1,idc:1231b293-45d9-40cc-8dc3-c81bf5ff3e83,2084,0,53,Female,Current,Adenocarcinoma,G2 Moderately differentiated,T4,N0,M0,Wildtype,Wildtype,no
+R01-061,idc:5bcaee17-a304-43f4-bedc-0a1c45d84edc,idc:ec683c0f-5ec7-4765-9de4-6839ff5602cc,2048,0,67,Male,Former,Adenocarcinoma,"Other, Type II: Moderately to poorly differentiated",T1b,N0,M0,Wildtype,Wildtype,no
+R01-062,idc:a19232f4-0cba-42a9-9d38-6e1e79639dc4,idc:5e0b9e9f-1238-4405-85e6-88e9ad7355a9,1953,0,72,Male,Former,Adenocarcinoma,"Other, Type II: Moderately to poorly differentiated",T1a,N0,M0,Wildtype,Mutant,no
+R01-063,idc:aa8e3228-9c00-4c12-8ba4-f44cf31ea7e3,idc:2d268689-2bdb-4d6f-b168-468ec61aa3fe,1931,0,65,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T2a,N0,M0,Wildtype,Wildtype,no
+R01-064,idc:2430c671-8792-42a2-baa9-bae4e5c564fd,idc:f17c2ad2-ad48-4145-9fd2-3e786aa49bff,1943,0,81,Male,Current,Squamous cell carcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-065,idc:4e484275-b79d-44c3-8ef0-4bbb8e5a1e24,idc:8b96d558-c8a0-4697-93c5-6765bc2fe0ab,346,1,80,Male,Former,Squamous cell carcinoma,G2 Moderately differentiated,T2b,N2,M0,Wildtype,Wildtype,yes
+R01-066,idc:663596f0-9e5a-4cde-bf97-217512f0a867,idc:bc65bfd7-9631-4f6c-bbc2-279ab55ccda1,201,1,67,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T2a,N2,M0,Wildtype,Mutant,no
+R01-067,idc:8c31f043-b391-4fc6-8415-eeb7bfdc135e,idc:2c2a644a-59d7-461c-b08b-2700a403bdd1,1993,0,65,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T2a,N0,M0,Wildtype,Wildtype,no
+R01-068,idc:425b0424-ae34-4e59-8d0a-758be63ae40e,idc:f8493257-5aba-41b8-8acc-be261ce17ce0,1953,0,63,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T2a,N0,M1b,Wildtype,Wildtype,yes
+R01-069,idc:2657656a-f0f7-4152-9fad-dff17335a5e8,idc:2682d39d-662d-4c85-a47b-123cc0516021,1800,0,70,Male,Former,Squamous cell carcinoma,G2 Moderately differentiated,T2b,N0,M0,Wildtype,Wildtype,no
+R01-070,idc:4dd3d6fd-db24-40d2-8508-a813abac7638,idc:7bb58994-48de-4ce9-8fc7-a43e1de58c7a,1011,1,66,Male,Former,Adenocarcinoma,G1 Well differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-071,idc:72a9594d-f68b-48cf-beee-7a384791c72e,idc:0e775da5-2e56-4137-bd99-eb12e8563726,1425,1,72,Male,Former,Squamous cell carcinoma,G1 Well differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-072,idc:2b74910b-d1e4-46be-8efa-5084204483b1,idc:ad2aa22a-b4d2-4c33-a875-7ebab26c0afb,299,1,70,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T2a,N0,M0,Wildtype,Mutant,yes
+R01-073,idc:2d65ca60-91c0-4960-bfc2-3dd7a9dcc63a,idc:2545bba8-84d1-447d-863b-8f12c7d7c38b,1933,0,70,Male,Former,Squamous cell carcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-074,idc:fe3fae91-52b9-4bd0-b8e1-2e835fa9bc44,idc:aa57e660-2135-4b6f-b30a-fb719d23518a,886,0,78,Female,Former,Adenocarcinoma,G2 Moderately differentiated,T1b,N1,M0,Wildtype,Mutant,no
+R01-075,idc:5fd3ac9e-8170-4d1c-807d-1a316e05111d,idc:387fdba0-4506-4528-a585-84370fabf45e,428,1,86,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T3,N1,M0,Mutant,Wildtype,yes
+R01-076,idc:0858bae4-98e0-49fb-a9cb-325d4f27d05b,idc:76cab8b8-dbae-44b4-8c7e-f7b01d749c18,1881,0,62,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T2a,N0,M0,Mutant,Wildtype,no
+R01-077,idc:e0f58649-f7e0-4381-9229-8f2f43ebb54d,idc:c437fdc7-8b0c-4ae4-b626-ce79c0d8bf53,1322,1,75,Female,Nonsmoker,Adenocarcinoma,"Other, Type II: Moderately to poorly differentiated",T4,N2,M0,Wildtype,Wildtype,yes
+R01-078,idc:e470dabe-2807-4564-91cb-8098e40a7063,idc:c007303e-c8d5-46a5-9f41-e91688e700ee,1133,1,74,Female,Former,Adenocarcinoma,G2 Moderately differentiated,T2b,N2,M0,Wildtype,Wildtype,no
+R01-079,idc:68a6cbb5-79f1-46f7-a398-3c00e45d8169,idc:961304da-18e3-4203-a185-12f01524f2ad,1363,0,85,Female,Former,Adenocarcinoma,G2 Moderately differentiated,T1b,N0,M0,Mutant,Wildtype,no
+R01-080,idc:ada0e033-7828-47d6-83f7-839e7a14ff71,idc:6404d288-9075-4bc8-9a56-f2052c845611,1927,0,71,Male,Former,Adenocarcinoma,G1 Well differentiated,Tis,N0,M0,Mutant,Wildtype,no
+R01-081,idc:5b367495-391c-4013-8838-041919c5cb70,idc:724bb662-21db-457f-ae7e-008c396d0687,1916,0,47,Female,Nonsmoker,Adenocarcinoma,G1 Well differentiated,T2a,N0,M0,Wildtype,Wildtype,no
+R01-082,idc:897e10ab-722e-4e71-80ab-47ecdf13417c,idc:ad768ede-7350-4af7-b822-e59d927d0e0f,1858,0,69,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T3,N0,M0,Wildtype,Wildtype,no
+R01-083,idc:19ea8ad6-ac66-4521-8a6a-63ef391656b6,idc:04c803a5-fc39-4211-9f6c-98120f3c1879,280,1,68,Male,Current,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-084,idc:7e8335e4-6bb8-40e0-8e33-c5f9a3403022,idc:18c71c59-6ccd-4100-b57b-7e5498c190d4,767,0,63,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T3,N0,M0,Wildtype,Wildtype,no
+R01-085,idc:5abe465c-274b-430d-9b82-2486ac8c455e,idc:5648f30c-ddb1-48e6-acfa-dd3b0acef065,1882,0,70,Male,Former,Adenocarcinoma,G1 Well differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-086,idc:3089d489-3278-48dd-b19b-e033f8c80b29,idc:90f97f86-caf9-4be3-8748-0c2ea3990e9d,857,1,68,Male,Former,Adenocarcinoma,G1 Well differentiated,T1b,N2,M0,Wildtype,Wildtype,no
+R01-087,idc:ae16cb39-5604-495f-8525-1e3e7ca0e8d5,idc:ae588665-c6ec-474b-a47b-e97958234ab0,1853,0,68,Male,Former,Adenocarcinoma,G1 Well differentiated,T1a,N0,M0,Mutant,Wildtype,no
+R01-088,idc:b71ca964-c18a-4b43-bf36-277cb8ed4973,idc:78d6ff4c-21f9-4b6f-a668-f595c4433096,1770,0,68,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T2a,N0,M0,Mutant,Wildtype,yes
+R01-089,idc:43d74bd7-98c8-4bec-9723-53b1af69e268,idc:19b3a99a-049c-4947-812a-c6cf0eb1e4cb,1726,0,74,Male,Former,Adenocarcinoma,"Other, Type II: Moderately to poorly differentiated",T3,N0,M0,Mutant,Wildtype,no
+R01-090,idc:ee7d0e07-8865-4bf7-b1d9-3c22c7332888,idc:12ecb983-fc26-4d7f-ba6d-12f37cbd9744,477,1,76,Female,Current,Adenocarcinoma,G3 Poorly differentiated,T2b,N1,M0,Wildtype,Wildtype,no
+R01-091,idc:02bc47e5-1915-4251-acd1-c230af76a916,idc:159e5b2e-cf26-4256-a190-c8c8ce6bb439,985,1,64,Female,Current,Adenocarcinoma,G2 Moderately differentiated,T2a,N0,M1b,Wildtype,Wildtype,yes
+R01-092,idc:3b3891ae-7baa-4fc6-a10e-4614fa146a09,idc:e3a6631b-5f73-42e3-b828-505e2a27a767,861,1,73,Male,Current,Squamous cell carcinoma,G2 Moderately differentiated,T2a,N0,M0,,,no
+R01-093,idc:7e16d9ac-0c20-42c2-97a6-18c23658b077,idc:a86ff508-06aa-4192-9b05-614950b51b41,47,1,83,Male,Former,Squamous cell carcinoma,G2 Moderately differentiated,T2a,N0,M0,,,yes
+R01-094,idc:9e8b3813-7f8e-44cf-8611-dd4c93e06b4b,idc:c5834f23-7b8d-4944-b776-93351f6e56a1,1770,0,63,Male,Former,Adenocarcinoma,G1 Well differentiated,T1a,N0,M0,Wildtype,Mutant,no
+R01-095,idc:aec92dae-480e-4d4a-bc09-0f62f5f9f7cf,idc:9cd35c6a-f709-43d9-be4f-aacafe1f9c0b,1755,0,74,Male,Current,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Mutant,no
+R01-096,idc:c20b55fa-ec4b-47c5-a951-687b5c53f5de,idc:79c7e77f-37a7-477b-9fcd-bf9b5e2e6639,1715,0,70,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T1b,N2,M0,Wildtype,Mutant,no
+R01-097,idc:b9fc176a-bab2-474e-80a9-a6fa81c10933,idc:0c16f2e0-2a78-4e29-91ef-fe261d385821,1352,1,70,Male,Current,Adenocarcinoma,G1 Well differentiated,T1b,N0,M0,Wildtype,Mutant,no
+R01-098,idc:96343194-5a61-4f8a-870e-36bc6e20bfcb,idc:99869b61-ea57-45e9-bc02-8aa39b2201e0,1334,0,66,Female,Current,Adenocarcinoma,G2 Moderately differentiated,T2a,N0,M0,Mutant,Wildtype,yes
+R01-099,idc:c167c197-cd1b-4227-baa0-ae2b7e528605,idc:5e01f13f-eb17-4734-af10-c34ad856f5e6,952,1,51,Female,Nonsmoker,Adenocarcinoma,"Other, Type II: Moderately to poorly differentiated",T4,N2,M1a,Mutant,Wildtype,yes
+R01-100,idc:8e1286f3-621c-493f-ae70-cd1e3e147777,idc:3005b992-fe59-4c93-964d-9eb40518c883,867,1,74,Female,Former,Adenocarcinoma,G2 Moderately differentiated,T1b,N0,M0,Wildtype,Wildtype,no
+R01-101,idc:ff735b6d-1231-450f-b474-7247e4345d33,idc:9478346d-97ed-46d1-9bcb-ced2520cb4e1,1491,1,74,Male,Former,Squamous cell carcinoma,G3 Poorly differentiated,T2a,N0,M0,,,no
+R01-102,idc:650b65dc-2259-4afc-81cf-3ba287f7d7ee,idc:89ee1f90-8943-45bc-8320-b95290e3a3f5,344,0,73,Male,Former,Squamous cell carcinoma,"Other, Type I: Well to moderately differentiated",T1b,N0,M0,,,no
+R01-103,idc:575180e2-ac51-4026-a1e2-ce8bb1970d0e,idc:d733bdcf-1faa-4d9d-91b0-77915f76c728,210,1,80,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T2b,N0,M1b,Wildtype,Mutant,yes
+R01-104,idc:b87bbb57-c30b-4294-a11d-5a509677393c,idc:f3504ab8-50b6-4992-91f7-3eb00959a3f6,1456,0,76,Male,Nonsmoker,Adenocarcinoma,G2 Moderately differentiated,T1b,N0,M0,Mutant,Wildtype,no
+R01-105,idc:5d403bda-34c8-4f5d-a783-8206b7f0e9e0,idc:62bde241-64f4-4b94-8dd0-768d78a56a93,713,0,81,Female,Former,Adenocarcinoma,G2 Moderately differentiated,T1b,N0,M0,Wildtype,Mutant,no
+R01-106,idc:4955647d-9594-4844-8385-9d157212ed49,idc:7f9a51d2-8ba2-4ef9-b733-b10829ad32d5,225,1,63,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T2b,N0,M0,Wildtype,Wildtype,no
+R01-107,idc:8afd0179-cfb6-4869-b6ec-35a4f06e40b8,idc:9f210f76-5585-4c2e-9c1d-36b202ef023e,1461,0,83,Female,Nonsmoker,Adenocarcinoma,G1 Well differentiated,T2a,N0,M0,,,no
+R01-108,idc:f37cb50f-66d2-4258-8fc4-7a1f42630429,idc:f89e550f-93b7-40ad-8c5b-5190856f62a2,1741,0,77,Male,Former,Squamous cell carcinoma,G3 Poorly differentiated,T3,N0,M0,,,no
+R01-109,idc:98ef3ddd-a087-43f3-9d65-312c00c8e7ec,idc:6455f68a-11c9-4e12-8de5-587706e7ab4b,1784,0,69,Male,Former,Adenocarcinoma,G1 Well differentiated,Tis,N0,M0,Wildtype,Wildtype,yes
+R01-110,idc:5ac1fe50-30ab-419b-8830-01b1bcc71826,idc:b575a3e2-713b-4841-8d3a-932b07dce8a7,675,0,59,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-111,idc:65d549ff-6950-4077-9c01-37f8606dbfd7,idc:0c4c5b50-782b-4c99-99d3-012d7cd4dac5,1558,0,59,Male,Current,Adenocarcinoma,G2 Moderately differentiated,T1b,N0,M0,,,yes
+R01-112,idc:26261333-4e8e-4cde-9dce-c266556971f2,idc:1d73eace-b976-443a-81be-eda8bdd529f0,417,1,78,Male,Current,Adenocarcinoma,G3 Poorly differentiated,T2b,N0,M0,Wildtype,Wildtype,no
+R01-113,idc:f637894f-a544-4bbb-b015-475e83e09352,idc:9c2564d1-21ef-4a51-8cea-dcc6c75d52d9,667,1,78,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T1b,N1,M0,Wildtype,Wildtype,yes
+R01-114,idc:f1608b6a-6c12-4c4d-bf29-53d574471408,idc:f0b7063b-d565-42c8-80fa-5e1d89411ded,1581,0,71,Male,Former,Squamous cell carcinoma,G3 Poorly differentiated,T3,N0,M0,,,no
+R01-115,idc:78ad540d-904c-444d-afe5-64443a61dfc9,idc:cdae0d4f-ade9-4121-a932-0c5198deda39,1553,0,67,Male,Former,Adenocarcinoma,"Other, Type I: Well to moderately differentiated",T1a,N0,M0,Wildtype,Wildtype,no
+R01-116,idc:c5665e2d-e887-4f81-adb3-8a59bb556f6d,idc:57c7c73e-2c2d-406c-b5f8-aaa99b561a85,1568,0,54,Male,Current,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Mutant,no
+R01-117,idc:e889fbd9-5da3-41fa-b1b8-dddabbeb90ef,idc:de3a28ef-77ab-4ee7-aba1-4bd9dfdc9608,1083,1,65,Male,Current,Adenocarcinoma,G1 Well differentiated,T3,N0,M0,Wildtype,Wildtype,no
+R01-118,idc:b39cd3fb-0a6a-4a50-accc-fd18541e933b,idc:96ca16bb-ee1c-45bb-9346-b5454ee30ece,1473,0,80,Male,Former,Squamous cell carcinoma,"Other, Type II: Moderately to poorly differentiated",T2a,N0,M0,Wildtype,Wildtype,no
+R01-119,idc:8cc3fd13-3ec3-4350-a2a6-6c4375d5da9c,idc:17373d43-62c1-4d2b-96c6-f76a067eb1ec,159,1,67,Male,Current,Squamous cell carcinoma,G2 Moderately differentiated,T2a,N1,M0,Wildtype,Wildtype,yes
+R01-120,idc:a3f92c54-9acb-499b-9bf5-7f3da8cacce3,idc:a57ee072-1df0-4858-8b58-785cde4a90e4,1410,0,80,Male,Former,Adenocarcinoma,"Other, Type I: Well to moderately differentiated",T1a,N0,M0,,,no
+R01-121,idc:e9b2020b-5c81-47c5-aa63-77944c09fd53,idc:31992dd2-977a-4913-a1ae-dce787d6c1a1,1208,0,72,Male,Current,Squamous cell carcinoma,G2 Moderately differentiated,T1b,N0,M0,,,no
+R01-122,idc:64941433-7fd8-443c-bef9-a023fdce08a4,idc:0bcc6aac-3ef7-4aa9-9c9a-f715736afd95,558,0,69,Male,Former,Adenocarcinoma,G1 Well differentiated,T3,N0,M0,Wildtype,Mutant,yes
+R01-123,idc:b0de674d-5be8-462a-90fc-1722755c238e,idc:cfd36632-30cc-4e38-be3b-0f9292ec016c,1370,0,69,Male,Former,Adenocarcinoma,G1 Well differentiated,T1a,N0,M0,,,no
+R01-124,idc:228ddabe-c57a-4d58-a03e-843cb573ea2d,idc:6213acf1-2ef6-42d2-8942-23ef22d82791,1312,0,72,Male,Former,Squamous cell carcinoma,G2 Moderately differentiated,T1a,N0,M0,,,no
+R01-125,idc:6f4d0d9e-3ab3-4926-bc0d-41059e0c3766,idc:1dc69ccf-bc9b-4caf-9b22-10bcd01f55d3,1505,0,76,Female,Current,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,yes
+R01-126,idc:869e4041-e931-4702-a778-34418d8b2d16,idc:6b31bbe8-6d91-4018-942f-98cb61844755,1477,0,65,Female,Former,Adenocarcinoma,G2 Moderately differentiated,T3,N0,M0,Wildtype,Mutant,no
+R01-127,idc:1c4ea40d-3486-4c7f-b4d1-0d6b2e7780f7,idc:c9b8e3f9-4f2d-45b1-98ad-4d84ae3fce67,1399,0,73,Male,Nonsmoker,Adenocarcinoma,G1 Well differentiated,T1b,N0,M0,Mutant,Wildtype,no
+R01-128,idc:561e040c-635d-410e-96cd-0123751ceb71,idc:43b9e4de-a504-4d96-943b-6dc4fcb4dcba,328,1,73,Female,Nonsmoker,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,yes
+R01-129,idc:573c64c2-367e-46bf-9193-b8c870cb4fe9,idc:81e90879-7e10-476d-9211-a57b405e7471,49,0,79,Male,Former,Adenocarcinoma,G3 Poorly differentiated,T2a,N0,M0,Wildtype,Mutant,no
+R01-130,idc:f02a8f22-fe63-4cd1-8969-5d7e1d614280,idc:6e7e38bb-043e-4be1-8725-6ede96f1491b,197,0,81,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T2a,N1,M0,Wildtype,Wildtype,no
+R01-131,idc:5d8614ed-59ce-4746-9b60-fae20376c45f,idc:931f90cb-6bcc-4f9a-b6d3-75df2c1f7f39,1259,0,68,Female,Former,Adenocarcinoma,G2 Moderately differentiated,T2a,N0,M0,Mutant,Wildtype,no
+R01-132,idc:5e0935dc-999e-41ad-9cc2-941ed966608f,idc:158088fd-3fa7-4112-a477-239cadd4c591,1230,0,62,Female,Former,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Mutant,Wildtype,no
+R01-133,idc:23b7e796-78c6-477f-9875-6e2a2722abd1,idc:6532b7c3-7a64-4327-bb2a-c6e2813d9521,600,1,73,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T2a,N2,M0,Wildtype,Wildtype,no
+R01-134,idc:118e7685-5f0b-4bee-8a03-7b74319299ca,idc:3101c1ff-f02d-4bc9-bd00-98f50a1bc660,16,0,62,Male,Current,Adenocarcinoma,"Other, Type II: Moderately to poorly differentiated",T1b,N0,M0,Wildtype,Wildtype,no
+R01-135,idc:62a863b0-4498-4068-8692-4f2813f92d3d,idc:60182402-d93d-40c4-98c5-72ad8cd4df5e,20,0,69,Female,Former,Squamous cell carcinoma,G3 Poorly differentiated,T3,N0,M0,Wildtype,Wildtype,no
+R01-136,idc:6918a962-6977-41e7-9a0a-21c3560d5ee6,idc:eb26f950-9f01-4889-9445-8db0a6f9d66a,1126,0,57,Female,Nonsmoker,Adenocarcinoma,G1 Well differentiated,T1b,N0,M0,Mutant,Wildtype,no
+R01-137,idc:fde18bd1-6999-4c79-8d12-443e9b4a5b6c,idc:5c9386ed-0973-4a5b-aefc-d5af4233a462,41,0,50,Female,Current,Adenocarcinoma,G2 Moderately differentiated,T2a,N0,M0,Wildtype,Mutant,no
+R01-138,idc:21428f46-8a8c-4fa8-97d9-d4daf773e4e2,idc:961fa5b1-bda8-4d48-ab07-1bbe5bb6f78d,14,1,68,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T2a,N0,M0,,,no
+R01-139,idc:d8bece58-dac0-49fb-aeb4-8925c903fd05,idc:9e066411-9916-4116-bdba-121758563c32,1259,0,65,Female,Former,Adenocarcinoma,G3 Poorly differentiated,T2a,N0,M0,Wildtype,Mutant,no
+R01-140,idc:485d1405-89e7-44b9-bcdc-422f2b4b6422,idc:8d151ee3-9ea7-4691-a2b5-ca65566612e6,112,0,46,Female,Former,Adenocarcinoma,G2 Moderately differentiated,T1b,N2,M0,Wildtype,Wildtype,no
+R01-141,idc:a7c6d2c2-4b19-458b-b2b2-81482d63a4e7,idc:7fd44d70-a151-41c7-b300-acdb70f0d55c,1161,0,79,Male,Former,Adenocarcinoma,G2 Moderately differentiated,T1b,N0,M0,Mutant,Wildtype,yes
+R01-142,idc:05cc1bc2-8200-4670-8a92-80dceefe8579,idc:7006bc87-d9a7-4005-84d6-c3db5b73ee56,1132,0,55,Female,Former,Adenocarcinoma,"Other, Type I: Well to moderately differentiated",T1b,N0,M0,Mutant,Wildtype,no
+R01-144,idc:73df5476-41bd-4f47-b55d-a0ee2b774f20,idc:b91e80e5-eaa6-4cac-bfbf-6c2d073bee39,986,0,80,Male,Current,Adenocarcinoma,G2 Moderately differentiated,T1a,N0,M0,Wildtype,Wildtype,no
+R01-145,idc:1d642d05-5e4a-4aae-84da-99d7944d4430,idc:9cc3396e-f5ee-47f0-b33a-486ec8c10377,753,0,77,Male,Former,Adenocarcinoma,"Other, Type II: Moderately to poorly differentiated",T2a,N0,M0,Wildtype,Wildtype,no
+R01-146,idc:9d301257-b5d9-499a-bc05-262a1f260995,idc:034b5da1-5bc5-404e-9e0f-899437fad2ed,276,1,81,Female,Nonsmoker,Adenocarcinoma,G2 Moderately differentiated,T2b,N2,M0,Mutant,Wildtype,yes

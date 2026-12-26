@@ -1,4 +1,5 @@
-//! Agreement statistics for reader studies.
+//! Agreement statistics for reader studies, and tests that compare groups
+//! of patients ([`compare`], [`survival`]).
 //!
 //! Small, dependency-free implementations of the numbers a reader study
 //! reports: Cohen's and weighted kappa, Fleiss' kappa, Krippendorff's
@@ -11,6 +12,9 @@
 //!
 //! Functions return `None` when a statistic is undefined for the data (no
 //! pairs, or no variation to compare against), rather than `NaN`.
+
+pub mod compare;
+pub mod survival;
 
 /// Fraction of pairs whose two labels are equal.
 pub fn percent_agreement<T: PartialEq>(pairs: &[(T, T)]) -> Option<f64> {

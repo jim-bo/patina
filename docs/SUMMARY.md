@@ -27,6 +27,7 @@
 - [Figure mode](figures.md)
 - [Review mode](review-mode.md)
 - [Radiology: the slice viewer](radiology.md)
+- [Cohort studies: tumour features and survival](cohorts.md)
 
 # Work and review
 

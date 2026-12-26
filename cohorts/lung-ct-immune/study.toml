@@ -1,0 +1,87 @@
+# The lung cancer half of Oh et al., "Unbalanced optimal transport-based
+# radiomic network analysis", Comput Struct Biotechnol J 2025,
+# doi:10.1016/j.csbj.2025.10.066, from public data.
+#
+#     patina cohort run cohorts/lung-ct-immune/study.toml --out lung-ct-immune
+#
+# patients.csv is made by scripts/lung-ct-study-table.py.
+
+name = "Lung cancer CT features, survival and immune cells"
+about = """Patients who had surgery for non-small cell lung cancer, from the public \
+collection NSCLC Radiogenomics. The outline of the tumour on the CT before surgery is \
+measured, and patients whose tumours have like features are put together."""
+patients = "patients.csv"
+compare = ["age", "sex", "smoking", "histology", "grade", "T stage", "N stage", "M stage", "EGFR", "KRAS", "recurrence"]
+expression = "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE103nnn/GSE103584/suppl/GSE103584_R01_NSCLC_RNAseq.txt.gz"
+
+sources = [
+    "Method: Oh et al., Comput Struct Biotechnol J 2025, doi:10.1016/j.csbj.2025.10.066.",
+    "Scans, outlines and clinical data: Bakr et al., Data for NSCLC Radiogenomics, The Cancer Imaging Archive 2017, doi:10.7937/K9/TCIA.2017.7hs46erv (CC BY 3.0), from the Imaging Data Commons.",
+    "RNA sequencing: Gene Expression Omnibus GSE103584 (Zhou et al., Radiology 2018).",
+    "Features: Image Biomarker Standardisation Initiative, Radiology 2020 and 2024.",
+]
+notes = [
+    "The features are the 50 that the paper's Table S1 names from the 56 that grouped its patients. The other 6 are not published.",
+    "A program drew the outlines, and two thoracic radiologists corrected and approved them. The files call the outlined structure Heart, Tissue or Segmentation, but each holds one outline, of the tumour.",
+    "Days to death are the collection's own number. For 16 of the 51 patients who died it does not match the collection's dates.",
+]
+
+[grouping]
+volume_correlation = 0.8
+gamma = 0.5
+weakest = 0.15
+# As in the paper: features keep their units, so those with large numbers
+# decide. The report also shows the result with every feature scaled.
+scale = "only-negative"
+features = [
+    "gabor_4mm_8mm_entropy",
+    "gabor_4mm_8mm_interquartile_range",
+    "gabor_4mm_8mm_kurtosis",
+    "gabor_4mm_8mm_mean",
+    "gabor_4mm_8mm_mean_absolute_deviation",
+    "gabor_4mm_8mm_median",
+    "gabor_4mm_8mm_median_absolute_deviation",
+    "gabor_4mm_8mm_minimum",
+    "gabor_4mm_8mm_p90",
+    "gabor_4mm_8mm_robust_mean_absolute_deviation",
+    "gabor_4mm_8mm_robust_median_absolute_deviation",
+    "gabor_4mm_8mm_root_mean_square",
+    "gabor_4mm_8mm_skewness",
+    "gabor_4mm_8mm_std",
+    "gabor_4mm_8mm_variance",
+    "laws_e5e5e5_coefficient_of_variation",
+    "laws_e5e5e5_entropy",
+    "laws_e5e5e5_interquartile_range",
+    "laws_e5e5e5_kurtosis",
+    "laws_e5e5e5_mean_absolute_deviation",
+    "laws_e5e5e5_median",
+    "laws_e5e5e5_median_absolute_deviation",
+    "laws_e5e5e5_minimum",
+    "laws_e5e5e5_p10",
+    "laws_e5e5e5_p90",
+    "laws_e5e5e5_quartile_dispersion",
+    "laws_e5e5e5_robust_mean_absolute_deviation",
+    "laws_e5e5e5_robust_median_absolute_deviation",
+    "laws_e5e5e5_skewness",
+    "laws_e5e5e5_std",
+    "laws_e5e5e5_variance",
+    "laws_s5s5s5_coefficient_of_variation",
+    "laws_s5s5s5_entropy",
+    "laws_s5s5s5_interquartile_range",
+    "laws_s5s5s5_kurtosis",
+    "laws_s5s5s5_mean",
+    "laws_s5s5s5_mean_absolute_deviation",
+    "laws_s5s5s5_median",
+    "laws_s5s5s5_median_absolute_deviation",
+    "laws_s5s5s5_minimum",
+    "laws_s5s5s5_p10",
+    "laws_s5s5s5_p90",
+    "laws_s5s5s5_quartile_dispersion",
+    "laws_s5s5s5_robust_mean_absolute_deviation",
+    "laws_s5s5s5_robust_median_absolute_deviation",
+    "laws_s5s5s5_root_mean_square",
+    "laws_s5s5s5_skewness",
+    "laws_s5s5s5_std",
+    "laws_s5s5s5_variance",
+    "shape_volume",
+]

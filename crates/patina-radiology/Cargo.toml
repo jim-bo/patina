@@ -28,6 +28,8 @@ thiserror.workspace = true
 log.workspace = true
 # SeriesSource: async so the browser build fetches without blocking.
 async-trait.workspace = true
+# What an outline cut out of a scan is measured as.
+patina-radiomics.workspace = true
 # DICOM JSON from DICOMweb servers.
 serde_json.workspace = true
 

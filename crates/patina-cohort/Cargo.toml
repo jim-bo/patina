@@ -1,0 +1,28 @@
+[package]
+name = "patina-cohort"
+description = "Cohort studies for Patina: measure an outlined tumour on every patient's scan, group the patients by those features, and compare survival and immune cells between the groups."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+patina-core.workspace = true
+patina-radiomics.workspace = true
+patina-radiology = { workspace = true, features = ["c-codecs"] }
+patina-stats.workspace = true
+pollster.workspace = true
+serde.workspace = true
+toml = "1"
+flate2 = "1"
+# The tables a study is made from, over HTTPS as patina-radiology reads scans.
+ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
