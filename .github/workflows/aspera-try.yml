@@ -32,10 +32,10 @@ jobs:
                   let (c, r) = i.tile_grid(last).unwrap();
                   println!("OPEN {:?} {:?} {}x{} levels {} tile {} grid {c}x{r}", p.file_name(), t.elapsed(), i.width(), i.height(), i.levels.len(), i.tile_size);
                   let t = std::time::Instant::now();
-                  s.tile(last, c / 2, r / 2).unwrap();
+                  pollster::block_on(s.tile(patina_core::TileKey::new(last, c / 2, r / 2))).unwrap();
                   println!("ONE TILE {:?}", t.elapsed());
                   let t = std::time::Instant::now();
-                  for y in 0..r { for x in 0..c { s.tile(last, x, y).unwrap(); } }
+                  for y in 0..r { for x in 0..c { pollster::block_on(s.tile(patina_core::TileKey::new(last, x, y))).unwrap(); } }
                   println!("ALL OF THE SMALLEST LEVEL {:?}", t.elapsed());
               }
           }

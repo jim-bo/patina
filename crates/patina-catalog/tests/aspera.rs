@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 
 use patina_catalog::{LockRow, builtin, builtin_lock, fetch};
+use patina_core::TileKey;
 
 #[test]
 #[ignore = "downloads a few GB by Aspera, which needs IBM's ascli"]
@@ -57,7 +58,7 @@ fn fetch_and_open(set: &str, row: &LockRow) -> Result<(), String> {
     );
     let last = i.coarsest_level();
     let (columns, rows) = i.tile_grid(last).ok_or("no tiles")?;
-    s.tile(last, columns / 2, rows / 2)
+    pollster::block_on(s.tile(TileKey::new(last, columns / 2, rows / 2)))
         .map_err(|e| format!("its middle: {e}"))?;
     match std::fs::read_dir(dir.path()).map(Iterator::count) {
         Ok(1) => Ok(()),
