@@ -263,6 +263,9 @@ pub fn resolve(entry: &Entry) -> Result<Lock, String> {
     if s.adapter == "zip" {
         return resolve_archives(entry);
     }
+    if s.adapter == "huggingface" {
+        return resolve_hf(entry);
+    }
     if s.adapter != "s3" {
         return Err(format!(
             "{}: the {} adapter is not built yet",
@@ -339,6 +342,42 @@ fn resolve_study(entry: &Entry) -> Result<Lock, String> {
         r.url = format!("{base}/Files/{}", encode_path(&r.key));
     }
     Ok(lock)
+}
+
+/// A Hugging Face dataset repository at the entry's commit. Its file list is
+/// public even when the files need access; it has a SHA-256 for each large one.
+fn resolve_hf(entry: &Entry) -> Result<Lock, String> {
+    let s = &entry.source;
+    let listed_at = now_rfc3339();
+    let files =
+        patina_slide::hf::list(&s.repo, &s.revision, &s.prefix).map_err(|e| e.to_string())?;
+    Ok(hf_lock(entry, files, listed_at))
+}
+
+fn hf_lock(entry: &Entry, files: Vec<patina_slide::hf::Listed>, listed_at: String) -> Lock {
+    let s = &entry.source;
+    let mut sums = HashMap::new();
+    let mut objects = Vec::new();
+    for f in files {
+        if let (Some(rel), Some(sum)) = (f.path.strip_prefix(&s.prefix), f.sha256) {
+            sums.insert(rel.to_owned(), sum);
+        }
+        objects.push(Object {
+            key: f.path,
+            size: f.size,
+            etag: String::new(),
+        });
+    }
+    let mut lock = resolve_listing(
+        entry,
+        &Listing {
+            objects,
+            checksums: Some(("sha256".into(), "Hugging Face".into(), sums)),
+            listed_at,
+        },
+    );
+    lock.checksums = "sha256 from Hugging Face for large files; size only for the rest".into();
+    lock
 }
 
 /// A BioStudies file list: `[{"path": …, "size": …, "attributes": …}]`.
@@ -457,6 +496,12 @@ pub fn resolve_listing(entry: &Entry, listing: &Listing) -> Lock {
             key: rel.to_owned(),
             url: match entry.source.adapter.as_str() {
                 "gcs" => format!("gs://{}/{}", entry.source.bucket, o.key),
+                "huggingface" => patina_slide::hf::HfFile {
+                    repo: entry.source.repo.clone(),
+                    revision: entry.source.revision.clone(),
+                    path: o.key.clone(),
+                }
+                .url(),
                 "zenodo" => format!(
                     "https://zenodo.org/records/{}/files/{}",
                     entry.source.record,
@@ -629,6 +674,39 @@ mod tests {
     fn dates() {
         assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
         assert_eq!(rfc3339(1_796_000_000), "2026-11-30T00:53:20Z");
+    }
+
+    #[test]
+    fn a_hugging_face_dataset_lists_its_slides() {
+        let entry = Entry::parse(include_str!("../../../catalog/hest-1k.toml")).unwrap();
+        assert!(entry.needs_account() && entry.server_refusal().is_some());
+        let file = |path: &str, sum: Option<&str>| patina_slide::hf::Listed {
+            path: path.into(),
+            size: 10,
+            sha256: sum.map(Into::into),
+        };
+        let files = vec![
+            file("wsis/TENX95.tif", Some("ab12")),
+            file("wsis/notes.txt", None),
+        ];
+        let lock = hf_lock(&entry, files, String::new());
+        assert_eq!(lock.rows.len(), 1);
+        let r = &lock.rows[0];
+        assert_eq!(
+            r.url,
+            format!(
+                "hf://datasets/MahmoodLab/hest@{}/wsis/TENX95.tif",
+                entry.source.revision
+            )
+        );
+        assert_eq!(
+            (r.checksum.as_str(), r.action.as_str(), r.slide.as_str()),
+            ("sha256:ab12", "stream", "TENX95")
+        );
+        // Terms and access go together.
+        let text = include_str!("../../../catalog/hest-1k.toml");
+        assert!(Entry::parse(&text.replace("anonymous = false", "")).is_err());
+        assert!(Entry::parse(&text.replace(&entry.source.revision, "main")).is_err());
     }
 
     #[test]

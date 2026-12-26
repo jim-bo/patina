@@ -35,6 +35,8 @@ tower-http = { version = "0.6", features = ["trace", "fs", "set-header", "compre
 moka = { version = "0.12", features = ["future", "sync"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 argon2 = "0.5"
+# Encrypts the account tokens people entrust to the server; rustls has it too.
+ring = "0.17"
 sha2 = "0.10"
 # Pulling studies from the Imaging Data Commons: its index is a Parquet
 # file (zstd), and its bucket's ETags are MD5s.

@@ -391,6 +391,57 @@ try {
     check((await page.locator("section.sheet").count()) === 0, "the sheet stayed open");
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
   }
+  // ---- slides that need each person's own Hugging Face account ----
+  // The server's side is tests/personal.rs; here its answers are made up.
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const { page, errors } = await freshPage(viewport);
+    let connected = false;
+    await page.route("**/api/v1/server", async (r) => r.fulfill({ json: { ...(await (await r.fetch()).json()), own_accounts: true } }));
+    await page.route("**/api/v1/me/hugging-face*", (r) => {
+      if (r.request().method() === "PUT") {
+        if (r.request().postDataJSON().token !== "hf_test") return r.fulfill({ status: 400, json: { error: "bad_request", message: "Hugging Face does not accept this token." } });
+        connected = true;
+      }
+      if (r.request().method() === "DELETE") {
+        connected = false;
+        return r.fulfill({ status: 204 });
+      }
+      return r.fulfill({
+        json: {
+          enabled: true,
+          connected,
+          name: connected ? "eve-hf" : undefined,
+          token_page: "https://huggingface.co/settings/tokens/new",
+          datasets: [{ repo: "lab/slides", page: "https://huggingface.co/datasets/lab/slides", access: connected ? "granted" : "no-token", message: connected ? "You have access." : "Connect your account." }],
+        },
+      });
+    });
+    await signInAs(page, "eve");
+    await page.getByRole("link", { name: /^Lab cases/ }).click();
+    await page.getByRole("button", { name: "Get access…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Hugging Face account" });
+    await dialog.getByRole("link", { name: "Read and accept the terms" }).waitFor();
+    check(await noSideways(page), "the project page scrolls sideways with the access notice");
+    await shot(page, `own-account-${viewport.width}`);
+    await dialog.getByLabel("Access token").fill("hf_wrong");
+    await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+    await dialog.getByRole("alert").getByText("does not accept this token").waitFor();
+    await dialog.getByLabel("Access token").fill("hf_test");
+    await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+    await dialog.getByText("Connected as eve-hf.").waitFor();
+    check((await dialog.getByLabel("Access token").count()) === 0, "the token box stays after connecting");
+    // Closing shows the project again, now with its pictures and no notice.
+    await Promise.all([page.waitForEvent("load"), dialog.getByRole("button", { name: "Close" }).click()]);
+    await page.getByRole("link", { name: "Synthetic H&E" }).waitFor();
+    await page.waitForTimeout(500);
+    check((await page.getByRole("button", { name: "Get access…" }).count()) === 0, "the notice stays after connecting");
+    // The account is in the menu under the person's name, to disconnect.
+    await page.locator('header button[aria-haspopup]').last().click();
+    await page.getByRole("menuitem", { name: "Hugging Face account…" }).click();
+    await dialog.getByRole("button", { name: "Disconnect" }).click();
+    await dialog.getByLabel("Access token").waitFor();
+    check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+  }
   console.log("shell sign-in, terms, Home and viewer: ok");
 } catch (e) {
   console.error("FAILED:", e);

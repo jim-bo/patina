@@ -51,5 +51,5 @@ detection, table and gating at laptop and phone sizes on a
 | `src/pages/Project.svelte` | slide grid with thumbnails and a filter |
 | `src/pages/Viewer.svelte` | the viewer's layout: canvas, task tabs, the left card, details, slides strip, overview and zoom; on a phone the task dock and sheets |
 | `src/lib/shell.svelte.js` | what the viewer's parts share: the task, open cards and sheets, annotations, classes, the cells' summary |
-| `src/parts/*.svelte` | panel contents that don't know where they sit: Annotations, CellTypes, Channels, Details, Slides, Compare, Explore, Gating, CellTable, Classify, Detect, Review, Palette (Find anything), Tools, History, Zoom, Overview |
+| `src/parts/*.svelte` | panel contents that don't know where they sit: Annotations, CellTypes, Channels, Details, Slides, Compare, Explore, Gating, CellTable, Classify, Detect, Review, Palette (Find anything), Tools, History, Zoom, Overview, HuggingFace (connect one's own account) |
 | `src/viewer.css` | the viewer's look (dark, teal accent), nested under `.vw`; follows `mockups/viewer` |

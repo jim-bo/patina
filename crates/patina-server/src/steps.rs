@@ -416,6 +416,7 @@ pub(crate) fn channel_names(channels: &Channels) -> Vec<String> {
 
 /// A file this computer has, or a slide it streams.
 pub(crate) fn readable(uri: &str) -> Result<(), String> {
+    crate::server::not_personal(uri)?;
     if patina_slide::is_stream_url(uri) || Path::new(uri).exists() {
         Ok(())
     } else {

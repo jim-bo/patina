@@ -89,6 +89,12 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
         .iter()
         .find(|e| e.id == *id)
         .ok_or_else(|| format!("no dataset {id:?} in the catalog (`patina catalog list`)"))?;
+    let store = connect(&url, config.as_deref())?;
+    if !store.own_accounts()
+        && let Some(why) = entry.server_refusal()
+    {
+        return Err(why);
+    }
 
     let lock = match lock_file {
         Some(f) => Lock::parse(&std::fs::read_to_string(&f).map_err(|e| format!("{f}: {e}"))?)?,
@@ -120,7 +126,6 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
         return Err(format!("{id} has no streamable slides that match"));
     }
 
-    let store = connect(&url, config.as_deref())?;
     let name = project.unwrap_or_else(|| entry.title.clone());
     let (pid, created) = server_project(&store, &name, entry)?;
     eprintln!(

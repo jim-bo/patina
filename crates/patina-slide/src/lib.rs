@@ -29,6 +29,7 @@ use patina_core::{PatinaError, Result, TileSource};
 
 pub mod copies;
 mod dicom;
+pub mod hf;
 mod jpeg2000;
 pub mod locations;
 pub mod near;
@@ -46,7 +47,7 @@ pub use dicom::{DicomSlide, is_dicom};
 pub use ome_tiff::OmeTiffSlide;
 pub use ome_zarr::OmeZarrSlide;
 pub use source::{ByteSource, FileSource, MemorySource};
-pub use stream::{HttpSource, is_stream_url, list_prefix};
+pub use stream::{HttpSource, is_account_url, is_stream_url, list_prefix};
 pub use tiff::{Image, NdpiImage, RawTag, RawValue, SampleKind, Tiff};
 pub use wsi::WsiSlide;
 
@@ -120,6 +121,14 @@ fn damaged(path: &Path, e: PatinaError) -> PatinaError {
         "{}: a TIFF-based slide that can't be read; the file may be damaged or truncated ({size} bytes). Copy it again from its source.",
         path.display()
     ))
+}
+
+/// Stream a slide that needs a person's own account ([`is_account_url`]) with
+/// that person's token, for programs that serve several people. Nothing of it
+/// is kept on disk. Whoever gets what this reads must have access themselves
+/// ([`hf::check_access`]).
+pub fn open_as(url: &str, account: hf::Account) -> Result<Arc<dyn TileSource>> {
+    open_source(Arc::new(HttpSource::open_as(url, account)?))
 }
 
 /// Stream a slide from a URL (`s3://`, `gs://` or `https://`) without

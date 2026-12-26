@@ -16,6 +16,8 @@ use std::time::Instant;
 
 use serde::Serialize;
 
+use patina_slide::ByteSource;
+
 use crate::{Entry, Lock, LockRow};
 
 /// How one dataset fared.
@@ -114,6 +116,17 @@ fn probe(row: &LockRow) -> Probe {
         }
         return p;
     }
+    if patina_slide::is_account_url(&row.url) {
+        match patina_slide::HttpSource::open(&row.url) {
+            Ok(s) if s.len() == row.size => {
+                p.ok = true;
+                p.detail = format!("{} bytes", s.len());
+            }
+            Ok(s) => p.detail = format!("size {}, the lock says {}", s.len(), row.size),
+            Err(e) => p.detail = e.to_string(),
+        }
+        return p;
+    }
     let url = match crate::fetch::https(&row.url) {
         Ok(u) => u,
         Err(e) => {
@@ -171,6 +184,15 @@ pub fn check(
     }
     if entry.licence.is_empty() {
         h.errors.push("no licence".into());
+    }
+    // Files that need somebody's access are only listed, unless this program
+    // has a token that can read them.
+    let readable = !entry.needs_account()
+        || patina_slide::hf::check_access(&entry.source.repo, patina_slide::hf::token().as_ref())
+            == patina_slide::hf::Access::Granted;
+    let (probes, open) = if readable { (probes, open) } else { (0, false) };
+    if !readable {
+        h.opened = Some("not opened: needs an account".into());
     }
     let lock = match crate::resolve(entry) {
         Ok(l) => l,

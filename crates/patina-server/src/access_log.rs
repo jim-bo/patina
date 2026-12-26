@@ -229,6 +229,7 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/groups/{id}/members"
         | "/api/v1/server"
         | "/api/v1/me"
+        | "/api/v1/me/hugging-face"
         | "/api/v1/terms"
         | "/api/v1/jobs"
         | "/api/v1/jobs/{id}"

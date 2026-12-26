@@ -416,7 +416,7 @@ answer to each; where it did not exercise one, it says so:
 | 2 | Stream where the source allows, download otherwise | Slides in TIFF-based formats stream; masks, tables and annotations are `download` |
 | 3 | A server may stream public slides to its signed-in users | Not exercised: no server part yet |
 | 4 | Non-commercial data allowed with labels | Not exercised: both first entries are CC0 or state no licence |
-| 5 | The person's own tokens for gated sources | Not exercised: sign-in sources are refused for now |
+| 5 | The person's own tokens for gated sources | Yes for Hugging Face, in the desktop app ([how](catalog.md#datasets-that-need-your-own-account)); Synapse and Kaggle are not built |
 | 6 | Commit locks for small datasets | Yes: `catalog/locks/` holds CAMELYON16 and Orion CRC |
 | 7 | Link copies across sources by `same_as` | Not exercised: no second source of the same slides yet |
 | 8 | Which first | CAMELYON16 and Orion CRC (asked for: open, on S3); TCGA through IDC next |

@@ -1,0 +1,37 @@
+# HEST-1k on Hugging Face, whose makers ask people to accept their terms
+# first. Checked 2026-12-26 against the repository's public file list: 1,276
+# files wsis/<name>.tif, each with its SHA-256. The files themselves, the
+# README and the table of samples need an account that has accepted the terms,
+# so organ and case are not mapped per slide here. The counts of organs,
+# species and samples are those of the dataset's page. The repository is large
+# and still changes, so it is read at one commit.
+schema = 1
+id = "hest-1k"
+version = "7e8d5a0"
+title = "HEST-1k: H&E slides paired with spatial transcriptomics"
+homepage = "https://huggingface.co/datasets/MahmoodLab/hest"
+citation = "arXiv:2406.16192"
+licence = "CC-BY-NC-SA-4.0"
+terms = "login"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 1276
+size_bytes = 1_135_414_388_530
+description = "H&E slides, human and mouse, that their makers collected from public and internal studies and converted to TIFF, each published with a spatial transcriptomics profile. Patina lists the slides only, not the expression data. Slide names are the publisher's sample names; Patina does not know which come from the same patient. To open a slide you need a Hugging Face account that has accepted the dataset's terms."
+
+contents = ["slides"]
+kb = "hest-1k"
+state = "loadable"
+
+[source]
+adapter = "huggingface"
+repo = "MahmoodLab/hest"
+revision = "7e8d5a0b0aace41d8c8ec0f6ecea80e4ad2a61ec"
+prefix = "wsis/"
+anonymous = false
+
+[[files]]
+match = "{name}.tif"
+role = "slide"
+slide = "{name}"
+stain = "H&E"

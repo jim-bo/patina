@@ -238,6 +238,13 @@ pub trait Accounts: Send + Sync {
     /// first time, if they had already).
     async fn accept_terms(&self, user: i64, version: &str) -> Result<String>;
 
+    /// What the server keeps for `user` under `name`, encrypted by whoever
+    /// put it there.
+    async fn user_secret(&self, user: i64, name: &str) -> Result<Option<String>>;
+
+    /// Keep `value` for `user` under `name`, or forget it (`None`).
+    async fn set_user_secret(&self, user: i64, name: &str, value: Option<&str>) -> Result<()>;
+
     /// `user` opened `slide` of `project` now. Keeps the newest
     /// [`RECENT_KEPT`] per person.
     async fn record_open(&self, user: i64, project: &str, slide: &str) -> Result<()>;

@@ -523,6 +523,12 @@ pub trait Viewer {
         None
     }
 
+    /// The open project's server takes slides that each person opens with
+    /// their own Hugging Face account.
+    fn project_server_own_accounts(&self) -> bool {
+        false
+    }
+
     /// A command changed the open project: `back` takes the change back, in
     /// this order. `label` names the change in Undo ("Add tag Rescan").
     fn remember(&mut self, _label: String, _back: Vec<undo::ProjectEdit>) {}

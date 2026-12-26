@@ -124,6 +124,8 @@ ureq = { version = "3", default-features = false }
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot", "eframe"] }
 pollster.workspace = true
 tempfile = "3"
+# The checksum a stand-in Hugging Face lists.
+sha2 = "0.10"
 # Reading exported figures back: dpi in PNG pHYs, TIFF tags.
 png = "0.18"
 tiff = { version = "0.11", default-features = false }

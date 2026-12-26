@@ -39,6 +39,9 @@ struct UserDoc {
     personal_group: Option<i64>,
     /// Versions of the terms of use accepted, and when.
     terms: Vec<(String, String)>,
+    /// What is kept for them encrypted, by name.
+    #[serde(default)]
+    secrets: Vec<(String, String)>,
 }
 
 impl Row for UserDoc {
@@ -532,6 +535,7 @@ impl Accounts for Docs {
                 guest_since: None,
                 personal_group: None,
                 terms: Vec::new(),
+                secrets: Vec::new(),
             };
             t.put(&u)?;
             Ok(u.user())
@@ -922,6 +926,24 @@ impl Accounts for Docs {
             u.terms.push((version.to_owned(), at.clone()));
             t.put(&u)?;
             Ok(at)
+        })
+    }
+
+    async fn user_secret(&self, user: i64, name: &str) -> Result<Option<String>> {
+        let u: Option<UserDoc> = self.get(&number(user)).await?;
+        let mut all = u.map(|u| u.secrets).unwrap_or_default().into_iter();
+        Ok(all.find(|s| s.0 == name).map(|s| s.1))
+    }
+
+    async fn set_user_secret(&self, user: i64, name: &str, value: Option<&str>) -> Result<()> {
+        whole!(self, |t| {
+            let u: Option<UserDoc> = t.get(&number(user)).await?;
+            let mut u = u.ok_or_else(|| no_user(user))?;
+            u.secrets.retain(|s| s.0 != name);
+            if let Some(v) = value {
+                u.secrets.push((name.to_owned(), v.to_owned()));
+            }
+            t.put(&u)
         })
     }
 

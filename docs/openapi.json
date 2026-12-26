@@ -4199,7 +4199,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Words and facet:value terms (loads, has, organ, stain, modality, licence, source, state)",
+            "description": "Words and facet:value terms (loads, has, organ, stain, modality, licence, access, source, state)",
             "required": false,
             "schema": {
               "type": "string"
@@ -10177,6 +10177,157 @@
         }
       }
     },
+    "/api/v1/me/hugging-face": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Your Hugging Face account on this server, and which of a project's datasets it can read",
+        "operationId": "get_account",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Also say which datasets among this project's slides need an account, and whether yours can read them",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "again",
+            "in": "query",
+            "description": "Ask Hugging Face again, rather than go by its answer of the last few minutes",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Connect your own Hugging Face account, to see slides whose publisher asks each reader to accept terms",
+        "description": "The server keeps the token encrypted, uses it for you alone, and never sends it back.",
+        "operationId": "connect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Connect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Hugging Face does not accept the token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not on this server, or asked by an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Disconnect your Hugging Face account: the server deletes the token",
+        "operationId": "disconnect",
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not on this server, or asked by an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/slides/query": {
       "get": {
         "tags": [
@@ -15620,6 +15771,43 @@
           }
         }
       },
+      "Account": {
+        "type": "object",
+        "description": "The person's Hugging Face account, as this server has it.",
+        "required": [
+          "enabled",
+          "connected",
+          "token_page",
+          "datasets"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether this server takes slides that need one."
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account's name; absent when none is connected or Hugging Face\ndid not say."
+          },
+          "token_page": {
+            "type": "string",
+            "description": "Where to make a token that allows only what Patina needs."
+          },
+          "datasets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatasetAccess"
+            },
+            "description": "With `project`: the datasets among its slides that need an account."
+          }
+        }
+      },
       "AiConnection": {
         "type": "object",
         "description": "An approved AI connection.",
@@ -16639,6 +16827,18 @@
           "identified"
         ]
       },
+      "Connect": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "An access token, made on Hugging Face, that may read public gated\nrepositories."
+          }
+        }
+      },
       "Contrast": {
         "type": "string",
         "description": "How multichannel intensities become brightness.",
@@ -16754,6 +16954,34 @@
           },
           "details": {
             "$ref": "#/components/schemas/Details"
+          }
+        }
+      },
+      "DatasetAccess": {
+        "type": "object",
+        "description": "A dataset that needs the person's own account.",
+        "required": [
+          "repo",
+          "page",
+          "access",
+          "message"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "`owner/name` on Hugging Face."
+          },
+          "page": {
+            "type": "string",
+            "description": "Where its terms are read and accepted."
+          },
+          "access": {
+            "type": "string",
+            "description": "`granted`, `no-token`, `bad-token`, `token-too-narrow`, `needs-terms`,\n`waiting`, `refused`, `not-found` or `unknown`."
+          },
+          "message": {
+            "type": "string",
+            "description": "The same for people."
           }
         }
       },
@@ -19661,6 +19889,10 @@
           "read_only": {
             "type": "boolean",
             "description": "The server refuses every change (`[server] read_only`, or a\npublished read-only snapshot): clients hide editing and analysis."
+          },
+          "own_accounts": {
+            "type": "boolean",
+            "description": "The server takes slides that each person reads with their own Hugging\nFace account (`[slides] own_accounts`)."
           },
           "phi_mode": {
             "type": "boolean",

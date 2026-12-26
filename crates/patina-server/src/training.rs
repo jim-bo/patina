@@ -96,7 +96,7 @@ fn storage(o: &Options) -> Result<()> {
 }
 
 fn open(uri: &str) -> Result<std::sync::Arc<dyn TileSource>> {
-    patina_slide::open(uri).map_err(|e| e.to_string())
+    crate::server::open_uri(uri).map_err(|e| e.to_string())
 }
 
 /// The slides listed in a CSV file, and the strictest tag among them.

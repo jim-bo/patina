@@ -19,6 +19,7 @@
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
   import { ui, drawn, qcOutlines, act, say, sayUnsaved, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
+  import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
   import Icon from "../parts/Icon.svelte";
   import Eye from "../parts/Eye.svelte";
   import Tools from "../parts/Tools.svelte";
@@ -504,6 +505,10 @@
   });
   const drawClass = $derived(s?.draw_class ?? null);
   const toolName = $derived({ rectangle: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", brush: "Brush", points: "Points", line: "Line", polyline: "Polyline", wand: "Wand" }[tool] ?? tool);
+  $effect(() => {
+    const p = route.name === "viewer" && route.project;
+    if (p) untrack(() => { if (hf.project !== p) loadAccount(p).catch(() => {}); });
+  });
 </script>
 
 <svelte:window onkeydowncapture={key} onclick={closeAcct} />
@@ -604,7 +609,7 @@
       <div class="toast ask problem" role="alert"><span>{text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { ui.problems = ui.problems.filter((p) => p !== text); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
     {/each}
     {#each messages().filter((m) => m.error).slice(-3) as m (m.id)}
-      <div class="toast ask problem" role="alert"><span>{m.text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { closeMessage(m); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
+      <div class="toast ask problem" role="alert"><span>{m.text}</span>{#if closed(route.project).length}<button onclick={() => (hf.asked = true)}>Get access…</button>{/if}<button class="shut" aria-label="Close message" title="Close" onclick={() => { closeMessage(m); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
     {/each}
     {#each messages().filter((m) => !m.error) as m (m.id)}
       <div class={["toast", { ask: m.undo }]} role="status"><span>{#if m.agent}<b class="ai">AI</b> <strong>{m.agent}</strong>{" "}{/if}{m.text}</span>{#if m.undo}<button title="Take this back" onclick={() => { closeMessage(m); act("edit.undo"); canvas.focus({ preventScroll: true }); }}>Undo</button>{/if}</div>

@@ -86,6 +86,34 @@ impl Server {
         self.config().data_dir.join("catalog-files").join(id)
     }
 
+    /// [`Self::entry_and_lock`] for a dataset whose slides may be on a
+    /// server: not one that each person needs their own access to.
+    async fn loadable(self: &Arc<Self>, id: &str) -> ApiResult<(Entry, Lock)> {
+        if let Some(why) = self.catalog_entry(id)?.server_refusal() {
+            return Err(ApiError::forbidden(why));
+        }
+        self.entry_and_lock(id).await
+    }
+
+    /// [`Self::loadable`] for `user`, who may add a dataset that each person
+    /// needs their own access to once they have it, where the server takes
+    /// those ([`crate::personal`]).
+    async fn loadable_by(self: &Arc<Self>, user: &User, id: &str) -> ApiResult<(Entry, Lock)> {
+        let entry = self.catalog_entry(id)?;
+        if self.personal.is_none() || entry.account_repo().is_none() {
+            return self.loadable(id).await;
+        }
+        let (entry, lock) = self.entry_and_lock(id).await?;
+        if let Some(r) = lock
+            .rows
+            .iter()
+            .find(|r| patina_slide::is_account_url(&r.url))
+        {
+            self.check_personal(user, &r.url).await?;
+        }
+        Ok((entry, lock))
+    }
+
     /// The entry and its lock, resolving off the async threads.
     async fn entry_and_lock(self: &Arc<Self>, id: &str) -> ApiResult<(Entry, Lock)> {
         let entry = self.catalog_entry(id)?;
@@ -110,7 +138,7 @@ pub(crate) struct SearchArgs {
     path = "/api/v1/catalog",
     tag = "catalog",
     summary = "Search the public data catalog",
-    params(("q" = Option<String>, Query, description = "Words and facet:value terms (loads, has, organ, stain, modality, licence, source, state)")),
+    params(("q" = Option<String>, Query, description = "Words and facet:value terms (loads, has, organ, stain, modality, licence, access, source, state)")),
     responses((status = 200, description = "query, count, datasets (summaries) and facets (value, count, picked)", body = Object), (status = 401, description = "Not signed in", body = ErrorBody))
 )]
 pub(crate) async fn search(State(st): St, _c: Caller, Query(a): Query<SearchArgs>) -> Json<Value> {
@@ -211,7 +239,7 @@ async fn read_names(
     id: &str,
     slides: Option<u32>,
 ) -> ApiResult<(Entry, usize, patina_catalog::names::Names)> {
-    let (entry, lock) = st.entry_and_lock(id).await?;
+    let (entry, lock) = st.loadable(id).await?;
     let limit = slides.unwrap_or(NAMES_SLIDES).clamp(1, NAMES_MOST) as usize;
     tokio::task::spawn_blocking(move || {
         let all = patina_catalog::names::choose(&lock, usize::MAX).len();
@@ -323,10 +351,16 @@ pub(crate) struct LoadBody {
 /// What a load would choose: the entry, lock, slides and layers.
 async fn chosen(
     st: &Arc<Server>,
+    user: &User,
     id: &str,
     body: &LoadBody,
 ) -> ApiResult<(Entry, Lock, Vec<LockRow>, Vec<patina_catalog::Layer>)> {
-    let (entry, lock) = st.entry_and_lock(id).await?;
+    let (entry, lock) = st.loadable_by(user, id).await?;
+    if body.phi_check && entry.account_repo().is_some() {
+        return Err(ApiError::bad(format!(
+            "{id}: each person reads these slides with their own account, so the server cannot check them for PHI. Load them without phi_check"
+        )));
+    }
     let args = serde_json::to_value(body).map_err(ApiError::internal)?;
     let picked = api::choose(&entry, &lock, &args).map_err(ApiError::bad)?;
     let layers = api::pick_layers(&entry, &args).map_err(ApiError::bad)?;
@@ -354,7 +388,7 @@ pub(crate) async fn plan(
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
-    let (entry, lock, picked, layers) = chosen(&st, &id, &body).await?;
+    let (entry, lock, picked, layers) = chosen(&st, &c.user, &id, &body).await?;
     Ok(Json(api::plan_json(
         &entry,
         &lock,
@@ -390,7 +424,7 @@ pub(crate) async fn load(
     access
         .check(Action::Annotate)
         .map_err(ApiError::forbidden)?;
-    let (entry, lock, picked, layers) = chosen(&st, &id, &body).await?;
+    let (entry, lock, picked, layers) = chosen(&st, &c.user, &id, &body).await?;
     let rows: Vec<LockRow> = picked
         .into_iter()
         .filter(patina_catalog::copies::opens)
@@ -643,7 +677,7 @@ pub(crate) async fn keep(
             Err(e) => return Err(ApiError::bad(e.to_string())),
         },
     };
-    let (entry, lock) = st.entry_and_lock(&id).await?;
+    let (entry, lock) = st.loadable(&id).await?;
     let args = serde_json::to_value(&body).map_err(ApiError::internal)?;
     let picked = api::choose(&entry, &lock, &args).map_err(ApiError::bad)?;
     let layers = api::pick_layers(&entry, &args).map_err(ApiError::bad)?;

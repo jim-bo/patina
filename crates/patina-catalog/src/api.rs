@@ -173,7 +173,11 @@ pub fn choose(entry: &Entry, lock: &Lock, args: &Value) -> Result<Vec<LockRow>, 
 /// 01CO001 gave a bare "no slides that match").
 fn no_match(entry: &Entry, lock: &Lock, args: &Value, wanted: &[&str]) -> String {
     let rows = crate::slide_rows(entry, lock);
-    let mut cases: Vec<&str> = rows.iter().map(|r| r.lock.case.as_str()).collect();
+    let mut cases: Vec<&str> = rows
+        .iter()
+        .map(|r| r.lock.case.as_str())
+        .filter(|c| !c.is_empty())
+        .collect();
     cases.sort_unstable();
     cases.dedup();
     let asked: Vec<String> = ["filter", "where"]
@@ -185,7 +189,7 @@ fn no_match(entry: &Entry, lock: &Lock, args: &Value, wanted: &[&str]) -> String
     let example = |v: &[&str]| v.iter().take(3).copied().collect::<Vec<_>>().join(", ");
     let slides: Vec<&str> = rows.iter().map(|r| r.lock.slide.as_str()).collect();
     format!(
-        "{} has no slides that match {}. Its {} slides are in {} cases named like {} (slides like {}); \
+        "{} has no slides that match {}. Its {} slides are {}; \
          a word matches part of a case, slide, label or stain, and field:value matches a column exactly \
          (catalog.slides lists them)",
         entry.id,
@@ -195,9 +199,16 @@ fn no_match(entry: &Entry, lock: &Lock, args: &Value, wanted: &[&str]) -> String
             asked.join(" and ")
         },
         rows.len(),
-        cases.len(),
-        example(&cases),
-        example(&slides),
+        if cases.is_empty() {
+            format!("named like {}", example(&slides))
+        } else {
+            format!(
+                "in {} cases named like {} (slides like {})",
+                cases.len(),
+                example(&cases),
+                example(&slides)
+            )
+        },
     )
 }
 
@@ -246,7 +257,11 @@ pub fn plan_json(
     target: Value,
 ) -> Value {
     let (rows, skipped): (Vec<_>, Vec<_>) = picked.iter().partition(|r| crate::copies::opens(r));
-    let cases: BTreeSet<&str> = rows.iter().map(|r| r.case.as_str()).collect();
+    let cases: BTreeSet<&str> = rows
+        .iter()
+        .map(|r| r.case.as_str())
+        .filter(|c| !c.is_empty())
+        .collect();
     let mut datasets: BTreeMap<String, usize> = BTreeMap::new();
     for r in &rows {
         let n = dataset_name(&r.dataset);

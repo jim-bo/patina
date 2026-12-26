@@ -11,9 +11,12 @@ pub const USAGE: &str = "Usage: patina catalog <command> [options]
                              datasets matching every word and facet, such as
                              `search breast has:region-annotations licence:open`;
                              facets: loads, has, organ, stain, modality,
-                             licence, source, state; --facets also prints the
+                             licence, access, source, state; --facets also prints the
                              values with counts
   show ID                    one dataset: source, licence, terms, file rules
+  access ID                  whether you can read a dataset that needs your own
+                             account, and what to do if not. Uses the account
+                             connected in the app, else the token in HF_TOKEN
   resolve ID [-o FILE] [--against OLD]
                              list the source and write a lock file
                              (default ./ID@VERSION.lock.tsv); with --against,
@@ -220,6 +223,10 @@ fn run(args: &mut Vec<String>, config: Option<&Path>) -> Result<(), String> {
             let id = args.first().ok_or("show needs a dataset id")?;
             show(find(&entries, id)?);
             Ok(())
+        }
+        "access" => {
+            let id = args.first().ok_or("access needs a dataset id")?;
+            access(find(&entries, id)?)
         }
         "resolve" => {
             let out = take_opt(args, &["-o", "--out"]);
@@ -666,6 +673,35 @@ fn check_one(
     Ok(h)
 }
 
+/// Whether this person can read the dataset. An error when not, so that a
+/// script can stop there.
+fn access(e: &Entry) -> Result<(), String> {
+    if !e.needs_account() {
+        println!("{}: open to anyone", e.id);
+        return Ok(());
+    }
+    let repo = e
+        .account_repo()
+        .ok_or_else(|| format!("{}: Patina cannot sign in to its source yet", e.id))?;
+    let token = patina_slide::hf::token();
+    let access = match &token {
+        None => patina_slide::hf::Access::NoToken,
+        Some(t) => patina_slide::hf::check_access(repo, Some(t)),
+    };
+    if access == patina_slide::hf::Access::Granted {
+        println!("{}: {}", e.id, access.message());
+        return Ok(());
+    }
+    let mut why = format!("{}: {}\nterms: {}", e.id, access.message(), e.terms_url());
+    if token.is_none() {
+        why.push_str(&format!(
+            "\nnew token: {}\nor set HF_TOKEN",
+            patina_slide::hf::NEW_TOKEN_PAGE
+        ));
+    }
+    Err(why)
+}
+
 fn show(e: &Entry) {
     println!("{} {}: {}", e.id, e.version, e.title);
     println!("source     {}", e.source_url());
@@ -674,6 +710,12 @@ fn show(e: &Entry) {
         println!("           {}", e.licence_note);
     }
     println!("terms      {}", e.terms);
+    if e.needs_account() {
+        println!(
+            "access     your own account, once you accept the terms: {}",
+            e.terms_url()
+        );
+    }
     println!("homepage   {}", e.homepage);
     println!("citation   {}", e.citation);
     println!("holds      {} ({})", e.count_text(), gb(e.size_bytes));

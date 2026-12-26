@@ -129,7 +129,8 @@ impl Tag {
         if let Some(name) = patina_slide::locations::name_in(uri) {
             return Self::of_location(name);
         }
-        let public = patina_slide::is_stream_url(uri) || uri.starts_with("patina:");
+        let public = (patina_slide::is_stream_url(uri) && !patina_slide::is_account_url(uri))
+            || uri.starts_with("patina:");
         Tag {
             class: if public {
                 Class::Public

@@ -27,6 +27,8 @@ pub enum Facet {
     Modality,
     /// `open`, `non-commercial`, `not-stated` or `other`.
     Licence,
+    /// `open`, or `needs-access` when each person needs their own.
+    Access,
     /// Where the data lives, such as `aws`.
     Source,
     /// `loadable`, `verified` or `retired`.
@@ -34,13 +36,14 @@ pub enum Facet {
 }
 
 impl Facet {
-    pub const ALL: [Facet; 8] = [
+    pub const ALL: [Facet; 9] = [
         Facet::Loads,
         Facet::Has,
         Facet::Organ,
         Facet::Stain,
         Facet::Modality,
         Facet::Licence,
+        Facet::Access,
         Facet::Source,
         Facet::State,
     ];
@@ -54,6 +57,7 @@ impl Facet {
             Facet::Stain => "stain",
             Facet::Modality => "modality",
             Facet::Licence => "licence",
+            Facet::Access => "access",
             Facet::Source => "source",
             Facet::State => "state",
         }
@@ -68,6 +72,7 @@ impl Facet {
             Facet::Stain => "Stain",
             Facet::Modality => "Image type",
             Facet::Licence => "Licence",
+            Facet::Access => "Access",
             Facet::Source => "Source",
             Facet::State => "State",
         }
@@ -94,6 +99,7 @@ impl Facet {
             Facet::Stain => grouped(&e.stains, stain_group),
             Facet::Modality => grouped(&e.modalities, modality_group),
             Facet::Licence => vec![licence_class(&e.licence).to_owned()],
+            Facet::Access => vec![access(e).to_owned()],
             Facet::Source => vec![source(e).to_owned()],
             Facet::State => vec![e.state.clone()],
         }
@@ -157,6 +163,16 @@ pub fn licence_class(spdx: &str) -> &'static str {
         "open"
     } else {
         "other"
+    }
+}
+
+/// Who can read the slides: `open` for anyone, `needs-access` for people with
+/// an account at the source who accepted the dataset's terms.
+pub fn access(e: &Entry) -> &'static str {
+    if e.needs_account() {
+        "needs-access"
+    } else {
+        "open"
     }
 }
 

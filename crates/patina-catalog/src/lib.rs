@@ -150,8 +150,9 @@ pub struct Views {
 pub struct Source {
     /// `s3`, `idc` (Imaging Data Commons DICOM series, from a slide table)
     /// `zenodo` (the files of one record), `biostudies` (a study in the
-    /// BioImage Archive), `zip` (files inside archives) or `aspera` (packages
-    /// of the Cancer Imaging Archive, from a slide table). `gcs`, `https-list`, `gdc` and
+    /// BioImage Archive), `huggingface` (a dataset repository), `zip` (files
+    /// inside archives) or `aspera` (packages of the Cancer Imaging Archive,
+    /// from a slide table). `gcs`, `https-list`, `gdc` and
     /// the rest of the design are later steps.
     pub adapter: String,
     #[serde(default)]
@@ -183,6 +184,13 @@ pub struct Source {
     /// among its own (`wsi_file_paths_v02.json`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub list: String,
+    /// For `huggingface`: the dataset repository, `owner/name`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub repo: String,
+    /// For `huggingface`: the commit the files are read at, so that a slide
+    /// keeps its address when its publisher changes the repository.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub revision: String,
     /// For `zip`: the archives' addresses. Each file in them is had by
     /// itself, so the host must answer range requests.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -322,8 +330,17 @@ impl Entry {
                 return Err(format!("{}: unknown action {:?}", self.id, r.action));
             }
         }
-        if !["s3", "gcs", "idc", "zenodo", "biostudies", "zip", "aspera"]
-            .contains(&self.source.adapter.as_str())
+        if ![
+            "s3",
+            "gcs",
+            "idc",
+            "zenodo",
+            "biostudies",
+            "huggingface",
+            "zip",
+            "aspera",
+        ]
+        .contains(&self.source.adapter.as_str())
         {
             return Err(format!(
                 "{}: unknown adapter {:?}",
@@ -355,6 +372,22 @@ impl Entry {
                     self.id
                 ));
             }
+        }
+        let hf = self.source.adapter == "huggingface";
+        if hf
+            && !(patina_slide::hf::is_repo(&self.source.repo)
+                && patina_slide::hf::is_commit(&self.source.revision))
+        {
+            return Err(format!(
+                "{}: a huggingface source needs repo (owner/name) and revision (a full commit id)",
+                self.id
+            ));
+        }
+        if hf && self.source.anonymous != (self.terms == "none") {
+            return Err(format!(
+                "{}: a source with terms to accept has anonymous = false, and one without has not",
+                self.id
+            ));
         }
         let archives = &self.source.archives;
         if self.source.adapter == "zip"
@@ -388,6 +421,44 @@ impl Entry {
         Ok(())
     }
 
+    /// Whether each person needs access of their own: an account at the
+    /// source, with the dataset's terms accepted.
+    pub fn needs_account(&self) -> bool {
+        self.terms != "none"
+    }
+
+    /// The Hugging Face repository to ask whether a person has access, for
+    /// a dataset that needs it. Patina can sign in nowhere else yet.
+    pub fn account_repo(&self) -> Option<&str> {
+        (self.needs_account() && self.source.adapter == "huggingface")
+            .then_some(self.source.repo.as_str())
+    }
+
+    /// The page where a person reads and accepts the dataset's terms.
+    pub fn terms_url(&self) -> String {
+        match self.source.adapter.as_str() {
+            "huggingface" => patina_slide::hf::dataset_page(&self.source.repo),
+            _ => self.homepage.clone(),
+        }
+    }
+
+    /// Why this dataset cannot go on a server, if it cannot: one that does
+    /// not let each person connect their own account (`[slides]
+    /// own_accounts`).
+    pub fn server_refusal(&self) -> Option<String> {
+        let why = if self.needs_account() {
+            "each person needs their own access to this dataset, and slides on this server are open to everyone in the project"
+        } else if self.source.adapter == "huggingface" {
+            "servers do not read datasets from Hugging Face yet"
+        } else {
+            return None;
+        };
+        Some(format!(
+            "{}: {why}. Use it in the desktop app, in a project on your own computer, or on a server where each person connects their own account",
+            self.id
+        ))
+    }
+
     /// What the dataset holds, for people: "782 slides, 787 scan series".
     pub fn count_text(&self) -> String {
         let n = |n: u64, one: &str| match n {
@@ -414,6 +485,7 @@ impl Entry {
                 "https://www.ebi.ac.uk/biostudies/studies/{}",
                 self.source.record
             ),
+            "huggingface" => patina_slide::hf::dataset_page(&self.source.repo),
             "zip" => self
                 .source
                 .archives
@@ -438,6 +510,8 @@ impl Entry {
             "title": self.title,
             "licence": self.licence,
             "terms": self.terms,
+            "access": search::access(self),
+            "terms_url": self.needs_account().then(|| self.terms_url()),
             "modalities": self.modalities,
             "stains": self.stains,
             "slides": self.slides,

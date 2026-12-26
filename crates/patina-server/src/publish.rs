@@ -167,6 +167,7 @@ pub fn publishable(uri: &str, phi: &str, allowed_prefixes: &[String]) -> bool {
     }
     phi == patina_core::setup::PUBLIC_SOURCE
         && patina_slide::is_stream_url(uri)
+        && !patina_slide::is_account_url(uri)
         && (allowed_prefixes.is_empty() || allowed_prefixes.iter().any(|p| uri.starts_with(p)))
 }
 

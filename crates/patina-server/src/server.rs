@@ -250,10 +250,26 @@ pub struct Server {
     pub(crate) idc: crate::idc::IdcIndex,
     /// Thumbnails being made (`GET .../thumbnail`).
     pub(crate) thumbs: crate::regions::Thumbs,
+    /// People's own accounts elsewhere (`[slides] own_accounts`).
+    pub(crate) personal: Option<crate::personal::Personal>,
 }
 
-/// Open a slide by the URI a project stores: a file path, or a demo URI.
+/// Refuse a slide that is read with one person's own account, wherever what is
+/// read would reach others in the project ([`crate::personal`]).
+pub fn not_personal(uri: &str) -> Result<(), String> {
+    if patina_slide::is_account_url(uri) {
+        return Err(format!(
+            "{uri}: each person needs their own access to this dataset, so the server does not work on its slides for the whole project. Do this in the desktop app, in a project on your own computer"
+        ));
+    }
+    Ok(())
+}
+
+/// Open a slide by the URI a project stores: a file path, or a demo URI. For
+/// nobody in particular, so not one that needs a person's own account
+/// ([`Server::open_for`]).
 pub fn open_uri(uri: &str) -> patina_core::Result<Arc<dyn TileSource>> {
+    not_personal(uri).map_err(patina_core::PatinaError::Unsupported)?;
     match uri {
         DEMO_URI => Ok(Arc::new(SyntheticSource::demo())),
         DEMO_MULTIPLEX_URI => Ok(Arc::new(SyntheticSource::demo_multiplex())),
@@ -320,6 +336,8 @@ impl Server {
             .map_err(PatinaError::Backend)?
             .with_local_docs(cfg.docs_dir.is_some());
         check_sign_in_order(&cfg).map_err(PatinaError::Backend)?;
+        let personal = crate::personal::Personal::new(&cfg, !short_term.is_alone())
+            .map_err(PatinaError::Backend)?;
         let proxy = crate::limits::ProxySecret::from_config(&cfg).map_err(PatinaError::Backend)?;
         let machines = cfg.jobs.machines_token().map_err(PatinaError::Backend)?;
         crate::compute::check(&cfg.jobs.compute).map_err(PatinaError::Backend)?;
@@ -335,6 +353,7 @@ impl Server {
         let mut s = Self::with_db(cfg, db, contents, jobs, short_term, sso, site);
         s.access = access;
         s.proxy = proxy;
+        s.personal = personal;
         s.machines = machines;
         s.parts = crate::parts::Parts::new(stores.files());
         s.dicom.set(&s.cfg, stores.archive());
@@ -753,6 +772,7 @@ impl Server {
             dicom: Default::default(),
             idc: Default::default(),
             thumbs: Default::default(),
+            personal: None,
         };
         s.rescan_models();
         s
@@ -968,6 +988,9 @@ impl Server {
 
     /// May a member add this slide file? Admins may add anything readable.
     fn check_slide_path(&self, user: &User, uri: &str) -> ApiResult<()> {
+        if self.personal.is_none() {
+            not_personal(uri).map_err(ApiError::forbidden)?;
+        }
         // A catalog-only server takes public datasets alone, from anyone.
         if self.cfg.slides.sources == crate::limits::SlideSources::Catalog {
             return self
@@ -1208,6 +1231,10 @@ pub struct ServerInfo {
     /// published read-only snapshot): clients hide editing and analysis.
     #[serde(default)]
     pub read_only: bool,
+    /// The server takes slides that each person reads with their own Hugging
+    /// Face account (`[slides] own_accounts`).
+    #[serde(default)]
+    pub own_accounts: bool,
     /// The server is set up for patient data (`[server] phi_mode`).
     #[serde(default)]
     pub phi_mode: bool,
@@ -1291,6 +1318,7 @@ pub(crate) async fn server_info(State(st): St) -> Json<ServerInfo> {
             crate::limits::SlideSources::Catalog => "catalog".into(),
         },
         read_only: st.cfg.read_only,
+        own_accounts: st.personal.is_some(),
         phi_mode: st.cfg.phi_mode,
         agents: st.cfg.agents.name().into(),
         anonymous: false,
@@ -2537,7 +2565,7 @@ pub(crate) async fn add_slide(
     // and fill in what the file knows; a file another project already uses
     // is known from its image.
     let info = st
-        .known_info(&b.uri)
+        .info_for(&c.user, &b.uri)
         .await
         .map_err(|e| ApiError::bad(format!("cannot open {}: {e}", b.uri)))?;
     if b.pixel_size.is_none() {
@@ -2863,7 +2891,7 @@ pub(crate) async fn register_slides_all(
                 st.check_slide_path(&user, &path).map_err(|e| e.message)?;
             }
             let info = st
-                .known_info(&path)
+                .info_for(&user, &path)
                 .await
                 .map_err(|err| format!("cannot open {path}: {err}"))?;
             Ok(NewSlide {
@@ -3430,7 +3458,7 @@ pub(crate) async fn get_thumbnail(
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Response> {
     let (_, _, h) = st.visible(&c.user, &p).await?;
-    match crate::regions::thumbnail(&st, &h, &s).await? {
+    match crate::regions::thumbnail(&st, &c.user, &h, &s).await? {
         Some(png) => Ok(([(header::CONTENT_TYPE, "image/png")], png).into_response()),
         None => Err(ApiError::not_found("no thumbnail yet")),
     }
@@ -3455,6 +3483,9 @@ pub(crate) async fn set_thumbnail(
         return Err(ApiError::bad("thumbnails are PNG"));
     }
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    // Everyone in the project would see it.
+    let slide = h.store.get_slide(&p_id(&h), &s).await?;
+    crate::personal::not_for_everyone(&slide.uri)?;
     h.store.set_thumbnail(&p_id(&h), &s, &body).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -4079,7 +4110,7 @@ pub(crate) async fn slide_source(
 ) -> ApiResult<(String, Arc<dyn TileSource>)> {
     let (_, _, h) = st.visible(&c.user, p).await?;
     let slide = h.store.get_slide(&p_id(&h), &s.to_owned()).await?;
-    open_cached(st, slide.uri).await
+    st.open_for(&c.user, slide.uri).await
 }
 
 /// An image's source, if `c` may see it.
@@ -4100,7 +4131,7 @@ pub(crate) async fn image_source(
     }
     let c = c.ok_or_else(|| ApiError::unauthorized("sign in first"))?;
     let row = st.image_visible(&c.user, image).await?;
-    let (uri, source) = open_cached(st, row.uri).await?;
+    let (uri, source) = st.open_for(&c.user, row.uri).await?;
     Ok((uri, source, false))
 }
 
@@ -4616,6 +4647,12 @@ pub fn api(server: Arc<Server>) -> Router {
             get(crate::sso::device_page).post(crate::sso::device_post),
         )
         .route("/api/v1/me", get(me))
+        .route(
+            "/api/v1/me/hugging-face",
+            get(crate::personal::get_account)
+                .put(crate::personal::connect)
+                .delete(crate::personal::disconnect),
+        )
         .route("/api/v1/terms", get(get_terms))
         .route("/api/v1/terms/accept", post(accept_terms))
         .route("/api/v1/users", get(list_users).post(create_user))

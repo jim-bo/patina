@@ -74,6 +74,11 @@ fn main() -> eframe::Result {
         ));
     }
 
+    // Datasets that need the person's own account (never for `serve`).
+    if std::env::args().nth(1).as_deref() == Some("catalog") {
+        patina_app::hf_account::start(true);
+    }
+
     // `patina catalog add`: a public dataset into a server project.
     if std::env::args().nth(1).as_deref() == Some("catalog")
         && std::env::args().nth(2).as_deref() == Some("add")
