@@ -23,7 +23,8 @@ pub enum FetchError {
     Stopped,
     /// The connection failed or the source is down: later may work.
     Network(String),
-    /// Writing here failed: the disk is full, read-only or gone.
+    /// This computer can't take it yet: the disk is full, read-only or gone,
+    /// or a program the download needs is not installed.
     Disk(String),
     /// This file cannot be had as the lock describes it.
     File(String),

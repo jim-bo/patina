@@ -35,28 +35,36 @@ pub(crate) fn split(url: &str) -> Option<(String, &str, &str)> {
 }
 
 /// The public link to `package` on a dataset's page.
+///
+/// The archive writes these links in several ways (`/aspera/faspex/public/package`,
+/// `/aspera/faspex` or the bare host, some with more parameters after), so only
+/// the host and the part that names the package are taken from one.
 fn link_in(html: &str, package: &str) -> Option<String> {
-    const CONTEXT: &str = "context=";
     let b64 = base64::engine::general_purpose::GeneralPurpose::new(
         &base64::alphabet::STANDARD,
         base64::engine::GeneralPurposeConfig::new()
             .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
     );
-    html.split(['"', '\''])
-        .filter(|l| l.starts_with("https://") && l.contains("/aspera/faspex/"))
-        .find(|l| {
-            let Some(at) = l.find(CONTEXT) else {
-                return false;
-            };
-            let context = l[at + CONTEXT.len()..]
-                .replace("%3D", "=")
-                .replace("%3d", "=");
-            b64.decode(context)
-                .ok()
-                .and_then(|j| serde_json::from_slice::<serde_json::Value>(&j).ok())
-                .is_some_and(|j| j["package_id"] == package)
+    html.split(['"', '\'']).find_map(|l| {
+        let (host, rest) = l.strip_prefix("https://")?.split_once('/')?;
+        if !host.starts_with("faspex.") {
+            return None;
+        }
+        let context = rest
+            .split_once("context=")?
+            .1
+            .replace("%3D", "=")
+            .replace("%3d", "=");
+        let end = context
+            .find(|c: char| !c.is_ascii_alphanumeric() && !"+/=".contains(c))
+            .unwrap_or(context.len());
+        let context = &context[..end];
+        let names: serde_json::Value = serde_json::from_slice(&b64.decode(context).ok()?).ok()?;
+        (names["package_id"] == package).then(|| {
+            let context = context.replace('=', "%3D").replace('+', "%2B");
+            format!("https://{host}/aspera/faspex/public/package?context={context}")
         })
-        .map(|l| l.replace("&amp;", "&"))
+    })
 }
 
 /// Look up the public link to `package` on the dataset's `page`.
@@ -126,8 +134,7 @@ pub(crate) fn fetch(
     hold: &Path,
     w: Watch<'_>,
 ) -> Result<PathBuf, FetchError> {
-    // Worth another try later, once it is installed.
-    let ascli = find_ascli().ok_or_else(|| FetchError::Network(GET_ASCLI.into()))?;
+    let ascli = find_ascli().ok_or_else(|| FetchError::Disk(GET_ASCLI.into()))?;
     let link = link(page, package)?;
     receive(&ascli, &link, package, path, hold, w)
 }
@@ -292,27 +299,39 @@ mod tests {
         }
     }
 
-    /// A page with a link to each of two packages, as the archive writes it.
-    fn page() -> String {
-        let link = |id: &str| {
-            let c = base64::engine::general_purpose::STANDARD
-                .encode(format!(r#"{{"resource":"packages","package_id":"{id}"}}"#))
-                .replace('=', "%3D");
-            format!("https://f.example/aspera/faspex/public/package?context={c}")
-        };
-        format!(
-            r#"<a href="https://f.example/x">a</a><a href="{}">MRI</a><a href='{}'>slides</a>"#,
-            link("1048"),
-            link("1046")
-        )
-    }
-
+    /// The ways the archive's pages write a link, each to its own package.
     #[test]
     fn a_package_is_found_by_its_number() {
-        let l = link_in(&page(), "1046").unwrap();
-        assert!(l.starts_with("https://f.example/aspera/faspex/public/package?context="));
-        assert_ne!(Some(l), link_in(&page(), "1048"));
-        assert_eq!(link_in(&page(), "7"), None);
+        let link = |before: &str, id: &str, after: &str| {
+            let c = base64::engine::general_purpose::STANDARD.encode(format!(
+                "{{\"resource\":\"packages\",\"package_id\":\"{id}\"}}"
+            ));
+            format!("<a href=\"https://faspex.example{before}?context={c}{after}\">Download</a>")
+        };
+        let page = [
+            "<a href=\"https://faspex.example/x\">x</a>".to_owned(),
+            link("/aspera/faspex/public/package", "1048", "&redirected=true"),
+            link("/aspera/faspex", "1114", ""),
+            link("/", "1436", ""),
+        ]
+        .concat();
+        let mut found = std::collections::BTreeSet::new();
+        for id in ["1048", "1114", "1436"] {
+            let l = link_in(&page, id).unwrap();
+            assert!(
+                l.starts_with("https://faspex.example/aspera/faspex/public/package?context=ey"),
+                "{l}"
+            );
+            assert!(!l.contains("redirected"), "{l}");
+            found.insert(l);
+        }
+        assert_eq!(found.len(), 3);
+        assert_eq!(link_in(&page, "7"), None);
+        // Not from anywhere else.
+        assert_eq!(
+            link_in(&page.replace("//faspex.", "//other."), "1436"),
+            None
+        );
     }
 
     #[test]
