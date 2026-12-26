@@ -120,11 +120,16 @@ pub fn table(entry: &Entry) -> Result<Option<SlideTable>, String> {
         .map_err(|e| format!("{}: {name}: {e}", entry.id))
 }
 
-/// An `idc` entry's lock, from its table: one folder row per series.
-/// Slides stream; scans (rows whose `modality` is not `Slide`) are fetched
-/// whole when opened, as the slice viewer reads files.
+/// An `idc` or `aspera` entry's lock, from its table.
+///
+/// For `idc` there is one folder row per series. Slides stream; scans (rows
+/// whose `modality` is not `Slide`) are fetched whole when opened, as the
+/// slice viewer reads files. For `aspera` there is one row per file, which is
+/// always fetched whole.
 pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
-    let t = table(entry)?.ok_or_else(|| format!("{}: an idc entry needs a table", entry.id))?;
+    let t = table(entry)?.ok_or_else(|| format!("{}: this entry needs a table", entry.id))?;
+    let aspera = entry.source.adapter == "aspera";
+    let page = entry.homepage.trim_start_matches("https://");
     let bucket = if entry.source.bucket.is_empty() {
         "idc-open-data"
     } else {
@@ -145,20 +150,28 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
             s => s.to_owned(),
         };
         rows.push(LockRow {
-            key: format!("{series}/"),
+            key: if aspera {
+                series.to_owned()
+            } else {
+                format!("{series}/")
+            },
             url: match t.get(r, "bucket") {
+                _ if aspera => format!("aspera://{page}#{}/{series}", t.get(r, "package")),
                 "" => format!("s3://{bucket}/{series}/"),
                 other => format!("s3://{other}/{series}/"),
             },
             size,
-            checksum: String::new(),
+            checksum: match t.get(r, "md5") {
+                "" => String::new(),
+                m => format!("md5:{m}"),
+            },
             case: t.get(r, "case").to_owned(),
             slide: t.get(r, "slide").to_owned(),
             role: if scan { "series" } else { "slide" }.into(),
             dataset: t.get(r, "dataset").to_owned(),
             stain,
             licence: entry.licence.clone(),
-            action: if scan { "download" } else { "stream" }.into(),
+            action: if scan || aspera { "download" } else { "stream" }.into(),
         });
     }
     Ok(Lock {
@@ -166,10 +179,15 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
         version: entry.version.clone(),
         source: entry.source_url(),
         resolved: crate::resolve::now_rfc3339(),
-        checksums: format!(
-            "none: IDC series folders, sizes from listing each folder when {} was made",
-            entry.source.table
-        ),
+        checksums: if aspera {
+            let n = rows.iter().filter(|r| !r.checksum.is_empty()).count();
+            format!("md5 from the archive for {n} of {} files", rows.len())
+        } else {
+            format!(
+                "none: IDC series folders, sizes from listing each folder when {} was made",
+                entry.source.table
+            )
+        },
         rows,
     })
 }
@@ -199,10 +217,10 @@ mod tests {
     }
 
     #[test]
-    fn every_idc_entry_has_its_table() {
+    fn every_entry_with_a_table_agrees_with_it() {
         for e in crate::builtin()
             .iter()
-            .filter(|e| e.source.adapter == "idc")
+            .filter(|e| ["idc", "aspera"].contains(&e.source.adapter.as_str()))
         {
             let lock = resolve_table(e).unwrap();
             assert_eq!(lock.slide_totals().0 as u64, e.slides, "{}", e.id);

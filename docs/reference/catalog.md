@@ -668,7 +668,7 @@ state = "verified"              # loadable (default) | verified | retired
 retired = ""                    # for a retired entry: when and why (required then)
 
 [source]
-adapter = "s3"                  # or idc, zenodo, biostudies, huggingface, zip: see "Other sources"
+adapter = "s3"                  # or idc, zenodo, biostudies, huggingface, zip, aspera: see "Other sources"
 bucket = "camelyon-dataset"
 region = "us-east-1"
 prefix = "CAMELYON16/"
@@ -699,12 +699,39 @@ organs not in lower case, and a retired entry with no `retired` note.
 | `idc` | `collection`, `table` | The entry's slide table | None in the lock | Streams |
 | `zenodo` | `record` | A record's files | MD5 | Streams, if TIFF-based |
 | `biostudies` | `record`, `list` | The files named in one of a BioImage Archive study's own lists | None published; size only | Streams, if TIFF-based |
-| `huggingface` | `repo`, `revision`, `prefix` | A dataset repository's files at one commit | SHA-256 | Streams, if TIFF-based; [desktop app only](#datasets-that-need-your-own-account) |
+| `huggingface` | `repo`, `revision`, `prefix` | A dataset repository's files at one commit | SHA-256 | Streams, if TIFF-based; [with your own account](#datasets-that-need-your-own-account) |
 | `zip` | `archives` | The files inside zip archives | CRC-32 | From a local copy |
+| `aspera` | `table` | The entry's slide table | MD5, where the archive gives one | From a local copy |
 
 A slide in a zip archive is downloaded by itself: Patina reads the archive's
 table of contents, then only that slide. Two ACROBAT slides came out of a
 23 GB archive in 38 seconds. The host has to answer range requests.
+
+An `aspera` entry is one of the slide sets that the
+[Cancer Imaging Archive](https://www.cancerimagingarchive.net) sends only by
+IBM Aspera, a protocol of IBM's own that is not HTTP. Patina ships no IBM
+software. It runs IBM's open-source
+[`ascli`](https://github.com/IBM/aspera-cli) to fetch such a slide, so that
+has to be installed on the computer that keeps the copy:
+
+```sh
+gem install aspera-cli          # needs Ruby 3.2 or newer; on Windows: choco install aspera-cli
+ascli config transferd install  # the part that does the transfers, from IBM
+```
+
+Patina looks for `ascli` on the `PATH` and where Ruby puts it on a Mac or
+Linux; set `PATINA_ASCLI` to the program itself if it is somewhere else. No
+IBM or archive account is needed. The network has to allow outgoing
+connections on port 33001, TCP and UDP, which hospital networks often do not.
+A lock row's address names the dataset's page, the package and the path in it:
+`aspera://www.cancerimagingarchive.net/collection/sln-breast/#749/SLN-Breast/HobI16-053768896760.svs`.
+The public link to the package is read from that page for each download.
+The tables are made in two steps, the first where Aspera works:
+[`scripts/tcia-files.py`](https://github.com/jim-bo/patina/blob/main/scripts/tcia-files.py)
+lists the files with their sizes and MD5s, and
+[`scripts/make-tcia-tables.py`](https://github.com/jim-bo/patina/blob/main/scripts/make-tcia-tables.py)
+adds the patients from the archive's spreadsheets.
+
 patina.bio lists slides from `s3` and `idc` only.
 
 **States.** `loadable` resolves; `verified` means sample slides were opened

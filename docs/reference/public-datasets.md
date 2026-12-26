@@ -21,7 +21,8 @@ designs, with the same review step, content fingerprints and jobs. Each slide
 is then either **streamed in place** with HTTP range reads and a local block
 cache (OME-Zarr, DICOM WSI, tiled TIFF/SVS/OME-TIFF on S3, GCS, Zenodo and
 plain HTTPS), or **downloaded** into the person's own data folder when the
-source cannot serve ranges (zips, Kaggle, Synapse, Globus, Aspera). The
+source cannot serve ranges (zips, Kaggle, Synapse, Globus, Aspera; the catalog now has eleven
+of the Cancer Imaging Archive's Aspera sets, see [catalog](catalog.md)). The
 public datasets we import this way are also how the study templates of
 Phase 12e get learned. Of the sources surveyed, the largest open, CC BY,
 range-readable pool is the NCI Imaging Data Commons: 76,300 slide series

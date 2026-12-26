@@ -412,7 +412,7 @@ try {
           connected,
           name: connected ? "eve-hf" : undefined,
           token_page: "https://huggingface.co/settings/tokens/new",
-          datasets: [{ repo: "lab/slides", page: "https://huggingface.co/datasets/lab/slides", access: connected ? "granted" : "no_account", message: connected ? "You have access." : "Connect your account." }],
+          datasets: [{ repo: "lab/slides", page: "https://huggingface.co/datasets/lab/slides", access: connected ? "granted" : "no-token", message: connected ? "You have access." : "Connect your account." }],
         },
       });
     });

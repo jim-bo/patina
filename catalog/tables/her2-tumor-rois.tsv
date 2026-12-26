@@ -1,0 +1,279 @@
+# her2-tumor-rois, listed by scripts/tcia-files.py. series is the path in the package.
+series	case	slide	size	package	md5	dataset	stain
+Yale_HER2_cohort/SVS/Her2Neg_Case_01.svs	Her2Neg_Case_01	Her2Neg_Case_01	388764185	739	d41d8cd98f00b204e9800998ecf8427e	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_02.svs	Her2Neg_Case_02	Her2Neg_Case_02	106673589	739	8e021323da6c8a7ab2be1e611a16e0a6	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_03.svs	Her2Neg_Case_03	Her2Neg_Case_03	110490337	739	2d861d6b1117dd8fa0a312fa4d97c912	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_04.svs	Her2Neg_Case_04	Her2Neg_Case_04	352032107	739	c1433373d88ef9ebea88680143a9dc52	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_05.svs	Her2Neg_Case_05	Her2Neg_Case_05	46142023	739	11bdeb7a71ec638ffdcbdda1fdf02c98	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_06.svs	Her2Neg_Case_06	Her2Neg_Case_06	83868269	739	635b1631942f8696b09e6fc1225e9234	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_07.svs	Her2Neg_Case_07	Her2Neg_Case_07	130249333	739	6dc7e81415f253660d08e8310869b665	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_08.svs	Her2Neg_Case_08	Her2Neg_Case_08	93589021	739	d66fbbeaf948e2f0fb7ef40bff40d0f8	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_09.svs	Her2Neg_Case_09	Her2Neg_Case_09	239045885	739	35375cbd04b6782653e2855230858c4e	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_10.svs	Her2Neg_Case_10	Her2Neg_Case_10	104727401	739	80bb78cd7e529c0df82ee0de87efddfb	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_11.svs	Her2Neg_Case_11	Her2Neg_Case_11	181947989	739	96fddbe9a450f13762791ed440bb0e7c	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_12.svs	Her2Neg_Case_12	Her2Neg_Case_12	87057551	739	dfff4ae03f2b44a59321e2dd871dac5b	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_13.svs	Her2Neg_Case_13	Her2Neg_Case_13	100405549	739	5e5199e7ba4891dcc4d8bc144c74aef7	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_14.svs	Her2Neg_Case_14	Her2Neg_Case_14	94987519	739	f596cb387476f6997b6890d4aef5fb0d	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_15.svs	Her2Neg_Case_15	Her2Neg_Case_15	139954481	739	0aa0dbc66f97133b5189db25229384ba	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_16.svs	Her2Neg_Case_16	Her2Neg_Case_16	112209081	739	5826d9cc1101fa6ee996756c74327b48	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_17.svs	Her2Neg_Case_17	Her2Neg_Case_17	58764231	739	1d7f865fcbb04d11a5d87c4e9b0d6c29	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_18.svs	Her2Neg_Case_18	Her2Neg_Case_18	579707749	739	49251bba29c4061bdb5dc56b8f9ea65a	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_19.svs	Her2Neg_Case_19	Her2Neg_Case_19	77330677	739	f09d13b891534ac2becd87e6159529ba	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_20.svs	Her2Neg_Case_20	Her2Neg_Case_20	85333549	739	3576764edf310886d07b0e0c7e1fb10a	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_21.svs	Her2Neg_Case_21	Her2Neg_Case_21	69542867	739	5a437044a4cacc1d7a7a6cc5ae212371	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_22.svs	Her2Neg_Case_22	Her2Neg_Case_22	683620611	739	f59d12b0d7a4ef6e1b07a68c09658ac9	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_23.svs	Her2Neg_Case_23	Her2Neg_Case_23	182210943	739	23f172cbecc741f261087f10314702ad	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_24.svs	Her2Neg_Case_24	Her2Neg_Case_24	91311529	739	829febc74586feee79e8179145928093	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_25.svs	Her2Neg_Case_25	Her2Neg_Case_25	87265159	739	35ccf7f826db665c882cd440909cc777	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_26.svs	Her2Neg_Case_26	Her2Neg_Case_26	105795433	739	0709400aa6dea8b955a36967b9b2225c	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_27.svs	Her2Neg_Case_27	Her2Neg_Case_27	69506969	739	906655e439ba91cc10f524fa651fea03	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_28.svs	Her2Neg_Case_28	Her2Neg_Case_28	21967821	739	5ca7c5c37ae67500548d7b4da3011895	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_29.svs	Her2Neg_Case_29	Her2Neg_Case_29	95792291	739	99a6aac3be734f4f844e6fb1d21aaa91	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_30.svs	Her2Neg_Case_30	Her2Neg_Case_30	452463819	739	d0eb7f3e00c51f783522b2653cddd12e	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_31.svs	Her2Neg_Case_31	Her2Neg_Case_31	44451461	739	62d95ced8d3ae9cf5e28684e6a3768a8	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_32.svs	Her2Neg_Case_32	Her2Neg_Case_32	151221643	739	79e5cd851a8f113cb3218b077079796a	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_33.svs	Her2Neg_Case_33	Her2Neg_Case_33	78117961	739	da88fb75a838ecac90c4740bda1505bb	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_34.svs	Her2Neg_Case_34	Her2Neg_Case_34	40924043	739	e555f0cabd6f034e337952a2357820d5	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_35.svs	Her2Neg_Case_35	Her2Neg_Case_35	62396353	739	d2906619d9089daee40051c29931c9e7	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_36.svs	Her2Neg_Case_36	Her2Neg_Case_36	54253125	739	137314aadddd3e0eb44b94dc61a77054	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_37.svs	Her2Neg_Case_37	Her2Neg_Case_37	257662393	739	516b741c18137e1520ea8c98ce405ad4	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_38.svs	Her2Neg_Case_38	Her2Neg_Case_38	148043001	739	7dd0c5f7cb2278bc00ba10df14f9de44	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_39.svs	Her2Neg_Case_39	Her2Neg_Case_39	227007957	739	f545ded7730142a1a54c7205657a9071	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_40.svs	Her2Neg_Case_40	Her2Neg_Case_40	119171493	739	57c25d7002dac5950c69b6772ead9db9	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_41.svs	Her2Neg_Case_41	Her2Neg_Case_41	65171529	739	39fffdf58d95f1db566965ea01564160	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_42.svs	Her2Neg_Case_42	Her2Neg_Case_42	49752357	739	3f7dcff87d4c54aa450d0340f898d6b3	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_43.svs	Her2Neg_Case_43	Her2Neg_Case_43	114450929	739	9ff0dabc324048a6a5a983c9b4d4a491	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_44.svs	Her2Neg_Case_44	Her2Neg_Case_44	86870469	739	96438bcdb6180dbcc9d58d140e61dd8c	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_45.svs	Her2Neg_Case_45	Her2Neg_Case_45	66975647	739	0cca5aa6e531cbce23ecee035daa20ec	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_46.svs	Her2Neg_Case_46	Her2Neg_Case_46	61085771	739	0af7c2dc02590fead39331de5882672b	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_47.svs	Her2Neg_Case_47	Her2Neg_Case_47	480578595	739	b84e89a6d60cd2689afff0400ecf5750	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_48.svs	Her2Neg_Case_48	Her2Neg_Case_48	82370593	739	6f7c5c6b8be2eac1c954de953610d07b	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_49.svs	Her2Neg_Case_49	Her2Neg_Case_49	304193587	739	047f4eb4a2ea62482e1b3473821927b6	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_50.svs	Her2Neg_Case_50	Her2Neg_Case_50	66264159	739	a541b570c309100926dc88e6f7ba4330	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_51.svs	Her2Neg_Case_51	Her2Neg_Case_51	116652157	739	4343669371b9c687d0bf11d30c73df3b	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_52.svs	Her2Neg_Case_52	Her2Neg_Case_52	158945381	739	ceed48d9d0cf2ca06aa9e51180546bec	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_53.svs	Her2Neg_Case_53	Her2Neg_Case_53	85623771	739	a1499e3e36b1e5cb0b336e2d10b2e49f	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_54.svs	Her2Neg_Case_54	Her2Neg_Case_54	92511359	739	143ef2ba8d95724faf9b02385fd3c89a	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_55.svs	Her2Neg_Case_55	Her2Neg_Case_55	268199027	739	1470501519413ef979e353fb70794ad8	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_56.svs	Her2Neg_Case_56	Her2Neg_Case_56	220763835	739	a359f392b780df7fa0403bce178cff75	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_57.svs	Her2Neg_Case_57	Her2Neg_Case_57	136712335	739	72b26b430ad13d85c7acca11641b2a72	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_58.svs	Her2Neg_Case_58	Her2Neg_Case_58	127207811	739	bd26d45547631b19f953762e9d49d6a6	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_59.svs	Her2Neg_Case_59	Her2Neg_Case_59	58311969	739	e7e7c7c9c4fc4e850e9523ef97d30d70	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_60.svs	Her2Neg_Case_60	Her2Neg_Case_60	187108607	739	4fb26ea864cbfc8e1e384b123163f704	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_61.svs	Her2Neg_Case_61	Her2Neg_Case_61	163644667	739	7cfe6f9ea976615d710ee9314e55cd5d	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_62.svs	Her2Neg_Case_62	Her2Neg_Case_62	88363783	739	f5383e5b7fe11dfd5d7cafc941174e70	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_63.svs	Her2Neg_Case_63	Her2Neg_Case_63	60384637	739	9a0310174d4133ff437c47b1e5bca951	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_64.svs	Her2Neg_Case_64	Her2Neg_Case_64	236175657	739	8bbdcf57cb673aa9a7ae331f430c35eb	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_65.svs	Her2Neg_Case_65	Her2Neg_Case_65	27928097	739	6d48fd8d0e39eca1aa978b8bc131054b	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_66.svs	Her2Neg_Case_66	Her2Neg_Case_66	238481921	739	5a80848ee24fc0b4242873688db2a1a8	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_67.svs	Her2Neg_Case_67	Her2Neg_Case_67	124671513	739	13c2dff51a62b7d849e09a6ff165f127	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_68.svs	Her2Neg_Case_68	Her2Neg_Case_68	132830327	739	8f262bc6d8b92c728d61c5c3b8ffdf9a	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_69.svs	Her2Neg_Case_69	Her2Neg_Case_69	148647999	739	d0adc584351183aee58b3e9342b5e86f	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_70.svs	Her2Neg_Case_70	Her2Neg_Case_70	80701013	739	5239ef455583b6b5f112984f57c979e5	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_71.svs	Her2Neg_Case_71	Her2Neg_Case_71	324310655	739	3e43e215146b855b3d9cbf83487f2f34	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_72.svs	Her2Neg_Case_72	Her2Neg_Case_72	112763043	739	66bd774b94ed1727fdf724d36108687e	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_73.svs	Her2Neg_Case_73	Her2Neg_Case_73	61673221	739	adae8e6a1bd6d615cf9c64bee5bff645	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_74.svs	Her2Neg_Case_74	Her2Neg_Case_74	111670077	739	b98952ed2d6f2cc36e4e2a014e1cb3d9	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_75.svs	Her2Neg_Case_75	Her2Neg_Case_75	429167933	739	4ac713420da014f7ce472885937da975	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_76.svs	Her2Neg_Case_76	Her2Neg_Case_76	234874069	739	57d966c4fbc1e6f707fe6374c55b597b	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_77.svs	Her2Neg_Case_77	Her2Neg_Case_77	116959975	739	b9d03cf7f5a66d537379cb138d820e54	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_78.svs	Her2Neg_Case_78	Her2Neg_Case_78	112524223	739	f31e1fbabf2dbdf014e1a6d868e32317	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_79.svs	Her2Neg_Case_79	Her2Neg_Case_79	45408675	739	773328cb2ac231c3b4927a08813ec522	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_80.svs	Her2Neg_Case_80	Her2Neg_Case_80	79535703	739	da6e969d8d040637b48b0641974a1908	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_81.svs	Her2Neg_Case_81	Her2Neg_Case_81	75382657	739	b539d7af1d1e11d44b9399336a87c1c4	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_82.svs	Her2Neg_Case_82	Her2Neg_Case_82	49682547	739	52bb522fe7d649a052f49cb43a9f1fbf	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_83.svs	Her2Neg_Case_83	Her2Neg_Case_83	312378827	739	fbd9bd1a51ee4015552f68b6cc9594cc	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_84.svs	Her2Neg_Case_84	Her2Neg_Case_84	65922547	739	6cc03f6177818d6284f31cb0a79acb86	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_85.svs	Her2Neg_Case_85	Her2Neg_Case_85	511377531	739	9915b28fa7f6abc0cf10074242e1a597	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_86.svs	Her2Neg_Case_86	Her2Neg_Case_86	102449469	739	1b433a0d9cb3d80e38f2cc2b08b47d88	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_87.svs	Her2Neg_Case_87	Her2Neg_Case_87	217148929	739	519554f65a50bcf74c4267d1529e5132	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_88.svs	Her2Neg_Case_88	Her2Neg_Case_88	235213365	739	8500101721751454e4f3e16d387d9b9e	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_89.svs	Her2Neg_Case_89	Her2Neg_Case_89	236002257	739	37b035287247cae6d67b80984bb5960e	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_90.svs	Her2Neg_Case_90	Her2Neg_Case_90	133872665	739	f8aa883927d368666b00f2c8c48c9ed9	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_91.svs	Her2Neg_Case_91	Her2Neg_Case_91	108188917	739	c922e062ecc54c2be5ef393d1e2804f1	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_92.svs	Her2Neg_Case_92	Her2Neg_Case_92	109506257	739	ebf6ab94345a55d9d8aeb5ba9a678158	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_93.svs	Her2Neg_Case_93	Her2Neg_Case_93	118957647	739	45689e64282a30bb1d6a0739e8a92e7f	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_94.svs	Her2Neg_Case_94	Her2Neg_Case_94	96218681	739	9380d7ceabc7f357874f4456ce51bc2a	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_95.svs	Her2Neg_Case_95	Her2Neg_Case_95	131322997	739	e5516d74efef710fd139126f6f46c808	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_96.svs	Her2Neg_Case_96	Her2Neg_Case_96	168585285	739	a8dd90ff41d209aa13b6d23c7503a885	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_97.svs	Her2Neg_Case_97	Her2Neg_Case_97	68402827	739	a10afce2943494356075f68e359625d9	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_98.svs	Her2Neg_Case_98	Her2Neg_Case_98	43607409	739	a021c27f016f205f7d2fdf9d95278c00	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_99.svs	Her2Neg_Case_99	Her2Neg_Case_99	101251537	739	cc920354c03f37f38a1255dc769207dd	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_01.svs	Her2Pos_Case_01	Her2Pos_Case_01	77135475	739	e4d3fde09d164eabbd2dd2dbccc80746	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_02.svs	Her2Pos_Case_02	Her2Pos_Case_02	114530317	739	987c6daac723807c237a9011b8c7f2f2	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_03.svs	Her2Pos_Case_03	Her2Pos_Case_03	90555129	739	4a77905b37c18ba4200209cf1d745e32	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_04.svs	Her2Pos_Case_04	Her2Pos_Case_04	64517039	739	74808b66593546ab1bdbf3c39c0818f6	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_05.svs	Her2Pos_Case_05	Her2Pos_Case_05	91886469	739	ef97772b1e18c75220e7ea59657a8cbd	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_06.svs	Her2Pos_Case_06	Her2Pos_Case_06	518835271	739	53bb4dff382dc301f139dbca994a4e0d	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_07.svs	Her2Pos_Case_07	Her2Pos_Case_07	135508291	739	15a0d5418a457b52a0d1f49b9d31b8af	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_08.svs	Her2Pos_Case_08	Her2Pos_Case_08	80516397	739	aa431301c27a0ad3dc84eb3f99f4c4d8	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_09.svs	Her2Pos_Case_09	Her2Pos_Case_09	157572527	739	9b3204323335846225a5df5118d97f9a	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_10.svs	Her2Pos_Case_10	Her2Pos_Case_10	710549887	739	ae841fbff845753ee8d86df19b4df1ad	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_11.svs	Her2Pos_Case_11	Her2Pos_Case_11	148686991	739	67b9dee3f2f369a04426fd243eb5979d	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_12.svs	Her2Pos_Case_12	Her2Pos_Case_12	83777627	739	ca7ee6dfe65f2e7a5ed686abf42463c6	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_13.svs	Her2Pos_Case_13	Her2Pos_Case_13	149976895	739	56f7d1c654e0fc641d723680a9b51339	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_14.svs	Her2Pos_Case_14	Her2Pos_Case_14	25796445	739	3548b8cb938fe741947614d3263697d6	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_15.svs	Her2Pos_Case_15	Her2Pos_Case_15	92885299	739	9089787bbb4d0f08ce94539de2c11467	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_16.svs	Her2Pos_Case_16	Her2Pos_Case_16	115690119	739	5a7523a4ca9c0fa0e2e72dd034874780	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_17.svs	Her2Pos_Case_17	Her2Pos_Case_17	93476549	739	b921ee6d50c2b8defe3e6302b0f05cfd	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_18.svs	Her2Pos_Case_18	Her2Pos_Case_18	59968287	739	184e18f69264e01cd5fe8d3b2e933b2b	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_19.svs	Her2Pos_Case_19	Her2Pos_Case_19	118075851	739	2721e4b45c896151c33deea41c128057	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_20.svs	Her2Pos_Case_20	Her2Pos_Case_20	142979169	739	8a04cea9b3dc152a62984445133203a4	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_21.svs	Her2Pos_Case_21	Her2Pos_Case_21	114567527	739	5abb6f816119459d679da7639c3049ac	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_23.svs	Her2Pos_Case_23	Her2Pos_Case_23	70916239	739	bb1b38f9ced7023859be54693eb09a26	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_24.svs	Her2Pos_Case_24	Her2Pos_Case_24	88267817	739	0bac191bdf6eda5cce2da7075603d519	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_25.svs	Her2Pos_Case_25	Her2Pos_Case_25	128103653	739	901bb21defa55509c9b4f24bcbfb36e4	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_26.svs	Her2Pos_Case_26	Her2Pos_Case_26	181627245	739	3c58579fbfc8f5823f5d3a64b83bd43e	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_27.svs	Her2Pos_Case_27	Her2Pos_Case_27	52854831	739	638353ac00ab4effccd5793b1e3ef3a2	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_28.svs	Her2Pos_Case_28	Her2Pos_Case_28	116366069	739	d063643b25491e0f63012f123a020c1a	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_29.svs	Her2Pos_Case_29	Her2Pos_Case_29	104993929	739	f5077785eda2db3379a326c2eb4f11df	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_30.svs	Her2Pos_Case_30	Her2Pos_Case_30	58017551	739	ae015a1ebe2fde51ab1930369bf67314	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_31.svs	Her2Pos_Case_31	Her2Pos_Case_31	35416907	739	6152b539bb3122b5e051bd8c1f6789e9	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_32.svs	Her2Pos_Case_32	Her2Pos_Case_32	127699197	739	4b97b51ea40629e0bcfff8228b12f5a3	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_33.svs	Her2Pos_Case_33	Her2Pos_Case_33	106751983	739	d41948bc50589a4dac8b59b0a77607e2	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_34.svs	Her2Pos_Case_34	Her2Pos_Case_34	106246567	739	61987db819acdea2b148b13335bd57bf	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_35.svs	Her2Pos_Case_35	Her2Pos_Case_35	50136015	739	ad8c119a9f2403dd3ed1cba3fa189fbe	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_36.svs	Her2Pos_Case_36	Her2Pos_Case_36	633577011	739	1e0c8d39e1606eff1e0e2b0bcb239582	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_37.svs	Her2Pos_Case_37	Her2Pos_Case_37	863532199	739	4eb07bffded31f380eeefd98dda9b3bd	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_38.svs	Her2Pos_Case_38	Her2Pos_Case_38	175866121	739	2735945954c17663a33e988f6e2848ce	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_39.svs	Her2Pos_Case_39	Her2Pos_Case_39	65843631	739	51ad7fb07947ec60b23828dd28fa5f2c	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_40.svs	Her2Pos_Case_40	Her2Pos_Case_40	212781951	739	903c5a4d42d170f44dbf27ca30500b6b	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_41.svs	Her2Pos_Case_41	Her2Pos_Case_41	163039369	739	74142fd1435bcbbedfeca3e7c29831f6	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_42.svs	Her2Pos_Case_42	Her2Pos_Case_42	195089981	739	3b050bf5245e7cd1a76063f65dc69f2e	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_43.svs	Her2Pos_Case_43	Her2Pos_Case_43	58190843	739	09bdbe2578b106d106196b5dd5d5fc78	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_44.svs	Her2Pos_Case_44	Her2Pos_Case_44	116633909	739	ca535ff2ed249267dd75868da54f0876	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_45.svs	Her2Pos_Case_45	Her2Pos_Case_45	98648005	739	bedab54a36ba840e426dc064fa924576	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_46.svs	Her2Pos_Case_46	Her2Pos_Case_46	193382351	739	c11bd58de8a1c71ca044331d6cf4e9a2	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_47.svs	Her2Pos_Case_47	Her2Pos_Case_47	109508623	739	166ac9b1ebb66e3e9635f07a8eb4552a	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_48.svs	Her2Pos_Case_48	Her2Pos_Case_48	78757353	739	6fcf1e3a7c6c1f4cd1464d3600e15edd	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_49.svs	Her2Pos_Case_49	Her2Pos_Case_49	219003003	739	bdf71ae28118627d5e2d1e6847ebb1ca	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_50.svs	Her2Pos_Case_50	Her2Pos_Case_50	48462067	739	88661e2e7637d6bfba329adb32d7de1a	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_51.svs	Her2Pos_Case_51	Her2Pos_Case_51	130301519	739	8a4e15302279e023dfe8539b3f17c898	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_52.svs	Her2Pos_Case_52	Her2Pos_Case_52	112115513	739	407be64089050ebff599a55f3f01cd40	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_53.svs	Her2Pos_Case_53	Her2Pos_Case_53	506929697	739	68f988cb751e8b4a4335dc0dd956e632	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_54.svs	Her2Pos_Case_54	Her2Pos_Case_54	129868491	739	74723608824b66049c51c0372baa1c7a	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_55.svs	Her2Pos_Case_55	Her2Pos_Case_55	28756229	739	e990594b974931bd177c5bc14b9529d1	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_56.svs	Her2Pos_Case_56	Her2Pos_Case_56	85471717	739	38f82e0897f7645e736ccc6223ad11e9	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_57.svs	Her2Pos_Case_57	Her2Pos_Case_57	45285187	739	957a59213f33d1cedf0e8f0a0fb7a6c4	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_58.svs	Her2Pos_Case_58	Her2Pos_Case_58	184037529	739	c1d9661dd3487cba4bef4fd12e453c0b	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_59.svs	Her2Pos_Case_59	Her2Pos_Case_59	67874733	739	9b7ff0390e4d642bae93f711af80c8ad	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_60.svs	Her2Pos_Case_60	Her2Pos_Case_60	82502307	739	5613af18c374ced517e1fed50c369237	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_61.svs	Her2Pos_Case_61	Her2Pos_Case_61	109951063	739	7881ab229d01c14e09594b620c7dfdd8	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_62.svs	Her2Pos_Case_62	Her2Pos_Case_62	78743903	739	4a78b28d9c73c66adc28eba2ec932b32	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_63.svs	Her2Pos_Case_63	Her2Pos_Case_63	439935825	739	7bda6f7934d8d6579b2f1ff990233045	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_64.svs	Her2Pos_Case_64	Her2Pos_Case_64	41332639	739	228f6114342c75c1f102d6bcf1693ba0	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_65.svs	Her2Pos_Case_65	Her2Pos_Case_65	65130233	739	552ec56c22e7140a83e7bb2732459ded	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_66.svs	Her2Pos_Case_66	Her2Pos_Case_66	120091651	739	868ee2e6fc73e8d4d8b6de31480921cc	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_67.svs	Her2Pos_Case_67	Her2Pos_Case_67	62782427	739	a662dc4790c28ddf90bb08de3ba7389a	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_68.svs	Her2Pos_Case_68	Her2Pos_Case_68	150288837	739	e385352f05bc4a2fc83e40e54e57641f	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_69.svs	Her2Pos_Case_69	Her2Pos_Case_69	141538329	739	ae5035623cad52052b094972fe515e02	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_70.svs	Her2Pos_Case_70	Her2Pos_Case_70	77691549	739	a8432cf3ce3f851eef91ed211de99d0d	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_71.svs	Her2Pos_Case_71	Her2Pos_Case_71	69514755	739	fdc711a6d19a92eff247b419d5fd3db5	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_72.svs	Her2Pos_Case_72	Her2Pos_Case_72	112862709	739	25b497a5622cf059dd66bc9f29c89ccf	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_73.svs	Her2Pos_Case_73	Her2Pos_Case_73	413331535	739	c60efd32a56c23d532c854d2ba68f18c	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_74.svs	Her2Pos_Case_74	Her2Pos_Case_74	96400141	739	bc3f7c7f5b53f4f63c1b57931d65db5e	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_75.svs	Her2Pos_Case_75	Her2Pos_Case_75	78830091	739	ee83238443a52b2d51d8194fc9d7e992	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_76.svs	Her2Pos_Case_76	Her2Pos_Case_76	144337379	739	c1f1e734f4226ed50fc0007a4cf28ad4	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_77.svs	Her2Pos_Case_77	Her2Pos_Case_77	186211301	739	06850aceda387f2003e5a23d0afc98e3	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_78.svs	Her2Pos_Case_78	Her2Pos_Case_78	94206777	739	5bcbeb6aea3ded86572f759edeac3512	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_79.svs	Her2Pos_Case_79	Her2Pos_Case_79	104739751	739	89b3d18d907b6defef3d86d1ac333579	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_80.svs	Her2Pos_Case_80	Her2Pos_Case_80	149145491	739	71071f7b81ae67795a0e1dc2eefe4b72	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_81.svs	Her2Pos_Case_81	Her2Pos_Case_81	448955025	739	e58bc520e9678a4fe2daedea18d40e3a	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_82.svs	Her2Pos_Case_82	Her2Pos_Case_82	123398993	739	bef2dbd75ac498abf3993496994fb838	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_83.svs	Her2Pos_Case_83	Her2Pos_Case_83	36519181	739	281db2de2877376f68d5a2e6936a723d	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_84.svs	Her2Pos_Case_84	Her2Pos_Case_84	104227517	739	a6c73ac7d4b0aba87e57c1d066069ded	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_85.svs	Her2Pos_Case_85	Her2Pos_Case_85	99198575	739	e4468905978f53af7e8393e72ce05721	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_86.svs	Her2Pos_Case_86	Her2Pos_Case_86	117621963	739	4c274e4bd6f879440a570edf3034fcc1	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_87.svs	Her2Pos_Case_87	Her2Pos_Case_87	31302513	739	f3f41c7f7d0469db418090054f8e7156	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_88.svs	Her2Pos_Case_88	Her2Pos_Case_88	325538493	739	9d7282be9b9b4ffda008f646f659b1f0	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_89.svs	Her2Pos_Case_89	Her2Pos_Case_89	138241609	739	60da5e429f68c9dcb2fe0bcb9afac528	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_90.svs	Her2Pos_Case_90	Her2Pos_Case_90	90921435	739	a3cddbb79da6b10ea3c6f4bc8a5d6703	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_91.svs	Her2Pos_Case_91	Her2Pos_Case_91	50336095	739	5ad7c2d42aee12dc68fa3c89ab52646a	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_92.svs	Her2Pos_Case_92	Her2Pos_Case_92	52986161	739	ce5fba05a5bdf41bb2eb1c69bfa1ffe2	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_93.svs	Her2Pos_Case_93	Her2Pos_Case_93	155657311	739	380296d4d60a7d1c5f87a3cff4abc0a9	HER2 positive	H&E
+Yale_HER2_cohort/SVS/Her2Pos_Case_94.svs	Her2Pos_Case_94	Her2Pos_Case_94	82582745	739	699c628026bea9868a43ae94c4396c5e	HER2 positive	H&E
+Yale_trastuzumab_response_cohort/SVS/O09-03495.svs	O09-03495	O09-03495	149648137	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/O10-12717.svs	O10-12717	O10-12717	188253695	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/O14-02301.svs	O14-02301	O14-02301	47540765	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/O16-11870.svs	O16-11870	O16-11870	115089961	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/O16-18464.svs	O16-18464	O16-18464	117044707	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/O17-01529.svs	O17-01529	O17-01529	108962403	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/O18-12772.svs	O18-12772	O18-12772	89201425	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S08-31466.svs	S08-31466	S08-31466	44714639	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S09-15833.svs	S09-15833	S09-15833	156162721	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S09-19750.svs	S09-19750	S09-19750	172527781	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S10-00647.svs	S10-00647	S10-00647	72233437	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S10-09633.svs	S10-09633	S10-09633	136844769	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S11-15267.svs	S11-15267	S11-15267	88021801	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S11-24835.svs	S11-24835	S11-24835	106108063	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S12-07776.svs	S12-07776	S12-07776	48516235	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S12-22754.svs	S12-22754	S12-22754	170093955	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S12-28303.svs	S12-28303	S12-28303	153402159	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S12-35886.svs	S12-35886	S12-35886	112457137	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S13-07627.svs	S13-07627	S13-07627	82528927	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S13-08586.svs	S13-08586	S13-08586	602569193	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S13-11381.svs	S13-11381	S13-11381	51165287	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S13-15979.svs	S13-15979	S13-15979	140918301	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S13-31494.svs	S13-31494	S13-31494	123428843	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S13-33035.svs	S13-33035	S13-33035	103714907	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S14-01774.svs	S14-01774	S14-01774	51080699	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S14-04504.svs	S14-04504	S14-04504	41579983	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S14-12226.svs	S14-12226	S14-12226	338581705	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S14-12770.svs	S14-12770	S14-12770	163755369	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S14-12928.svs	S14-12928	S14-12928	189408401	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S14-13440.svs	S14-13440	S14-13440	111861217	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S14-13994.svs	S14-13994	S14-13994	243388241	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S14-15197.svs	S14-15197	S14-15197	83297349	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S14-16118.svs	S14-16118	S14-16118	175242477	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-00942.svs	S15-00942	S15-00942	158860251	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-02790.svs	S15-02790	S15-02790	91800889	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-03056.svs	S15-03056	S15-03056	49498441	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-05781.svs	S15-05781	S15-05781	82162357	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-05979.svs	S15-05979	S15-05979	106012345	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-06857.svs	S15-06857	S15-06857	29755637	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-10140.svs	S15-10140	S15-10140	83934173	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-12411.svs	S15-12411	S15-12411	214886737	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-12838.svs	S15-12838	S15-12838	196080881	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-13623.svs	S15-13623	S15-13623	168049617	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-14834.svs	S15-14834	S15-14834	106951759	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-15318.svs	S15-15318	S15-15318	121502631	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-20350.svs	S15-20350	S15-20350	125296947	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-27036.svs	S15-27036	S15-27036	196397901	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S15-28568.svs	S15-28568	S15-28568	125232013	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-00356.svs	S16-00356	S16-00356	159872899	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-01567.svs	S16-01567	S16-01567	149613603	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-06544.svs	S16-06544	S16-06544	120783969	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-08071.svs	S16-08071	S16-08071	117071527	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-11632.svs	S16-11632	S16-11632	141791715	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-12501.svs	S16-12501	S16-12501	109229635	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-19596.svs	S16-19596	S16-19596	174241407	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-20727.svs	S16-20727	S16-20727	152589871	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-23506.svs	S16-23506	S16-23506	77051683	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-28041.svs	S16-28041	S16-28041	205323841	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-28729.svs	S16-28729	S16-28729	49005249	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-29941.svs	S16-29941	S16-29941	123742251	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-30001.svs	S16-30001	S16-30001	124728503	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-30545.svs	S16-30545	S16-30545	98246239	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S16-32975.svs	S16-32975	S16-32975	84243407	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S17-00215.svs	S17-00215	S17-00215	79803697	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S17-00970.svs	S17-00970	S17-00970	118928359	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S17-08236.svs	S17-08236	S17-08236	66497291	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S17-08865.svs	S17-08865	S17-08865	56865759	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S17-08918.svs	S17-08918	S17-08918	112535819	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S17-14190.svs	S17-14190	S17-14190	124859861	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S17-14334.svs	S17-14334	S17-14334	75322081	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S17-20728.svs	S17-20728	S17-20728	94572591	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S17-22163.svs	S17-22163	S17-22163	281379945	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-03825.svs	S18-03825	S18-03825	158924271	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-03934.svs	S18-03934	S18-03934	149830279	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-05363.svs	S18-05363	S18-05363	57977809	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-09519.svs	S18-09519	S18-09519	45495523	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-10074.svs	S18-10074	S18-10074	137670805	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-12553.svs	S18-12553	S18-12553	182682033	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-15441.svs	S18-15441	S18-15441	110221405	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-18704.svs	S18-18704	S18-18704	154901165	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-25097.svs	S18-25097	S18-25097	174917627	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-27506.svs	S18-27506	S18-27506	101334819	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-30424.svs	S18-30424	S18-30424	101780409	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-31022.svs	S18-31022	S18-31022	101098861	739		trastuzumab response	H&E
+Yale_trastuzumab_response_cohort/SVS/S18-32412.svs	S18-32412	S18-32412	230599555	739		trastuzumab response	H&E

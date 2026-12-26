@@ -1,0 +1,21 @@
+# Checked 2026-12-26 against the archive's listing and spreadsheets. slides,
+# size_bytes and the table are written by scripts/make-tcia-tables.py.
+schema = 1
+id = "aurora-metastatic-breast"
+version = "2026-12-26"
+title = "AURORA US: primary breast cancers and their metastases"
+homepage = "https://www.cancerimagingarchive.net/collection/aurora-metastatic-breast-multiomics/"
+citation = "https://doi.org/10.7937/5qab-rb15"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 225
+size_bytes = 98471908302
+description = "Primary tumours, metastases from many organs and adjacent normal tissue from 55 patients with metastatic breast cancer, scanned at 40x. The slide's group says which of the three it is. The set's HLA-A immunofluorescence pictures are not here. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+organs = ["breast"]
+contents = ["slides"]
+
+[source]
+adapter = "aspera"
+table = "aurora-metastatic-breast.tsv"

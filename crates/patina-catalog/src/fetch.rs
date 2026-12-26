@@ -23,7 +23,8 @@ pub enum FetchError {
     Stopped,
     /// The connection failed or the source is down: later may work.
     Network(String),
-    /// Writing here failed: the disk is full, read-only or gone.
+    /// This computer can't take it yet: the disk is full, read-only or gone,
+    /// or a program the download needs is not installed.
     Disk(String),
     /// This file cannot be had as the lock describes it.
     File(String),
@@ -167,6 +168,19 @@ pub fn destination(row: &LockRow, dir: &Path) -> Option<PathBuf> {
         .map(|n| dir.join(n))
 }
 
+/// Bytes that have come so far of the file that [`fetch`] is putting at
+/// `dest`: its `.part`, which for Aspera is a folder with the file in it.
+pub fn landed(dest: &Path) -> u64 {
+    let mut part = dest.as_os_str().to_owned();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    match std::fs::metadata(&part) {
+        Ok(m) if m.is_dir() => crate::aspera::held(&part),
+        Ok(m) => m.len(),
+        Err(_) => 0,
+    }
+}
+
 /// Bytes still to download to fetch `rows` into `dir`: files already there
 /// at the right size count nothing, partial downloads count what is left.
 pub fn bytes_needed(rows: &[&LockRow], dir: &Path) -> u64 {
@@ -189,9 +203,7 @@ pub fn bytes_needed(rows: &[&LockRow], dir: &Path) -> u64 {
             if std::fs::metadata(&dest).is_ok_and(|m| m.len() == r.size) {
                 return 0;
             }
-            let mut part = dest.into_os_string();
-            part.push(".part");
-            let have = std::fs::metadata(PathBuf::from(part)).map_or(0, |m| m.len());
+            let have = landed(&dest);
             r.size.saturating_sub(have.min(r.size))
         })
         .sum()
@@ -331,6 +343,12 @@ pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOut
     if let Some((zip, member)) = crate::zipped::split(&row.url) {
         crate::zipped::unpack(zip, member, &part, w)?;
         return keep(row, &part, dest);
+    }
+    if let Some((page, package, path)) = crate::aspera::split(&row.url) {
+        let got = crate::aspera::fetch(&page, package, path, &part, w)?;
+        let done = keep(row, &got, dest)?;
+        let _ = std::fs::remove_dir_all(&part);
+        return Ok(done);
     }
     let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     let account = patina_slide::is_account_url(&row.url);

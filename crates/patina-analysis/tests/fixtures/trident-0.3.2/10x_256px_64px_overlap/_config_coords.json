@@ -1,0 +1,33 @@
+{
+    "job_dir": "disc-out",
+    "wsi_source": "fix",
+    "wsi_ext": [
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".svs",
+        ".mrxs",
+        ".vms",
+        ".tiff",
+        ".scn",
+        ".dcm",
+        ".tif",
+        ".ndpi",
+        ".vmu",
+        ".sdpc",
+        ".zarr",
+        ".czi",
+        ".isyntax"
+    ],
+    "skip_errors": false,
+    "target_magnification": 10.0,
+    "patch_size": 256,
+    "overlap": 64,
+    "saveto": "10x_256px_64px_overlap",
+    "visualize": true,
+    "min_tissue_proportion": 0.5,
+    "dump_patches": false,
+    "dump_patches_max": 0,
+    "dump_patches_format": "png",
+    "dump_patches_jpeg_quality": 90
+}

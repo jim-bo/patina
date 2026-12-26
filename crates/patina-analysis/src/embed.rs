@@ -241,11 +241,13 @@ impl Embedded {
     pub fn save(&self, path: &Path, name: &str, data: &str) -> Result<()> {
         let e = |e: std::io::Error| format!("{}: {e}", path.display());
         let text = |s: &str| Attribute::Text(s.to_owned());
-        // Trident gives magnifications; a pixel is 10 microns at 1x.
-        let magnification = |um: f64| Attribute::Int((10.0 / um).round() as i64);
+        // Trident gives magnifications; a pixel is 10 microns at 1x. The
+        // slide's own is a round number there, and the tiles' is not: their
+        // ratio says how much of the slide a tile covers.
+        let level0 = (10.0 / (self.pixel_size_um * self.tile as f64 / self.tile_level0)).round();
+        let target = level0 * self.tile as f64 / self.tile_level0;
         let coords: Vec<i64> = self.coords.iter().flatten().copied().collect();
         let n = self.coords.len();
-        let um0 = self.pixel_size_um * self.tile as f64 / self.tile_level0;
         let datasets = [
             Dataset {
                 name: "features",
@@ -265,8 +267,8 @@ impl Embedded {
                         Attribute::Int(self.tile_level0.round() as i64),
                     ),
                     ("overlap", Attribute::Int(0)),
-                    ("level0_magnification", magnification(um0)),
-                    ("target_magnification", magnification(self.pixel_size_um)),
+                    ("level0_magnification", Attribute::Int(level0 as i64)),
+                    ("target_magnification", Attribute::Float(target)),
                     ("level0_width", Attribute::Int(self.slide_size[0] as i64)),
                     ("level0_height", Attribute::Int(self.slide_size[1] as i64)),
                     ("pixel_size_um", Attribute::Float(self.pixel_size_um)),
@@ -407,7 +409,14 @@ mod tests {
         assert_eq!(features.shape(), [r.coords.len() as u64, 3]);
         let read = features.read_array::<f32>().unwrap();
         assert!(read.iter().eq(r.features.iter()));
-        let coords = f.dataset("coords").unwrap().read_array::<i64>().unwrap();
+        let coords = f.dataset("coords").unwrap();
+        // Trident works out how much of the slide a tile covers from the two
+        // magnifications, 2.5x here (#599).
+        let number = |name: &str| coords.attribute(name).unwrap().read_as_f64().unwrap();
+        let magnified = number("level0_magnification") / number("target_magnification");
+        let side = (number("patch_size") * magnified).round();
+        assert_eq!(side, number("patch_size_level0"));
+        let coords = coords.read_array::<i64>().unwrap();
         assert!(coords.iter().eq(r.coords.iter().flatten()));
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
