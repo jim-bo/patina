@@ -148,6 +148,7 @@ pub const EXPORTS: &[(&str, &str)] = &[
     ("registration.picture", "a picture of a registration"),
     ("review.export", "the review decisions"),
     ("study.export", "the study's results"),
+    ("trident.export-outlines", "the tissue outlines"),
 ];
 
 /// Commands that take away what neither Undo nor the trash brings back, or,

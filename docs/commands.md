@@ -601,6 +601,16 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `tools.selection-mode` | Selection mode |  |  |  | Turn selection mode on or off: the rectangle, ellipse, polygon, brush and wand tools select the annotations whose centre lies inside the shape, and line tools select what they cross, instead of drawing. |
 | `tools.class` | Class for new shapes | yes |  |  | Pick the class that new shapes get, as the toolbar's class picker does. |
 
+## `trident`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `trident.open` | Open Trident folder… | yes |  |  | Open the output folder of Trident (Mahmood Lab's slide processing): lists its slides and, if the open slide is one of them, adds the tissue outlines Trident found as annotations and draws its patches. Undo takes the outlines away. |
+| `trident.show` | Show a slide of the Trident folder | yes |  |  | Choose what of the open Trident folder is shown. |
+| `trident.status` | What the Trident folder holds | yes | yes |  | The slides in the open Trident folder, with the patches there are, and for the slide on the canvas: how its tissue was found (null where Trident kept no record), its patches, the encoders that described them, and whether the outlines were changed since. |
+| `trident.export-outlines` | Save corrected outlines for Trident | yes |  |  | Write the open slide's tissue outlines into the Trident folder, where Trident takes them for the patches it cuts next. What Trident found itself is kept beside them, the first time, as SLIDE.geojson.before-patina. Trident does not cut patches again for a slide that has them (old_patches lists those): its coords step needs a new --coords_dir. |
+| `trident.close` | Close the Trident folder | yes |  |  | Stop drawing patches and forget the folder. Outlines that were added stay. |
+
 ## `view`
 
 | Command | Label | Args | Read | Notes | What it does |
