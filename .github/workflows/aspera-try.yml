@@ -9,16 +9,16 @@ jobs:
   try:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        set: [sln-breast, he-vs-mpm, upenn-gbm, post-nat-brca, brain-mets-lung-mri-path-segs, her2-tumor-rois, ptrc-hgsoc, fhcc-ptrc-melanoma, aurora-metastatic-breast-multiomics, ovarian-bevacizumab-response, nadt-prostate]
     steps:
       - uses: actions/checkout@v4
       - run: |
           sudo gem install aspera-cli --no-document > /dev/null
-          ascli --version
           ascli config transferd install > /dev/null
-          mkdir out
-          time timeout 600 python3 scripts/tcia-files.py sln-breast > out/sln-breast.tsv 2> out/sln-breast.err || { tail -3 out/*.err; exit 1; }
-          head -4 out/sln-breast.tsv
-          awk -F'\t' '$4=="" || $5==""' out/sln-breast.tsv | wc -l
-          echo upenn-gbm her2-tumor-rois post-nat-brca he-vs-mpm ptrc-hgsoc fhcc-ptrc-melanoma aurora-metastatic-breast-multiomics tp53-precursor-lesions brain-mets-lung-mri-path-segs ovarian-bevacizumab-response nadt-prostate | tr ' ' '\n' | xargs -P3 -I{} sh -c 'timeout 3000 python3 scripts/tcia-files.py {} > out/{}.tsv 2> out/{}.err || echo "FAILED {}"'
-          tail -n 3 out/*.err; wc -l out/*.tsv
-          echo BEGIN; tar cJf - out | base64 -w 3000; echo END
+          time python3 scripts/tcia-files.py ${{ matrix.set }} > files.tsv 2> err || { tail -5 err; exit 1; }
+          cat err | tail -3; wc -l files.tsv
+          echo BEGIN; xz -c files.tsv | base64 -w 3000; echo END

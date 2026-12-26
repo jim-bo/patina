@@ -222,6 +222,28 @@ pub fn check(
         }
         h.probes.push(p);
     }
+    // These have no address to read a few bytes from, so see that the
+    // archive still gives a link to each package.
+    let mut packages: Vec<(String, &str)> = lock
+        .rows
+        .iter()
+        .filter_map(|r| crate::aspera::split(&r.url))
+        .map(|(page, package, _)| (page, package))
+        .collect();
+    packages.sort();
+    packages.dedup();
+    for (page, package) in packages {
+        let found = crate::aspera::link(&page, package);
+        if let Err(e) = &found {
+            h.errors.push(e.to_string());
+        }
+        h.probes.push(Probe {
+            slide: format!("package {package}"),
+            url: page,
+            ok: found.is_ok(),
+            detail: found.map_or_else(|e| e.to_string(), |_| "its link is there".into()),
+        });
+    }
     if open && let Some(row) = slides.first() {
         match patina_slide::open_url(&row.url) {
             Ok(s) => {

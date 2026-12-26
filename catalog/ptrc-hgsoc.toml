@@ -1,0 +1,21 @@
+# Checked 2026-12-26 against the archive's listing and spreadsheets. slides,
+# size_bytes and the table are written by scripts/make-tcia-tables.py.
+schema = 1
+id = "ptrc-hgsoc"
+version = "2026-12-26"
+title = "PTRC-HGSOC: high-grade serous ovarian carcinoma, platinum response"
+homepage = "https://www.cancerimagingarchive.net/collection/ptrc-hgsoc/"
+citation = "Chowdhury et al. 2023, https://doi.org/10.7937/6RDA-P940"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 0
+size_bytes = 0
+description = "348 sections of 174 FFPE high-grade serous ovarian carcinomas from 158 patients: the first and the last section cut from each block, at 0.5 µm per pixel. Some of the tissue is from metastases, such as in the omentum. The slide's group is the response to platinum chemotherapy (sensitive or refractory), as the archive gives it. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+organs = ["ovary"]
+contents = ["slides"]
+
+[source]
+adapter = "aspera"
+table = "ptrc-hgsoc.tsv"

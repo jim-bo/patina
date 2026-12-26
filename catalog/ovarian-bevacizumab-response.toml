@@ -1,0 +1,21 @@
+# Checked 2026-12-26 against the archive's listing and spreadsheets. slides,
+# size_bytes and the table are written by scripts/make-tcia-tables.py.
+schema = 1
+id = "ovarian-bevacizumab-response"
+version = "2026-12-26"
+title = "Ovarian Bevacizumab Response: ovarian cancer slides"
+homepage = "https://www.cancerimagingarchive.net/collection/ovarian-bevacizumab-response/"
+citation = "Wang et al. 2021, https://doi.org/10.7937/TCIA.985G-EY35"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 0
+size_bytes = 0
+description = "Sections of epithelial ovarian cancer from 78 patients treated with bevacizumab, scanned with a 20x objective. The slide's group is the publisher's label for the treatment: \"effective\", or \"invalid\" where the cancer resisted it. The file names do not say which patient a slide is from. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+organs = ["ovary"]
+contents = ["slides"]
+
+[source]
+adapter = "aspera"
+table = "ovarian-bevacizumab-response.tsv"

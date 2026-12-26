@@ -1,0 +1,21 @@
+# Checked 2026-12-26 against the archive's listing and spreadsheets. slides,
+# size_bytes and the table are written by scripts/make-tcia-tables.py.
+schema = 1
+id = "post-nat-brca"
+version = "2026-12-26"
+title = "Post-NAT-BRCA: breast cancer after neoadjuvant therapy"
+homepage = "https://www.cancerimagingarchive.net/collection/post-nat-brca/"
+citation = "Martel et al. 2019, https://doi.org/10.7937/TCIA.2019.4YIBTJNO"
+licence = "CC-BY-3.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 0
+size_bytes = 0
+description = "96 sections of breast resection specimens with residual invasive carcinoma after neoadjuvant therapy, scanned with a 20x objective. The slide's group is the publisher's split into training and test slides. The archive also has annotations of tumour cellularity, in a format Patina does not read. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+organs = ["breast"]
+contents = ["slides"]
+
+[source]
+adapter = "aspera"
+table = "post-nat-brca.tsv"

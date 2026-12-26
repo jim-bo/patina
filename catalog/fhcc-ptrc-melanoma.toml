@@ -1,0 +1,21 @@
+# Checked 2026-12-26 against the archive's listing and spreadsheets. slides,
+# size_bytes and the table are written by scripts/make-tcia-tables.py.
+schema = 1
+id = "fhcc-ptrc-melanoma"
+version = "2026-12-26"
+title = "FHCC-PTRC-Melanoma: melanoma before immunotherapy"
+homepage = "https://www.cancerimagingarchive.net/collection/fhcc-ptrc-melanoma/"
+citation = "Chowdhury et al. 2026, https://doi.org/10.7937/axrh-hy45"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 0
+size_bytes = 0
+description = "Sections of metastatic cutaneous melanoma, taken before treatment with immune checkpoint inhibitors at 12 institutions. The study has 208 specimens from 207 patients; the file names do not say which patient a slide is from. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+organs = ["skin", "lung", "lymph node"]
+contents = ["slides"]
+
+[source]
+adapter = "aspera"
+table = "fhcc-ptrc-melanoma.tsv"

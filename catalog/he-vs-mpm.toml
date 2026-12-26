@@ -1,0 +1,21 @@
+# Checked 2026-12-26 against the archive's listing and spreadsheets. slides,
+# size_bytes and the table are written by scripts/make-tcia-tables.py.
+schema = 1
+id = "he-vs-mpm"
+version = "2026-12-26"
+title = "HE-vs-MPM: ductal carcinoma in situ with microinvasion"
+homepage = "https://www.cancerimagingarchive.net/collection/he-vs-mpm/"
+citation = "Han et al. 2023, https://doi.org/10.7937/3FYC-AC78"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E", "CK5/6"]
+slides = 0
+size_bytes = 0
+description = "12 breast cancer patients, each with an H&E and a CK5/6 section, scanned at 40x: 10 with ductal carcinoma in situ with microinvasion (DCISM), one with ductal carcinoma in situ (DCIS) and one with invasive ductal carcinoma (IDC). That is the slide's group. The set's multiphoton pictures are not here. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+organs = ["breast"]
+contents = ["slides"]
+
+[source]
+adapter = "aspera"
+table = "he-vs-mpm.tsv"
