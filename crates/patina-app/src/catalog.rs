@@ -1327,9 +1327,7 @@ impl CatalogJob {
                         .sum()
                 })
             } else {
-                let mut part = cur.clone().into_os_string();
-                part.push(".part");
-                std::fs::metadata(PathBuf::from(part)).map_or(0, |m| m.len())
+                patina_catalog::landed(cur)
             };
         }
         let frac = if p.total == 0 {

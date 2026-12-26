@@ -94,7 +94,12 @@ pub fn parse_time(s: &str) -> Option<i64> {
         b'-' => -1,
         _ => return None,
     };
-    let (h, m) = zone.get(1..)?.split_once(':')?;
+    // Python's `%z` writes `+0230`, without the colon.
+    let zone = zone.get(1..)?;
+    let (h, m) = match zone.split_once(':') {
+        Some(parts) => parts,
+        None => (zone.get(..2)?, zone.get(2..)?),
+    };
     let num = |v: &str, max: i64| {
         (v.len() == 2 && v.bytes().all(|b| b.is_ascii_digit()))
             .then(|| v.parse::<i64>().ok())
@@ -116,6 +121,8 @@ mod tests {
             "2026-12-12T10:04:05-05:00",
             "2026-12-12T17:34:05+02:30",
             "2026-12-12T17:34:05 02:30",
+            "2026-12-12T17:34:05+0230",
+            "2026-12-12T15:04:05+0000",
         ] {
             assert_eq!(super::parse_time(s), t, "{s}");
         }
@@ -129,6 +136,8 @@ mod tests {
             "2026-12-12T15:04:05",
             "2026-12-12T15:04:05.Z",
             "2026-12-12T15:04:05+2",
+            "2026-12-12T15:04:05+02",
+            "2026-12-12T15:04:05+02300",
             "2026-13-12",
         ] {
             assert_eq!(super::parse_time(s), None, "{s}");

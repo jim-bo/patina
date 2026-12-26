@@ -1155,7 +1155,13 @@ fn delete_files(dir: &Path, rows: &[LockRow]) {
         } else {
             let mut part = p.clone().into_os_string();
             part.push(".part");
-            let _ = std::fs::remove_file(PathBuf::from(part));
+            let part = PathBuf::from(part);
+            // An Aspera download is a folder until it is whole.
+            let _ = if part.is_dir() {
+                std::fs::remove_dir_all(&part)
+            } else {
+                std::fs::remove_file(&part)
+            };
             let _ = std::fs::remove_file(&p);
         }
         let mut up = p.parent();

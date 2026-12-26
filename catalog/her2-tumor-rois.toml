@@ -1,0 +1,21 @@
+# Checked 2026-12-26 against the archive's listing and spreadsheets. slides,
+# size_bytes and the table are written by scripts/make-tcia-tables.py.
+schema = 1
+id = "her2-tumor-rois"
+version = "2026-12-26"
+title = "HER2 tumor ROIs: breast cancer by HER2 status"
+homepage = "https://www.cancerimagingarchive.net/collection/her2-tumor-rois/"
+citation = "Farahmand et al. 2022, https://doi.org/10.7937/E65C-AM96"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 277
+size_bytes = 39518348761
+description = "277 sections of invasive breast carcinoma from Yale, scanned at 20x: 192 grouped by HER2 status, and 85 biopsies taken before treatment with trastuzumab. The archive also has a pathologist's outlines of the tumour, which Patina does not load yet. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+organs = ["breast"]
+contents = ["slides"]
+
+[source]
+adapter = "aspera"
+table = "her2-tumor-rois.tsv"

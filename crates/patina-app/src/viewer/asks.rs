@@ -24,6 +24,12 @@ impl State {
         if !permanent(id) {
             return None;
         }
+        // It writes where the folder that is open says.
+        #[cfg(not(target_arch = "wasm32"))]
+        if id == "trident.export-outlines" {
+            let path = self.trident.export_path()?;
+            return Some(export("the tissue outlines", &path.to_string_lossy(), None));
+        }
         if let Some((_, what)) = EXPORTS.iter().find(|(e, _)| *e == id) {
             let path = args["path"].as_str()?;
             // The first calls only start drawing it.

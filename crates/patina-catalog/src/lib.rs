@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod api;
 pub mod apply;
+mod aspera;
 pub mod copies;
 pub mod croissant;
 pub(crate) mod fetch;
@@ -43,7 +44,7 @@ pub use apply::{Ctl, has_views, layers_onto, views_onto};
 pub use copies::{Copies, CopyState, CopyStatus};
 pub use fetch::{
     FetchError, FetchOutcome, Watch, bytes_needed, check_space, complete, destination, fetch,
-    fetch_unless, fetch_watched, free_space,
+    fetch_unless, fetch_watched, free_space, landed,
 };
 pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};
@@ -149,7 +150,8 @@ pub struct Views {
 pub struct Source {
     /// `s3`, `idc` (Imaging Data Commons DICOM series, from a slide table)
     /// `zenodo` (the files of one record), `biostudies` (a study in the
-    /// BioImage Archive) or `zip` (files inside archives). `gcs`, `https-list`, `gdc` and
+    /// BioImage Archive), `zip` (files inside archives) or `aspera` (packages
+    /// of the Cancer Imaging Archive, from a slide table). `gcs`, `https-list`, `gdc` and
     /// the rest of the design are later steps.
     pub adapter: String,
     #[serde(default)]
@@ -186,7 +188,7 @@ pub struct Source {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub archives: Vec<String>,
     /// The entry's slide table in `catalog/tables/` (see [`table`]); an
-    /// `idc` entry's lock is built from it.
+    /// `idc` or `aspera` entry's lock is built from it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub table: String,
 }
@@ -320,7 +322,7 @@ impl Entry {
                 return Err(format!("{}: unknown action {:?}", self.id, r.action));
             }
         }
-        if !["s3", "gcs", "idc", "zenodo", "biostudies", "zip"]
+        if !["s3", "gcs", "idc", "zenodo", "biostudies", "zip", "aspera"]
             .contains(&self.source.adapter.as_str())
         {
             return Err(format!(
@@ -366,6 +368,16 @@ impl Entry {
                 self.id
             ));
         }
+        if self.source.adapter == "aspera"
+            && (self.source.table.is_empty()
+                || !self.homepage.starts_with("https://")
+                || self.homepage.contains('#'))
+        {
+            return Err(format!(
+                "{}: an aspera source needs a table, and the dataset's page at the archive as its homepage",
+                self.id
+            ));
+        }
         let mut seen = std::collections::BTreeSet::new();
         for l in &self.layers {
             l.check(&self.id)?;
@@ -408,6 +420,7 @@ impl Entry {
                 .first()
                 .and_then(|a| a.rsplit_once('/'))
                 .map_or_else(String::new, |(folder, _)| format!("{folder}/")),
+            "aspera" => self.homepage.clone(),
             a => format!("{a}:{}", self.source.prefix),
         }
     }
@@ -671,9 +684,9 @@ mod tests {
         assert!(es.iter().any(|e| e.id == "orion-crc"));
         for e in &es {
             assert_eq!(e.schema, SCHEMA);
-            // An idc entry's rows come from its slide table instead.
+            // These have their rows in a slide table instead.
             assert!(
-                !e.files.is_empty() || e.source.adapter == "idc",
+                !e.files.is_empty() || ["idc", "aspera"].contains(&e.source.adapter.as_str()),
                 "{} has file rules",
                 e.id
             );

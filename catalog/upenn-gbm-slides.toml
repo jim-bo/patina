@@ -1,0 +1,21 @@
+# Checked 2026-12-26 against the archive's listing and spreadsheets. slides,
+# size_bytes and the table are written by scripts/make-tcia-tables.py.
+schema = 1
+id = "upenn-gbm-slides"
+version = "2026-12-26"
+title = "UPenn-GBM: glioblastoma slides"
+homepage = "https://www.cancerimagingarchive.net/collection/upenn-gbm/"
+citation = "Bakas et al. 2021, https://doi.org/10.7937/TCIA.709X-DN49"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 71
+size_bytes = 159237234355
+description = "71 sections of resected glioblastoma from 34 patients, some at first surgery and some at recurrence. The MRI of the collection is the entry upenn-gbm; the slides name patients differently, and the archive has a list that matches some of them. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+organs = ["brain"]
+contents = ["slides"]
+
+[source]
+adapter = "aspera"
+table = "upenn-gbm-slides.tsv"

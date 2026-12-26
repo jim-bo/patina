@@ -841,6 +841,13 @@ pub trait Viewer {
         Err("slide QC is not available here".into())
     }
 
+    /// The output folder of Trident: `open`, `show`, `status`, `export` and
+    /// `close` (see the `trident.*` commands).
+    fn trident(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("Trident folders are not available here".into())
+    }
+
     /// Slurm clusters reached over SSH, and what runs on them (see the
     /// `cluster.*` commands).
     fn clusters(&mut self, op: &str, args: &Value) -> Result<Value, String> {

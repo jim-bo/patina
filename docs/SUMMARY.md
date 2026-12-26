@@ -20,6 +20,7 @@
 
 - [Cell detection and measurements](analysis.md)
 - [Your cluster over SSH](clusters.md)
+- [Trident folders](trident.md)
 - [Pixel classifier](pixel-classifier.md)
 - [Multiplex](multiplex.md)
 - [Compare mode: comparing slides](compare.md)

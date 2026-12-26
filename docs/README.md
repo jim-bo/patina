@@ -25,6 +25,7 @@ copy for its own version at `/docs/`.
 | Organise slides into projects | [The slide library and projects](projects.md) |
 | Find public slides and scans to open | [Datasets in the catalog](datasets.md) |
 | Detect and measure cells | [Cell detection and measurements](analysis.md) |
+| Check and correct what Trident found | [Trident folders](trident.md) |
 | Work with multiplexed images | [Multiplex](multiplex.md) |
 | Run a server for a lab or a hospital | [Patina on your own hardware](on-premise.md), then [The Patina server](server.md) for groups and settings |
 | Try a server on Google Cloud | [Trying a server on Google Cloud](google-cloud.md) |

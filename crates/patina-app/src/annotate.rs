@@ -1266,7 +1266,7 @@ fn class_picker(
 }
 
 /// `n` with thousands separators: 443,514.
-fn thousands(n: usize) -> String {
+pub(crate) fn thousands(n: usize) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
@@ -1307,6 +1307,18 @@ pub struct LayerList<'a> {
     pub has_measurements: bool,
     /// The record of the layer whose details are open, if any.
     pub info: Option<Value>,
+    /// The patches of an open Trident folder.
+    pub patches: Option<PatchCard>,
+}
+
+/// What the layer list says of Trident's patches on the slide.
+pub struct PatchCard {
+    pub on: bool,
+    pub count: usize,
+    pub color: [u8; 3],
+    pub note: String,
+    /// The outlines were changed after they were made.
+    pub outdated: bool,
 }
 
 /// The layer key of annotations drawn on the slide (as opposed to ones a
@@ -1316,11 +1328,18 @@ pub const MY_ANNOTATIONS: &str = "patina:my-annotations";
 /// The layer key of what slide QC outlined.
 pub const QC_OUTLINES: &str = "patina:slide-qc";
 
+/// The layer key of the tissue outlines that came from a Trident folder.
+pub const TRIDENT_OUTLINES: &str = "patina:trident";
+
+/// What marks such an outline, with the settings it was found with.
+pub const TRIDENT_KEY: &str = "trident";
+
 /// The layer an annotation belongs to: a catalog layer's tag,
-/// [`QC_OUTLINES`] or [`MY_ANNOTATIONS`].
+/// [`QC_OUTLINES`], [`TRIDENT_OUTLINES`] or [`MY_ANNOTATIONS`].
 pub fn layer_of(a: &Annotation) -> &str {
     match catalog_layer(a) {
         Some(tag) => tag,
+        None if a.extra.contains_key(TRIDENT_KEY) => TRIDENT_OUTLINES,
         None if crate::blackout::from_qc(a) => QC_OUTLINES,
         None => MY_ANNOTATIONS,
     }
@@ -1637,6 +1656,67 @@ fn qc_card(
     });
 }
 
+/// The cards for what came from a Trident folder: the tissue outlines, which
+/// are annotations, and the patches, which are only drawn.
+fn trident_cards(
+    ui: &mut egui::Ui,
+    set: &Annotations,
+    layers: &mut LayerList,
+    it: &mut Interaction,
+    run: &mut Vec<Edit>,
+) {
+    let shapes = || set.all().iter().filter(|a| layer_of(a) == TRIDENT_OUTLINES);
+    let count = shapes().count();
+    if count > 0 {
+        let all_on = !layers.hidden.contains(&patina_api::Layer::Annotations);
+        let on = all_on && !layers.filter.hidden_sources.contains(TRIDENT_OUTLINES);
+        card(ui, |ui| {
+            let title = "Trident's tissue outlines";
+            if card_header(ui, on, title, &thousands(count), it, TRIDENT_OUTLINES) {
+                if on {
+                    let hidden = &mut layers.filter.hidden_sources;
+                    hidden.insert(TRIDENT_OUTLINES.to_owned());
+                } else {
+                    layers.hidden.remove(&patina_api::Layer::Annotations);
+                    layers.filter.hidden_sources.remove(TRIDENT_OUTLINES);
+                }
+            }
+            card_note(
+                ui,
+                "Found by a computer, and possibly corrected since. Correct them with the drawing \
+                 tools, then save them for Trident.",
+            );
+            for (class, color, n) in annotation_legend(set, shapes()) {
+                let shown = !layers.filter.hidden_classes.contains(&class);
+                if legend_row(ui, shown, color, class_label(&class, false), n, "") {
+                    flip(&mut layers.filter.hidden_classes, &class);
+                }
+            }
+        });
+    }
+    let Some(p) = &layers.patches else { return };
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            if eye(ui, p.on, "Trident's patches") {
+                run.push(("trident.show", json!({ "visible": !p.on })));
+            }
+            swatch(ui, p.color);
+            ui.strong("Trident's patches");
+            ui.weak(thousands(p.count));
+        });
+        card_note(ui, &p.note);
+        if p.outdated {
+            ui.colored_label(
+                crate::theme::tokens::WARNING,
+                "Made before the outlines were changed.",
+            );
+        }
+        if ui.button("Trident folder…").clicked() {
+            run.push(("trident.show", json!({ "window": true })));
+        }
+    });
+}
+
 /// Which layers a card lists.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Show {
@@ -1667,6 +1747,7 @@ pub fn layers(
         let rows = if show == Show::All { 5.5 } else { 12.5 };
         my_annotations_card(ui, set, it, layers, toggle, rows, &mut run);
         qc_card(ui, set, layers, it, &mut run);
+        trident_cards(ui, set, layers, it, &mut run);
     }
     if show == Show::All {
         let mut tags: Vec<&str> = set.all().iter().filter_map(catalog_layer).collect();

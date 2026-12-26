@@ -17,7 +17,9 @@ use patina_core::labels::{self, LabelCard};
 use patina_api::{Annotation, Annotations, Detections, PathClass, Value, json};
 
 use crate::analysis;
-use crate::annotate::{MY_ANNOTATIONS, QC_OUTLINES, catalog_layer, layer_of};
+use crate::annotate::{
+    MY_ANNOTATIONS, QC_OUTLINES, TRIDENT_KEY, TRIDENT_OUTLINES, catalog_layer, layer_of,
+};
 
 /// The id of the slide's detections that came from no catalog layer.
 pub const OTHER_DETECTIONS: &str = "detections";
@@ -329,6 +331,47 @@ fn qc_record(set: &Annotations) -> Option<Value> {
     })
 }
 
+/// The tissue outlines that came from a Trident folder, with the settings
+/// Trident found them with.
+fn trident_record(set: &Annotations) -> Option<Value> {
+    let shapes: Vec<&Annotation> = set
+        .all()
+        .iter()
+        .filter(|a| layer_of(a) == TRIDENT_OUTLINES)
+        .collect();
+    let made = shapes.first()?.extra.get(TRIDENT_KEY)?;
+    let maker = match made["version"].as_str() {
+        Some(v) => format!("Trident {v}"),
+        None => "Trident".to_owned(),
+    };
+    let method = made["segmenter"].as_str().map(|s| {
+        let mut m = format!("segmenter: {s}");
+        for (key, name) in [
+            ("seg_conf_thresh", "confidence"),
+            ("remove_holes", "remove_holes"),
+            ("remove_artifacts", "remove_artifacts"),
+            ("remove_penmarks", "remove_penmarks"),
+        ] {
+            if !made[key].is_null() {
+                m += &format!(", {name}: {}", made[key]);
+            }
+        }
+        m
+    });
+    Some(json!({
+        "id": TRIDENT_OUTLINES,
+        "kind": "annotations",
+        "title": "Trident's tissue outlines",
+        "description": "Where Trident found tissue. A person may have corrected the outlines since. They can be wrong or missing.",
+        "made_by": maker,
+        "method": method,
+        "added": made["when"],
+        "homepage": "https://github.com/mahmoodlab/TRIDENT",
+        "count": shapes.len(),
+        "classes": classes(&crate::annotate::annotation_legend(set, shapes.iter().copied()), &BTreeMap::new(), false),
+    }))
+}
+
 /// Every layer on the slide, in the panel's order.
 pub fn records(
     set: Option<&Annotations>,
@@ -350,6 +393,7 @@ pub fn records(
         }
         out.push(my_annotations_record(set));
         out.extend(qc_record(set));
+        out.extend(trident_record(set));
     }
     out
 }
