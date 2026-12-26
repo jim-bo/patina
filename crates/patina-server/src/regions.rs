@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 
 use crate::db::ViewRow;
 use crate::error::{ApiError, ApiResult};
-use crate::server::{AGENT_HEADER, Caller, Handle, Server, St, open_cached, open_once, p_id};
+use crate::server::{AGENT_HEADER, Caller, Handle, Server, St, open_once, p_id};
 
 /// Longest side of a picture when `max_size` is left out.
 pub const DEFAULT_SIZE: u32 = 1024;
@@ -561,14 +561,24 @@ const THUMB_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 /// made at once, and a slide that failed is not tried again for a while.
 pub(crate) async fn thumbnail(
     st: &Arc<Server>,
+    user: &crate::db::User,
     h: &Handle,
     slide: &str,
 ) -> ApiResult<Option<Vec<u8>>> {
     let pid = p_id(h);
-    if let Some(png) = h.store.thumbnail(&pid, &slide.to_owned()).await? {
+    let of = h.store.get_slide(&pid, &slide.to_owned()).await?;
+    // Seen by those with access of their own, so made for them and not stored
+    // with the project.
+    let personal = patina_slide::is_account_url(&of.uri);
+    if personal {
+        st.check_personal(user, &of.uri).await?;
+        if let Some(png) = st.personal_thumb(&of.uri) {
+            return Ok(Some(png.to_vec()));
+        }
+    } else if let Some(png) = h.store.thumbnail(&pid, &slide.to_owned()).await? {
         return Ok(Some(png));
     }
-    let slide = h.store.get_slide(&pid, &slide.to_owned()).await?;
+    let slide = of;
     if st.thumbs.failed.contains_key(&slide.uri) {
         return Ok(None);
     }
@@ -576,14 +586,22 @@ pub(crate) async fn thumbnail(
         return Ok(None);
     };
     // Someone else may have made it while this one waited.
-    if let Some(png) = h.store.thumbnail(&pid, &slide.id).await? {
+    if personal {
+        if let Some(png) = st.personal_thumb(&slide.uri) {
+            return Ok(Some(png.to_vec()));
+        }
+    } else if let Some(png) = h.store.thumbnail(&pid, &slide.id).await? {
         return Ok(Some(png));
     }
     let made = async {
         // Not kept open: an open slide holds what was read of it, up to
         // hundreds of megabytes, and covers of slides nobody views would
         // fill the memory (issue 496).
-        let (uri, src) = open_once(st, slide.uri.clone()).await?;
+        let (uri, src) = if personal {
+            st.open_for(user, slide.uri.clone()).await?
+        } else {
+            open_once(st, slide.uri.clone()).await?
+        };
         let info = src.info().clone();
         let saved = h.store.load_display(&pid, &slide.id).await?;
         let saved = if info.channels.is_rgb() {
@@ -621,6 +639,10 @@ pub(crate) async fn thumbnail(
     }
     .await;
     match made {
+        Ok(png) if personal => {
+            st.keep_personal_thumb(&slide.uri, &png);
+            Ok(Some(png))
+        }
         Ok(png) => {
             // One it can't keep is still good to show.
             if let Err(e) = h.store.set_thumbnail(&pid, &slide.id, &png).await {
@@ -630,7 +652,10 @@ pub(crate) async fn thumbnail(
         }
         Err(e) => {
             log::info!("no thumbnail for slide {}: {e:?}", slide.id);
-            st.thumbs.failed.insert(slide.uri, ());
+            // One person's trouble is not another's.
+            if !personal {
+                st.thumbs.failed.insert(slide.uri, ());
+            }
             Ok(None)
         }
     }
@@ -710,7 +735,7 @@ pub(crate) async fn slide_region(
     let (_, _, h) = st.visible(&c.user, &p).await?;
     let pid = p_id(&h);
     let slide = h.store.get_slide(&pid, &s).await?;
-    let (uri, src) = open_cached(&st, slide.uri.clone()).await?;
+    let (uri, src) = st.open_for(&c.user, slide.uri.clone()).await?;
     let info = src.info().clone();
     let asked = match (&b.region, &b.annotation) {
         (Some(r), _) => *r,
@@ -838,7 +863,7 @@ pub(crate) async fn slide_views(
 ) -> ApiResult<Json<Value>> {
     let (_, _, h) = st.visible(&c.user, &p).await?;
     let slide = h.store.get_slide(&p_id(&h), &s).await?;
-    let (_, src) = open_cached(&st, slide.uri.clone()).await?;
+    let (_, src) = st.open_for(&c.user, slide.uri.clone()).await?;
     let info = src.info().clone();
     let um = scan_um(&slide, &info);
     let zooms: Vec<f64> = match (q.um_per_px, q.downsample, um) {

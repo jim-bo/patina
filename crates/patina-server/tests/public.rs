@@ -441,6 +441,7 @@ fn public_dataset_tiles_need_no_sign_in() {
             sources: SlideSources::Catalog,
             allowed_prefixes: vec!["s3://camelyon-dataset/".into()],
             public_tiles: true,
+            ..Default::default()
         };
     });
     let admin = login(&t, "admin");
@@ -612,6 +613,7 @@ fn a_dataset_with_terms_to_accept_stays_off_servers() {
                 sources,
                 allowed_prefixes: vec!["hf://".into()],
                 public_tiles: true,
+                ..Default::default()
             };
         });
         let admin = login(&t, "admin");

@@ -576,11 +576,18 @@ impl HttpSource {
             };
         }
         if crate::hf::is_hf_url(url) {
-            let fetcher = Box::new(crate::hf::HfFetcher::new(url));
+            let fetcher = Box::new(crate::hf::HfFetcher::new(url, None));
             return Self::with_fetcher(url, fetcher, default_cache());
         }
         let https = https_url(url)?;
         Self::with_fetcher(url, Box::new(HttpFetcher::new(&https)), default_cache())
+    }
+
+    /// Open an `hf://` file with the token `account` gives, keeping nothing
+    /// of it on disk: only that person may read it.
+    pub fn open_as(url: &str, account: crate::hf::Account) -> Result<Self> {
+        let fetcher = Box::new(crate::hf::HfFetcher::new(url, Some(account)));
+        Self::with_fetcher(url, fetcher, None)
     }
 
     /// Open an object at `https_url`, signing requests with `signer`;

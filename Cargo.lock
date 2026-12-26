@@ -6541,6 +6541,7 @@ dependencies = [
  "pollster",
  "pulldown-cmark",
  "rcgen",
+ "ring",
  "rusqlite",
  "rustix 1.1.6",
  "rustls",

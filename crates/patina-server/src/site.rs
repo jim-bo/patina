@@ -1376,7 +1376,7 @@ async fn home_thumbnail(
     let Ok((_, _, h)) = st.visible(&user, &p).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    match crate::regions::thumbnail(&st, &h, &s).await {
+    match crate::regions::thumbnail(&st, &user, &h, &s).await {
         Ok(Some(png)) => (
             [
                 (header::CONTENT_TYPE, "image/png"),

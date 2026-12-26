@@ -501,8 +501,9 @@ pub(crate) async fn start_analysis(
     access
         .check(Action::Annotate)
         .map_err(|e| ApiError::forbidden(format!("analysis stores detections: {e}")))?;
-    let (_, source) = slide_source(&st, &c, &p, &s).await?;
     let rec = h.store.get_slide(&p_id(&h), &s).await?;
+    crate::personal::not_for_everyone(&rec.uri)?;
+    let (_, source) = slide_source(&st, &c, &p, &s).await?;
     let tag = Tag::of(&rec);
     let info = rec.apply_to(source.info());
     let mut params = body.get("params").cloned().unwrap_or_else(|| json!({}));
@@ -829,8 +830,9 @@ pub(crate) async fn estimate_analysis(
     access
         .check(Action::Annotate)
         .map_err(|e| ApiError::forbidden(format!("analysis stores detections: {e}")))?;
-    let (_, source) = slide_source(&st, &c, &p, &s).await?;
     let rec = h.store.get_slide(&p_id(&h), &s).await?;
+    crate::personal::not_for_everyone(&rec.uri)?;
+    let (_, source) = slide_source(&st, &c, &p, &s).await?;
     let info = rec.apply_to(source.info());
     let det = match body["detector"].as_str() {
         Some(id) => st.detector(id)?,

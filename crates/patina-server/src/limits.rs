@@ -48,6 +48,14 @@ pub struct SlidesConfig {
     /// `public_source`, from an allowed prefix) to anyone, without signing
     /// in, as `Cache-Control: public` so a CDN can keep them.
     pub public_tiles: bool,
+    /// Take datasets whose publisher asks each reader to accept terms: every
+    /// person connects their own Hugging Face account and sees only what it
+    /// can read ([`crate::personal`]).
+    pub own_accounts: bool,
+    /// The key that people's tokens are encrypted with in the records: 32
+    /// random bytes in base64. Left out, the server makes one in its data
+    /// folder. Needed with a shared `[database]`.
+    pub account_key_file: Option<std::path::PathBuf>,
 }
 
 /// `[guests]`: trying the server without an account.
@@ -699,6 +707,7 @@ mod tests {
             sources: SlideSources::Catalog,
             allowed_prefixes: vec!["s3://camelyon-dataset/".into()],
             public_tiles: true,
+            ..Default::default()
         };
         let open = "s3://camelyon-dataset/CAMELYON16/images/normal_001.tif";
         assert!(c.is_public(open, "public_source"));

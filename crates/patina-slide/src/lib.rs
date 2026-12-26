@@ -123,6 +123,14 @@ fn damaged(path: &Path, e: PatinaError) -> PatinaError {
     ))
 }
 
+/// Stream a slide that needs a person's own account ([`is_account_url`]) with
+/// that person's token, for programs that serve several people. Nothing of it
+/// is kept on disk. Whoever gets what this reads must have access themselves
+/// ([`hf::check_access`]).
+pub fn open_as(url: &str, account: hf::Account) -> Result<Arc<dyn TileSource>> {
+    open_source(Arc::new(HttpSource::open_as(url, account)?))
+}
+
 /// Stream a slide from a URL (`s3://`, `gs://` or `https://`) without
 /// downloading it. See [`stream`]. An `s3://` URL ending in `/` is a folder
 /// holding one DICOM series (as the Imaging Data Commons keeps them): its

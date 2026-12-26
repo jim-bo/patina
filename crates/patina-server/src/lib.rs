@@ -63,6 +63,7 @@ pub mod openapi;
 mod other_copies;
 pub mod packs;
 mod parts;
+pub(crate) mod personal;
 pub mod phi;
 pub mod phi_mode;
 pub mod pixels;

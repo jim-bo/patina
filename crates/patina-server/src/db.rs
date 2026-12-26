@@ -169,6 +169,17 @@ CREATE TABLE IF NOT EXISTS terms_accepted (
 );
 ";
 
+/// Tokens people entrust to the server, encrypted ([`crate::personal`]).
+/// Added without a schema bump, like `recent_open`.
+const USER_SECRETS: &str = "
+CREATE TABLE IF NOT EXISTS user_secret (
+    user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (user_id, name)
+);
+";
+
 /// How many slides [`Accounts::recent_opens`] remembers per person.
 pub const RECENT_KEPT: usize = 50;
 
@@ -395,6 +406,7 @@ impl SqliteDb {
         public_db::create(&conn).map_err(db)?;
         conn.execute_batch(RECENT_OPENS).map_err(db)?;
         conn.execute_batch(TERMS_ACCEPTED).map_err(db)?;
+        conn.execute_batch(USER_SECRETS).map_err(db)?;
         Ok(Self {
             conn: Mutex::new(conn),
             images_new,
@@ -909,6 +921,34 @@ impl Accounts for SqliteDb {
                 params![user, version],
                 |r| r.get(0),
             )
+        })
+    }
+
+    async fn user_secret(&self, user: i64, name: &str) -> Result<Option<String>> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT value FROM user_secret WHERE user_id = ?1 AND name = ?2",
+                params![user, name],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+    }
+
+    async fn set_user_secret(&self, user: i64, name: &str, value: Option<&str>) -> Result<()> {
+        self.with(|c| {
+            match value {
+                Some(v) => c.execute(
+                    "INSERT INTO user_secret (user_id, name, value) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (user_id, name) DO UPDATE SET value = ?3",
+                    params![user, name, v],
+                ),
+                None => c.execute(
+                    "DELETE FROM user_secret WHERE user_id = ?1 AND name = ?2",
+                    params![user, name],
+                ),
+            }?;
+            Ok(())
         })
     }
 

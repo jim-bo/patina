@@ -7,7 +7,8 @@
 //! page, and a request proves who is asking with an access token.
 //!
 //! The token is the person's own. The desktop app and `patina catalog` say
-//! where theirs is kept with [`use_account`]; a Patina server never does, so
+//! where theirs is kept with [`use_account`]. A Patina server never does: it
+//! reads a gated file only for a person it names ([`crate::open_as`]), so
 //! nobody's access opens a gated slide to other people
 //! ([`crate::is_account_url`]). It is sent to Hugging Face alone: the file's
 //! bytes come from a download host, at a signed address that Hugging Face
@@ -55,7 +56,9 @@ impl std::fmt::Debug for Token {
     }
 }
 
-type Account = Arc<dyn Fn() -> Option<Token> + Send + Sync>;
+/// Gives one person's token whenever it is needed, or `None` once they have
+/// disconnected.
+pub type Account = Arc<dyn Fn() -> Option<Token> + Send + Sync>;
 
 static ACCOUNT: RwLock<Option<Account>> = RwLock::new(None);
 static ENDPOINT: RwLock<Option<String>> = RwLock::new(None);
@@ -448,10 +451,13 @@ pub struct Place {
     pub authorization: Option<String>,
 }
 
-/// Ask Hugging Face for a file, as the person.
+/// Ask Hugging Face for a file, as the person using this program.
 pub fn locate(url: &str) -> Result<Place> {
+    locate_as(url, token())
+}
+
+fn locate_as(url: &str, token: Option<Token>) -> Result<Place> {
     let file = HfFile::parse(url)?;
-    let token = token();
     let base = endpoint();
     let mut at = file.web_url();
     // A file may first be sent to another address on the same host.
@@ -495,14 +501,17 @@ pub fn locate(url: &str) -> Result<Place> {
 /// runs out.
 pub(crate) struct HfFetcher {
     url: String,
+    /// Whose token to use; `None`: that of the person using this program.
+    account: Option<Account>,
     at: Mutex<Option<(Instant, Arc<HttpFetcher>)>>,
     etag: Mutex<Option<String>>,
 }
 
 impl HfFetcher {
-    pub(crate) fn new(url: &str) -> Self {
+    pub(crate) fn new(url: &str, account: Option<Account>) -> Self {
         Self {
             url: url.to_owned(),
+            account,
             at: Mutex::new(None),
             etag: Mutex::new(None),
         }
@@ -517,7 +526,10 @@ impl HfFetcher {
         {
             return Ok(f.clone());
         }
-        let place = locate(&self.url)?;
+        let place = match &self.account {
+            Some(account) => locate_as(&self.url, account())?,
+            None => locate(&self.url)?,
+        };
         let etag = self.etag.lock().ok().and_then(|e| e.clone());
         let f = Arc::new(
             HttpFetcher::new(&place.address)

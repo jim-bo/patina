@@ -33,6 +33,8 @@ mod local;
 mod notes;
 #[path = "openapi.rs"]
 mod openapi;
+#[path = "personal.rs"]
+mod personal;
 #[path = "phi_mode.rs"]
 mod phi_mode;
 #[path = "public.rs"]
