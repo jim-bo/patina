@@ -18,6 +18,16 @@ fn opt<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args[key].as_str().map(str::trim).filter(|s| !s.is_empty())
 }
 
+/// A slide with its case, for a line of text. A slide with no case of its
+/// own has its name as the case too: say it once.
+fn case_and_slide(case: &str, slide: &str) -> String {
+    if case == slide {
+        slide.to_owned()
+    } else {
+        format!("{case} {slide}")
+    }
+}
+
 impl State {
     /// My work on one store, read again.
     fn fresh_work(&mut self, server: Option<&str>) -> Result<MyWork, String> {
@@ -366,7 +376,7 @@ impl State {
             .map(|i| m.cases[i].key.case.clone());
         let done = match &case {
             _ if opt(args, "said").is_some() => opt(args, "said").unwrap_or_default().to_owned(),
-            Some(c) => format!("{what} {c} {name}"),
+            Some(c) => format!("{what} {}", case_and_slide(c, &name)),
             None => format!("{what} {name}"),
         };
         if !advance {
@@ -391,7 +401,7 @@ impl State {
                 let text = if Some(&to_case) == case.as_ref() {
                     format!("{done} · opened {to_name}")
                 } else {
-                    format!("{done} · opened {to_case} {to_name}")
+                    format!("{done} · opened {}", case_and_slide(&to_case, &to_name))
                 };
                 if let Some(m) = &mut self.review_mode {
                     m.moved = Some(crate::review_mode::Moved {

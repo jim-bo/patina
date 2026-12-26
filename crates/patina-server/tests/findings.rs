@@ -165,6 +165,32 @@ fn a_finding_is_one_entry_for_scan_and_slide() {
 }
 
 #[test]
+fn an_outline_on_a_scan_can_be_the_place_of_a_slide() {
+    let lab = lab();
+    let mut place = on_scan("study:1.2.3");
+    place["slide"] = json!(lab.slide);
+    let (status, f) = lab.call("alice", "POST", "", Some(finding(json!([place]))));
+    assert_eq!(status, 200, "{f}");
+    assert_eq!(f["marks"][0], place);
+    // An outline that is no slide's place says nothing of one.
+    let (_, f) = lab.call(
+        "alice",
+        "POST",
+        "",
+        Some(finding(json!([on_scan("study:1.2.3")]))),
+    );
+    assert!(f["marks"][0].get("slide").is_none(), "{f}");
+    // Another project's slide is refused, and so is a line.
+    place["slide"] = json!("nope");
+    let (status, _) = lab.call("alice", "POST", "", Some(finding(json!([place]))));
+    assert_eq!(status, 404);
+    place["slide"] = json!(lab.slide);
+    place["closed"] = json!(false);
+    let (status, _) = lab.call("alice", "POST", "", Some(finding(json!([place]))));
+    assert_eq!(status, 400);
+}
+
+#[test]
 fn bad_marks_are_refused() {
     let lab = lab();
     let post = |b: Value| lab.call("alice", "POST", "", Some(b)).0;
@@ -188,6 +214,7 @@ fn bad_marks_are_refused() {
         with("points", json!([[1.0, 1.0], [2.0, 2.0]])),
         with("points", json!([[-1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])),
         with("spacing", json!([0.0, 1.0])),
+        with("slide", json!("")),
         json!({"name": "", "color": "#ffb224", "marks": [on_scan("study:1.2.3")]}),
         json!({"name": "x", "color": "red", "marks": [on_scan("study:1.2.3")]}),
     ] {

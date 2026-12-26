@@ -247,6 +247,14 @@ fn slide_qc_cases_go_through_review_mode() {
     for (name, radius) in [("big.svs", 200.0), ("mid.svs", 150.0), ("thin.svs", 40.0)] {
         let p = dir.path().join(name);
         patina_phi::synth::tissue_slide(&p, 512, radius, true, 8.0).unwrap();
+        if name == "thin.svs" {
+            // A made-up person in its metadata, so it has a PHI sheet too.
+            let mut file = std::fs::read(&p).unwrap();
+            let (from, to) = (b"AppMag = 20", b"User = Jane");
+            let at = file.windows(from.len()).position(|w| w == from).unwrap();
+            file[at..at + to.len()].copy_from_slice(to);
+            std::fs::write(&p, file).unwrap();
+        }
         paths.push(p.to_string_lossy().into_owned());
     }
     let options = StartOptions {
@@ -401,14 +409,12 @@ fn slide_qc_cases_go_through_review_mode() {
     );
     settle(&mut h);
     settle(&mut h);
-    if let Some(sheet) = h.query_by_label("PHI review") {
-        let sheet = sheet.rect();
-        let qc = h.get_by_label("QC check: Slide QC").rect();
-        assert!(
-            qc.right() <= sheet.left(),
-            "QC check {qc:?} over the PHI sheet {sheet:?}"
-        );
-    }
+    let sheet = h.get_by_label("PHI review").rect();
+    let qc = h.get_by_label("QC check: Slide QC").rect();
+    assert!(
+        qc.right() <= sheet.left(),
+        "QC check {qc:?} over the PHI sheet {sheet:?}"
+    );
 }
 
 /// Analyze > Slide QC… on a project: the smallest piece that counts is

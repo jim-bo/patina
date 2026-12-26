@@ -2,7 +2,8 @@
 
 This bundle has three parts:
 
-- `patina-server`, the server, for Linux x86_64.
+- `patina-server`, the server, for Linux x86_64 with glibc 2.28 or newer, such
+  as Ubuntu 20.04 and Red Hat, Rocky or Alma Linux 8.
 - `web/`, the browser version, which the server shows at `/`.
 - `docs/`, the documentation, which the server shows at `/docs/`.
 

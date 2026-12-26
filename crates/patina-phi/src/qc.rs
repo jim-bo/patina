@@ -176,6 +176,32 @@ pub struct QcReport {
     pub ignored: Vec<Rings>,
     #[serde(default)]
     pub artefacts: Vec<Artefact>,
+    /// The slide states no pixel size: pieces were judged as if it had
+    /// [`ink::ASSUMED_MPP`], and the areas in mm² say nothing
+    /// ([`QcReport::mm2`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_pixel_size: bool,
+}
+
+impl QcReport {
+    /// One of the report's areas; `None` when the slide states no pixel
+    /// size to work it out from.
+    pub fn mm2(&self, area: f64) -> Option<f64> {
+        (!self.no_pixel_size).then_some(area)
+    }
+
+    /// The tissue and how much of it is usable, in words.
+    pub fn tissue_text(&self) -> String {
+        tissue_text(self.mm2(self.tissue_mm2), self.mm2(self.usable_mm2))
+    }
+}
+
+/// [`QcReport::tissue_text`] of a reply's two areas.
+pub fn tissue_text(tissue_mm2: Option<f64>, usable_mm2: Option<f64>) -> String {
+    match (tissue_mm2, usable_mm2) {
+        (Some(t), Some(u)) => format!("{t:.1} mm² of tissue, {u:.1} mm² of it usable"),
+        _ => "Tissue outlined, but its area is not known: the slide states no pixel size".into(),
+    }
 }
 
 /// The connected parts of a mask, as lists of pixel indices.
@@ -607,11 +633,17 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
 }
 
 /// QC of a slide; outlines in level-0 pixels. `None` for multichannel
-/// slides (no overview to read).
-pub fn check_source(src: &dyn TileSource, options: &Options) -> Option<QcReport> {
-    let (img, down) = images::overview(src)?;
-    let mpp = src.info().microns_per_pixel.unwrap_or(ink::ASSUMED_MPP);
+/// slides (no overview to read), and an error when part of the overview
+/// can't be read: it would pass for glass.
+pub fn check_source(src: &dyn TileSource, options: &Options) -> Option<Result<QcReport, String>> {
+    let (img, down, unread) = images::overview(src)?;
+    if let Err(e) = unread.none() {
+        return Some(Err(e));
+    }
+    let stated = src.info().microns_per_pixel;
+    let mpp = stated.unwrap_or(ink::ASSUMED_MPP);
     let (mut r, t) = measure_tissue(&img, mpp * down, options);
+    r.no_pixel_size = stated.is_none();
     for p in r
         .tissue
         .iter_mut()
@@ -632,7 +664,7 @@ pub fn check_source(src: &dyn TileSource, options: &Options) -> Option<QcReport>
         Ok(maps) => add_artefacts(&mut r, maps, &is_tissue, &is_stained, mpp),
         Err(e) => r.not_outlined = Some(e),
     }
-    Some(r)
+    Some(Ok(r))
 }
 
 /// Put what the model found into the report: outlines, and shares of the
@@ -691,11 +723,14 @@ fn add_artefacts(
 pub fn check_path(path: &Path, options: &Options) -> Result<QcReport, String> {
     let src = patina_slide::open(path).map_err(|e| e.to_string())?;
     check_source(src.as_ref(), options)
-        .ok_or_else(|| "slide QC reads brightfield (RGB) slides only".into())
+        .unwrap_or_else(|| Err("slide QC reads brightfield (RGB) slides only".into()))
 }
 
 /// A pair's value when a slide has no pixels fine enough to measure it.
 pub const NOT_MEASURED: &str = "not measured";
+/// What an area's pair says on a slide that states no pixel size. A gate on
+/// it does not pass, so a person sees the slide.
+pub const NO_PIXEL_SIZE: &str = "no pixel size";
 
 /// A number as the pairs give it.
 pub fn round(v: f64, places: i32) -> String {
@@ -710,16 +745,20 @@ pub fn pairs(r: &QcReport) -> Vec<(String, String)> {
         None => round(v, 3),
         Some(_) => NOT_MEASURED.to_owned(),
     };
+    let area = |v: f64, places: i32| {
+        r.mm2(v)
+            .map_or_else(|| NO_PIXEL_SIZE.to_owned(), |v| round(v, places))
+    };
     vec![
-        ("QC tissue mm2".into(), round(r.tissue_mm2, 2)),
+        ("QC tissue mm2".into(), area(r.tissue_mm2, 2)),
         ("QC blur".into(), round(r.blur, 3)),
         ("QC brightness".into(), round(r.brightness, 1)),
         ("QC contrast".into(), round(r.contrast, 1)),
         ("QC pen marks".into(), r.pen_marks.to_string()),
         ("QC fold".into(), share(r.fold)),
         ("QC pen".into(), share(r.pen)),
-        ("QC usable mm2".into(), round(r.usable_mm2, 2)),
-        ("QC ignored mm2".into(), round(r.ignored_mm2, 3)),
+        ("QC usable mm2".into(), area(r.usable_mm2, 2)),
+        ("QC ignored mm2".into(), area(r.ignored_mm2, 3)),
         ("QC smallest piece mm2".into(), round(r.min_part_mm2, 4)),
         ("QC stain".into(), r.stain.clone()),
         ("QC rules".into(), RULES.into()),

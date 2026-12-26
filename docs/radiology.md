@@ -102,6 +102,25 @@ same thing, not that the images are registered. Anyone who can annotate in the
 project can add findings; a view-only site shows them. The desktop app does
 not show them yet.
 
+### From the scan into the slide
+
+When you know where a slide's tissue was taken from, you can put the slide on
+the scan and go between them by zooming.
+
+1. On the slice, press **Place the H&E slide on the CT** under **Look**, then
+   click the place. The box is as large as the slide's scanned area. Where the
+   slide or the scan gives no pixel size, you drag the box yourself.
+2. Zoom into the box, with the buttons, a pinch, or Ctrl and the wheel. When it
+   fills most of the view the slide opens, fitted.
+3. Zoom back out, a good way past fitted, and the scan returns with the box in
+   the middle.
+
+The box is kept as a finding, so it can be renamed or deleted like one, and
+anyone who can see the project's findings can go through it. **It is placed by
+hand**: it says where a person thinks the slide is from, at its true size, but
+not which way round the slide lies. The scan and the slide are not registered.
+A slide opened in any other way stays open however far you zoom out.
+
 ### What an agent draws on a scan
 
 An agent asked to mark something on a scan outlines it with `series.marks`.
@@ -255,6 +274,8 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
   does and lists, hides and clears the outlines, at both sizes.
 - `node e2e/radiology/findings.mjs` draws, picks, renames and deletes findings and their outlines
   on a real CT and a slide of the same patient, at both sizes.
+- `node e2e/radiology/zoom-in.mjs` puts a slide's box on a real CT, and zooms
+  into the slide and back out with the buttons, the wheel and a pinch.
 - `node e2e/radiology/series-perf.mjs [--phone] [--mbps 50]` times opening,
   fast scrolling to the end and back before slices load, flicking back and
   forth, zoom, pan, window drags, presets and the corner text on a throttled

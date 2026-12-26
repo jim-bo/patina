@@ -14,8 +14,8 @@ static files the Worker (src/catalog.js), the web shell and the warm-up
     OUT/images/<xx>.json       image id -> [dataset, page, address], by the
                                id's first two digits
 
-Only slides under CC0 or CC BY are listed (docs/view-only.md, "The
-catalog"). Scans are not: a head scan can show a face. An image id is
+Only slides under CC0 or CC BY that are kept in a public bucket are listed
+(docs/view-only.md, "The catalog"). Scans are not: a head scan can show a face. An image id is
 missing here exactly when the site must not serve it.
 
 Needs Python 3.11 and nothing else.
@@ -148,6 +148,10 @@ def main():
     for path in sorted(ROOT.glob("*.toml")):
         entry = tomllib.loads(path.read_text())
         if not entry.get("slides") or not OPEN.fullmatch(entry["licence"]):
+            continue
+        # Zenodo and other archives limit how often a file may be read, which
+        # a public site would use up; and the server reads only buckets.
+        if entry["source"]["adapter"] not in ("s3", "idc"):
             continue
         stain = (entry.get("stains") or [""])[0]
         rows, seen = [], set()

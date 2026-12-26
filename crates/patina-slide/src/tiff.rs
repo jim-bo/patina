@@ -49,6 +49,11 @@ const X_RESOLUTION: u16 = 282;
 const RESOLUTION_UNIT: u16 = 296;
 const SAMPLE_FORMAT: u16 = 339;
 const JPEG_TABLES: u16 = 347;
+// Hamamatsu's own tags, in every NDPI file.
+const NDPI_FORMAT: u16 = 65420;
+const NDPI_SOURCE_LENS: u16 = 65421;
+const NDPI_FOCAL_PLANE: u16 = 65424;
+const NDPI_MCU_STARTS: u16 = 65426;
 
 /// Upper bound on one decoded strip or tile. A plane stored as a single
 /// compressed strip is decoded whole, so a huge one is refused rather than
@@ -99,6 +104,7 @@ enum Value {
     Ints(Vec<u64>),
     Bytes(Vec<u8>),
     Floats(Vec<f64>),
+    Singles(Vec<f32>),
 }
 
 /// How a sample is stored, after decoding.
@@ -147,7 +153,21 @@ pub struct Image {
     pub offsets: Vec<u64>,
     pub byte_counts: Vec<u64>,
     pub jpeg_tables: Option<Vec<u8>>,
+    /// NDPI: what goes before each chunk to make it a JPEG of its own; see
+    /// [`Tiff::ndpi_level`].
+    pub jpeg_header: Option<Vec<u8>>,
     pub sub_ifds: Vec<u64>,
+}
+
+/// What an IFD of a Hamamatsu NDPI file holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NdpiImage {
+    /// A level of the slide, in focus.
+    Level,
+    /// The picture of the whole glass, label included.
+    Macro,
+    /// The same picture at another focal plane, or the scanner's map.
+    Other,
 }
 
 impl Image {
@@ -220,6 +240,15 @@ fn type_size(typ: u16) -> Option<u64> {
         5 | 10 | 12 | 16 | 17 | 18 => 8,
         _ => return None,
     })
+}
+
+/// Whether an image this many pixels wide could be of a slide, at `mpp`
+/// microns per pixel. Some converters write a placeholder resolution (10
+/// pixels per mm), which makes a section metres wide; no scale is better
+/// than that one.
+pub(crate) fn fits_glass(mpp: f64, width: u64) -> bool {
+    const WIDEST_UM: f64 = 300_000.0;
+    mpp * width as f64 <= WIDEST_UM
 }
 
 impl Tiff {
@@ -422,6 +451,13 @@ impl Tiff {
                         })
                         .collect(),
                 ),
+                11 => Value::Singles(
+                    data.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|b| f32::from_bits(read_u32(b, le)))
+                        .collect(),
+                ),
                 _ => continue, // other rationals and floats: not needed
             };
             tags.insert(tag, value);
@@ -616,6 +652,10 @@ impl Tiff {
     /// give a plausible pixel size.
     pub fn mpp(&self, off: u64) -> Result<Option<f64>> {
         let tags = self.read_tags(off)?;
+        let width = match tags.get(&IMAGE_WIDTH) {
+            Some(Value::Ints(v)) => v.first().copied().unwrap_or(0),
+            _ => 0,
+        };
         let unit_um = match tags.get(&RESOLUTION_UNIT) {
             Some(Value::Ints(v)) if v.first() == Some(&3) => 10_000.0,
             Some(Value::Ints(v)) if v.first() == Some(&1) => return Ok(None),
@@ -626,7 +666,8 @@ impl Tiff {
                 .first()
                 .filter(|&&r| r > 0.0)
                 .map(|r| unit_um / r)
-                .filter(|m| (0.01..=100.0).contains(m)),
+                .filter(|m| (0.01..=100.0).contains(m))
+                .filter(|&m| fits_glass(m, width)),
             _ => None,
         })
     }
@@ -705,6 +746,7 @@ impl Tiff {
                 Some(Value::Bytes(b)) => Some(b.clone()),
                 _ => None,
             },
+            jpeg_header: None,
             sub_ifds: ints(SUB_IFDS),
         };
         if img.samples_per_pixel == 1 {
@@ -723,6 +765,96 @@ impl Tiff {
             )));
         }
         Ok(img)
+    }
+
+    /// What the IFD at `off` holds, in a Hamamatsu NDPI file; `None` in any
+    /// other TIFF.
+    pub fn ndpi(&self, off: u64) -> Result<Option<NdpiImage>> {
+        let tags = self.read_tags(off)?;
+        if !tags.contains_key(&NDPI_FORMAT) {
+            return Ok(None);
+        }
+        let in_focus = match tags.get(&NDPI_FOCAL_PLANE) {
+            Some(Value::Ints(v)) => v.first().is_none_or(|&z| z == 0),
+            _ => true,
+        };
+        Ok(Some(match tags.get(&NDPI_SOURCE_LENS) {
+            Some(Value::Singles(v)) if v.first() == Some(&-1.0) => NdpiImage::Macro,
+            Some(Value::Singles(v)) if v.first() > Some(&0.0) && in_focus => NdpiImage::Level,
+            _ => NdpiImage::Other,
+        }))
+    }
+
+    /// Parse the IFD at `off` as a level of an NDPI slide.
+    ///
+    /// NDPI keeps a level as one JPEG, often wider and taller than JPEG
+    /// allows (the header then says 0). It starts afresh every so many
+    /// blocks, at a restart marker, and a tag lists where. So each stretch
+    /// between two markers is a chunk that decodes by itself, a few thousand
+    /// pixels wide and one block tall, once the header is put before it with
+    /// the chunk's own size.
+    pub fn ndpi_level(&self, off: u64) -> Result<Image> {
+        // Offsets past 4 GB keep their upper half in a place of their own.
+        if self.len > u64::from(u32::MAX) {
+            return Err(unsupported("an NDPI file over 4 GB; download it"));
+        }
+        let mut img = self.image(off)?;
+        let mut starts = match self.read_tags(off)?.remove(&NDPI_MCU_STARTS) {
+            Some(Value::Ints(v)) if v.len() > 1 => v,
+            // A small level can be a plain JPEG, read whole.
+            _ if img.width.max(img.height) <= 4096 => return Ok(img),
+            _ => return Err(unsupported("an NDPI level without restart markers")),
+        };
+        let ([at], [len], 7) = (&img.offsets[..], &img.byte_counts[..], img.compression) else {
+            return Err(unsupported("an NDPI level that is not one JPEG"));
+        };
+        let (at, len) = (*at, *len);
+        // An increasing list of places inside the JPEG, the first after its
+        // header.
+        if starts[0] > 64 << 10 || !starts.is_sorted() || starts[starts.len() - 1] >= len {
+            return Err(bad("the NDPI restart markers are not in order"));
+        }
+        let mut header = self.read_at(at, starts[0] as usize)?;
+        let (w, h) = restart_chunk(&mut header).ok_or_else(|| bad("a damaged NDPI JPEG header"))?;
+        img.tiled = true;
+        (img.chunk_width, img.chunk_height) = (w, h);
+        let chunks = (img.chunks_across() * img.chunks_down()) as usize;
+        if starts.len() != chunks {
+            return Err(unsupported(format!(
+                "an NDPI level with {} restart markers where its size needs {chunks}",
+                starts.len()
+            )));
+        }
+        starts.push(len);
+        img.offsets = starts[..chunks].iter().map(|s| at + s).collect();
+        img.byte_counts = starts.windows(2).map(|w| w[1] - w[0]).collect();
+        img.jpeg_header = Some(header);
+        Ok(img)
+    }
+
+    /// Whether tiles of this image leave out their Huffman tables, and the
+    /// file's shared tables have none either: the standard ones are meant,
+    /// which not every reader puts in. The first tile may well have them, so
+    /// the second is looked at.
+    pub fn tiles_lack_huffman_tables(&self, img: &Image) -> bool {
+        const HEAD: u64 = 4096;
+        if img.compression != 7 || !img.tiled {
+            return false;
+        }
+        // Tables alone never reach a picture; a scan after them would.
+        if let Some(t) = img.jpeg_tables.as_ref().filter(|t| t.len() > 4) {
+            let mut t = t[..t.len() - 2].to_vec();
+            t.extend([0xFF, 0xDA, 0, 2]);
+            if !lacks_huffman_tables(&t) {
+                return false;
+            }
+        }
+        let i = 1.min(img.offsets.len().saturating_sub(1));
+        let (Some(&off), Some(&len)) = (img.offsets.get(i), img.byte_counts.get(i)) else {
+            return false;
+        };
+        self.read_at(off, len.min(HEAD) as usize)
+            .is_ok_and(|head| lacks_huffman_tables(&head))
     }
 
     /// Read and decode one chunk. The result holds `rows_in_chunk(cy)` rows
@@ -811,8 +943,16 @@ impl Tiff {
         // JPEGTables holds the shared quantisation and Huffman tables as a
         // stream ending in EOI; each chunk is a stream starting with SOI.
         // Splice them into one stream.
-        let data = match &img.jpeg_tables {
-            Some(t) if t.len() > 4 && raw.len() > 2 => {
+        let data = match (&img.jpeg_header, &img.jpeg_tables) {
+            (Some(header), _) => {
+                // The restart marker (or end) after the chunk ends it here.
+                let end = match raw {
+                    [.., 0xFF, 0xD0..=0xD9] => raw.len() - 2,
+                    _ => raw.len(),
+                };
+                [header, &raw[..end], &[0xFF, 0xD9]].concat()
+            }
+            (None, Some(t)) if t.len() > 4 && raw.len() > 2 => {
                 let mut d = Vec::with_capacity(t.len() + raw.len());
                 d.extend_from_slice(&t[..t.len() - 2]);
                 d.extend_from_slice(&raw[2..]);
@@ -858,11 +998,56 @@ impl Tiff {
     }
 }
 
+/// Make the header of an NDPI level's JPEG the header of one chunk: the
+/// blocks between two restart markers, side by side. Returns the chunk's
+/// width and height in pixels, and `None` for a header that is not a JPEG's
+/// or has no restart markers.
+fn restart_chunk(header: &mut [u8]) -> Option<(u64, u64)> {
+    let mut i = 2;
+    let (mut frame, mut interval) = (None, None);
+    loop {
+        let marker = header.get(i..i + 4)?;
+        let len = usize::from(u16::from_be_bytes([marker[2], marker[3]]));
+        let body = header.get(i + 4..i + 2 + len)?;
+        match (marker[0], marker[1]) {
+            // Baseline or extended: precision, height, width, count, then
+            // (id, sampling, table) for each component.
+            (0xFF, 0xC0 | 0xC1) => {
+                let sampling = body.get(6..)?.as_chunks::<3>().0;
+                let across = sampling.iter().map(|c| c[1] >> 4).max()?;
+                let down = sampling.iter().map(|c| c[1] & 15).max()?;
+                frame = Some((i + 5, u64::from(across) * 8, u64::from(down) * 8));
+            }
+            (0xFF, 0xDD) => interval = Some(u64::from(u16::from_be_bytes(body.try_into().ok()?))),
+            // The scan: the header must end with it.
+            (0xFF, 0xDA) if i + 2 + len == header.len() => break,
+            (0xFF, 0xC4 | 0xDB | 0xE0..=0xEF | 0xFE) => {}
+            _ => return None,
+        }
+        i += 2 + len;
+    }
+    let ((at, w, h), blocks) = (frame?, interval?);
+    let w = w * blocks;
+    if w == 0 || h == 0 {
+        return None;
+    }
+    header[at..at + 2].copy_from_slice(&u16::try_from(h).ok()?.to_be_bytes());
+    header[at + 2..at + 4].copy_from_slice(&u16::try_from(w).ok()?.to_be_bytes());
+    Some((w, h))
+}
+
 /// Give a baseline JPEG that defines no Huffman tables at all the standard
 /// ones (ITU-T T.81, Annex K.3), as libjpeg does. Some writers leave them
 /// out of both the tile and the TIFF's shared tables: the smaller levels of
 /// the TIGER challenge's slides are stored so.
 fn add_huffman_tables(data: &mut Vec<u8>) {
+    if lacks_huffman_tables(data) {
+        data.splice(2..2, standard_huffman_tables());
+    }
+}
+
+/// Whether a baseline JPEG gets to its picture without defining a table.
+fn lacks_huffman_tables(data: &[u8]) -> bool {
     let mut i = 2; // after SOI
     while i + 4 <= data.len() && data[i] == 0xFF {
         match data[i + 1] {
@@ -872,16 +1057,14 @@ fn add_huffman_tables(data: &mut Vec<u8>) {
             }
             // DHT: it brings its own. SOF1 and up: not the baseline mode
             // the standard tables are for.
-            0xC1..=0xCF => return,
+            0xC1..=0xCF => return false,
             // SOS: the picture starts, and no table was defined.
-            0xDA => {
-                data.splice(2..2, standard_huffman_tables());
-                return;
-            }
+            0xDA => return true,
             _ => {}
         }
         i += 2 + usize::from(u16::from_be_bytes([data[i + 2], data[i + 3]]));
     }
+    false
 }
 
 /// The four tables of Annex K.3 as DHT segments.
@@ -1163,6 +1346,14 @@ fn undo_float_predictor(buf: &mut [u8], img: &Image, row_bytes: usize) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_placeholder_resolution_is_not_a_scale() {
+        // Some of ACROBAT's files say 100 pixels per cm: 39,360 pixels, 3.9 m wide.
+        assert!(!fits_glass(100.0, 39_360));
+        assert!(fits_glass(0.22, 300_000));
+        assert!(fits_glass(20.0, 4_000));
+    }
 
     #[test]
     fn jpeg_rgb_marking_renames_frame_and_scan_ids() {

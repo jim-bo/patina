@@ -3,7 +3,7 @@
 
 # Datasets in the catalog
 
-Patina's Data catalog lists 156 public datasets: 97,816 pathology slides and 176,904 CT, MRI and PET series, 76.5 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
+Patina's Data catalog lists 162 public datasets: 106,535 pathology slides and 176,904 CT, MRI and PET series, 83.4 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
 
 To use one, open **File > Data catalog…** in the desktop app and search by name, body site, stain or image type, or use its id on the command line:
 
@@ -68,10 +68,11 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 
 ## Slides
 
-49 datasets.
+55 datasets.
 
 | Dataset | Id | Body site | Stain | Slides | Size | Licence |
 | --- | --- | --- | --- | ---: | ---: | --- |
+| [ACROBAT: breast cancer in H&E and IHC, for registration](https://researchdata.se/en/catalogue/dataset/2022-190-1) | `acrobat` | breast | H&E, IHC | 4,212 | 517 GB | CC-BY-4.0 |
 | [ALCHEMIST: resected lung cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=alchemist_alch) | `alchemist-alch` | lung | H&E | 1,349 | 2.1 TB | CC-BY-4.0 |
 | [Bone marrow smears in childhood leukaemia](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=bonemarrowwsi_pediatricleukemia) | `bonemarrowwsi-pediatricleukemia` | bone marrow | Giemsa | 246 | 2.4 TB | CC-BY-4.0 |
 | [CAMELYON16: lymph node metastases in breast cancer](https://camelyon16.grand-challenge.org) | `camelyon16` | lymph node, breast | H&E | 399 | 762 GB | CC0-1.0 |
@@ -82,12 +83,15 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [CGCI-BLGSP: Burkitt lymphoma with IHC](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cgci_blgsp) | `cgci-blgsp` | 17 body sites | IHC, H&E, Giemsa, ISH | 1,933 | 1.6 TB | CC-BY-4.0 |
 | [CHIMERA: prostate and bladder cancer outcomes](https://chimera.grand-challenge.org/) | `chimera` | prostate, bladder | H&E | 548 | 1.2 TB | CC-BY-NC-SA-4.0 |
 | [COBRA: basal cell carcinoma and other skin biopsies](https://daangeijs.github.io/cobra/) | `cobra-bcc` | skin | H&E | 5,147 | 211 GB | CC-BY-NC-SA-4.0 |
+| [COBRA: basal cell carcinoma resections](https://daangeijs.github.io/cobra/) | `cobra-resections` | skin | H&E | 496 | 286 GB | CC-BY-NC-SA-4.0 |
+| [COBRA: skin biopsies with rarer tumours](https://daangeijs.github.io/cobra/) | `cobra-ood` | skin | H&E | 1,248 | 95 GB | CC-BY-NC-SA-4.0 |
 | [CPTAC-BRCA: breast cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_brca) | `cptac-brca` | breast | H&E | 653 | 123 GB | CC-BY-4.0 |
 | [CPTAC-COAD: colon adenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_coad) | `cptac-coad` | colon | H&E | 372 | 70 GB | CC-BY-4.0 |
 | [CPTAC-GBM: glioblastoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_gbm) | `cptac-gbm` | brain | H&E | 462 | 101 GB | CC-BY-4.0 |
 | [CPTAC-HNSCC: head and neck squamous cell carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_hnscc) | `cptac-hnscc` | head and neck | H&E | 390 | 111 GB | CC-BY-4.0 |
 | [CPTAC-OV: ovarian serous cystadenocarcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_ov) | `cptac-ov` | ovary | H&E | 222 | 58 GB | CC-BY-4.0 |
 | [EAGLE: lung adenocarcinoma, frozen sections](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cddp_eagle_1) | `cddp-eagle-1` | lung | H&E | 49 | 23 GB | CC-BY-4.0 |
+| [GRAPE: lymph nodes of breast cancer patients](https://registry.opendata.aws/guys-breast-cancer-lymph-nodes) | `grape-lns` | lymph node | H&E | 1,523 | 1.7 TB | CC-BY-NC-SA-4.0 |
 | [GTEx: normal tissue from 40 body sites](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=gtex) | `gtex` | 27 body sites | H&E | 25,503 | 8.6 TB | CC-BY-4.0 |
 | [HCMI: tumours behind patient-derived models](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=hcmi_cmdc) | `hcmi-cmdc` | 22 body sites | H&E | 810 | 372 GB | CC-BY-4.0 |
 | [HTAN SARDANA: one colorectal cancer, CyCIF and H&E](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_tnp_sardana) | `htan-tnp-sardana` | colon | H&E, Multiplex IF | 2 | 44 GB | CC-BY-4.0 |
@@ -100,11 +104,13 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [HTMCP: HIV+ lung cancer with IHC](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cgci_htmcp_lc) | `cgci-htmcp-lc` | lung | IHC, H&E | 84 | 88 GB | CC-BY-4.0 |
 | [LEOPARD: prostate cancer recurrence](https://leopard.grand-challenge.org/) | `leopard` | prostate | H&E | 508 | 2.1 TB | CC-BY-NC-SA-4.0 |
 | [MONKEY: inflammation in kidney transplant biopsies (PAS and IHC)](https://monkey.grand-challenge.org/) | `monkey` | kidney | PAS, IHC | 249 | 115 GB | CC-BY-NC-SA-4.0 |
+| [Multi-Scanner SCC: canine skin tumours on five scanners](https://zenodo.org/records/7418555) | `multi-scanner-scc` | skin | H&E | 220 | 12 GB | CC-BY-4.0 |
 | [NLST: lung cancers found by CT screening](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=nlst) | `nlst` | lung | H&E | 1,259 | 868 GB | CC-BY-3.0 |
 | [Orion CRC: 19-plex immunofluorescence and H&E of the same section](https://www.tissue-atlas.org/atlas-datasets/lin-chen-campton-2023/) | `orion-crc` | colon, rectum | Multiplex IF, H&E | 82 | 4.6 TB | Not stated |
 | [PDXNet: patient-derived xenografts](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=pdxnet) | `pdxnet` | 17 body sites | H&E | 919 | 126 GB | CC-BY-4.0 |
 | [REG2026: slides with pathology reports, seven organs](https://reg2026.grand-challenge.org/) | `reg-2026` |  | H&E | 11,570 | 2.5 TB | CC-BY-NC-SA-4.0 |
 | [Rhabdomyosarcoma, for mutation prediction](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=rms_mutation_prediction) | `rms-mutation-prediction` | soft tissue | H&E | 419 | 3.4 TB | CC-BY-4.0 |
+| [SurGen: colorectal cancer with genetic markers](https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD1285) | `surgen` | colon, rectum, liver, peritoneum | H&E | 1,020 | 4.3 TB | CC-BY-4.0 |
 | [TCGA-ACC: adrenocortical carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=tcga_acc) | `tcga-acc` | adrenal gland | H&E | 323 | 431 GB | CC-BY-3.0 |
 | [TCGA-CHOL: cholangiocarcinoma](https://portal.gdc.cancer.gov/projects/TCGA-CHOL) | `tcga-chol` | bile duct | H&E | 110 | 95 GB | Not stated |
 | [TCGA-DLBC: diffuse large B-cell lymphoma](https://portal.gdc.cancer.gov/projects/TCGA-DLBC) | `tcga-dlbc` | lymph node | H&E | 103 | 54 GB | Not stated |
@@ -211,6 +217,8 @@ Patina can add these to a project along with the slides.
 | `bonemarrowwsi-pediatricleukemia` | Regions chosen for labelling | Höfener et al. 2025 (Fraunhofer MEVIS and University Hospital Erlangen), converted to DICOM by the Imaging Data Commons |
 | `camelyon16` | Tumour contours | The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists |
 | `camelyon17` | Tumour contours | The CAMELYON17 team at Radboud UMC |
+| `cobra-resections` | Tumour outlines | The COBRA team at Radboud UMC |
+| `cobra-resections` | Epidermis outlines | The COBRA team at Radboud UMC |
 | `monkey` | Monocytes and lymphocytes | The MONKEY challenge team |
 | `orion-crc` | Cells (MCMICRO single-cell table) | Lin, Chen, Campton et al. 2023 (Laboratory of Systems Pharmacology, Harvard Medical School) |
 | `tcga-blca` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
@@ -231,14 +239,14 @@ Patina can add these to a project along with the slides.
 
 ## Licences
 
-The licence is the publisher's, and most ask you to cite the dataset; `patina catalog show` gives the citation. 141 datasets have an open licence (CC0 or CC BY). The others have conditions, or no stated licence:
+The licence is the publisher's, and most ask you to cite the dataset; `patina catalog show` gives the citation. 144 datasets have an open licence (CC0 or CC BY). The others have conditions, or no stated licence:
 
 | Licence | Datasets | Note |
 | --- | --- | --- |
 | CC-BY-NC-3.0 | `nsclc-radiomics`, `nsclc-radiomics-genomics`, `nsclc-radiomics-interobserver1` | Non-commercial use only. Attribution: cite the dataset and the Imaging Data Commons. |
 | CC-BY-NC-4.0 | `duke-breast-cancer-mri` | Non-commercial use only. Attribution: cite the dataset and the Imaging Data Commons. |
 | CC-BY-NC-4.0 | `tiger` | Non-commercial use only. The TCGA slides keep TCGA's own terms. |
-| CC-BY-NC-SA-4.0 | `cobra-bcc`, `leopard`, `monkey`, `reg-2026` | Non-commercial use only; share changes under the same licence. |
+| CC-BY-NC-SA-4.0 | `cobra-bcc`, `cobra-resections`, `cobra-ood`, `grape-lns`, `leopard`, `monkey`, `reg-2026` | Non-commercial use only; share changes under the same licence. |
 | CC-BY-NC-SA-4.0 | `chimera` | Non-commercial use only; share changes under the same licence. The organisers ask for a publication embargo: see the homepage. |
 | Not stated | `tcga-chol`, `tcga-dlbc`, `tcga-uvm`, `tcga-rad-path` | GDC open-access data, available without restriction under the NIH Genomic Data Sharing policy; follow the TCGA publication guidelines and acknowledge the TCGA Research Network. IDC distributes the same slides as DICOM under CC BY 3.0. |
 | Not stated | `orion-crc` | The data release states no licence; the code repository is MIT. Cite Lin, Chen, Campton et al., Nature Cancer 2023. |
@@ -256,25 +264,26 @@ The licence is the publisher's, and most ask you to cite the dataset; `patina ca
 | bone | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `hcmi-cmdc`, `htan-ohsu`, `cgci-htmcp-dlbcl`, `pdxnet` | `spinal-multiple-myeloma-seg`, `naf-prostate`, `spine-mets-ct-seg` |
 | bone marrow | `bonemarrowwsi-pediatricleukemia`, `ccdi-mci`, `cgci-blgsp`, `cmb-aml`, `cmb-mml`, `cptac-aml`, `cgci-htmcp-dlbcl` | `cmb-aml`, `cmb-mml`, `cptac-aml`, `spinal-multiple-myeloma-seg` |
 | brain | `ccdi-mci`, `ccg-cupp`, `cptac-gbm`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `icdc-glioma`, `tcga-gbm`, `tcga-lgg` | `icdc-glioma`, `ldct-and-projection-data`, `remind`, `upenn-gbm`, `vestibular-schwannoma-seg`, `vestibular-schwannoma-mc-rc` |
-| breast | `camelyon16`, `camelyon17`, `ccdi-mci`, `cmb-brca`, `cptac-brca`, `gtex`, `hcmi-cmdc`, `htan-ohsu`, `tcga-brca`, `tiger` | `acrin-contralateral-breast-mr`, `acrin-flt-breast`, `acrin-6698`, `advanced-mri-breast-lesions`, `breast-mri-nact-pilot`, `breast-diagnosis`, `cmb-brca`, `duke-breast-cancer-mri`, `ea1141`, `ispy1`, `ispy2`, `qin-breast-dce-mri`, `qin-breast`, `qin-breast-02`, `rider-breast-mri`, `tcga-brca` |
+| breast | `acrobat`, `camelyon16`, `camelyon17`, `ccdi-mci`, `cmb-brca`, `cptac-brca`, `gtex`, `hcmi-cmdc`, `htan-ohsu`, `tcga-brca`, `tiger` | `acrin-contralateral-breast-mr`, `acrin-flt-breast`, `acrin-6698`, `advanced-mri-breast-lesions`, `breast-mri-nact-pilot`, `breast-diagnosis`, `cmb-brca`, `duke-breast-cancer-mri`, `ea1141`, `ispy1`, `ispy2`, `qin-breast-dce-mri`, `qin-breast`, `qin-breast-02`, `rider-breast-mri`, `tcga-brca` |
 | cervix | `ccdi-mci`, `gtex`, `cgci-htmcp-cc`, `pdxnet`, `tcga-cesc` | `cc-tumor-heterogeneity`, `tcga-cesc` |
-| colon | `ccdi-mci`, `cgci-blgsp`, `cmb-crc`, `cptac-coad`, `gtex`, `hcmi-cmdc`, `htan-tnp-sardana`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `tcga-coad` | `cmb-crc`, `ct-colonography`, `stageii-colorectal-ct`, `tcga-coad` |
+| colon | `ccdi-mci`, `cgci-blgsp`, `cmb-crc`, `cptac-coad`, `gtex`, `hcmi-cmdc`, `htan-tnp-sardana`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `surgen`, `tcga-coad` | `cmb-crc`, `ct-colonography`, `stageii-colorectal-ct`, `tcga-coad` |
 | esophagus | `ccdi-mci`, `cmb-gec`, `gtex`, `hcmi-cmdc`, `tcga-esca` | `cmb-gec`, `tcga-esca`, `varepop-apollo` |
 | eye | `ccdi-mci`, `cgci-blgsp`, `tcga-uvm` |  |
 | fallopian tube | `ccdi-mci`, `gtex` |  |
 | head and neck | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cptac-hnscc`, `gtex`, `hcmi-cmdc`, `pdxnet`, `tcga-hnsc` | `varepop-apollo` |
 | heart | `ccdi-mci`, `gtex`, `hcmi-cmdc` |  |
 | kidney | `ccdi-mci`, `cgci-blgsp`, `cptac-ccrcc`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `monkey`, `tcga-kich`, `tcga-kirc`, `tcga-kirp`, `tcga-rad-path` | `cptac-ccrcc`, `c4kc-kits`, `tcga-kich`, `tcga-kirc`, `tcga-kirp` |
-| liver | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `htan-ohsu`, `cgci-htmcp-dlbcl`, `tcga-lihc` | `colorectal-liver-metastases`, `hcc-tace-seg`, `ldct-and-projection-data`, `tcga-lihc` |
+| liver | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `htan-ohsu`, `cgci-htmcp-dlbcl`, `surgen`, `tcga-lihc` | `colorectal-liver-metastases`, `hcc-tace-seg`, `ldct-and-projection-data`, `tcga-lihc` |
 | lung | `alchemist-alch`, `ccdi-mci`, `ccg-cupp`, `cmb-lca`, `cmb-pca`, `cptac-lscc`, `cptac-luad`, `cddp-eagle-1`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-lc`, `nlst`, `pdxnet`, `tcga-luad`, `tcga-lusc`, `tcga-rad-path` | `4d-lung`, `acrin-nsclc-fdg-pet`, `anti-pd-1-lung`, `cmb-lca`, `cmb-pca`, `covid-19-ar`, `cptac-lscc`, `cptac-luad`, `lidc-idri`, `ldct-and-projection-data`, `lung-pet-ct-dx`, `lung-fused-ct-pathology`, `lctsc`, `ct-vs-pet-ventilation-imaging`, `lungct-diagnosis`, `nsclc-radiogenomics`, `nsclc-radiomics`, `nsclc-radiomics-genomics`, `nsclc-radiomics-interobserver1`, `qin-lung-ct`, `rider-lung-ct`, `rider-lung-pet-ct`, `rider-pilot`, `spie-aapm-lung-ct-challenge`, `tcga-luad`, `tcga-lusc`, `varepop-apollo` |
-| lymph node | `camelyon16`, `camelyon17`, `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `tcga-dlbc` | `ct-lymph-nodes`, `mediastinal-lymph-node-seg` |
+| lymph node | `camelyon16`, `camelyon17`, `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `grape-lns`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `tcga-dlbc` | `ct-lymph-nodes`, `mediastinal-lymph-node-seg` |
 | nerve | `ccdi-mci`, `gtex` |  |
 | ovary | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cmb-ov`, `cptac-ov`, `gtex`, `hcmi-cmdc`, `pdxnet`, `tcga-ov` | `cmb-ov`, `tcga-ov` |
 | pancreas | `ccdi-mci`, `cptac-pda`, `gtex`, `hcmi-cmdc`, `htan-wustl`, `pdxnet`, `tcga-paad` | `cptac-pda`, `pancreas-ct`, `pancreatic-ct-cbct-seg`, `ctpred-sunitinib-pannet`, `varepop-apollo` |
+| peritoneum | `surgen` |  |
 | pleura | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `tcga-meso` |  |
 | prostate | `ccdi-mci`, `cgci-blgsp`, `chimera`, `cmb-pca`, `gtex`, `leopard`, `pdxnet`, `tcga-prad`, `tcga-rad-path` | `cmb-pca`, `naf-prostate`, `pelvic-reference-data`, `prostate-anatomical-edge-cases`, `prostate-fused-mri-pathology`, `prostate-mri-us-biopsy`, `prostate-3t`, `prostate-diagnosis`, `prostate-mri`, `prostatex`, `psma-pet-ct-lesions`, `qin-prostate-repeatability`, `tcga-prad` |
-| rectum | `ccdi-mci`, `cmb-crc`, `hcmi-cmdc`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `tcga-read` | `cmb-crc`, `stageii-colorectal-ct`, `tcga-read`, `varepop-apollo` |
-| skin | `catch`, `ccdi-mci`, `cgci-blgsp`, `cmb-mel`, `cobra-bcc`, `cptac-cm`, `gtex`, `hcmi-cmdc`, `pdxnet`, `tcga-skcm` | `cmb-mel`, `cptac-cm` |
+| rectum | `ccdi-mci`, `cmb-crc`, `hcmi-cmdc`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `surgen`, `tcga-read` | `cmb-crc`, `stageii-colorectal-ct`, `tcga-read`, `varepop-apollo` |
+| skin | `catch`, `ccdi-mci`, `cgci-blgsp`, `cmb-mel`, `cobra-bcc`, `cobra-resections`, `cobra-ood`, `cptac-cm`, `gtex`, `hcmi-cmdc`, `multi-scanner-scc`, `pdxnet`, `tcga-skcm` | `cmb-mel`, `cptac-cm` |
 | small intestine | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `pdxnet` |  |
 | soft tissue | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cptac-sar`, `gtex`, `hcmi-cmdc`, `pdxnet`, `rms-mutation-prediction`, `tcga-sarc` | `cptac-sar`, `qin-sarcoma`, `soft-tissue-sarcoma`, `tcga-sarc` |
 | stomach | `ccdi-mci`, `cgci-blgsp`, `cmb-gec`, `gtex`, `hcmi-cmdc`, `tcga-stad` | `cmb-gec`, `cptac-stad`, `tcga-stad` |

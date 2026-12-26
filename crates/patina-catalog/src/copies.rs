@@ -169,11 +169,7 @@ pub fn rows_for(entry: &Entry, all: &Lock, picked: &[LockRow], layers: &[Layer])
     }
     for l in layers.iter().filter(|l| entry.layers.contains(l)) {
         let of_layer = if l.table.is_empty() {
-            all.rows
-                .iter()
-                .filter(|r| r.role == l.role)
-                .cloned()
-                .collect()
+            all.rows.iter().filter(|r| l.has(r)).cloned().collect()
         } else {
             l.table_rows()
         };

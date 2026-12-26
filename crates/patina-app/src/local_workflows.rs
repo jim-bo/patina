@@ -444,8 +444,8 @@ fn run_qc(
     ))
     .map_err(|e| e.to_string())?;
     Ok(json!({
-        "tissue_mm2": r.tissue_mm2,
-        "usable_mm2": r.usable_mm2,
+        "tissue_mm2": r.mm2(r.tissue_mm2),
+        "usable_mm2": r.mm2(r.usable_mm2),
         "blur": r.blur,
         "pen_marks": r.pen_marks,
     }))

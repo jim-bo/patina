@@ -42,16 +42,31 @@ pub(crate) fn agent() -> ureq::Agent {
         .new_agent()
 }
 
+/// The text at `url`. A connection that breaks is tried twice more, since
+/// some archives drop one now and then; a refusal is not.
 pub(crate) fn get_text(agent: &ureq::Agent, url: &str, limit: u64) -> Result<String, String> {
-    let resp = agent.get(url).call().map_err(|e| format!("{url}: {e}"))?;
-    let mut s = String::new();
-    resp.into_body()
-        .into_with_config()
-        .limit(limit)
-        .reader()
-        .read_to_string(&mut s)
-        .map_err(|e| format!("{url}: {e}"))?;
-    Ok(s)
+    let once = || -> Result<String, (bool, String)> {
+        let resp = agent.get(url).call().map_err(|e| {
+            let broke = !matches!(e, ureq::Error::StatusCode(_));
+            (broke, format!("{url}: {e}"))
+        })?;
+        let mut s = String::new();
+        resp.into_body()
+            .into_with_config()
+            .limit(limit)
+            .reader()
+            .read_to_string(&mut s)
+            .map_err(|e| (true, format!("{url}: {e}")))?;
+        Ok(s)
+    };
+    let mut tries = 0;
+    loop {
+        match once() {
+            Err((true, _)) if tries < 2 => tries += 1,
+            r => return r.map_err(|(_, e)| e),
+        }
+        std::thread::sleep(Duration::from_secs(tries));
+    }
 }
 
 fn query_escape(s: &str) -> String {
@@ -125,6 +140,28 @@ pub fn list_s3(bucket: &str, prefix: &str) -> Result<Vec<Object>, String> {
         }
     }
     Err(format!("s3://{bucket}/{prefix}: listing did not end"))
+}
+
+/// The files of a Zenodo record, from its API's answer. Zenodo publishes an
+/// MD5 for each, which goes where a single-part S3 upload has its ETag.
+fn parse_zenodo(json: &str) -> Result<Vec<Object>, String> {
+    let v: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| format!("Zenodo record: {e}"))?;
+    let files = v["files"]
+        .as_array()
+        .ok_or("Zenodo lists no files for this record; they may be restricted")?;
+    files
+        .iter()
+        .map(|f| {
+            let sum = f["checksum"].as_str().unwrap_or("");
+            Some(Object {
+                key: f["key"].as_str()?.to_owned(),
+                size: f["size"].as_u64()?,
+                etag: sum.strip_prefix("md5:").unwrap_or(sum).to_owned(),
+            })
+        })
+        .collect::<Option<_>>()
+        .ok_or_else(|| "Zenodo record: a file has no name or size".into())
 }
 
 /// Look up each of `keys` (relative to `prefix`) in a public S3 bucket, a
@@ -207,9 +244,28 @@ pub fn resolve(entry: &Entry) -> Result<Lock, String> {
     if s.adapter == "idc" {
         return crate::table::resolve_table(entry);
     }
+    if s.adapter == "zenodo" {
+        let listed_at = now_rfc3339();
+        let url = format!("https://zenodo.org/api/records/{}", s.record);
+        let objects = parse_zenodo(&get_text(&agent(), &url, 64 << 20)?)?;
+        return Ok(resolve_listing(
+            entry,
+            &Listing {
+                objects,
+                checksums: None,
+                listed_at,
+            },
+        ));
+    }
+    if s.adapter == "biostudies" {
+        return resolve_study(entry);
+    }
+    if s.adapter == "zip" {
+        return resolve_archives(entry);
+    }
     if s.adapter != "s3" {
         return Err(format!(
-            "{}: the {} adapter is not built yet (schema 1 resolves s3 sources)",
+            "{}: the {} adapter is not built yet",
             entry.id, s.adapter
         ));
     }
@@ -246,6 +302,100 @@ pub fn resolve(entry: &Entry) -> Result<Lock, String> {
             listed_at,
         },
     ))
+}
+
+/// A BioImage Archive study: the files its list names, over HTTPS from the
+/// archive's own server. It publishes sizes and no checksums.
+fn resolve_study(entry: &Entry) -> Result<Lock, String> {
+    let s = &entry.source;
+    let agent = agent();
+    let listed_at = now_rfc3339();
+    let info = get_text(
+        &agent,
+        &format!(
+            "https://www.ebi.ac.uk/biostudies/api/v1/studies/{}/info",
+            s.record
+        ),
+        16 << 20,
+    )?;
+    let info: serde_json::Value =
+        serde_json::from_str(&info).map_err(|e| format!("{}: {e}", s.record))?;
+    let base = info["httpLink"]
+        .as_str()
+        .filter(|u| u.starts_with("https://ftp.ebi.ac.uk/"))
+        .ok_or_else(|| format!("{}: the archive gives no address for its files", s.record))?;
+    let list = format!("{base}/Files/{}", encode_path(&s.list));
+    let objects = parse_study_list(&get_text(&agent, &list, 64 << 20)?)?;
+    let mut lock = resolve_listing(
+        entry,
+        &Listing {
+            objects,
+            checksums: None,
+            listed_at,
+        },
+    );
+    lock.checksums = "none published; size check only".into();
+    for r in &mut lock.rows {
+        r.url = format!("{base}/Files/{}", encode_path(&r.key));
+    }
+    Ok(lock)
+}
+
+/// A BioStudies file list: `[{"path": …, "size": …, "attributes": …}]`.
+fn parse_study_list(json: &str) -> Result<Vec<Object>, String> {
+    #[derive(serde::Deserialize)]
+    struct File {
+        path: String,
+        size: u64,
+    }
+    let files: Vec<File> = serde_json::from_str(json).map_err(|e| format!("file list: {e}"))?;
+    Ok(files
+        .into_iter()
+        .map(|f| Object {
+            key: f.path,
+            size: f.size,
+            etag: String::new(),
+        })
+        .collect())
+}
+
+/// Files inside zip archives, each with the checksum its archive keeps.
+fn resolve_archives(entry: &Entry) -> Result<Lock, String> {
+    let listed_at = now_rfc3339();
+    let mut from: HashMap<String, (String, u32)> = HashMap::new();
+    let mut objects = Vec::new();
+    for zip in &entry.source.archives {
+        for m in crate::zipped::members(zip).map_err(|e| e.to_string())? {
+            if m.name.ends_with('/') {
+                continue;
+            }
+            let had = from.insert(m.name.clone(), (format!("{zip}#{}", m.name), m.crc32));
+            if had.is_some() {
+                return Err(format!("{}: {} is in two archives", entry.id, m.name));
+            }
+            objects.push(Object {
+                key: m.name,
+                size: m.size,
+                etag: String::new(),
+            });
+        }
+    }
+    let mut lock = resolve_listing(
+        entry,
+        &Listing {
+            objects,
+            checksums: None,
+            listed_at,
+        },
+    );
+    lock.checksums = "crc32 from the archives, for every file".into();
+    for r in &mut lock.rows {
+        if let Some((url, crc)) = from.remove(&r.key) {
+            r.url = url;
+            r.checksum = format!("crc32:{crc:08x}");
+        }
+    }
+    Ok(lock)
 }
 
 fn encode_path(p: &str) -> String {
@@ -307,6 +457,11 @@ pub fn resolve_listing(entry: &Entry, listing: &Listing) -> Lock {
             key: rel.to_owned(),
             url: match entry.source.adapter.as_str() {
                 "gcs" => format!("gs://{}/{}", entry.source.bucket, o.key),
+                "zenodo" => format!(
+                    "https://zenodo.org/records/{}/files/{}",
+                    entry.source.record,
+                    encode_path(&o.key)
+                ),
                 _ => format!("s3://{}/{}", entry.source.bucket, o.key),
             },
             size: o.size,
@@ -326,6 +481,7 @@ pub fn resolve_listing(entry: &Entry, listing: &Listing) -> Lock {
             "{kind} from {file} for {from_list} of {} files; S3 ETags otherwise (etag: = multipart, size check only)",
             rows.len()
         ),
+        None if entry.source.adapter == "zenodo" => "md5 from Zenodo for every file".into(),
         None => "S3 ETags (md5: = single-part upload; etag: = multipart, size check only)".into(),
     };
     Lock {
@@ -473,5 +629,38 @@ mod tests {
     fn dates() {
         assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
         assert_eq!(rfc3339(1_796_000_000), "2026-11-30T00:53:20Z");
+    }
+
+    #[test]
+    fn a_zenodo_record_lists_its_files() {
+        let entry = Entry::parse(include_str!("../../../catalog/multi-scanner-scc.toml")).unwrap();
+        let objects = parse_zenodo(
+            r#"{"id": 7418555, "files": [
+              {"key": "scc_34_nz20.tif", "size": 21870912, "checksum": "md5:1c3ff6d61d4a4f515308ab7f67ec95ed"},
+              {"key": "scc_34_cs2.tif", "size": 20591630, "checksum": "md5:00000000000000000000000000000000"},
+              {"key": "scc.sqlite", "size": 9, "checksum": "md5:00000000000000000000000000000000"}]}"#,
+        )
+        .unwrap();
+        let lock = resolve_listing(
+            &entry,
+            &Listing {
+                objects,
+                ..Default::default()
+            },
+        );
+        assert_eq!(lock.rows.len(), 2, "the label database is left out");
+        let r = &lock.rows[1];
+        assert_eq!(
+            r.url,
+            "https://zenodo.org/records/7418555/files/scc_34_nz20.tif"
+        );
+        assert_eq!(r.checksum, "md5:1c3ff6d61d4a4f515308ab7f67ec95ed");
+        assert_eq!(
+            (r.case.as_str(), r.slide.as_str()),
+            ("scc_34", "scc_34_nz20")
+        );
+        assert_eq!(lock.rows[0].case, r.case, "one sample, two scanners");
+        assert_eq!(r.action, "stream");
+        assert!(parse_zenodo(r#"{"id": 1}"#).is_err());
     }
 }

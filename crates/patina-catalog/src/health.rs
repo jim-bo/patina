@@ -103,6 +103,17 @@ fn probe(row: &LockRow) -> Probe {
         }
         return p;
     }
+    if let Some((zip, member)) = crate::zipped::split(&row.url) {
+        match crate::zipped::find(zip, member) {
+            Ok(m) if m.size == row.size => {
+                p.ok = true;
+                p.detail = format!("{} bytes in its archive", m.size);
+            }
+            Ok(m) => p.detail = format!("size {}, the lock says {}", m.size, row.size),
+            Err(e) => p.detail = e.to_string(),
+        }
+        return p;
+    }
     let url = match crate::fetch::https(&row.url) {
         Ok(u) => u,
         Err(e) => {

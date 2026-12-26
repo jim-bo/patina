@@ -22,6 +22,9 @@ const MOST_POINTS: usize = 1000;
 const STEP: f32 = 2.0;
 /// A shape smaller than this on screen was a click, not a drawing.
 const LEAST: f32 = 6.0;
+/// A mark that `opens` does so once it takes up this much of the view's
+/// width or height.
+const FILLS: f32 = 0.7;
 /// How near a click must be to a line to pick it, in screen points.
 const NEAR: f32 = 8.0;
 
@@ -45,6 +48,10 @@ pub struct Mark {
     pub color: String,
     #[serde(default)]
     pub selected: bool,
+    /// Zooming in on it leads somewhere: the page hears when it fills the
+    /// view (`inside`). A slide's box on the scan is one.
+    #[serde(default)]
+    pub opens: bool,
 }
 
 fn yes() -> bool {
@@ -64,10 +71,18 @@ pub enum Shape {
     Rectangle,
     Freehand,
     Line,
+    /// A box of a given size, put down whole with a click: a slide's.
+    Place,
 }
 
 impl Shape {
-    const ALL: [Self; 4] = [Self::Ellipse, Self::Rectangle, Self::Freehand, Self::Line];
+    const ALL: [Self; 5] = [
+        Self::Ellipse,
+        Self::Rectangle,
+        Self::Freehand,
+        Self::Line,
+        Self::Place,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -75,6 +90,7 @@ impl Shape {
             Self::Rectangle => "rectangle",
             Self::Freehand => "freehand",
             Self::Line => "line",
+            Self::Place => "place",
         }
     }
 
@@ -88,7 +104,9 @@ impl Shape {
             .find(|x| x.name() == s)
             .map(Some)
             .ok_or_else(|| {
-                format!("unknown shape {s:?}: use ellipse, rectangle, freehand, line or none")
+                format!(
+                    "unknown shape {s:?}: use ellipse, rectangle, freehand, line, place or none"
+                )
             })
     }
 
@@ -98,7 +116,7 @@ impl Shape {
             return Vec::new();
         };
         match self {
-            Self::Freehand => path.to_vec(),
+            Self::Freehand | Self::Place => path.to_vec(),
             Self::Line => vec![a, b],
             Self::Rectangle => vec![a, [b[0], a[1]], b, [a[0], b[1]]],
             Self::Ellipse => {
@@ -127,9 +145,25 @@ pub struct Marks {
     agent_rev: u64,
     pub shape: Option<Shape>,
     path: Vec<[f64; 2]>,
+    /// Width and height of the box [`Shape::Place`] puts down, in the
+    /// slice's pixels.
+    size: [f64; 2],
     drawn: Option<Value>,
     picked: Option<Value>,
+    /// The mark that `opens` and fills the view.
+    inside: Option<String>,
     count: u64,
+}
+
+/// A box of `size` about `c`, kept on a slice of `of` pixels.
+fn boxed(c: [f64; 2], size: [f64; 2], of: [f64; 2]) -> Vec<[f64; 2]> {
+    let side = |i: usize| {
+        let len = size[i].min(of[i]);
+        let from = (c[i] - len / 2.0).clamp(0.0, of[i] - len);
+        (from, from + len)
+    };
+    let ((l, r), (t, b)) = (side(0), side(1));
+    vec![[l, t], [r, t], [r, b], [l, b]]
 }
 
 /// Slice pixels to screen, for an image drawn at `img`.
@@ -157,6 +191,10 @@ impl Place {
             f64::from(v.x.clamp(0.0, self.size.x)),
             f64::from(v.y.clamp(0.0, self.size.y)),
         ]
+    }
+
+    fn size(&self) -> [f64; 2] {
+        [f64::from(self.size.x), f64::from(self.size.y)]
     }
 
     fn outline(&self, points: &[[f64; 2]]) -> Vec<Pos2> {
@@ -315,11 +353,72 @@ impl Marks {
         self.path.clear();
     }
 
+    /// Let the person put down a box of this many pixels.
+    pub fn place(&mut self, size: [f64; 2]) {
+        self.size = size;
+        self.draw(Some(Shape::Place));
+    }
+
+    /// Note which mark that `opens` fills `view`, whose middle is inside
+    /// it. `most`: the image can't be zoomed further, so a small one counts
+    /// as soon as it is in the middle.
+    pub fn look_inside(&mut self, s: &Series, slice: usize, img: Rect, view: Rect, most: bool) {
+        let place = Place::new(s, img);
+        let fills = |m: &Mark| {
+            let r = Rect::from_points(&place.outline(&m.points));
+            let share = (r.width() / view.width()).max(r.height() / view.height());
+            r.contains(view.center()) && (most || share >= FILLS)
+        };
+        let inside = self
+            .on(s, slice)
+            .find(|(m, agent)| m.opens && !agent && fills(m))
+            .map(|(m, _)| m.id.clone());
+        self.inside = inside;
+    }
+
+    /// The view moved off whatever mark filled it.
+    pub fn look_away(&mut self) {
+        self.inside = None;
+    }
+
+    /// The middle and size of a mark, in the slice's pixels.
+    pub fn bounds(&self, id: &str) -> Option<([f64; 2], [f64; 2])> {
+        let m = self.list.iter().chain(&self.agent).find(|m| m.id == id)?;
+        let side = |i: usize| {
+            let v = m.points.iter().map(|p| p[i]);
+            let (lo, hi) = (
+                v.clone().fold(f64::MAX, f64::min),
+                v.fold(f64::MIN, f64::max),
+            );
+            ((lo + hi) / 2.0, hi - lo)
+        };
+        let ((x, w), (y, h)) = (side(0), side(1));
+        Some(([x, y], [w, h]))
+    }
+
+    /// What was drawn, for the page to keep.
+    fn finish(&mut self, s: &Series, slice: usize, points: &[[f64; 2]], closed: bool) {
+        self.count += 1;
+        self.drawn = Some(json!({
+            "n": self.count,
+            "series": s.series_instance_uid,
+            "instance": s.slices.get(slice).map(|x| &x.sop_instance_uid),
+            "slice": slice,
+            "closed": closed,
+            "points": points.iter()
+                .map(|p| p.map(|v| (v * 100.0).round() / 100.0))
+                .collect::<Vec<_>>(),
+            "spacing": s.pixel_spacing,
+        }));
+        self.shape = None;
+    }
+
     pub fn json(&self) -> Value {
         json!({
             "draw": self.shape.map(Shape::name),
             "drawn": self.drawn,
             "picked": self.picked,
+            "inside": self.inside,
             "agent": { "n": self.agent_rev, "count": self.agent.len() },
         })
     }
@@ -353,6 +452,20 @@ impl Marks {
             return false;
         };
         let place = Place::new(s, img);
+        if shape == Shape::Place {
+            // Under the pointer until it is let go; a finger shows it from
+            // when it comes down.
+            if let Some(p) = resp.interact_pointer_pos().or(resp.hover_pos()) {
+                self.path = vec![place.pixel(p)];
+            }
+            let down = resp.clicked() || resp.drag_stopped_by(egui::PointerButton::Primary);
+            if down && let Some(&c) = self.path.first() {
+                let points = boxed(c, self.size, place.size());
+                self.path.clear();
+                self.finish(s, slice, &points, true);
+            }
+            return true;
+        }
         if resp.drag_started_by(egui::PointerButton::Primary) {
             self.path.clear();
             // Where the press was, not where it had got to when it became
@@ -380,19 +493,7 @@ impl Marks {
             let points = shape.outline(&std::mem::take(&mut self.path));
             let least = if shape == Shape::Line { 2 } else { 3 };
             if points.len() >= least && extent(&place.outline(&points)) >= LEAST {
-                self.count += 1;
-                self.drawn = Some(json!({
-                    "n": self.count,
-                    "series": s.series_instance_uid,
-                    "instance": s.slices.get(slice).map(|x| &x.sop_instance_uid),
-                    "slice": slice,
-                    "closed": shape != Shape::Line,
-                    "points": points.iter()
-                        .map(|p| p.map(|v| (v * 100.0).round() / 100.0))
-                        .collect::<Vec<_>>(),
-                    "spacing": s.pixel_spacing,
-                }));
-                self.shape = None;
+                self.finish(s, slice, &points, shape != Shape::Line);
             }
         }
         true
@@ -440,7 +541,10 @@ impl Marks {
             }
         }
         if let Some(shape) = self.shape {
-            let pts = place.outline(&shape.outline(&self.path));
+            let pts = match (shape, self.path.first()) {
+                (Shape::Place, Some(&c)) => place.outline(&boxed(c, self.size, place.size())),
+                _ => place.outline(&shape.outline(&self.path)),
+            };
             if pts.len() > 1 {
                 let color = Color32::from_rgb(140, 201, 185);
                 line(painter, &pts, shape != Shape::Line, color, true);
@@ -497,6 +601,17 @@ mod tests {
         let ab = &sq[..2];
         assert!(hit(Pos2::new(50.0, 5.0), ab, false));
         assert!(!hit(Pos2::new(50.0, 40.0), ab, false));
+    }
+
+    #[test]
+    fn a_placed_box_keeps_its_size_and_stays_on_the_slice() {
+        let of = [512.0, 512.0];
+        let b = boxed([100.0, 200.0], [30.0, 20.0], of);
+        assert_eq!((b[0], b[2]), ([85.0, 190.0], [115.0, 210.0]));
+        let b = boxed([510.0, 0.0], [30.0, 20.0], of);
+        assert_eq!((b[0], b[2]), ([482.0, 0.0], [512.0, 20.0]));
+        let b = boxed([10.0, 10.0], [900.0, 20.0], of);
+        assert_eq!((b[0], b[2]), ([0.0, 0.0], [512.0, 20.0]));
     }
 
     #[test]

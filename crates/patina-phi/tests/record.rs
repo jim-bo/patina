@@ -148,3 +148,38 @@ fn qc_says_what_it_did_to_the_annotations() {
         }
     );
 }
+
+/// #586: with no pixel size stated there is no area in mm² to give, and a
+/// gate on the area does not pass, so the slide goes to a person.
+#[test]
+fn qc_gives_no_area_without_a_pixel_size() {
+    use patina_core::workflow::Condition;
+    use patina_phi::qc::{Options, check_path, pairs};
+    let dir = tempfile::tempdir().unwrap();
+    let area = |mpp: f64| {
+        let path = dir.path().join(format!("{mpp}.svs"));
+        patina_phi::synth::tissue_slide(&path, 2048, 900.0, true, mpp).unwrap();
+        let r = check_path(&path, &Options::default()).unwrap();
+        assert_eq!(r.tissue.len(), 1, "{r:?}");
+        let of = |key: &str| pairs(&r).into_iter().find(|(k, _)| k == key).unwrap().1;
+        assert_eq!(
+            of("QC tissue mm2").parse::<f64>().is_ok(),
+            of("QC usable mm2").parse::<f64>().is_ok()
+        );
+        (of("QC tissue mm2"), r.tissue_text())
+    };
+    let gate = Condition::parse("metrics.tissue_mm2 >= settings.min").unwrap();
+    let passes = |tissue: String| {
+        gate.eval(&|r| {
+            Some(match r {
+                "settings.min" => serde_json::json!(0.0),
+                _ => serde_json::json!(tissue),
+            })
+        })
+    };
+    let (known, says) = area(1.0);
+    assert!(says.contains("mm² of tissue") && passes(known), "{says}");
+    let (unknown, says) = area(0.0);
+    assert_eq!(unknown, "no pixel size");
+    assert!(!says.contains("mm²") && !passes(unknown), "{says}");
+}

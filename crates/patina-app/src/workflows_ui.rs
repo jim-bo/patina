@@ -413,11 +413,17 @@ pub struct Tasks {
     /// The example areas on the slide now, for a sheet that asks about
     /// them.
     pub examples: String,
+    /// The classes an annotation can have.
+    pub classes: Vec<String>,
 }
 
 impl Tasks {
-    /// Count the slide's example areas, when a sheet asks about them.
-    pub fn count_examples(&mut self, set: &patina_core::Annotations) {
+    /// Take from the slide what the sheets ask about: its classes, and how
+    /// many example areas it has.
+    pub fn look_at(&mut self, set: &patina_core::Annotations) {
+        self.classes.clear();
+        self.classes
+            .extend(set.classes().iter().map(|c| c.name.clone()));
         self.examples.clear();
         let Some(classes) = self
             .list
@@ -558,6 +564,7 @@ impl Tasks {
             slide: Some(slide.id.clone()),
             list,
             examples: String::new(),
+            classes: Vec::new(),
         }
     }
 }
@@ -565,20 +572,35 @@ impl Tasks {
 /// The open slide's workflow tasks, one window each: the sheet's items
 /// and Save, which runs `workflow.answer`.
 /// `right` is the width of the side panel along the window's right edge,
-/// which the windows open clear of: the PHI decision sheet is there, and a
+/// which the windows stay clear of: the PHI decision sheet is there, and a
 /// check drawn over it would hide its Sign off.
 pub fn tasks_window(ctx: &egui::Context, tasks: &mut Tasks, right: f32, pending: &mut Vec<Edit>) {
-    for task in &mut tasks.list {
+    // Kept out of the panel's way, not only opened there: a window stays where
+    // it was on the slide before, which may have had no panel (#590).
+    let mut free = crate::dialog::room(ctx);
+    free.max.x -= right;
+    for (i, task) in tasks.list.iter_mut().enumerate() {
+        // Each a title's height lower, so that every title shows (#592).
+        let down = 80.0 + 40.0 * i as f32;
         crate::dialog::window(format!("{}: {}", task.step_name, task.workflow_name), ctx)
             .pivot(egui::Align2::RIGHT_TOP)
-            .default_pos(ctx.content_rect().right_top() + egui::vec2(-16.0 - right, 80.0))
+            .default_pos(free.right_top() + egui::vec2(-16.0, down))
+            .constrain_to(free)
             .default_width(300.0)
             .resizable(false)
-            .show(ctx, |ui| task_sheet(ui, task, &tasks.examples, pending));
+            .show(ctx, |ui| {
+                task_sheet(ui, task, &tasks.examples, &tasks.classes, pending)
+            });
     }
 }
 
-fn task_sheet(ui: &mut Ui, task: &mut Task, examples: &str, pending: &mut Vec<Edit>) {
+fn task_sheet(
+    ui: &mut Ui,
+    task: &mut Task,
+    examples: &str,
+    classes: &[String],
+    pending: &mut Vec<Edit>,
+) {
     match task.state {
         TaskState::SentBack if !task.note.is_empty() => {
             ui.colored_label(tokens::WARNING, &task.note);
@@ -653,6 +675,20 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, examples: &str, pending: &mut Vec<Ed
                     _ => "the".to_owned(),
                 };
                 ui.label(format!("Draw {want} {class} annotations on the slide."));
+                // A new project has only the usual classes (#591).
+                if item["class"].is_string()
+                    && ui
+                        .button(format!("Use class {class}"))
+                        .on_hover_text("New shapes get this class")
+                        .clicked()
+                {
+                    if !classes.iter().any(|c| c == class) {
+                        let color = crate::annotate::class_color(classes.len());
+                        let new = json!({ "name": class, "color": color });
+                        pending.push(("objects.add-class", new));
+                    }
+                    pending.push(("tools.class", json!({ "class": class })));
+                }
                 if let Some(n) = cur.as_u64() {
                     ui.weak(format!("{n} when last saved"));
                 }
@@ -776,4 +812,43 @@ fn task_sheet(ui: &mut Ui, task: &mut Task, examples: &str, pending: &mut Vec<Ed
             ));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::Queryable;
+
+    /// #592: a slide two workflows wait on shows both titles.
+    #[test]
+    fn two_sheets_do_not_open_in_one_place() {
+        let task = |name: &str| Task {
+            server: "local".into(),
+            project: "p".into(),
+            workflow: name.into(),
+            workflow_name: name.into(),
+            slide: "s".into(),
+            step: "check".into(),
+            step_name: "Check".into(),
+            help: String::new(),
+            state: TaskState::Ready,
+            items: Vec::new(),
+            answers: Default::default(),
+            by: String::new(),
+            facts: Vec::new(),
+            note: String::new(),
+            due: None,
+        };
+        let mut tasks = Tasks {
+            list: vec![task("One"), task("Two")],
+            ..Default::default()
+        };
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(900.0, 700.0))
+            .build_ui(move |ui| tasks_window(ui.ctx(), &mut tasks, 0.0, &mut Vec::new()));
+        h.run_steps(4);
+        let [one, two] = ["Check: One", "Check: Two"].map(|t| h.get_by_label(t).rect());
+        // A title bar is about this high.
+        assert!(two.min.y - one.min.y >= 36.0, "{one:?} {two:?}");
+    }
 }

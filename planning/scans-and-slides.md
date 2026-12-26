@@ -3,7 +3,7 @@
 **Goal:** you can move between a patient's CT and slide as one case, with no
 sense of switching programs.
 
-**Status, 2026-12-23:** two of three steps are done, nothing in progress.
+**Status, 2026-12-26:** all three steps are done, in the browser.
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/5).
 How it works today: [the slice viewer](../docs/radiology.md).
 
@@ -13,7 +13,7 @@ How it works today: [the slice viewer](../docs/radiology.md).
 | --- | --- | --- |
 | 1. Projects by patient, and CT and slide side by side | Done, browser only | [#247](https://github.com/jim-bo/patina/pull/247) |
 | 2. Findings that belong to the patient, with a mark on each image | Done, browser only | [#263](https://github.com/jim-bo/patina/pull/263) |
-| 3. Zoom from the CT into the slide, and back out | Not started | [#297](https://github.com/jim-bo/patina/issues/297) |
+| 3. Zoom from the CT into the slide, and back out | Done, browser only | [#297](https://github.com/jim-bo/patina/issues/297) |
 
 ## Rules
 

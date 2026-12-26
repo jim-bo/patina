@@ -1,0 +1,36 @@
+# Checked 2026-12-25 against the bucket's listing. Four file names are also in
+# cobra-bcc, with other sizes: not the same files.
+schema = 1
+id = "cobra-ood"
+version = "2026-12-25"
+title = "COBRA: skin biopsies with rarer tumours"
+homepage = "https://daangeijs.github.io/cobra/"
+citation = "COBRA, https://github.com/daangeijs/cobra"
+licence = "CC-BY-NC-SA-4.0"
+licence_note = "Non-commercial use only; share changes under the same licence."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 1248
+size_bytes = 95147885366
+description = "Skin biopsies set apart from COBRA's basal cell carcinoma set. The publisher's label file names a disease for about 310 of them, such as cutaneous metastasis, lymphoma, Merkel cell carcinoma and sebaceous adenoma."
+organs = ["skin"]
+contents = ["slides", "slide-labels"]
+
+[source]
+adapter = "s3"
+bucket = "cobra-pathology"
+region = "us-west-2"
+prefix = "packages/ood/"
+anonymous = true
+
+[[files]]
+match = "images/{name}.tif"
+role = "slide"
+case = "{name}"
+slide = "{name}"
+stain = "H&E"
+
+[[files]]
+match = "annotations/disease_types/labels/ood_disease_types.csv"
+role = "sidecar"

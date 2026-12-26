@@ -56,7 +56,7 @@ fn err(msg: impl Into<String>) -> PatinaError {
 /// True for a URL that [`HttpSource`] streams: `s3://`, `gs://`, a
 /// storage location's `loc://` (see [`crate::locations`]; one in a shared
 /// folder is opened as a file), or `https://` and `http://` hosts that
-/// are object stores. Other `http(s)`
+/// are object stores or public [archives](ARCHIVES). Other `http(s)`
 /// URLs may be Patina servers; open those with [`HttpSource::open`]
 /// directly to stream them.
 pub fn is_stream_url(s: &str) -> bool {
@@ -64,7 +64,16 @@ pub fn is_stream_url(s: &str) -> bool {
         || s.starts_with("gs://")
         || crate::locations::is_location_url(s)
         || ((s.starts_with("https://") || s.starts_with("http://")) && is_object_store_host(s))
+        || ARCHIVES.iter().any(|a| s.starts_with(a))
 }
+
+/// Where archives of published data keep files that anyone may read, and that
+/// the data catalog has slides from.
+const ARCHIVES: [&str; 3] = [
+    "https://zenodo.org/records/",
+    "https://ftp.ebi.ac.uk/biostudies/",
+    "https://ki.open.care.snd.se/downloads/public/",
+];
 
 fn is_object_store_host(url: &str) -> bool {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
@@ -1029,6 +1038,15 @@ mod tests {
         assert_eq!(cap_bytes(Some(" 0.25 ")), 256 << 20);
         assert_eq!(cap_bytes(Some("lots")), 20 << 30);
         assert_eq!(cap_bytes(Some("-1")), 20 << 30);
+    }
+
+    #[test]
+    fn archives_of_published_data_stream() {
+        assert!(is_stream_url(
+            "https://zenodo.org/records/7418555/files/scc_34_nz20.tif"
+        ));
+        assert!(!is_stream_url("https://zenodo.org.example.org/records/1"));
+        assert!(!is_stream_url("https://example.org/a.tif"));
     }
 
     #[test]

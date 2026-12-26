@@ -14,7 +14,7 @@
 //! Slides at `s3://`, `gs://` and object-store `https://` URLs are streamed
 //! rather than downloaded ([`stream`]): range requests through a disk block
 //! cache, read with Patina's own TIFF and DICOM readers. TIFF, BigTIFF,
-//! SVS, OME-TIFF, plain pyramidal TIFF and DICOM WSI series ([`DicomSlide`],
+//! SVS, OME-TIFF, plain pyramidal TIFF, NDPI and DICOM WSI series ([`DicomSlide`],
 //! an `s3://` folder per series as the Imaging Data Commons keeps them)
 //! stream; other formats must be downloaded first. A slide whose URL has a
 //! local copy is read from that instead ([`copies`]).
@@ -47,7 +47,7 @@ pub use ome_tiff::OmeTiffSlide;
 pub use ome_zarr::OmeZarrSlide;
 pub use source::{ByteSource, FileSource, MemorySource};
 pub use stream::{HttpSource, is_stream_url, list_prefix};
-pub use tiff::{Image, RawTag, RawValue, SampleKind, Tiff};
+pub use tiff::{Image, NdpiImage, RawTag, RawValue, SampleKind, Tiff};
 pub use wsi::WsiSlide;
 
 /// From now on, find a DICOM level's frames only when one of its tiles is
@@ -91,6 +91,12 @@ pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
             return Ok(Arc::new(wsi));
         }
         return Ok(Arc::new(ome));
+    }
+    // wsi-rs can't decode these.
+    if ome_tiff::lacks_huffman_tables(path)
+        && let Ok(slide) = OmeTiffSlide::open(path)
+    {
+        return Ok(Arc::new(slide));
     }
     WsiSlide::open(path)
         .map(|w| Arc::new(w) as Arc<dyn TileSource>)
@@ -205,7 +211,7 @@ pub fn open_source(src: Arc<dyn ByteSource>) -> Result<Arc<dyn TileSource>> {
     }
     if !(head.starts_with(b"II") || head.starts_with(b"MM")) {
         return Err(PatinaError::Unsupported(format!(
-            "{}: only TIFF-based slides (TIFF, SVS, OME-TIFF) and DICOM can be streamed; download this one",
+            "{}: only TIFF-based slides (TIFF, SVS, OME-TIFF, NDPI) and DICOM can be streamed; download this one",
             src.location()
         )));
     }

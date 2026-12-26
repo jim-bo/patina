@@ -165,11 +165,8 @@ fn summary(slides: &[Value]) -> (bool, String) {
         return (true, format!("{} slides measured.", slides.len()));
     };
     let n = |k: &str| s[k].as_f64().unwrap_or(0.0);
-    let mut text = format!(
-        "{:.1} mm² of tissue, {:.1} mm² of it usable.",
-        n("tissue_mm2"),
-        n("usable_mm2")
-    );
+    let mut text = patina_phi::qc::tissue_text(s["tissue_mm2"].as_f64(), s["usable_mm2"].as_f64());
+    text.push('.');
     let ignored = s["ignored_parts"].as_u64().unwrap_or(0);
     if ignored > 0 {
         let s = if ignored == 1 { "" } else { "s" };
@@ -362,6 +359,12 @@ mod tests {
             json!({ "tissue_mm2": 1.0, "usable_mm2": 1.0, "not_outlined": "the slide has no pixel size" }),
         ]);
         assert!(!fine && text.contains("no pixel size"), "{text}");
+        // No pixel size: no area is made up (#586).
+        let (_, text) = summary(&[json!({ "tissue_mm2": null, "usable_mm2": null, "blur": 0.2 })]);
+        assert!(
+            !text.contains("mm²") && text.contains("states no pixel size"),
+            "{text}"
+        );
         assert!(!summary(&[json!({ "error": "gone" }), json!({})]).0);
     }
 }

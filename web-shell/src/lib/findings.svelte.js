@@ -6,6 +6,10 @@
 // ordinary annotation the finding points at; one on a scan is drawn here
 // and kept with the finding. A finding belongs to the patient whose images
 // its marks are on. It says nothing of where one image lies on another.
+//
+// An outline on a scan may be the place a slide was cut from, as a person
+// judged it: a box as large as the slide's scanned area. Zooming into it
+// opens the slide (through.svelte.js).
 import { api } from "./api.js";
 import { lengthOf, measured, named } from "./measure.js";
 import { route, go, href } from "./router.svelte.js";
@@ -32,7 +36,8 @@ export const findings = $state({
   picked: null,
   shape: "ellipse",
   /// Being drawn: { on: "scan" | "slide", id (of the finding, or null for
-  /// a new one), before (the slide's annotations until then) }.
+  /// a new one), before (the slide's annotations until then), place (the
+  /// slide whose box it is) }.
   drawing: null,
 });
 
@@ -87,12 +92,27 @@ export const sizeSaid = (m) => (m.on === "slide" ? sizeOf(m) : m.spacing ? named
 export const unmeasured = () => !!route.scan && viewer.page?.series?.pixel_size === false;
 
 const markId = (f, i) => `${f.id}/${i}`;
+/// The mark series.marks was given as `id`.
+export function markOf(id) {
+  const [of, i] = id.split("/");
+  return mineNow.find((f) => f.id === of)?.marks[i] ?? null;
+}
+/// The slide whose place an outline on a scan is, if it is one's.
+export const placeOf = (m) => (m.on === "scan" && m.slide && flip.patient?.slides.find((s) => s.key === m.slide)) || null;
+/// The patient's slides with no place on the open scan yet.
+export const unplaced = () => {
+  const placed = new Set(mineNow.flatMap((f) => f.marks).filter((m) => m.on === "scan" && m.scan === route.scan && m.slide).map((m) => m.slide));
+  return (flip.patient?.slides ?? []).filter((s) => !placed.has(s.key));
+};
+/// How much of the view a slide's box takes up when shown: small enough to
+/// see where it is.
+export const PLACE_FILL = 0.35;
 /// The open scan's marks, as series.marks takes them.
 export const onScan = () =>
   mineNow.flatMap((f) =>
     f.marks.flatMap((m, i) =>
       m.on === "scan" && m.scan === route.scan
-        ? [{ id: markId(f, i), series: m.series, instance: m.instance, points: m.points, closed: m.closed, name: m.closed ? f.name : `${f.name} ${sizeOf(m)}`.trim(), color: f.color, selected: f.id === findings.picked }]
+        ? [{ id: markId(f, i), series: m.series, instance: m.instance, points: m.points, closed: m.closed, name: m.closed ? f.name : `${f.name} ${sizeOf(m)}`.trim(), color: f.color, selected: f.id === findings.picked, opens: !!placeOf(m) }]
         : [],
     ),
   );
@@ -133,7 +153,7 @@ export async function arrive() {
     if (route.scan !== m.scan) return;
     heading = null;
     await run("series.marks", { marks: onScan() });
-    return act("series.show-mark", { id: `${at.id}/${at.i}` });
+    return act("series.show-mark", { id: `${at.id}/${at.i}`, ...(placeOf(m) ? { fill: PLACE_FILL } : {}) });
   }
   if (route.slide !== m.slide || !annotationsRead()) return;
   heading = null;
@@ -164,6 +184,33 @@ export async function draw(on, id = null) {
     if (on === "scan") await run("series.draw", { shape: shape.id });
     else await run(shape.slide);
     findings.drawing = { on, id, before: on === "slide" ? ui.features.map((f) => f.id) : null, drawn: viewer.page?.series?.marks?.drawn?.n ?? 0 };
+  } catch (e) {
+    say(e);
+  }
+}
+
+/// Width and height of a slide's scanned area in mm, where it says.
+async function sizeMm(slide) {
+  const image = slide.uri?.match(/\/images\/([0-9a-f]{20})$/)?.[1];
+  const info = image && (await api(`/images/${image}/info`).catch(() => null));
+  const mpp = info?.microns_per_pixel;
+  const um = slide.pixel_size ?? (mpp && [mpp, mpp]);
+  const px = info?.levels?.[0];
+  return um && px ? [(px.width * um[0]) / 1000, (px.height * um[1]) / 1000] : null;
+}
+
+/// Let the person put `slide`'s box on the open scan: a click puts down one
+/// of the slide's own size or, where the slide or the scan gives none, a
+/// drag draws it.
+export async function place(slide) {
+  await stop();
+  if (ui.phone) ui.sheet = false;
+  const at = route.scan;
+  try {
+    const mm = unmeasured() ? null : await sizeMm(slide);
+    if (route.scan !== at) return;
+    await run("series.draw", mm ? { shape: "place", size_mm: mm } : { shape: "rectangle" });
+    findings.drawing = { on: "scan", id: null, place: slide.key, click: !!mm, drawn: viewer.page?.series?.marks?.drawn?.n ?? 0 };
   } catch (e) {
     say(e);
   }
@@ -200,6 +247,8 @@ export function scanDrawn(shape) {
   if (d?.on !== "scan" || !shape || shape.n <= d.drawn) return;
   const { n, ...rest } = $state.snapshot(shape);
   findings.drawing = null;
+  const slide = d.place && flip.patient?.slides.find((s) => s.key === d.place);
+  if (slide) return keep(null, { on: "scan", scan: route.scan, ...rest, slide: slide.key }, { name: `Place of ${flip.patient.slides.length > 1 ? slide.name : `the ${slide.label} slide`}`.slice(0, 200), said: `${slide.label} slide placed. Zoom into its box to open it.` });
   return keep(d.id, { on: "scan", scan: route.scan, ...rest });
 }
 /// The slide's annotations changed: a new one is what was being drawn.
@@ -220,7 +269,7 @@ function nextName() {
 
 /// Put a mark on finding `id`, or make a new finding of it, called and
 /// coloured as given. True once it is kept.
-export async function keep(id, mark, { name = nextName(), color = COLORS[mineNow.length % COLORS.length] } = {}) {
+export async function keep(id, mark, { name = nextName(), color = COLORS[mineNow.length % COLORS.length], said = null } = {}) {
   try {
     const f = id && findings.list.find((x) => x.id === id);
     if (f) return await change(f, { marks: [...$state.snapshot(f.marks), mark] });
@@ -228,7 +277,7 @@ export async function keep(id, mark, { name = nextName(), color = COLORS[mineNow
     findings.list.push(made);
     findings.picked = made.id;
     const size = sizeSaid(mark);
-    ui.notice = size ? `${made.name}: ${size}` : `${made.name} added`;
+    ui.notice = said ? said : size ? `${made.name}: ${size}` : `${made.name} added`;
     setTimeout(() => (ui.notice = null), 4000);
     return true;
   } catch (e) {
@@ -267,6 +316,6 @@ export async function remove(f) {
 /// The patient's images a finding has no mark on yet, one for each kind:
 /// the one on screen, else the first.
 export const without = (f) =>
-  flip.kinds
+  f.marks.some(placeOf) ? [] : flip.kinds
     .filter((k) => !k.of.some((image) => f.marks.some((m) => imageOf(m) === image)))
     .map((k) => ({ label: k.label, image: k.of.find((i) => i.key === (i.kind === "scan" ? route.scan : route.slide)) ?? k.of[0] }));

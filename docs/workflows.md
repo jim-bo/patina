@@ -157,18 +157,38 @@ lists the templates Patina ships with:
 | Template | Unit | Runs today |
 | --- | --- | --- |
 | `phi-review` | slide | yes |
-| `slide-qc` | slide | experimental |
-| `he-tumour` | slide | experimental; classifier and detection steps on library projects only |
-| `tissue-teach` | slide | experimental; training and mapping on library projects only |
-| `mif-immunoprofile` | case | experimental, on unmixed images; detection, scoring and report on library projects only |
-| `cyclic-multiplex` | slide | experimental, on registered images; automatic steps on library projects only |
-| `debris-cleanup` | slide | experimental; automatic steps on library projects only |
+| `slide-qc` | slide | yes |
+| `he-tumour` | slide | library projects only |
+| `tissue-teach` | slide | library projects only |
+| `mif-immunoprofile` | case | library projects only, on unmixed images |
+| `cyclic-multiplex` | slide | library projects only, on registered images |
+| `debris-cleanup` | slide | library projects only |
 
-Only PHI review has been tested end to end on real slides, so it is the
-only template offered by default (in the desktop app, the web build and on
-servers). The others are **experimental**: start the desktop app or the
-server with `PATINA_EXPERIMENTAL_WORKFLOWS=1` to list them and set up runs
-with them. Runs already set up with one keep working either way.
+A template is offered once it has run from set-up to the last sign-off on
+real public slides. That shows that its steps work, not that its results are
+right for your tissue: nobody has checked those as a pathologist, so each
+template asks a person to look before it is done. "Library projects only"
+means that a server can't run its automatic steps yet, so a server doesn't
+offer it.
+
+A template that hasn't been tested that way is **experimental** and not
+offered (none is at the moment). Start the desktop app or the server with
+`PATINA_EXPERIMENTAL_WORKFLOWS=1` to list those too, and the library-only ones
+on a server. Runs already set up with one keep working either way.
+
+What was run in December 2026, with the person's steps answered by a test
+(`crates/patina-app/tests/real_workflows.rs`):
+
+| Template | Slides | Result |
+| --- | --- | --- |
+| `slide-qc` | 8 slides from public collections, among them COBRA, ACROBAT and SurGen (TIFF, OME-TIFF and CZI files) | Tissue outlined on all; five bugs found and fixed |
+| `tissue-teach` | 4 regions of breast cancer slides (TCGA) to teach from, 2 kept apart with outlines from experts (BCSS) | 73% of the kept-apart area given the experts' class; Dice for tumour 0.61, stroma 0.81, immune cells 0.59, necrosis 0.60 |
+| `he-tumour` | The same 6 regions, with the classifier just taught | Tumour outlined and its nuclei counted; 3 regions with little tumour were sent to a person, as they should be |
+| `mif-immunoprofile` | 1 region of a colorectal cancer slide (Orion, 8 channels) | Cells counted in 3 ROIs, thresholds, estimates and the case report |
+| `debris-cleanup`, then `cyclic-multiplex` | 1 region of a colorectal cancer slide (CyCIF, 9 rounds, 36 channels) | 280 of 1,510 cells flagged and removed; four phenotypes called |
+
+A run of `cyclic-multiplex` detects cells afresh, so cells that a
+`debris-cleanup` run removed come back.
 
 A template can only start a run once Patina has every command its steps
 name; a template naming one it doesn't have is shown as a draft, so its
@@ -250,6 +270,8 @@ ask for a rescan or exclude it.
    `QC pen`), brightness, contrast, mean stain colour and the number of pen
    marks. Brightness, contrast, colour and focus are judged on the stained
    tissue only, because pale fat has none to judge.
+   A slide that states no pixel size has no area in mm²: the pairs say
+   `no pixel size`, and the next step sends the slide to the reviewer.
 2. **Within limits?** (gate): at least `min_tissue_mm2` of tissue (1 mm²
    unless the run's settings say otherwise). **In focus?** (gate): at most
    `max_blur` of the tissue out of focus (0.3). A slide outside a limit is

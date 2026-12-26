@@ -1,0 +1,72 @@
+# Checked 2026-12-25 against the bucket's listing. The outlines are in the
+# slide's full-resolution pixels: looked at on one slide.
+schema = 1
+id = "cobra-resections"
+version = "2026-12-25"
+title = "COBRA: basal cell carcinoma resections"
+homepage = "https://daangeijs.github.io/cobra/"
+citation = "COBRA, https://github.com/daangeijs/cobra"
+licence = "CC-BY-NC-SA-4.0"
+licence_note = "Non-commercial use only; share changes under the same licence."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 496
+size_bytes = 285880591286
+description = "Skin resections at 0.5 µm per pixel. Most are of basal cell carcinoma; the publisher's label file marks 31 as non-malignant. Tumour and epidermis are outlined on 196 slides."
+organs = ["skin"]
+contents = ["slides", "region-annotations", "slide-labels"]
+
+[source]
+adapter = "s3"
+bucket = "cobra-pathology"
+region = "us-west-2"
+prefix = "packages/resections/"
+anonymous = true
+
+[[files]]
+match = "images/{name}.tif"
+role = "slide"
+case = "{name}"
+slide = "{name}"
+stain = "H&E"
+
+[[files]]
+match = "annotations/tumor/polygons/{name}.geojson"
+role = "annotation"
+case = "{name}"
+slide = "{name}"
+
+[[files]]
+match = "annotations/epidermis/polygons/{name}.geojson"
+role = "annotation"
+case = "{name}"
+slide = "{name}"
+
+[[files]]
+match = "annotations/tumor/masks/{name}.tif"
+role = "mask"
+case = "{name}"
+slide = "{name}"
+
+[[files]]
+match = "annotations/tumor/labels/resections_tumor.csv"
+role = "sidecar"
+
+[[layers]]
+id = "tumour"
+title = "Tumour outlines"
+maker = "The COBRA team at Radboud UMC"
+role = "annotation"
+files = "annotations/tumor/"
+format = "geojson"
+description = "Outlines of basal cell carcinoma on 196 of the resections. The publisher does not say how they were drawn or checked."
+
+[[layers]]
+id = "epidermis"
+title = "Epidermis outlines"
+maker = "The COBRA team at Radboud UMC"
+role = "annotation"
+files = "annotations/epidermis/"
+format = "geojson"
+description = "Outlines of the epidermis on the same 196 resections. The publisher does not say how they were drawn or checked."

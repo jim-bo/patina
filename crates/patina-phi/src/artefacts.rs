@@ -169,7 +169,7 @@ pub fn find(src: &dyn TileSource, tissue: &dyn Fn(f64, f64) -> bool) -> Result<M
                 while let Some(&(wx, wy)) = windows.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let at = |w: usize| (w * KEEP) as i64 - MARGIN as i64;
                     let n = WINDOW as u32 * k;
-                    let img = images::region(
+                    let part = images::region(
                         src,
                         level,
                         at(wx) * i64::from(k),
@@ -177,15 +177,16 @@ pub fn find(src: &dyn TileSource, tissue: &dyn Fn(f64, f64) -> bool) -> Result<M
                         n,
                         n,
                     );
-                    if tx.send((wx, wy, images::shrink(&img, k))).is_err() {
+                    let part = part.map(|img| images::shrink(&img, k));
+                    if tx.send((wx, wy, part)).is_err() {
                         return;
                     }
                 }
             });
         }
         drop(tx);
-        for (wx, wy, img) in rx {
-            let out = match run(model, &img) {
+        for (wx, wy, part) in rx {
+            let out = match part.and_then(|img| run(model, &img)) {
                 Ok(o) => o,
                 Err(e) => {
                     failed = Some(e);

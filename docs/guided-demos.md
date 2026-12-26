@@ -48,9 +48,6 @@ For a computer without internet access, copy that folder over and point
 The artefacts and the patient in these are made up; the tissue is real and
 public.
 
-The slide QC workflow is still being tested, so outside its demo it is not
-offered unless `PATINA_EXPERIMENTAL_WORKFLOWS=1` is set.
-
 ## During a demo
 
 - Do the step yourself. However you do it, from a button, a menu or a

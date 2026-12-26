@@ -221,6 +221,7 @@ id = "tumour-contours"          # lower case, digits and -; unique in the entry
 title = "Tumour contours"
 maker = "The CAMELYON16 team at Radboud UMC and UMC Utrecht, checked by breast pathologists"
 role = "annotation"             # the lock rows that hold it, matched to slides by slide name
+files = ""                      # start of their path, when several layers have this role
 format = "asap-xml"             # asap-xml | geojson
 becomes = "annotations"         # the only kind yet (detections, overlays and tables come later)
 licence = ""                    # when it differs from the dataset's
@@ -617,7 +618,7 @@ state = "verified"              # loadable (default) | verified | retired
 retired = ""                    # for a retired entry: when and why (required then)
 
 [source]
-adapter = "s3"                  # schema 1 resolves s3; the rest are later steps
+adapter = "s3"                  # or idc, zenodo, biostudies, zip: see "Other sources"
 bucket = "camelyon-dataset"
 region = "us-east-1"
 prefix = "CAMELYON16/"
@@ -641,6 +642,20 @@ regex; the names fill `case`, `slide`, `dataset` and `stain`, along with
 caught when the entry is read, and so are `contents` words outside the list,
 organs not in lower case, and a retired entry with no `retired` note.
 
+**Other sources.** Each has its own fields instead of `bucket` and `prefix`:
+
+| `adapter` | Fields | What it lists | Checksums | Opens |
+| --- | --- | --- | --- | --- |
+| `idc` | `collection`, `table` | The entry's slide table | None in the lock | Streams |
+| `zenodo` | `record` | A record's files | MD5 | Streams, if TIFF-based |
+| `biostudies` | `record`, `list` | The files named in one of a BioImage Archive study's own lists | None published; size only | Streams, if TIFF-based |
+| `zip` | `archives` | The files inside zip archives | CRC-32 | From a local copy |
+
+A slide in a zip archive is downloaded by itself: Patina reads the archive's
+table of contents, then only that slide. Two ACROBAT slides came out of a
+23 GB archive in 38 seconds. The host has to answer range requests.
+patina.bio lists slides from `s3` and `idc` only.
+
 **States.** `loadable` resolves; `verified` means sample slides were opened
 and the lock is committed under `catalog/locks/`; `retired` keeps an entry
 whose source went away, so projects that used it still say where their
@@ -650,7 +665,7 @@ This is a narrower, checked version of the entry sketched in the design
 (which had `[layout]`, `[[sidecar]]` and `[[annotations]]` tables): those
 become rules with a role. Annotation labels are in the
 dataset's [mapping](mappings.md#annotation-labels). Sidecar joins, `same_as`
-links and query adapters (IDC, GDC, Zenodo, Hugging Face) arrive with 13c
+links and the other query adapters (GDC, Hugging Face) arrive with 13c
 and 13d and will bump the schema when they do.
 
 ### TCGA
@@ -839,8 +854,18 @@ the codestream applied its own colour transform; JPEG tiles of an image whose
 Photometric is RGB (Aperio "JPEG/RGB") are decoded without a colour
 transform, as libtiff does; levels Aperio rounded down (34018 / 4 = 8504) are
 found; and the pixel size comes from the Aperio description's `MPP` when the
-TIFF resolution tags have none. NDPI, MRXS and OME-Zarr do not stream yet:
+TIFF resolution tags have none. MRXS and OME-Zarr do not stream yet:
 download them.
+
+**Zeiss CZI** opens from a local copy (SurGen).
+
+**Hamamatsu NDPI** keeps each level as one huge JPEG that starts afresh at
+restart markers, and lists where. Patina's reader takes each stretch between
+two markers as a tile of its own (4,096 x 8 pixels in GRAPE), so a view reads
+that part of the file only: 36 tiles at full resolution took 102 MB of a
+3.6 GB slide, because a row of tiles lies side by side in the file. The macro
+image comes too. Slides over 4 GB and slides without markers must be
+downloaded.
 
 **DICOM** streams as a series: a URL ending in `/` (an `s3://` folder) is
 listed, and its `.dcm` files become the pyramid levels (VOLUME) and the
@@ -930,9 +955,9 @@ overview levels differ because wsi-rs builds them another way.
   `expect` field, which is more than this step; it fits with 13c's adapters.
   The size-then-checksum rule it needs (the BIF and LuCa truncations) is in
   `patina catalog fetch` already.
-- **Other adapters**: GCS listing, plain HTTPS lists, Zenodo, IDC, GDC,
+- **Other adapters**: GCS listing, plain HTTPS lists, GDC,
   Hugging Face (13c). `gs://` slides already stream; only listing is missing.
-- **Streaming other formats**: OME-Zarr over HTTP, NDPI.
+- **Streaming other formats**: OME-Zarr over HTTP, MRXS, NDPI over 4 GB.
 - **Scans in projects**: a scan opens from the catalog, but a project has no
   place for it yet.
 - **Clinical fields** (stage, diagnosis, age) are not in IDC's slide index;

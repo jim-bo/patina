@@ -56,6 +56,7 @@
   import { agentMarks, readAgentMarks, hideAgentMarks } from "../lib/agentmarks.svelte.js";
   import Outlines from "../parts/Outlines.svelte";
   import { findings, mine, SHAPES, loadFindings, onScan, pick as pickFinding, findingOf, scanDrawn, slideDrawn, arrive, settled, stop as stopFinding } from "../lib/findings.svelte.js";
+  import { enter, entered, zoomed, left as leftSlide, crossing, touches } from "../lib/through.svelte.js";
   import { WORD, choose, dismiss, noticed, restore } from "../lib/gestures.svelte.js";
 
   // The keys as this computer writes them.
@@ -315,6 +316,23 @@
     run("multiplex.markers").then((r) => (markers = (r.markers ?? []).length > 0)).catch(() => {});
   });
 
+  // Zooming into a slide's box on the scan opens the slide, and zooming
+  // back out returns to the scan.
+  const boxed = $derived(scanOnly && scanUp && !findings.drawing ? (scanMarks?.inside ?? null) : null);
+  $effect(() => {
+    if (boxed) untrack(() => enter(boxed));
+  });
+  const slideUp = $derived(!opening && !!route.slide && viewer.page?.place?.slide === route.slide && !!viewer.page?.place?.view);
+  $effect(() => {
+    route.slide, route.scan;
+    if (slideUp) untrack(entered);
+    untrack(leftSlide);
+  });
+  const slideZoom = $derived(slideUp ? viewer.page.place.view[2] : null);
+  $effect(() => {
+    if (slideZoom && s?.size) untrack(() => zoomed(slideZoom, s.size, [stage.w - pad.left - pad.right, stage.h - pad.top - pad.bottom]));
+  });
+
   // The view in the address bar, for reload and shared links.
   $effect(() => {
     const v = viewer.page?.place?.view;
@@ -480,6 +498,7 @@
     const d = findings.drawing;
     if (!d) return "";
     const label = d.on === "scan" ? flip.scan?.label ?? "scan" : flip.slide?.label ?? "slide";
+    if (d.place) return d.click ? `${ui.phone ? "Tap" : "Click"} where the ${flip.patient?.slides.find((x) => x.key === d.place)?.label ?? ""} slide is from. Its box is the size of the slide` : "Drag a box where the slide is from";
     const what = findings.list.find((f) => f.id === d.id)?.name ?? "a new finding";
     return `${SHAPES.find((x) => x.id === findings.shape).name} on the ${label}: ${what}`;
   });
@@ -561,7 +580,7 @@
 <div class="vw" bind:this={root}>
   <div class={["app", "canvas", "both", { phone: ui.phone, flips, beside: both, touring: !!tour.guide && !tour.folded }]}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="stage" inert={!!missing} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => !e.ctrlKey && notice(e, "scroll")} onpointerdowncapture={down} onpointermovecapture={move} ondragovercapture={(e) => e.dataTransfer.types.includes(SLIDE) && e.preventDefault()} ondropcapture={drop}>
+    <div class="stage" inert={!!missing} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => crossing(e) || (!e.ctrlKey && notice(e, "scroll"))} ontouchstartcapture={touches} ontouchendcapture={touches} ontouchcancelcapture={touches} ontouchmovecapture={crossing} onpointerdowncapture={down} onpointermovecapture={move} ondragovercapture={(e) => e.dataTransfer.types.includes(SLIDE) && e.preventDefault()} ondropcapture={drop}>
       <canvas bind:this={canvas} id="patina" aria-label={scanOnly ? "Scan viewer" : both ? "Scan and slide viewer" : "Slide viewer"} tabindex="0"></canvas>
     </div>
     {#if viewer.status === "loading"}

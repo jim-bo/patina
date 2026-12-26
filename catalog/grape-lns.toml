@@ -1,0 +1,33 @@
+# Checked 2026-12-25 against the bucket's listing and its AWS Open Data registry
+# page. The case comes from the file name: the folder KCLCB_pa18 holds the
+# slides of KCLCB_pa180.
+schema = 1
+id = "grape-lns"
+version = "2026-12-25"
+title = "GRAPE: lymph nodes of breast cancer patients"
+homepage = "https://registry.opendata.aws/guys-breast-cancer-lymph-nodes"
+citation = "Guy's Breast Cancer Lymph Nodes (GRAPE), https://registry.opendata.aws/guys-breast-cancer-lymph-nodes"
+licence = "CC-BY-NC-SA-4.0"
+licence_note = "Non-commercial use only; share changes under the same licence."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 1523
+size_bytes = 1664011795564
+description = "Sections of lymph nodes from breast cancer patients treated at Guy's Hospital, London, between 1984 and 2002, scanned at 0.23 µm per pixel. The bucket has no labels saying which hold metastases."
+organs = ["lymph node"]
+contents = ["slides"]
+
+[source]
+adapter = "s3"
+bucket = "grape-lns"
+region = "eu-north-1"
+prefix = ""
+anonymous = true
+
+[[files]]
+match = "{folder}/{case:KCLCB_pa\\d+}_{image:img\\d+}.ndpi"
+role = "slide"
+case = "{case}"
+slide = "{case}_{image}"
+stain = "H&E"

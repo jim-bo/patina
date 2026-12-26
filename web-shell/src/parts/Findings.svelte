@@ -3,7 +3,7 @@
   // image it is marked on. The one picked opens: its name, the images it
   // is not on yet, delete (which asks first: nothing brings a finding back,
   // nor an outline on a scan).
-  import { findings, mine, imageOf, sizeOf, sizeSaid, gone, pick, goTo, draw, drawOn, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
+  import { findings, mine, imageOf, sizeOf, sizeSaid, gone, pick, goTo, draw, drawOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
   import { flip } from "../lib/flip.svelte.js";
   import { route } from "../lib/router.svelte.js";
   import Icon from "./Icon.svelte";
@@ -12,6 +12,10 @@
     ...(route.scan && flip.scan ? [["scan", flip.scan.label]] : []),
     ...(route.slide && flip.slide ? [["slide", flip.slide.label]] : []),
   ]);
+  // Slides to put on the scan on screen, and the one chosen of several.
+  const toPlace = $derived(route.scan ? unplaced() : []);
+  let chosen = $state(null);
+  const next = $derived(toPlace.find((s) => s.key === chosen) ?? toPlace[0]);
   function rename(f, e) {
     const name = e.currentTarget.value.trim();
     if (name && name !== f.name) change(f, { name });
@@ -62,6 +66,7 @@
             {/if}
           {/each}
         </div>
+        {#if on && f.marks.some(placeOf)}<p class="facts">Placed by hand, so it shows roughly where the slide is from. The scan and the slide are not registered. Zoom into the box to open the slide.</p>{/if}
         {#if on && f.editable}
           <div class="edit">
             <div class="line"><input aria-label="Finding's name" maxlength="200" value={f.name} onchange={(e) => rename(f, e)} /><button class="icon" aria-label="Delete {f.name}" title="Delete the finding" onclick={() => ask(f)}><Icon name="trash" /></button></div>
@@ -79,6 +84,10 @@
       {#each SHAPES as s (s.id)}<button aria-pressed={findings.shape === s.id} aria-label={s.name} title={s.name} onclick={() => (findings.shape = s.id)}><Icon name={s.icon} size={18} /></button>{/each}
     </div>
     {#each onScreen as [kind, label] (kind)}<button class="add" onclick={() => draw(kind)}><Icon name="plus" size={15} />New finding on the {label}</button>{/each}
+    {#if next}
+      {#if toPlace.length > 1}<select aria-label="Slide to place" value={next.key} onchange={(e) => (chosen = e.currentTarget.value)}>{#each toPlace as s (s.key)}<option value={s.key}>{s.name}</option>{/each}</select>{/if}
+      <button class="add" title="Show where the slide is from. Zooming into its box then opens it." onclick={() => place(next)}><Icon name="plus" size={15} />Place {toPlace.length > 1 ? "this slide" : `the ${next.label} slide`} on the {flip.scan?.label ?? "scan"}</button>
+    {/if}
   </div>
 {/if}
 <dialog class="ask" bind:this={dialog} aria-labelledby="ask-delete" onclose={() => (asking = null)}>

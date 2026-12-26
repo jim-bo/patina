@@ -50,6 +50,10 @@ const MAPPINGS: &[(&str, &str)] = &[
         include_str!("../../../catalog/mappings/camelyon17.toml"),
     ),
     (
+        "cobra-resections.toml",
+        include_str!("../../../catalog/mappings/cobra-resections.toml"),
+    ),
+    (
         "htan-ohsu.toml",
         include_str!("../../../catalog/mappings/htan-ohsu.toml"),
     ),

@@ -449,11 +449,7 @@ pub fn keep(
         }
         Made::Qc(r) => {
             block_on(patina_phi::qc::record(store, project, slide, &r)).map_err(e)?;
-            let text = format!(
-                "{:.1} mm² of tissue, {:.1} mm² of it usable",
-                r.tissue_mm2, r.usable_mm2
-            );
-            Ok((text, None))
+            Ok((r.tissue_text(), None))
         }
         Made::Embedding(pairs, says) => {
             block_on(store.set_metadata(
