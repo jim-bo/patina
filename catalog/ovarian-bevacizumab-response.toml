@@ -10,9 +10,9 @@ licence = "CC-BY-4.0"
 terms = "none"
 modalities = ["brightfield"]
 stains = ["H&E"]
-slides = 0
-size_bytes = 0
-description = "Sections of epithelial ovarian cancer from 78 patients treated with bevacizumab, scanned with a 20x objective. The slide's group is the publisher's label for the treatment: \"effective\", or \"invalid\" where the cancer resisted it. The file names do not say which patient a slide is from. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+slides = 286
+size_bytes = 270367875520
+description = "286 sections of epithelial ovarian cancer from 78 patients treated with bevacizumab, scanned with a 20x objective. The slide's group is the publisher's label for the treatment: \"effective\", or \"invalid\" where the cancer resisted it. The file names do not say which patient a slide is from. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
 organs = ["ovary"]
 contents = ["slides"]
 

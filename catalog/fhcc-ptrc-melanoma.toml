@@ -10,9 +10,9 @@ licence = "CC-BY-4.0"
 terms = "none"
 modalities = ["brightfield"]
 stains = ["H&E"]
-slides = 241
-size_bytes = 97031686933
-description = "Sections of metastatic cutaneous melanoma, taken before treatment with immune checkpoint inhibitors at 12 institutions. The study has 208 specimens from 207 patients; the file names do not say which patient a slide is from. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+slides = 179
+size_bytes = 97010833794
+description = "Sections of metastatic cutaneous melanoma, taken before treatment with immune checkpoint inhibitors at 12 institutions. The study has 208 specimens from 207 patients; the file names do not say which patient a slide is from. Left out are 62 pictures of only a few hundred pixels across. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
 organs = ["skin", "lung", "lymph node"]
 contents = ["slides"]
 

@@ -234,8 +234,12 @@ pub fn check(
     packages.dedup();
     for (page, package) in packages {
         let found = crate::aspera::link(&page, package);
-        if let Err(e) = &found {
-            h.errors.push(e.to_string());
+        match &found {
+            Ok(_) => {}
+            // The archive's website does not answer every network, which
+            // says nothing about the dataset.
+            Err(e @ crate::FetchError::Network(_)) => h.warnings.push(e.to_string()),
+            Err(e) => h.errors.push(e.to_string()),
         }
         h.probes.push(Probe {
             slide: format!("package {package}"),

@@ -60,7 +60,8 @@ def ptrc_hgsoc():
 
 
 def fhcc_melanoma():
-    return lambda p: (stem(p).removesuffix(".ome"),) * 2 + ("", "H&E")
+    # The 62 OME-TIFF files are pictures of a few hundred pixels.
+    return lambda p: not p.endswith(".ome.tiff") and (stem(p), stem(p), "", "H&E")
 
 
 def aurora():
@@ -171,9 +172,9 @@ def main():
                 case, slide, dataset, stain = row
                 rows.append([f["path"][1:], case, slide, f["size"], f["package"], f["md5"], dataset, stain])
         for r in rows:
-            if not r[3]:
-                print(f"{name}: left out, as the archive lists it but does not send it: {r[0]}")
-        rows = [r for r in rows if r[3]]
+            if r[3] in ("", "0"):
+                print(f"{name}: left out, as the archive has no contents for it: {r[0]}")
+        rows = [r for r in rows if r[3] not in ("", "0")]
         slides = {r[2] for r in rows}
         if len(slides) != len(rows):
             sys.exit(f"{name}: two files have the same slide name")

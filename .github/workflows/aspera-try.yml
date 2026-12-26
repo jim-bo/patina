@@ -6,20 +6,20 @@ on:
 permissions:
   contents: read
 jobs:
-  try:
+  fetch:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        set: [her2-tumor-rois, ovarian-bevacizumab-response]
-        machine: [1, 2, 3]
+        machine: [1, 2]
     steps:
+      - run: curl -s -o /dev/null --connect-timeout 20 https://www.cancerimagingarchive.net/
       - uses: actions/checkout@v4
       - run: |
-          for h in www faspex; do curl -s -o /dev/null -w "$h %{http_code} %{time_total}\n" --connect-timeout 20 https://$h.cancerimagingarchive.net/ || { echo "NO WAY to $h"; exit 1; }; done
           sudo gem install aspera-cli --no-document > /dev/null
           ascli config transferd install > /dev/null
-          time python3 scripts/tcia-files.py ${{ matrix.set }} > files.tsv 2> err || { tail -5 err; exit 1; }
-          cat err | tail -5; wc -l files.tsv
-          echo BEGIN; xz -c files.tsv | base64 -w 3000; echo END
+          PATINA_ASPERA_SETS=her2-tumor-rois,ovarian-bevacizumab-response,nadt-prostate cargo test --release -p patina-catalog --test aspera -- --ignored --nocapture
+          cargo run --release -q -p patina-catalog --example catalog -- resolve he-vs-mpm -o l.tsv
+          mkdir d; (timeout -s INT 6 cargo run --release -q -p patina-catalog --example catalog -- fetch l.tsv Case2-CK56 --to d || true); pkill ascli; sleep 2; pgrep -a ascp || echo no ascp left; find d -type f -ls
+          time cargo run --release -q -p patina-catalog --example catalog -- fetch l.tsv Case2-CK56 --to d; find d -type f -ls
