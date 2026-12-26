@@ -23,6 +23,7 @@ on:
       - crates/patina-api/**
       - crates/patina-core/**
       - crates/patina-radiology/**
+      - crates/patina-radiomics/**
       - crates/patina-remote/**
       - crates/patina-stats/**
       - .github/actions/site/**

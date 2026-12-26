@@ -26,12 +26,14 @@ use serde::{Deserialize, Serialize};
 
 pub mod contours;
 pub mod idc;
+mod region;
 pub mod seg;
 pub mod source;
 pub mod testing;
 
 pub use contours::{Contours, Published};
 pub use idc::IdcSource;
+pub use patina_radiomics::Region;
 pub use seg::Segmentation;
 #[cfg(not(target_arch = "wasm32"))]
 pub use source::DiskSource;

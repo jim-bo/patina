@@ -14,6 +14,8 @@ members = [
     "crates/patina-phi",
     "crates/patina-figure",
     "crates/patina-radiology",
+    "crates/patina-radiomics",
+    "crates/patina-cohort",
     "crates/patina-dicom-store",
     "crates/patina-dicom-codecs",
     "crates/patina-app",
@@ -36,6 +38,8 @@ default-members = [
     "crates/patina-phi",
     "crates/patina-figure",
     "crates/patina-radiology",
+    "crates/patina-radiomics",
+    "crates/patina-cohort",
     "crates/patina-dicom-store",
     "crates/patina-dicom-codecs",
     "crates/patina-app",
@@ -66,6 +70,8 @@ patina-catalog = { path = "crates/patina-catalog" }
 patina-phi = { path = "crates/patina-phi" }
 patina-figure = { path = "crates/patina-figure" }
 patina-radiology = { path = "crates/patina-radiology" }
+patina-radiomics = { path = "crates/patina-radiomics" }
+patina-cohort = { path = "crates/patina-cohort" }
 patina-dicom-store = { path = "crates/patina-dicom-store" }
 patina-dicom-codecs = { path = "crates/patina-dicom-codecs" }
 
@@ -107,6 +113,9 @@ all = { level = "warn", priority = -1 }
 opt-level = 3
 # Reads the slide regions registration compares, pixel by pixel.
 [profile.dev.package.patina-analysis]
+opt-level = 3
+# Filters every voxel around a tumour many times.
+[profile.dev.package.patina-radiomics]
 opt-level = 3
 
 # Runs slide QC's models, for the same reason.

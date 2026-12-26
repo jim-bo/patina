@@ -159,7 +159,7 @@ has its own MCP endpoint at `/mcp`, limited by the user's permissions.
 | Crate | What it holds |
 | --- | --- |
 | `crates/patina-core` | The `TileSource` and `ProjectStore` traits; slide, tile and channel types; the encoded-tile LRU cache; viewport maths and prefetching; display adjustments; synthetic RGB and multiplex slides; annotations (shapes, classes, undo, geometry operations through `geo`) and QuPath-compatible GeoJSON. No GUI or file-format dependencies, so it builds for wasm32. |
-| `crates/patina-stats` | Agreement statistics for reader studies (Cohen's, weighted and Fleiss' kappa, Krippendorff's alpha, ICC, Bland-Altman, AUC, point matching, bootstrap), with no dependencies. |
+| `crates/patina-stats` | Agreement statistics for reader studies (Cohen's, weighted and Fleiss' kappa, Krippendorff's alpha, ICC, Bland-Altman, AUC, point matching, bootstrap), and tests that compare groups of patients (Welch, Fisher, Spearman, false-discovery rate, Kaplan-Meier, log-rank, hazard ratio), with no dependencies. |
 | `crates/patina-api` | The small, stable surface extensions build against: `Command` (optionally with JSON arguments and results), `Registry`, `Extension`, `Tool` and the `Viewer` interface commands drive. |
 | `crates/patina-slide` | Local slide files: a `TileSource` backed by wsi-rs. An openslide-rs fallback can slot in behind a Cargo feature if wsi-rs mis-reads a format. |
 | `crates/patina-remote` | The server from the client side: `HttpSource`, a `TileSource` over HTTP(S) behind the encoded-tile cache, and `ServerStore`, a server's projects behind `ProjectStore`. Builds for wasm32, where it uses the page's own XHR and fetch with the session cookie. |
@@ -171,6 +171,8 @@ has its own MCP endpoint at `/mcp`, limited by the user's permissions.
 | `crates/patina-server` | The optional server (axum, rustls, moka): accounts, groups and permission levels, projects stored as Patina project files, annotation checks and history, audit log, browser sessions, the landing and sign-in pages (themeable, `site.rs`), the browser version at `/app/` and remote MCP at `/mcp`; `patina-server` and `patina serve`. The desktop app never needs it. |
 | `crates/patina-catalog` | The Data catalog: reads the entries in `catalog/`, searches them, lists each dataset's files into a lock file, and fetches or streams them from the publisher. |
 | `crates/patina-radiology` | CT, MRI and PET series: finds them in DICOM files, sorts the slices in patient space, decodes them to Hounsfield or other modality values and renders window/level views. |
+| `crates/patina-radiomics` | Features of an outlined region of a CT: shape, intensity, texture, and Laws, Gabor and Laplacian-of-Gaussian filters, checked against the reference values of the Image Biomarker Standardisation Initiative. No dependencies. |
+| `crates/patina-cohort` | Cohort studies (`patina cohort`): measures every patient's tumour, groups the patients by a network of features, and compares survival and immune cells between the groups. Native only. |
 | `crates/patina-dicom-store` | The server's DICOM archive: instances as files with an SQLite index, behind a `DicomStore` trait that an Orthanc server can also fill. |
 | `crates/patina-dicom-codecs` | Pure-Rust decoders for JPEG-LS and 12-bit JPEG, so DICOM needs no C libraries. |
 | `crates/patina-register` | Slide registration in pure Rust: landmark fits, automatic rigid and affine registration, and deformable (non-rigid) registration after VALIS's method. |

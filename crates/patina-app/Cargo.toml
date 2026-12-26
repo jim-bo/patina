@@ -56,6 +56,8 @@ patina-slide.workspace = true
 patina-catalog.workspace = true
 # Phase 10a: `patina phi`, the local PHI check.
 patina-phi.workspace = true
+# `patina cohort`: studies of many patients' scans.
+patina-cohort.workspace = true
 # `patina serve`: the optional server, run on this computer.
 patina-server.workspace = true
 # `patina --mcp-http`: the desktop MCP over localhost HTTP, on the same
