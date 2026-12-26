@@ -35,7 +35,8 @@ pub enum WeightsFormat {
     /// StarDist's Keras weights (`stardist_weights.h5`), built as the
     /// StarDist U-Net.
     KerasH5,
-    /// A PyTorch state dict; for `cellpose` models, Cellpose-SAM.
+    /// A PyTorch state dict; for `cellpose` models, Cellpose-SAM, and for
+    /// `timm` models, a pathology network.
     Pytorch,
     /// A safetensors file; for `dinov2` models, DINOv2.
     Safetensors,
@@ -48,7 +49,7 @@ pub enum WeightsFormat {
 pub struct ModelCard {
     pub name: String,
     pub title: String,
-    /// `stardist`, `cellpose` or `dinov2`.
+    /// `stardist`, `cellpose`, `dinov2` or `timm`.
     pub kind: String,
     /// The weights file, relative to the card.
     pub file: String,

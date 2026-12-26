@@ -10,7 +10,8 @@ use std::path::Path;
 
 use patina_analysis::ModelCard;
 use patina_analysis::dinov2::Dinov2;
-use patina_analysis::embed::{Params, embed};
+use patina_analysis::embed::{Params, TileEncoder, embed};
+use patina_analysis::timm::{self, Timm};
 use patina_core::Progress;
 use serde_json::json;
 
@@ -22,14 +23,18 @@ fn main() -> Result<(), String> {
     let um = rest.first().map(|s| s.parse::<f64>()).transpose();
     let um = um.map_err(|e| e.to_string())?;
     let params = Params::from_value(&json!({ "pixel_size_um": um }))?;
-    let net = if weights.ends_with(".json") {
-        Dinov2::load_card(&ModelCard::read(Path::new(weights))?)?
+    let net: Box<dyn TileEncoder> = if weights.ends_with(".json") {
+        let card = ModelCard::read(Path::new(weights))?;
+        match card.kind.as_str() {
+            timm::KIND => Box::new(Timm::load_card(&card)?),
+            _ => Box::new(Dinov2::load_card(&card)?),
+        }
     } else {
-        Dinov2::load("dinov2-small", Path::new(weights))?
+        Box::new(Dinov2::load("dinov2-small", Path::new(weights))?)
     };
     let source = patina_slide::open(slide).map_err(|e| e.to_string())?;
     let t = std::time::Instant::now();
-    let r = embed(source.as_ref(), &net, &params, &Progress::new())?;
+    let r = embed(source.as_ref(), net.as_ref(), &params, &Progress::new())?;
     let s = t.elapsed().as_secs_f64();
     let n = r.coords.len();
     eprintln!("{n} tiles of {} numbers in {s:.1} s", r.dim);

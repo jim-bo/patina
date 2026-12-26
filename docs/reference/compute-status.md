@@ -20,7 +20,8 @@ The implementer's guide is [docs/compute.md](../compute.md).
 | Steps and runs | Measuring, slide QC and the PHI check on workers as well as detection; one step over many slides in batches, which skip finished slides (`crates/patina-server/src/steps.rs`) | 536 |
 | Data tags | Data classes on locations and slides decide which compute may have them; movement log (`governance.rs`) | 536 |
 | Nearer copies | Workers read slides from a mirror, or copy them to scratch first (`patina-slide/src/near.rs`) | 536 |
-| Embedding | Whole slides described by DINOv2 small, in Trident-style HDF5 files next to the slides (`patina-analysis/src/embed.rs`) | 536 |
+| Embedding | Whole slides described by DINOv2 small, in HDF5 files next to the slides (`patina-analysis/src/embed.rs`) | 536 |
+| Pathology encoders | UNI2-h and CONCH v1.5 for the same step, from the files their authors publish (`patina-analysis/src/timm.rs`). Checked against PyTorch on a processor, not on a GPU | |
 | Training | Frozen sets of tiles, a stream of them that resumes at any step, a small trainer, and the trained model as an encoder in Patina (`patina-analysis/src/training.rs`, `training/`) | 536 |
 | Clusters | Training on several machines through Slurm (`training/train.sbatch`), batch jobs that do many jobs (`worker --stay`), `patina-server compute check`. Tried on a test cluster only, without GPUs | 550 |
 | OpenMidnight | The published recipe for a pathology foundation model, on Patina's tiles, with saving and stopping (`training/train_openmidnight.py`, `training-set --every-level`); encoders with registers and gated layers. The full-size network ran for 200 steps on one rented GPU; no whole run is planned | 575 |

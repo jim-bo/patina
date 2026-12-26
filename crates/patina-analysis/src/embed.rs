@@ -2,17 +2,19 @@
 //! described by a pretrained image network. Slide-level models learn from
 //! these instead of from pixels.
 //!
-//! The file is laid out as Trident (Mahmood lab) lays out its own: `features`
+//! The file has the layout that Trident and tools around it read: `features`
 //! (tiles x numbers) and `coords` (each tile's top-left corner in level-0
 //! pixels), with the tiles' size in the attributes of `coords`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::sync_channel;
 
 use patina_core::{Channels, Progress, TileSource};
 use rayon::prelude::*;
 use serde_json::{Value, json};
 
+use crate::ModelCard;
 use crate::fluorescence::Fluorescence;
 use crate::hdf5::{self, Attribute, Dataset, Numbers};
 use crate::image::{Bands, read_region};
@@ -33,7 +35,7 @@ const COLOUR: f32 = 15.0;
 /// A network that describes whole tiles.
 pub trait TileEncoder: Send + Sync {
     fn id(&self) -> &str;
-    /// Tile side, pixels.
+    /// Side of the tiles it is given, pixels. It may shrink them itself.
     fn tile(&self) -> usize;
     /// Numbers per tile.
     fn dim(&self) -> usize;
@@ -44,6 +46,23 @@ pub trait TileEncoder: Send + Sync {
     /// Describe tiles of RGB pixels (0 to 255), or of those channels, one
     /// after another.
     fn encode(&self, pixels: &[f32], tiles: usize) -> Result<Vec<f32>>;
+}
+
+/// The model cards of the networks that can describe tiles, among the models
+/// in `dirs`.
+pub fn installed(dirs: &[PathBuf]) -> Vec<ModelCard> {
+    let mut cards = crate::find_models(dirs);
+    cards.retain(|c| [crate::dinov2::KIND, crate::timm::KIND].contains(&c.kind.as_str()));
+    cards
+}
+
+/// The network named `id` from the models in `dirs`.
+pub fn open(id: &str, dirs: &[PathBuf]) -> Result<Arc<dyn TileEncoder>> {
+    let card = installed(dirs).into_iter().find(|c| c.name == id);
+    match card {
+        Some(c) if c.kind == crate::timm::KIND => Ok(crate::timm::open(&c)?),
+        _ => Ok(crate::dinov2::open(id, dirs)?),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

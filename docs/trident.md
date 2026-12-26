@@ -5,9 +5,10 @@ that finds the tissue on whole slides, cuts it into patches and describes each p
 with a foundation model. Patina opens the folder it writes, so that you
 can see what it found on the slide, correct it, and give it back.
 
-Patina works beside Trident and contains none of it. Install Trident yourself;
-its licence (CC BY-NC-ND 4.0) allows non-commercial use only. This works in the
-Mac app and was tested with folders from Trident 0.3.2.
+Patina is a separate project: Trident's authors don't make or endorse it, and none
+of Trident's code is in it. You install and run Trident yourself, under its own
+licence (CC BY-NC-ND 4.0: non-commercial use, and no sharing of changed copies).
+This works in the Mac app and was tested with folders from Trident 0.3.2.
 
 ![A slide with Trident's tissue outlines and patches, and the Trident folder window](screenshots/trident.png)
 
