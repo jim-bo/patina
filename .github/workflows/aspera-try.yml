@@ -1,65 +1,24 @@
+# Temporary: lists sizes and checksums for issue 400. Removed before the pull request.
 name: Aspera try
 on:
   push:
     branches: [claude/project-thread-g0te6g]
-    paths: [".github/workflows/aspera-try.yml"]
 permissions:
   contents: read
 jobs:
   try:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
-      - name: Aspera Connect
-        run: |
-          curl -fsS https://d3gcli72yxqn2z.cloudfront.net/downloads/connect/latest/bin/ibm-aspera-connect_4.2.20.976_linux_x86_64.tar.gz | tar xz
-          bash ibm-aspera-connect*.sh; ls -la ~/.aspera/connect/bin ~/.aspera/connect/etc
-          gem fetch aspera-cli -v 4.30.0 && tar xf aspera-cli-4.30.0.gem && mkdir g && tar xzf data.tar.gz -C g
-      - name: Transfer
-        run: |
-          cat > t.py <<'P'
-          import base64,json,subprocess,urllib.request,urllib.parse,re,os,sys
-          UA={"User-Agent":"curl/8"}
-          class NR(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self,*a): return None
-          op=urllib.request.build_opener(NR)
-          def req(u,d=None,h={}):
-              try: x=op.open(urllib.request.Request(u,data=d,headers={**UA,**h}),timeout=60)
-              except urllib.error.HTTPError as e: x=e
-              return x.status,x.headers,x.read()
-          html=urllib.request.urlopen(urllib.request.Request("https://www.cancerimagingarchive.net/collection/sln-breast/",headers=UA)).read().decode()
-          ctx=urllib.parse.unquote(re.search(r'https://faspex[^"\']*context=([A-Za-z0-9=_%-]+)',html)[1]); c=json.loads(base64.b64decode(ctx+"=="))
-          B="https://faspex.cancerimagingarchive.net/aspera/faspex"; cfg=req(B+"/config.js")[2].decode()
-          cid=re.search(r"client_id: '([^']+)",cfg)[1]; red=re.search(r"redirect_uri: '([^']+)",cfg)[1]
-          _,h,_=req(B+"/auth/authorize_public_link?"+urllib.parse.urlencode(dict(response_type="code",state=ctx,client_id=cid,redirect_uri=red)))
-          code=urllib.parse.parse_qs(urllib.parse.urlparse(h["Location"]).query)["code"][0]
-          tok=json.loads(req(B+"/auth/token",urllib.parse.urlencode(dict(grant_type="authorization_code",code=code,redirect_uri=red,client_id=cid)).encode())[2])["access_token"]
-          A={"Authorization":"Bearer "+tok,"Accept":"application/json","Content-Type":"application/json"}
-          P=B+"/api/v5/packages/"+c["package_id"]
-          s,_,b=req(P+"/transfer_spec/download?type=received&transfer_type=connect",json.dumps({"paths":[{"path":"/SLN-Breast.sums"},{"path":"/SLN-Breast/HobI16-053768896760.svs"},{"path":"/SLN-Breast/HobI16-072823783181.svs"}]}).encode(),A)
-          j=json.loads(b); print(s,j["paths"])
-          open("list","w").write("\n".join(p["source"] for p in j["paths"])+"\n")
-          env={**os.environ,"ASPERA_SCP_TOKEN":j["token"],"ASPERA_SCP_COOKIE":j["cookie"]}
-          import struct,socket,threading,time
-          C=os.path.expanduser("~/.aspera/connect"); env["ASPERA_SCP_PASS"]="%08x-%04x-%04x-%04x-%04x%08x"%struct.unpack(">IHHHHI",open("g/lib/aspera/ascp/data/3","rb").read())
-          def run(name,srcs,*more):
-              os.makedirs(name,exist_ok=True); open("list","w").write("\n".join(srcs)+"\n")
-              l=socket.create_server(("127.0.0.1",0)); got=[]
-              def lis():
-                  c,_=l.accept(); 
-                  while b:=c.recv(65536): got.append(b)
-              threading.Thread(target=lis,daemon=True).start(); t=time.time()
-              cmd=[C+"/bin/ascp","-i",C+"/etc/aspera_tokenauth_id_rsa","-M",str(l.getsockname()[1]),"-P",str(j["ssh_port"]),"-O",str(j["fasp_port"]),"-l","300000","-k","2","--policy=fair","--tags64",base64.b64encode(json.dumps(j["tags"]).encode()).decode(),*more,"--mode=recv","--user",j["remote_user"],"--host",j["remote_host"],"--file-list","list",name]
-              r=subprocess.run(cmd,env=env,capture_output=True,text=True,timeout=300,stdin=subprocess.DEVNULL); time.sleep(.3)
-              m=b"".join(got).decode(errors="replace"); print("=====",name,r.returncode,round(time.time()-t,1),"s",r.stdout[-400:],r.stderr[-300:])
-              blocks=[b for b in m.split("\n\n") if b.strip()]; print(len(blocks),"messages")
-              for b in blocks[:9]+blocks[-3:]: print("|"," ; ".join(x for x in b.splitlines() if not re.match("(?i)(token|cookie|tags|pass|user:|email)",x))[:700])
-              subprocess.run(["find",name,"-type","f","-ls"])
-          P=[p["source"] for p in j["paths"]]
-          run("sums",P[:1]); print(open("sums/"+os.path.basename(P[0])).read()[:300])
-          run("range",P[1:2],"-@","0:65535")
-          run("rangetwo",P[1:],"-@","0:65535")
-          run("whole",P[1:2])
-          h=__import__("hashlib").md5(open("whole/"+os.path.basename(P[1]),"rb").read()).hexdigest(); print("md5",h, h in open("sums/"+os.path.basename(P[0])).read())
-          P
-          python3 t.py
+      - uses: actions/checkout@v4
+      - run: |
+          sudo gem install aspera-cli --no-document > /dev/null
+          ascli --version
+          ascli transferd install > /dev/null
+          mkdir out
+          time timeout 600 python3 scripts/tcia-files.py sln-breast > out/sln-breast.tsv 2> out/sln-breast.err || { tail -3 out/*.err; exit 1; }
+          head -4 out/sln-breast.tsv
+          awk -F'\t' '$4=="" || $5==""' out/sln-breast.tsv | wc -l
+          echo upenn-gbm her2-tumor-rois post-nat-brca he-vs-mpm ptrc-hgsoc fhcc-ptrc-melanoma aurora-metastatic-breast-multiomics tp53-precursor-lesions brain-mets-lung-mri-path-segs ovarian-bevacizumab-response nadt-prostate | tr ' ' '\n' | xargs -P3 -I{} sh -c 'timeout 3000 python3 scripts/tcia-files.py {} > out/{}.tsv 2> out/{}.err || echo "FAILED {}"'
+          tail -n 3 out/*.err; wc -l out/*.tsv
+          echo BEGIN; tar cJf - out | base64 -w 3000; echo END
