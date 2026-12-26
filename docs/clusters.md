@@ -18,7 +18,7 @@ Do this once, in your own terminal on the cluster:
    [release](https://github.com/jim-bo/patina/releases). Use the
    same version as your app. It runs on Red Hat, Rocky and Alma Linux 8 and
    newer, and on Ubuntu 20.04 and newer (glibc 2.28; `ldd --version` tells you
-   what the cluster has). Releases up to 0.2.2 need glibc 2.35: with those, build
+   what the cluster has). Releases up to 0.2.1 need glibc 2.35: with those, build
    it on the cluster. For NVIDIA GPUs, build it with `--features cuda`
    ([on a GPU](analysis.md#on-a-gpu)).
 2. Download the models:
