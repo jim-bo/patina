@@ -10,11 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: IBM's program
+      - name: Aspera Connect
         run: |
-          mkdir sdk con; curl -fsS https://production-transfer-sdk.s3.us-west-2.amazonaws.com/1.1.10/ibm-aspera-transfer-sdk-linux-amd64-1.1.10.tar.gz | tar xz -C sdk --strip-components 1
-          sdk/bin/ascp -A
-          timeout 5 bash -c 'exec 3<>/dev/tcp/144.30.235.113/33001; head -c 30 <&3' || echo "no ssh"
+          curl -fsS https://d3gcli72yxqn2z.cloudfront.net/downloads/connect/latest/bin/ibm-aspera-connect_4.2.20.976_linux_x86_64.tar.gz | tar xz
+          bash ibm-aspera-connect*.sh; ls -la ~/.aspera/connect/bin ~/.aspera/connect/etc
+          gem fetch aspera-cli -v 4.30.0 && tar xf aspera-cli-4.30.0.gem && mkdir g && tar xzf data.tar.gz -C g
       - name: Transfer
         run: |
           cat > t.py <<'P'
@@ -40,19 +40,12 @@ jobs:
           j=json.loads(b); print(s,j["paths"])
           open("list","w").write("\n".join(p["source"] for p in j["paths"])+"\n")
           env={**os.environ,"ASPERA_SCP_TOKEN":j["token"],"ASPERA_SCP_COOKIE":j["cookie"]}
-          for name,key in (("nokey",[]),):
+          for name,key in (("key",0),("keypass",1)):
               os.makedirs(name,exist_ok=True)
-              cmd=["sdk/bin/ascp",*key,"-P",str(j["ssh_port"]),"-O",str(j["fasp_port"]),"-l","100000","-k","2","--policy=fair","--tags64",base64.b64encode(json.dumps(j["tags"]).encode()).decode(),"--mode=recv","--user",j["remote_user"],"--host",j["remote_host"],"--file-list","list",name]
-              r=subprocess.run(cmd,env=env,capture_output=True,text=True,timeout=120,stdin=subprocess.DEVNULL); print(name,r.returncode,r.stdout[-1500:],r.stderr[-1500:])
+              import struct; C=os.path.expanduser("~/.aspera/connect"); env.pop("ASPERA_SCP_PASS",None)
+              if key: env["ASPERA_SCP_PASS"]="%08x-%04x-%04x-%04x-%04x%08x"%struct.unpack(">IHHHHI",open("g/lib/aspera/ascp/data/3","rb").read())
+              cmd=[C+"/bin/ascp","-i",C+"/etc/aspera_tokenauth_id_rsa","-P",str(j["ssh_port"]),"-O",str(j["fasp_port"]),"-l","100000","-k","2","--policy=fair","--tags64",base64.b64encode(json.dumps(j["tags"]).encode()).decode(),"-L-","--mode=recv","--user",j["remote_user"],"--host",j["remote_host"],"--file-list","list",name]
+              r=subprocess.run(cmd,env=env,capture_output=True,text=True,timeout=120,stdin=subprocess.DEVNULL); print(name,r.returncode,re.sub(r"(?i)(token|cookie|tags)\S*[ =:]+\S+","***",r.stdout[-2500:]),r.stderr[-800:])
               subprocess.run(["find",name,"-type","f","-size","-1M","-exec","head","-c","400","{}",";"])
           P
           python3 t.py
-      - name: With ascli
-        if: always()
-        run: |
-          sudo gem install aspera-cli --no-document >/dev/null 2>&1 || true
-          ascli --version || exit 0
-          L=$(curl -s https://www.cancerimagingarchive.net/collection/sln-breast/ | grep -oE "https://faspex[^\"']*context=[A-Za-z0-9=_%-]+" | head -1)
-          mkdir -p ~/s && cp -r sdk/bin/* ~/s/ && cp -r sdk/lib ~/ || true
-          timeout 200 ascli config transferd install >/dev/null 2>&1 || true
-          PID=749; timeout 200 ascli faspex5 packages receive $PID --url="$L" --sources=@list:,/SLN-Breast.sums --to-folder=out --log-level=info 2>&1 | grep -v -i "token\|passcode\|context" | tail -40; find out -type f | head
