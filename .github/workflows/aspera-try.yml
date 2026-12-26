@@ -36,16 +36,30 @@ jobs:
           tok=json.loads(req(B+"/auth/token",urllib.parse.urlencode(dict(grant_type="authorization_code",code=code,redirect_uri=red,client_id=cid)).encode())[2])["access_token"]
           A={"Authorization":"Bearer "+tok,"Accept":"application/json","Content-Type":"application/json"}
           P=B+"/api/v5/packages/"+c["package_id"]
-          s,_,b=req(P+"/transfer_spec/download?type=received&transfer_type=connect",json.dumps({"paths":[{"path":"/SLN-Breast.sums"}]}).encode(),A)
+          s,_,b=req(P+"/transfer_spec/download?type=received&transfer_type=connect",json.dumps({"paths":[{"path":"/SLN-Breast.sums"},{"path":"/SLN-Breast/HobI16-053768896760.svs"},{"path":"/SLN-Breast/HobI16-072823783181.svs"}]}).encode(),A)
           j=json.loads(b); print(s,j["paths"])
           open("list","w").write("\n".join(p["source"] for p in j["paths"])+"\n")
           env={**os.environ,"ASPERA_SCP_TOKEN":j["token"],"ASPERA_SCP_COOKIE":j["cookie"]}
-          for name,key in (("key",0),("keypass",1)):
-              os.makedirs(name,exist_ok=True)
-              import struct; C=os.path.expanduser("~/.aspera/connect"); env.pop("ASPERA_SCP_PASS",None)
-              if key: env["ASPERA_SCP_PASS"]="%08x-%04x-%04x-%04x-%04x%08x"%struct.unpack(">IHHHHI",open("g/lib/aspera/ascp/data/3","rb").read())
-              cmd=[C+"/bin/ascp","-i",C+"/etc/aspera_tokenauth_id_rsa","-P",str(j["ssh_port"]),"-O",str(j["fasp_port"]),"-l","100000","-k","2","--policy=fair","--tags64",base64.b64encode(json.dumps(j["tags"]).encode()).decode(),"-L-","--mode=recv","--user",j["remote_user"],"--host",j["remote_host"],"--file-list","list",name]
-              r=subprocess.run(cmd,env=env,capture_output=True,text=True,timeout=120,stdin=subprocess.DEVNULL); print(name,r.returncode,re.sub(r"(?i)(token|cookie|tags)\S*[ =:]+\S+","***",r.stdout[-2500:]),r.stderr[-800:])
-              subprocess.run(["find",name,"-type","f","-size","-1M","-exec","head","-c","400","{}",";"])
+          import struct,socket,threading,time
+          C=os.path.expanduser("~/.aspera/connect"); env["ASPERA_SCP_PASS"]="%08x-%04x-%04x-%04x-%04x%08x"%struct.unpack(">IHHHHI",open("g/lib/aspera/ascp/data/3","rb").read())
+          def run(name,srcs,*more):
+              os.makedirs(name,exist_ok=True); open("list","w").write("\n".join(srcs)+"\n")
+              l=socket.create_server(("127.0.0.1",0)); got=[]
+              def lis():
+                  c,_=l.accept(); 
+                  while b:=c.recv(65536): got.append(b)
+              threading.Thread(target=lis,daemon=True).start(); t=time.time()
+              cmd=[C+"/bin/ascp","-i",C+"/etc/aspera_tokenauth_id_rsa","-M",str(l.getsockname()[1]),"-P",str(j["ssh_port"]),"-O",str(j["fasp_port"]),"-l","300000","-k","2","--policy=fair","--tags64",base64.b64encode(json.dumps(j["tags"]).encode()).decode(),*more,"--mode=recv","--user",j["remote_user"],"--host",j["remote_host"],"--file-list","list",name]
+              r=subprocess.run(cmd,env=env,capture_output=True,text=True,timeout=300,stdin=subprocess.DEVNULL); time.sleep(.3)
+              m=b"".join(got).decode(errors="replace"); print("=====",name,r.returncode,round(time.time()-t,1),"s",r.stdout[-400:],r.stderr[-300:])
+              blocks=[b for b in m.split("\n\n") if b.strip()]; print(len(blocks),"messages")
+              for b in blocks[:9]+blocks[-3:]: print("|"," ; ".join(x for x in b.splitlines() if not re.match("(?i)(token|cookie|tags|pass|user:|email)",x))[:700])
+              subprocess.run(["find",name,"-type","f","-ls"])
+          P=[p["source"] for p in j["paths"]]
+          run("sums",P[:1]); print(open("sums/"+os.path.basename(P[0])).read()[:300])
+          run("range",P[1:2],"-@","0:65535")
+          run("rangetwo",P[1:],"-@","0:65535")
+          run("whole",P[1:2])
+          h=__import__("hashlib").md5(open("whole/"+os.path.basename(P[1]),"rb").read()).hexdigest(); print("md5",h, h in open("sums/"+os.path.basename(P[0])).read())
           P
           python3 t.py
