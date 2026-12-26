@@ -97,7 +97,7 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [GRAPE: lymph nodes of breast cancer patients](https://registry.opendata.aws/guys-breast-cancer-lymph-nodes) | `grape-lns` | lymph node | H&E | 1,523 | 1.7 TB | CC-BY-NC-SA-4.0 |
 | [GTEx: normal tissue from 40 body sites](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=gtex) | `gtex` | 27 body sites | H&E | 25,503 | 8.6 TB | CC-BY-4.0 |
 | [HCMI: tumours behind patient-derived models](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=hcmi_cmdc) | `hcmi-cmdc` | 22 body sites | H&E | 810 | 372 GB | CC-BY-4.0 |
-| [HE-vs-MPM: ductal carcinoma in situ with microinvasion](https://www.cancerimagingarchive.net/collection/he-vs-mpm/) | `he-vs-mpm` | breast | H&E, CK5/6 | 24 | 40 GB | CC-BY-4.0 |
+| [HE-vs-MPM: ductal carcinoma in situ with microinvasion](https://www.cancerimagingarchive.net/collection/he-vs-mpm/) | `he-vs-mpm` | breast | H&E, IHC | 24 | 40 GB | CC-BY-4.0 |
 | [HER2 tumor ROIs: breast cancer by HER2 status](https://www.cancerimagingarchive.net/collection/her2-tumor-rois/) | `her2-tumor-rois` | breast | H&E | 277 | 40 GB | CC-BY-4.0 |
 | [HTAN SARDANA: one colorectal cancer, CyCIF and H&E](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_tnp_sardana) | `htan-tnp-sardana` | colon | H&E, Multiplex IF | 2 | 44 GB | CC-BY-4.0 |
 | [HTAN-HMS: colorectal cancer, cyclic immunofluorescence](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_hms) | `htan-hms` | colon, rectum | Multiplex IF | 16 | 1.2 TB | CC-BY-4.0 |
@@ -110,7 +110,7 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [LEOPARD: prostate cancer recurrence](https://leopard.grand-challenge.org/) | `leopard` | prostate | H&E | 508 | 2.1 TB | CC-BY-NC-SA-4.0 |
 | [MONKEY: inflammation in kidney transplant biopsies (PAS and IHC)](https://monkey.grand-challenge.org/) | `monkey` | kidney | PAS, IHC | 249 | 115 GB | CC-BY-NC-SA-4.0 |
 | [Multi-Scanner SCC: canine skin tumours on five scanners](https://zenodo.org/records/7418555) | `multi-scanner-scc` | skin | H&E | 220 | 12 GB | CC-BY-4.0 |
-| [NADT-Prostate: prostate cancer biopsies in H&E and IHC](https://www.cancerimagingarchive.net/collection/nadt-prostate/) | `nadt-prostate` | prostate | H&E, ERG, PTEN, PIN4, AR, PSA, SYP, Ki-67, GR, p53 | 1,404 | 1.5 TB | CC-BY-4.0 |
+| [NADT-Prostate: prostate cancer biopsies in H&E and IHC](https://www.cancerimagingarchive.net/collection/nadt-prostate/) | `nadt-prostate` | prostate | H&E, IHC | 1,404 | 1.5 TB | CC-BY-4.0 |
 | [NLST: lung cancers found by CT screening](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=nlst) | `nlst` | lung | H&E | 1,259 | 868 GB | CC-BY-3.0 |
 | [Orion CRC: 19-plex immunofluorescence and H&E of the same section](https://www.tissue-atlas.org/atlas-datasets/lin-chen-campton-2023/) | `orion-crc` | colon, rectum | Multiplex IF, H&E | 82 | 4.6 TB | Not stated |
 | [Ovarian Bevacizumab Response: ovarian cancer slides](https://www.cancerimagingarchive.net/collection/ovarian-bevacizumab-response/) | `ovarian-bevacizumab-response` | ovary | H&E | 286 | 270 GB | CC-BY-4.0 |
