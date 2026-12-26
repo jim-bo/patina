@@ -4,7 +4,8 @@
     scripts/tcia-files.py COLLECTION... > files.tsv
 
 COLLECTION is the last part of the set's page, such as `sln-breast` for
-https://www.cancerimagingarchive.net/collection/sln-breast/. Prints package,
+https://www.cancerimagingarchive.net/collection/sln-breast/, and `upenn-gbm:938`
+means only package 938 of a set that has several. Prints package,
 path, size and MD5 of every slide file, for the catalog's tables.
 
 The archive's server lists names without sizes, so this asks Aspera for the
@@ -39,11 +40,15 @@ OPEN = urllib.request.build_opener(NoRedirect)
 
 def ask(url, body=None, headers=None):
     req = urllib.request.Request(url, data=body, headers={"User-Agent": "patina-catalog", **(headers or {})})
-    try:
-        r = OPEN.open(req, timeout=90)
-    except urllib.error.HTTPError as e:
-        r = e
-    return r.headers, r.read()
+    for tries_left in (2, 1, 0):
+        try:
+            r = OPEN.open(req, timeout=120)
+            return r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            return e.headers, e.read()
+        except OSError:  # The archive is slow now and then.
+            if not tries_left:
+                raise
 
 
 class Package:
@@ -104,10 +109,13 @@ def batches(paths, most=100):
 def main():
     print("collection\tpackage\tpath\tsize\tmd5")
     for name in sys.argv[1:]:
+        name, _, only = name.partition(":")
         page = ask(f"https://www.cancerimagingarchive.net/collection/{name}/")[1].decode()
         links = re.findall(r"https://faspex[^\"']*context=[A-Za-z0-9=_%-]+", page)
         for link in dict.fromkeys(links):
             p = Package(link)
+            if only and p.id != only:
+                continue
             files = [f for f in p.files() if f.lower().endswith(SLIDES)]
             slides = [f for f in files if not f.endswith(".sums")]
             print(name, p.id, len(slides), "slides", file=sys.stderr)

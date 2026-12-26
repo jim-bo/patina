@@ -104,7 +104,12 @@ def her2():
 
 def post_nat():
     who = {r["scan ID"]: r["patient ID"] for r in sheet("FINAL-BreastPathQ_TrainTest_Clinical_Features.xlsx")}
-    return lambda p: ("patient " + who[stem(p)], stem(p), "test" if p.startswith("/test/") else "train", "H&E")
+    
+    def row(p):
+        case = f"patient {who[stem(p)]}" if stem(p) in who else stem(p)
+        return case, stem(p), "test" if p.startswith("/test/") else "train", "H&E"
+
+    return row
 
 
 def dcism():

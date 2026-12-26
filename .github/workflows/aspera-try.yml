@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        set: [sln-breast, he-vs-mpm, upenn-gbm, post-nat-brca, brain-mets-lung-mri-path-segs, her2-tumor-rois, ptrc-hgsoc, fhcc-ptrc-melanoma, aurora-metastatic-breast-multiomics, ovarian-bevacizumab-response, nadt-prostate]
+        set: ["upenn-gbm:938"]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -22,3 +22,13 @@ jobs:
           time python3 scripts/tcia-files.py ${{ matrix.set }} > files.tsv 2> err || { tail -5 err; exit 1; }
           cat err | tail -3; wc -l files.tsv
           echo BEGIN; xz -c files.tsv | base64 -w 3000; echo END
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo gem install aspera-cli --no-document > /dev/null
+          ascli config transferd install > /dev/null
+          time cargo test --release -p patina-catalog --test aspera --no-run
+          time PATINA_ASPERA_SETS=sln-breast,he-vs-mpm,post-nat-brca,brain-mets-lung-slides cargo test --release -p patina-catalog --test aspera -- --ignored --nocapture
