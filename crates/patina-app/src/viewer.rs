@@ -886,7 +886,7 @@ struct PendingMeasurements {
     result: Option<std::rc::Rc<std::cell::RefCell<Option<FetchedDetections>>>>,
 }
 
-struct State {
+pub(crate) struct State {
     ctx: egui::Context,
     history: history::History,
     /// When the open project slide's changes were last saved (egui time),
@@ -1065,6 +1065,8 @@ struct State {
     pixel_dialog: Option<crate::pixels::Dialog>,
     #[cfg(not(target_arch = "wasm32"))]
     slide_qc: crate::qc_ui::SlideQc,
+    #[cfg(not(target_arch = "wasm32"))]
+    trident: crate::trident::Trident,
     /// Slurm clusters reached over SSH, and what runs on them.
     #[cfg(not(target_arch = "wasm32"))]
     clusters: crate::clusters::Clusters,
@@ -1704,7 +1706,7 @@ impl State {
     }
 
     /// The open project, if any, may be annotated by whoever is here.
-    fn may_annotate(&self) -> bool {
+    pub(crate) fn may_annotate(&self) -> bool {
         self.project
             .as_ref()
             .is_none_or(|p| p.access.allows(patina_core::Action::Annotate))
@@ -1922,6 +1924,14 @@ impl State {
         if let Some(s) = &mut self.slide {
             s.uri = Some(uri.to_owned());
         }
+    }
+
+    /// What tells the open slide from others: its address and its size.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn slide_key(&self) -> Option<crate::trident::Key> {
+        let s = self.slide.as_ref()?;
+        let info = s.source.info();
+        Some((s.uri.clone()?, [info.width(), info.height()]))
     }
 
     /// Does the open slide come from a server or a store, not from a file on
@@ -4484,6 +4494,16 @@ impl Viewer for State {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    fn trident(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        // Out of the way, because showing one of its slides opens it here.
+        let mut t = std::mem::take(&mut self.trident);
+        t.follow(self.slide_key());
+        let done = crate::trident::run(&mut t, self, op, args);
+        self.trident = t;
+        done
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn clusters(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         let ctx = self.ctx.clone();
         if op != "run" {
@@ -5933,6 +5953,8 @@ impl ViewerApp {
                 pixel_dialog: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 slide_qc: Default::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                trident: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 clusters: crate::clusters::Clusters::open(
                     options.config_dir.as_deref().filter(|_| !options.bench),
@@ -8475,6 +8497,12 @@ impl ViewerApp {
             );
             st.poll_clusters();
             crate::clusters::dialog(ctx, &mut st.clusters, targets, pending);
+            if st.trident.is_open() {
+                st.trident.follow(st.slide_key());
+                let (outlined, may) = (crate::trident::outlined(st), st.may_annotate());
+                let um = st.slide_info().and_then(|i| i.microns_per_pixel);
+                crate::trident::window(ctx, &mut st.trident, outlined, may, um, pending);
+            }
         }
         #[cfg(not(target_arch = "wasm32"))]
         st.alignments_window(ctx, &mut self.pending);
@@ -9018,6 +9046,8 @@ impl ViewerApp {
                 screen_e,
             );
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        st.trident.paint(&painter, &vp, screen);
         let hover = ctx.input(|i| i.pointer.hover_pos());
         annotate::paint(
             &painter,
@@ -9744,6 +9774,10 @@ impl ViewerApp {
             detections,
             has_measurements: !s.detections.columns().is_empty() || pending_values,
             info,
+            #[cfg(not(target_arch = "wasm32"))]
+            patches: st.trident.card(),
+            #[cfg(target_arch = "wasm32")]
+            patches: None,
         };
         let edits = annotate::layers(ui, &s.annotations, &mut st.draw, &mut layers, show);
         self.pending.extend(edits);
@@ -12022,6 +12056,15 @@ impl eframe::App for ViewerApp {
         }
         if std::mem::take(&mut self.state.want_open_folder) {
             self.pick_folder();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if std::mem::take(&mut self.state.trident.ask)
+            && let Some(path) = rfd::FileDialog::new()
+                .set_title("Open the folder given to Trident as --job_dir")
+                .pick_folder()
+        {
+            let path = serde_json::json!({ "path": path.to_string_lossy() });
+            self.pending.push(("trident.open", path));
         }
         if let Some(kind) = self.state.project_dialog.take() {
             if kind == "trash" {

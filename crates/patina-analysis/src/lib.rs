@@ -16,6 +16,7 @@
 //!   extensions implement too.
 //! * [`threshold`]: [`threshold::ThresholdDetector`], nuclei by
 //!   haematoxylin threshold, built in and needing no model.
+//! * [`trident`]: reads (and corrects) the output folder of Trident.
 //! * [`dinov2`]: a pretrained network tissue classifiers learn from.
 //! * [`cellpose`] and [`detect_cellpose`]: Cellpose's flow following and
 //!   mask step, ported from Python, and [`CellposeDetector`] for whole
@@ -48,6 +49,7 @@ pub mod stardist;
 pub mod stardist_net;
 pub mod threshold;
 pub mod training;
+pub mod trident;
 
 pub use detect::StarDistDetector;
 pub use detect_cellpose::CellposeDetector;

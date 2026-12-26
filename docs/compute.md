@@ -233,7 +233,10 @@ curl -H "Authorization: Bearer $PATINA_TOKEN" -H "Content-Type: application/json
   record and in the file: what is made from a slide is as private as the slide.
 - **The file** is laid out as [Trident](https://github.com/mahmoodlab/TRIDENT)'s are:
   `features` (tiles x numbers) and `coords` (each tile's top-left corner in
-  full-resolution pixels, with `patch_size` and `patch_size_level0`).
+  full-resolution pixels, with `patch_size` and `patch_size_level0`). Trident 0.3.2
+  reads these files: it opens them, cuts the same tiles and averages them into
+  one vector for the slide. h5py gives the file's text attributes as bytes, where it gives
+  Trident's as text.
 
 ```python
 import h5py
