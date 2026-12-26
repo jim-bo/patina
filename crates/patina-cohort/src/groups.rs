@@ -145,7 +145,7 @@ pub fn agreement(a: &[usize], b: &[usize]) -> Option<f64> {
         .sum();
     let chance = rows * cols / pairs(a.len() as f64);
     let top = (rows + cols) / 2.0;
-    (top != chance).then(|| (index - chance) / (top - chance))
+    (top != chance).then_some((index - chance) / (top - chance))
 }
 
 #[cfg(test)]
