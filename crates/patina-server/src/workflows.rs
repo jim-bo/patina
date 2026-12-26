@@ -142,6 +142,7 @@ pub(crate) async fn list_templates(_c: Caller) -> Json<Vec<TemplateSummary>> {
 pub(crate) fn templates() -> Vec<TemplateSummary> {
     wft::offered()
         .iter()
+        .filter(|t| wft::offered_on_server(&t.id, wft::experimental()))
         .map(|t| TemplateSummary::of(t, true))
         .collect()
 }
@@ -382,9 +383,9 @@ pub(crate) async fn create(
         template_version: b.template_version.unwrap_or(1),
         settings: b.settings,
     };
-    if !wft::offered_id(&w.template, wft::experimental()) {
+    if !wft::offered_on_server(&w.template, wft::experimental()) {
         return Err(ApiError::bad(format!(
-            "template {} is experimental and not offered on this server",
+            "template {} is not offered on a server: set it up on a project of your computer",
             w.template
         )));
     }
@@ -956,10 +957,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_phi_review_is_listed_without_the_experimental_switch() {
+    fn only_what_a_server_can_run_is_listed_without_the_experimental_switch() {
         wft::set_experimental(false);
         let ids: Vec<String> = templates().into_iter().map(|t| t.id).collect();
-        assert_eq!(ids, [wft::PHI_REVIEW]);
-        assert!(wft::detail("slide-qc").is_err());
+        assert_eq!(ids, [wft::PHI_REVIEW, "slide-qc"]);
     }
 }

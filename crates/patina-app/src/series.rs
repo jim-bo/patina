@@ -36,6 +36,9 @@ use patina_radiology::{
 /// Over a network, every this many slices load before those between them.
 const SPREAD: usize = 8;
 
+/// The furthest an image is zoomed in, 1 being the whole of it.
+const MOST_ZOOM: f32 = 32.0;
+
 /// Scroll distance, in points, for one slice: about one mouse-wheel notch.
 const SCROLL_PER_SLICE: f32 = 40.0;
 
@@ -454,6 +457,8 @@ pub struct SeriesView {
     hover: Option<(u32, u32, f32)>,
     /// The view's rectangle last frame, for commands and screenshots.
     pub canvas: Rect,
+    /// The part of it that no card covers.
+    clear: Rect,
     ctx: egui::Context,
 }
 
@@ -558,6 +563,7 @@ impl SeriesView {
             scroll: 0.0,
             hover: None,
             canvas: Rect::NOTHING,
+            clear: Rect::NOTHING,
             ctx: ctx.clone(),
         };
         v.reset_window();
@@ -664,7 +670,7 @@ impl SeriesView {
     /// Zoom by `f`, keeping what is `at` this far from the middle of the
     /// view in place.
     fn zoom_about(&mut self, f: f32, at: Vec2) {
-        let zoom = (self.zoom * f).clamp(0.1, 32.0);
+        let zoom = (self.zoom * f).clamp(0.1, MOST_ZOOM);
         self.pan = at - (at - self.pan) * (zoom / self.zoom);
         self.zoom = zoom;
     }
@@ -834,7 +840,8 @@ impl SeriesView {
 
     /// Go to a mark's slice, in whichever series it is, and fit the image
     /// if the mark would be out of view.
-    fn show_mark(&mut self, id: &str) -> Result<(), String> {
+    /// With `fill`, zoom so it takes up that share of the view instead.
+    fn show_mark(&mut self, id: &str, fill: Option<f32>) -> Result<(), String> {
         let (i, k, agent) = self
             .marks
             .find(id, &self.all)
@@ -842,7 +849,22 @@ impl SeriesView {
         self.marks.select_agent(agent.then_some(id));
         self.choose(i)?;
         self.set_index(k as i64);
-        if self.zoom > 1.0 {
+        if let Some(fill) = fill
+            && let Some((mid, size)) = self.marks.bounds(id)
+            && self.clear.is_positive()
+        {
+            self.zoom = 1.0;
+            self.pan = Vec2::ZERO;
+            let (img, s) = (self.image_rect(self.clear), self.series());
+            let px = img.size() / Vec2::new(s.cols as f32, s.rows as f32);
+            let v = |p: [f64; 2]| Vec2::new(p[0] as f32, p[1] as f32) * px;
+            let share = (v(size) / self.clear.size()).max_elem().max(1e-6);
+            // Short of the most, where any mark in the middle fills it.
+            self.zoom = (fill.clamp(0.05, 1.0) / share).clamp(1.0, MOST_ZOOM / 2.0);
+            self.pan = (img.size() / 2.0 - v(mid)) * self.zoom;
+            // Until it is drawn again, which waits while it is out of sight.
+            self.marks.look_away();
+        } else if self.zoom > 1.0 {
             self.zoom = 1.0;
             self.pan = Vec2::ZERO;
         }
@@ -899,7 +921,7 @@ impl SeriesView {
                     self.zoom = 1.0;
                     self.pan = Vec2::ZERO;
                 } else if let Some(z) = args.get("zoom").and_then(Value::as_f64) {
-                    self.zoom = (z as f32).clamp(0.1, 32.0);
+                    self.zoom = (z as f32).clamp(0.1, MOST_ZOOM);
                 } else if let Some(f) = args.get("factor").and_then(Value::as_f64) {
                     // About the middle of the view, as the slide's buttons do.
                     self.zoom_about(f as f32, Vec2::ZERO);
@@ -942,13 +964,32 @@ impl SeriesView {
                     .get("shape")
                     .and_then(Value::as_str)
                     .ok_or("give shape")?;
-                self.marks.draw(Shape::parse(shape)?);
+                match Shape::parse(shape)? {
+                    Some(Shape::Place) => {
+                        let mm = args["size_mm"].as_array().and_then(|a| {
+                            let [w, h] = a.as_slice() else { return None };
+                            Some([w.as_f64()?, h.as_f64()?])
+                        });
+                        let mm = mm
+                            .filter(|m| m.iter().all(|v| v.is_finite() && *v > 0.0))
+                            .ok_or("give size_mm, the box's width and height")?;
+                        // Row then column.
+                        let [row, col] = self
+                            .series()
+                            .pixel_spacing
+                            .ok_or("this series gives no pixel size")?;
+                        self.marks.place([mm[0] / col, mm[1] / row]);
+                    }
+                    shape => self.marks.draw(shape),
+                }
                 self.ctx.request_repaint();
                 return Ok(self.marks.json());
             }
             "show-mark" => {
                 let id = args.get("id").and_then(Value::as_str).ok_or("give id")?;
-                self.show_mark(id)?;
+                let id = id.to_owned();
+                let fill = args.get("fill").and_then(Value::as_f64);
+                self.show_mark(&id, fill.map(|f| f as f32))?;
             }
             "outlines" => {
                 self.outlines.open(args, &self.ctx)?;
@@ -1202,6 +1243,7 @@ impl SeriesView {
             Pos2::new(full.max.x, clear.max.y),
         );
         self.canvas = view;
+        self.clear = clear;
         let resp = ui.interact(
             view,
             ui.scope_id().with("series-canvas"),
@@ -1306,7 +1348,7 @@ impl SeriesView {
                 Drag::Contrast => {}
             }
         } else if resp.dragged_by(egui::PointerButton::Secondary) {
-            self.zoom = (self.zoom * (1.0 + d.y * 0.01)).clamp(0.1, 32.0);
+            self.zoom = (self.zoom * (1.0 + d.y * 0.01)).clamp(0.1, MOST_ZOOM);
         }
         if resp.double_clicked() {
             self.zoom = 1.0;
@@ -1331,6 +1373,8 @@ impl SeriesView {
             let published = self.outlines.paint(&over, s, self.index, img);
             let marks = self.marks.paint(&over, s, self.index, img);
             crate::series_names::paint(&over, marks.into_iter().chain(published));
+            let most = self.zoom >= MOST_ZOOM;
+            self.marks.look_inside(s, self.index, img, clear, most);
         }
         self.hover = resp.hover_pos().and_then(|p| {
             let (x, y) = self.to_pixel(img, p)?;
@@ -1742,7 +1786,8 @@ impl Extension for SeriesCommands {
                         "closed": {"type": "boolean", "description": "Default true; false for a line"},
                         "name": {"type": "string"},
                         "color": {"type": "string", "description": "#rrggbb"},
-                        "selected": {"type": "boolean"}}}}}),
+                        "selected": {"type": "boolean"},
+                        "opens": {"type": "boolean", "description": "Say in the page state (marks.inside) when it fills the view"}}}}}),
                 &["marks"],
             ),
             "Outline things on the open series, each on its own slice, with its name and a tick on the slice scrollbar. Give each a name; the person sees them on the scan and, in the browser, in a list beside it. They are not saved: they go when the scan is closed. The project's findings, also shown this way, stay as they are.",
@@ -1763,7 +1808,8 @@ impl Extension for SeriesCommands {
             "Draw on series",
             "draw",
             obj(
-                json!({"shape": {"type": "string", "enum": ["ellipse", "rectangle", "freehand", "line", "none"], "description": "none: stop drawing"}}),
+                json!({"shape": {"type": "string", "enum": ["ellipse", "rectangle", "freehand", "line", "place", "none"], "description": "place: a box of size_mm put down with a click; none: stop drawing"},
+                    "size_mm": {"type": "array", "items": {"type": "number"}, "description": "For place: width and height"}}),
                 &["shape"],
             ),
             "Web viewer: let the person draw one outline or line on the slice shown with the next drag. The page keeps it as a finding.",
@@ -1772,7 +1818,11 @@ impl Extension for SeriesCommands {
             "series.show-mark",
             "Go to mark",
             "show-mark",
-            obj(json!({"id": {"type": "string"}}), &["id"]),
+            obj(
+                json!({"id": {"type": "string"},
+                    "fill": {"type": "number", "description": "Zoom until the mark takes up this share of the view (0 to 1)"}}),
+                &["id"],
+            ),
             "Go to the slice a mark given to series.marks is on.",
         ));
         r.add(with_args(

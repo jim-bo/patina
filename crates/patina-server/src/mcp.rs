@@ -1845,7 +1845,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "list_templates",
         title: "Workflow templates",
-        description: "The templates a workflow can follow: id, version, name, unit (slide, case or batch), steps, and whether it can run yet (missing lists the commands Patina does not have yet). PHI review, plus untested templates when the server runs with experimental workflows on; each step is marked with its source and, for person steps, sign_off (\"any\" lets an agent answer it with answer_step).",
+        description: "The templates a workflow can follow: id, version, name, unit (slide, case or batch), steps, and whether it can run yet (missing lists the commands Patina does not have yet). PHI review and slide QC, plus those a server cannot run by itself yet when it runs with experimental workflows on; each step is marked with its source and, for person steps, sign_off (\"any\" lets an agent answer it with answer_step).",
         schema: || props(json!({}), &[]),
         read_only: true,
         to_request: |_| Ok(ApiCall::get("/api/v1/workflow-templates".to_owned())),

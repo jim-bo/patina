@@ -240,11 +240,15 @@ fn immunoprofile_runs_on_a_library_project() {
         h.query_by_label("Draw 3 to 6 ROI annotations on the slide.")
             .is_some()
     );
-    run(
-        &mut h,
-        "objects.add-class",
-        json!({"name": "ROI", "color": "#f0c020"}),
-    );
+    // The project has no such class until the sheet's button adds it (#591).
+    let has_roi = |h: &mut Harness<'_, ViewerApp>| {
+        let list = run(h, "objects.classes", json!({}));
+        list.as_array().unwrap().iter().any(|c| c["name"] == "ROI")
+    };
+    assert!(!has_roi(&mut h));
+    h.get_by_label("Use class ROI").click();
+    settle(&mut h);
+    assert!(has_roi(&mut h));
     for y in [0, 256] {
         run(
             &mut h,

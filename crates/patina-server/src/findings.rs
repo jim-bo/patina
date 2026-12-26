@@ -60,6 +60,11 @@ pub enum Mark {
         points: Vec<[f64; 2]>,
         /// Row then column spacing in mm, when the scan says.
         spacing: Option<[f64; 2]>,
+        /// The project slide this outline is the place of, as a person
+        /// judged it: zooming into it opens the slide. It does not mean that
+        /// the slide is registered to the scan.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        slide: Option<String>,
     },
 }
 
@@ -160,6 +165,7 @@ impl Mark {
                 closed,
                 points,
                 spacing,
+                slide,
                 ..
             } => {
                 id("scan", scan)?;
@@ -177,6 +183,12 @@ impl Mark {
                 }
                 if spacing.is_some_and(|s| s.iter().any(|v| !(v.is_finite() && *v > 0.0))) {
                     return Err("spacing must be two sizes in mm".into());
+                }
+                if let Some(slide) = slide {
+                    id("slide", slide)?;
+                    if !closed {
+                        return Err("a slide's place is an outline, not a line".into());
+                    }
                 }
                 Ok(())
             }
@@ -198,7 +210,10 @@ async fn on_images(
             Mark::Slide { slide, .. } => {
                 h.store.get_slide(&p_id(h), slide).await?;
             }
-            Mark::Scan { scan, .. } => {
+            Mark::Scan { scan, slide, .. } => {
+                if let Some(slide) = slide {
+                    h.store.get_slide(&p_id(h), slide).await?;
+                }
                 if let Some(uid) = scan.strip_prefix("study:")
                     && !st.db.holds_dicom_study(p, uid).await?
                 {

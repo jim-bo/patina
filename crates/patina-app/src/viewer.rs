@@ -8507,8 +8507,7 @@ impl ViewerApp {
             if !runs {
                 st.workflow_windows.tasks = crate::workflows_ui::Tasks {
                     slide: Some(slide.clone()),
-                    list: Vec::new(),
-                    examples: String::new(),
+                    ..Default::default()
                 };
             }
         }
@@ -8525,7 +8524,7 @@ impl ViewerApp {
             }
             Some(_) if st.slide.is_some() => {
                 if let Some(s) = &st.slide {
-                    st.workflow_windows.tasks.count_examples(&s.annotations);
+                    st.workflow_windows.tasks.look_at(&s.annotations);
                 }
                 // Beside the slide it is about, not over a project page or
                 // My work.

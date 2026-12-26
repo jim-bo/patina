@@ -1392,9 +1392,27 @@ pub fn builtin() -> Vec<Template> {
 }
 
 /// Templates shown to people without the experimental switch: only those
-/// tested end to end on real slides. The others stay in the code (and runs
-/// already set up with one keep working) but are not offered.
-pub const RELEASED: [&str; 1] = [PHI_REVIEW];
+/// tested end to end on real slides. A new one stays out until it has been
+/// (runs set up with it keep working).
+pub const RELEASED: [&str; 7] = [
+    PHI_REVIEW,
+    "slide-qc",
+    "he-tumour",
+    "tissue-teach",
+    "mif-immunoprofile",
+    "cyclic-multiplex",
+    "debris-cleanup",
+];
+
+/// Those with automatic steps that a server can't run yet: they are offered
+/// for library projects only.
+pub const LIBRARY_ONLY: [&str; 5] = [
+    "he-tumour",
+    "tissue-teach",
+    "mif-immunoprofile",
+    "cyclic-multiplex",
+    "debris-cleanup",
+];
 
 static EXPERIMENTAL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
@@ -1427,6 +1445,12 @@ pub fn set_experimental(on: bool) {
 pub fn offered_id(id: &str, experimental: bool) -> bool {
     let id = id.split('@').next().unwrap_or(id);
     experimental || RELEASED.contains(&id)
+}
+
+/// The same for a server's projects, without the [`LIBRARY_ONLY`] ones.
+pub fn offered_on_server(id: &str, experimental: bool) -> bool {
+    let name = id.split('@').next().unwrap_or(id);
+    offered_id(id, experimental) && (experimental || !LIBRARY_ONLY.contains(&name))
 }
 
 /// The built-in templates people may pick: [`RELEASED`] ones, or every
@@ -2584,18 +2608,18 @@ mod tests {
     fn only_released_templates_are_offered_by_default() {
         assert!(offered_id("phi-review", false));
         assert!(offered_id("phi-review@1", false));
-        for id in [
-            "slide-qc",
-            "he-tumour",
-            "tissue-teach",
-            "mif-immunoprofile",
-            "cyclic-multiplex",
-            "debris-cleanup",
-        ] {
-            assert!(!offered_id(id, false), "{id}");
-            assert!(offered_id(id, true), "{id}");
-            // Runs set up earlier still find theirs.
-            assert!(find(id, None).is_some(), "{id}");
+        assert!(!offered_id("new-one", false));
+        assert!(offered_id("new-one", true));
+        for id in RELEASED {
+            assert!(find(id, None).is_some_and(|t| t.runnable()), "{id}");
+        }
+        // A server offers what it can run.
+        assert!(offered_on_server("phi-review", false));
+        assert!(offered_on_server("slide-qc@1", false));
+        for id in LIBRARY_ONLY {
+            assert!(offered_id(id, false), "{id}");
+            assert!(!offered_on_server(id, false), "{id}");
+            assert!(offered_on_server(id, true), "{id}");
         }
     }
 

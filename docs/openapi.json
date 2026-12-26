@@ -17964,6 +17964,13 @@
                 },
                 "description": "Row then column spacing in mm, when the scan says."
               },
+              "slide": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The project slide this outline is the place of, as a person\njudged it: zooming into it opens the slide. It does not mean that\nthe slide is registered to the scan."
+              },
               "on": {
                 "type": "string",
                 "enum": [

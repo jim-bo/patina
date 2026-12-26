@@ -2096,7 +2096,7 @@ fn size_text(m: &Value, microns: bool) -> Option<String> {
 }
 
 /// A distinct colour for the nth class added by hand.
-fn class_color(n: usize) -> [u8; 3] {
+pub(crate) fn class_color(n: usize) -> [u8; 3] {
     const P: [[u8; 3]; 8] = [
         [31, 119, 180],
         [255, 127, 14],

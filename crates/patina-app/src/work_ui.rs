@@ -591,7 +591,13 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                     let templates: Vec<_> = patina_core::workflow::offered()
                         .into_iter()
                         .filter(|t| t.runnable())
-                        .filter(|t| !local || t.id != patina_core::workflow::PHI_REVIEW)
+                        .filter(|t| {
+                            use patina_core::workflow as wft;
+                            match local {
+                                true => t.id != wft::PHI_REVIEW,
+                                false => wft::offered_on_server(&t.id, wft::experimental()),
+                            }
+                        })
                         .collect();
                     let current = templates
                         .iter()
@@ -906,7 +912,7 @@ fn progress_args(server: &str, p: &Progress, extra: serde_json::Value) -> serde_
 
 /// Whether a project of this computer offers **Set up workflow…**. The
 /// library does PHI review without a run, so there is nothing to set up
-/// until other (experimental) templates are offered.
+/// until other templates are offered.
 pub fn can_set_up() -> bool {
     patina_core::workflow::offered()
         .iter()
