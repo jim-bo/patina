@@ -84,7 +84,6 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' && (inputs.platforms == 'all' || inputs.platforms == 'linux')
       || github.event_name != 'workflow_dispatch' && contains(vars.RELEASE_PLATFORMS || 'macos', 'linux')
-    # Oldest supported Ubuntu, so the binary runs on older glibc.
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -93,12 +92,17 @@ jobs:
         with:
           shared-key: release-linux
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Links the programs against an older glibc: build-portable.sh.
+      - name: Install zig
+        run: pip install --user cargo-zigbuild==0.25.1 ziglang==0.15.2
       - name: Build
         run: packaging/linux/build-linux.sh "${{ needs.version.outputs.version }}" dist
       - name: Smoke test
         run: |
           tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP"
           "$RUNNER_TEMP"/patina-*/patina --help
+          # Alma 8 has the oldest system the downloads promise to run on.
+          docker run --rm -v "$RUNNER_TEMP:/t:ro" almalinux:8 sh -c '/t/patina-*/patina --help'
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
@@ -182,8 +186,15 @@ jobs:
           curl -fsSL --retry 3 "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$HOME/.local/bin"
           curl -fsSL --retry 3 "https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # Links the programs against an older glibc: build-portable.sh.
+      - name: Install zig
+        run: pip install --user cargo-zigbuild==0.25.1 ziglang==0.15.2
       - name: Build
         run: packaging/server/build-server.sh "${{ needs.version.outputs.version }}" dist
+      # Alma 8 has the oldest system the downloads promise to run on.
+      - name: Smoke test on an older system
+        run: |
+          docker run --rm -v "$PWD/dist/server-bundle:/patina:ro" almalinux:8 /patina/patina-server --help
       - uses: docker/setup-buildx-action@v3
       - name: Sign in to the GitHub container registry
         if: github.event_name == 'push' || inputs.push_image

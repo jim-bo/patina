@@ -38,4 +38,5 @@ chmod +x patina-<version>-linux-x86_64.AppImage
 ```
 
 or unpack the tarball and run `./patina`. Both need a working Vulkan or OpenGL
-driver. They are built on Ubuntu 22.04, so they need glibc 2.35 or newer.
+driver. They run on systems with glibc 2.28 or newer, such as Ubuntu 20.04
+and Red Hat, Rocky or Alma Linux 8.

@@ -3,8 +3,8 @@
 #
 #   packaging/linux/build-linux.sh VERSION OUT_DIR
 #
-# Build on the oldest Ubuntu you want to support (CI uses 22.04), because the
-# binary links against the build machine's glibc.
+# Needs what packaging/linux/build-portable.sh needs, which makes the program
+# run on older systems too.
 set -euo pipefail
 
 VERSION=${1:?version}
@@ -14,8 +14,8 @@ WORK=$(mktemp -d)
 ARCH=x86_64
 
 cd "$ROOT"
-cargo build --profile dist --locked -p patina-app
-BIN=target/dist/patina
+packaging/linux/build-portable.sh patina -p patina-app
+BIN=target/x86_64-unknown-linux-gnu/dist/patina
 mkdir -p "$OUT"
 
 # Tarball: the binary, desktop file, icon and read-me.

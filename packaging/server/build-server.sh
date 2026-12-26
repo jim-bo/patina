@@ -5,9 +5,8 @@
 #
 #   packaging/server/build-server.sh VERSION OUT_DIR
 #
-# Needs trunk, mdbook and Node 22 (npm) on PATH and the wasm32-unknown-unknown target. Build
-# on the oldest Ubuntu you want to support (CI uses 22.04), because the
-# binary links against the build machine's glibc.
+# Needs trunk, mdbook and Node 22 (npm) on PATH, the wasm32-unknown-unknown target, and what
+# packaging/linux/build-portable.sh needs, which makes the program run on older systems too.
 set -euo pipefail
 
 VERSION=${1:?version}
@@ -18,12 +17,12 @@ ARCH=x86_64
 NAME="patina-server-$VERSION-linux-$ARCH"
 
 cd "$ROOT"
-cargo build --profile dist --locked -p patina-server --features patina-server/postgres,patina-server/firestore
+packaging/linux/build-portable.sh patina-server -p patina-server --features patina-server/postgres,patina-server/firestore
 scripts/build-web.sh
 mdbook build
 
 mkdir -p "$OUT" "$WORK/$NAME"
-cp target/dist/patina-server "$WORK/$NAME/"
+cp target/x86_64-unknown-linux-gnu/dist/patina-server "$WORK/$NAME/"
 cp -r crates/patina-app/dist "$WORK/$NAME/web"
 cp -r target/book "$WORK/$NAME/docs"
 cp packaging/server/README.md "$WORK/$NAME/"
