@@ -1,0 +1,21 @@
+# Checked 2026-12-26 against the archive's listing and spreadsheets. slides,
+# size_bytes and the table are written by scripts/make-tcia-tables.py.
+schema = 1
+id = "brain-mets-lung-slides"
+version = "2026-12-26"
+title = "Brain metastases of lung cancer: slides"
+homepage = "https://www.cancerimagingarchive.net/collection/brain-mets-lung-mri-path-segs/"
+citation = "Chadha et al. 2025, https://doi.org/10.7937/k0sm-y874"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 111
+size_bytes = 19984681802
+description = "111 sections of resected brain metastases from 103 patients whose primary cancer was in the lung. Eight patients have a second slide, from a recurrence. The matching MRI is at the archive in a format Patina does not open (NIfTI). The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+organs = ["brain", "lung"]
+contents = ["slides"]
+
+[source]
+adapter = "aspera"
+table = "brain-mets-lung-slides.tsv"
