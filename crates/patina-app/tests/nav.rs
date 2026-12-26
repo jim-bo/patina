@@ -245,13 +245,14 @@ fn project_tabs_hold_results_figures_workflows_and_details() {
             .is_none()
     );
     h.get_by_label_contains("No workflow set up yet");
-    // It names no button that isn't there: Details has none to set one up.
-    assert!(h.query_by_label_contains("Set up workflow").is_none());
+    // It names the button that sets one up, and Details has it.
+    h.get_by_label_contains("Set up workflow");
 
     // Details: what the right panel shows with nothing selected.
     run(&mut h, "go.projects", json!({ "tab": "details" }));
     settle(&mut h);
     h.get_by_label("Add folder of slides…");
+    h.get_by_label("Set up workflow…");
     assert!(
         h.state_mut()
             .invoke("go.projects", &json!({ "tab": "nope" }), Source::Agent)
