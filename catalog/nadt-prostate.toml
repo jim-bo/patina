@@ -10,9 +10,9 @@ licence = "CC-BY-4.0"
 terms = "none"
 modalities = ["brightfield"]
 stains = ["H&E", "ERG", "PTEN", "PIN4", "AR", "PSA", "SYP", "Ki-67", "GR", "p53"]
-slides = 0
-size_bytes = 0
-description = "Biopsies from 37 patients with intermediate- or high-risk prostate cancer, in a study of intense neoadjuvant hormonal therapy. Neighbouring sections of one biopsy are stained with H&E and with antibodies, so they can be compared or registered. The files are large: about 1 GB each. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
+slides = 1404
+size_bytes = 1486793453587
+description = "Targeted biopsies from 37 patients (the files carry 39 patient numbers) with intermediate- or high-risk prostate cancer, in a study of intense neoadjuvant hormonal therapy. Neighbouring sections of one biopsy are stained with H&E and with antibodies, so they can be compared or registered. The files are large: about 1 GB each. The archive sends these only by IBM Aspera, so opening one downloads it with IBM's free ascli program, which has to be installed first."
 organs = ["prostate"]
 contents = ["slides"]
 
