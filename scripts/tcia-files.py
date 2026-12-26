@@ -79,7 +79,8 @@ class Package:
                 return got
 
     def fetch(self, paths, to, *more):
-        """Fetch `paths` into the folder `to`; the transfer's log."""
+        """Fetch `paths` into the folder `to`; the transfer's log. A file the
+        archive lists but does not have is said, and does not end it."""
         with tempfile.TemporaryDirectory() as d:
             wanted = Path(d) / "wanted"
             wanted.write_text("\n".join(paths))
@@ -90,7 +91,7 @@ class Package:
                 stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
             if run.returncode:
                 said = [l for l in (run.stdout + run.stderr).splitlines() if "context=" not in l]
-                sys.exit("ascli: " + " / ".join(said[-3:]))
+                print("ascli: " + " / ".join(said[-3:]), file=sys.stderr)
             return "".join(p.read_text(errors="replace") for p in Path(d).glob("*.log"))
 
 
@@ -129,7 +130,9 @@ def main():
                             if m:
                                 md5["/" + m[2].lstrip("/")] = m[1].lower()
             sizes = {}
-            for g in batches(slides):
+            # Once more, one at a time, for those a failed transfer took along.
+            groups = batches(slides)
+            for g in groups:
                 with tempfile.TemporaryDirectory() as d:
                     log = p.fetch(list(g.values()), d, "-@", "0:1023")
                 for line in log.splitlines():
@@ -138,6 +141,8 @@ def main():
                         path = g.get(re.split(r"[/\\]", f[1])[-1])
                         if path:
                             sizes[path] = int(size[1])
+                if len(g) > 1:
+                    groups += [{n: f} for n, f in g.items() if f not in sizes]
             for f in slides:
                 print(name, p.id, f, sizes.get(f, ""), md5.get(f, ""), sep="\t")
             sys.stdout.flush()

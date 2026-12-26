@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        set: ["upenn-gbm:938"]
+        set: [her2-tumor-rois, ovarian-bevacizumab-response]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -31,4 +31,4 @@ jobs:
           sudo gem install aspera-cli --no-document > /dev/null
           ascli config transferd install > /dev/null
           time cargo test --release -p patina-catalog --test aspera --no-run
-          time PATINA_ASPERA_SETS=sln-breast,he-vs-mpm,post-nat-brca,brain-mets-lung-slides cargo test --release -p patina-catalog --test aspera -- --ignored --nocapture
+          time PATINA_ASPERA_SETS=fhcc-ptrc-melanoma,ptrc-hgsoc,aurora-metastatic-breast,upenn-gbm-slides cargo test --release -p patina-catalog --test aspera -- --ignored --nocapture

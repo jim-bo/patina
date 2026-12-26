@@ -54,7 +54,7 @@ def ptrc_hgsoc():
 
     def row(p):
         r = by[stem(p)]
-        return "patient " + r["Patient ID"], stem(p).removesuffix("_ImageActual"), r["Tumor response"], "H&E"
+        return "patient " + r["Patient ID"], stem(p).removesuffix("_ImageActual"), r["Tumor response"].lower(), "H&E"
 
     return row
 
@@ -170,8 +170,10 @@ def main():
             if row:
                 case, slide, dataset, stain = row
                 rows.append([f["path"][1:], case, slide, f["size"], f["package"], f["md5"], dataset, stain])
-        if any(not r[3] for r in rows):
-            sys.exit(f"{name}: a file has no size")
+        for r in rows:
+            if not r[3]:
+                print(f"{name}: left out, as the archive lists it but does not send it: {r[0]}")
+        rows = [r for r in rows if r[3]]
         slides = {r[2] for r in rows}
         if len(slides) != len(rows):
             sys.exit(f"{name}: two files have the same slide name")
