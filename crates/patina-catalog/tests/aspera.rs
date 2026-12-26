@@ -55,6 +55,10 @@ fn fetch_and_open(set: &str, row: &LockRow) -> Result<(), String> {
         i.levels.len(),
         i.microns_per_pixel
     );
+    let last = i.coarsest_level();
+    let (columns, rows) = i.tile_grid(last).ok_or("no tiles")?;
+    s.tile(last, columns / 2, rows / 2)
+        .map_err(|e| format!("its middle: {e}"))?;
     match std::fs::read_dir(dir.path()).map(Iterator::count) {
         Ok(1) => Ok(()),
         _ => Err("something is left beside the slide".into()),
