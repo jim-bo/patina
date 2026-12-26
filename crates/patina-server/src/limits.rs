@@ -309,6 +309,7 @@ impl SlidesConfig {
         self.public_tiles
             && phi == patina_core::setup::PUBLIC_SOURCE
             && patina_slide::is_stream_url(uri)
+            && !patina_slide::is_account_url(uri)
             && (self.allowed_prefixes.is_empty()
                 || self.allowed_prefixes.iter().any(|p| uri.starts_with(p)))
     }
@@ -317,9 +318,9 @@ impl SlidesConfig {
         if self.sources == SlideSources::Files {
             return Ok(());
         }
-        if !patina_slide::is_stream_url(uri) {
+        if !patina_slide::is_stream_url(uri) || patina_slide::is_account_url(uri) {
             return Err(
-                "This server takes slides from public datasets only, not from files on the server"
+                "This server takes slides from public datasets only, not from files on the server or from datasets that need an account"
                     .into(),
             );
         }
@@ -707,6 +708,11 @@ mod tests {
         // Outside the allowed prefixes, or a file on the server.
         assert!(!c.is_public("s3://someone-else/a.svs", "public_source"));
         assert!(!c.is_public("/data/slides/a.svs", "public_source"));
+        // Read with one person's own account, whatever the settings allow.
+        let gated = "hf://datasets/a/b@0123456789012345678901234567890123456789/a.tif";
+        c.allowed_prefixes = vec!["hf://".into(), "s3://camelyon-dataset/".into()];
+        assert!(!c.is_public(gated, "public_source"));
+        assert!(c.allows(gated, true).is_err());
         c.public_tiles = false;
         assert!(!c.is_public(open, "public_source"));
     }

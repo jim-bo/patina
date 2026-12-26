@@ -4199,7 +4199,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Words and facet:value terms (loads, has, organ, stain, modality, licence, source, state)",
+            "description": "Words and facet:value terms (loads, has, organ, stain, modality, licence, access, source, state)",
             "required": false,
             "schema": {
               "type": "string"

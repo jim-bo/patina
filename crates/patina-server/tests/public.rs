@@ -599,3 +599,48 @@ fn a_browser_tries_the_server_as_a_guest() {
         .unwrap();
     assert_eq!(r.status(), 403);
 }
+
+/// Slides that each person needs their own access to stay off servers,
+/// whoever asks and whatever the server's settings allow.
+#[test]
+fn a_dataset_with_terms_to_accept_stays_off_servers() {
+    let uri =
+        "hf://datasets/MahmoodLab/hest@7e8d5a0b0aace41d8c8ec0f6ecea80e4ad2a61ec/wsis/TENX95.tif";
+    for sources in [SlideSources::Files, SlideSources::Catalog] {
+        let t = start(|c| {
+            c.slides = SlidesConfig {
+                sources,
+                allowed_prefixes: vec!["hf://".into()],
+                public_tiles: true,
+            };
+        });
+        let admin = login(&t, "admin");
+        let p = admin.create_project("Gated", "", None).unwrap().info.id;
+        let m = forbidden(b!(admin.add_slide(
+            &p,
+            NewSlide {
+                uri: uri.into(),
+                public_source: Some("hest-1k".into()),
+                ..Default::default()
+            }
+        )));
+        assert!(m.contains("own access"), "{m}");
+        let auth = format!("Bearer {}", admin.token());
+        for path in [
+            format!("projects/{p}/catalog/hest-1k/plan"),
+            format!("projects/{p}/catalog/hest-1k/load"),
+            "catalog/hest-1k/copy".to_owned(),
+        ] {
+            let mut r = agent()
+                .post(format!("{}/api/v1/{path}", t.url))
+                .header("authorization", &auth)
+                .header("content-type", "application/json")
+                .send("{}")
+                .unwrap();
+            let said = r.body_mut().read_to_string().unwrap();
+            assert_eq!(r.status(), 403, "{path}: {said}");
+            assert!(said.contains("own access"), "{path}: {said}");
+        }
+    }
+    assert!(patina_server::server::open_uri(uri).is_err());
+}

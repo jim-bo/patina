@@ -74,7 +74,12 @@ pub struct FetchOutcome {
 }
 
 pub(crate) fn https(url: &str) -> Result<String, String> {
-    if let Some(rest) = url.strip_prefix("s3://") {
+    if patina_slide::is_account_url(url) {
+        // Where a person signed in there gets it; Patina asks `hf::locate`.
+        patina_slide::hf::HfFile::parse(url)
+            .map(|f| f.web_url())
+            .map_err(|e| e.to_string())
+    } else if let Some(rest) = url.strip_prefix("s3://") {
         let (b, k) = rest.split_once('/').ok_or("bad s3 URL")?;
         Ok(format!("https://{b}.s3.amazonaws.com/{}", encode(k)))
     } else if let Some(rest) = url.strip_prefix("gs://") {
@@ -328,9 +333,22 @@ pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOut
         return keep(row, &part, dest);
     }
     let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-    let url = https(&row.url).map_err(FetchError::File)?;
+    let account = patina_slide::is_account_url(&row.url);
+    let place = if account {
+        patina_slide::hf::locate(&row.url).map_err(|e| from_account(&e.to_string()))?
+    } else {
+        patina_slide::hf::Place {
+            address: https(&row.url).map_err(FetchError::File)?,
+            authorization: None,
+        }
+    };
+    // A signed address is not for showing.
+    let url = if account { &row.url } else { &place.address };
     let agent = download_agent();
-    let mut req = agent.get(&url);
+    let mut req = agent.get(&place.address);
+    if let Some(a) = &place.authorization {
+        req = req.header("Authorization", a);
+    }
     let resume = have > 0 && have < row.size;
     if resume {
         req = req.header("Range", &format!("bytes={have}-"));
@@ -382,6 +400,15 @@ pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOut
     out.sync_all().map_err(|e| disk(&part, e))?;
     drop(out);
     keep(row, &part, dest)
+}
+
+/// Not reaching Hugging Face may pass; being refused by it is about the file.
+fn from_account(e: &str) -> FetchError {
+    if e.contains("could not ask") || e.contains("answered HTTP") {
+        FetchError::Network(e.to_owned())
+    } else {
+        FetchError::File(e.to_owned())
+    }
 }
 
 /// Check a finished download, and give it its name.

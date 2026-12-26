@@ -6432,6 +6432,10 @@ impl ViewerApp {
                     Some(Err(format!("{} is not listed yet", req.id)));
                 return;
             };
+            if let Some(why) = entry.server_refusal() {
+                self.state.catalog.browse.message = Some(Err(why));
+                return;
+            }
             let layers = entry
                 .layers
                 .iter()

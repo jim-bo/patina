@@ -252,8 +252,20 @@ pub struct Server {
     pub(crate) thumbs: crate::regions::Thumbs,
 }
 
+/// Refuse a slide that is read with one person's own account: on a server
+/// everyone in the project would see it, whoever has access to the dataset.
+pub fn not_personal(uri: &str) -> Result<(), String> {
+    if patina_slide::is_account_url(uri) {
+        return Err(format!(
+            "{uri}: each person needs their own access to this dataset, so its slides cannot go on a server. Use it in the desktop app, in a project on your own computer"
+        ));
+    }
+    Ok(())
+}
+
 /// Open a slide by the URI a project stores: a file path, or a demo URI.
 pub fn open_uri(uri: &str) -> patina_core::Result<Arc<dyn TileSource>> {
+    not_personal(uri).map_err(patina_core::PatinaError::Unsupported)?;
     match uri {
         DEMO_URI => Ok(Arc::new(SyntheticSource::demo())),
         DEMO_MULTIPLEX_URI => Ok(Arc::new(SyntheticSource::demo_multiplex())),
@@ -968,6 +980,7 @@ impl Server {
 
     /// May a member add this slide file? Admins may add anything readable.
     fn check_slide_path(&self, user: &User, uri: &str) -> ApiResult<()> {
+        not_personal(uri).map_err(ApiError::forbidden)?;
         // A catalog-only server takes public datasets alone, from anyone.
         if self.cfg.slides.sources == crate::limits::SlideSources::Catalog {
             return self

@@ -60,7 +60,7 @@ pub const PUBLIC_SOURCE: &str = "public_source";
 /// [`PUBLIC_SOURCE`]: a file on this computer or the server is never one.
 pub fn public_uri(uri: &str) -> bool {
     let u = uri.trim().to_ascii_lowercase();
-    ["s3://", "gs://", "https://", "http://"]
+    ["s3://", "gs://", "hf://", "https://", "http://"]
         .iter()
         .any(|p| u.starts_with(p))
 }

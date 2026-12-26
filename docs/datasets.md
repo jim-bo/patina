@@ -3,7 +3,7 @@
 
 # Datasets in the catalog
 
-Patina's Data catalog lists 162 public datasets: 106,535 pathology slides and 176,904 CT, MRI and PET series, 83.4 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
+Patina's Data catalog lists 163 public datasets: 107,811 pathology slides and 176,904 CT, MRI and PET series, 84.5 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
 
 To use one, open **File > Data catalog…** in the desktop app and search by name, body site, stain or image type, or use its id on the command line:
 
@@ -68,7 +68,7 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 
 ## Slides
 
-55 datasets.
+56 datasets.
 
 | Dataset | Id | Body site | Stain | Slides | Size | Licence |
 | --- | --- | --- | --- | ---: | ---: | --- |
@@ -94,6 +94,7 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [GRAPE: lymph nodes of breast cancer patients](https://registry.opendata.aws/guys-breast-cancer-lymph-nodes) | `grape-lns` | lymph node | H&E | 1,523 | 1.7 TB | CC-BY-NC-SA-4.0 |
 | [GTEx: normal tissue from 40 body sites](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=gtex) | `gtex` | 27 body sites | H&E | 25,503 | 8.6 TB | CC-BY-4.0 |
 | [HCMI: tumours behind patient-derived models](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=hcmi_cmdc) | `hcmi-cmdc` | 22 body sites | H&E | 810 | 372 GB | CC-BY-4.0 |
+| [HEST-1k: H&E slides paired with spatial transcriptomics](https://huggingface.co/datasets/MahmoodLab/hest) | `hest-1k` |  | H&E | 1,276 | 1.1 TB | CC-BY-NC-SA-4.0 |
 | [HTAN SARDANA: one colorectal cancer, CyCIF and H&E](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_tnp_sardana) | `htan-tnp-sardana` | colon | H&E, Multiplex IF | 2 | 44 GB | CC-BY-4.0 |
 | [HTAN-HMS: colorectal cancer, cyclic immunofluorescence](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_hms) | `htan-hms` | colon, rectum | Multiplex IF | 16 | 1.2 TB | CC-BY-4.0 |
 | [HTAN-OHSU: one metastatic breast cancer, multiplex](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_ohsu) | `htan-ohsu` | breast, bone, liver | Multiplex IHC, Multiplex IF | 61 | 332 GB | CC-BY-4.0 |
@@ -246,6 +247,7 @@ The licence is the publisher's, and most ask you to cite the dataset; `patina ca
 | CC-BY-NC-3.0 | `nsclc-radiomics`, `nsclc-radiomics-genomics`, `nsclc-radiomics-interobserver1` | Non-commercial use only. Attribution: cite the dataset and the Imaging Data Commons. |
 | CC-BY-NC-4.0 | `duke-breast-cancer-mri` | Non-commercial use only. Attribution: cite the dataset and the Imaging Data Commons. |
 | CC-BY-NC-4.0 | `tiger` | Non-commercial use only. The TCGA slides keep TCGA's own terms. |
+| CC-BY-NC-SA-4.0 | `hest-1k` |  |
 | CC-BY-NC-SA-4.0 | `cobra-bcc`, `cobra-resections`, `cobra-ood`, `grape-lns`, `leopard`, `monkey`, `reg-2026` | Non-commercial use only; share changes under the same licence. |
 | CC-BY-NC-SA-4.0 | `chimera` | Non-commercial use only; share changes under the same licence. The organisers ask for a publication embargo: see the homepage. |
 | Not stated | `tcga-chol`, `tcga-dlbc`, `tcga-uvm`, `tcga-rad-path` | GDC open-access data, available without restriction under the NIH Genomic Data Sharing policy; follow the TCGA publication guidelines and acknowledge the TCGA Research Network. IDC distributes the same slides as DICOM under CC BY 3.0. |

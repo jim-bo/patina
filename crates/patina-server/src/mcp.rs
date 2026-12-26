@@ -1259,7 +1259,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "catalog_search",
         title: "Search the data catalog",
-        description: "Search the public datasets this server can load (slides streamed from where they are published, never copied): words, plus facet:value terms (loads, has, organ, stain, modality, licence, source, state; has:annotations finds datasets with annotation layers). Returns each dataset's summary and the facet counts. Then catalog_describe, catalog_slides, catalog_plan and catalog_load.",
+        description: "Search the public datasets this server can load (slides streamed from where they are published, never copied): words, plus facet:value terms (loads, has, organ, stain, modality, licence, access, source, state; access:open leaves out datasets each person needs their own account for, which a server cannot load; has:annotations finds datasets with annotation layers). Returns each dataset's summary and the facet counts. Then catalog_describe, catalog_slides, catalog_plan and catalog_load.",
         schema: || {
             props(
                 json!({ "query": { "type": "string", "description": "Words and facet:value terms, e.g. 'breast has:annotations licence:open'. Empty lists every dataset." } }),

@@ -912,11 +912,7 @@ pub(crate) fn run_detect(
             all_of_it: false,
         };
         let at = reading.place(uri, &|_| true);
-        if at == uri {
-            patina_slide::open_url(uri)
-        } else {
-            crate::server::open_uri(&at)
-        }
+        crate::server::open_uri(&at)
     }
     .map_err(|e| format!("{uri}: {e}"))?;
     // The project's own corrections (pixel size, channel names) apply here

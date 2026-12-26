@@ -53,7 +53,14 @@ fn err(msg: impl Into<String>) -> PatinaError {
     PatinaError::Backend(format!("stream: {}", msg.into()))
 }
 
-/// True for a URL that [`HttpSource`] streams: `s3://`, `gs://`, a
+/// True for a URL that is read with the person's own account (`hf://`,
+/// [`crate::hf`]). Their access is theirs alone: a server must not open one,
+/// and it is not public data, wherever [`is_stream_url`] stands for that.
+pub fn is_account_url(s: &str) -> bool {
+    crate::hf::is_hf_url(s)
+}
+
+/// True for a URL that [`HttpSource`] streams: `s3://`, `gs://`, `hf://`, a
 /// storage location's `loc://` (see [`crate::locations`]; one in a shared
 /// folder is opened as a file), or `https://` and `http://` hosts that
 /// are object stores or public [archives](ARCHIVES). Other `http(s)`
@@ -62,6 +69,7 @@ fn err(msg: impl Into<String>) -> PatinaError {
 pub fn is_stream_url(s: &str) -> bool {
     s.starts_with("s3://")
         || s.starts_with("gs://")
+        || is_account_url(s)
         || crate::locations::is_location_url(s)
         || ((s.starts_with("https://") || s.starts_with("http://")) && is_object_store_host(s))
         || ARCHIVES.iter().any(|a| s.starts_with(a))
@@ -311,6 +319,10 @@ pub trait Fetcher: Send + Sync {
 /// trusted certificates.
 pub struct HttpFetcher {
     url: String,
+    /// What messages call it.
+    name: String,
+    /// An `authorization` header to send.
+    authorization: Option<String>,
     agent: ureq::Agent,
     etag: Mutex<Option<String>>,
     /// `Last-Modified`, for stores that send no ETag (Versity S3 Gateway
@@ -346,11 +358,26 @@ impl HttpFetcher {
     pub fn new(https_url: &str) -> Self {
         Self {
             url: https_url.to_owned(),
+            name: https_url.to_owned(),
+            authorization: None,
             agent: agent(),
             etag: Mutex::new(None),
             last_modified: Mutex::new(None),
             signer: None,
         }
+    }
+
+    /// Call the file `name` in messages, as its address is not for showing.
+    pub(crate) fn named(mut self, name: &str) -> Self {
+        self.name = name.to_owned();
+        self
+    }
+
+    /// Send this `authorization` header, and read only the file with `etag`.
+    pub(crate) fn with(mut self, authorization: Option<String>, etag: Option<String>) -> Self {
+        self.authorization = authorization;
+        self.etag = Mutex::new(etag);
+        self
     }
 
     /// Sign every request with `signer` (none: anonymous).
@@ -368,6 +395,9 @@ impl HttpFetcher {
         let mut req = self.agent.get(url);
         for (k, v) in headers {
             req = req.header(*k, *v);
+        }
+        if let Some(a) = &self.authorization {
+            req = req.header("authorization", a);
         }
         if let Some(s) = &self.signer {
             for (k, v) in s.sign_get(url, headers) {
@@ -389,13 +419,13 @@ impl HttpFetcher {
             }
             match f() {
                 Ok(v) => return Ok(v),
-                Err(Retry::Fatal(e)) => return Err(err(format!("{}: {what}: {e}", self.url))),
+                Err(Retry::Fatal(e)) => return Err(err(format!("{}: {what}: {e}", self.name))),
                 Err(Retry::Again(e)) => last = e,
             }
         }
         Err(err(format!(
             "{}: {what}: {last} (after {ATTEMPTS} tries)",
-            self.url
+            self.name
         )))
     }
 }
@@ -544,6 +574,10 @@ impl HttpSource {
                     p.display()
                 ))),
             };
+        }
+        if crate::hf::is_hf_url(url) {
+            let fetcher = Box::new(crate::hf::HfFetcher::new(url));
+            return Self::with_fetcher(url, fetcher, default_cache());
         }
         let https = https_url(url)?;
         Self::with_fetcher(url, Box::new(HttpFetcher::new(&https)), default_cache())

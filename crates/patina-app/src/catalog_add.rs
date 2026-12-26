@@ -89,6 +89,9 @@ fn run(args: &mut Vec<String>) -> Result<(), String> {
         .iter()
         .find(|e| e.id == *id)
         .ok_or_else(|| format!("no dataset {id:?} in the catalog (`patina catalog list`)"))?;
+    if let Some(why) = entry.server_refusal() {
+        return Err(why);
+    }
 
     let lock = match lock_file {
         Some(f) => Lock::parse(&std::fs::read_to_string(&f).map_err(|e| format!("{f}: {e}"))?)?,

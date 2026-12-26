@@ -41,6 +41,7 @@ behind a **Filters** button.
 | `stain` | the entry's stains by family: `h&e`, `ihc`, `ish`, `multiplex if`, … (one marker is a word: `cd20`) |
 | `modality` | shown as **Image type**: `brightfield`, `multiplex`, `ct`, `mr`, `pet` |
 | `licence` | `open` (CC0, CC BY, public domain), `non-commercial` (any NC), `not-stated` (`NOASSERTION`), `other` |
+| `access` | `open` (anyone can read it), `needs-access` ([your own account](#datasets-that-need-your-own-account), with the terms accepted) |
 | `source` | `aws` (S3), `google` (GCS) |
 | `state` | `loadable`, `verified`; `retired` entries only show when asked for |
 
@@ -81,6 +82,7 @@ patina s3://camelyon-dataset/CAMELYON16/images/normal_001.tif   # stream one sli
 patina catalog list
 patina catalog search breast has:region-annotations --facets   # facet values with counts too
 patina catalog show orion-crc
+patina catalog access hest-1k                         # can I read a dataset that needs an account?
 patina catalog resolve camelyon16                     # writes camelyon16@2016.1.lock.tsv
 patina catalog resolve camelyon16 --against catalog/locks/camelyon16@2016.1.lock.tsv
 patina catalog fetch camelyon16@2016.1.lock.tsv annotations/tumor_001.xml --to data/
@@ -93,6 +95,7 @@ patina catalog fetch tcga-chol@2026-12-13.lock.tsv --all --filter DX1 --to data/
 | `catalog.search` | Datasets matching a query, best first, and every facet's values with counts |
 | `catalog.list` | Datasets: id, title, licence, terms, slides, size, source, organs, contents, state |
 | `catalog.show` | One dataset, with its file rules and last resolve |
+| `catalog.access` | Whether you can read a dataset that [needs your own account](#datasets-that-need-your-own-account), and what is missing |
 | `catalog.resolve` | List the source, save the lock file, report drift since the last one |
 | `catalog.slides` | Slides of a resolved dataset, with a filter |
 | `catalog.open` | Stream a slide (`id` and `slide`, or `url`), or fetch a scan in the background and open it. A slide opens by itself, with an open project kept behind it |
@@ -113,6 +116,44 @@ image file: key-values `Catalog` (id and version), `Case`, `Label`, `Stain`,
 label (`normal` becomes **Normal**), reusing a dataset of that name if the
 project has one. Download-only slides are skipped and listed. Adding again is
 safe: the same URL is the same slide.
+
+### Datasets that need your own account
+
+Some publishers ask each reader to accept terms first. The catalog lists such
+a dataset with a **Needs access** chip, and its page has a card with the steps.
+[HEST-1k](https://huggingface.co/datasets/MahmoodLab/hest) on Hugging Face is
+the first; Patina cannot sign in anywhere else yet.
+
+1. **Read and accept the terms** opens the dataset's page. You do this on
+   Hugging Face, with your own account. Hugging Face may give your username and
+   email address to the dataset's owners.
+2. **Create a token** opens Hugging Face's form, filled in to allow only what
+   Patina needs: reading gated repositories you have access to.
+3. Paste the token in the card and press **Connect**. Patina asks Hugging Face
+   whose it is and whether it can read the dataset, and says what is missing if
+   it cannot. After accepting terms later, press **Check again**.
+
+The list of files is public, so the slides show before you have access;
+**Open**, **Add** and **Keep a copy** wait for it.
+
+- **Where the token is kept**: in the operating system's credential store (the
+  Mac's keychain). Where there is none, Patina holds it until you close it and
+  writes it nowhere. It is never in a file, a log, a project or an agent's
+  answer. **Disconnect** forgets it here; delete it on Hugging Face to cancel it.
+- **Where it is sent**: to `huggingface.co` only. Hugging Face answers with a
+  short-lived address on another host, and Patina reads the slide there without
+  the token.
+- **Scripts**: `patina catalog` uses the account connected in the app, else the
+  token in `HF_TOKEN`. `patina catalog access hest-1k` says whether you can read
+  the dataset, and exits with an error if not.
+- **Agents** can ask with `catalog.access`. They cannot accept terms or connect
+  an account, and no command takes a token.
+- **Servers refuse these slides**, the one on your own computer included. A
+  slide on a server is open to everyone in the project, whoever has accepted the
+  terms. Use them in the slide library or a project on your computer.
+- **Nothing on disk is locked**: a local copy, and the parts of slides in the
+  stream cache, stay readable to anyone who can read your files. The dataset's
+  terms still apply to them.
 
 ### Keep a local copy
 
@@ -525,6 +566,9 @@ layer's slides and shapes; the audit log keeps it as `catalog_load`.
   server's disk there.
 - **PHI**: as everywhere, not checked unless `phi_check` is true; the
   slides become `public_source`.
+- **Datasets that need an account** are listed but not loaded, planned or
+  copied, for anyone: see
+  [Datasets that need your own account](#datasets-that-need-your-own-account).
 
 ## Keeping the catalog healthy
 
@@ -559,6 +603,10 @@ mapping does not cover. The report
 (`health.md`) goes to the run's summary; the report, the JSON, the locks and
 a Croissant file per dataset are kept as the run's artifact, and the locks
 are cached for the next night's drift check.
+
+A dataset that [needs an account](#datasets-that-need-your-own-account) is only
+listed, unless `HF_TOKEN` holds a token that can read it: steps 3, 4 and 6 are
+left out, and the report says so.
 
 The first run, 2026-12-16 from the cloud container: all 8 datasets ok (1,504
 slides, 5.7 TB at their sources) in 19 s.
@@ -618,11 +666,11 @@ state = "verified"              # loadable (default) | verified | retired
 retired = ""                    # for a retired entry: when and why (required then)
 
 [source]
-adapter = "s3"                  # or idc, zenodo, biostudies, zip: see "Other sources"
+adapter = "s3"                  # or idc, zenodo, biostudies, huggingface, zip: see "Other sources"
 bucket = "camelyon-dataset"
 region = "us-east-1"
 prefix = "CAMELYON16/"
-anonymous = true                # sources that need sign-in are refused for now
+anonymous = true                # false when terms is not "none"; only huggingface can sign in
 checksums = { file = "checksums.md5", kind = "md5" }   # md5sum/sha256sum list, relative to prefix
 keys = []                       # the files, when the bucket is too big to list (see TCGA)
 
@@ -649,6 +697,7 @@ organs not in lower case, and a retired entry with no `retired` note.
 | `idc` | `collection`, `table` | The entry's slide table | None in the lock | Streams |
 | `zenodo` | `record` | A record's files | MD5 | Streams, if TIFF-based |
 | `biostudies` | `record`, `list` | The files named in one of a BioImage Archive study's own lists | None published; size only | Streams, if TIFF-based |
+| `huggingface` | `repo`, `revision`, `prefix` | A dataset repository's files at one commit | SHA-256 | Streams, if TIFF-based; [desktop app only](#datasets-that-need-your-own-account) |
 | `zip` | `archives` | The files inside zip archives | CRC-32 | From a local copy |
 
 A slide in a zip archive is downloaded by itself: Patina reads the archive's
@@ -665,7 +714,7 @@ This is a narrower, checked version of the entry sketched in the design
 (which had `[layout]`, `[[sidecar]]` and `[[annotations]]` tables): those
 become rules with a role. Annotation labels are in the
 dataset's [mapping](mappings.md#annotation-labels). Sidecar joins, `same_as`
-links and the other query adapters (GDC, Hugging Face) arrive with 13c
+links and the GDC adapter arrive with 13c
 and 13d and will bump the schema when they do.
 
 ### TCGA
@@ -955,8 +1004,11 @@ overview levels differ because wsi-rs builds them another way.
   `expect` field, which is more than this step; it fits with 13c's adapters.
   The size-then-checksum rule it needs (the BIF and LuCa truncations) is in
   `patina catalog fetch` already.
-- **Other adapters**: GCS listing, plain HTTPS lists, GDC,
-  Hugging Face (13c). `gs://` slides already stream; only listing is missing.
+- **Other adapters**: GCS listing, plain HTTPS lists, GDC (13c). `gs://` slides already stream; only listing is missing.
+- **Other sign-ins**: Synapse, Kaggle, and datasets whose owners approve each
+  request by hand.
+- **Datasets that need an account, on servers**: each person would connect
+  their own, and see those slides only while they have access.
 - **Streaming other formats**: OME-Zarr over HTTP, MRXS, NDPI over 4 GB.
 - **Scans in projects**: a scan opens from the catalog, but a project has no
   place for it yet.

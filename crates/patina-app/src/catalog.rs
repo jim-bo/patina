@@ -21,6 +21,8 @@ use std::sync::mpsc::{Receiver, channel};
 use patina_api::{Command, Extension, Menu, Registry, Value, Viewer, json};
 use patina_catalog::{Copies, CopyState, CopyStatus, Ctl, Entry, Facet, Lock, Query, layers_onto};
 
+pub mod access;
+
 /// What the app gives the catalog commands.
 pub trait CatalogHost: Viewer {
     fn catalog_panel(&mut self) -> &mut CatalogPanel;
@@ -67,6 +69,8 @@ pub struct CatalogPanel {
     page: Option<Page>,
     /// Studies kept on this computer; `None` without a config folder.
     copies: Option<Arc<Copies>>,
+    /// The person's account, for datasets that need one.
+    access: access::AccessPanel,
 }
 
 impl CatalogPanel {
@@ -74,6 +78,12 @@ impl CatalogPanel {
     /// (and carried on with) from now on. Copies the local server keeps
     /// are used too.
     pub fn new(config: Option<&std::path::Path>) -> Self {
+        // The keychain only with the person's own settings folder, like the
+        // server tokens. Before the copies, which may need the account.
+        crate::hf_account::start(
+            config.is_some()
+                && config.map(std::path::Path::to_path_buf) == crate::default_config_dir(),
+        );
         let copies = config.map(|d| Copies::open(d, &[d.join("server")]));
         if let Some(c) = &copies {
             c.start();
@@ -293,6 +303,12 @@ pub fn run<H: CatalogHost>(h: &mut H, op: &str, args: &Value) -> Result<Value, S
             let lock = p.load_lock(&id, config.as_deref()).cloned();
             Ok(patina_catalog::api::show_json(&e, lock.as_ref()))
         }
+        "access" => {
+            let id = need(args, "id")?;
+            let p = h.catalog_panel();
+            let e = patina_catalog::find(p.entries(config.as_deref()), &id)?;
+            Ok(access::access_json(e))
+        }
         "resolve" => {
             let id = need(args, "id")?;
             let p = h.catalog_panel();
@@ -399,6 +415,7 @@ fn keep_copy<H: CatalogHost>(
     config: Option<&std::path::Path>,
 ) -> Result<Value, String> {
     let (entry, lock, picked) = chosen_rows(h, args, config)?;
+    access::need_access(&entry, false)?;
     let layers = pick_layers(&entry, args)?;
     let copies = copies_of(h.catalog_panel())?;
     let folder = args["folder"]
@@ -632,6 +649,7 @@ fn add_to_project<H: CatalogHost>(
     // marked public_source instead).
     let phi_check = args["phi_check"].as_bool().unwrap_or(false);
     let (listed, lock, picked) = chosen_rows(h, args, config)?;
+    access::need_access(&listed, h.project_server_url().is_some())?;
     let picked: Vec<&patina_catalog::LockRow> = picked.iter().collect();
     let (rows, skipped): (Vec<_>, Vec<_>) = picked
         .into_iter()
@@ -1026,7 +1044,7 @@ impl Extension for CatalogCommands {
         add(
             "catalog.search",
             "Search public datasets",
-            json!({"query": {"type": "string", "description": "Words and facet:value terms, all of which must hold; values of one facet are alternatives. Facets: loads (streams, download), has (slides, region-annotations, cell-labels, slide-labels, masks, cell-tables, clinical, embeddings), organ, stain, modality, licence (open, non-commercial, not-stated, other), source (aws, google), state (loadable, verified, retired). Example: \"breast has:region-annotations licence:open\". Empty: every dataset."}}),
+            json!({"query": {"type": "string", "description": "Words and facet:value terms, all of which must hold; values of one facet are alternatives. Facets: loads (streams, download), has (slides, region-annotations, cell-labels, slide-labels, masks, cell-tables, clinical, embeddings), organ, stain, modality, licence (open, non-commercial, not-stated, other), access (open, needs-access), source (aws, google), state (loadable, verified, retired). Example: \"breast has:region-annotations licence:open\". Empty: every dataset."}}),
             &[],
             true,
             "Search the public dataset catalog. Returns the matching datasets (best first) with their licence, size, contents and how they load, and every facet's values with how many datasets each would match.",
@@ -1047,6 +1065,14 @@ impl Extension for CatalogCommands {
             &["id"],
             true,
             "One dataset: licence and note, citation, description, file rules, and the last resolve if any.",
+        );
+        add(
+            "catalog.access",
+            "Check access to a public dataset",
+            id.clone(),
+            &["id"],
+            true,
+            "Whether the person can read a dataset whose publisher asks each reader to accept terms first (access:needs-access in catalog.search), and what is missing. The person accepts the terms and connects their account themselves, in the Data catalog window; an agent cannot do it for them and must not ask for their token.",
         );
         add(
             "catalog.resolve",
@@ -1801,6 +1827,7 @@ fn facet_value(f: Facet, v: &str) -> String {
         (Facet::Licence, "open") => "Open (CC0, CC BY)".into(),
         (Facet::Licence, "non-commercial") => "Non-commercial".into(),
         (Facet::Licence, "not-stated") => "Not stated".into(),
+        (Facet::Access, "open") => "Open to anyone".into(),
         (Facet::Source, "aws") => "Amazon S3".into(),
         (Facet::Source, "google") => "Google Cloud".into(),
         (Facet::Has, "region-annotations") => "Outlined regions".into(),
@@ -2068,6 +2095,9 @@ fn entry_chips(ui: &mut egui::Ui, e: &Entry) {
             "streams" => chip(ui, "Streams", Chip::Good),
             _ => chip(ui, "Downloads to open", Chip::Plain),
         }
+        if e.needs_account() {
+            chip(ui, "Needs access", Chip::Warn);
+        }
         let class = patina_catalog::search::licence_class(&e.licence);
         let licence = if e.licence == "NOASSERTION" {
             "Licence not stated"
@@ -2311,6 +2341,13 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
             }
             row(ui, "Size", gb(e.size_bytes));
             row(ui, "Licence", e.licence.clone());
+            if e.needs_account() {
+                row(
+                    ui,
+                    "Access",
+                    "your own account, once you accept the terms".into(),
+                );
+            }
             if !e.organs.is_empty() {
                 row(ui, "Organ", e.organs.join(", "));
             }
@@ -2364,6 +2401,9 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
         ui.label(egui::RichText::new(format!("Cite: {}", e.citation)).small());
     }
     ui.horizontal_wrapped(|ui| {
+        if e.needs_account() {
+            ui.hyperlink_to("Terms", e.terms_url());
+        }
         if !e.homepage.is_empty() {
             ui.hyperlink_to("Homepage", &e.homepage);
         }
@@ -2445,14 +2485,21 @@ fn dataset_page(
         });
         ui.label(
             egui::RichText::new(format!(
-                "{} · {} · terms: {}",
+                "{} · {} · {}",
                 e.source_url(),
                 e.licence,
-                e.terms
+                if e.needs_account() {
+                    "terms to accept first".to_owned()
+                } else {
+                    format!("terms: {}", e.terms)
+                }
             ))
             .small()
             .weak(),
         );
+        if e.needs_account() {
+            access::card(ui, &mut panel.access, &e);
+        }
         egui::CollapsingHeader::new("About this dataset")
             .id_salt(("catalog-about", &id))
             .default_open(false)
@@ -2523,10 +2570,13 @@ fn dataset_page(
             ui.checkbox(&mut panel.browse.group_by_case, "Group by case");
             ui.label(
                 egui::RichText::new(format!(
-                    "{}, {} {}, {}",
+                    "{}{}, {}",
                     counts(page.slides, page.scans),
-                    fmt_count(page.cases as u64),
-                    if page.cases == 1 { "case" } else { "cases" },
+                    match page.cases {
+                        0 => String::new(),
+                        1 => ", 1 case".to_owned(),
+                        n => format!(", {} cases", fmt_count(n as u64)),
+                    },
                     gb(page.bytes)
                 ))
                 .weak(),
@@ -2534,7 +2584,7 @@ fn dataset_page(
         });
         layer_ticks(ui, panel, &e, page);
         ui.add_space(2.0);
-        slide_table(ui, panel, page, config, &id);
+        slide_table(ui, panel, page, config, &e);
     });
 }
 
@@ -2628,7 +2678,12 @@ impl Page {
             rows.reverse();
         }
         let scans = rows.iter().filter(|r| r.lock.role == "series").count();
-        let cases: BTreeSet<&str> = rows.iter().map(|r| r.lock.case.as_str()).collect();
+        // Some datasets do not say which case a slide is from.
+        let cases: BTreeSet<&str> = rows
+            .iter()
+            .map(|r| r.lock.case.as_str())
+            .filter(|c| !c.is_empty())
+            .collect();
         Page {
             lock: lock.clone(),
             filter: filter.to_owned(),
@@ -2759,8 +2814,10 @@ fn slide_table(
     panel: &mut CatalogPanel,
     page: &Page,
     config: Option<&std::path::Path>,
-    id: &str,
+    e: &Entry,
 ) {
+    let id = e.id.as_str();
+    let access = panel.access.granted(e);
     let rows: &[Row] = &page.rows;
     let row_h = ui.text_style_height(&egui::TextStyle::Body) + 8.0;
     let gap = ui.spacing().item_spacing.x;
@@ -2895,9 +2952,11 @@ fn slide_table(
                         }
                     }
                     let scan = r.role == "series";
-                    let opens = here || if scan { !busy } else { r.action == "stream" };
+                    let opens = here || (access && if scan { !busy } else { r.action == "stream" });
                     let hint = if here {
                         "Open it from the local copy".to_owned()
+                    } else if !access {
+                        "You need access to this dataset first: see the top of the page".to_owned()
                     } else if scan && busy {
                         "Wait for the running job, or stop it".to_owned()
                     } else if scan {
@@ -2955,7 +3014,15 @@ fn action_bar(
     targets: &Targets,
 ) {
     let busy = panel.browse.job.is_some();
-    let ready = !chosen.is_empty() && !busy;
+    // Slides that need the person's own access stay off servers.
+    let refused = e.server_refusal();
+    let servers: &[ServerChoice] = if refused.is_some() {
+        &[]
+    } else {
+        &targets.servers
+    };
+    let to_server = refused.is_some() && targets.project_server.is_some();
+    let ready = !chosen.is_empty() && !busy && !to_server && panel.access.granted(e);
     let ticked = if panel.browse.ticked.is_empty() {
         ""
     } else {
@@ -2980,6 +3047,9 @@ fn action_bar(
             Some(_) => AddTarget::Here,
             None => AddTarget::Here,
         });
+    }
+    if refused.is_some() {
+        panel.browse.target = Some(AddTarget::Here);
     }
     let target = panel.browse.target.clone().unwrap_or(AddTarget::Here);
     let target_label = match &target {
@@ -3010,7 +3080,7 @@ fn action_bar(
             .selected_text(target_label)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut panel.browse.target, Some(AddTarget::Here), here_label.clone());
-                for s in &targets.servers {
+                for s in servers {
                     ui.selectable_value(
                         &mut panel.browse.target,
                         Some(AddTarget::Server(s.url.clone())),
@@ -3058,7 +3128,9 @@ fn action_bar(
                 } else {
                     ""
                 },
-                if targets.servers.is_empty() {
+                if refused.is_some() {
+                    " They cannot go on a server."
+                } else if targets.servers.is_empty() {
                     " Sign in to a server (File > Servers) to add there."
                 } else {
                     ""
@@ -3249,7 +3321,7 @@ fn copy_bar(
         return;
     }
     ui.horizontal_wrapped(|ui| {
-        let fits = matches!(look.space, Some(Ok(_)));
+        let fits = matches!(look.space, Some(Ok(_))) && panel.access.granted(e);
         let label = if status.is_some() {
             format!("Add {what} to the copy ({})", gb(look.bytes))
         } else {
