@@ -60,8 +60,9 @@ export const mostAMonth = () => 31 * 86400 * SECOND;
 
 /** The machine that finds the cells of one run. Four CPUs do 2 mm² in 40
  * seconds on H&E and 75 on 19 channels, in 1.3 GB, and Google charges for a
- * minute at least. */
-const CELLS = { cpu: 4, memory_gb: 4, most_seconds: 300 };
+ * minute at least. A share of a whole slide with 36 channels takes 3 GB, its
+ * cache included, and for moments over 4 (issue 543). */
+const CELLS = { cpu: 4, memory_gb: 8, most_seconds: 300 };
 const MODELS = ["stardist-he", "stardist-fluo"];
 // The same page's prices for jobs, read 2026-12-25.
 const CELLS_SECOND = CELLS.cpu * 0.000018 + CELLS.memory_gb * 0.000002;

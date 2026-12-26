@@ -20,12 +20,15 @@
 //!   whole slide are in the pieces `all-0`, `all-1` and so on. They take the
 //!   place of those the slide had, which finishes the job.
 //!
-//! When a machine stops, the others go on until they are done, nobody
-//! reports any more, and the job fails like any whose worker is gone.
+//! When a machine that had begun is silent for a [`LEASE`], the job fails and
+//! the others are told to stop: what they find is of no use without its part,
+//! and each costs. One that never began may still be waiting for its turn; if
+//! it never comes, the others end, nobody reports any more, and the job fails
+//! like any whose worker is gone.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 use axum::extract::{Path as UrlPath, Query, State};
@@ -38,7 +41,7 @@ use serde_json::{Value, json};
 
 use crate::docs::{Files, ShortTerm};
 use crate::error::{ApiError, ApiResult, ErrorBody};
-use crate::jobs::{Job, JobSpec};
+use crate::jobs::{GONE, Job, JobSpec, LEASE};
 use crate::server::{Server, St};
 use crate::sync::{Locked, runtime, wait};
 use crate::worker::{Client, HasJob, Named, conflict, urlencode, worker_name};
@@ -53,6 +56,8 @@ const MOST_CELLS: usize = 1_200_000;
 /// What the parts of a job are kept as, for as long as a job can take.
 const PARTS: &str = "detection_parts";
 const PARTS_LAST: Duration = Duration::from_secs(24 * 3600);
+/// How many tiles a part has done, for as long as its machine is not missed.
+const HEARD: &str = "detection_heard";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct Kept {
@@ -94,9 +99,15 @@ fn size(job: &Job) -> ApiResult<(usize, usize)> {
 /// Where the parts are until they are joined, and how far each is.
 pub(crate) struct Parts {
     files: Arc<dyn Files>,
-    /// Tiles done, by job and part. Only for the person who waits, so a
-    /// server that starts again may forget it.
-    tiles: Mutex<HashMap<String, BTreeMap<usize, usize>>>,
+    /// The machines this server heard of, by job and part. One that starts
+    /// again may forget them: they report again.
+    heard: Mutex<HashMap<String, BTreeMap<usize, Heard>>>,
+}
+
+/// What a machine said last, and when.
+struct Heard {
+    tiles: usize,
+    at: Instant,
 }
 
 fn file(job: &str, piece: &str) -> String {
@@ -107,17 +118,33 @@ impl Parts {
     pub(crate) fn new(files: Arc<dyn Files>) -> Self {
         Self {
             files,
-            tiles: Mutex::default(),
+            heard: Mutex::default(),
         }
     }
 
-    /// Note that `part` has done so many tiles, and add up what is known of
-    /// all of them.
-    fn so_far(&self, job: &str, part: usize, done: usize) -> usize {
-        let mut tiles = self.tiles.locked();
-        let of_job = tiles.entry(job.to_owned()).or_default();
-        of_job.insert(part, done);
-        of_job.values().sum()
+    /// Note that `part` has done so many tiles. Returns how many all of them
+    /// have, and a part that has more to do and was silent for a [`LEASE`], if
+    /// any. `whole` says how many tiles a part has.
+    fn so_far(
+        &self,
+        job: &str,
+        (part, tiles): (usize, usize),
+        now: Instant,
+        whole: impl Fn(usize) -> usize,
+    ) -> (usize, Option<usize>) {
+        let mut heard = self.heard.locked();
+        let of_job = heard.entry(job.to_owned()).or_default();
+        // Nobody was heard for a while: it is this server that was away.
+        let last = of_job.values().map(|h| h.at).max();
+        if last.is_some_and(|l| now.duration_since(l) > LEASE / 2) {
+            of_job.values_mut().for_each(|h| h.at = now);
+        }
+        of_job.insert(part, Heard { tiles, at: now });
+        let silent = |(p, h): (&usize, &Heard)| {
+            (h.tiles < whole(*p) && now.duration_since(h.at) > LEASE).then_some(*p)
+        };
+        let done = of_job.values().map(|h| h.tiles).sum();
+        (done, of_job.iter().find_map(silent))
     }
 
     async fn put(&self, name: String, bytes: Vec<u8>) -> ApiResult<()> {
@@ -136,7 +163,7 @@ impl Parts {
 
     /// The job has ended: nobody needs its parts any more.
     pub(crate) fn over(&self, short_term: &ShortTerm, job: &str) {
-        self.tiles.locked().remove(job);
+        self.heard.locked().remove(job);
         let kept = wait(short_term.take::<Kept>(PARTS, job));
         let pieces = match kept {
             Ok(kept) => kept.unwrap_or_default().pieces,
@@ -170,8 +197,28 @@ pub(crate) async fn report(
     message: Option<String>,
 ) -> ApiResult<bool> {
     let job = held_by(st, worker.clone(), &id).await?;
-    let (_, tiles) = size(&job)?;
-    let done = st.parts.so_far(&id, part, done).min(tiles);
+    let (of, tiles) = size(&job)?;
+    let whole = |part| Share { part, of }.range(tiles).len();
+    let name = |part| format!("{id}/{part}");
+    st.short_term.put(HEARD, &name(part), &done, LEASE).await?;
+    let (done, silent) = st.parts.so_far(&id, (part, done), Instant::now(), whole);
+    // It may have reported to another copy of this server.
+    let gone = match silent {
+        Some(p) if st.short_term.get::<usize>(HEARD, &name(p)).await?.is_none() => {
+            let kept = st.short_term.get::<Kept>(PARTS, &id).await?;
+            (!kept.is_some_and(|k| k.done.contains_key(&p))).then_some(p)
+        }
+        _ => None,
+    };
+    if let Some(gone) = gone {
+        log::warn!("job {id}: the machine with part {gone} of {of} is gone");
+        let end = st
+            .jobs
+            .run(move |jobs| jobs.complete(&id, &worker, Err(GONE.into())));
+        end.await.map_err(conflict)?;
+        return Ok(true);
+    }
+    let done = done.min(tiles);
     let report = st
         .jobs
         .run(move |jobs| jobs.report(&id, &worker, done, tiles, message));
@@ -516,6 +563,29 @@ mod tests {
         assert_eq!(k.finish(1, 1, 3), all);
         assert_eq!(k.finish(1, 1, 3), all);
         assert_eq!(k.finish(2, 1, 3), None);
+    }
+
+    #[test]
+    fn a_machine_that_falls_silent_is_missed() {
+        let parts = Parts::new(Arc::new(crate::docs::Folder::new(std::path::Path::new(
+            ".",
+        ))));
+        let start = Instant::now();
+        let says = |part, tiles, seconds| {
+            let now = start + Duration::from_secs(seconds);
+            parts.so_far("j", (part, tiles), now, |_| 10)
+        };
+        // Part 3 has not begun, and part 2 is done: neither is missed.
+        assert_eq!(says(0, 1, 0), (1, None));
+        assert_eq!(says(1, 1, 0), (2, None));
+        assert_eq!(says(2, 10, 0), (12, None));
+        for t in [10, 20, 30, 40, 50, 60] {
+            assert_eq!(says(0, 2, t), (13, None), "after {t} s");
+        }
+        assert_eq!(says(0, 3, 70), (14, Some(1)));
+        // When nobody was heard, it was the server that was away.
+        assert_eq!(says(0, 4, 400), (15, None));
+        assert_eq!(says(1, 2, 401), (16, None));
     }
 
     #[test]

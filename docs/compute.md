@@ -428,7 +428,8 @@ whole slide. One machine would take hours, so several share it:
   more than 1.2 million cells is refused in the end, because the server could
   not send them.
 - **When a machine stops** or fails, the run fails, and nothing changes on the
-  slide.
+  slide. One that has not reported for a minute counts as stopped, and the
+  others are told to stop too, because each costs until it ends.
 - **Changing them.** Google Cloud takes 32 MB in a request, so sets of more
   than about 150,000 cells can be looked at, measured and taken off on such a
   site, but not given classes there.
