@@ -128,7 +128,9 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         return match route {
             "/api/v1/projects/{p}/slides/query" => log("project.browse", Nothing),
             "/api/v1/projects/{p}/slides/{s}/region" => log("slide.view", Param("s")),
-            "/api/v1/projects/{p}/patient-data/find" => log("patients.data", Nothing),
+            "/api/v1/projects/{p}/patient-data/find"
+            | "/api/v1/projects/{p}/patient-data/summary"
+            | "/api/v1/projects/{p}/patient-data/patient" => log("patients.data", Nothing),
             // A dry run names the project's cases, and changes nothing.
             "/api/v1/projects/{p}/patient-data/import"
             | "/api/v1/projects/{p}/patient-data/published" => log("project.browse", Nothing),
@@ -177,6 +179,7 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/projects/{p}/slides"
         | "/api/v1/projects/{p}/slides/query"
         | "/api/v1/projects/{p}/datasets"
+        | "/api/v1/projects/{p}/scans"
         | "/api/v1/projects/{p}/tags"
         | "/api/v1/projects/{p}/trash"
         | "/api/v1/projects/{p}/phi"

@@ -35,6 +35,7 @@ use patina_core::project::{
     ProjectId, ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Restored, Slide,
     SlideId, SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
 };
+use patina_core::scans::ScanSet;
 use patina_core::setup::{PhiStatus, phi_after_check, phi_by_hand};
 use patina_core::{PatinaError, Result};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -513,6 +514,13 @@ impl LocalStore {
                 json TEXT NOT NULL,
                 UNIQUE (project_id, id)
             );
+            CREATE TABLE IF NOT EXISTS scan_set (
+                seq INTEGER PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+                id TEXT NOT NULL,
+                json TEXT NOT NULL,
+                UNIQUE (project_id, id)
+            );
             CREATE TABLE IF NOT EXISTS workflow_run (
                 id TEXT PRIMARY KEY,
                 project TEXT NOT NULL,
@@ -814,6 +822,21 @@ impl LocalStore {
                 serde_json::from_str(json).map_err(|e| {
                     PatinaError::Backend(format!("a table of patient data is unreadable: {e}"))
                 })
+            })
+            .collect()
+    }
+
+    /// A project's scans of public studies, the oldest first.
+    fn scans_of(&self, project: i64) -> Result<Vec<ScanSet>> {
+        let rows: Vec<String> = self.with(|c| {
+            let mut st =
+                c.prepare("SELECT json FROM scan_set WHERE project_id = ?1 ORDER BY seq")?;
+            st.query_map([project], |r| r.get(0))?.collect()
+        })?;
+        rows.iter()
+            .map(|json| {
+                serde_json::from_str(json)
+                    .map_err(|e| PatinaError::Backend(format!("a set of scans is unreadable: {e}")))
             })
             .collect()
     }
@@ -1323,6 +1346,18 @@ fn put_clinical(c: &Connection, project: i64, table: &Table) -> rusqlite::Result
         "INSERT INTO clinical_table (project_id, id, json) VALUES (?1, ?2, ?3)
          ON CONFLICT (project_id, id) DO UPDATE SET json = ?3",
         params![project, table.id, json],
+    )?;
+    Ok(())
+}
+
+/// Store a set of scans, in place of the one of its dataset.
+fn put_scans(c: &Connection, project: i64, set: &ScanSet) -> rusqlite::Result<()> {
+    let json = serde_json::to_string(set)
+        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+    c.execute(
+        "INSERT INTO scan_set (project_id, id, json) VALUES (?1, ?2, ?3)
+         ON CONFLICT (project_id, id) DO UPDATE SET json = ?3",
+        params![project, set.catalog, json],
     )?;
     Ok(())
 }
@@ -1866,6 +1901,7 @@ impl ProjectStore for LocalStore {
                 let info = self.project_info(dataset)?;
                 let datasets = self.list_datasets(dataset).await?;
                 let clinical = self.clinical_of(p)?;
+                let scans = self.scans_of(p)?;
                 let (slides, links): (Vec<String>, Vec<(String, String)>) = self.with(|c| {
                     let mut st =
                         c.prepare("SELECT slide_id FROM project_slide WHERE project_id = ?1")?;
@@ -1891,6 +1927,7 @@ impl ProjectStore for LocalStore {
                     let payload = json!({
                         "project": info, "datasets": datasets, "slides": slides, "links": links,
                         "clinical": clinical,
+                        "scans": scans,
                         "files": self.files_of(&tx, &slides)?,
                     })
                     .to_string();
@@ -2712,6 +2749,43 @@ impl ProjectStore for LocalStore {
             c.execute(
                 "DELETE FROM clinical_table WHERE project_id = ?1 AND id = ?2",
                 params![p, id],
+            )
+        })?;
+        if n == 0 { Err(gone()) } else { Ok(()) }
+    }
+
+    async fn list_scans(&self, project: &ProjectId) -> Result<Vec<ScanSet>> {
+        match self.within(project)? {
+            Within::Project(p) => self.scans_of(p),
+            Within::Library => Ok(Vec::new()),
+        }
+    }
+
+    async fn save_scans(&self, project: &ProjectId, set: &ScanSet) -> Result<ScanSet> {
+        let Within::Project(p) = self.within(project)? else {
+            return Err(PatinaError::Unsupported(
+                "these scans belong to a project, not to the library: open a project first".into(),
+            ));
+        };
+        set.check().map_err(PatinaError::Backend)?;
+        let old = self
+            .scans_of(p)?
+            .into_iter()
+            .find(|t| t.catalog == set.catalog);
+        let stored = set.stored(old.as_ref(), &self.actor(), &now());
+        self.with(|c| put_scans(c, p, &stored))?;
+        Ok(stored)
+    }
+
+    async fn delete_scans(&self, project: &ProjectId, catalog: &str) -> Result<()> {
+        let gone = || PatinaError::NotFound(format!("scans of {catalog}"));
+        let Within::Project(p) = self.within(project)? else {
+            return Err(gone());
+        };
+        let n = self.with(|c| {
+            c.execute(
+                "DELETE FROM scan_set WHERE project_id = ?1 AND id = ?2",
+                params![p, catalog],
             )
         })?;
         if n == 0 { Err(gone()) } else { Ok(()) }

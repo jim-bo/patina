@@ -171,7 +171,10 @@ impl Mark {
                 id("scan", scan)?;
                 id("series", series)?;
                 id("instance", instance)?;
-                if !scan.starts_with("study:") && !scan.starts_with("idc:") {
+                if !["study:", "idc:", "idc-nc:", "idc-2:"]
+                    .iter()
+                    .any(|k| scan.starts_with(k))
+                {
                     return Err("scan must be study:<UID> or idc:<UUID>".into());
                 }
                 let least = if *closed { 3 } else { 2 };

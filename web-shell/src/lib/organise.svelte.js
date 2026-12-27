@@ -85,7 +85,8 @@ async function once(work, said) {
   }
 }
 
-const change = (label, text, act) =>
+/// Make a change that can be undone: `act` resolves to what takes it back.
+export const change = (label, text, act) =>
   once(async () => {
     await perform(label, act);
     org.undone = [];

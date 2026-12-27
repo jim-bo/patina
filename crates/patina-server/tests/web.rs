@@ -1242,6 +1242,7 @@ fn catalog_tools_load_a_dataset_as_a_job() {
     let files = tempfile::tempdir().unwrap();
     let a = tiny_zarr(files.path(), "a1.ome.zarr");
     let b = tiny_zarr(files.path(), "b1.ome.zarr");
+    const SCAN: &str = "40db0070-9773-413a-8d7e-c91c37c0006b/";
     let (a2, b2) = (a.clone(), b.clone());
     let t = start(move |d| {
         std::fs::create_dir_all(d.join("catalog")).unwrap();
@@ -1289,6 +1290,10 @@ dataset = "{label}"
             action: "stream".into(),
             ..Default::default()
         };
+        // A scan of one of the patients, in one of the public buckets.
+        let mut ct = row(SCAN, &format!("s3://idc-open-data-two/{SCAN}"), "");
+        ct.role = "series".into();
+        ct.case = "tumor_1".into();
         let lock = patina_catalog::Lock {
             catalog: "demo-set".into(),
             version: "1".into(),
@@ -1298,6 +1303,7 @@ dataset = "{label}"
             rows: vec![
                 row("normal_1.ome.zarr/", &a2, "normal"),
                 row("tumor_1.ome.zarr/", &b2, "tumor"),
+                ct,
             ],
         };
         std::fs::create_dir_all(d.join("catalog-locks")).unwrap();
@@ -1416,6 +1422,8 @@ dataset = "{label}"
     );
     let plan = &r["structuredContent"];
     assert_eq!(plan["slides"], 2, "{r}");
+    assert_eq!(plan["scans"], 1, "{r}");
+    assert_eq!(plan["download_only"], json!([]), "{r}");
     assert_eq!(plan["datasets"]["Tumor"], 1);
     assert_eq!(plan["target"]["project"], p.as_str());
     assert_eq!(plan["phi"]["check"], false);
@@ -1454,6 +1462,11 @@ dataset = "{label}"
     }
     assert_eq!(done["state"], "done", "{done}");
     assert_eq!(done["result"]["added"], 2, "{done}");
+    assert_eq!(done["result"]["scans_added"], 1, "{done}");
+    let sets = b!(alice.list_scans(&p)).unwrap();
+    let key = format!("idc-2:{}", SCAN.trim_end_matches('/'));
+    assert_eq!((&*sets[0].catalog, sets[0].scans.len()), ("demo-set", 1));
+    assert_eq!(sets[0].scans[0].key, key);
     let list = b!(alice.list_slides(&p)).unwrap();
     assert_eq!(list.len(), 2);
     let r = call(&t, at, "list_datasets", json!({"project": p}));

@@ -1,11 +1,13 @@
 <script>
-  // A project's images, with a filter: scans and slides together, patient
-  // by patient where the project has both, else one grid. Who may change the
+  // A project in three tabs, which one filter of its patients goes across:
+  // what is known of them (Summary), a row for each (Patients), and its
+  // images. The images are scans and slides together, patient by patient
+  // where the project has both, else one grid. Who may change the
   // project organises it here too: its name, datasets, tags, slides and
   // trash (lib/organise.svelte.js). Plain HTML from the REST API; opening an
   // image starts the viewer.
   import { untrack } from "svelte";
-  import { href, go } from "../lib/router.svelte.js";
+  import { href, go, route } from "../lib/router.svelte.js";
   import { ui } from "../lib/shell.svelte.js";
   import { images, loadImages, linkTo } from "../lib/images.svelte.js";
   import { hasOwn, publicSite, session } from "../lib/session.svelte.js";
@@ -13,14 +15,21 @@
   import { cover } from "../lib/catalog.svelte.js";
   import { arrived, coming, fill } from "../lib/adding.svelte.js";
   import * as o from "../lib/organise.svelte.js";
+  import { pts, filtering as choosing, loadTables, loadSummary, loadList, question, order } from "../lib/patients.svelte.js";
   import { sharing, sharingOn, loadSharing, faces } from "../lib/sharing.svelte.js";
   import { newFrom, newWords } from "../lib/news.svelte.js";
   import AskAccess from "../parts/AskAccess.svelte";
   import Face from "../parts/Face.svelte";
   import Icon from "../parts/Icon.svelte";
   import Organise from "../parts/Organise.svelte";
+  import NoPatientData from "../parts/NoPatientData.svelte";
+  import PatientData from "../parts/PatientData.svelte";
+  import PatientFilter from "../parts/PatientFilter.svelte";
+  import PatientSummary from "../parts/PatientSummary.svelte";
+  import PatientTable from "../parts/PatientTable.svelte";
   import Picture from "../parts/Picture.svelte";
   import Share from "../parts/Share.svelte";
+  import Patient from "./Patient.svelte";
 
   let { id, project } = $props();
   let filter = $state("");
@@ -30,6 +39,40 @@
     const p = id;
     untrack(() => void loadImages(p));
   });
+
+  // ---- patients ----
+  // A view-only site answers no questions about patients.
+  const withPatients = $derived(!publicSite() && images.project === id && (images.scans.length + ui.slides.length > 0 || pts.tables?.length > 0));
+  const tab = $derived(publicSite() ? "images" : route.tab);
+  const TABS = [["summary", "Summary"], ["patients", "Patients"], ["images", "Images"]];
+  /// The patient data dialog: which of its steps it starts at.
+  let dataAt = $state(null);
+  $effect(() => {
+    const p = id;
+    // Images that come or go change who the patients are.
+    void images.patients;
+    if (!publicSite()) untrack(() => void loadTables(p));
+  });
+  const known = $derived(pts.project === id && !!pts.tables?.length);
+  let typing;
+  $effect(() => {
+    void question(), images.patients;
+    if (!known) return;
+    clearTimeout(typing);
+    typing = setTimeout(() => untrack(() => loadSummary()), 120);
+    return () => clearTimeout(typing);
+  });
+  let listing;
+  $effect(() => {
+    void order(), images.patients;
+    if (!known || tab !== "patients") return;
+    clearTimeout(listing);
+    listing = setTimeout(() => untrack(() => loadList()), 120);
+    return () => clearTimeout(listing);
+  });
+  const fits = $derived(known && choosing() ? (pts.fits?.images ?? new Set()) : null);
+  /// Tables that were published for its studies and are not here yet.
+  const offered = $derived(known && pts.missing.some((m) => m.published?.length));
 
   // ---- organising ----
   const { org } = o;
@@ -104,6 +147,7 @@
     const q = filter.trim().toLowerCase();
     return images.patients
       .map((p) => (scope.kind === "all" ? p : { ...p, scans: [], slides: p.slides.filter((s) => o.inScope(s, scope)) }))
+      .map((p) => (fits ? { ...p, scans: p.scans.filter((s) => fits.has(s.key)), slides: p.slides.filter((s) => fits.has(s.key)) } : p))
       .map((p) => (!q || p.name?.toLowerCase().includes(q) ? p : { ...p, scans: p.scans.filter((s) => has(s, q)), slides: p.slides.filter((s) => has(s, q)) }))
       .filter((p) => p.scans.length + p.slides.length);
   });
@@ -119,7 +163,14 @@
   });
   const count = $derived(shown.reduce((n, p) => n + p.scans.length + p.slides.length, 0));
   const total = $derived(images.scans.length + ui.slides.length);
-  const filtering = $derived(!!filter.trim() || scope.kind !== "all");
+  const filtering = $derived(!!filter.trim() || scope.kind !== "all" || !!fits);
+  // Many patients come a page at a time.
+  const MOST = 60;
+  let most = $state(MOST);
+  $effect(() => {
+    void [id, filter, scope, fits];
+    most = MOST;
+  });
   const how = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 </script>
 
@@ -182,6 +233,28 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   {/if}
 
+  {#if withPatients}
+    <nav class="tabs" aria-label="Parts of the project">
+      {#each TABS as [t, name] (t)}<a href={href.tab(id, t)} aria-current={tab === t ? "page" : undefined}>{name}</a>{/each}
+      {#if known}<button class="ghost" onclick={() => (dataAt = "tables")}>Patient data…</button>{/if}
+    </nav>
+  {/if}
+
+  {#if tab !== "images"}
+    {#if pts.error}<p class="error" role="alert">{pts.error}</p>{/if}
+    {#if route.patient}
+      {#key route.study + route.patient}<Patient project={id} id={route.patient} study={route.study} />{/key}
+    {:else if !pts.tables || !ready}
+      {#if images.error}<p class="error" role="alert">{images.error}</p>{:else}<p class="muted" role="status">Loading patients…</p>{/if}
+    {:else if !known}
+      <NoPatientData may={canOrganise} onadd={(at) => (dataAt = at)} />
+    {:else}
+      <PatientFilter />
+      {#if offered && canOrganise}<p class="offered">Data was also published for other patients of this project. <button onclick={() => (dataAt = "published")}>Add published data…</button></p>{/if}
+      {#if tab === "patients"}<PatientTable project={id} />{:else if pts.sum}<PatientSummary project={id} />{/if}
+    {/if}
+  {:else}
+  {#if fits || (known && choosing())}<PatientFilter />{/if}
   <div class={{ sided: canOrganise && total }}>
   {#if canOrganise && total}
     <nav class={["side", { listed }]} aria-label="Datasets and tags">
@@ -251,13 +324,13 @@
   {:else if canOrganise && !total}
     <p class="muted">No slides yet. Add them in the Mac app, which can open files on your computer and on this server.</p>
   {:else if filtering && !count}
-    <p class="muted">No slides here. {filter.trim() ? "Change the filter, or show all slides." : "Tick slides under All slides to put them here."}</p>
+    <p class="muted">{fits ? "No images of these patients here." : "No slides here."} {fits ? "Drop a filter above to see more." : filter.trim() ? "Change the filter, or show all slides." : "Tick slides under All slides to put them here."}</p>
   {:else if !scans}
     <ul class="grid">
       {#each shown.flatMap((p) => p.slides) as s (s.key)}{@render tile(s)}{/each}
     </ul>
   {:else}
-    {#each shown as p (p.key)}
+    {#each shown.slice(0, most) as p (p.key)}
       <section class="patient" aria-label={p.name ?? "Images"}>
         <header>
           <h2>{p.name ?? (shown.length > 1 ? "Other images" : "Scans and slides")}</h2>
@@ -268,12 +341,15 @@
         </ul>
       </section>
     {/each}
+    {#if shown.length > most}<p><button onclick={() => (most += MOST)}>Show {Math.min(MOST, shown.length - most)} more of {shown.length} patients</button></p>{/if}
   {/if}
 
   {#if canOrganise && total}<p class="muted small more">{mine ? "" : "To add slides, "}{mine ? "To" : "or"} change a slide's case, values or pixel size, use the Mac app.</p>{/if}
   </div>
   </div>
+  {/if}
 </main>
+{#if dataAt}<PatientData start={dataAt} may={canOrganise} onclose={() => (dataAt = null)} />{/if}
 {#if sharingNow && project}<Share {project} onclose={() => (sharingNow = false)} />{/if}
 {#if ask}<Organise {ask} onclose={() => (ask = null)} ondone={done} />{/if}
 {#if org.project === id && !ask && (org.error || org.said)}
@@ -286,6 +362,11 @@
 {/if}
 
 <style>
+  .tabs { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); margin: 4px 0 16px; overflow-x: auto; }
+  .tabs a { text-decoration: none; padding: 9px 14px; color: var(--muted); border-bottom: 2px solid transparent; }
+  .tabs a:hover { color: var(--text); } .tabs a[aria-current] { color: var(--text); border-color: #00a888; }
+  .tabs button { margin-left: auto; border-color: transparent; }
+  .offered { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; }
   .title { display: flex; align-items: flex-start; gap: 12px; }
   .title + p { margin-top: 0; } .title { margin-bottom: 10px; } .title h1 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .share { display: flex; align-items: center; gap: 8px; flex: none; min-height: 40px; }
@@ -315,6 +396,7 @@
   .said { position: fixed; z-index: 31; left: calc(50% + var(--rail) / 2); transform: translateX(-50%); bottom: calc(var(--tabs) + 16px); width: max-content; max-width: min(520px, calc(100vw - var(--rail) - 24px)); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px #000a; }
   .said .grow { overflow-wrap: anywhere; } .said .ghost { border-color: transparent; display: grid; place-items: center; }
   @media (min-width: 900px) { .sided { display: grid; grid-template-columns: 210px minmax(0, 1fr); column-gap: 28px; } }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .tabs { gap: 0; } .tabs a, .tabs button { min-height: 44px; display: flex; align-items: center; padding: 9px 10px; white-space: nowrap; } }
   @media (max-width: 899px) {
     .side { margin-bottom: 14px; }
     .show { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; text-align: left; }

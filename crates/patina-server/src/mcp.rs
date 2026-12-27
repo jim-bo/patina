@@ -1122,7 +1122,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "find_patients",
         title: "Find patients",
-        description: "A project's patients with their slides, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing. A value of null was published but does not fit the field.",
+        description: "A project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing. A value of null was published but does not fit the field.",
         schema: || {
             props(
                 json!({
@@ -1132,6 +1132,16 @@ const TOOLS: &[Tool] = &[
                         "op": { "type": "string", "enum": ["=", "!=", "<", "<=", ">", ">=", "contains", "exists"] },
                         "value": { "type": "string" }
                     } } },
+                    "filters": { "type": "array", "description": "Conditions on shared fields; all must hold.", "items": { "type": "object", "required": ["field"], "properties": {
+                        "field": { "type": "string", "description": "A field's id, from patient_fields." },
+                        "any": { "type": "array", "items": { "type": "string" }, "description": "Any of these values. A stage takes its parts too: III finds IIIA." },
+                        "from": { "type": "number", "description": "A number from here." },
+                        "to": { "type": "number", "description": "And below this." },
+                        "missing": { "type": "boolean", "description": "Also patients with no value stated." }
+                    } } },
+                    "text": { "type": "string", "description": "Part of a patient's name." },
+                    "sort": { "type": "string", "description": "A field to sort by (default: the patient's name)." },
+                    "down": { "type": "boolean", "description": "Largest first." },
                     "limit": { "type": "integer", "description": "Default 50." },
                     "offset": { "type": "integer" }
                 }),
@@ -1143,6 +1153,35 @@ const TOOLS: &[Tool] = &[
             Ok(ApiCall::with(
                 Method::POST,
                 format!("{}/patient-data/find", project(a)?),
+                rest(a, &["project"]),
+            ))
+        },
+    },
+    Tool {
+        name: "summarise_patients",
+        title: "Summarise patients",
+        description: "How many patients have each value of the shared fields, of all and of those who fit the filters, and how long they lived (Kaplan-Meier curves, with a log-rank p when split). Say how many have no value stated, and that survival is not adjusted for anything. Groups under 10 patients say little. For the patients themselves use find_patients.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "filters": { "type": "array", "description": "Conditions on shared fields; all must hold.", "items": { "type": "object", "required": ["field"], "properties": {
+                        "field": { "type": "string", "description": "A field's id, from patient_fields." },
+                        "any": { "type": "array", "items": { "type": "string" }, "description": "Any of these values. A stage takes its parts too: III finds IIIA." },
+                        "from": { "type": "number", "description": "A number from here." },
+                        "to": { "type": "number", "description": "And below this." },
+                        "missing": { "type": "boolean", "description": "Also patients with no value stated." }
+                    } } },
+                    "by": { "type": "string", "description": "Split survival by this field, or group: the patients who fit against all others." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/patient-data/summary", project(a)?),
                 rest(a, &["project"]),
             ))
         },

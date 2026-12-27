@@ -14,7 +14,7 @@
     const io = new IntersectionObserver((seen) => {
       if (!seen.some((e) => e.isIntersecting)) return;
       io.disconnect();
-      pictureOf(it).then((p) => { if (it === image) src = p; });
+      pictureOf(it).then((p) => { if (it === image) { src = p; here ||= !p; } });
     }, { rootMargin: "200px" });
     io.observe(el);
     return () => io.disconnect();

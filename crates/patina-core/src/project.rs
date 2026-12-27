@@ -13,6 +13,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::clinical::Table;
+use crate::scans::ScanSet;
 use crate::{MaybeSendSync, PatinaError, Result};
 
 pub type ProjectId = String;
@@ -1521,6 +1522,23 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("patient data")
     }
 
+    // ---- scans of public studies (crate::scans) ----
+
+    /// The scans the project has from public studies, one set for each
+    /// catalog dataset, the oldest first.
+    async fn list_scans(&self, _project: &ProjectId) -> Result<Vec<ScanSet>> {
+        Ok(Vec::new())
+    }
+
+    /// Add a set, or replace the one of its dataset. Returns it as stored.
+    async fn save_scans(&self, _project: &ProjectId, _set: &ScanSet) -> Result<ScanSet> {
+        unsupported("scans")
+    }
+
+    async fn delete_scans(&self, _project: &ProjectId, _catalog: &str) -> Result<()> {
+        unsupported("scans")
+    }
+
     // ---- study setup (crate::setup) ----
 
     /// Register a set of slide files with their cases, dataset and tags.
@@ -1685,6 +1703,7 @@ struct MemoryProject {
     next_registration: u64,
     check_points: Vec<CheckPoints>,
     clinical: Vec<Table>,
+    scans: Vec<ScanSet>,
 }
 
 /// An in-memory [`ProjectStore`] for tests and for the viewer before local
@@ -1925,6 +1944,46 @@ impl ProjectStore for MemoryStore {
         p.clinical.retain(|t| t.id != id);
         if p.clinical.len() == had {
             return Err(PatinaError::NotFound(format!("patient data {id}")));
+        }
+        Ok(())
+    }
+
+    async fn list_scans(&self, project: &ProjectId) -> Result<Vec<ScanSet>> {
+        let projects = self.projects.lock().expect("store lock");
+        projects
+            .get(project)
+            .map(|p| p.scans.clone())
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))
+    }
+
+    async fn save_scans(&self, project: &ProjectId, set: &ScanSet) -> Result<ScanSet> {
+        set.check().map_err(PatinaError::Backend)?;
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        let now = crate::time::now_rfc3339().unwrap_or_default();
+        match p.scans.iter_mut().find(|t| t.catalog == set.catalog) {
+            Some(old) => {
+                *old = set.stored(Some(&*old), "", &now);
+                Ok(old.clone())
+            }
+            None => {
+                p.scans.push(set.stored(None, "", &now));
+                Ok(p.scans[p.scans.len() - 1].clone())
+            }
+        }
+    }
+
+    async fn delete_scans(&self, project: &ProjectId, catalog: &str) -> Result<()> {
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        let had = p.scans.len();
+        p.scans.retain(|t| t.catalog != catalog);
+        if p.scans.len() == had {
+            return Err(PatinaError::NotFound(format!("scans of {catalog}")));
         }
         Ok(())
     }

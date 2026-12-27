@@ -1247,6 +1247,32 @@ async fn patient_tables_are_kept_whole(all: Contents) {
     assert_eq!(alice.list_clinical(&p).await.unwrap().len(), 1);
 }
 
+async fn scans_are_kept_by_dataset(all: Contents) {
+    let (p, alice, bob) = shared(&all).await;
+    let set = |n: usize| -> patina_core::scans::ScanSet {
+        serde_json::from_value(serde_json::json!({
+            "catalog": "demo-ct", "title": "Demo",
+            "scans": (0..n).map(|i| serde_json::json!({
+                "key": format!("idc:40db0070-9773-413a-8d7e-{i:012x}"),
+                "case": format!("P{i}"), "name": "Chest", "modality": "CT",
+            })).collect::<Vec<_>>(),
+        }))
+        .unwrap()
+    };
+    // Larger than one document may be.
+    let large = alice.save_scans(&p, &set(5000)).await.unwrap();
+    assert_eq!(large.created_by, "alice");
+    assert_eq!(bob.list_scans(&p).await.unwrap(), [large]);
+    let less = bob.save_scans(&p, &set(2)).await.unwrap();
+    assert_eq!((&*less.created_by, less.scans.len()), ("alice", 2));
+    let mut wrong = set(1);
+    wrong.scans[0].key = "file:///etc/passwd".into();
+    assert!(alice.save_scans(&p, &wrong).await.is_err());
+    alice.delete_scans(&p, "demo-ct").await.unwrap();
+    assert!(alice.delete_scans(&p, "demo-ct").await.is_err());
+    assert!(alice.list_scans(&p).await.unwrap().is_empty());
+}
+
 async fn a_deleted_dataset_or_tag_comes_back(all: Contents) {
     let (p, alice, bob) = shared(&all).await;
     let a = alice.add_slide(&p, slide("a")).await.unwrap();
@@ -2250,6 +2276,7 @@ macro_rules! every_projects_contents_must {
             a_removed_slide_comes_back_whole,
             a_deleted_dataset_or_tag_comes_back,
             patient_tables_are_kept_whole,
+            scans_are_kept_by_dataset,
             a_slide_added_again_loses_nothing_to_the_trash,
             a_file_is_one_slide_wherever_it_moves,
             a_slides_own_fields_are_changed,

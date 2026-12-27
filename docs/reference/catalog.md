@@ -60,8 +60,9 @@ A dataset can also hold **CT, MRI and PET scans**, one row per DICOM series.
 files), with progress and **Stop**, then shows it in the
 [slice viewer](../radiology.md); opening it again uses the copy. A scan marked
 *outlined* comes with [outlines others published](../radiology.md#outlines-published-with-a-scan);
-`outlines:>0` finds them. Projects hold
-slides, so **Add** leaves scans out.
+`outlines:>0` finds them. Projects in
+the app hold slides, so **Add** leaves scans out; [on a server](clinical.md#scans-in-a-project)
+a project can hold them.
 
 The bar at the bottom stays in view:
 

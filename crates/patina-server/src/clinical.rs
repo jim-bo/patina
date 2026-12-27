@@ -9,15 +9,17 @@ use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use patina_catalog::clinical::{self as published, Tools};
 use patina_core::Action;
-use patina_core::clinical::{self, Column, Field, Origin, Reach, Table};
+use patina_core::clinical::{self, Column, Field, Origin, Patient, Reach, Table};
 use patina_core::clinical_import::Wish;
-use patina_core::project::{KvCondition, Slide, SlideQuery};
+use patina_core::clinical_stats::{self, Ask, Published, Summary, Who};
+use patina_core::project::KvCondition;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::db::User;
 use crate::dicomweb::blocking_api;
 use crate::error::{ApiError, ApiResult, ErrorBody};
+use crate::scans::images_of;
 use crate::server::{Caller, Handle, Server, St, p_id};
 
 const TOOLS: Tools = Tools {
@@ -27,12 +29,6 @@ const TOOLS: Tools = Tools {
 
 /// Patients in one answer, unless more are asked for.
 const PATIENTS: usize = 50;
-
-async fn slides_of(h: &Handle) -> ApiResult<Vec<Slide>> {
-    Ok(h.store
-        .query_slides(&p_id(h), &SlideQuery::default())
-        .await?)
-}
 
 /// The fields that can be compared between studies.
 #[utoipa::path(
@@ -62,7 +58,7 @@ pub(crate) async fn overview(
 ) -> ApiResult<Json<Value>> {
     let (_, _, h) = st.visible(&c.user, &p).await?;
     let tables = h.store.list_clinical(&p_id(&h)).await?;
-    let slides = slides_of(&h).await?;
+    let slides = images_of(&st, &h, &p).await?;
     let about: Vec<Value> = tables
         .iter()
         .map(|t| {
@@ -78,6 +74,9 @@ pub(crate) async fn overview(
 /// Which patients to find.
 #[derive(Deserialize, Serialize, Default, utoipa::ToSchema)]
 pub(crate) struct Find {
+    /// Filters on shared fields, as charts use them, and part of a name.
+    #[serde(flatten)]
+    who: Who,
     /// Conditions on shared fields (`key`, `op`, `value`); all must hold.
     #[serde(default, rename = "where")]
     #[schema(value_type = Vec<Object>)]
@@ -86,6 +85,12 @@ pub(crate) struct Find {
     limit: Option<usize>,
     #[serde(default)]
     offset: usize,
+    /// A shared field to sort by; the patients' names when left out.
+    #[serde(default)]
+    sort: String,
+    /// Largest or last first.
+    #[serde(default)]
+    down: bool,
 }
 
 #[utoipa::path(
@@ -104,12 +109,13 @@ pub(crate) async fn find(
     Json(b): Json<Find>,
 ) -> ApiResult<Json<Value>> {
     clinical::check_conditions(&b.conditions).map_err(ApiError::bad)?;
+    b.who.check().map_err(ApiError::bad)?;
     let (_, _, h) = st.visible(&c.user, &p).await?;
     let tables = h.store.list_clinical(&p_id(&h)).await?;
-    let slides = slides_of(&h).await?;
+    let slides = images_of(&st, &h, &p).await?;
     let all = clinical::patients(&tables, &slides);
     let of = all.len();
-    let found: Vec<_> = all
+    let found: Vec<_> = clinical_stats::find(all, &b.who, &b.sort, b.down)
         .into_iter()
         .filter(|p| p.matches(&b.conditions))
         .collect();
@@ -121,6 +127,82 @@ pub(crate) async fn find(
     Ok(Json(
         json!({ "patients": of, "found": found.len(), "shown": shown }),
     ))
+}
+
+/// What to summarise.
+#[derive(Deserialize, Serialize, Default, utoipa::ToSchema)]
+pub(crate) struct Summarise {
+    #[serde(flatten)]
+    who: Who,
+    #[serde(flatten)]
+    ask: Ask,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/patient-data/summary",
+    tag = "clinical",
+    summary = "Count patients by each shared field, and estimate survival",
+    description = "Every count comes twice: of all patients, and of those who fit the filters. A field's own chart leaves out the filter on that field. Survival is the Kaplan-Meier estimate and the log-rank test, not adjusted for anything.",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = Summarise,
+    responses((status = 200, body = Summary), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn summary(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<Summarise>,
+) -> ApiResult<Json<Summary>> {
+    b.who.check().map_err(ApiError::bad)?;
+    b.ask.check().map_err(ApiError::bad)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let tables = h.store.list_clinical(&p_id(&h)).await?;
+    let images = images_of(&st, &h, &p).await?;
+    let all = clinical::patients(&tables, &images);
+    Ok(Json(clinical_stats::summary(&all, &b.who, &b.ask)))
+}
+
+/// Which patient.
+#[derive(Deserialize, Serialize, utoipa::ToSchema)]
+pub(crate) struct Which {
+    id: String,
+    /// The catalog dataset; empty for images that come from none.
+    #[serde(default)]
+    study: String,
+}
+
+/// A patient, and all that was published about them.
+#[derive(Serialize, utoipa::ToSchema)]
+pub(crate) struct Whole {
+    patient: Patient,
+    published: Vec<Published>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/patient-data/patient",
+    tag = "clinical",
+    summary = "One patient, with every published value of their row in each table",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = Which,
+    responses((status = 200, body = Whole), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn patient(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<Which>,
+) -> ApiResult<Json<Whole>> {
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let tables = h.store.list_clinical(&p_id(&h)).await?;
+    let images = images_of(&st, &h, &p).await?;
+    let patient = clinical::patients(&tables, &images)
+        .into_iter()
+        .find(|x| clinical::same(&x.id) == clinical::same(&b.id) && x.study == b.study)
+        .ok_or_else(|| ApiError::not_found("no such patient in this project"))?;
+    let published = clinical_stats::published(&tables, &patient);
+    Ok(Json(Whole { patient, published }))
 }
 
 /// A table to import.
@@ -174,7 +256,7 @@ pub(crate) async fn import(
         return Err(ApiError::bad("the table needs a name"));
     }
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
-    let slides = slides_of(&h).await?;
+    let slides = images_of(&st, &h, &p).await?;
     let old = h.store.list_clinical(&p_id(&h)).await?;
     let dry_run = b.dry_run;
     let (out, table) = blocking_api(move || {
@@ -237,7 +319,7 @@ pub(crate) async fn add_published(
         access
             .check(Action::Organise)
             .map_err(ApiError::forbidden)?;
-        slides_of(&h).await?
+        images_of(&st, &h, &p).await?
     };
     // The project is not held while the publishers answer.
     let (out, new) =
@@ -274,7 +356,7 @@ pub(crate) async fn missing_of(st: &Server, user: &User, p: &str, study: &str) -
     let all = async {
         let (_, _, h) = st.visible(user, p).await?;
         let tables = h.store.list_clinical(&p_id(&h)).await?;
-        let slides = slides_of(&h).await?;
+        let slides = images_of(st, &h, p).await?;
         Ok::<_, ApiError>(published::missing(
             &slides,
             &tables,

@@ -1678,7 +1678,7 @@ impl Extension for SeriesCommands {
                        "study": {"type": "string", "description": "A Study Instance UID in that project's archive"},
                        "series": {"type": "string", "description": "Only this Series Instance UID of the study"},
                        "server": {"type": "string", "description": "Which signed-in server (default: the first; in the browser, this page's)"},
-                       "source": {"type": "string", "description": "Another series source: idc:<CRDC series UUID> reads one series straight from the Imaging Data Commons' public bucket"},
+                       "source": {"type": "string", "description": "Another series source: idc:<CRDC series UUID> reads one series straight from the Imaging Data Commons' public bucket (idc-nc:<UUID> if the licence is CC BY-NC, idc-2:<UUID> for its second bucket)"},
                        "index": {"type": "string", "description": "With source idc:...: a URL of the series' slice headers (JSON) that a site keeps, for a faster first slice"},
                        "slice": {"type": "integer", "minimum": 0, "description": "The slice to show first, from 0 in patient order (default: the middle)"},
                        "show": {"type": "string", "enum": ["only", "beside", "hidden"], "description": "Web viewer: keep the open slide, and show the series alone over it, beside it, or not yet (see series.show). Left out, the slide closes"}}),

@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use patina_core::scans::{Scan, ScanSet};
 use serde_json::{Value, json};
 
 use crate::{Entry, Layer, Lock, LockRow, Query, SlideQuery, SlideRow};
@@ -229,6 +230,50 @@ pub fn pick_layers(entry: &Entry, args: &Value) -> Result<Vec<Layer>, String> {
                 })
         })
         .collect()
+}
+
+/// The scans among `picked` that can be read from where they are published:
+/// the Imaging Data Commons' public buckets.
+pub fn scans_of(entry: &Entry, lock: &Lock, picked: &[LockRow]) -> ScanSet {
+    let keys: BTreeSet<&str> = picked
+        .iter()
+        .filter(|r| r.role == "series")
+        .map(|r| r.key.as_str())
+        .collect();
+    let rows = if keys.is_empty() {
+        Vec::new()
+    } else {
+        crate::slide_rows(entry, lock)
+    };
+    let scans = rows
+        .iter()
+        .filter(|r| keys.contains(r.lock.key.as_str()))
+        .filter_map(|r| {
+            let (bucket, uuid) = r.lock.url.strip_prefix("s3://")?.split_once('/')?;
+            let kind = match bucket {
+                "idc-open-data" => "idc",
+                "idc-open-data-cr" => "idc-nc",
+                "idc-open-data-two" => "idc-2",
+                _ => return None,
+            };
+            Some(Scan {
+                key: format!("{kind}:{}", uuid.trim_end_matches('/')),
+                case: r.lock.case.clone(),
+                name: r.lock.slide.clone(),
+                modality: r.get("modality").unwrap_or_default().to_owned(),
+                images: r.get("images").and_then(|n| n.parse().ok()).unwrap_or(0),
+            })
+        })
+        .collect();
+    ScanSet {
+        catalog: entry.id.clone(),
+        title: entry.title.clone(),
+        version: lock.version.clone(),
+        licence: entry.licence.clone(),
+        citation: entry.citation.clone(),
+        scans,
+        ..ScanSet::default()
+    }
 }
 
 /// What loading `picked` with `layers` would do, without doing it: the

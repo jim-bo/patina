@@ -1,0 +1,797 @@
+//! Simple statistics of a project's patients: which fit some filters, how
+//! many have each value of the shared fields, and how long they lived.
+//!
+//! A finer choice counts under the one it is a part of: stage IIIA under
+//! III. A patient whose samples have different values counts under each. No
+//! value is ever filled in: who has none stated is counted apart.
+
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+
+use patina_stats::survival::{Followed, kaplan_meier, log_rank};
+use serde::{Deserialize, Serialize};
+
+use crate::clinical::{Field, Kind, Level, Origin, Patient, Table, Value, field, fields, same};
+
+/// The fields survival is worked out from.
+const TIME: &str = "survival-days";
+const STATUS: &str = "vital-status";
+const DEAD: &str = "dead";
+
+/// The most bars of a chart, and curves of a survival plot.
+const BARS: usize = 14;
+const CURVES: usize = 5;
+/// Compare the patients who fit with all others.
+pub const GROUP: &str = "group";
+
+/// What a patient's value of one field has to be. Everything given is an
+/// alternative: a value in `any`, a number in the range, or none stated.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Filter {
+    /// A shared field's id.
+    pub field: String,
+    /// Values, by the field's own ids. Stage III takes IIIA too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub any: Vec<String>,
+    /// From this number, and below `to`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<f64>,
+    /// Patients with no value that can be compared.
+    #[serde(default)]
+    pub missing: bool,
+}
+
+/// Whom to look at.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(default)]
+pub struct Who {
+    /// All must hold.
+    pub filters: Vec<Filter>,
+    /// Part of a patient's name.
+    pub text: String,
+}
+
+/// The choices from `id` up to the one it is a part of last.
+fn line<'a>(f: &'a Field, id: &'a str) -> Vec<&'a str> {
+    let mut out = vec![id];
+    while let Some(c) = f.choices.iter().find(|c| c.id == *out[out.len() - 1])
+        && !c.within.is_empty()
+        && !out.contains(&c.within.as_str())
+    {
+        out.push(&c.within);
+    }
+    out
+}
+
+/// A patient's comparable values of a field, their own before their
+/// samples'.
+fn values<'a>(p: &'a Patient, id: &str) -> Vec<&'a str> {
+    let of = |all: &'a [Value]| {
+        all.iter()
+            .filter(|v| v.field == id)
+            .filter_map(|v| v.value.as_deref())
+    };
+    let mut out: Vec<&str> = of(&p.values).collect();
+    if out.is_empty() {
+        out = p.samples.iter().flat_map(|s| of(&s.values)).collect();
+        out.sort_unstable();
+        out.dedup();
+    }
+    out
+}
+
+fn number(p: &Patient, id: &str) -> Option<f64> {
+    values(p, id).first()?.parse().ok()
+}
+
+impl Filter {
+    fn passes(&self, p: &Patient) -> bool {
+        let Some(f) = field(&self.field) else {
+            return false;
+        };
+        let has = values(p, &self.field);
+        if has.is_empty() {
+            return self.missing;
+        }
+        let ranged = self.from.is_some() || self.to.is_some();
+        has.iter().any(|v| {
+            line(f, v)
+                .iter()
+                .any(|id| self.any.iter().any(|a| a.eq_ignore_ascii_case(id)))
+                || ranged
+                    && v.parse::<f64>().is_ok_and(|n| {
+                        self.from.is_none_or(|a| n >= a) && self.to.is_none_or(|b| n < b)
+                    })
+        })
+    }
+}
+
+impl Who {
+    /// Whether every filter is on a shared field.
+    pub fn check(&self) -> Result<(), String> {
+        match self.filters.iter().find(|f| field(&f.field).is_none()) {
+            Some(f) => Err(format!("there is no shared field {}", f.field)),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether the patient fits, leaving out the filters on `but`: a chart
+    /// shows what else could be chosen in it.
+    fn fits(&self, p: &Patient, but: &str) -> bool {
+        let text = self.text.trim();
+        (text.is_empty() || p.id.to_lowercase().contains(&text.to_lowercase()))
+            && self.filters.iter().all(|f| f.field == but || f.passes(p))
+    }
+
+    pub fn everyone(&self) -> bool {
+        self.filters.is_empty() && self.text.trim().is_empty()
+    }
+}
+
+/// How many patients: all of the project's, and those who fit.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Count {
+    pub all: usize,
+    pub fit: usize,
+}
+
+impl Count {
+    fn of<'a>(people: impl Iterator<Item = (&'a Patient, bool)>) -> Count {
+        people.fold(Count::default(), |c, (_, fit)| Count {
+            all: c.all + 1,
+            fit: c.fit + usize::from(fit),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Bar {
+    /// What a filter's `any` takes.
+    pub value: String,
+    pub label: String,
+    #[serde(flatten)]
+    pub count: Count,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Bin {
+    pub from: f64,
+    /// Up to here, not included.
+    pub to: f64,
+    #[serde(flatten)]
+    pub count: Count,
+}
+
+/// One shared field's chart: `bars` of a choice or text, or `bins` of a
+/// number.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Chart {
+    pub field: String,
+    pub label: String,
+    pub about: String,
+    pub unit: String,
+    pub bars: Vec<Bar>,
+    pub bins: Vec<Bin>,
+    /// Text values too rare for a bar of their own.
+    pub more: usize,
+    pub missing: Count,
+    /// What has to be known to compare the values, when it is not the same
+    /// for all: pathologic or clinical, the grading system.
+    pub details: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Curve {
+    pub label: String,
+    /// The value of the field it is split by, where that is one.
+    pub value: String,
+    pub patients: usize,
+    pub deaths: usize,
+    /// Days, and the share alive from then on. Starts at 0 and ends at the
+    /// longest follow-up.
+    pub steps: Vec<(f64, f64)>,
+    /// The day each patient died, and how long each of the others was
+    /// followed.
+    pub died: Vec<f64>,
+    pub censored: Vec<f64>,
+}
+
+/// Kaplan-Meier curves of the patients who fit.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Survival {
+    pub by: String,
+    pub curves: Vec<Curve>,
+    /// The log-rank test, over every group with a curve.
+    pub p: Option<f64>,
+    /// Patients without a follow-up time or a vital status, and those
+    /// without a value to be compared by (or in one of too many groups).
+    pub unknown: usize,
+    pub no_group: usize,
+    /// The fields it can be split by.
+    pub choices: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Summary {
+    pub patients: Count,
+    pub slides: Count,
+    pub scans: Count,
+    /// The fields anyone has a value for.
+    pub charts: Vec<Chart>,
+    /// `None` where nobody has a follow-up time.
+    pub survival: Option<Survival>,
+    /// The patients with a number in both of the fields asked for.
+    pub points: Vec<Point>,
+}
+
+/// A patient by two numbers.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Point {
+    pub id: String,
+    pub study: String,
+    pub x: f64,
+    pub y: f64,
+    pub fit: bool,
+}
+
+/// What to work out besides the charts.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(default)]
+pub struct Ask {
+    /// Split survival by this shared field, or `group`: the patients who fit
+    /// against all others. One curve when left out.
+    pub by: String,
+    /// Two number fields: also list each patient's values of both.
+    pub x: String,
+    pub y: String,
+}
+
+impl Ask {
+    pub fn check(&self) -> Result<(), String> {
+        for id in [&self.by, &self.x, &self.y] {
+            if !id.is_empty() && id != GROUP && field(id).is_none() {
+                return Err(format!("there is no shared field {id}"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether the values are worth a chart, with their numbers.
+fn chart(f: &Field, people: &[&Patient], who: &Who) -> Option<Chart> {
+    let fit: Vec<bool> = people.iter().map(|p| who.fits(p, &f.id)).collect();
+    let with = || people.iter().copied().zip(fit.iter().copied());
+    let missing = Count::of(with().filter(|(p, _)| values(p, &f.id).is_empty()));
+    if missing.all == people.len() {
+        return None;
+    }
+    let mut out = Chart {
+        field: f.id.clone(),
+        label: f.label.clone(),
+        about: f.about.clone(),
+        unit: f.unit.clone(),
+        bars: Vec::new(),
+        bins: Vec::new(),
+        more: 0,
+        missing,
+        details: Vec::new(),
+    };
+    if f.kind == Kind::Number {
+        let numbers: Vec<(f64, bool)> = with()
+            .filter_map(|(p, fit)| Some((number(p, &f.id)?, fit)))
+            .collect();
+        out.bins = bins(&numbers);
+    } else {
+        let mut by: BTreeMap<String, Count> = BTreeMap::new();
+        for (p, fit) in with() {
+            let mut tops: Vec<&str> = values(p, &f.id)
+                .into_iter()
+                .map(|v| *line(f, v).last().unwrap_or(&v))
+                .collect();
+            tops.sort_unstable();
+            tops.dedup();
+            for v in tops {
+                let c = by.entry(v.to_owned()).or_default();
+                c.all += 1;
+                c.fit += usize::from(fit);
+            }
+        }
+        out.bars = by
+            .into_iter()
+            .map(|(value, count)| Bar {
+                label: f.shown(&value),
+                value,
+                count,
+            })
+            .collect();
+        // Choices keep the order of the field list, text the most frequent
+        // first.
+        match f.kind {
+            Kind::Choice => out.bars.sort_by_key(|b| rank(f, &b.value)),
+            _ => out.bars.sort_by_key(|b| std::cmp::Reverse(b.count.all)),
+        }
+        out.more = out.bars.len().saturating_sub(BARS);
+        out.bars.truncate(BARS);
+    }
+    let mut details: BTreeMap<&str, usize> = BTreeMap::new();
+    for p in people {
+        let all = p
+            .values
+            .iter()
+            .chain(p.samples.iter().flat_map(|s| &s.values));
+        for v in all.filter(|v| v.field == f.id && v.value.is_some()) {
+            *details.entry(v.detail.as_str()).or_default() += 1;
+        }
+    }
+    if details.len() > 1 {
+        out.details = details
+            .into_iter()
+            .map(|(d, n)| format!("{}: {n}", if d.is_empty() { "not stated" } else { d }))
+            .collect();
+    }
+    Some(out)
+}
+
+fn rank(f: &Field, value: &str) -> usize {
+    f.choices
+        .iter()
+        .position(|c| c.id == value)
+        .unwrap_or(usize::MAX)
+}
+
+/// At most a dozen bins with round edges.
+fn bins(numbers: &[(f64, bool)]) -> Vec<Bin> {
+    let low = numbers.iter().map(|n| n.0).fold(f64::INFINITY, f64::min);
+    let high = numbers
+        .iter()
+        .map(|n| n.0)
+        .fold(f64::NEG_INFINITY, f64::max);
+    if !(low.is_finite() && high.is_finite()) {
+        return Vec::new();
+    }
+    let rough = ((high - low) / 10.0).max(1e-9);
+    let ten = 10f64.powf(rough.log10().floor());
+    let mut step = [1.0, 2.0, 5.0, 10.0]
+        .into_iter()
+        .map(|k| k * ten)
+        .find(|s| *s >= rough)
+        .unwrap_or(ten * 10.0);
+    if high == low {
+        step = 1.0;
+    }
+    let first = (low / step).floor();
+    let n = ((high / step).floor() - first) as usize + 1;
+    let mut out: Vec<Bin> = (0..n)
+        .map(|i| Bin {
+            from: (first + i as f64) * step,
+            to: (first + i as f64 + 1.0) * step,
+            count: Count::default(),
+        })
+        .collect();
+    for (v, fit) in numbers {
+        let i = ((v / step).floor() - first).max(0.0) as usize;
+        let c = &mut out[i.min(n - 1)].count;
+        c.all += 1;
+        c.fit += usize::from(*fit);
+    }
+    out
+}
+
+fn followed(p: &Patient) -> Option<Followed> {
+    let time = number(p, TIME).filter(|t| *t >= 0.0)?;
+    let status = values(p, STATUS);
+    Some((time, *status.first()? == DEAD))
+}
+
+fn curve((label, value): (String, String), people: &[Followed]) -> Curve {
+    let mut steps = vec![(0.0, 1.0)];
+    steps.extend(kaplan_meier(people).iter().map(|s| (s.time, s.alive)));
+    let last = people.iter().map(|p| p.0).fold(0.0, f64::max);
+    if let Some(&(t, alive)) = steps.last()
+        && last > t
+    {
+        steps.push((last, alive));
+    }
+    let days = |dead: bool| {
+        let mut all: Vec<f64> = people.iter().filter(|p| p.1 == dead).map(|p| p.0).collect();
+        all.sort_by(f64::total_cmp);
+        all
+    };
+    let (died, censored) = (days(true), days(false));
+    Curve {
+        label,
+        value,
+        patients: people.len(),
+        deaths: died.len(),
+        steps,
+        died,
+        censored,
+    }
+}
+
+fn survival(people: &[&Patient], who: &Who, by: &str, charts: &[Chart]) -> Option<Survival> {
+    if !people.iter().any(|p| followed(p).is_some()) {
+        return None;
+    }
+    let mut out = Survival {
+        by: by.to_owned(),
+        choices: charts
+            .iter()
+            .filter(|c| ![TIME, STATUS].contains(&c.field.as_str()))
+            .filter(|c| c.bars.len() > 1 || c.bins.len() > 1)
+            .map(|c| (c.field.clone(), c.label.clone()))
+            .collect(),
+        ..Survival::default()
+    };
+    let fits: Vec<&Patient> = people.iter().copied().filter(|p| who.fits(p, "")).collect();
+    // Label and value of each, and who is in it.
+    let mut groups: Vec<((String, String), Vec<&Patient>)> = Vec::new();
+    let plain = |label: &str| (label.to_owned(), String::new());
+    match field(by) {
+        _ if by == GROUP => {
+            let rest = people.iter().copied().filter(|p| !who.fits(p, ""));
+            groups.push((plain("These patients"), fits.clone()));
+            groups.push((plain("Everyone else"), rest.collect()));
+        }
+        Some(f) if f.kind == Kind::Number => {
+            let mut all: Vec<f64> = fits.iter().filter_map(|p| number(p, by)).collect();
+            all.sort_by(f64::total_cmp);
+            if !all.is_empty() {
+                let middle = (all[(all.len() - 1) / 2] + all[all.len() / 2]) / 2.0;
+                let shown = f.shown(&((middle * 10.0).round() / 10.0).to_string());
+                let half = |over: bool| {
+                    let of = |p: &&&Patient| number(p, by).is_some_and(|n| (n > middle) == over);
+                    fits.iter().filter(of).copied().collect()
+                };
+                groups.push((plain(&format!("{shown} or less")), half(false)));
+                groups.push((plain(&format!("Over {shown}")), half(true)));
+            }
+        }
+        Some(f) => {
+            let bars = charts.iter().find(|c| c.field == by);
+            for b in bars.map_or(&[][..], |c| &c.bars) {
+                // Someone with several values is in no one group.
+                let only = |p: &&&Patient| {
+                    let v = values(p, by);
+                    v.len() == 1 && line(f, v[0]).last() == Some(&b.value.as_str())
+                };
+                groups.push((
+                    (b.label.clone(), b.value.clone()),
+                    fits.iter().filter(only).copied().collect(),
+                ));
+            }
+            groups.retain(|g| g.1.iter().any(|p| followed(p).is_some()));
+            if groups.len() > CURVES {
+                groups.sort_by_key(|g| std::cmp::Reverse(g.1.len()));
+                groups.truncate(CURVES);
+            }
+        }
+        None => groups.push((
+            plain(if who.everyone() {
+                "All patients"
+            } else {
+                "These patients"
+            }),
+            fits.clone(),
+        )),
+    }
+    let asked = if by == GROUP {
+        people.len()
+    } else {
+        fits.len()
+    };
+    let grouped: usize = groups.iter().map(|g| g.1.len()).sum();
+    out.no_group = asked - grouped;
+    let known: Vec<((String, String), Vec<Followed>)> = groups
+        .into_iter()
+        .map(|(l, g)| (l, g.iter().filter_map(|p| followed(p)).collect()))
+        .collect();
+    out.unknown = grouped - known.iter().map(|g| g.1.len()).sum::<usize>();
+    let known: Vec<((String, String), Vec<Followed>)> =
+        known.into_iter().filter(|g| !g.1.is_empty()).collect();
+    out.p = log_rank(&known.iter().map(|g| g.1.clone()).collect::<Vec<_>>());
+    out.curves = known.into_iter().map(|(l, g)| curve(l, &g)).collect();
+    Some(out)
+}
+
+/// Charts of every shared field that anyone has a value for, survival, and
+/// what else was asked.
+pub fn summary(people: &[Patient], who: &Who, ask: &Ask) -> Summary {
+    let people: Vec<&Patient> = people.iter().collect();
+    let mut out = Summary {
+        patients: Count::of(people.iter().map(|p| (*p, who.fits(p, "")))),
+        slides: Count::default(),
+        scans: Count::default(),
+        charts: fields()
+            .iter()
+            .filter_map(|f| chart(f, &people, who))
+            .collect(),
+        survival: None,
+        points: Vec::new(),
+    };
+    for p in &people {
+        let fit = who.fits(p, "");
+        for (c, n) in [
+            (&mut out.slides, p.slides.len()),
+            (&mut out.scans, p.scans.len()),
+        ] {
+            c.all += n;
+            c.fit += if fit { n } else { 0 };
+        }
+    }
+    out.survival = survival(&people, who, &ask.by, &out.charts);
+    out.points = people
+        .iter()
+        .filter_map(|p| {
+            Some(Point {
+                x: number(p, &ask.x)?,
+                y: number(p, &ask.y)?,
+                id: p.id.clone(),
+                study: p.study.clone(),
+                fit: who.fits(p, ""),
+            })
+        })
+        .collect();
+    out
+}
+
+/// The patients who fit, sorted by a field or, without one, by name. Those
+/// without a value come last either way.
+pub fn find(people: Vec<Patient>, who: &Who, sort: &str, down: bool) -> Vec<Patient> {
+    let mut out: Vec<Patient> = people.into_iter().filter(|p| who.fits(p, "")).collect();
+    let turn = |o: Ordering| if down { o.reverse() } else { o };
+    let Some(f) = field(sort) else {
+        out.sort_by(|a, b| turn(natural(&a.id, &b.id)));
+        return out;
+    };
+    out.sort_by(|a, b| {
+        let first = |p: &Patient| values(p, sort).first().map(|v| (*v).to_owned());
+        let o = match (first(a), first(b)) {
+            (None, None) => Ordering::Equal,
+            (None, _) => Ordering::Greater,
+            (_, None) => Ordering::Less,
+            (Some(x), Some(y)) => turn(match f.kind {
+                Kind::Number => {
+                    let n = |s: &str| s.parse().unwrap_or(f64::INFINITY);
+                    n(&x).total_cmp(&n(&y))
+                }
+                Kind::Choice => rank(f, &x).cmp(&rank(f, &y)),
+                Kind::Text => x.to_lowercase().cmp(&y.to_lowercase()),
+            }),
+        };
+        o.then_with(|| natural(&a.id, &b.id))
+    });
+    out
+}
+
+/// Names in the order people expect: P2 before P10.
+fn natural(a: &str, b: &str) -> Ordering {
+    let parts = |s: &str| {
+        let mut out: Vec<(String, u128)> = vec![(String::new(), 0)];
+        let mut digits = false;
+        for c in s.to_lowercase().chars() {
+            match c.to_digit(10) {
+                Some(d) => {
+                    let n = &mut out.last_mut().expect("never empty").1;
+                    *n = n.saturating_mul(10).saturating_add(d.into());
+                    digits = true;
+                }
+                None => {
+                    if digits {
+                        out.push((String::new(), 0));
+                        digits = false;
+                    }
+                    out.last_mut().expect("never empty").0.push(c);
+                }
+            }
+        }
+        out
+    };
+    parts(a).cmp(&parts(b)).then_with(|| a.cmp(b))
+}
+
+/// A row of a table, as it was published.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Published {
+    pub table: String,
+    pub origin: Origin,
+    /// Empty in a table of patients.
+    pub sample: String,
+    /// Column and value, without the empty ones.
+    pub values: Vec<(String, String)>,
+}
+
+/// Everything the tables say about a patient, in their own words.
+pub fn published(tables: &[Table], patient: &Patient) -> Vec<Published> {
+    let study = patient.study.as_str();
+    let reaches = |t: &Table| {
+        t.reach.catalog.is_empty()
+            || t.reach
+                .catalog
+                .iter()
+                .any(|c| c == study || (study == "tcga" && c.starts_with("tcga-")))
+    };
+    let mut out = Vec::new();
+    for t in tables.iter().filter(|t| reaches(t)) {
+        for r in t
+            .rows
+            .iter()
+            .filter(|r| same(&r.patient) == same(&patient.id))
+        {
+            out.push(Published {
+                table: t.name.clone(),
+                origin: t.origin.clone(),
+                sample: if t.level == Level::Sample {
+                    r.sample.clone()
+                } else {
+                    String::new()
+                },
+                values: t
+                    .headers
+                    .iter()
+                    .zip(&r.values)
+                    .filter(|(_, v)| !v.trim().is_empty())
+                    .map(|(h, v)| (h.clone(), v.clone()))
+                    .collect(),
+            });
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn person(id: &str, values: &[(&str, &str)]) -> Patient {
+        Patient {
+            id: id.into(),
+            study: String::new(),
+            slides: vec![id.into()],
+            scans: Vec::new(),
+            values: values
+                .iter()
+                .map(|(f, v)| Value {
+                    field: (*f).into(),
+                    label: String::new(),
+                    value: Some((*v).into()),
+                    shown: None,
+                    detail: String::new(),
+                    published: (*v).into(),
+                    column: String::new(),
+                    table: String::new(),
+                    differs: Vec::new(),
+                })
+                .collect(),
+            samples: Vec::new(),
+        }
+    }
+
+    fn people() -> Vec<Patient> {
+        let p = |id, age, stage, days, status| {
+            person(
+                id,
+                &[
+                    ("age", age),
+                    ("stage", stage),
+                    (TIME, days),
+                    (STATUS, status),
+                ],
+            )
+        };
+        vec![
+            p("P10", "61", "IIIA", "100", "dead"),
+            p("P2", "48", "I", "900", "alive"),
+            p("P1", "70", "III", "200", "dead"),
+            p("P3", "55", "I", "800", "dead"),
+            person("P4", &[("age", "39")]),
+        ]
+    }
+
+    fn stage(any: &[&str], missing: bool) -> Who {
+        Who {
+            filters: vec![Filter {
+                field: "stage".into(),
+                any: any.iter().map(|s| (*s).into()).collect(),
+                missing,
+                ..Filter::default()
+            }],
+            ..Who::default()
+        }
+    }
+
+    #[test]
+    fn bars_roll_up_and_keep_what_else_could_be_chosen() {
+        let ask = Ask {
+            x: "age".into(),
+            y: TIME.into(),
+            ..Ask::default()
+        };
+        let s = summary(&people(), &stage(&["III"], false), &ask);
+        assert_eq!(s.points.len(), 4);
+        assert_eq!((s.points[0].x, s.points[0].fit), (61.0, true));
+        assert_eq!(s.patients, Count { all: 5, fit: 2 });
+        let of = |f: &str| s.charts.iter().find(|c| c.field == f).unwrap();
+        let bars: Vec<_> = of("stage")
+            .bars
+            .iter()
+            .map(|b| (b.value.as_str(), b.count.all, b.count.fit))
+            .collect();
+        assert_eq!(bars, [("I", 2, 2), ("III", 2, 2)]);
+        assert_eq!(of("stage").missing, Count { all: 1, fit: 1 });
+        let ages = &of("age").bins;
+        assert_eq!(ages.iter().map(|b| b.count.all).sum::<usize>(), 5);
+        assert_eq!(ages.iter().map(|b| b.count.fit).sum::<usize>(), 2);
+        assert!(s.charts.iter().all(|c| c.field != "sex"));
+    }
+
+    #[test]
+    fn not_stated_is_chosen_only_when_asked_for() {
+        let n = |w: &Who| find(people(), w, "", false).len();
+        assert_eq!(n(&stage(&["I"], false)), 2);
+        assert_eq!(n(&stage(&["I"], true)), 3);
+        let mut w = Who::default();
+        w.filters.push(Filter {
+            field: "age".into(),
+            from: Some(48.0),
+            to: Some(61.0),
+            ..Filter::default()
+        });
+        assert_eq!(n(&w), 2);
+        w.filters[0].field = "shoe-size".into();
+        assert!(w.check().is_err());
+    }
+
+    #[test]
+    fn survival_is_split_and_says_who_is_left_out() {
+        let of = |who: &Who, by: &str| {
+            let ask = Ask {
+                by: by.into(),
+                ..Ask::default()
+            };
+            summary(&people(), who, &ask).survival.unwrap()
+        };
+        let all = of(&Who::default(), "");
+        assert_eq!((all.curves.len(), all.unknown, all.p), (1, 1, None));
+        // 4 followed: 100, 200 and 800 died, 900 alive.
+        let steps = &all.curves[0].steps;
+        assert_eq!(steps[1], (100.0, 0.75));
+        assert_eq!(*steps.last().unwrap(), (900.0, 0.25));
+        let by = of(&Who::default(), "stage");
+        let labels: Vec<_> = by.curves.iter().map(|c| c.patients).collect();
+        assert_eq!((labels, by.no_group), (vec![2, 2], 1));
+        assert!(by.p.is_some());
+        let group = of(&stage(&["III"], false), GROUP);
+        assert_eq!(group.curves[0].patients, 2);
+        assert_eq!(group.curves[1].patients, 2);
+        assert_eq!(group.unknown, 1);
+        assert_eq!(of(&Who::default(), "age").curves.len(), 2);
+    }
+
+    #[test]
+    fn patients_sort_as_people_expect() {
+        let ids = |sort: &str, down: bool| -> Vec<String> {
+            let all = find(people(), &Who::default(), sort, down);
+            all.into_iter().map(|p| p.id).collect()
+        };
+        assert_eq!(ids("", false), ["P1", "P2", "P3", "P4", "P10"]);
+        assert_eq!(ids("age", true)[0], "P1");
+        assert_eq!(ids("stage", false).last().unwrap(), "P4");
+        assert_eq!(ids("stage", true).last().unwrap(), "P4");
+    }
+}

@@ -355,15 +355,19 @@ pub(crate) async fn plan(
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
     let (entry, lock, picked, layers) = chosen(&st, &id, &body).await?;
-    Ok(Json(api::plan_json(
+    let scans = api::scans_of(&entry, &lock, &picked).scans;
+    let slides: Vec<LockRow> = picked.into_iter().filter(|r| r.role != "series").collect();
+    let mut plan = api::plan_json(
         &entry,
         &lock,
-        &picked,
+        &slides,
         &layers,
         &st.catalog_files(&entry.id),
         body.phi_check,
         json!({"kind": "server project", "project": p}),
-    )))
+    );
+    plan["scans"] = scans.len().into();
+    Ok(Json(plan))
 }
 
 /// Load a dataset into a project, in a background job.
@@ -391,13 +395,14 @@ pub(crate) async fn load(
         .check(Action::Annotate)
         .map_err(ApiError::forbidden)?;
     let (entry, lock, picked, layers) = chosen(&st, &id, &body).await?;
+    let scans = api::scans_of(&entry, &lock, &picked);
     let rows: Vec<LockRow> = picked
         .into_iter()
         .filter(patina_catalog::copies::opens)
         .collect();
-    if rows.is_empty() {
+    if rows.is_empty() && scans.scans.is_empty() {
         return Err(ApiError::bad(format!(
-            "{id}: none of those slides can be streamed (an administrator can keep a copy of them on the server first: catalog_keep_copy)"
+            "{id}: none of those images can be streamed (an administrator can keep a copy of them on the server first: catalog_keep_copy)"
         )));
     }
     Ok(Json(st.start_catalog_load(
@@ -405,10 +410,24 @@ pub(crate) async fn load(
         &p,
         entry,
         lock,
-        rows,
+        (rows, scans),
         layers,
         body.phi_check,
     )))
+}
+
+/// "3 slides and 1 scan".
+fn images(slides: usize, scans: usize) -> String {
+    let some = |n: usize, what: &str| match n {
+        0 => None,
+        1 => Some(format!("1 {what}")),
+        _ => Some(format!("{n} {what}s")),
+    };
+    let all: Vec<String> = [some(slides, "slide"), some(scans, "scan")]
+        .into_iter()
+        .flatten()
+        .collect();
+    all.join(" and ")
 }
 
 impl Server {
@@ -419,7 +438,7 @@ impl Server {
         project: &str,
         entry: Entry,
         lock: Lock,
-        rows: Vec<LockRow>,
+        (rows, scans): (Vec<LockRow>, patina_core::scans::ScanSet),
         layers: Vec<patina_catalog::Layer>,
         phi_check: bool,
     ) -> JobStatus {
@@ -436,9 +455,8 @@ impl Server {
             user: user.login.clone(),
             project: Some(project.to_owned()),
             label: format!(
-                "Load {} slide{} of {}",
-                rows.len(),
-                if rows.len() == 1 { "" } else { "s" },
+                "Load {} of {}",
+                images(rows.len(), scans.scans.len()),
                 entry.title
             ),
             ..Default::default()
@@ -496,6 +514,13 @@ impl Server {
                         pr.step();
                     }
                 }
+                let mut scans_added = 0;
+                if !scans.scans.is_empty() {
+                    pr.set_message("Adding scans");
+                    scans_added = rt
+                        .block_on(crate::scans::add(&st, &user, &p, scans))
+                        .map_err(|e| e.message)?;
+                }
                 let mut layer_out = Vec::new();
                 let mut stopped = false;
                 if !layers.is_empty() && !on.is_empty() {
@@ -542,6 +567,7 @@ impl Server {
                     "added": added,
                     "existing": existing,
                     "failed": failed,
+                    "scans_added": scans_added,
                     "errors": errors,
                     "phi": if phi_check { "checking" } else { patina_core::setup::PUBLIC_SOURCE },
                     "layers": layer_out,
