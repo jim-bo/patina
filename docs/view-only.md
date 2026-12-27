@@ -349,9 +349,11 @@ whole face, all in TCGA and CPTAC collections. The PET and CT series of the CMB
 collections that could be read as a stack all ended at the neck or lower.
 
 The labels are the publishers', so look at a sample after changing the rules. In
-December 2026 the topmost slice of 120 random CT series and one slice of 60
-random MR series were looked at: a few chest CTs begin at the chin, and none
-showed more of a face.
+December 2026 the topmost slice was looked at of 120 random CT series, and of the
+longest offered CT of each of the 301 TCGA and CPTAC visits that could reach a
+head (of the chest, or longer than 52 cm). Some chest CTs begin at the chin, a
+few at the teeth, and none higher. One slice of 60 random MR series showed no
+part of a face.
 
 Nothing is copied. A project keeps the series id, name and patient, and the
 browser reads the images from the public archive.
