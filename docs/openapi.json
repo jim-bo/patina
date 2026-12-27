@@ -13032,6 +13032,71 @@
         }
       }
     },
+    "/api/v1/projects/{p}/slides/{s}/here": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Who is on this slide now, and where they look and point: a WebSocket",
+        "description": "Send `{view: [x0, y0, x1, y1], pointer: [x, y], following: id}` in level-0 pixels, each optional, whenever it changes. You get `{you: id, windows: [...]}` with everyone else's. Nothing is stored. For people only.",
+        "operationId": "connect",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "s",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching to the WebSocket"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A guest, an agent, or another site's page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/slides/{s}/annotations": {
       "get": {
         "tags": [

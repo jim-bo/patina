@@ -17,14 +17,14 @@ use serde_json::{Value, json};
 
 const PASSWORD: &str = "a good password";
 
-struct Two {
-    servers: [Arc<Server>; 2],
-    at: [Background; 2],
+pub(crate) struct Two {
+    pub(crate) servers: [Arc<Server>; 2],
+    pub(crate) at: [Background; 2],
     dirs: [tempfile::TempDir; 3],
 }
 
 /// alice is in the group `lab`.
-fn two() -> Two {
+pub(crate) fn two() -> Two {
     let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
     let docs = Docs::new(Memory::default(), Folder::new(dirs[2].path()));
     let servers = [0, 1].map(|i| {

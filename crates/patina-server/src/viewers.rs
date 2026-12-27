@@ -511,7 +511,7 @@ pub(crate) async fn connect(
 
 /// A browser always sends `Origin` with a WebSocket; it must be this
 /// server. Apps send none.
-fn same_origin(h: &HeaderMap) -> bool {
+pub(crate) fn same_origin(h: &HeaderMap) -> bool {
     let Some(origin) = h.get(header::ORIGIN) else {
         return true;
     };

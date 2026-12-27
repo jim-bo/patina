@@ -66,6 +66,13 @@ impl Sight {
         self.since.is_some() && !self.finished()
     }
 
+    /// Whether this person may see where `who` looks and points: that says
+    /// what they outline. Someone who can only view sees the outlines, so
+    /// where they look is hidden too.
+    pub(crate) fn shows_screen_of(&self, who: &str) -> bool {
+        self.since.is_none() || who == self.me || self.finished() && self.done.contains(who)
+    }
+
     pub(crate) fn hides_feature(&self, f: &Value) -> bool {
         let p = &f["properties"];
         let nobodys =
@@ -269,7 +276,7 @@ async fn reading_of(st: &Server, access: &Access, p: &str) -> ApiResult<Reading>
 }
 
 /// What a person decides about their own reading, an agent doesn't.
-fn in_person(headers: &HeaderMap, ai: Option<Extension<Ai>>) -> ApiResult<()> {
+pub(crate) fn in_person(headers: &HeaderMap, ai: Option<Extension<Ai>>) -> ApiResult<()> {
     if ai.is_some() || headers.contains_key(AGENT_HEADER) {
         return Err(ApiError::forbidden(
             "an agent can't do this; a person does it in Patina",
@@ -336,6 +343,7 @@ pub(crate) async fn set(
             }
         }
         let detail = json!({ "on": b.on });
+        st.here.rules_changed();
         st.audit(&c.user, "independent_reading", Some(&p), None, detail)
             .await;
     }
@@ -366,6 +374,7 @@ pub(crate) async fn finish(
         return Err(ApiError::bad("this project isn't read independently"));
     }
     if st.db.finish_reading(&p, &s, c.user.id).await? {
+        st.here.rules_changed();
         st.audit(&c.user, "reading_finished", Some(&p), Some(&s), json!({}))
             .await;
         let sight = st.sight(&c.user, &access, &p, &s).await?;

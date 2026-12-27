@@ -9,16 +9,16 @@ use serde_json::{Value, json};
 
 const PASSWORD: &str = "a good password";
 
-struct T {
-    s: Background,
-    st: Arc<Server>,
+pub(crate) struct T {
+    pub(crate) s: Background,
+    pub(crate) st: Arc<Server>,
     /// Alice's project, which bob and carol may annotate and dave may view.
-    p: String,
-    slide: String,
+    pub(crate) p: String,
+    pub(crate) slide: String,
     _data: tempfile::TempDir,
 }
 
-fn start() -> T {
+pub(crate) fn start() -> T {
     let data = tempfile::tempdir().unwrap();
     let cfg = Config {
         data_dir: data.path().to_path_buf(),
@@ -95,15 +95,15 @@ impl T {
         )
     }
 
-    fn at(&self, rest: &str) -> String {
+    pub(crate) fn at(&self, rest: &str) -> String {
         format!("/projects/{}{rest}", self.p)
     }
 
-    fn on(&self, rest: &str) -> String {
+    pub(crate) fn on(&self, rest: &str) -> String {
         self.at(&format!("/slides/{}{rest}", self.slide))
     }
 
-    fn ok(&self, who: &str, method: &str, path: &str, body: Value) -> Value {
+    pub(crate) fn ok(&self, who: &str, method: &str, path: &str, body: Value) -> Value {
         let (code, v) = self.call(who, method, path, body);
         assert!(code < 300, "{who} {method} {path}: {code} {v}");
         v
@@ -147,11 +147,11 @@ impl T {
             .collect()
     }
 
-    fn read_independently(&self, on: bool) -> Value {
+    pub(crate) fn read_independently(&self, on: bool) -> Value {
         self.ok("alice", "PUT", &self.at("/reading"), json!({ "on": on }))
     }
 
-    fn finish(&self, who: &str) -> Value {
+    pub(crate) fn finish(&self, who: &str) -> Value {
         self.ok(who, "POST", &self.on("/finish"), json!({}))
     }
 }

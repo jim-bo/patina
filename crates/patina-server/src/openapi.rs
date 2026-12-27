@@ -234,6 +234,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::server::get_notes_rev,
         crate::server::change_notes,
         crate::server::wait_notes,
+        crate::here::connect,
         crate::server::delete_detections,
         crate::server::load_annotations,
         crate::server::save_annotations,

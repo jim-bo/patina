@@ -231,6 +231,8 @@ pub struct Server {
     stop: Arc<tokio::sync::Notify>,
     /// Open windows and tabs that the user's agents can drive.
     pub viewers: crate::viewers::Viewers,
+    /// Who is on which slide now.
+    pub here: crate::here::Here,
     /// The landing and sign-in pages.
     pub site: crate::site::Site,
     /// Background analysis: cell detection, measuring, model downloads.
@@ -725,6 +727,7 @@ impl Server {
                 .build(),
             stop: Arc::new(tokio::sync::Notify::new()),
             viewers: crate::viewers::Viewers::new(short_term.clone()),
+            here: crate::here::Here::new(short_term.clone()),
             copies: {
                 // `patina serve` keeps its data in `server` inside the
                 // desktop app's settings folder, and uses the app's copies.
@@ -4866,6 +4869,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route(&format!("{slide}/notes"), get(get_notes).post(change_notes))
         .route(&format!("{slide}/notes/rev"), get(get_notes_rev))
         .route(&format!("{slide}/notes/changes"), get(wait_notes))
+        .route(&format!("{slide}/here"), get(crate::here::connect))
         .route(
             &format!("{slide}/annotations/revisions"),
             get(annotation_revisions),

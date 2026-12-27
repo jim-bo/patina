@@ -404,6 +404,10 @@ jobs:
       - name: Independent reading in the browser
         if: matrix.part == 'app and browser'
         run: timeout 300 node e2e/shell/reading.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
+      # Faces of who is on a slide, their pointers, and following one.
+      - name: Who is on a slide in the browser
+        if: matrix.part == 'app and browser'
+        run: timeout 300 node e2e/shell/here.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
       # Patients: importing a table, the charts and their filter, survival, a
       # patient's page, undo.
       - name: Patient data in the browser

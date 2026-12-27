@@ -36,6 +36,8 @@
   import Gating from "../parts/Gating.svelte";
   import CellTable from "../parts/CellTable.svelte";
   import Classify from "../parts/Classify.svelte";
+  import Here from "../parts/Here.svelte";
+  import Pointers from "../parts/Pointers.svelte";
   import Reading from "../parts/Reading.svelte";
   import Review from "../parts/Review.svelte";
   import Detect from "../parts/Detect.svelte";
@@ -62,6 +64,7 @@
   import Outlines from "../parts/Outlines.svelte";
   import Anatomy from "../parts/Anatomy.svelte";
   import Features from "../parts/Features.svelte";
+  import { here, join, loadAgents, point, stopFollowing, tellThem } from "../lib/here.svelte.js";
   import { findings, mine, SHAPES, loadFindings, onScan, pick as pickFinding, findingOf, scanDrawn, slideDrawn, arrive, settled, stop as stopFinding } from "../lib/findings.svelte.js";
   import { enter, entered, zoomed, left as leftSlide, crossing, touches } from "../lib/through.svelte.js";
   import { WORD, choose, dismiss, noticed, restore } from "../lib/gestures.svelte.js";
@@ -154,6 +157,26 @@
     addEventListener("pagehide", hide);
     return () => (removeEventListener("pagehide", hide), untrack(hide));
   });
+
+  // Who else is on the slide, and what they see of me.
+  $effect(() => {
+    if (route.name !== "viewer" || opening || !route.slide || !project) return;
+    const [p, slide] = [route.project, route.slide];
+    return untrack(() => join(p, slide));
+  });
+  $effect(() => {
+    viewer.page?.slide?.notes_rev;
+    if (route.slide && !opening && sharingOn()) untrack(loadAgents);
+  });
+  const mouse = (e) => {
+    if (e.pointerType === "touch") return;
+    const box = canvas.getBoundingClientRect();
+    point([e.clientX - box.left, e.clientY - box.top]);
+  };
+  /// Moving the view oneself ends following.
+  const ownMove = (e) => here.following && e.target.closest?.(".stage, .corner") && stopFollowing();
+  const MOVES = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "=", "-", "0", "1"]);
+  const ownKey = (e) => here.following && MOVES.has(e.key) && !e.target.closest?.("input, textarea, select") && stopFollowing();
 
   $effect(() => {
     const unsaved = viewer.page?.unsaved ?? null;
@@ -425,7 +448,14 @@
   );
   $effect(() => {
     const p = { ...pad };
+    here.pad = p;
     if (viewer.status === "ready") run("view.insets", p).catch(() => {});
+  });
+
+  const lookingAt = $derived(JSON.stringify([viewer.page?.place?.view, viewer.page?.parts?.slide, pad]));
+  $effect(() => {
+    lookingAt;
+    untrack(tellThem);
   });
 
   /// Whether a key goes into words being written, or to a dialog.
@@ -556,7 +586,7 @@
   const toolName = $derived({ rectangle: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", brush: "Brush", points: "Points", line: "Line", polyline: "Polyline", wand: "Wand" }[tool] ?? tool);
 </script>
 
-<svelte:window onkeydowncapture={key} onclick={closeAcct} />
+<svelte:window onkeydowncapture={(e) => (ownKey(e), key(e))} onclick={closeAcct} onpointerdowncapture={ownMove} onwheelcapture={ownMove} />
 
 {#snippet body()}
   {#if now === "look"}
@@ -633,8 +663,9 @@
   <div class={["app", "canvas", "both", { phone: ui.phone, flips, beside: both, touring: !!tour.guide && !tour.folded }]}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="stage" inert={!!missing} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => crossing(e) || (!e.ctrlKey && notice(e, "scroll"))} ontouchstartcapture={touches} ontouchendcapture={touches} ontouchcancelcapture={touches} ontouchmovecapture={crossing} onpointerdowncapture={down} onpointermovecapture={move} ondragovercapture={(e) => e.dataTransfer.types.includes(SLIDE) && e.preventDefault()} ondropcapture={drop}>
-      <canvas bind:this={canvas} id="patina" aria-label={scanOnly ? "Scan viewer" : both ? "Scan and slide viewer" : "Slide viewer"} tabindex="0"></canvas>
+      <canvas bind:this={canvas} onpointermove={mouse} onpointerleave={() => point(null)} id="patina" aria-label={scanOnly ? "Scan viewer" : both ? "Scan and slide viewer" : "Slide viewer"} tabindex="0"></canvas>
     </div>
+    {#if route.slide && !opening && !missing}<Pointers />{/if}
     {#if viewer.status === "loading"}
       <div class="loading" role="status">Loading the viewer… {(viewer.loaded / 1e6).toFixed(1)} MB</div>
     {:else if viewer.status === "failed"}
@@ -702,6 +733,7 @@
     <div class="float actions">
       {#if !ui.phone && !scanOnly}<History />{/if}
       <button class="find" aria-label="Find anything" title={`Find anything (${FIND_KEYS})`} onclick={() => (ui.palette = true)}><Icon name="search" />{#if !ui.phone}<span>Find anything</span><kbd>{FIND_KEYS}</kbd>{/if}</button>
+      {#if route.slide && !missing}<Here most={ui.phone ? 1 : 3} />{/if}
       {#if session.me || publicSite()}
         <div class="acct">
           {#if session.me}

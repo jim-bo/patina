@@ -345,6 +345,7 @@ pub(crate) async fn set(
         )));
     }
     st.db.set_share(&p, to, b.level, &c.user.login).await?;
+    st.here.rules_changed();
     let kind = to.parts().0;
     st.audit(
         &c.user,
@@ -399,6 +400,7 @@ pub(crate) async fn remove(
         return Err(ApiError::not_found("a share like that"));
     };
     st.db.remove_share(&p, row.to).await?;
+    st.here.rules_changed();
     st.audit(
         &c.user,
         if row.level.is_some() {

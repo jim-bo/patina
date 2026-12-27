@@ -243,6 +243,8 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .flips:not(.phone) .tasktabs button { padding: 8px 11px; }
   @media (max-width: 1330px) { .flips:not(.phone) .tasktabs svg { display: none; } }
   @media (max-width: 1240px) { .flips:not(.phone) .topbar { right: 210px; } .actions .find :is(span, kbd) { display: none; } }
+  /* The faces of who is here take the words' room. */
+  @media (max-width: 1440px) { .actions:has(.here) .find :is(span, kbd) { display: none; } .actions:has(.here) .find { padding: 0 11px; } }
   @media (max-width: 1130px) { .flips:not(.phone) .tasktabs button { padding: 8px 7px; font-size: 13px; } }
   .canvas.phone .flip { left: 50%; transform: translateX(-50%); bottom: 84px; } .canvas.phone .flip button { height: 40px; min-width: 52px; }
   .habit { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--soft); } .habit .seg { margin: 0; padding: 2px; } .habit .seg button { flex: none; padding: 3px 7px; color: var(--soft); } .habit .seg button[aria-pressed="true"] { color: var(--text); }

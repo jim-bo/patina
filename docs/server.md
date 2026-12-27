@@ -222,6 +222,30 @@ seen the others'. For a study that needs strict blinding, use a
 
 Turning it off shows everyone everything and forgets who had finished.
 
+### On a slide together
+
+In the browser, the faces of everyone else who has the slide on screen show at
+the top right. You also see where they point, each in the colour of their face.
+
+- Press the faces and then **Follow** to see what someone sees: your view
+  follows theirs until you press **Stop** or move the view yourself. It fits
+  what they see into your window, whatever its size. If they open another
+  slide, you stay on this one and following ends.
+- Turn off **Let them see where I look and point** to keep your view and
+  pointer to yourself, in this browser. Your face still shows.
+- An agent that has notes open on the slide stands in the same row, marked AI.
+
+A pointer that rests for ten seconds goes, and a phone shows none. In a project
+that is read [independently](#reading-independently), you see where someone
+looks and points only once you have both finished the slide, because it says
+what they are outlining.
+
+None of this is stored or written to the access log. It needs a WebSocket
+(`/api/v1/projects/{p}/slides/{s}/here`), so a proxy in front of the server has to pass
+those on. Without one no faces show, and everything else works. Guests and the
+Mac app are not part of it yet: someone in the Mac app doesn't see the faces,
+and doesn't show as one.
+
 ### Working on the same slide at once (live sync)
 
 When several people (or agents) have the same slide open, each window
