@@ -302,3 +302,86 @@ fn reading_patients_is_logged() {
         assert_eq!(action(&Method::POST, &path), "project.browse");
     }
 }
+
+/// A search over every project shows only those the person may see, and is
+/// written down for each project it showed patients of.
+#[test]
+fn a_search_across_projects_is_written_for_each_it_read() {
+    let l = lab(AccessLogConfig::default());
+    let hidden = wait(
+        l.state
+            .db
+            .create_group("elsewhere", "", PermissionLevel::Private),
+    )
+    .unwrap();
+    let root = wait(l.state.db.user_by_login("root")).unwrap();
+    wait(l.state.db.set_member(hidden.id, root.id, GroupRole::Member)).unwrap();
+    let add = |who: &str, group: &str, name: &str, age: Option<u32>| {
+        let made = call(
+            &l.server.url,
+            who,
+            "POST",
+            "/api/v1/projects",
+            &json!({ "name": name, "group": group }),
+        )
+        .1;
+        let p = made["id"].as_str().unwrap().to_owned();
+        let slide = json!({ "path": SLIDE, "name": "A slide", "case": "P1" });
+        let at = format!("/api/v1/projects/{p}");
+        let to = format!("{at}/slides/register");
+        let r = call(
+            &l.server.url,
+            who,
+            "POST",
+            &to,
+            &json!({ "slides": [slide] }),
+        );
+        assert_eq!(r.0, 200, "{}", r.1);
+        if let Some(age) = age {
+            let table = json!({ "name": "Ages", "text": format!("id,Age\nP1,{age}\n"),
+                "columns": [{ "source": "Age", "field": "age" }] });
+            let to = format!("{at}/patient-data/import");
+            let r = call(&l.server.url, who, "POST", &to, &table);
+            assert_eq!(r.0, 200, "{}", r.1);
+        }
+        p
+    };
+    let skin = add("alice", "lab", "Skin", Some(61));
+    let colon = add("alice", "lab", "Colon", Some(48));
+    add("root", "elsewhere", "Hidden", Some(70));
+
+    let ask = |what: &str, body: Value| {
+        let to = format!("/api/v1/patient-data/{what}");
+        call(&l.server.url, "bob", "POST", &to, &body)
+    };
+    let (s, r) = ask("find", json!({ "sort": "age" }));
+    assert_eq!(s, 200, "{r}");
+    // P1 of one project need not be P1 of the other.
+    assert_eq!(r["found"], 2, "{r}");
+    assert_eq!(r["shown"][0]["projects"][0]["name"], "Colon", "{r}");
+    assert_eq!(r["projects"]["read"].as_array().unwrap().len(), 2, "{r}");
+    // The lab's own project has no patient data.
+    assert_eq!(r["projects"]["without"], 1, "{r}");
+    let older = json!({ "filters": [{ "field": "age", "from": 60 }] });
+    let (s, r) = ask("summary", older);
+    assert_eq!(
+        (s, &r["patients"]),
+        (200, &json!({ "all": 2, "fit": 1 })),
+        "{r}"
+    );
+    assert_eq!(r["projects"]["failed"], json!([]), "{r}");
+    assert_eq!(
+        ask("find", json!({ "filters": [{ "field": "shoe" }] })).0,
+        400
+    );
+
+    let mut read: Vec<String> = l
+        .log("bob", "patients.data")
+        .into_iter()
+        .map(|e| e.project.unwrap())
+        .collect();
+    read.sort_unstable();
+    let mut both = vec![skin, colon];
+    both.sort_unstable();
+    assert_eq!(read, both, "each project once, however often it is asked");
+}

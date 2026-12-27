@@ -1,7 +1,8 @@
 // A project's patients in the browser: adding a table from a file, the
 // Summary tab's charts and survival with one filter across the tabs, the
-// Patients tab, a patient's page with scans and slides, and undo. At laptop
-// and phone sizes. The patients are made up.
+// Patients tab, a patient's page with scans and slides, undo, and the patients
+// of all projects together. At laptop and phone sizes. The patients are made
+// up.
 //
 //   (cd crates/patina-app && trunk build --release)
 //   (cd web-shell && npm ci && npm run build)
@@ -218,6 +219,45 @@ try {
   await counts(page, "60 patients");
   step("removing a table is undone");
 
+  // ---- all projects ----
+  // Another study, and the first ten patients of the one above once more.
+  const other = Array.from({ length: 12 }, (_, i) => ({ id: `OTHER-${pad(i)}`, age: 40 + i * 3, stage: i % 2 ? "Stage III" : "Stage I" }));
+  const second = (await call("POST", "/projects", { name: "Second look", description: "Made-up patients", group: "lab" })).id;
+  const add = (source, list, from) => call("POST", `/projects/${second}/slides/register`, { source, slides: list.map((p, i) => ({ path: `patina:synthetic?size=${from + i * 4}x1024`, name: `${p.id} H&E`, case: p.id })) });
+  await add("catalog:demo-ct", patients.slice(0, 10), 2048);
+  await add("catalog:demo-other", other, 4096);
+  await call("POST", `/projects/${second}/patient-data/import`, {
+    name: "Ages", text: ["id,Age,Stage", ...other.map((p) => `${p.id},${p.age},${p.stage}`)].join("\n"), study: ["demo-other"],
+    columns: [{ source: "Age", field: "age" }, { source: "Stage", field: "stage" }],
+  });
+  await call("POST", "/projects", { name: "Nothing known", description: "", group: "lab" });
+  await page.goto(`${origin}/app/#/projects`);
+  await page.getByRole("link", { name: "Patients in all projects" }).click();
+  await counts(page, "72 patients");
+  await says(page, "2 projects with patient data, and 1 without");
+  await chart(page, "Study").getByRole("button", { name: "demo-ct: 60 patients" }).waitFor();
+  await chart(page, "Overall survival").getByLabel("Compare by").selectOption({ label: "Study" });
+  await shot(page, "all-summary");
+  await chart(page, "Stage group").getByRole("button", { name: /^Stage III:/ }).click();
+  const both = three + 6;
+  await counts(page, `${both} of 72 patients`);
+  await page.getByRole("link", { name: "Patients", exact: true }).click();
+  await page.waitForFunction((n) => document.querySelectorAll("tbody tr").length === n, both);
+  const shared = page.getByRole("row", { name: /DEMO-004/ });
+  await shared.getByRole("link", { name: "Second look" }).waitFor();
+  await shot(page, "all-table");
+  await page.getByRole("link", { name: "OTHER-001" }).click();
+  await page.getByRole("heading", { name: "1 slide" }).waitFor();
+  assert.ok(page.url().endsWith(`#/projects/${second}/patients/OTHER-001?study=demo-other`), page.url());
+  await page.goBack();
+  await counts(page, `${both} of 72 patients`);
+  await page.getByRole("button", { name: "Show all patients" }).click();
+  await chart(page, "Study").waitFor({ state: "detached" });
+  await page.getByRole("link", { name: "Summary", exact: true }).click();
+  await chart(page, "Study").getByRole("button", { name: /^demo-other:/ }).click();
+  await counts(page, "12 of 72 patients");
+  step("the patients of all projects are searched together, and a shared one is counted once");
+
   // ---- someone who may only look, on a phone ----
   const phone = await as("ben", `${project}/summary`, PHONE);
   await counts(phone, "60 patients");
@@ -238,6 +278,13 @@ try {
   await phone.getByRole("button", { name: "Patient data…" }).tap();
   assert.equal(await box(phone).getByRole("button", { name: /Remove|Import|Add/ }).count(), 0, "ben may not change it");
   await fits(phone, "the tables on a phone");
+  await phone.goto(`${origin}/app/#/patients`);
+  await counts(phone, "72 patients");
+  await fits(phone, "all projects' patients on a phone");
+  await shot(phone, "phone-all");
+  await phone.getByRole("link", { name: "Patients", exact: true }).tap();
+  await phone.locator("tbody tr").first().waitFor();
+  await fits(phone, "the list of all projects on a phone");
   step("on a phone, and for someone who may only look");
 
   assert.deepEqual(errors, []);

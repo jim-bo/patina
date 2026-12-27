@@ -1518,6 +1518,18 @@ dataset = "{label}"
         json!({"project": p, "where": [{"key": "age", "op": ">", "value": "50"}]}),
     );
     assert_eq!(r["structuredContent"]["found"], 1, "{r}");
+    // Without a project: all the user may see.
+    let r = call(&t, at, "find_patients", json!({"text": "p1"}));
+    let r = &r["structuredContent"];
+    assert_eq!((&r["found"], &r["patients"]), (&json!(1), &json!(3)), "{r}");
+    assert_eq!(r["shown"][0]["projects"][0]["id"], json!(p), "{r}");
+    let r = call(
+        &t,
+        at,
+        "summarise_patients",
+        json!({"filters": [{"field": "study", "any": ["demo-set"]}]}),
+    );
+    assert_eq!(r["structuredContent"]["patients"]["fit"], 3, "{r}");
     let r = call(&t, at, "patient_fields", json!({}));
     assert!(r["content"].to_string().contains("vital-status"), "{r}");
 

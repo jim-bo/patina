@@ -7,11 +7,14 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 use patina_stats::survival::{Followed, kaplan_meier, log_rank};
 use serde::{Deserialize, Serialize};
 
-use crate::clinical::{Field, Kind, Level, Origin, Patient, Table, Value, field, fields, same};
+use crate::clinical::{
+    self, Choice, Field, Kind, Level, Origin, Patient, Table, Value, fields, same,
+};
 
 /// The fields survival is worked out from.
 const TIME: &str = "survival-days";
@@ -23,6 +26,32 @@ const BARS: usize = 14;
 const CURVES: usize = 5;
 /// Compare the patients who fit with all others.
 pub const GROUP: &str = "group";
+
+/// What a patient's study is asked by, like a shared field: the catalog
+/// dataset their images come from. No table gives it.
+pub const STUDY: &str = "study";
+/// The study of images that come from no public one.
+const OWN: &str = "own";
+
+/// A shared field, or the study.
+pub fn field(id: &str) -> Option<&'static Field> {
+    static ONE: OnceLock<Field> = OnceLock::new();
+    if id != STUDY {
+        return clinical::field(id);
+    }
+    Some(ONE.get_or_init(|| Field {
+        id: STUDY.into(),
+        label: "Study".into(),
+        kind: Kind::Text,
+        about: "The public study the images come from".into(),
+        choices: vec![Choice {
+            id: OWN.into(),
+            label: "Not from a public study".into(),
+            ..Choice::default()
+        }],
+        ..Field::default()
+    }))
+}
 
 /// What a patient's value of one field has to be. Everything given is an
 /// alternative: a value in `any`, a number in the range, or none stated.
@@ -71,6 +100,9 @@ fn line<'a>(f: &'a Field, id: &'a str) -> Vec<&'a str> {
 /// A patient's comparable values of a field, their own before their
 /// samples'.
 fn values<'a>(p: &'a Patient, id: &str) -> Vec<&'a str> {
+    if id == STUDY {
+        return vec![if p.study.is_empty() { OWN } else { &p.study }];
+    }
     let of = |all: &'a [Value]| {
         all.iter()
             .filter(|v| v.field == id)
@@ -293,6 +325,9 @@ pub struct Summary {
 pub struct Point {
     pub id: String,
     pub study: String,
+    /// In a search across projects, the first the patient is in.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub project: String,
     pub x: f64,
     pub y: f64,
     pub fit: bool,
@@ -559,16 +594,18 @@ fn survival(people: &[&Patient], who: &Who, by: &str, charts: &[Chart]) -> Optio
     Some(out)
 }
 
-/// Charts of every shared field that anyone has a value for, survival, and
-/// what else was asked.
+/// Charts of the study, when there are several, and of every shared field
+/// that anyone has a value for, survival, and what else was asked.
 pub fn summary(people: &[Patient], who: &Who, ask: &Ask) -> Summary {
     let people: Vec<&Patient> = people.iter().collect();
     let mut out = Summary {
         patients: Count::of(people.iter().map(|p| (*p, who.fits(p, "")))),
         slides: Count::default(),
         scans: Count::default(),
-        charts: fields()
-            .iter()
+        charts: field(STUDY)
+            .filter(|_| people.windows(2).any(|p| p[0].study != p[1].study))
+            .into_iter()
+            .chain(fields())
             .filter_map(|f| chart(f, &people, who))
             .collect(),
         survival: None,
@@ -593,6 +630,7 @@ pub fn summary(people: &[Patient], who: &Who, ask: &Ask) -> Summary {
                 y: number(p, &ask.y)?,
                 id: p.id.clone(),
                 study: p.study.clone(),
+                project: p.projects.first().map(|x| x.id.clone()).unwrap_or_default(),
                 fit: who.fits(p, ""),
             })
         })
@@ -708,6 +746,7 @@ pub fn published(tables: &[Table], patient: &Patient) -> Vec<Published> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clinical::Place;
 
     fn person(id: &str, values: &[(&str, &str)]) -> Patient {
         Patient {
@@ -730,6 +769,7 @@ mod tests {
                 })
                 .collect(),
             samples: Vec::new(),
+            projects: Vec::new(),
         }
     }
 
@@ -764,6 +804,73 @@ mod tests {
             }],
             ..Who::default()
         }
+    }
+
+    #[test]
+    fn a_public_studys_patient_is_counted_once_across_projects() {
+        let from = |study: &str, mut p: Patient, slides: &[&str]| {
+            p.study = study.into();
+            p.slides = slides.iter().map(|s| (*s).into()).collect();
+            p
+        };
+        let place = |id: &str| Place {
+            id: id.into(),
+            name: id.to_uppercase(),
+        };
+        let two = vec![
+            (
+                place("a"),
+                vec![
+                    from("orion-crc", person("P1", &[("stage", "I")]), &["1"]),
+                    from("", person("P1", &[("stage", "II")]), &["2"]),
+                ],
+            ),
+            (
+                place("b"),
+                vec![
+                    from(
+                        "orion-crc",
+                        person("p1", &[("stage", "III"), ("age", "61")]),
+                        &["3", "4"],
+                    ),
+                    from("", person("P1", &[]), &["5"]),
+                    from("", person("P1", &[("age", "40")]), &["2", "6"]),
+                ],
+            ),
+        ];
+        // In one library, one slide in both makes them one person.
+        let same = clinical::across(two.clone(), true);
+        let slides: Vec<usize> = same.iter().map(|p| p.slides.len()).collect();
+        assert_eq!(slides, [3, 2, 1]);
+        assert_eq!(values(&same[1], "stage"), ["II"]);
+        assert_eq!(values(&same[1], "age"), ["40"]);
+        let all = clinical::across(two, false);
+        // The public P1 once, and those that may be different people.
+        assert_eq!(all.len(), 4);
+        let one = all.iter().find(|p| !p.study.is_empty()).unwrap();
+        let at: Vec<&str> = one.projects.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(at, ["b", "a"]);
+        assert_eq!(one.slides.len(), 2);
+        assert_eq!(values(one, "age"), ["61"]);
+        assert_eq!(values(one, "stage"), ["III"]);
+
+        let s = summary(&all, &Who::default(), &Ask::default());
+        assert_eq!((s.patients.all, s.slides.all), (4, 6));
+        let study = &s.charts[0];
+        assert_eq!(study.field, STUDY);
+        let bars: Vec<_> = study
+            .bars
+            .iter()
+            .map(|b| (b.label.as_str(), b.count.all))
+            .collect();
+        assert_eq!(bars, [("Not from a public study", 3), ("orion-crc", 1)]);
+        let mut who = Who::default();
+        who.toggle(STUDY, "orion-crc");
+        who.check().unwrap();
+        assert_eq!(find(all, &who, STUDY, false).len(), 1);
+        // One study needs no chart of studies.
+        let s = summary(&people(), &Who::default(), &Ask::default());
+        assert!(s.charts.iter().all(|c| c.field != STUDY));
     }
 
     #[test]

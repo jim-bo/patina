@@ -128,7 +128,9 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         return match route {
             "/api/v1/projects/{p}/slides/query" => log("project.browse", Nothing),
             "/api/v1/projects/{p}/slides/{s}/region" => log("slide.view", Param("s")),
-            "/api/v1/projects/{p}/patient-data/find"
+            "/api/v1/patient-data/find"
+            | "/api/v1/patient-data/summary"
+            | "/api/v1/projects/{p}/patient-data/find"
             | "/api/v1/projects/{p}/patient-data/summary"
             | "/api/v1/projects/{p}/patient-data/patient" => log("patients.data", Nothing),
             // A dry run names the project's cases, and changes nothing.
@@ -627,11 +629,34 @@ fn repeat_key(e: &AccessEntry) -> String {
 /// Filled in by [`Caller`] once it knows who is asking, so the token is
 /// looked up once a request.
 #[derive(Clone, Default)]
-pub(crate) struct Who(Arc<OnceLock<(String, String)>>);
+pub(crate) struct Who(Arc<OnceLock<(String, String)>>, Projects);
 
 impl Who {
     pub(crate) fn set(&self, login: &str, token_hash: &str) {
         let _ = self.0.set((login.to_owned(), token_hash.to_owned()));
+    }
+}
+
+/// Filled in by a route that reads several projects at once: each gets an
+/// entry, as if it had been asked for by itself.
+#[derive(Clone, Default)]
+pub(crate) struct Projects(Arc<OnceLock<Vec<String>>>);
+
+impl Projects {
+    pub(crate) fn set(&self, ids: Vec<String>) {
+        let _ = self.0.set(ids);
+    }
+}
+
+impl<S: Sync> axum::extract::FromRequestParts<S> for Projects {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        _: &S,
+    ) -> Result<Self, Self::Rejection> {
+        let who = parts.extensions.get::<Who>();
+        Ok(who.map(|w| w.1.clone()).unwrap_or_default())
     }
 }
 
@@ -707,6 +732,7 @@ pub(crate) async fn record(
     }
     // Pages that read the session cookie themselves do not go through
     // `Caller`. Nobody signed in: a public image, which anyone may see.
+    let several = who.1.0.get().cloned();
     let who = match (who.0.get().cloned(), token) {
         (None, Some(hash)) => match st.db.user_for_token(&hash).await {
             Ok(Some(user)) => Some((user.login, hash)),
@@ -742,20 +768,35 @@ pub(crate) async fn record(
             e.image = st.db.image_of(p, s).await.ok().flatten();
         }
     };
-    let written = if always {
-        log.write(entry)
-            .await
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    } else {
-        let key = repeat_key(&entry);
-        if log.written_lately(&key) {
-            return resp;
-        }
-        let mut entry = entry;
-        complete(&mut entry).await;
-        log.write_once_as(key, entry).await
+    let entries = match several {
+        Some(ids) => ids
+            .into_iter()
+            .map(|p| AccessEntry {
+                project: Some(p),
+                ..entry.clone()
+            })
+            .collect(),
+        None => vec![entry],
     };
+    let mut written = Ok(());
+    for mut entry in entries {
+        written = if always {
+            log.write(entry)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        } else {
+            let key = repeat_key(&entry);
+            if log.written_lately(&key) {
+                continue;
+            }
+            complete(&mut entry).await;
+            log.write_once_as(key, entry).await
+        };
+        if written.is_err() {
+            break;
+        }
+    }
     match written {
         Ok(()) => resp,
         Err(e) => {

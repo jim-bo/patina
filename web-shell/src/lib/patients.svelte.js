@@ -1,8 +1,11 @@
 // A project's patients: what its tables say about them, counted and compared
 // by the server (/patient-data), and one filter for the project's three tabs.
 // The filter stays while you go between them and to a patient.
+// With ALL as the project it is the patients of every project the person may
+// see: the server finds and counts them, and there are no tables to change.
 import { api } from "./api.js";
 import { change } from "./organise.svelte.js";
+import { ALL } from "./router.svelte.js";
 
 const fresh = () => ({
   project: null,
@@ -31,7 +34,7 @@ const fresh = () => ({
 });
 export const pts = $state(fresh());
 
-const at = (project, path = "") => `/projects/${encodeURIComponent(project)}/patient-data${path}`;
+const at = (project, path = "") => project === ALL ? `/patient-data${path}` : `/projects/${encodeURIComponent(project)}/patient-data${path}`;
 const ask = (project, path, body) => api(at(project, path), { method: "POST", body });
 export const PAGE = 50;
 
@@ -41,9 +44,22 @@ const who = () => ({ filters: $state.snapshot(pts.filters), text: pts.text });
 export const question = () => JSON.stringify([pts.project, pts.tables?.length, who(), pts.by, pts.x, pts.y]);
 export const order = () => JSON.stringify([question(), pts.sort, pts.down]);
 
+/// What was asked about all projects, for coming back from one of them.
+let kept = null;
+/// Go to another project's patients, or to those of ALL.
+function turnTo(project) {
+  if (pts.project === project) return;
+  if (pts.project === ALL) {
+    const { filters, text, by, x, y, sort, down } = $state.snapshot(pts);
+    kept = { filters, text, by, x, y, sort, down };
+  }
+  Object.assign(pts, fresh(), { project }, project === ALL && kept);
+}
+export const searchAll = () => turnTo(ALL);
+
 /// Read which tables the project has.
 export async function loadTables(project) {
-  if (pts.project !== project) Object.assign(pts, fresh(), { project });
+  turnTo(project);
   try {
     const { tables, missing } = await api(at(project));
     if (pts.project === project) Object.assign(pts, { tables, missing, error: null });
@@ -72,7 +88,7 @@ export const loadSummary = () =>
   latest("sum", async (project) => {
     const [sum, found] = await Promise.all([
       ask(project, "/summary", { ...who(), by: pts.by, x: pts.x, y: pts.y }),
-      filtering() ? ask(project, "/find", { ...who(), limit: 1_000_000 }) : null,
+      filtering() && project !== ALL ? ask(project, "/find", { ...who(), limit: 1_000_000 }) : null,
     ]);
     const fits = found && { images: new Set(found.shown.flatMap((p) => [...p.slides, ...(p.scans ?? [])])) };
     return { sum, fits };
@@ -150,6 +166,10 @@ export function valuesOf(p, field) {
   const theirs = (p.samples ?? []).flatMap((s) => s.values.filter((v) => v.field === field));
   return theirs.length ? theirs : own;
 }
+/// The project whose page a patient (or a dot of the plot) opens.
+export const homeOf = (p, project) => (project === ALL ? (p.projects?.[0].id ?? p.project) : project);
+/// Tells one patient of a list from another.
+export const keyOf = (p) => [p.study, p.id, p.study ? "" : homeOf(p, ALL) ?? ""].join("|");
 /// What a table's cell says: `odd` for words that don't fit the field.
 export function cell(p, field) {
   const all = valuesOf(p, field);

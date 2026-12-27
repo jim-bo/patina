@@ -26,7 +26,7 @@ export async function loadWork() {
 /// `{ id, name, icon, about, to, now, count }`: `to` is null while there is
 /// nothing to go to, and `about` then says why.
 export function places() {
-  const at = route.name === "project" ? "projects" : route.name;
+  const at = ["project", "patients"].includes(route.name) ? "projects" : route.name;
   const place = (id, name, icon, about, to, count = 0) => ({ id, name, icon, about, to, count, now: at === id });
   return [
     place("home", "Home", "home", "Carry on where you left off, projects and recent slides", href.home()),

@@ -56,9 +56,7 @@ pub fn browser(
         p.ui.tab = Tab::Slides;
     }
     let patients = matches!(p.ui.tab, Tab::Summary | Tab::Patients);
-    if !p.library_view {
-        crate::patients_ui::ready(p, patients);
-    }
+    crate::patients_ui::ready(p, patients);
     if p.ui.tab != Tab::Slides {
         egui::CentralPanel::default().show(ui, |ui| {
             crate::project_tabs::page(ui, p, data, progress, pending);
