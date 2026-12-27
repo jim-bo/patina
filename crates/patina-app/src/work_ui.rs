@@ -302,6 +302,25 @@ fn clean_sign_off(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mu
 
 /// Checks in other workflows (slide QC, ...) waiting on this person: one
 /// row per slide and step, with Open.
+/// The page of a scan that a workflow on a server has a person check: the
+/// app does not open the scans of a server's archive.
+fn scan_page(server: Option<&str>, project: &str, id: &str) -> Option<String> {
+    let (study, series) = patina_core::workflow::scan_parts(id)?;
+    let server = server?.trim_end_matches('/');
+    Some(format!(
+        "{server}/app/#/projects/{project}/studies/{study}?series={series}"
+    ))
+}
+
+fn open_in_browser(ui: &mut Ui, url: &str) {
+    let b = ui.button("Open in browser");
+    if b.on_hover_text("The scans on a server are checked in the browser")
+        .clicked()
+    {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+    }
+}
+
 fn tasks(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut Vec<Edit>) {
     // Steps whose case is listed above already have its row (and review
     // mode); only the rest are listed here.
@@ -347,7 +366,9 @@ fn tasks(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut Vec<Edi
                 if !why.is_empty() {
                     r.on_hover_text(why);
                 }
-                if ui.button("Open").clicked() {
+                if let Some(url) = scan_page(server, &t.project, &t.slide) {
+                    open_in_browser(ui, &url);
+                } else if ui.button("Open").clicked() {
                     let mut args = json!({ "project": t.project, "slide": t.slide });
                     if let Some(s) = server {
                         args["server"] = json!(s);
@@ -433,6 +454,13 @@ fn row(ui: &mut Ui, item: &WorkItem, server: Option<&str>, pending: &mut Vec<Edi
         Some(s) => ("Continue", Some(s.id.clone())),
         None => ("Open", case.slides.first().map(|s| s.id.clone())),
     };
+    if let Some(url) = slide
+        .as_deref()
+        .and_then(|s| scan_page(server, &item.project, s))
+    {
+        open_in_browser(ui, &url);
+        return;
+    }
     let b = if case.next.is_some() {
         ui.add(crate::theme::primary_button(label))
     } else {
@@ -492,7 +520,7 @@ impl Setup {
     pub fn local(project: &str, project_name: &str) -> Self {
         let t = patina_core::workflow::offered()
             .into_iter()
-            .find(|t| t.runnable() && t.id != patina_core::workflow::PHI_REVIEW);
+            .find(|t| t.runnable() && in_library(&t.id));
         Self {
             project: project.to_owned(),
             project_name: project_name.to_owned(),
@@ -594,7 +622,7 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                         .filter(|t| {
                             use patina_core::workflow as wft;
                             match local {
-                                true => t.id != wft::PHI_REVIEW,
+                                true => in_library(&t.id),
                                 false => wft::offered_on_server(&t.id, wft::experimental()),
                             }
                         })
@@ -916,7 +944,13 @@ fn progress_args(server: &str, p: &Progress, extra: serde_json::Value) -> serde_
 pub fn can_set_up() -> bool {
     patina_core::workflow::offered()
         .iter()
-        .any(|t| t.runnable() && t.id != patina_core::workflow::PHI_REVIEW)
+        .any(|t| t.runnable() && in_library(&t.id))
+}
+
+/// Whether a template is one for the projects of this computer.
+fn in_library(id: &str) -> bool {
+    use patina_core::workflow as wft;
+    wft::offered_in_library(id, wft::experimental())
 }
 
 /// The workflows, one after another.
@@ -1013,7 +1047,9 @@ fn workflow_progress(
             .count();
         ui.horizontal(|ui| {
             count(ui, g.cases.len(), "cases", tokens::TEXT_SECONDARY);
-            count(ui, slides.len(), "slides", tokens::TEXT_SECONDARY);
+            let scans = g.steps.iter().any(|h| h.on == "scan");
+            let what = if scans { "scans" } else { "slides" };
+            count(ui, slides.len(), what, tokens::TEXT_SECONDARY);
             count(ui, done, "done", tokens::SUCCESS);
             count(ui, to_do, "for a person to check", tokens::ACCENT);
             count(ui, s.unassigned, "unassigned", tokens::WARNING);
@@ -1037,7 +1073,7 @@ fn workflow_progress(
     if ready_auto
         && ui
             .button("Run automatic steps")
-            .on_hover_text("Run the steps Patina does itself (slide QC, and the PHI check on a server) on the slides where they are ready")
+            .on_hover_text("Run the steps Patina does itself (slide QC; on a server the PHI check, and outlining and measuring scans too) on the slides or scans where they are ready")
             .clicked()
     {
         pending.push(("workflow.run", args(json!({ "workflow": w.wf.id }))));

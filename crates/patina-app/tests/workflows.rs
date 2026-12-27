@@ -105,7 +105,7 @@ fn workflows_menu_shows_templates_and_my_work() {
         json!({"template": "slide-qc"}),
     );
     assert_eq!(r["shown"], "slide-qc@1", "{r}");
-    assert_eq!(r["templates"].as_array().unwrap().len(), 7, "{r}");
+    assert_eq!(r["templates"].as_array().unwrap().len(), 8, "{r}");
     run(&mut h, "workflow.templates", json!({"close": true}));
     let t = run(
         &mut h,

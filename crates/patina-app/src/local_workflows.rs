@@ -294,6 +294,9 @@ fn create(store: &LocalStore, project: &str, me: &str, args: &Value) -> Result<V
     if template == wft::PHI_REVIEW {
         return Err("the library's PHI review needs no set up: My work lists its cases".into());
     }
+    if wft::SERVER_ONLY.contains(&template) {
+        return Err("this workflow is for the scans of a project on a server".into());
+    }
     let version = args["template_version"].as_u64().map(|v| v as u32);
     let t = wft::find(template, version)
         .filter(|t| wft::offered_id(&t.id, wft::experimental()))

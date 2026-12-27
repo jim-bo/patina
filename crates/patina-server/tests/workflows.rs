@@ -395,14 +395,14 @@ fn templates_are_listed_shown_and_checked() {
     assert!(r["isError"].is_null(), "{r}");
     let list: Value = serde_json::from_str(r["content"][0]["text"].as_str().unwrap()).unwrap();
     let list = list.as_array().unwrap();
-    assert_eq!(list.len(), 7, "{list:?}");
+    assert_eq!(list.len(), 8, "{list:?}");
     let runnable: Vec<&str> = list
         .iter()
         .filter(|t| t["runnable"] == true)
         .map(|t| t["id"].as_str().unwrap())
         .collect();
     // Every built-in template runs.
-    assert_eq!(runnable.len(), 7, "{runnable:?}");
+    assert_eq!(runnable.len(), 8, "{runnable:?}");
 
     let mif = ok(&call(
         &t,

@@ -30,7 +30,8 @@ original tool.
    on a cluster yet.
 5. **Done: features of any outline**, listed beside the scan, and on a server put
    in the tables of patients.
-6. **Next:** a workflow over a whole study, in which a person checks the outlines.
+6. **Done: a workflow over a whole study**, on a server: a person checks the outlines
+   before they are measured. Not on a cluster yet.
 
 Steps 3 to 6 follow the list in [Adding a method](../docs/new-methods.md).
 

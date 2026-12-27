@@ -163,6 +163,7 @@ lists the templates Patina ships with:
 | `mif-immunoprofile` | case | library projects only, on unmixed images |
 | `cyclic-multiplex` | slide | library projects only, on registered images |
 | `debris-cleanup` | slide | library projects only |
+| `ct-anatomy` | CT series | projects on a server only |
 
 A template is offered once it has run from set-up to the last sign-off on
 real public slides. That shows that its steps work, not that its results are
@@ -248,6 +249,7 @@ the sign-offs for people:
 | Teach a tissue classifier | | example areas, map check |
 | ImmunoProfile mIF | ROIs, classifier training | H&E check, ROI approval (review), sign-out |
 | Cyclic multiplex | channel check, gates | verify phenotypes |
+| Organ volumes and features (CT) | | outline check |
 | Debris clean-up | artefact areas, cut-offs, cycle correlation | check what was removed |
 
 ## Slide QC
@@ -555,6 +557,54 @@ DNA channels are the ones named DNA, DAPI or Hoechst, in channel order.
 
 ![Checking what was removed](screenshots/debris-check.png)
 
+## Organ volumes and features (CT)
+
+`ct-anatomy@1` goes through every CT series in a server project's
+[DICOM archive](dicom-server.md). A model outlines the anatomy, a person
+checks the outlines, and only accepted ones are measured.
+
+1. **Outline anatomy** (automatic): organs, bones, muscles and vessels, as
+   in [Outlining anatomy](anatomy.md). A series that is outlined already
+   isn't outlined again.
+2. **Check the outlines** (a person): accept them, or leave the scan out and
+   say why. An agent can't answer this step.
+3. **Measure features** (automatic): size, shape, attenuation and texture of
+   the structures you name, as in [Measuring outlines](features.md). The
+   numbers go into the project's patient data, marked "Outline checked by a
+   person: yes".
+
+To use it in the browser:
+
+1. Open the project's **Images** and press **Set up…** under **Outline and
+   measure every CT**. Name the structures, the network and who checks.
+   You need the right to organise the project.
+2. Press **Outline**. The jobs run one after another on the server and go on
+   when you close the page. **Stop** ends them.
+3. Press **Check**, or open a scan from **Work**. Under **Check the
+   outlines**, show each structure, go through its slices, and save your
+   answer. **Next scan to check** opens the next one.
+4. Back in the project, press **Measure**.
+
+What to know:
+
+- **Which series:** every CT series with at least 10 slices. A study with
+  several reconstructions has each of them outlined.
+- **Changes:** when a scan is outlined again, or the run's settings change,
+  the answer no longer counts and the scan is to be checked again. Leaving
+  out a scan that was measured takes its numbers out of the patient data.
+- **Measured by hand afterwards:** the new row replaces the run's row and
+  doesn't say that a person checked the outline.
+- **What can't be done:** a scan that can't be outlined or measured is
+  listed with the reason, and the others go on. A structure that isn't
+  outlined on a scan is left out there. A scan needs a Patient ID to be
+  measured.
+- **In the Mac app** a server's run shows its progress, and its scans open in
+  the browser.
+- **AI agents** may set a run up, start its automatic steps and read how far
+  it is. The cases are Patient IDs, so on a server that asks for approval
+  only approved AI connections see workflows where the archive holds
+  studies that aren't public.
+
 ## Workflows menu
 
 **Review > My work…** opens My work in a window from anywhere, with
@@ -592,7 +642,7 @@ the templates.
 | `GET /api/v1/my-work` | `my_work` | The caller's cases in every workflow, open ones first, with counts |
 | `GET /api/v1/projects/{p}/workflows` | `workflow_status` | The project's workflows with their totals (`summary`) |
 | `POST .../workflows` | `create_workflow` | Create one (`second_check`, `second_checkers`, `template`, `settings` optional); needs the right to organise |
-| `GET .../workflows/{w}` | `workflow_status` | One workflow: `case_rows` (each case with its slides' stages and assignee), `reviewer_rows`, `template_summary` and `grid` (each step's state per slide, with counts) |
+| `GET .../workflows/{w}` | `workflow_status` | One workflow: `case_rows` (each case with its slides' stages and assignee), `reviewer_rows`, `template_summary` and `grid` (each step's state per slide, with counts); for a run over scans also `jobs`, `problems` and `answers` |
 | `PATCH .../workflows/{w}` | | Change the name, reviewers, protocol, due date or cases (`all_cases: true` covers every case again) |
 | `DELETE .../workflows/{w}` | | Remove it; the slides' answers and sign-offs stay |
 | `POST .../workflows/{w}/assign` | `assign_cases` | `{cases, assignee}`; at most 1000 cases per call |

@@ -92,6 +92,37 @@ try {
   await page.getByText("Measure features").first().scrollIntoViewIfNeeded();
   await shot(page, "features");
 
+  // The same as a workflow over the project: the model's outlines are there,
+  // so a person accepts them, and the scan is measured.
+  await page.goto(`${srv.url}/app/shell/#/projects/${srv.project}`);
+  await page.getByRole("button", { name: "Set up…" }).click();
+  await page.getByLabel("Structures to measure").fill("Liver, Spleen, Unicorn");
+  await shot(page, "workflow-set-up");
+  await page.getByRole("button", { name: "Set up", exact: true }).click();
+  await page.getByRole("link", { name: "Check 1 scan" }).waitFor({ timeout: 10000 });
+  await shot(page, "workflow-to-check");
+  await page.goto(`${srv.url}/app/shell/#/work`);
+  await page.getByRole("link", { name: /To check/ }).first().click();
+  await shown(page);
+  await page.getByText("Not outlined on this scan: Unicorn.").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Show Spleen" }).click();
+  await until(page, () => window.patina.page().series.outlines[0].structures.find((x) => x.name === "Spleen").on);
+  await page.getByLabel("Accept").check();
+  await page.getByLabel("Accept").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(800);
+  await shot(page, "workflow-check");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText("Accepted. The scan can be measured.").waitFor({ timeout: 10000 });
+  await page.getByRole("link", { name: "Back to the project" }).click();
+  await page.getByRole("button", { name: "Measure 1 scan" }).click();
+  await page.getByText(/1 CT series · 1 outlined · 0 to check · 1 measured/).waitFor({ timeout: 200000 });
+  await page.getByText("Scans", { exact: true }).click();
+  await shot(page, "workflow-done");
+  await page.goto(at);
+  await shown(page);
+  await page.getByText("Outline checked by a person: yes").first().waitFor({ timeout: 10000 });
+  check(true, "a workflow measures the outlines a person accepted, and the numbers say so");
+
   const phone = await signedIn(browser, srv, devices["Pixel 7"]);
   await phone.page.goto(at);
   await shown(phone.page);
@@ -100,6 +131,11 @@ try {
   check(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "it fits a phone");
   await phone.page.getByRole("button", { name: "Outline again" }).scrollIntoViewIfNeeded();
   await shot(phone.page, "phone");
+
+  await phone.page.goto(`${srv.url}/app/shell/#/projects/${srv.project}`);
+  await phone.page.getByText(/1 measured/).waitFor({ timeout: 10000 });
+  check(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "the workflow fits a phone");
+  await shot(phone.page, "workflow-phone");
 
   await page.getByRole("button", { name: "Remove…" }).click();
   await page.getByRole("button", { name: "Remove outlines" }).click();

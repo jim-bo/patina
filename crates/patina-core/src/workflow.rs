@@ -38,7 +38,7 @@ pub const PHI_REVIEW: &str = "phi-review";
 pub const SOURCE: &str = "workflow";
 
 /// The built-in templates, as shipped in `workflows/`.
-const BUILTIN: [(&str, &str); 7] = [
+const BUILTIN: [(&str, &str); 8] = [
     (
         "phi-review",
         include_str!("../../../workflows/phi-review.toml"),
@@ -64,11 +64,15 @@ const BUILTIN: [(&str, &str); 7] = [
         "debris-cleanup",
         include_str!("../../../workflows/debris-cleanup.toml"),
     ),
+    (
+        "ct-anatomy",
+        include_str!("../../../workflows/ct-anatomy.toml"),
+    ),
 ];
 
 /// Commands a step may run today, with what they do. A step naming any
 /// other command is a step of a workflow that cannot run yet.
-pub const STEP_COMMANDS: [(&str, &str); 15] = [
+pub const STEP_COMMANDS: [(&str, &str); 17] = [
     ("qc.tissue", "Find the tissue and measure it (slide QC)"),
     (
         "qc.metrics",
@@ -111,6 +115,14 @@ pub const STEP_COMMANDS: [(&str, &str); 15] = [
     ),
     ("detections.export-csv", "Export detections as CSV"),
     ("multiplex.export-counts", "Export phenotype counts"),
+    (
+        "anatomy.outline",
+        "Outline organs, bones, muscles and vessels on a CT series with a model",
+    ),
+    (
+        "features.measure",
+        "Measure size, shape, attenuation and texture of outlined structures on a CT series",
+    ),
 ];
 
 /// What to say wherever `multiplex.score`'s PD-L1 scores are shown. The
@@ -253,6 +265,10 @@ pub enum Unit {
     Slide,
     Case,
     Batch,
+    /// A CT series in the DICOM archive of a server's project. The step
+    /// functions take it as a [`Slide`] record that stands for the series;
+    /// its step records are kept in the run ([`Workflow::records`]).
+    Scan,
 }
 
 impl Unit {
@@ -261,6 +277,7 @@ impl Unit {
             Unit::Slide => "slide",
             Unit::Case => "case",
             Unit::Batch => "batch",
+            Unit::Scan => "scan",
         }
     }
 }
@@ -1394,7 +1411,7 @@ pub fn builtin() -> Vec<Template> {
 /// Templates shown to people without the experimental switch: only those
 /// tested end to end on real slides. A new one stays out until it has been
 /// (runs set up with it keep working).
-pub const RELEASED: [&str; 7] = [
+pub const RELEASED: [&str; 8] = [
     PHI_REVIEW,
     "slide-qc",
     "he-tumour",
@@ -1402,6 +1419,7 @@ pub const RELEASED: [&str; 7] = [
     "mif-immunoprofile",
     "cyclic-multiplex",
     "debris-cleanup",
+    "ct-anatomy",
 ];
 
 /// Those with automatic steps that a server can't run yet: they are offered
@@ -1413,6 +1431,10 @@ pub const LIBRARY_ONLY: [&str; 5] = [
     "cyclic-multiplex",
     "debris-cleanup",
 ];
+
+/// Those that need a server: they work on the scans of a project's DICOM
+/// archive, which a library project does not have.
+pub const SERVER_ONLY: [&str; 1] = ["ct-anatomy"];
 
 static EXPERIMENTAL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
@@ -1453,6 +1475,13 @@ pub fn offered_on_server(id: &str, experimental: bool) -> bool {
     offered_id(id, experimental) && (experimental || !LIBRARY_ONLY.contains(&name))
 }
 
+/// The same for a library project, without the [`SERVER_ONLY`] ones and
+/// PHI review, which the library does without a run.
+pub fn offered_in_library(id: &str, experimental: bool) -> bool {
+    let name = id.split('@').next().unwrap_or(id);
+    offered_id(id, experimental) && name != PHI_REVIEW && !SERVER_ONLY.contains(&name)
+}
+
 /// The built-in templates people may pick: [`RELEASED`] ones, or every
 /// one when [`experimental`] is on.
 pub fn offered() -> Vec<Template> {
@@ -1473,6 +1502,11 @@ pub fn find(id: &str, version: Option<u32>) -> Option<Template> {
     builtin()
         .into_iter()
         .find(|t| t.id == id && version.is_none_or(|v| v == t.version))
+}
+
+/// Whether a template's steps work on scans rather than slides.
+pub fn on_scans(t: &Template) -> bool {
+    t.steps.iter().any(|s| s.on == Unit::Scan)
 }
 
 /// The template a run follows: `phi-review@1` for every run so far.
@@ -1691,6 +1725,16 @@ pub struct StepRecord {
     /// An agent answered it, not a person (`by` is the account it used).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub agent: bool,
+}
+
+/// The id of a CT series in a run over scans ([`Unit::Scan`]).
+pub fn scan_id(study: &str, series: &str) -> String {
+    format!("study:{study}/{series}")
+}
+
+/// The Study and Series Instance UIDs of a [`scan_id`]; `None` for a slide.
+pub fn scan_parts(id: &str) -> Option<(&str, &str)> {
+    id.strip_prefix("study:")?.split_once('/')
 }
 
 /// The pair key of a step record.
@@ -2954,7 +2998,7 @@ mod tests {
     #[test]
     fn builtins_parse_and_the_runnable_ones_run() {
         let all = builtin();
-        assert_eq!(all.len(), 7);
+        assert_eq!(all.len(), 8);
         for t in &all {
             let errors: Vec<_> = t
                 .check(&command_known)

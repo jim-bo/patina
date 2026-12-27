@@ -28,6 +28,7 @@
   import PatientSummary from "../parts/PatientSummary.svelte";
   import PatientTable from "../parts/PatientTable.svelte";
   import Picture from "../parts/Picture.svelte";
+  import ScanRuns from "../parts/ScanRuns.svelte";
   import Share from "../parts/Share.svelte";
   import Patient from "./Patient.svelte";
 
@@ -274,6 +275,7 @@
     </nav>
   {/if}
   <div class="main">
+  {#if !publicSite() && images.project === id && images.scans.some((s) => s.key.startsWith("study:"))}{#key id}<ScanRuns project={id} may={canOrganise} />{/key}{/if}
   {#if dataset || tag}
     {@const [kind, thing] = dataset ? ["dataset", dataset] : ["tag", tag]}
     <div class="bar here">

@@ -1789,3 +1789,124 @@ fn measures_an_outline_into_the_patient_data() {
     assert!(value("intensity_minimum") > -1000.0);
     assert!(value("intensity_minimum") < value("intensity_mean"));
 }
+
+/// `method` on the project's workflows as `login`.
+fn runs(lab: &Lab, login: &str, method: &str, at: &str, body: Value) -> (u16, Value) {
+    let to = format!(
+        "{}/api/v1/projects/{}/workflows{at}",
+        lab.server.url, lab.project
+    );
+    let auth = bearer(login);
+    let mut r = match method {
+        "GET" => http().get(&to).header("authorization", &auth).call(),
+        _ => http()
+            .post(&to)
+            .header("authorization", &auth)
+            .header("content-type", "application/json")
+            .send(body.to_string()),
+    }
+    .unwrap();
+    let bytes = r.body_mut().read_to_vec().unwrap();
+    let v = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (r.status().as_u16(), v)
+}
+
+#[test]
+fn a_workflow_measures_only_the_outlines_a_person_accepted() {
+    // Its cases are Patient IDs: not for an agent nobody approved.
+    let shut = lab();
+    store_for_anatomy(&shut);
+    let status = json!({ "project": shut.project });
+    assert_eq!(agent(&shut, "workflow_status", status)["isError"], true);
+
+    let lab = lab_for_agents();
+    store_for_anatomy(&lab);
+    let status = agent(&lab, "workflow_status", json!({ "project": lab.project }));
+    assert!(status["isError"].is_null(), "{status}");
+    let new = |network: &str| {
+        json!({ "name": "Livers", "template": "ct-anatomy", "reviewers": ["alice"],
+            "settings": { "structures": "Liver", "network": network } })
+    };
+    let (s, r) = runs(&lab, "alice", "POST", "", new("medium"));
+    assert_eq!(s, 400, "{r}");
+    assert_eq!(runs(&lab, "bob", "POST", "", new("coarse")).0, 403);
+    let (s, r) = runs(&lab, "alice", "POST", "", new("coarse"));
+    assert_eq!(s, 200, "{r}");
+    let run = format!("/{}", r["id"].as_str().unwrap());
+    let unit = format!("study:{STUDY}/{SERIES_A}");
+    let states = || -> Value {
+        let (_, r) = runs(&lab, "alice", "GET", &run, Value::Null);
+        let slides = r["grid"]["cases"][0]["slides"].as_array().unwrap().clone();
+        let one = slides.into_iter().find(|s| s["id"] == *unit).unwrap();
+        one["states"].clone()
+    };
+    let go = || -> usize {
+        let (s, r) = runs(&lab, "alice", "POST", &format!("{run}/run"), json!({}));
+        assert_eq!(s, 200, "{r}");
+        let jobs = r["jobs"].as_array().unwrap();
+        for j in jobs {
+            over(&lab, j);
+        }
+        jobs.len()
+    };
+    let answer = |body: Value| {
+        let mut b = json!({ "slide": unit, "step": "check" });
+        for (k, v) in body.as_object().unwrap() {
+            b[k] = v.clone();
+        }
+        runs(&lab, "alice", "POST", &format!("{run}/answer"), b)
+    };
+    let table = || {
+        let to = format!(
+            "{}/api/v1/projects/{}/clinical",
+            lab.server.url, lab.project
+        );
+        send("GET", &to, Some(&bearer("alice")), None, None).json()
+    };
+
+    // The scout of 3 slices is not in it; the scan with a gap can't be
+    // outlined, and the run says why.
+    assert_eq!(states(), json!(["ready", "waiting", "waiting"]));
+    let yes = json!({ "answers": { "verdict": "accept" } });
+    assert_eq!(answer(yes.clone()).0, 400, "nothing to check yet");
+    assert_eq!(
+        runs(&lab, "bob", "POST", &format!("{run}/run"), json!({})).0,
+        403
+    );
+    assert_eq!(go(), 2);
+    let (_, r) = runs(&lab, "alice", "GET", &run, Value::Null);
+    assert_eq!(r["problems"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["problems"][0]["step"], "outline");
+    assert!(r["records"].is_null());
+    assert_eq!(states(), json!(["done", "ready", "waiting"]));
+    let mine = format!("{}/api/v1/my-work", lab.server.url);
+    let mine = send("GET", &mine, Some(&bearer("alice")), None, None).json();
+    assert_eq!(mine["tasks"][0]["slide"], *unit, "{mine}");
+
+    // Only a person accepts, and nothing is measured before that.
+    let by_agent = json!({ "answers": { "verdict": "accept" }, "agent": true });
+    assert_eq!(answer(by_agent).0, 400);
+    assert_eq!(table(), json!([]));
+    let (s, r) = answer(yes.clone());
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(states(), json!(["done", "done", "ready"]));
+    go();
+    assert_eq!(states(), json!(["done", "done", "done"]));
+    let t = table();
+    assert_eq!(t[0]["rows"].as_array().unwrap().len(), 1, "{t}");
+    assert_eq!(t[0]["rows"][0]["values"][3], "yes");
+
+    // Leaving the scan out after all takes its numbers away again.
+    let (s, r) = answer(json!({ "answers": { "verdict": "leave out",
+        "reasons": ["part of the organ is missed"] } }));
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(states(), json!(["done", "done", "skipped"]));
+    assert_eq!(table(), json!([]));
+
+    // Outlines drawn again are to be checked again.
+    answer(yes);
+    let on = json!({ "study": STUDY, "series": SERIES_A });
+    let (_, r) = anatomy(&lab, "alice", "POST", "", on);
+    over(&lab, &r["jobs"][0]);
+    assert_eq!(states(), json!(["done", "stale", "waiting"]));
+}

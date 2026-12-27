@@ -63,7 +63,7 @@ reviewers (distribute true shares the cases out), assign_cases to move cases, wo
 progress (its grid gives each slide's state in every step); each reviewer sees their cases on My \
 work (my_work). A workflow follows a template (list_templates, get_template; check_template checks \
 TOML for a new one); only templates whose steps all exist can run. run_workflow_steps runs a \
-workflow's automatic steps (slide QC, the PHI check) where they are ready; answer_step answers \
+workflow's automatic steps (slide QC, the PHI check, outlining and measuring CT) where they are ready; answer_step answers \
 the person steps a template opens to agents (sign_off = \"any\"), never sign-offs or reviews. Public datasets: \
 catalog_search, catalog_describe and catalog_slides find them; catalog_plan shows what a load \
 would do and catalog_load loads slides (streamed, never copied) and their annotation layers into \
@@ -1811,7 +1811,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "create_workflow",
         title: "Set up a workflow",
-        description: "Set up a workflow on a project (a PHI review unless template names another runnable template from list_templates): who reviews (logins of people who may annotate the project), which cases it covers (every case when left out; a case is the slides sharing a Case pair, and a slide without one is a case of its own), what reviewers should know (protocol) and a due date. With distribute true the cases are handed out among the reviewers straight away, evenly by slide count. Each reviewer then sees their cases on My work. Needs the right to organise.",
+        description: "Set up a workflow on a project (a PHI review unless template names another runnable template from list_templates; ct-anatomy works on every CT series of the project's DICOM archive, with its slides in what follows being those series, and takes settings structures and network): who reviews (logins of people who may annotate the project), which cases it covers (every case when left out; a case is the slides sharing a Case pair, and a slide without one is a case of its own), what reviewers should know (protocol) and a due date. With distribute true the cases are handed out among the reviewers straight away, evenly by slide count. Each reviewer then sees their cases on My work. Needs the right to organise.",
         schema: || {
             props(
                 json!({
@@ -1943,7 +1943,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "run_workflow_steps",
         title: "Run a workflow's automatic steps",
-        description: "Run a workflow's automatic steps (slide QC's tissue and metrics, the PHI check) on the slides where they are ready, in background jobs; poll them with job_status. Leave step out for every automatic step and slides out for every slide of the run. Person steps are answered with answer_step where the template opens them to agents; sign-offs and reviews (the QC check, the PHI decision sheet) are answered by people in Patina. Needs the right to annotate.",
+        description: "Run a workflow's automatic steps (slide QC's tissue and metrics, the PHI check; for a run over CT series, outlining anatomy and measuring features) on the slides or scans where they are ready, in background jobs; poll them with job_status. Leave step out for every automatic step and slides out for every slide of the run. Person steps are answered with answer_step where the template opens them to agents; sign-offs and reviews (the QC check, the PHI decision sheet) are answered by people in Patina. Needs the right to annotate.",
         schema: || {
             props(
                 json!({

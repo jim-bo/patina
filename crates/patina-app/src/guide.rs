@@ -608,7 +608,9 @@ mod tests {
                 continue;
             }
             let id = f.file_stem().unwrap().to_string_lossy().into_owned();
-            let excused = NO_DEMO_YET.contains(&id.as_str());
+            // The app has no scans of a server's project to show one on.
+            let excused = NO_DEMO_YET.contains(&id.as_str())
+                || patina_core::workflow::SERVER_ONLY.contains(&id.as_str());
             assert!(
                 shown(&id) != excused,
                 "workflow {id}: write a guided demo for it in guides/ (see docs/guided-demos.md), \

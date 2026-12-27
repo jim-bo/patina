@@ -19,7 +19,7 @@ use patina_dicom_store::DicomStore;
 use patina_radiology::seg::{Placed, Structure};
 use patina_radiology::{Measured, Published, Series, SeriesSource, decode_pixels};
 use patina_radiomics::{Settings, unit_on_ct};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::anatomy::{Archive, Started, Stored, allowed, find, series_of, under_way};
@@ -27,7 +27,7 @@ use crate::db::User;
 use crate::dicomweb::{blocking_api, held};
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::jobs::{Job, JobSpec, Work};
-use crate::server::{Caller, Server, St, p_id};
+use crate::server::{Caller, Handle, Server, St, p_id};
 use crate::sync::wait;
 
 pub(crate) const KIND: &str = "features";
@@ -41,6 +41,8 @@ const SERIES: &str = "Series";
 const DRAWN: &str = "Outlined by";
 const CHECKED: &str = "Outline checked by a person";
 const SKIPPED: &str = "Slices the outline leaves out";
+/// In [`CHECKED`]: a person accepted the outline in a workflow.
+const YES: &str = "yes";
 const FIRST: [&str; 5] = [SCAN, SERIES, DRAWN, CHECKED, SKIPPED];
 
 /// One file of outlines on a series.
@@ -151,7 +153,7 @@ fn row(
     series: &str,
     settings: &str,
     s: &Structure,
-    (by_patina, m): (bool, &Measured),
+    (checked, m): (&str, &Measured),
 ) -> Table {
     let (id, name) = table_of(&s.name, settings);
     let headers = FIRST.iter().map(|c| (*c).to_owned());
@@ -159,7 +161,7 @@ fn row(
         format!("study:{study}"),
         series.to_owned(),
         s.drawn_by(),
-        if by_patina { "no" } else { "not stated" }.to_owned(),
+        checked.to_owned(),
         m.slices_skipped.to_string(),
     ];
     let number = |v: f64| match v.is_finite() {
@@ -201,18 +203,28 @@ fn row(
 
 /// What a job measures.
 #[derive(Clone)]
-struct Task {
-    study: String,
-    series: String,
-    structures: Vec<String>,
-    outlines: Option<String>,
-    settings: String,
+pub(crate) struct Task {
+    pub study: String,
+    pub series: String,
+    pub structures: Vec<String>,
+    pub outlines: Option<String>,
+    pub settings: String,
+    /// The step of a workflow it does, on outlines a person accepted there.
+    pub step: Option<ForStep>,
+}
+
+/// The workflow step a job does, and the digest of what it does it from.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct ForStep {
+    pub workflow: String,
+    pub step: String,
+    pub inputs: String,
 }
 
 impl Task {
     fn json(&self) -> Value {
         json!({ "study": self.study, "series": self.series, "structures": self.structures,
-            "outlines": self.outlines, "settings": self.settings })
+            "outlines": self.outlines, "settings": self.settings, "step": self.step })
     }
 
     fn read(v: &Value) -> Option<Self> {
@@ -223,6 +235,7 @@ impl Task {
             structures: serde_json::from_value(v["structures"].clone()).ok()?,
             outlines: text("outlines"),
             settings: text("settings")?,
+            step: serde_json::from_value(v["step"].clone()).ok()?,
         })
     }
 }
@@ -268,14 +281,18 @@ fn work(st: Arc<Server>, user: User, p: String, task: Task) -> Work {
                     decode_pixels(&scan, k, wait(on.pixels(&scan, k))?)
                 });
                 let m = m.map_err(|e| e.to_string())?;
-                let by_patina = o.placed.by_patina();
+                let checked = match (&task.step, o.placed.by_patina()) {
+                    (Some(_), _) => YES,
+                    (None, true) => "no",
+                    (None, false) => "not stated",
+                };
                 Ok(row(
                     &patient,
                     &task.study,
                     &task.series,
                     &task.settings,
                     s,
-                    (by_patina, &m),
+                    (checked, &m),
                 ))
             });
             match one {
@@ -297,7 +314,10 @@ fn work(st: Arc<Server>, user: User, p: String, task: Task) -> Work {
             .map(|t| json!({ "table": t.id, "name": t.name }))
             .collect();
         // Checks the right to again: they may have lost it while it ran.
-        wait(st.keep_features(&user, &p, tables, &task.series)).map_err(|e| e.message)?;
+        // It reads the archive off this thread, for which a runtime has to be
+        // around: a job's thread has none.
+        let _runtime = crate::sync::runtime().enter();
+        wait(st.keep_features(&user, &p, tables, &task)).map_err(|e| e.message)?;
         Ok(json!({
             "study": task.study,
             "series": task.series,
@@ -316,9 +336,16 @@ impl Server {
         user: &User,
         p: &str,
         tables: Vec<Table>,
-        series: &str,
+        task: &Task,
     ) -> ApiResult<()> {
         let (h, _g, _) = self.writable(user, p, Action::Organise).await?;
+        let series = task.series.as_str();
+        // The person may have changed their mind while it ran.
+        let mut run = match &task.step {
+            Some(s) => Some(crate::scan_runs::still_accepted(self, p, task, s).await?),
+            None => None,
+        };
+        let ids: Vec<String> = tables.iter().map(|t| t.id.clone()).collect();
         let mut had = h.store.list_clinical(&p_id(&h)).await?;
         for new in tables {
             let at = had.iter().position(|t| t.id == new.id);
@@ -328,8 +355,92 @@ impl Server {
             self.audit(user, "clinical_save", Some(p), Some(&stored.id), detail)
                 .await;
         }
+        if let (Some(w), Some(s)) = (&mut run, &task.step) {
+            crate::scan_runs::measured(w, task, s, &user.login, &ids);
+            self.db.save_workflow(w).await?;
+        }
         Ok(())
     }
+
+    /// Take the numbers of one series out of the tables, where they were
+    /// measured on outlines a person had accepted. The caller holds the
+    /// project.
+    pub(crate) async fn drop_features(
+        &self,
+        user: &User,
+        h: &Handle,
+        tables: &[String],
+        series: &str,
+    ) -> ApiResult<()> {
+        let at = |c: &str| FIRST.iter().position(|x| *x == c).unwrap_or(0);
+        let (on, checked) = (at(SERIES), at(CHECKED));
+        for mut t in h.store.list_clinical(&p_id(h)).await? {
+            if !tables.contains(&t.id) || t.measured.is_none() {
+                continue;
+            }
+            let had = t.rows.len();
+            t.rows
+                .retain(|r| r.values[on] != series || r.values[checked] != YES);
+            if t.rows.len() == had {
+                continue;
+            }
+            if t.rows.is_empty() {
+                h.store.delete_clinical(&p_id(h), &t.id).await?;
+            } else {
+                h.store.save_clinical(&p_id(h), &t).await?;
+            }
+            let detail = json!({ "rows": t.rows.len(), "left_out": series });
+            self.audit(user, "clinical_save", Some(&p_id(h)), Some(&t.id), detail)
+                .await;
+        }
+        Ok(())
+    }
+}
+
+/// Start the job that measures one series.
+pub(crate) async fn submit(
+    st: &Arc<Server>,
+    user: &User,
+    p: &str,
+    name: &str,
+    task: Task,
+) -> Arc<Job> {
+    let label = match name {
+        "" => "Measure features".to_owned(),
+        d => format!("Measure features: {d}"),
+    };
+    let spec = JobSpec {
+        kind: KIND.into(),
+        user: user.login.clone(),
+        project: Some(p.to_owned()),
+        label,
+        task: Some(task.json()),
+        ..JobSpec::default()
+    };
+    let mut detail = task.json();
+    let study = task.study.clone();
+    let job = st
+        .jobs
+        .submit(spec, work(st.clone(), user.clone(), p.to_owned(), task));
+    detail["kind"] = KIND.into();
+    detail["job"] = job.id.clone().into();
+    st.audit(user, "analysis_start", Some(p), Some(&study), detail)
+        .await;
+    job
+}
+
+/// The structures named, without blanks and repeats.
+pub(crate) fn names<'a>(all: impl Iterator<Item = &'a str>) -> ApiResult<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for s in all.map(str::trim) {
+        if !s.is_empty() && !out.iter().any(|had| had.eq_ignore_ascii_case(s)) {
+            out.push(s.to_owned());
+        }
+    }
+    if out.is_empty() || out.len() > MOST {
+        return Err(ApiError::bad(format!("Name 1 to {MOST} structures")));
+    }
+    Ok(out)
 }
 
 /// Which structures to measure, where, and how.
@@ -372,15 +483,7 @@ pub(crate) async fn start(
     access
         .check(Action::Organise)
         .map_err(ApiError::forbidden)?;
-    let mut structures: Vec<String> = Vec::new();
-    for s in ask.structures.iter().map(|s| s.trim()) {
-        if !s.is_empty() && !structures.iter().any(|had| had.eq_ignore_ascii_case(s)) {
-            structures.push(s.to_owned());
-        }
-    }
-    if structures.is_empty() || structures.len() > MOST {
-        return Err(ApiError::bad(format!("Name 1 to {MOST} structures")));
-    }
+    let structures = names(ask.structures.iter().map(String::as_str))?;
     let settings = ask.settings.clone().unwrap_or_else(|| "ct".into());
     if Settings::named(&settings).is_none() {
         let known: Vec<&str> = patina_radiomics::NAMED.iter().map(|n| n.0).collect();
@@ -447,28 +550,9 @@ pub(crate) async fn start(
             structures: structures.clone(),
             outlines: ask.outlines.clone(),
             settings: settings.clone(),
+            step: None,
         };
-        let label = match s.series_description.as_str() {
-            "" => "Measure features".to_owned(),
-            d => format!("Measure features: {d}"),
-        };
-        let spec = JobSpec {
-            kind: KIND.into(),
-            user: c.user.login.clone(),
-            project: Some(p.clone()),
-            label,
-            task: Some(task.json()),
-            ..JobSpec::default()
-        };
-        let mut detail = task.json();
-        let study = task.study.clone();
-        let job = st
-            .jobs
-            .submit(spec, work(st.clone(), c.user.clone(), p.clone(), task));
-        detail["kind"] = KIND.into();
-        detail["job"] = job.id.clone().into();
-        st.audit(&c.user, "analysis_start", Some(&p), Some(&study), detail)
-            .await;
+        let job = submit(&st, &c.user, &p, &s.series_description, task).await;
         jobs.push(job.status());
     }
     Ok(Json(Started { jobs, left_out }))

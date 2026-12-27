@@ -41,7 +41,7 @@ The structures then appear under **Outlines stored with the scan**, with their v
 
 The outlines are stored in the scan's own study as a DICOM Segmentation, so 3D Slicer and other DICOMweb viewers find them too.
 
-**A whole project at once.** An agent does this with `outline_anatomy` and no series, or a program with `POST /api/v1/projects/{p}/anatomy`. Each CT series is a job of its own. Series outlined before are left out, and so are those with fewer than 10 slices. A series that can't be outlined, such as one with a slice missing, fails with the reason and the others go on. `list_anatomy` says which are done and `anatomy_volumes` gives the volumes of one. Jobs run one after another unless the server has more [analysis workers](server.md), and each needs about 6 GB of memory.
+**A whole project at once.** A [workflow](workflows.md#organ-volumes-and-features-ct) does this in the browser and has a person check each scan. An agent does it with `outline_anatomy` and no series, or a program with `POST /api/v1/projects/{p}/anatomy`. Each CT series is a job of its own. Series outlined before are left out, and so are those with fewer than 10 slices. A series that can't be outlined, such as one with a slice missing, fails with the reason and the others go on. `list_anatomy` says which are done and `anatomy_volumes` gives the volumes of one. Jobs run one after another unless the server has more [analysis workers](server.md), and each needs about 6 GB of memory.
 
 On a server where analysis is for administrators only, so is this. Public scans that are streamed from where they are published can't be outlined on the server yet: copy the study into the project first.
 

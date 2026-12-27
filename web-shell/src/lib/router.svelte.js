@@ -168,6 +168,12 @@ export const href = {
     const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
     return `#/projects/${encodeURIComponent(p)}/${kind === "study" ? "studies" : "scans"}/${kind === "study" || kind === "idc" ? encodeURIComponent(id) : key}`;
   },
+  /// What a workflow works through: a slide, or a CT series of the archive
+  /// by its id there, study:<UID>/<series UID>.
+  unit: (p, id) => {
+    const [study, series] = id.startsWith("study:") ? id.split("/") : [];
+    return series ? `${href.scan(p, study)}?series=${encodeURIComponent(series)}` : href.slide(p, id);
+  },
   beside: (p, s, scan) => `${href.slide(p, s)}?with=${encodeURIComponent(scan)}`,
 };
 

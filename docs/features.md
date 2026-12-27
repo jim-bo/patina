@@ -20,7 +20,7 @@ For CT studies in a project's [DICOM archive](dicom-server.md), open the study i
 
 The numbers go into the project's [patient data](reference/clinical.md), where they stand beside age, stage and survival. There is one table for each structure, such as "Liver on CT: features", with a row for each series. A row names the scan, the series, who or what drew the outline and whether a person checked it. Measuring a series again replaces its row. Remove a table as any other table of patient data.
 
-**A whole project at once.** An agent does this with `measure_features` and no series, or a program with `POST /api/v1/projects/{p}/features`. Every CT series on which one of the structures is outlined becomes a job of its own, and the others are left out. Where a structure is in several files of outlines on one series, Patina does not guess: say which file, or `patina` for the outlines its model drew. `scan_features` gives the numbers of one series.
+**A whole project at once.** A [workflow](workflows.md#organ-volumes-and-features-ct) does this in the browser, on the scans whose outlines a person accepted. An agent does it with `measure_features` and no series, or a program with `POST /api/v1/projects/{p}/features`. Every CT series on which one of the structures is outlined becomes a job of its own, and the others are left out. Where a structure is in several files of outlines on one series, Patina does not guess: say which file, or `patina` for the outlines its model drew. `scan_features` gives the numbers of one series.
 
 A scan without a Patient ID can't be measured into the patient data. Public scans that are streamed from where they are published can't be measured on the server yet: copy the study into the project first.
 

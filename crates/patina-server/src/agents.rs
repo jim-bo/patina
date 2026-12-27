@@ -226,7 +226,9 @@ pub fn scope(method: &Method, route: &str) -> Scope {
         r if r.starts_with("/api/v1/images/{i}/") => return Scope::Image,
         r if r.starts_with("/api/v1/projects/{p}/slides/{s}") => return Scope::Slide,
         r if r.starts_with("/api/v1/projects/{p}/patient-data")
-            || r.starts_with("/api/v1/projects/{p}/clinical") =>
+            || r.starts_with("/api/v1/projects/{p}/clinical")
+            // The cases of a run over scans are Patient IDs.
+            || r.starts_with("/api/v1/projects/{p}/workflows") =>
         {
             return Scope::Patients;
         }
