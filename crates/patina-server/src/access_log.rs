@@ -226,6 +226,7 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/projects"
         | "/api/v1/studies"
         | "/api/v1/users"
+        | "/api/v1/people"
         | "/api/v1/groups"
         | "/api/v1/groups/{id}/members"
         | "/api/v1/server"
