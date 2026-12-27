@@ -1060,7 +1060,7 @@ impl ProjectStore for Project {
 
     async fn query_slides(&self, project: &ProjectId, query: &SlideQuery) -> Result<Vec<Slide>> {
         self.is_mine(project)?;
-        if query.filter.notes_to_review {
+        if query.filter.about_notes() {
             // Few slides have notes, and My work asks this of every project.
             let noted = self.here().and("noted", true);
             if self.docs.count::<SlideDoc>(noted.clone()).await? == 0 {

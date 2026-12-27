@@ -3742,17 +3742,53 @@ pub(crate) async fn change_notes(
     if by_agent {
         on_slide(&st, &h, &s, &op).await?;
     }
+    let mut op = op;
+    if let patina_core::notes::Op::Post(post) = &mut op {
+        may_be_mentioned(&st, &p, &mut post.mentions).await?;
+    }
     let applied = set
         .apply(op, &who, Some(db::now()))
         .map_err(ApiError::bad)?;
     let json = set.encode();
     h.store.save_notes(&pid, &s, Some(json.clone())).await?;
+    st.db
+        .slide_changed(&p, &s, c.user.id, db::Changed::Note)
+        .await?;
     st.notify_changed(&p, &s, json!({ "what": "notes", "rev": set.rev }))
         .await;
     Ok(Json(json!({
         "applied": applied,
         "notes": serde_json::from_str::<Value>(&json).map_err(ApiError::internal)?,
     })))
+}
+
+/// Give the people a note mentions their names, and refuse anyone who could
+/// not open the project to read it.
+async fn may_be_mentioned(
+    st: &Server,
+    p: &str,
+    mentions: &mut [patina_core::notes::Mention],
+) -> ApiResult<()> {
+    if mentions.len() > patina_core::notes::MAX_MENTIONS {
+        return Err(ApiError::bad(format!(
+            "mentions: at most {} people",
+            patina_core::notes::MAX_MENTIONS
+        )));
+    }
+    for m in mentions {
+        // The same answer for no such person, so names can't be guessed.
+        let cannot = || {
+            ApiError::bad(format!(
+                "{} can't open this project; share it with them first",
+                m.login
+            ))
+        };
+        let user = st.db.user_by_login(&m.login).await.map_err(|_| cannot())?;
+        st.visible(&user, p).await.map_err(|_| cannot())?;
+        m.name = crate::shares::Person::from(&user).name().to_owned();
+        m.login = user.login;
+    }
+    Ok(())
 }
 
 /// Refuse a note whose place lies wholly off the slide, which nobody could
@@ -4112,6 +4148,11 @@ pub(crate) async fn save_annotations(
     if let Some(bytes) = usage {
         st.db
             .set_annotation_usage(&c.user.login, &p, &s, bytes)
+            .await?;
+    }
+    if changes.added + changes.changed + changes.deleted > 0 {
+        st.db
+            .slide_changed(&p, &s, c.user.id, db::Changed::Annotation)
             .await?;
     }
     st.audit(
@@ -4867,6 +4908,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::workflows::routes())
         .merge(crate::figures::routes())
         .merge(crate::shares::routes())
+        .merge(crate::news::routes())
         .merge(crate::findings::routes())
         .merge(crate::regions::routes())
         .merge(crate::dicomweb::routes())

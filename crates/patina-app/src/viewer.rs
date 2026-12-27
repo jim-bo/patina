@@ -395,7 +395,7 @@ fn merge_and_save(
     ))?;
     absorb(annotations, &open.saved_features, &fc).map_err(unread)?;
     open.revision = rev;
-    open.saved_generation = annotations.generation();
+    open.saved_generation = annotations.edits();
     open.saved_features = features_of(annotations);
     let plural = |n: usize| if n == 1 { "" } else { "s" };
     let mut note = "Annotations were also saved elsewhere; merged and saved both".to_owned();
@@ -2191,7 +2191,7 @@ impl State {
             return;
         };
         let Some(s) = &mut self.slide else { return };
-        let generation = s.annotations.generation();
+        let generation = s.annotations.edits();
         let Some((seen, base)) = &self.ann_baseline else {
             self.ann_baseline = Some((generation, s.annotations.all().to_vec()));
             return;
@@ -2233,7 +2233,7 @@ impl State {
                 s.annotations.select(&selected);
                 // The baseline may hold changes not saved yet, so the
                 // next autosave writes it.
-                self.ann_baseline = Some((s.annotations.generation(), base));
+                self.ann_baseline = Some((s.annotations.edits(), base));
                 self.notice = Some(Notice::error(why));
             }
             None => self.ann_baseline = Some((generation, current.to_vec())),
@@ -2321,7 +2321,7 @@ impl State {
             if open.slide != slide || rev <= open.revision {
                 return;
             }
-            if s.annotations.generation() != open.saved_generation {
+            if s.annotations.edits() != open.saved_generation {
                 // Unsaved edits here: the save meets the conflict and merges.
                 open.retry_at = None;
                 self.project_autosave(f64::INFINITY, true);
@@ -2340,7 +2340,7 @@ impl State {
                 return;
             }
             open.revision = stored.revision;
-            open.saved_generation = s.annotations.generation();
+            open.saved_generation = s.annotations.edits();
             open.saved_features = features_of(&s.annotations);
             let after = s.annotations.all().len();
             self.ann_baseline = None;
@@ -2436,7 +2436,7 @@ impl State {
         let (p, s) = (self.project.as_ref()?, self.slide.as_ref()?);
         let open = p.open.as_ref()?;
         let conflicts = patina_core::geojson::conflicts(&s.annotations);
-        let refused = open.refused_generation == Some(s.annotations.generation());
+        let refused = open.refused_generation == Some(s.annotations.edits());
         let waiting = if open.retry_at.is_some() || refused {
             changed_count(&open.saved_features, &features_of(&s.annotations))
         } else {
@@ -2537,7 +2537,7 @@ impl State {
         if !force && open.retry_at.is_some_and(|t| clock < t) {
             return;
         }
-        let generation = s.annotations.generation();
+        let generation = s.annotations.edits();
         // What the server refused is sent again after the next change, or
         // when made to save now.
         let waits = !force && open.refused_generation == Some(generation);
@@ -4081,7 +4081,7 @@ impl Viewer for State {
             Ok(None) | Err(patina_core::PatinaError::Unsupported(_)) => {}
             Err(e) => s.notes.unsaved = Some(format!("Could not read this slide's notes: {e}")),
         }
-        let generation = s.annotations.generation();
+        let generation = s.annotations.edits();
         let saved_detections = s.detections.generation();
         s.annotations_unread = unread;
         if unread {
@@ -4267,7 +4267,7 @@ impl Viewer for State {
                 || a.id.starts_with("qc-")
                 || a.id.starts_with("wf-")
         };
-        let clean = s.annotations.generation() == open.saved_generation;
+        let clean = s.annotations.edits() == open.saved_generation;
         let old: Vec<String> = s
             .annotations
             .all()
@@ -4301,7 +4301,7 @@ impl Viewer for State {
         }
         open.revision = saved.revision;
         if clean {
-            open.saved_generation = s.annotations.generation();
+            open.saved_generation = s.annotations.edits();
         }
     }
 

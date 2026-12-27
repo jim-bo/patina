@@ -16,10 +16,11 @@ export class SignInNeeded extends ApiError {}
 
 const CSRF = { "x-patina-csrf": "1" };
 
-export async function api(path, { method = "GET", body } = {}) {
+export async function api(path, { method = "GET", body, keepalive } = {}) {
   const r = await fetch(`/api/v1${path}`, {
     method,
     credentials: "same-origin",
+    keepalive,
     headers: { ...CSRF, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });

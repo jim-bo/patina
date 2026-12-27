@@ -10,8 +10,8 @@ other either.
 | Step | What people can do | Status |
 | --- | --- | --- |
 | 1. Share a project | Share with a person or a group to view, annotate or edit; copy a link to a project or an exact view; ask for access; a group's owners manage its people | Built in the browser ([how it works](../docs/server.md#sharing-one-project)). Not in the Mac app |
-| 2. Talk on the slide | Reply to a note, mention someone, resolve it; see what is new since the last visit | Next |
-| 3. Whose work is whose | Colour annotations by person, read independently, show where two people differ | Agreed |
+| 2. Talk on the slide | Reply to a note, mention someone, resolve it; see what is new since the last visit | Built in the browser ([how it works](../docs/notes.md#talking-about-a-slide)). The Mac app only shows replies |
+| 3. Whose work is whose | Colour annotations by person, read independently, show where two people differ | Next |
 | 4. Be there together | See who is on the slide and where they point, follow them; agents in the same row, marked as AI | Agreed |
 
 Left out on purpose: links that work without signing in, a general chat,

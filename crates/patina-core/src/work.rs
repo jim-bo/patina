@@ -752,12 +752,18 @@ pub struct MyWork {
     /// ([`notes_items`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<NotesItem>,
+    /// Notes that mention this person and wait for their answer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<MentionItem>,
 }
 
 impl MyWork {
     /// Nothing to show.
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.tasks.is_empty() && self.notes.is_empty()
+        self.items.is_empty()
+            && self.tasks.is_empty()
+            && self.notes.is_empty()
+            && self.mentions.is_empty()
     }
 }
 
@@ -774,6 +780,55 @@ pub struct NotesItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub case: Option<String>,
     pub notes: crate::notes::Tally,
+}
+
+/// A note that mentions the person, who has not answered it yet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MentionItem {
+    pub project: String,
+    pub project_name: String,
+    pub slide: String,
+    pub slide_name: String,
+    /// The slide's case, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub case: Option<String>,
+    /// The note, and the one that starts its thread (the same when it is not
+    /// a reply).
+    pub note: String,
+    pub thread: String,
+    /// Who wrote it.
+    pub by: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+}
+
+/// The notes of `slide` that mention `login` and wait for them.
+pub fn mention_items(
+    login: &str,
+    project: &str,
+    project_name: &str,
+    slide: &Slide,
+    set: &crate::notes::NoteSet,
+) -> Vec<MentionItem> {
+    set.waiting_for(login)
+        .into_iter()
+        .map(|n| MentionItem {
+            project: project.to_owned(),
+            project_name: project_name.to_owned(),
+            slide: slide.id.clone(),
+            slide_name: slide.name.clone(),
+            case: slide.value(CASE_KEY).map(str::to_owned),
+            note: n.id.clone(),
+            thread: set
+                .thread_of(&n.id)
+                .map_or_else(|| n.id.clone(), |t| t.id.clone()),
+            by: n.author.clone(),
+            text: n.text.clone(),
+            at: n.created.clone(),
+        })
+        .collect()
 }
 
 /// `slides` whose agent notes wait for a person. With `login`, only those
@@ -898,6 +953,7 @@ pub fn my_work(login: &str, mut items: Vec<WorkItem>) -> MyWork {
         items,
         tasks: Vec::new(),
         notes: Vec::new(),
+        mentions: Vec::new(),
     }
 }
 

@@ -2067,7 +2067,7 @@ impl ProjectStore for LocalStore {
         let w = self.within(project)?;
         // Few slides have agent notes: with only those asked for (My work
         // does, for every project), the others need not be read.
-        if query.filter.notes_to_review {
+        if query.filter.about_notes() {
             let ids: Vec<i64> = self.with(|c| {
                 c.prepare("SELECT slide_id FROM note_set LIMIT 101")?
                     .query_map([], |r| r.get(0))?

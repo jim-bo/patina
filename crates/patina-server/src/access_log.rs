@@ -226,7 +226,9 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/movements"
         | "/api/v1/access-log"
         | "/api/v1/access-log/verify" => log("log.read", Nothing),
-        "/home" | "/api/v1/home" | "/api/v1/my-work" => log("home.browse", Nothing),
+        "/home" | "/api/v1/home" | "/api/v1/my-work" | "/api/v1/news" => {
+            log("home.browse", Nothing)
+        }
         // Names of projects and studies, accounts, jobs, settings, public
         // datasets, pages and scripts.
         "/api/v1/projects/{p}/access"

@@ -1,4 +1,28 @@
-# Agent notes
+# Notes
+
+People write notes on a slide, and so can agents. This page starts with people; the rest is about
+agents.
+
+## Talking about a slide
+
+On a Patina server, in the browser, the notes are under **Review**:
+
+- **Add note** keeps what you write with the selected annotations or the part of the slide in view.
+  Everyone who can open the project can read it.
+- **Reply** answers a note, one from an agent too. Replies stay under the note they answer.
+- **@** and a name mentions someone who can open the project. The note waits under **Mentions** in
+  their **Work**, which opens the slide at the note. It goes from there when they reply or someone
+  resolves it. No e-mail is sent. An agent can't mention people.
+- **Resolve** closes a note: it folds away. Anyone who can annotate can resolve it and **Reopen** it,
+  and a person's reply opens it again.
+- **New** marks what other people wrote or drew since you last had the slide open. The project's card
+  and the slide say whose it is: "New from Ann Archer". Until you have opened a slide of a project,
+  nothing in it is marked.
+
+The Mac app shows replies and resolved notes, but can only answer an agent's questions, and shows
+neither mentions nor what is new.
+
+## Agent notes
 
 An AI agent that reads a slide through Patina's MCP tools can post what it sees **into Patina**,
 not only into its own chat. The person watching the window sees the notes arrive live in the
@@ -93,6 +117,9 @@ On a server project, notes are stored on the server and changed one at a time, s
   window carries the agent's name and the account it acts for; a person's carries their name.
   The server applies the same rules as the app: only a person reviews findings, an agent
   changes only its own notes, and not once they are reviewed.
+- **Mentions and resolving.** `mentions` in a post (`[{"login": ...}]`) must be people who can open
+  the project; `{"op": "resolve", "id": ..., "resolved": true}` closes a thread. Both are a person's
+  to do.
 - **Who may.** Anyone who can see the project can read its notes; posting, replying and
   reviewing need the right to annotate.
 - **Live.** After each change the server tells the open desktop windows of everyone who can see
@@ -118,6 +145,7 @@ Every tool acts on the open slide. Coordinates are level-0 slide pixels.
 | `notes_ask` | Post a question (`text`, `options`, `anchor`) and wait up to `timeout` seconds (default 50, at most 100) for the person's answer. Returns `answer` (`null` if none yet) and `rev` |
 | `notes_wait` | Wait up to `timeout` seconds for the person to reply or ask, review one of your findings, or pause, resume or stop you. Returns what changed and `rev`, to pass as `since` next time; `timed_out` when nothing did |
 | `notes_review` | Accept, `amend` (with `text`, `class`, `anchor`), reject, `promote` (make an annotation) or `clear` a finding. A person only; an agent's call is refused |
+| `notes_resolve` | Close the thread a note starts, or open it again (`resolved: false`). A person only |
 | `notes_report` | The slide's notes as a markdown report |
 | `notes_control` | Pause, resume or stop an agent session. A person only |
 | `notes_follow`, `notes_trail` | Follow on or off (a person only); show the trail |

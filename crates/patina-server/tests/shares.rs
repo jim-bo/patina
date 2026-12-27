@@ -424,3 +424,69 @@ fn servers_for_patient_data_or_the_public_keep_it_inside_unless_told() {
     };
     assert_eq!(with(&told), Sharing::Anyone);
 }
+
+#[test]
+fn a_mention_waits_in_the_work_of_who_can_open_the_project() {
+    let t = start(|_| {});
+    let slides = format!("/projects/{}/slides", t.p);
+    let (code, made) = t.call(
+        "alice",
+        "POST",
+        &slides,
+        json!({ "name": "A1", "uri": "patina:demo" }),
+    );
+    assert_eq!(code, 200, "{made}");
+    let slide = format!("{slides}/{}", made["id"].as_str().unwrap());
+    let notes = format!("{slide}/notes");
+    let ask = |who: &str| {
+        json!({
+            "op": "post", "text": "@Carol Example is this necrosis?",
+            "mentions": [{ "login": who }],
+        })
+    };
+    // Whoever couldn't read it can't be mentioned, whether or not they exist.
+    for who in ["carol", "nobody"] {
+        let (code, why) = t.call("alice", "POST", &notes, ask(who));
+        assert_eq!(code, 400, "{why}");
+        assert!(why.to_string().contains("can't open this project"), "{why}");
+    }
+    let share = json!({ "user": "carol", "level": "read-annotate" });
+    let to = format!("/projects/{}/shares", t.p);
+    assert_eq!(t.call("alice", "PUT", &to, share).0, 200);
+    let (code, made) = t.call("alice", "POST", &notes, ask("carol"));
+    assert_eq!(code, 200, "{made}");
+    let note = &made["notes"]["notes"][0];
+    assert_eq!(note["mentions"][0]["name"], "Carol Example", "{note}");
+
+    let (_, work) = t.call("carol", "GET", "/my-work", Value::Null);
+    let m = &work["mentions"][0];
+    assert_eq!(m["by"], "Alice Example", "{work}");
+    assert_eq!((&m["slide_name"], &m["note"]), (&json!("A1"), &note["id"]));
+    // Nothing for anyone else, and alice's is not agent work.
+    for who in ["alice", "bob", "pi"] {
+        let (_, work) = t.call(who, "GET", "/my-work", Value::Null);
+        assert!(work["mentions"].is_null() && work["notes"].is_null());
+    }
+
+    let answer = json!({ "op": "post", "text": "Yes", "reply_to": note["id"] });
+    assert_eq!(t.call("carol", "POST", &notes, answer).0, 200);
+    let (_, work) = t.call("carol", "GET", "/my-work", Value::Null);
+    assert!(work["mentions"].is_null(), "{work}");
+
+    // Alice has not had the slide open, so nothing is marked new yet.
+    let news = |who: &str| t.call(who, "GET", "/news", Value::Null).1["projects"].clone();
+    assert_eq!(news("alice"), json!({}));
+    let (code, opened) = t.call("alice", "POST", &format!("{slide}/opened"), Value::Null);
+    assert_eq!((code, &opened["before"]), (200, &Value::Null));
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let more = json!({ "op": "post", "text": "And here", "reply_to": note["id"] });
+    assert_eq!(t.call("carol", "POST", &notes, more).0, 200);
+    let new = news("alice");
+    let s = &new[&t.p].as_object().unwrap().values().next().unwrap();
+    assert_eq!(s["people"][0]["display_name"], "Carol Example", "{new}");
+    assert_eq!(s["what"], json!(["note"]));
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let left = format!("{slide}/left");
+    assert_eq!(t.call("alice", "POST", &left, Value::Null).0, 204);
+    assert_eq!(news("alice"), json!({}));
+}

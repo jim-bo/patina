@@ -922,6 +922,27 @@ fn a_save_elsewhere_shows_up_and_undo_stays_mine() {
     assert!(n.contains(&"alice's".to_owned()), "{n:?}");
 }
 
+/// Selecting an annotation changes nothing, so it saves nothing under the
+/// name of who only looked (issue 606).
+#[test]
+fn looking_at_someones_annotation_saves_nothing() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    run(&mut h, "objects.select", json!({ "ids": ["alice-1"] }));
+    // Longer than the autosave waits after a change.
+    let until = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+    while std::time::Instant::now() < until {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    run(&mut h, "objects.select", json!({ "ids": [] }));
+    run(&mut h, "project.close", json!({}));
+    let set = pollster::block_on(lab.alice.load_annotations(&lab.project, &lab.slide)).unwrap();
+    assert_eq!(set.revision, 1, "only alice's own save");
+}
+
 /// A shape changed here and elsewhere at once keeps both versions,
 /// marked as a conflict until one is deleted.
 #[test]

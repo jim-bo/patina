@@ -4,6 +4,7 @@
   import { untrack } from "svelte";
   import { route } from "../lib/router.svelte.js";
   import { places, loadWork } from "../lib/places.svelte.js";
+  import { loadNews } from "../lib/news.svelte.js";
   import { loadCatalog } from "../lib/catalog.svelte.js";
   import { publicSite, saysViewOnly } from "../lib/session.svelte.js";
   import { api } from "../lib/api.js";
@@ -16,9 +17,15 @@
     if (publicSite()) docs = "/docs/";
     else api("/home").then((h) => (docs = h.help?.docs ?? null)).catch(() => {});
   });
-  // Work's number, again whenever the person goes from place to place.
+  // Work's number and what is new, again whenever the person goes from place
+  // to place, and each minute while they look at the page.
+  const refresh = () => (loadWork(), loadNews());
   $effect(() => {
-    if (route.name) untrack(loadWork);
+    if (route.name) untrack(refresh);
+  });
+  $effect(() => {
+    const t = setInterval(() => document.hidden || refresh(), 60000);
+    return () => clearInterval(t);
   });
 </script>
 

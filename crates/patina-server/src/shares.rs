@@ -75,6 +75,15 @@ pub struct Person {
     pub display_name: String,
 }
 
+impl Person {
+    /// What to call them: their display name, or the login without one.
+    pub fn name(&self) -> &str {
+        Some(self.display_name.trim())
+            .filter(|n| !n.is_empty())
+            .unwrap_or(&self.login)
+    }
+}
+
 impl From<&User> for Person {
     fn from(u: &User) -> Self {
         Self {

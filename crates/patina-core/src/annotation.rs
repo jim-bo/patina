@@ -575,8 +575,11 @@ pub struct Annotations {
     selected: Vec<String>,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
-    /// Bumped on every change, so views know when to redraw or save.
+    /// Bumped on every change and selection, so views know when to redraw.
     generation: u64,
+    /// Bumped on every change but not on selecting, so a store knows when
+    /// to save.
+    edits: u64,
     rng: u64,
 }
 
@@ -597,6 +600,7 @@ impl Annotations {
             undo: Vec::new(),
             redo: Vec::new(),
             generation: 0,
+            edits: 0,
             rng: seed | 1,
         }
     }
@@ -657,8 +661,20 @@ impl Annotations {
         self.classes.iter().find(|c| c.name == name)
     }
 
+    /// Goes up with every change and every selection: draw again.
     pub fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// Goes up with every change to the annotations or classes, and not with
+    /// the selection: something is there to save.
+    pub fn edits(&self) -> u64 {
+        self.edits
+    }
+
+    fn edited(&mut self) {
+        self.generation += 1;
+        self.edits += 1;
     }
 
     // ---- selection (not undoable, like QuPath) ----
@@ -801,7 +817,7 @@ impl Annotations {
             }
             self.redo.clear();
             self.prune_selection();
-            self.generation += 1;
+            self.edited();
         }
         r
     }
@@ -834,7 +850,7 @@ impl Annotations {
         self.selected.clear();
         self.undo.clear();
         self.redo.clear();
-        self.generation += 1;
+        self.edited();
     }
 
     /// Take in `items` saved elsewhere without losing this session's undo
@@ -876,7 +892,7 @@ impl Annotations {
         }
         self.items = items;
         self.prune_selection();
-        self.generation += 1;
+        self.edited();
     }
 
     /// Remove the property `key` from these annotations, here and in every
@@ -893,7 +909,7 @@ impl Annotations {
             }
         }
         if n > 0 {
-            self.generation += 1;
+            self.edited();
         }
         n
     }
@@ -910,7 +926,7 @@ impl Annotations {
         {
             a.extra.insert(key.to_owned(), value.clone());
         }
-        self.generation += 1;
+        self.edited();
     }
 
     /// Add many annotations as one undo step, adding unknown classes to the
@@ -1014,7 +1030,7 @@ impl Annotations {
         };
         self.redo.push(now);
         self.prune_selection();
-        self.generation += 1;
+        self.edited();
         Some(label)
     }
 
@@ -1030,7 +1046,7 @@ impl Annotations {
         };
         self.undo.push(now);
         self.prune_selection();
-        self.generation += 1;
+        self.edited();
         Some(label)
     }
 
@@ -1141,6 +1157,27 @@ mod tests {
 
     fn set() -> Annotations {
         Annotations::new(42)
+    }
+
+    #[test]
+    fn selecting_is_not_an_edit() {
+        let mut a = Annotations::new(1);
+        let id = a.add(Annotation::new(
+            String::new(),
+            Shape::Rectangle {
+                x: 0.0,
+                y: 0.0,
+                w: 1.0,
+                h: 1.0,
+            },
+        ));
+        let (drawn, edits) = (a.generation(), a.edits());
+        a.select(std::slice::from_ref(&id));
+        a.toggle_selected(&id);
+        a.select_all();
+        a.clear_selection();
+        assert!(a.generation() > drawn, "drawn again");
+        assert_eq!(a.edits(), edits, "nothing to save");
     }
 
     #[test]

@@ -90,6 +90,8 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::server::add_slide,
         crate::server::get_slide,
         crate::home::opened,
+        crate::news::news,
+        crate::news::left,
         crate::analysis::list_jobs,
         crate::analysis::get_job,
         crate::analysis::cancel_job,

@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::{Path as UrlPath, State};
-use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::Action;
@@ -169,6 +168,14 @@ pub(crate) async fn home(
     Ok(Json(summary(&st, &c.user, &origin).await?))
 }
 
+/// What the viewer is told on opening a slide.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct Opened {
+    /// When you last had it open before now, to mark what is new since;
+    /// `null` the first time.
+    pub before: Option<String>,
+}
+
 /// `POST /api/v1/projects/{p}/slides/{s}/opened`: the viewer opened the
 /// slide. Anyone who may see the project may say so.
 #[utoipa::path(
@@ -177,17 +184,18 @@ pub(crate) async fn home(
     tag = "home",
     summary = "The viewer opened this slide (for Continue and Recent slides)",
     params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
-    responses((status = 204, description = "Recorded"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+    responses((status = 200, description = "Recorded", body = Opened), (status = 401, description = "Not signed in", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
 pub(crate) async fn opened(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
-) -> ApiResult<StatusCode> {
+) -> ApiResult<Json<Opened>> {
     let (_, _, h) = st.visible(&c.user, &p).await?;
     h.store.get_slide(&h.id, &s).await?;
     st.db.record_open(c.user.id, &p, &s).await?;
-    Ok(StatusCode::NO_CONTENT)
+    let before = st.db.slide_opened(c.user.id, &p, &s).await?;
+    Ok(Json(Opened { before }))
 }
 
 pub fn routes(server: Arc<Server>) -> Router {

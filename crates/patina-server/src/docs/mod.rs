@@ -36,6 +36,7 @@ mod jobs;
 pub mod memory;
 #[cfg(feature = "firestore")]
 pub mod mongo;
+mod news;
 #[cfg(feature = "postgres")]
 pub mod postgres;
 mod reviews;
@@ -239,10 +240,13 @@ pub const INDEXES: &[(&str, &[&str])] = &[
     ("slide", &["project", "noted"]),
     ("slide", &["project", "seq"]),
     ("slide", &["tags"]),
+    ("slide_change", &["project"]),
     ("slide_flag", &["project"]),
     ("slide_pairs", &["of"]),
     ("slide_pairs", &["project", "source"]),
     ("slide_view", &["of", "seq"]),
+    ("slide_visits", &["project"]),
+    ("slide_visits", &["user"]),
     ("study", &["seq"]),
     ("study_read", &["study"]),
     ("study_read_revision", &["study"]),

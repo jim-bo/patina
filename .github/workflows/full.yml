@@ -392,6 +392,10 @@ jobs:
       - name: Sharing in the browser
         if: matrix.part == 'app and browser'
         run: timeout 300 node e2e/shell/sharing.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
+      # Notes between two people: mentions, replies, Work, what is new.
+      - name: Talking on a slide in the browser
+        if: matrix.part == 'app and browser'
+        run: timeout 300 node e2e/shell/talk.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
       # The view-only site (patina.bio) as deployed: a published snapshot,
       # the Worker, and /app/ laid out by deploy/cloudflare/scripts/app.sh,
       # at laptop and phone sizes.

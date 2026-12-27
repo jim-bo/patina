@@ -233,20 +233,24 @@ pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResul
     }
     let mut out = work::my_work(me, items);
     out.tasks = tasks;
-    out.notes = notes_for(st, user).await;
+    (out.notes, out.mentions) = notes_for(st, user).await;
     Ok(out)
 }
 
-/// Slides whose agent notes, written for `user`, wait for them: in every
-/// project they can see (Phase 15).
-async fn notes_for(st: &Server, user: &crate::db::User) -> Vec<work::NotesItem> {
+/// Slides whose agent notes, written for `user`, wait for them, and the
+/// notes that mention them: in every project they can see (Phase 15).
+async fn notes_for(
+    st: &Server,
+    user: &crate::db::User,
+) -> (Vec<work::NotesItem>, Vec<work::MentionItem>) {
     let mut out = Vec::new();
+    let mut mentions = Vec::new();
     let Ok(rows) = st.db.projects().await else {
-        return out;
+        return (out, mentions);
     };
     let q = SlideQuery {
         filter: patina_core::project::SlideFilter {
-            notes_to_review: true,
+            notes_for: Some(user.login.clone()),
             ..Default::default()
         },
         ..Default::default()
@@ -275,8 +279,18 @@ async fn notes_for(st: &Server, user: &crate::db::User) -> Vec<work::NotesItem> 
             &name,
             &slides,
         ));
+        for s in &slides {
+            if s.notes.mentioned.contains(&user.login)
+                && let Ok(Some(json)) = h.store.load_notes(&p_id(&h), &s.id).await
+                && let Ok(set) = patina_core::notes::NoteSet::decode(&json)
+            {
+                mentions.extend(work::mention_items(&user.login, &row.uuid, &name, s, &set));
+            }
+        }
     }
-    out
+    // The latest first, whichever project it is in.
+    mentions.sort_by(|a, b| b.at.cmp(&a.at));
+    (out, mentions)
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]

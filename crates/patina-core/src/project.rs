@@ -719,6 +719,10 @@ pub struct SlideFilter {
     /// Only slides with agent findings to review or questions to answer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub notes_to_review: bool,
+    /// Only slides whose notes wait for this login: a mention, or an agent's
+    /// finding or question when the agent acted for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_for: Option<String>,
 }
 
 impl SlideFilter {
@@ -740,6 +744,7 @@ impl SlideFilter {
                 .all(|t| s.tags.iter().any(|x| x.eq_ignore_ascii_case(t)))
             && self.metadata.iter().all(|c| c.matches(s))
             && (!self.notes_to_review || s.notes.to_review())
+            && self.notes_for.as_ref().is_none_or(|l| s.notes.waits_for(l))
     }
 
     /// True when nothing narrows the scope's slides.
@@ -747,7 +752,12 @@ impl SlideFilter {
         self.name.as_ref().is_none_or(String::is_empty)
             && self.tags.is_empty()
             && self.metadata.is_empty()
-            && !self.notes_to_review
+            && !self.about_notes()
+    }
+
+    /// Only slides with notes can pass, so a store need not read the others.
+    pub fn about_notes(&self) -> bool {
+        self.notes_to_review || self.notes_for.is_some()
     }
 }
 

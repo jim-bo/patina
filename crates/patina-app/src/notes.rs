@@ -344,6 +344,21 @@ fn post<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String>
             .collect::<Result<_, _>>()?,
         _ => return Err("evidence must be an array of action-log seq numbers".into()),
     };
+    // Who they are by name comes from the slide's server.
+    let mentions = match &args["mentions"] {
+        Value::Null => Vec::new(),
+        Value::Array(a) => a
+            .iter()
+            .map(|o| {
+                let login = o.as_str().ok_or("mentions: logins")?.to_owned();
+                Ok(notes::Mention {
+                    name: login.clone(),
+                    login,
+                })
+            })
+            .collect::<Result<_, &str>>()?,
+        _ => return Err("mentions must be an array of logins".into()),
+    };
     let p = Post {
         session: opt_str(args, "session")?,
         kind,
@@ -354,6 +369,7 @@ fn post<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String>
         options,
         evidence,
         reply_to: opt_str(args, "reply_to")?,
+        mentions,
     };
     let agent = !h.by_person();
     let (made, warn) = change(h, Op::Post(p))?;
@@ -574,6 +590,26 @@ fn review<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Strin
     let mpp = mpp(h);
     let n = h.notes_ref().ok_or("no slide open")?;
     let note = n.set.note(&id).expect("just reviewed");
+    Ok(with_warning(notes::note_json(&n.set, note, mpp), warn))
+}
+
+/// Close the thread a note starts, or open it again.
+fn resolve<H: NotesHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, String> {
+    if !h.by_person() {
+        return Err("only a person resolves a note: ask them to in the Notes panel".into());
+    }
+    let id = opt_str(args, "id")?.ok_or("id: the note")?;
+    let resolved = args["resolved"].as_bool().unwrap_or(true);
+    let (_, warn) = change(
+        h,
+        Op::Resolve {
+            id: id.clone(),
+            resolved,
+        },
+    )?;
+    let mpp = mpp(h);
+    let n = h.notes_ref().ok_or("no slide open")?;
+    let note = n.set.note(&id).expect("just resolved");
     Ok(with_warning(notes::note_json(&n.set, note, mpp), warn))
 }
 
@@ -901,6 +937,7 @@ pub fn run<H: NotesHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<V
         "focus" => focus(h, args),
         "end" => end(h, args),
         "review" => review(h, args),
+        "resolve" => resolve(h, args),
         "report" => Ok(json!({ "markdown": report(h)? })),
         "export" => export(h, args),
         "import" => import(h, args),
@@ -1190,6 +1227,7 @@ impl Extension for NotesCommands {
                 "options": {"type": "array", "items": {"type": "string"}, "description": "For a question: up to 8 answers the person can pick."},
                 "evidence": {"type": "array", "items": {"type": "integer"}, "description": "seq numbers from state.action-log whose results back this note, so numbers come from tools."},
                 "reply_to": {"type": "string", "description": "The note this answers."},
+                "mentions": {"type": "array", "items": {"type": "string"}, "description": "On a server, the logins of people this is meant for: it waits in their Work until they answer. A person only."},
                 "session": {"type": "string", "description": "Your session; default your latest live one on this slide."}
             }),
             &["text"],
@@ -1261,6 +1299,17 @@ impl Extension for NotesCommands {
             &["id", "decision"],
             false,
             "Accept, amend, reject or make an annotation of an agent's finding (a person only).",
+        );
+        add(
+            "notes.resolve",
+            "Resolve a note",
+            json!({
+                "id": {"type": "string", "description": "The note that starts the thread."},
+                "resolved": {"type": "boolean", "description": "false opens it again. Default true."}
+            }),
+            &["id"],
+            false,
+            "Close the thread a note starts, or open it again (a person only). Nobody it mentions is waited for any more. A reply opens it again.",
         );
         add(
             "notes.report",
@@ -1725,7 +1774,18 @@ fn note_card(
                     ui.label(&r.text);
                 });
             }
-            if note.kind == Kind::Question {
+            if let Some(r) = &note.resolved {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(format!("Resolved by {}", r.by))
+                            .small()
+                            .weak(),
+                    );
+                    if ui.small_button("Reopen").clicked() {
+                        pending.push(("notes.resolve", json!({"id": note.id, "resolved": false})));
+                    }
+                });
+            } else if note.kind == Kind::Question {
                 if !note.options.is_empty() {
                     ui.horizontal_wrapped(|ui| {
                         for o in &note.options {

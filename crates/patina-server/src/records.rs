@@ -48,6 +48,7 @@ pub trait Records:
     + FindingRecords
     + GuestRecords
     + ImageRecords
+    + NewsRecords
     + ShareRecords
     + StudyRecords
     + ViewRecords
@@ -63,6 +64,7 @@ impl<T> Records for T where
         + FindingRecords
         + GuestRecords
         + ImageRecords
+        + NewsRecords
         + ShareRecords
         + StudyRecords
         + ViewRecords
@@ -548,6 +550,30 @@ pub trait ShareRecords: Send + Sync {
     /// How many requests each project has open; projects with none are left
     /// out.
     async fn access_requests(&self) -> Result<HashMap<String, usize>>;
+}
+
+/// Who changed what on each slide, and when each person last had it open.
+#[async_trait]
+pub trait NewsRecords: Send + Sync {
+    /// `user`, or an agent acting for them, changed something on a slide now.
+    async fn slide_changed(
+        &self,
+        project: &str,
+        slide: &str,
+        user: i64,
+        what: Changed,
+    ) -> Result<()>;
+
+    /// `user` opened a slide now. Returns when they last had it open
+    /// before; `None` the first time.
+    async fn slide_opened(&self, user: i64, project: &str, slide: &str) -> Result<Option<String>>;
+
+    /// `user` has a slide they opened no longer in front of them.
+    async fn slide_left(&self, user: i64, project: &str, slide: &str) -> Result<()>;
+
+    /// By project, others' changes since `user` last had each slide open,
+    /// the latest first; only in projects where they have opened a slide.
+    async fn news(&self, user: i64) -> Result<HashMap<String, Vec<NewsRow>>>;
 }
 
 /// Reader studies and their reads.

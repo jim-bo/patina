@@ -47,6 +47,7 @@
   import { flip, remember, next, sideBySide, dropped } from "../lib/flip.svelte.js";
   import { inCatalog } from "../lib/catalog.svelte.js";
   import ViewOnlyWhy from "../parts/ViewOnlyWhy.svelte";
+  import { onScreen, offScreen } from "../lib/news.svelte.js";
   import { places } from "../lib/places.svelte.js";
   import Tour from "../parts/Tour.svelte";
   import { tour, isGuide } from "../lib/tour.svelte.js";
@@ -109,7 +110,7 @@
   // Start the wasm on first visit, then follow the address bar.
   $effect(() => {
     if (route.name !== "viewer" || !canvas) return;
-    const at = { project: route.project, slide: route.slide, view: route.view, scan: route.scan, series: route.series, slice: route.slice, window: route.window };
+    const at = { project: route.project, slide: route.slide, view: route.view, note: route.note, scan: route.scan, series: route.series, slice: route.slice, window: route.window };
     let left = false;
     opening = true;
     missing = null;
@@ -128,7 +129,8 @@
       if (left) return;
       await show({ project: at.project, slide: at.slide, view: at.view, scan });
       if (left) return;
-      if (at.slide) api(`/projects/${encodeURIComponent(at.project)}/slides/${encodeURIComponent(at.slide)}/opened`, { method: "POST" }).catch(() => {});
+      if (at.slide) onScreen(at.project, at.slide);
+      if (at.note) setTask("review");
       opening = false;
     })().catch(async (e) => {
       if (left) return;
@@ -139,6 +141,15 @@
       opening = false;
     });
     return () => (left = true);
+  });
+
+  // Leaving the slide, or the page: what others did meanwhile is seen.
+  $effect(() => {
+    if (route.name !== "viewer" || !route.slide) return;
+    const [project, slide] = [route.project, route.slide];
+    const hide = () => offScreen(project, slide);
+    addEventListener("pagehide", hide);
+    return () => (removeEventListener("pagehide", hide), untrack(hide));
   });
 
   $effect(() => {

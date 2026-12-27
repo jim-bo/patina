@@ -14,6 +14,7 @@
   import { arrived, coming, fill } from "../lib/adding.svelte.js";
   import * as o from "../lib/organise.svelte.js";
   import { sharing, sharingOn, loadSharing, faces } from "../lib/sharing.svelte.js";
+  import { newFrom, newWords } from "../lib/news.svelte.js";
   import AskAccess from "../parts/AskAccess.svelte";
   import Face from "../parts/Face.svelte";
   import Icon from "../parts/Icon.svelte";
@@ -134,7 +135,7 @@
     <a class={["tile", i.kind]} href={linkTo(id, i)}>
       <Picture image={i} />
       {#if scans}<span class="kind">{i.label}</span>{/if}
-      <span class="name">{i.name}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.join(", ")}</small>{/if}</span>
+      <span class="name">{i.name}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}</span>
     </a>
     {#if canOrganise && i.kind === "slide"}<label class="tick"><input type="checkbox" aria-label="Tick {i.name}" checked={ticked.includes(i.id)} onchange={() => tick(i)} /></label>{/if}
   </li>
@@ -292,6 +293,7 @@
   .more { font-size: 12px; color: var(--muted); padding-left: 12px; }
   .share em { min-width: 18px; padding: 0 5px; border-radius: 9px; background: #6ea8fe; color: #0b1626; font: 650 12px/18px system-ui; }
   @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .share { min-height: 44px; } .faces > :global(:nth-child(n + 3)) { display: none; } }
+  .new { color: #6ea8fe; font-weight: 600; }
   .tick { position: absolute; left: 0; top: 0; padding: 10px; cursor: pointer; }
   .tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
   .grid li { position: relative; }

@@ -5,6 +5,7 @@
   import { viewer } from "../lib/viewer.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
   import { route } from "../lib/router.svelte.js";
+  import { isNew } from "../lib/news.svelte.js";
   import Labels from "./Labels.svelte";
   let { done = () => {} } = $props();
   // The annotations as a GeoJSON file, which QuPath reads.
@@ -21,7 +22,7 @@
   <ul class="anns" aria-label="Annotations">
     {#each drawn() as f (f.id)}
       <li><button aria-pressed={sel.has(f.id)} onclick={(e) => { pick(f, { add: e.shiftKey || e.metaKey || e.ctrlKey }); done(); }}>
-        <i class="dot" style:background={classColor(featureClass(f))}></i><span>{featureName(f)}</span><small>{area(f)}</small></button></li>
+        <i class="dot" style:background={classColor(featureClass(f))}></i><span>{featureName(f)}</span>{#if isNew(f.properties?.patina?.created, f.properties?.patina?.author)}<small class="new">New</small>{/if}<small>{area(f)}</small></button></li>
     {/each}
   </ul>
   <button class="add" onclick={save}>Save as GeoJSON</button>

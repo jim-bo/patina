@@ -24,7 +24,7 @@ ready for patient data.
 | [Patient and sample data](../docs/reference/clinical.md) | You can see, compare and search the patients of several studies, with simple statistics | Tables can be imported and searched by command; no screen shows them yet | A summary, a patient list and a patient page, in the browser first |
 | [Google Cloud](google-cloud.md) | Patina runs on Google Cloud and costs little when idle | Design agreed and the first test passed; a whole server passed trials on Cloud Run with its records in Firestore, as one copy and as three; a script sets up a server for anyone to try, and ran once | [Settle what is left before real use](google-cloud.md#the-database) |
 | [On premise](on-premise.md) | An institution can run all of Patina on its own hardware, GPUs included | One site runs with Docker Compose, signs people in through Keycloak, and can keep its records in PostgreSQL | [A GPU image](on-premise.md#steps) |
-| [Working together](collaboration.md) | People share a project, talk on the slide and see whose work is whose, without an administrator's help | Sharing is built, in the browser | [Replies and mentions on the slide](collaboration.md#steps) |
+| [Working together](collaboration.md) | People share a project, talk on the slide and see whose work is whose, without an administrator's help | Sharing, replies and mentions are built, in the browser | [Whose work is whose](collaboration.md#steps) |
 | [Shared clusters](shared-clusters.md) | A server run by IT submits Slurm jobs that belong to the person who asked | A plan only. From your own computer it works, over SSH | [Ask one site's IT](shared-clusters.md#what-to-ask-it) |
 
 Work that belongs to no goal is in the

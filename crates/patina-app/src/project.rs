@@ -94,7 +94,7 @@ pub struct OpenEntry {
     pub slide: SlideId,
     /// The annotation revision last loaded or saved.
     pub revision: u64,
-    /// `Annotations::generation` when last saved.
+    /// `Annotations::edits` when last saved.
     pub saved_generation: u64,
     /// The features as last loaded or saved here, in this app's own GeoJSON
     /// form: the base for merging with a save made elsewhere.

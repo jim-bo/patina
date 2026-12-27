@@ -1,6 +1,6 @@
 <script>
-  // Work: the cases handed to the person in review workflows, what else
-  // waits for them, and agents' findings to look at. Each opens its slide.
+  // Work: notes that mention the person, the cases handed to them in review
+  // workflows, what else waits for them, and agents' findings to look at. Each opens its slide.
   import { href } from "../lib/router.svelte.js";
   import { work } from "../lib/places.svelte.js";
   let all = $state(false);
@@ -15,7 +15,7 @@
   const open = $derived((mine?.items ?? []).filter((i) => !done(i)));
   const finished = $derived((mine?.items ?? []).filter(done));
   const shown = $derived(all ? [...open, ...finished] : open);
-  const empty = $derived(mine && !mine.items.length && !mine.tasks?.length && !mine.notes?.length);
+  const empty = $derived(mine && !mine.items.length && !mine.tasks?.length && !mine.notes?.length && !mine.mentions?.length);
   const phi = $derived((mine?.items ?? []).some((i) => !i.template));
 
   const caseLink = (i) => {
@@ -26,6 +26,7 @@
     const at = new Date(`${d}T00:00:00`);
     return Number.isNaN(+at) ? d : at.toLocaleDateString(undefined, { dateStyle: "medium" });
   };
+  const when = (at) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
   const waits = (t) =>
     [t.proposed && `${t.proposed} finding${t.proposed === 1 ? "" : "s"} to review`, t.questions && `${t.questions} question${t.questions === 1 ? "" : "s"} to answer`].filter(Boolean).join(", ");
 </script>
@@ -46,8 +47,19 @@
   {:else if !mine}
     <p class="muted" role="status">Loading your work…</p>
   {:else if empty}
-    <p class="muted">Nothing is waiting for you. Cases that a review workflow hands you show here.</p>
+    <p class="muted">Nothing is waiting for you. Notes that mention you and cases that a review workflow hands you show here.</p>
   {:else}
+    {#if mine.mentions?.length}
+      <section aria-labelledby="mentions-h">
+        <h2 id="mentions-h">Mentions</h2>
+        <ul class="work">
+          {#each mine.mentions as m (`${m.project} ${m.slide} ${m.note}`)}
+            {@render row(href.note(m.project, m.slide, m.note), `${m.by}: ${m.text}`, [m.project_name, m.case, m.slide_name].filter(Boolean).join(" · "), when(m.at))}
+          {/each}
+        </ul>
+        <p class="muted small">A mention goes from here once you reply or someone resolves the note.</p>
+      </section>
+    {/if}
     {#if mine.items.length}
       <section aria-labelledby="cases-h">
         <h2 id="cases-h">Cases</h2>

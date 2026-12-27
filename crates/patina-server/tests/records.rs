@@ -299,6 +299,58 @@ async fn a_removed_project_takes_what_hangs_on_it(db: Db) {
     assert!(db.image_by_uri("/a.svs").await.unwrap().is_some());
 }
 
+async fn what_others_did_is_new_until_seen(db: Db) {
+    use patina_server::db::Changed::{Annotation, Note};
+    let (alice, _) = project(&db).await;
+    let bob = person(&db, "bob").await;
+    // The times are whole seconds.
+    let later = || tokio::time::sleep(std::time::Duration::from_millis(1100));
+
+    db.slide_changed("p1", "s1", alice.id, Note).await.unwrap();
+    assert!(db.news(bob.id).await.unwrap().is_empty(), "never there");
+    later().await;
+    // On the first visit there was none before it.
+    assert_eq!(db.slide_opened(bob.id, "p1", "s1").await.unwrap(), None);
+    assert!(db.news(bob.id).await.unwrap().is_empty(), "seen");
+
+    later().await;
+    for (slide, what) in [("s1", Note), ("s1", Annotation), ("s2", Annotation)] {
+        db.slide_changed("p1", slide, alice.id, what).await.unwrap();
+    }
+    db.slide_changed("p1", "s2", bob.id, Note).await.unwrap();
+    let new = &db.news(bob.id).await.unwrap()["p1"];
+    let all: Vec<_> = new
+        .iter()
+        .map(|n| (&*n.slide, &*n.login, &*n.what))
+        .collect();
+    let mut sorted = all.clone();
+    sorted.sort_unstable();
+    assert_eq!(
+        sorted,
+        [
+            ("s1", "alice", "annotation"),
+            ("s1", "alice", "note"),
+            ("s2", "alice", "annotation"),
+        ],
+        "not one's own"
+    );
+    assert!(db.news(alice.id).await.unwrap().is_empty(), "never there");
+
+    // Seen while it was open.
+    later().await;
+    db.slide_left(bob.id, "p1", "s1").await.unwrap();
+    let new = db.news(bob.id).await.unwrap();
+    assert!(new["p1"].iter().all(|n| n.slide == "s2"), "{new:?}");
+    let last = db.slide_opened(bob.id, "p1", "s1").await.unwrap();
+    assert!(last.unwrap() >= new["p1"][0].at, "when it was left");
+    // Leaving a slide never opened is no visit.
+    db.slide_left(alice.id, "p1", "s2").await.unwrap();
+    assert!(db.news(alice.id).await.unwrap().is_empty());
+
+    db.remove_project("p1").await.unwrap();
+    assert!(db.news(bob.id).await.unwrap().is_empty());
+}
+
 async fn a_project_is_shared_with_people_and_groups(db: Db) {
     use PermissionLevel::{ReadAnnotate, ReadOnly, ReadWrite};
     project(&db).await;
@@ -2149,6 +2201,7 @@ macro_rules! every_database_must {
             a_provider_manages_only_the_memberships_it_made,
             a_removed_project_takes_what_hangs_on_it,
             a_project_is_shared_with_people_and_groups,
+            what_others_did_is_new_until_seen,
             a_request_for_access_waits_for_an_answer,
             the_newest_opened_slides_are_kept,
             terms_keep_the_first_time_they_were_accepted,

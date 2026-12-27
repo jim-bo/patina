@@ -2398,6 +2398,97 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Opened"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/news": {
+      "get": {
+        "tags": [
+          "home"
+        ],
+        "summary": "What other people changed on slides since you last had them open",
+        "operationId": "news",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/News"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/slides/{s}/left": {
+      "post": {
+        "tags": [
+          "home"
+        ],
+        "summary": "The viewer closed this slide: what changed while it was open has been seen",
+        "operationId": "left",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "s",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
           "204": {
             "description": "Recorded"
           },
@@ -19159,6 +19250,61 @@
           }
         }
       },
+      "MentionItem": {
+        "type": "object",
+        "description": "A note that mentions the person, who has not answered it yet.",
+        "required": [
+          "project",
+          "project_name",
+          "slide",
+          "slide_name",
+          "note",
+          "thread",
+          "by",
+          "text"
+        ],
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "slide": {
+            "type": "string"
+          },
+          "slide_name": {
+            "type": "string"
+          },
+          "case": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The slide's case, when it has one."
+          },
+          "note": {
+            "type": "string",
+            "description": "The note, and the one that starts its thread (the same when it is not\na reply)."
+          },
+          "thread": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string",
+            "description": "Who wrote it."
+          },
+          "text": {
+            "type": "string"
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Mode": {
         "type": "string",
         "description": "How an arm uses AI.",
@@ -19204,6 +19350,13 @@
               "$ref": "#/components/schemas/NotesItem"
             },
             "description": "Slides with agent findings to review or questions to answer\n([`notes_items`])."
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MentionItem"
+            },
+            "description": "Notes that mention this person and wait for their answer."
           }
         }
       },
@@ -19510,6 +19663,30 @@
           }
         }
       },
+      "News": {
+        "type": "object",
+        "description": "What is new, by project id and slide id. A project you have not opened a\nslide of is left out: there all of it would be new.",
+        "required": [
+          "projects"
+        ],
+        "properties": {
+          "projects": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/components/schemas/SlideNews"
+              },
+              "propertyNames": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "NotesItem": {
         "type": "object",
         "description": "A slide whose agent notes wait for the person: findings to review or\nquestions to answer (Phase 15).",
@@ -19588,6 +19765,19 @@
               "format": "double"
             },
             "description": "`[x0, y0, x1, y1]` in level-0 slide pixels."
+          }
+        }
+      },
+      "Opened": {
+        "type": "object",
+        "description": "What the viewer is told on opening a slide.",
+        "properties": {
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When you last had it open before now, to mark what is new since;\n`null` the first time."
           }
         }
       },
@@ -21413,6 +21603,13 @@
           "notes_to_review": {
             "type": "boolean",
             "description": "Only slides with agent findings to review or questions to answer."
+          },
+          "notes_for": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only slides whose notes wait for this login: a mention, or an agent's\nfinding or question when the agent acted for them."
           }
         }
       },
@@ -21468,6 +21665,35 @@
           "channels": {
             "$ref": "#/components/schemas/Channels",
             "description": "RGB brightfield, or N intensity channels with their pixel type and\nnames. Older JSON without this field reads as RGB."
+          }
+        }
+      },
+      "SlideNews": {
+        "type": "object",
+        "description": "What is new on one slide.",
+        "required": [
+          "people",
+          "what",
+          "at"
+        ],
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "description": "Who changed it since you last had it open, the latest first."
+          },
+          "what": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`note`, `annotation` or both."
+          },
+          "at": {
+            "type": "string",
+            "description": "When it last changed."
           }
         }
       },
@@ -21996,6 +22222,14 @@
               "type": "string"
             },
             "description": "The accounts the agents acted for whose findings or questions\nwait: their My work lists the slide.",
+            "default": []
+          },
+          "mentioned": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The accounts a mention here still waits for\n([`NoteSet::waiting_for`]).",
             "default": []
           }
         }

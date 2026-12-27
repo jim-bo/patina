@@ -23,6 +23,8 @@ pub const MAX_PER_SESSION: usize = 2000;
 pub const MAX_PER_SLIDE: usize = 10_000;
 /// The most options a question may offer.
 pub const MAX_OPTIONS: usize = 8;
+/// The most people one note may mention.
+pub const MAX_MENTIONS: usize = 20;
 
 /// What a note is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -355,6 +357,24 @@ pub struct Amend {
     pub anchor: Option<Anchor>,
 }
 
+/// Someone a note is meant for: it waits in their My work until they answer
+/// in its thread or the thread is resolved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mention {
+    pub login: String,
+    /// Their name when they were mentioned, as the text has it after an @.
+    #[serde(default)]
+    pub name: String,
+}
+
+/// Who closed a note's thread, and when.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Resolved {
+    pub by: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+}
+
 /// A session's state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -455,6 +475,15 @@ pub struct Note {
     /// True when a person wrote it.
     #[serde(default)]
     pub by_person: bool,
+    /// The account of who wrote it, or of whom the agent acted for. Notes
+    /// from before this was kept have only the name in `author`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<Mention>,
+    /// Set when a person closed the thread this note starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved: Option<Resolved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -472,6 +501,14 @@ impl Note {
     pub fn proposed(&self) -> bool {
         self.kind == Kind::Finding && self.review.is_none()
     }
+
+    /// Whether `who` wrote it: by account where the note has one, because
+    /// two people can have the same name.
+    pub fn written_by(&self, who: &Author) -> bool {
+        self.by_person == who.by_person
+            && self.author == who.name
+            && self.user.as_ref().is_none_or(|u| *u == who.user)
+    }
 }
 
 /// What a post asks for, after the app has resolved the anchor.
@@ -487,6 +524,8 @@ pub struct Post {
     pub options: Vec<String>,
     pub evidence: Vec<u64>,
     pub reply_to: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<Mention>,
 }
 
 /// Who is posting.
@@ -565,6 +604,11 @@ pub enum Op {
         amend: Option<Amend>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         annotation: Option<String>,
+    },
+    /// A person closes the thread a note starts, or opens it again.
+    Resolve {
+        id: String,
+        resolved: bool,
     },
     /// A person brings in notes from elsewhere (a GeoJSON export): their
     /// sessions and notes are added with new ids, and any already here
@@ -678,6 +722,13 @@ impl NoteSet {
                 annotation,
             } => {
                 next.review(&id, decision, who, now, annotation, amend)?;
+                Applied {
+                    id: Some(id),
+                    session: None,
+                }
+            }
+            Op::Resolve { id, resolved } => {
+                next.resolve(&id, resolved, who, now)?;
                 Applied {
                     id: Some(id),
                     session: None,
@@ -866,7 +917,7 @@ impl NoteSet {
     /// notes (people's replies and requests, other agents' posts), reviews
     /// of my findings, and my sessions (paused, resumed or stopped).
     pub fn changes_since(&self, since: u64, me: &Author) -> (Vec<&Note>, Vec<&Session>) {
-        let mine = |n: &Note| n.author == me.name && n.by_person == me.by_person;
+        let mine = |n: &Note| n.written_by(me);
         let notes = self
             .notes
             .iter()
@@ -925,10 +976,27 @@ impl NoteSet {
         if !p.options.is_empty() && kind != Kind::Question {
             return Err("options: only a question offers options".into());
         }
-        if let Some(r) = &p.reply_to
-            && self.note(r).is_none()
-        {
-            return Err(format!("reply_to: no note {r} on this slide"));
+        let reply_to = match &p.reply_to {
+            // An answer to a reply belongs to the thread the reply is in.
+            Some(r) => Some(
+                self.thread_of(r)
+                    .ok_or_else(|| format!("reply_to: no note {r} on this slide"))?
+                    .id
+                    .clone(),
+            ),
+            None => None,
+        };
+        let mut mentions: Vec<Mention> = Vec::new();
+        for m in p.mentions {
+            if m.login != author.user && !mentions.iter().any(|x| x.login == m.login) {
+                mentions.push(m);
+            }
+        }
+        if !mentions.is_empty() && !author.by_person {
+            return Err("mentions: only a person mentions people".into());
+        }
+        if mentions.len() > MAX_MENTIONS {
+            return Err(format!("mentions: at most {MAX_MENTIONS} people"));
         }
         if let Some(c) = &p.class
             && (c.trim().is_empty() || c.len() > 80)
@@ -965,6 +1033,13 @@ impl NoteSet {
                 "session {session} has {MAX_PER_SESSION} notes, the most one session may post"
             ));
         }
+        // Someone has more to say, so the thread is open again.
+        if author.by_person
+            && let Some(r) = &reply_to
+            && let Some(n) = self.notes.iter_mut().find(|n| n.id == *r)
+        {
+            n.resolved = None;
+        }
         let id = self.next("n");
         self.notes.push(Note {
             id: id.clone(),
@@ -976,9 +1051,12 @@ impl NoteSet {
             class: p.class.map(|c| c.trim().to_owned()),
             options: p.options.into_iter().map(|o| o.trim().to_owned()).collect(),
             evidence: p.evidence,
-            reply_to: p.reply_to,
+            reply_to,
             author: author.name.clone(),
             by_person: author.by_person,
+            user: Some(author.user.clone()),
+            mentions,
+            resolved: None,
             created: now,
             review: None,
             revision: 0,
@@ -1006,7 +1084,7 @@ impl NoteSet {
             .iter_mut()
             .find(|n| n.id == id)
             .ok_or_else(|| format!("no note {id} on this slide"))?;
-        if n.by_person != author.by_person || n.author != author.name {
+        if !n.written_by(author) {
             return Err(format!(
                 "note {id} is {}'s; only its author may change it",
                 n.author
@@ -1112,6 +1190,85 @@ impl NoteSet {
         Ok(())
     }
 
+    /// The note that starts the thread `id` is in: itself, unless it is a
+    /// reply.
+    pub fn thread_of(&self, id: &str) -> Option<&Note> {
+        let mut n = self.note(id)?;
+        // Notes from elsewhere could answer each other in a circle.
+        for _ in 0..self.notes.len() {
+            match n.reply_to.as_deref().and_then(|r| self.note(r)) {
+                Some(up) => n = up,
+                None => break,
+            }
+        }
+        Some(n)
+    }
+
+    /// A person closes the thread that note `id` starts, or opens it again.
+    pub fn resolve(
+        &mut self,
+        id: &str,
+        resolved: bool,
+        by: &Author,
+        now: Option<String>,
+    ) -> Result<(), String> {
+        if !by.by_person {
+            return Err("only a person resolves a note".into());
+        }
+        let n = self
+            .notes
+            .iter_mut()
+            .find(|n| n.id == id)
+            .ok_or_else(|| format!("no note {id} on this slide"))?;
+        if n.reply_to.is_some() {
+            return Err(format!("note {id} is a reply; resolve the note it answers"));
+        }
+        if resolved != n.resolved.is_some() {
+            n.resolved = resolved.then(|| Resolved {
+                by: by.name.clone(),
+                at: now,
+            });
+            n.revision += 1;
+        }
+        Ok(())
+    }
+
+    /// The notes that mention `login` and still wait for them: they have not
+    /// written in the thread since, and nobody has resolved it.
+    pub fn waiting_for(&self, login: &str) -> Vec<&Note> {
+        self.mentions_waiting()
+            .into_iter()
+            .filter(|(l, _)| *l == login)
+            .map(|(_, n)| n)
+            .collect()
+    }
+
+    fn mentions_waiting(&self) -> Vec<(&str, &Note)> {
+        let mut out = Vec::new();
+        for (i, n) in self.notes.iter().enumerate() {
+            if n.mentions.is_empty() {
+                continue;
+            }
+            let Some(root) = self.thread_of(&n.id) else {
+                continue;
+            };
+            if root.resolved.is_some() {
+                continue;
+            }
+            for m in &n.mentions {
+                let answered = self.notes[i + 1..].iter().any(|r| {
+                    r.by_person
+                        && r.user.as_deref() == Some(m.login.as_str())
+                        && self.thread_of(&r.id).is_some_and(|t| t.id == root.id)
+                });
+                if !answered {
+                    out.push((m.login.as_str(), n));
+                }
+            }
+        }
+        out
+    }
+
     /// Add `other`'s sessions and notes with new ids, skipping notes this
     /// set already has. Returns how many notes were added.
     pub fn import(&mut self, other: NoteSet, by: &Author) -> Result<usize, String> {
@@ -1174,8 +1331,11 @@ impl NoteSet {
             if m.reply_to.as_deref() == Some("") {
                 m.reply_to = None;
             }
-            // Action-log seqs belong to the window they came from.
+            // Action-log seqs belong to the window they came from, and
+            // logins to the server they came from.
             m.evidence.clear();
+            m.mentions.clear();
+            m.user = None;
             self.notes.push(m);
         }
         Ok(fresh.len())
@@ -1205,6 +1365,11 @@ impl NoteSet {
                 t.users.push(s.user.clone());
             }
         }
+        for (login, _) in self.mentions_waiting() {
+            if !t.mentioned.iter().any(|l| l == login) {
+                t.mentioned.push(login.to_owned());
+            }
+        }
         t.live = self
             .sessions
             .iter()
@@ -1216,6 +1381,7 @@ impl NoteSet {
     /// A question nobody but its author has answered.
     pub fn open_question(&self, q: &Note) -> bool {
         q.kind == Kind::Question
+            && q.resolved.is_none()
             && !self
                 .notes
                 .iter()
@@ -1270,6 +1436,7 @@ impl NoteSet {
             .iter()
             .filter(|q| {
                 q.kind == Kind::Question
+                    && q.resolved.is_none()
                     && !self
                         .notes
                         .iter()
@@ -1321,6 +1488,10 @@ pub struct Tally {
     /// wait: their My work lists the slide.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub users: Vec<String>,
+    /// The accounts a mention here still waits for
+    /// ([`NoteSet::waiting_for`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mentioned: Vec<String>,
 }
 
 impl Tally {
@@ -1332,6 +1503,13 @@ impl Tally {
     /// question to answer.
     pub fn to_review(&self) -> bool {
         self.proposed > 0 || self.questions > 0
+    }
+
+    /// Something here waits for `login`: a mention, or a finding or question
+    /// from an agent that acted for them.
+    pub fn waits_for(&self, login: &str) -> bool {
+        self.mentioned.iter().any(|l| l == login)
+            || (self.to_review() && self.users.iter().any(|l| l == login))
     }
 
     /// "3 findings to review, 1 question", or "" when nothing waits.
@@ -1610,6 +1788,90 @@ mod tests {
         assert_eq!(s.sessions.len(), 1);
         let back = NoteSet::decode(&s.encode()).unwrap();
         assert_eq!(back, s);
+    }
+
+    fn named(login: &str, name: &str) -> Author {
+        Author {
+            name: name.into(),
+            by_person: true,
+            user: login.into(),
+            source: "person".into(),
+        }
+    }
+
+    fn mention(login: &str) -> Vec<Mention> {
+        vec![Mention {
+            login: login.into(),
+            name: login.into(),
+        }]
+    }
+
+    fn reply(to: &str, text: &str) -> Post {
+        Post {
+            text: text.into(),
+            reply_to: Some(to.into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_mention_waits_until_answered_or_resolved() {
+        let (ann, ben) = (named("ann", "Ann"), named("ben", "Ben"));
+        let mut s = NoteSet::new();
+        let mut p = post("@ben is this necrosis?", Kind::Observation);
+        p.mentions = [mention("ben"), mention("ben"), mention("ann")].concat();
+        let root = s.post(p, &ann, None).unwrap();
+        // Once each, and nobody mentions themselves.
+        assert_eq!(s.note(&root).unwrap().mentions, mention("ben"));
+        assert_eq!(s.waiting_for("ben").len(), 1);
+        assert_eq!(s.tally().mentioned, ["ben"]);
+        assert!(s.tally().waits_for("ben") && !s.tally().waits_for("ann"));
+
+        let r = s.post(reply(&root, "Yes"), &ben, None).unwrap();
+        assert!(s.waiting_for("ben").is_empty());
+        // An answer to an answer is in the same thread, and asks again.
+        let mut again = reply(&r, "@ben and here?");
+        again.mentions = mention("ben");
+        let r2 = s.post(again, &ann, None).unwrap();
+        assert_eq!(s.note(&r2).unwrap().reply_to.as_deref(), Some(&*root));
+        assert_eq!(s.waiting_for("ben")[0].id, r2);
+
+        s.resolve(&root, true, &ann, None).unwrap();
+        assert_eq!(s.note(&root).unwrap().resolved.as_ref().unwrap().by, "Ann");
+        assert!(s.waiting_for("ben").is_empty());
+        assert!(s.resolve(&r, true, &ann, None).is_err(), "a reply");
+        assert!(s.resolve(&root, false, &agent(), None).is_err());
+        // Saying more opens it again.
+        s.post(reply(&root, "One more thing"), &ann, None).unwrap();
+        assert_eq!(s.note(&root).unwrap().resolved, None);
+        assert_eq!(s.waiting_for("ben").len(), 1);
+        assert_eq!(NoteSet::decode(&s.encode()).unwrap(), s);
+
+        let mut p = post("@ben look", Kind::Observation);
+        p.mentions = mention("ben");
+        assert!(s.post(p, &agent(), None).is_err(), "an agent");
+    }
+
+    #[test]
+    fn a_resolved_question_is_not_open() {
+        let mut s = NoteSet::new();
+        let q = s
+            .post(post("Reactive?", Kind::Question), &agent(), None)
+            .unwrap();
+        assert_eq!(s.open_questions(), 1);
+        s.resolve(&q, true, &person(), None).unwrap();
+        assert_eq!((s.open_questions(), s.tally().questions), (0, 0));
+    }
+
+    #[test]
+    fn two_people_with_one_name_keep_their_own_notes() {
+        let mut s = NoteSet::new();
+        let (a, b) = (named("jlee", "J. Lee"), named("jlee2", "J. Lee"));
+        let n = s.post(post("Mine", Kind::Observation), &a, None).unwrap();
+        let change =
+            |s: &mut NoteSet, who| s.update(&n, who, Some("Changed".into()), None, None, None);
+        assert!(change(&mut s, &b).is_err());
+        assert!(change(&mut s, &a).is_ok());
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //   #/projects                          every project
 //   #/projects/P                        a project's slides
 //   #/projects/P/slides/S[?view=x,y,z]  the viewer
+//          [?note=ID]                 with this note shown
 //          [?with=SCAN]               with a scan beside it: study:ST or
 //                                       idc:UUID, as below
 //   #/projects/P/studies/ST[?series=SE] the slice viewer, on a study in the
@@ -26,6 +27,8 @@ export const route = $state({
   project: null,
   slide: null,
   view: null,
+  /// The note asked for, on the slide.
+  note: null,
   /// The scan shown, alone or beside the slide: study:<UID> in the
   /// project's archive, or idc:<CRDC series UUID>.
   scan: null,
@@ -82,7 +85,7 @@ function parse() {
     const q = new URLSearchParams(location.hash.slice(1));
     route.scan = q.get("radiology");
     sliceOf(q);
-    route.project = route.slide = route.series = route.view = null;
+    route.project = route.slide = route.series = route.view = route.note = null;
     route.name = "viewer";
     return;
   }
@@ -97,7 +100,7 @@ function parse() {
     route.page = asked?.page ?? Math.max(1, Math.trunc(Number(q.get("page"))) || 1);
     route.query = query ?? "";
     if (!route.dataset) datasetFilters = route.query;
-    route.project = route.slide = route.scan = route.series = route.view = null;
+    route.project = route.slide = route.scan = route.series = route.view = route.note = null;
     route.name = "catalog";
     return;
   }
@@ -111,6 +114,7 @@ function parse() {
     : route.slide ? q.get("with") : null;
   // A demo's slides are a project too, whose page is the demo.
   route.tour = parts[0] === "tours" ? (parts[1] ?? null) : route.project && !parts[2] ? (route.project.match(/^guide\.(.+)$/)?.[1] ?? null) : null;
+  route.note = route.slide ? q.get("note") : null;
   route.series = route.slide ? null : q.get("series");
   sliceOf(q);
   const group = parts[0] === "people" ? Number(parts[1]) : NaN;
@@ -138,6 +142,7 @@ export const href = {
     return c ? href.catalog(c.dataset, c.page) : `#/projects/${encodeURIComponent(p)}`;
   },
   slide: (p, s) => `#/projects/${encodeURIComponent(p)}/slides/${encodeURIComponent(s)}`,
+  note: (p, s, n) => `${href.slide(p, s)}?note=${encodeURIComponent(n)}`,
   /// A scan by its key, study:<UID> or idc:<UUID>.
   scan: (p, key) => {
     const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];

@@ -3,6 +3,7 @@
   import { api, thumbnail } from "../lib/api.js";
   import { href } from "../lib/router.svelte.js";
   import { levelHere } from "../lib/organise.svelte.js";
+  import { newFrom, newWords } from "../lib/news.svelte.js";
   import { session } from "../lib/session.svelte.js";
   let { projects, compact = false } = $props();
   let covers = $state({});
@@ -51,6 +52,7 @@
           <span class="muted small">
             {[p.slides !== undefined && count(p.slides, "slide", "slides"), access(p)].filter(Boolean).join(" · ")}
           </span>
+          {#if newFrom(p.id).length}<span class="asked small">{newWords(newFrom(p.id))}</span>{/if}
           {#if p.requests}<span class="asked small">{count(p.requests, "person asks", "people ask")} for access</span>{/if}
           {#if p.description}<span class="muted clamp small">{p.description}</span>{/if}
         </span>
