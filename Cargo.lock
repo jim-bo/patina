@@ -6228,6 +6228,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "patina-anatomy"
+version = "0.2.2"
+dependencies = [
+ "candle-core",
+ "getrandom 0.3.4",
+ "patina-analysis",
+ "patina-core",
+ "patina-radiology",
+ "pollster",
+ "pulp",
+ "rayon",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "patina-api"
 version = "0.2.2"
 dependencies = [
@@ -6261,6 +6277,7 @@ dependencies = [
  "log",
  "muda",
  "patina-analysis",
+ "patina-anatomy",
  "patina-api",
  "patina-catalog",
  "patina-cohort",

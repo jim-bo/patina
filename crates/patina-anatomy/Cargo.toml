@@ -1,0 +1,30 @@
+[package]
+name = "patina-anatomy"
+description = "Outlines of organs, bones, muscles and vessels on CT for Patina: runs TotalSegmentator's networks in Rust, from their published weights."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+patina-analysis.workspace = true
+patina-core.workspace = true
+patina-radiology = { workspace = true, features = ["c-codecs"] }
+# Only to read the weights: PyTorch and safetensors files.
+candle-core = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# Explicit SIMD without unsafe code, chosen for the processor at run time.
+# candle's matrix products are built on it too.
+pulp = { version = "0.22", default-features = false, features = ["std", "x86-v3", "x86-v4"] }
+rayon = "1"
+pollster.workspace = true
+# New DICOM UIDs.
+getrandom = "0.3"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

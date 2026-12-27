@@ -58,6 +58,8 @@ patina-catalog.workspace = true
 patina-phi.workspace = true
 # `patina cohort`: studies of many patients' scans.
 patina-cohort.workspace = true
+# `patina anatomy`: outlines of organs and bones on CT.
+patina-anatomy.workspace = true
 # `patina serve`: the optional server, run on this computer.
 patina-server.workspace = true
 # `patina --mcp-http`: the desktop MCP over localhost HTTP, on the same

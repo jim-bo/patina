@@ -117,3 +117,87 @@ fn what_is_not_a_mask_says_so() {
     assert!(e.to_string().contains("not a DICOM Segmentation"), "{e}");
     assert!(Segmentation::read(b"nothing").is_err());
 }
+
+/// A label map written here is read back as it was, on the slices it was
+/// drawn on, under the names and the model it was given.
+#[test]
+fn a_new_label_map_reads_back() {
+    use patina_radiology::label_map::{About, Concept, Label, label_map};
+    let dir = tempfile::tempdir().unwrap();
+    let phantom = Phantom::default();
+    let files = write_phantom(dir.path(), &phantom).unwrap();
+    let series = scan(dir.path()).unwrap().remove(0);
+    let label = |number, name| Label {
+        number,
+        name,
+        category: Concept("123037004", "Anatomical structure"),
+        kind: Concept("64033007", "Kidney"),
+        side: Some(Concept("7771000", "Left")),
+        lies_in: None,
+    };
+    let about = About {
+        description: "Anatomy",
+        model: "A model",
+        model_version: "1",
+        version: "0",
+        date: "20261226",
+        time: "120000",
+        series_uid: "2.25.1",
+        instance_uid: "2.25.2",
+    };
+    let size = phantom.size;
+    // Nothing on the first slice; a rod of 7 in a body of 3 on the others.
+    let drawn: Vec<Vec<u8>> = (0..phantom.slices)
+        .map(|k| {
+            let at = |i: u32| match phantom_hu(&phantom, k, i % size, i / size) {
+                1000 => 7,
+                0 => 3,
+                _ => 0,
+            };
+            (0..size * size).map(at).collect()
+        })
+        .collect();
+    let bytes = label_map(
+        &series,
+        &std::fs::read(&files[4]).unwrap(),
+        &about,
+        &[label(3, "Body"), label(7, "Rod")],
+        |k| (k > 0).then(|| &drawn[k][..]),
+    )
+    .unwrap();
+    assert!(bytes.len() < 20_000, "{} bytes, not deflated", bytes.len());
+
+    let seg = Segmentation::read(&bytes).unwrap();
+    assert_eq!(seg.series, phantom.series_uid);
+    assert_eq!(seg.description, "Anatomy");
+    let names: Vec<_> = seg
+        .structures
+        .iter()
+        .map(|s| (s.number, &*s.name))
+        .collect();
+    assert_eq!(names, [(3, "Body"), (7, "Rod")]);
+    assert!(
+        seg.structures
+            .iter()
+            .all(|s| s.made == "AUTOMATIC" && s.program == "A model")
+    );
+    let placed = seg.place(&series).unwrap();
+    assert_eq!(placed.unplaced, 0);
+    assert!(placed.outlines(0, 3).is_empty());
+    for k in [1, 11] {
+        assert_eq!(placed.outlines(k, 7).len(), 1, "slice {k}");
+    }
+
+    let none = label_map(
+        &series,
+        &std::fs::read(&files[4]).unwrap(),
+        &about,
+        &[],
+        |_| None,
+    );
+    assert!(
+        none.unwrap_err()
+            .to_string()
+            .contains("no structure was found")
+    );
+}

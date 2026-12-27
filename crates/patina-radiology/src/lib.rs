@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod contours;
 pub mod idc;
+pub mod label_map;
 mod region;
 pub mod seg;
 pub mod source;

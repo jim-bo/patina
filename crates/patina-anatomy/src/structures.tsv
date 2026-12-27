@@ -1,0 +1,121 @@
+# What the networks outline, in the order of their outputs (the first, nothing, is left out):
+# TotalSegmentator's name, Patina's name, SNOMED CT code and meaning, side, and code and meaning of
+# the organ it lies in. Codes from TotalSegmentator's table (Apache-2.0), which has none for a sixth
+# lumbar vertebra.
+spleen	Spleen	78961009	Spleen			
+kidney_right	Right kidney	64033007	Kidney	right		
+kidney_left	Left kidney	64033007	Kidney	left		
+gallbladder	Gallbladder	28231008	Gallbladder			
+liver	Liver	10200004	Liver			
+stomach	Stomach	69695003	Stomach			
+pancreas	Pancreas	15776009	Pancreas			
+adrenal_gland_right	Right adrenal gland	23451007	Adrenal gland	right		
+adrenal_gland_left	Left adrenal gland	23451007	Adrenal gland	left		
+lung_upper_lobe_left	Left upper lobe of lung	45653009	Upper lobe of lung	left		
+lung_lower_lobe_left	Left lower lobe of lung	90572001	Lower lobe of lung	left		
+lung_upper_lobe_right	Right upper lobe of lung	45653009	Upper lobe of lung	right		
+lung_middle_lobe_right	Right middle lobe of lung	72481006	Middle lobe of right lung			
+lung_lower_lobe_right	Right lower lobe of lung	90572001	Lower lobe of lung	right		
+esophagus	Oesophagus	32849002	Esophagus			
+trachea	Trachea	44567001	Trachea			
+thyroid_gland	Thyroid gland	69748006	Thyroid gland			
+small_bowel	Small bowel	30315005	Small intestine			
+duodenum	Duodenum	38848004	Duodenum			
+colon	Colon	71854001	Colon			
+urinary_bladder	Urinary bladder	89837001	Urinary bladder			
+prostate	Prostate	41216001	Prostate			
+kidney_cyst_left	Left kidney cyst	367643001	Cyst	left	64033007	Kidney
+kidney_cyst_right	Right kidney cyst	367643001	Cyst	right	64033007	Kidney
+sacrum	Sacrum	54735007	Sacrum			
+vertebrae_L6	Vertebra L6	51282000	Vertebra			
+vertebrae_L5	Vertebra L5	49668003	L5 vertebra			
+vertebrae_L4	Vertebra L4	11994002	L4 vertebra			
+vertebrae_L3	Vertebra L3	36470004	L3 vertebra			
+vertebrae_L2	Vertebra L2	14293000	L2 vertebra			
+vertebrae_L1	Vertebra L1	66794005	L1 vertebra			
+vertebrae_T12	Vertebra T12	23215003	T12 vertebra			
+vertebrae_T11	Vertebra T11	12989004	T11 vertebra			
+vertebrae_T10	Vertebra T10	7610001	T10 vertebra			
+vertebrae_T9	Vertebra T9	82687006	T9 vertebra			
+vertebrae_T8	Vertebra T8	11068009	T8 vertebra			
+vertebrae_T7	Vertebra T7	62487009	T7 vertebra			
+vertebrae_T6	Vertebra T6	45296009	T6 vertebra			
+vertebrae_T5	Vertebra T5	56401006	T5 vertebra			
+vertebrae_T4	Vertebra T4	73071006	T4 vertebra			
+vertebrae_T3	Vertebra T3	1626008	T3 vertebra			
+vertebrae_T2	Vertebra T2	53733008	T2 vertebra			
+vertebrae_T1	Vertebra T1	64864005	T1 vertebra			
+vertebrae_C7	Vertebra C7	87391001	C7 vertebra			
+vertebrae_C6	Vertebra C6	36054005	C6 vertebra			
+vertebrae_C5	Vertebra C5	36978003	C5 vertebra			
+vertebrae_C4	Vertebra C4	5329002	C4 vertebra			
+vertebrae_C3	Vertebra C3	113205007	C3 vertebra			
+vertebrae_C2	Vertebra C2	39976000	C2 vertebra			
+vertebrae_C1	Vertebra C1	14806007	C1 vertebra			
+heart	Heart	80891009	Heart			
+aorta	Aorta	15825003	Aorta			
+pulmonary_vein	Pulmonary vein	122972007	Pulmonary vein			
+brachiocephalic_trunk	Brachiocephalic trunk	12691009	Brachiocephalic artery			
+subclavian_artery_right	Right subclavian artery	29700009	Subclavian artery	right		
+subclavian_artery_left	Left subclavian artery	29700009	Subclavian artery	left		
+common_carotid_artery_right	Right common carotid artery	32062004	Common carotid artery	right		
+common_carotid_artery_left	Left common carotid artery	32062004	Common carotid artery	left		
+brachiocephalic_vein_left	Left brachiocephalic vein	8887007	Brachiocephalic vein	left		
+brachiocephalic_vein_right	Right brachiocephalic vein	8887007	Brachiocephalic vein	right		
+atrial_appendage_left	Left atrial appendage	68786006	Auricular appendage	left		
+superior_vena_cava	Superior vena cava	48345005	Superior vena cava			
+inferior_vena_cava	Inferior vena cava	64131007	Inferior vena cava			
+portal_vein_and_splenic_vein	Portal vein and splenic vein	110765007	Portal vein and splenic vein			
+iliac_artery_left	Left common iliac artery	73634005	Common iliac artery	left		
+iliac_artery_right	Right common iliac artery	73634005	Common iliac artery	right		
+iliac_vena_left	Left common iliac vein	46027005	Common iliac vein	left		
+iliac_vena_right	Right common iliac vein	46027005	Common iliac vein	right		
+humerus_left	Left humerus	85050009	Humerus	left		
+humerus_right	Right humerus	85050009	Humerus	right		
+scapula_left	Left scapula	79601000	Scapula	left		
+scapula_right	Right scapula	79601000	Scapula	right		
+clavicula_left	Left clavicle	51299004	Clavicle	left		
+clavicula_right	Right clavicle	51299004	Clavicle	right		
+femur_left	Left femur	71341001	Femur	left		
+femur_right	Right femur	71341001	Femur	right		
+hip_left	Left hip bone	29836001	Hip	left		
+hip_right	Right hip bone	29836001	Hip	right		
+spinal_cord	Spinal cord	2748008	Spinal cord			
+gluteus_maximus_left	Left gluteus maximus	181674001	Gluteus maximus muscle	left		
+gluteus_maximus_right	Right gluteus maximus	181674001	Gluteus maximus muscle	right		
+gluteus_medius_left	Left gluteus medius	78333006	Gluteus medius muscle	left		
+gluteus_medius_right	Right gluteus medius	78333006	Gluteus medius muscle	right		
+gluteus_minimus_left	Left gluteus minimus	75297007	Gluteus minimus muscle	left		
+gluteus_minimus_right	Right gluteus minimus	75297007	Gluteus minimus muscle	right		
+autochthon_left	Left deep back muscles	244849004	Deep muscle of back	left		
+autochthon_right	Right deep back muscles	244849004	Deep muscle of back	right		
+iliopsoas_left	Left iliopsoas	68455001	Iliopsoas muscle	left		
+iliopsoas_right	Right iliopsoas	68455001	Iliopsoas muscle	right		
+brain	Brain	12738006	Brain			
+skull	Skull	89546000	Skull			
+rib_left_1	Left rib 1	48535007	First rib	left		
+rib_left_2	Left rib 2	78247007	Second rib	left		
+rib_left_3	Left rib 3	25888004	Third rib	left		
+rib_left_4	Left rib 4	25523003	Fourth rib	left		
+rib_left_5	Left rib 5	15339008	Fifth rib	left		
+rib_left_6	Left rib 6	59558009	Sixth rib	left		
+rib_left_7	Left rib 7	24915002	Seventh rib	left		
+rib_left_8	Left rib 8	5953002	Eighth rib	left		
+rib_left_9	Left rib 9	22565002	Ninth rib	left		
+rib_left_10	Left rib 10	77644006	Tenth rib	left		
+rib_left_11	Left rib 11	58830002	Eleventh rib	left		
+rib_left_12	Left rib 12	43993008	Twelfth rib	left		
+rib_right_1	Right rib 1	48535007	First rib	right		
+rib_right_2	Right rib 2	78247007	Second rib	right		
+rib_right_3	Right rib 3	25888004	Third rib	right		
+rib_right_4	Right rib 4	25523003	Fourth rib	right		
+rib_right_5	Right rib 5	15339008	Fifth rib	right		
+rib_right_6	Right rib 6	59558009	Sixth rib	right		
+rib_right_7	Right rib 7	24915002	Seventh rib	right		
+rib_right_8	Right rib 8	5953002	Eighth rib	right		
+rib_right_9	Right rib 9	22565002	Ninth rib	right		
+rib_right_10	Right rib 10	77644006	Tenth rib	right		
+rib_right_11	Right rib 11	58830002	Eleventh rib	right		
+rib_right_12	Right rib 12	43993008	Twelfth rib	right		
+sternum	Sternum	56873002	Sternum			
+costal_cartilages	Costal cartilages	50016007	Costal cartilage			
