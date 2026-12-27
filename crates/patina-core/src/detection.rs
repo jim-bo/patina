@@ -185,6 +185,9 @@ pub struct Detections {
     pub gating: Option<crate::multiplex::Gating>,
     /// Saved populations and the record of embeddings (Explore).
     pub explore: crate::explore::ExploreData,
+    /// Gene counts of the cells (see [`crate::genes`]). A project keeps
+    /// them beside the set, not in it.
+    pub(crate) genes: Option<std::sync::Arc<crate::genes::Genes>>,
     /// The cell selection that the slide, the table and the plots share.
     /// Not saved, so changing it does not change the generation.
     cells: crate::explore::CellSet,
@@ -201,6 +204,7 @@ pub struct Marks {
     last_id: Option<u64>,
     pub gating: Option<crate::multiplex::Gating>,
     pub populations: Vec<crate::explore::Population>,
+    pub color_by: Option<crate::genes::ColorBy>,
     /// The classes there are, and which one each cell has.
     classes: (Vec<Option<String>>, Vec<u32>),
 }
@@ -405,6 +409,7 @@ impl Detections {
             last_id: self.items.last().map(|d| d.id),
             gating: self.gating.clone(),
             populations: self.explore.populations.clone(),
+            color_by: self.explore.color_by.clone(),
             classes: (names, of),
         }
     }
@@ -424,6 +429,7 @@ impl Detections {
         }
         self.gating.clone_from(&marks.gating);
         self.explore.populations.clone_from(&marks.populations);
+        self.explore.color_by.clone_from(&marks.color_by);
         self.generation += 1;
         true
     }

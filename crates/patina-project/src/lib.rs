@@ -480,6 +480,11 @@ impl LocalStore {
                 data BLOB NOT NULL,
                 PRIMARY KEY (slide_id, part)
             );
+            CREATE TABLE IF NOT EXISTS gene_set (
+                slide_id INTEGER PRIMARY KEY REFERENCES detection_set(slide_id) ON DELETE CASCADE,
+                fingerprint TEXT NOT NULL,
+                data BLOB NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS registration (
                 id INTEGER PRIMARY KEY,
                 fixed_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
@@ -1562,7 +1567,8 @@ impl ProjectStore for LocalStore {
     ) -> Result<()> {
         let w = self.within(project)?;
         let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
-        self.put_detections(id, detections.encoded_len(), |w| detections.encode_into(w))
+        self.put_detections(id, detections.encoded_len(), |w| detections.encode_into(w))?;
+        self.put_genes(id, detections)
     }
 
     async fn load_notes(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<String>> {

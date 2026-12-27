@@ -1027,6 +1027,7 @@ pub fn moves(id: &str, args: &Value, project_open: bool) -> Moves {
         "compare.link" => !args["mode"].is_null(),
         "go.where" | "go.find-command" => false,
         "file.open-path"
+        | "file.open-xenium"
         | "file.demo"
         | "file.demo-multiplex"
         | "catalog.browse"

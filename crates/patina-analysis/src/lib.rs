@@ -52,6 +52,7 @@ pub mod threshold;
 pub mod timm;
 pub mod training;
 pub mod trident;
+pub mod xenium;
 
 pub use detect::StarDistDetector;
 pub use detect_cellpose::CellposeDetector;

@@ -273,8 +273,10 @@ pub fn what(
             "{} beside your slide",
             named("show", slide_name().as_deref())
         ),
-        "file.open-path" => {
-            let file = text("target").map(|t| t.trim_end_matches(['/', '\\']));
+        "file.open-path" | "file.open-xenium" => {
+            let file = text("target")
+                .or(text("path"))
+                .map(|t| t.trim_end_matches(['/', '\\']));
             named("open", file.and_then(|t| t.rsplit(['/', '\\']).next()))
         }
         "file.demo" | "file.demo-multiplex" => "open a demo slide".into(),

@@ -858,6 +858,13 @@ pub trait Viewer {
         Err("Trident folders are not available here".into())
     }
 
+    /// Open the folder of a Xenium run: its image, with its cells and gene
+    /// counts (see `file.open-xenium`).
+    fn open_xenium(&mut self, args: &Value) -> Result<Value, String> {
+        let _ = args;
+        Err("Xenium runs are not available here".into())
+    }
+
     /// Slurm clusters reached over SSH, and what runs on them (see the
     /// `cluster.*` commands).
     fn clusters(&mut self, op: &str, args: &Value) -> Result<Value, String> {

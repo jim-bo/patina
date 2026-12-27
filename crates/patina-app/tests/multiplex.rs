@@ -637,7 +637,11 @@ fn gates_and_populations_can_be_undone() {
         for x in p["populations"].as_array_mut().unwrap() {
             x.as_object_mut().unwrap().remove("created");
         }
-        let gating = run(h, "multiplex.gating", json!({}));
+        let mut gating = run(h, "multiplex.gating", json!({}));
+        // The time a gate was set differs when it is set again.
+        if let Some(g) = gating["gating"].as_object_mut() {
+            g.remove("updated");
+        }
         let classes = run(h, "detections.summary", json!({}))["classes"].clone();
         json!([gating["gating"], classes, p])
     };

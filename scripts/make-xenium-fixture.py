@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Write a small made-up Xenium run for the tests, in the layout of 10x
+Genomics' public example runs: a DAPI image in focus and the tables of four
+cells. Nothing in it comes from a real sample.
+
+    pip install numpy tifffile h5py
+    python3 scripts/make-xenium-fixture.py
+
+Writes crates/patina-analysis/tests/fixtures/xenium-run.
+"""
+
+import gzip
+import io
+import json
+from pathlib import Path
+
+import h5py
+import numpy as np
+import tifffile
+
+OUT = Path(__file__).parent.parent / "crates/patina-analysis/tests/fixtures/xenium-run"
+PIXEL = 0.25  # micrometres
+SIZE = 512
+# Name, place of the middle and half the side, in pixels; nuclei half as wide.
+CELLS = [("aaaaaaaa-1", 100, 100, 40), ("aaaaaaab-1", 300, 100, 40),
+         ("aaaaaaac-1", 100, 300, 40), ("aaaaaaad-1", 300, 300, 40)]
+FEATURES = [("ENSG00000119888", "EPCAM", "Gene Expression"),
+            ("ENSG00000081237", "PTPRC", "Gene Expression"),
+            ("NegControlProbe_00001", "NegControlProbe_00001", "Negative Control Probe")]
+# Counts by the matrix's own order of cells, which is not that of the table.
+ORDER = [3, 0, 2, 1]
+COUNTS = np.array([[12, 0, 0], [0, 5, 0], [3, 0, 1], [0, 0, 0]])  # by CELLS
+
+
+def table(name, rows):
+    text = "".join(",".join(f'"{c}"' if isinstance(c, str) else str(c) for c in r) + "\n" for r in rows)
+    raw = io.BytesIO()
+    with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as z:
+        z.write(text.encode())
+    (OUT / name).write_bytes(raw.getvalue())
+
+
+def ring(name, x, y, half, label):
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1)]
+    return [(name, (x + half * a) * PIXEL, (y + half * b) * PIXEL, label) for a, b in corners]
+
+
+def main():
+    (OUT / "morphology_focus").mkdir(parents=True, exist_ok=True)
+    image = np.full((SIZE, SIZE), 100, np.uint16)
+    for _, x, y, h in CELLS[:3]:
+        image[y - h // 2:y + h // 2, x - h // 2:x + h // 2] = 3000
+    tifffile.imwrite(
+        OUT / "morphology_focus/morphology_focus_0000.ome.tif", image, tile=(256, 256),
+        compression="zlib", ome=True,
+        metadata={"axes": "YX", "PhysicalSizeX": PIXEL, "PhysicalSizeXUnit": "µm",
+                  "PhysicalSizeY": PIXEL, "PhysicalSizeYUnit": "µm",
+                  "Channel": {"Name": ["DAPI"]}},
+    )
+    (OUT / "experiment.xenium").write_text(json.dumps({
+        "major_version": 4, "num_cells": len(CELLS), "pixel_size": PIXEL,
+        "run_name": "made up", "region_name": "made up",
+        "panel_name": "Made-up panel", "analysis_sw_version": "xenium-2.0.0.10",
+        "images": {"morphology_focus_filepath": "morphology_focus/morphology_focus_0000.ome.tif"},
+    }, indent=1) + "\n")
+    head = ("cell_id", "vertex_x", "vertex_y", "label_id")
+    table("cell_boundaries.csv.gz", [head, *(p for i, (n, x, y, h) in enumerate(CELLS) for p in ring(n, x, y, h, i + 1))])
+    # The last cell has no nucleus.
+    table("nucleus_boundaries.csv.gz",
+          [head, *(p for i, (n, x, y, h) in enumerate(CELLS[:3]) for p in ring(n, x, y, h // 2, i + 1))])
+    rows = [("cell_id", "x_centroid", "y_centroid", "transcript_counts", "control_probe_counts",
+             "control_codeword_counts", "total_counts", "cell_area", "nucleus_area")]
+    for (n, x, y, h), c in zip(CELLS, COUNTS):
+        area = (2 * h * PIXEL) ** 2
+        rows.append((n, x * PIXEL, y * PIXEL, int(c[:2].sum()), int(c[2]), 0, int(c.sum()), area,
+                     area / 4 if n != CELLS[3][0] else float("nan")))
+    table("cells.csv.gz", rows)
+    m = COUNTS[ORDER]
+    cell, feature = np.nonzero(m)
+    with h5py.File(OUT / "cell_feature_matrix.h5", "w", track_order=False) as f:
+        def put(name, data):
+            f.create_dataset(f"matrix/{name}", data=data, compression="gzip", chunks=True)
+        put("data", m[cell, feature].astype(np.int32))
+        put("indices", feature.astype(np.int64))
+        put("indptr", np.concatenate([[0], np.cumsum((m > 0).sum(1))]).astype(np.int64))
+        put("shape", np.array([len(FEATURES), len(CELLS)], np.int32))
+        put("barcodes", np.array([CELLS[i][0] for i in ORDER], "S10"))
+        for k, name in enumerate(["id", "name", "feature_type"]):
+            put(f"features/{name}", np.array([x[k] for x in FEATURES], "S25"))
+
+
+main()

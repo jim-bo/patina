@@ -82,7 +82,7 @@ fn op_for(m: egui::Modifiers) -> &'static str {
     }
 }
 
-fn fmt_num(v: f64) -> String {
+pub fn fmt_num(v: f64) -> String {
     if !v.is_finite() {
         return "–".into();
     }
@@ -1065,54 +1065,55 @@ pub fn paint_densities(
         legend = Some(l);
     }
     if let Some(l) = legend {
-        let w = 140.0;
-        // Bottom left, above the scale bar; the overview is in a top corner.
-        let o = canvas.left_bottom() + Vec2::new(12.0, -46.0 - 56.0);
-        let bg = Rect::from_min_size(o, Vec2::new(w + 16.0, 46.0));
-        painter.rect_filled(bg, 4.0, tokens::BG_RAISED.gamma_multiply(0.9));
-        let font = egui::FontId::proportional(11.0);
-        painter.text(
-            o + Vec2::new(8.0, 6.0),
-            egui::Align2::LEFT_TOP,
-            &l.name,
-            font.clone(),
-            tokens::TEXT,
-        );
-        let bar = Rect::from_min_size(o + Vec2::new(8.0, 22.0), Vec2::new(w, 8.0));
-        let mut mesh = egui::Mesh::default();
-        let steps = 32;
-        for k in 0..steps {
-            let c = viridis(k as f32 / (steps - 1) as f32);
-            let x0 = bar.left() + bar.width() * k as f32 / steps as f32;
-            mesh.add_colored_rect(
-                Rect::from_min_max(
-                    Pos2::new(x0, bar.top()),
-                    Pos2::new(x0 + bar.width() / steps as f32 + 0.5, bar.bottom()),
-                ),
-                Color32::from_rgb(c[0], c[1], c[2]),
-            );
-        }
-        painter.add(mesh);
         let top = if l.measure == DensityMeasure::PercentPositive {
             100.0
         } else {
             f64::from(l.map.max)
         };
-        painter.text(
-            bar.left_bottom() + Vec2::new(0.0, 2.0),
-            egui::Align2::LEFT_TOP,
-            "0",
-            font.clone(),
-            tokens::TEXT_SECONDARY,
-        );
-        painter.text(
-            bar.right_bottom() + Vec2::new(0.0, 2.0),
-            egui::Align2::RIGHT_TOP,
-            format!("{} {}", fmt_num(top), l.map.units),
-            font,
-            tokens::TEXT_SECONDARY,
+        // Bottom left, above the scale bar; the overview is in a top corner.
+        let o = canvas.left_bottom() + Vec2::new(12.0, -46.0 - 56.0);
+        let top = format!("{} {}", fmt_num(top), l.map.units);
+        color_bar(painter, o, &l.name, ["0", &top]);
+    }
+}
+
+/// A box with a title and the colours from the least to the most, its top
+/// left corner at `o`.
+pub fn color_bar(painter: &egui::Painter, o: Pos2, title: &str, ends: [&str; 2]) {
+    let w: f32 = 140.0;
+    let font = egui::FontId::proportional(11.0);
+    let title = painter.layout_no_wrap(title.to_owned(), font.clone(), tokens::TEXT);
+    let width = w.max(title.size().x) + 16.0;
+    let bg = Rect::from_min_size(o, Vec2::new(width, 46.0));
+    painter.rect_filled(bg, 4.0, tokens::BG_RAISED.gamma_multiply(0.9));
+    painter.galley(o + Vec2::new(8.0, 6.0), title, tokens::TEXT);
+    let bar = Rect::from_min_size(o + Vec2::new(8.0, 22.0), Vec2::new(w, 8.0));
+    painter.add(ramp(bar));
+    for (at, align, text) in [
+        (bar.left_bottom(), egui::Align2::LEFT_TOP, ends[0]),
+        (bar.right_bottom(), egui::Align2::RIGHT_TOP, ends[1]),
+    ] {
+        let at = at + Vec2::new(0.0, 2.0);
+        painter.text(at, align, text, font.clone(), tokens::TEXT_SECONDARY);
+    }
+}
+
+/// The colours from the least to the most, over `bar`.
+pub fn ramp(bar: Rect) -> egui::Mesh {
+    let mut mesh = egui::Mesh::default();
+    let steps = 32;
+    for k in 0..steps {
+        let c = viridis(k as f32 / (steps - 1) as f32);
+        let x0 = bar.left() + bar.width() * k as f32 / steps as f32;
+        mesh.add_colored_rect(
+            Rect::from_min_max(
+                Pos2::new(x0, bar.top()),
+                Pos2::new(x0 + bar.width() / steps as f32 + 0.5, bar.bottom()),
+            ),
+            Color32::from_rgb(c[0], c[1], c[2]),
         );
     }
+    mesh
 }
 
 #[cfg(test)]

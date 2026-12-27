@@ -210,6 +210,11 @@ impl LocalStore {
         )?;
         c.execute(
             "INSERT INTO trash_part (trash_id, what, data)
+             SELECT ?1, 'genes ' || fingerprint, data FROM gene_set WHERE slide_id = ?2",
+            [entry, slide],
+        )?;
+        c.execute(
+            "INSERT INTO trash_part (trash_id, what, data)
              SELECT ?1, 'thumbnail', thumbnail FROM slide WHERE id = ?2 AND thumbnail IS NOT NULL",
             [entry, slide],
         )?;
@@ -620,6 +625,13 @@ impl LocalStore {
                 "INSERT INTO detection_part (slide_id, part, data)
                  SELECT ?1, CAST(substr(what, 12) AS INTEGER), data FROM trash_part
                  WHERE trash_id = ?2 AND what LIKE 'detections %'",
+                [id, e.id],
+            )
+            .map_err(db)?;
+            tx.execute(
+                "INSERT INTO gene_set (slide_id, fingerprint, data)
+                 SELECT ?1, substr(what, 7), data FROM trash_part
+                 WHERE trash_id = ?2 AND what LIKE 'genes %'",
                 [id, e.id],
             )
             .map_err(db)?;

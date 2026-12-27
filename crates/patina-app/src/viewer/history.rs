@@ -317,6 +317,7 @@ impl State {
             return;
         }
         let of = args["marker"].as_str().or(args["name"].as_str());
+        let of = of.or(args["by"].as_str());
         let label = match of {
             Some(n) => format!("{label} {n}"),
             None => label.to_owned(),

@@ -20,7 +20,7 @@ use egui_wgpu::wgpu::util::DeviceExt;
 use patina_api::{Detections, PathClass};
 use patina_core::{Rect, Viewport};
 
-use crate::analysis::{DetectionFilter, det_color, detection_sources};
+use crate::analysis::{DetectionFilter, bent_fill, cell_look, det_color, detection_sources};
 
 /// Side of a square of the slide whose outlines are built together.
 const CHUNK: f32 = 1024.0;
@@ -473,6 +473,7 @@ fn chunk_geometry(
 ) -> (Vec<Segment>, Vec<FillVertex>) {
     let (x0, y0) = (k.0 as f32 * CHUNK, k.1 as f32 * CHUNK);
     let (x1, y1) = (x0 + CHUNK, y0 + CHUNK);
+    let measured = dets.colored_by().is_some();
     let mut segs = Vec::new();
     let mut fills = Vec::new();
     for i in dets.in_rect([x0, y0, x1, y1]) {
@@ -487,19 +488,35 @@ fn chunk_geometry(
         }
         let d = &dets.items()[i];
         let class = d.class.as_deref();
-        let rgb = match colours.iter().find(|(n, _)| n.as_deref() == class) {
-            Some((_, rgb)) => *rgb,
-            None => {
-                let rgb = det_color(dets, classes, class);
-                colours.push((d.class.clone(), rgb));
-                rgb
+        let mut filled = 0.3;
+        let rgb = if measured {
+            // A change of the scale is a change of the detections, which
+            // builds the squares again.
+            let (rgb, f) = cell_look(dets, classes, i);
+            filled = f;
+            rgb
+        } else {
+            match colours.iter().find(|(n, _)| n.as_deref() == class) {
+                Some((_, rgb)) => *rgb,
+                None => {
+                    let rgb = det_color(dets, classes, class);
+                    colours.push((d.class.clone(), rgb));
+                    rgb
+                }
             }
         };
         if fill {
-            let col = rgba(rgb, 0.3);
+            let col = rgba(rgb, filled);
             let ring = d.outline();
             let n = ring.len();
-            for j in 0..n {
+            let bent = bent_fill(ring, c);
+            for k in bent.iter().flatten().flatten() {
+                fills.push(FillVertex {
+                    pos: ring[*k],
+                    colour: col,
+                });
+            }
+            for j in 0..if bent.is_some() { 0 } else { n } {
                 fills.push(FillVertex {
                     pos: c,
                     colour: col,

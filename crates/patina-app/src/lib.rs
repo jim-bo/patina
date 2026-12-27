@@ -37,6 +37,7 @@ mod extensions;
 mod features;
 #[cfg(not(target_arch = "wasm32"))]
 mod figure;
+mod genes;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod help;

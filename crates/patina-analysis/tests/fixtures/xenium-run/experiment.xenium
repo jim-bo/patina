@@ -1,0 +1,12 @@
+{
+ "major_version": 4,
+ "num_cells": 4,
+ "pixel_size": 0.25,
+ "run_name": "made up",
+ "region_name": "made up",
+ "panel_name": "Made-up panel",
+ "analysis_sw_version": "xenium-2.0.0.10",
+ "images": {
+  "morphology_focus_filepath": "morphology_focus/morphology_focus_0000.ome.tif"
+ }
+}

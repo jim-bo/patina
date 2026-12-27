@@ -508,11 +508,14 @@ pub struct ExploreData {
     pub populations: Vec<Population>,
     #[serde(default)]
     pub embeddings: Vec<EmbeddingInfo>,
+    /// The measurement the cells are coloured by, if not by class.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_by: Option<crate::genes::ColorBy>,
 }
 
 impl ExploreData {
     pub fn is_empty(&self) -> bool {
-        self.populations.is_empty() && self.embeddings.is_empty()
+        self.populations.is_empty() && self.embeddings.is_empty() && self.color_by.is_none()
     }
 
     pub fn population(&self, name: &str) -> Option<&Population> {

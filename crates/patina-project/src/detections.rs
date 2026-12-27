@@ -10,7 +10,9 @@
 //! set over it, the value is whole again and the parts are not looked at.
 
 use std::io::{self, Read, Write};
+use std::sync::Arc;
 
+use patina_core::genes::Genes;
 use patina_core::{Detections, PatinaError, Result};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -118,12 +120,24 @@ pub(crate) fn read(c: &Connection, slide: i64) -> Result<Option<Detections>> {
     let Some(data) = value_of(c, slide)? else {
         return Ok(None);
     };
-    match in_parts(&data) {
+    let mut set = match in_parts(&data) {
         Some(len) => Detections::decode_from(Parts::new(c, slide), len),
         None => Detections::decode(&data),
     }
-    .map(Some)
-    .map_err(PatinaError::Backend)
+    .map_err(PatinaError::Backend)?;
+    if set.runs.iter().any(|r| r["genes"].is_string()) {
+        let genes = "SELECT data FROM gene_set WHERE slide_id = ?1";
+        let genes: Option<Vec<u8>> = c
+            .query_row(genes, [slide], |r| r.get(0))
+            .optional()
+            .map_err(db)?;
+        // The cells are worth having without their counts, and counts that
+        // can't be read stay in the file.
+        if let Some(Ok(g)) = genes.map(|g| Genes::decode(&g)) {
+            set.set_genes(Arc::new(g));
+        }
+    }
+    Ok(Some(set))
 }
 
 /// Cuts what is written to it into parts.
@@ -167,6 +181,36 @@ impl Write for Cutter<'_> {
 }
 
 impl LocalStore {
+    /// Keep the gene counts of the set just stored. They never change, so
+    /// they are written once, not each time a cell gets another class.
+    pub(crate) fn put_genes(&self, slide: i64, set: &Detections) -> Result<()> {
+        let mut c = self.conn.lock().expect("project lock");
+        let tx = c.transaction().map_err(db)?;
+        let kept: Option<String> = tx
+            .query_row(
+                "SELECT fingerprint FROM gene_set WHERE slide_id = ?1",
+                [slide],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)?;
+        let named = |k: &String| set.runs.iter().any(|r| r["genes"] == **k);
+        if kept.as_ref().is_some_and(|k| !named(k)) {
+            tx.execute("DELETE FROM gene_set WHERE slide_id = ?1", [slide])
+                .map_err(db)?;
+        }
+        if let Some(g) = set.genes()
+            && kept.as_deref() != Some(g.fingerprint())
+        {
+            tx.execute(
+                "INSERT OR REPLACE INTO gene_set (slide_id, fingerprint, data) VALUES (?1, ?2, ?3)",
+                params![slide, g.fingerprint(), g.encode()],
+            )
+            .map_err(db)?;
+        }
+        tx.commit().map_err(db)
+    }
+
     /// Replace a slide's set with the `len` bytes that `write` writes.
     pub(crate) fn put_detections(
         &self,
@@ -209,7 +253,8 @@ impl LocalStore {
     }
 }
 
-/// Copy a set's parts, if it has any, to another file, one at a time.
+/// Copy a set's parts and gene counts, if it has any, to another file, one
+/// at a time.
 pub(crate) fn copy_parts(
     from: &LocalStore,
     slide: i64,
@@ -224,6 +269,19 @@ pub(crate) fn copy_parts(
         to.execute(
             "INSERT INTO detection_part (slide_id, part, data) VALUES (?1, ?2, ?3)",
             params![slide_there, part, data],
+        )?;
+    }
+    let genes: Option<(String, Vec<u8>)> = from
+        .query_row(
+            "SELECT fingerprint, data FROM gene_set WHERE slide_id = ?1",
+            [slide],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    if let Some((fingerprint, data)) = genes {
+        to.execute(
+            "INSERT INTO gene_set (slide_id, fingerprint, data) VALUES (?1, ?2, ?3)",
+            params![slide_there, fingerprint, data],
         )?;
     }
     Ok(())
@@ -282,6 +340,7 @@ mod tests {
         );
         let read = block_on(s.read_detections(p, id)).unwrap().unwrap();
         assert_eq!(read.encode(), d.encode());
+        assert_eq!(read.genes(), d.genes());
     }
 
     #[test]
@@ -321,6 +380,55 @@ mod tests {
         assert_eq!(count(&s, PARTS), 0);
     }
 
+    /// The cells of [`cells`] with counts of one gene.
+    fn counted(n: usize) -> Detections {
+        let mut d = cells(n);
+        let ids: Vec<u64> = d.items().iter().map(|d| d.id).collect();
+        let names = ids.iter().map(|i| format!("c-{i}")).collect();
+        let gene = ["ENSG1", "EPCAM", "Gene Expression"].map(str::to_owned);
+        let g = Genes::new(vec![gene], ids, names, |_| [(1, 7)]);
+        d.runs.push(serde_json::json!({ "genes": g.fingerprint() }));
+        assert!(d.set_genes(Arc::new(g)));
+        d
+    }
+
+    #[test]
+    fn gene_counts_are_kept_beside_the_cells_and_go_with_them() {
+        const GENES: &str = "SELECT COUNT(*) FROM gene_set";
+        let s = LocalStore::in_memory("p", "me").unwrap();
+        let p = s.id().to_owned();
+        let id = add(&s, &p);
+        let mut d = counted(5);
+        block_on(s.write_detections(&p, &id, &d)).unwrap();
+        let read = |s: &LocalStore| block_on(s.read_detections(&p, &id)).unwrap().unwrap();
+        assert_eq!(read(&s).genes(), d.genes());
+
+        // Once written, they are not written again.
+        s.with(|c| c.execute("CREATE TRIGGER once BEFORE INSERT ON gene_set BEGIN SELECT RAISE(FAIL, 'again'); END", []))
+            .unwrap();
+        d.show_gene(0).unwrap();
+        block_on(s.write_detections(&p, &id, &d)).unwrap();
+        assert_eq!(read(&s).column_index("Gene: EPCAM"), Some(1));
+
+        // An older Patina that found other cells: the counts are not theirs.
+        block_on(s.save_detections(&p, &id, Some(cells(5).encode()))).unwrap();
+        assert!(read(&s).genes().is_none());
+        block_on(s.write_detections(&p, &id, &cells(5))).unwrap();
+        assert_eq!(count(&s, GENES), 0);
+        s.with(|c| c.execute("DROP TRIGGER once", [])).unwrap();
+
+        // Out of the project and back.
+        block_on(s.write_detections(&p, &id, &d)).unwrap();
+        block_on(s.remove_slides(&p, std::slice::from_ref(&id))).unwrap();
+        assert_eq!(count(&s, GENES), 0);
+        let entry = block_on(s.list_trash(&p)).unwrap().remove(0).id;
+        let id = block_on(s.restore(&p, &entry)).unwrap().id;
+        holds(&s, &p, &id, &d);
+
+        block_on(s.save_detections(&p, &id, None)).unwrap();
+        assert_eq!(count(&s, GENES), 0);
+    }
+
     /// An older Patina writes `detection_set` alone.
     #[test]
     fn a_set_an_older_patina_saved_over_parts_is_the_one_read() {
@@ -353,7 +461,7 @@ mod tests {
         let s = LocalStore::create(&file, "p", "me").unwrap();
         let p = s.id().to_owned();
         let id = add(&s, &p);
-        let d = cells(300);
+        let d = counted(300);
         let restore = |s: &LocalStore| {
             let e = block_on(s.list_trash(&p)).unwrap().remove(0);
             block_on(s.restore(&p, &e.id)).unwrap().id

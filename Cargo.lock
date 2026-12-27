@@ -6211,6 +6211,7 @@ dependencies = [
  "async-trait",
  "candle-core",
  "candle-nn",
+ "flate2",
  "geo",
  "hdf5-reader",
  "image",

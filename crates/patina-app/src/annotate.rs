@@ -1381,6 +1381,8 @@ pub struct LayerList<'a> {
     pub info: Option<Value>,
     /// The patches of an open Trident folder.
     pub patches: Option<PatchCard>,
+    /// What the cells are coloured by, and could be.
+    pub coloring: crate::genes::Coloring,
 }
 
 /// What the layer list says of Trident's patches on the slide.
@@ -1558,6 +1560,7 @@ fn detection_card(
     d: &crate::analysis::DetLayer,
     layers: &mut LayerList,
     it: &mut Interaction,
+    run: &mut Vec<Edit>,
 ) {
     use patina_api::Layer;
     let all_on = !layers.hidden.contains(&Layer::Detections);
@@ -1588,13 +1591,21 @@ fn detection_card(
             format!("{} · {} {what}", d.maker, thousands(d.count))
         };
         card_note(ui, &line);
+        crate::genes::color_row(ui, &layers.coloring, run);
+        let measured = layers.coloring.by.is_some();
         let every = patina_core::labels::card(&d.tag, patina_core::labels::EVERY)
             .map(|c| c.lines().join("\n"))
             .unwrap_or_default();
         for (class, color, n) in &d.classes {
             let shown = !layers.filter.hidden_classes.contains(class);
             let hint = if class.is_empty() { &every } else { "" };
-            if legend_row(ui, shown, *color, class_label(class, true), *n, hint) {
+            // The class is not what the colours on the slide show.
+            let color = if measured {
+                crate::analysis::UNTYPED_COLOR
+            } else {
+                *color
+            };
+            if legend_row(ui, shown, color, class_label(class, true), *n, hint) {
                 flip(&mut layers.filter.hidden_classes, class);
             }
         }
@@ -1621,6 +1632,23 @@ fn detection_card(
                 layers.hidden.remove(&Layer::DetectionFill);
             }
         });
+    });
+}
+
+/// The offer to add the cells of the Xenium run that the image is of.
+fn xenium_card(ui: &mut egui::Ui, layers: &LayerList, run: &mut Vec<Edit>) {
+    let Some(dir) = &layers.coloring.offer else {
+        return;
+    };
+    card(ui, |ui| {
+        ui.strong("Xenium run");
+        card_note(
+            ui,
+            "This image has cells and gene counts beside it, from the Xenium software.",
+        );
+        if ui.button("Add its cells and genes").clicked() {
+            run.push(("file.open-xenium", json!({ "path": dir })));
+        }
     });
 }
 
@@ -1832,9 +1860,10 @@ pub fn layers(
     if show != Show::Drawn {
         let dets = std::mem::take(&mut layers.detections);
         for d in &dets {
-            detection_card(ui, d, layers, it);
+            detection_card(ui, d, layers, it, &mut run);
         }
         layers.detections = dets;
+        xenium_card(ui, layers, &mut run);
     }
     if let Some(info) = &layers.info {
         let mut open = true;

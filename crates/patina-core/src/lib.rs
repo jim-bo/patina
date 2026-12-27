@@ -28,6 +28,7 @@ pub mod display;
 pub mod error;
 pub mod explore;
 pub mod files;
+pub mod genes;
 pub mod geojson;
 pub mod histogram;
 pub mod home;

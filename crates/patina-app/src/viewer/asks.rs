@@ -206,6 +206,7 @@ fn changes_work(id: &str) -> bool {
                 | "figure.move"
                 | "figure.panel"
                 | "figure.set"
+                | "file.open-xenium"
                 | "mapping.draft"
                 | "mapping.reuse"
                 | "phi.check"

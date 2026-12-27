@@ -34,6 +34,8 @@ candle-nn = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # StarDist weights as published (Keras HDF5), read in pure Rust.
 hdf5-reader = { version = "0.13", default-features = false }
+# The tables of a Xenium run are gzipped CSV.
+flate2 = "1"
 rayon = "1"
 
 # On macOS, candle's matrix products go through Apple's Accelerate

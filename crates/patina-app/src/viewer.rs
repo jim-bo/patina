@@ -1128,6 +1128,15 @@ pub(crate) struct State {
     alignments: alignments::Alignments,
     #[cfg(not(target_arch = "wasm32"))]
     guides: guide::Guides,
+    /// The cells of a Xenium run on their way to its image.
+    #[cfg(not(target_arch = "wasm32"))]
+    xenium: Option<crate::genes::Reading>,
+    /// Ask for a Xenium run's folder in the next frame.
+    #[cfg(not(target_arch = "wasm32"))]
+    ask_xenium: bool,
+    /// The Xenium run that the open slide is of, looked up once a slide.
+    #[cfg(not(target_arch = "wasm32"))]
+    xenium_run: Option<(crate::trident::Key, Option<String>)>,
     /// The compartment measurement running in the background.
     measure: Option<crate::multiplex_ui::MeasureRun>,
     /// An embedding (UMAP) running in the background: the job, what it is
@@ -1924,6 +1933,14 @@ impl State {
         #[cfg(not(target_arch = "wasm32"))]
         if crate::series::is_series_target(target) {
             if let Err(e) = self.open_series(target) {
+                self.notice = Some(Notice::error(format!("Could not open {target}: {e}")));
+            }
+            return;
+        }
+        // The folder of a Xenium run: its image, with its cells.
+        #[cfg(not(target_arch = "wasm32"))]
+        if patina_analysis::xenium::is_run(std::path::Path::new(target)) {
+            if let Err(e) = self.open_xenium_run(std::path::Path::new(target), false) {
                 self.notice = Some(Notice::error(format!("Could not open {target}: {e}")));
             }
             return;
@@ -3117,6 +3134,125 @@ impl State {
             Err(e) => {
                 self.notice = Some(Notice::error(format!("Embedding failed: {e}")));
                 serde_json::json!({"state": "failed", "task": "embedding", "error": e})
+            }
+        };
+    }
+
+    /// Open the image of a Xenium run, unless it is open, and start reading
+    /// its cells, unless they are on it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_xenium_run(&mut self, path: &std::path::Path, again: bool) -> Result<Value, String> {
+        use patina_analysis::xenium::{Folder, TAG};
+        if self.xenium.is_some() {
+            return Err("another Xenium run is still being read".into());
+        }
+        let run = Folder::around(path).ok_or_else(|| {
+            format!(
+                "{} is not the folder of a Xenium run: it has no experiment.xenium",
+                path.display()
+            )
+        })?;
+        let image = run.image()?;
+        let full = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
+        let shown = |s: &Self| {
+            let uri = s.slide.as_ref().and_then(|s| s.uri.clone());
+            uri.is_some_and(|u| full(std::path::Path::new(&u)) == full(&image))
+        };
+        if !shown(self) {
+            self.open_target(&image.to_string_lossy());
+            self.take_error()?;
+        }
+        let name = image.to_string_lossy().into_owned();
+        let s = self.slide.as_ref().ok_or("the image did not open")?;
+        let there = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG);
+        if there && !again {
+            return Ok(
+                serde_json::json!({ "image": name, "state": "done", "cells": s.detections.len() }),
+            );
+        }
+        if !self.may_annotate() {
+            return Err("the image is open, but this project can only be looked at, so its cells can't be added".into());
+        }
+        let source = s.source.clone();
+        let job = crate::loader::Job::spawn(&self.ctx, move || run.read());
+        self.xenium = Some(crate::genes::Reading {
+            source,
+            started: std::time::Instant::now(),
+            job,
+        });
+        self.notice = Some(Notice::progress("Reading the cells of the Xenium run…"));
+        Ok(serde_json::json!({ "image": name, "state": "running" }))
+    }
+
+    /// The folder of the Xenium run the open slide is of, while its cells
+    /// are not on the slide and may be added.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn xenium_offer(&mut self) -> Option<String> {
+        let key = self.slide_key()?;
+        if self.xenium_run.as_ref().map(|r| &r.0) != Some(&key) {
+            let run = patina_analysis::xenium::Folder::around(std::path::Path::new(&key.0));
+            // Its own image, not one that was put beside it.
+            let run = run.filter(|r| r.is_image(std::path::Path::new(&key.0)));
+            let dir = run.map(|r| r.dir().to_string_lossy().into_owned());
+            self.xenium_run = Some((key, dir));
+        }
+        let dir = self.xenium_run.as_ref()?.1.clone()?;
+        let runs = &self.slide.as_ref()?.detections.runs;
+        let there = runs
+            .iter()
+            .any(|r| r["catalogLayer"] == patina_analysis::xenium::TAG);
+        (!there && self.xenium.is_none() && self.may_annotate()).then_some(dir)
+    }
+
+    /// Put a Xenium run's cells on its image once they are read.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn poll_xenium(&mut self) {
+        let Some(run) = &mut self.xenium else { return };
+        let Some(result) = run.job.take() else {
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_millis(100));
+            return;
+        };
+        let run = self.xenium.take().expect("checked");
+        let secs = run.started.elapsed().as_secs_f64();
+        let same = |s: &&mut OpenSlide| Arc::ptr_eq(&s.source, &run.source);
+        self.last_analysis = match (result, self.slide.as_mut().filter(same)) {
+            (Ok(cells), Some(s)) => {
+                let before = s.detections.clone();
+                let left_out = cells.without_outline;
+                let time = actions::now_rfc3339().unwrap_or_default();
+                let n = cells.add_to(&mut s.detections, &time);
+                let genes = s
+                    .detections
+                    .genes()
+                    .map_or(0, |g| g.features().iter().filter(|f| f.is_gene()).count());
+                self.remember_swapped(format!("Add {}", history::cells(n)), before);
+                let mut text = format!(
+                    "Added {} with counts of {} genes. Choose a gene under \"Colour by\"",
+                    history::cells(n),
+                    annotate::thousands(genes)
+                );
+                if left_out > 0 {
+                    text += &format!(". {} without an outline left out", history::cells(left_out));
+                }
+                if self.project.as_ref().is_some_and(|p| p.is_remote()) {
+                    text += ". A server keeps the cells and the genes you colour by, not the other counts";
+                }
+                self.notice = Some(Notice::news(text));
+                self.hidden.remove(&Layer::Detections);
+                serde_json::json!({
+                    "state": "done", "task": "xenium", "cells": n, "genes": genes,
+                    "cells_without_outline": left_out, "seconds": secs,
+                })
+            }
+            (Ok(_), None) => {
+                serde_json::json!({ "state": "dropped", "task": "xenium", "seconds": secs })
+            }
+            (Err(e), _) => {
+                self.notice = Some(Notice::error(format!(
+                    "Could not read the Xenium run's cells: {e}"
+                )));
+                serde_json::json!({ "state": "failed", "task": "xenium", "error": e, "seconds": secs })
             }
         };
     }
@@ -4575,6 +4711,17 @@ impl Viewer for State {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    fn open_xenium(&mut self, args: &Value) -> Result<Value, String> {
+        match args["path"].as_str() {
+            Some(p) => self.open_xenium_run(std::path::Path::new(p), args["again"] == true),
+            None => {
+                self.ask_xenium = true;
+                Ok(Value::Null)
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn trident(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         // Out of the way, because showing one of its slides opens it here.
         let mut t = std::mem::take(&mut self.trident);
@@ -5079,6 +5226,14 @@ impl Viewer for State {
         }
         if let Some(m) = &self.measure {
             return m.status();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(x) = &self.xenium {
+            return serde_json::json!({
+                "state": "running",
+                "task": "xenium",
+                "seconds": x.started.elapsed().as_secs_f64(),
+            });
         }
         if let Some(e) = &self.embed {
             return serde_json::json!({
@@ -6037,6 +6192,12 @@ impl ViewerApp {
                 slide_qc: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 trident: Default::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                xenium: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                ask_xenium: false,
+                #[cfg(not(target_arch = "wasm32"))]
+                xenium_run: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 clusters: crate::clusters::Clusters::open(
                     options.config_dir.as_deref().filter(|_| !options.bench),
@@ -9127,6 +9288,13 @@ impl ViewerApp {
                 st.outlines.as_mut(),
             );
         }
+        let maps = !st.hidden.contains(&Layer::DensityMaps)
+            && s.explore.densities.iter().any(|l| l.visible);
+        if !st.hidden.contains(&Layer::Detections)
+            && let Some((by, _)) = s.detections.colored_by()
+        {
+            crate::genes::legend(&painter, by, screen_e, maps);
+        }
         if !st.hidden.contains(&Layer::DensityMaps) && !s.explore.densities.is_empty() {
             crate::explore_ui::paint_densities(
                 &painter,
@@ -9214,6 +9382,8 @@ impl ViewerApp {
             || st.measure.is_some()
             || st.embed.is_some()
             || lens_busy;
+        #[cfg(not(target_arch = "wasm32"))]
+        let loading = loading || st.xenium.is_some();
         let panes = if st.compare.active() {
             self.compare_paint_panes(ui, &pane_rects, &response, bar)
         } else {
@@ -9867,8 +10037,18 @@ impl ViewerApp {
         let st = &mut self.state;
         let qc_shown = st.layer_visible(Layer::QcOutlines);
         let pending_values = st.measurements_pending();
+        #[cfg(not(target_arch = "wasm32"))]
+        let offer = st.xenium_offer();
+        #[cfg(target_arch = "wasm32")]
+        let offer = None;
         let compared = st.compared().cloned();
         let Some(s) = &mut st.slide else { return };
+        let coloring = crate::genes::Coloring {
+            by: s.detections.colored_by().map(|b| b.0.clone()),
+            genes: s.detections.genes().cloned(),
+            columns: s.detections.columns().to_vec(),
+            offer,
+        };
         let generation = (s.detections.generation(), s.detections.len());
         if st.det_summary.as_ref().map(|d| d.0) != Some(generation) {
             let layers = analysis::detection_layers(&s.detections, s.annotations.classes());
@@ -9915,6 +10095,7 @@ impl ViewerApp {
             patches: st.trident.card(),
             #[cfg(target_arch = "wasm32")]
             patches: None,
+            coloring,
         };
         let edits = annotate::layers(ui, &s.annotations, &mut st.draw, &mut layers, show);
         self.pending.extend(edits);
@@ -11607,7 +11788,9 @@ fn undo_item(st: &State, id: &str, label: &str) -> Option<Result<String, String>
 
 /// Whether a command may change gates, phenotypes, populations or classes.
 fn changes_cells(id: &str) -> bool {
-    id.starts_with("multiplex.") || id.starts_with("population.") || id == "detections.classify"
+    id.starts_with("multiplex.")
+        || id.starts_with("population.")
+        || matches!(id, "detections.classify" | "detections.color-by")
 }
 
 /// Which group a menu command belongs to, for dividers: its id's prefix,
@@ -12226,6 +12409,15 @@ impl eframe::App for ViewerApp {
             self.pick_folder();
         }
         #[cfg(not(target_arch = "wasm32"))]
+        if std::mem::take(&mut self.state.ask_xenium)
+            && let Some(path) = rfd::FileDialog::new()
+                .set_title("Open the output folder of a Xenium run")
+                .pick_folder()
+        {
+            let path = serde_json::json!({ "path": path.to_string_lossy() });
+            self.pending.push(("file.open-xenium", path));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if std::mem::take(&mut self.state.trident.ask)
             && let Some(path) = rfd::FileDialog::new()
                 .set_title("Open the folder given to Trident as --job_dir")
@@ -12468,6 +12660,8 @@ impl eframe::App for ViewerApp {
         self.server_files_dialog(&ctx);
         self.state.poll_analysis();
         self.state.poll_measure();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.state.poll_xenium();
         self.state.poll_server_job();
         #[cfg(not(target_arch = "wasm32"))]
         self.state.poll_local_run();

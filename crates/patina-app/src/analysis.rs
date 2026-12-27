@@ -148,6 +148,52 @@ pub fn det_color(dets: &Detections, classes: &[PathClass], class: Option<&str>) 
         .unwrap_or_else(|| class_color(classes, class))
 }
 
+/// How strongly a cell is filled in its class colour.
+const FILL: f32 = 0.3;
+
+/// How one cell is drawn: its colour, and how strongly it is filled. By a
+/// measurement if the person chose one, else by its class.
+pub fn cell_look(dets: &Detections, classes: &[PathClass], i: usize) -> ([u8; 3], f32) {
+    let Some((by, column)) = dets.colored_by() else {
+        let class = dets.items()[i].class.as_deref();
+        return (det_color(dets, classes, class), FILL);
+    };
+    measured_look(by.place(dets.value(i, column)))
+}
+
+/// The look of a cell at this place of the scale; grey without a value.
+/// The more there is, the less the image shows through.
+fn measured_look(place: Option<f32>) -> ([u8; 3], f32) {
+    place.map_or((UNTYPED_COLOR, 0.15), |t| {
+        (crate::explore_ui::viridis(t), 0.35 + 0.5 * t)
+    })
+}
+
+/// The triangles that fill an outline which can't be filled by a fan from
+/// `middle`, because it bends in on itself; none where a fan will do, as it
+/// does for most cells.
+pub fn bent_fill(ring: &[[f32; 2]], middle: [f32; 2]) -> Option<Vec<[usize; 3]>> {
+    let n = ring.len();
+    let side = |k: usize| {
+        let (a, b) = (ring[k], ring[(k + 1) % n]);
+        (a[0] - middle[0]) * (b[1] - middle[1]) - (a[1] - middle[1]) * (b[0] - middle[0])
+    };
+    let fan = (0..n).all(|k| side(k) >= 0.0) || (0..n).all(|k| side(k) <= 0.0);
+    if fan {
+        return None;
+    }
+    use geo::TriangulateEarcut;
+    let line: Vec<geo::Coord<f64>> = ring
+        .iter()
+        .map(|p| geo::coord! { x: f64::from(p[0]), y: f64::from(p[1]) })
+        .collect();
+    let poly = geo::Polygon::new(line.into(), Vec::new());
+    let t = poly.earcut_triangulation();
+    // The closing corner is the first again.
+    let (thirds, _) = t.triangle_indices.as_chunks::<3>();
+    Some(thirds.iter().map(|t| t.map(|i| i % n)).collect())
+}
+
 // ---- commands ----
 
 /// The `analysis.*` and `detections.*` commands.
@@ -1004,24 +1050,30 @@ pub fn paint(
     let mut top = egui::Mesh::default();
     for &i in &idx {
         let d = &dets.items()[i];
-        let c = det_color(dets, classes, d.class.as_deref());
+        let (c, filled) = cell_look(dets, classes, i);
         let is_sel = selected == Some(i) || cells.contains(i);
         let alpha = |c: [u8; 3], a: f32| alpha(c, if is_sel { a } else { a * fade });
         let line =
             |r: &[[f32; 2]]| -> Vec<Pos2> { r.iter().map(|p| to_screen(vp, screen, *p)).collect() };
         if fill {
-            // Outlines are star-shaped about the nucleus centroid, so a fan
-            // from it fills them exactly.
+            // Most outlines are star-shaped about the nucleus centroid, so
+            // a fan from it fills them exactly.
             let ring = line(d.outline());
-            let col = alpha(c, 0.3);
+            let col = alpha(c, filled);
             let base = fills.vertices.len() as u32;
             fills.colored_vertex(to_screen(vp, screen, dets.centroid(i)), col);
             for p in &ring {
                 fills.colored_vertex(*p, col);
             }
             let n = ring.len() as u32;
-            for k in 0..n {
-                fills.add_triangle(base, base + 1 + k, base + 1 + (k + 1) % n);
+            if let Some(bent) = bent_fill(d.outline(), dets.centroid(i)) {
+                for [a, b, c] in bent.iter().map(|t| t.map(|k| base + 1 + k as u32)) {
+                    fills.add_triangle(a, b, c);
+                }
+            } else {
+                for k in 0..n {
+                    fills.add_triangle(base, base + 1 + k, base + 1 + (k + 1) % n);
+                }
             }
         }
         let width = if is_sel { 2.0 } else { 1.0 };
@@ -1089,6 +1141,9 @@ struct Square {
     col: i32,
     n: u32,
     rgb: [u32; 3],
+    /// How strongly it is filled, when the cells are coloured by a
+    /// measurement; else that goes by how many cells there are.
+    fill: Option<f32>,
 }
 
 /// What a density grid was counted from.
@@ -1202,6 +1257,7 @@ impl DensityGrid {
             (r0, r1, c0, c1) = (r0.min(row), r1.max(row), c0.min(col), c1.max(col));
             cells.push((row, col, c));
         }
+        let measured = Self::means(dets, filter, &sources, side);
         let mut squares: Vec<Square> = Vec::new();
         let span = |a: i32, b: i32| (i64::from(b) - i64::from(a) + 1).max(0) as usize;
         let (h, w) = (span(r0, r1), span(c0, c1));
@@ -1224,6 +1280,7 @@ impl DensityGrid {
                         col: c0 + (at % w) as i32,
                         n: count,
                         rgb: rgb[at],
+                        fill: None,
                     });
                 }
             }
@@ -1241,6 +1298,7 @@ impl DensityGrid {
                         col,
                         n: 0,
                         rgb: [0; 3],
+                        fill: None,
                     });
                     squares.len() - 1
                 });
@@ -1251,6 +1309,15 @@ impl DensityGrid {
                 }
             }
             squares.sort_unstable_by_key(|q| (q.row, q.col));
+        }
+        // A square of cells coloured by a measurement has the colour of
+        // their mean, not the mean of their colours.
+        if let Some(mean) = measured {
+            for q in &mut squares {
+                let (c, fill) = measured_look(mean.get(&(q.row, q.col)).copied());
+                q.rgb = c.map(|c| u32::from(c) * q.n);
+                q.fill = Some(fill);
+            }
         }
         let mut rows: Vec<(i32, usize)> = Vec::new();
         for (i, q) in squares.iter().enumerate() {
@@ -1269,6 +1336,31 @@ impl DensityGrid {
             rows,
             classes: names,
         }
+    }
+
+    /// Where the mean of each square's cells is on the scale, when they are
+    /// coloured by a measurement. Cells without a value don't count.
+    fn means(
+        dets: &Detections,
+        filter: &DetectionFilter,
+        sources: &[String],
+        side: f32,
+    ) -> Option<std::collections::HashMap<(i32, i32), f32>> {
+        let (by, column) = dets.colored_by()?;
+        let mut sums: std::collections::HashMap<(i32, i32), (f32, u32)> = Default::default();
+        for i in 0..dets.len() {
+            let Some(t) = by.place(dets.value(i, column)) else {
+                continue;
+            };
+            if filter.shows(dets, sources, i) {
+                let p = dets.centroid(i);
+                let at = ((p[1] / side).floor() as i32, (p[0] / side).floor() as i32);
+                let s = sums.entry(at).or_default();
+                *s = (s.0 + t, s.1 + 1);
+            }
+        }
+        let mean = |(at, (t, n)): (_, (f32, u32))| (at, t / n as f32);
+        Some(sums.into_iter().map(mean).collect())
     }
 
     /// The squares that touch the slide rectangle `[x0, y0, x1, y1]`.
@@ -1370,7 +1462,8 @@ fn paint_density(
     for q in grid.visible(rect) {
         let c = q.rgb.map(|v| (v / q.n) as u8);
         // Square root, so sparse areas still show against dense ones.
-        let a = (0.1 + 0.45 * (q.n as f32 / max).sqrt()) * fade * opacity;
+        let by_count = || 0.1 + 0.45 * (q.n as f32 / max).sqrt();
+        let a = q.fill.unwrap_or_else(by_count) * fade * opacity;
         let (x, y) = (q.col as f32 * side, q.row as f32 * side);
         let r = ERect::from_min_max(
             to_screen(vp, screen, [x, y]),
@@ -2130,6 +2223,20 @@ mod tests {
     /// The density map counts cells into squares of the slide once, and a
     /// frame finds the squares in view: the same counts a frame-by-frame
     /// count would give, at any view.
+    #[test]
+    fn a_bent_outline_is_filled_once_and_only_inside() {
+        let square = [[0., 0.], [4., 0.], [4., 4.], [0., 4.]];
+        assert_eq!(bent_fill(&square, [2., 2.]), None);
+        // An L, with the middle outside the reach of its far corner.
+        let l: [[f32; 2]; 6] = [[0., 0.], [9., 0.], [9., 1.], [1., 1.], [1., 9.], [0., 9.]];
+        let area = |t: &[usize; 3]| {
+            let [a, b, c] = t.map(|k| l[k]);
+            ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])).abs() / 2.0
+        };
+        let all: f32 = bent_fill(&l, [3., 3.]).unwrap().iter().map(area).sum();
+        assert!((all - 17.0).abs() < 1e-4, "{all}");
+    }
+
     #[test]
     fn density_squares_belong_to_the_slide() {
         let mut pts = Vec::new();

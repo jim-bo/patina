@@ -102,7 +102,7 @@ fn settings_turn_the_overview_off() {
             demo: true,
             ..Default::default()
         },
-        egui::vec2(1024.0, 1000.0),
+        egui::vec2(1024.0, 1100.0),
     );
     settle(&mut h);
     let overview = |h: &Harness<'_, ViewerApp>| {
