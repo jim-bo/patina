@@ -299,10 +299,17 @@ test("published outlines become the features the apps make of them", () => {
   // The scans of a slide's patient, and only those on the list.
   const found = read("cmb-lca/scans.json");
   const { scans, scanned } = read("datasets.json").datasets.find((d) => d.id === "cmb-lca");
-  assert.deepEqual([scans, Object.keys(found).length], [["CT", "MR"], scanned]);
+  assert.deepEqual([scans, Object.keys(found).length], [["CT", "MR", "PET"], scanned]);
   const listed = new Set(file("../scans.tsv").split("\n").filter((l) => l.startsWith("cmb-lca\t")).map((l) => l.split("\t")[1]));
   assert.deepEqual(new Set(Object.values(found).flat().map(([series]) => series)), listed);
-  assert.ok(Object.values(found).flat().every(([, kind, , part]) => kind !== "PET" && part && !/head|neck|brain|whole/.test(part)));
+  // PET, and the CT that comes with it, only where someone looked.
+  const seen = new Set(file("../../../scripts/pet-seen.tsv").split("\n").filter((l) => /^[a-z]+-.*\t/.test(l)).map((l) => l.split("\t")[1]));
+  assert.ok([...seen].length > 50);
+  for (const { id } of read("datasets.json").datasets.filter((d) => d.scans?.length)) {
+    for (const [series, kind, , part] of Object.values(read(`${id}/scans.json`)).flat()) {
+      assert.ok(seen.has(series) || (kind !== "PET" && part && !/head|neck|brain|whole/.test(part)), `${id} ${series}`);
+    }
+  }
   const slides = Array.from({ length: read("datasets.json").datasets.find((d) => d.id === "cmb-lca").pages }, (_, i) => read(`cmb-lca/${i}.json`)).flat();
   assert.ok(slides.every((s) => !!s.scans === s.case in found));
   assert.equal(read("cmb-lca/facets.json").scans[0][0], "CT");

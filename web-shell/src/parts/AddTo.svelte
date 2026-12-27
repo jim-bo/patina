@@ -79,7 +79,7 @@
           </summary>
           <ul>
             {#each p.scans as s (s.series)}
-              <li><label><input type="checkbox" checked={!!picked[s.series]} onchange={(e) => set([s.series], e.currentTarget.checked)} /><span>{s.kind} · {s.name}<small>{s.part} · {what(s.images, "image")}</small></span></label></li>
+              <li><label><input type="checkbox" checked={!!picked[s.series]} onchange={(e) => set([s.series], e.currentTarget.checked)} /><span>{s.kind} · {s.name}<small>{s.part ? `${s.part} · ` : ""}{what(s.images, "image")}</small></span></label></li>
             {/each}
           </ul>
         </details>

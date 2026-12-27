@@ -17,6 +17,10 @@ series is listed when all of this holds:
 - the browser can read how its pixels are stored (PLAIN);
 - a CT is axial, and no longer than MOST_MM, which a trunk fits in.
 
+PET, and the CT that comes with it, is listed only if someone looked at the
+series and wrote it in scripts/pet-seen.tsv: of 102 public visits looked at,
+the CT of 65 showed a whole face.
+
 To check the result, look at the topmost slice of a sample. A chest CT may
 start at the chin; none should show more of a face than that.
 """
@@ -34,6 +38,7 @@ VERSION = idc_index_data.__version__
 ARTIFACTS = f"https://storage.googleapis.com/idc-index-data-artifacts/{VERSION}/release_artifacts"
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = Path("/tmp/idc-tables")
+SEEN = ROOT / "scripts/pet-seen.tsv"
 OUT = ROOT / "deploy/cloudflare/scans.tsv"
 
 OPEN = re.compile(r"CC0-1\.0|CC-BY-\d\.\d")
@@ -64,8 +69,8 @@ def index(name):
     return p
 
 
-def table(name):
-    lines = [l for l in (ROOT / "catalog/tables" / name).read_text().splitlines() if not l.startswith("#")]
+def table(path):
+    lines = [l for l in path.read_text().splitlines() if not l.startswith("#")]
     names = lines[0].split("\t")
     return [dict(zip(names, l.split("\t"))) for l in lines[1:]]
 
@@ -90,12 +95,12 @@ def main():
         source = e["source"]
         if source["adapter"] != "idc" or not (e.get("slides") and e.get("scans")) or not OPEN.fullmatch(e["licence"]):
             continue
-        rows = table(source["table"])
+        rows = table(ROOT / "catalog/tables" / source["table"])
         cases = {r["case"] for r in rows if r["modality"] == "Slide"}
         home = source.get("bucket") or "idc-open-data"
         offered[source["collection"]] = (e["id"], {
             r["series"] for r in rows
-            if r["modality"] in ("CT", "MR") and r["case"] in cases and (r.get("bucket") or home) == "idc-open-data"
+            if r["modality"] in ("CT", "MR", "PET") and r["case"] in cases and (r.get("bucket") or home) == "idc-open-data"
         })
     q = duckdb.connect().execute(
         f"""select i.collection_id collection, i.crdc_series_uuid series, i.StudyInstanceUID study, i.Modality modality,
@@ -112,14 +117,18 @@ def main():
         r["study"] for r in rows
         if r["modality"] in ("PT", "NM") or r["part"] in ABOVE or HEAD.search(f"{r['name']} {r['of_study']}")
     }
+    seen = {r["series"] for r in table(SEEN)}
     kept = sorted(
         (offered[r["collection"]][0], r["series"]) for r in rows
         if r["series"] in offered[r["collection"]][1]
-        and r["part"] in BELOW
-        and r["study"] not in faces
         and not NOT_A_STACK.search(r["name"])
         and r["stored"] in PLAIN
-        and (r["modality"] == "MR" or trunk_at_most(r))
+        and (r["series"] in seen or (
+            r["modality"] != "PT"
+            and r["part"] in BELOW
+            and r["study"] not in faces
+            and (r["modality"] == "MR" or trunk_at_most(r))
+        ))
     )
     OUT.write_text(
         f"# Scans the site may offer, by scripts/make-scan-list.py from idc-index-data {VERSION}: do not edit.\n"

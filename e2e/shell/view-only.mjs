@@ -1093,12 +1093,12 @@ try {
         await route.fulfill({ json: change(was) });
       });
       await say("**/catalog-data/datasets.json", (d) => ({ ...d, datasets: d.datasets.map((x) => ({ ...x, scans: ["CT", "MR"], scanned: 1 })) }));
-      await say("**/catalog-data/made-up/0.json", (l) => l.map((x) => ({ ...x, scans: ["CT", "MR"] })));
+      await say("**/catalog-data/made-up/0.json", (l) => l.map((x) => ({ ...x, scans: ["CT", "MR", "PET"] })));
       await say("**/catalog-data/made-up/facets.json", (f) => ({ ...f, scans: [["CT", 1], ["MR", 1]] }));
       await page.evaluate((id) => sessionStorage.setItem("patina.filling", id), secondId);
       await page.goto(`${siteOrigin}/app/#/catalog/made-up`);
       await page.reload();
-      await page.getByText("Patient has CT and MRI").waitFor({ timeout: 10000 });
+      await page.getByText("Patient has CT, MRI and PET").waitFor({ timeout: 10000 });
       if (phone) await page.getByRole("button", { name: "Filters" }).click();
       await page.getByRole("button", { name: /^MRI/ }).first().waitFor({ timeout: 10000 });
       if (phone) await page.getByRole("dialog", { name: "Filters" }).getByRole("button", { name: /^Show/ }).click();

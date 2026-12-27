@@ -334,14 +334,19 @@ no pack yet still opens, but its first view waits for the tile server.
 ### Scans of the catalog's patients
 
 A head scan can show a face, so the site offers only CT and MRI of the body
-below the neck, and only to someone signed in, for a project of their own.
-`deploy/cloudflare/scans.tsv` lists the 11,614 series (December 2026) of 1,429
-patients; a series that is not in it can't be added.
-`scripts/make-scan-list.py` writes the list and holds its rules. A series is
-listed if its body part is stated and below the neck, nothing in its study is a
-PET, is of the head or neck or is named for them, the browser can read its
-files, and a CT is axial and no longer than 78 cm. PET is left out because many
-whole-body scans are filed under one organ.
+below the neck, and the few PET/CT scans that end there. They are offered only
+to someone signed in, for a project of their own.
+`deploy/cloudflare/scans.tsv` lists the series; one that is not in it can't be
+added. `scripts/make-scan-list.py` writes the list and holds its rules. A CT or
+MR series is listed if its body part is stated and below the neck, nothing in
+its study is a PET, is of the head or neck or is named for them, the browser can
+read its files, and a CT is axial and no longer than 78 cm.
+
+PET, and the CT that comes with it, is listed only after a look at the images
+(`scripts/pet-seen.tsv`), because public does not mean without a face. In
+December 2026 one CT of each of 102 public PET visits was looked at: 65 showed a
+whole face, all in TCGA and CPTAC collections. The PET and CT series of the CMB
+collections that could be read as a stack all ended at the neck or lower.
 
 The labels are the publishers', so look at a sample after changing the rules. In
 December 2026 the topmost slice of 120 random CT series and one slice of 60

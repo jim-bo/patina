@@ -26,7 +26,7 @@
   const DRAWN = "Outlines are drawn on the slides that have them. Masks and slide-level labels are only in the published dataset.";
   const DATASET_GROUPS = $derived([
     { key: "type", label: "Slide type" },
-    { key: "scans", label: "Scans of the same patients", note: hasOwn() ? "Many CT and MRI scans can go in a project of yours with the slides. PET and scans of the head or neck are not offered here." : "In the dataset, but not shown in this catalog." },
+    { key: "scans", label: "Scans of the same patients", note: hasOwn() ? "Many CT and MRI scans, and a few PET scans, can go in a project of yours with the slides. Scans that may show a face are not offered here." : "In the dataset, but not shown in this catalog." },
     { key: "marks", label: "Annotations", note: DRAWN },
     { key: "stain", label: "Stain" },
     { key: "organ", label: "Organ" },
@@ -40,6 +40,7 @@
     { key: "organ", label: "Organ" },
   ]);
   const said = (kinds) => kinds.map((k) => SCANS[k] ?? k);
+  const all = (words, type = "conjunction") => new Intl.ListFormat("en-GB", { type }).format(words);
   const groups = $derived(route.dataset ? SLIDE_GROUPS : DATASET_GROUPS);
   const keys = $derived(groups.map((g) => g.key));
   const picked = $derived.by(() => {
@@ -198,7 +199,7 @@
     <h1>{dataset.title}</h1>
     <p class="muted">{dataset.description}</p>
     <p class="credit muted">{dataset.licence} · {dataset.citation}{#if dataset.homepage}{" · "}<a href={dataset.homepage} target="_blank" rel="noopener">Dataset page</a>{/if}</p>
-    {#if withScans}<p>{dataset.scanned === 1 ? "1 patient has" : `${n(dataset.scanned)} patients have`} {said(dataset.scans).join(" or ")} that can go in your project with their slides.</p>{/if}
+    {#if withScans}<p>{dataset.scanned === 1 ? "1 patient has" : `${n(dataset.scanned)} patients have`} {all(said(dataset.scans), "disjunction")} that can go in your project with their slides.</p>{/if}
     <div class="with-filters">
       <Filters groups={offered} {picked} {result} onpick={pick} onclear={clear} />
       <div class="bar">
@@ -229,7 +230,7 @@
                 <img src={cover(s.image)} alt="" loading="lazy" onerror={(e) => e.currentTarget.classList.add("none")} />
                 <span class="name">{s.name}</span>
                 {#if s.note}<span class="muted small">{s.note}</span>{/if}
-                {#if withScans && s.scans.length}<span class="small scans">Patient has {s.scans.join(" and ")}</span>{/if}
+                {#if withScans && s.scans.length}<span class="small scans">Patient has {all(s.scans)}</span>{/if}
               </a>
               {#if hasOwn()}<label class="tick"><input type="checkbox" aria-label="Tick {s.name}" checked={isTicked(s.image)} disabled={ticked.length >= AT_ONCE && !isTicked(s.image)} onchange={() => tick(s)} /></label>{/if}</li>
             {/each}
