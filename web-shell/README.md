@@ -36,6 +36,9 @@ use, Home and the viewer's tasks, cards, Find anything, channels, cell
 detection, table and gating at laptop and phone sizes on a
 `patina-server` with passwords, guests and terms.
 
+`node e2e/shell/patients.mjs` checks patient data: import, charts, survival, the
+filter across the tabs, a patient's page and undo.
+
 ## Layout
 
 | File | What it does |
@@ -48,7 +51,9 @@ detection, table and gating at laptop and phone sizes on a
 | `src/pages/SignIn.svelte` | providers, password, "Try it as a guest" |
 | `src/pages/Terms.svelte` | the server's terms of use, accepted once per version |
 | `src/pages/Home.svelte` | Continue, project cards with covers, recent slides (`GET /api/v1/home`) |
-| `src/pages/Project.svelte` | slide grid with thumbnails and a filter |
+| `src/pages/Project.svelte` | a project's Summary, Patients and Images tabs; the slide grid with thumbnails and a filter |
+| `src/pages/Patient.svelte` | one patient: scans, slides, shared fields, and the tables as published |
+| `src/lib/patients.svelte.js` | patient data: the filter, the counts and the list, tables added and removed with undo |
 | `src/pages/Viewer.svelte` | the viewer's layout: canvas, task tabs, the left card, details, slides strip, overview and zoom; on a phone the task dock and sheets |
 | `src/lib/shell.svelte.js` | what the viewer's parts share: the task, open cards and sheets, annotations, classes, the cells' summary |
 | `src/parts/*.svelte` | panel contents that don't know where they sit: Annotations, CellTypes, Channels, Details, Slides, Compare, Explore, Gating, CellTable, Classify, Detect, Review, Palette (Find anything), Tools, History, Zoom, Overview |

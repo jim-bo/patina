@@ -392,6 +392,11 @@ jobs:
       - name: Sharing in the browser
         if: matrix.part == 'app and browser'
         run: timeout 300 node e2e/shell/sharing.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
+      # Patients: importing a table, the charts and their filter, survival, a
+      # patient's page, undo.
+      - name: Patient data in the browser
+        if: matrix.part == 'app and browser'
+        run: timeout 300 node e2e/shell/patients.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
       # The view-only site (patina.bio) as deployed: a published snapshot,
       # the Worker, and /app/ laid out by deploy/cloudflare/scripts/app.sh,
       # at laptop and phone sizes.

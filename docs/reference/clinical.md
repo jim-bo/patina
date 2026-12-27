@@ -1,8 +1,8 @@
 # Patient and sample data
 
 A project can hold tables about its patients and their samples: age, stage,
-grade, follow-up. They are joined to the slides by each slide's **Case** value,
-so one search can run over every study in the project.
+grade, follow-up. They are joined to a slide by its **Case** value and to a
+scan by its Patient ID, so one search can run over every study in the project.
 
 Two layers are kept apart:
 
@@ -35,8 +35,8 @@ and citation.
 | Duke breast MRI | Patients, from TCIA | CC BY-NC 4.0 |
 | NSCLC-Radiomics | Patients, from TCIA | CC BY-NC 3.0 |
 
-The last two are studies of scans. A project holds slides and not yet scans, so
-their tables can be read but not joined to anything in a project.
+The last two are studies of scans. See [Scans in a project](#scans-in-a-project)
+for how their patients join.
 
 ## The format of a published table
 
@@ -92,6 +92,48 @@ a `header_row` and a `first_row`.
 - **Where tables disagree**, the first one is shown and the others' values are
   listed with it.
 
+## In the browser
+
+A project on a Patina server opens in three tabs, **Summary**, **Patients** and
+**Images**. A filter set in one stays on in the others.
+
+- **Patient data…** lists the project's tables, adds the published tables of
+  its studies, and imports a file. Before anything is stored, the import says
+  how many patients match, which columns were left out because they may identify
+  a person, and which columns look like shared fields. You can untick a match,
+  and match another column by hand. Adding and removing a table can be undone.
+- **Summary** has a chart for every shared field with a value. Click a bar to
+  show only those patients. Green is the patients who fit, grey is all of them.
+  A field's own chart leaves out the filter on that field, so its other bars
+  keep their counts.
+- **Overall survival** appears when the project has both **Vital status** and
+  **Survival or follow-up time**. It is a Kaplan-Meier estimate, with how many
+  patients are still followed under it. Compare the values of a field (at most
+  five), or the patients who fit with everyone else, and it adds a log-rank
+  test. Nothing is adjusted for age, treatment or anything else, and different
+  studies may count from different days (`detail` says which).
+- Two number fields can be plotted against each other. Click a point to open
+  the patient.
+- **Patients** is a table that sorts by any shared field. A patient's page has
+  their scans and slides together, the shared fields, and every column of every
+  table as published.
+
+The Mac app has the tables and the search ([commands](#with-an-ai-agent)), not
+these screens. View-only sites have neither.
+
+## Scans in a project
+
+On a server, a patient's scans come from two places:
+
+- the server's own DICOM archive, for studies filed in the project;
+- a public study in the catalog. Adding the study with `catalog_load` notes
+  which scans it has and copies none of them. They are read from the NCI
+  Imaging Data Commons when someone opens them.
+
+A scan joins the slides of the same patient when both come from the same study
+and the slide's Case is written exactly as the scan's Patient ID. The same name
+in two studies is two patients. Projects in the Mac app hold slides only.
+
 ## With an AI agent
 
 An agent connected over [MCP](../mcp.md) can fill the tables, and Patina tells
@@ -106,6 +148,7 @@ patient data for them, these replies say so under `patient_data_missing` (or
 | Add a table the agent found, or a person has | `clinical_import` (a file) | `import_patient_data` (the table as text) |
 | The shared fields | `clinical_fields` | `patient_fields` |
 | Find patients | `clinical_patients` | `find_patients` |
+| Count patients and compare their survival | | `summarise_patients` |
 
 - **For a public study without a known table**, the agent gets the study's
   page, its citation and a few of its case names, and is asked to look in the

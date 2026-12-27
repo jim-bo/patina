@@ -183,6 +183,8 @@ pub enum Scope {
     Slide,
     /// A project's (`{p}`).
     Project,
+    /// The project's patients: also those of its DICOM archive.
+    Patients,
     /// One image file's (`{i}`).
     Image,
     /// One job's (`{id}`).
@@ -218,6 +220,11 @@ pub fn scope(method: &Method, route: &str) -> Scope {
         }
         r if r.starts_with("/api/v1/images/{i}/") => return Scope::Image,
         r if r.starts_with("/api/v1/projects/{p}/slides/{s}") => return Scope::Slide,
+        r if r.starts_with("/api/v1/projects/{p}/patient-data")
+            || r.starts_with("/api/v1/projects/{p}/clinical") =>
+        {
+            return Scope::Patients;
+        }
         r if r.starts_with("/api/v1/projects/{p}") => return Scope::Project,
         _ => {}
     }
@@ -352,6 +359,10 @@ async fn unapproved(
         Scope::Open => Ok(()),
         Scope::Slide => slide_ok(st, param("p"), param("s")).await,
         Scope::Project => project_ok(st, param("p")).await,
+        Scope::Patients => {
+            project_ok(st, param("p")).await?;
+            archive_ok(st, param("p")).await
+        }
         Scope::Image => match st.db.image(param("i")).await? {
             Some(i) if cfg.cleared(&i.phi) => Ok(()),
             _ => Err(ApiError::forbidden(format!(
@@ -412,6 +423,19 @@ async fn project_ok(st: &Arc<Server>, p: &str) -> ApiResult<()> {
         "{held} of this project's {} slides may hold patient data, and its lists name them. {HOW}",
         slides.len()
     )))
+}
+
+/// A scan's Patient ID has no PHI status to go by, unless it came from a
+/// public source.
+async fn archive_ok(st: &Server, p: &str) -> ApiResult<()> {
+    for study in st.db.dicom_studies(p).await? {
+        if !st.db.dicom_study_is_public(&study).await? {
+            return Err(ApiError::forbidden(format!(
+                "this project's DICOM archive may hold patient data, and its patients are listed by Patient ID. {HOW}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 // ---- approvals ----

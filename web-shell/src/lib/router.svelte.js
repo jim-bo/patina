@@ -2,6 +2,9 @@
 //   #/                                  Home
 //   #/projects                          every project
 //   #/projects/P                        a project's slides
+//   #/projects/P/summary                what is known of its patients
+//   #/projects/P/patients[/ID[?study=D]] the patients, or one of them; D is
+//                                       the catalog dataset, if there is one
 //   #/projects/P/slides/S[?view=x,y,z]  the viewer
 //          [?with=SCAN]               with a scan beside it: study:ST or
 //                                       idc:UUID, as below
@@ -27,9 +30,13 @@ export const route = $state({
   slide: null,
   view: null,
   /// The scan shown, alone or beside the slide: study:<UID> in the
-  /// project's archive, or idc:<CRDC series UUID>.
+  /// project's archive, or idc:<CRDC series UUID> (or idc-nc:, idc-2:).
   scan: null,
   series: null,
+  /// The project page's tab, and the patient whose page it is.
+  tab: "images",
+  patient: null,
+  study: "",
   slice: null,
   window: null,
   dataset: null,
@@ -48,7 +55,8 @@ export const left = $state({ project: null, viewer: null, catalog: null });
 
 /// Forget a project that is gone, or one slide of it.
 export function forget(project, slide = null) {
-  if (!slide && left.project === href.project(project)) left.project = null;
+  const page = href.project(project);
+  if (!slide && (left.project === page || left.project?.startsWith(`${page}/`))) left.project = null;
   const gone = slide ? href.slide(project, slide) : `${href.project(project)}/`;
   if (slide ? left.viewer?.split("?")[0] === gone : left.viewer?.startsWith(gone)) left.viewer = null;
 }
@@ -107,8 +115,11 @@ function parse() {
   route.slide = parts[2] === "slides" ? parts[3] ?? null : null;
   route.scan =
     parts[2] === "studies" && parts[3] ? `study:${parts[3]}`
-    : parts[2] === "scans" && parts[3] ? `idc:${parts[3]}`
+    : parts[2] === "scans" && parts[3] ? (parts[3].includes(":") ? parts[3] : `idc:${parts[3]}`)
     : route.slide ? q.get("with") : null;
+  route.tab = ["summary", "patients"].includes(parts[2]) ? parts[2] : "images";
+  route.patient = parts[2] === "patients" ? parts[3] ?? null : null;
+  route.study = route.patient ? q.get("study") ?? "" : "";
   // A demo's slides are a project too, whose page is the demo.
   route.tour = parts[0] === "tours" ? (parts[1] ?? null) : route.project && !parts[2] ? (route.project.match(/^guide\.(.+)$/)?.[1] ?? null) : null;
   route.series = route.slide ? null : q.get("series");
@@ -137,11 +148,14 @@ export const href = {
     const c = catalogPage(p);
     return c ? href.catalog(c.dataset, c.page) : `#/projects/${encodeURIComponent(p)}`;
   },
+  tab: (p, tab) => (tab === "images" ? href.project(p) : `#/projects/${encodeURIComponent(p)}/${tab}`),
+  patient: (p, { id, study }) => `${href.tab(p, "patients")}/${encodeURIComponent(id)}${study ? `?study=${encodeURIComponent(study)}` : ""}`,
   slide: (p, s) => `#/projects/${encodeURIComponent(p)}/slides/${encodeURIComponent(s)}`,
-  /// A scan by its key, study:<UID> or idc:<UUID>.
+  /// A scan by its key: study:<UID>, idc:<UUID>, or idc-nc: and idc-2: for
+  /// the Imaging Data Commons' other buckets.
   scan: (p, key) => {
     const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
-    return `#/projects/${encodeURIComponent(p)}/${kind === "study" ? "studies" : "scans"}/${encodeURIComponent(id)}`;
+    return `#/projects/${encodeURIComponent(p)}/${kind === "study" ? "studies" : "scans"}/${kind === "study" || kind === "idc" ? encodeURIComponent(id) : key}`;
   },
   beside: (p, s, scan) => `${href.slide(p, s)}?with=${encodeURIComponent(scan)}`,
 };
@@ -219,7 +233,7 @@ function seen() {
   shown = { image: image(), address: location.pathname + location.search + location.hash };
   if (route.name === "viewer") left.viewer = location.hash;
   if (route.name === "catalog") left.catalog = location.hash;
-  if (route.project && !catalogPage(route.project) && !route.project.startsWith("guide.")) left.project = href.project(route.project);
+  if (route.project && !catalogPage(route.project) && !route.project.startsWith("guide.")) left.project = route.name === "project" ? location.hash : href.project(route.project);
 }
 parse();
 seen();

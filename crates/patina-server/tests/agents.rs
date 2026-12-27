@@ -354,5 +354,7 @@ fn few_routes_are_open_to_every_agent() {
     assert_eq!(scope(&Method::GET, dicom), Scope::Closed);
     let findings = "/api/v1/projects/{p}/findings";
     assert_eq!(scope(&Method::GET, findings), Scope::Closed);
+    let summary = "/api/v1/projects/{p}/patient-data/summary";
+    assert_eq!(scope(&Method::POST, summary), Scope::Patients);
     assert_eq!(scope(&Method::GET, "/api/v1/new"), Scope::Closed);
 }

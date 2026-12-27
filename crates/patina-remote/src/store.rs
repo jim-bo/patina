@@ -19,6 +19,7 @@ use patina_core::project::{
     ProjectInfo, ProjectStore, Restored, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag,
     TrashEntry,
 };
+use patina_core::scans::ScanSet;
 use patina_core::{
     Access, CachedSource, GroupRole, JobStatus, PatinaError, PermissionLevel, Result, RevisionInfo,
     TileSource,
@@ -1330,6 +1331,31 @@ impl ProjectStore for ServerStore {
         self.unit_a(
             "DELETE",
             &format!("{}/clinical/{}", Self::p(project), seg(id)),
+            None,
+        )
+        .await
+    }
+
+    async fn list_scans(&self, project: &ProjectId) -> Result<Vec<ScanSet>> {
+        self.req_a("GET", &format!("{}/scans", Self::p(project)), None)
+            .await
+    }
+
+    async fn save_scans(&self, project: &ProjectId, set: &ScanSet) -> Result<ScanSet> {
+        set.check().map_err(PatinaError::Backend)?;
+        let body = serde_json::to_value(set).map_err(|e| PatinaError::Backend(e.to_string()))?;
+        self.req_a(
+            "PUT",
+            &format!("{}/scans/{}", Self::p(project), seg(&set.catalog)),
+            Some(body),
+        )
+        .await
+    }
+
+    async fn delete_scans(&self, project: &ProjectId, catalog: &str) -> Result<()> {
+        self.unit_a(
+            "DELETE",
+            &format!("{}/scans/{}", Self::p(project), seg(catalog)),
             None,
         )
         .await

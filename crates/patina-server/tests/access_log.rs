@@ -293,7 +293,10 @@ fn reading_patients_is_logged() {
         r => panic!("{path} is not logged: {r:?}"),
     };
     assert_eq!(action(&Method::GET, p), "patients.data");
-    assert_eq!(action(&Method::POST, &format!("{p}/find")), "patients.data");
+    for read in ["find", "summary", "patient"] {
+        let path = format!("{p}/{read}");
+        assert_eq!(action(&Method::POST, &path), "patients.data");
+    }
     for change in ["import", "published"] {
         let path = format!("{p}/{change}");
         assert_eq!(action(&Method::POST, &path), "project.browse");

@@ -1589,12 +1589,11 @@ impl State {
     fn open_series_args(&mut self, args: &Value, start: Option<usize>) -> Result<(), String> {
         let text = |k: &str| args.get(k).and_then(Value::as_str);
         if let Some(src) = text("source") {
-            let Some(uuid) = src.strip_prefix("idc:") else {
+            let Some(mut idc) = patina_radiology::IdcSource::named(src.trim()) else {
                 return Err(format!(
                     "unknown series source {src}: use idc:<CRDC series UUID>, project and study, or path"
                 ));
             };
-            let mut idc = patina_radiology::IdcSource::new(uuid.trim());
             if let Some(index) = text("index") {
                 idc = idc.with_index(index);
             }

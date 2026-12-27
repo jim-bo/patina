@@ -154,6 +154,14 @@ fn patients() -> patina_core::clinical::Table {
     .unwrap()
 }
 
+fn scans() -> patina_core::scans::ScanSet {
+    serde_json::from_value(serde_json::json!({
+        "catalog": "demo-ct", "title": "Demo",
+        "scans": [{ "key": "idc:40db0070-9773-413a-8d7e-c91c37c0006b", "case": "P1", "name": "Chest", "modality": "CT" }],
+    }))
+    .unwrap()
+}
+
 #[test]
 fn export_and_import_round_trip() {
     let dir = temp_dir("roundtrip");
@@ -180,6 +188,7 @@ fn export_and_import_round_trip() {
     let clinical = block_on(lib1.save_clinical(&p, &patients())).unwrap();
     assert_eq!(clinical.created_by, "tester");
     assert!(block_on(lib1.save_clinical(&lib(), &patients())).is_err());
+    let ct = block_on(lib1.save_scans(&p, &scans())).unwrap();
 
     // Export next to the slides: the path is stored relative to the file.
     let file = slides.join("study.patina");
@@ -208,6 +217,7 @@ fn export_and_import_round_trip() {
     assert_eq!(slide.annotation_counts.get("Tumor"), Some(&1));
     assert_eq!(slide.datasets.len(), 1);
     assert_eq!(block_on(lib2.list_clinical(&p)).unwrap(), [clinical]);
+    assert_eq!(block_on(lib2.list_scans(&p)).unwrap(), [ct]);
     assert_eq!(
         block_on(lib2.load_display(&p, &slide.id))
             .unwrap()
@@ -498,6 +508,7 @@ fn the_library_puts_back_what_was_removed() {
 
     // A whole project, one of whose slides has gone.
     let clinical = block_on(store.save_clinical(&lung, &patients())).unwrap();
+    let ct = block_on(store.save_scans(&lung, &scans())).unwrap();
     block_on(store.delete_dataset(&lib(), &lung)).unwrap();
     block_on(store.remove_slides(&lib(), std::slice::from_ref(&b))).unwrap();
     let c = add(&store, &tma, "/data/c.svs");
@@ -511,6 +522,7 @@ fn the_library_puts_back_what_was_removed() {
     assert_eq!(slides[0].annotation_counts.get("Tumor"), Some(&1));
     assert_eq!(slides[0].datasets, [ds.id]);
     assert_eq!(block_on(store.list_clinical(&lung)).unwrap(), [clinical]);
+    assert_eq!(block_on(store.list_scans(&lung)).unwrap(), [ct]);
     assert!(block_on(store.get_slide(&lung, &c)).is_err());
 }
 

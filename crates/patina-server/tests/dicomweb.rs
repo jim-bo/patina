@@ -16,7 +16,7 @@ use patina_remote::{ConnectOptions, ServerStore};
 use patina_server::docs::{Docs, Folder, memory::Memory};
 use patina_server::stores::Stores;
 use patina_server::{Background, Config, Server, auth};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const PASSWORD: &str = "a good password";
 const STUDY: &str = "1.2.826.0.1.3680043.10.1234";
@@ -55,6 +55,7 @@ fn lab_in(data: tempfile::TempDir, keep_public_studies: bool, in_database: bool)
         ..Config::default()
     };
     config.dicom.keep_public_studies = keep_public_studies;
+    config.agents.phi = patina_server::agents::AgentPhi::Approved;
     let stores = if in_database {
         let files = Folder::new(&data.path().join("files"));
         Stores::documents(Docs::new(Memory::default(), files))
@@ -306,6 +307,71 @@ fn dicomweb_takes_the_token_as_a_basic_password() {
         .send(&one[..])
         .unwrap();
     assert_eq!(r.status().as_u16(), 403);
+}
+
+/// A scan in the archive is of a patient like any slide, and its Patient ID
+/// is not for agents that nobody approved.
+#[test]
+fn a_study_in_the_archive_joins_patient_data() {
+    let lab = lab();
+    let files = phantom_files();
+    let studies = url(&lab, &lab.project, "studies");
+    let sent = multipart_body(&[&files[0]]);
+    let alice = bearer("alice");
+    assert_eq!(
+        send("POST", &studies, Some(&alice), None, Some(sent)).status,
+        200
+    );
+    let study = &send("GET", &studies, Some(&alice), None, None).json()[0];
+    let id = first(study, "00100020");
+    let post = |what: &str, agent: bool, body: Value| {
+        let to = format!(
+            "{}/api/v1/projects/{}/patient-data/{what}",
+            lab.server.url, lab.project
+        );
+        let mut q = http()
+            .post(&to)
+            .header("authorization", &alice)
+            .header("content-type", "application/json");
+        if agent {
+            q = q.header("x-patina-agent", "1");
+        }
+        let mut r = q.send(body.to_string()).unwrap();
+        let bytes = r.body_mut().read_to_vec().unwrap();
+        (
+            r.status().as_u16(),
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    };
+    let table = json!({
+        "name": "Ages",
+        "text": format!("id,Age,Status,Days,Site\n{id},61,dead,400,left lung\nother,50,alive,90,\n"),
+        "columns": [
+            { "source": "Age", "field": "age" },
+            { "source": "Status", "field": "vital-status" },
+            { "source": "Days", "field": "survival-days" },
+        ],
+    });
+    let (s, r) = post("import", false, table);
+    assert_eq!((s, &r["matched"]), (200, &json!(1)), "{r}");
+    let (s, r) = post("summary", false, json!({}));
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["patients"], json!({ "all": 1, "fit": 1 }), "{r}");
+    assert_eq!(r["scans"]["all"], 1, "{r}");
+    assert_eq!(r["survival"]["curves"][0]["deaths"], 1, "{r}");
+    let old = json!({ "filters": [{ "field": "age", "from": 70 }] });
+    assert_eq!(post("find", false, old).1["found"], 0);
+    let wrong = json!({ "filters": [{ "field": "shoe-size" }] });
+    assert_eq!(post("summary", false, wrong).0, 400);
+    let (_, r) = post("patient", false, json!({ "id": id }));
+    let key = format!("study:{}", first(study, "0020000D"));
+    assert_eq!(r["patient"]["scans"], json!([key]), "{r}");
+    let row = r["published"][0]["values"].to_string();
+    assert!(row.contains("left lung"), "{r}");
+    assert_eq!(post("patient", false, json!({ "id": "other" })).0, 404);
+    for what in ["summary", "find", "patient"] {
+        assert_eq!(post(what, true, json!({ "id": id })).0, 403, "{what}");
+    }
 }
 
 #[test]

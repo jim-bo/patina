@@ -1,7 +1,8 @@
 // Everything a project holds, scans and slides alike: the lists behind the
 // project page, the viewer's strip, and the button that flips between a
 // patient's CT and H&E. Slides come from the slides API; scans from the
-// project's DICOM archive or, on a view-only site, from the list of public
+// project's DICOM archive and from the public studies it was given or, on a
+// view-only site, from the list of public
 // scans it keeps (/radiology/studies.json).
 //
 // Images are grouped by patient. A slide's patient is its `Case`; a scan's
@@ -89,6 +90,26 @@ async function archiveScans(project) {
     .filter((s) => s.key !== "study:undefined");
 }
 
+/// Scans of public studies: which the project has. They are read from where
+/// they are published, and have no small picture here.
+async function publicScansOf(project) {
+  const sets = await api(`/projects/${encodeURIComponent(project)}/scans`);
+  return sets.flatMap((set) =>
+    set.scans.map((s) => ({
+      kind: "scan",
+      key: s.key,
+      project,
+      label: MODALITY[s.modality] ?? (s.modality || "Scan"),
+      name: s.name || "Series",
+      detail: s.images ? `${s.images.toLocaleString("en")} image${s.images === 1 ? "" : "s"}` : "",
+      patient: s.case || null,
+      /// The study names them so in public: the name can be shown.
+      named: !!s.case,
+      picture: null,
+    })),
+  );
+}
+
 const pair = (s, key) => s.metadata?.find((kv) => kv.key.toLowerCase() === key)?.value?.trim() || null;
 
 /// What to call a slide on the button beside "CT": its stain when known.
@@ -116,7 +137,7 @@ export function byPatient(slides, scans) {
   for (const x of scans) {
     // A Patient ID that no slide here carries is not shown: a study's own
     // description names it.
-    const known = x.patient && groups.has(x.patient.toLowerCase());
+    const known = x.named || (x.patient && groups.has(x.patient.toLowerCase()));
     group(known ? x.patient : null).scans.push(x);
   }
   // Scans of patients the slides do not name stay apart from each other.
@@ -145,7 +166,7 @@ export async function loadImages(project) {
       api(`/projects/${encodeURIComponent(project)}/slides/query`),
       publicSite()
         ? siteStudies().then((all) => all.filter((s) => s.project === project).flatMap(siteScans))
-        : archiveScans(project).catch(() => []),
+        : Promise.all([archiveScans(project).catch(() => []), publicScansOf(project)]).then((all) => all.flat()),
     ]);
     if (mine !== asked) return;
     // The site's own list is of patients with an H&E slide.
@@ -175,6 +196,7 @@ const pictures = new Map();
 /// The address of a scan's picture: the middle image of its longest series.
 export function pictureOf(scan) {
   if (scan.picture) return Promise.resolve(scan.picture);
+  if (!scan.key.startsWith("study:")) return Promise.resolve(null);
   const study = scan.key.replace(/^study:/, "");
   const base = `/projects/${encodeURIComponent(scan.project)}/dicomweb/studies/${study}/series`;
   if (!pictures.has(base)) {

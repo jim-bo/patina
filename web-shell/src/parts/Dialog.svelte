@@ -3,7 +3,7 @@
   // Esc and Cancel leave everything as it was (rule DLG-1 in docs/design.md).
   // With `action` it is a form whose main button is named for what it does:
   // `onsubmit` resolves to whether it worked, and the dialog then closes.
-  let { title, action = null, cancel = "Cancel", ready = true, onsubmit, onclose, children } = $props();
+  let { title, wide = false, action = null, cancel = "Cancel", ready = true, onsubmit, onclose, children } = $props();
   const id = $props.id();
   let dialog;
   let busy = $state(false);
@@ -27,12 +27,13 @@
   </p>
 {/snippet}
 
-<dialog bind:this={dialog} aria-labelledby="{id}-h" {onclose}>
+<dialog bind:this={dialog} class={{ wide }} aria-labelledby="{id}-h" {onclose}>
   {#if action}<form onsubmit={submit}>{@render body()}</form>{:else}{@render body()}{/if}
 </dialog>
 
 <style>
   dialog { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  dialog.wide { width: min(620px, calc(100vw - 32px)); }
   dialog::backdrop { background: #0009; }
   h2 { margin: 0 0 14px; font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--text); overflow-wrap: anywhere; }
   dialog :global(p) { margin: 0 0 8px; }

@@ -13,6 +13,7 @@ use patina_core::clinical_import::{
 };
 use patina_core::metadata_csv::Csv;
 use patina_core::project::Slide;
+use patina_core::scans::is_scan;
 use patina_core::setup::CASE_KEY;
 use serde_json::{Map, Value, json};
 
@@ -176,7 +177,12 @@ pub fn missing(slides: &[Slide], tables: &[Table], entries: &[Entry], tools: &To
         if tables.iter().any(has) {
             continue;
         }
-        let mut one = json!({ "slides": slides.len(), "patients": cases.len() });
+        let scans = slides.iter().filter(|s| is_scan(s)).count();
+        let mut one = json!({
+            "slides": slides.len() - scans,
+            "scans": scans,
+            "patients": cases.len(),
+        });
         let published: Vec<&str> = known
             .iter()
             .filter(|p| study.is_some_and(|s| p.datasets.iter().any(|d| d == s)))
@@ -192,7 +198,7 @@ pub fn missing(slides: &[Slide], tables: &[Table], entries: &[Entry], tools: &To
             one["citation"] = e.citation.clone().into();
         }
         let next = if cases.is_empty() {
-            "These slides name no case, so no patient can be matched to them. Set the key Case on them first.".to_owned()
+            "These images name no case, so no patient can be matched to them. Set the key Case on them first.".to_owned()
         } else if !published.is_empty() {
             one["published"] = json!(published);
             format!(
@@ -207,7 +213,7 @@ pub fn missing(slides: &[Slide], tables: &[Table], entries: &[Entry], tools: &To
             )
         } else {
             format!(
-                "These slides came from no public study. Ask the person if they have a table of these patients, and run {} with dry_run on it. Don't look for these patients anywhere else.",
+                "These images came from no public study. Ask the person if they have a table of these patients, and run {} with dry_run on it. Don't look for these patients anywhere else.",
                 tools.import
             )
         };

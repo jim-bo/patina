@@ -4833,6 +4833,11 @@ pub fn api(server: Arc<Server>) -> Router {
             &format!("{project}/clinical/{{id}}"),
             put(save_clinical).delete(delete_clinical),
         )
+        .route(&format!("{project}/scans"), get(crate::scans::list))
+        .route(
+            &format!("{project}/scans/{{catalog}}"),
+            put(crate::scans::save).delete(crate::scans::delete),
+        )
         .route("/api/v1/patient-fields", get(crate::clinical::fields))
         .route(
             &format!("{project}/patient-data"),
@@ -4841,6 +4846,14 @@ pub fn api(server: Arc<Server>) -> Router {
         .route(
             &format!("{project}/patient-data/find"),
             post(crate::clinical::find),
+        )
+        .route(
+            &format!("{project}/patient-data/summary"),
+            post(crate::clinical::summary),
+        )
+        .route(
+            &format!("{project}/patient-data/patient"),
+            post(crate::clinical::patient),
         )
         .route(
             &format!("{project}/patient-data/import"),

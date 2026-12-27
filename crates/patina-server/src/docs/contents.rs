@@ -29,6 +29,7 @@ use patina_core::project::{
     ProjectId, ProjectInfo, RegistrationId, RegistrationRecord, Restored, Slide, SlideId,
     SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry, TrashedSlide,
 };
+use patina_core::scans::ScanSet;
 use patina_core::time::{now_secs, parse_rfc3339};
 use patina_core::{PatinaError, ProjectStore, Result, SOURCE_READER};
 use serde::{Deserialize, Serialize};
@@ -288,6 +289,24 @@ struct ClinicalDoc {
 
 impl Row for ClinicalDoc {
     const KIND: &'static str = "clinical";
+
+    fn key(&self) -> String {
+        key(&[&self.project, &self.id])
+    }
+}
+
+/// The scans of a public study.
+#[derive(Serialize, Deserialize)]
+struct ScansDoc {
+    project: String,
+    id: String,
+    seq: i64,
+    /// [`ScanSet`] as JSON.
+    set: Text,
+}
+
+impl Row for ScansDoc {
+    const KIND: &'static str = "scans";
 
     fn key(&self) -> String {
         key(&[&self.project, &self.id])
@@ -825,6 +844,12 @@ impl Project {
         let text = self.docs.read_text(table).await?;
         serde_json::from_str(&text)
             .map_err(|e| failed(format!("a table of patient data is unreadable: {e}")))
+    }
+
+    async fn scans(&self, set: Text) -> Result<ScanSet> {
+        let text = self.docs.read_text(set).await?;
+        serde_json::from_str(&text)
+            .map_err(|e| failed(format!("a set of scans is unreadable: {e}")))
     }
 
     async fn check_points(&self, c: CheckDoc) -> Result<CheckPoints> {
@@ -1807,6 +1832,54 @@ impl ProjectStore for Project {
             let d = d.ok_or_else(|| no("patient data", id))?;
             t.delete::<ClinicalDoc>(&at);
             t.drop_text(d.table);
+            Ok(())
+        })
+    }
+
+    async fn list_scans(&self, project: &ProjectId) -> Result<Vec<ScanSet>> {
+        self.is_mine(project)?;
+        steady!({
+            let all: Vec<ScansDoc> = self.docs.find(self.here().by("seq")).await?;
+            let mut out = Vec::with_capacity(all.len());
+            for c in all {
+                out.push(self.scans(c.set).await?);
+            }
+            Ok(out)
+        })
+    }
+
+    async fn save_scans(&self, project: &ProjectId, set: &ScanSet) -> Result<ScanSet> {
+        self.is_mine(project)?;
+        set.check().map_err(PatinaError::Backend)?;
+        let at = self.key(&set.catalog);
+        whole!(self.docs, |t| {
+            let had: Option<ScansDoc> = t.get(&at).await?;
+            let old = match &had {
+                Some(d) => Some(self.scans(d.set.clone()).await?),
+                None => None,
+            };
+            let stored = set.stored(old.as_ref(), &self.by, &now());
+            let mut doc = had.unwrap_or_else(|| ScansDoc {
+                project: self.id.clone(),
+                id: set.catalog.clone(),
+                seq: seq(),
+                set: Text::default(),
+            });
+            let text = t.text("scans", &json_of(&stored)?).await?;
+            t.drop_text(std::mem::replace(&mut doc.set, text));
+            t.put(&doc)?;
+            Ok(stored)
+        })
+    }
+
+    async fn delete_scans(&self, project: &ProjectId, catalog: &str) -> Result<()> {
+        self.is_mine(project)?;
+        let at = self.key(catalog);
+        whole!(self.docs, |t| {
+            let d: Option<ScansDoc> = t.get(&at).await?;
+            let d = d.ok_or_else(|| no("scans of", catalog))?;
+            t.delete::<ScansDoc>(&at);
+            t.drop_text(d.set);
             Ok(())
         })
     }

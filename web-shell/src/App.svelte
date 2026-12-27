@@ -109,9 +109,13 @@
       {/if}
       {#if route.project}
         <span aria-hidden="true">/</span>
-        <a href={href.project(route.project)} aria-current={route.name === "project" ? "page" : undefined}>
+        <a href={href.project(route.project)} aria-current={route.name === "project" && !route.patient ? "page" : undefined}>
           {project?.name ?? "Project"}
         </a>
+      {/if}
+      {#if route.patient}
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">{route.patient}</span>
       {/if}
       {#if route.slide || route.scan}
         <span aria-hidden="true">/</span>

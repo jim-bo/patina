@@ -1,0 +1,132 @@
+<script>
+  // Where a project's patient data comes from: its tables, the tables that
+  // its public studies published, and one's own file. Every change can be
+  // undone; nothing is added before it says what it would add.
+  import { org } from "../lib/organise.svelte.js";
+  import * as d from "../lib/patients.svelte.js";
+  import Dialog from "./Dialog.svelte";
+  let { start = "tables", may, onclose } = $props();
+  const { pts, many } = d;
+  // svelte-ignore state_referenced_locally
+  let step = $state(start);
+  let failed = $state(null);
+  const safe = (url) => (/^https?:\/\//.test(url ?? "") ? url : null);
+
+  // ---- published tables ----
+  let offers = $state(null);
+  let picked = $state([]);
+  async function look() {
+    [step, failed, offers] = ["published", null, null];
+    try {
+      offers = (await d.planPublished()).tables;
+      picked = offers.filter((o) => o.plan).map((o) => o.table);
+    } catch (e) {
+      [failed, offers] = [e.message, []];
+    }
+  }
+  if (step === "published") look();
+
+  // ---- a file ----
+  let file = $state(null);
+  let name = $state("");
+  let plan = $state(null);
+  let fields = $state([]);
+  async function choose(e) {
+    const f = e.currentTarget.files[0];
+    if (!f) return;
+    [failed, plan] = [null, null];
+    if (/\.xlsx?$/i.test(f.name)) return (failed = "This is a spreadsheet. Save it as CSV first, or import it in the Mac app.");
+    file = await f.text();
+    name = f.name.replace(/\.[^.]+$/, "");
+    try {
+      [plan, known] = await Promise.all([d.planImport({ name, text: file }), d.readFields()]);
+      // Suggested, and nothing more: a person says which are right.
+      fields = plan.suggested.map((s) => ({ ...s, on: !s.unfit }));
+    } catch (err) {
+      failed = err.message;
+    }
+  }
+  // A column that nobody could guess, matched by hand.
+  let known = $state([]);
+  let other = $state({ source: "", field: "" });
+  const free = $derived((plan?.headers ?? []).filter((h) => !fields.some((f) => f.source === h)));
+  async function match() {
+    failed = null;
+    try {
+      const p = await d.planImport({ name, text: file, columns: [$state.snapshot(other)] });
+      fields.push({ ...p.columns[0], on: true });
+      other = { source: "", field: "" };
+    } catch (e) {
+      failed = e.message;
+    }
+  }
+  const column = ({ source, field, detail, values, scale }) => ({ source, field, detail, values, scale });
+  const send = () => d.importTable({ name: name.trim(), text: file, columns: fields.filter((f) => f.on).map(column) });
+  const went = async (work) => (await work) || ((failed = org.error), (org.error = null), false);
+</script>
+
+{#snippet wrong()}{#if failed}<p class="error" role="alert">{failed}</p>{/if}{/snippet}
+{#snippet origin(o)}<small>{o.licence || "Licence not stated"}{#if safe(o.page)} · <a href={o.page} target="_blank" rel="noopener">Source</a>{/if}</small>{/snippet}
+
+{#if step === "published"}
+  <Dialog title="Add published patient data" wide action={offers?.some((o) => o.plan) ? "Add" : null} cancel={offers?.some((o) => o.plan) ? "Cancel" : "Close"} ready={picked.length > 0} onsubmit={() => went(d.addPublished($state.snapshot(picked)))} {onclose}>
+    {#if !offers}<p class="muted" role="status">Asking the publishers…</p>{/if}
+    {#each offers ?? [] as o (o.table)}
+      <div class="offer">
+        <label class="pick"><input type="checkbox" value={o.table} bind:group={picked} disabled={!o.plan} /><span><strong>{o.name}</strong>{@render origin(o)}</span></label>
+        {#if o.plan}
+          <p>{many(o.plan.matched, "patient")} of this project {o.plan.matched === 1 ? "is" : "are"} in it{o.plan.without_row.length ? `, ${o.plan.without_row.length} not` : ""}. {many(o.plan.columns.length, "column")} can be compared with other studies: {o.plan.columns.map((c) => c.label).join(", ") || "none"}.</p>
+        {:else}<p class="error">{o.error}</p>{/if}
+        {#if o.notes?.length}<ul>{#each [o.notes].flat() as n (n)}<li>{n}</li>{/each}</ul>{/if}
+        {#if o.citation}<p class="muted small">Cite: {o.citation}</p>{/if}
+      </div>
+    {/each}
+    {@render wrong()}
+  </Dialog>
+{:else if step === "file"}
+  <Dialog title="Import a table of patients" wide action="Import" ready={plan?.matched > 0 && !!name.trim()} onsubmit={() => went(send())} {onclose}>
+    <p class="muted">A CSV, TSV or cBioPortal file with a row for each patient or sample. One column has to name the patient exactly as the slides' case or the scans' Patient ID does.</p>
+    <label>File<input type="file" accept=".csv,.tsv,.txt,.xlsx,.xls" onchange={choose} /></label>
+    {#if plan}
+      <label>Name<input bind:value={name} maxlength="200" required /></label>
+      <p><strong>{plan.matched} of {many(plan.patients, "patient")}</strong> in the file {plan.matched === 1 ? "is" : "are"} in this project, matched by {plan.patient_column}.</p>
+      {#each plan.warnings as w (w)}<p class="warn">{w}</p>{/each}
+      <h3>Compare with other studies</h3>
+      <p class="muted small">{fields.length ? "These columns look like fields that every study is compared by. Untick any that mean something else." : "No column looks like a field that studies are compared by."} Only matched columns are charted. The others are kept too, for the patient's page.</p>
+        {#each fields as f (f.source)}
+          <label class="pick"><input type="checkbox" bind:checked={f.on} /><span>{f.source} is {f.label}{f.detail ? ` (${f.detail})` : ""}<small>{many(f.fits, "row")} can be compared{f.missing ? `, ${f.missing} not stated` : ""}{f.unfit ? `, ${f.unfit} can't be, such as ${f.unfit_values.slice(0, 3).join(", ")}` : ""}</small></span></label>
+        {/each}
+      {#if free.length}
+        <div class="match">
+          <label>Another column<select aria-label="Another column" bind:value={other.source}><option value="">Choose…</option>{#each free as h (h)}<option>{h}</option>{/each}</select></label>
+          <label>is<select aria-label="The field it is" bind:value={other.field}><option value="">Choose…</option>{#each known as f (f.id)}<option value={f.id}>{f.label}{f.unit ? ` (${f.unit})` : ""}</option>{/each}</select></label>
+          <button type="button" disabled={!other.source || !other.field} onclick={match}>Match</button>
+        </div>
+      {/if}
+    {/if}
+    {@render wrong()}
+  </Dialog>
+{:else}
+  <Dialog title="Patient data in this project" wide cancel="Close" {onclose}>
+    {#each pts.tables ?? [] as t (t.id)}
+      <div class="offer row">
+        <span class="grow"><strong>{t.name}</strong>{@render origin(t.origin)}<small>{many(t.rows, "row")}, {many(t.headers.length, "column")}, {t.columns.length} compared with other studies</small></span>
+        {#if may}<button type="button" aria-label="Remove {t.name}" disabled={org.busy} onclick={() => went(d.removeTable(t))}>Remove</button>{/if}
+      </div>
+    {:else}<p class="muted">No tables yet.</p>{/each}
+    {#if may}
+      <p class="add"><button type="button" onclick={look}>Add published data…</button><button type="button" onclick={() => ([step, failed] = ["file", null])}>Import a file…</button></p>
+    {/if}
+    {@render wrong()}
+  </Dialog>
+{/if}
+
+<style>
+  .offer { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; } .row { display: flex; align-items: center; gap: 12px; }
+  .offer ul { margin: 0 0 8px; padding-left: 20px; font-size: 14px; } .grow { overflow-wrap: anywhere; }
+  .pick { flex-direction: row; align-items: flex-start; gap: 10px; color: var(--text); font-size: 15px; min-height: 32px; margin: 0 0 6px; } .pick input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); } .pick span { overflow-wrap: anywhere; min-width: 0; }
+  small { display: block; color: var(--muted); font-size: 13px; } h3 { font-size: 15px; margin: 16px 0 4px; }
+  .match { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 10px; } .match label { margin: 0; flex: 1; min-width: 140px; } .match select { width: 100%; }
+  .warn { border-left: 3px solid #d28e05; padding-left: 10px; } .add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { button { min-height: 44px; } .pick { min-height: 44px; } }
+</style>

@@ -13834,6 +13834,223 @@
         }
       }
     },
+    "/api/v1/projects/{p}/scans": {
+      "get": {
+        "tags": [
+          "scans"
+        ],
+        "summary": "The project's scans of public studies, by catalog dataset",
+        "description": "They are read from where they are published. Scans that were sent to the project are in its DICOM archive (`/dicomweb/studies`).",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScanSet"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/scans/{catalog}": {
+      "put": {
+        "tags": [
+          "scans"
+        ],
+        "summary": "Set which scans of a catalog dataset the project has",
+        "operationId": "save",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "catalog",
+            "in": "path",
+            "description": "Catalog dataset id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanSet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "scans"
+        ],
+        "summary": "Remove a catalog dataset's scans from the project",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "catalog",
+            "in": "path",
+            "description": "Catalog dataset id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/patient-fields": {
       "get": {
         "tags": [
@@ -13972,6 +14189,159 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/patient-data/summary": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Count patients by each shared field, and estimate survival",
+        "description": "Every count comes twice: of all patients, and of those who fit the filters. A field's own chart leaves out the filter on that field. Survival is the Kaplan-Meier estimate and the log-rank test, not adjusted for anything.",
+        "operationId": "summary",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Summarise"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/patient-data/patient": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "One patient, with every published value of their row in each table",
+        "operationId": "patient",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Which"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Whole"
                 }
               }
             }
@@ -16782,6 +17152,26 @@
           }
         }
       },
+      "Ask": {
+        "type": "object",
+        "description": "What to work out besides the charts.",
+        "properties": {
+          "by": {
+            "type": "string",
+            "description": "Split survival by this shared field, or `group`: the patients who fit\nagainst all others. One curve when left out.",
+            "default": ""
+          },
+          "x": {
+            "type": "string",
+            "description": "Two number fields: also list each patient's values of both.",
+            "default": ""
+          },
+          "y": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
       "AssignBody": {
         "type": "object",
         "required": [
@@ -16840,6 +17230,54 @@
           },
           "detail": {}
         }
+      },
+      "Bar": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Count"
+          },
+          {
+            "type": "object",
+            "required": [
+              "value",
+              "label"
+            ],
+            "properties": {
+              "value": {
+                "type": "string",
+                "description": "What a filter's `any` takes."
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "Bin": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Count"
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": "number",
+                "format": "double"
+              },
+              "to": {
+                "type": "number",
+                "format": "double",
+                "description": "Up to here, not included."
+              }
+            }
+          }
+        ]
       },
       "Blinding": {
         "type": "object",
@@ -17484,6 +17922,62 @@
         ],
         "description": "The channel layout of a slide."
       },
+      "Chart": {
+        "type": "object",
+        "description": "One shared field's chart: `bars` of a choice or text, or `bins` of a\nnumber.",
+        "required": [
+          "field",
+          "label",
+          "about",
+          "unit",
+          "bars",
+          "bins",
+          "more",
+          "missing",
+          "details"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "about": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "bars": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bar"
+            }
+          },
+          "bins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bin"
+            }
+          },
+          "more": {
+            "type": "integer",
+            "description": "Text values too rare for a bar of their own.",
+            "minimum": 0
+          },
+          "missing": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What has to be known to compare the values, when it is not the same\nfor all: pathologic or clinical, the grading system."
+          }
+        }
+      },
       "CheckBody": {
         "type": "object",
         "required": [
@@ -17709,6 +18203,68 @@
         "properties": {
           "id": {
             "type": "string"
+          }
+        }
+      },
+      "Curve": {
+        "type": "object",
+        "required": [
+          "label",
+          "value",
+          "patients",
+          "deaths",
+          "steps",
+          "died",
+          "censored"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "The value of the field it is split by, where that is one."
+          },
+          "patients": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deaths": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": false,
+              "prefixItems": [
+                {
+                  "type": "number",
+                  "format": "double"
+                },
+                {
+                  "type": "number",
+                  "format": "double"
+                }
+              ]
+            },
+            "description": "Days, and the share alive from then on. Starts at 0 and ends at the\nlongest follow-up."
+          },
+          "died": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "The day each patient died, and how long each of the others was\nfollowed."
+          },
+          "censored": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
           }
         }
       },
@@ -17999,30 +18555,86 @@
           }
         }
       },
-      "Find": {
+      "Filter": {
         "type": "object",
-        "description": "Which patients to find.",
+        "description": "What a patient's value of one field has to be. Everything given is an\nalternative: a value in `any`, a number in the range, or none stated.",
+        "required": [
+          "field"
+        ],
         "properties": {
-          "where": {
+          "field": {
+            "type": "string",
+            "description": "A shared field's id."
+          },
+          "any": {
             "type": "array",
             "items": {
-              "type": "object"
+              "type": "string"
             },
-            "description": "Conditions on shared fields (`key`, `op`, `value`); all must hold."
+            "description": "Values, by the field's own ids. Stage III takes IIIA too."
           },
-          "limit": {
+          "from": {
             "type": [
-              "integer",
+              "number",
               "null"
             ],
-            "description": "How many to return (default 50).",
-            "minimum": 0
+            "format": "double",
+            "description": "From this number, and below `to`."
           },
-          "offset": {
-            "type": "integer",
-            "minimum": 0
+          "to": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "missing": {
+            "type": "boolean",
+            "description": "Patients with no value that can be compared."
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "Find": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Who",
+            "description": "Filters on shared fields, as charts use them, and part of a name."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "where": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                },
+                "description": "Conditions on shared fields (`key`, `op`, `value`); all must hold."
+              },
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "How many to return (default 50).",
+                "minimum": 0
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sort": {
+                "type": "string",
+                "description": "A shared field to sort by; the patients' names when left out."
+              },
+              "down": {
+                "type": "boolean",
+                "description": "Largest or last first."
+              }
+            }
+          }
+        ],
+        "description": "Which patients to find."
       },
       "Finding": {
         "allOf": [
@@ -19632,6 +20244,49 @@
           }
         }
       },
+      "Patient": {
+        "type": "object",
+        "description": "A patient with slides or scans in the project.",
+        "required": [
+          "id",
+          "slides",
+          "values"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "study": {
+            "type": "string",
+            "description": "The catalog dataset, or empty for slides that come from none."
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every slide, also those of `samples`."
+          },
+          "scans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys of the patient's scans."
+          },
+          "values": {
+            "type": "array",
+            "items": {}
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sample"
+            },
+            "description": "The samples that have slides."
+          }
+        }
+      },
       "PauseBody": {
         "type": "object",
         "required": [
@@ -19729,6 +20384,36 @@
           "U32",
           "F32"
         ]
+      },
+      "Point": {
+        "type": "object",
+        "description": "A patient by two numbers.",
+        "required": [
+          "id",
+          "study",
+          "x",
+          "y",
+          "fit"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "study": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "fit": {
+            "type": "boolean"
+          }
+        }
       },
       "ProjectInfo": {
         "type": "object",
@@ -19850,6 +20535,44 @@
           },
           "label": {
             "type": "string"
+          }
+        }
+      },
+      "Published": {
+        "type": "object",
+        "description": "A row of a table, as it was published.",
+        "required": [
+          "table",
+          "origin",
+          "sample",
+          "values"
+        ],
+        "properties": {
+          "table": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "sample": {
+            "type": "string",
+            "description": "Empty in a table of patients."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": false,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Column and value, without the empty ones."
           }
         }
       },
@@ -20721,6 +21444,29 @@
           }
         }
       },
+      "Sample": {
+        "type": "object",
+        "required": [
+          "id",
+          "slides",
+          "values"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "values": {
+            "type": "array",
+            "items": {}
+          }
+        }
+      },
       "SaveAnnotations": {
         "type": "object",
         "required": [
@@ -20809,6 +21555,78 @@
             "type": "integer",
             "format": "u-int64",
             "minimum": 0
+          }
+        }
+      },
+      "Scan": {
+        "type": "object",
+        "description": "One series of a public study.",
+        "required": [
+          "key",
+          "case",
+          "name",
+          "modality"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "What the slice viewer opens: `idc:<series UUID>`, or `idc-nc:` and\n`idc-2:` for the Imaging Data Commons' other public buckets."
+          },
+          "case": {
+            "type": "string",
+            "description": "The patient, as the study names them."
+          },
+          "name": {
+            "type": "string"
+          },
+          "modality": {
+            "type": "string",
+            "description": "`CT`, `MR`, `PT`..."
+          },
+          "images": {
+            "type": "integer",
+            "format": "u-int32",
+            "description": "How many images it has; 0 when not known.",
+            "minimum": 0
+          }
+        }
+      },
+      "ScanSet": {
+        "type": "object",
+        "description": "The scans a project has from one catalog dataset.",
+        "required": [
+          "catalog",
+          "title",
+          "scans"
+        ],
+        "properties": {
+          "catalog": {
+            "type": "string",
+            "description": "The dataset's id. Adding from the same dataset again replaces the set."
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "citation": {
+            "type": "string"
+          },
+          "scans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Scan"
+            }
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
           }
         }
       },
@@ -21816,6 +22634,118 @@
           }
         }
       },
+      "Summarise": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Who"
+          },
+          {
+            "$ref": "#/components/schemas/Ask"
+          }
+        ],
+        "description": "What to summarise."
+      },
+      "Summary": {
+        "type": "object",
+        "required": [
+          "patients",
+          "slides",
+          "scans",
+          "charts",
+          "points"
+        ],
+        "properties": {
+          "patients": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "slides": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "scans": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "charts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Chart"
+            },
+            "description": "The fields anyone has a value for."
+          },
+          "survival": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Survival",
+                "description": "`None` where nobody has a follow-up time."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "The patients with a number in both of the fields asked for."
+          }
+        }
+      },
+      "Survival": {
+        "type": "object",
+        "description": "Kaplan-Meier curves of the patients who fit.",
+        "required": [
+          "by",
+          "curves",
+          "unknown",
+          "no_group",
+          "choices"
+        ],
+        "properties": {
+          "by": {
+            "type": "string"
+          },
+          "curves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Curve"
+            }
+          },
+          "p": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The log-rank test, over every group with a curve."
+          },
+          "unknown": {
+            "type": "integer",
+            "description": "Patients without a follow-up time or a vital status, and those\nwithout a value to be compared by (or in one of too many groups).",
+            "minimum": 0
+          },
+          "no_group": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": false,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "The fields it can be split by."
+          }
+        }
+      },
       "Table": {
         "type": "object",
         "description": "A table of patients or samples in a project.",
@@ -22372,6 +23302,60 @@
           }
         }
       },
+      "Which": {
+        "type": "object",
+        "description": "Which patient.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "study": {
+            "type": "string",
+            "description": "The catalog dataset; empty for images that come from none."
+          }
+        }
+      },
+      "Who": {
+        "type": "object",
+        "description": "Whom to look at.",
+        "properties": {
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Filter"
+            },
+            "description": "All must hold.",
+            "default": []
+          },
+          "text": {
+            "type": "string",
+            "description": "Part of a patient's name.",
+            "default": ""
+          }
+        }
+      },
+      "Whole": {
+        "type": "object",
+        "description": "A patient, and all that was published about them.",
+        "required": [
+          "patient",
+          "published"
+        ],
+        "properties": {
+          "patient": {
+            "$ref": "#/components/schemas/Patient"
+          },
+          "published": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Published"
+            }
+          }
+        }
+      },
       "WorkItem": {
         "allOf": [
           {
@@ -22555,6 +23539,10 @@
     {
       "name": "metadata",
       "description": "Key-values on slides"
+    },
+    {
+      "name": "scans",
+      "description": "Scans of public studies"
     },
     {
       "name": "clinical",

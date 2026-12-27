@@ -211,6 +211,7 @@ pub const INDEXES: &[(&str, &[&str])] = &[
     ("check_points", &["project"]),
     ("check_points", &["slides"]),
     ("clinical", &["project", "seq"]),
+    ("scans", &["project", "seq"]),
     ("dataset", &["project", "seq"]),
     ("dicom_instance", &["series"]),
     ("dicom_instance", &["study"]),

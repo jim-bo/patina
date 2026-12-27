@@ -24,6 +24,7 @@ use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::project::{KvCondition, Op, Slide, SlideId};
+use crate::scans::is_scan;
 use crate::setup::CASE_KEY;
 
 /// The version of the field list and mapping files this crate reads.
@@ -523,9 +524,12 @@ pub struct Patient {
     /// The catalog dataset, or empty for slides that come from none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub study: String,
-    /// Every slide and scan, also those of `samples`.
+    /// Every slide, also those of `samples`.
     #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>))]
     pub slides: Vec<SlideId>,
+    /// The keys of the patient's scans.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scans: Vec<String>,
     pub values: Vec<Value>,
     /// The samples that have slides.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -549,6 +553,10 @@ fn study_of(slide: &Slide) -> &str {
 /// Whether the slide was made from this sample: it says so, or its name
 /// begins with the sample's.
 fn from_sample(slide: &Slide, sample: &str) -> bool {
+    // A scan is of the patient, not of a sample.
+    if is_scan(slide) {
+        return false;
+    }
     if let Some(s) = slide.value(SAMPLE_KEY) {
         return same(s) == sample;
     }
@@ -573,8 +581,8 @@ fn merge(into: &mut Vec<Value>, new: Vec<Value>) {
     }
 }
 
-/// The slides' patients, with what the tables say about them. Slides with
-/// no case are left out.
+/// The patients of these slides and scans ([`crate::scans::as_images`]),
+/// with what the tables say about them. Images with no case are left out.
 pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
     let mut out: Vec<Patient> = Vec::new();
     let mut members: Vec<Vec<&Slide>> = Vec::new();
@@ -588,13 +596,18 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
                 id: case.to_owned(),
                 study: study_of(s).to_owned(),
                 slides: Vec::new(),
+                scans: Vec::new(),
                 values: Vec::new(),
                 samples: Vec::new(),
             });
             members.push(Vec::new());
             out.len() - 1
         });
-        out[i].slides.push(s.id.clone());
+        if is_scan(s) {
+            out[i].scans.push(s.id.clone());
+        } else {
+            out[i].slides.push(s.id.clone());
+        }
         members[i].push(s);
     }
     for t in tables {

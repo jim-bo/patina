@@ -35,6 +35,10 @@ pub const BUCKET: &str = "https://storage.googleapis.com/idc-open-data";
 /// The one for what may not be used commercially (CC BY-NC).
 pub const NC_BUCKET: &str = "https://storage.googleapis.com/idc-open-cr";
 
+/// The one for collections that IDC publishes apart (`idc-open-data-two` on
+/// Amazon S3).
+pub const SECOND_BUCKET: &str = "https://storage.googleapis.com/idc-open-idc1";
+
 /// How much of each file is read for its header. CT, MR and PET headers
 /// in IDC are mostly 3 to 10 KB; a longer one means reading the whole file.
 const HEADER_BYTES: u64 = 8 * 1024;
@@ -79,14 +83,18 @@ impl IdcSource {
         Self::with_fetch(crdc_series_uuid, BUCKET, Arc::new(web::Http::new()))
     }
 
-    /// The series `source` names: `idc:<uuid>` is in [`BUCKET`], and
-    /// `idc-nc:<uuid>` in [`NC_BUCKET`].
+    /// The series `source` names: `idc:<uuid>` is in [`BUCKET`],
+    /// `idc-nc:<uuid>` in [`NC_BUCKET`] and `idc-2:<uuid>` in
+    /// [`SECOND_BUCKET`].
     pub fn named(source: &str) -> Option<Self> {
-        if let Some(uuid) = source.strip_prefix("idc-nc:") {
-            let http = Arc::new(web::Http::new());
-            return Some(Self::with_fetch(uuid, NC_BUCKET, http));
-        }
-        source.strip_prefix("idc:").map(Self::new)
+        let (kind, uuid) = source.split_once(':')?;
+        let bucket = match kind {
+            "idc" => BUCKET,
+            "idc-nc" => NC_BUCKET,
+            "idc-2" => SECOND_BUCKET,
+            _ => return None,
+        };
+        Some(Self::with_fetch(uuid, bucket, Arc::new(web::Http::new())))
     }
 
     /// The same from another copy of the bucket, or through another
