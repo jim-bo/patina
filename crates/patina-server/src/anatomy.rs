@@ -4,7 +4,8 @@
 //! as a DICOM Segmentation in the scan's own study, so every viewer finds
 //! them where it looks for outlines. A new run replaces the last one.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
 
 use async_trait::async_trait;
 use axum::extract::{Path as UrlPath, Query, State};
@@ -25,12 +26,12 @@ use crate::dicomweb::{blocking_api, held, store_one};
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::jobs::{Job, JobSpec, Work};
 use crate::server::{Caller, Server, St};
-use crate::sync::wait;
+use crate::sync::{Locked, wait};
 
 pub(crate) const KIND: &str = "anatomy";
 
 /// Series with fewer slices are scouts and the like: left out unless named.
-const FEWEST: i64 = 10;
+pub(crate) const FEWEST: i64 = 10;
 
 /// What the outlines' series is called, by `patina-anatomy`.
 const CALLED: &str = "Anatomy outlined by a model";
@@ -86,8 +87,13 @@ impl SeriesSource for Stored {
     }
 }
 
+/// The series that each file of outlines read so far is on, by its SOP
+/// Instance UID; `None` for a file Patina did not make. What a UID names
+/// never changes, and reading the file again takes time in a large project.
+static READ: LazyLock<Mutex<HashMap<String, Option<String>>>> = LazyLock::new(Mutex::default);
+
 /// The outlines Patina keeps in a study: the scan's series, and their file.
-fn kept(archive: &dyn DicomStore, study: &str) -> Result<Vec<(String, String)>, String> {
+pub(crate) fn kept(archive: &dyn DicomStore, study: &str) -> Result<Vec<(String, String)>, String> {
     let mut out = Vec::new();
     for s in archive.series(study).map_err(|e| e.to_string())? {
         if s.modality != "SEG" || s.series_description != CALLED {
@@ -95,15 +101,24 @@ fn kept(archive: &dyn DicomStore, study: &str) -> Result<Vec<(String, String)>, 
         }
         let files = archive.instances(&s.series_instance_uid);
         for i in files.map_err(|e| e.to_string())? {
-            let bytes = archive.retrieve(&i.sop_instance_uid);
-            let bytes = bytes.map_err(|e| e.to_string())?;
-            match Segmentation::read(&bytes) {
-                Ok(m) if m.maker == patina_radiology::anatomy::MAKER => {
-                    out.push((m.series, i.sop_instance_uid));
+            let sop = i.sop_instance_uid;
+            let had = READ.locked().get(&sop).cloned();
+            let on = match had {
+                Some(on) => on,
+                None => {
+                    let bytes = archive.retrieve(&sop).map_err(|e| e.to_string())?;
+                    let on = match Segmentation::read(&bytes) {
+                        Ok(m) => (m.maker == patina_radiology::anatomy::MAKER).then_some(m.series),
+                        Err(e) => {
+                            log::warn!("outlines {sop}: {e}");
+                            None
+                        }
+                    };
+                    READ.locked().insert(sop.clone(), on.clone());
+                    on
                 }
-                Ok(_) => {}
-                Err(e) => log::warn!("outlines {}: {e}", i.sop_instance_uid),
-            }
+            };
+            out.extend(on.map(|series| (series, sop)));
         }
     }
     Ok(out)
@@ -328,35 +343,41 @@ pub(crate) async fn start(
             left_out += 1;
             continue;
         }
-        let (study, series) = (s.study_instance_uid, s.series_instance_uid);
-        let label = match s.series_description.as_str() {
-            "" => "Outline anatomy".to_owned(),
-            d => format!("Outline anatomy: {d}"),
-        };
-        let spec = JobSpec {
-            kind: KIND.into(),
-            user: c.user.login.clone(),
-            project: Some(p.clone()),
-            label,
-            task: Some(json!({ "study": study, "series": series, "fast": ask.fast })),
-            ..JobSpec::default()
-        };
-        let (user, fast) = (c.user.clone(), ask.fast);
-        let work = work(
-            st.clone(),
-            user,
-            p.clone(),
-            study.clone(),
-            series.clone(),
-            fast,
-        );
-        let job = st.jobs.submit(spec, work);
-        let detail = json!({ "kind": KIND, "series": series, "fast": fast, "job": job.id });
-        st.audit(&c.user, "analysis_start", Some(&p), Some(&study), detail)
-            .await;
+        let on = (&*s.study_instance_uid, &*s.series_instance_uid);
+        let job = submit(&st, &c.user, &p, on, &s.series_description, ask.fast).await;
         jobs.push(job.status());
     }
     Ok(Json(Started { jobs, left_out }))
+}
+
+/// Start the job that outlines one series (`on`: its study and its own UID).
+pub(crate) async fn submit(
+    st: &Arc<Server>,
+    user: &User,
+    p: &str,
+    on: (&str, &str),
+    name: &str,
+    fast: bool,
+) -> Arc<Job> {
+    let (study, series) = (on.0.to_owned(), on.1.to_owned());
+    let label = match name {
+        "" => "Outline anatomy".to_owned(),
+        d => format!("Outline anatomy: {d}"),
+    };
+    let spec = JobSpec {
+        kind: KIND.into(),
+        user: user.login.clone(),
+        project: Some(p.to_owned()),
+        label,
+        task: Some(json!({ "study": study, "series": series, "fast": fast })),
+        ..JobSpec::default()
+    };
+    let work = work(st.clone(), user.clone(), p.to_owned(), study, series, fast);
+    let job = st.jobs.submit(spec, work);
+    let detail = json!({ "kind": KIND, "series": on.1, "fast": fast, "job": job.id });
+    st.audit(user, "analysis_start", Some(p), Some(on.0), detail)
+        .await;
+    job
 }
 
 #[derive(Deserialize)]

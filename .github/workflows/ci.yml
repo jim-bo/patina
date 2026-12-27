@@ -227,6 +227,14 @@ jobs:
           python -m pip install --quiet numpy tifffile imagecodecs "zarr>=3"
           python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
           echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
+      # An imitated graphics card, for the networks patina-anatomy runs on one.
+      # Before the next step, which installs packages too: apt-get allows one at a time.
+      - name: Install Mesa
+        if: contains(needs.changes.outputs.core, 'all()') || contains(needs.changes.outputs.core, 'package(=patina-anatomy)')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+          echo "PATINA_TEST_CARD=1" >> "$GITHUB_ENV"
       # Orthanc, a Slurm cluster, MongoDB and PostgreSQL, which some tests need. Their
       # downloads take one to six minutes, so they run while the tests
       # compile; the step after that waits for them.

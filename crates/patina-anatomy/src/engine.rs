@@ -16,7 +16,7 @@
 use pulp::Arch;
 use rayon::prelude::*;
 
-use crate::net::Net;
+use crate::net::{Net, Processor};
 use crate::ops::{Map, conv};
 
 /// A scan, by slice (from the feet up), row (from back to front) and column
@@ -43,6 +43,16 @@ pub struct Plan {
     /// What is taken off the attenuation, and what it is then divided by.
     pub mean: f64,
     pub deviation: f64,
+}
+
+impl Plan {
+    /// Voxels the network sees of a scan, in each direction.
+    pub(crate) fn working(&self, volume: &Volume) -> [usize; 3] {
+        std::array::from_fn(|i| {
+            let n = volume.size[i] as f64 * (volume.spacing[i] / self.voxel_mm);
+            (n.round_ties_even() as usize).max(1)
+        })
+    }
 }
 
 /// What [`outline`] tells and asks while it runs.
@@ -72,10 +82,7 @@ pub fn outline(
     assert!(net.head.outputs <= 256);
     assert_eq!(volume.values.len(), volume.size.iter().product::<usize>());
     let to = volume.size;
-    let working: [usize; 3] = std::array::from_fn(|i| {
-        let n = to[i] as f64 * (volume.spacing[i] / plan.voxel_mm);
-        (n.round_ties_even() as usize).max(1)
-    });
+    let working = plan.working(&volume);
     let scan = prepare(&volume, plan, working);
     drop(volume);
     let mut up = Up::new(working, to, net.head.outputs);
@@ -86,7 +93,7 @@ pub fn outline(
 }
 
 /// Bring the scan to the network's voxel size and range of values.
-fn prepare(volume: &Volume, plan: &Plan, to: [usize; 3]) -> Vec<f32> {
+pub(crate) fn prepare(volume: &Volume, plan: &Plan, to: [usize; 3]) -> Vec<f32> {
     let [_, rows, cols] = volume.size;
     let at: [Vec<Between>; 3] = std::array::from_fn(|i| between(volume.size[i], to[i]));
     let arch = Arch::new();
@@ -126,14 +133,14 @@ fn prepare(volume: &Volume, plan: &Plan, to: [usize; 3]) -> Vec<f32> {
 /// Where a voxel of one grid lies on another: between two voxels, and how far
 /// along from the first.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Between {
-    low: usize,
-    high: usize,
-    share: f32,
+pub(crate) struct Between {
+    pub low: usize,
+    pub high: usize,
+    pub share: f32,
 }
 
 /// Where each of `to` voxels lies among `from` over the same length.
-fn between(from: usize, to: usize) -> Vec<Between> {
+pub(crate) fn between(from: usize, to: usize) -> Vec<Between> {
     let scale = from as f64 / to as f64;
     (0..to)
         .map(|i| {
@@ -170,6 +177,45 @@ fn weights(block: usize) -> Vec<f32> {
         .collect()
 }
 
+/// Where the blocks over a scan lie, and how they are averaged.
+pub(crate) struct Grid {
+    /// The scan's size, or a block's where that is larger.
+    pub full: [usize; 3],
+    /// Zeros before the scan where it is smaller than a block.
+    pub rim: [usize; 3],
+    /// Where blocks start.
+    pub at: [Vec<usize>; 3],
+    /// How much each voxel along a block counts.
+    pub count: [Vec<f32>; 3],
+    /// What the blocks over a voxel count together, one direction at a time:
+    /// every row of blocks lies over the same voxels.
+    pub sum: [Vec<f32>; 3],
+}
+
+impl Grid {
+    pub fn new(size: [usize; 3], block: [usize; 3], step: f64) -> Self {
+        let full: [usize; 3] = std::array::from_fn(|i| size[i].max(block[i]));
+        let at: [Vec<usize>; 3] = std::array::from_fn(|i| starts(full[i], block[i], step));
+        let count: [Vec<f32>; 3] = std::array::from_fn(|i| weights(block[i]));
+        let sum = std::array::from_fn(|i| {
+            let mut sum = vec![0.0f32; full[i]];
+            for start in &at[i] {
+                for (s, w) in sum[*start..].iter_mut().zip(&count[i]) {
+                    *s += w;
+                }
+            }
+            sum
+        });
+        Self {
+            full,
+            rim: std::array::from_fn(|i| (full[i] - size[i]) / 2),
+            at,
+            count,
+            sum,
+        }
+    }
+}
+
 /// Run the network over the scan, and hand each slice of features to `ready`,
 /// from the first on.
 fn features(
@@ -182,22 +228,13 @@ fn features(
     mut ready: impl FnMut(&[f32], usize, usize),
 ) -> Option<()> {
     let block = plan.block;
-    // A scan smaller than a block gets a rim of zeros.
-    let full: [usize; 3] = std::array::from_fn(|i| size[i].max(block[i]));
-    let rim: [usize; 3] = std::array::from_fn(|i| (full[i] - size[i]) / 2);
-    let at: [Vec<usize>; 3] = std::array::from_fn(|i| starts(full[i], block[i], step));
-    let count: [Vec<f32>; 3] = std::array::from_fn(|i| weights(block[i]));
-    // What the blocks over a voxel count together, one direction at a time:
-    // every row of blocks lies over the same voxels.
-    let sum: [Vec<f32>; 3] = std::array::from_fn(|i| {
-        let mut sum = vec![0.0f32; full[i]];
-        for start in &at[i] {
-            for (s, w) in sum[*start..].iter_mut().zip(&count[i]) {
-                *s += w;
-            }
-        }
-        sum
-    });
+    let Grid {
+        full,
+        rim,
+        at,
+        count,
+        sum,
+    } = Grid::new(size, block, step);
     let channels = net.head.inputs;
     let plane = size[1] * size[2];
     // Slice z of a channel is kept at z modulo the block's slices.
@@ -210,7 +247,7 @@ fn features(
         for &y in &at[1] {
             for &x in &at[2] {
                 let part = cut(scan, size, rim, [z, y, x], block);
-                let part = net.features(Map::new(1, block, part), &|| watch.stop())?;
+                let part = net.features(&Processor, Map::new(1, block, part), &|| watch.stop())?;
                 kept.par_chunks_exact_mut(block[0] * plane)
                     .zip(part.values.par_chunks_exact(block.iter().product()))
                     .for_each(|(kept, part)| {
@@ -245,14 +282,14 @@ fn features(
 
 /// Of `block` voxels from `start` on, those that lie in the scan: how far
 /// into the block the first is, where that is in the scan, and how many.
-fn within(start: usize, block: usize, rim: usize, size: usize) -> (usize, usize, usize) {
+pub(crate) fn within(start: usize, block: usize, rim: usize, size: usize) -> (usize, usize, usize) {
     let into = rim.saturating_sub(start);
     let from = (start + into) - rim;
     (into, from, (block - into).min(size - from))
 }
 
 /// The block at `start`, with zeros where it reaches past the scan.
-fn cut(
+pub(crate) fn cut(
     scan: &[f32],
     size: [usize; 3],
     rim: [usize; 3],
@@ -538,7 +575,7 @@ mod tests {
                         .map(|(_, p)| inside(p).map_or(0.0, |i| scan[i] as f32))
                         .collect();
                     let part = net
-                        .features(Map::new(1, PLAN.block, part), &|| false)
+                        .features(&Processor, Map::new(1, PLAN.block, part), &|| false)
                         .unwrap();
                     let part = conv(&[&part], &net.head, 1);
                     for (i, (own, p)) in places([z, y, x]).enumerate() {

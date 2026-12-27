@@ -78,6 +78,7 @@ pub mod reading;
 pub mod records;
 pub mod regions;
 pub mod review;
+mod scan_runs;
 mod scans;
 pub mod server;
 pub mod shares;

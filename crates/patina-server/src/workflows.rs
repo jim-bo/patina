@@ -19,7 +19,8 @@
 //!   reviewers, evenly by slide count;
 //! - `POST .../workflows/{w}/run` run the template's automatic steps on
 //!   the slides where they are ready (slide QC, the PHI check), in a
-//!   background job;
+//!   background job; for a run over scans, outlining anatomy and measuring
+//!   (`crate::scan_runs`);
 //! - `POST .../workflows/{w}/answer` a person's answers to a step's sheet
 //!   on one slide (MCP `answer_step` for agents, on steps a template opens
 //!   to them; sign-offs and reviews are a person's);
@@ -40,6 +41,7 @@
 //! agents; only a person signs a slide off or reviews.
 
 use crate::error::ErrorBody;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::{Path as UrlPath, Query, State};
@@ -66,6 +68,15 @@ async fn slides(h: &Handle) -> ApiResult<Vec<Slide>> {
         .await?)
 }
 
+/// What a run works through: the project's slides or, for a template over
+/// scans, the CT series of its archive.
+async fn units(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Vec<Slide>> {
+    match wft::template_of(w).filter(wft::on_scans) {
+        Some(t) => crate::scan_runs::units(st, &t, w).await,
+        None => slides(h).await,
+    }
+}
+
 async fn project_name(h: &Handle) -> String {
     h.store
         .list_projects()
@@ -77,7 +88,7 @@ async fn project_name(h: &Handle) -> String {
 }
 
 /// The workflow, if it belongs to the project.
-async fn workflow_of(st: &Server, project: &str, id: &str) -> ApiResult<Workflow> {
+pub(crate) async fn workflow_of(st: &Server, project: &str, id: &str) -> ApiResult<Workflow> {
     st.db
         .workflow(id)
         .await?
@@ -104,18 +115,27 @@ async fn check_people(st: &Server, row: &ProjectRow, logins: &[String]) -> ApiRe
 
 async fn rows(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Vec<work::CaseRow>> {
     let a = st.db.assignments(&w.id).await?;
-    Ok(work::case_rows(w, &slides(h).await?, &a, None))
+    Ok(work::case_rows(w, &units(st, h, w).await?, &a, None))
+}
+
+/// A run without the step records of its scans, which `grid` sums up.
+fn shown(w: &Workflow) -> Value {
+    let mut v = json!(w);
+    if let Some(o) = v.as_object_mut() {
+        o.remove("records");
+    }
+    v
 }
 
 fn listed(w: &Workflow, rows: &[work::CaseRow]) -> Value {
-    let mut v = json!(w);
+    let mut v = shown(w);
     v["summary"] = json!(work::summary(rows));
     v
 }
 
 async fn detail(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Value> {
     let a = st.db.assignments(&w.id).await?;
-    let all = slides(h).await?;
+    let all = units(st, h, w).await?;
     let rows = work::case_rows(w, &all, &a, None);
     let mut v = listed(w, &rows);
     v["reviewer_rows"] = json!(work::reviewer_rows(w, &rows));
@@ -123,8 +143,37 @@ async fn detail(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Value> {
     if let Some(t) = wft::template_of(w) {
         v["template_summary"] = json!(TemplateSummary::of(&t, true));
         v["grid"] = json!(wft::run_grid(&t, w, &all, &a));
+        if wft::on_scans(&t) {
+            let jobs = crate::scan_runs::jobs_of(st, &t, w, &all).await;
+            v["jobs"] = jobs["jobs"].clone();
+            v["problems"] = jobs["problems"].clone();
+            v["answers"] = json!(answers_of(&t, w));
+        }
     }
     Ok(v)
+}
+
+/// What people answered on the scans of a run, by scan and step, so that a
+/// sheet opened again shows it.
+fn answers_of(t: &wft::Template, w: &Workflow) -> Value {
+    let person = |step: &str| {
+        let s = t.step(step);
+        s.is_some_and(|s| s.kind == wft::StepKind::Human)
+    };
+    let of = |r: &BTreeMap<String, wft::StepRecord>| -> Value {
+        let mine = r.iter().filter(|(step, _)| person(step));
+        mine.map(|(step, r)| {
+            (
+                step.clone(),
+                json!({ "answers": r.outputs, "by": r.by, "at": r.at }),
+            )
+        })
+        .collect()
+    };
+    w.records
+        .iter()
+        .map(|(id, r)| (id.clone(), of(r)))
+        .collect()
 }
 
 /// The templates a workflow can follow.
@@ -221,7 +270,7 @@ pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResul
             // slide in, so review mode can work through them too, and
             // each person step waiting on me.
             let a = st.db.assignments(&w.id).await?;
-            let all = slides(&h).await?;
+            let all = units(st, &h, &w).await?;
             items.extend(work::my_items(
                 me,
                 &w,
@@ -320,7 +369,7 @@ pub(crate) async fn list(
     let mut out = Vec::new();
     for w in st.db.workflows(&p).await? {
         if q.brief {
-            out.push(json!(w));
+            out.push(shown(&w));
             continue;
         }
         let r = rows(&st, &h, &w).await?;
@@ -356,7 +405,7 @@ pub(crate) struct NewWorkflow {
     #[serde(default)]
     template_version: Option<u32>,
     #[serde(default)]
-    settings: std::collections::BTreeMap<String, Value>,
+    settings: BTreeMap<String, Value>,
 }
 
 #[utoipa::path(
@@ -397,6 +446,7 @@ pub(crate) async fn create(
         template: b.template.unwrap_or_else(|| wft::PHI_REVIEW.to_owned()),
         template_version: b.template_version.unwrap_or(1),
         settings: b.settings,
+        records: BTreeMap::new(),
     };
     if !wft::offered_on_server(&w.template, wft::experimental()) {
         return Err(ApiError::bad(format!(
@@ -405,6 +455,9 @@ pub(crate) async fn create(
         )));
     }
     w.normalise().map_err(ApiError::bad)?;
+    if let Some(t) = wft::template_of(&w).filter(wft::on_scans) {
+        crate::scan_runs::check(&t, &w)?;
+    }
     check_people(&st, &row, &w.reviewers).await?;
     check_people(&st, &row, &w.second_checkers).await?;
     if b.distribute && w.reviewers.is_empty() {
@@ -490,10 +543,9 @@ pub(crate) async fn change(
     UrlPath((p, id)): UrlPath<(String, String)>,
     Json(b): Json<Change>,
 ) -> ApiResult<Json<Value>> {
-    let (row, access, h) = st.visible(&c.user, &p).await?;
-    access
-        .check(Action::Organise)
-        .map_err(ApiError::forbidden)?;
+    // The project is held: a job may be adding what it did to the run.
+    let (row, _, _) = st.visible(&c.user, &p).await?;
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     let mut w = workflow_of(&st, &p, &id).await?;
     if let Some(n) = b.name {
         w.name = n;
@@ -703,7 +755,13 @@ pub(crate) struct RunBody {
 }
 
 /// The automatic steps a server runs itself.
-const RUNS_HERE: [&str; 3] = ["qc.tissue", "qc.metrics", "phi.check"];
+const RUNS_HERE: [&str; 5] = [
+    "qc.tissue",
+    "qc.metrics",
+    "phi.check",
+    crate::scan_runs::COMMANDS[0],
+    crate::scan_runs::COMMANDS[1],
+];
 
 /// Run the template's automatic steps where they are ready: each slide
 /// whose step is ready (or stale) is measured in a background job. QC's
@@ -740,13 +798,28 @@ pub(crate) async fn run(
     {
         return Err(ApiError::bad(runs_elsewhere(&s.id, &s.name, cmd)));
     }
+    let on_scans = wft::on_scans(&t);
+    if on_scans {
+        // Its jobs store outlines and patient data, as when started by hand.
+        crate::anatomy::allowed(&st, &c)?;
+        access
+            .check(Action::Organise)
+            .map_err(ApiError::forbidden)?;
+    }
     let a = st.db.assignments(&w.id).await?;
-    let all = slides(&h).await?;
+    let all = units(&st, &h, &w).await?;
     let mut due = wft::due_runs(&t, &w, &all, &a, b.step.as_deref(), &b.slides, &RUNS_HERE)
         .map_err(|e| match e {
             wft::RunError::NoStep(m) => ApiError::bad(m),
             e @ wft::RunError::NotInRun(_) => ApiError::not_found(e.to_string()),
         })?;
+    if on_scans {
+        let out = crate::scan_runs::start(&st, &c.user, &t, &w, &all, due).await?;
+        let detail = json!({ "step": b.step, "scans": out["slides"] });
+        st.audit(&c.user, "workflow_run", Some(&p), Some(&w.id), detail)
+            .await;
+        return Ok(Json(out));
+    }
     // Steps ready on some slides that run elsewhere, to list with the jobs.
     let every: Vec<&str> = t
         .steps
@@ -882,10 +955,10 @@ pub(crate) async fn answer(
     Json(b): Json<AnswerBody>,
 ) -> ApiResult<Json<Value>> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
-    let w = workflow_of(&st, &p, &id).await?;
+    let mut w = workflow_of(&st, &p, &id).await?;
     let t =
         wft::template_of(&w).ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
-    let all = slides(&h).await?;
+    let all = units(&st, &h, &w).await?;
     let s = all
         .iter()
         .find(|s| s.id == b.slide || s.name == b.slide)
@@ -913,18 +986,23 @@ pub(crate) async fn answer(
         b.agent,
     )
     .map_err(ApiError::bad)?;
-    wft::approve_examples(&*h.store, &t, &p_id(&h), s, &b.step, &rec)
-        .await
-        .map_err(ApiError::bad)?;
-    let value = serde_json::to_string(&rec).map_err(|e| ApiError::bad(e.to_string()))?;
-    h.store
-        .set_metadata(
-            &p_id(&h),
-            std::slice::from_ref(&s.id),
-            wft::SOURCE,
-            &[(wft::record_key(&w.id, &b.step), value)],
-        )
-        .await?;
+    if wft::on_scans(&t) {
+        let answer = (b.step.as_str(), rec.clone());
+        crate::scan_runs::keep_answer(&st, &c.user, &h, (&t, &mut w), &s.id, answer).await?;
+    } else {
+        wft::approve_examples(&*h.store, &t, &p_id(&h), s, &b.step, &rec)
+            .await
+            .map_err(ApiError::bad)?;
+        let value = serde_json::to_string(&rec).map_err(|e| ApiError::bad(e.to_string()))?;
+        h.store
+            .set_metadata(
+                &p_id(&h),
+                std::slice::from_ref(&s.id),
+                wft::SOURCE,
+                &[(wft::record_key(&w.id, &b.step), value)],
+            )
+            .await?;
+    }
     st.audit(
         &c.user,
         "workflow_answer",
@@ -933,9 +1011,7 @@ pub(crate) async fn answer(
         json!({ "workflow": w.id, "step": b.step, "answers": rec.outputs, "agent": b.agent }),
     )
     .await;
-    let s = h
-        .store
-        .query_slides(&p_id(&h), &SlideQuery::default())
+    let s = units(&st, &h, &w)
         .await?
         .into_iter()
         .find(|x| x.id == s.id)
@@ -975,6 +1051,6 @@ mod tests {
     fn only_what_a_server_can_run_is_listed_without_the_experimental_switch() {
         wft::set_experimental(false);
         let ids: Vec<String> = templates().into_iter().map(|t| t.id).collect();
-        assert_eq!(ids, [wft::PHI_REVIEW, "slide-qc"]);
+        assert_eq!(ids, [wft::PHI_REVIEW, "slide-qc", "ct-anatomy"]);
     }
 }

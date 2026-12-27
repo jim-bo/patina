@@ -20,7 +20,7 @@
 
   const caseLink = (i) => {
     const s = i.next ?? i.slides[0];
-    return s ? href.slide(i.project, s.id) : href.project(i.project);
+    return s ? href.unit(i.project, s.id) : href.project(i.project);
   };
   const due = (d) => {
     const at = new Date(`${d}T00:00:00`);
@@ -66,7 +66,7 @@
         {#if !shown.length}<p class="muted">Every case handed to you is done.</p>{/if}
         <ul class="work">
           {#each shown as i (`${i.project} ${i.workflow} ${i.case} ${i.role}`)}
-            {@render row(caseLink(i), i.case, [i.project_name, i.workflow_name, `${i.done} of ${i.total} slides done`, i.due && `due ${due(i.due)}`].filter(Boolean).join(" · "), stage(i))}
+            {@render row(caseLink(i), i.case, [i.project_name, i.workflow_name, `${i.done} of ${i.total} ${i.slides[0]?.id.startsWith("study:") ? "scans" : "slides"} done`, i.due && `due ${due(i.due)}`].filter(Boolean).join(" · "), stage(i))}
           {/each}
         </ul>
         {#if finished.length}<button class="ghost" onclick={() => (all = !all)}>{all ? "Hide finished cases" : `Show ${finished.length} finished`}</button>{/if}
@@ -78,7 +78,7 @@
         <h2 id="tasks-h">Steps waiting for you</h2>
         <ul class="work">
           {#each mine.tasks as t (`${t.project} ${t.workflow} ${t.slide} ${t.step}`)}
-            {@render row(href.slide(t.project, t.slide), t.slide_name, [t.project_name, t.workflow_name, t.case, t.due && `due ${due(t.due)}`].filter(Boolean).join(" · "), t.step_name)}
+            {@render row(href.unit(t.project, t.slide), t.slide_name, [t.project_name, t.workflow_name, t.case, t.due && `due ${due(t.due)}`].filter(Boolean).join(" · "), t.step_name)}
           {/each}
         </ul>
       </section>

@@ -1,0 +1,57 @@
+# Outline the anatomy on every CT of a project, have a person look at the
+# outlines, and measure the structures on the scans they accepted.
+id = "ct-anatomy"
+version = 1
+name = "Organ volumes and features (CT)"
+description = "A model outlines the anatomy on every CT series, a person accepts the outlines or leaves the scan out, then the structures you name are measured into the patient data."
+unit = "scan"
+roles = ["reviewer"]
+sources = [
+  { title = "TotalSegmentator (Wasserthal et al., Radiology: Artificial Intelligence 2023)", url = "https://doi.org/10.1148/ryai.230024" },
+  { title = "Image Biomarker Standardisation Initiative (Zwanenburg et al., Radiology 2020)", url = "https://doi.org/10.1148/radiol.2020191145" },
+]
+
+[settings]
+structures = { type = "text", default = "Liver, Spleen", help = "What to measure, with commas between, by the names Outline anatomy gives" }
+network = { type = "text", default = "fine", help = "fine (voxels of 1.5 mm), or coarse (3 mm): much faster, and small structures come out rough" }
+
+[[step]]
+id = "outline"
+name = "Outline anatomy"
+kind = "auto"
+on = "scan"
+command = "anatomy.outline"
+outputs = ["outlines:anatomy"]
+basis = "sourced"
+cite = "TotalSegmentator: 117 structures on CT"
+
+[[step]]
+id = "check"
+name = "Check the outlines"
+kind = "human"
+on = "scan"
+needs = ["outline"]
+role = "reviewer"
+sign_off = "person"
+basis = "patina"
+help = "Show each structure to be measured and go through its slices. Accept the outlines, or leave the scan out if one is wrong or cut off by the end of the scan."
+
+[step.sheet]
+items = [
+  { id = "verdict", type = "choice", question = "Do the outlines of the structures to measure fit the organs?", options = ["accept", "leave out"] },
+  { id = "reasons", type = "checklist", question = "What is wrong?", options = ["part of the organ is missed", "other tissue is included", "wrong organ", "cut off by the end of the scan", "poor image"], optional = true },
+  { id = "note", type = "text", question = "Note", optional = true },
+]
+outcome = { from = "verdict", stop_on = ["leave out"] }
+
+[[step]]
+id = "measure"
+name = "Measure features"
+kind = "auto"
+on = "scan"
+needs = ["check"]
+command = "features.measure"
+rerun = "changed"
+outputs = ["tables:features"]
+basis = "sourced"
+cite = "IBSI: definitions of shape, intensity and texture features"

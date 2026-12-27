@@ -78,6 +78,10 @@ pub struct Workflow {
     /// their own field (`second_check`, `protocol`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub settings: BTreeMap<String, serde_json::Value>,
+    /// The step records of a run over scans, by scan and step: a scan has
+    /// no record of its own in the project to keep them with, as a slide has.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub records: BTreeMap<String, BTreeMap<String, crate::workflow::StepRecord>>,
 }
 
 fn phi_review() -> String {
@@ -111,6 +115,7 @@ impl Workflow {
             template: phi_template(),
             template_version: 1,
             settings: BTreeMap::new(),
+            records: BTreeMap::new(),
         }
     }
 

@@ -15,11 +15,14 @@ pub type Weights = HashMap<String, (Vec<usize>, Vec<f32>)>;
 
 /// A convolution with its normalisation, and whether values below 0 are
 /// shrunk after it.
-struct Layer {
-    conv: Conv,
-    weight: Vec<f32>,
-    bias: Vec<f32>,
-    leaky: bool,
+#[derive(Debug, Clone)]
+pub struct Layer {
+    /// Its place among the network's layers.
+    pub index: usize,
+    pub conv: Conv,
+    pub weight: Vec<f32>,
+    pub bias: Vec<f32>,
+    pub leaky: bool,
 }
 
 enum Block {
@@ -30,11 +33,61 @@ enum Block {
     Residual(Box<[Layer; 2]>, Option<Layer>),
 }
 
-struct Up {
-    outputs: usize,
-    weight: Vec<f32>,
-    bias: Vec<f32>,
+/// The way up from one stage to the one above: a transposed convolution that
+/// doubles the map, then layers.
+#[derive(Debug, Clone)]
+pub struct Up {
+    /// Its place among the network's ways up.
+    pub index: usize,
+    pub inputs: usize,
+    pub outputs: usize,
+    pub weight: Vec<f32>,
+    pub bias: Vec<f32>,
     layers: Vec<Layer>,
+}
+
+/// What does the arithmetic of a network: the processor or a graphics card.
+pub trait Machine {
+    /// Where it keeps a map.
+    type Map;
+    /// The convolution of `maps`, laid one after another by channel,
+    /// normalised, with `beside` added to it, and then values below 0 shrunk
+    /// where there is something beside it or the layer says so.
+    fn layer(
+        &self,
+        maps: &[&Self::Map],
+        layer: &Layer,
+        stride: usize,
+        beside: Option<&Self::Map>,
+    ) -> Self::Map;
+    /// The mean of every 2 × 2 × 2 voxels.
+    fn halve(&self, map: &Self::Map) -> Self::Map;
+    fn double(&self, map: &Self::Map, up: &Up) -> Self::Map;
+}
+
+/// The computer's own processor.
+#[derive(Debug, Clone, Copy)]
+pub struct Processor;
+
+impl Machine for Processor {
+    type Map = Map;
+
+    fn layer(&self, maps: &[&Map], layer: &Layer, stride: usize, beside: Option<&Map>) -> Map {
+        let mut out = conv(maps, &layer.conv, stride);
+        normalise(&mut out, &layer.weight, &layer.bias, layer.leaky);
+        if let Some(beside) = beside {
+            add_leaky(&mut out, beside);
+        }
+        out
+    }
+
+    fn halve(&self, map: &Map) -> Map {
+        halve(map)
+    }
+
+    fn double(&self, map: &Map, up: &Up) -> Map {
+        double(map, up.outputs, &up.weight, &up.bias)
+    }
 }
 
 /// A network, ready to run.
@@ -46,7 +99,7 @@ pub struct Net {
     pub head: Conv,
 }
 
-struct Reader(Weights);
+struct Reader(Weights, usize);
 
 impl Reader {
     fn has(&self, name: &str) -> bool {
@@ -91,7 +144,9 @@ impl Reader {
         if weight.len() != conv.outputs || bias.len() != conv.outputs {
             return Err(format!("{name}'s normalisation doesn't fit it"));
         }
+        self.1 += 1;
         Ok(Layer {
+            index: self.1 - 1,
             conv,
             weight,
             bias,
@@ -115,7 +170,7 @@ impl Reader {
 impl Net {
     /// Build the network that `weights` are of.
     pub fn new(weights: Weights) -> Result<Self, String> {
-        let mut r = Reader(weights);
+        let mut r = Reader(weights, 0);
         let stem = if r.has("encoder.stem.convs.0.conv.weight") {
             r.layers("encoder.stem")?
         } else {
@@ -156,10 +211,12 @@ impl Net {
         while r.has(&format!("decoder.transpconvs.{}.weight", ups.len())) {
             let name = format!("decoder.transpconvs.{}", ups.len());
             let (shape, weight) = r.take(&format!("{name}.weight"))?;
-            let [_, outputs, 2, 2, 2] = shape[..] else {
+            let [inputs, outputs, 2, 2, 2] = shape[..] else {
                 return Err(format!("{name} is {shape:?}, which Patina can't run yet"));
             };
             ups.push(Up {
+                index: ups.len(),
+                inputs,
                 outputs,
                 weight,
                 bias: r.take(&format!("{name}.bias"))?.1,
@@ -186,20 +243,56 @@ impl Net {
         1 << self.ups.len()
     }
 
-    /// Features for each voxel of a one-channel map. `stop` is asked between
-    /// layers, and gives None when it says so.
-    pub fn features(&self, map: Map, stop: &(dyn Fn() -> bool + Sync)) -> Option<Map> {
-        let run = |maps: &[&Map], layer: &Layer, stride: usize| -> Option<Map> {
-            if stop() {
-                return None;
+    /// Every layer with a convolution, in the order of its index.
+    pub fn layers(&self) -> Vec<&Layer> {
+        let of_stage = self.stages.iter().flatten().flat_map(|b| match b {
+            Block::Plain(l) => l.iter().collect::<Vec<_>>(),
+            Block::Residual(l, around) => l.iter().chain(around).collect(),
+        });
+        let of_ups = self.ups.iter().flat_map(|u| &u.layers);
+        self.stem.iter().chain(of_stage).chain(of_ups).collect()
+    }
+
+    /// For each of [`Net::layers`], how often the map has been halved by the
+    /// time it leaves the layer, and the layer's stride.
+    pub fn strides(&self) -> Vec<(usize, usize)> {
+        let mut out = vec![(0, 1); self.stem.len()];
+        for (s, stage) in self.stages.iter().enumerate() {
+            for (b, block) in stage.iter().enumerate() {
+                let first = if s > 0 && b == 0 { 2 } else { 1 };
+                let n = match block {
+                    Block::Plain(l) => l.len(),
+                    Block::Residual(l, around) => l.len() + usize::from(around.is_some()),
+                };
+                out.push((s, first));
+                out.extend(std::iter::repeat_n((s, 1), n - 1));
             }
-            let mut out = conv(maps, &layer.conv, stride);
-            normalise(&mut out, &layer.weight, &layer.bias, layer.leaky);
-            Some(out)
+        }
+        for (u, up) in self.ups.iter().enumerate() {
+            let s = self.ups.len() - 1 - u;
+            out.extend(std::iter::repeat_n((s, 1), up.layers.len()));
+        }
+        out
+    }
+
+    pub fn ups(&self) -> &[Up] {
+        &self.ups
+    }
+
+    /// Features for each voxel of a one-channel map, worked out by `on`.
+    /// `stop` is asked between layers, and gives None when it says so.
+    pub fn features<M: Machine>(
+        &self,
+        on: &M,
+        map: M::Map,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<M::Map> {
+        let run = |maps: &[&M::Map], layer: &Layer, stride: usize, beside: Option<&M::Map>| {
+            (!stop()).then(|| on.layer(maps, layer, stride, beside))
         };
         let mut x = map;
         for layer in &self.stem {
-            x = run(&[&x], layer, 1)?;
+            x = run(&[&x], layer, 1, None)?;
         }
         let mut kept = Vec::new();
         for (s, stage) in self.stages.iter().enumerate() {
@@ -208,7 +301,7 @@ impl Net {
                 match block {
                     Block::Plain(layers) => {
                         for (i, layer) in layers.iter().enumerate() {
-                            let next = run(&[&x], layer, if i == 0 { stride } else { 1 })?;
+                            let next = run(&[&x], layer, if i == 0 { stride } else { 1 }, None)?;
                             // The map above is needed again on the way up.
                             let was = std::mem::replace(&mut x, next);
                             if s > 0 && i == 0 {
@@ -217,15 +310,16 @@ impl Net {
                         }
                     }
                     Block::Residual(layers, around) => {
-                        let one = run(&[&x], &layers[0], stride)?;
-                        let mut out = run(&[&one], &layers[1], 1)?;
-                        drop(one);
-                        let half = (stride == 2).then(|| halve(&x));
+                        let one = run(&[&x], &layers[0], stride, None)?;
+                        let half = (stride == 2).then(|| on.halve(&x));
                         let from = half.as_ref().unwrap_or(&x);
-                        match around {
-                            Some(layer) => add_leaky(&mut out, &run(&[from], layer, 1)?),
-                            None => add_leaky(&mut out, from),
-                        }
+                        let out = match around {
+                            Some(layer) => {
+                                let around = run(&[from], layer, 1, None)?;
+                                run(&[&one], &layers[1], 1, Some(&around))?
+                            }
+                            None => run(&[&one], &layers[1], 1, Some(from))?,
+                        };
                         let was = std::mem::replace(&mut x, out);
                         if s > 0 && b == 0 {
                             kept.push(was);
@@ -235,16 +329,64 @@ impl Net {
             }
         }
         for up in &self.ups {
-            let mut out = double(&x, up.outputs, &up.weight, &up.bias);
+            let mut out = on.double(&x, up);
             let mut beside = kept.pop();
             for layer in &up.layers {
                 out = match beside.take() {
-                    Some(b) => run(&[&out, &b], layer, 1)?,
-                    None => run(&[&out], layer, 1)?,
+                    Some(b) => run(&[&out, &b], layer, 1, None)?,
+                    None => run(&[&out], layer, 1, None)?,
                 };
             }
             x = out;
         }
         Some(x)
     }
+}
+
+/// Numbers that repeat for nobody: a fixed stream from `seed`.
+pub(crate) fn numbers(n: usize, mut seed: u32) -> Vec<f32> {
+    (0..n)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1 << 24) as f32 - 0.5
+        })
+        .collect()
+}
+
+/// A small network of each kind, with weights from [`numbers`]: for finding
+/// out whether a machine gives the right numbers.
+pub(crate) fn both() -> [Net; 2] {
+    let plain: &[(&str, [usize; 3])] = &[
+        ("encoder.stages.0.0.convs.0", [8, 1, 3]),
+        ("encoder.stages.1.0.convs.0", [9, 8, 3]),
+        ("encoder.stages.1.0.convs.1", [9, 9, 3]),
+    ];
+    let residual: &[(&str, [usize; 3])] = &[
+        ("encoder.stem.convs.0", [8, 1, 3]),
+        ("encoder.stages.0.blocks.0.conv1", [8, 8, 3]),
+        ("encoder.stages.0.blocks.0.conv2", [8, 8, 3]),
+        ("encoder.stages.1.blocks.0.conv1", [9, 8, 3]),
+        ("encoder.stages.1.blocks.0.conv2", [9, 9, 3]),
+        ("encoder.stages.1.blocks.0.skip.1", [9, 8, 1]),
+    ];
+    [plain, residual].map(|encoder| {
+        let mut weights = Weights::new();
+        let mut put = |name: String, shape: &[usize]| {
+            let n = shape.iter().product();
+            let seed = weights.len() as u32 + 1;
+            weights.insert(name, (shape.to_vec(), numbers(n, seed)));
+        };
+        let up = ("decoder.stages.0.convs.0", [8, 16, 3]);
+        for (name, [outputs, inputs, k]) in encoder.iter().copied().chain([up]) {
+            put(format!("{name}.conv.weight"), &[outputs, inputs, k, k, k]);
+            put(format!("{name}.conv.bias"), &[outputs]);
+            put(format!("{name}.norm.weight"), &[outputs]);
+            put(format!("{name}.norm.bias"), &[outputs]);
+        }
+        put("decoder.transpconvs.0.weight".into(), &[9, 8, 2, 2, 2]);
+        put("decoder.transpconvs.0.bias".into(), &[8]);
+        put("decoder.seg_layers.0.weight".into(), &[4, 8, 1, 1, 1]);
+        put("decoder.seg_layers.0.bias".into(), &[4]);
+        Net::new(weights).unwrap()
+    })
 }

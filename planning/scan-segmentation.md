@@ -13,7 +13,7 @@ original tool.
 
 - **Start with TotalSegmentator's networks**, which know the whole body on CT.
 - **Rust only, and few dependencies.** Patina's own code runs the networks, so
-  there is no Python and no graphics library to install.
+  there is no Python and no CUDA to install.
 - **Patina hosts no models.** They come from their authors, with a fixed
   checksum.
 
@@ -22,15 +22,18 @@ original tool.
 1. **Done: the engine, on the processor.** Both networks (1.5 mm and 3 mm), run
    from the command line. On ten public CT series at most 0.004% of voxels differ
    from the original.
-2. **In progress: graphics cards.** Patina's own code and the Burn library, compared on
-   an NVIDIA card first and an Apple one later.
+2. **Done on NVIDIA: graphics cards.** Patina's own code was more than four times as fast as
+   the Burn library and takes twice as long as PyTorch
+   ([numbers](../docs/anatomy.md#how-it-works)). An Apple card is still to be
+   measured, on a Mac.
 3. **Done: "Outline anatomy" in the Mac app**, with volumes, undo, and the same for
    agents.
 4. **Done: servers and the browser**, for one scan or every CT of a project. Not
    on a cluster yet.
 5. **Done: features of any outline**, listed beside the scan, and on a server put
    in the tables of patients.
-6. **Next:** a workflow over a whole study, in which a person checks the outlines.
+6. **Done: a workflow over a whole study**, on a server: a person checks the outlines
+   before they are measured. Not on a cluster yet.
 
 Steps 3 to 6 follow the list in [Adding a method](../docs/new-methods.md).
 
