@@ -104,6 +104,8 @@ fn a_xenium_run_opens_with_its_cells_and_a_gene_colours_them() {
     assert_eq!(cells(&mut h), 0);
     // The card offers them again.
     h.get_by_label("Add its cells and genes").click();
+    h.step();
+    assert!(!h.state().is_settled(), "the cells are still being read");
     settle(&mut h);
     assert_eq!(cells(&mut h), 4);
     let r = run(

@@ -9603,6 +9603,8 @@ impl ViewerApp {
             || self.state.local_run.is_some()
             || self.state.anatomy.running()
             || self.state.features.running()
+            || self.state.xenium.is_some()
+            || self.state.transcripts.busy()
             || (self.state.series.as_ref()).is_some_and(|v| v.outlines.reading_kept())
         {
             return false;
