@@ -227,6 +227,14 @@ jobs:
           python -m pip install --quiet numpy tifffile imagecodecs "zarr>=3"
           python scripts/make-ome-fixtures.py --out "${{ github.workspace }}/target/ome-fixtures"
           echo "PATINA_OME_FIXTURES=${{ github.workspace }}/target/ome-fixtures" >> "$GITHUB_ENV"
+      # An imitated graphics card, for the networks patina-anatomy runs on one.
+      # Before the next step, which installs packages too: apt-get allows one at a time.
+      - name: Install Mesa
+        if: contains(needs.changes.outputs.core, 'all()') || contains(needs.changes.outputs.core, 'package(=patina-anatomy)')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+          echo "PATINA_TEST_CARD=1" >> "$GITHUB_ENV"
       # Orthanc, a Slurm cluster, MongoDB and PostgreSQL, which some tests need. Their
       # downloads take one to six minutes, so they run while the tests
       # compile; the step after that waits for them.
@@ -237,13 +245,6 @@ jobs:
           echo "PATINA_TEST_SLURM=1" >> "$GITHUB_ENV"
           echo "PATINA_TEST_MONGODB=mongodb://127.0.0.1:27017/?replicaSet=rs0" >> "$GITHUB_ENV"
           echo "PATINA_TEST_POSTGRES=postgres://postgres:test@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
-      # An imitated graphics card, for the networks patina-anatomy runs on one.
-      - name: Install Mesa
-        if: contains(needs.changes.outputs.core, 'all()') || contains(needs.changes.outputs.core, 'package(=patina-anatomy)')
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y mesa-vulkan-drivers libvulkan1
-          echo "PATINA_TEST_CARD=1" >> "$GITHUB_ENV"
       # nextest runs every test in its own process and tests of all crates
       # side by side; `cargo test` runs one crate's file at a time.
       - uses: taiki-e/install-action@v2
