@@ -6571,6 +6571,7 @@ dependencies = [
  "openidconnect",
  "parquet",
  "patina-analysis",
+ "patina-anatomy",
  "patina-catalog",
  "patina-core",
  "patina-dicom-store",

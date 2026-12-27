@@ -62,7 +62,7 @@ enum Save {
 impl Default for Anatomy {
     fn default() -> Self {
         Self {
-            outliner: Arc::new(Networks),
+            outliner: Arc::new(Networks::default()),
             run: None,
             last: json!({ "state": "idle" }),
             dialog: None,

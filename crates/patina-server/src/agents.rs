@@ -211,7 +211,11 @@ pub fn scope(method: &Method, route: &str) -> Scope {
         // A study's descriptions and pixels have no PHI status to go by.
         // Copying a public study in shows nothing of the others.
         "/api/v1/projects/{p}/dicomweb/idc" => return Scope::Project,
-        r if r.starts_with("/api/v1/projects/{p}/dicomweb/") => return Scope::Closed,
+        r if r.starts_with("/api/v1/projects/{p}/dicomweb/")
+            || r.starts_with("/api/v1/projects/{p}/anatomy") =>
+        {
+            return Scope::Closed;
+        }
         // Names scans and says what was seen in them.
         r if r.starts_with("/api/v1/projects/{p}/findings") => return Scope::Closed,
         // Names deleted slides, whose status is gone.

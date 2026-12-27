@@ -22,6 +22,13 @@
   const elsewhere = $derived(published ? 0 : read.filter((m) => m.status === "elsewhere").length);
   const leftOut = $derived(published ? 0 : (viewer.page?.series?.outlines_left_out ?? 0));
   const slices = ([a, b]) => (a === b ? `slice ${a + 1}` : `slices ${a + 1} to ${b + 1}`);
+  /// The volume of what Patina's model outlined; a minimum where it reaches
+  /// the end of the scan.
+  const volume = (s) => {
+    const ml = s.volume_ml;
+    const words = ml < 0.05 ? "< 0.1" : ml < 999.5 ? ml.toFixed(1) : Math.round(ml).toLocaleString("en-US");
+    return `${s.reaches_end_of_scan ? "≥ " : ""}${words} mL`;
+  };
   // Those that failed are read again, stored ones too.
   const again = () => run("series.outlines", { sources: read.filter((m) => !m.stored).map((m) => m.source) }).catch(say);
   function go(source, number) {
@@ -37,7 +44,7 @@
     {:else}
       {@const title = m.title || "Untitled"}
       <div class="line">
-        <p class="facts"><b>{title}</b><br />{m.how ?? ""}</p>
+        <p class="facts"><b>{title}</b><br />{m.how ?? ""}{m.by_patina ? " Nobody has checked these outlines or volumes." : ""}</p>
         {#if m.structures}
           {@const any = m.structures.some((s) => s.on)}
           <Eye on={any} label={`all of ${title}`} flip={() => act("series.structure", { source, on: !any })} />
@@ -53,7 +60,7 @@
         {#each m.structures as s (s.number)}
           <li class="line">
             {#if s.slices}
-              <button title="Go to the slice that shows most of it" onclick={() => go(source, s.number)}><i class="dot" style:background={s.color}></i><span>{s.name}</span><small>{slices(s.slices)}</small></button>
+              <button title="Go to the slice that shows most of it" onclick={() => go(source, s.number)}><i class="dot" style:background={s.color}></i><span>{s.name}</span><small title={s.reaches_end_of_scan ? "It reaches the end of the scan, so part of it may be missing" : null}>{s.volume_ml != null ? volume(s) : slices(s.slices)}</small></button>
               <Eye on={s.on} label={s.name} flip={() => act("series.structure", { source, number: s.number, on: !s.on })} />
             {:else}<span class="facts">{s.name}: not on this scan</span>{/if}
           </li>

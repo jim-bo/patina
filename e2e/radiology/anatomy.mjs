@@ -1,0 +1,99 @@
+// Outline anatomy in the browser, with the real model on the server: start
+// it, stop it, start it again, read the volumes, remove the outlines. On the
+// guided demo's CT (guides/slides/abdomen-ct.zip, CC BY 4.0).
+//
+//   scripts/build-web.sh
+//   cargo build -p patina-server
+//   node e2e/radiology/anatomy.mjs
+//
+// The server downloads the model from its authors (205 MB), unless
+// ANATOMY_MODEL is the file. One run takes some minutes on a laptop's
+// processor and 6 GB of memory. Screenshots go to e2e-out/anatomy-*.png.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { launchArgs, radiologyServer, signedIn, seriesState, until } from "./server.mjs";
+
+const { chromium, devices } = createRequire(import.meta.url)("playwright");
+mkdirSync("e2e-out", { recursive: true });
+const failures = [];
+const check = (ok, what) => {
+  if (!ok) failures.push(what);
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+};
+const shot = (page, name) => page.screenshot({ path: `e2e-out/anatomy-${name}.png` });
+
+const work = mkdtempSync(join(tmpdir(), "patina-anatomy-"));
+execFileSync("unzip", ["-q", "guides/slides/abdomen-ct.zip", "-d", work]);
+process.env.RAD_FILES = join(work, "scan");
+process.env.RAD_DATA ||= join(work, "server");
+// The study's UID, from the first slice: tag (0020,000D), a UI of explicit VR.
+const slice = readFileSync(join(work, "scan/001.dcm"));
+const tag = slice.indexOf(Buffer.from([0x20, 0, 0x0d, 0, 0x55, 0x49]));
+process.env.RAD_STUDY = slice.toString("latin1", tag + 8, tag + 8 + slice.readUInt16LE(tag + 6)).replace(/\0/g, "");
+if (process.env.ANATOMY_MODEL) {
+  mkdirSync(join(process.env.RAD_DATA, "models"), { recursive: true });
+  symlinkSync(resolve(process.env.ANATOMY_MODEL), join(process.env.RAD_DATA, "models/totalsegmentator-1.5mm.safetensors"));
+}
+
+const srv = await radiologyServer();
+const browser = await chromium.launch({ args: launchArgs });
+const at = `${srv.url}/app/shell/#/projects/${srv.project}/studies/${srv.study}`;
+const shown = (page) => until(page, () => window.patina?.page?.()?.series?.shown && !document.querySelector(".busy"));
+try {
+  const { page, errors } = await signedIn(browser, srv, { viewport: { width: 1280, height: 800 } });
+  await page.goto(at);
+  await shown(page);
+  const start = page.getByRole("button", { name: "Outline anatomy", exact: true }).last();
+  await start.waitFor({ timeout: 5000 });
+  await shot(page, "before");
+  await start.click();
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  await stop.waitFor({ timeout: 10000 });
+  await page.getByText(/Outlining anatomy: \d+%/).waitFor({ timeout: 400000 });
+  await shot(page, "running");
+  await stop.click();
+  await stop.waitFor({ state: "detached", timeout: 200000 });
+  await start.waitFor({ timeout: 5000 });
+  check(!(await seriesState(page)).outlines.length, "Stop ends it, and nothing is outlined");
+  await start.click();
+  await page.getByText(/structures outlined\. Nobody has checked them/).waitFor({ timeout: 580000 });
+  await until(page, () => window.patina.page().series.outlines[0]?.status === "ready");
+  const mask = (await seriesState(page)).outlines[0];
+  check(mask.structures.length > 60 && mask.structures.length < 80, `${mask.structures.length} structures are listed`);
+  check(mask.structures.every((x) => !x.on), "they start hidden");
+  await page.getByRole("button", { name: /\d+ structures$/ }).click();
+  const liver = page.getByRole("button", { name: /^Liver\s*9\d\d\.\d mL$/ });
+  await liver.click();
+  await until(page, () => window.patina.page().series.outlines[0].structures.find((x) => x.name === "Liver").on);
+  check(true, "the liver has its volume, and a click goes to it");
+  await page.waitForTimeout(800);
+  await shot(page, "done");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save volumes" }).click()]);
+  const table = readFileSync(await file.path(), "utf8").trim().split("\n");
+  check(table.length === mask.structures.length + 1 && table.every((l) => l.split(",").length === 7), "the volumes save as a table");
+
+  const phone = await signedIn(browser, srv, devices["Pixel 7"]);
+  await phone.page.goto(at);
+  await shown(phone.page);
+  await phone.page.getByRole("button", { name: "Look", exact: true }).tap();
+  await phone.page.getByRole("button", { name: "Outline again" }).waitFor({ timeout: 5000 });
+  check(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "it fits a phone");
+  await phone.page.getByRole("button", { name: "Outline again" }).scrollIntoViewIfNeeded();
+  await shot(phone.page, "phone");
+
+  await page.getByRole("button", { name: "Remove…" }).click();
+  await page.getByRole("button", { name: "Remove outlines" }).click();
+  await start.waitFor({ timeout: 20000 });
+  check(!(await seriesState(page)).outlines.length, "Remove takes them away");
+  check(!errors.length && !phone.errors.length, `no page errors (${[...errors, ...phone.errors].join("; ")})`);
+} catch (e) {
+  failures.push(String(e));
+  console.error(e);
+}
+await browser.close();
+srv.stop();
+console.log(failures.length ? `${failures.length} failed` : "all passed");
+process.exit(failures.length ? 1 : 0);

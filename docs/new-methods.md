@@ -21,10 +21,10 @@ A method can arrive in several pull requests. The one that adds it also adds a c
 
 | | Cell detection | Outlining anatomy on CT | Tumour features on CT |
 | --- | --- | --- | --- |
-| 1. In the app | Yes | Mac app; not in the browser | No |
-| 2. Results | Yes | Yes | Written to files |
-| 3. Agents | Yes | Yes, in the Mac app | No |
-| 4. Many at once | Server and cluster | One series at a time | From the command line |
+| 1. In the app | Yes | Mac app and browser | No |
+| 2. Results | Yes | Yes; no Undo on a server, where a new run or **Remove…** replaces it | Written to files |
+| 3. Agents | Yes | Yes | No |
+| 4. Many at once | Server and cluster | A whole project on a server; not yet on a cluster | From the command line |
 | 5. Workflow | Yes | No | No |
 | 6. Numbers | Cell measurements; not yet in the patient tables | A CSV file for each scan | A CSV file for each study |
 | 7. Proof | [Tested](analysis.md) | [Against nnU-Net](anatomy.md#how-close-it-is-to-the-original); not yet against outlines people drew | [Against the IBSI reference](cohorts.md) |
