@@ -1,0 +1,149 @@
+# Checked 2026-12-26 against the service's answers for all of TCGA. Columns are
+# named as in the Genomic Data Commons; the two without a dot are worked out by
+# Patina from the follow-ups (see crates/patina-catalog/src/clinical.rs).
+schema = 1
+id = "tcga-patients"
+name = "TCGA patients (Genomic Data Commons)"
+datasets = [
+    "tcga-acc",
+    "tcga-blca",
+    "tcga-brca",
+    "tcga-cesc",
+    "tcga-chol",
+    "tcga-coad",
+    "tcga-dlbc",
+    "tcga-esca",
+    "tcga-gbm",
+    "tcga-hnsc",
+    "tcga-kich",
+    "tcga-kirc",
+    "tcga-kirp",
+    "tcga-lgg",
+    "tcga-lihc",
+    "tcga-luad",
+    "tcga-lusc",
+    "tcga-meso",
+    "tcga-ov",
+    "tcga-paad",
+    "tcga-pcpg",
+    "tcga-prad",
+    "tcga-rad-path",
+    "tcga-read",
+    "tcga-sarc",
+    "tcga-skcm",
+    "tcga-stad",
+    "tcga-tgct",
+    "tcga-thca",
+    "tcga-thym",
+    "tcga-ucec",
+    "tcga-ucs",
+    "tcga-uvm",
+]
+format = "gdc"
+url = "https://api.gdc.cancer.gov/cases"
+page = "https://gdc.cancer.gov/access-data/data-access-policies"
+licence = "open-access"
+licence_seen = "GDC data access policy, 2026-12-26: open data, no approval needed; do not try to identify anyone"
+citation = "The Cancer Genome Atlas, through the NCI Genomic Data Commons, https://gdc.cancer.gov"
+patient = "submitter_id"
+notes = [
+    "The staging edition runs from the 2nd to the 7th, and is not stated for every patient.",
+    "A clinical stage is used only where there is no pathologic one.",
+    "Grading systems differ between types of tumor, and are not named.",
+]
+
+[[columns]]
+source = "diagnoses.age_at_diagnosis"
+field = "age"
+detail = "at diagnosis"
+scale = 0.0027378507871321013
+
+[[columns]]
+source = "demographic.sex_at_birth"
+field = "sex"
+detail = "at birth"
+
+[[columns]]
+source = "diagnoses.primary_diagnosis"
+field = "diagnosis"
+
+[[columns]]
+source = "diagnoses.tissue_or_organ_of_origin"
+field = "site"
+
+[[columns]]
+source = "diagnoses.ajcc_pathologic_stage"
+field = "stage"
+detail = "AJCC, pathologic"
+
+[[columns]]
+source = "diagnoses.figo_stage"
+field = "stage"
+detail = "FIGO"
+
+[[columns]]
+source = "diagnoses.ajcc_clinical_stage"
+field = "stage"
+detail = "AJCC, clinical"
+
+[[columns]]
+source = "diagnoses.ajcc_pathologic_t"
+field = "t"
+detail = "pathologic"
+
+[[columns]]
+source = "diagnoses.ajcc_clinical_t"
+field = "t"
+detail = "clinical"
+
+[[columns]]
+source = "diagnoses.ajcc_pathologic_n"
+field = "n"
+detail = "pathologic"
+
+[[columns]]
+source = "diagnoses.ajcc_clinical_n"
+field = "n"
+detail = "clinical"
+
+[[columns]]
+source = "diagnoses.ajcc_pathologic_m"
+field = "m"
+detail = "pathologic"
+
+[[columns]]
+source = "diagnoses.ajcc_clinical_m"
+field = "m"
+detail = "clinical"
+
+[[columns]]
+source = "diagnoses.ajcc_staging_system_edition"
+field = "stage-edition"
+detail = "AJCC"
+
+[[columns]]
+source = "diagnoses.tumor_grade"
+field = "grade"
+
+[[columns]]
+source = "diagnoses.prior_treatment"
+field = "prior-treatment"
+
+[[columns]]
+source = "demographic.vital_status"
+field = "vital-status"
+detail = "at last contact"
+
+[[columns]]
+source = "demographic.days_to_death"
+field = "survival-days"
+detail = "from diagnosis"
+
+[[columns]]
+source = "last_contact_days"
+field = "survival-days"
+detail = "from diagnosis"
+
+[[columns]]
+source = "any_progression_or_recurrence"
+field = "recurrence"

@@ -19,17 +19,17 @@ use crate::project::{expand_slide_paths, slide_json};
 
 pub struct ProjectCommands;
 
-type Ctx = (Arc<dyn ProjectStore>, ProjectId);
+pub(crate) type Ctx = (Arc<dyn ProjectStore>, ProjectId);
 
-fn project(v: &dyn Viewer) -> Result<Ctx, String> {
+pub(crate) fn project(v: &dyn Viewer) -> Result<Ctx, String> {
     v.project().ok_or_else(|| "no project is open".to_owned())
 }
 
-fn e(err: patina_core::PatinaError) -> String {
+pub(crate) fn e(err: patina_core::PatinaError) -> String {
     err.to_string()
 }
 
-fn str_list(v: &Value) -> Vec<String> {
+pub(crate) fn str_list(v: &Value) -> Vec<String> {
     match v {
         Value::Array(a) => a
             .iter()
@@ -119,11 +119,11 @@ fn register_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     changed(v, serde_json::to_value(&result).unwrap_or(Value::Null))
 }
 
-fn opt_str(args: &Value, key: &str) -> Option<String> {
+pub(crate) fn opt_str(args: &Value, key: &str) -> Option<String> {
     args[key].as_str().map(str::to_owned)
 }
 
-fn changed(v: &mut dyn Viewer, result: Value) -> Result<Value, String> {
+pub(crate) fn changed(v: &mut dyn Viewer, result: Value) -> Result<Value, String> {
     v.project_changed();
     Ok(result)
 }
@@ -313,7 +313,7 @@ fn records(ctx: &Ctx, ids: &[String]) -> Result<Vec<patina_core::Slide>, String>
 
 /// Hand Undo the edits that take a change back, `None` when it went to the
 /// trash and is not found there.
-fn remember(v: &mut dyn Viewer, label: String, back: Option<ProjectEdit>) {
+pub(crate) fn remember(v: &mut dyn Viewer, label: String, back: Option<ProjectEdit>) {
     v.remember(label, back.into_iter().collect());
 }
 
@@ -503,7 +503,7 @@ fn restore(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     changed(v, serde_json::to_value(&back).unwrap_or(Value::Null))
 }
 
-fn obj(props: Value, required: &[&str]) -> Value {
+pub(crate) fn obj(props: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": props, "required": required})
 }
 

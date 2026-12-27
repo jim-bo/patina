@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use patina_core::clinical::Table;
 use patina_core::project::{
     AnnotationSet, CheckPoints, Dataset, DatasetId, Details, DisplaySettings, KeyValue, NewSlide,
     ProjectId, ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Restored, Slide,
@@ -505,6 +506,13 @@ impl LocalStore {
                 json TEXT NOT NULL,
                 created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS clinical_table (
+                seq INTEGER PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+                id TEXT NOT NULL,
+                json TEXT NOT NULL,
+                UNIQUE (project_id, id)
+            );
             CREATE TABLE IF NOT EXISTS workflow_run (
                 id TEXT PRIMARY KEY,
                 project TEXT NOT NULL,
@@ -792,6 +800,22 @@ impl LocalStore {
         })?
         .map(Within::Project)
         .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))
+    }
+
+    /// A project's tables of patients and samples, the oldest first.
+    fn clinical_of(&self, project: i64) -> Result<Vec<Table>> {
+        let rows: Vec<String> = self.with(|c| {
+            let mut st =
+                c.prepare("SELECT json FROM clinical_table WHERE project_id = ?1 ORDER BY seq")?;
+            st.query_map([project], |r| r.get(0))?.collect()
+        })?;
+        rows.iter()
+            .map(|json| {
+                serde_json::from_str(json).map_err(|e| {
+                    PatinaError::Backend(format!("a table of patient data is unreadable: {e}"))
+                })
+            })
+            .collect()
     }
 
     /// Refuse to link slides unless both are in this project.
@@ -1289,6 +1313,18 @@ fn count_classes(features: &Value) -> BTreeMap<String, usize> {
         *m.entry(class).or_insert(0) += 1;
     }
     m
+}
+
+/// Store a table of patients or samples, in place of the one with its id.
+fn put_clinical(c: &Connection, project: i64, table: &Table) -> rusqlite::Result<()> {
+    let json = serde_json::to_string(table)
+        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+    c.execute(
+        "INSERT INTO clinical_table (project_id, id, json) VALUES (?1, ?2, ?3)
+         ON CONFLICT (project_id, id) DO UPDATE SET json = ?3",
+        params![project, table.id, json],
+    )?;
+    Ok(())
 }
 
 #[async_trait]
@@ -1829,6 +1865,7 @@ impl ProjectStore for LocalStore {
                 };
                 let info = self.project_info(dataset)?;
                 let datasets = self.list_datasets(dataset).await?;
+                let clinical = self.clinical_of(p)?;
                 let (slides, links): (Vec<String>, Vec<(String, String)>) = self.with(|c| {
                     let mut st =
                         c.prepare("SELECT slide_id FROM project_slide WHERE project_id = ?1")?;
@@ -1853,6 +1890,7 @@ impl ProjectStore for LocalStore {
                     let tx = c.transaction()?;
                     let payload = json!({
                         "project": info, "datasets": datasets, "slides": slides, "links": links,
+                        "clinical": clinical,
                         "files": self.files_of(&tx, &slides)?,
                     })
                     .to_string();
@@ -2642,6 +2680,41 @@ impl ProjectStore for LocalStore {
             return Err(PatinaError::NotFound(format!("registration {id}")));
         }
         Ok(())
+    }
+
+    async fn list_clinical(&self, project: &ProjectId) -> Result<Vec<Table>> {
+        match self.within(project)? {
+            Within::Project(p) => self.clinical_of(p),
+            Within::Library => Ok(Vec::new()),
+        }
+    }
+
+    async fn save_clinical(&self, project: &ProjectId, table: &Table) -> Result<Table> {
+        let Within::Project(p) = self.within(project)? else {
+            return Err(PatinaError::Unsupported(
+                "patient data belongs to a project, not to the library: open a project first"
+                    .into(),
+            ));
+        };
+        table.check().map_err(PatinaError::Backend)?;
+        let old = self.clinical_of(p)?.into_iter().find(|t| t.id == table.id);
+        let stored = table.stored(old.as_ref(), &self.actor(), &now());
+        self.with(|c| put_clinical(c, p, &stored))?;
+        Ok(stored)
+    }
+
+    async fn delete_clinical(&self, project: &ProjectId, id: &str) -> Result<()> {
+        let gone = || PatinaError::NotFound(format!("patient data {id}"));
+        let Within::Project(p) = self.within(project)? else {
+            return Err(gone());
+        };
+        let n = self.with(|c| {
+            c.execute(
+                "DELETE FROM clinical_table WHERE project_id = ?1 AND id = ?2",
+                params![p, id],
+            )
+        })?;
+        if n == 0 { Err(gone()) } else { Ok(()) }
     }
 
     async fn list_check_points(&self, project: &ProjectId) -> Result<Vec<CheckPoints>> {

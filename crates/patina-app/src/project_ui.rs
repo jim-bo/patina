@@ -1154,6 +1154,12 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
             "project.import-csv",
             Action::Organise,
         ),
+        ("Import patient data…", "clinical.import", Action::Organise),
+        (
+            "Add published patient data…",
+            "clinical.add-published",
+            Action::Organise,
+        ),
         (
             "Import QuPath project…",
             "project.import-qupath",
@@ -1162,6 +1168,9 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
         ("Relink moved slides…", "project.relink", Action::Manage),
     ] {
         if (p.is_remote() || p.library_view) && id == "project.import-qupath" {
+            continue;
+        }
+        if p.library_view && id.starts_with("clinical.") {
             continue;
         }
         let why = p.check(action).err();

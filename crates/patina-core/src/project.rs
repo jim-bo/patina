@@ -12,6 +12,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
+use crate::clinical::Table;
 use crate::{MaybeSendSync, PatinaError, Result};
 
 pub type ProjectId = String;
@@ -1493,6 +1494,23 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("check points")
     }
 
+    // ---- patient and sample data (crate::clinical) ----
+
+    /// The project's tables of patients and samples, the oldest first.
+    async fn list_clinical(&self, _project: &ProjectId) -> Result<Vec<Table>> {
+        Ok(Vec::new())
+    }
+
+    /// Add a table, or replace the one with its id. Returns it as stored,
+    /// with who added it and when.
+    async fn save_clinical(&self, _project: &ProjectId, _table: &Table) -> Result<Table> {
+        unsupported("patient data")
+    }
+
+    async fn delete_clinical(&self, _project: &ProjectId, _id: &str) -> Result<()> {
+        unsupported("patient data")
+    }
+
     // ---- study setup (crate::setup) ----
 
     /// Register a set of slide files with their cases, dataset and tags.
@@ -1656,6 +1674,7 @@ struct MemoryProject {
     registrations: BTreeMap<u64, RegistrationRecord>,
     next_registration: u64,
     check_points: Vec<CheckPoints>,
+    clinical: Vec<Table>,
 }
 
 /// An in-memory [`ProjectStore`] for tests and for the viewer before local
@@ -1858,6 +1877,46 @@ impl ProjectStore for MemoryStore {
             .remove(&key)
             .map(|_| ())
             .ok_or_else(|| PatinaError::NotFound(format!("registration {id}")))
+    }
+
+    async fn list_clinical(&self, project: &ProjectId) -> Result<Vec<Table>> {
+        let projects = self.projects.lock().expect("store lock");
+        projects
+            .get(project)
+            .map(|p| p.clinical.clone())
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))
+    }
+
+    async fn save_clinical(&self, project: &ProjectId, table: &Table) -> Result<Table> {
+        table.check().map_err(PatinaError::Backend)?;
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        let now = crate::time::now_rfc3339().unwrap_or_default();
+        match p.clinical.iter_mut().find(|t| t.id == table.id) {
+            Some(old) => {
+                *old = table.stored(Some(&*old), "", &now);
+                Ok(old.clone())
+            }
+            None => {
+                p.clinical.push(table.stored(None, "", &now));
+                Ok(p.clinical[p.clinical.len() - 1].clone())
+            }
+        }
+    }
+
+    async fn delete_clinical(&self, project: &ProjectId, id: &str) -> Result<()> {
+        let mut projects = self.projects.lock().expect("store lock");
+        let p = projects
+            .get_mut(project)
+            .ok_or_else(|| PatinaError::NotFound(format!("project {project}")))?;
+        let had = p.clinical.len();
+        p.clinical.retain(|t| t.id != id);
+        if p.clinical.len() == had {
+            return Err(PatinaError::NotFound(format!("patient data {id}")));
+        }
+        Ok(())
     }
 
     async fn list_check_points(&self, project: &ProjectId) -> Result<Vec<CheckPoints>> {

@@ -613,7 +613,8 @@ pub trait Viewer {
     fn reload_display(&mut self) {}
 
     /// Ask the app to show a project dialog: `new`, `open`, `add-slides`,
-    /// `add-folder`, `export`, `import-csv`, `import-qupath` or `relink`.
+    /// `add-folder`, `export`, `import-csv`, `import-clinical`,
+    /// `published-clinical`, `import-qupath` or `relink`.
     fn request_project_dialog(&mut self, kind: &str) {
         let _ = kind;
     }

@@ -13,6 +13,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use patina_core::clinical::Table;
 use patina_core::project::{
     AnnotationSet, Dataset, DatasetId, DetectionPart, DisplaySettings, NewSlide, ProjectId,
     ProjectInfo, ProjectStore, Restored, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag,
@@ -1307,6 +1308,31 @@ impl ProjectStore for ServerStore {
             )
             .await?;
         Ok(c.count)
+    }
+
+    async fn list_clinical(&self, project: &ProjectId) -> Result<Vec<Table>> {
+        self.req_a("GET", &format!("{}/clinical", Self::p(project)), None)
+            .await
+    }
+
+    async fn save_clinical(&self, project: &ProjectId, table: &Table) -> Result<Table> {
+        table.check().map_err(PatinaError::Backend)?;
+        let body = serde_json::to_value(table).map_err(|e| PatinaError::Backend(e.to_string()))?;
+        self.req_a(
+            "PUT",
+            &format!("{}/clinical/{}", Self::p(project), seg(&table.id)),
+            Some(body),
+        )
+        .await
+    }
+
+    async fn delete_clinical(&self, project: &ProjectId, id: &str) -> Result<()> {
+        self.unit_a(
+            "DELETE",
+            &format!("{}/clinical/{}", Self::p(project), seg(id)),
+            None,
+        )
+        .await
     }
 
     async fn list_tags(&self, project: &ProjectId) -> Result<Vec<Tag>> {

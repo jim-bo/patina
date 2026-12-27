@@ -1,0 +1,105 @@
+# Patient and sample data
+
+A project can hold tables about its patients and their samples: age, stage,
+grade, follow-up. They are joined to the slides by each slide's **Case** value,
+so one search can run over every study in the project.
+
+Two layers are kept apart:
+
+- **What was published.** Every column and value of a table is stored as it is
+  in the file. The exception is a column that may identify a person, which is
+  left out unless someone asks for it.
+- **What can be compared.** A mapping says which column gives which **shared
+  field**, and what its values mean. The comparable value is worked out when it
+  is read, and is always shown with the published one. A mapping can be put
+  right later without importing again.
+
+No specialist has checked the field list or the mappings. They come from the
+publishers' own descriptions.
+
+## Where the files are
+
+| File | Holds |
+| --- | --- |
+| `catalog/lists/fields.toml` | The shared fields: a fixed id, what the field means, its unit or its values with NCI Thesaurus codes, and names its columns often have |
+| `catalog/clinical/<table>.toml` | One published table: where it is, its licence and where that was read, the studies it is about, its columns and notes on what can't be compared |
+
+Patina keeps no copy of a published table. It reads the table from the
+publisher when someone adds it, and stores it in the project with its licence
+and citation.
+
+| Study | Table | Licence |
+| --- | --- | --- |
+| TCGA, all studies in the catalog | Patients and samples, from the Genomic Data Commons | Open data; don't try to identify anyone |
+| SurGen, SR386 and SR1482 | Patients, from BioStudies | CC BY 4.0 |
+| Duke breast MRI | Patients, from TCIA | CC BY-NC 4.0 |
+| NSCLC-Radiomics | Patients, from TCIA | CC BY-NC 3.0 |
+
+The last two are studies of scans. A project holds slides and not yet scans, so
+their tables can be read but not joined to anything in a project.
+
+## The format of a published table
+
+```toml
+schema = 1
+id = "nsclc-radiomics"             # fixed: a stored table has it
+name = "NSCLC-Radiomics: clinical data"
+datasets = ["nsclc-radiomics"]     # catalog ids whose patients it has
+format = "csv"                     # csv, xlsx or gdc
+url = "https://..."                # the table itself
+page = "https://..."               # the publisher's page about it
+licence = "CC-BY-NC-3.0"
+licence_seen = "Listed for this file on the page, 2026-12-26"
+citation = "..."
+patient = "PatientID"              # the column that names the patient
+notes = ["What a reader has to know before comparing."]
+
+[[columns]]
+source = "Overall.Stage"           # exactly as published
+field = "stage"                    # an id from the field list
+detail = "clinical"                # what to know to compare it
+
+[[columns]]
+source = "deadstatus.event"
+field = "vital-status"
+values = { "1" = "dead", "0" = "alive" }
+```
+
+`values` gives each published value the field's value it stands for. An empty
+text means "not stated", and `*` is every value not named. `scale` turns a
+number into the field's unit. `before` is put in front of the patient's number
+where the slides' cases have more than the table does. A table of samples has
+`level = "sample"` and names its `sample` column. A spreadsheet has a `sheet`,
+a `header_row` and a `first_row`.
+
+## Rules
+
+- **A patient number is not enough.** Plain numbers repeat between studies. A
+  published table reaches only slides that came from its own studies.
+- **Not stated is not "no".** A patient whose value is missing passes no
+  condition on that field, `!=` included.
+- **A value that does not fit stays visible** as published, and is left out of
+  comparisons. In NSCLC-Radiomics a few patients have T5, N4 or M3, which no
+  one can explain any more.
+- **A sample's values stay with the sample.** TCGA has slides of kidney without
+  tumour beside those of the tumour. They are told apart by sample type. A
+  slide belongs to a sample when its name begins with the sample's, or its
+  `Sample` value says so.
+- **`detail` travels with the value**: pathologic or clinical stage, age at
+  diagnosis or at surgery, the grading system. Two values with different
+  details are not the same measurement. The staging edition is a field of its
+  own, because stages from different editions can differ for the same tumour.
+- **Where tables disagree**, the first one is shown and the others' values are
+  listed with it.
+
+## Adding a study
+
+1. Find the table at its publisher, and read the licence of the table itself.
+   It can differ from that of the images.
+2. Read the publisher's description of the columns. Leave out a value whose
+   meaning is not written down, and say so in `notes`.
+3. Write `catalog/clinical/<id>.toml` and list it in
+   `crates/patina-core/src/clinical_import.rs`.
+4. Run `cargo test -p patina-catalog clinical -- --ignored --nocapture`. It
+   reads every table from its publisher and prints how many values fit each
+   field and which do not.

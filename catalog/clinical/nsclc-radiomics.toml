@@ -1,0 +1,62 @@
+# Checked 2026-12-26 against the file, version 3 of October 2019.
+schema = 1
+id = "nsclc-radiomics"
+name = "NSCLC-Radiomics (Lung1): clinical data"
+datasets = ["nsclc-radiomics"]
+format = "csv"
+url = "https://www.cancerimagingarchive.net/wp-content/uploads/NSCLC-Radiomics-Lung1.clinical-version3-Oct-2019.csv"
+page = "https://www.cancerimagingarchive.net/collection/nsclc-radiomics/"
+licence = "CC-BY-NC-3.0"
+licence_seen = "Listed for this file on the page, 2026-12-26"
+citation = "Aerts et al. 2014, https://doi.org/10.1038/ncomms5006; data: https://doi.org/10.7937/K9/TCIA.2015.PF0M9REI"
+patient = "PatientID"
+notes = [
+    "The staging edition is not stated.",
+    "The page says that the meaning of T5, N4 and M3 has been lost. They stay as published and are not compared.",
+]
+
+[[columns]]
+source = "age"
+field = "age"
+
+[[columns]]
+source = "gender"
+field = "sex"
+
+[[columns]]
+source = "Histology"
+field = "diagnosis"
+
+[[columns]]
+source = "Overall.Stage"
+field = "stage"
+detail = "clinical"
+
+[[columns]]
+source = "clinical.T.Stage"
+field = "t"
+detail = "clinical"
+values = { "1" = "T1", "2" = "T2", "3" = "T3", "4" = "T4" }
+
+[[columns]]
+source = "Clinical.N.Stage"
+field = "n"
+detail = "clinical"
+values = { "0" = "N0", "1" = "N1", "2" = "N2", "3" = "N3" }
+
+[[columns]]
+source = "Clinical.M.Stage"
+field = "m"
+detail = "clinical"
+values = { "0" = "M0", "1" = "M1" }
+
+[[columns]]
+source = "deadstatus.event"
+field = "vital-status"
+detail = "at last contact"
+values = { "0" = "alive", "1" = "dead" }
+
+[[columns]]
+source = "Survival.time"
+field = "survival-days"
+detail = "from start of treatment"

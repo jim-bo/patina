@@ -141,6 +141,8 @@ pub const DESKTOP_ONLY: &[&str] = &[
     "project.open",
     "project.recent",
     "project.import-csv",
+    "clinical.import",
+    "clinical.add-published",
     "project.relink",
     "analysis.download-models",
     "analysis.download-status",

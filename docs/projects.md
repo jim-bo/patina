@@ -167,7 +167,8 @@ it; in the library view it lists everything).
 
 **Undo** (⌘Z) takes back changes to the open project too: tags, datasets,
 values, names, saved display settings, and what was deleted or removed. The Edit
-menu names the change it will take back. Adding slides and importing metadata or
+menu names the change it will take back. That includes importing, mapping and
+removing patient data, which does not go to the trash. Adding slides and importing metadata or
 a QuPath project are not undone this way.
 
 **Trash…**, below the tags and in the File menu, shows what was removed from
@@ -207,6 +208,17 @@ it. Channel settings apply only to slides with the same number of channels.
   matched and unmatched rows before writing anything. Every other column
   becomes a key. Importing a file with the same name again replaces what the
   last import wrote and leaves your own pairs alone.
+- **Patient data from a file:** File > Import patient data… takes a table with
+  one row for each patient or sample: CSV, TSV, a cBioPortal clinical file or an
+  Excel workbook. Patients are matched to the slides' `Case` values. Before
+  anything is stored, Patina shows how many of the project's patients are in the
+  table, which columns it left out because they may identify a person, and which
+  columns could be compared with other studies. Untick what is wrong. The same
+  file again replaces the table.
+- **Published patient data:** File > Add published patient data… reads the
+  tables that a catalog study published about its patients, now for TCGA and
+  SurGen, and shows their licence and what can't be compared. See
+  [Patient and sample data](reference/clinical.md).
 - **QuPath projects:** File > Import QuPath project… reads `project.qpproj`
   and adds its images with their names, descriptions, metadata and tags. If
   the QuPath project folder has moved since it was saved, images that were
@@ -239,6 +251,9 @@ then the open slide.
 | `project.tag`, `project.update-tag`, `project.delete-tag`, `project.tags` | `add` and `remove` tag names on slides; rename, recolour, delete |
 | `project.set-metadata`, `project.remove-metadata` | Pairs as `{"key": "value"}`; `source` defaults to `user` |
 | `project.import-csv` | `path`, optional `column`; `dry_run` returns the match preview only |
+| `clinical.import`, `clinical.add-published` | Patient data from a file (`path`) or from the study's publisher; `dry_run` says what it would add. In the Mac app only |
+| `clinical.tables`, `clinical.map`, `clinical.remove` | The stored tables; which columns give a shared field; remove one |
+| `clinical.fields`, `clinical.patients` | The fields that can be compared; the patients that pass conditions on them (`where`) |
 | `project.import-qupath` | `qpproj`, and `path` to create a new Patina project for it |
 | `project.copy-display`, `project.paste-display`, `project.reset-display` | Display settings between slides or onto a `dataset` |
 | `project.relink` | Replace a path prefix (`from`, `to`) for moved files |

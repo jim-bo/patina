@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use patina_core::clinical::Table;
 use patina_core::notes::{NoteSet, Tally};
 use patina_core::project::{
     AnnotationSet, CheckPoints, Dataset, DatasetId, Details, DisplaySettings, KeyValue, NewSlide,
@@ -272,6 +273,24 @@ impl Row for CheckDoc {
     fn key(&self) -> String {
         let [a, b] = &self.slides;
         key(&[&self.project, a.min(b), a.max(b)])
+    }
+}
+
+/// A table of patients or samples.
+#[derive(Serialize, Deserialize)]
+struct ClinicalDoc {
+    project: String,
+    id: String,
+    seq: i64,
+    /// [`Table`] as JSON.
+    table: Text,
+}
+
+impl Row for ClinicalDoc {
+    const KIND: &'static str = "clinical";
+
+    fn key(&self) -> String {
+        key(&[&self.project, &self.id])
     }
 }
 
@@ -800,6 +819,12 @@ impl Project {
         out.created_at = r.details.created_at;
         out.updated_at = r.details.updated_at;
         Ok(out)
+    }
+
+    async fn clinical(&self, table: Text) -> Result<Table> {
+        let text = self.docs.read_text(table).await?;
+        serde_json::from_str(&text)
+            .map_err(|e| failed(format!("a table of patient data is unreadable: {e}")))
     }
 
     async fn check_points(&self, c: CheckDoc) -> Result<CheckPoints> {
@@ -1732,6 +1757,56 @@ impl ProjectStore for Project {
             let r = r.ok_or_else(|| no("registration", id))?;
             t.delete::<RegistrationDoc>(&at);
             t.drop_text(r.record);
+            Ok(())
+        })
+    }
+
+    // ---- patient and sample data ----
+
+    async fn list_clinical(&self, project: &ProjectId) -> Result<Vec<Table>> {
+        self.is_mine(project)?;
+        steady!({
+            let all: Vec<ClinicalDoc> = self.docs.find(self.here().by("seq")).await?;
+            let mut out = Vec::with_capacity(all.len());
+            for c in all {
+                out.push(self.clinical(c.table).await?);
+            }
+            Ok(out)
+        })
+    }
+
+    async fn save_clinical(&self, project: &ProjectId, table: &Table) -> Result<Table> {
+        self.is_mine(project)?;
+        table.check().map_err(PatinaError::Backend)?;
+        let at = self.key(&table.id);
+        whole!(self.docs, |t| {
+            let had: Option<ClinicalDoc> = t.get(&at).await?;
+            let old = match &had {
+                Some(d) => Some(self.clinical(d.table.clone()).await?),
+                None => None,
+            };
+            let stored = table.stored(old.as_ref(), &self.by, &now());
+            let mut doc = had.unwrap_or_else(|| ClinicalDoc {
+                project: self.id.clone(),
+                id: table.id.clone(),
+                seq: seq(),
+                table: Text::default(),
+            });
+            let text = t.text("clinical", &json_of(&stored)?).await?;
+            t.drop_text(std::mem::replace(&mut doc.table, text));
+            t.put(&doc)?;
+            Ok(stored)
+        })
+    }
+
+    async fn delete_clinical(&self, project: &ProjectId, id: &str) -> Result<()> {
+        self.is_mine(project)?;
+        let at = self.key(id);
+        whole!(self.docs, |t| {
+            let d: Option<ClinicalDoc> = t.get(&at).await?;
+            let d = d.ok_or_else(|| no("patient data", id))?;
+            t.delete::<ClinicalDoc>(&at);
+            t.drop_text(d.table);
             Ok(())
         })
     }

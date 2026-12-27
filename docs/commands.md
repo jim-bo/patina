@@ -64,6 +64,18 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `classify.list` | List pixel classifiers | yes | yes |  | The pixel classifiers kept: name, classes, resolution, accuracy, examples per class, the pretrained model it learnt from, whether unapproved drafts were learnt from, and its score on held-out slides. |
 | `classify.delete` | Delete pixel classifier | yes |  |  | Delete a kept pixel classifier. Annotations it made stay. |
 
+## `clinical`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `clinical.import` | Import patient data… | yes |  | desktop only | Import a table of patients or samples from a file, joined to slides by their Case value. Every column is kept as published, except those that look as if they identify a person (names, dates, record numbers), which are left out. Call it with dry_run first: suggested lists columns that could give a shared field, how many values fit and which do not. Show the person what you would map, then pass the agreed ones as columns; none are mapped otherwise. The same file again replaces the table and keeps its mapping. |
+| `clinical.add-published` | Add published patient data… | yes |  | desktop only | Add the patient and sample tables that the studies of this project's catalog slides published, read from the publisher now (it takes a few seconds). Their columns are already mapped to the shared fields. Each comes with its licence, citation and notes on what cannot be compared; tell the person about them. Adding one again reads it anew. Patina knows such tables for TCGA and a few other studies. |
+| `clinical.tables` | Patient data tables | yes | yes |  | The project's tables of patients and samples: where each comes from, its licence, how many rows, every column, and which columns give a shared field. |
+| `clinical.patients` | Find patients | yes | yes |  | The project's patients with their slides, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. |
+| `clinical.fields` | Shared patient fields | yes | yes |  | The fields that can be compared between studies: id, what each means, its unit or its values, with NCI Thesaurus codes. |
+| `clinical.map` | Map patient data columns | yes |  |  | Set which columns of a table give a shared field, in place of those it has now. The published values do not change. Agree the mapping with the person first. |
+| `clinical.remove` | Remove patient data | yes |  |  | Remove a table of patients or samples from the project. Slides stay. It can be undone until Patina is closed; after that it has to be imported again. |
+
 ## `cluster`
 
 | Command | Label | Args | Read | Notes | What it does |
