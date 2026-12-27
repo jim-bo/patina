@@ -304,9 +304,8 @@ server image as the site's tile server.
 Besides its own examples, the site shows the slides of every dataset in the
 [data catalog](datasets.md) under CC0 or CC BY: 78,976 slides in 74 datasets
 (December 2026). Datasets for non-commercial use only and those that state no
-licence are left out. Scans are not shown either, since a head scan can show a
-face and a third of them name no body part; someone signed in can add
-[some of them](#scans-of-the-catalogs-patients) to a project of their own.
+licence are left out. Scans are not listed; someone signed in can add
+[those of a slide's patient](#scans-of-the-catalogs-patients) to a project of their own.
 `/app/#/catalog` lists the datasets, and a
 dataset's page its slides, with its licence and citation. Both have filters
 (slide type, scans of the same patients, annotations, stain, organ), kept in
@@ -333,27 +332,26 @@ no pack yet still opens, but its first view waits for the tile server.
 
 ### Scans of the catalog's patients
 
-A head scan can show a face, so the site offers only CT and MRI of the body
-below the neck, and the few PET/CT scans that end there. They are offered only
-to someone signed in, for a project of their own.
-`deploy/cloudflare/scans.tsv` lists the series; one that is not in it can't be
-added. `scripts/make-scan-list.py` writes the list and holds its rules. A CT or
-MR series is listed if its body part is stated and below the neck, nothing in
-its study is a PET, is of the head or neck or is named for them, the browser can
-read its files, and a CT is axial and no longer than 78 cm.
+Someone signed in can add the CT, MRI and PET of a slide's patient to a project
+of their own. The rule is the owner's (December 2026): a scan is offered if
+anyone can get it without an approval step. Having to register would be fine;
+an approval, such as dbGaP's, is not.
 
-PET, and the CT that comes with it, is listed only after a look at the images
-(`scripts/pet-seen.tsv`), because public does not mean without a face. In
-December 2026 one CT of each of 102 public PET visits was looked at: 65 showed a
-whole face, all in TCGA and CPTAC collections. The PET and CT series of the CMB
-collections that could be read as a stack all ended at the neck or lower.
+`deploy/cloudflare/scans.tsv` lists the series, 14,877 of 1,748 patients in
+December 2026; one that is not in it can't be added. `scripts/make-scan-list.py`
+writes the list and holds its rules. Every series has an open licence of its own
+and lies in the archive's open bucket, from which a file of each collection was
+read without an account. Positioning images, projections, uncorrected PET and
+files the browser can't read are left out. So are the scans of CPTAC-CM and
+CPTAC-LSCC, which are as open but lie in a second bucket that projects can't
+name yet.
 
-The labels are the publishers', so look at a sample after changing the rules. In
-December 2026 the topmost slice was looked at of 120 random CT series, and of the
-longest offered CT of each of the 301 TCGA and CPTAC visits that could reach a
-head (of the chest, or longer than 52 cm). Some chest CTs begin at the chin, a
-few at the teeth, and none higher. One slice of 60 random MR series showed no
-part of a face.
+**Some of these scans show a face.** One CT of each of 102 PET visits was looked
+at in December 2026, and 65 showed a whole one, all in TCGA and CPTAC
+collections, while those looked at in the CMB collections stop at the neck. The archives'
+[terms](https://www.cancerimagingarchive.net/data-usage-policies-and-restrictions/)
+forbid trying to find out who a patient is, also from a reconstruction, so don't
+offer a surface view of the head.
 
 Nothing is copied. A project keeps the series id, name and patient, and the
 browser reads the images from the public archive.

@@ -26,7 +26,7 @@
   const DRAWN = "Outlines are drawn on the slides that have them. Masks and slide-level labels are only in the published dataset.";
   const DATASET_GROUPS = $derived([
     { key: "type", label: "Slide type" },
-    { key: "scans", label: "Scans of the same patients", note: hasOwn() ? "Many CT and MRI scans, and a few PET scans, can go in a project of yours with the slides. Scans that may show a face are not offered here." : "In the dataset, but not shown in this catalog." },
+    { key: "scans", label: "Scans of the same patients", note: hasOwn() ? "Most CT, MRI and PET scans can go in a project of yours with the slides." : "In the dataset, but not shown in this catalog." },
     { key: "marks", label: "Annotations", note: DRAWN },
     { key: "stain", label: "Stain" },
     { key: "organ", label: "Organ" },
