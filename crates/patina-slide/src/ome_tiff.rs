@@ -21,9 +21,12 @@
 //!   and 32-bit float samples keep their type; signed integers and 64-bit
 //!   floats are converted to 32-bit float.
 //!
-//! Not supported yet: planes in other files of a multi-file OME-TIFF set,
-//! JPEG 2000 and old-style JPEG compression, and picking another Z, T or
-//! image.
+//! A set of several files, each with some of the channels (10x Genomics'
+//! Xenium writes one per stain), opens whole from any of them: the others
+//! are read from the same folder.
+//!
+//! Not supported yet: old-style JPEG compression, and picking another Z, T
+//! or image.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -61,6 +64,8 @@ impl Weigh for Bytes {
 /// Where one output channel's pixels live.
 #[derive(Debug, Clone, Copy)]
 struct PlaneRef {
+    /// Which of the slide's files: an index into [`OmeTiffSlide::files`].
+    file: usize,
     /// Main-chain IFD of the full-resolution plane.
     ifd: u64,
     /// Sample within that IFD, for files that store several per pixel.
@@ -78,12 +83,23 @@ struct OmeImage {
     samples_per_channel: u16,
     /// Main-chain IFD index of each channel's plane at Z=0, T=0.
     ifd_index: Vec<usize>,
+    /// The other file of the set each channel's plane is in; `None` for
+    /// this file. Empty when they are all in this one.
+    elsewhere: Vec<Option<SetFile>>,
     mpp: Option<f64>,
+}
+
+/// Another file of a multi-file OME-TIFF set, as the OME-XML names it.
+#[derive(Debug, Clone, PartialEq)]
+struct SetFile {
+    name: String,
+    uuid: String,
 }
 
 /// An OME-TIFF file. See the module docs for what it reads.
 pub struct OmeTiffSlide {
-    tiff: Tiff,
+    /// The file that was opened, then the others of its set.
+    files: Vec<Tiff>,
     info: SlideInfo,
     /// 8-bit RGB: one "channel" of three interleaved samples, shown as RGBA.
     rgb: bool,
@@ -101,9 +117,11 @@ pub struct OmeTiffSlide {
     /// A Hamamatsu NDPI file: see [`Tiff::ndpi_level`].
     ndpi: bool,
     level0_tiled: bool,
+    level0_jp2k: bool,
     /// Associated image name to the IFD offset of its first plane.
     associated: HashMap<String, u64>,
-    chunks: Mutex<LruCache<(u64, usize), Bytes>>,
+    /// By file, IFD offset and chunk.
+    chunks: Mutex<LruCache<(usize, u64, usize), Bytes>>,
     virtual_tiles: Mutex<LruCache<(TileKey, usize), Bytes>>,
 }
 
@@ -180,7 +198,34 @@ impl OmeTiffSlide {
             })
         };
 
-        let base0 = Arc::new(level_image(&tiff, ndpi, ifd_at(ome.ifd_index[0])?)?);
+        // Each channel's file and IFD offset.
+        let mut files = Vec::new();
+        let mut at = Vec::with_capacity(ome.ifd_index.len());
+        for (c, &i) in ome.ifd_index.iter().enumerate() {
+            let Some(other) = ome.elsewhere.get(c).and_then(Option::as_ref) else {
+                at.push((0, ifd_at(i)?));
+                continue;
+            };
+            let k = match files.iter().position(|(f, _, _)| f == other) {
+                Some(k) => k,
+                None => {
+                    let (t, offsets) = open_other(&tiff, other, &ome.channels[c].name)?;
+                    files.push((other.clone(), t, offsets));
+                    files.len() - 1
+                }
+            };
+            let offsets: &Vec<u64> = &files[k].2;
+            let off = offsets
+                .get(i)
+                .ok_or_else(|| bad(format!("{} has no IFD {i}", other.name)))?;
+            at.push((k + 1, *off));
+        }
+        let files: Vec<Tiff> = std::iter::once(tiff)
+            .chain(files.into_iter().map(|f| f.1))
+            .collect();
+        let tiff = &files[0];
+
+        let base0 = Arc::new(level_image(&files[at[0].0], ndpi, at[0].1)?);
         let kind = base0.sample;
         let spp = base0.samples_per_pixel;
         if spp != ome.samples_per_channel && ome.samples_per_channel != 1 {
@@ -196,13 +241,21 @@ impl OmeTiffSlide {
         let mut planes = Vec::new();
         let mut channel_infos = Vec::new();
         for (c, info) in ome.channels.iter().enumerate() {
-            let ifd = ifd_at(ome.ifd_index[c])?;
+            let (file, ifd) = at[c];
             if rgb || spp == 1 {
-                planes.push(PlaneRef { ifd, sample: 0 });
+                planes.push(PlaneRef {
+                    file,
+                    ifd,
+                    sample: 0,
+                });
                 channel_infos.push(info.clone());
             } else {
                 for s in 0..spp {
-                    planes.push(PlaneRef { ifd, sample: s });
+                    planes.push(PlaneRef {
+                        file,
+                        ifd,
+                        sample: s,
+                    });
                     let (name, color) = match (spp, s) {
                         (3, 0) => ("Red".to_string(), [255, 0, 0]),
                         (3, 1) => ("Green".to_string(), [0, 255, 0]),
@@ -233,7 +286,7 @@ impl OmeTiffSlide {
         let mut level_images = vec![base0.clone()];
         if let Some(chain) = &chain {
             for &(off, ds) in chain {
-                let img = level_image(&tiff, ndpi, off)?;
+                let img = level_image(tiff, ndpi, off)?;
                 levels.push(LevelInfo {
                     width: (base0.width as f64 / ds).ceil() as u64,
                     height: (base0.height as f64 / ds).ceil() as u64,
@@ -243,7 +296,9 @@ impl OmeTiffSlide {
             }
         }
         for &off in base0.sub_ifds.iter().filter(|_| chain.is_none()) {
-            let Ok(img) = tiff.image(off) else { break };
+            let Ok(img) = files[at[0].0].image(off) else {
+                break;
+            };
             let prev = &levels[levels.len() - 1];
             if img.width >= prev.width || img.height >= prev.height || img.sample != kind {
                 break;
@@ -275,7 +330,7 @@ impl OmeTiffSlide {
             .map(|p| {
                 (0..stored_levels)
                     .map(|l| {
-                        let known = (p.ifd == base0.ifd_offset).then(|| level_images[l].clone());
+                        let known = ((p.file, p.ifd) == at[0]).then(|| level_images[l].clone());
                         Mutex::new(known)
                     })
                     .collect()
@@ -323,7 +378,8 @@ impl OmeTiffSlide {
         };
         Ok(Self {
             level0_tiled: base0.tiled,
-            tiff,
+            level0_jp2k: base0.compression == 34712,
+            files,
             info,
             rgb,
             kind,
@@ -339,8 +395,6 @@ impl OmeTiffSlide {
         })
     }
 
-    /// 8-bit RGB stored in tiles: a layout wsi-rs reads well, so
-    /// [`crate::open`] prefers it there.
     /// Associated images (label, macro, thumbnail) by name, with the IFD
     /// offset of each one's first plane.
     pub fn associated_ifds(&self) -> &HashMap<String, u64> {
@@ -353,8 +407,23 @@ impl OmeTiffSlide {
         self.chain_levels.as_deref()
     }
 
+    /// 8-bit RGB stored in tiles: a layout wsi-rs reads well, so
+    /// [`crate::open`] prefers it there, except in the JPEG 2000 that OME
+    /// writers use, which it opens and then can't decode.
     pub fn is_tiled_rgb(&self) -> bool {
-        self.rgb && self.level0_tiled
+        self.rgb && self.level0_tiled && !self.level0_jp2k
+    }
+
+    /// Whether the channels are spread over several files. The file that
+    /// was opened then holds only some of the slide.
+    pub fn is_file_set(&self) -> bool {
+        self.files.len() > 1
+    }
+
+    /// The names of the other files of the slide's set, beside the one that
+    /// was opened.
+    pub fn other_files(&self) -> impl Iterator<Item = &str> {
+        self.files[1..].iter().map(|t| t.source().name())
     }
 
     /// Number of levels stored in the file; levels past this are averaged.
@@ -367,17 +436,19 @@ impl OmeTiffSlide {
         if let Some(img) = slot.lock().map_err(|_| bad("lock poisoned"))?.as_ref() {
             return Ok(img.clone());
         }
-        let base = level_image(&self.tiff, self.ndpi, self.planes[channel].ifd)?;
+        let p = self.planes[channel];
+        let tiff = &self.files[p.file];
+        let base = level_image(tiff, self.ndpi, p.ifd)?;
         let img = if level == 0 {
             base
         } else if let Some(chain) = &self.chain_levels {
-            level_image(&self.tiff, self.ndpi, chain[level - 1])?
+            level_image(tiff, self.ndpi, chain[level - 1])?
         } else {
             let off = *base
                 .sub_ifds
                 .get(level - 1)
                 .ok_or_else(|| bad(format!("channel {channel} has no level {level}")))?;
-            self.tiff.image(off)?
+            tiff.image(off)?
         };
         let expect = &self.info.levels[level];
         let fits = if self.chain_levels.is_some() {
@@ -401,11 +472,12 @@ impl OmeTiffSlide {
         if self.rgb { 3 } else { 1 }
     }
 
-    /// Read a region of a stored image: `ns` interleaved samples per pixel,
+    /// Read a region of an image stored in `file`: `ns` interleaved samples per pixel,
     /// from `sample` onwards, little-endian, in the file's sample kind.
     #[allow(clippy::too_many_arguments)]
     fn read_region(
         &self,
+        file: usize,
         img: &Image,
         sample: u16,
         ns: usize,
@@ -414,6 +486,7 @@ impl OmeTiffSlide {
         w: u64,
         h: u64,
     ) -> Result<Vec<u8>> {
+        let tiff = &self.files[file];
         let size = img.sample.bytes();
         let px = ns * size;
         let out_row = w as usize * px;
@@ -434,11 +507,11 @@ impl OmeTiffSlide {
             let ranges: Vec<(u64, u64)> = (cy0..=cy1)
                 .flat_map(|cy| (cx0..=cx1).map(move |cx| (cx, cy)))
                 .map(|(cx, cy)| img.chunk_index(cx, cy, sample))
-                .filter(|&i| !held.contains(&(img.ifd_offset, i)))
+                .filter(|&i| !held.contains(&(file, img.ifd_offset, i)))
                 .map(|i| (img.offsets[i], img.byte_counts[i]))
                 .collect();
             drop(held);
-            self.tiff.source().fetch_ahead(&ranges);
+            tiff.source().fetch_ahead(&ranges);
         }
         for cy in cy0..=cy1 {
             let rows = img.rows_in_chunk(cy);
@@ -477,15 +550,15 @@ impl OmeTiffSlide {
                     // Uncompressed: read only the rows needed, as one read.
                     let start = img.offsets[idx] + (ry0 - top) * chunk_row as u64;
                     let len = (ry1 - ry0) as usize * chunk_row;
-                    let mut data = self.tiff.read_at(start, len)?;
-                    if !self.tiff.little_endian() && size > 1 {
+                    let mut data = tiff.read_at(start, len)?;
+                    if !tiff.little_endian() && size > 1 {
                         for s in data.chunks_exact_mut(size) {
                             s.reverse();
                         }
                     }
                     copy_rows(&data, ry0, &mut out);
                 } else {
-                    let key = (img.ifd_offset, idx);
+                    let key = (file, img.ifd_offset, idx);
                     let cached = self
                         .chunks
                         .lock()
@@ -495,7 +568,7 @@ impl OmeTiffSlide {
                     let data = match cached {
                         Some(d) => d,
                         None => {
-                            let d = Bytes(Arc::new(self.tiff.read_chunk(img, cx, cy, sample)?));
+                            let d = Bytes(Arc::new(tiff.read_chunk(img, cx, cy, sample)?));
                             self.chunks
                                 .lock()
                                 .map_err(|_| bad("lock poisoned"))?
@@ -528,7 +601,7 @@ impl OmeTiffSlide {
             if self.rgb && img.planar_config == 2 {
                 // RGB stored as three separate sample planes: interleave.
                 let parts = (0..3)
-                    .map(|s| self.read_region(&img, s, 1, x, y, w, h))
+                    .map(|s| self.read_region(p.file, &img, s, 1, x, y, w, h))
                     .collect::<Result<Vec<_>>>()?;
                 let mut out = Vec::with_capacity(parts[0].len() * 3);
                 for i in 0..parts[0].len() {
@@ -537,6 +610,7 @@ impl OmeTiffSlide {
                 return Ok(Arc::new(out));
             }
             return Ok(Arc::new(self.read_region(
+                p.file,
                 &img,
                 p.sample,
                 self.samples(),
@@ -647,7 +721,8 @@ impl OmeTiffSlide {
             .associated
             .get(name)
             .ok_or_else(|| PatinaError::NotFound(format!("associated image {name}")))?;
-        let img = self.tiff.image(off)?;
+        let tiff = &self.files[0];
+        let img = tiff.image(off)?;
         if img.sample != SampleKind::U8 || img.width * img.height > 8192 * 8192 {
             return Err(PatinaError::Unsupported(format!(
                 "associated image {name} is not a small 8-bit image"
@@ -665,7 +740,7 @@ impl OmeTiffSlide {
                     .min(img.height - cy * img.chunk_height);
                 let mut band = vec![0u8; rows as usize * img.width as usize];
                 for cx in 0..img.chunks_across() {
-                    let data = self.tiff.read_chunk(&img, cx, cy, s)?;
+                    let data = tiff.read_chunk(&img, cx, cy, s)?;
                     let left = cx * img.chunk_width;
                     let n = img.chunk_width.min(img.width - left) as usize;
                     for r in 0..rows as usize {
@@ -880,6 +955,37 @@ fn philips_mpp(desc: &str) -> Option<f64> {
         .filter(|m| (0.01..=100.0).contains(m))
 }
 
+/// Open another file of the set `tiff` is in, with its main-chain IFDs. The
+/// two must agree that they belong together, because what a file says is
+/// beside it could be any slide in the folder.
+fn open_other(tiff: &Tiff, other: &SetFile, channel: &str) -> Result<(Tiff, Vec<u64>)> {
+    let here = tiff.source().name();
+    let source = tiff.source().sibling(&other.name).map_err(|e| {
+        bad(format!(
+            "channel {channel} is in another file, {}, which must be in the same folder as {here}: {e}",
+            other.name
+        ))
+    })?;
+    let t = Tiff::from_source(source)?;
+    let xml = t.description(t.first_ifd())?.unwrap_or_default();
+    let doc = roxmltree::Document::parse(&xml).ok();
+    let agrees = doc.is_some_and(|d| {
+        d.root_element().attribute("UUID") == Some(other.uuid.as_str())
+            && d.descendants()
+                .filter(|n| n.has_tag_name("UUID") || n.has_tag_name("BinaryOnly"))
+                .filter_map(|n| n.attribute("FileName").or(n.attribute("MetadataFile")))
+                .any(|f| f.eq_ignore_ascii_case(here))
+    });
+    if !agrees {
+        return Err(bad(format!(
+            "channel {channel} is in another file, {}, but the file of that name does not belong with {here}",
+            other.name
+        )));
+    }
+    let offsets = t.ifd_offsets()?;
+    Ok((t, offsets))
+}
+
 /// The image of a level of the slide.
 fn level_image(tiff: &Tiff, ndpi: bool, off: u64) -> Result<Image> {
     if ndpi {
@@ -978,6 +1084,7 @@ fn plain_pyramid(
         channels,
         samples_per_channel: spp,
         ifd_index: vec![0],
+        elsewhere: Vec::new(),
         mpp: tiff.mpp(ifds[0]).ok().flatten().or_else(|| {
             tiff.description(ifds[0])
                 .ok()
@@ -1025,8 +1132,8 @@ fn parse_ome(xml: &str, file_name: &str) -> Result<(OmeImage, Vec<(String, usize
     Ok((img, associated))
 }
 
-/// Parse one `Image`. Returns `None` if its Z=0, T=0 planes are not all in
-/// this file, and the number of planes it has (for files without TiffData).
+/// Parse one `Image`. Returns `None` if none of its Z=0, T=0 planes is in
+/// this file or one is missing, and the number of planes it has (for files without TiffData).
 fn parse_image(
     image: roxmltree::Node,
     file_name: &str,
@@ -1070,25 +1177,29 @@ fn parse_image(
         dims.iter().rev().fold(0, |acc, &(v, size)| acc * size + v)
     };
 
-    let mut map: HashMap<usize, usize> = HashMap::new();
+    let mut map: HashMap<usize, (usize, Option<SetFile>)> = HashMap::new();
     let tds: Vec<_> = pixels
         .children()
         .filter(|n| n.has_tag_name("TiffData"))
         .collect();
     if tds.is_empty() {
         for p in 0..plane_count {
-            map.insert(p, ifd_base + p);
+            map.insert(p, (ifd_base + p, None));
         }
     }
     for td in &tds {
-        if let Some(uuid) = td.children().find(|n| n.has_tag_name("UUID"))
-            && let Some(f) = uuid.attribute("FileName")
-            && !Path::new(f)
-                .file_name()
-                .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(file_name))
-        {
-            continue; // a plane in another file of a multi-file set
-        }
+        // A plane in another file of a multi-file set.
+        let other = td
+            .children()
+            .find(|n| n.has_tag_name("UUID"))
+            .and_then(|u| {
+                let f = Path::new(u.attribute("FileName")?).file_name()?;
+                let name = f.to_string_lossy().into_owned();
+                (!name.eq_ignore_ascii_case(file_name)).then(|| SetFile {
+                    name,
+                    uuid: u.text().unwrap_or_default().trim().to_owned(),
+                })
+            });
         let ifd: usize = attr(*td, "IFD").unwrap_or(0);
         let first = plane_index(
             attr(*td, "FirstC").unwrap_or(0),
@@ -1101,16 +1212,26 @@ fn parse_image(
             plane_count
         });
         for k in 0..count.min(plane_count.saturating_sub(first)) {
-            map.insert(first + k, ifd + k);
+            map.insert(first + k, (ifd + k, other.clone()));
         }
     }
 
     let mut ifd_index = Vec::with_capacity(eff_c);
+    let mut elsewhere = Vec::with_capacity(eff_c);
     for c in 0..eff_c {
-        match map.get(&plane_index(c, 0, 0)) {
-            Some(&i) => ifd_index.push(i),
+        match map.remove(&plane_index(c, 0, 0)) {
+            Some((i, other)) => {
+                ifd_index.push(i);
+                elsewhere.push(other);
+            }
             None => return Ok((None, plane_count)),
         }
+    }
+    if elsewhere.iter().all(Option::is_some) {
+        return Ok((None, plane_count));
+    }
+    if elsewhere.iter().all(Option::is_none) {
+        elsewhere.clear();
     }
 
     let channels = (0..eff_c)
@@ -1150,6 +1271,7 @@ fn parse_image(
             channels,
             samples_per_channel: spp as u16,
             ifd_index,
+            elsewhere,
             mpp: microns(
                 attr(pixels, "PhysicalSizeX"),
                 pixels.attribute("PhysicalSizeXUnit"),
@@ -1223,6 +1345,93 @@ mod tests {
         assert_eq!(img.name, "main");
         assert_eq!(img.ifd_index, vec![1, 7]);
         assert_eq!(assoc, vec![("macro".to_string(), 0)]);
+    }
+
+    /// A one-tile OME-TIFF of 64 x 64 16-bit samples in JPEG 2000 (34712),
+    /// one of a set of `names`, whose UUIDs are `u0`, `u1`...
+    fn one_of_a_set(names: &[&str], me: usize) -> Vec<u8> {
+        let tile = include_bytes!("../testdata/33-layers.j2k");
+        let mut xml = format!(
+            r#"<OME UUID="u{me}"><Image ID="Image:0"><Pixels DimensionOrder="XYZCT" SizeC="{}" SizeX="64" SizeY="64" Type="uint16">"#,
+            names.len()
+        );
+        for n in names {
+            xml += &format!(r#"<Channel Name="in {n}"/>"#);
+        }
+        for (c, n) in names.iter().enumerate() {
+            xml += &format!(
+                r#"<TiffData FirstC="{c}" PlaneCount="1"><UUID FileName="{n}">u{c}</UUID></TiffData>"#
+            );
+        }
+        xml += "</Pixels></Image></OME>\0";
+        let mut file = b"II*\0\0\0\0\0".to_vec();
+        let xml_at = file.len() as u32;
+        file.extend(xml.as_bytes());
+        let tile_at = file.len() as u32;
+        file.extend(tile);
+        let ifd = file.len() as u32;
+        file[4..8].copy_from_slice(&ifd.to_le_bytes());
+        let tags = [
+            (256u16, 3u16, 1u32, 64u32),
+            (257, 3, 1, 64),
+            (258, 3, 1, 16),
+            (259, 3, 1, 34712),
+            (262, 3, 1, 1),
+            (270, 2, xml.len() as u32, xml_at),
+            (277, 3, 1, 1),
+            (322, 3, 1, 64),
+            (323, 3, 1, 64),
+            (324, 4, 1, tile_at),
+            (325, 4, 1, tile.len() as u32),
+        ];
+        file.extend((tags.len() as u16).to_le_bytes());
+        for (tag, typ, count, value) in tags {
+            file.extend(tag.to_le_bytes());
+            file.extend(typ.to_le_bytes());
+            file.extend(count.to_le_bytes());
+            file.extend(value.to_le_bytes());
+        }
+        file.extend([0; 4]);
+        file
+    }
+
+    #[test]
+    fn a_set_of_files_opens_whole_from_any_of_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = ["a_0000.ome.tif", "a_0001.ome.tif"];
+        let write = |me: usize, bytes: Vec<u8>| {
+            std::fs::write(dir.path().join(names[me]), bytes).unwrap();
+        };
+        write(0, one_of_a_set(&names, 0));
+        write(1, one_of_a_set(&names, 1));
+        for n in names {
+            let s = OmeTiffSlide::open(&dir.path().join(n)).unwrap();
+            assert!(s.is_file_set());
+            let Channels::Multi { channels, .. } = &s.info.channels else {
+                panic!("not multichannel");
+            };
+            let got: Vec<&str> = channels.iter().map(|c| c.name.as_str()).collect();
+            assert_eq!(got, ["in a_0000.ome.tif", "in a_0001.ome.tif"]);
+            let t = s.read_tile(TileKey::new(0, 0, 0)).unwrap();
+            let TileData::Channels { planes, .. } = &t.data else {
+                panic!("not multichannel");
+            };
+            // The values OpenJPEG gives for this tile.
+            for p in planes {
+                assert_eq!(p.len(), 64 * 64 * 2);
+                assert_eq!(u16::from_le_bytes([p[0], p[1]]), 20603);
+            }
+        }
+
+        // A file of the right name from another set is not mixed in.
+        write(1, one_of_a_set(&["b.ome.tif", names[1]], 1));
+        let e = OmeTiffSlide::open(&dir.path().join(names[0])).unwrap_err();
+        assert!(e.to_string().contains("does not belong"), "{e}");
+
+        // Nor is a channel left out without a word.
+        std::fs::remove_file(dir.path().join(names[1])).unwrap();
+        let e = OmeTiffSlide::open(&dir.path().join(names[0])).unwrap_err();
+        assert!(e.to_string().contains("must be in the same folder"), "{e}");
     }
 
     /// A made-up NDPI file: each level one JPEG with restart markers, and the

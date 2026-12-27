@@ -943,6 +943,12 @@ fn write_copy(
     }
     let ifds = tiff.ifd_offsets().map_err(e)?;
     let slide = OmeTiffSlide::from_tiff(Tiff::open(src).map_err(e)?).map_err(e)?;
+    if slide.is_file_set() {
+        return Err(
+            "this slide's channels are spread over several OME-TIFF files; de-identified copies of such a set are not built yet"
+                .into(),
+        );
+    }
     let assoc: BTreeMap<u64, String> = slide
         .associated_ifds()
         .iter()

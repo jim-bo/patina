@@ -11,6 +11,7 @@ use egui::{Color32, Pos2, Rect as ERect, Stroke};
 use geo::{MultiPolygon, TriangulateEarcut};
 use patina_api::{Annotation, Annotations, PathClass, Shape, Tool, Value, json};
 use patina_core::annotation::{Pt, brush_segment, difference, union};
+use patina_core::people::{Between, Differences};
 use patina_core::{Rect, Vec2, Viewport, geojson};
 
 /// A registry command to run, with its arguments.
@@ -83,13 +84,16 @@ pub struct Hidden {
     pub classes: std::collections::BTreeSet<String>,
     /// Layers, by [`layer_of`].
     pub layers: std::collections::BTreeSet<String>,
+    /// People, for the shapes drawn here.
+    pub people: std::collections::BTreeSet<String>,
 }
 
 impl Hidden {
-    /// Whether `a` is drawn, as far as its class and layer go.
+    /// Whether `a` is drawn, as far as its class, layer and person go.
     pub fn shows(&self, a: &Annotation) -> bool {
         !self.classes.contains(a.class.as_deref().unwrap_or(""))
             && !self.layers.contains(layer_of(a))
+            && (self.people.is_empty() || !drawn_by(a).is_some_and(|p| self.people.contains(p)))
     }
 }
 
@@ -611,6 +615,67 @@ pub struct PaintOptions {
     pub hidden: Hidden,
     /// The project can only be looked at: no handles to reshape with.
     pub read_only: bool,
+    /// Each person's colour, when shapes are coloured by person.
+    pub people: Option<std::collections::BTreeMap<String, [u8; 3]>>,
+}
+
+/// Who drew `a` on this slide; none for what a catalog layer, slide QC or
+/// Trident brought, which is nobody's reading.
+pub fn drawn_by(a: &Annotation) -> Option<&str> {
+    patina_core::people::whose(a).filter(|_| layer_of(a) == MY_ANNOTATIONS)
+}
+
+/// Who drew on this slide, with how many shapes each.
+pub fn people_of(set: &Annotations) -> std::collections::BTreeMap<&str, usize> {
+    let mut out = std::collections::BTreeMap::new();
+    for p in set.all().iter().filter_map(drawn_by) {
+        *out.entry(p).or_default() += 1;
+    }
+    out
+}
+
+/// Where two people differ, worked out again only when the shapes change.
+#[derive(Default)]
+pub struct DifferCache(Option<(u64, Between, Differences)>);
+
+impl DifferCache {
+    pub fn of(&mut self, set: &Annotations, between: &Between) -> &Differences {
+        let same = |c: &(u64, Between, Differences)| c.0 == set.edits() && c.1 == *between;
+        if !self.0.as_ref().is_some_and(same) {
+            let d = Differences::of(set.all(), between, drawn_by);
+            self.0 = Some((set.edits(), between.clone(), d));
+        }
+        &self.0.as_ref().expect("just made").2
+    }
+}
+
+/// Fill what only one of the two outlined, in that person's colour.
+pub fn paint_differences(
+    painter: &egui::Painter,
+    d: &Differences,
+    between: &Between,
+    opts: &PaintOptions,
+    alpha: f32,
+    vp: &Viewport,
+    screen: Rect,
+) {
+    let Some(colors) = &opts.people else { return };
+    for (who, only) in [
+        (&between.first, &d.first_only),
+        (&between.second, &d.second_only),
+    ] {
+        if let Some(c) = colors.get(who) {
+            fill(painter, only, with_alpha(*c, alpha), vp, screen);
+        }
+    }
+}
+
+/// Each person's colour, when shapes are coloured by person.
+pub fn people_colors(
+    set: &Annotations,
+    by_person: bool,
+) -> Option<std::collections::BTreeMap<String, [u8; 3]>> {
+    by_person.then(|| patina_core::people::colors(people_of(set).into_keys()))
 }
 
 fn with_alpha(c: [u8; 3], a: f32) -> Color32 {
@@ -831,7 +896,10 @@ fn draw_annotation(
     active: bool,
 ) {
     let selected = active || set.is_selected(&a.id);
-    let color = a.display_color(set.classes());
+    let person = opts.people.as_ref().and_then(|c| c.get(drawn_by(a)?));
+    let color = person
+        .copied()
+        .unwrap_or_else(|| a.display_color(set.classes()));
     let stroke_col = if selected {
         SELECTED.gamma_multiply(opacity)
     } else {
@@ -1300,6 +1368,10 @@ pub struct LayerList<'a> {
     pub qc_shown: bool,
     pub hidden: &'a mut std::collections::HashSet<patina_api::Layer>,
     pub filter: &'a mut crate::analysis::DetectionFilter,
+    /// Annotations coloured by person, and whose are hidden.
+    pub people: &'a mut patina_core::people::PeopleView,
+    /// How the two compared differ.
+    pub differ: Option<String>,
     /// The detections by source, each with its classes.
     pub detections: Vec<crate::analysis::DetLayer>,
     /// The detections carry measurements (marker intensities, say), so they
@@ -1922,6 +1994,60 @@ fn layer_details(ctx: &egui::Context, info: &Value, at: egui::Pos2, open: &mut b
         });
 }
 
+/// Compare the two people whose shapes are shown.
+fn differences_row(
+    ui: &mut egui::Ui,
+    people: &std::collections::BTreeMap<&str, usize>,
+    compared: Option<&Between>,
+    layers: &LayerList,
+    run: &mut Vec<Edit>,
+) {
+    let label = "Show where they differ";
+    if compared.is_some() {
+        if ui.selectable_label(true, label).clicked() {
+            run.push(("view.differences", json!({ "off": true })));
+        }
+        if let Some(text) = &layers.differ {
+            card_note(ui, text);
+        }
+        return;
+    }
+    let shown: Vec<&str> = people
+        .keys()
+        .copied()
+        .filter(|p| !layers.people.hidden.contains(*p))
+        .collect();
+    let two = shown.len() == 2;
+    let r = ui.add_enabled(two, egui::Button::selectable(false, label));
+    let r = r.on_disabled_hover_text("Show just two people's shapes to compare them.");
+    if r.clicked() {
+        run.push((
+            "view.differences",
+            json!({ "first": shown[0], "second": shown[1] }),
+        ));
+    }
+}
+
+/// What two people's outlines have in common, in a line.
+pub fn differences_text(d: &Differences, between: &Between, mpp: Option<f64>) -> String {
+    let Some(dice) = d.dice() else {
+        return "Neither has outlined an area here.".into();
+    };
+    let area = |px: f64| {
+        let m = json!({ "area_px": px, "area_um2": mpp.map(|m| px * m * m) });
+        size_text(&m, mpp.is_some()).unwrap_or_default()
+    };
+    format!(
+        "Overlap {:.0}% (Dice). Both outlined {}; only {} {}; only {} {}.",
+        100.0 * dice,
+        area(d.both),
+        between.first,
+        area((d.first - d.both).max(0.0)),
+        between.second,
+        area((d.second - d.both).max(0.0)),
+    )
+}
+
 /// The annotations drawn on this slide: their classes, then the list.
 fn my_annotations_card(
     ui: &mut egui::Ui,
@@ -1937,6 +2063,16 @@ fn my_annotations_card(
         .iter()
         .filter(|a| layer_of(a) == MY_ANNOTATIONS)
         .collect();
+    let people = people_of(set);
+    // The choice stays in reach while someone is switched off.
+    let several = people.len() > 1 || people.keys().any(|p| layers.people.hidden.contains(*p));
+    // The two compared, if both drew here.
+    let compared = layers.people.between.clone().filter(|b| {
+        [&b.first, &b.second]
+            .iter()
+            .all(|p| people.contains_key(p.as_str()))
+    });
+    let colors = people_colors(set, layers.people.by_person || compared.is_some());
     let all_on = !layers.hidden.contains(&patina_api::Layer::Annotations);
     let on = all_on && !layers.filter.hidden_sources.contains(MY_ANNOTATIONS);
     card(ui, |ui| {
@@ -1945,7 +2081,12 @@ fn my_annotations_card(
         } else {
             thousands(mine.len())
         };
-        if card_header(ui, on, "My annotations", &count, it, MY_ANNOTATIONS) {
+        let title = if several {
+            "Annotations"
+        } else {
+            "My annotations"
+        };
+        if card_header(ui, on, title, &count, it, MY_ANNOTATIONS) {
             if on {
                 layers
                     .filter
@@ -1972,6 +2113,31 @@ fn my_annotations_card(
                 flip(&mut layers.filter.hidden_classes, &class);
             }
         }
+        if several {
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Colour by").small().weak());
+                for (label, by) in [("Class", false), ("Person", true)] {
+                    if ui
+                        .selectable_label(layers.people.by_person == by, label)
+                        .clicked()
+                    {
+                        layers.people.by_person = by;
+                    }
+                }
+            });
+            let own = patina_core::people::colors(people.keys().copied());
+            for (p, n) in &people {
+                let shown = compared.as_ref().map_or_else(
+                    || !layers.people.hidden.contains(*p),
+                    |b| *p == b.first || *p == b.second,
+                );
+                if legend_row(ui, shown, own[*p], p, *n, "Drew these shapes") {
+                    run.push(("view.person", json!({ "login": p, "on": !shown })));
+                }
+            }
+            differences_row(ui, &people, compared.as_ref(), layers, run);
+        }
         ui.separator();
         // Rows as long as the names would widen the card, and drawing every
         // row of a slide with thousands is slow.
@@ -1983,7 +2149,9 @@ fn my_annotations_card(
             .show_rows(ui, height, mine.len(), |ui, range| {
                 for a in &mine[range] {
                     ui.horizontal(|ui| {
-                        swatch(ui, a.display_color(set.classes()));
+                        let person = colors.as_ref().and_then(|c| c.get(drawn_by(a)?));
+                        let class = || a.display_color(set.classes());
+                        swatch(ui, person.copied().unwrap_or_else(class));
                         let mut label = display_name(a);
                         if a.locked {
                             label += "  [locked]";
@@ -2315,6 +2483,7 @@ mod tests {
             labels: Default::default(),
             hidden: Default::default(),
             read_only: false,
+            people: None,
         };
         let mut out = ctx.run_ui(Default::default(), |ui| {
             let painter = ui.ctx().layer_painter(egui::LayerId::background());

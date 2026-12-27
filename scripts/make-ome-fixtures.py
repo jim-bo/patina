@@ -13,7 +13,7 @@ several levels. The Rust test reads the same tiles and compares.
     PATINA_OME_FIXTURES=target/ome-fixtures cargo test -p patina-slide --test ome_fixtures
 
 OME-TIFF layouts: strips and tiles; none, LZW, Deflate (with predictors 2 and 3),
-PackBits, JPEG and Zstandard; big- and little-endian; BigTIFF; planar and
+PackBits, JPEG, JPEG 2000 and Zstandard; big- and little-endian; BigTIFF; planar and
 interleaved RGB; 8, 16 and 32-bit integers, signed integers and float; SubIFD
 pyramids and none; several images per file (one per field of view, like
 MCMICRO's raw CyCIF cycles) with a macro image.
@@ -297,6 +297,15 @@ def main() -> int:
     # Tiled multiplex, zlib, SubIFDs: like the corpus synthetic.
     add("tile-zlib-u16", pyramid(blobs(5, 1400, 1700, np.uint16, 8), 2),
         tile=(512, 512), compression="zlib")
+
+    # Lossless JPEG 2000 tiles, as 10x Genomics' Xenium writes (lossy ones
+    # there), and in a big-endian file, whose samples are not swapped.
+    add("tile-jpeg2000-u16", pyramid(blobs(2, 1100, 1300, np.uint16, 9), 1),
+        tile=(1024, 1024), compression="jpeg2000")
+    add("tile-jpeg2000-be-u16", [blobs(1, 600, 700, np.uint16, 10)],
+        tile=(256, 256), compression="jpeg2000", byteorder=">")
+    add("tile-jpeg2000-rgb", [rgb[:500, :480]], rgb=True,
+        tile=(256, 256), compression="jpeg2000")
 
     # Several fields of view plus a macro image in one file.
     path = out / "multi-image.ome.tiff"
