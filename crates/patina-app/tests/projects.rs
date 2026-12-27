@@ -1033,3 +1033,63 @@ fn an_agent_counts_patients_as_the_summary_does() {
     assert!(e.contains("shoe-size"), "{e}");
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// The slide library shows the patients of all its projects together: one
+/// who has a slide in two of them is one patient, and the same name in
+/// another project is somebody else.
+#[test]
+fn the_library_shows_the_patients_of_every_project() {
+    let dir = temp_dir("patient-library");
+    let mut h = with_patients(&dir);
+    run(&mut h, "project.new", json!({ "name": "Second look" }));
+    // P0's slide of the first project, and another person called P1.
+    run(
+        &mut h,
+        "project.register-slides",
+        json!({ "slides": [
+            { "path": "patina:synthetic?size=512x512", "name": "P0 H&E", "case": "P0" },
+            { "path": "patina:synthetic?size=2048x512", "name": "P1 H&E", "case": "P1" },
+        ] }),
+    );
+    let file = dir.join("ages.csv");
+    std::fs::write(&file, "id,Grade,Age\nP0,G2,40\nP1,G3,77\n").unwrap();
+    run(
+        &mut h,
+        "clinical.import",
+        json!({ "path": file, "columns": [{ "source": "Age", "field": "age" }] }),
+    );
+    let one = run(&mut h, "clinical.patients", json!({}));
+    assert_eq!(one["patients"], 2, "{one}");
+    let all = run(&mut h, "clinical.patients", json!({ "all": true }));
+    assert_eq!(all["patients"], 25, "{all}");
+    assert_eq!(all["projects"].as_array().unwrap().len(), 2, "{all}");
+
+    run(&mut h, "library.open", json!({}));
+    run(&mut h, "go.projects", json!({ "tab": "summary" }));
+    settle(&mut h);
+    h.get_by_label("25 patients");
+    h.get_by_label_contains("The patients of 2 projects with patient data.");
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    h.get_by_label_contains("Lung study, Second look");
+    let search = "Find a patient by name";
+    h.get_by_role_and_label(Role::TextInput, search).focus();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::TextInput, search)
+        .type_text("P1");
+    settle(&mut h);
+    // P1 twice, and P10 to P19.
+    h.get_by_label("12 of 25 patients");
+    snapshot(&mut h, "patients_library");
+    // Each P1's page has their own table's words.
+    h.query_all_by_label("P1").last().unwrap().click();
+    settle(&mut h);
+    h.get_by_label("In Second look");
+    h.get_by_label("ages.csv (2 values)");
+    assert!(h.query_by_label_contains("follow-up.csv").is_none());
+    // The same patients' slides.
+    run(&mut h, "go.projects", json!({ "tab": "slides" }));
+    settle(&mut h);
+    h.get_by_label("12 of 25");
+    std::fs::remove_dir_all(dir).ok();
+}

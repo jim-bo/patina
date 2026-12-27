@@ -9,13 +9,14 @@ use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use patina_catalog::clinical::{self as published, Tools};
 use patina_core::Action;
-use patina_core::clinical::{self, Column, Field, Origin, Patient, Reach, Table};
+use patina_core::clinical::{self, Column, Field, Origin, Patient, Place, Reach, Table};
 use patina_core::clinical_import::Wish;
 use patina_core::clinical_stats::{self, Ask, Published, Summary, Who};
 use patina_core::project::KvCondition;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::access_log;
 use crate::db::User;
 use crate::dicomweb::blocking_api;
 use crate::error::{ApiError, ApiResult, ErrorBody};
@@ -114,6 +115,10 @@ pub(crate) async fn find(
     let tables = h.store.list_clinical(&p_id(&h)).await?;
     let slides = images_of(&st, &h, &p).await?;
     let all = clinical::patients(&tables, &slides);
+    Ok(Json(answer(all, &b)))
+}
+
+fn answer(all: Vec<Patient>, b: &Find) -> Value {
     let of = all.len();
     let found: Vec<_> = clinical_stats::find(all, &b.who, &b.sort, b.down)
         .into_iter()
@@ -124,9 +129,126 @@ pub(crate) async fn find(
         .skip(b.offset)
         .take(b.limit.unwrap_or(PATIENTS))
         .collect();
-    Ok(Json(
-        json!({ "patients": of, "found": found.len(), "shown": shown }),
-    ))
+    json!({ "patients": of, "found": found.len(), "shown": shown })
+}
+
+/// The projects a search across all of them covered.
+#[derive(Serialize, utoipa::ToSchema)]
+pub(crate) struct Covered {
+    /// Those with patient data.
+    read: Vec<Place>,
+    /// How many more you may see that have none.
+    without: usize,
+    /// The ids of those that could not be read, whose patients are missing
+    /// here.
+    failed: Vec<String>,
+}
+
+/// The patients of every project the person may see that has patient data.
+async fn everyone(
+    st: &Server,
+    user: &User,
+    seen: &access_log::Projects,
+) -> ApiResult<(Vec<Patient>, Covered)> {
+    let mut all = Vec::new();
+    let mut covered = Covered {
+        read: Vec::new(),
+        without: 0,
+        failed: Vec::new(),
+    };
+    // Not `visible`: a search is no use of a project, which would keep one
+    // that is due to be deleted.
+    for row in st.db.projects().await? {
+        if !st.access(user, &row).await?.allows(Action::View) {
+            continue;
+        }
+        let read = async {
+            let h = st.handle(&row, &user.login).await?;
+            let info = h.store.list_projects().await?.into_iter().next();
+            let tables = h.store.list_clinical(&p_id(&h)).await?;
+            let people = if tables.is_empty() {
+                None
+            } else {
+                Some(clinical::patients(
+                    &tables,
+                    &images_of(st, &h, &row.uuid).await?,
+                ))
+            };
+            Ok::<_, ApiError>((info.map(|i| i.name).unwrap_or_default(), people))
+        };
+        match read.await {
+            Ok((_, None)) => covered.without += 1,
+            Ok((name, Some(people))) => {
+                let place = Place {
+                    id: row.uuid.clone(),
+                    name,
+                };
+                covered.read.push(place.clone());
+                all.push((place, people));
+            }
+            Err(e) => {
+                log::warn!("patients of project {}: {e:?}", row.uuid);
+                covered.failed.push(row.uuid);
+            }
+        }
+    }
+    seen.set(covered.read.iter().map(|p| p.id.clone()).collect());
+    Ok((clinical::across(all, false), covered))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/patient-data/find",
+    tag = "clinical",
+    summary = "Find patients in all the projects you may see",
+    description = "As in one project, with the projects each patient is in. A public study's patient is counted once, however many projects have them; patients of no public study are never joined, because two projects can use one name for two people. `projects` says which projects were read.",
+    request_body = Find,
+    responses((status = 200, body = Object), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn find_across(
+    State(st): St,
+    c: Caller,
+    seen: access_log::Projects,
+    Json(b): Json<Find>,
+) -> ApiResult<Json<Value>> {
+    clinical::check_conditions(&b.conditions).map_err(ApiError::bad)?;
+    b.who.check().map_err(ApiError::bad)?;
+    let (all, covered) = everyone(&st, &c.user, &seen).await?;
+    let mut out = answer(all, &b);
+    out["projects"] = json!(covered);
+    Ok(Json(out))
+}
+
+/// A summary of patients, and where they are.
+#[derive(Serialize, utoipa::ToSchema)]
+pub(crate) struct SummaryAcross {
+    #[serde(flatten)]
+    summary: Summary,
+    projects: Covered,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/patient-data/summary",
+    tag = "clinical",
+    summary = "Count the patients of all the projects you may see, and estimate survival",
+    description = "As in one project. `study` can be charted, filtered and split by like a shared field.",
+    request_body = Summarise,
+    responses((status = 200, body = SummaryAcross), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn summary_across(
+    State(st): St,
+    c: Caller,
+    seen: access_log::Projects,
+    Json(b): Json<Summarise>,
+) -> ApiResult<Json<SummaryAcross>> {
+    b.who.check().map_err(ApiError::bad)?;
+    b.ask.check().map_err(ApiError::bad)?;
+    let (all, projects) = everyone(&st, &c.user, &seen).await?;
+    Ok(Json(SummaryAcross {
+        summary: clinical_stats::summary(&all, &b.who, &b.ask),
+        projects,
+    }))
 }
 
 /// What to summarise.

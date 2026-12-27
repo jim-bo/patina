@@ -13,7 +13,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use patina_core::clinical::{Patient, Table};
+use patina_core::clinical::{Patient, Place, Table};
 use patina_core::project::{
     AnnotationSet, Dataset, DatasetId, DetectionPart, DisplaySettings, NewSlide, ProjectId,
     ProjectInfo, ProjectStore, Restored, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag,
@@ -1330,6 +1330,29 @@ impl ProjectStore for ServerStore {
             )
             .await?;
         Ok(found.shown)
+    }
+
+    /// The server knows which projects the person may see.
+    async fn patients_across(&self) -> Result<(Vec<Patient>, Vec<Place>)> {
+        #[derive(serde::Deserialize)]
+        struct Covered {
+            read: Vec<Place>,
+            failed: Vec<String>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Found {
+            shown: Vec<Patient>,
+            projects: Covered,
+        }
+        let all = serde_json::json!({ "limit": u32::MAX });
+        let found: Found = self.req_a("POST", "/patient-data/find", Some(all)).await?;
+        if !found.projects.failed.is_empty() {
+            return Err(PatinaError::Backend(format!(
+                "the server could not read the patients of {} of its projects",
+                found.projects.failed.len()
+            )));
+        }
+        Ok((found.shown, found.projects.read))
     }
 
     async fn save_clinical(&self, project: &ProjectId, table: &Table) -> Result<Table> {

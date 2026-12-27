@@ -46,7 +46,7 @@ someone, and so can the words of a DICOM search, so neither is written.
 | `slide.label` | Its label, macro or other associated image |
 | `slide.data` | Its annotations, detections, notes, display settings or PHI sheet |
 | `slide.identifiers` | The real metadata values on the PHI sheet |
-| `patients.data` | A project's tables of patients and samples |
+| `patients.data` | A project's tables of patients and samples. A search across projects makes an entry for each one it read |
 | `project.browse` | A project's slide list, thumbnails, tags or review status |
 | `figure.view` | A figure |
 | `study.browse`, `study.case` | A reader study, or one of its cases |

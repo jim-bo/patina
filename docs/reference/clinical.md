@@ -120,6 +120,35 @@ app. A filter set in one stays on in the other and in the project's images
 
 View-only sites have no patient data.
 
+## Across projects
+
+The same summary, filter and list also cover the patients of all your projects
+together:
+
+- **in the browser**, under **Projects > Patients in all projects**: every
+  project you may see on that server;
+- **in the Mac app**, in the **Summary** and **Patients** tabs of the slide
+  library: every project on that computer.
+
+Projects without a table of patient data are left out. **Study** is a chart
+there, and you can filter and compare survival by it. A project with several
+studies has it too.
+
+Who counts as one patient:
+
+- **A patient of a public study is one person**, however many projects have
+  them. What the projects' tables say is put together, and where they disagree
+  the other values are listed. On a server, their images are counted in the
+  project that has the most of them.
+- **Other patients are counted in each project**, because two projects can use
+  the same name for two people. In the slide library, where a slide in two
+  projects is one slide, sharing a slide under the same name makes them one
+  patient.
+
+Different studies measure differently, and a difference between them can come
+from who was enrolled or how long they were followed. Read `detail` before you
+compare.
+
 ## Scans in a project
 
 On a server, a patient's scans come from two places:
@@ -149,6 +178,7 @@ patient data for them, these replies say so under `patient_data_missing` (or
 | The shared fields | `clinical_fields` | `patient_fields` |
 | Find patients | `clinical_patients` | `find_patients` |
 | Count patients and compare their survival | `clinical_summary` | `summarise_patients` |
+| Do either for all projects | `all: true` | leave out `project` |
 
 - **For a public study without a known table**, the agent gets the study's
   page, its citation and a few of its case names, and is asked to look in the
