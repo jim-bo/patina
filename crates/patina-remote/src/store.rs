@@ -199,14 +199,75 @@ pub struct Share {
     pub paused: bool,
 }
 
+/// Someone who asked for access.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccessRequest {
+    pub user: Person,
+}
+
+/// Who projects can be shared with on a server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Sharing {
+    /// Anyone with an account, and any group.
+    Anyone,
+    /// The members of the project's own group.
+    Group,
+    Off,
+}
+
 /// Who can open a project, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectSharing {
     pub owner: Person,
     pub group: Group,
+    /// How many people are in the group.
+    pub group_size: usize,
     /// Who is in the group, for its members; empty for others.
     pub members: Vec<Member>,
     pub shares: Vec<Share>,
+    /// Who asked for access, for those who may give it.
+    pub requests: Vec<AccessRequest>,
+    /// The caller may change this.
+    pub may_share: bool,
+    /// Why not.
+    #[serde(default)]
+    pub why_not: Option<String>,
+    pub sharing: Sharing,
+}
+
+/// A person or a group, to share with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Who {
+    Person(Person),
+    /// By its name.
+    Group(String),
+}
+
+impl Who {
+    fn json(&self) -> Value {
+        match self {
+            Self::Person(p) => serde_json::json!({ "user": p.login }),
+            Self::Group(g) => serde_json::json!({ "group": g }),
+        }
+    }
+}
+
+impl Share {
+    pub fn who(&self) -> Option<Who> {
+        match (&self.user, &self.group) {
+            (Some(p), _) => Some(Who::Person(p.clone())),
+            (None, Some(g)) => Some(Who::Group(g.clone())),
+            (None, None) => None,
+        }
+    }
+}
+
+/// People and groups that a search found.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Found {
+    pub people: Vec<Person>,
+    pub groups: Vec<String>,
 }
 
 impl ProjectSharing {
@@ -253,6 +314,8 @@ pub struct Reading {
     pub on: bool,
     /// The caller reads here, so others' work is hidden from them.
     pub reads: bool,
+    /// The caller may turn it on and off.
+    pub may_change: bool,
     /// By slide id: who has finished it, the first one first.
     pub finished: std::collections::BTreeMap<String, Vec<Finished>>,
 }
@@ -689,6 +752,33 @@ impl ServerStore {
     /// `GET /projects/{p}/shares`: who can open a project, and why.
     pub fn sharing(&self, project: &str) -> Result<ProjectSharing> {
         self.req("GET", &format!("{}/shares", Self::p(project)), None)
+    }
+
+    /// `PUT /projects/{p}/shares`: share a project, or change what someone
+    /// may do; also answers a request for access.
+    pub fn share(
+        &self,
+        project: &str,
+        who: &Who,
+        level: PermissionLevel,
+    ) -> Result<ProjectSharing> {
+        let mut body = who.json();
+        body["level"] = serde_json::json!(level);
+        self.req("PUT", &format!("{}/shares", Self::p(project)), Some(body))
+    }
+
+    /// `POST /projects/{p}/shares/remove`: stop sharing with someone, turn
+    /// down a request, or leave the project.
+    pub fn unshare(&self, project: &str, who: &Who) -> Result<()> {
+        let url = format!("{}/shares/remove", Self::p(project));
+        self.unit("POST", &url, Some(who.json()))
+    }
+
+    /// `GET /people`: people and groups to share a project with, by part of
+    /// a name.
+    pub fn find_people(&self, project: &str, words: &str) -> Result<Found> {
+        let url = format!("/people?q={}&project={}", seg(words), seg(project));
+        self.req("GET", &url, None)
     }
 
     /// `GET /projects/{p}/reading`: whether the project is read

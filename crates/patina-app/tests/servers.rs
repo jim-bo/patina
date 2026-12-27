@@ -1637,3 +1637,126 @@ fn a_slide_read_independently_is_finished_in_the_app() {
     }
     assert!(names(&mut h).contains(&"alice-2".to_owned()));
 }
+
+/// Step until the server has it so.
+fn until(h: &mut Harness<'_, ViewerApp>, what: &str, done: impl Fn() -> bool) {
+    for _ in 0..500 {
+        h.step();
+        if done() {
+            h.run_steps(4);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    look(h, "never");
+    panic!("never: {what}");
+}
+
+/// The Share dialog: a project's owner finds someone by name, says what
+/// they may do, changes it, takes that back, stops sharing, and turns on
+/// independent reading. A member who doesn't own it only looks.
+#[test]
+fn a_project_is_shared_from_the_app() {
+    let lab = lab(PermissionLevel::Private);
+    let (alice, id) = (&lab.alice, &lab.project);
+    let level = || alice.sharing(id).unwrap().shares.first().map(|s| s.level);
+    let mut h = harness(StartOptions {
+        config_dir: Some(lab.config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let url = &lab.server.url;
+    let sign_in = json!({ "url": url, "login": "alice", "password": PASSWORD });
+    run(&mut h, "server.sign-in", sign_in);
+    let open = json!({ "server": url, "project": "Biopsies" });
+    run(&mut h, "server.open-project", open);
+    settle(&mut h);
+    let why = refused(&mut h, "project.share", json!({}));
+    assert!(why.contains("only a person"), "{why}");
+    h.get_by_label("Share…").click();
+    wait_for(&mut h, "Who can open it");
+    h.get_by_label("alice (you)");
+    h.get_by_label("Owners of the group lab");
+
+    let field = egui::accesskit::Role::TextInput;
+    let label = "Add a person or a group";
+    h.get_by_role_and_label(field, label).focus();
+    h.run_steps(2);
+    h.get_by_role_and_label(field, label).type_text("bo");
+    wait_for(&mut h, "bob");
+    look(&mut h, "mac-share-find");
+    h.get_by_label("bob").click();
+    h.run_steps(2);
+    h.get_by_label("Share").click();
+    until(&mut h, "shared", || {
+        level() == Some(PermissionLevel::ReadAnnotate)
+    });
+    wait_for(&mut h, "bob can annotate");
+    look(&mut h, "mac-share");
+
+    h.get_by_label("What bob may do").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Can edit")
+        .click();
+    until(&mut h, "edits", || {
+        level() == Some(PermissionLevel::ReadWrite)
+    });
+    wait_for(&mut h, "bob can edit");
+    h.get_by_label("Undo").click();
+    until(&mut h, "put back", || {
+        level() == Some(PermissionLevel::ReadAnnotate)
+    });
+    wait_for(&mut h, "bob can annotate");
+    h.get_by_label("Stop").click();
+    until(&mut h, "stopped", || level().is_none());
+    wait_for(&mut h, "No longer shared with bob");
+
+    h.get_by_label("People annotate without seeing each other's work")
+        .click();
+    until(&mut h, "on", || alice.reading(id).unwrap().on);
+    wait_for(&mut h, "Read independently from now on");
+    h.get_by_label("People annotate without seeing each other's work")
+        .click();
+    wait_for(&mut h, "can't be undone");
+    assert!(alice.reading(id).unwrap().on, "asks first");
+    h.get_by_label("Turn it off").click();
+    until(&mut h, "off", || !alice.reading(id).unwrap().on);
+    h.get_by_label("Close").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Who can open it").is_none());
+}
+
+/// Someone a project is shared with sees who has it, can't change that, and
+/// can leave it.
+#[test]
+fn who_a_project_is_shared_with_can_leave_it() {
+    use patina_remote::{Person, store::Who};
+    let lab = lab(PermissionLevel::Private);
+    let bob = Who::Person(Person {
+        login: "bob".into(),
+        display_name: String::new(),
+    });
+    let shared = lab
+        .alice
+        .share(&lab.project, &bob, PermissionLevel::ReadOnly);
+    shared.unwrap();
+    let mut h = bob_opens(&lab);
+    h.get_by_label("Share…").click();
+    wait_for(&mut h, "Who can open it");
+    assert!(h.query_by_label("Add a person or a group").is_none());
+    h.get_by_label("Leave…").click();
+    h.run_steps(2);
+    look(&mut h, "mac-share-leave");
+    h.get_by_label("Leave project").click();
+    until(&mut h, "left", || {
+        lab.alice.sharing(&lab.project).unwrap().shares.is_empty()
+    });
+    for _ in 0..200 {
+        h.step();
+        if h.state().state_json()["project"].is_null() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the project never closed");
+}

@@ -9,9 +9,9 @@ other either.
 
 | Step | What people can do | Status |
 | --- | --- | --- |
-| 1. Share a project | Share with a person or a group to view, annotate or edit; copy a link to a project or an exact view; ask for access; a group's owners manage its people | Built in the browser ([how it works](../docs/server.md#sharing-one-project)). Not in the Mac app |
+| 1. Share a project | Share with a person or a group to view, annotate or edit; copy a link to a project or an exact view; ask for access; a group's owners manage its people | Built in the browser ([how it works](../docs/server.md#sharing-one-project)). The Mac app shares a project and answers requests; asking for access, links to a view and a group's people are in the browser |
 | 2. Talk on the slide | Reply to a note, mention someone, resolve it; see what is new since the last visit | Built in the browser ([how it works](../docs/notes.md#talking-about-a-slide)). The Mac app has replies, mentions and resolving, not yet what is new |
-| 3. Whose work is whose | Colour annotations by person, show where two people differ, read independently | Built ([colours and differences](../docs/server.md#whose-shapes-are-whose), [reading independently](../docs/server.md#reading-independently), which is turned on in the browser) |
+| 3. Whose work is whose | Colour annotations by person, show where two people differ, read independently | Built ([colours and differences](../docs/server.md#whose-shapes-are-whose), [reading independently](../docs/server.md#reading-independently)) |
 | 4. Be there together | See who is on the slide and where they point, follow them; agents in the same row, marked as AI | Built in the browser ([how it works](../docs/server.md#on-a-slide-together)). Not in the Mac app |
 
 Left out on purpose: links that work without signing in, a general chat,

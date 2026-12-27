@@ -91,6 +91,7 @@ mod series_web;
 mod server_analysis;
 mod server_cmds;
 mod servers;
+mod share_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod study;
 #[cfg(not(target_arch = "wasm32"))]

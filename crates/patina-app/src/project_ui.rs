@@ -1147,6 +1147,14 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
         ui.label(&p.info.description);
     }
     ui.add_space(8.0);
+    if p.server.as_ref().is_some_and(|s| !s.is_anonymous())
+        && ui
+            .button("Share…")
+            .on_hover_text("Who can open this project, and sharing it with people and groups")
+            .clicked()
+    {
+        pending.push(("project.share", json!({})));
+    }
     for (label, id, action) in [
         ("Add slides…", "project.add-slides", Action::Organise),
         (

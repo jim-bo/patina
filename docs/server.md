@@ -118,7 +118,8 @@ nothing else of its group's. A member of the group gets whichever allows more,
 the group's level or the share.
 
 - The project's owner, a group owner or an administrator shares it, in the
-  browser with **Share** on the project's page. An agent can't.
+  browser with **Share** on the project's page, and in the Mac app with
+  **Share…** in the project's details. An agent can't.
 - People find each other by name or login. You can share with a group you are
   in, the project's own group among them: in a private group that opens one
   project to everyone.
@@ -196,7 +197,7 @@ Agents have `objects.people` and `objects.differences` for the same, and
 
 To compare what two people outline, each should first read the slide without
 seeing the other's work. Whoever owns a project, and the owners of its group,
-turn this on in the browser, under **Share**. From then on:
+turn this on under **Share**, in the browser or the Mac app. From then on:
 
 - Someone who may annotate sees only their own new outlines and notes, and
   what was there before. The owner is no exception.
@@ -212,8 +213,7 @@ The server does the hiding, so no app, script or agent is sent the hidden
 outlines or notes. It leaves them out of counts, history, mentions, exports
 of findings and what is new, too. An agent sees what the person it works for
 sees, and can neither turn this on nor finish a slide. The Mac app follows the
-same rules, and slides can be finished there too; turning it on is done in the
-browser.
+same rules.
 
 This is a light form of blinding. Tags, workflow answers and detected cells
 are not hidden, and people can still change their outlines after they have

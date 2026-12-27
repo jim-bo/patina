@@ -22,6 +22,18 @@ pub struct Together {
     job: Option<Job<Loaded>>,
     /// The question whether they have finished, while it is up.
     sure: bool,
+    /// The Share dialog, while it is open.
+    pub share: Option<crate::share_ui::ShareBox>,
+}
+
+impl Together {
+    /// What the Share dialog has learnt.
+    pub fn learn(&mut self, me: &str, all: Vec<Person>, reading: Option<Reading>) {
+        self.me = me.to_owned();
+        self.people = all;
+        self.people.retain(|p| p.login != me);
+        self.reading = reading;
+    }
 }
 
 type Loaded = (Option<Vec<Person>>, Option<Reading>);
@@ -194,6 +206,17 @@ impl Extension for TogetherCommands {
     }
 
     fn register(&self, r: &mut Registry) {
+        r.add(
+            Command::with_args("project.share", "Share project…", Menu::File, json!({"type": "object"}), |v, _| {
+                if !v.by_person() {
+                    return Err("only a person decides who can open a project".into());
+                }
+                v.request_project_dialog("share");
+                Ok(Value::Null)
+            })
+            .needs_project()
+            .describe("Show who can open the open project of a server, and share it with people and groups. A person only."),
+        );
         r.add(
             Command::with_args(
                 "project.finish-reading",

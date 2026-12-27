@@ -12530,6 +12530,12 @@ impl eframe::App for ViewerApp {
                 if let Some(p) = &mut self.state.project {
                     p.read_trash();
                 }
+            } else if kind == "share" {
+                if let Some(p) = &mut self.state.project
+                    && let Err(e) = crate::share_ui::open(p, &ctx)
+                {
+                    self.state.notice = Some(Notice::error(e));
+                }
             } else {
                 self.project_dialog(&kind);
             }
@@ -12793,6 +12799,7 @@ impl eframe::App for ViewerApp {
         if let Some(p) = &mut self.state.project {
             crate::project_ui::dialogs(&ctx, p, &mut self.pending);
             crate::together::dialog(&ctx, p, &mut self.pending);
+            crate::share_ui::dialog(&ctx, p, &mut self.pending);
             #[cfg(not(target_arch = "wasm32"))]
             crate::clinical_ui::dialogs(&ctx, p, &mut self.pending);
             if let Some(d) = p.ui.csv_dialog.as_ref().filter(|d| d.refresh) {
