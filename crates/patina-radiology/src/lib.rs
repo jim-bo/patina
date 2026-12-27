@@ -24,6 +24,7 @@ use dicom_dictionary_std::tags;
 use dicom_object::{DefaultDicomObject, OpenFileOptions};
 use serde::{Deserialize, Serialize};
 
+pub mod anatomy;
 pub mod contours;
 pub mod idc;
 pub mod label_map;

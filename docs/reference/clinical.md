@@ -92,13 +92,15 @@ a `header_row` and a `first_row`.
 - **Where tables disagree**, the first one is shown and the others' values are
   listed with it.
 
-## In the browser
+## On screen
 
-A project on a Patina server opens in three tabs, **Summary**, **Patients** and
-**Images**. A filter set in one stays on in the others.
+A project has a **Summary** and a **Patients** tab, in the browser and in the Mac
+app. A filter set in one stays on in the other and in the project's images
+(**Images** in the browser, **Slides** in the app).
 
-- **Patient data…** lists the project's tables, adds the published tables of
-  its studies, and imports a file. Before anything is stored, the import says
+- **Patient data…** in the browser, and **Where the values come from** under the
+  Summary in the app, list the project's tables, add the published tables of
+  its studies, and import a file. Before anything is stored, the import says
   how many patients match, which columns were left out because they may identify
   a person, and which columns look like shared fields. You can untick a match,
   and match another column by hand. Adding and removing a table can be undone.
@@ -112,14 +114,11 @@ A project on a Patina server opens in three tabs, **Summary**, **Patients** and
   five), or the patients who fit with everyone else, and it adds a log-rank
   test. Nothing is adjusted for age, treatment or anything else, and different
   studies may count from different days (`detail` says which).
-- Two number fields can be plotted against each other. Click a point to open
-  the patient.
 - **Patients** is a table that sorts by any shared field. A patient's page has
   their scans and slides together, the shared fields, and every column of every
   table as published.
 
-The Mac app has the tables and the search ([commands](#with-an-ai-agent)), not
-these screens. View-only sites have neither.
+View-only sites have no patient data.
 
 ## Scans in a project
 
@@ -132,7 +131,8 @@ On a server, a patient's scans come from two places:
 
 A scan joins the slides of the same patient when both come from the same study
 and the slide's Case is written exactly as the scan's Patient ID. The same name
-in two studies is two patients. Projects in the Mac app hold slides only.
+in two studies is two patients. Projects kept on your own computer hold slides
+only; a server's project shows its scans in the app too.
 
 ## With an AI agent
 
@@ -148,7 +148,7 @@ patient data for them, these replies say so under `patient_data_missing` (or
 | Add a table the agent found, or a person has | `clinical_import` (a file) | `import_patient_data` (the table as text) |
 | The shared fields | `clinical_fields` | `patient_fields` |
 | Find patients | `clinical_patients` | `find_patients` |
-| Count patients and compare their survival | | `summarise_patients` |
+| Count patients and compare their survival | `clinical_summary` | `summarise_patients` |
 
 - **For a public study without a known table**, the agent gets the study's
   page, its citation and a few of its case names, and is asked to look in the

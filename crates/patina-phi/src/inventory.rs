@@ -209,7 +209,21 @@ const NDPI_PROPERTIES: u16 = 65449;
 /// is split into its keys.
 fn tiff(path: &Path) -> Result<Vec<Item>, String> {
     let t = Tiff::open(path).map_err(|e| e.to_string())?;
-    tiff_items(&t, path)
+    let mut out = tiff_items(&t, path)?;
+    // An OME-TIFF set shows channels from the files beside it, which can
+    // carry details of their own.
+    if let Ok(slide) = patina_slide::OmeTiffSlide::open(path) {
+        for name in slide.other_files() {
+            let other = path.with_file_name(name);
+            let t = Tiff::open(&other).map_err(|e| format!("{name}: {e}"))?;
+            out.push(text(format!("set/{name}/name"), name));
+            out.extend(tiff_items(&t, &other)?.into_iter().map(|mut i| {
+                i.location = format!("set/{name}/{}", i.location);
+                i
+            }));
+        }
+    }
+    Ok(out)
 }
 
 /// The items of an open TIFF; `path` (a file or a URL) is opened again with

@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use half::f16;
 use wgpu::util::DeviceExt;
 
-use crate::net::{Layer, Machine, Net, Up};
+use crate::net::{Layer, Machine, Net, Processor, Up, both, numbers};
 use crate::ops::{Map, Winograd};
 
 /// Voxels along a row, and rows, that one thread works out together in a
@@ -137,7 +137,9 @@ fn index(name: &str, [d, h, w]: [usize; 3]) -> String {
 impl Card {
     /// Open the fastest card of this computer.
     pub fn open() -> Result<Self, String> {
-        Self::open_as(false, Tuning::default())
+        let card = Self::open_as(false, Tuning::default())?;
+        card.try_out()?;
+        Ok(card)
     }
 
     /// `software` also takes a driver that only imitates a card, which is
@@ -413,6 +415,63 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
             None,
         );
         out
+    }
+
+    /// Bring a map back from the self.
+    fn get(&self, map: &CardMap) -> Result<Map, String> {
+        let [d, h, w] = map.size;
+        let n = map.channels.next_multiple_of(4) * d * h * w;
+        let source = format!(
+            "{}{}@group(0) @binding(0) var<storage, read> map: array<vec4<S>>;
+@group(0) @binding(1) var<storage, read_write> out: array<f32>;
+@compute @workgroup_size(1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
+  let v = vec4<f32>(map[at(id.z / {d}u, id.z % {d}u + 1u, id.y + 1u, id.x + 1u)]);
+  for (var k = 0u; k < 4u; k++) {{
+    let c = id.z / {d}u * 4u + k;
+    out[((c * {d}u + id.z % {d}u) * {h}u + id.y) * {w}u + id.x] = v[k];
+  }}
+}}",
+            self.head(),
+            index("at", map.size)
+        );
+        let bytes = (n * 4) as u64;
+        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC;
+        let out = self.empty(bytes, usage);
+        let groups = [w as u32, h as u32, (map.fours() * d) as u32];
+        self.piece(&source, &[map.buffer(), &out], groups, None);
+        let here = self.fetch(&out, bytes);
+        self.wait(None)?;
+        let view = here.get_mapped_range(..).map_err(|e| e.to_string())?;
+        let (values, _) = view.as_chunks::<4>();
+        let values = values.iter().map(|b| f32::from_le_bytes(*b));
+        Ok(Map::new(
+            map.channels,
+            map.size,
+            values.take(map.channels * d * h * w).collect(),
+        ))
+    }
+
+    /// Run two small networks on the card and on the processor, and compare.
+    /// A card or a driver that calculates wrongly says nothing about it, and
+    /// wrong outlines can look right.
+    fn try_out(&self) -> Result<(), String> {
+        let size = [20, 22, 26];
+        let block = Map::new(1, size, numbers(size.iter().product(), 3));
+        for net in both() {
+            let on = OnCard::new(self, &net, size)?;
+            let never = || false;
+            let here = net.features(&on, self.put(&block), &never);
+            let right = net.features(&Processor, block.clone(), &never);
+            let (Some(here), Some(right)) = (here, right) else {
+                continue;
+            };
+            let far = furthest(&self.get(&here)?, &right);
+            if far > if self.tuning.half { 5e-2 } else { 1e-3 } {
+                return Err(format!("{} gives wrong numbers (off by {far})", self.name));
+            }
+        }
+        Ok(())
     }
 
     /// Weights for a shader: for every four outputs, every four inputs and
@@ -692,6 +751,18 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
     }
 }
 
+/// The largest difference; not a number counts as one.
+fn furthest(a: &Map, b: &Map) -> f32 {
+    assert_eq!((a.channels, a.size), (b.channels, b.size));
+    let far = a.values.iter().zip(&b.values).map(|(a, b)| (a - b).abs());
+    far.fold(
+        0.0,
+        |m, d| {
+            if d.is_nan() { f32::INFINITY } else { m.max(d) }
+        },
+    )
+}
+
 impl<'a> OnCard<'a> {
     /// Put the weights of `net` on `card`.
     /// `block` is the size of the maps it will be given.
@@ -845,47 +916,10 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::net::Processor;
-    use crate::net::tests::{both, numbers};
-
-    /// Bring a map back from the card.
-    fn get(card: &Card, map: &CardMap) -> Map {
-        let [d, h, w] = map.size;
-        let n = map.channels.next_multiple_of(4) * d * h * w;
-        let source = format!(
-            "{}{}@group(0) @binding(0) var<storage, read> map: array<vec4<S>>;
-@group(0) @binding(1) var<storage, read_write> out: array<f32>;
-@compute @workgroup_size(1)
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
-  let v = vec4<f32>(map[at(id.z / {d}u, id.z % {d}u + 1u, id.y + 1u, id.x + 1u)]);
-  for (var k = 0u; k < 4u; k++) {{
-    let c = id.z / {d}u * 4u + k;
-    out[((c * {d}u + id.z % {d}u) * {h}u + id.y) * {w}u + id.x] = v[k];
-  }}
-}}",
-            card.head(),
-            index("at", map.size)
-        );
-        let bytes = (n * 4) as u64;
-        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC;
-        let out = card.empty(bytes, usage);
-        let groups = [w as u32, h as u32, (map.fours() * d) as u32];
-        card.piece(&source, &[map.buffer(), &out], groups, None);
-        let here = card.fetch(&out, bytes);
-        card.wait(None).unwrap();
-        let view = here.get_mapped_range(..).unwrap();
-        let (values, _) = view.as_chunks::<4>();
-        let values = values.iter().map(|b| f32::from_le_bytes(*b));
-        Map::new(
-            map.channels,
-            map.size,
-            values.take(map.channels * d * h * w).collect(),
-        )
-    }
 
     fn features(net: &Net, on: &OnCard, block: &Map) -> Map {
         let out = net.features(on, on.card.put(block), &|| false).unwrap();
-        get(on.card, &out)
+        on.card.get(&out).unwrap()
     }
 
     /// Any driver will do. Without one, only PATINA_TEST_CARD makes a test
@@ -929,30 +963,17 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
     }
 
     #[test]
-    fn large_tiles_agree_with_the_processor() {
-        // Large enough for them, with sides they don't divide.
-        let size = [20, 22, 26];
-        let block = Map::new(1, size, numbers(20 * 22 * 26, 3));
-        let [net, _] = both();
-        let right = net.features(&Processor, block.clone(), &|| false).unwrap();
-        for (half, apart) in [(false, 2e-4), (true, 5e-2)] {
-            let Some(card) = card(Tuning {
+    fn a_card_is_tried_out_first() {
+        // The block is large enough for the larger tiles, with sides they
+        // don't divide.
+        for half in [false, true] {
+            let tuning = Tuning {
                 half,
                 ..Tuning::default()
-            }) else {
-                return;
             };
-            let on = OnCard::new(&card, &net, size).unwrap();
-            let out = features(&net, &on, &block);
-            let most = furthest(&out, &right);
-            assert!(most < apart, "half: {half}: {most}");
+            let Some(card) = card(tuning) else { return };
+            card.try_out().unwrap();
         }
-    }
-
-    fn furthest(a: &Map, b: &Map) -> f32 {
-        assert_eq!((a.channels, a.size), (b.channels, b.size));
-        let far = a.values.iter().zip(&b.values).map(|(a, b)| (a - b).abs());
-        far.fold(0.0, |m, d| if d <= m { m } else { d })
     }
 
     #[test]

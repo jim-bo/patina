@@ -800,6 +800,11 @@ impl ByteSource for HttpSource {
     fn location(&self) -> &str {
         &self.url
     }
+
+    fn sibling(&self, name: &str) -> Result<Arc<dyn ByteSource>> {
+        let url = crate::source::sibling_url(self.location(), name)?;
+        Ok(Arc::new(HttpSource::open(&url)?))
+    }
 }
 
 /// A stable 64-bit FNV-1a hash, as hex: the cache folder of one version of

@@ -232,6 +232,10 @@ impl BackgroundFill {
 /// egui state directly, so they are easy to test with a mock.
 pub trait Viewer {
     fn has_slide(&self) -> bool;
+    /// Why command `id` can't run now, where only the app knows.
+    fn why_not(&self, _id: &str) -> Option<String> {
+        None
+    }
     fn slide_info(&self) -> Option<&SlideInfo>;
     fn viewport(&self) -> Option<Viewport>;
     fn set_viewport(&mut self, viewport: Viewport);
@@ -262,6 +266,11 @@ pub trait Viewer {
         Vec::new()
     }
     fn set_cell_class_shown(&mut self, _class: &str, _shown: bool) {}
+    /// Whether annotations are coloured by person, and whose are hidden.
+    fn people_view(&self) -> patina_core::people::PeopleView {
+        Default::default()
+    }
+    fn set_people_view(&mut self, _view: patina_core::people::PeopleView) {}
 
     /// Open the generated demo slide.
     fn open_demo(&mut self);
@@ -1266,7 +1275,7 @@ impl Command {
         if let (Some(action), Some(access)) = (self.requires, viewer.project_access()) {
             return access.check(action).err();
         }
-        None
+        viewer.why_not(self.id)
     }
 
     /// Run the command if it is enabled. Returns whether it ran.

@@ -181,6 +181,12 @@ Then `cargo run -p patina-app --features ext-my`.
 - Script it end to end with `patina --automation script.txt` (see
   [docs/testing.md](docs/testing.md)).
 
+## Finish it
+
+A method that works out a result needs more than a command: progress and Cancel,
+results that say a model made them, Undo, runs over many images and more. The list
+is in [docs/new-methods.md](docs/new-methods.md).
+
 ## Show it with a guided demo
 
 A new workflow, or a feature with several steps, comes with guided demos: at

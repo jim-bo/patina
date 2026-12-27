@@ -34,6 +34,7 @@ pub struct Phantom {
     /// Say which way the slices face (Image Orientation); false leaves it
     /// out of the files.
     pub oriented: bool,
+    pub modality: String,
 }
 
 impl Default for Phantom {
@@ -51,6 +52,7 @@ impl Default for Phantom {
             pixel_mm: Some(0.8),
             positions: true,
             oriented: true,
+            modality: "CT".into(),
         }
     }
 }
@@ -108,7 +110,7 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
         s("1.2.826.0.1.3680043.10.1234"),
     );
     put(tags::SERIES_INSTANCE_UID, VR::UI, s(&p.series_uid));
-    put(tags::MODALITY, VR::CS, s("CT"));
+    put(tags::MODALITY, VR::CS, s(&p.modality));
     put(tags::SERIES_DESCRIPTION, VR::LO, s(&p.description));
     put(tags::BODY_PART_EXAMINED, VR::CS, s("CHEST"));
     put(tags::SERIES_NUMBER, VR::IS, s(&p.series_number.to_string()));

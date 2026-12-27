@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use dicom_dictionary_std::{tags, uids};
 use dicom_object::FileDicomObject;
 
-use crate::seg::{self, Edges, Loop, Obj, Placed, Segmentation, Structure, axes, bad, dot};
+use crate::seg::{self, Edges, Loop, Obj, Placed, Segmentation, Structure, axes, bad, depth, dot};
 use crate::{Result, Series, normal, open_bytes};
 
 #[derive(Debug, Clone)]
@@ -163,7 +163,9 @@ impl Contours {
         }
         Ok(Placed {
             description: self.description,
+            maker: String::new(),
             structures: self.structures,
+            depth: depth(series),
             at: edges
                 .iter()
                 .map(|(at, l)| (*at, l.iter().map(covers).sum::<f64>().ceil() as u64))

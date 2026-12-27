@@ -211,6 +211,8 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .phone .actions .find { width: 46px; padding: 0; justify-content: center; }
   /* Notes (parts/Notes.svelte) */
   .notes form { display: grid; gap: 6px; } .notes .who strong, .notes .head strong { flex: 0 1 auto; text-align: left; overflow-wrap: anywhere; }
+  .people { display: grid; gap: 1px; margin: 6px 0 8px; } .people ~ .facts { margin-bottom: 8px; } .people li { font-size: 14px; } .people li span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .people .icon { width: 34px; justify-content: center; padding: 6px 0; }
+  .differ { display: grid; gap: 8px; margin: 6px 0 12px; } .differ select { width: auto; margin-left: 4px; padding: 4px 6px; } .differ .anns .quiet { width: auto; flex: none; padding: 7px 8px; } .differ li > .line { gap: 0; }
   .notes { display: grid; gap: 10px; } .notes ul { display: grid; gap: 8px; margin-top: 6px; }
   .notes .session { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
   .notes .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .notes .who .muted { color: var(--soft); font-size: 13px; }

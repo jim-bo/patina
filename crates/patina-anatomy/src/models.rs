@@ -85,13 +85,24 @@ pub const COARSE: Model = Model {
 };
 
 impl Model {
+    /// Whether the folder `dir` has its weights.
+    pub fn is_in(&self, dir: &Path) -> bool {
+        let (name, size) = self.file;
+        std::fs::metadata(dir.join(name)).is_ok_and(|m| m.len() == size)
+    }
+
+    /// Bytes to download when it has not.
+    pub fn download_size(&self) -> u64 {
+        self.download.size
+    }
+
     /// The file of weights in the folder `dir`, fetched there if it is not
     /// yet. `source` is [`patina_analysis::fetch::DEFAULT_SOURCE`], or a
     /// folder or address that has the authors' file.
     pub fn file(&self, dir: &Path, source: &str, progress: &Progress) -> Result<PathBuf, String> {
         let (name, size) = self.file;
         let path = dir.join(name);
-        if std::fs::metadata(&path).is_ok_and(|m| m.len() == size) {
+        if self.is_in(dir) {
             return Ok(path);
         }
         let d = &self.download;

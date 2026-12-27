@@ -3,6 +3,11 @@
 # never change a published slide, give it a new name.
 
 [[slides]]
+name = "abdomen-ct.zip"
+size = 7180039
+sha256 = "335d2a5536ef12826f0bdad74e398e547d6676810bf0e8cf450ed6d4bc3ad82c"
+
+[[slides]]
 name = "artery-he.ome.tif"
 size = 3317071
 sha256 = "aa69d9588e507d626bad8aadd3ea9c79d154c6c674dfa857725049bca0f05e12"

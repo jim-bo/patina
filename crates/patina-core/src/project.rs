@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::clinical::Table;
+use crate::clinical::{Patient, Table};
 use crate::scans::ScanSet;
 use crate::{MaybeSendSync, PatinaError, Result};
 
@@ -1510,6 +1510,15 @@ pub trait ProjectStore: MaybeSendSync {
     /// The project's tables of patients and samples, the oldest first.
     async fn list_clinical(&self, _project: &ProjectId) -> Result<Vec<Table>> {
         Ok(Vec::new())
+    }
+
+    /// Its patients: of its slides and of every scan it has, with what the
+    /// tables say about them.
+    async fn list_patients(&self, project: &ProjectId) -> Result<Vec<Patient>> {
+        let mut images = self.query_slides(project, &SlideQuery::default()).await?;
+        images.extend(crate::scans::as_images(&self.list_scans(project).await?));
+        let tables = self.list_clinical(project).await?;
+        Ok(crate::clinical::patients(&tables, &images))
     }
 
     /// Add a table, or replace the one with its id. Returns it as stored,

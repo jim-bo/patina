@@ -10,7 +10,7 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use patina_core::{PatinaError, Result};
 
@@ -51,6 +51,15 @@ pub trait ByteSource: Send + Sync {
     /// source has no cache folder.
     fn side_path(&self, _name: &str) -> Option<std::path::PathBuf> {
         None
+    }
+
+    /// The file called `name` in the same folder: a slide's other files,
+    /// where a format spreads it over several. `name` is a bare file name.
+    fn sibling(&self, name: &str) -> Result<Arc<dyn ByteSource>> {
+        Err(PatinaError::Unsupported(format!(
+            "{}: {name}, beside it, can't be read from here",
+            self.location()
+        )))
     }
 }
 
@@ -102,6 +111,11 @@ impl ByteSource for FileSource {
     fn location(&self) -> &str {
         &self.location
     }
+
+    fn sibling(&self, name: &str) -> Result<Arc<dyn ByteSource>> {
+        let path = Path::new(&self.location).with_file_name(name);
+        Ok(Arc::new(FileSource::open(&path)?))
+    }
 }
 
 /// Bytes held in memory; for tests and small files.
@@ -136,6 +150,17 @@ impl ByteSource for MemorySource {
 
     fn location(&self) -> &str {
         &self.name
+    }
+}
+
+/// The address of the file called `name` in the same folder as `url`.
+pub(crate) fn sibling_url(url: &str, name: &str) -> Result<String> {
+    let plain = !name.contains(['/', '\\', '?', '#', '%']) && !url.contains(['?', '#']);
+    match url.rsplit_once('/') {
+        Some((folder, _)) if plain => Ok(format!("{folder}/{name}")),
+        _ => Err(PatinaError::Unsupported(format!(
+            "{url}: {name}, beside it, has no address of its own"
+        ))),
     }
 }
 

@@ -32,6 +32,7 @@ ORDER = [
     ("Registration", "H&E and multiplex immunofluorescence of one section, brought into the same position", ["alignment", "alignment-refused", "alignment-bent"]),
     ("Slide QC", "Tissue area and artefacts: is the slide adequate to read?", ["slide-qc-good", "slide-qc-damaged", "slide-qc-sort"]),
     ("PHI review", "Protected health information (PHI), found and removed before a slide is shared", ["phi-review-clean", "phi-review-writing"]),
+    ("Scans", "Anatomy outlined by a model on a CT, and a CT it must refuse", ["anatomy", "anatomy-refused"]),
 ]
 # Shown under a demo, for what its own text doesn't say.
 NOTES = {"slide-qc-sort": "This workflow is still being tested, so the app offers it only as a demo for now."}

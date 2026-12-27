@@ -55,6 +55,10 @@ pub fn browser(
     if !Tab::of(p).contains(&p.ui.tab) {
         p.ui.tab = Tab::Slides;
     }
+    let patients = matches!(p.ui.tab, Tab::Summary | Tab::Patients);
+    if !p.library_view {
+        crate::patients_ui::ready(p, patients);
+    }
     if p.ui.tab != Tab::Slides {
         egui::CentralPanel::default().show(ui, |ui| {
             crate::project_tabs::page(ui, p, data, progress, pending);
@@ -80,6 +84,9 @@ pub fn browser(
             egui::ScrollArea::vertical().show(ui, |ui| details(ui, p, pending));
         });
     egui::CentralPanel::default().show(ui, |ui| {
+        if !p.ui.patients.who.everyone() {
+            crate::patients_ui::filter_line(ui, &mut p.ui.patients);
+        }
         filter_bar(ui, p);
         ui.separator();
         if p.slides.is_empty() {
@@ -736,7 +743,7 @@ fn slide_grid(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     }
 }
 
-fn paint_card(
+pub(crate) fn paint_card(
     ui: &Ui,
     p: &mut Session,
     ctx: &egui::Context,

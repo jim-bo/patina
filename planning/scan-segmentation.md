@@ -4,8 +4,8 @@
 tumours, with its own Rust code and models that anyone can use. The outlines
 are for research, and Patina says that a model drew them.
 
-**Status, 2026-12-27:** the first step is built. `patina anatomy` outlines 117
-structures on a CT series and saves them as a DICOM Segmentation. The
+**Status, 2026-12-27:** the Mac app outlines 117 structures on the open CT series
+and lists their volumes, and `patina anatomy` does so from the command line. The
 [manual page](../docs/anatomy.md) says how to use it and how close it is to the
 original tool.
 
@@ -22,18 +22,20 @@ original tool.
 1. **Done: the engine, on the processor.** Both networks (1.5 mm and 3 mm), run
    from the command line. On ten public CT series at most 0.004% of voxels differ
    from the original.
-2. **Next: graphics cards.** Patina's own code and the Burn library, compared on
+2. **In progress: graphics cards.** Patina's own code and the Burn library, compared on
    an NVIDIA card first and an Apple one later.
+3. **Done: "Outline anatomy" in the Mac app**, with volumes, undo, and the same for
+   agents.
+4. **Next: servers, clusters and the browser**, for one scan and for many.
+5. Measure the features of any outline and put them in the tables of patients.
+6. A workflow over a whole study, in which a person checks the outlines.
+
+Steps 3 to 6 follow the list in [Adding a method](../docs/new-methods.md).
 
 ## Not agreed
 
 Proposed next steps, in this order. Each needs the owner's yes first.
 
-3. Measure the accuracy against the outlines people drew on TotalSegmentator's
+7. Measure the accuracy against the outlines people drew on TotalSegmentator's
    test scans.
-4. "Outline anatomy" in the app: a list of structures with volumes, undo, and
-   the same for agents.
-5. Run it on a server and on Slurm clusters.
-6. Use the outlines for tumour and organ features in
-   [cohort studies](../docs/cohorts.md).
-7. MRI, and tumours and nodules.
+8. MRI, and tumours and nodules.

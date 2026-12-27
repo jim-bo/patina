@@ -13,7 +13,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use patina_core::clinical::Table;
+use patina_core::clinical::{Patient, Table};
 use patina_core::project::{
     AnnotationSet, Dataset, DatasetId, DetectionPart, DisplaySettings, NewSlide, ProjectId,
     ProjectInfo, ProjectStore, Restored, Slide, SlideId, SlideQuery, SlideRef, SlideUpdate, Tag,
@@ -1314,6 +1314,22 @@ impl ProjectStore for ServerStore {
     async fn list_clinical(&self, project: &ProjectId) -> Result<Vec<Table>> {
         self.req_a("GET", &format!("{}/clinical", Self::p(project)), None)
             .await
+    }
+
+    /// The server knows the scans in its own archive too.
+    async fn list_patients(&self, project: &ProjectId) -> Result<Vec<Patient>> {
+        #[derive(serde::Deserialize)]
+        struct Found {
+            shown: Vec<Patient>,
+        }
+        let found: Found = self
+            .req_a(
+                "POST",
+                &format!("{}/patient-data/find", Self::p(project)),
+                Some(serde_json::json!({ "limit": u32::MAX })),
+            )
+            .await?;
+        Ok(found.shown)
     }
 
     async fn save_clinical(&self, project: &ProjectId, table: &Table) -> Result<Table> {

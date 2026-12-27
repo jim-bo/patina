@@ -1,0 +1,1254 @@
+//! A project's patients: the Summary tab with a chart for each shared field
+//! and how long patients lived, the Patients tab, and a page for each
+//! patient. One filter goes across them and the Slides tab.
+//!
+//! The numbers are worked out by [`patina_core::clinical_stats`], as they
+//! are for the browser and for agents (`clinical.summary`).
+
+use std::collections::HashSet;
+
+use egui::{Align, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
+use patina_api::json;
+use patina_core::Action;
+use patina_core::clinical::{Patient, Table, Value};
+use patina_core::clinical_stats::{self, Ask, Chart, Count, Curve, GROUP, Summary, Survival, Who};
+use patina_core::project::SlideId;
+use patina_core::scans::ScanSet;
+
+use crate::annotate::Edit;
+use crate::loader::block_on;
+use crate::project::Session;
+use crate::theme::tokens;
+
+/// Patients who fit, everyone, and what a filter on the same field leaves
+/// out.
+const FIT: Color32 = Color32::from_rgb(0x00, 0xa8, 0x88);
+const ALL: Color32 = Color32::from_rgb(0x59, 0x60, 0x6b);
+const OFF: Color32 = Color32::from_rgb(0x85, 0x8d, 0x99);
+const REST: Color32 = Color32::from_rgb(0xa8, 0xad, 0xb5);
+/// Curves. Purple is an AI's (rule AI-1 in docs/design.md), so it is not
+/// here.
+const HUES: [Color32; 5] = [
+    Color32::from_rgb(0x33, 0x8c, 0xed),
+    Color32::from_rgb(0xe7, 0x66, 0x24),
+    FIT,
+    Color32::from_rgb(0xd2, 0x8e, 0x05),
+    Color32::from_rgb(0xd5, 0x51, 0x81),
+];
+const TIME: &str = "survival-days";
+/// The narrowest card, and the space between two.
+const CARD: f32 = 280.0;
+const GAP: f32 = 12.0;
+const ROW: f32 = 26.0;
+/// A curve's place in the legend.
+const KEY: egui::Vec2 = vec2(190.0, 48.0);
+
+struct Data {
+    patients: Vec<Patient>,
+    tables: Vec<Table>,
+    scans: Vec<ScanSet>,
+}
+
+/// What the patient tabs show, and of whom.
+#[derive(Default)]
+pub struct PatientsUi {
+    pub who: Who,
+    ask: Ask,
+    sort: String,
+    down: bool,
+    /// The study and name of the patient whose page is open.
+    open: Option<(String, String)>,
+    /// `None`: to be read, or read again.
+    data: Option<Result<Data, String>>,
+    /// What `sum`, `list` and `fit` answer.
+    asked: Option<(Who, Ask, String, bool)>,
+    sum: Option<Summary>,
+    list: Vec<Patient>,
+    fit: HashSet<SlideId>,
+}
+
+impl PatientsUi {
+    /// The project changed: read its patients again when they are next
+    /// needed.
+    pub fn stale(&mut self) {
+        self.data = None;
+    }
+
+    /// Whether the filter leaves a slide in the Slides tab.
+    pub fn shows(&self, slide: &str) -> bool {
+        self.who.everyone() || self.asked.is_none() || self.fit.contains(slide)
+    }
+}
+
+fn read(p: &Session) -> Result<Data, String> {
+    let get = async {
+        Ok(Data {
+            patients: p.store.list_patients(&p.id).await?,
+            tables: p.store.list_clinical(&p.id).await?,
+            scans: p.store.list_scans(&p.id).await?,
+        })
+    };
+    block_on(get).map_err(|e: patina_core::PatinaError| e.to_string())
+}
+
+/// Read the patients and count them, if anything changed. `shown`: a patient
+/// tab is in front.
+pub fn ready(p: &mut Session, shown: bool) {
+    if !shown && p.ui.patients.who.everyone() && p.ui.patients.asked.is_none() {
+        return;
+    }
+    if p.ui.patients.data.is_none() {
+        let data = read(p);
+        p.ui.patients.data = Some(data);
+        p.ui.patients.asked = None;
+    }
+    let u = &mut p.ui.patients;
+    let Some(Ok(d)) = &u.data else {
+        return;
+    };
+    let now = (u.who.clone(), u.ask.clone(), u.sort.clone(), u.down);
+    if u.asked.as_ref() == Some(&now) {
+        return;
+    }
+    let sum = clinical_stats::summary(&d.patients, &u.who, &u.ask);
+    u.sum = Some(sum);
+    u.list = clinical_stats::find(d.patients.clone(), &u.who, &u.sort, u.down);
+    u.fit = u.list.iter().flat_map(|p| p.slides.clone()).collect();
+    u.asked = Some(now);
+    p.apply_query();
+}
+
+// ---- words ----
+
+fn many(n: usize, one: &str) -> String {
+    format!("{} {one}{}", grouped(n), if n == 1 { "" } else { "s" })
+}
+
+/// 12345 as 12,345.
+fn grouped(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn num(n: f64) -> String {
+    let k = if n.abs() < 10.0 { 100.0 } else { 10.0 };
+    ((n * k).round() / k).to_string()
+}
+
+fn range(from: f64, to: f64, unit: &str) -> String {
+    let text = format!("{} to under {} {unit}", num(from), num(to));
+    text.trim_end().to_owned()
+}
+
+fn images(slides: usize, scans: usize) -> String {
+    let both = [(scans, "scan"), (slides, "slide")];
+    let said: Vec<String> = both
+        .into_iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, what)| many(n, what))
+        .collect();
+    said.join(" and ")
+}
+
+/// A filter in words: "Stage group: Stage I, Stage II".
+fn in_words(f: &clinical_stats::Filter, sum: &Summary) -> String {
+    let chart = sum.charts.iter().find(|c| c.field == f.field);
+    let label = |v: &String| {
+        let bar = chart.and_then(|c| c.bars.iter().find(|b| b.value == *v));
+        bar.map_or_else(|| v.clone(), |b| b.label.clone())
+    };
+    let mut parts: Vec<String> = f.any.iter().map(label).collect();
+    if let (Some(a), Some(b)) = (f.from, f.to) {
+        parts.push(range(a, b, chart.map_or("", |c| &c.unit)));
+    }
+    if f.missing {
+        parts.push("not stated".into());
+    }
+    let name = chart.map_or(f.field.as_str(), |c| &c.label);
+    format!("{name}: {}", parts.join(", "))
+}
+
+// ---- the filter ----
+
+/// Whom the project shows: how many patients, and each filter with a way to
+/// drop it.
+pub fn filter_line(ui: &mut Ui, u: &mut PatientsUi) {
+    let Some(sum) = &u.sum else {
+        return;
+    };
+    let mut drop = None;
+    let mut clear = false;
+    ui.horizontal_wrapped(|ui| {
+        let Count { all, fit } = sum.patients;
+        let everyone = u.who.everyone();
+        let text = if everyone {
+            many(all, "patient")
+        } else {
+            format!("{} of {}", grouped(fit), many(all, "patient"))
+        };
+        ui.label(RichText::new(text).size(15.0).strong());
+        for f in &u.who.filters {
+            let words = in_words(f, sum);
+            if ui
+                .add(egui::Button::selectable(true, format!("{words}  ×")))
+                .on_hover_text("Drop this filter")
+                .accessible_name(format!("Drop the filter {words}"))
+                .clicked()
+            {
+                drop = Some(f.field.clone());
+            }
+        }
+        if !u.who.text.trim().is_empty() {
+            ui.weak(format!("Name has “{}”", u.who.text.trim()));
+        }
+        if !everyone && ui.button("Show all patients").clicked() {
+            clear = true;
+        }
+    });
+    if let Some(f) = drop {
+        u.who.drop_filter(&f);
+    }
+    if clear {
+        u.who = Who::default();
+    }
+}
+
+// ---- adding data ----
+
+fn add_buttons(ui: &mut Ui, p: &Session, pending: &mut Vec<Edit>) {
+    let why = p.check(Action::Organise).err();
+    let mut button = |ui: &mut Ui, text: &str, command: &'static str| {
+        let b = ui.add_enabled(why.is_none(), egui::Button::new(text));
+        if b.on_disabled_hover_text(why.as_deref().unwrap_or_default())
+            .clicked()
+        {
+            pending.push((command, json!({})));
+        }
+    };
+    if !cfg!(target_arch = "wasm32") {
+        button(ui, "Import patient data…", "clinical.import");
+        if !patina_core::clinical_import::published_for(&p.slides).is_empty() {
+            button(ui, "Add published patient data…", "clinical.add-published");
+        }
+    }
+}
+
+/// `false` when there is nothing to show but what is said here.
+fn has_data(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) -> bool {
+    let mut again = false;
+    match &p.ui.patients.data {
+        Some(Ok(d)) if !d.tables.is_empty() => return true,
+        Some(Err(e)) => {
+            ui.colored_label(tokens::ERROR, e);
+            again = ui.button("Try again").clicked();
+        }
+        _ => {
+            ui.heading("No patient data yet");
+            ui.label("This project knows which images it has, and nothing else about its patients. With a table of their age, stage or follow-up you can count them, compare survival, and go from any number to the images.");
+            ui.add_space(8.0);
+            ui.horizontal(|ui| add_buttons(ui, p, pending));
+        }
+    }
+    if again {
+        p.ui.patients.stale();
+    }
+    false
+}
+
+/// The tables the values come from.
+fn sources(ui: &mut Ui, p: &Session, d: &Data, pending: &mut Vec<Edit>) {
+    let why = p.check(Action::Organise).err();
+    egui::CollapsingHeader::new(format!(
+        "Where the values come from ({})",
+        many(d.tables.len(), "table")
+    ))
+    .id_salt("patient-tables")
+    .show(ui, |ui| {
+        for t in &d.tables {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(&t.name);
+                ui.weak(many(t.rows.len(), "row"));
+                origin(ui, &t.origin);
+                if ui
+                    .add_enabled(why.is_none(), egui::Button::new("Remove").small())
+                    .on_hover_text("The slides stay. You can undo this.")
+                    .on_disabled_hover_text(why.as_deref().unwrap_or_default())
+                    .accessible_name(format!("Remove {}", t.name))
+                    .clicked()
+                {
+                    pending.push(("clinical.remove", json!({ "table": t.id })));
+                }
+            });
+        }
+        ui.add_space(6.0);
+        ui.horizontal(|ui| add_buttons(ui, p, pending));
+    });
+}
+
+fn origin(ui: &mut Ui, o: &patina_core::clinical::Origin) {
+    ui.weak(if o.licence.is_empty() {
+        "Licence not stated"
+    } else {
+        &o.licence
+    });
+    if o.page.starts_with("https://") || o.page.starts_with("http://") {
+        ui.hyperlink_to("Source", &o.page);
+    }
+    if !o.citation.is_empty() {
+        ui.weak(format!("Cite: {}", o.citation));
+    }
+}
+
+// ---- Summary ----
+
+pub fn summary(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+    if !has_data(ui, p, pending) {
+        return;
+    }
+    filter_line(ui, &mut p.ui.patients);
+    ui.add_space(8.0);
+    let u = &mut p.ui.patients;
+    let Some(sum) = &u.sum else {
+        return;
+    };
+    let (who, ask) = (&mut u.who, &mut u.ask);
+    cards(ui, sum, |ui, card| match card {
+        Card::Field(c) => field(ui, c, who),
+        Card::Survival(s) => survival(ui, s, sum, who, ask),
+    });
+    ui.weak(format!(
+        "Grey is all {}; green is the patients you are looking at, with {}. Click a bar to filter by it. Values come from the project's tables and were matched to shared fields by a program or a person; no pathologist or radiologist has checked the matching.",
+        many(sum.patients.all, "patient"),
+        match images(sum.slides.fit, sum.scans.fit) {
+            s if s.is_empty() => "no images".to_owned(),
+            s => s,
+        },
+    ));
+    ui.add_space(8.0);
+    if let Some(Ok(d)) = &p.ui.patients.data {
+        sources(ui, p, d, pending);
+    }
+}
+
+enum Card<'a> {
+    Field(&'a Chart),
+    Survival(&'a Survival),
+}
+
+/// Lay the cards out in columns, each where there is room first. A plot of
+/// time takes two columns.
+fn cards(ui: &mut Ui, sum: &Summary, mut draw: impl FnMut(&mut Ui, Card<'_>)) {
+    // Clear of the scroll bar.
+    let width = ui.available_width() - 8.0;
+    let n = (((width + GAP) / (CARD + GAP)).floor() as usize).clamp(1, 4);
+    let one = (width - GAP * (n - 1) as f32) / n as f32;
+    let mut all: Vec<Card> = sum
+        .charts
+        .iter()
+        .filter(|c| c.field != TIME)
+        .map(Card::Field)
+        .collect();
+    if let Some(s) = &sum.survival {
+        all.insert(n.min(all.len()), Card::Survival(s));
+    }
+    let origin = ui.cursor().min;
+    let mut bottom = vec![0.0f32; n];
+    for card in all {
+        let span = match card {
+            Card::Survival(_) => n.min(2),
+            _ => 1,
+        };
+        let top = |i: usize| bottom[i..i + span].iter().copied().fold(0.0, f32::max);
+        let at = (0..=n - span)
+            .min_by(|a, b| top(*a).total_cmp(&top(*b)))
+            .unwrap_or(0);
+        let y = top(at);
+        let min = origin + vec2(at as f32 * (one + GAP), y);
+        let w = one * span as f32 + GAP * (span - 1) as f32;
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt((at, y as i32))
+                .max_rect(Rect::from_min_size(min, vec2(w, f32::INFINITY)))
+                .layout(egui::Layout::top_down(Align::Min)),
+        );
+        let drawn = egui::Frame::new()
+            .fill(tokens::BG_RAISED)
+            .stroke(Stroke::new(1.0, tokens::BORDER))
+            .corner_radius(tokens::RADIUS_CARD)
+            .inner_margin(12.0)
+            .show(&mut child, |ui| {
+                ui.set_width(w - 26.0);
+                draw(ui, card);
+            });
+        let end = y + drawn.response.rect.height() + GAP;
+        bottom[at..at + span].fill(end);
+    }
+    ui.allocate_space(vec2(width, bottom.into_iter().fold(0.0, f32::max)));
+}
+
+fn title(ui: &mut Ui, text: &str) -> egui::Response {
+    ui.label(RichText::new(text).size(14.5).strong())
+}
+
+fn counted(c: Count, everyone: bool) -> String {
+    if everyone {
+        many(c.all, "patient")
+    } else {
+        format!("{} of {}", grouped(c.fit), many(c.all, "patient"))
+    }
+}
+
+/// How many patients have each value of one field.
+fn field(ui: &mut Ui, c: &Chart, who: &mut Who) {
+    title(ui, &c.label).on_hover_text(&c.about);
+    let on = who.on(&c.field).cloned();
+    let everyone = who.everyone();
+    let without = on.as_ref().is_some_and(|f| f.missing);
+    if c.bins.is_empty() {
+        let bars = c.bars.iter().map(|b| b.count.all);
+        let most = bars.chain([c.missing.all]).max().unwrap_or(1).max(1);
+        for b in &c.bars {
+            let picked = on.as_ref().is_some_and(|f| f.any.contains(&b.value));
+            if bar(
+                ui,
+                &b.label,
+                b.count,
+                most,
+                (on.is_none() || picked, picked),
+                everyone,
+            ) {
+                who.toggle(&c.field, &b.value);
+            }
+        }
+        if c.missing.all > 0
+            && bar(
+                ui,
+                "Not stated",
+                c.missing,
+                most,
+                (on.is_none() || without, without),
+                everyone,
+            )
+        {
+            who.toggle_missing(&c.field);
+        }
+        if c.more > 0 {
+            ui.weak(format!("And {}", many(c.more, "rarer value")));
+        }
+    } else {
+        histogram(ui, c, who, on.as_ref(), everyone);
+        if c.missing.all > 0
+            && ui
+                .add(egui::Button::selectable(
+                    without,
+                    format!("Not stated: {}", counted(c.missing, everyone)),
+                ))
+                .clicked()
+        {
+            who.toggle_missing(&c.field);
+        }
+    }
+    if !c.details.is_empty() {
+        ui.weak(format!(
+            "Stated in different ways: {}",
+            c.details.join(", ")
+        ))
+        .on_hover_text("These may not be comparable with each other");
+    }
+}
+
+/// One value: its name, a bar, and how many. `(on, picked)`: whether the
+/// filter leaves it in, and whether it is chosen itself.
+fn bar(
+    ui: &mut Ui,
+    label: &str,
+    c: Count,
+    most: usize,
+    (on, picked): (bool, bool),
+    everyone: bool,
+) -> bool {
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+    let said = format!("{label}: {}", counted(c, everyone));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &said));
+    let painter = ui.painter_at(rect);
+    let row = rect.shrink2(vec2(0.0, 1.0));
+    if picked {
+        painter.rect_filled(row, 5.0, tokens::ACCENT_BG);
+    } else if r.hovered() || r.has_focus() {
+        painter.rect_filled(row, 5.0, tokens::CONTROL);
+    }
+    let ink = if on { tokens::TEXT } else { tokens::TEXT_WEAK };
+    let font = FontId::proportional(13.0);
+    let name = row.shrink2(vec2(6.0, 0.0));
+    let left = rect.left() + rect.width() * 0.42;
+    let right = rect.right() - 46.0;
+    let galley = {
+        let mut job = egui::text::LayoutJob::simple_singleline(label.to_owned(), font.clone(), ink);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(left - name.left() - 6.0);
+        ui.fonts_mut(|f| f.layout_job(job))
+    };
+    painter.galley(
+        pos2(name.left(), row.center().y - galley.size().y / 2.0),
+        galley,
+        ink,
+    );
+    let part = |n: usize| {
+        let x = left + (right - left) * n as f32 / most as f32;
+        Rect::from_min_max(
+            pos2(left, row.center().y - 5.5),
+            pos2(x, row.center().y + 5.5),
+        )
+    };
+    painter.rect_filled(part(c.all), 2.0, ALL);
+    painter.rect_filled(part(c.fit), 2.0, if on { FIT } else { OFF });
+    painter.text(
+        pos2(row.right() - 6.0, row.center().y),
+        Align2::RIGHT_CENTER,
+        grouped(c.fit),
+        font,
+        ink,
+    );
+    r.on_hover_text(said).clicked()
+}
+
+fn histogram(
+    ui: &mut Ui,
+    c: &Chart,
+    who: &mut Who,
+    on: Option<&clinical_stats::Filter>,
+    everyone: bool,
+) {
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 128.0), Sense::hover());
+    let plot = Rect::from_min_max(rect.min, pos2(rect.right(), rect.bottom() - 18.0));
+    let most = c.bins.iter().map(|b| b.count.all).max().unwrap_or(1).max(1) as f32;
+    let one = plot.width() / c.bins.len() as f32;
+    let every = c.bins.len().div_ceil(5);
+    let small = FontId::proportional(11.5);
+    let ranged = on.and_then(|f| f.from.zip(f.to));
+    for (i, b) in c.bins.iter().enumerate() {
+        let x = plot.left() + one * i as f32;
+        let cell = Rect::from_min_max(pos2(x, plot.top()), pos2(x + one, plot.bottom()));
+        let r = ui.interact(cell, ui.scope_id().with((&c.field, i)), Sense::click());
+        let picked = ranged.is_some_and(|(from, to)| b.from >= from && b.to <= to);
+        let said = format!(
+            "{}: {}",
+            range(b.from, b.to, &c.unit),
+            counted(b.count, everyone)
+        );
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &said));
+        let painter = ui.painter();
+        if r.hovered() || r.has_focus() {
+            painter.rect_filled(cell, 3.0, tokens::CONTROL);
+        }
+        let part = |n: usize| {
+            let top = plot.bottom() - plot.height() * n as f32 / most;
+            Rect::from_min_max(pos2(x + 1.0, top), pos2(x + one - 1.0, plot.bottom()))
+        };
+        painter.rect_filled(part(b.count.all), 2.0, ALL);
+        painter.rect_filled(
+            part(b.count.fit),
+            2.0,
+            if on.is_none() || picked { FIT } else { OFF },
+        );
+        if i % every == 0 {
+            painter.text(
+                pos2(x, plot.bottom() + 3.0),
+                Align2::LEFT_TOP,
+                num(b.from),
+                small.clone(),
+                tokens::TEXT_WEAK,
+            );
+        }
+        if r.on_hover_text(said).clicked() {
+            who.toggle_bin(&c.field, b.from, b.to);
+        }
+    }
+    ui.painter().hline(
+        plot.x_range(),
+        plot.bottom(),
+        Stroke::new(1.0, tokens::BORDER),
+    );
+    if !c.unit.is_empty() {
+        ui.weak(&c.unit);
+    }
+}
+
+// ---- survival ----
+
+/// The share alive on a day, or `None` when nobody was followed so long.
+fn alive(c: &Curve, day: f64) -> Option<f64> {
+    if c.steps.last().is_none_or(|s| day > s.0) {
+        return None;
+    }
+    c.steps.iter().rfind(|s| s.0 <= day).map(|s| s.1)
+}
+
+fn followed(c: &Curve, day: f64) -> usize {
+    let past = |all: &[f64]| all.iter().filter(|d| **d >= day).count();
+    past(&c.died) + past(&c.censored)
+}
+
+/// A value keeps its colour while the filter changes who is counted.
+fn colours(s: &Survival, sum: &Summary) -> Vec<Color32> {
+    if s.by.is_empty() {
+        return vec![FIT];
+    }
+    if s.by == GROUP {
+        let of = |c: &Curve| {
+            if c.label == "Everyone else" {
+                REST
+            } else {
+                FIT
+            }
+        };
+        return s.curves.iter().map(of).collect();
+    }
+    let chart = sum.charts.iter().find(|c| c.field == s.by);
+    let own: Option<Vec<usize>> = s
+        .curves
+        .iter()
+        .map(|c| {
+            let at = chart?.bars.iter().position(|b| b.value == c.value)?;
+            (at < HUES.len()).then_some(at)
+        })
+        .collect();
+    let own = own.unwrap_or_else(|| (0..s.curves.len()).collect());
+    own.into_iter().map(|i| HUES[i % HUES.len()]).collect()
+}
+
+fn survival(ui: &mut Ui, s: &Survival, sum: &Summary, who: &Who, ask: &mut Ask) {
+    ui.horizontal_wrapped(|ui| {
+        title(ui, "Overall survival");
+        ui.add_space(12.0);
+        ui.weak("Compare by");
+        let group = "These patients and everyone else";
+        let now = match s.by.as_str() {
+            "" => "Nothing, all together",
+            GROUP => group,
+            by => s.choices.iter().find(|c| c.0 == by).map_or(by, |c| &c.1),
+        };
+        egui::ComboBox::from_id_salt("survival-by")
+            .selected_text(now)
+            .width(180.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut ask.by, String::new(), "Nothing, all together");
+                ui.add_enabled_ui(!who.everyone() || ask.by == GROUP, |ui| {
+                    ui.selectable_value(&mut ask.by, GROUP.into(), group)
+                        .on_disabled_hover_text("Choose some patients first");
+                });
+                for (id, label) in &s.choices {
+                    ui.selectable_value(&mut ask.by, id.clone(), label);
+                }
+            })
+            .response
+            .accessible_name("Compare by");
+    });
+    if s.curves.is_empty() {
+        ui.weak("None of these patients has both a follow-up time and a vital status.");
+        return;
+    }
+    let colour = colours(s, sum);
+    let legend = ui.cursor();
+    // The legend says how many are alive where the pointer is, so it is
+    // drawn once the pointer's day is known.
+    let across = (legend.width() / KEY.x).max(1.0) as usize;
+    let height = KEY.y * s.curves.len().div_ceil(across) as f32;
+    ui.add_space(height);
+    let last = s
+        .curves
+        .iter()
+        .filter_map(|c| c.steps.last())
+        .map(|s| s.0)
+        .fold(1.0, f64::max);
+    let (days, one, name) = if last > 3.0 * 365.25 {
+        (365.25, "year", "years")
+    } else {
+        (30.4375, "month", "months")
+    };
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 220.0), Sense::hover());
+    let ends: Vec<String> = s
+        .curves
+        .iter()
+        .map(|c| {
+            format!(
+                "{}, {:.0}% alive at the end",
+                c.label,
+                100.0 * c.steps[c.steps.len() - 1].1
+            )
+        })
+        .collect();
+    r.widget_info(|| {
+        let text = format!(
+            "Share of patients alive over {:.1} {name}: {}",
+            last / days,
+            ends.join("; ")
+        );
+        egui::WidgetInfo::labeled(egui::Role::Image, true, text)
+    });
+    let plot = Rect::from_min_max(rect.min + vec2(40.0, 6.0), rect.max - vec2(10.0, 22.0));
+    let x = |day: f64| plot.left() + plot.width() * (day / last) as f32;
+    let y = |share: f64| plot.bottom() - plot.height() * share as f32;
+    let painter = ui.painter();
+    let small = FontId::proportional(11.5);
+    for q in 0..=4 {
+        let share = f64::from(q) / 4.0;
+        painter.hline(plot.x_range(), y(share), Stroke::new(1.0, tokens::BORDER));
+        painter.text(
+            pos2(plot.left() - 6.0, y(share)),
+            Align2::RIGHT_CENTER,
+            format!("{}%", q * 25),
+            small.clone(),
+            tokens::TEXT_WEAK,
+        );
+    }
+    let room = if plot.width() < 380.0 { 5.0 } else { 8.0 };
+    let step = [1.0, 2.0, 3.0, 5.0, 6.0, 10.0, 12.0, 20.0]
+        .into_iter()
+        .find(|k| last / days / k <= room)
+        .unwrap_or(30.0);
+    let ticks: Vec<f64> = (0..=(last / days / step).floor() as usize)
+        .map(|i| i as f64 * step)
+        .collect();
+    for t in &ticks {
+        painter.text(
+            pos2(x(t * days), plot.bottom() + 4.0),
+            Align2::CENTER_TOP,
+            num(*t),
+            small.clone(),
+            tokens::TEXT_WEAK,
+        );
+    }
+    let mut ticked = false;
+    for (c, colour) in s.curves.iter().zip(&colour) {
+        let line = Stroke::new(1.8, *colour);
+        let mut points = Vec::new();
+        let mut share = 1.0;
+        for (day, to) in &c.steps {
+            points.push(pos2(x(*day), y(share)));
+            points.push(pos2(x(*day), y(*to)));
+            share = *to;
+        }
+        painter.line(points, line);
+        // Where someone was followed no further, unless it hides the line.
+        if c.censored.len() <= 150 {
+            for day in &c.censored {
+                let at = y(alive(c, *day).unwrap_or(share));
+                painter.vline(x(*day), at - 4.0..=at + 4.0, Stroke::new(1.2, *colour));
+                ticked = true;
+            }
+        }
+    }
+    let when = r
+        .hover_pos()
+        .map(|p| (f64::from((p.x - plot.left()) / plot.width()) * last).clamp(0.0, last));
+    if let Some(day) = when {
+        painter.vline(x(day), plot.y_range(), Stroke::new(1.0, tokens::TEXT_WEAK));
+    }
+    for (i, (c, colour)) in s.curves.iter().zip(&colour).enumerate() {
+        let at = legend.min + KEY * vec2((i % across) as f32, (i / across) as f32);
+        let mut ui = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt(("curve", i))
+                .max_rect(Rect::from_min_size(at, KEY - vec2(8.0, 0.0))),
+        );
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.horizontal(|ui| {
+            let (dash, _) = ui.allocate_exact_size(vec2(14.0, 3.0), Sense::hover());
+            ui.painter().rect_filled(dash, 1.0, *colour);
+            ui.add(egui::Label::new(&c.label).truncate());
+        });
+        let text = match when.map(|day| alive(c, day)) {
+            Some(Some(a)) => format!("{:.0}% alive", 100.0 * a),
+            Some(None) => "nobody followed this long".into(),
+            None => format!(
+                "{}, {}",
+                many(c.patients, "patient"),
+                many(c.deaths, "death")
+            ),
+        };
+        let text = RichText::new(text).small().color(tokens::TEXT_SECONDARY);
+        ui.label(text);
+    }
+    ui.weak(match when {
+        Some(day) => format!("At {:.1} {name}", day / days),
+        None => format!(
+            "{}{} of follow-up.{}",
+            name[..1].to_uppercase(),
+            &name[1..],
+            if ticked {
+                " A tick is a patient whose follow-up ended there, alive."
+            } else {
+                ""
+            }
+        ),
+    });
+    egui::ScrollArea::horizontal()
+        .id_salt("followed")
+        .show(ui, |ui| {
+            egui::Grid::new("still-followed")
+                .spacing([16.0, 3.0])
+                .show(ui, |ui| {
+                    ui.weak(format!("Still followed at {one}"));
+                    for t in &ticks {
+                        ui.weak(num(*t));
+                    }
+                    ui.end_row();
+                    for c in &s.curves {
+                        ui.label(&c.label);
+                        for t in &ticks {
+                            ui.label(followed(c, t * days).to_string());
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
+    let mut notes = Vec::new();
+    if let Some(p) = s.p {
+        notes.push(if p < 0.001 {
+            "Log-rank p < 0.001.".to_owned()
+        } else {
+            format!("Log-rank p = {:.*}.", if p < 0.1 { 3 } else { 2 }, p)
+        });
+    }
+    notes.push("Kaplan-Meier estimate, not adjusted for age, treatment or anything else.".into());
+    if s.curves.iter().any(|c| c.patients < 10) {
+        notes.push("Groups of fewer than 10 patients say little.".into());
+    }
+    if s.no_group > 0 {
+        notes.push(format!(
+            "Not in a curve: {} whose value is not stated, is one of several, or is a rare one.",
+            many(s.no_group, "patient")
+        ));
+    }
+    if s.unknown > 0 {
+        notes.push(format!(
+            "Without a follow-up time or vital status: {}.",
+            many(s.unknown, "patient")
+        ));
+    }
+    ui.weak(notes.join(" "));
+}
+
+// ---- Patients ----
+
+pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+    if !has_data(ui, p, pending) {
+        return;
+    }
+    if let Some((study, id)) = p.ui.patients.open.clone() {
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| patient(ui, p, &study, &id, pending));
+        return;
+    }
+    filter_line(ui, &mut p.ui.patients);
+    let u = &mut p.ui.patients;
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut u.who.text)
+                .hint_text("Find a patient by name")
+                .desired_width(220.0),
+        )
+        .accessible_name("Find a patient by name");
+    });
+    ui.add_space(6.0);
+    let Some(sum) = &u.sum else {
+        return;
+    };
+    if u.list.is_empty() {
+        ui.weak("No patient fits.");
+        return;
+    }
+    let several = u.list.iter().any(|p| p.study != u.list[0].study);
+    // Each column: the field, its heading, how wide, whether it is numbers.
+    let mut columns: Vec<(&str, String, f32, bool)> = vec![("", "Patient".into(), 150.0, false)];
+    if several {
+        columns.push(("study", "Study".into(), 120.0, false));
+    }
+    columns.push(("images", "Images".into(), 130.0, false));
+    for c in &sum.charts {
+        let number = !c.bins.is_empty();
+        let name = if c.unit.is_empty() || !number {
+            c.label.clone()
+        } else {
+            format!("{} ({})", c.label, c.unit)
+        };
+        let wide = (name.chars().count() as f32 * 7.6 + 26.0).clamp(80.0, 260.0);
+        columns.push((
+            &c.field,
+            name,
+            wide.max(if number { 80.0 } else { 120.0 }),
+            number,
+        ));
+    }
+    let total: f32 = columns.iter().map(|c| c.2).sum();
+    let mut open = None;
+    egui::ScrollArea::horizontal()
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            ui.set_width(total.max(ui.available_width()));
+            let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
+            let mut x = head.left();
+            for (id, name, wide, number) in &columns {
+                let cell = Rect::from_min_size(pos2(x, head.top()), vec2(*wide, ROW))
+                    .shrink2(vec2(6.0, 0.0));
+                x += wide;
+                if ["study", "images"].contains(id) {
+                    put(
+                        ui,
+                        cell,
+                        *number,
+                        egui::Label::new(RichText::new(name).strong()),
+                    );
+                    continue;
+                }
+                let now = u.sort == *id;
+                let arrow = match (now, u.down) {
+                    (false, _) => "",
+                    (_, true) => " ↓",
+                    _ => " ↑",
+                };
+                let text = RichText::new(format!("{name}{arrow}")).strong();
+                let label = egui::Label::new(text).truncate().sense(Sense::click());
+                let r = put(ui, cell, *number, label).on_hover_text("Sort by this");
+                if r.clicked() {
+                    u.down = now && !u.down;
+                    u.sort = (*id).to_owned();
+                }
+            }
+            ui.separator();
+            ui.spacing_mut().item_spacing.y = 0.0;
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .max_height(ui.available_height() - 26.0)
+                .show_rows(ui, ROW, u.list.len(), |ui, rows| {
+                    for i in rows {
+                        let one = &u.list[i];
+                        let (row, _) =
+                            ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
+                        if i % 2 == 1 {
+                            ui.painter()
+                                .rect_filled(row, 0.0, ui.visuals().faint_bg_color);
+                        }
+                        let mut x = row.left();
+                        for (id, _, wide, number) in &columns {
+                            let cell = Rect::from_min_size(pos2(x, row.top()), vec2(*wide, ROW))
+                                .shrink2(vec2(6.0, 0.0));
+                            x += wide;
+                            let text = match *id {
+                                "" => {
+                                    let link = egui::Label::new(RichText::new(&one.id).underline())
+                                        .truncate()
+                                        .sense(Sense::click());
+                                    if put(ui, cell, false, link)
+                                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                        .clicked()
+                                    {
+                                        open = Some((one.study.clone(), one.id.clone()));
+                                    }
+                                    continue;
+                                }
+                                "study" => RichText::new(&one.study),
+                                "images" => {
+                                    RichText::new(images(one.slides.len(), one.scans.len()))
+                                }
+                                id => match cell_text(one, id) {
+                                    None => RichText::new("–").weak(),
+                                    Some((text, false)) => RichText::new(text).italics().weak(),
+                                    Some((text, true)) => RichText::new(text),
+                                },
+                            };
+                            put(ui, cell, *number, egui::Label::new(text).truncate());
+                        }
+                    }
+                });
+            ui.add_space(4.0);
+            ui.weak(
+                "A dash is not stated. Words in italics are as published and can't be compared.",
+            );
+        });
+    if open.is_some() {
+        u.open = open;
+    }
+}
+
+fn put(ui: &mut Ui, cell: Rect, right: bool, label: egui::Label) -> egui::Response {
+    let layout = if right {
+        egui::Layout::right_to_left(Align::Center)
+    } else {
+        egui::Layout::left_to_right(Align::Center)
+    };
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(cell).layout(layout));
+    child.add(label)
+}
+
+/// A patient's values of a field: their own, or else those of their samples.
+/// `false` for words that can't be compared.
+fn cell_text(p: &Patient, id: &str) -> Option<(String, bool)> {
+    let of =
+        |all: &[Value]| -> Vec<Value> { all.iter().filter(|v| v.field == id).cloned().collect() };
+    let own = of(&p.values);
+    let all = if own.iter().any(|v| v.value.is_some()) {
+        own
+    } else {
+        let theirs: Vec<Value> = p.samples.iter().flat_map(|s| of(&s.values)).collect();
+        if theirs.is_empty() { own } else { theirs }
+    };
+    let number = patina_core::clinical::field(id)
+        .is_some_and(|f| f.kind == patina_core::clinical::Kind::Number);
+    let mut good: Vec<String> = Vec::new();
+    for v in &all {
+        // The heading has a number's unit.
+        let shown = if number {
+            v.value.clone()
+        } else {
+            v.shown.clone().or(v.value.clone())
+        };
+        if let Some(s) = shown.filter(|s| v.value.is_some() && !good.contains(s)) {
+            good.push(s);
+        }
+    }
+    if good.is_empty() {
+        return all.first().map(|v| (v.published.clone(), false));
+    }
+    Some((good.join(", "), true))
+}
+
+// ---- one patient ----
+
+fn facts(ui: &mut Ui, id: &str, values: &[Value]) {
+    egui::Grid::new(("facts", id))
+        .num_columns(3)
+        .spacing([24.0, 5.0])
+        .striped(true)
+        .show(ui, |ui| {
+            for v in values {
+                ui.weak(&v.label);
+                let mut notes: Vec<String> = Vec::new();
+                match (&v.value, &v.shown) {
+                    (None, _) => {
+                        ui.label(RichText::new(&v.published).italics());
+                        notes.push("as published; it can't be compared".into());
+                    }
+                    (Some(value), shown) => {
+                        let shown = shown.as_ref().unwrap_or(value);
+                        ui.label(shown);
+                        if !v.detail.is_empty() {
+                            notes.push(v.detail.clone());
+                        }
+                        if !v.published.eq_ignore_ascii_case(shown)
+                            && !shown.starts_with(&format!("{} ", v.published))
+                        {
+                            notes.push(format!("published as “{}”", v.published));
+                        }
+                    }
+                }
+                ui.horizontal(|ui| {
+                    ui.weak(notes.join("; "));
+                    if !v.differs.is_empty() {
+                        ui.colored_label(
+                            tokens::WARNING,
+                            format!("Another table says {}", v.differs.join(", ")),
+                        );
+                    }
+                });
+                ui.end_row();
+            }
+        });
+}
+
+fn patient(ui: &mut Ui, p: &mut Session, study: &str, id: &str, pending: &mut Vec<Edit>) {
+    let u = &p.ui.patients;
+    let Some(Ok(d)) = &u.data else {
+        return;
+    };
+    let same = |x: &&Patient| x.study == study && x.id == id;
+    let one = d.patients.iter().find(same).cloned();
+    let at = u.list.iter().position(|x| same(&x));
+    let next = |i: usize| u.list.get(i).map(|x| (x.study.clone(), x.id.clone()));
+    let (before, after) = at.map_or((None, None), |i| {
+        (i.checked_sub(1).and_then(next), next(i + 1))
+    });
+    let (n, all) = (u.list.len(), u.who.everyone());
+    let published = one
+        .as_ref()
+        .map(|one| clinical_stats::published(&d.tables, one));
+    let scans: Vec<(String, String)> = one
+        .iter()
+        .flat_map(|o| &o.scans)
+        .map(|key| {
+            let known = d
+                .scans
+                .iter()
+                .flat_map(|s| &s.scans)
+                .find(|s| s.key == *key);
+            let name = known.map_or_else(
+                || "Study in the server's archive".to_owned(),
+                |s| {
+                    let mut said = vec![s.modality.clone(), s.name.clone()];
+                    if s.images > 0 {
+                        said.push(many(s.images as usize, "image"));
+                    }
+                    said.retain(|t| !t.is_empty());
+                    said.join(", ")
+                },
+            );
+            (key.clone(), name)
+        })
+        .collect();
+    let mut go = None;
+    ui.horizontal(|ui| {
+        if ui.button("All patients").clicked() {
+            go = Some(None);
+        }
+        if let Some(at) = at {
+            ui.add_space(12.0);
+            for (name, to) in [("Previous", before), ("Next", after)] {
+                if ui
+                    .add_enabled(to.is_some(), egui::Button::new(name))
+                    .clicked()
+                {
+                    go = Some(to);
+                }
+            }
+            ui.weak(format!(
+                "{} of {}{}",
+                at + 1,
+                grouped(n),
+                if all { "" } else { " that fit" }
+            ));
+        }
+    });
+    if let Some(to) = go {
+        p.ui.patients.open = to;
+    }
+    ui.add_space(4.0);
+    ui.heading(id);
+    if !study.is_empty() {
+        ui.weak(study);
+    }
+    let Some(one) = one else {
+        ui.label("This patient isn't in the project any more.");
+        return;
+    };
+    ui.add_space(4.0);
+    if one.values.is_empty() {
+        ui.weak("No table says anything about this patient that can be compared with others.");
+    }
+    facts(ui, id, &one.values);
+    ui.add_space(12.0);
+    title(ui, &images(one.slides.len(), one.scans.len()));
+    for (key, name) in scans {
+        if ui.button(&name).on_hover_text("Open this scan").clicked() {
+            pending.push((
+                "series.open",
+                match key.strip_prefix("study:") {
+                    Some(uid) => {
+                        json!({ "project": p.id.to_string(), "study": uid, "server": p.server_url })
+                    }
+                    None => json!({ "source": key }),
+                },
+            ));
+        }
+    }
+    let slides: Vec<_> = one
+        .slides
+        .iter()
+        .filter_map(|s| p.slide(s).cloned())
+        .collect();
+    let mut budget = 4;
+    ui.horizontal_wrapped(|ui| {
+        for s in &slides {
+            let (rect, r) = ui.allocate_exact_size(vec2(140.0, 162.0), Sense::click());
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &s.name));
+            let ctx = ui.ctx().clone();
+            crate::project_ui::paint_card(
+                ui,
+                p,
+                &ctx,
+                s,
+                rect,
+                r.hovered() || r.has_focus(),
+                &mut budget,
+            );
+            if r.on_hover_text(&s.name).clicked() {
+                pending.push(("project.open-slide", json!({ "slide": s.id.to_string() })));
+            }
+        }
+    });
+    for s in one.samples.iter().filter(|s| !s.values.is_empty()) {
+        ui.add_space(10.0);
+        title(ui, &format!("Sample {}", s.id));
+        facts(ui, &s.id, &s.values);
+    }
+    let published = published.unwrap_or_default();
+    if !published.is_empty() {
+        ui.add_space(12.0);
+        title(ui, "As published");
+    }
+    for (i, t) in published.iter().enumerate() {
+        let of = if t.sample.is_empty() {
+            String::new()
+        } else {
+            format!(", sample {}", t.sample)
+        };
+        egui::CollapsingHeader::new(format!(
+            "{}{of} ({})",
+            t.table,
+            many(t.values.len(), "value")
+        ))
+        .id_salt((id, i))
+        .show(ui, |ui| {
+            egui::Grid::new((id, i, "published"))
+                .num_columns(2)
+                .striped(true)
+                .show(ui, |ui| {
+                    for (column, value) in &t.values {
+                        ui.weak(column);
+                        ui.add(egui::Label::new(value).wrap());
+                        ui.end_row();
+                    }
+                });
+            ui.horizontal_wrapped(|ui| origin(ui, &t.origin));
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_and_ranges_read_as_words() {
+        assert_eq!(many(1, "patient"), "1 patient");
+        assert_eq!(many(12_345, "patient"), "12,345 patients");
+        assert_eq!(range(40.0, 50.0, "years"), "40 to under 50 years");
+        assert_eq!(range(0.25, 0.5, ""), "0.25 to under 0.5");
+        assert_eq!(images(2, 1), "1 scan and 2 slides");
+    }
+
+    #[test]
+    fn a_curve_is_read_between_its_steps() {
+        let c = Curve {
+            label: String::new(),
+            value: String::new(),
+            patients: 3,
+            deaths: 1,
+            steps: vec![(0.0, 1.0), (10.0, 0.5), (30.0, 0.5)],
+            died: vec![10.0],
+            censored: vec![20.0, 30.0],
+        };
+        assert_eq!(alive(&c, 9.0), Some(1.0));
+        assert_eq!(alive(&c, 10.0), Some(0.5));
+        assert_eq!(alive(&c, 31.0), None);
+        assert_eq!((followed(&c, 0.0), followed(&c, 10.5)), (3, 2));
+    }
+}

@@ -1,7 +1,7 @@
 # Guided demos
 
 A guided demo walks you through a workflow in the real app, on public
-slides. A card over the window says what is going on
+slides and scans. A card over the window says what is going on
 and what to do, a yellow ring shows where, and once you have done it the
 card says what you should now see.
 
@@ -12,8 +12,8 @@ card says what you should now see.
 Any of these leads to the same demos:
 
 - **Home**, under **Learn Patina**
-- **Show me how** in the Compare panel, the Slide QC dialog and the PHI
-  review
+- **Show me how** in the Compare panel, the Slide QC and Outline anatomy
+  dialogs, and the PHI review
 - **Help**, or **Go > Guided demos…**
 - Find anything (⌘K), then "guided demos"
 
@@ -22,8 +22,8 @@ project is saved and closed first, and your slide library is left alone.
 The first demo of the table below also runs [in a browser](#in-a-browser);
 the others are part of the desktop app.
 
-The app does not carry the slides. When you pick a demo, Patina downloads
-the ones it needs from its [public repository](https://github.com/jim-bo/patina/tree/main/guides/slides)
+The app does not carry the slides and scans. When you pick a demo, Patina
+downloads the ones it needs from its [public repository](https://github.com/jim-bo/patina/tree/main/guides/slides)
 (3 to 11 MB), checks that they arrived intact, and keeps them for next time.
 For a computer without internet access, copy that folder over and point
 `PATINA_GUIDE_SLIDES` at it.
@@ -44,6 +44,14 @@ For a computer without internet access, copy that folder over and point
 |---|---|
 | A false-positive pen mark | Dismissing a finding that is tissue, and signing off |
 | A patient name on the slide | PHI in the metadata, on the slide label and handwritten on the glass, and a de-identified copy |
+
+| Scans | What it shows |
+|---|---|
+| Outline the anatomy on a CT | Outlines and volumes of the organs, how to check them, and what "≥" means |
+| A CT with a slice missing | Patina refuses the scan and says where the gap is |
+
+The outlines in the first were made beforehand by the same model on the same
+scan, so the demo does not download the model.
 
 The artefacts and the patient in these are made up; the tissue is real and
 public.
@@ -106,6 +114,10 @@ see = "What should be on screen now."
   step without `done` waits for **Next**; one with `done` but nothing to do
   waits for Patina.
 - Where several controls have one name, `"PHI: strip #2"` is the second.
+- `[scan]` with a `file` opens a CT series instead of slides: a zip with the
+  slices in `scan/`, and in `outlines.dcm` what the model drew on it
+  beforehand. `leave_out = 45` leaves out that slice. `python3
+  guides/make-scans.py` makes the zip.
 - `library = true` gives the demo a slide library of its own, which My
   work, PHI review and workflow runs need. `phi_check = true` lets Patina
   check its slides for PHI, as it does with slides people add.
@@ -141,6 +153,10 @@ set `HOME` to an empty folder instead. `gifsicle -O3 --lossy=80 --colors 256` ma
 The ones on this page are kept in `docs/img`. [patina.bio](https://patina.bio)
 shows them too, as [videos with the steps to read](view-only.md#recordings-of-the-guided-demos):
 add a new demo to the list in `deploy/cloudflare/scripts/guides.py`.
+
+![A demo in which a model outlines the organs on a CT](img/guide-anatomy.gif)
+
+![A demo in which a CT with a missing slice is refused](img/guide-anatomy-refused.gif)
 
 ![A demo in which slide QC finds out-of-focus tissue, folds and pen](img/guide-slide-qc-damaged.gif)
 

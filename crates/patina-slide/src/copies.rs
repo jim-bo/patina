@@ -209,6 +209,11 @@ impl ByteSource for CopySource {
     fn side_path(&self, name: &str) -> Option<PathBuf> {
         self.http.get().and_then(|h| h.side_path(name))
     }
+
+    fn sibling(&self, name: &str) -> Result<Arc<dyn ByteSource>> {
+        let url = crate::source::sibling_url(self.location(), name)?;
+        Ok(Arc::new(CopySource::open(&url)?))
+    }
 }
 
 #[cfg(test)]

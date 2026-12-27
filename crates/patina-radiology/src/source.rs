@@ -46,6 +46,12 @@ pub trait SeriesSource {
     /// What to call this source in titles and errors: a folder, a study.
     fn name(&self) -> String;
 
+    /// Whether [`Self::pixels`] gives each slice's whole file, which new
+    /// outlines on the series are made from.
+    fn whole_files(&self) -> bool {
+        true
+    }
+
     /// The series it offers, and the outlines stored with them.
     async fn find(&self) -> Result<Found>;
 

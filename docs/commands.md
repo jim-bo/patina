@@ -21,6 +21,19 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `analysis.status` | Analysis status | yes | yes |  | Progress of the running analysis, or the outcome of the last one. |
 | `analysis.cancel` | Cancel analysis |  |  |  | Stop the running analysis; detections stay as they were. |
 
+## `anatomy`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `anatomy.dialog` | Outline anatomy… | yes |  |  | Open the dialog that outlines organs, bones, muscles and vessels on the CT series open. |
+| `anatomy.outline` | Outline anatomy | yes |  |  | Have a model (TotalSegmentator) outline up to 117 organs, bones, muscles and vessels on the CT series open, and work out their volumes. It runs in the background on this computer for a few minutes and needs about 6 GB of memory: ask anatomy.status how far it is, then read anatomy.volumes. The first run downloads the network from its authors (about 200 MB). The outlines are kept with the scan and start hidden; series.structure shows them. They replace earlier ones from here, which edit.undo brings back. Nobody has checked them: say so whenever you report them. |
+| `anatomy.status` | Anatomy progress | yes | yes |  | How far anatomy.outline is, or how the last run ended. |
+| `anatomy.cancel` | Cancel outlining anatomy | yes |  |  | Stop anatomy.outline. Outlines from before stay as they were. |
+| `anatomy.volumes` | Anatomy volumes | yes | yes |  | The structures a model outlined on the series open, with their volumes in mL. reaches_end_of_scan means part of it may lie outside the scan, so that its volume may be too small. A structure that is not listed was not found, which does not mean it is absent. Nobody has checked these. |
+| `anatomy.export-volumes` | Save anatomy volumes… | yes | yes |  | Write the volumes of the anatomy outlined on the series open as CSV. |
+| `anatomy.export` | Save anatomy outlines… | yes | yes |  | Write the anatomy outlined on the series open as a DICOM Segmentation, which other programs read. It names the patient as the scan does. |
+| `anatomy.remove` | Remove anatomy outlines | yes |  |  | Remove the anatomy outlined on the series open. Undo brings it back. |
+
 ## `catalog`
 
 | Command | Label | Args | Read | Notes | What it does |
@@ -71,7 +84,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `clinical.import` | Import patient data… | yes |  | desktop only | Import a table of patients or samples from a file, joined to slides by their Case value. Every column is kept as published, except those that look as if they identify a person (names, dates, record numbers), which are left out. Call it with dry_run first: suggested lists columns that could give a shared field, how many values fit and which do not. Show the person what you would map, then pass the agreed ones as columns; none are mapped otherwise. The same file again replaces the table and keeps its mapping. |
 | `clinical.add-published` | Add published patient data… | yes |  | desktop only | Add the patient and sample tables that the studies of this project's catalog slides published, read from the publisher now (it takes a few seconds). Their columns are already mapped to the shared fields. Each comes with its licence, citation and notes on what cannot be compared; tell the person about them. Adding one again reads it anew. Patina knows such tables for TCGA and a few other studies. |
 | `clinical.tables` | Patient data tables | yes | yes |  | The project's tables of patients and samples: where each comes from, its licence, how many rows, every column, and which columns give a shared field. |
-| `clinical.patients` | Find patients | yes | yes |  | The project's patients with their slides, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. |
+| `clinical.patients` | Find patients | yes | yes |  | The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. |
+| `clinical.summary` | Summarise patients | yes | yes |  | Count the project's patients by each shared field, and estimate how long they lived. Every count comes twice: of all patients, and of those who fit the filters; a field's own chart leaves out the filter on that field. Survival is the Kaplan-Meier estimate in days with a log-rank test, not adjusted for anything: say so when you report it. The person sees the same under the project's Summary tab (go.projects with tab summary). |
 | `clinical.fields` | Shared patient fields | yes | yes |  | The fields that can be compared between studies: id, what each means, its unit or its values, with NCI Thesaurus codes. |
 | `clinical.map` | Map patient data columns | yes |  |  | Set which columns of a table give a shared field, in place of those it has now. The published values do not change. Agree the mapping with the person first. |
 | `clinical.remove` | Remove patient data | yes |  |  | Remove a table of patients or samples from the project. Slides stay. It can be undone until Patina is closed; after that it has to be imported again. |
@@ -345,6 +359,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `objects.people` | Who drew on this slide | yes | yes |  | Who drew shapes on the open slide: each person's login, how many, the colour they have when shapes are coloured by person, and whether theirs are shown. On a server an agent's shapes count as those of the person it worked for. |
+| `objects.differences` | Compare two people's outlines | yes | yes |  | Compare what two people outlined on the open slide: the area both outlined, what only the first and only the second did, the Dice coefficient (1 is the same area, 0 is none in common), and the areas only one of them outlined, largest first, with where each is as [x0, y0, x1, y1] in slide pixels. Strips along an edge both drew are counted but not listed. Lines and points have no area and are left out (without_area). It says how far they agree, not who is right. |
 | `objects.add` | Add annotation | yes |  |  | Add an annotation from a GeoJSON geometry, a rectangle or an ellipse, with optional name, class, colour, lock and description. Returns its id. |
 | `objects.update` | Update annotation | yes |  |  | Change an annotation's shape, name, class, colour, lock or description. |
 | `objects.settle-conflicts` | Mark conflicts settled | yes |  |  | Keep both versions of shapes changed in two places at once and drop their conflict mark (the given ids and their other versions; by default the selection, or every conflict when nothing is selected). To keep only one version, delete the other instead. |
@@ -645,6 +661,9 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.fill-annotations` | Fill annotations |  |  |  | Fill annotations with a translucent colour. |
 | `view.annotation-names` | Show names |  |  |  | Show annotation names on the slide. |
 | `view.qc-outlines` | Show slide QC outlines | yes |  |  | Show or hide what slide QC outlined: the tissue, pieces too small to measure, and areas out of focus, folded or marked with pen. Off at first in a project you can only look at. Hiding the background works either way. |
+| `view.color-by` | Colour annotations by person | yes |  |  | Colour the shapes drawn on the slide by who drew them, or by class as usual. What a dataset, slide QC or Trident outlined keeps its colours. Only the view changes. |
+| `view.person` | Show one person's annotations | yes |  |  | Show or hide the shapes one person drew. Stays so for the next slides. |
+| `view.differences` | Show where two people differ | yes |  |  | Show two people's shapes alone, each in their own colour, with what only one of them outlined filled in. Stays on for the next slides both drew on. off: true ends it. Only the view changes. |
 | `view.qc-blackout` | Hide background | yes |  |  | Cover everything outside the tissue, on a slide that slide QC has read: in white on a brightfield slide, in black on a fluorescence slide. view.qc-fill switches the colour. Tissue is every annotation of class Tissue, so one drawn by hand brings back what QC missed; pale tissue such as fat can be missed. Only the view changes: the slide file, copies and exports keep every pixel. It does not remove patient details. Stays on for the next slides that QC has read. |
 | `view.qc-blackout-flagged` | Hide flagged areas too | yes |  |  | With the background hidden, also cover what slide QC outlined as out of focus, fold or pen, in grey so that it doesn't look like empty glass. Those outlines are often wrong or missing. Turning this on turns view.qc-blackout on. |
 | `view.qc-fill` | Switch background between white and black | yes |  |  | What covers the hidden background: white or black. It starts as white on a brightfield slide and black on a fluorescence slide; a switch is kept for slides of that kind until the window closes. Turns view.qc-blackout on. |

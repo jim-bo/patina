@@ -75,6 +75,15 @@ enum What {
         /// What the file held, or none where there was no file.
         to: Option<String>,
     },
+    /// The anatomy a model outlined on a scan, kept in a file of its own.
+    #[cfg(not(target_arch = "wasm32"))]
+    Anatomy {
+        /// Series Instance UID of the scan.
+        series: String,
+        file: std::path::PathBuf,
+        /// What the file held, or none where there was no file.
+        to: Option<Vec<u8>>,
+    },
     Project {
         /// Where the project is, and its id there.
         project: (String, String),
@@ -123,6 +132,8 @@ impl State {
             | What::Finding { slide, .. } => self.slide.as_ref().is_some_and(|s| is(s, slide)),
             #[cfg(not(target_arch = "wasm32"))]
             What::Classifier { .. } => true,
+            #[cfg(not(target_arch = "wasm32"))]
+            What::Anatomy { series, .. } => self.has_series(series),
             What::Project { project, .. } => self.this_project().as_ref() == Some(project),
         }
     }
@@ -231,8 +242,12 @@ impl State {
             | What::Swapped { slide, .. }
             | What::Finding { slide, .. } => slide.strong_count() > 0,
             #[cfg(not(target_arch = "wasm32"))]
-            What::Classifier { .. } => true,
+            What::Classifier { .. } | What::Anatomy { .. } => true,
             What::Project { .. } => true,
+        });
+        #[cfg(not(target_arch = "wasm32"))]
+        keep(&mut h.done, SWAPPED_STEPS, |w| {
+            matches!(w, What::Anatomy { .. })
         });
         keep(&mut h.done, CELL_STEPS, |w| matches!(w, What::Cells { .. }));
         keep_swapped(&mut h.done);
@@ -346,6 +361,20 @@ impl State {
         if std::fs::read_to_string(&file).ok() != to {
             self.add_step(label, What::Classifier { file, to });
         }
+    }
+
+    /// The anatomy outlined on `series` is kept in `file`, which held
+    /// `before`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn remember_anatomy(
+        &mut self,
+        label: &str,
+        series: String,
+        file: std::path::PathBuf,
+        before: Option<Vec<u8>>,
+    ) {
+        let to = before;
+        self.add_step(label.to_owned(), What::Anatomy { series, file, to });
     }
 
     /// The decision on finding `id` before a command that may change it.
@@ -518,6 +547,21 @@ impl State {
                 }
                 *to = now;
                 crate::pixels::refresh(self);
+                self.notify(done_again(&label, verb));
+                Ok(())
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            What::Anatomy { file, to, .. } => {
+                let now = std::fs::read(&*file).ok();
+                if let Err(e) = super::anatomy::put(file, to.as_deref()) {
+                    let h = &mut self.history;
+                    if again { &mut h.undone } else { &mut h.done }.insert(i, s);
+                    return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                }
+                *to = now;
+                if let Some(v) = &mut self.series {
+                    v.outlines.keep(file, &self.ctx);
+                }
                 self.notify(done_again(&label, verb));
                 Ok(())
             }

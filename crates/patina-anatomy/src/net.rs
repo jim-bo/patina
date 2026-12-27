@@ -343,54 +343,50 @@ impl Net {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
-
-    /// Numbers that repeat for nobody: a fixed stream from `seed`.
-    pub fn numbers(n: usize, mut seed: u32) -> Vec<f32> {
-        (0..n)
-            .map(|_| {
-                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                (seed >> 8) as f32 / (1 << 24) as f32 - 0.5
-            })
-            .collect()
-    }
-
-    /// A small network of each kind, with weights from [`numbers`].
-    pub fn both() -> [Net; 2] {
-        let plain: &[(&str, [usize; 3])] = &[
-            ("encoder.stages.0.0.convs.0", [8, 1, 3]),
-            ("encoder.stages.1.0.convs.0", [9, 8, 3]),
-            ("encoder.stages.1.0.convs.1", [9, 9, 3]),
-        ];
-        let residual: &[(&str, [usize; 3])] = &[
-            ("encoder.stem.convs.0", [8, 1, 3]),
-            ("encoder.stages.0.blocks.0.conv1", [8, 8, 3]),
-            ("encoder.stages.0.blocks.0.conv2", [8, 8, 3]),
-            ("encoder.stages.1.blocks.0.conv1", [9, 8, 3]),
-            ("encoder.stages.1.blocks.0.conv2", [9, 9, 3]),
-            ("encoder.stages.1.blocks.0.skip.1", [9, 8, 1]),
-        ];
-        [plain, residual].map(|encoder| {
-            let mut weights = Weights::new();
-            let mut put = |name: String, shape: &[usize]| {
-                let n = shape.iter().product();
-                let seed = weights.len() as u32 + 1;
-                weights.insert(name, (shape.to_vec(), numbers(n, seed)));
-            };
-            let up = ("decoder.stages.0.convs.0", [8, 16, 3]);
-            for (name, [outputs, inputs, k]) in encoder.iter().copied().chain([up]) {
-                put(format!("{name}.conv.weight"), &[outputs, inputs, k, k, k]);
-                put(format!("{name}.conv.bias"), &[outputs]);
-                put(format!("{name}.norm.weight"), &[outputs]);
-                put(format!("{name}.norm.bias"), &[outputs]);
-            }
-            put("decoder.transpconvs.0.weight".into(), &[9, 8, 2, 2, 2]);
-            put("decoder.transpconvs.0.bias".into(), &[8]);
-            put("decoder.seg_layers.0.weight".into(), &[4, 8, 1, 1, 1]);
-            put("decoder.seg_layers.0.bias".into(), &[4]);
-            Net::new(weights).unwrap()
+/// Numbers that repeat for nobody: a fixed stream from `seed`.
+pub(crate) fn numbers(n: usize, mut seed: u32) -> Vec<f32> {
+    (0..n)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1 << 24) as f32 - 0.5
         })
-    }
+        .collect()
+}
+
+/// A small network of each kind, with weights from [`numbers`]: for finding
+/// out whether a machine gives the right numbers.
+pub(crate) fn both() -> [Net; 2] {
+    let plain: &[(&str, [usize; 3])] = &[
+        ("encoder.stages.0.0.convs.0", [8, 1, 3]),
+        ("encoder.stages.1.0.convs.0", [9, 8, 3]),
+        ("encoder.stages.1.0.convs.1", [9, 9, 3]),
+    ];
+    let residual: &[(&str, [usize; 3])] = &[
+        ("encoder.stem.convs.0", [8, 1, 3]),
+        ("encoder.stages.0.blocks.0.conv1", [8, 8, 3]),
+        ("encoder.stages.0.blocks.0.conv2", [8, 8, 3]),
+        ("encoder.stages.1.blocks.0.conv1", [9, 8, 3]),
+        ("encoder.stages.1.blocks.0.conv2", [9, 9, 3]),
+        ("encoder.stages.1.blocks.0.skip.1", [9, 8, 1]),
+    ];
+    [plain, residual].map(|encoder| {
+        let mut weights = Weights::new();
+        let mut put = |name: String, shape: &[usize]| {
+            let n = shape.iter().product();
+            let seed = weights.len() as u32 + 1;
+            weights.insert(name, (shape.to_vec(), numbers(n, seed)));
+        };
+        let up = ("decoder.stages.0.convs.0", [8, 16, 3]);
+        for (name, [outputs, inputs, k]) in encoder.iter().copied().chain([up]) {
+            put(format!("{name}.conv.weight"), &[outputs, inputs, k, k, k]);
+            put(format!("{name}.conv.bias"), &[outputs]);
+            put(format!("{name}.norm.weight"), &[outputs]);
+            put(format!("{name}.norm.bias"), &[outputs]);
+        }
+        put("decoder.transpconvs.0.weight".into(), &[9, 8, 2, 2, 2]);
+        put("decoder.transpconvs.0.bias".into(), &[8]);
+        put("decoder.seg_layers.0.weight".into(), &[4, 8, 1, 1, 1]);
+        put("decoder.seg_layers.0.bias".into(), &[4]);
+        Net::new(weights).unwrap()
+    })
 }

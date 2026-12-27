@@ -842,7 +842,7 @@ fn a_person_chooses_what_patient_data_is_compared() {
     run(&mut h, "project.set-metadata", case);
     settle(&mut h);
     let file = dir.join("clinical.tsv");
-    let text = "PATIENT_ID\tSEX\tAGE\tGRADE\tSeen on\nP1\tFemale\t61\tG2\t2020-01-02\nP2\tMale\t48\twell to moderate\t2020-01-03\nP3\tMale\t70\tG1\t2020-01-03\n";
+    let text = "PATIENT_ID\tSEX\tAGE\tGRADE\tSeen on\tFollowed\nP1\tFemale\t61\tG2\t2020-01-02\t100\nP2\tMale\t48\twell to moderate\t2020-01-03\t200\nP3\tMale\t70\tG1\t2020-01-03\t300\n";
     std::fs::write(&file, text).unwrap();
     h.state_mut().preview_patients(&file);
     h.run_steps(4);
@@ -852,6 +852,21 @@ fn a_person_chooses_what_patient_data_is_compared() {
     if let Some(out) = std::env::var_os("PATINA_SHOW") {
         h.render().unwrap().save(out).unwrap();
     }
+    // A column no one could guess is matched by hand.
+    for (list, item) in [
+        ("Another column", "Followed"),
+        ("The field it is", "Survival or follow-up time"),
+    ] {
+        h.get_by_role_and_label(Role::ComboBox, list).click();
+        h.run_steps(3);
+        h.get_by_label(item).scroll_to_me();
+        h.run_steps(20);
+        h.get_by_label(item).click();
+        h.run_steps(3);
+    }
+    h.get_by_label("Match").click();
+    h.run_steps(4);
+    h.get_by_label_contains("Survival or follow-up time from Followed");
     h.get_by_label_contains("Sex from SEX").click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Import").click();
@@ -863,8 +878,158 @@ fn a_person_chooses_what_patient_data_is_compared() {
         .iter()
         .map(|c| &c["field"])
         .collect();
-    assert_eq!(fields, ["age", "grade"]);
-    assert_eq!(t[0]["headers"], json!(["SEX", "AGE", "GRADE"]));
+    assert_eq!(fields, ["survival-days", "age", "grade"]);
+    assert_eq!(t[0]["headers"], json!(["SEX", "AGE", "GRADE", "Followed"]));
     assert!(h.query_by_label("Import").is_none(), "the dialog is closed");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// A project of made-up patients: every slide has a case, and a table says
+/// what is known about them.
+fn with_patients(dir: &std::path::Path) -> Harness<'static, ViewerApp> {
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Lung study" }));
+    let n = 24;
+    let slides: Vec<_> = (0..n)
+        .map(|i| json!({ "path": format!("patina:synthetic?size={}x512", 512 + 2 * i), "name": format!("P{i} H&E"), "case": format!("P{i}") }))
+        .collect();
+    run(
+        &mut h,
+        "project.register-slides",
+        json!({ "slides": slides }),
+    );
+    let mut table = "id,Sex,Age,Stage,Vital status,Overall survival days,BMI,Ward\n".to_owned();
+    for i in 0..n {
+        let stage = ["Stage I", "Stage II", "Stage IIIA", ""][i % 4];
+        let dead = if i % 3 == 0 { "Dead" } else { "Alive" };
+        let sex = if i % 2 == 0 { "F" } else { "M" };
+        table += &format!(
+            "P{i},{sex},{},{stage},{dead},{},{},B2\n",
+            40 + (i * 7) % 40,
+            200 + (i * 311) % 2400,
+            20 + (i * 5) % 13
+        );
+    }
+    let file = dir.join("follow-up.csv");
+    std::fs::write(&file, table).unwrap();
+    let plan = run(
+        &mut h,
+        "clinical.import",
+        json!({ "path": file, "dry_run": true }),
+    );
+    let columns: Vec<_> = plan["suggested"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| json!({ "source": c["source"], "field": c["field"] }))
+        .collect();
+    assert!(columns.len() >= 5, "{plan}");
+    run(
+        &mut h,
+        "clinical.import",
+        json!({ "path": file, "columns": columns }),
+    );
+    settle(&mut h);
+    h
+}
+
+/// The Summary tab's charts filter each other, the Patients tab and the
+/// Slides tab; a patient has a page.
+#[test]
+fn one_filter_goes_across_the_patient_tabs_and_the_slides() {
+    let dir = temp_dir("patient-tabs");
+    let mut h = with_patients(&dir);
+    run(&mut h, "go.projects", json!({ "tab": "summary" }));
+    settle(&mut h);
+    h.get_by_label("24 patients");
+    h.get_by_label_contains("All patients, ");
+    h.get_by_role_and_label(Role::ComboBox, "Compare by")
+        .click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Stage group").click();
+    settle(&mut h);
+    h.get_by_label_contains("Log-rank p");
+    snapshot(&mut h, "patients_summary");
+    h.get_by_label("Stage III: 6 patients").click();
+    settle(&mut h);
+    h.get_by_label("6 of 24 patients");
+    h.get_by_label("Stage I: 6 of 6 patients");
+
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    h.get_by_label("P2");
+    assert!(h.query_by_label("P1").is_none());
+    snapshot(&mut h, "patients_list");
+    run(&mut h, "go.projects", json!({ "tab": "slides" }));
+    settle(&mut h);
+    h.get_by_label("6 of 24");
+    h.get_by_label("6 of 24 patients");
+
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    h.get_by_label("P10").click();
+    settle(&mut h);
+    h.get_by_label("1 slide");
+    h.get_by_label("Stage IIIA");
+    h.get_by_label("3 of 6 that fit");
+    snapshot(&mut h, "patients_one");
+    h.get_by_label("All patients").click();
+    settle(&mut h);
+    h.get_by_label("Show all patients").click();
+    settle(&mut h);
+    h.get_by_label("24 patients");
+
+    // Removed from the screen, and back with undo.
+    run(&mut h, "go.projects", json!({ "tab": "summary" }));
+    settle(&mut h);
+    run(
+        &mut h,
+        "clinical.remove",
+        json!({ "table": "file:follow-up.csv" }),
+    );
+    settle(&mut h);
+    h.get_by_label("No patient data yet");
+    run(&mut h, "edit.undo", json!({}));
+    settle(&mut h);
+    h.get_by_label("24 patients");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// An agent gets the numbers a person sees.
+#[test]
+fn an_agent_counts_patients_as_the_summary_does() {
+    let dir = temp_dir("patient-summary-command");
+    let mut h = with_patients(&dir);
+    let late = json!([{ "field": "stage", "any": ["III"] }]);
+    let sum = run(
+        &mut h,
+        "clinical.summary",
+        json!({ "filters": late, "by": "group" }),
+    );
+    assert_eq!(sum["patients"], json!({ "all": 24, "fit": 6 }));
+    let curves = sum["survival"]["curves"].as_array().unwrap();
+    assert_eq!(
+        (&curves[0]["patients"], &curves[1]["patients"]),
+        (&json!(6), &json!(18))
+    );
+    let found = run(
+        &mut h,
+        "clinical.patients",
+        json!({ "filters": late, "sort": "age", "down": true }),
+    );
+    assert_eq!(found["found"], 6);
+    let e = h
+        .state_mut()
+        .invoke(
+            "clinical.summary",
+            &json!({ "filters": [{ "field": "shoe-size" }] }),
+            Source::Agent,
+        )
+        .unwrap_err();
+    assert!(e.contains("shoe-size"), "{e}");
     std::fs::remove_dir_all(dir).ok();
 }

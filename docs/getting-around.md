@@ -33,6 +33,8 @@ its slides:
 | Tab | What it holds |
 | --- | --- |
 | Slides | The slides, with datasets, tags, filters and each slide's details |
+| Summary | How many patients have each age, stage or other value, and how long they lived. It needs [a table about them](reference/clinical.md#on-screen) |
+| Patients | The project's patients, with a page for each: values, scans and slides |
 | Results | The numbers analysis and checks wrote on each slide (slide QC, pixel classifier areas, scores), one row per slide. Metadata you typed stays in Slides |
 | Figures | Figures with panels from the project's slides; **Open** to change or export one, **New figure** to start one |
 | Studies | Reader studies on the project (server projects; shown to the study's coordinator) |

@@ -1,12 +1,14 @@
 //! From a CT series to a file of outlines.
 
+use std::path::Path;
+
 use patina_core::analysis::{CANCELLED, Progress};
 use patina_radiology::label_map::{About, Label, label_map};
 use patina_radiology::{Series, SeriesSource, SlicePixels};
 
 use crate::engine::{Watch, outline};
 use crate::gpu::{Card, OnCard};
-use crate::models::Model;
+use crate::models::{COARSE, FINE, Model};
 use crate::net::Net;
 use crate::scan::Layout;
 use crate::structures::{Structure, structures};
@@ -133,6 +135,70 @@ pub fn anatomy(
         labels,
         card,
     })
+}
+
+/// Outline the anatomy on `series` with the network kept in the folder `dir`,
+/// fetched there first if it is not yet.
+pub fn with_model(
+    model: &Model,
+    dir: &Path,
+    series: &Series,
+    source: &(dyn SeriesSource + Sync),
+    step: f64,
+    device: Device,
+    progress: &Progress,
+) -> Result<Outlines, String> {
+    // Says at once that a series can't be outlined, before a download.
+    Layout::of(series)?;
+    let from = patina_analysis::fetch::default_source();
+    let net = model.load(&model.file(dir, &from, progress)?)?;
+    anatomy(model, &net, series, source, step, device, progress)
+}
+
+/// What outlines the anatomy for a program: the networks, or a stand-in in
+/// its tests.
+pub trait Outliner: Send + Sync {
+    /// How many bytes have to be downloaded first, if any.
+    fn to_download(&self, fast: bool) -> Option<u64>;
+
+    /// Outline the anatomy on `series`, as the bytes of a DICOM Segmentation.
+    fn outline(
+        &self,
+        series: &Series,
+        source: &(dyn SeriesSource + Sync),
+        fast: bool,
+        progress: &Progress,
+    ) -> Result<Vec<u8>, String>;
+}
+
+/// The networks in Patina's model folder.
+pub struct Networks;
+
+impl Networks {
+    pub fn model(fast: bool) -> &'static Model {
+        if fast { &COARSE } else { &FINE }
+    }
+}
+
+impl Outliner for Networks {
+    fn to_download(&self, fast: bool) -> Option<u64> {
+        let model = Self::model(fast);
+        let here = patina_analysis::user_model_dir().is_some_and(|d| model.is_in(&d));
+        (!here).then(|| model.download_size())
+    }
+
+    fn outline(
+        &self,
+        series: &Series,
+        source: &(dyn SeriesSource + Sync),
+        fast: bool,
+        progress: &Progress,
+    ) -> Result<Vec<u8>, String> {
+        let dir = patina_analysis::user_model_dir().ok_or("there is no folder for models")?;
+        let model = Self::model(fast);
+        with_model(model, &dir, series, source, STEP, Device::Best, progress)?
+            .file(model, series, source)
+    }
 }
 
 impl Outlines {

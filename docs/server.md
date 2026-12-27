@@ -170,6 +170,28 @@ who saved it and, when automation made the changes on their behalf (an
 agent driving their window over the viewer relay, or the server's own
 MCP tools), `via: "agent"` (or `"script"`).
 
+### Whose shapes are whose
+
+When more than one person has drawn on a slide, the list of annotations also
+lists the people, in the browser and in the Mac app:
+
+- **By person** gives each one's shapes a colour of their own; **By class**
+  goes back. What a dataset, slide QC or Trident outlined keeps its colours.
+- The eye beside a name hides or shows that person's shapes.
+- **Show where they differ** compares two people, once only two are shown. What
+  only one of them outlined is filled in, in their colour. The overlap is the
+  Dice coefficient: twice the area both outlined, over the sum of what each
+  did. It says how far they agree, not who is right. Shapes of one person that
+  overlap count once, and lines and points are not compared.
+
+The browser also lists the areas only one of them outlined, the largest first:
+click one to go there, or **Discuss** it in a note. Thin strips along an edge
+that both drew count in the numbers but are not listed. **Compare** limits it
+to one class.
+
+Agents have `objects.people` and `objects.differences` for the same, and
+`view.color-by`, `view.person` and `view.differences` for the screen.
+
 ### Working on the same slide at once (live sync)
 
 When several people (or agents) have the same slide open, each window

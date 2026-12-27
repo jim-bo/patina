@@ -897,14 +897,13 @@ impl Tiff {
             }
             32773 => unpack_bits(&raw, want),
             7 => self.decode_jpeg(img, &raw)?,
-            33003 | 33005 => decode_jp2k(img, &raw)?,
+            33003 | 33005 | 34712 => decode_jp2k(img, &raw)?,
             50000 => zstd::bulk::decompress(&raw, want).map_err(|e| bad(format!("Zstd: {e}")))?,
             c => {
                 return Err(unsupported(format!(
                     "compression {c}{}",
                     match c {
                         6 => " (old-style JPEG)",
-                        33003 | 33005 | 34712 => " (JPEG 2000)",
                         34887 => " (LERC)",
                         _ => "",
                     }
@@ -915,7 +914,10 @@ impl Tiff {
         if img.compression != 7 {
             match img.predictor {
                 1 | 2 => {
-                    if !self.little_endian {
+                    // The JPEG 2000 decoder writes little-endian samples,
+                    // whatever the file's byte order.
+                    let jp2k = matches!(img.compression, 33003 | 33005 | 34712);
+                    if !self.little_endian && !jp2k {
                         swap_to_le(&mut out, img.sample.bytes());
                     }
                     if img.predictor == 2 {
@@ -1169,23 +1171,35 @@ pub(crate) fn mark_jpeg_rgb(data: &mut [u8]) {
     }
 }
 
-/// Decode an Aperio JPEG 2000 chunk (compression 33003 or 33005, as SVS
-/// writes them) to 8-bit RGB in the chunk's layout. Aperio stores YCbCr
-/// without the codestream's own colour transform, so unless the codestream
-/// says it applied one (the COD marker's MCT byte), the samples are YCbCr
-/// and are turned into RGB here, as wsi-rs and OpenSlide do.
+/// Decode a JPEG 2000 chunk to the chunk's layout: 8-bit RGB, or 8 or
+/// 16-bit samples of one channel.
+///
+/// Compression 33003 and 33005 are Aperio's, in SVS files. Aperio stores
+/// YCbCr without the codestream's own colour transform, so unless the
+/// codestream says it applied one (the COD marker's MCT byte), the samples
+/// are YCbCr and are turned into RGB here, as wsi-rs and OpenSlide do.
+/// Compression 34712, which 10x Genomics' Xenium images use, has the
+/// samples as they are.
 fn decode_jp2k(img: &Image, raw: &[u8]) -> Result<Vec<u8>> {
-    if img.sample != SampleKind::U8 || img.samples_per_pixel != 3 {
-        return Err(unsupported("JPEG 2000 other than 8-bit RGB"));
-    }
-    let (mut px, w, h) = crate::jpeg2000::decode(raw, j2k_core::PixelFormat::Rgb8)?;
-    if !codestream_mct(raw) {
+    use j2k_core::PixelFormat;
+    let format = match (img.sample, img.chunk_samples()) {
+        (SampleKind::U8, 3) => PixelFormat::Rgb8,
+        (SampleKind::U8, 1) => PixelFormat::Gray8,
+        (SampleKind::U16, 1) => PixelFormat::Gray16,
+        (_, n) => {
+            return Err(unsupported(format!(
+                "JPEG 2000 with {n} samples per pixel, other than 8-bit RGB and 8 or 16-bit channels"
+            )));
+        }
+    };
+    let (mut px, w, h) = crate::jpeg2000::decode(raw, format)?;
+    if img.compression != 34712 && format == PixelFormat::Rgb8 && !codestream_mct(raw) {
         ycbcr_to_rgb(&mut px);
     }
     let row = img.chunk_row_bytes();
     let rows = img.chunk_height as usize;
     let mut out = vec![0u8; row * rows];
-    let src_row = w * 3;
+    let src_row = w * format.bytes_per_pixel();
     for y in 0..rows.min(h) {
         let n = src_row.min(row);
         out[y * row..y * row + n].copy_from_slice(&px[y * src_row..y * src_row + n]);

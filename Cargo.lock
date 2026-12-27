@@ -6316,6 +6316,7 @@ dependencies = [
  "windows-native-keyring-store",
  "winit",
  "zbus-secret-service-keyring-store",
+ "zip",
 ]
 
 [[package]]

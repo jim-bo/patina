@@ -1,10 +1,35 @@
 # Outlining anatomy on CT
 
-`patina anatomy` outlines organs, bones, muscles and vessels on a CT series: 117 structures, each with its volume. It saves them as a DICOM Segmentation, which Patina and other viewers show on the scan.
+Patina outlines organs, bones, muscles and vessels on a CT series: up to 117 structures, each with its volume. It does so in the Mac app, on the open scan, or from the command line.
 
 The outlines are drawn by a model and nobody has checked them. They are for research, not for diagnosis or treatment planning.
 
-## Outline a series
+Two [guided demos](guided-demos.md) show it on a public CT: one that goes well,
+and one that is refused because a slice is missing.
+
+## In the app
+
+1. Open a CT series and press **Outline anatomy…** above it, or choose **Analyze > Outline anatomy…**
+2. Choose **Fine** or **Fast**, and press **Outline anatomy**. The first time, the model is downloaded from its authors.
+3. Go on working. The progress is at the bottom left, with **Cancel**.
+
+![The outlined anatomy on a CT, with the volume of each structure](img/anatomy.png)
+
+*Venous phase CT of the abdomen, StageII-Colorectal-CT-001, from the NCI Imaging Data Commons (CC BY 4.0).*
+
+The structures are then listed beside the scan, with their volumes. They start hidden, because all of them at once would bury the scan. Tick one to show it, tick a group to show all of it, or click a name to go to the slice that shows most of it.
+
+- **"≥" before a volume** marks a structure that reaches the first or last slice. Part of it may lie outside the scan.
+- **Undo** takes back a run or **Remove**. A new run replaces the last one, and Undo brings that back too.
+- **Save volumes…** writes a table (CSV). **Save outlines…** writes a DICOM Segmentation, which other programs read. That file names the patient as the scan does.
+
+The outlines stay with the series: they are there the next time you open it. Patina keeps them in `outlines` in its settings folder, not beside the scan, and each file names the patient as the scan does.
+
+A scan that is open from a server can't be outlined yet. Agents use `anatomy.outline`, `anatomy.status` and `anatomy.volumes`.
+
+## From the command line
+
+`patina anatomy` does the same and saves a DICOM Segmentation, which Patina and other viewers show on the scan.
 
 ```sh
 patina anatomy path/to/dicom/folder --out anatomy.dcm
@@ -24,7 +49,7 @@ Right rib 5                           2.2 mL  reaches the end of the scan
 - **"Reaches the end of the scan"** marks a structure on the first or last slice. Part of it may lie outside the scan, so its volume may be too small.
 - Volumes count voxels. They are not a clinical measurement.
 
-To see the outlines, put the file in the folder with the scan and open the folder in Patina. They are listed under **Outlines stored with the scan** and start hidden, as outlines drawn by software alone do. [Radiology](radiology.md) describes the list.
+To see the outlines, put the file in the folder with the scan and open the folder in Patina. They are listed as above.
 
 | Option | What it does |
 | --- | --- |

@@ -1,11 +1,13 @@
 <script>
   // The slide's annotations: click to select one and go to it. What slide QC
   // outlined is apart from them, in SlideQc.
-  import { ui, drawn, selectedIds, pick, featureName, featureClass, classColor, area } from "../lib/shell.svelte.js";
+  import { ui, drawn, selectedIds, pick, featureName, area } from "../lib/shell.svelte.js";
   import { viewer } from "../lib/viewer.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
   import { route } from "../lib/router.svelte.js";
   import { isNew } from "../lib/news.svelte.js";
+  import { shapeColor } from "../lib/people.svelte.js";
+  import People from "./People.svelte";
   import Labels from "./Labels.svelte";
   let { done = () => {} } = $props();
   // The annotations as a GeoJSON file, which QuPath reads.
@@ -18,11 +20,12 @@
   const sel = $derived(selectedIds());
 </script>
 <Labels />
+<People {done} />
 {#if drawn().length}
   <ul class="anns" aria-label="Annotations">
     {#each drawn() as f (f.id)}
       <li><button aria-pressed={sel.has(f.id)} onclick={(e) => { pick(f, { add: e.shiftKey || e.metaKey || e.ctrlKey }); done(); }}>
-        <i class="dot" style:background={classColor(featureClass(f))}></i><span>{featureName(f)}</span>{#if isNew(f.properties?.patina?.created, f.properties?.patina?.author)}<small class="new">New</small>{/if}<small>{area(f)}</small></button></li>
+        <i class="dot" style:background={shapeColor(f)}></i><span>{featureName(f)}</span>{#if isNew(f.properties?.patina?.created, f.properties?.patina?.author)}<small class="new">New</small>{/if}<small>{area(f)}</small></button></li>
     {/each}
   </ul>
   <button class="add" onclick={save}>Save as GeoJSON</button>
