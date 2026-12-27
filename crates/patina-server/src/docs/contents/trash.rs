@@ -164,6 +164,7 @@ impl Project {
         Ok(Some(AnnotationSet {
             revision: x.revision,
             features: serde_json::from_str(&json).unwrap_or(Value::Null),
+            others_hidden: false,
         }))
     }
 

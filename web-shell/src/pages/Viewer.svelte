@@ -36,6 +36,7 @@
   import Gating from "../parts/Gating.svelte";
   import CellTable from "../parts/CellTable.svelte";
   import Classify from "../parts/Classify.svelte";
+  import Reading from "../parts/Reading.svelte";
   import Review from "../parts/Review.svelte";
   import Detect from "../parts/Detect.svelte";
   import { askDetection, canDetect } from "../lib/detection.svelte.js";
@@ -537,6 +538,7 @@
   {:else}
     <div class="pad">
       {#if now === "annotate"}
+        <Reading />
         {#if ui.phone}<Tools labels skipMove />{/if}
         <h3>New shapes are labelled</h3>
         <div class="chips" role="group" aria-label="Class for new shapes">
@@ -576,6 +578,7 @@
           </div>
         {/each}
       {:else}
+        <Reading />
         <Review />
       {/if}
     </div>

@@ -256,11 +256,10 @@ async fn notes_for(
         ..Default::default()
     };
     for row in rows {
-        if !st
-            .access(user, &row)
-            .await
-            .is_ok_and(|a| a.allows(Action::View))
-        {
+        let Ok(access) = st.access(user, &row).await else {
+            continue;
+        };
+        if !access.allows(Action::View) {
             continue;
         }
         let Ok(h) = st.handle(&row, &user.login).await else {
@@ -283,7 +282,9 @@ async fn notes_for(
             if s.notes.mentioned.contains(&user.login)
                 && let Ok(Some(json)) = h.store.load_notes(&p_id(&h), &s.id).await
                 && let Ok(set) = patina_core::notes::NoteSet::decode(&json)
+                && let Ok(sight) = st.sight(user, &access, &row.uuid, &s.id).await
             {
+                let set = sight.notes(set);
                 mentions.extend(work::mention_items(&user.login, &row.uuid, &name, s, &set));
             }
         }

@@ -39,6 +39,7 @@ pub mod mongo;
 mod news;
 #[cfg(feature = "postgres")]
 pub mod postgres;
+mod reading;
 mod reviews;
 mod shares;
 mod short_term;
@@ -232,6 +233,7 @@ pub const INDEXES: &[(&str, &[&str])] = &[
     ("project", &["seq"]),
     ("project_share", &["asked"]),
     ("project_share", &["project"]),
+    ("reading_done", &["project"]),
     ("recent", &["projects"]),
     ("registration", &["project", "seq"]),
     ("registration", &["slides"]),

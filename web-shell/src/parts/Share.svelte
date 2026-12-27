@@ -3,6 +3,7 @@
   // answering who asked, and the link to it.
   import { href } from "../lib/router.svelte.js";
   import { sharing, loadSharing, share, unshare, LEVELS, can, above, nameOf, me } from "../lib/sharing.svelte.js";
+  import { independent, loadReading, reading, setReading } from "../lib/reading.svelte.js";
   import Dialog from "./Dialog.svelte";
   import Face from "./Face.svelte";
   import FindPeople from "./FindPeople.svelte";
@@ -11,6 +12,8 @@
   let { project, view = false, onclose } = $props();
   // svelte-ignore state_referenced_locally
   loadSharing(project.id);
+  // svelte-ignore state_referenced_locally
+  loadReading(project.id);
   const now = $derived(sharing.project === project.id ? sharing.now : null);
 
   let dialog;
@@ -76,6 +79,13 @@
       dialog.close();
       location.hash = href.home();
     }
+  }
+
+  // Turning it off shows everyone everything, which can't be undone.
+  const alone = $derived(independent(project.id));
+  let ending = $state(false);
+  async function readAlone(on) {
+    if (await change(on ? "Read independently from now on" : "Everyone sees each other's outlines and notes again", () => setReading(project.id, on))) ending = false;
   }
 
   let copied = $state(false);
@@ -158,6 +168,15 @@
         <span class="muted">{now.group.level === "private" ? "Can edit" : can(now.group.level)}</span>
       </li>
     </ul>
+    {#if reading.now?.may_change && reading.project === project.id}
+      <h3>Independent reading</h3>
+      {#if ending}
+        <p>Show everyone's outlines and notes to everyone? Who has finished which slide is forgotten. This can't be undone.</p>
+        <p class="row"><button type="button" disabled={busy} onclick={() => readAlone(false)}>Turn it off</button><button type="button" onclick={() => (ending = false)}>Keep it on</button></p>
+      {:else}
+        <label class="row alone"><input type="checkbox" checked={alone} disabled={busy} onclick={(e) => { e.preventDefault(); alone ? (ending = true) : readAlone(true); }} /> <span class="grow">People annotate without seeing each other's work<small class="muted">On each slide, others' outlines and notes appear once you have both finished it. What is there now stays visible. People who can only view see everything.</small></span></label>
+      {/if}
+    {/if}
     <p class="muted small">The administrators of this server can open every project.</p>
   {/if}
 
@@ -177,6 +196,8 @@
   .row > select { flex: none; width: auto; }
   .row > button, .link button { border: 1px solid var(--line); }
   .row small { display: block; }
+  .alone { flex-flow: row nowrap; color: inherit; }
+  .alone input { flex: none; width: auto; }
   .many { width: 28px; display: grid; place-items: center; color: var(--muted); flex: none; }
   .new, .done { background: var(--raised); border-radius: 8px; padding: 6px 10px; }
   .link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }

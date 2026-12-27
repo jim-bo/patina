@@ -2518,8 +2518,9 @@ pub(crate) async fn query_slides(
     UrlPath(p): UrlPath<String>,
     Json(q): Json<SlideQuery>,
 ) -> ApiResult<Json<Vec<Slide>>> {
-    let (_, _, h) = st.visible(&c.user, &p).await?;
-    let v = h.store.query_slides(&p_id(&h), &q).await?;
+    let (_, access, h) = st.visible(&c.user, &p).await?;
+    let mut v = h.store.query_slides(&p_id(&h), &q).await?;
+    st.uncounted(&c.user, &access, &p, &mut v).await?;
     let links = st.db.image_links(&p).await?;
     Ok(Json(
         v.into_iter()
@@ -2544,10 +2545,11 @@ pub(crate) async fn get_slide(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<Slide>> {
-    let (_, _, h) = st.visible(&c.user, &p).await?;
-    Ok(Json(
-        public_slide(&st, &p, h.store.get_slide(&p_id(&h), &s).await?).await,
-    ))
+    let (_, access, h) = st.visible(&c.user, &p).await?;
+    let mut slide = [h.store.get_slide(&p_id(&h), &s).await?];
+    st.uncounted(&c.user, &access, &p, &mut slide).await?;
+    let [slide] = slide;
+    Ok(Json(public_slide(&st, &p, slide).await))
 }
 
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
@@ -3675,8 +3677,14 @@ pub(crate) async fn get_notes(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Response> {
-    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let (_, access, h) = st.visible(&c.user, &p).await?;
+    let sight = st.sight(&c.user, &access, &p, &s).await?;
     match h.store.load_notes(&p_id(&h), &s).await? {
+        Some(json) if sight.applies() => {
+            let set = patina_core::notes::NoteSet::decode(&json).map_err(ApiError::internal)?;
+            let json = sight.notes(set).encode();
+            Ok(([(header::CONTENT_TYPE, "application/json")], json).into_response())
+        }
         Some(json) => Ok(([(header::CONTENT_TYPE, "application/json")], json).into_response()),
         None => Ok(StatusCode::NO_CONTENT.into_response()),
     }
@@ -3733,7 +3741,8 @@ pub(crate) async fn change_notes(
     let op: patina_core::notes::Op =
         serde_json::from_value(b).map_err(|e| ApiError::bad(format!("notes: {e}")))?;
     let who = notes_author(&c.user, by_agent, agent.as_ref().and_then(Value::as_str))?;
-    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let (h, _g, access) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let sight = st.sight(&c.user, &access, &p, &s).await?;
     let pid = p_id(&h);
     let mut set = match h.store.load_notes(&pid, &s).await? {
         Some(json) => patina_core::notes::NoteSet::decode(&json).map_err(ApiError::internal)?,
@@ -3750,15 +3759,16 @@ pub(crate) async fn change_notes(
         .apply(op, &who, Some(db::now()))
         .map_err(ApiError::bad)?;
     let json = set.encode();
-    h.store.save_notes(&pid, &s, Some(json.clone())).await?;
+    h.store.save_notes(&pid, &s, Some(json)).await?;
     st.db
         .slide_changed(&p, &s, c.user.id, db::Changed::Note)
         .await?;
     st.notify_changed(&p, &s, json!({ "what": "notes", "rev": set.rev }))
         .await;
+    let seen = sight.notes(set).encode();
     Ok(Json(json!({
         "applied": applied,
-        "notes": serde_json::from_str::<Value>(&json).map_err(ApiError::internal)?,
+        "notes": serde_json::from_str::<Value>(&seen).map_err(ApiError::internal)?,
     })))
 }
 
@@ -3849,15 +3859,17 @@ pub(crate) async fn wait_notes(
     headers: axum::http::HeaderMap,
     Query(q): Query<NotesWait>,
 ) -> ApiResult<Json<Value>> {
-    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let (_, access, h) = st.visible(&c.user, &p).await?;
+    let sight = st.sight(&c.user, &access, &p, &s).await?;
     let by_agent = q.agent.is_some() || headers.contains_key(AGENT_HEADER);
     let who = notes_author(&c.user, by_agent, q.agent.as_deref())?;
     let pid = p_id(&h);
     let load = || async {
-        Ok::<_, ApiError>(match h.store.load_notes(&pid, &s).await? {
+        let set = match h.store.load_notes(&pid, &s).await? {
             Some(json) => patina_core::notes::NoteSet::decode(&json).map_err(ApiError::internal)?,
             None => patina_core::notes::NoteSet::new(),
-        })
+        };
+        Ok::<_, ApiError>(sight.notes(set))
     };
     let since = match q.since {
         Some(v) => v,
@@ -4064,8 +4076,12 @@ pub(crate) async fn load_annotations(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<AnnotationSet>> {
-    let (_, _, h) = st.visible(&c.user, &p).await?;
-    Ok(Json(h.store.load_annotations(&p_id(&h), &s).await?))
+    let (_, access, h) = st.visible(&c.user, &p).await?;
+    let sight = st.sight(&c.user, &access, &p, &s).await?;
+    let mut set = h.store.load_annotations(&p_id(&h), &s).await?;
+    set.features = sight.split(set.features).0;
+    set.others_hidden = sight.reading();
+    Ok(Json(set))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -4122,18 +4138,24 @@ pub(crate) async fn save_annotations(
         }
         .into());
     }
-    let (features, changes) =
-        annotations::check_save(&access, &current.features, b.features, &db::now()).map_err(
-            |why| {
-                if why.starts_with("Cannot") || why.starts_with("You") {
-                    ApiError::forbidden(why)
-                } else {
-                    ApiError::bad(why)
-                }
-            },
-        )?;
-    let json_text = features.to_string();
+    let sight = st.sight(&c.user, &access, &p, &s).await?;
+    // What this person can't see stays as it is, whatever they send.
+    let (seen, hidden) = sight.split(current.features);
+    let sent = sight.sent(&seen, &hidden, b.features);
+    let (mut features, changes) = annotations::check_save(&access, &seen, sent, &db::now())
+        .map_err(|why| {
+            if why.starts_with("Cannot") || why.starts_with("You") {
+                ApiError::forbidden(why)
+            } else {
+                ApiError::bad(why)
+            }
+        })?;
+    // The count is of what the saver sees, who is told it in the history.
     let n = features["features"].as_array().map_or(0, Vec::len);
+    if let Some(list) = features["features"].as_array_mut() {
+        list.extend(hidden);
+    }
+    let json_text = features.to_string();
     let usage = st
         .check_annotation_limits(&c.user, &p, &s, &features)
         .await?;
@@ -4191,8 +4213,11 @@ pub(crate) async fn annotation_revisions(
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<Vec<RevisionInfo>>> {
-    st.visible(&c.user, &p).await?;
-    Ok(Json(st.db.revisions(&p, &s).await?))
+    let (_, access, _) = st.visible(&c.user, &p).await?;
+    let sight = st.sight(&c.user, &access, &p, &s).await?;
+    let mut all = st.db.revisions(&p, &s).await?;
+    all.retain(|r| !sight.hides(Some(&r.saved_by), Some(&r.saved_at)));
+    Ok(Json(all))
 }
 
 #[utoipa::path(
@@ -4208,7 +4233,8 @@ pub(crate) async fn annotations_at(
     c: Caller,
     UrlPath((p, s, r)): UrlPath<(String, String, u64)>,
 ) -> ApiResult<Json<AnnotationSet>> {
-    st.visible(&c.user, &p).await?;
+    let (_, access, _) = st.visible(&c.user, &p).await?;
+    let sight = st.sight(&c.user, &access, &p, &s).await?;
     let text = st
         .db
         .revision(&p, &s, r)
@@ -4217,7 +4243,8 @@ pub(crate) async fn annotations_at(
     let features = serde_json::from_str(&text).map_err(ApiError::internal)?;
     Ok(Json(AnnotationSet {
         revision: r,
-        features,
+        features: sight.split(features).0,
+        others_hidden: sight.reading(),
     }))
 }
 
@@ -4922,6 +4949,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::figures::routes())
         .merge(crate::shares::routes())
         .merge(crate::news::routes())
+        .merge(crate::reading::routes())
         .merge(crate::findings::routes())
         .merge(crate::regions::routes())
         .merge(crate::dicomweb::routes())

@@ -49,6 +49,7 @@ pub trait Records:
     + GuestRecords
     + ImageRecords
     + NewsRecords
+    + ReadingRecords
     + ShareRecords
     + StudyRecords
     + ViewRecords
@@ -65,6 +66,7 @@ impl<T> Records for T where
         + GuestRecords
         + ImageRecords
         + NewsRecords
+        + ReadingRecords
         + ShareRecords
         + StudyRecords
         + ViewRecords
@@ -574,6 +576,23 @@ pub trait NewsRecords: Send + Sync {
     /// By project, others' changes since `user` last had each slide open,
     /// the latest first; only in projects where they have opened a slide.
     async fn news(&self, user: i64) -> Result<HashMap<String, Vec<NewsRow>>>;
+}
+
+/// Projects read independently, and who has finished which slide.
+#[async_trait]
+pub trait ReadingRecords: Send + Sync {
+    /// Since when a project is read independently; `None` when it isn't.
+    async fn independent(&self, project: &str) -> Result<Option<Independent>>;
+
+    /// Turn it on, by `by`, from now unless it is on already; or off, which
+    /// forgets who finished what.
+    async fn set_independent(&self, project: &str, by: Option<&str>) -> Result<()>;
+
+    /// `user` finished a slide now. False when they had before.
+    async fn finish_reading(&self, project: &str, slide: &str, user: i64) -> Result<bool>;
+
+    /// Who finished a slide, or each slide of the project, oldest first.
+    async fn finished_reading(&self, project: &str, slide: Option<&str>) -> Result<Vec<DoneRow>>;
 }
 
 /// Reader studies and their reads.

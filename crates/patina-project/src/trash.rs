@@ -829,6 +829,7 @@ fn annotations_on(c: &Connection, slide: i64) -> Result<Option<AnnotationSet>> {
             Ok(AnnotationSet {
                 revision: r.get::<_, i64>(0)? as u64,
                 features: serde_json::from_str(&r.get::<_, String>(1)?).unwrap_or(Value::Null),
+                others_hidden: false,
             })
         },
     )

@@ -299,6 +299,38 @@ async fn a_removed_project_takes_what_hangs_on_it(db: Db) {
     assert!(db.image_by_uri("/a.svs").await.unwrap().is_some());
 }
 
+async fn who_finished_reading_which_slide(db: Db) {
+    let (alice, _) = project(&db).await;
+    let bob = person(&db, "bob").await;
+    assert_eq!(db.independent("p1").await.unwrap(), None);
+    db.set_independent("p1", Some("alice")).await.unwrap();
+    let on = db.independent("p1").await.unwrap().unwrap();
+    assert_eq!(on.by, "alice");
+    db.set_independent("p1", Some("bob")).await.unwrap();
+    let still = db.independent("p1").await.unwrap().unwrap();
+    assert_eq!(still, on, "it was on already");
+
+    assert!(db.finish_reading("p1", "s1", alice.id).await.unwrap());
+    assert!(!db.finish_reading("p1", "s1", alice.id).await.unwrap());
+    assert!(db.finish_reading("p1", "s1", bob.id).await.unwrap());
+    assert!(db.finish_reading("p1", "s2", bob.id).await.unwrap());
+    let who = |rows: Vec<patina_server::db::DoneRow>| {
+        let mut l: Vec<_> = rows.into_iter().map(|d| (d.slide, d.login)).collect();
+        l.sort();
+        l
+    };
+    let pair = |s: &str, l: &str| (s.to_owned(), l.to_owned());
+    let one = who(db.finished_reading("p1", Some("s1")).await.unwrap());
+    assert_eq!(one, [pair("s1", "alice"), pair("s1", "bob")]);
+    let all = who(db.finished_reading("p1", None).await.unwrap());
+    assert_eq!(all.len(), 3);
+    assert!(db.finished_reading("p2", None).await.unwrap().is_empty());
+
+    db.set_independent("p1", None).await.unwrap();
+    assert_eq!(db.independent("p1").await.unwrap(), None);
+    assert!(db.finished_reading("p1", None).await.unwrap().is_empty());
+}
+
 async fn what_others_did_is_new_until_seen(db: Db) {
     use patina_server::db::Changed::{Annotation, Note};
     let (alice, _) = project(&db).await;
@@ -2228,6 +2260,7 @@ macro_rules! every_database_must {
             a_removed_project_takes_what_hangs_on_it,
             a_project_is_shared_with_people_and_groups,
             what_others_did_is_new_until_seen,
+            who_finished_reading_which_slide,
             a_request_for_access_waits_for_an_answer,
             the_newest_opened_slides_are_kept,
             terms_keep_the_first_time_they_were_accepted,

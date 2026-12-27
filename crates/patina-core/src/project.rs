@@ -981,6 +981,10 @@ impl Restored {
 pub struct AnnotationSet {
     pub revision: u64,
     pub features: serde_json::Value,
+    /// Others' annotations are left out until you have finished the slide:
+    /// its project is read independently (docs/server.md).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub others_hidden: bool,
 }
 
 impl AnnotationSet {
@@ -989,6 +993,7 @@ impl AnnotationSet {
         Self {
             revision: 0,
             features: serde_json::json!({ "type": "FeatureCollection", "features": [] }),
+            others_hidden: false,
         }
     }
 }
@@ -1792,8 +1797,14 @@ impl ProjectStore for MemoryStore {
             });
         }
         let revision = current + 1;
-        p.annotations
-            .insert(slide.clone(), AnnotationSet { revision, features });
+        p.annotations.insert(
+            slide.clone(),
+            AnnotationSet {
+                revision,
+                features,
+                others_hidden: false,
+            },
+        );
         Ok(revision)
     }
 

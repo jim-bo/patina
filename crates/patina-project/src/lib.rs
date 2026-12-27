@@ -1439,6 +1439,7 @@ impl ProjectStore for LocalStore {
                 revision: rev as u64,
                 features: serde_json::from_str(&json)
                     .map_err(|e| PatinaError::Backend(format!("stored annotations: {e}")))?,
+                others_hidden: false,
             }),
         }
     }

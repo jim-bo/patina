@@ -2,7 +2,7 @@
 //! and slide. The viewer says when a slide is opened (`/opened` in
 //! `home.rs`) and left (`/left` here).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use axum::extract::{Path as UrlPath, State};
@@ -45,11 +45,20 @@ pub struct News {
 pub(crate) async fn news(State(st): St, c: Caller) -> ApiResult<Json<News>> {
     let mut out = News::default();
     for (project, rows) in st.db.news(c.user.id).await? {
-        let Ok((_, _, h)) = st.visible(&c.user, &project).await else {
+        let Ok((_, access, h)) = st.visible(&c.user, &project).await else {
             continue;
         };
+        let mut sights = HashMap::new();
         let mut slides: BTreeMap<String, SlideNews> = BTreeMap::new();
         for r in rows {
+            // Not what they may not see yet.
+            if !sights.contains_key(&r.slide) {
+                let sight = st.sight(&c.user, &access, &project, &r.slide).await?;
+                sights.insert(r.slide.clone(), sight);
+            }
+            if sights[&r.slide].hides(Some(&r.login), Some(&r.at)) {
+                continue;
+            }
             let s = slides.entry(r.slide).or_insert_with(|| SlideNews {
                 people: Vec::new(),
                 what: Vec::new(),

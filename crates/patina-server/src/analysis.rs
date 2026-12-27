@@ -563,8 +563,9 @@ pub(crate) async fn start_analysis(
                 r
             } else if let Some(a) = body["annotation"].as_str() {
                 let saved = h.store.load_annotations(&p_id(&h), &s).await?;
-                let (anns, _) =
-                    patina_core::geojson::parse(&saved.features).map_err(ApiError::bad)?;
+                let sight = st.sight(&c.user, &access, &p, &s).await?;
+                let (anns, _) = patina_core::geojson::parse(&sight.split(saved.features).0)
+                    .map_err(ApiError::bad)?;
                 let ann = anns
                     .iter()
                     .find(|x| x.id == a)

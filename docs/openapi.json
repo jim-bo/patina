@@ -2515,6 +2515,208 @@
         }
       }
     },
+    "/api/v1/projects/{p}/reading": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Whether a project is read independently, and who finished which slide",
+        "operationId": "state",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reading"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Read a project independently, or stop (its owner, group owners)",
+        "description": "While it is on, whoever may annotate sees others' new annotations and notes on a slide only after finishing it. Turning it off shows everyone everything and forgets who finished. Refused for agents.",
+        "operationId": "set",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetReading"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reading"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/slides/{s}/finish": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "You have finished reading this slide: see what others who finished it did",
+        "description": "Can't be taken back, because what others did has then been seen. Refused for agents, and in a project that isn't read independently.",
+        "operationId": "finish",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "s",
+            "in": "path",
+            "description": "Slide id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reading"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs": {
       "get": {
         "tags": [
@@ -17173,7 +17375,11 @@
             "format": "u-int64",
             "minimum": 0
           },
-          "features": {}
+          "features": {},
+          "others_hidden": {
+            "type": "boolean",
+            "description": "Others' annotations are left out until you have finished the slide:\nits project is read independently (docs/server.md)."
+          }
         }
       },
       "AnswerBody": {
@@ -18785,6 +18991,22 @@
           "can_add": {
             "type": "boolean",
             "description": "The caller may add findings here."
+          }
+        }
+      },
+      "Finished": {
+        "type": "object",
+        "description": "Someone who finished a slide.",
+        "required": [
+          "user",
+          "at"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "at": {
+            "type": "string"
           }
         }
       },
@@ -21062,6 +21284,56 @@
           "submitted"
         ]
       },
+      "Reading": {
+        "type": "object",
+        "description": "Whether a project is read independently, and who finished what.",
+        "required": [
+          "on",
+          "may_change",
+          "reads",
+          "finished"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Since when; what was there before, everyone sees."
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The login of who turned it on."
+          },
+          "may_change": {
+            "type": "boolean",
+            "description": "May you turn it on and off?"
+          },
+          "reads": {
+            "type": "boolean",
+            "description": "Do you read here, so that others' work is hidden from you?"
+          },
+          "finished": {
+            "type": "object",
+            "description": "By slide id: who has finished it, the first one first.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Finished"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "RecentSlide": {
         "type": "object",
         "description": "A slide someone opened, with where to open it again.",
@@ -22089,6 +22361,18 @@
             "type": "string"
           }
         }
+      },
+      "SetReading": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       },
       "SetRole": {
         "type": "object",

@@ -4120,6 +4120,18 @@ impl Viewer for State {
         let generation = s.annotations.edits();
         let saved_detections = s.detections.generation();
         s.annotations_unread = unread;
+        // The browser says it beside the button to finish.
+        #[cfg(not(target_arch = "wasm32"))]
+        if saved.others_hidden {
+            let now = self.ctx.input(|i| i.time);
+            self.toasts.push(
+                Notice::news(
+                    "This project is read independently: others' annotations and notes on this \
+                     slide are hidden until you finish it. Say that you have in the browser.",
+                ),
+                now,
+            );
+        }
         if unread {
             let now = self.ctx.input(|i| i.time);
             self.toasts.push(

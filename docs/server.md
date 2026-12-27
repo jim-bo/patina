@@ -192,6 +192,36 @@ to one class.
 Agents have `objects.people` and `objects.differences` for the same, and
 `view.color-by`, `view.person` and `view.differences` for the screen.
 
+### Reading independently
+
+To compare what two people outline, each should first read the slide without
+seeing the other's work. Whoever owns a project, and the owners of its group,
+turn this on in the browser, under **Share**. From then on:
+
+- Someone who may annotate sees only their own new outlines and notes, and
+  what was there before. The owner is no exception.
+- Once they are done with a slide they press **I've finished this slide**, in
+  **Annotate** or **Review**. They then see the work of everyone else who has
+  finished it, and those people see theirs. This can't be taken back.
+- The project's page shows who has finished which slide.
+- People who can only view see everything, so give someone who will annotate
+  that access from the start.
+- What a dataset, slide QC or Trident outlined is always shown.
+
+The server does the hiding, so no app, script or agent is sent the hidden
+outlines or notes. It leaves them out of counts, history, mentions, exports
+of findings and what is new, too. An agent sees what the person it works for
+sees, and can neither turn this on nor finish a slide. The Mac app follows the
+same rules and says so when a slide opens; turning it on and finishing are
+done in the browser.
+
+This is a light form of blinding. Tags, workflow answers and detected cells
+are not hidden, and people can still change their outlines after they have
+seen the others'. For a study that needs strict blinding, use a
+[reader study](studies.md).
+
+Turning it off shows everyone everything and forgets who had finished.
+
 ### Working on the same slide at once (live sync)
 
 When several people (or agents) have the same slide open, each window

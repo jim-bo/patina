@@ -71,6 +71,7 @@ pub mod pixels;
 pub mod project_db;
 pub mod publish;
 pub mod qido;
+pub mod reading;
 pub mod records;
 pub mod regions;
 pub mod review;

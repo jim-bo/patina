@@ -916,6 +916,7 @@ impl Project {
                 Some((revision, json)) => AnnotationSet {
                     revision,
                     features: serde_json::from_str(&json).unwrap_or(Value::Null),
+                    others_hidden: false,
                 },
                 None => AnnotationSet::empty(),
             };
@@ -1275,7 +1276,11 @@ impl ProjectStore for Project {
         };
         let features = serde_json::from_str(&text)
             .map_err(|e| PatinaError::Backend(format!("stored annotations: {e}")))?;
-        Ok(AnnotationSet { revision, features })
+        Ok(AnnotationSet {
+            revision,
+            features,
+            others_hidden: false,
+        })
     }
 
     async fn save_annotations(

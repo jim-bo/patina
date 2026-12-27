@@ -13,11 +13,11 @@ use std::collections::BTreeMap;
 use patina_core::{Access, Action};
 use serde_json::{Value, json};
 
-fn features(v: &Value) -> &[Value] {
+pub(crate) fn features(v: &Value) -> &[Value] {
     v["features"].as_array().map_or(&[], Vec::as_slice)
 }
 
-fn id_of(f: &Value) -> Option<&str> {
+pub(crate) fn id_of(f: &Value) -> Option<&str> {
     f["id"]
         .as_str()
         .or_else(|| f["properties"]["id"].as_str())
@@ -35,7 +35,7 @@ fn content_id(f: &Value) -> String {
     format!("a-{hex}")
 }
 
-fn patina_field<'a>(f: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn patina_field<'a>(f: &'a Value, key: &str) -> Option<&'a str> {
     f["properties"]["patina"][key]
         .as_str()
         .filter(|s| !s.is_empty())

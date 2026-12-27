@@ -707,7 +707,7 @@ pub(crate) async fn slide_region(
     if b.region.is_some() && b.annotation.is_some() {
         return Err(ApiError::bad("give region or annotation, not both"));
     }
-    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let (_, access, h) = st.visible(&c.user, &p).await?;
     let pid = p_id(&h);
     let slide = h.store.get_slide(&pid, &s).await?;
     let (uri, src) = open_cached(&st, slide.uri.clone()).await?;
@@ -716,7 +716,8 @@ pub(crate) async fn slide_region(
         (Some(r), _) => *r,
         (None, Some(id)) => {
             let set = h.store.load_annotations(&pid, &s).await?;
-            let [x, y, w, h] = set.features["features"]
+            let sight = st.sight(&c.user, &access, &p, &s).await?;
+            let [x, y, w, h] = sight.split(set.features).0["features"]
                 .as_array()
                 .into_iter()
                 .flatten()

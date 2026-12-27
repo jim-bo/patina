@@ -131,6 +131,8 @@ mod image_db;
 mod news_db;
 #[path = "public_db.rs"]
 mod public_db;
+#[path = "reading_db.rs"]
+mod reading_db;
 #[path = "share_db.rs"]
 mod share_db;
 #[path = "study_db.rs"]
@@ -147,6 +149,7 @@ pub use finding_db::FindingRow;
 pub(crate) use image_db::caution;
 pub use image_db::{ImageRow, image_id};
 pub use news_db::{Changed, NewsRow};
+pub use reading_db::{DoneRow, Independent};
 pub use share_db::{ShareRow, ShareTo};
 pub use view_db::ViewRow;
 pub(crate) use workflow_db::may_concern;
@@ -401,6 +404,7 @@ impl SqliteDb {
         public_db::create(&conn).map_err(db)?;
         share_db::create(&conn).map_err(db)?;
         news_db::create(&conn).map_err(db)?;
+        reading_db::create(&conn).map_err(db)?;
         conn.execute_batch(RECENT_OPENS).map_err(db)?;
         conn.execute_batch(TERMS_ACCEPTED).map_err(db)?;
         Ok(Self {
@@ -958,6 +962,7 @@ impl Accounts for SqliteDb {
             c.execute("DELETE FROM annotation_usage WHERE project = ?1", [uuid])?;
             c.execute("DELETE FROM project_share WHERE project = ?1", [uuid])?;
             news_db::remove_project(&c, uuid)?;
+            reading_db::remove_project(&c, uuid)?;
             c.execute("DELETE FROM project WHERE uuid = ?1", [uuid])?;
             c.commit()
         })

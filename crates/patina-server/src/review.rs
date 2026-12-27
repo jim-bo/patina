@@ -292,13 +292,14 @@ pub(crate) async fn export(
     Query(q): Query<TagQuery>,
 ) -> ApiResult<Json<Value>> {
     let tag = tag_or_default(q.tag);
-    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let (_, access, h) = st.visible(&c.user, &p).await?;
     let slides = tagged(&h, &p, &tag).await?;
     let queue = rv::queue(&slides, &tag);
     let mut features = Vec::new();
     for s in &queue {
         let saved = h.store.load_annotations(&p_id(&h), &s.id).await?;
-        features.extend(rv::slide_redactions(s, &saved.features));
+        let sight = st.sight(&c.user, &access, &p, &s.id).await?;
+        features.extend(rv::slide_redactions(s, &sight.split(saved.features).0));
     }
     Ok(Json(json!({
         "tag": tag,

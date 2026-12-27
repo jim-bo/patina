@@ -400,6 +400,10 @@ jobs:
       - name: Whose shapes are whose in the browser
         if: matrix.part == 'app and browser'
         run: timeout 300 node e2e/shell/whose.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
+      # Others' outlines hidden until both have finished a slide.
+      - name: Independent reading in the browser
+        if: matrix.part == 'app and browser'
+        run: timeout 300 node e2e/shell/reading.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
       # Patients: importing a table, the charts and their filter, survival, a
       # patient's page, undo.
       - name: Patient data in the browser
