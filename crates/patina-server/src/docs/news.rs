@@ -1,5 +1,6 @@
 //! What is new since a person's last visit (see `news_db.rs`).
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
 
 use async_trait::async_trait;
@@ -121,7 +122,7 @@ impl NewsRecords for Docs {
 
     async fn news(&self, user: i64) -> Result<HashMap<String, Vec<NewsRow>>> {
         let mut out = HashMap::new();
-        let mut people = HashMap::new();
+        let mut people: HashMap<i64, (String, String)> = HashMap::new();
         for v in self.find::<VisitsDoc>(Query::of("user", user)).await? {
             let mut rows = Vec::new();
             for c in self
@@ -131,11 +132,13 @@ impl NewsRecords for Docs {
                 if c.user == user || v.slides.get(&c.slide).is_some_and(|s| c.at <= *s) {
                     continue;
                 }
-                if !people.contains_key(&c.user) {
-                    let u = self.user_by_id(c.user).await?;
-                    people.insert(c.user, (u.login, u.display_name));
-                }
-                let (login, display_name) = people[&c.user].clone();
+                let (login, display_name) = match people.entry(c.user) {
+                    Entry::Occupied(e) => e.get().clone(),
+                    Entry::Vacant(e) => {
+                        let u = self.user_by_id(c.user).await?;
+                        e.insert((u.login, u.display_name)).clone()
+                    }
+                };
                 rows.push(NewsRow {
                     project: c.project,
                     slide: c.slide,
