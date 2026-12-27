@@ -172,14 +172,14 @@ fn run(target: Target, sh: Shared) {
     }
 }
 
-trait Stream: Read + Write + Send {}
+pub(crate) trait Stream: Read + Write + Send {}
 impl<T: Read + Write + Send> Stream for T {}
 
-type Socket = tungstenite::WebSocket<Box<dyn Stream>>;
+pub(crate) type Socket = tungstenite::WebSocket<Box<dyn Stream>>;
 
 /// One connection, until it fails (Err) or the relay is stopped (Ok).
 fn session(target: &Target, sh: &Shared) -> Result<(), String> {
-    let mut ws = connect(&target.url, &target.token)?;
+    let mut ws = connect(&target.url, "/api/v1/viewers/connect", &target.token)?;
     let tools = crate::mcp::tools(&sh.commands);
     let hello = json!({
         "type": "hello",
@@ -222,7 +222,7 @@ fn session(target: &Target, sh: &Shared) -> Result<(), String> {
     }
 }
 
-fn would_block(e: &std::io::Error) -> bool {
+pub(crate) fn would_block(e: &std::io::Error) -> bool {
     matches!(
         e.kind(),
         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
@@ -299,8 +299,9 @@ fn call(tool: &str, args: &Value, from: Approval, sh: &Shared) -> Value {
     }
 }
 
-/// A WebSocket to `url`'s relay, over TLS for `https://`.
-fn connect(url: &str, token: &str) -> Result<Socket, String> {
+/// A WebSocket to `path` on the server at `url`, over TLS for `https://`.
+/// Reads give up after a tenth of a second ([`would_block`]).
+pub(crate) fn connect(url: &str, path: &str, token: &str) -> Result<Socket, String> {
     let (tls, rest) = if let Some(r) = url.strip_prefix("https://") {
         (true, r)
     } else if let Some(r) = url.strip_prefix("http://") {
@@ -321,7 +322,7 @@ fn connect(url: &str, token: &str) -> Result<Socket, String> {
     };
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let ws_url = format!(
-        "{}://{authority}{base}/api/v1/viewers/connect",
+        "{}://{authority}{base}{path}",
         if tls { "wss" } else { "ws" }
     );
     let mut req = ws_url

@@ -228,6 +228,15 @@ impl ViewerApp {
             );
             right.max.x -= SIDE + GAP;
         }
+        // The faces go left of what is on the right.
+        #[cfg(not(target_arch = "wasm32"))]
+        let mut edge = right.right();
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.state.notes_open() {
+            edge -= SIDE + GAP;
+        } else if self.state.details_float() {
+            edge -= DETAILS + GAP;
+        }
         if self.state.notes_open() {
             self.notes_card(ui, right);
         } else if self.state.details_float() {
@@ -249,9 +258,68 @@ impl ViewerApp {
             return;
         }
         self.tabs(ui, full, clear);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.here_card(ui, full, clear, edge);
         self.zoom_bar(ui, clear.shrink(GAP));
         self.slide_strip(ui, clear.shrink(GAP));
         self.status(ui, clear.shrink(GAP));
+    }
+
+    /// Who else is on the slide, at the top right, and whom the person
+    /// follows, under the tabs.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn here_card(&mut self, ui: &mut egui::Ui, full: ERect, clear: ERect, edge: f32) {
+        use crate::here::{Asked, faces};
+        let tabs = self.tabs_place(full, clear);
+        let tools = self.tools_shown();
+        let st = &mut self.state;
+        let Some(h) = &mut st.here else { return };
+        let agents: Vec<String> = st.slide.as_ref().map_or_else(Vec::new, |s| {
+            let live = |s: &&patina_core::notes::Session| {
+                s.status == patina_core::notes::SessionStatus::Live && s.source != "person"
+            };
+            let all = s.notes.set.sessions.iter().filter(live);
+            all.map(|s| s.agent.clone()).collect()
+        });
+        let mut asked = None;
+        if !h.people().is_empty() {
+            let width = ui
+                .data(|d| d.get_temp::<EVec2>(egui::Id::unique(("float", "here"))))
+                .map_or(60.0, |s| s.x);
+            let mut top = full.top() + GAP;
+            // Under the tabs, and the drawing tools, where they reach it.
+            if tabs.mid + tabs.half > edge - width - GAP {
+                top += (BAR + GAP) * if tools { 2.0 } else { 1.0 };
+            }
+            let at =
+                ERect::from_min_max(Pos2::new(full.left(), top), Pos2::new(edge, full.bottom()));
+            let shown = st.prefs.show_my_pointer();
+            float(ui, "here", at, Align2::RIGHT_TOP, None, 4, |ui| {
+                asked = faces(ui, h, &agents, shown);
+            });
+        }
+        if let Some(whom) = h.followed() {
+            let text = format!("Following {}", whom.name());
+            let top = full.top() + GAP + (BAR + GAP) * if tools { 2.0 } else { 1.0 };
+            let at = ERect::from_min_max(
+                Pos2::new(tabs.mid - 200.0, top),
+                Pos2::new(tabs.mid + 200.0, full.bottom()),
+            );
+            float(ui, "following", at, Align2::CENTER_TOP, None, 6, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(text);
+                    if ui.button("Stop").clicked() {
+                        asked = Some(Asked::Stop);
+                    }
+                });
+            });
+        }
+        match asked {
+            Some(Asked::Follow(w)) => h.follow(w),
+            Some(Asked::Stop) => h.stop_following(),
+            Some(Asked::Shown(on)) => st.prefs.set_show_my_pointer(on),
+            None => {}
+        }
     }
 
     /// Where the task tabs go: the middle of the window when the cards

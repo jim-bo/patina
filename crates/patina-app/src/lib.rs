@@ -41,6 +41,8 @@ mod genes;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod help;
+#[cfg(not(target_arch = "wasm32"))]
+mod here;
 mod home_ui;
 mod icons;
 mod in_page;

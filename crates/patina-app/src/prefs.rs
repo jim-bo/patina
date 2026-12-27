@@ -105,6 +105,24 @@ impl Prefs {
         }
     }
 
+    /// Whether others on a server's slide see where the person looks and
+    /// points; on unless turned off.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn show_my_pointer(&self) -> bool {
+        self.raw
+            .get("show_my_pointer")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_show_my_pointer(&mut self, on: bool) {
+        if self.show_my_pointer() != on {
+            self.raw.insert("show_my_pointer".into(), Value::Bool(on));
+            self.save();
+        }
+    }
+
     /// Whether review mode opens the next slide after a sign-off; on
     /// unless turned off.
     pub fn review_auto_advance(&self) -> bool {

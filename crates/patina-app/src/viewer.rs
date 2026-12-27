@@ -1120,6 +1120,13 @@ pub(crate) struct State {
     /// Live sync of the open server slide's agent notes, like `ann_poll`:
     /// the stored note set when it is newer than ours.
     notes_poll: Option<crate::loader::Job<Option<NotesFound>>>,
+    /// Who else is on the open server slide, while it is on screen.
+    #[cfg(not(target_arch = "wasm32"))]
+    here: Option<crate::here::Here>,
+    /// While following one of them: the view shown for them, on the canvas
+    /// it was made for.
+    #[cfg(not(target_arch = "wasm32"))]
+    follows: Option<(Viewport, Rect, Rect)>,
     notes_poll_at: f64,
     notes_pushed: bool,
     /// Phase 7: more panes, links, registrations, overlay and lens.
@@ -2349,6 +2356,62 @@ impl State {
             let json = crate::loader::block_on(store.load_notes(&project, &slide)).ok()?;
             Some((slide, json))
         }));
+    }
+
+    /// Be seen on the open server slide while it is on screen, and show
+    /// what the followed person sees until this one moves the view.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sync_here(&mut self, now: f64) {
+        use crate::here::{Here, Move};
+        let on = self.project.as_ref().and_then(|p| {
+            let server = p.server.as_ref().filter(|s| !s.is_anonymous())?;
+            Some((server.clone(), p.id.clone(), p.open.as_ref()?.slide.clone()))
+        });
+        let on = on.filter(|_| self.current_place() == crate::nav::Place::Viewer);
+        let Some((server, project, slide)) = on else {
+            self.here = None;
+            self.follows = None;
+            return;
+        };
+        if !self
+            .here
+            .as_ref()
+            .is_some_and(|h| h.is_on(&project, &slide))
+        {
+            self.here = Some(Here::join(&self.ctx, &server, &project, &slide));
+            self.follows = None;
+        }
+        let alone = self.compare.pane_count() == 1;
+        let (canvas, clear) = (self.screen, self.clear());
+        let vp = self.viewport();
+        let Some(h) = &mut self.here else { return };
+        if h.followed().is_some()
+            && let Some((shown, on, part)) = &self.follows
+        {
+            if (*on, *part) != (canvas, clear) {
+                h.fit_again();
+            } else if !alone || vp.is_some_and(|v| v != *shown) {
+                h.stop_following();
+            }
+        }
+        match h.poll() {
+            Move::Stay => {}
+            Move::Show(r) => {
+                if let Some(mut vp) = vp {
+                    let (w, h) = ((r[2] - r[0]).max(1.0), (r[3] - r[1]).max(1.0));
+                    vp.zoom = (clear.width() / w).min(clear.height() / h);
+                    let mid = Vec2::new((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0);
+                    vp.look_at(mid, canvas, clear);
+                    self.set_viewport(vp);
+                    let vp = self.viewport().unwrap_or(vp);
+                    self.follows = Some((vp, canvas, clear));
+                }
+            }
+            Move::Ended(why) => self.toasts.push(Notice::news(why), now),
+        }
+        if self.here.as_ref().is_some_and(|h| h.followed().is_none()) {
+            self.follows = None;
+        }
     }
 
     /// Live sync: pick up annotations saved elsewhere on the open server
@@ -6306,6 +6369,10 @@ impl ViewerApp {
                 let_move: None,
                 agent_went: 0,
                 notes_poll: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                here: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                follows: None,
                 notes_poll_at: f64::NEG_INFINITY,
                 notes_pushed: false,
                 review: None,
@@ -9425,6 +9492,34 @@ impl ViewerApp {
             let now = ctx.input(|i| i.time);
             if crate::notes::paint(&painter, &mut s.notes, &to_screen, hover, now) {
                 ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(h) = &mut st.here {
+            let to_screen = |p: [f64; 2]| {
+                let q = vp.slide_to_screen(Vec2::new(p[0], p[1]), screen);
+                Pos2::new(q.x as f32, q.y as f32)
+            };
+            let to_slide = |p: Pos2| {
+                let q = vp.screen_to_slide(Vec2::new(p.x.into(), p.y.into()), screen);
+                [q.x, q.y]
+            };
+            let part = to_erect(clear);
+            let (a, b) = (to_slide(part.min), to_slide(part.max));
+            // With panes to compare, only the face shows.
+            let alone = st.compare.pane_count() == 1;
+            let now = ctx.input(|i| i.time);
+            let waits = h.look(
+                alone.then_some([a[0], a[1], b[0], b[1]]),
+                response.hover_pos().filter(|_| alone).map(to_slide),
+                st.prefs.show_my_pointer(),
+                now,
+            );
+            if waits {
+                ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            }
+            if alone {
+                crate::here::paint(&painter, h, &to_screen, screen_e);
             }
         }
         if blackout {
@@ -12944,6 +13039,8 @@ impl eframe::App for ViewerApp {
             self.state.fit_detection_panels(false);
         }
         self.state.sync_annotations(now);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.state.sync_here(now);
         if self
             .state
             .project
