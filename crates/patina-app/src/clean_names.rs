@@ -384,6 +384,10 @@ pub fn window(ctx: &egui::Context, p: &Value, may_change: bool) -> Option<Pick> 
                     a if a.is_empty() => {}
                     a => line += &format!(" Approved by {a}."),
                 }
+                // On a line of its own: a date's width changes from day to day,
+                // and would move what follows it.
+                ui.weak(line);
+                let mut line = String::new();
                 match (text(&p["draft"]["from"]), p["draft"]["new"].as_u64()) {
                     (f, _) if f.is_empty() => {}
                     (f, None | Some(0)) => line += &format!(" From the panel {f}."),
@@ -403,7 +407,9 @@ pub fn window(ctx: &egui::Context, p: &Value, may_change: bool) -> Option<Pick> 
                         if open_rows == 1 { "keeps" } else { "keep" },
                     );
                 }
-                ui.weak(line);
+                if !line.is_empty() {
+                    ui.weak(line.trim_start());
+                }
             }
             let problems = list(&p["problems"]);
             if !problems.is_empty() {
