@@ -1788,6 +1788,70 @@ fn measures_an_outline_into_the_patient_data() {
     );
     assert!(value("intensity_minimum") > -1000.0);
     assert!(value("intensity_minimum") < value("intensity_mean"));
+
+    // Beside the patients, for people and agents.
+    let data = format!(
+        "{}/api/v1/projects/{}/patient-data",
+        lab.server.url, lab.project
+    );
+    let raw = |to: &str, body: Option<&Value>| {
+        let auth = bearer("alice");
+        let r = match body {
+            Some(b) => {
+                let ask = http().post(to).header("authorization", &auth);
+                let ask = ask.header("content-type", "application/json");
+                ask.send(&b.to_string())
+            }
+            None => http().get(to).header("authorization", &auth).call(),
+        };
+        let mut r = r.unwrap();
+        let text = r.body_mut().read_to_string().unwrap();
+        assert_eq!(r.status().as_u16(), 200, "{text}");
+        text
+    };
+    let patients =
+        |to: &str, body: Option<&Value>| -> Value { serde_json::from_str(&raw(to, body)).unwrap() };
+    let about = patients(&data, None);
+    assert_eq!(about["measured"][0]["name"], "Liver on CT", "{about}");
+    let volume = about["measured"][0]["numbers"][0].clone();
+    assert_eq!(
+        (&volume["label"], &volume["unit"]),
+        (&json!("Volume"), &json!("mm³"))
+    );
+    let id = &volume["field"];
+    let found = agent(
+        &lab,
+        "find_patients",
+        json!({ "project": lab.project, "measured": [id], "filters": [{ "field": id, "from": 1 }] }),
+    );
+    let found = &found["structuredContent"];
+    assert_eq!(found["found"], 1, "{found}");
+    let one = &found["shown"][0]["measured"][0];
+    assert_eq!(one["image"], format!("study:{STUDY}"));
+    assert_eq!(one["checked"], "no");
+    let sum = agent(
+        &lab,
+        "summarise_patients",
+        json!({ "project": lab.project, "measured": [id], "x": id, "y": id }),
+    );
+    let sum = &sum["structuredContent"];
+    let chart = &sum["charts"][0];
+    assert_eq!(chart["label"], "Volume, Liver on CT", "{sum}");
+    let note = chart["note"].as_str().unwrap();
+    assert!(note.contains("checked by a person: 0 of 1"), "{note}");
+    assert_eq!(sum["points"].as_array().unwrap().len(), 1);
+    // Nobody checked the model's outline.
+    let ask = json!({ "measured": [id], "checked": true });
+    let sum = patients(&format!("{data}/summary"), Some(&ask));
+    assert!(sum["charts"].as_array().unwrap().is_empty(), "{sum}");
+    // As a file, for one project and for all.
+    for at in [data, format!("{}/api/v1/patient-data", lab.server.url)] {
+        let ask = json!({ "measured": [id] });
+        let text = raw(&format!("{at}/export"), Some(&ask));
+        let head = text.lines().next().unwrap();
+        assert!(head.contains("\"Volume, Liver on CT (mm³)\""), "{head}");
+        assert!(text.contains(&format!("study:{STUDY}")), "{text}");
+    }
 }
 
 /// `method` on the project's workflows as `login`.

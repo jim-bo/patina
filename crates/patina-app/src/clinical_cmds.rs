@@ -7,6 +7,7 @@ use patina_api::{Command, Extension, Menu, Registry, Value, Viewer, json};
 use patina_core::Action as Permission;
 use patina_core::clinical::{self, Column, Patient, Place, Table};
 use patina_core::clinical_stats::{self, Ask, Who};
+use patina_core::measured::{self, Measures};
 use patina_core::project::KvCondition;
 
 use crate::loader::block_on;
@@ -208,12 +209,53 @@ fn map(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
 
 /// The open project's patients or, in the library and with `all`, those of
 /// every project beside it, with which these are.
-fn people(ctx: &Ctx, args: &Value) -> Result<(Vec<Patient>, Option<Vec<Place>>), String> {
-    if args["all"] == true || ctx.1 == crate::project::LIBRARY_ID {
+/// with the measured numbers that `measures`, the filters and `also` ask for.
+fn people(
+    ctx: &Ctx,
+    args: &Value,
+    (measures, who, also): (&Measures, &Who, &[&str]),
+) -> Result<(Vec<Patient>, Option<Vec<Place>>), String> {
+    let (mut people, read) = if args["all"] == true || ctx.1 == crate::project::LIBRARY_ID {
         let (people, read) = block_on(ctx.0.patients_across()).map_err(e)?;
-        return Ok((people, Some(read)));
+        (people, Some(read))
+    } else {
+        (block_on(ctx.0.list_patients(&ctx.1)).map_err(e)?, None)
+    };
+    let filters = who.filters.iter().map(|f| f.field.as_str());
+    let asked = filters
+        .chain(also.iter().copied())
+        .any(measured::is_measured);
+    if asked || !measures.measured.is_empty() {
+        let mut from = Vec::new();
+        match &read {
+            None => from = tables(ctx)?,
+            Some(places) => {
+                for at in places {
+                    let id = at.id.as_str().into();
+                    from.extend(block_on(ctx.0.list_clinical(&id)).map_err(e)?);
+                }
+            }
+        }
+        measured::attach(&mut people, &from, measures, who, also);
     }
-    Ok((block_on(ctx.0.list_patients(&ctx.1)).map_err(e)?, None))
+    Ok((people, read))
+}
+
+fn measures(args: &Value) -> Result<Measures, String> {
+    let get = |k: &str, or: Value| args.get(k).cloned().unwrap_or(or);
+    serde_json::from_value(json!({
+        "measured": get("measured", json!([])),
+        "checked": get("checked", json!(false)),
+    }))
+    .map_err(|err| format!("bad measured: {err}"))
+}
+
+fn measured_schema() -> Value {
+    json!({"type": "array", "items": {"type": "string"}, "description": "Numbers that Patina measured on the scans and slides, such as an organ's volume: measured:<table id>/<column>, for a table with measured in clinical.tables and a column of its units. There is one for each scan or slide, with who outlined it and whether a person checked that: never pick one or take a mean without saying so"})
+}
+
+fn checked_schema() -> Value {
+    json!({"type": "boolean", "description": "Only measured numbers whose outline a person checked"})
 }
 
 fn all_schema() -> Value {
@@ -236,7 +278,7 @@ fn filters_schema() -> Value {
         "type": "array",
         "description": "All must hold. Everything in one filter is an alternative",
         "items": {"type": "object", "required": ["field"], "properties": {
-            "field": {"type": "string", "description": "A field's id, from clinical.fields, or study: the catalog dataset the images come from, own for none"},
+            "field": {"type": "string", "description": "A field's id, from clinical.fields; study: the catalog dataset the images come from, own for none; or a measured number, measured:<table id>/<column>"},
             "any": {"type": "array", "items": {"type": "string"}, "description": "Values, by the field's own ids. Stage III takes IIIA too"},
             "from": {"type": "number", "description": "From this number"},
             "to": {"type": "number", "description": "Below this number"},
@@ -253,9 +295,11 @@ fn summary(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         by: text("by"),
         x: text("x"),
         y: text("y"),
+        measures: measures(args)?,
     };
     ask.check()?;
-    let (all, read) = people(&ctx, args)?;
+    let also = [&*ask.by, &*ask.x, &*ask.y];
+    let (all, read) = people(&ctx, args, (&ask.measures, &who, &also))?;
     let sum = clinical_stats::summary(&all, &who, &ask);
     let mut out = serde_json::to_value(sum).map_err(|err| err.to_string())?;
     if let Some(read) = read {
@@ -264,8 +308,17 @@ fn summary(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     Ok(out)
 }
 
-fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
-    let ctx = project(v)?;
+/// The patients that the arguments ask for, in order, out of how many.
+struct Found {
+    of: usize,
+    found: Vec<Patient>,
+    read: Option<Vec<Place>>,
+    /// For the saved table.
+    #[cfg(not(target_arch = "wasm32"))]
+    measures: Measures,
+}
+
+fn find(ctx: &Ctx, args: &Value) -> Result<Found, String> {
     let conditions: Vec<KvCondition> = match &args["where"] {
         Value::Null => Vec::new(),
         w => serde_json::from_value(w.clone()).map_err(|err| format!("bad where: {err}"))?,
@@ -276,10 +329,42 @@ fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     if !sort.is_empty() && clinical_stats::field(&sort).is_none() {
         return Err(format!("there is no shared field {sort}"));
     }
-    let (all, read) = people(&ctx, args)?;
+    let measures = measures(args)?;
+    let (all, read) = people(ctx, args, (&measures, &who, &[&sort]))?;
     let of = all.len();
     let all = clinical_stats::find(all, &who, &sort, args["down"] == true);
-    let found: Vec<_> = all.into_iter().filter(|p| p.matches(&conditions)).collect();
+    Ok(Found {
+        of,
+        found: all.into_iter().filter(|p| p.matches(&conditions)).collect(),
+        read,
+        #[cfg(not(target_arch = "wasm32"))]
+        measures,
+    })
+}
+
+/// Write the patients to a file.
+#[cfg(not(target_arch = "wasm32"))]
+fn export(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let Some(path) = opt_str(args, "path") else {
+        if !v.by_person() {
+            return Err("path is required: the new CSV file".into());
+        }
+        v.request_project_dialog("export-clinical");
+        return Ok(Value::Null);
+    };
+    let f = find(&ctx, args)?;
+    let text = measured::csv(&f.found, &f.measures);
+    // Spreadsheets read a file as UTF-8 only with the mark in front.
+    std::fs::write(&path, format!("\u{feff}{text}")).map_err(|err| format!("{path}: {err}"))?;
+    Ok(json!({ "path": path, "patients": f.found.len(), "rows": text.lines().count() - 1 }))
+}
+
+fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let Found {
+        of, found, read, ..
+    } = find(&ctx, args)?;
     let n = |k: &str, or: usize| {
         args[k]
             .as_u64()
@@ -382,7 +467,9 @@ impl Extension for ClinicalCommands {
                         }}},
                         "filters": filters_schema(),
                         "text": {"type": "string", "description": "Part of a patient's name"},
-                        "sort": {"type": "string", "description": "A field's id to sort by (default: the patients' names)"},
+                        "measured": measured_schema(),
+                        "checked": checked_schema(),
+                        "sort": {"type": "string", "description": "A field's id or measured number to sort by (default: the patients' names)"},
                         "down": {"type": "boolean", "description": "Largest or last first"},
                         "limit": {"type": "integer", "minimum": 1, "description": "Default 50"},
                         "offset": {"type": "integer", "minimum": 0}
@@ -396,6 +483,31 @@ impl Extension for ClinicalCommands {
             .needs_project()
             .describe("The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field."),
         );
+        #[cfg(not(target_arch = "wasm32"))]
+        r.add(
+            Command::with_args(
+                "clinical.export",
+                "Save patients as a table…",
+                Menu::File,
+                obj(
+                    json!({
+                        "path": {"type": "string", "description": "The new CSV file"},
+                        "all": all_schema(),
+                        "filters": filters_schema(),
+                        "text": {"type": "string", "description": "Part of a patient's name"},
+                        "measured": measured_schema(),
+                        "checked": checked_schema(),
+                        "sort": {"type": "string", "description": "A field's id or measured number to sort by (default: the patients' names)"},
+                        "down": {"type": "boolean", "description": "Largest or last first"}
+                    }),
+                    &[],
+                ),
+                export,
+            )
+            .hidden()
+            .needs_project()
+            .describe("Save the patients who fit as a table (CSV): a column for each shared field that anyone has a value for, with how it was stated, and for each number in measured. A row for each patient or, with measured numbers, for each scan or slide they were measured on. It holds the patients' names as the project has them, so tell the person where it is."),
+        );
         r.add(
             Command::with_args(
                 "clinical.summary",
@@ -407,7 +519,9 @@ impl Extension for ClinicalCommands {
                         "filters": filters_schema(),
                         "text": {"type": "string", "description": "Part of a patient's name"},
                         "by": {"type": "string", "description": "Split survival by this field's id, or by group: the patients who fit against all others"},
-                        "x": {"type": "string", "description": "With y, two number fields: also list each patient's values of both"},
+                        "measured": measured_schema(),
+                        "checked": checked_schema(),
+                        "x": {"type": "string", "description": "With y, two number fields or measured numbers: also list each patient's values of both, once for each scan or slide that was measured"},
                         "y": {"type": "string"}
                     }),
                     &[],

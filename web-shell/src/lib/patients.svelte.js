@@ -20,6 +20,12 @@ const fresh = () => ({
   by: "",
   x: "",
   y: "",
+  /// What Patina measured on the scans and slides, by table: { table, name,
+  /// numbers: [{ field, label, unit }] }; the fields chosen to be shown; and
+  /// whether only outlines that a person checked count.
+  numbers: null,
+  measured: [],
+  checked: false,
   /// What the server counted, and who fits: { all, slides, scans }.
   sum: null,
   fits: null,
@@ -39,9 +45,10 @@ const ask = (project, path, body) => api(at(project, path), { method: "POST", bo
 export const PAGE = 50;
 
 export const filtering = () => pts.filters.length > 0 || !!pts.text.trim();
-const who = () => ({ filters: $state.snapshot(pts.filters), text: pts.text });
+const who = () => ({ filters: $state.snapshot(pts.filters), text: pts.text, checked: pts.checked });
+const measured = () => ({ measured: $state.snapshot(pts.measured) });
 /// What the numbers depend on, to work them out again when it changes.
-export const question = () => JSON.stringify([pts.project, pts.tables?.length, who(), pts.by, pts.x, pts.y]);
+export const question = () => JSON.stringify([pts.project, pts.tables?.length, who(), measured(), pts.by, pts.x, pts.y]);
 export const order = () => JSON.stringify([question(), pts.sort, pts.down]);
 
 /// What was asked about all projects, for coming back from one of them.
@@ -50,8 +57,8 @@ let kept = null;
 function turnTo(project) {
   if (pts.project === project) return;
   if (pts.project === ALL) {
-    const { filters, text, by, x, y, sort, down } = $state.snapshot(pts);
-    kept = { filters, text, by, x, y, sort, down };
+    const { filters, text, by, x, y, measured, checked, sort, down } = $state.snapshot(pts);
+    kept = { filters, text, by, x, y, measured, checked, sort, down };
   }
   Object.assign(pts, fresh(), { project }, project === ALL && kept);
 }
@@ -61,8 +68,8 @@ export const searchAll = () => turnTo(ALL);
 export async function loadTables(project) {
   turnTo(project);
   try {
-    const { tables, missing } = await api(at(project));
-    if (pts.project === project) Object.assign(pts, { tables, missing, error: null });
+    const { tables, missing, measured: numbers } = await api(at(project));
+    if (pts.project === project) Object.assign(pts, { tables, missing, numbers, error: null });
   } catch (e) {
     if (pts.project === project) Object.assign(pts, { tables: [], error: e.message });
   }
@@ -87,19 +94,31 @@ async function latest(kind, work) {
 export const loadSummary = () =>
   latest("sum", async (project) => {
     const [sum, found] = await Promise.all([
-      ask(project, "/summary", { ...who(), by: pts.by, x: pts.x, y: pts.y }),
+      ask(project, "/summary", { ...who(), ...measured(), by: pts.by, x: pts.x, y: pts.y }),
       filtering() && project !== ALL ? ask(project, "/find", { ...who(), limit: 1_000_000 }) : null,
     ]);
     const fits = found && { images: new Set(found.shown.flatMap((p) => [...p.slides, ...(p.scans ?? [])])) };
-    return { sum, fits };
+    return { sum, fits, ...(project === ALL && { numbers: sum.projects.measured }) };
   });
 
 export const loadList = (more = false) =>
   latest("list", async (project) => {
     const had = (more && pts.list) || [];
-    const r = await ask(project, "/find", { ...who(), sort: pts.sort, down: pts.down, limit: PAGE, offset: had.length });
+    const r = await ask(project, "/find", { ...who(), ...measured(), sort: pts.sort, down: pts.down, limit: PAGE, offset: had.length });
     return { list: [...had, ...r.shown], found: r.found };
   });
+
+/// Save the patients who fit, in the order of the list, as a table.
+export async function saveList() {
+  try {
+    const text = await api(at(pts.project, "/export"), { method: "POST", text: true, body: { ...who(), ...measured(), sort: pts.sort, down: pts.down } });
+    const url = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv" }));
+    Object.assign(document.createElement("a"), { href: url, download: "patients.csv" }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    pts.error = e.message;
+  }
+}
 
 export const loadPatient = (project, study, id) => ask(project, "/patient", { study, id });
 
@@ -141,20 +160,43 @@ export function chosen(field, { value, from, to }) {
   return value != null ? !!f.any?.includes(value) : f.from != null && from >= f.from && to <= f.to;
 }
 
+// ---- measured numbers ----
+
+const isMeasured = (field) => field.startsWith("measured:");
+/// What people call the lack of a value.
+export const none = (field) => (isMeasured(field) ? "Not measured" : "Not stated");
+export function nameOf(field) {
+  const t = pts.numbers?.find((t) => t.numbers.some((n) => n.field === field));
+  return t ? `${t.numbers.find((n) => n.field === field).label}, ${t.name}` : field;
+}
+/// Show a measured number as a chart and a column, and set it against
+/// another number.
+export function addNumber(field) {
+  if (!pts.measured.includes(field)) pts.measured = [...pts.measured, field];
+  if (pts.x !== field) pts.y = field;
+}
+export function dropNumber(field) {
+  pts.measured = pts.measured.filter((f) => f !== field);
+  dropFilter(field);
+  for (const k of ["by", "x", "y", "sort"]) if (pts[k] === field) pts[k] = "";
+}
+
 const chartOf = (field) => pts.sum?.charts.find((c) => c.field === field);
-export const labelOf = (field) => chartOf(field)?.label ?? field;
+export const labelOf = (field) => chartOf(field)?.label ?? nameOf(field);
 /// A filter in words: "Stage group: Stage I, Stage II".
 export function inWords(f) {
   const chart = chartOf(f.field);
   const parts = (f.any ?? []).map((v) => chart?.bars.find((b) => b.value === v)?.label ?? v);
   if (f.from != null) parts.push(rangeText(f, chart?.unit));
-  if (f.missing) parts.push("not stated");
-  return `${chart?.label ?? f.field}: ${parts.join(", ")}`;
+  if (f.missing) parts.push(none(f.field).toLowerCase());
+  return `${labelOf(f.field)}: ${parts.join(", ")}`;
 }
 
 // ---- words and numbers ----
 
-export const num = (n) => Number(n.toFixed(Math.abs(n) < 10 ? 2 : 1)).toLocaleString("en");
+export const num = (n) => (n && Math.abs(n) < 0.1 ? String(Number(n.toPrecision(3))) : Number(n.toFixed(Math.abs(n) < 10 ? 2 : 1)).toLocaleString("en"));
+/// Beside an axis, where there is little room: 1.5M.
+export const tick = (n) => (Math.abs(n) >= 1e5 ? n.toLocaleString("en", { notation: "compact", maximumFractionDigits: 2 }) : num(n));
 export const rangeText = ({ from, to }, unit = "") => `${num(from)} to under ${num(to)}${unit ? ` ${unit}` : ""}`;
 export const many = (n, one, more = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
 export const pText = (p) => (p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(p < 0.1 ? 3 : 2)}`);
@@ -170,8 +212,14 @@ export function valuesOf(p, field) {
 export const homeOf = (p, project) => (project === ALL ? (p.projects?.[0].id ?? p.project) : project);
 /// Tells one patient of a list from another.
 export const keyOf = (p) => [p.study, p.id, p.study ? "" : homeOf(p, ALL) ?? ""].join("|");
-/// What a table's cell says: `odd` for words that don't fit the field.
+/// What a table's cell says: `odd` for words that don't fit the field. A
+/// number measured on several scans is there for each.
 export function cell(p, field) {
+  if (isMeasured(field)) {
+    const got = (p.measured ?? []).filter((m) => m.field === field);
+    const plain = (m) => Number(m.unit ? m.shown.slice(0, -m.unit.length - 1) : m.shown).toLocaleString("en", { maximumFractionDigits: 12 });
+    return got.length ? { text: got.map(plain).join(", ") } : null;
+  }
   const all = valuesOf(p, field);
   const good = [...new Set(all.filter((v) => v.value != null).map((v) => v.shown ?? v.value))];
   return good.length ? { text: good.join(", ") } : all.length ? { text: all[0].published, odd: true } : null;

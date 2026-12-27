@@ -26,7 +26,7 @@ A method can arrive in several pull requests. The one that adds it also adds a c
 | 3. Agents | Yes | Yes | Yes |
 | 4. Many at once | Server and cluster | A whole project on a server; not yet on a cluster | A whole project on a server; not yet on a cluster |
 | 5. Workflow | Yes | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) |
-| 6. Numbers | Cell measurements; not yet in the patient tables | A CSV file for each scan | A table for each structure in a project on a server; a CSV file in the Mac app |
+| 6. Numbers | Cell measurements; not yet in the patient tables | A CSV file for each scan | A table for each structure in a project on a server, charted and exported with the patients; a CSV file in the Mac app |
 | 7. Proof | [Tested](analysis.md) | [Against nnU-Net](anatomy.md#how-close-it-is-to-the-original); not yet against outlines people drew | [Against the IBSI reference](features.md#how-it-is-checked) |
 | 8. Teaching | Manual page; no guided demo | Yes | Manual page; no guided demo |
 

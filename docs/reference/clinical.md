@@ -85,6 +85,11 @@ structure. Such a table has a mark, `measured`, that says how to read it:
 | `checked_column` | The column that says whether a person checked the outline: `yes`, `no` or `not stated` |
 | `units` | Every measured column with its unit, empty for a number without one |
 
+A measured number is asked for by its **field**, `measured:<table id>/<column>`,
+wherever a shared field can be named: `measured:features-ct-liver/shape_volume`.
+It belongs to a patient only if the row's scan or slide is theirs too, not by the
+patient's number alone.
+
 Measured columns give no shared field. A table without the mark is one that
 somebody imported.
 
@@ -130,9 +135,35 @@ app. A filter set in one stays on in the other and in the project's images
   five), or the patients who fit with everyone else, and it adds a log-rank
   test. Nothing is adjusted for age, treatment or anything else, and different
   studies may count from different days (`detail` says which).
+- **Patient by patient** sets two numbers against each other, with a dot for
+  each patient. Click a dot to open its patient.
 - **Patients** is a table that sorts by any shared field. A patient's page has
   their scans and slides together, the shared fields, and every column of every
   table as published.
+- **Save as a table** on the Patients tab saves the patients who fit as CSV: a
+  column for each shared field, with how it was stated where that is known, and
+  for each measured number shown. The file has the patients' names as the
+  project has them. A server's access log notes it as an export.
+
+### Measured numbers
+
+Once Patina has [measured outlines](../features.md), **Add a measurement** in
+the Summary and Patients tabs puts a number, such as the volume of the liver, beside
+the patients' own: a chart to filter by, a number for the plot, a field to compare
+survival by (split at the median), and a column to sort by and save.
+
+- **Each scan stands by itself.** A patient with two scans counts under both
+  values in the chart, has two dots in the plot, two numbers in the list and two
+  rows in the saved table. Patina doesn't pick one or take a mean. In a survival
+  comparison such a patient is in no group, unless both values are the same.
+- **Two measured numbers** are set against each other when they are of the same
+  scan, or when the patient has only one of each.
+- **Who drew the outline matters.** Each chart says how many of its outlines a
+  person checked, and **Only outlines a person checked** leaves out the others.
+  The saved table says it in every row.
+- **Look before you test.** With hundreds of numbers for each organ, some will
+  split survival by chance. A small log-rank p for a number that you picked
+  because it looked good is not evidence.
 
 View-only sites have no patient data.
 
@@ -194,6 +225,8 @@ patient data for them, these replies say so under `patient_data_missing` (or
 | The shared fields | `clinical_fields` | `patient_fields` |
 | Find patients | `clinical_patients` | `find_patients` |
 | Count patients and compare their survival | `clinical_summary` | `summarise_patients` |
+| Measured numbers, in either | `measured`, with ids made from `clinical_tables` | `measured`, with the `field`s in `patient_data` |
+| Save the patients as CSV | `clinical_export` | |
 | Do either for all projects | `all: true` | leave out `project` |
 
 - **For a public study without a known table**, the agent gets the study's

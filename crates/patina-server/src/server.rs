@@ -4923,6 +4923,14 @@ pub fn api(server: Arc<Server>) -> Router {
             post(crate::clinical::summary_across),
         )
         .route(
+            "/api/v1/patient-data/export",
+            post(crate::clinical::export_across),
+        )
+        .route(
+            &format!("{project}/patient-data/export"),
+            post(crate::clinical::export),
+        )
+        .route(
             &format!("{project}/patient-data"),
             get(crate::clinical::overview),
         )

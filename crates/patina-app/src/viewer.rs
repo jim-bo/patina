@@ -11618,6 +11618,21 @@ impl ViewerApp {
                     self.preview_csv(path, None);
                 }
             }
+            "export-clinical" => {
+                let Some(p) = self.state.project.as_ref() else {
+                    return;
+                };
+                let mut args = p.ui.patients.listed();
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("CSV", &["csv"])
+                    .set_title("Save patients as a table")
+                    .set_file_name("patients.csv")
+                    .save_file()
+                {
+                    args["path"] = path.to_string_lossy().into();
+                    self.invoke_ui("clinical.export", &args);
+                }
+            }
             "import-clinical" => {
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter("Table", &["csv", "tsv", "txt", "xlsx"])

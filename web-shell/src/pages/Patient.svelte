@@ -72,16 +72,16 @@
     <dl>{#each s.values as v (v.field)}{@render fact(v)}{/each}</dl>
   {/each}
 
-  {#if found.published.length}
-    <h3>As published</h3>
-    {#each found.published as t, k (k)}
+  {#each [["Measured", found.published.filter((t) => t.measured)], ["As published", found.published.filter((t) => !t.measured)]] as [title, all] (title)}{#if all.length}
+    <h3>{title}</h3>
+    {#each all as t, k (k)}
       <details>
         <summary>{t.table}{t.sample ? `, sample ${t.sample}` : ""} <small>{many(t.values.length, "value")}</small></summary>
         <table><tbody>{#each t.values as [column, value], n (n)}<tr><th scope="row">{column}</th><td>{value}</td></tr>{/each}</tbody></table>
-        <p class="muted small">{t.origin.licence || "Licence not stated"}{#if safe(t.origin.page)} · <a href={t.origin.page} target="_blank" rel="noopener">Source</a>{/if}{#if t.origin.citation} · Cite: {t.origin.citation}{/if}</p>
+        {#if t.measured}<p class="muted small">{t.origin.from}. For research, not for care.</p>{:else}<p class="muted small">{t.origin.licence || "Licence not stated"}{#if safe(t.origin.page)} · <a href={t.origin.page} target="_blank" rel="noopener">Source</a>{/if}{#if t.origin.citation} · Cite: {t.origin.citation}{/if}</p>{/if}
       </details>
     {/each}
-  {/if}
+  {/if}{/each}
 {/if}
 
 <style>

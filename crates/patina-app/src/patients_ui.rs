@@ -13,8 +13,9 @@ use patina_api::json;
 use patina_core::Action;
 use patina_core::clinical::{Patient, Place, Table, Value};
 use patina_core::clinical_stats::{
-    self, Ask, Chart, Count, Curve, GROUP, STUDY, Summary, Survival, Who,
+    self, Ask, Chart, Count, Curve, GROUP, Point, STUDY, Summary, Survival, Who,
 };
+use patina_core::measured::{self, Numbers};
 use patina_core::project::SlideId;
 use patina_core::scans::ScanSet;
 
@@ -51,6 +52,8 @@ struct Data {
     /// In the library, each with the project it is in.
     tables: Vec<(Option<Place>, Table)>,
     scans: Vec<ScanSet>,
+    /// What Patina measured on the scans and slides.
+    numbers: Vec<Numbers>,
 }
 
 /// A patient's study, name and project ([`which`]).
@@ -72,6 +75,8 @@ pub struct PatientsUi {
     sum: Option<Summary>,
     list: Vec<Patient>,
     fit: HashSet<SlideId>,
+    /// The table whose measured numbers are offered.
+    offered: usize,
 }
 
 impl PatientsUi {
@@ -79,6 +84,19 @@ impl PatientsUi {
     /// needed.
     pub fn stale(&mut self) {
         self.data = None;
+    }
+
+    /// What `clinical.export` needs to save what the Patients tab lists.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn listed(&self) -> patina_api::Value {
+        json!({
+            "filters": self.who.filters,
+            "text": self.who.text,
+            "sort": self.sort,
+            "down": self.down,
+            "measured": self.ask.measures.measured,
+            "checked": self.ask.measures.checked,
+        })
     }
 
     /// Whether the filter leaves a slide in the Slides tab.
@@ -100,6 +118,7 @@ fn read(p: &Session) -> Result<Data, String> {
             }
             return Ok(Data {
                 patients,
+                numbers: measured::numbers(tables.iter().map(|t| &t.1)),
                 tables,
                 scans,
             });
@@ -107,6 +126,7 @@ fn read(p: &Session) -> Result<Data, String> {
         let tables = p.store.list_clinical(&p.id).await?;
         Ok(Data {
             patients: p.store.list_patients(&p.id).await?,
+            numbers: measured::numbers(&tables),
             tables: tables.into_iter().map(|t| (None, t)).collect(),
             scans: p.store.list_scans(&p.id).await?,
         })
@@ -133,12 +153,49 @@ pub fn ready(p: &mut Session, shown: bool) {
     if u.asked.as_ref() == Some(&now) {
         return;
     }
-    let sum = clinical_stats::summary(&d.patients, &u.who, &u.ask);
+    let mut patients = d.patients.clone();
+    measured::attach(
+        &mut patients,
+        d.tables.iter().map(|t| &t.1),
+        &u.ask.measures,
+        &u.who,
+        &[&u.ask.by, &u.ask.x, &u.ask.y, &u.sort],
+    );
+    let sum = clinical_stats::summary(&patients, &u.who, &u.ask);
+    plotted(&sum, &mut u.ask);
     u.sum = Some(sum);
-    u.list = clinical_stats::find(d.patients.clone(), &u.who, &u.sort, u.down);
+    u.list = clinical_stats::find(patients, &u.who, &u.sort, u.down);
     u.fit = u.list.iter().flat_map(|p| p.slides.clone()).collect();
     u.asked = Some(now);
     p.apply_query();
+}
+
+/// Two numbers to set against each other, where none are chosen or one is not
+/// there any more.
+fn plotted(sum: &Summary, ask: &mut Ask) {
+    let all: Vec<&str> = numbers_of(sum).map(|c| c.field.as_str()).collect();
+    if all.len() < 2 {
+        return;
+    }
+    for i in 0..2 {
+        let (one, other) = if i == 0 {
+            (&ask.x, &ask.y)
+        } else {
+            (&ask.y, &ask.x)
+        };
+        if all.contains(&one.as_str()) {
+            continue;
+        }
+        let new = all.iter().find(|f| *f != other).map(|f| (*f).to_owned());
+        *(if i == 0 { &mut ask.x } else { &mut ask.y }) = new.unwrap_or_default();
+    }
+}
+
+/// The charts of numbers, without the follow-up time: it ends for many
+/// reasons, so as a number by itself it misleads.
+fn numbers_of(sum: &Summary) -> impl Iterator<Item = &Chart> {
+    let all = sum.charts.iter();
+    all.filter(|c| !c.bins.is_empty() && c.field != TIME)
 }
 
 // ---- words ----
@@ -161,8 +218,31 @@ fn grouped(n: usize) -> String {
 }
 
 fn num(n: f64) -> String {
+    if n != 0.0 && n.abs() < 0.1 {
+        return measured::short(n);
+    }
     let k = if n.abs() < 10.0 { 100.0 } else { 10.0 };
     ((n * k).round() / k).to_string()
+}
+
+/// Beside an axis, where there is little room: 1.5M.
+fn tick(n: f64) -> String {
+    let (k, unit) = match n.abs() {
+        a if a >= 1e9 => (1e9, "B"),
+        a if a >= 1e6 => (1e6, "M"),
+        a if a >= 1e5 => (1e3, "K"),
+        _ => return num(n),
+    };
+    format!("{}{unit}", (n / k * 100.0).round() / 100.0)
+}
+
+/// What people call the lack of a value.
+fn none(field: &str) -> &'static str {
+    if measured::is_measured(field) {
+        "Not measured"
+    } else {
+        "Not stated"
+    }
 }
 
 fn range(from: f64, to: f64, unit: &str) -> String {
@@ -192,7 +272,7 @@ fn in_words(f: &clinical_stats::Filter, sum: &Summary) -> String {
         parts.push(range(a, b, chart.map_or("", |c| &c.unit)));
     }
     if f.missing {
-        parts.push("not stated".into());
+        parts.push(none(&f.field).to_lowercase());
     }
     let name = chart.map_or(f.field.as_str(), |c| &c.label);
     format!("{name}: {}", parts.join(", "))
@@ -240,6 +320,94 @@ pub fn filter_line(ui: &mut Ui, u: &mut PatientsUi) {
     }
     if clear {
         u.who = Who::default();
+    }
+}
+
+// ---- measured numbers ----
+
+/// Which of the numbers that Patina measured are shown beside the patients'
+/// own. There can be thousands, so each is chosen.
+fn measured_line(ui: &mut Ui, u: &mut PatientsUi) {
+    let Some(Ok(d)) = u.data.as_ref().filter(|d| match d {
+        Ok(d) => !d.numbers.is_empty(),
+        Err(_) => false,
+    }) else {
+        return;
+    };
+    u.offered = u.offered.min(d.numbers.len() - 1);
+    let (mut add, mut drop) = (None, None);
+    let shown = u.ask.measures.measured.clone();
+    ui.horizontal_wrapped(|ui| {
+        ui.weak("Measured");
+        if d.numbers.len() > 1 {
+            egui::ComboBox::from_id_salt("measured-table")
+                .selected_text(&d.numbers[u.offered].name)
+                .width(170.0)
+                .show_ui(ui, |ui| {
+                    for (i, t) in d.numbers.iter().enumerate() {
+                        ui.selectable_value(&mut u.offered, i, &t.name);
+                    }
+                })
+                .response
+                .accessible_name("Measured on");
+        } else {
+            ui.strong(&d.numbers[0].name);
+        }
+        egui::ComboBox::from_id_salt("measured-number")
+            .selected_text("Add a measurement…")
+            .width(170.0)
+            .show_ui(ui, |ui| {
+                let all = &d.numbers[u.offered].numbers;
+                for n in all.iter().filter(|n| !shown.contains(&n.field)) {
+                    let text = match n.unit.as_str() {
+                        "" => n.label.clone(),
+                        unit => format!("{}, {unit}", n.label),
+                    };
+                    if ui.selectable_label(false, text).clicked() {
+                        add = Some(n.field.clone());
+                    }
+                }
+            })
+            .response
+            .accessible_name("Add a measurement");
+        for field in &shown {
+            let mut all = d.numbers.iter();
+            let name = all.find_map(|t| {
+                let n = t.numbers.iter().find(|n| n.field == *field)?;
+                Some(format!("{}, {}", n.label, t.name))
+            });
+            let name = name.unwrap_or_else(|| field.clone());
+            if ui
+                .button(format!("{name}  ×"))
+                .on_hover_text("Stop showing it")
+                .accessible_name(format!("Stop showing {name}"))
+                .clicked()
+            {
+                drop = Some(field.clone());
+            }
+        }
+        if !shown.is_empty() {
+            ui.checkbox(
+                &mut u.ask.measures.checked,
+                "Only outlines a person checked",
+            );
+        }
+    });
+    if let Some(f) = add {
+        // Set against the number across, so that it is seen with another.
+        if u.ask.x != f {
+            u.ask.y.clone_from(&f);
+        }
+        u.ask.measures.measured.push(f);
+    }
+    if let Some(f) = drop {
+        u.ask.measures.measured.retain(|m| *m != f);
+        u.who.drop_filter(&f);
+        for of in [&mut u.ask.by, &mut u.ask.x, &mut u.ask.y, &mut u.sort] {
+            if *of == f {
+                of.clear();
+            }
+        }
     }
 }
 
@@ -361,22 +529,34 @@ pub fn summary(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     }
     across(ui, p);
     filter_line(ui, &mut p.ui.patients);
+    measured_line(ui, &mut p.ui.patients);
     ui.add_space(8.0);
     let u = &mut p.ui.patients;
     let Some(sum) = &u.sum else {
         return;
     };
-    let (who, ask) = (&mut u.who, &mut u.ask);
+    let (who, ask, open) = (&mut u.who, &mut u.ask, &mut u.open);
     cards(ui, sum, |ui, card| match card {
         Card::Field(c) => field(ui, c, who),
         Card::Survival(s) => survival(ui, s, sum, who, ask),
+        Card::Plot => {
+            if let Some(one) = scatter(ui, sum, who, ask) {
+                *open = Some(one);
+                pending.push(("go.projects", json!({ "tab": "patients" })));
+            }
+        }
     });
     ui.weak(format!(
-        "Grey is all {}; green is the patients you are looking at, with {}. Click a bar to filter by it. Values come from the project's tables and were matched to shared fields by a program or a person; no pathologist or radiologist has checked the matching.",
+        "Grey is all {}; green is the patients you are looking at, with {}. Click a bar to filter by it. Values come from the project's tables and were matched to shared fields by a program or a person; no pathologist or radiologist has checked the matching.{}",
         many(sum.patients.all, "patient"),
         match images(sum.slides.fit, sum.scans.fit) {
             s if s.is_empty() => "no images".to_owned(),
             s => s,
+        },
+        if ask.measures.measured.is_empty() {
+            ""
+        } else {
+            " Measured numbers are for research, not for care."
         },
     ));
     ui.add_space(8.0);
@@ -388,6 +568,8 @@ pub fn summary(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
 enum Card<'a> {
     Field(&'a Chart),
     Survival(&'a Survival),
+    /// Two numbers of each patient against each other.
+    Plot,
 }
 
 /// Lay the cards out in columns, each where there is room first. A plot of
@@ -406,11 +588,14 @@ fn cards(ui: &mut Ui, sum: &Summary, mut draw: impl FnMut(&mut Ui, Card<'_>)) {
     if let Some(s) = &sum.survival {
         all.insert(n.min(all.len()), Card::Survival(s));
     }
+    if numbers_of(sum).count() > 1 {
+        all.insert((n + 1).min(all.len()), Card::Plot);
+    }
     let origin = ui.cursor().min;
     let mut bottom = vec![0.0f32; n];
     for card in all {
         let span = match card {
-            Card::Survival(_) => n.min(2),
+            Card::Survival(_) | Card::Plot => n.min(2),
             _ => 1,
         };
         let top = |i: usize| bottom[i..i + span].iter().copied().fold(0.0, f32::max);
@@ -496,12 +681,15 @@ fn field(ui: &mut Ui, c: &Chart, who: &mut Who) {
             && ui
                 .add(egui::Button::selectable(
                     without,
-                    format!("Not stated: {}", counted(c.missing, everyone)),
+                    format!("{}: {}", none(&c.field), counted(c.missing, everyone)),
                 ))
                 .clicked()
         {
             who.toggle_missing(&c.field);
         }
+    }
+    if !c.note.is_empty() {
+        ui.weak(&c.note);
     }
     if !c.details.is_empty() {
         ui.weak(format!(
@@ -610,7 +798,7 @@ fn histogram(
             painter.text(
                 pos2(x, plot.bottom() + 3.0),
                 Align2::LEFT_TOP,
-                num(b.from),
+                tick(b.from),
                 small.clone(),
                 tokens::TEXT_WEAK,
             );
@@ -627,6 +815,165 @@ fn histogram(
     if !c.unit.is_empty() {
         ui.weak(&c.unit);
     }
+}
+
+// ---- two numbers ----
+
+/// Round numbers that cover `values`: about five steps.
+fn axis(values: impl Iterator<Item = f64> + Clone) -> Vec<f64> {
+    let low = values.clone().fold(f64::INFINITY, f64::min);
+    let high = values.fold(f64::NEG_INFINITY, f64::max);
+    let rough = ((high - low) / 5.0).max(1e-9).max(low.abs() * 1e-6);
+    let ten = 10f64.powf(rough.log10().floor());
+    let step = [1.0, 2.0, 5.0, 10.0].map(|k| k * ten);
+    let step = step.into_iter().find(|s| *s >= rough).unwrap_or(ten * 10.0);
+    let first = (low / step).floor();
+    let last = (high / step).ceil().max(first + 1.0);
+    (0..=(last - first) as usize)
+        .map(|i| (first + i as f64) * step)
+        .collect()
+}
+
+/// Two numbers of each patient against each other. A click on a dot gives
+/// its patient, to open.
+fn scatter(ui: &mut Ui, sum: &Summary, who: &Who, ask: &mut Ask) -> Option<Which> {
+    let all: Vec<&Chart> = numbers_of(sum).collect();
+    let named = |c: &Chart| match c.unit.as_str() {
+        "" => c.label.clone(),
+        unit => format!("{}, {unit}", c.label),
+    };
+    ui.horizontal_wrapped(|ui| {
+        title(ui, "Patient by patient");
+        for (what, field) in [("Up", &mut ask.y), ("Across", &mut ask.x)] {
+            ui.add_space(8.0);
+            ui.weak(what);
+            let now = all.iter().find(|c| c.field == *field);
+            egui::ComboBox::from_id_salt(what)
+                .selected_text(now.map_or("", |c| &c.label))
+                .width(140.0)
+                .show_ui(ui, |ui| {
+                    for c in &all {
+                        ui.selectable_value(field, c.field.clone(), &c.label);
+                    }
+                })
+                .response
+                .accessible_name(what);
+        }
+    });
+    let find = |id: &str| all.iter().find(|c| c.field == id);
+    let (Some(up), Some(across)) = (find(&ask.y), find(&ask.x)) else {
+        return None;
+    };
+    if sum.points.is_empty() {
+        ui.weak("No patient has both.");
+        return None;
+    }
+    ui.weak(named(up));
+    let people = |all: &mut dyn Iterator<Item = &Point>| {
+        let ids: HashSet<Which> = all.map(whose).collect();
+        ids.len()
+    };
+    let n = people(&mut sum.points.iter());
+    let fit = people(&mut sum.points.iter().filter(|p| p.fit));
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 250.0), Sense::hover());
+    let r = ui.interact(rect, ui.scope_id().with("dots"), Sense::click());
+    r.widget_info(|| {
+        let text = format!(
+            "{} against {}, {}",
+            named(up),
+            named(across),
+            many(n, "patient")
+        );
+        egui::WidgetInfo::labeled(egui::Role::Image, true, text)
+    });
+    let (xs, ys) = (
+        axis(sum.points.iter().map(|p| p.x)),
+        axis(sum.points.iter().map(|p| p.y)),
+    );
+    let plot = Rect::from_min_max(rect.min + vec2(48.0, 8.0), rect.max - vec2(14.0, 20.0));
+    let part = |all: &[f64], v: f64| ((v - all[0]) / (all[all.len() - 1] - all[0])) as f32;
+    let at = |x: f64, y: f64| {
+        pos2(
+            plot.left() + plot.width() * part(&xs, x),
+            plot.bottom() - plot.height() * part(&ys, y),
+        )
+    };
+    let painter = ui.painter();
+    let small = FontId::proportional(11.5);
+    for y in &ys {
+        let to = at(xs[0], *y);
+        painter.hline(plot.x_range(), to.y, Stroke::new(1.0, tokens::BORDER));
+        painter.text(
+            to - vec2(6.0, 0.0),
+            Align2::RIGHT_CENTER,
+            tick(*y),
+            small.clone(),
+            tokens::TEXT_WEAK,
+        );
+    }
+    for x in &xs {
+        painter.text(
+            at(*x, ys[0]) + vec2(0.0, 4.0),
+            Align2::CENTER_TOP,
+            tick(*x),
+            small.clone(),
+            tokens::TEXT_WEAK,
+        );
+    }
+    let near = r.hover_pos().and_then(|to| {
+        let far = |p: &&Point| at(p.x, p.y).distance(to);
+        let near = sum.points.iter().min_by(|a, b| far(a).total_cmp(&far(b)))?;
+        (far(&near) < 12.0).then_some(near)
+    });
+    // Those who fit lie on top.
+    for fits in [false, true] {
+        for p in sum.points.iter().filter(|p| p.fit == fits) {
+            let (size, colour) = if fits { (4.0, FIT) } else { (3.0, ALL) };
+            painter.circle(
+                at(p.x, p.y),
+                size,
+                colour,
+                Stroke::new(1.0, tokens::BG_RAISED),
+            );
+        }
+    }
+    if let Some(p) = near {
+        painter.circle_stroke(at(p.x, p.y), 6.0, Stroke::new(1.5, tokens::TEXT));
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    ui.weak(match near {
+        Some(p) => format!(
+            "{}: {} {} against {} {}",
+            p.id,
+            num(p.y),
+            up.unit,
+            num(p.x),
+            across.unit
+        ),
+        None => named(across),
+    });
+    let mut said = if who.everyone() {
+        format!("{} with both.", many(n, "patient"))
+    } else {
+        format!(
+            "{} of {} with both are in green.",
+            grouped(fit),
+            many(n, "patient")
+        )
+    };
+    if sum.points.len() > n {
+        said += &format!(
+            " There are {} dots, one for each scan or slide.",
+            sum.points.len()
+        );
+    }
+    said += " Click a dot to open its patient; the Patients tab lists the same numbers.";
+    ui.weak(said);
+    near.filter(|_| r.clicked()).map(whose)
+}
+
+fn whose(p: &Point) -> Which {
+    (p.study.clone(), p.id.clone(), p.project.clone())
 }
 
 // ---- survival ----
@@ -900,6 +1247,7 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     across(ui, p);
     let library = p.library_view;
     filter_line(ui, &mut p.ui.patients);
+    measured_line(ui, &mut p.ui.patients);
     let u = &mut p.ui.patients;
     ui.horizontal(|ui| {
         ui.add(
@@ -908,6 +1256,14 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 .desired_width(220.0),
         )
         .accessible_name("Find a patient by name");
+        if !cfg!(target_arch = "wasm32")
+            && ui
+                .button("Save as a table…")
+                .on_hover_text("Every patient who fits, as CSV, with a row for each scan or slide that was measured")
+                .clicked()
+        {
+            pending.push(("clinical.export", json!({})));
+        }
     });
     ui.add_space(6.0);
     let Some(sum) = &u.sum else {
@@ -1026,7 +1382,7 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 });
             ui.add_space(4.0);
             ui.weak(
-                "A dash is not stated. Words in italics are as published and can't be compared.",
+                "A dash is not stated or not measured. Each scan or slide has its own number. Italics are as published, not comparable.",
             );
         });
     if open.is_some() {
@@ -1059,6 +1415,13 @@ fn put(ui: &mut Ui, cell: Rect, right: bool, label: egui::Label) -> egui::Respon
 /// A patient's values of a field: their own, or else those of their samples.
 /// `false` for words that can't be compared.
 fn cell_text(p: &Patient, id: &str) -> Option<(String, bool)> {
+    if measured::is_measured(id) {
+        let its = p.measured.iter().filter(|m| m.field == id);
+        let said: Vec<&str> = its
+            .map(|m| m.shown.strip_suffix(&m.unit).unwrap_or(&m.shown).trim_end())
+            .collect();
+        return (!said.is_empty()).then(|| (said.join(", "), true));
+    }
     let of =
         |all: &[Value]| -> Vec<Value> { all.iter().filter(|v| v.field == id).cloned().collect() };
     let own = of(&p.values);
@@ -1267,12 +1630,20 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
         title(ui, &format!("Sample {}", s.id));
         facts(ui, &s.id, &s.values);
     }
-    let published = published.unwrap_or_default();
-    if !published.is_empty() {
-        ui.add_space(12.0);
-        title(ui, "As published");
-    }
+    let mut published = published.unwrap_or_default();
+    published.sort_by_key(|t| !t.measured);
     for (i, t) in published.iter().enumerate() {
+        if i == 0 || published[i - 1].measured != t.measured {
+            ui.add_space(12.0);
+            title(
+                ui,
+                if t.measured {
+                    "Measured"
+                } else {
+                    "As published"
+                },
+            );
+        }
         let of = if t.sample.is_empty() {
             String::new()
         } else {
@@ -1295,7 +1666,11 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
                         ui.end_row();
                     }
                 });
-            ui.horizontal_wrapped(|ui| origin(ui, &t.origin));
+            if t.measured {
+                ui.weak(format!("{}. For research, not for care.", t.origin.from));
+            } else {
+                ui.horizontal_wrapped(|ui| origin(ui, &t.origin));
+            }
         });
     }
 }

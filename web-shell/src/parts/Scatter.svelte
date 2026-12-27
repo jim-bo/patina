@@ -1,11 +1,11 @@
 <script>
   // Two numbers of each patient against each other. A dot opens its patient.
-  import { pts, filtering, num, many, homeOf, keyOf } from "../lib/patients.svelte.js";
+  import { pts, filtering, num, tick, many, homeOf, keyOf } from "../lib/patients.svelte.js";
   import { href } from "../lib/router.svelte.js";
   let { project, fields } = $props();
   const about = (id) => fields.find((f) => f.field === id);
   const name = (f) => (f.unit ? `${f.label}, ${f.unit}` : f.label);
-  const H = 290, L = 48, R = 12, T = 10, B = 26;
+  const H = 290, R = 12, T = 10, B = 26;
   let width = $state(480);
   let pointed = $state(null);
   const span = (k) => {
@@ -17,11 +17,15 @@
     return { a: a * step, b: b * step, ticks: Array.from({ length: b - a + 1 }, (_, i) => (a + i) * step) };
   };
   const X = $derived(span("x")), Y = $derived(span("y"));
+  const L = $derived(16 + 7 * Math.max(4, ...Y.ticks.map((t) => tick(t).length)));
   const x = (v) => L + ((v - X.a) / (X.b - X.a)) * (width - L - R);
   const y = (v) => T + (1 - (v - Y.a) / (Y.b - Y.a)) * (H - T - B);
   // Those who fit lie on top.
   const points = $derived([...pts.sum.points].sort((p, q) => p.fit - q.fit));
-  const fit = $derived(points.filter((p) => p.fit).length);
+  // Someone with several scans has a dot for each.
+  const people = (all) => new Set(all.map(keyOf)).size;
+  const [n, fit] = $derived([people(points), people(points.filter((p) => p.fit))]);
+  const dots = $derived(points.length > n ? ` There are ${points.length} dots, one for each scan or slide.` : "");
 </script>
 
 <section class="card wide" aria-label="Patient by patient">
@@ -35,10 +39,10 @@
   {:else}
     <p class="foot">{name(about(pts.y))}</p>
     <div class="plot" bind:clientWidth={width}>
-      <svg {width} height={H} viewBox="0 0 {width} {H}" role="group" aria-label="{name(about(pts.y))} against {name(about(pts.x))}, {many(points.length, 'patient')}">
-        {#each Y.ticks as t (t)}<line x1={L} x2={width - R} y1={y(t)} y2={y(t)} /><text x={L - 7} y={y(t) + 4} text-anchor="end">{num(t)}</text>{/each}
-        {#each X.ticks as t (t)}<text x={x(t)} y={H - 7} text-anchor="middle">{num(t)}</text>{/each}
-        {#each points as p (keyOf(p))}
+      <svg {width} height={H} viewBox="0 0 {width} {H}" role="group" aria-label="{name(about(pts.y))} against {name(about(pts.x))}, {many(n, 'patient')}">
+        {#each Y.ticks as t (t)}<line x1={L} x2={width - R} y1={y(t)} y2={y(t)} /><text x={L - 7} y={y(t) + 4} text-anchor="end">{tick(t)}</text>{/each}
+        {#each X.ticks as t (t)}<text x={x(t)} y={H - 7} text-anchor="middle">{tick(t)}</text>{/each}
+        {#each points as p (`${keyOf(p)} ${p.image} ${p.x} ${p.y}`)}
           <a href={href.patient(homeOf(p, project), p)} tabindex="-1" aria-label="{p.id}: {num(p.y)} against {num(p.x)}" onpointerenter={() => (pointed = p)} onpointerleave={() => (pointed = null)}>
             <circle class="hit" cx={x(p.x)} cy={y(p.y)} r="10" /><circle class={{ off: !p.fit, on: pointed === p }} cx={x(p.x)} cy={y(p.y)} r={p.fit ? 4.5 : 3.5} />
           </a>
@@ -46,7 +50,7 @@
       </svg>
     </div>
     <p class="foot">{#if pointed}<strong>{pointed.id}</strong>: {num(pointed.y)} {about(pts.y).unit} against {num(pointed.x)} {about(pts.x).unit}{:else}{name(about(pts.x))}{/if}</p>
-    <p class="foot">{filtering() ? `${fit} of ${many(points.length, "patient")} with both are in green.` : `${many(points.length, "patient")} with both.`} A dot opens its patient; the Patients tab lists the same numbers.</p>
+    <p class="foot">{filtering() ? `${fit} of ${many(n, "patient")} with both are in green.` : `${many(n, "patient")} with both.`}{dots} A dot opens its patient; the Patients tab lists the same numbers.</p>
   {/if}
 </section>
 

@@ -5,6 +5,7 @@
 //! III. A patient whose samples have different values counts under each. No
 //! value is ever filled in: who has none stated is counted apart.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -15,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::clinical::{
     self, Choice, Field, Kind, Level, Origin, Patient, Table, Value, fields, same,
 };
+use crate::measured::{self, Measures};
 
 /// The fields survival is worked out from.
 const TIME: &str = "survival-days";
@@ -33,13 +35,17 @@ pub const STUDY: &str = "study";
 /// The study of images that come from no public one.
 const OWN: &str = "own";
 
-/// A shared field, or the study.
-pub fn field(id: &str) -> Option<&'static Field> {
+/// A shared field, the study, or a number that Patina measured. Such a
+/// number's unit is known only with its values ([`known`]).
+pub fn field(id: &str) -> Option<Cow<'static, Field>> {
     static ONE: OnceLock<Field> = OnceLock::new();
-    if id != STUDY {
-        return clinical::field(id);
+    if measured::is_measured(id) {
+        return Some(Cow::Owned(measured::unnamed(id)));
     }
-    Some(ONE.get_or_init(|| Field {
+    if id != STUDY {
+        return clinical::field(id).map(Cow::Borrowed);
+    }
+    Some(Cow::Borrowed(ONE.get_or_init(|| Field {
         id: STUDY.into(),
         label: "Study".into(),
         kind: Kind::Text,
@@ -50,7 +56,16 @@ pub fn field(id: &str) -> Option<&'static Field> {
             ..Choice::default()
         }],
         ..Field::default()
-    }))
+    })))
+}
+
+/// The field, with a measured number's own name and unit.
+fn known(id: &str, people: &[&Patient]) -> Option<Cow<'static, Field>> {
+    let mut all = people.iter().flat_map(|p| &p.measured);
+    match all.find(|m| m.field == id) {
+        Some(m) => Some(Cow::Owned(m.as_field())),
+        None => field(id),
+    }
 }
 
 /// What a patient's value of one field has to be. Everything given is an
@@ -99,9 +114,13 @@ fn line<'a>(f: &'a Field, id: &'a str) -> Vec<&'a str> {
 
 /// A patient's comparable values of a field, their own before their
 /// samples'.
-fn values<'a>(p: &'a Patient, id: &str) -> Vec<&'a str> {
+pub(crate) fn values<'a>(p: &'a Patient, id: &str) -> Vec<&'a str> {
     if id == STUDY {
         return vec![if p.study.is_empty() { OWN } else { &p.study }];
+    }
+    if measured::is_measured(id) {
+        let all = p.measured.iter().filter(|m| m.field == id);
+        return all.map(|m| m.value.as_str()).collect();
     }
     let of = |all: &'a [Value]| {
         all.iter()
@@ -121,6 +140,18 @@ fn number(p: &Patient, id: &str) -> Option<f64> {
     values(p, id).first()?.parse().ok()
 }
 
+fn numbers(p: &Patient, id: &str) -> Vec<f64> {
+    let all = values(p, id).into_iter();
+    all.filter_map(|v| v.parse().ok()).collect()
+}
+
+/// The patient's number, unless they have several that differ.
+fn one_number(p: &Patient, id: &str) -> Option<f64> {
+    let all = numbers(p, id);
+    let first = *all.first()?;
+    all.iter().all(|n| *n == first).then_some(first)
+}
+
 impl Filter {
     fn passes(&self, p: &Patient) -> bool {
         let Some(f) = field(&self.field) else {
@@ -132,7 +163,7 @@ impl Filter {
         }
         let ranged = self.from.is_some() || self.to.is_some();
         has.iter().any(|v| {
-            line(f, v)
+            line(&f, v)
                 .iter()
                 .any(|id| self.any.iter().any(|a| a.eq_ignore_ascii_case(id)))
                 || ranged
@@ -270,6 +301,10 @@ pub struct Chart {
     /// What has to be known to compare the values, when it is not the same
     /// for all: pathologic or clinical, the grading system.
     pub details: Vec<String>,
+    /// For a measured number: what measured it, on how much, and how many
+    /// outlines a person checked.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -328,6 +363,10 @@ pub struct Point {
     /// In a search across projects, the first the patient is in.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub project: String,
+    /// The scan or slide a measured number is of. A patient with several has
+    /// a point for each.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub image: String,
     pub x: f64,
     pub y: f64,
     pub fit: bool,
@@ -344,6 +383,9 @@ pub struct Ask {
     /// Two number fields: also list each patient's values of both.
     pub x: String,
     pub y: String,
+    /// Measured numbers to chart as well.
+    #[serde(flatten)]
+    pub measures: Measures,
 }
 
 impl Ask {
@@ -375,12 +417,15 @@ fn chart(f: &Field, people: &[&Patient], who: &Who) -> Option<Chart> {
         more: 0,
         missing,
         details: Vec::new(),
+        note: String::new(),
     };
     if f.kind == Kind::Number {
-        let numbers: Vec<(f64, bool)> = with()
-            .filter_map(|(p, fit)| Some((number(p, &f.id)?, fit)))
-            .collect();
+        let numbers: Vec<(Vec<f64>, bool)> =
+            with().map(|(p, fit)| (numbers(p, &f.id), fit)).collect();
         out.bins = bins(&numbers);
+        if measured::is_measured(&f.id) {
+            out.note = measured::note(people, &f.id);
+        }
     } else {
         let mut by: BTreeMap<String, Count> = BTreeMap::new();
         for (p, fit) in with() {
@@ -439,13 +484,12 @@ fn rank(f: &Field, value: &str) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-/// At most a dozen bins with round edges.
-fn bins(numbers: &[(f64, bool)]) -> Vec<Bin> {
-    let low = numbers.iter().map(|n| n.0).fold(f64::INFINITY, f64::min);
-    let high = numbers
-        .iter()
-        .map(|n| n.0)
-        .fold(f64::NEG_INFINITY, f64::max);
+/// At most a dozen bins with round edges, of each patient's numbers. Someone
+/// with several counts once in each bin they are in.
+fn bins(numbers: &[(Vec<f64>, bool)]) -> Vec<Bin> {
+    let all = || numbers.iter().flat_map(|n| &n.0).copied();
+    let low = all().fold(f64::INFINITY, f64::min);
+    let high = all().fold(f64::NEG_INFINITY, f64::max);
     if !(low.is_finite() && high.is_finite()) {
         return Vec::new();
     }
@@ -468,11 +512,16 @@ fn bins(numbers: &[(f64, bool)]) -> Vec<Bin> {
             count: Count::default(),
         })
         .collect();
-    for (v, fit) in numbers {
-        let i = ((v / step).floor() - first).max(0.0) as usize;
-        let c = &mut out[i.min(n - 1)].count;
-        c.all += 1;
-        c.fit += usize::from(*fit);
+    for (values, fit) in numbers {
+        let at = |v: &f64| (((v / step).floor() - first).max(0.0) as usize).min(n - 1);
+        let mut in_bins: Vec<usize> = values.iter().map(at).collect();
+        in_bins.sort_unstable();
+        in_bins.dedup();
+        for i in in_bins {
+            let c = &mut out[i].count;
+            c.all += 1;
+            c.fit += usize::from(*fit);
+        }
     }
     out
 }
@@ -527,20 +576,25 @@ fn survival(people: &[&Patient], who: &Who, by: &str, charts: &[Chart]) -> Optio
     // Label and value of each, and who is in it.
     let mut groups: Vec<((String, String), Vec<&Patient>)> = Vec::new();
     let plain = |label: &str| (label.to_owned(), String::new());
-    match field(by) {
+    match known(by, people) {
         _ if by == GROUP => {
             let rest = people.iter().copied().filter(|p| !who.fits(p, ""));
             groups.push((plain("These patients"), fits.clone()));
             groups.push((plain("Everyone else"), rest.collect()));
         }
         Some(f) if f.kind == Kind::Number => {
-            let mut all: Vec<f64> = fits.iter().filter_map(|p| number(p, by)).collect();
+            let mut all: Vec<f64> = fits.iter().filter_map(|p| one_number(p, by)).collect();
             all.sort_by(f64::total_cmp);
             if !all.is_empty() {
                 let middle = (all[(all.len() - 1) / 2] + all[all.len() / 2]) / 2.0;
-                let shown = f.shown(&((middle * 10.0).round() / 10.0).to_string());
+                let shown = f.shown(&if measured::is_measured(by) {
+                    measured::short(middle)
+                } else {
+                    ((middle * 10.0).round() / 10.0).to_string()
+                });
                 let half = |over: bool| {
-                    let of = |p: &&&Patient| number(p, by).is_some_and(|n| (n > middle) == over);
+                    let of =
+                        |p: &&&Patient| one_number(p, by).is_some_and(|n| (n > middle) == over);
                     fits.iter().filter(of).copied().collect()
                 };
                 groups.push((plain(&format!("{shown} or less")), half(false)));
@@ -553,7 +607,7 @@ fn survival(people: &[&Patient], who: &Who, by: &str, charts: &[Chart]) -> Optio
                 // Someone with several values is in no one group.
                 let only = |p: &&&Patient| {
                     let v = values(p, by);
-                    v.len() == 1 && line(f, v[0]).last() == Some(&b.value.as_str())
+                    v.len() == 1 && line(&f, v[0]).last() == Some(&b.value.as_str())
                 };
                 groups.push((
                     (b.label.clone(), b.value.clone()),
@@ -598,15 +652,18 @@ fn survival(people: &[&Patient], who: &Who, by: &str, charts: &[Chart]) -> Optio
 /// that anyone has a value for, survival, and what else was asked.
 pub fn summary(people: &[Patient], who: &Who, ask: &Ask) -> Summary {
     let people: Vec<&Patient> = people.iter().collect();
+    let study = field(STUDY).filter(|_| people.windows(2).any(|p| p[0].study != p[1].study));
+    let asked = ask.measures.measured.iter();
+    let asked = asked.filter(|id| measured::is_measured(id));
     let mut out = Summary {
         patients: Count::of(people.iter().map(|p| (*p, who.fits(p, "")))),
         slides: Count::default(),
         scans: Count::default(),
-        charts: field(STUDY)
-            .filter(|_| people.windows(2).any(|p| p[0].study != p[1].study))
+        charts: study
             .into_iter()
-            .chain(fields())
-            .filter_map(|f| chart(f, &people, who))
+            .chain(asked.filter_map(|id| known(id, &people)))
+            .chain(fields().iter().map(Cow::Borrowed))
+            .filter_map(|f| chart(&f, &people, who))
             .collect(),
         survival: None,
         points: Vec::new(),
@@ -622,19 +679,21 @@ pub fn summary(people: &[Patient], who: &Who, ask: &Ask) -> Summary {
         }
     }
     out.survival = survival(&people, who, &ask.by, &out.charts);
-    out.points = people
-        .iter()
-        .filter_map(|p| {
-            Some(Point {
-                x: number(p, &ask.x)?,
-                y: number(p, &ask.y)?,
-                id: p.id.clone(),
-                study: p.study.clone(),
-                project: p.projects.first().map(|x| x.id.clone()).unwrap_or_default(),
-                fit: who.fits(p, ""),
-            })
-        })
-        .collect();
+    if !ask.x.is_empty() && !ask.y.is_empty() {
+        for p in &people {
+            for (image, x, y) in measured::pairs(p, &ask.x, &ask.y) {
+                out.points.push(Point {
+                    x,
+                    y,
+                    id: p.id.clone(),
+                    study: p.study.clone(),
+                    project: p.projects.first().map(|x| x.id.clone()).unwrap_or_default(),
+                    image,
+                    fit: who.fits(p, ""),
+                });
+            }
+        }
+    }
     out
 }
 
@@ -648,7 +707,15 @@ pub fn find(people: Vec<Patient>, who: &Who, sort: &str, down: bool) -> Vec<Pati
         return out;
     };
     out.sort_by(|a, b| {
-        let first = |p: &Patient| values(p, sort).first().map(|v| (*v).to_owned());
+        // Of several numbers, the one that puts the patient first.
+        let first = |p: &Patient| {
+            let mut all = values(p, sort);
+            if f.kind == Kind::Number {
+                let n = |v: &str| v.parse::<f64>().unwrap_or(f64::INFINITY);
+                all.sort_by(|a, b| turn(n(a).total_cmp(&n(b))));
+            }
+            all.first().map(|v| (*v).to_owned())
+        };
         let o = match (first(a), first(b)) {
             (None, None) => Ordering::Equal,
             (None, _) => Ordering::Greater,
@@ -658,7 +725,7 @@ pub fn find(people: Vec<Patient>, who: &Who, sort: &str, down: bool) -> Vec<Pati
                     let n = |s: &str| s.parse().unwrap_or(f64::INFINITY);
                     n(&x).total_cmp(&n(&y))
                 }
-                Kind::Choice => rank(f, &x).cmp(&rank(f, &y)),
+                Kind::Choice => rank(&f, &x).cmp(&rank(&f, &y)),
                 Kind::Text => x.to_lowercase().cmp(&y.to_lowercase()),
             }),
         };
@@ -701,6 +768,10 @@ pub struct Published {
     pub origin: Origin,
     /// Empty in a table of patients.
     pub sample: String,
+    /// Measured by Patina on the scan or slide that `values` names, not
+    /// published by anyone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub measured: bool,
     /// Column and value, without the empty ones.
     pub values: Vec<(String, String)>,
 }
@@ -721,9 +792,11 @@ pub fn published(tables: &[Table], patient: &Patient) -> Vec<Published> {
             .rows
             .iter()
             .filter(|r| same(&r.patient) == same(&patient.id))
+            .filter(|r| measured::is_of(t, r, patient))
         {
             out.push(Published {
                 table: t.name.clone(),
+                measured: t.measured.is_some(),
                 origin: t.origin.clone(),
                 sample: if t.level == Level::Sample {
                     r.sample.clone()
@@ -769,6 +842,7 @@ mod tests {
                 })
                 .collect(),
             samples: Vec::new(),
+            measured: Vec::new(),
             projects: Vec::new(),
         }
     }

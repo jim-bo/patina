@@ -36,6 +36,7 @@ pub mod labels;
 pub mod mapping;
 pub mod mapping_draft;
 pub mod markers;
+pub mod measured;
 pub mod metadata_csv;
 pub mod multiplex;
 pub mod notes;

@@ -12,7 +12,11 @@
   const charts = $derived(sum.charts.filter((c) => c.field !== "survival-days"));
   const numbers = $derived(charts.filter((c) => c.bins.length));
   $effect(() => {
-    if (numbers.length > 1 && !pts.x) [pts.x, pts.y] = [numbers[0].field, numbers[1].field];
+    // A number just chosen is not counted yet.
+    const there = (field) => numbers.some((n) => n.field === field) || pts.measured.includes(field);
+    if (numbers.length < 2) return;
+    if (!there(pts.x)) pts.x = numbers.find((n) => n.field !== pts.y).field;
+    if (!there(pts.y)) pts.y = numbers.find((n) => n.field !== pts.x).field;
   });
 </script>
 
@@ -22,10 +26,10 @@
 <div class="charts">
   {#each charts.slice(0, 3) as c (c.field)}<FieldChart chart={c} />{/each}
   {#if sum.survival}<Survival />{/if}
-  {#if numbers.length > 1 && pts.x && pts.y}<Scatter {project} fields={numbers} />{/if}
+  {#if [pts.x, pts.y].every((f) => numbers.some((n) => n.field === f))}<Scatter {project} fields={numbers} />{/if}
   {#each charts.slice(3) as c (c.field)}<FieldChart chart={c} />{/each}
 </div>
-<p class="muted small">Grey is all {many(sum.patients.all, "patient")}; green is the patients you are looking at, with {many(filtering() ? sum.slides.fit : sum.slides.all, "slide")} and {many(filtering() ? sum.scans.fit : sum.scans.all, "scan")}. Click a bar to filter by it. Values come from the {project === ALL ? "projects'" : "project's"} tables and were matched to shared fields by a program or a person; no pathologist or radiologist has checked the matching.</p>
+<p class="muted small">Grey is all {many(sum.patients.all, "patient")}; green is the patients you are looking at, with {many(filtering() ? sum.slides.fit : sum.slides.all, "slide")} and {many(filtering() ? sum.scans.fit : sum.scans.all, "scan")}. Click a bar to filter by it. Values come from the {project === ALL ? "projects'" : "project's"} tables and were matched to shared fields by a program or a person; no pathologist or radiologist has checked the matching.{pts.measured.length ? " Measured numbers are for research, not for care." : ""}</p>
 
 <style>
   .charts { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); align-items: start; grid-auto-flow: dense; margin-bottom: 14px; }

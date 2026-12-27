@@ -23,6 +23,7 @@ use std::sync::OnceLock;
 use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::measured::Measurement;
 use crate::project::{KvCondition, Op, Slide, SlideId};
 use crate::scans::is_scan;
 use crate::setup::CASE_KEY;
@@ -556,6 +557,10 @@ pub struct Patient {
     /// The samples that have slides.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub samples: Vec<Sample>,
+    /// What Patina measured on the scans and slides, as far as it was asked
+    /// for ([`crate::measured::attach`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub measured: Vec<Measurement>,
     /// In a search across projects ([`across`]): those the patient is in,
     /// first the one that `slides` and `scans` are of.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -689,6 +694,11 @@ fn join(mut one: Patient, other: Patient, shared: bool) -> Patient {
         add(&mut one.samples[i].slides, s.slides);
         merge(&mut one.samples[i].values, s.values);
     }
+    for m in other.measured {
+        if !one.measured.contains(&m) {
+            one.measured.push(m);
+        }
+    }
     one.projects.extend(other.projects);
     one
 }
@@ -711,6 +721,7 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
                 scans: Vec::new(),
                 values: Vec::new(),
                 samples: Vec::new(),
+                measured: Vec::new(),
                 projects: Vec::new(),
             });
             members.push(Vec::new());

@@ -137,6 +137,7 @@ impl Ask {
 pub const EXPORTS: &[(&str, &str)] = &[
     ("anatomy.export", "the anatomy outlines"),
     ("anatomy.export-volumes", "the anatomy volumes"),
+    ("clinical.export", "the patients and their data"),
     ("detections.export-csv", "the measurements"),
     ("detections.export-geojson", "the detections"),
     ("features.export", "the features"),

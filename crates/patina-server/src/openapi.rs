@@ -265,6 +265,8 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::clinical::find_across,
         crate::clinical::summary,
         crate::clinical::summary_across,
+        crate::clinical::export,
+        crate::clinical::export_across,
         crate::clinical::patient,
         crate::clinical::import,
         crate::clinical::add_published,

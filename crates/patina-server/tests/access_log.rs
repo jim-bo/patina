@@ -109,7 +109,10 @@ fn call(url: &str, who: &str, method: &str, path: &str, body: &Value) -> (u16, V
     let bytes = r.body_mut().read_to_vec().unwrap();
     (
         r.status().as_u16(),
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        serde_json::from_slice(&bytes).unwrap_or_else(|_| match bytes.is_empty() {
+            true => Value::Null,
+            false => String::from_utf8_lossy(&bytes).into(),
+        }),
     )
 }
 
@@ -384,4 +387,11 @@ fn a_search_across_projects_is_written_for_each_it_read() {
     let mut both = vec![skin, colon];
     both.sort_unstable();
     assert_eq!(read, both, "each project once, however often it is asked");
+
+    // A file of them is an export, from each project it has patients of.
+    let (s, r) = ask("export", json!({}));
+    assert_eq!(s, 200, "{r}");
+    let text = r.as_str().unwrap();
+    assert!(text.starts_with("Patient,Projects,Slides,Scans,Age"), "{r}");
+    assert_eq!(l.log("bob", "export").len(), 2);
 }

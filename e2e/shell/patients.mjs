@@ -11,7 +11,7 @@
 // Writes screenshots to e2e-out/patients-*.png.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -219,6 +219,48 @@ try {
   await counts(page, "60 patients");
   step("removing a table is undone");
 
+  // ---- measured numbers ----
+  // As a server keeps them: DEMO-000's scan has two series, and a person
+  // checked every third outline.
+  const scanned = patients.filter((_, i) => i % 2 === 0);
+  const liver = (p, i, series) => ({ patient: p.id, values: [`idc:${uuid(i)}`, `1.2.${series}`, "Patina's model", i % 3 ? "no" : "yes", String(1_100_000 + ((i * 370_123) % 900_000) + series * 1000.5), String(45 + (i % 20) + 0.25)] });
+  await call("PUT", `/projects/${id}/clinical/features-ct-liver`, {
+    id: "features-ct-liver", name: "Liver on CT: features", level: "patient", origin: { from: "Measured by Patina on the project's scans" },
+    headers: ["Scan", "Series", "Outlined by", "Outline checked by a person", "shape_volume", "intensity_mean"],
+    rows: [...scanned.map((p, i) => liver(p, i, 1)), liver(scanned[0], 0, 2)],
+    measured: { by: "Patina", version: "1.0", scan_column: "Scan", outlines_column: "Outlined by", checked_column: "Outline checked by a person", units: { shape_volume: "mm³", intensity_mean: "HU" } },
+  });
+  await page.goto(`${origin}/app/#/`);
+  await page.goto(`${origin}/app/${project}/summary`);
+  await page.reload();
+  await page.getByLabel("Add a measurement").selectOption({ label: "Volume, mm³" });
+  const volume = chart(page, "Volume, Liver on CT");
+  await volume.getByText("Measured by Patina 1.0 on 31 scans. Outline checked by a person: 11 of 31. 1 patient has more than one, and counts under each value.").waitFor();
+  await volume.getByRole("button", { name: "Not measured: 30 patients" }).waitFor();
+  const plot = chart(page, "Patient by patient");
+  await plot.getByText("30 patients with both. There are 31 dots, one for each scan or slide.").waitFor();
+  assert.equal(await plot.locator("svg a").count(), 31);
+  await shot(page, "measured");
+  await volume.getByRole("group").getByRole("button").first().click();
+  await page.getByRole("button", { name: /^Drop the filter Volume, Liver on CT: 1,[0-9]00,000 to under/ }).click();
+  await counts(page, "60 patients");
+  await page.getByRole("link", { name: "Patients", exact: true }).click();
+  await page.getByRole("button", { name: /^Volume, Liver on CT/, exact: false }).last().click();
+  await page.getByRole("columnheader", { name: /Volume, Liver on CT ↑/ }).waitFor();
+  await page.getByRole("cell", { name: "1,101,000, 1,102,001" }).waitFor();
+  await shot(page, "measured-table");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save as a table (CSV)" }).click()]);
+  const lines = readFileSync(await file.path(), "utf8").trim().split("\n");
+  assert.ok(lines[0].includes('"Volume, Liver on CT (mm³)"') && lines[0].includes("Outline checked") === false, lines[0]);
+  assert.equal(lines.length, 1 + 61, "a row for each patient, and one more for the second series");
+  await page.getByLabel("Only outlines a person checked").check();
+  await page.waitForFunction(() => ![...document.querySelectorAll("tbody td")].some((d) => d.innerText.includes("1,471,")));
+  await page.getByRole("button", { name: "Stop showing Volume, Liver on CT" }).click();
+  await page.getByRole("columnheader", { name: /Volume/ }).waitFor({ state: "detached" });
+  await page.goto(`${origin}/app/${project}/patients/DEMO-000?study=demo-ct`);
+  await page.getByRole("heading", { name: "Measured", exact: true }).waitFor();
+  step("measured numbers are charted, plotted, listed for each scan and saved");
+
   // ---- all projects ----
   // Another study, and the first ten patients of the one above once more.
   const other = Array.from({ length: 12 }, (_, i) => ({ id: `OTHER-${pad(i)}`, age: 40 + i * 3, stage: i % 2 ? "Stage III" : "Stage I" }));
@@ -270,6 +312,10 @@ try {
   await phone.getByRole("region", { name: "Patients", exact: true }).locator("tbody tr").first().waitFor();
   await fits(phone, "the patients on a phone");
   await shot(phone, "phone-table");
+  await phone.getByLabel("Add a measurement").selectOption({ label: "Mean attenuation, HU" });
+  await phone.getByRole("columnheader", { name: /Mean attenuation/ }).waitFor();
+  await fits(phone, "a measured number on a phone");
+  await phone.getByRole("button", { name: /^Stop showing Mean/ }).tap();
   await phone.locator("tbody a").first().tap();
   await phone.getByRole("heading", { name: /slide/ }).waitFor();
   await fits(phone, "a patient on a phone");

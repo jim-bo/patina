@@ -516,7 +516,7 @@ pub fn certificate_csv(cert: &Value) -> String {
     out
 }
 
-fn csv_cell(v: &str) -> String {
+pub(crate) fn csv_cell(v: &str) -> String {
     // A leading = + - @ would be a formula in a spreadsheet.
     let v = if v.starts_with(['=', '+', '-', '@']) {
         format!("'{v}")

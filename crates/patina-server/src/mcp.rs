@@ -1066,7 +1066,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "patient_data",
         title: "Patient data of a project",
-        description: "What a project knows about its patients: its tables (source, licence, rows, columns and which give a shared field), and missing: each study whose slides have no patient data, with the study's page and citation, some of its case names, and next, what to do about it. Look here after loading or registering a study.",
+        description: "What a project knows about its patients: its tables (source, licence, rows, columns and which give a shared field), and missing: each study whose slides have no patient data, with the study's page and citation, some of its case names, and next, what to do about it. measured lists the numbers Patina measured on the scans and slides, such as the volume of an outlined organ: give a number's field to find_patients and summarise_patients. Look here after loading or registering a study.",
         schema: p_schema,
         read_only: true,
         to_request: |a| Ok(ApiCall::get(format!("{}/patient-data", project(a)?))),
@@ -1153,14 +1153,16 @@ const TOOLS: &[Tool] = &[
                         "value": { "type": "string" }
                     } } },
                     "filters": { "type": "array", "description": "Conditions on shared fields; all must hold.", "items": { "type": "object", "required": ["field"], "properties": {
-                        "field": { "type": "string", "description": "A field's id, from patient_fields, or study (the catalog dataset; own is none)." },
+                        "field": { "type": "string", "description": "A field's id, from patient_fields; study (the catalog dataset; own is none); or a measured number's field, from patient_data." },
                         "any": { "type": "array", "items": { "type": "string" }, "description": "Any of these values. A stage takes its parts too: III finds IIIA." },
                         "from": { "type": "number", "description": "A number from here." },
                         "to": { "type": "number", "description": "And below this." },
                         "missing": { "type": "boolean", "description": "Also patients with no value stated." }
                     } } },
                     "text": { "type": "string", "description": "Part of a patient's name." },
-                    "sort": { "type": "string", "description": "A field to sort by (default: the patient's name)." },
+                    "measured": { "type": "array", "items": { "type": "string" }, "description": "Measured numbers to give with each patient, by their field from patient_data (from projects.measured without a project). One for each scan or slide, with its unit, who outlined it and whether a person checked that: never pick one or take a mean without saying so." },
+                    "checked": { "type": "boolean", "description": "Only measured numbers whose outline a person checked." },
+                    "sort": { "type": "string", "description": "A field or measured number to sort by (default: the patient's name)." },
                     "down": { "type": "boolean", "description": "Largest first." },
                     "limit": { "type": "integer", "description": "Default 50." },
                     "offset": { "type": "integer" }
@@ -1186,13 +1188,17 @@ const TOOLS: &[Tool] = &[
                 json!({
                     "project": { "type": "string", "description": "Project id, from list_projects. Leave it out to search every project the user may see: a public study's patient is then counted once, each patient lists the projects they are in, and projects says which were read." },
                     "filters": { "type": "array", "description": "Conditions on shared fields; all must hold.", "items": { "type": "object", "required": ["field"], "properties": {
-                        "field": { "type": "string", "description": "A field's id, from patient_fields, or study (the catalog dataset; own is none)." },
+                        "field": { "type": "string", "description": "A field's id, from patient_fields; study (the catalog dataset; own is none); or a measured number's field, from patient_data." },
                         "any": { "type": "array", "items": { "type": "string" }, "description": "Any of these values. A stage takes its parts too: III finds IIIA." },
                         "from": { "type": "number", "description": "A number from here." },
                         "to": { "type": "number", "description": "And below this." },
                         "missing": { "type": "boolean", "description": "Also patients with no value stated." }
                     } } },
-                    "by": { "type": "string", "description": "Split survival by this field, or group: the patients who fit against all others." }
+                    "measured": { "type": "array", "items": { "type": "string" }, "description": "Measured numbers to chart as well, by their field from patient_data. Say how many of the outlines a person checked: each chart's note has it." },
+                    "checked": { "type": "boolean", "description": "Only measured numbers whose outline a person checked." },
+                    "x": { "type": "string", "description": "With y, two number fields or measured numbers: points lists both for each patient, once for each scan that was measured." },
+                    "y": { "type": "string" },
+                    "by": { "type": "string", "description": "Split survival by this field, or group: the patients who fit against all others. A number is split at its median." }
                 }),
                 &[],
             )

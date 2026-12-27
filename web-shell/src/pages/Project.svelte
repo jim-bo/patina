@@ -25,6 +25,7 @@
   import Organise from "../parts/Organise.svelte";
   import NoPatientData from "../parts/NoPatientData.svelte";
   import PatientData from "../parts/PatientData.svelte";
+  import Measured from "../parts/Measured.svelte";
   import PatientFilter from "../parts/PatientFilter.svelte";
   import PatientSummary from "../parts/PatientSummary.svelte";
   import PatientTable from "../parts/PatientTable.svelte";
@@ -253,6 +254,7 @@
       <NoPatientData may={canOrganise} onadd={(at) => (dataAt = at)} />
     {:else}
       <PatientFilter />
+      <Measured />
       {#if offered && canOrganise}<p class="offered">Data was also published for other patients of this project. <button onclick={() => (dataAt = "published")}>Add published data…</button></p>{/if}
       {#if tab === "patients"}<PatientTable project={id} />{:else if pts.sum}<PatientSummary project={id} />{/if}
     {/if}

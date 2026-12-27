@@ -6,6 +6,7 @@
   import { ALL, href, route } from "../lib/router.svelte.js";
   import { publicSite } from "../lib/session.svelte.js";
   import { pts, searchAll, loadSummary, loadList, question, order, many } from "../lib/patients.svelte.js";
+  import Measured from "../parts/Measured.svelte";
   import PatientFilter from "../parts/PatientFilter.svelte";
   import PatientSummary from "../parts/PatientSummary.svelte";
   import PatientTable from "../parts/PatientTable.svelte";
@@ -44,6 +45,7 @@
           {#each TABS as [t, name] (t)}<a href={href.tab(ALL, t)} aria-current={route.tab === t ? "page" : undefined}>{name}</a>{/each}
         </nav>
         <PatientFilter />
+        <Measured />
         {#if route.tab === "patients"}<PatientTable project={ALL} />{:else}<PatientSummary project={ALL} />{/if}
       {/if}
     {/if}

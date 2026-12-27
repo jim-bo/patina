@@ -7,11 +7,14 @@
 
 use axum::Json;
 use axum::extract::{Path as UrlPath, State};
+use axum::http::header;
+use axum::response::IntoResponse;
 use patina_catalog::clinical::{self as published, Tools};
 use patina_core::Action;
 use patina_core::clinical::{self, Column, Field, Origin, Patient, Place, Reach, Table};
 use patina_core::clinical_import::Wish;
 use patina_core::clinical_stats::{self, Ask, Published, Summary, Who};
+use patina_core::measured::{self, Measures, Numbers};
 use patina_core::project::KvCondition;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -49,6 +52,7 @@ pub(crate) async fn fields(_c: Caller) -> Json<&'static [Field]> {
     path = "/api/v1/projects/{p}/patient-data",
     tag = "clinical",
     summary = "What patient data a project has, and which studies lack it",
+    description = "`measured`: the numbers Patina measured on the scans and slides, each with the `field` that a summary, a search or an export asks for it by.",
     params(("p" = String, Path, description = "Project id")),
     responses((status = 200, body = Object), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
@@ -69,7 +73,11 @@ pub(crate) async fn overview(
         })
         .collect();
     let missing = published::missing(&slides, &tables, &st.catalog_entries(), &TOOLS);
-    Ok(Json(json!({ "tables": about, "missing": missing })))
+    Ok(Json(json!({
+        "tables": about,
+        "missing": missing,
+        "measured": measured::numbers(&tables),
+    })))
 }
 
 /// Which patients to find.
@@ -82,11 +90,14 @@ pub(crate) struct Find {
     #[serde(default, rename = "where")]
     #[schema(value_type = Vec<Object>)]
     conditions: Vec<KvCondition>,
+    #[serde(flatten)]
+    measures: Measures,
     /// How many to return (default 50).
     limit: Option<usize>,
     #[serde(default)]
     offset: usize,
-    /// A shared field to sort by; the patients' names when left out.
+    /// A shared field or measured number to sort by; the patients' names when
+    /// left out.
     #[serde(default)]
     sort: String,
     /// Largest or last first.
@@ -114,8 +125,71 @@ pub(crate) async fn find(
     let (_, _, h) = st.visible(&c.user, &p).await?;
     let tables = h.store.list_clinical(&p_id(&h)).await?;
     let slides = images_of(&st, &h, &p).await?;
-    let all = clinical::patients(&tables, &slides);
+    let mut all = clinical::patients(&tables, &slides);
+    measured::attach(&mut all, &tables, &b.measures, &b.who, &[&b.sort]);
     Ok(Json(answer(all, &b)))
+}
+
+/// The patients as a file.
+fn csv(all: Vec<Patient>, b: &Find) -> impl IntoResponse + use<> {
+    let found: Vec<_> = clinical_stats::find(all, &b.who, &b.sort, b.down)
+        .into_iter()
+        .filter(|p| p.matches(&b.conditions))
+        .collect();
+    let how = [
+        (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
+        (
+            header::CONTENT_DISPOSITION,
+            "attachment; filename=\"patients.csv\"",
+        ),
+    ];
+    (how, measured::csv(&found, &b.measures))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/patient-data/export",
+    tag = "clinical",
+    summary = "Save the patients who fit as a table (CSV)",
+    description = "Asked like a search; `limit` and `offset` are ignored. A column for each shared field that anyone has a value for, and for each number in `measured`. A row for each patient or, with measured numbers, for each scan or slide they were measured on.",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = Find,
+    responses((status = 200, body = String, content_type = "text/csv"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn export(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<Find>,
+) -> ApiResult<impl IntoResponse> {
+    clinical::check_conditions(&b.conditions).map_err(ApiError::bad)?;
+    b.who.check().map_err(ApiError::bad)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let tables = h.store.list_clinical(&p_id(&h)).await?;
+    let mut all = clinical::patients(&tables, &images_of(&st, &h, &p).await?);
+    measured::attach(&mut all, &tables, &b.measures, &b.who, &[&b.sort]);
+    Ok(csv(all, &b))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/patient-data/export",
+    tag = "clinical",
+    summary = "Save the patients of all the projects you may see as a table (CSV)",
+    description = "As for one project, with the projects each patient is in.",
+    request_body = Find,
+    responses((status = 200, body = String, content_type = "text/csv"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn export_across(
+    State(st): St,
+    c: Caller,
+    seen: access_log::Projects,
+    Json(b): Json<Find>,
+) -> ApiResult<impl IntoResponse> {
+    clinical::check_conditions(&b.conditions).map_err(ApiError::bad)?;
+    b.who.check().map_err(ApiError::bad)?;
+    let (all, _) = everyone(&st, &c.user, &seen, (&b.measures, &b.who, &[&b.sort])).await?;
+    Ok(csv(all, &b))
 }
 
 fn answer(all: Vec<Patient>, b: &Find) -> Value {
@@ -142,6 +216,8 @@ pub(crate) struct Covered {
     /// The ids of those that could not be read, whose patients are missing
     /// here.
     failed: Vec<String>,
+    /// The numbers measured on their scans and slides.
+    measured: Vec<Numbers>,
 }
 
 /// The patients of every project the person may see that has patient data.
@@ -149,13 +225,16 @@ async fn everyone(
     st: &Server,
     user: &User,
     seen: &access_log::Projects,
+    (measures, who, also): (&Measures, &Who, &[&str]),
 ) -> ApiResult<(Vec<Patient>, Covered)> {
     let mut all = Vec::new();
     let mut covered = Covered {
         read: Vec::new(),
         without: 0,
         failed: Vec::new(),
+        measured: Vec::new(),
     };
+    let mut tables_of_all = Vec::new();
     // Not `visible`: a search is no use of a project, which would keep one
     // that is due to be deleted.
     for row in st.db.projects().await? {
@@ -169,22 +248,22 @@ async fn everyone(
             let people = if tables.is_empty() {
                 None
             } else {
-                Some(clinical::patients(
-                    &tables,
-                    &images_of(st, &h, &row.uuid).await?,
-                ))
+                let mut people = clinical::patients(&tables, &images_of(st, &h, &row.uuid).await?);
+                measured::attach(&mut people, &tables, measures, who, also);
+                Some((people, tables))
             };
             Ok::<_, ApiError>((info.map(|i| i.name).unwrap_or_default(), people))
         };
         match read.await {
             Ok((_, None)) => covered.without += 1,
-            Ok((name, Some(people))) => {
+            Ok((name, Some((people, tables)))) => {
                 let place = Place {
                     id: row.uuid.clone(),
                     name,
                 };
                 covered.read.push(place.clone());
                 all.push((place, people));
+                tables_of_all.extend(tables.into_iter().filter(|t| t.measured.is_some()));
             }
             Err(e) => {
                 log::warn!("patients of project {}: {e:?}", row.uuid);
@@ -192,6 +271,7 @@ async fn everyone(
             }
         }
     }
+    covered.measured = measured::numbers(&tables_of_all);
     seen.set(covered.read.iter().map(|p| p.id.clone()).collect());
     Ok((clinical::across(all, false), covered))
 }
@@ -213,7 +293,7 @@ pub(crate) async fn find_across(
 ) -> ApiResult<Json<Value>> {
     clinical::check_conditions(&b.conditions).map_err(ApiError::bad)?;
     b.who.check().map_err(ApiError::bad)?;
-    let (all, covered) = everyone(&st, &c.user, &seen).await?;
+    let (all, covered) = everyone(&st, &c.user, &seen, (&b.measures, &b.who, &[&b.sort])).await?;
     let mut out = answer(all, &b);
     out["projects"] = json!(covered);
     Ok(Json(out))
@@ -244,7 +324,8 @@ pub(crate) async fn summary_across(
 ) -> ApiResult<Json<SummaryAcross>> {
     b.who.check().map_err(ApiError::bad)?;
     b.ask.check().map_err(ApiError::bad)?;
-    let (all, projects) = everyone(&st, &c.user, &seen).await?;
+    let also = [&*b.ask.by, &*b.ask.x, &*b.ask.y];
+    let (all, projects) = everyone(&st, &c.user, &seen, (&b.ask.measures, &b.who, &also)).await?;
     Ok(Json(SummaryAcross {
         summary: clinical_stats::summary(&all, &b.who, &b.ask),
         projects,
@@ -281,7 +362,9 @@ pub(crate) async fn summary(
     let (_, _, h) = st.visible(&c.user, &p).await?;
     let tables = h.store.list_clinical(&p_id(&h)).await?;
     let images = images_of(&st, &h, &p).await?;
-    let all = clinical::patients(&tables, &images);
+    let mut all = clinical::patients(&tables, &images);
+    let also = [&*b.ask.by, &*b.ask.x, &*b.ask.y];
+    measured::attach(&mut all, &tables, &b.ask.measures, &b.who, &also);
     Ok(Json(clinical_stats::summary(&all, &b.who, &b.ask)))
 }
 

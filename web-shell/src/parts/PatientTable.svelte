@@ -1,7 +1,7 @@
 <script>
   // The Patients tab: a row for each patient who fits, with every shared
   // field that anyone has a value for.
-  import { pts, loadList, cell, many, homeOf, keyOf, PAGE } from "../lib/patients.svelte.js";
+  import { pts, loadList, saveList, cell, none, many, homeOf, keyOf, PAGE } from "../lib/patients.svelte.js";
   import { ALL, href } from "../lib/router.svelte.js";
   let { project } = $props();
   const all = $derived(project === ALL);
@@ -16,14 +16,15 @@
   const several = $derived(new Set((pts.list ?? []).map((p) => p.study)).size > 1);
 </script>
 
-{#snippet head(field, label, unit, number)}
+{#snippet head(field, label, unit, number, note)}
   {@const now = pts.sort === field}
-  <th scope="col" class={{ number }} aria-sort={now ? (pts.down ? "descending" : "ascending") : "none"}>
+  <th scope="col" class={{ number }} title={note} aria-sort={now ? (pts.down ? "descending" : "ascending") : "none"}>
     <button onclick={() => sortBy(field)}>{label}{now ? (pts.down ? " ↓" : " ↑") : ""}{#if unit}<small>{unit}</small>{/if}</button>
   </th>
 {/snippet}
 
-<div class="bar"><label><span class="sr-only">Find a patient</span><input type="search" placeholder="Find a patient by name" bind:value={pts.text} /></label></div>
+<div class="bar"><label><span class="sr-only">Find a patient</span><input type="search" placeholder="Find a patient by name" bind:value={pts.text} /></label>
+  <span class="grow"></span><button onclick={saveList} title="Every patient who fits, with a row for each scan or slide that was measured">Save as a table (CSV)</button></div>
 {#if !pts.list}
   <p class="muted">{pts.error ? "" : "Reading the patients…"}</p>
 {:else if !pts.list.length}
@@ -36,7 +37,7 @@
         {@render head("", "Patient")}
         {#if all}<th scope="col">Projects</th>{/if}
         <th scope="col">Images</th>
-        {#each fields as f (f.field)}{@render head(f.field, f.label, isNumber(f) ? f.unit : "", isNumber(f))}{/each}
+        {#each fields as f (f.field)}{@render head(f.field, f.label, isNumber(f) ? f.unit : "", isNumber(f), f.note)}{/each}
       </tr></thead>
       <tbody>
         {#each pts.list as p (keyOf(p))}
@@ -46,14 +47,14 @@
             <td>{[p.slides.length && many(p.slides.length, "slide"), p.scans?.length && many(p.scans.length, "scan")].filter(Boolean).join(", ")}</td>
             {#each fields as f (f.field)}
               {@const c = cell(p, f.field)}
-              <td class={{ number: isNumber(f) && !c?.odd }}>{#if !c}<span class="muted" title="Not stated">–</span>{:else if c.odd}<em class="muted" title="As published; it doesn't fit the shared field">{c.text}</em>{:else}{isNumber(f) ? without(c.text, f.unit) : c.text}{/if}</td>
+              <td class={{ number: isNumber(f) && !c?.odd }}>{#if !c}<span class="muted" title={none(f.field)}>–</span>{:else if c.odd}<em class="muted" title="As published; it doesn't fit the shared field">{c.text}</em>{:else}{isNumber(f) ? without(c.text, f.unit) : c.text}{/if}</td>
             {/each}
           </tr>
         {/each}
       </tbody>
     </table>
   </div>
-  <p class="muted small foot"><span>{pts.list.length.toLocaleString("en")} of {many(pts.found, "patient")}. A dash is not stated. Words in italics are as published and can't be compared.</span>
+  <p class="muted small foot"><span>{pts.list.length.toLocaleString("en")} of {many(pts.found, "patient")}. A dash is not stated or not measured. Several numbers in a cell are of several scans or slides. Words in italics are as published and can't be compared.</span>
     {#if pts.list.length < pts.found}<button disabled={pts.busy} onclick={() => loadList(true)}>Show {Math.min(PAGE, pts.found - pts.list.length)} more</button>{/if}</p>
 {/if}
 
@@ -67,5 +68,5 @@
   .number { text-align: right; font-variant-numeric: tabular-nums; }
   small { display: block; color: var(--muted); font-weight: 400; }
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { tbody a { display: inline-block; padding: 11px 0; margin: -6px 0; } thead button, .foot button, input { min-height: 44px; } th, td { padding: 8px 10px; } th:first-child { max-width: 150px; } }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { tbody a { display: inline-block; padding: 11px 0; margin: -6px 0; } thead button,  .foot button, .bar button, input { min-height: 44px; } th, td { padding: 8px 10px; } th:first-child { max-width: 150px; } }
 </style>

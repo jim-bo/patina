@@ -1,7 +1,7 @@
 <script>
   // How many patients have each value of one field. Grey is everyone, green
   // those who fit the filter. A click on a bar filters by it.
-  import { pts, toggle, toggleBin, toggleMissing, chosen, filterOn, filtering, rangeText, num, many } from "../lib/patients.svelte.js";
+  import { pts, toggle, toggleBin, toggleMissing, chosen, filterOn, filtering, rangeText, tick, none, many } from "../lib/patients.svelte.js";
   let { chart } = $props();
   const most = $derived(Math.max(1, ...chart.bars.map((b) => b.all), chart.bars.length ? chart.missing.all : 0, ...chart.bins.map((b) => b.all)));
   const counted = (c) => (filtering() ? `${c.fit.toLocaleString("en")} of ${many(c.all, "patient")}` : many(c.all, "patient"));
@@ -25,11 +25,11 @@
       {/each}
     </div>
     <div class="ticks" aria-hidden="true">
-      {#each chart.bins as b, i (b.from)}{#if i % every === 0}<span style:left="{(100 * i) / chart.bins.length}%">{num(b.from)}</span>{/if}{/each}
+      {#each chart.bins as b, i (b.from)}{#if i % every === 0}<span style:left="{(100 * i) / chart.bins.length}%">{tick(b.from)}</span>{/if}{/each}
     </div>
     <p class="foot">{#if pointed}{rangeText(pointed, chart.unit)}: {counted(pointed)}{:else}{chart.unit || "Number"}{/if}</p>
     {#if chart.missing.all}
-      <button class="ghost none" aria-pressed={without} onclick={() => toggleMissing(chart.field)}>Not stated: {counted(chart.missing)}</button>
+      <button class="ghost none" aria-pressed={without} onclick={() => toggleMissing(chart.field)}>{none(chart.field)}: {counted(chart.missing)}</button>
     {/if}
   {:else}
     <div class="bars">
@@ -40,6 +40,7 @@
     </div>
     {#if chart.more}<p class="foot">And {many(chart.more, "rarer value")}</p>{/if}
   {/if}
+  {#if chart.note}<p class="foot">{chart.note}</p>{/if}
   {#if chart.details.length}<p class="foot" title="These may not be comparable with each other">Stated in different ways: {chart.details.join(", ")}</p>{/if}
 </section>
 
