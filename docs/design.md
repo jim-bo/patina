@@ -120,7 +120,7 @@ differently.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, slide QC and patient-data checks, guided demos, making a registration, outlining anatomy on CT, Trident folders and runs on a cluster over SSH work only in the Mac app, as do adding slides from files and changing a slide's case, values and pixel size. Sharing a project, asking for access and managing a group's people work only in the browser, as do mentions, resolving a note, replying to a person, seeing what is new since the last visit, listing the areas where two people's outlines differ, turning on independent reading and finishing a slide |
+| PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, slide QC and patient-data checks, guided demos, making a registration, outlining anatomy on CT, Trident folders and runs on a cluster over SSH work only in the Mac app, as do adding slides from files and changing a slide's case, values and pixel size. Sharing a project, asking for access and managing a group's people work only in the browser, as do mentions, resolving a note, replying to a person, seeing what is new since the last visit, listing the areas where two people's outlines differ, turning on independent reading, finishing a slide, and seeing the patients of all of a server's projects together (the app does this for the projects on its own computer) |
 | PAR-2 | Where an interface can't do something, it says so and says where you can. | Checked only for the browser's **Find anything**, and for a view-only site saying that it is one |
 
 ## Agents

@@ -217,6 +217,15 @@ fn number(args: &Value, key: &str) -> Result<u64, String> {
         .ok_or_else(|| format!("{key} must be a whole number"))
 }
 
+/// Of one project's patients, or of all the user may see.
+fn of_patients(a: &Value, what: &str) -> Result<String, String> {
+    let at = match a.get("project") {
+        None | Some(Value::Null) => "/api/v1".into(),
+        _ => project(a)?,
+    };
+    Ok(format!("{at}/patient-data/{what}"))
+}
+
 fn project(args: &Value) -> Result<String, String> {
     Ok(format!("/api/v1/projects/{}", seg(&text(args, "project")?)))
 }
@@ -1126,14 +1135,14 @@ const TOOLS: &[Tool] = &[
         schema: || {
             props(
                 json!({
-                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "project": { "type": "string", "description": "Project id, from list_projects. Leave it out to search every project the user may see: a public study's patient is then counted once, each patient lists the projects they are in, and projects says which were read." },
                     "where": { "type": "array", "description": "Conditions on shared fields; all must hold. A patient whose value is not stated, or cannot be compared, passes none.", "items": { "type": "object", "required": ["key", "op"], "properties": {
                         "key": { "type": "string", "description": "A field's id, from patient_fields." },
                         "op": { "type": "string", "enum": ["=", "!=", "<", "<=", ">", ">=", "contains", "exists"] },
                         "value": { "type": "string" }
                     } } },
                     "filters": { "type": "array", "description": "Conditions on shared fields; all must hold.", "items": { "type": "object", "required": ["field"], "properties": {
-                        "field": { "type": "string", "description": "A field's id, from patient_fields." },
+                        "field": { "type": "string", "description": "A field's id, from patient_fields, or study (the catalog dataset; own is none)." },
                         "any": { "type": "array", "items": { "type": "string" }, "description": "Any of these values. A stage takes its parts too: III finds IIIA." },
                         "from": { "type": "number", "description": "A number from here." },
                         "to": { "type": "number", "description": "And below this." },
@@ -1145,14 +1154,14 @@ const TOOLS: &[Tool] = &[
                     "limit": { "type": "integer", "description": "Default 50." },
                     "offset": { "type": "integer" }
                 }),
-                &["project"],
+                &[],
             )
         },
         read_only: true,
         to_request: |a| {
             Ok(ApiCall::with(
                 Method::POST,
-                format!("{}/patient-data/find", project(a)?),
+                of_patients(a, "find")?,
                 rest(a, &["project"]),
             ))
         },
@@ -1164,9 +1173,9 @@ const TOOLS: &[Tool] = &[
         schema: || {
             props(
                 json!({
-                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "project": { "type": "string", "description": "Project id, from list_projects. Leave it out to search every project the user may see: a public study's patient is then counted once, each patient lists the projects they are in, and projects says which were read." },
                     "filters": { "type": "array", "description": "Conditions on shared fields; all must hold.", "items": { "type": "object", "required": ["field"], "properties": {
-                        "field": { "type": "string", "description": "A field's id, from patient_fields." },
+                        "field": { "type": "string", "description": "A field's id, from patient_fields, or study (the catalog dataset; own is none)." },
                         "any": { "type": "array", "items": { "type": "string" }, "description": "Any of these values. A stage takes its parts too: III finds IIIA." },
                         "from": { "type": "number", "description": "A number from here." },
                         "to": { "type": "number", "description": "And below this." },
@@ -1174,14 +1183,14 @@ const TOOLS: &[Tool] = &[
                     } } },
                     "by": { "type": "string", "description": "Split survival by this field, or group: the patients who fit against all others." }
                 }),
-                &["project"],
+                &[],
             )
         },
         read_only: true,
         to_request: |a| {
             Ok(ApiCall::with(
                 Method::POST,
-                format!("{}/patient-data/summary", project(a)?),
+                of_patients(a, "summary")?,
                 rest(a, &["project"]),
             ))
         },

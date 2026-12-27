@@ -4908,6 +4908,14 @@ pub fn api(server: Arc<Server>) -> Router {
         )
         .route("/api/v1/patient-fields", get(crate::clinical::fields))
         .route(
+            "/api/v1/patient-data/find",
+            post(crate::clinical::find_across),
+        )
+        .route(
+            "/api/v1/patient-data/summary",
+            post(crate::clinical::summary_across),
+        )
+        .route(
             &format!("{project}/patient-data"),
             get(crate::clinical::overview),
         )

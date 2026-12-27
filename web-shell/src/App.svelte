@@ -13,6 +13,7 @@
   import Terms from "./pages/Terms.svelte";
   import Catalog from "./pages/Catalog.svelte";
   import Home from "./pages/Home.svelte";
+  import Patients from "./pages/Patients.svelte";
   import Projects from "./pages/Projects.svelte";
   import Work from "./pages/Work.svelte";
   import People from "./pages/People.svelte";
@@ -107,6 +108,10 @@
       {:else}
         <a href={href.projects()} aria-current={route.name === "projects" ? "page" : undefined}>Projects</a>
       {/if}
+      {#if route.name === "patients"}
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Patients in all projects</span>
+      {/if}
       {#if route.project}
         <span aria-hidden="true">/</span>
         <a href={href.project(route.project)} aria-current={route.name === "project" && !route.patient ? "page" : undefined}>
@@ -163,6 +168,8 @@
   <Catalog />
 {:else if route.name === "projects"}
   <Projects projects={projects.list.filter((p) => !catalogPage(p.id))} />
+{:else if route.name === "patients"}
+  <Patients />
 {:else if route.name === "work"}
   <Work />
 {:else if route.name === "people"}

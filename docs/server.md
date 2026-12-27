@@ -560,6 +560,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET /audit?project=...&before=...&limit=...` | the audit log, newest first |
 | `GET /analysis/detectors`, `GET /analysis/models`, `POST /analysis/models/download` | detectors the server can run; models on offer; download them (administrators) |
 | `POST .../slides/{s}/analysis` | start cell detection (`kind: detect`, `detector`, `params`, and `region`, `rect`, `whole_slide` or `annotation`) or compartment measuring (`kind: measure`) as a background job |
+| `POST /patient-data/find`, `/patient-data/summary` | find and count the patients of [every project you may see](reference/clinical.md#across-projects) |
 | `GET .../slides/{s}/detections`, `PUT`, `DELETE`, `GET .../detections/summary` | stored detections (the app's binary format), and their summary as JSON |
 | `GET /jobs?project=&slide=&active=`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` | the caller's jobs (administrators: all), one job's progress, cancel |
 | `GET /workers`, `POST /worker/claim`, `POST /worker/jobs/{id}/report`, `.../detections`, `.../fail` | workers next to the data take jobs, report progress and send results ([storage.md](storage.md#jobs-next-to-the-data)) |

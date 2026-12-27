@@ -1,6 +1,6 @@
 <script>
   // Two numbers of each patient against each other. A dot opens its patient.
-  import { pts, filtering, num, many } from "../lib/patients.svelte.js";
+  import { pts, filtering, num, many, homeOf, keyOf } from "../lib/patients.svelte.js";
   import { href } from "../lib/router.svelte.js";
   let { project, fields } = $props();
   const about = (id) => fields.find((f) => f.field === id);
@@ -38,8 +38,8 @@
       <svg {width} height={H} viewBox="0 0 {width} {H}" role="group" aria-label="{name(about(pts.y))} against {name(about(pts.x))}, {many(points.length, 'patient')}">
         {#each Y.ticks as t (t)}<line x1={L} x2={width - R} y1={y(t)} y2={y(t)} /><text x={L - 7} y={y(t) + 4} text-anchor="end">{num(t)}</text>{/each}
         {#each X.ticks as t (t)}<text x={x(t)} y={H - 7} text-anchor="middle">{num(t)}</text>{/each}
-        {#each points as p (p.study + p.id)}
-          <a href={href.patient(project, p)} tabindex="-1" aria-label="{p.id}: {num(p.y)} against {num(p.x)}" onpointerenter={() => (pointed = p)} onpointerleave={() => (pointed = null)}>
+        {#each points as p (keyOf(p))}
+          <a href={href.patient(homeOf(p, project), p)} tabindex="-1" aria-label="{p.id}: {num(p.y)} against {num(p.x)}" onpointerenter={() => (pointed = p)} onpointerleave={() => (pointed = null)}>
             <circle class="hit" cx={x(p.x)} cy={y(p.y)} r="10" /><circle class={{ off: !p.fit, on: pointed === p }} cx={x(p.x)} cy={y(p.y)} r={p.fit ? 4.5 : 3.5} />
           </a>
         {/each}

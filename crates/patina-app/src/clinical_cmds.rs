@@ -5,7 +5,7 @@
 use patina_api::undo::ProjectEdit;
 use patina_api::{Command, Extension, Menu, Registry, Value, Viewer, json};
 use patina_core::Action as Permission;
-use patina_core::clinical::{self, Column, Patient, Table};
+use patina_core::clinical::{self, Column, Patient, Place, Table};
 use patina_core::clinical_stats::{self, Ask, Who};
 use patina_core::project::KvCondition;
 
@@ -206,8 +206,18 @@ fn map(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     changed(v, about(&t))
 }
 
-fn people(ctx: &Ctx) -> Result<Vec<Patient>, String> {
-    block_on(ctx.0.list_patients(&ctx.1)).map_err(e)
+/// The open project's patients or, in the library and with `all`, those of
+/// every project beside it, with which these are.
+fn people(ctx: &Ctx, args: &Value) -> Result<(Vec<Patient>, Option<Vec<Place>>), String> {
+    if args["all"] == true || ctx.1 == crate::project::LIBRARY_ID {
+        let (people, read) = block_on(ctx.0.patients_across()).map_err(e)?;
+        return Ok((people, Some(read)));
+    }
+    Ok((block_on(ctx.0.list_patients(&ctx.1)).map_err(e)?, None))
+}
+
+fn all_schema() -> Value {
+    json!({"type": "boolean", "description": "The patients of every project in the same library or on the same server, not of the open one alone. A public study's patient is counted once, and projects says which projects were read"})
 }
 
 /// Whom the arguments `filters` and `text` ask about.
@@ -226,7 +236,7 @@ fn filters_schema() -> Value {
         "type": "array",
         "description": "All must hold. Everything in one filter is an alternative",
         "items": {"type": "object", "required": ["field"], "properties": {
-            "field": {"type": "string", "description": "A field's id, from clinical.fields"},
+            "field": {"type": "string", "description": "A field's id, from clinical.fields, or study: the catalog dataset the images come from, own for none"},
             "any": {"type": "array", "items": {"type": "string"}, "description": "Values, by the field's own ids. Stage III takes IIIA too"},
             "from": {"type": "number", "description": "From this number"},
             "to": {"type": "number", "description": "Below this number"},
@@ -245,8 +255,13 @@ fn summary(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         y: text("y"),
     };
     ask.check()?;
-    let sum = clinical_stats::summary(&people(&ctx)?, &who, &ask);
-    serde_json::to_value(sum).map_err(|err| err.to_string())
+    let (all, read) = people(&ctx, args)?;
+    let sum = clinical_stats::summary(&all, &who, &ask);
+    let mut out = serde_json::to_value(sum).map_err(|err| err.to_string())?;
+    if let Some(read) = read {
+        out["projects"] = json!(read);
+    }
+    Ok(out)
 }
 
 fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
@@ -258,10 +273,10 @@ fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     clinical::check_conditions(&conditions)?;
     let who = who(args)?;
     let sort = opt_str(args, "sort").unwrap_or_default();
-    if !sort.is_empty() && clinical::field(&sort).is_none() {
+    if !sort.is_empty() && clinical_stats::field(&sort).is_none() {
         return Err(format!("there is no shared field {sort}"));
     }
-    let all = people(&ctx)?;
+    let (all, read) = people(&ctx, args)?;
     let of = all.len();
     let all = clinical_stats::find(all, &who, &sort, args["down"] == true);
     let found: Vec<_> = all.into_iter().filter(|p| p.matches(&conditions)).collect();
@@ -275,7 +290,11 @@ fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         .skip(n("offset", 0))
         .take(n("limit", PATIENTS))
         .collect();
-    Ok(json!({ "patients": of, "found": found.len(), "shown": shown }))
+    let mut out = json!({ "patients": of, "found": found.len(), "shown": shown });
+    if let Some(read) = read {
+        out["projects"] = json!(read);
+    }
+    Ok(out)
 }
 
 impl Extension for ClinicalCommands {
@@ -355,6 +374,7 @@ impl Extension for ClinicalCommands {
                 Menu::File,
                 obj(
                     json!({
+                        "all": all_schema(),
                         "where": {"type": "array", "description": "Conditions on shared fields; all must hold. A patient whose value is not stated, or cannot be compared, passes none", "items": {"type": "object", "required": ["key", "op"], "properties": {
                             "key": {"type": "string", "description": "A field's id, from clinical.fields"},
                             "op": {"type": "string", "enum": ["=", "!=", "<", "<=", ">", ">=", "contains", "exists"]},
@@ -383,6 +403,7 @@ impl Extension for ClinicalCommands {
                 Menu::File,
                 obj(
                     json!({
+                        "all": all_schema(),
                         "filters": filters_schema(),
                         "text": {"type": "string", "description": "Part of a patient's name"},
                         "by": {"type": "string", "description": "Split survival by this field's id, or by group: the patients who fit against all others"},

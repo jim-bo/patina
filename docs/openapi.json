@@ -14519,6 +14519,57 @@
         }
       }
     },
+    "/api/v1/patient-data/find": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Find patients in all the projects you may see",
+        "description": "As in one project, with the projects each patient is in. A public study's patient is counted once, however many projects have them; patients of no public study are never joined, because two projects can use one name for two people. `projects` says which projects were read.",
+        "operationId": "find_across",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Find"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/patient-data/summary": {
       "post": {
         "tags": [
@@ -14590,6 +14641,57 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/patient-data/summary": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Count the patients of all the projects you may see, and estimate survival",
+        "description": "As in one project. `study` can be charted, filtered and split by like a shared field.",
+        "operationId": "summary_across",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Summarise"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryAcross"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
             "content": {
               "application/json": {
                 "schema": {
@@ -18492,6 +18594,36 @@
           }
         }
       },
+      "Covered": {
+        "type": "object",
+        "description": "The projects a search across all of them covered.",
+        "required": [
+          "read",
+          "without",
+          "failed"
+        ],
+        "properties": {
+          "read": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            },
+            "description": "Those with patient data."
+          },
+          "without": {
+            "type": "integer",
+            "description": "How many more you may see that have none.",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of those that could not be read, whose patients are missing\nhere."
+          }
+        }
+      },
       "Created": {
         "type": "object",
         "required": [
@@ -20696,6 +20828,13 @@
               "$ref": "#/components/schemas/Sample"
             },
             "description": "The samples that have slides."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            },
+            "description": "In a search across projects ([`across`]): those the patient is in,\nfirst the one that `slides` and `scans` are of."
           }
         }
       },
@@ -20797,6 +20936,22 @@
           "F32"
         ]
       },
+      "Place": {
+        "type": "object",
+        "description": "A project a patient is in.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "Point": {
         "type": "object",
         "description": "A patient by two numbers.",
@@ -20813,6 +20968,10 @@
           },
           "study": {
             "type": "string"
+          },
+          "project": {
+            "type": "string",
+            "description": "In a search across projects, the first the patient is in."
           },
           "x": {
             "type": "number",
@@ -23200,6 +23359,25 @@
             "description": "The patients with a number in both of the fields asked for."
           }
         }
+      },
+      "SummaryAcross": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Summary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "projects"
+            ],
+            "properties": {
+              "projects": {
+                "$ref": "#/components/schemas/Covered"
+              }
+            }
+          }
+        ],
+        "description": "A summary of patients, and where they are."
       },
       "Survival": {
         "type": "object",

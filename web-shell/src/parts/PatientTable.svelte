@@ -1,10 +1,12 @@
 <script>
   // The Patients tab: a row for each patient who fits, with every shared
   // field that anyone has a value for.
-  import { pts, loadList, cell, many, PAGE } from "../lib/patients.svelte.js";
-  import { href } from "../lib/router.svelte.js";
+  import { pts, loadList, cell, many, homeOf, keyOf, PAGE } from "../lib/patients.svelte.js";
+  import { ALL, href } from "../lib/router.svelte.js";
   let { project } = $props();
-  const fields = $derived(pts.sum?.charts ?? []);
+  const all = $derived(project === ALL);
+  // The study is under the patient's name.
+  const fields = $derived((pts.sum?.charts ?? []).filter((f) => f.field !== "study"));
   const isNumber = (f) => f.bins.length > 0;
   function sortBy(field) {
     if (pts.sort === field) pts.down = !pts.down;
@@ -32,13 +34,15 @@
     <table>
       <thead><tr>
         {@render head("", "Patient")}
+        {#if all}<th scope="col">Projects</th>{/if}
         <th scope="col">Images</th>
         {#each fields as f (f.field)}{@render head(f.field, f.label, isNumber(f) ? f.unit : "", isNumber(f))}{/each}
       </tr></thead>
       <tbody>
-        {#each pts.list as p (p.study + p.id)}
+        {#each pts.list as p (keyOf(p))}
           <tr>
-            <th scope="row"><a href={href.patient(project, p)}>{p.id}</a>{#if several && p.study}<small>{p.study}</small>{/if}</th>
+            <th scope="row"><a href={href.patient(homeOf(p, project), p)}>{p.id}</a>{#if several && p.study}<small>{p.study}</small>{/if}</th>
+            {#if all}<td>{#each p.projects as at, i (at.id)}{i ? ", " : ""}<a href={href.patient(at.id, p)}>{at.name}</a>{/each}</td>{/if}
             <td>{[p.slides.length && many(p.slides.length, "slide"), p.scans?.length && many(p.scans.length, "scan")].filter(Boolean).join(", ")}</td>
             {#each fields as f (f.field)}
               {@const c = cell(p, f.field)}

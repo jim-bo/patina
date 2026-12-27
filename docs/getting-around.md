@@ -41,7 +41,8 @@ its slides:
 | Workflows | Each workflow's steps and how many slides are through each |
 | Details | Name, where the project lives, and adding or importing slides |
 
-The slide library has Slides, Results and Details. In Projects the
+The slide library has Slides, Summary, Patients, Results and Details. Its
+patients are [those of all its projects](reference/clinical.md#across-projects). In Projects the
 breadcrumb shows where the project lives: for a library project,
 **Slide library** goes up to the whole library.
 

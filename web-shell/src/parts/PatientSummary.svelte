@@ -2,6 +2,7 @@
   // The Summary tab: a chart for each shared field that anyone has a value
   // for, with survival and one scatter plot between them.
   import { pts, clearFilters, many, filtering } from "../lib/patients.svelte.js";
+  import { ALL } from "../lib/router.svelte.js";
   import FieldChart from "./FieldChart.svelte";
   import Scatter from "./Scatter.svelte";
   import Survival from "./Survival.svelte";
@@ -24,7 +25,7 @@
   {#if numbers.length > 1 && pts.x && pts.y}<Scatter {project} fields={numbers} />{/if}
   {#each charts.slice(3) as c (c.field)}<FieldChart chart={c} />{/each}
 </div>
-<p class="muted small">Grey is all {many(sum.patients.all, "patient")}; green is the patients you are looking at, with {many(filtering() ? sum.slides.fit : sum.slides.all, "slide")} and {many(filtering() ? sum.scans.fit : sum.scans.all, "scan")}. Click a bar to filter by it. Values come from the project's tables and were matched to shared fields by a program or a person; no pathologist or radiologist has checked the matching.</p>
+<p class="muted small">Grey is all {many(sum.patients.all, "patient")}; green is the patients you are looking at, with {many(filtering() ? sum.slides.fit : sum.slides.all, "slide")} and {many(filtering() ? sum.scans.fit : sum.scans.all, "scan")}. Click a bar to filter by it. Values come from the {project === ALL ? "projects'" : "project's"} tables and were matched to shared fields by a program or a person; no pathologist or radiologist has checked the matching.</p>
 
 <style>
   .charts { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); align-items: start; grid-auto-flow: dense; margin-bottom: 14px; }

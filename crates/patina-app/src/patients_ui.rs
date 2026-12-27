@@ -1,6 +1,7 @@
 //! A project's patients: the Summary tab with a chart for each shared field
 //! and how long patients lived, the Patients tab, and a page for each
-//! patient. One filter goes across them and the Slides tab.
+//! patient. One filter goes across them and the Slides tab. In the slide
+//! library they show the patients of all its projects.
 //!
 //! The numbers are worked out by [`patina_core::clinical_stats`], as they
 //! are for the browser and for agents (`clinical.summary`).
@@ -10,8 +11,10 @@ use std::collections::HashSet;
 use egui::{Align, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use patina_api::json;
 use patina_core::Action;
-use patina_core::clinical::{Patient, Table, Value};
-use patina_core::clinical_stats::{self, Ask, Chart, Count, Curve, GROUP, Summary, Survival, Who};
+use patina_core::clinical::{Patient, Place, Table, Value};
+use patina_core::clinical_stats::{
+    self, Ask, Chart, Count, Curve, GROUP, STUDY, Summary, Survival, Who,
+};
 use patina_core::project::SlideId;
 use patina_core::scans::ScanSet;
 
@@ -45,9 +48,13 @@ const KEY: egui::Vec2 = vec2(190.0, 48.0);
 
 struct Data {
     patients: Vec<Patient>,
-    tables: Vec<Table>,
+    /// In the library, each with the project it is in.
+    tables: Vec<(Option<Place>, Table)>,
     scans: Vec<ScanSet>,
 }
+
+/// A patient's study, name and project ([`which`]).
+type Which = (String, String, String);
 
 /// What the patient tabs show, and of whom.
 #[derive(Default)]
@@ -56,8 +63,8 @@ pub struct PatientsUi {
     ask: Ask,
     sort: String,
     down: bool,
-    /// The study and name of the patient whose page is open.
-    open: Option<(String, String)>,
+    /// The patient whose page is open.
+    open: Option<Which>,
     /// `None`: to be read, or read again.
     data: Option<Result<Data, String>>,
     /// What `sum`, `list` and `fit` answer.
@@ -82,9 +89,25 @@ impl PatientsUi {
 
 fn read(p: &Session) -> Result<Data, String> {
     let get = async {
+        if p.library_view {
+            let (patients, places) = p.store.patients_across().await?;
+            let (mut tables, mut scans) = (Vec::new(), Vec::new());
+            for at in places {
+                let id = at.id.as_str().into();
+                scans.extend(p.store.list_scans(&id).await?);
+                let its = p.store.list_clinical(&id).await?;
+                tables.extend(its.into_iter().map(|t| (Some(at.clone()), t)));
+            }
+            return Ok(Data {
+                patients,
+                tables,
+                scans,
+            });
+        }
+        let tables = p.store.list_clinical(&p.id).await?;
         Ok(Data {
             patients: p.store.list_patients(&p.id).await?,
-            tables: p.store.list_clinical(&p.id).await?,
+            tables: tables.into_iter().map(|t| (None, t)).collect(),
             scans: p.store.list_scans(&p.id).await?,
         })
     };
@@ -249,6 +272,10 @@ fn has_data(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) -> bool {
             ui.colored_label(tokens::ERROR, e);
             again = ui.button("Try again").clicked();
         }
+        _ if p.library_view => {
+            ui.heading("No patient data yet");
+            ui.label("Patient data belongs to a project. Open one and add it on its Summary tab; the patients of all projects then show here together.");
+        }
         _ => {
             ui.heading("No patient data yet");
             ui.label("This project knows which images it has, and nothing else about its patients. With a table of their age, stage or follow-up you can count them, compare survival, and go from any number to the images.");
@@ -271,11 +298,15 @@ fn sources(ui: &mut Ui, p: &Session, d: &Data, pending: &mut Vec<Edit>) {
     ))
     .id_salt("patient-tables")
     .show(ui, |ui| {
-        for t in &d.tables {
+        for (at, t) in &d.tables {
             ui.horizontal_wrapped(|ui| {
                 ui.strong(&t.name);
                 ui.weak(many(t.rows.len(), "row"));
                 origin(ui, &t.origin);
+                if let Some(at) = at {
+                    ui.weak(format!("In {}", at.name));
+                    return;
+                }
                 if ui
                     .add_enabled(why.is_none(), egui::Button::new("Remove").small())
                     .on_hover_text("The slides stay. You can undo this.")
@@ -287,8 +318,10 @@ fn sources(ui: &mut Ui, p: &Session, d: &Data, pending: &mut Vec<Edit>) {
                 }
             });
         }
-        ui.add_space(6.0);
-        ui.horizontal(|ui| add_buttons(ui, p, pending));
+        if !p.library_view {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| add_buttons(ui, p, pending));
+        }
     });
 }
 
@@ -306,12 +339,27 @@ fn origin(ui: &mut Ui, o: &patina_core::clinical::Origin) {
     }
 }
 
+/// In the library: whose patients these are.
+fn across(ui: &mut Ui, p: &Session) {
+    let Some(Ok(d)) = p.ui.patients.data.as_ref().filter(|_| p.library_view) else {
+        return;
+    };
+    let mut projects: Vec<&str> = d.tables.iter().flat_map(|t| &t.0).map(|p| &*p.id).collect();
+    projects.dedup();
+    ui.weak(format!(
+        "The patients of {} with patient data. A patient in several of them is counted once, if they come from the same public study or have a slide in both.",
+        many(projects.len(), "project")
+    ));
+    ui.add_space(4.0);
+}
+
 // ---- Summary ----
 
 pub fn summary(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     if !has_data(ui, p, pending) {
         return;
     }
+    across(ui, p);
     filter_line(ui, &mut p.ui.patients);
     ui.add_space(8.0);
     let u = &mut p.ui.patients;
@@ -843,12 +891,14 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     if !has_data(ui, p, pending) {
         return;
     }
-    if let Some((study, id)) = p.ui.patients.open.clone() {
+    if let Some(open) = p.ui.patients.open.clone() {
         egui::ScrollArea::vertical()
             .auto_shrink(false)
-            .show(ui, |ui| patient(ui, p, &study, &id, pending));
+            .show(ui, |ui| patient(ui, p, &open, pending));
         return;
     }
+    across(ui, p);
+    let library = p.library_view;
     filter_line(ui, &mut p.ui.patients);
     let u = &mut p.ui.patients;
     ui.horizontal(|ui| {
@@ -873,8 +923,11 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     if several {
         columns.push(("study", "Study".into(), 120.0, false));
     }
+    if library {
+        columns.push(("projects", "Projects".into(), 170.0, false));
+    }
     columns.push(("images", "Images".into(), 130.0, false));
-    for c in &sum.charts {
+    for c in sum.charts.iter().filter(|c| c.field != STUDY) {
         let number = !c.bins.is_empty();
         let name = if c.unit.is_empty() || !number {
             c.label.clone()
@@ -901,7 +954,7 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 let cell = Rect::from_min_size(pos2(x, head.top()), vec2(*wide, ROW))
                     .shrink2(vec2(6.0, 0.0));
                 x += wide;
-                if ["study", "images"].contains(id) {
+                if ["study", "projects", "images"].contains(id) {
                     put(
                         ui,
                         cell,
@@ -952,11 +1005,12 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                                         .on_hover_cursor(egui::CursorIcon::PointingHand)
                                         .clicked()
                                     {
-                                        open = Some((one.study.clone(), one.id.clone()));
+                                        open = Some(which(one));
                                     }
                                     continue;
                                 }
                                 "study" => RichText::new(&one.study),
+                                "projects" => RichText::new(places(one)),
                                 "images" => {
                                     RichText::new(images(one.slides.len(), one.scans.len()))
                                 }
@@ -978,6 +1032,18 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     if open.is_some() {
         u.open = open;
     }
+}
+
+fn places(p: &Patient) -> String {
+    let names: Vec<&str> = p.projects.iter().map(|p| p.name.as_str()).collect();
+    names.join(", ")
+}
+
+/// What tells a patient from the others: their study, their name and, in the
+/// library, a project they are in.
+fn which(p: &Patient) -> Which {
+    let at = p.projects.first().map(|p| p.id.clone());
+    (p.study.clone(), p.id.clone(), at.unwrap_or_default())
 }
 
 fn put(ui: &mut Ui, cell: Rect, right: bool, label: egui::Label) -> egui::Response {
@@ -1065,22 +1131,31 @@ fn facts(ui: &mut Ui, id: &str, values: &[Value]) {
         });
 }
 
-fn patient(ui: &mut Ui, p: &mut Session, study: &str, id: &str, pending: &mut Vec<Edit>) {
+fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) {
+    let (study, id) = (open.0.as_str(), open.1.as_str());
     let u = &p.ui.patients;
     let Some(Ok(d)) = &u.data else {
         return;
     };
-    let same = |x: &&Patient| x.study == study && x.id == id;
+    let same = |x: &&Patient| which(x) == *open;
     let one = d.patients.iter().find(same).cloned();
     let at = u.list.iter().position(|x| same(&x));
-    let next = |i: usize| u.list.get(i).map(|x| (x.study.clone(), x.id.clone()));
+    let next = |i: usize| u.list.get(i).map(which);
     let (before, after) = at.map_or((None, None), |i| {
         (i.checked_sub(1).and_then(next), next(i + 1))
     });
     let (n, all) = (u.list.len(), u.who.everyone());
-    let published = one
-        .as_ref()
-        .map(|one| clinical_stats::published(&d.tables, one));
+    // In the library, only what the patient's own projects say.
+    let published = one.as_ref().map(|one| {
+        let theirs = |at: &Option<Place>| at.as_ref().is_none_or(|at| one.projects.contains(at));
+        let tables: Vec<Table> = d
+            .tables
+            .iter()
+            .filter(|(at, _)| theirs(at))
+            .map(|(_, t)| t.clone())
+            .collect();
+        clinical_stats::published(&tables, one)
+    });
     let scans: Vec<(String, String)> = one
         .iter()
         .flat_map(|o| &o.scans)
@@ -1139,6 +1214,9 @@ fn patient(ui: &mut Ui, p: &mut Session, study: &str, id: &str, pending: &mut Ve
         ui.label("This patient isn't in the project any more.");
         return;
     };
+    if !one.projects.is_empty() {
+        ui.weak(format!("In {}", places(&one)));
+    }
     ui.add_space(4.0);
     if one.values.is_empty() {
         ui.weak("No table says anything about this patient that can be compared with others.");

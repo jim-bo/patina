@@ -1,7 +1,7 @@
 <script>
   // Every project, with a filter: what Projects in the rail shows when none
   // is open.
-  import { href, go } from "../lib/router.svelte.js";
+  import { ALL, href, go } from "../lib/router.svelte.js";
   import { hasOwn, publicSite } from "../lib/session.svelte.js";
   import { mayMake } from "../lib/organise.svelte.js";
   import NewProject from "../parts/NewProject.svelte";
@@ -14,7 +14,8 @@
 </script>
 
 <main class="page">
-  <h1>Projects</h1>
+  <div class="head"><h1>Projects</h1>
+    {#if !publicSite() && projects.length}<a class="button" href={href.tab(ALL, "summary")}>Patients in all projects</a>{/if}</div>
   {#if projects.length > 8}
     <div class="bar">
       <label>
@@ -40,4 +41,6 @@
 
 <style>
   .all { margin-top: 20px; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .head .button { min-height: 44px; } }
 </style>

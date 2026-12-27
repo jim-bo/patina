@@ -51,16 +51,17 @@ const MISSING: &[&str] = &[
     "missing",
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Number,
     Choice,
+    #[default]
     Text,
 }
 
 /// One value a shared field can have.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Choice {
     pub id: String,
@@ -77,7 +78,7 @@ pub struct Choice {
 }
 
 /// A field that can be compared between studies.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Field {
     /// Fixed for good; stored tables point to it.
@@ -534,6 +535,18 @@ pub struct Patient {
     /// The samples that have slides.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub samples: Vec<Sample>,
+    /// In a search across projects ([`across`]): those the patient is in,
+    /// first the one that `slides` and `scans` are of.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<Place>,
+}
+
+/// A project a patient is in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Place {
+    pub id: String,
+    pub name: String,
 }
 
 /// A patient's or sample's name, as compared.
@@ -581,6 +594,84 @@ fn merge(into: &mut Vec<Value>, new: Vec<Value>) {
     }
 }
 
+/// The patients of several projects as one list. A public study's patient is
+/// one person however many projects have them, and what each project's tables
+/// say is put together. Patients of no public study are joined only when they
+/// have a slide in common, because two projects can use the same name for two
+/// people.
+///
+/// `shared`: the projects are in one library, where a slide in several is one
+/// slide. Without it nothing says which slides are the same, so a patient's
+/// images are those of the project with the most.
+pub fn across(projects: Vec<(Place, Vec<Patient>)>, shared: bool) -> Vec<Patient> {
+    let mut out: Vec<Vec<Patient>> = Vec::new();
+    let mut at: HashMap<(String, String), usize> = HashMap::new();
+    for (place, people) in projects {
+        for mut p in people {
+            p.projects = vec![place.clone()];
+            let keys: Vec<(String, String)> = if !p.study.is_empty() {
+                vec![(p.study.clone(), same(&p.id))]
+            } else if shared {
+                let of = |s: &SlideId| (format!("slide:{s}"), same(&p.id));
+                p.slides.iter().map(of).collect()
+            } else {
+                Vec::new()
+            };
+            let i = match keys.iter().find_map(|k| at.get(k).copied()) {
+                Some(i) => {
+                    out[i].push(p);
+                    i
+                }
+                None => {
+                    out.push(vec![p]);
+                    out.len() - 1
+                }
+            };
+            for k in keys {
+                at.entry(k).or_insert(i);
+            }
+        }
+    }
+    let joined = out.into_iter().filter_map(|mut copies| {
+        copies.sort_by_key(|p| std::cmp::Reverse(p.slides.len() + p.scans.len()));
+        copies
+            .into_iter()
+            .reduce(|one, other| join(one, other, shared))
+    });
+    joined.collect()
+}
+
+/// Add what another project says of the same patient.
+fn join(mut one: Patient, other: Patient, shared: bool) -> Patient {
+    let add = |into: &mut Vec<String>, new: Vec<String>| {
+        for x in new {
+            if shared && !into.contains(&x) {
+                into.push(x);
+            }
+        }
+    };
+    add(&mut one.slides, other.slides);
+    add(&mut one.scans, other.scans);
+    merge(&mut one.values, other.values);
+    for s in other.samples {
+        let i = match one.samples.iter().position(|x| same(&x.id) == same(&s.id)) {
+            Some(i) => i,
+            None => {
+                one.samples.push(Sample {
+                    id: s.id,
+                    slides: Vec::new(),
+                    values: Vec::new(),
+                });
+                one.samples.len() - 1
+            }
+        };
+        add(&mut one.samples[i].slides, s.slides);
+        merge(&mut one.samples[i].values, s.values);
+    }
+    one.projects.extend(other.projects);
+    one
+}
+
 /// The patients of these slides and scans ([`crate::scans::as_images`]),
 /// with what the tables say about them. Images with no case are left out.
 pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
@@ -599,6 +690,7 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
                 scans: Vec::new(),
                 values: Vec::new(),
                 samples: Vec::new(),
+                projects: Vec::new(),
             });
             members.push(Vec::new());
             out.len() - 1

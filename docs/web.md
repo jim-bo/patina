@@ -58,7 +58,8 @@ it with people and groups, answers requests for access and copies the link; over
 a slide it is in the account menu, and its link leads to the exact view
 ([Sharing one project](server.md#sharing-one-project)). Its **Summary** and
 **Patients** tabs count, filter and list its patients once it has a table about
-them ([Patient and sample data](reference/clinical.md#on-screen)). New projects are made under **Projects**, in the group you
+them ([Patient and sample data](reference/clinical.md#on-screen)), and **Patients in
+all projects** under **Projects** does it for every project you may see. New projects are made under **Projects**, in the group you
 choose if you are in several. Adding slides from files, and changing a
 slide's case, values or pixel size, is done in the Mac app.
 

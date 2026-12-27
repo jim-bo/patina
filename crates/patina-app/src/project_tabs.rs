@@ -85,10 +85,17 @@ impl Tab {
     }
 
     /// The tabs a session has. The slide library is not a project: it has
-    /// no figures, studies or workflows of its own.
+    /// no figures, studies or workflows of its own, and its patients are
+    /// those of all its projects.
     pub fn of(p: &Session) -> &'static [Tab] {
         if p.library_view {
-            &[Tab::Slides, Tab::Results, Tab::Details]
+            &[
+                Tab::Slides,
+                Tab::Summary,
+                Tab::Patients,
+                Tab::Results,
+                Tab::Details,
+            ]
         } else {
             &Tab::ALL
         }
