@@ -400,7 +400,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `project.import-csv` | Import metadata from CSV… | yes |  | desktop only | Import key-value metadata from a CSV file: one column names slides (by name or file name), every other column becomes a key. Re-importing the same file name replaces the last import. |
 | `project.import-qupath` | Import QuPath project… | yes |  |  | Import a QuPath project's images, names, descriptions, metadata and tags (not its objects; export those as GeoJSON). |
 | `project.relink` | Relink moved slides… | yes |  | desktop only | Point slides whose path starts with one prefix at another, for slide files that moved. |
-| `project.info` | Project info | yes | yes |  | The open project: name, slide count, datasets and tags. |
+| `project.info` | Project info | yes | yes |  | The open project: name, slide count, datasets and tags. patient_data_missing lists its studies that have no table of patients, with what to do next about each. |
 | `project.list-slides` | List slides | yes | yes |  | The project's slides that pass a filter (dataset, unsorted or tag node; name text; tags; key-value conditions such as age &gt; 60), sorted by name, date added or a key. |
 | `project.slide` | Slide details | yes | yes |  | Everything the project records about one slide. |
 | `project.trash` | Project trash | yes | yes |  | What was removed from the project (slides with their annotations, datasets, tags). project.restore puts one back by its id. |

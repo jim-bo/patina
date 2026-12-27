@@ -245,6 +245,37 @@ pub fn plan(csv: &Csv, slides: &[Slide], wish: &Wish) -> Result<Plan, String> {
 }
 
 impl Plan {
+    /// What a person should know before the table is stored.
+    pub fn warnings(&self, reach: &Reach, slides: &[Slide]) -> Vec<String> {
+        let mut out = Vec::new();
+        let studies: BTreeSet<_> = slides.iter().map(catalog_of).collect();
+        if self.plain_numbers && reach.catalog.is_empty() && studies.len() > 1 {
+            out.push("Patients are plain numbers here, and the project has slides of more than one study, which may use the same numbers for other people. Name the study this table is about.".into());
+        }
+        if self.matched == 0 {
+            out.push("No patient of this project is in the table.".into());
+        }
+        if self.slides_without_case > 0 {
+            out.push(format!(
+                "Slides that name no case, and so get no patient data: {}.",
+                self.slides_without_case
+            ));
+        }
+        let left: Vec<String> = self
+            .identifying
+            .iter()
+            .filter(|i| !i.kept)
+            .map(|i| format!("{} (looks like {})", i.column, i.kind))
+            .collect();
+        if !left.is_empty() {
+            out.push(format!(
+                "Left out, as they may identify a person: {}.",
+                left.join(", ")
+            ));
+        }
+        out
+    }
+
     /// The table to store. Rows that name no patient (or, in a table of
     /// samples, no sample) are left out.
     pub fn table(&self, csv: &Csv, id: &str, name: &str, reach: Reach, origin: Origin) -> Table {

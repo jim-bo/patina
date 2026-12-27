@@ -67,7 +67,11 @@ workflow's automatic steps (slide QC, the PHI check) where they are ready; answe
 the person steps a template opens to agents (sign_off = \"any\"), never sign-offs or reviews. Public datasets: \
 catalog_search, catalog_describe and catalog_slides find them; catalog_plan shows what a load \
 would do and catalog_load loads slides (streamed, never copied) and their annotation layers into \
-a project as a job. Figures: create_figure starts a multipanel figure at a journal's width, \
+a project as a job. Slides are worth more with their patients' data (age, stage, grade, follow-up): \
+patient_data lists the tables a project has and the studies that have none, with the next step for each. \
+After loading or registering a study, look there, offer to fill the gap, and do it with \
+add_published_patient_data (tables Patina knows) or import_patient_data (a table you found in the \
+study's supplement or archive, or that the person has); find_patients then searches it. Figures: create_figure starts a multipanel figure at a journal's width, \
 add_figure_panel adds slide regions (inset_of for magnified insets), get_figure lists the issues \
 found against figure guidance and a draft legend, preview_figure shows it and export_figure \
 gives PNG, TIFF or SVG at print resolution with legend and methods text. Your open Patina windows (and browser tabs that allow it) can be driven from \
@@ -1036,6 +1040,110 @@ const TOOLS: &[Tool] = &[
                 Method::POST,
                 format!("{}/metadata/set", project(a)?),
                 body,
+            ))
+        },
+    },
+    Tool {
+        name: "patient_data",
+        title: "Patient data of a project",
+        description: "What a project knows about its patients: its tables (source, licence, rows, columns and which give a shared field), and missing: each study whose slides have no patient data, with the study's page and citation, some of its case names, and next, what to do about it. Look here after loading or registering a study.",
+        schema: p_schema,
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/patient-data", project(a)?))),
+    },
+    Tool {
+        name: "patient_fields",
+        title: "Shared patient fields",
+        description: "The fields that can be compared between studies: id, what each means, its unit or its values, with NCI Thesaurus codes. For the columns of import_patient_data and the conditions of find_patients.",
+        schema: empty_schema,
+        read_only: true,
+        to_request: |_| Ok(ApiCall::get("/api/v1/patient-fields".into())),
+    },
+    Tool {
+        name: "add_published_patient_data",
+        title: "Add published patient data",
+        description: "Add the patient and sample tables that the project's catalog studies published and Patina knows (patient_data lists them under published), read from the publisher now. Their columns are already mapped to the shared fields. Call it with dry_run first: each comes with its licence, citation and notes on what cannot be compared; tell the person about them. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "tables": { "type": "array", "items": { "type": "string" }, "description": "Table ids (default: all there are for this project)." },
+                    "dry_run": { "type": "boolean", "description": "Only report what each would add." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/patient-data/published", project(a)?),
+                rest(a, &["project"]),
+            ))
+        },
+    },
+    Tool {
+        name: "import_patient_data",
+        title: "Import patient data",
+        description: "Import a table of patients or samples, given as text, joined to slides by their Case value. For a public study use a table its authors published (a supplement, cBioPortal, GEO, Zenodo, TCIA) and copy it exactly: never fill in values from a paper's text or from memory. Every column is kept as published, except those that look as if they identify a person, which are left out. Call it with dry_run first: it says how many patients match, and suggested lists columns that could give a shared field, how many values fit and which do not. Show the person what you would map, then pass the agreed ones as columns; none are mapped otherwise. The same name again replaces the table and keeps its mapping. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "text": { "type": "string", "description": "The whole table: CSV, TSV or a cBioPortal clinical file, the column names in the first row." },
+                    "name": { "type": "string", "description": "What to call it, such as: Table S1, Smith 2023." },
+                    "patient": { "type": "string", "description": "The column that names the patient (default: the one with the most cases of this project)." },
+                    "sample": { "type": "string", "description": "The column that names the sample, in a table of samples." },
+                    "study": { "type": "array", "items": { "type": "string" }, "description": "Catalog dataset ids: the table is only about slides loaded from these. Give it for every table of a public study." },
+                    "columns": { "type": "array", "description": "Which columns give a shared field (patient_fields). Check each against the study's own description of its columns.", "items": { "type": "object", "required": ["source", "field"], "properties": {
+                        "source": { "type": "string", "description": "The column, exactly as the table names it." },
+                        "field": { "type": "string", "description": "A field's id." },
+                        "detail": { "type": "string", "description": "What has to be known to compare it: pathologic, at diagnosis, the grading system." },
+                        "values": { "type": "object", "description": "Published values and the field's value each stands for, such as {\"1\": \"male\"}. An empty text means not stated; * is every value not named.", "additionalProperties": { "type": "string" } },
+                        "scale": { "type": "number", "description": "What to multiply a number by to get the field's unit: 30.4375 for months to days." }
+                    } } },
+                    "page": { "type": "string", "description": "The web page the table comes from." },
+                    "licence": { "type": "string", "description": "The licence of the table itself, as its page states it." },
+                    "citation": { "type": "string", "description": "The paper or dataset to cite for it." },
+                    "dry_run": { "type": "boolean", "description": "Only report what would be imported." }
+                }),
+                &["project", "text", "name"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/patient-data/import", project(a)?),
+                rest(a, &["project"]),
+            ))
+        },
+    },
+    Tool {
+        name: "find_patients",
+        title: "Find patients",
+        description: "A project's patients with their slides, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing. A value of null was published but does not fit the field.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "where": { "type": "array", "description": "Conditions on shared fields; all must hold. A patient whose value is not stated, or cannot be compared, passes none.", "items": { "type": "object", "required": ["key", "op"], "properties": {
+                        "key": { "type": "string", "description": "A field's id, from patient_fields." },
+                        "op": { "type": "string", "enum": ["=", "!=", "<", "<=", ">", ">=", "contains", "exists"] },
+                        "value": { "type": "string" }
+                    } } },
+                    "limit": { "type": "integer", "description": "Default 50." },
+                    "offset": { "type": "integer" }
+                }),
+                &["project"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/patient-data/find", project(a)?),
+                rest(a, &["project"]),
             ))
         },
     },

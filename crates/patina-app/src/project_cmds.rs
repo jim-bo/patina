@@ -546,7 +546,8 @@ fn info_json(ctx: &Ctx) -> Result<Value, String> {
     let slides = block_on(store.query_slides(p, &SlideQuery::default())).map_err(e)?;
     let datasets = block_on(store.list_datasets(p)).map_err(e)?;
     let tags = block_on(store.list_tags(p)).map_err(e)?;
-    Ok(json!({
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+    let mut out = json!({
         "id": info.id,
         "name": info.name,
         "description": info.description,
@@ -556,7 +557,15 @@ fn info_json(ctx: &Ctx) -> Result<Value, String> {
         "unsorted": slides.iter().filter(|s| s.datasets.is_empty()).count(),
         "datasets": datasets,
         "tags": tags,
-    }))
+    });
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let missing = crate::clinical_cmds::missing(ctx)?;
+        if !missing.is_empty() {
+            out["patient_data_missing"] = missing.into();
+        }
+    }
+    Ok(out)
 }
 
 /// Display settings to copy: the open slide's live ones, or a slide's
@@ -854,7 +863,7 @@ impl Extension for ProjectCommands {
             .read_only()
             .hidden()
             .needs_project()
-            .describe("The open project: name, slide count, datasets and tags."),
+            .describe("The open project: name, slide count, datasets and tags. patient_data_missing lists its studies that have no table of patients, with what to do next about each."),
         );
         r.add(
             Command::with_args(

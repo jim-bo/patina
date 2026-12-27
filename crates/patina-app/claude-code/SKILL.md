@@ -61,6 +61,9 @@ y down).
   slide and tell your user here.
 - **Follow.** If `view_set` returns `moved: false`, the person has Follow
   off. Look with `screenshot` and `region` instead of moving their view.
+- **Patient data.** When a reply has `patient_data_missing`, tell the person
+  which study has none and offer to add it. Follow the `next` it gives. Copy
+  published tables exactly, and show the mapping before you import.
 - **PHI.** Don't copy text from slide labels, file names or metadata that
   could identify a patient into notes or this chat.
 - **Staying on a slide.** When the person asks you to stay ("watch while I

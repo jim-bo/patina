@@ -79,55 +79,37 @@ fn store(v: &mut dyn Viewer, ctx: &Ctx, label: String, new: &[Table]) -> Result<
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) use import::missing;
+
+#[cfg(not(target_arch = "wasm32"))]
 mod import {
+    use patina_catalog::clinical as published;
     use patina_core::clinical::{Origin, Reach};
-    use patina_core::clinical_import::{self, Plan, Wish, published_for};
+    use patina_core::clinical_import::{Wish, published_for};
     use patina_core::project::Slide;
 
     use super::*;
     use crate::project_cmds::str_list;
 
+    const TOOLS: published::Tools = published::Tools {
+        add_published: "clinical_add_published",
+        import: "clinical_import",
+    };
+
     fn slides(ctx: &Ctx) -> Result<Vec<Slide>, String> {
         block_on(ctx.0.query_slides(&ctx.1, &SlideQuery::default())).map_err(e)
     }
 
-    /// What a person should know before the table is stored.
-    fn warnings(plan: &Plan, reach: &Reach, slides: &[Slide]) -> Vec<String> {
-        let mut out = Vec::new();
-        let mut studies: Vec<_> = slides.iter().map(clinical::catalog_of).collect();
-        studies.sort_unstable();
-        studies.dedup();
-        if plan.plain_numbers && reach.catalog.is_empty() && studies.len() > 1 {
-            out.push("Patients are plain numbers here, and the project has slides of more than one study, which may use the same numbers for other people. Name the study this table is about.".into());
-        }
-        if plan.matched == 0 {
-            out.push("No patient of this project is in the table.".into());
-        }
-        if plan.slides_without_case > 0 {
-            out.push(format!(
-                "Slides that name no case, and so get no patient data: {}.",
-                plan.slides_without_case
-            ));
-        }
-        let left: Vec<String> = plan
-            .identifying
-            .iter()
-            .filter(|i| !i.kept)
-            .map(|i| format!("{} (looks like {})", i.column, i.kind))
-            .collect();
-        if !left.is_empty() {
-            out.push(format!(
-                "Left out, as they may identify a person: {}.",
-                left.join(", ")
-            ));
-        }
-        out
-    }
-
-    fn told(plan: &Plan, reach: &Reach, slides: &[Slide]) -> Value {
-        let mut out = serde_json::to_value(plan).unwrap_or_default();
-        out["warnings"] = json!(warnings(plan, reach, slides));
-        out
+    /// The studies of the project that have no patient data, and what an
+    /// agent could do about each.
+    pub(crate) fn missing(ctx: &Ctx) -> Result<Vec<Value>, String> {
+        let entries = patina_catalog::builtin();
+        Ok(published::missing(
+            &slides(ctx)?,
+            &tables(ctx)?,
+            &entries,
+            &TOOLS,
+        ))
     }
 
     pub fn file(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
@@ -145,49 +127,41 @@ mod import {
         let ctx = project(v)?;
         let bytes = std::fs::read(&path).map_err(|err| format!("{path}: {err}"))?;
         let sheet = opt_str(args, "sheet").unwrap_or_default();
-        let csv = patina_catalog::clinical::read(&bytes, &sheet)
-            .map_err(|err| format!("{path}: {err}"))?;
+        let csv = published::read(&bytes, &sheet).map_err(|err| format!("{path}: {err}"))?;
         let file = std::path::Path::new(&path)
             .file_name()
             .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-        let id = format!("file:{file}");
-        let slides = slides(&ctx)?;
-        let reach = Reach {
-            catalog: str_list(&args["study"]),
-        };
-        let mut wish = Wish {
+        let wish = Wish {
             patient: opt_str(args, "patient"),
             sample: opt_str(args, "sample"),
             columns: columns(args)?,
             keep,
-            reach: reach.clone(),
+            reach: Reach {
+                catalog: str_list(&args["study"]),
+            },
             published: false,
         };
-        // The same file again keeps the mapping a person agreed to, for
-        // the columns it still has.
-        if wish.columns.is_none()
-            && let Some(old) = tables(&ctx)?.into_iter().find(|t| t.id == id)
-        {
-            let there = clinical_import::plan(&csv, &slides, &wish)?.headers;
-            let mut kept = old.columns;
-            kept.retain(|c| there.contains(&c.source));
-            wish.columns = Some(kept);
-        }
-        let plan = clinical_import::plan(&csv, &slides, &wish)?;
-        let mut out = told(&plan, &reach, &slides);
-        out["table"] = id.clone().into();
+        let text = |k: &str| opt_str(args, k).unwrap_or_default();
+        let origin = Origin {
+            from: file.clone(),
+            page: text("page"),
+            licence: text("licence"),
+            citation: text("citation"),
+        };
+        let id = format!("file:{file}");
+        let name = opt_str(args, "name").unwrap_or(file);
+        let (out, t) = published::import(
+            &csv,
+            &slides(&ctx)?,
+            &tables(&ctx)?,
+            (&id, &name),
+            wish,
+            origin,
+        )?;
         if args["dry_run"] == true {
             return Ok(out);
         }
-        if plan.matched == 0 {
-            return Err("no patient of this project is in the table; nothing was imported".into());
-        }
-        let origin = Origin {
-            from: file.clone(),
-            ..Origin::default()
-        };
-        let name = opt_str(args, "name").unwrap_or(file);
-        let t = plan.table(&csv, &id, &name, reach, origin);
+        let t = t.ok_or("no patient of this project is in the table; nothing was imported")?;
         store(v, &ctx, format!("Import {name}"), &[t])?;
         changed(v, out)
     }
@@ -195,49 +169,16 @@ mod import {
     pub fn published(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         let ctx = project(v)?;
         let slides = slides(&ctx)?;
-        let only = str_list(&args["tables"]);
-        let all = published_for(&slides);
-        if let Some(x) = only.iter().find(|x| all.iter().all(|p| p.id != **x)) {
-            return Err(format!(
-                "no published table {x} is about slides of this project"
-            ));
-        }
-        if all.is_empty() {
-            return Err("Patina knows no published patient data for the slides of this project. Import a file instead".into());
-        }
         let dry = args["dry_run"] == true;
-        if !dry && v.by_person() && args.get("tables").is_none() {
+        if !dry
+            && v.by_person()
+            && args.get("tables").is_none()
+            && !published_for(&slides).is_empty()
+        {
             v.request_project_dialog("published-clinical");
             return Ok(Value::Null);
         }
-        let mut new = Vec::new();
-        let mut out = Vec::new();
-        for p in all
-            .into_iter()
-            .filter(|p| only.is_empty() || only.contains(&p.id))
-        {
-            let cases = p.cases(&slides);
-            let mut one = json!({
-                "table": p.id, "name": p.name, "page": p.page, "licence": p.licence,
-                "citation": p.citation, "notes": p.notes,
-            });
-            let got = if cases.is_empty() {
-                Err("the study's slides name no case".to_owned())
-            } else {
-                patina_catalog::clinical::fetch(p, &cases).and_then(|csv| p.read(csv, &slides))
-            };
-            match got {
-                Ok((plan, _)) if plan.matched == 0 => {
-                    one["error"] = "no patient of this project is in the table".into();
-                }
-                Ok((plan, t)) => {
-                    one["plan"] = told(&plan, &t.reach, &slides);
-                    new.push(t);
-                }
-                Err(err) => one["error"] = err.into(),
-            }
-            out.push(one);
-        }
+        let (out, new) = published::add_published(&slides, &str_list(&args["tables"]))?;
         if dry {
             return Ok(json!({ "tables": out }));
         }
@@ -310,6 +251,9 @@ impl Extension for ClinicalCommands {
                         "columns": columns_schema(),
                         "keep": {"type": "array", "items": {"type": "string"}, "description": "Columns that may identify a patient, to import all the same. Only a person can ask for this"},
                         "name": {"type": "string", "description": "What to call the table (default: the file's name)"},
+                        "page": {"type": "string", "description": "The web page a published table comes from"},
+                        "licence": {"type": "string", "description": "The licence of the table itself, as its page states it"},
+                        "citation": {"type": "string", "description": "The paper or dataset to cite for it"},
                         "dry_run": {"type": "boolean", "description": "Only report what would be imported, with suggested columns"}
                     }),
                     &[],

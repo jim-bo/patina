@@ -283,3 +283,19 @@ fn every_route_has_a_rule() {
         "no rule in access_log::rule for {missing:?}"
     );
 }
+
+/// Finding patients asks with a body, and is a read all the same.
+#[test]
+fn reading_patients_is_logged() {
+    let p = "/api/v1/projects/{p}/patient-data";
+    let action = |method: &Method, path: &str| match rule(method, path) {
+        Rule::Log { action, .. } => action,
+        r => panic!("{path} is not logged: {r:?}"),
+    };
+    assert_eq!(action(&Method::GET, p), "patients.data");
+    assert_eq!(action(&Method::POST, &format!("{p}/find")), "patients.data");
+    for change in ["import", "published"] {
+        let path = format!("{p}/{change}");
+        assert_eq!(action(&Method::POST, &path), "project.browse");
+    }
+}

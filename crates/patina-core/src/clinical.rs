@@ -533,7 +533,7 @@ pub struct Patient {
 }
 
 /// A patient's or sample's name, as compared.
-pub(crate) fn same(id: &str) -> String {
+pub fn same(id: &str) -> String {
     id.trim().to_lowercase()
 }
 

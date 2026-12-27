@@ -37,6 +37,7 @@ pub mod annotations;
 pub mod auth;
 pub mod catalog;
 pub mod cli;
+mod clinical;
 pub mod cloud_run;
 pub mod cluster;
 pub mod compute;

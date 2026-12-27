@@ -750,7 +750,12 @@ fn add_to_project<H: CatalogHost>(
         json!({"checked": ids.len() - failed.len(), "flagged": flagged, "failed": failed})
     };
     h.project_changed();
+    let missing = match h.project() {
+        Some(ctx) => crate::clinical_cmds::missing(&ctx)?,
+        None => Vec::new(),
+    };
     Ok(json!({
+        "patient_data_missing": missing.iter().filter(|m| m["study"] == *id).collect::<Vec<_>>(),
         "added": ids.len(),
         "ids": ids,
         "phi": phi,

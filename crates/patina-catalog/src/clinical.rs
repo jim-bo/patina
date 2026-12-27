@@ -4,14 +4,19 @@
 //! Patina keeps no copy of these tables: each is read from its publisher
 //! when a person adds it to a project.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read};
 
-use patina_core::clinical::Level;
-use patina_core::clinical_import::{Format, Published, parse, text_of};
+use patina_core::clinical::{self, Level, Origin, Reach, Table};
+use patina_core::clinical_import::{
+    self, Format, Plan, Published, Wish, parse, published_for, text_of,
+};
 use patina_core::metadata_csv::Csv;
+use patina_core::project::Slide;
+use patina_core::setup::CASE_KEY;
 use serde_json::{Map, Value, json};
 
+use crate::Entry;
 use crate::fetch::download_agent;
 
 /// The largest table that is read, and the largest part of a spreadsheet.
@@ -38,6 +43,178 @@ pub fn read(bytes: &[u8], sheet_name: &str) -> Result<Csv, String> {
     } else {
         parse(&text_of(bytes))
     }
+}
+
+// ---- importing, the same on this computer and on a server ----
+
+fn told(plan: &Plan, reach: &Reach, slides: &[Slide]) -> Value {
+    let mut out = serde_json::to_value(plan).unwrap_or_default();
+    out["warnings"] = json!(plan.warnings(reach, slides));
+    out
+}
+
+/// Plan the import of a table that someone has, and make it. What is told
+/// holds the plan and its warnings; there is no table when it has no
+/// patient of the project.
+pub fn import(
+    csv: &Csv,
+    slides: &[Slide],
+    old: &[Table],
+    (id, name): (&str, &str),
+    mut wish: Wish,
+    mut origin: Origin,
+) -> Result<(Value, Option<Table>), String> {
+    // The same table again keeps what was said about it: the mapping a
+    // person agreed to, for the columns it still has, and its source.
+    if let Some(old) = old.iter().find(|t| t.id == id) {
+        if wish.columns.is_none() {
+            let there = clinical_import::plan(csv, slides, &wish)?.headers;
+            let mut kept = old.columns.clone();
+            kept.retain(|c| there.contains(&c.source));
+            wish.columns = Some(kept);
+        }
+        for (new, old) in [
+            (&mut origin.page, &old.origin.page),
+            (&mut origin.licence, &old.origin.licence),
+            (&mut origin.citation, &old.origin.citation),
+        ] {
+            if new.is_empty() {
+                new.clone_from(old);
+            }
+        }
+    }
+    let plan = clinical_import::plan(csv, slides, &wish)?;
+    let mut out = told(&plan, &wish.reach, slides);
+    out["table"] = id.into();
+    if !wish.reach.catalog.is_empty()
+        && (origin.page.is_empty() || origin.licence.is_empty())
+        && let Some(w) = out["warnings"].as_array_mut()
+    {
+        w.push("The table is about a published study, but its page or its licence is not given. Give both, so that others can check it.".into());
+    }
+    let table = (plan.matched > 0).then(|| plan.table(csv, id, name, wish.reach, origin));
+    Ok((out, table))
+}
+
+/// Read the published tables about `slides` (those in `only`, or all) from
+/// their publishers: what to tell about each, and those to store.
+pub fn add_published(
+    slides: &[Slide],
+    only: &[String],
+) -> Result<(Vec<Value>, Vec<Table>), String> {
+    let all = published_for(slides);
+    if let Some(x) = only.iter().find(|x| all.iter().all(|p| p.id != **x)) {
+        return Err(format!(
+            "no published table {x} is about slides of this project"
+        ));
+    }
+    if all.is_empty() {
+        return Err("Patina knows no published patient data for the slides of this project. Import a table instead".into());
+    }
+    let (mut out, mut new) = (Vec::new(), Vec::new());
+    for p in all {
+        if !only.is_empty() && !only.contains(&p.id) {
+            continue;
+        }
+        let cases = p.cases(slides);
+        let mut one = json!({
+            "table": p.id, "name": p.name, "page": p.page, "licence": p.licence,
+            "citation": p.citation, "notes": p.notes,
+        });
+        let got = if cases.is_empty() {
+            Err("the study's slides name no case".to_owned())
+        } else {
+            fetch(p, &cases).and_then(|csv| p.read(csv, slides))
+        };
+        match got {
+            Ok((plan, _)) if plan.matched == 0 => {
+                one["error"] = "no patient of this project is in the table".into();
+            }
+            Ok((plan, t)) => {
+                one["plan"] = told(&plan, &t.reach, slides);
+                new.push(t);
+            }
+            Err(e) => one["error"] = e.into(),
+        }
+        out.push(one);
+    }
+    Ok((out, new))
+}
+
+// ---- what a project still lacks ----
+
+/// What the tools that fill a gap are called, for the agent that is told.
+pub struct Tools {
+    pub add_published: &'static str,
+    pub import: &'static str,
+}
+
+/// The studies of a project whose slides have no patient data, each with
+/// what an agent could do about it. Slides that came from no catalog
+/// dataset are one entry, without a `study`.
+pub fn missing(slides: &[Slide], tables: &[Table], entries: &[Entry], tools: &Tools) -> Vec<Value> {
+    let mut studies: BTreeMap<Option<&str>, Vec<&Slide>> = BTreeMap::new();
+    for s in slides {
+        studies.entry(clinical::catalog_of(s)).or_default().push(s);
+    }
+    let known = published_for(slides);
+    let mut out = Vec::new();
+    for (study, slides) in studies {
+        let cases: BTreeSet<&str> = slides
+            .iter()
+            .filter_map(|s| s.value(CASE_KEY))
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+            .collect();
+        let ids: BTreeSet<String> = cases.iter().map(|c| clinical::same(c)).collect();
+        let has = |t: &Table| {
+            slides.iter().any(|s| t.reach.covers(s))
+                && t.rows
+                    .iter()
+                    .any(|r| ids.contains(&clinical::same(&r.patient)))
+        };
+        if tables.iter().any(has) {
+            continue;
+        }
+        let mut one = json!({ "slides": slides.len(), "patients": cases.len() });
+        let published: Vec<&str> = known
+            .iter()
+            .filter(|p| study.is_some_and(|s| p.datasets.iter().any(|d| d == s)))
+            .map(|p| p.id.as_str())
+            .collect();
+        let entry = study.and_then(|s| entries.iter().find(|e| e.id == s));
+        if let Some(s) = study {
+            one["study"] = s.into();
+        }
+        if let Some(e) = entry {
+            one["title"] = e.title.clone().into();
+            one["page"] = e.homepage.clone().into();
+            one["citation"] = e.citation.clone().into();
+        }
+        let next = if cases.is_empty() {
+            "These slides name no case, so no patient can be matched to them. Set the key Case on them first.".to_owned()
+        } else if !published.is_empty() {
+            one["published"] = json!(published);
+            format!(
+                "Patina knows where this study's table is. Run {} with dry_run, tell the person what it would add and on what terms, then add it.",
+                tools.add_published
+            )
+        } else if let Some(s) = study {
+            one["example_cases"] = json!(cases.iter().take(3).collect::<Vec<_>>());
+            format!(
+                "Patina knows no table for this study, so offer the person to look for one: the study's page, its paper and supplementary tables, and the archives it names (cBioPortal, GEO, Zenodo, TCIA). It needs a row for each patient or sample, a licence that allows this use, and patient ids that are the cases here (see example_cases): never match on order or on a number alone. Run {} with dry_run, study [\"{s}\"], page, licence and citation, check the suggested columns against the study's own description of them, and show the person before you import. If there is no such table, say so; never fill in values from the text of a paper or from memory.",
+                tools.import
+            )
+        } else {
+            format!(
+                "These slides came from no public study. Ask the person if they have a table of these patients, and run {} with dry_run on it. Don't look for these patients anywhere else.",
+                tools.import
+            )
+        };
+        one["next"] = next.into();
+        out.push(one);
+    }
+    out
 }
 
 fn body(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Vec<u8>, String> {
@@ -429,6 +606,62 @@ mod tests {
         for d in published().iter().flat_map(|p| &p.datasets) {
             assert!(known.contains(d), "{d} is not in the catalog");
         }
+    }
+
+    /// Each study without patient data says what to do next, and stops
+    /// saying it once a table has one of its patients.
+    #[test]
+    fn what_a_project_lacks_is_said() {
+        use patina_core::clinical::Row;
+        use patina_core::project::KeyValue;
+        let slide = |source: &str, case: &str| Slide {
+            metadata: vec![KeyValue {
+                source: source.into(),
+                key: CASE_KEY.into(),
+                value: case.into(),
+            }],
+            ..Slide::default()
+        };
+        let slides = [
+            slide("catalog:tcga-kirc", "TCGA-CJ-6033"),
+            slide("catalog:camelyon16", "tumor_001"),
+            slide("user", "Private 7"),
+        ];
+        let tools = Tools {
+            add_published: "ADD",
+            import: "IMPORT",
+        };
+        let entries = crate::builtin();
+        let ask = |tables: &[Table]| missing(&slides, tables, &entries, &tools);
+        let all = ask(&[]);
+        assert_eq!(all.len(), 3, "{all:?}");
+        let of = |study: &Value| all.iter().find(|m| m["study"] == *study).unwrap();
+        // Its own slides: ask the person, and name nobody.
+        let own = of(&Value::Null);
+        assert!(own["next"].as_str().unwrap().contains("Ask the person"));
+        assert!(!own.to_string().contains("Private 7"), "{own}");
+        let known = of(&json!("tcga-kirc"));
+        assert_eq!(known["published"], json!(["tcga-patients", "tcga-samples"]));
+        assert!(known["next"].as_str().unwrap().contains("ADD"));
+        let unknown = of(&json!("camelyon16"));
+        assert_eq!(unknown["example_cases"], json!(["tumor_001"]));
+        assert!(unknown["next"].as_str().unwrap().contains("IMPORT"));
+        assert_ne!(unknown["page"], "");
+
+        let table = Table {
+            reach: Reach {
+                catalog: vec!["camelyon16".into()],
+            },
+            rows: vec![Row {
+                patient: "Tumor_001".into(),
+                sample: String::new(),
+                values: Vec::new(),
+            }],
+            ..Table::default()
+        };
+        let left = ask(&[table]);
+        assert_eq!(left.len(), 2, "{left:?}");
+        assert!(left.iter().all(|m| m["study"] != "camelyon16"));
     }
 
     /// Reads every published table from its publisher. Needs the network:

@@ -92,6 +92,36 @@ a `header_row` and a `first_row`.
 - **Where tables disagree**, the first one is shown and the others' values are
   listed with it.
 
+## With an AI agent
+
+An agent connected over [MCP](../mcp.md) can fill the tables, and Patina tells
+it when there is something to fill. When a project has slides of a study but no
+patient data for them, these replies say so under `patient_data_missing` (or
+`missing`), with the next step for each study:
+
+| | `patina-desktop` | `patina-server` |
+| --- | --- | --- |
+| Where it is told | `project_info`, `catalog_add_to_project` | `patient_data`, and the finished `catalog_load` job |
+| Add a table Patina knows | `clinical_add_published` | `add_published_patient_data` |
+| Add a table the agent found, or a person has | `clinical_import` (a file) | `import_patient_data` (the table as text) |
+| The shared fields | `clinical_fields` | `patient_fields` |
+| Find patients | `clinical_patients` | `find_patients` |
+
+- **For a public study without a known table**, the agent gets the study's
+  page, its citation and a few of its case names, and is asked to look in the
+  supplementary tables and the archives. It should give the page and licence of
+  what it finds; the import warns when they are missing.
+- **For slides that came from no public study**, it is told to ask the person
+  for a table and not to look for the patients anywhere else.
+- **It shows the person the mapping first.** `dry_run` tells how many patients
+  match and which columns could give a shared field. No column is mapped unless
+  it is passed.
+- **It cannot keep a column that may identify a person.** Only a person can, in
+  the app.
+- **It copies tables, not text.** Patina can't check this: a value that an agent
+  read out of a paper's text looks like any other. Compare the table with its
+  page before you rely on it.
+
 ## Adding a study
 
 1. Find the table at its publisher, and read the licence of the table itself.

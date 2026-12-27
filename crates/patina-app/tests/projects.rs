@@ -752,6 +752,10 @@ fn patient_data_is_imported_mapped_and_undone() {
     assert_eq!(plan["headers"], json!(["Sex", "Age", "pStage"]));
     assert_eq!(plan["identifying"][0]["column"], "Seen on");
     assert_eq!(run(&mut h, "clinical.tables", json!({})), json!([]));
+    // An agent that looks at the project is told that it has none.
+    let info = run(&mut h, "project.info", json!({}));
+    let next = info["patient_data_missing"][0]["next"].as_str().unwrap();
+    assert!(next.contains("clinical_import"), "{info}");
     let mut refused = |args: &Value, why: &str| {
         let e = h
             .state_mut()
@@ -772,6 +776,8 @@ fn patient_data_is_imported_mapped_and_undone() {
     args["dry_run"] = json!(false);
     args["columns"] = columns.clone();
     run(&mut h, "clinical.import", args);
+    let info = run(&mut h, "project.info", json!({}));
+    assert!(info["patient_data_missing"].is_null(), "{info}");
     let late = json!({ "where": [{ "key": "stage", "op": "=", "value": "III" }] });
     let found = run(&mut h, "clinical.patients", late.clone());
     assert_eq!(
