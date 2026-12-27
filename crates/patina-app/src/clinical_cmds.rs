@@ -5,8 +5,9 @@
 use patina_api::undo::ProjectEdit;
 use patina_api::{Command, Extension, Menu, Registry, Value, Viewer, json};
 use patina_core::Action as Permission;
-use patina_core::clinical::{self, Column, Table};
-use patina_core::project::{KvCondition, SlideQuery};
+use patina_core::clinical::{self, Column, Patient, Table};
+use patina_core::clinical_stats::{self, Ask, Who};
+use patina_core::project::KvCondition;
 
 use crate::loader::block_on;
 use crate::project_cmds::{Ctx, changed, e, obj, opt_str, project, remember};
@@ -86,7 +87,7 @@ mod import {
     use patina_catalog::clinical as published;
     use patina_core::clinical::{Origin, Reach};
     use patina_core::clinical_import::{Wish, published_for};
-    use patina_core::project::Slide;
+    use patina_core::project::{Slide, SlideQuery};
 
     use super::*;
     use crate::project_cmds::str_list;
@@ -205,6 +206,49 @@ fn map(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     changed(v, about(&t))
 }
 
+fn people(ctx: &Ctx) -> Result<Vec<Patient>, String> {
+    block_on(ctx.0.list_patients(&ctx.1)).map_err(e)
+}
+
+/// Whom the arguments `filters` and `text` ask about.
+fn who(args: &Value) -> Result<Who, String> {
+    let who: Who = serde_json::from_value(json!({
+        "filters": args.get("filters").cloned().unwrap_or_else(|| json!([])),
+        "text": opt_str(args, "text").unwrap_or_default(),
+    }))
+    .map_err(|err| format!("bad filters: {err}"))?;
+    who.check()?;
+    Ok(who)
+}
+
+fn filters_schema() -> Value {
+    json!({
+        "type": "array",
+        "description": "All must hold. Everything in one filter is an alternative",
+        "items": {"type": "object", "required": ["field"], "properties": {
+            "field": {"type": "string", "description": "A field's id, from clinical.fields"},
+            "any": {"type": "array", "items": {"type": "string"}, "description": "Values, by the field's own ids. Stage III takes IIIA too"},
+            "from": {"type": "number", "description": "From this number"},
+            "to": {"type": "number", "description": "Below this number"},
+            "missing": {"type": "boolean", "description": "Patients with no value that can be compared"}
+        }}
+    })
+}
+
+fn summary(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let who = who(args)?;
+    let text = |k| opt_str(args, k).unwrap_or_default();
+    let ask = Ask {
+        by: text("by"),
+        x: text("x"),
+        y: text("y"),
+    };
+    ask.check()?;
+    let sum = clinical_stats::summary(&people(&ctx)?, &who, &ask);
+    serde_json::to_value(sum).map_err(|err| err.to_string())
+}
+
 fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let ctx = project(v)?;
     let conditions: Vec<KvCondition> = match &args["where"] {
@@ -212,9 +256,14 @@ fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         w => serde_json::from_value(w.clone()).map_err(|err| format!("bad where: {err}"))?,
     };
     clinical::check_conditions(&conditions)?;
-    let slides = block_on(ctx.0.query_slides(&ctx.1, &SlideQuery::default())).map_err(e)?;
-    let all = clinical::patients(&tables(&ctx)?, &slides);
+    let who = who(args)?;
+    let sort = opt_str(args, "sort").unwrap_or_default();
+    if !sort.is_empty() && clinical::field(&sort).is_none() {
+        return Err(format!("there is no shared field {sort}"));
+    }
+    let all = people(&ctx)?;
     let of = all.len();
+    let all = clinical_stats::find(all, &who, &sort, args["down"] == true);
     let found: Vec<_> = all.into_iter().filter(|p| p.matches(&conditions)).collect();
     let n = |k: &str, or: usize| {
         args[k]
@@ -311,6 +360,10 @@ impl Extension for ClinicalCommands {
                             "op": {"type": "string", "enum": ["=", "!=", "<", "<=", ">", ">=", "contains", "exists"]},
                             "value": {"type": "string"}
                         }}},
+                        "filters": filters_schema(),
+                        "text": {"type": "string", "description": "Part of a patient's name"},
+                        "sort": {"type": "string", "description": "A field's id to sort by (default: the patients' names)"},
+                        "down": {"type": "boolean", "description": "Largest or last first"},
                         "limit": {"type": "integer", "minimum": 1, "description": "Default 50"},
                         "offset": {"type": "integer", "minimum": 0}
                     }),
@@ -321,7 +374,29 @@ impl Extension for ClinicalCommands {
             .read_only()
             .hidden()
             .needs_project()
-            .describe("The project's patients with their slides, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field."),
+            .describe("The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field."),
+        );
+        r.add(
+            Command::with_args(
+                "clinical.summary",
+                "Summarise patients",
+                Menu::File,
+                obj(
+                    json!({
+                        "filters": filters_schema(),
+                        "text": {"type": "string", "description": "Part of a patient's name"},
+                        "by": {"type": "string", "description": "Split survival by this field's id, or by group: the patients who fit against all others"},
+                        "x": {"type": "string", "description": "With y, two number fields: also list each patient's values of both"},
+                        "y": {"type": "string"}
+                    }),
+                    &[],
+                ),
+                summary,
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("Count the project's patients by each shared field, and estimate how long they lived. Every count comes twice: of all patients, and of those who fit the filters; a field's own chart leaves out the filter on that field. Survival is the Kaplan-Meier estimate in days with a log-rank test, not adjusted for anything: say so when you report it. The person sees the same under the project's Summary tab (go.projects with tab summary)."),
         );
         r.add(
             Command::with_args(

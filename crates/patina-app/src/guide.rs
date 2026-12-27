@@ -51,6 +51,11 @@ const FILES: &[(&str, &str)] = &[
         "phi-review-writing",
         include_str!("../../../guides/phi-review-writing.toml"),
     ),
+    ("anatomy", include_str!("../../../guides/anatomy.toml")),
+    (
+        "anatomy-refused",
+        include_str!("../../../guides/anatomy-refused.toml"),
+    ),
 ];
 
 /// Every slide the demos open, with its size and checksum. The app does not
@@ -87,10 +92,11 @@ fn slide_index() -> &'static [FileEntry] {
 
 /// The files `g` opens.
 pub fn slide_files(g: &Guide) -> Result<Vec<FileEntry>, String> {
-    let find = |s: &GuideSlide| slide_index().iter().find(|f| f.name == s.file).cloned();
-    g.slides
-        .iter()
-        .map(|s| find(s).ok_or(format!("no demo slide {}", s.file)))
+    let find = |n: &str| slide_index().iter().find(|f| f.name == n).cloned();
+    let slides = g.slides.iter().map(|s| &s.file);
+    slides
+        .chain(g.scan.iter().map(|s| &s.file))
+        .map(|n| find(n).ok_or(format!("no demo slide {n}")))
         .collect()
 }
 
@@ -126,7 +132,11 @@ pub struct Guide {
     pub minutes: u32,
     /// Where the slides come from, and their licence.
     pub credit: String,
+    #[serde(default)]
     pub slides: Vec<GuideSlide>,
+    /// The scan it opens, instead of a slide.
+    #[serde(default)]
+    pub scan: Option<GuideScan>,
     /// Its project is in a slide library of the demo's own rather than in a
     /// file: My work, PHI review and workflow runs are for library projects.
     #[serde(default)]
@@ -135,6 +145,7 @@ pub struct Guide {
     #[serde(default)]
     pub phi_check: bool,
     /// The name of the slide open at the start.
+    #[serde(default)]
     pub open: String,
     /// What patina.bio needs to offer the demo in the browser
     /// (`deploy/cloudflare/scripts/guides.py`).
@@ -149,6 +160,18 @@ pub struct Guide {
 pub struct GuideSlide {
     pub file: String,
     pub name: String,
+}
+
+/// A CT series, zipped: its slices in `scan/`, and in `outlines.dcm` the
+/// anatomy the network drew on it beforehand, so that a demo need not
+/// download the network.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuideScan {
+    pub file: String,
+    /// Leave out this slice, counted from 1: a scan with a slice missing.
+    #[serde(default)]
+    pub leave_out: Option<usize>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -390,7 +413,7 @@ impl Extension for GuideCommands {
                 "Guided demos…",
                 Menu::Go,
                 json!({"type": "object", "properties": {
-                    "area": {"type": "string", "description": "List these first: Registration, Slide QC or PHI review"}
+                    "area": {"type": "string", "description": "List these first: Registration, Slide QC, PHI review or Scans"}
                 }}),
                 |v, args| v.go(&format!("guide/open/{}", args["area"].as_str().unwrap_or(""))),
             )
@@ -505,7 +528,8 @@ mod tests {
         assert_eq!(all().len(), FILES.len(), "a demo's file does not read");
         for (g, (id, _)) in all().iter().zip(FILES) {
             assert_eq!(g.id, *id);
-            assert!(g.slides.iter().any(|s| s.name == g.open), "{id}: open");
+            let opens = g.slides.iter().any(|s| s.name == g.open);
+            assert!(opens != g.scan.is_some(), "{id}: open a slide or a scan");
             slide_files(g).unwrap();
             let of_area = all().iter().filter(|o| o.area == g.area).count();
             let runs = all().chunk_by(|a, b| a.area == b.area);
@@ -556,10 +580,15 @@ mod tests {
             let sha = patina_analysis::fetch::sha256_file(&path).unwrap();
             assert_eq!(sha, f.sha256, "{}", f.name);
         }
-        let used = |n: &str| all().iter().any(|g| g.slides.iter().any(|s| s.file == n));
+        let used = |n: &str| {
+            let opens = |g: &Guide| {
+                g.slides.iter().any(|s| s.file == n) || g.scan.iter().any(|s| s.file == n)
+            };
+            all().iter().any(opens)
+        };
         for f in std::fs::read_dir(dir).unwrap() {
             let name = f.unwrap().file_name().to_string_lossy().into_owned();
-            if name.ends_with(".tif") || name.ends_with(".svs") {
+            if [".tif", ".svs", ".zip"].iter().any(|e| name.ends_with(e)) {
                 assert!(slide_index().iter().any(|f| f.name == name), "{name}");
                 assert!(
                     used(&name) != ONLY_OLDER_APPS.contains(&name.as_str()),

@@ -5,6 +5,8 @@
 pub mod access;
 mod actions;
 mod analysis;
+#[cfg(not(target_arch = "wasm32"))]
+mod anatomy;
 mod annotate;
 mod ask;
 mod automation;
@@ -59,8 +61,9 @@ mod objects;
 mod outlines;
 mod overview;
 mod palette;
+pub(crate) mod patients_ui;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod phi;
+mod phi;
 #[cfg(not(target_arch = "wasm32"))]
 mod pixels;
 mod prefs;

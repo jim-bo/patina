@@ -22,6 +22,10 @@ pub struct ClinicalDialog {
     keep: BTreeSet<String>,
     /// Suggested columns the person does not want.
     unwanted: BTreeSet<String>,
+    /// Once a column was matched by hand: it, and those the table had.
+    matched: Vec<Value>,
+    /// The next one, while it is being chosen.
+    choice: (String, String),
     plan: Result<Value, String>,
     refresh: bool,
 }
@@ -34,6 +38,8 @@ impl ClinicalDialog {
             study: None,
             keep: BTreeSet::new(),
             unwanted: BTreeSet::new(),
+            matched: Vec::new(),
+            choice: Default::default(),
             plan: Ok(Value::Null),
             refresh: false,
         }
@@ -65,6 +71,9 @@ impl ClinicalDialog {
             return json!({});
         };
         let mut args = json!({ "path": path, "keep": self.keep });
+        if !self.matched.is_empty() {
+            args["columns"] = self.matched.clone().into();
+        }
         if let Some(p) = &self.patient {
             args["patient"] = p.clone().into();
         }
@@ -185,21 +194,27 @@ fn ids(plan: &Value) -> impl Iterator<Item = Value> {
         .map(|t| t["table"].clone())
 }
 
+/// The columns a plan lists under `kind`, as an import takes them.
+fn mapped<'a>(plan: &'a Value, kind: &str) -> impl Iterator<Item = Value> + use<'a> {
+    plan[kind].as_array().into_iter().flatten().map(|c| {
+        let mut out = json!({});
+        for k in ["source", "field", "detail", "values", "scale"] {
+            if !c[k].is_null() {
+                out[k] = c[k].clone();
+            }
+        }
+        out
+    })
+}
+
 /// The mapping as the person left it.
 fn wanted(d: &ClinicalDialog, plan: &Value) -> Value {
-    ["columns", "suggested"]
-        .iter()
-        .flat_map(|k| plan[k].as_array().into_iter().flatten())
-        .filter(|c| !d.unwanted.contains(&column(c).0))
-        .map(|c| {
-            let mut out = json!({});
-            for k in ["source", "field", "detail", "values", "scale"] {
-                if !c[k].is_null() {
-                    out[k] = c[k].clone();
-                }
-            }
-            out
-        })
+    let all = ["columns", "suggested"].into_iter().flat_map(|k| {
+        let said = plan[k].as_array().into_iter().flatten();
+        said.map(|c| column(c).0).zip(mapped(plan, k))
+    });
+    all.filter(|(line, _)| !d.unwanted.contains(line))
+        .map(|(_, c)| c)
         .collect()
 }
 
@@ -281,11 +296,63 @@ fn from_file(ui: &mut egui::Ui, d: &mut ClinicalDialog, plan: &Value, studies: &
             ui.weak(not);
         }
     }
+    match_by_hand(ui, d, plan);
     ui.add_space(6.0);
     ui.weak(format!(
         "All {} columns are kept as they are in the file.",
         texts(&plan["headers"]).len()
     ));
+}
+
+/// Say which field another column gives.
+fn match_by_hand(ui: &mut egui::Ui, d: &mut ClinicalDialog, plan: &Value) {
+    let used: Vec<&str> = ["columns", "suggested"]
+        .iter()
+        .flat_map(|k| plan[k].as_array().into_iter().flatten())
+        .flat_map(|c| [&c["source"], &c["field"]])
+        .filter_map(Value::as_str)
+        .collect();
+    let free: Vec<&str> = texts(&plan["headers"])
+        .into_iter()
+        .filter(|h| !used.contains(h))
+        .collect();
+    if free.is_empty() {
+        return;
+    }
+    ui.horizontal(|ui| {
+        let (source, field) = &mut d.choice;
+        ui.label("Another column");
+        let shown = |s: &str| if s.is_empty() { "Choose…" } else { s }.to_owned();
+        egui::ComboBox::from_id_salt("clinical-other")
+            .selected_text(shown(source))
+            .show_ui(ui, |ui| {
+                for h in free {
+                    ui.selectable_value(source, h.to_owned(), h);
+                }
+            })
+            .response
+            .accessible_name("Another column");
+        ui.label("is");
+        let all = patina_core::clinical::fields();
+        let label = all.iter().find(|f| f.id == *field).map_or("", |f| &f.label);
+        egui::ComboBox::from_id_salt("clinical-field")
+            .selected_text(shown(label))
+            .show_ui(ui, |ui| {
+                for f in all.iter().filter(|f| !used.contains(&f.id.as_str())) {
+                    ui.selectable_value(field, f.id.clone(), &f.label)
+                        .on_hover_text(&f.about);
+                }
+            })
+            .response
+            .accessible_name("The field it is");
+        let ready = !source.is_empty() && !field.is_empty();
+        if ui.add_enabled(ready, egui::Button::new("Match")).clicked() {
+            let (source, field) = std::mem::take(&mut d.choice);
+            d.matched = mapped(plan, "columns").collect();
+            d.matched.push(json!({ "source": source, "field": field }));
+            d.refresh = true;
+        }
+    });
 }
 
 fn published(ui: &mut egui::Ui, plan: &Value) {

@@ -18,6 +18,12 @@ All may be shared with attribution (CC BY 4.0).
 | `demo-slide-2.svs` | Pituitary gland, H&E | GTEx, slide GTEX-11WQK-3225, from the same | 2 µm a pixel; **a made-up name, numbers, date, label and handwriting added** |
 | `demo-slide-3.svs` | Nerve of the leg, H&E | GTEx, slide GTEX-15D79-0325, from the same | 2 µm a pixel, saved as a scanner would |
 
+The scan is made by [`../make-scans.py`](../make-scans.py), under the same rules:
+
+| File | What it is | Source | Changed |
+| --- | --- | --- | --- |
+| `abdomen-ct.zip` | Abdomen, venous phase CT, 90 slices, and the anatomy a model outlined on it (TotalSegmentator, 1.5 mm; nobody has checked it) | StageII-Colorectal-CT, patient 001, from the NCI Imaging Data Commons, [doi 10.7937/p5k5-tg43](https://doi.org/10.7937/p5k5-tg43) | half size (256 x 256), new identifiers |
+
 Everyone in them had already been given a study code by the publisher. No
 slide here holds a real person's details: the patient on `demo-slide-2.svs`
 does not exist.

@@ -1138,6 +1138,8 @@ impl ViewerApp {
                         pending.push(("registration.cancel", json!({})));
                     }
                 }
+                #[cfg(not(target_arch = "wasm32"))]
+                st.anatomy.progress_ui(ui, pending);
                 if st.measurements_loading() {
                     ui.weak("Loading measurements…");
                 }

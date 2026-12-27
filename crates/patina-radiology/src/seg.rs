@@ -72,6 +72,8 @@ pub struct Segmentation {
     /// Series Instance UID of the scan it was drawn on.
     pub series: String,
     pub description: String,
+    /// Who made the program that wrote the file.
+    pub maker: String,
     pub structures: Vec<Structure>,
     rows: usize,
     cols: usize,
@@ -88,7 +90,10 @@ pub type Loop = Vec<[f64; 2]>;
 #[derive(Debug, Clone)]
 pub struct Placed {
     pub(crate) description: String,
+    pub(crate) maker: String,
     pub(crate) structures: Vec<Structure>,
+    /// Slices of the scan, and how far apart they are in mm.
+    pub(crate) depth: (usize, Option<f64>),
     /// How many pixels of each structure each slice shows, for those not
     /// empty.
     pub(crate) at: BTreeMap<(usize, u16), u64>,
@@ -132,6 +137,15 @@ pub(crate) fn facing(series: &Series) -> Result<[f64; 6]> {
     let none =
         "the scan doesn't say which way its slices face, so there is no telling where they go";
     series.orientation.ok_or_else(|| bad(none))
+}
+
+/// How many slices the scan has, and how far apart they are on average.
+pub(crate) fn depth(series: &Series) -> (usize, Option<f64>) {
+    let n = series.slices.len();
+    let at = |k: usize| series.slices.get(k).and_then(|s| s.location);
+    let length = at(0).zip(at(n.saturating_sub(1))).map(|(a, b)| b - a);
+    let apart = length.filter(|_| n > 1).map(|l| l.abs() / (n - 1) as f64);
+    (n, apart)
 }
 
 /// How far from a slice something may lie and still be on it, in mm.
@@ -260,6 +274,7 @@ impl Segmentation {
         Ok(Self {
             series,
             description: text(o, tags::SERIES_DESCRIPTION).unwrap_or_default(),
+            maker: text(o, tags::MANUFACTURER).unwrap_or_default(),
             structures,
             rows,
             cols,
@@ -382,7 +397,9 @@ impl Segmentation {
         }
         Ok(Placed {
             description: self.description.clone(),
+            maker: self.maker.clone(),
             structures: self.structures.clone(),
+            depth: depth(series),
             at: at.iter().map(|(k, (_, _, n))| (*k, *n)).collect(),
             unplaced,
             edges: Edges::Mask {
@@ -461,6 +478,37 @@ impl Placed {
 
     pub fn structures(&self) -> &[Structure] {
         &self.structures
+    }
+
+    /// Whether Patina wrote the file.
+    pub fn by_patina(&self) -> bool {
+        self.maker == crate::anatomy::MAKER
+    }
+
+    /// Volume of structure `number`: its pixels, each as deep as slices are
+    /// apart. None where the file holds edges and no pixels, or the scan
+    /// doesn't say how far apart its slices are.
+    pub fn volume_ml(&self, number: u16) -> Option<f64> {
+        let Edges::Mask { seg, frames, .. } = &self.edges else {
+            return None;
+        };
+        let mm2: f64 = self
+            .at
+            .iter()
+            .filter(|((_, s), _)| *s == number)
+            .map(|(at, n)| {
+                let [down, across] = seg.frames[frames[at]].grid.spacing;
+                *n as f64 * down * across
+            })
+            .sum();
+        Some(mm2 * self.depth.1? / 1000.0)
+    }
+
+    /// Whether structure `number` reaches the first or the last slice, so
+    /// that part of it may lie outside the scan.
+    pub fn cut_off(&self, number: u16) -> bool {
+        let last = self.depth.0.saturating_sub(1);
+        self.at.contains_key(&(0, number)) || self.at.contains_key(&(last, number))
     }
 
     /// The slices that show structure `number`, in order.

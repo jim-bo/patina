@@ -189,6 +189,11 @@ structure drawn on another series of the study opens that series.
 At most 100 files show; the list says how many more there are, and how many are
 of scans that aren't open.
 
+### Outlines a model draws here
+
+On a CT, **Outline anatomy…** has a model outline organs, bones, muscles and
+vessels, and lists their volumes: see [Outlining anatomy on CT](anatomy.md).
+
 ## Moving around
 
 The controls follow the OHIF viewer that the Imaging Data Commons uses.

@@ -119,7 +119,7 @@ def index():
     out = ['# Every slide the guided demos open. The app downloads them from this folder on',
            '# main and checks them against this list. Written by the scripts in guides/;',
            '# never change a published slide, give it a new name.', '']
-    for f in sorted(f for f in os.listdir(OUT) if f.endswith(('.tif', '.svs'))):
+    for f in sorted(f for f in os.listdir(OUT) if f.endswith(('.tif', '.svs', '.zip'))):
         b = open(f'{OUT}/{f}', 'rb').read()
         out += ['[[slides]]', f'name = "{f}"', f'size = {len(b)}', f'sha256 = "{hashlib.sha256(b).hexdigest()}"', '']
     open(f'{OUT}/index.toml', 'w').write('\n'.join(out))

@@ -60,6 +60,8 @@ patina-phi.workspace = true
 patina-cohort.workspace = true
 # `patina anatomy`: outlines of organs and bones on CT.
 patina-anatomy.workspace = true
+# Guided demos of scans: a zipped series.
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # `patina serve`: the optional server, run on this computer.
 patina-server.workspace = true
 # `patina --mcp-http`: the desktop MCP over localhost HTTP, on the same

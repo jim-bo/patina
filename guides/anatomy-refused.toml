@@ -1,0 +1,35 @@
+schema = 1
+id = "anatomy-refused"
+title = "A CT with a slice missing"
+area = "Scans"
+about = "One slice of this CT was lost on the way. Patina refuses to outline it, and says where the gap is."
+minutes = 1
+credit = "CT: StageII-Colorectal-CT-001, from the NCI Imaging Data Commons, CC BY 4.0. Half its resolution, and one slice left out on purpose."
+
+[scan]
+file = "abdomen-ct.zip"
+leave_out = 45
+
+[[steps]]
+title = "It looks complete"
+say = """
+The same abdominal CT, but one file was lost when it was copied. Scroll through it: the gap is hard to see.
+
+Every volume below or above the gap would be measured on a scan that is 5 mm too short."""
+
+[[steps]]
+title = "Try to outline it"
+say = "The outlines need every slice in its place, so Patina checks the distances between them first."
+do = "Press **Outline anatomy…** above the scan."
+click = ["Outline anatomy…"]
+done = { message = { changed = true } }
+expect = { "anatomy.dialog" = false, "anatomy.state" = "idle" }
+expect_say = "Patina should refuse this scan."
+see = "A message in the bottom right corner names the two slices with the gap between them. Nothing was downloaded or drawn."
+
+[[steps]]
+title = "What to do about it"
+say = """
+Copy the series again from where it is stored, and compare the number of slices.
+
+Patina never fills in a missing slice by itself."""

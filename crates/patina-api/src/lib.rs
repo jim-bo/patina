@@ -232,6 +232,10 @@ impl BackgroundFill {
 /// egui state directly, so they are easy to test with a mock.
 pub trait Viewer {
     fn has_slide(&self) -> bool;
+    /// Why command `id` can't run now, where only the app knows.
+    fn why_not(&self, _id: &str) -> Option<String> {
+        None
+    }
     fn slide_info(&self) -> Option<&SlideInfo>;
     fn viewport(&self) -> Option<Viewport>;
     fn set_viewport(&mut self, viewport: Viewport);
@@ -1271,7 +1275,7 @@ impl Command {
         if let (Some(action), Some(access)) = (self.requires, viewer.project_access()) {
             return access.check(action).err();
         }
-        None
+        viewer.why_not(self.id)
     }
 
     /// Run the command if it is enabled. Returns whether it ran.

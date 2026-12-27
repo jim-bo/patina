@@ -482,6 +482,14 @@ fn loaders(source: &Source) -> (usize, bool) {
     }
 }
 
+/// What was clicked in the view that it can't do itself.
+#[derive(Default)]
+pub struct Asked {
+    pub close: bool,
+    /// A command and its arguments.
+    pub run: Option<(&'static str, Value)>,
+}
+
 impl SeriesView {
     /// Find the series in a DICOM file or folder and start loading the
     /// largest, or the one the file belongs to.
@@ -576,6 +584,11 @@ impl SeriesView {
 
     pub fn len(&self) -> usize {
         self.series().slices.len()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn source(&self) -> &Source {
+        &self.source
     }
 
     /// Show another series found at the same path.
@@ -1070,13 +1083,13 @@ impl SeriesView {
     }
 
     /// Draw the series: a toolbar above, the image with corner text, and a
-    /// slice scrollbar on the right. Returns true if the view asked to close.
-    pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
-        let mut close = false;
+    /// slice scrollbar on the right.
+    pub fn ui(&mut self, ui: &mut egui::Ui) -> Asked {
+        let mut out = Asked::default();
         if self.toolbar {
             egui::Panel::top("series-toolbar").show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    close = self.toolbar(ui);
+                    out = self.toolbar(ui);
                 });
             });
         }
@@ -1099,6 +1112,7 @@ impl SeriesView {
                 .inner;
             match asked {
                 Some(("outlines", _)) => self.outlines.again(&self.ctx),
+                Some((id, args)) if id.contains('.') => out.run = Some((id, args)),
                 Some((op, args)) => {
                     if let Err(e) = self.op(op, &args) {
                         log::warn!("{e}");
@@ -1108,11 +1122,11 @@ impl SeriesView {
             }
         }
         egui::CentralPanel::no_frame().show(ui, |ui| self.canvas_ui(ui));
-        close
+        out
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui) -> bool {
-        let mut close = false;
+    fn toolbar(&mut self, ui: &mut egui::Ui) -> Asked {
+        let mut out = Asked::default();
         if self.all.len() > 1 {
             let mut pick = self.current;
             egui::ComboBox::from_id_salt("series-pick")
@@ -1170,12 +1184,21 @@ impl SeriesView {
             self.zoom = 1.0;
             self.pan = Vec2::ZERO;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if modality == "CT"
+            && ui
+                .button("Outline anatomy…")
+                .on_hover_text("Have a model outline organs, bones, muscles and vessels")
+                .clicked()
+        {
+            out.run = Some(("anatomy.dialog", json!({})));
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button("Close").clicked() {
-                close = true;
+                out.close = true;
             }
         });
-        close
+        out
     }
 
     /// The picture for the slice shown or, while it loads, of the loaded
@@ -1842,6 +1865,7 @@ impl Extension for SeriesCommands {
             obj(
                 json!({"source": {"type": "string", "description": "The source of one of the outlines in series.state"},
                        "number": {"type": "integer", "minimum": 1, "description": "The structure's number in that file (default: all of them)"},
+                       "numbers": {"type": "array", "items": {"type": "integer", "minimum": 1}, "description": "Several of them"},
                        "on": {"type": "boolean", "description": "Show or hide it"},
                        "go": {"type": "boolean", "description": "Go to the slice that shows most of it, and show it"}}),
                 &["source"],

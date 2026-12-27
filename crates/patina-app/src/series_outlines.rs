@@ -5,6 +5,9 @@
 //! They are read where they are, shown as they are, and kept apart
 //! from the marks a person or an agent makes in Patina
 //! ([`crate::series_marks`]). Patina measures nothing in them.
+//!
+//! Those that Patina drew itself (Outline anatomy) are masks too, listed
+//! first and with their volumes.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -12,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use egui::{Color32, Pos2, Rect, Stroke, Vec2};
 use patina_api::{Value, json};
 use patina_radiology::seg::{Loop, Placed, Structure};
-use patina_radiology::{IdcSource, Published, Series, Stored};
+use patina_radiology::{IdcSource, Published, Series, Stored, anatomy};
 
 use crate::series::Source;
 use crate::series_names::Name;
@@ -70,8 +73,16 @@ struct Mask {
     about: Option<About>,
     /// Its title, if it is stored with the scan.
     stored: Option<String>,
+    /// Patina drew it here and keeps it in this file.
+    kept: bool,
     state: State,
     hidden: BTreeSet<u16>,
+}
+
+impl Mask {
+    fn by_patina(&self) -> bool {
+        matches!(&self.state, State::Ready { mask, .. } if mask.by_patina())
+    }
 }
 
 /// The masks shown on the open scan.
@@ -156,6 +167,7 @@ impl Outlines {
             source: s.key,
             about: None,
             stored: Some(s.title),
+            kept: false,
             hidden: BTreeSet::new(),
         });
         Self {
@@ -197,6 +209,7 @@ impl Outlines {
                     source,
                     about: None,
                     stored: None,
+                    kept: false,
                     hidden: BTreeSet::new(),
                 },
             });
@@ -233,13 +246,47 @@ impl Outlines {
                 continue;
             }
             let slot = match (&m.stored, &self.scan) {
-                (Some(_), Some(scan)) => Ok(load_stored(scan, &m.source, ctx)),
+                (Some(_), Some(scan)) if !m.kept => Ok(load_stored(scan, &m.source, ctx)),
                 _ => load(&m.source, ctx),
             };
             if let Ok(slot) = slot {
                 m.state = State::Loading(slot);
             }
         }
+    }
+
+    /// Show the outlines that Patina drew on a series and keeps in `file`, as
+    /// they are now, or take them off if there is none.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn keep(&mut self, file: &std::path::Path, ctx: &egui::Context) {
+        let source = file.to_string_lossy().into_owned();
+        self.list.retain(|m| !m.kept || m.source != source);
+        if !file.exists() {
+            return;
+        }
+        if let Ok(slot) = load(&source, ctx) {
+            self.list.push(Mask {
+                state: State::Loading(slot),
+                source,
+                about: None,
+                stored: Some(String::new()),
+                kept: true,
+                hidden: BTreeSet::new(),
+            });
+        }
+    }
+
+    /// The anatomy on `on` in the file Patina keeps for it, and the model
+    /// that drew it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn anatomy(&self, on: &Series) -> Option<(String, Vec<Part>)> {
+        self.list.iter().filter(|m| m.kept).find_map(|m| {
+            let State::Ready { mask, series, .. } = &m.state else {
+                return None;
+            };
+            let model = mask.structures().first()?.program.clone();
+            (*series == on.series_instance_uid).then(|| (model, parts(mask)))
+        })
     }
 
     pub fn is_empty(&self) -> bool {
@@ -303,12 +350,17 @@ impl Outlines {
         let State::Ready { mask, series, .. } = &m.state else {
             return Err("these outlines have not loaded".into());
         };
-        let number = args["number"].as_u64().map(|n| n as u16);
         let all: Vec<u16> = mask.structures().iter().map(|s| s.number).collect();
-        if let Some(n) = number.filter(|n| !all.contains(n)) {
+        let which = match (&args["number"], &args["numbers"]) {
+            (Value::Null, Value::Null) => all.clone(),
+            (Value::Null, some) => {
+                serde_json::from_value(some.clone()).map_err(|e| format!("numbers: {e}"))?
+            }
+            (one, _) => vec![one.as_u64().and_then(|n| n.try_into().ok()).unwrap_or(0)],
+        };
+        if let Some(n) = which.iter().find(|n| !all.contains(n)) {
             return Err(format!("there is no structure {n} in {source}"));
         }
-        let which = number.map_or(all, |n| vec![n]);
         let go = args["go"].as_bool() == Some(true);
         let slice = if go {
             let k = which.iter().find_map(|n| mask.best_slice(*n));
@@ -326,7 +378,7 @@ impl Outlines {
     }
 
     pub fn json(&self, on: &Series) -> Value {
-        let mut color = 0;
+        let mut colors = Colors::default();
         let names = names(&self.list);
         let list = self
             .list
@@ -356,12 +408,12 @@ impl Outlines {
                     "here": *series == on.series_instance_uid,
                     // Places in the mask that no slice of the scan shows.
                     "off_slices": mask.unplaced,
-                    "structures": mask.structures().iter().zip(names).map(|(s, name)| {
-                        let c = COLORS[color % COLORS.len()];
-                        color += 1;
+                    "by_patina": mask.by_patina(),
+                    "structures": mask.structures().iter().zip(names).enumerate().map(|(i, (s, name))| {
+                        let c = colors.next(mask, i);
                         let mut slices = mask.slices(s.number);
                         let first = slices.next();
-                        json!({
+                        let mut out = json!({
                             "number": s.number,
                             "name": name,
                             "made": s.made.to_lowercase(),
@@ -370,7 +422,12 @@ impl Outlines {
                             "on": !m.hidden.contains(&s.number),
                             "slices": first.map(|a| [a, slices.last().unwrap_or(a)]),
                             "best": mask.best_slice(s.number),
-                        })
+                        });
+                        if mask.by_patina() {
+                            out["volume_ml"] = mask.volume_ml(s.number).into();
+                            out["reaches_end_of_scan"] = mask.cut_off(s.number).into();
+                        }
+                        out
                     }).collect::<Vec<_>>(),
                 }),
             });
@@ -380,14 +437,13 @@ impl Outlines {
     /// Each structure shown on `s`, with its colour.
     fn shown<'a>(&'a self, s: &Series) -> Vec<(&'a Mask, u16, String, Color32)> {
         let mut out = Vec::new();
-        let mut color = 0;
+        let mut colors = Colors::default();
         for (m, names) in self.list.iter().zip(names(&self.list)) {
             let State::Ready { mask, series, .. } = &m.state else {
                 continue;
             };
-            for (x, name) in mask.structures().iter().zip(names) {
-                let c = COLORS[color % COLORS.len()];
-                color += 1;
+            for (i, (x, name)) in mask.structures().iter().zip(names).enumerate() {
+                let c = colors.next(mask, i);
                 if *series == s.series_instance_uid && !m.hidden.contains(&x.number) {
                     out.push((m, x.number, name, c));
                 }
@@ -457,6 +513,61 @@ impl Outlines {
     }
 }
 
+/// Which colour each structure gets. Patina's own count from the first in
+/// each file, so that drawing them changes no other outline's colour.
+#[derive(Default)]
+struct Colors(usize);
+
+impl Colors {
+    /// Of structure `i` of `mask`, asked for in the order of the list.
+    fn next(&mut self, mask: &Placed, i: usize) -> Color32 {
+        let i = if mask.by_patina() {
+            i
+        } else {
+            self.0 += 1;
+            self.0 - 1
+        };
+        COLORS[i % COLORS.len()]
+    }
+}
+
+/// One of the structures Patina drew.
+pub struct Part {
+    pub number: u16,
+    pub name: String,
+    /// Its place in [`anatomy::GROUPS`].
+    pub group: usize,
+    pub ml: Option<f64>,
+    /// It reaches the first or the last slice, so some of it may be missing.
+    pub cut_off: bool,
+}
+
+/// The structures of one of Patina's masks, group by group.
+fn parts(mask: &Placed) -> Vec<Part> {
+    let part = |s: &Structure| Part {
+        number: s.number,
+        name: s.name.clone(),
+        group: anatomy::group(&s.name),
+        ml: mask.volume_ml(s.number),
+        cut_off: mask.cut_off(s.number),
+    };
+    let mut all: Vec<Part> = mask.structures().iter().map(part).collect();
+    all.sort_by_key(|p| p.group);
+    all
+}
+
+/// "1,402 mL", "170.9 mL", "< 0.1 mL".
+fn volume(ml: f64) -> String {
+    match ml {
+        ml if ml < 0.05 => "< 0.1 mL".into(),
+        ml if ml < 999.5 => format!("{ml:.1} mL"),
+        ml => {
+            let n = ml.round() as u64;
+            format!("{},{:03} mL", n / 1000, n % 1000)
+        }
+    }
+}
+
 /// How a mask was made, going by what its file says of each structure.
 fn how(all: &[Structure]) -> String {
     let every = |made: &str| all.iter().all(|s| s.made == made);
@@ -488,7 +599,7 @@ fn how(all: &[Structure]) -> String {
 /// number.
 fn names(list: &[Mask]) -> Vec<Vec<String>> {
     let read = |m: &Mask| match &m.state {
-        State::Ready { mask, .. } => mask
+        State::Ready { mask, .. } if !mask.by_patina() => mask
             .structures()
             .iter()
             .map(|s| (s.name.clone(), s.made.clone()))
@@ -500,6 +611,12 @@ fn names(list: &[Mask]) -> Vec<Vec<String>> {
         .zip(&own)
         .enumerate()
         .map(|(i, (m, mine))| {
+            // Told apart by their own names, and changing no other's.
+            if let State::Ready { mask, .. } = &m.state
+                && mask.by_patina()
+            {
+                return mask.structures().iter().map(|s| s.name.clone()).collect();
+            }
             let title = match &m.state {
                 State::Ready { mask, .. } => mask.description(),
                 _ => "",
@@ -542,25 +659,29 @@ fn names(list: &[Mask]) -> Vec<Vec<String>> {
 /// The desktop's list of the masks: who made them, and a row for each
 /// structure with a box to hide it and a click to go to it. What was clicked
 /// comes back as the arguments of `series.structure`, or of
-/// `series.outlines` to read one again.
+/// `series.outlines` to read one again; one with a full stop in its name is
+/// another command.
 pub fn list_ui(
     ui: &mut egui::Ui,
     outlines: &Outlines,
     on: &Series,
 ) -> Option<(&'static str, Value)> {
-    let mut asked = None;
-    let mut color = 0;
+    let mut asked = patina_ui(ui, outlines, on);
+    let mut colors = Colors::default();
     let mut heading: Option<&About> = None;
     let names = names(&outlines.list);
     let (mut loading, mut elsewhere) = (0, 0);
     let mut section = None;
     for (m, names) in outlines.list.iter().zip(&names) {
+        if m.by_patina() || m.kept && matches!(m.state, State::Elsewhere) {
+            continue;
+        }
         let title = match m.stored {
             Some(_) => "Outlines stored with the scan",
             None => "Published outlines",
         };
         if section != Some(title) {
-            if section.is_some() {
+            if section.is_some() || outlines.list.iter().any(Mask::by_patina) {
                 ui.add_space(12.0);
             }
             ui.heading(title);
@@ -637,9 +758,8 @@ pub fn list_ui(
                 }
             }
         }
-        for (s, name) in mask.structures().iter().zip(names) {
-            let c = COLORS[color % COLORS.len()];
-            color += 1;
+        for (i, (s, name)) in mask.structures().iter().zip(names).enumerate() {
+            let c = colors.next(mask, i);
             if !unfolded {
                 continue;
             }
@@ -703,4 +823,141 @@ pub fn list_ui(
         ));
     }
     asked
+}
+
+/// The anatomy Patina drew on this series: its groups, and each structure
+/// with a box to show it, its volume and a click to go to it.
+fn patina_ui(ui: &mut egui::Ui, outlines: &Outlines, on: &Series) -> Option<(&'static str, Value)> {
+    let mut asked = None;
+    let mut elsewhere = false;
+    for m in outlines.list.iter().filter(|m| m.by_patina()) {
+        let State::Ready { mask, series, .. } = &m.state else {
+            continue;
+        };
+        if *series != on.series_instance_uid {
+            elsewhere = true;
+            continue;
+        }
+        let parts = parts(mask);
+        let mut ask = |args: Value| {
+            let mut args = args;
+            args["source"] = m.source.as_str().into();
+            asked = Some(("structure", args));
+        };
+        ui.heading("Anatomy");
+        let model = mask.structures().first().map_or("", |s| &*s.program);
+        ui.label(
+            egui::RichText::new(format!(
+                "Outlined by a model, {model}. Nobody has checked these outlines or volumes."
+            ))
+            .small(),
+        );
+        for (g, title) in anatomy::GROUPS.iter().enumerate() {
+            let of: Vec<&Part> = parts.iter().filter(|p| p.group == g).collect();
+            if of.is_empty() {
+                continue;
+            }
+            ui.add_space(6.0);
+            let shown = of.iter().filter(|p| !m.hidden.contains(&p.number)).count();
+            let mut any = shown > 0;
+            let words = egui::RichText::new(format!("{title} ({})", of.len())).strong();
+            if ui
+                .checkbox(&mut any, words)
+                .on_hover_text("Show or hide all of these")
+                .accessible_name(format!("Show {}", title.to_lowercase()))
+                .changed()
+            {
+                let numbers: Vec<u16> = of.iter().map(|p| p.number).collect();
+                ask(json!({ "numbers": numbers, "on": any }));
+            }
+            for p in of {
+                let i = mask.structures().iter().position(|s| s.number == p.number);
+                let c = Colors::default().next(mask, i.unwrap_or(0));
+                if let Some(args) = part_row(ui, p, c, !m.hidden.contains(&p.number)) {
+                    ask(args);
+                }
+            }
+        }
+        if m.kept {
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                for (words, id, hint) in [
+                    (
+                        "Save volumes…",
+                        "anatomy.export-volumes",
+                        "Save the volumes as a table (CSV)",
+                    ),
+                    (
+                        "Save outlines…",
+                        "anatomy.export",
+                        "Save the outlines as a DICOM Segmentation, for other programs",
+                    ),
+                    (
+                        "Remove",
+                        "anatomy.remove",
+                        "Remove these outlines from the scan. Undo brings them back",
+                    ),
+                ] {
+                    if ui.small_button(words).on_hover_text(hint).clicked() {
+                        asked = Some((id, json!({})));
+                    }
+                }
+            });
+        }
+    }
+    if elsewhere && asked.is_none() {
+        ui.weak("Another series of this study has its anatomy outlined.");
+    }
+    asked
+}
+
+/// The row of one structure Patina drew.
+fn part_row(ui: &mut egui::Ui, p: &Part, color: Color32, mut shown: bool) -> Option<Value> {
+    let mut asked = None;
+    ui.horizontal(|ui| {
+        let (dot, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
+        ui.painter().circle_filled(dot.center(), 5.0, color);
+        if ui
+            .checkbox(&mut shown, "")
+            .on_hover_text("Show or hide this outline")
+            .accessible_name(format!("Show {}", p.name))
+            .changed()
+        {
+            asked = Some(json!({ "number": p.number, "on": shown }));
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if let Some(ml) = p.ml {
+                let least = if p.cut_off { "≥ " } else { "" };
+                let words = ui.weak(format!("{least}{}", volume(ml)));
+                if p.cut_off {
+                    words.on_hover_text(
+                        "It reaches the end of the scan, so part of it may be missing",
+                    );
+                }
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let row = ui
+                    .add(egui::Button::new(&p.name).frame(false).truncate())
+                    .on_hover_text(format!("{}. Go to the slice that shows most of it", p.name));
+                if row.clicked() {
+                    asked = Some(json!({ "number": p.number, "go": true }));
+                }
+            });
+        });
+    });
+    asked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::volume;
+
+    #[test]
+    fn volumes_read_well() {
+        assert_eq!(volume(0.01), "< 0.1 mL");
+        assert_eq!(volume(170.94), "170.9 mL");
+        assert_eq!(volume(999.7), "1,000 mL");
+        assert_eq!(volume(1402.3), "1,402 mL");
+        assert_eq!(volume(12_045.0), "12,045 mL");
+    }
 }

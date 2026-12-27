@@ -1,4 +1,4 @@
-//! A project's tabs: Slides, Results, Figures, Studies, Workflows and
+//! A project's tabs: Slides, Summary, Patients, Results, Figures, Studies, Workflows and
 //! Details, so everything made from a project's slides is found inside
 //! the project (navigation slice 2).
 //!
@@ -18,6 +18,8 @@ use crate::project::Session;
 pub enum Tab {
     #[default]
     Slides,
+    Summary,
+    Patients,
     Results,
     Figures,
     Studies,
@@ -26,8 +28,10 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 6] = [
+    pub const ALL: [Tab; 8] = [
         Tab::Slides,
+        Tab::Summary,
+        Tab::Patients,
         Tab::Results,
         Tab::Figures,
         Tab::Studies,
@@ -38,6 +42,8 @@ impl Tab {
     pub fn id(self) -> &'static str {
         match self {
             Tab::Slides => "slides",
+            Tab::Summary => "summary",
+            Tab::Patients => "patients",
             Tab::Results => "results",
             Tab::Figures => "figures",
             Tab::Studies => "studies",
@@ -49,6 +55,8 @@ impl Tab {
     pub fn label(self) -> &'static str {
         match self {
             Tab::Slides => "Slides",
+            Tab::Summary => "Summary",
+            Tab::Patients => "Patients",
             Tab::Results => "Results",
             Tab::Figures => "Figures",
             Tab::Studies => "Studies",
@@ -60,6 +68,10 @@ impl Tab {
     pub fn about(self) -> &'static str {
         match self {
             Tab::Slides => "The project's slides, with filters, datasets and tags",
+            Tab::Summary => {
+                "How many patients have each age, stage or other value, and how long they lived"
+            }
+            Tab::Patients => "The project's patients, with a page for each",
             Tab::Results => "Numbers that analysis and checks wrote on each slide",
             Tab::Figures => "Figures made from this project's slides",
             Tab::Studies => "Reader studies that use this project's slides",
@@ -131,12 +143,18 @@ pub fn page(
     progress: Option<(&str, &crate::work_ui::Progress)>,
     pending: &mut Vec<Edit>,
 ) {
+    // This one scrolls by itself, under its headings.
+    if p.ui.tab == Tab::Patients {
+        crate::patients_ui::patients(ui, p, pending);
+        return;
+    }
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.add_space(6.0);
             match p.ui.tab {
-                Tab::Slides => {}
+                Tab::Slides | Tab::Patients => {}
+                Tab::Summary => crate::patients_ui::summary(ui, p, pending),
                 Tab::Results => results(ui, p, pending),
                 Tab::Figures => figures(ui, p, data, pending),
                 Tab::Studies => studies(ui, p, data, pending),
