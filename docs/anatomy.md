@@ -133,11 +133,44 @@ Dice is 1 where two outlines are the same and 0 where they share nothing. The lo
 
 The coarse network, checked on three of the series in the same way, differed in at most 0.01% of voxels, with a mean Dice of 0.9996. There nnU-Net was set to the interpolation Patina uses. TotalSegmentator's own `--fast` prepares the scan slightly differently, so expect small differences at the edges.
 
-This shows that Patina does what the original does. It does not show that the outlines are right: they have not yet been compared with outlines drawn by people.
+This shows that Patina does what the original does, not that the outlines are right. For that, see [the comparison with outlines people checked](#how-close-it-is-to-outlines-people-checked).
 
 **On a graphics card** the numbers are kept in 16 bits, as nnU-Net does there too, so a voxel between two structures can go either way. Against Patina on the processor, at most 0.003% of voxels differed in any of the ten series.
 
 nnU-Net needed up to 14 GB for the same series. For the comparison its last step was split up to fit into 16 GB, which does not change its numbers.
+
+## How close it is to outlines people checked
+
+On 27 December 2026 Patina outlined the 109 CT scans that the makers of TotalSegmentator keep apart for testing, with the default network, on the processor. The network was [not trained on them](https://huggingface.co/MIC-DKFZ/nnUNet_totalsegmentator-ct). **The mean Dice over the 117 structures was 0.903**, counting each structure in the scans that show it. The network's makers report 0.9035 for the same scans.
+
+The reference is not drawn by hand alone. For the dataset's first version, models made most of the first outlines, and [physicians checked and corrected them](https://pmc.ncbi.nlm.nih.gov/articles/PMC10546353/). Outlines drawn from nothing could agree less.
+
+| Structures | Mean Dice | Lowest | Surface within 3 mm | Volume off by |
+| --- | --- | --- | --- | --- |
+| 10 muscles | 0.95 | Iliopsoas, left, 0.93 | 99% | 1.2% |
+| Liver, spleen, kidneys, stomach, heart, brain | 0.94 | Kidney, left, 0.92 | 95% | 0.9% |
+| 5 lobes of the lungs | 0.94 | Right upper lobe, 0.88 | 95% | 0.9% |
+| 24 ribs | 0.93 | Rib 4, left, 0.89 | 98% | 1.6% |
+| 14 other bones and cartilage | 0.92 | Skull, 0.77 | 97% | 1.3% |
+| 16 vessels, and the left atrial appendage | 0.89 | Portal and splenic vein, 0.84 | 97% | 3.0% |
+| Oesophagus, duodenum, small bowel, colon | 0.88 | Duodenum, 0.83 | 93% | 3.3% |
+| 25 vertebrae | 0.88 | L6, 0 (one person had it) | 93% | 1.0% |
+| 9 small or thin organs, such as pancreas and adrenal glands | 0.88 | Prostate, 0.80 | 94% | 3.3% |
+| Kidney cysts | 0.53 | Left, 0.50 | 64% | 27% |
+
+"Surface within 3 mm" is the share of both outlines' edges that lie within 3 mm of the other. "Volume off by" is the middle value: half of the structures are closer, half are further off.
+
+**Where it fails:**
+
+- **Children.** The mean Dice was 0.82 in the 20 scans of people under 18, and 0.93 in the 89 others. Many of the children's scans are small and show structures only in part.
+- **An unusual number of vertebrae.** In the one person with a sixth lumbar vertebra, all seven vertebrae from T12 to L6 got the number of the one above. Over all scans, 19 of 1,247 vertebrae got another's number, in 6 scans. So did 10 of 1,577 ribs, in 5 scans. Those under 1 ml are not counted.
+- **Kidney cysts** are missed, or drawn where there are none. In one scan most of a large left kidney was called a cyst.
+- **The edge of the scan.** A structure that is cut off, such as part of the skull, may be missed or misnamed.
+- **Structures that aren't there.** 21 times Patina drew more than 1 ml of something the reference does not have.
+
+The dataset holds each scan at 1.5 mm, which is the network's own voxel size. Scans with thick slices may do worse. We have not measured the coarse network, `--fast`, in this way: we don't know if it was trained on some of these scans.
+
+The scans are the [TotalSegmentator CT dataset 3.0.0](https://doi.org/10.5281/zenodo.22688904) (CC BY 4.0), written as DICOM for this test.
 
 ## What it refuses, and what it can't do
 
@@ -145,7 +178,7 @@ nnU-Net needed up to 14 GB for the same series. For the comparison its last step
 - **A series with a missing slice, or two slices at one place,** is refused, because the outlines would be out of place. Several contrast phases stored as one series look like this.
 - **Files that hold many slices each** (enhanced CT) are refused for now.
 - **A tilted gantry is not corrected for.** The network sees the anatomy slanted, and may do worse.
-- **What the model gets wrong, Patina gets wrong.** It can miss small structures, number vertebrae and ribs wrongly, and go astray around tumours, implants and earlier surgery.
+- **What the model gets wrong, Patina gets wrong.** It can miss small structures, number vertebrae and ribs wrongly, and go astray around tumours, implants and earlier surgery. [How often](#how-close-it-is-to-outlines-people-checked).
 
 ## How it works
 

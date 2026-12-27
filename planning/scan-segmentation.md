@@ -34,13 +34,15 @@ original tool.
    in the tables of patients.
 6. **Done: a workflow over a whole study**, on a server: a person checks the outlines
    before they are measured. Not on a cluster yet.
+7. **Done: accuracy against outlines people checked**, on TotalSegmentator's 109 test
+   scans: mean Dice 0.903, as its makers report. Weakest in children, in kidney
+   cysts, and where a person has an extra vertebra
+   ([numbers](../docs/anatomy.md#how-close-it-is-to-outlines-people-checked)).
 
 Steps 3 to 6 follow the list in [Adding a method](../docs/new-methods.md).
 
 ## Not agreed
 
-Proposed next steps, in this order. Each needs the owner's yes first.
+A proposed next step, which needs the owner's yes first.
 
-7. Measure the accuracy against the outlines people drew on TotalSegmentator's
-   test scans.
 8. MRI, and tumours and nodules.

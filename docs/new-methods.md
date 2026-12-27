@@ -27,7 +27,7 @@ A method can arrive in several pull requests. The one that adds it also adds a c
 | 4. Many at once | Server and cluster | A whole project on a server; not yet on a cluster | A whole project on a server; not yet on a cluster |
 | 5. Workflow | Yes | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) |
 | 6. Numbers | [A row for each slide](reference/clinical.md#cells-on-slides) in the patient tables: cells, share of each class, cells per mm² | A CSV file for each scan | A table for each structure in a project on a server, charted and exported with the patients; a CSV file in the Mac app |
-| 7. Proof | [Tested](analysis.md) | [Against nnU-Net](anatomy.md#how-close-it-is-to-the-original); not yet against outlines people drew | [Against the IBSI reference](features.md#how-it-is-checked) |
+| 7. Proof | [Tested](analysis.md) | [Against nnU-Net](anatomy.md#how-close-it-is-to-the-original) and [outlines people checked](anatomy.md#how-close-it-is-to-outlines-people-checked) | [Against the IBSI reference](features.md#how-it-is-checked) |
 | 8. Teaching | Manual page; no guided demo | Yes | Manual page; no guided demo |
 
 [Extending Patina](https://github.com/jim-bo/patina/blob/main/EXTENDING.md) shows how to write the command that puts a method in the menus and gives it to agents.
