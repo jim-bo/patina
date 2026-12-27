@@ -366,6 +366,15 @@ fn a_study_in_the_archive_joins_patient_data() {
     let (_, r) = post("patient", false, json!({ "id": id }));
     let key = format!("study:{}", first(study, "0020000D"));
     assert_eq!(r["patient"]["scans"], json!([key]), "{r}");
+    // The Mac app reads the same patients.
+    let token = alice.strip_prefix("Bearer ").unwrap();
+    let app = ServerStore::with_token(&lab.server.url, token, &ConnectOptions::default()).unwrap();
+    let people = pollster::block_on(patina_core::ProjectStore::list_patients(
+        &app,
+        &lab.project.as_str().into(),
+    ))
+    .unwrap();
+    assert_eq!((people.len(), &people[0].scans), (1, &vec![key.clone()]));
     let row = r["published"][0]["values"].to_string();
     assert!(row.contains("left lung"), "{r}");
     assert_eq!(post("patient", false, json!({ "id": "other" })).0, 404);

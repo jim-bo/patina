@@ -194,7 +194,7 @@ fn project_tabs_hold_results_figures_workflows_and_details() {
     settle(&mut h);
     let w = run(&mut h, "go.where", json!({}));
     assert_eq!(w["tab"], "slides");
-    assert_eq!(w["tabs"].as_array().unwrap().len(), 6);
+    assert_eq!(w["tabs"].as_array().unwrap().len(), 8);
 
     // Results: what QC wrote, not what a person typed.
     h.get_by_label("Results").click();

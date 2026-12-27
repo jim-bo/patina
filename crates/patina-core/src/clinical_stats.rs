@@ -131,6 +131,57 @@ impl Who {
     pub fn everyone(&self) -> bool {
         self.filters.is_empty() && self.text.trim().is_empty()
     }
+
+    pub fn on(&self, field: &str) -> Option<&Filter> {
+        self.filters.iter().find(|f| f.field == field)
+    }
+
+    /// Show everyone again as far as this field is concerned.
+    pub fn drop_filter(&mut self, field: &str) {
+        self.filters.retain(|f| f.field != field);
+    }
+
+    fn change(&mut self, field: &str, change: impl FnOnce(&mut Filter)) {
+        let at = self.filters.iter().position(|f| f.field == field);
+        let mut f = at.map_or_else(
+            || Filter {
+                field: field.to_owned(),
+                ..Filter::default()
+            },
+            |i| self.filters.remove(i),
+        );
+        change(&mut f);
+        if !(f.any.is_empty() && f.from.is_none() && f.to.is_none() && !f.missing) {
+            self.filters.insert(at.unwrap_or(self.filters.len()), f);
+        }
+    }
+
+    /// Show patients with this value too, or no longer.
+    pub fn toggle(&mut self, field: &str, value: &str) {
+        self.change(field, |f| {
+            let n = f.any.len();
+            f.any.retain(|v| v != value);
+            if f.any.len() == n {
+                f.any.push(value.to_owned());
+            }
+        });
+    }
+
+    pub fn toggle_missing(&mut self, field: &str) {
+        self.change(field, |f| f.missing = !f.missing);
+    }
+
+    /// A bar of a histogram: choose it, stretch the range to it or, inside
+    /// the range, choose it alone. Chosen alone, it is let go.
+    pub fn toggle_bin(&mut self, field: &str, from: f64, to: f64) {
+        self.change(field, |f| {
+            (f.from, f.to) = match (f.from, f.to) {
+                (Some(a), Some(b)) if a == from && b == to => (None, None),
+                (Some(a), Some(b)) if from < a || to > b => (Some(a.min(from)), Some(b.max(to))),
+                _ => (Some(from), Some(to)),
+            };
+        });
+    }
 }
 
 /// How many patients: all of the project's, and those who fit.
@@ -793,5 +844,30 @@ mod tests {
         assert_eq!(ids("age", true)[0], "P1");
         assert_eq!(ids("stage", false).last().unwrap(), "P4");
         assert_eq!(ids("stage", true).last().unwrap(), "P4");
+    }
+
+    #[test]
+    fn a_filter_is_changed_one_bar_at_a_time() {
+        let mut who = Who::default();
+        who.toggle("stage", "I");
+        who.toggle("sex", "male");
+        who.toggle("stage", "III");
+        assert_eq!(who.on("stage").unwrap().any, ["I", "III"]);
+        assert_eq!(who.filters[0].field, "stage", "it keeps its place");
+        who.toggle("stage", "I");
+        who.toggle("stage", "III");
+        assert!(who.on("stage").is_none());
+        who.toggle_missing("sex");
+        who.drop_filter("sex");
+        assert!(who.everyone());
+
+        let range = |w: &Who| w.on("age").map(|f| (f.from.unwrap(), f.to.unwrap()));
+        who.toggle_bin("age", 40.0, 50.0);
+        who.toggle_bin("age", 60.0, 70.0);
+        assert_eq!(range(&who), Some((40.0, 70.0)));
+        who.toggle_bin("age", 50.0, 60.0);
+        assert_eq!(range(&who), Some((50.0, 60.0)));
+        who.toggle_bin("age", 50.0, 60.0);
+        assert_eq!(range(&who), None);
     }
 }

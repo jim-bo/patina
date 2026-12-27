@@ -124,6 +124,8 @@ pub struct OpenEntry {
 pub struct BrowserUi {
     /// The project tab shown.
     pub tab: crate::project_tabs::Tab,
+    /// The patient tabs, and the filter that also narrows the Slides tab.
+    pub patients: crate::patients_ui::PatientsUi,
     pub list: bool,
     pub thumb_size: f32,
     /// Last clicked slide, for shift-click ranges.
@@ -208,6 +210,7 @@ impl Default for BrowserUi {
     fn default() -> Self {
         Self {
             tab: Default::default(),
+            patients: Default::default(),
             list: false,
             thumb_size: 140.0,
             anchor: None,
@@ -506,6 +509,7 @@ impl Session {
             };
             *s = r;
         }
+        self.ui.patients.stale();
         self.apply_query();
         true
     }
@@ -525,6 +529,7 @@ impl Session {
                     self.info = p;
                 }
                 self.slides = l.slides;
+                self.ui.patients.stale();
                 self.datasets = l.datasets;
                 self.tags = l.tags;
                 self.access = l.access;
@@ -557,6 +562,8 @@ impl Session {
     /// Recompute which slides the browser shows.
     pub fn apply_query(&mut self) {
         self.visible = self.query.order(&self.slides);
+        let (patients, slides) = (&self.ui.patients, &self.slides);
+        self.visible.retain(|i| patients.shows(&slides[*i].id));
     }
 
     /// Open one of the project's slides by its URI.
