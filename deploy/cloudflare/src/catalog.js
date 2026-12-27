@@ -58,6 +58,18 @@ export async function catalogSource(env, image) {
   return { dataset: at.dataset, uri: at.uri, name: s.name, case: s.case, metadata: facts(p, s), outlines: () => published(env, p, s) };
 }
 
+/** What a project of someone's own keeps of a dataset's scans: `{ set, scans }`,
+ * the dataset with who to credit and its scans by series, as the server's
+ * `ScanSet` has them; null when this site offers none of it. */
+export async function catalogScans(env, id) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) return null;
+  const dataset = (await list(env, "datasets.json"))?.datasets.find((d) => d.id === id);
+  const cases = dataset && (await list(env, `${id}/scans.json`));
+  if (!cases) return null;
+  const scans = Object.entries(cases).flatMap(([of, found]) => found.map(([series, modality, name, , images]) => [series, { key: `idc:${series}`, case: of, name, modality, images }]));
+  return { set: { catalog: id, title: dataset.title, licence: dataset.licence, citation: dataset.citation || dataset.homepage || "" }, scans: new Map(scans) };
+}
+
 const ACCESS = { user: "", owner: "catalog", group: "catalog", level: "read-only", role: "member", admin: false };
 const details = { created_by: "catalog", created_at: "2026-12-22T00:00:00Z", updated_at: "2026-12-22T00:00:00Z" };
 

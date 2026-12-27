@@ -32,7 +32,7 @@
 
 import { accounts, accountsOn, theme } from "./accounts.js";
 import { LEASE_SLACK_MS } from "./books.js";
-import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, catalogSource, forgetLists } from "./catalog.js";
+import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, catalogScans, catalogSource, forgetLists } from "./catalog.js";
 import { cleanup } from "./cleanup.js";
 import { GUIDE, assetBucket, guidePack, guideProject, isGuideImage, isGuideProject } from "./guides.js";
 import { forgetPacks, openPack, packKey, packThumbnail, packTile } from "./packs.js";
@@ -339,6 +339,7 @@ async function api(request, env, ctx) {
     },
     isPublic: async (id) => id.startsWith("catalog.") || isGuideProject(id) || !!(await manifest(env)).manifest.projects?.includes(id),
     catalogSlide: (image) => catalogSource(env, image),
+    catalogScans: (dataset) => catalogScans(env, dataset),
   });
   if (own) return own;
   if (request.method === "POST" && opened) {

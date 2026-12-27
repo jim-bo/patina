@@ -103,7 +103,11 @@
   const scopeName = $derived(dataset?.name ?? tag?.name ?? (scope.kind === "unsorted" ? "Unsorted" : "All slides"));
   const unsorted = $derived(ui.slides.filter((s) => o.inScope(s, { kind: "unsorted" })).length);
   const chosen = $derived(ui.slides.filter((s) => ticked.includes(s.id)));
-  const tick = (s) => (ticked = ticked.includes(s.id) ? ticked.filter((t) => t !== s.id) : [...ticked, s.id]);
+  // On a public site, the scans that came with the slides can go again.
+  const goes = (i) => i.kind === "slide" || (mine && !!i.of);
+  const chosenScans = $derived(images.scans.filter((s) => ticked.includes(s.key)));
+  const idOf = (i) => (i.kind === "scan" ? i.key : i.id);
+  const tick = (i) => (ticked = ticked.includes(idOf(i)) ? ticked.filter((t) => t !== idOf(i)) : [...ticked, idOf(i)]);
   const done = () => (ticked = []);
   const clear = async (work) => (await work) && done();
   const naming = (title, was, action, label, save) => (ask = { what: "name", title, was, action, label, save });
@@ -191,7 +195,7 @@
       {#if scans}<span class="kind">{i.label}</span>{/if}
       <span class="name">{i.name}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}{#if i.kind === "slide" && independent(id) && finishedBy(i.id)}<small>Finished: {finishedBy(i.id)}</small>{/if}</span>
     </a>
-    {#if canOrganise && i.kind === "slide"}<label class="tick"><input type="checkbox" aria-label="Tick {i.name}" checked={ticked.includes(i.id)} onchange={() => tick(i)} /></label>{/if}
+    {#if canOrganise && goes(i)}<label class="tick"><input type="checkbox" aria-label="Tick {i.name}" checked={ticked.includes(idOf(i))} onchange={() => tick(i)} /></label>{/if}
   </li>
 {/snippet}
 
@@ -219,7 +223,7 @@
 
   {#if canOrganise}
     <div class="bar">
-      {#if mine}<a class="button primary" href={href.catalog()} onclick={() => fill(id)}>Add slides from the data catalog</a>{/if}
+      {#if mine}<a class="button primary" href={href.catalog()} onclick={() => fill(id)}>Add slides and scans from the data catalog</a>{/if}
       {#if sure}
         <span>Delete this project with all its annotations and notes? This can't be undone.</span>
         <button class="danger" onclick={remove}>Delete it</button>
@@ -309,14 +313,16 @@
     </ul>
   {/if}
 
-  {#if chosen.length}
+  {#if chosen.length || chosenScans.length}
     <div class="bar ticked">
-      <span class="grow" role="status">{how(chosen.length, "slide")} ticked</span>
+      <span class="grow" role="status">{[chosen.length && how(chosen.length, "slide"), chosenScans.length && how(chosenScans.length, "scan")].filter(Boolean).join(" and ")} ticked</span>
+      {#if chosen.length && !chosenScans.length}
       <button onclick={() => (ask = { what: "dataset", slides: chosen })}>Add to dataset</button>
       {#if dataset}<button disabled={org.busy} onclick={() => clear(o.link(dataset, chosen, true))}>Take out of {dataset.name}</button>{/if}
       <button onclick={() => (ask = { what: "tags", slides: chosen })}>Tags</button>
       {#if chosen.length === 1}<button onclick={() => naming("Rename slide", chosen[0].name, "Rename", "Name", (name) => o.renameSlide(chosen[0], name))}>Rename slide</button>{/if}
-      <button disabled={org.busy} onclick={() => clear(o.removeSlides(chosen))}>Remove from project</button>
+      {/if}
+      <button disabled={org.busy} onclick={() => clear(o.removeImages(chosen, chosenScans))}>Remove from project</button>
       <button class="ghost" onclick={done}>Untick all</button>
     </div>
   {/if}

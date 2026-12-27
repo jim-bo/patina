@@ -30,6 +30,27 @@ export async function allSlides(dataset) {
   return rows.map((l) => Object.fromEntries(l.split("\t").map((v, i) => [names[i], v])));
 }
 
+export const KIND = { CT: "CT", MR: "MRI", PET: "PET" };
+
+/// The scans this site offers of the patients of `images` (image ids of one
+/// dataset): `{ dataset, patients: [{ case, scans }] }`, in the order of the
+/// slides. A scan is `{ series, kind, name, part, images }`.
+export async function scansOf(images) {
+  const at = await Promise.all(images.map(async (i) => (await list(`images/${i.slice(0, 2)}.json`))[i]));
+  const dataset = at.find(Boolean)?.[0];
+  const known = (catalog.data ?? (await list("datasets.json"))).datasets.find((d) => d.id === dataset);
+  if (!known?.scans?.length) return { dataset, patients: [] };
+  const pages = [...new Set(at.filter(Boolean).map((a) => a[1]))];
+  const [found, ...slides] = await Promise.all([list(`${dataset}/scans.json`), ...pages.map((p) => list(`${dataset}/${p}.json`))]);
+  const cases = new Map(slides.flat().map((s) => [s.image, s.case]));
+  return {
+    dataset,
+    patients: [...new Set(images.map((i) => cases.get(i)))]
+      .filter((c) => found[c])
+      .map((c) => ({ case: c, scans: found[c].map(([series, kind, name, part, n]) => ({ series, kind: KIND[kind] ?? kind, name, part, images: n })) })),
+  };
+}
+
 /// Whether the catalog lists the slide with this image id.
 export async function inCatalog(image) {
   const ids = await list(`images/${image.slice(0, 2)}.json`).catch(() => ({}));

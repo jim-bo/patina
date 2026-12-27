@@ -4,7 +4,7 @@
   // opening a slide starts the viewer.
   import { untrack } from "svelte";
   import { route, href, replaceQuery } from "../lib/router.svelte.js";
-  import { catalog, loadCatalog, list, allSlides, cover } from "../lib/catalog.svelte.js";
+  import { catalog, loadCatalog, list, allSlides, cover, KIND as SCANS } from "../lib/catalog.svelte.js";
   import { filtered, counted, readPicked, writePicked } from "../lib/facets.js";
   import { hasOwn } from "../lib/session.svelte.js";
   import { AT_ONCE } from "../lib/projects.svelte.js";
@@ -21,22 +21,25 @@
   const dataset = $derived(data?.datasets.find((d) => d.id === route.dataset));
 
   // ---- the filters, kept in the address ----
-  const SCANS = { CT: "CT", MR: "MRI", PET: "PET" };
   const TYPES = { brightfield: "Brightfield", multiplex: "Multiplex" };
   const MARKS = { "region-annotations": "Outlined regions", masks: "Masks", "slide-labels": "Slide-level labels" };
   const DRAWN = "Outlines are drawn on the slides that have them. Masks and slide-level labels are only in the published dataset.";
-  const DATASET_GROUPS = [
+  const DATASET_GROUPS = $derived([
     { key: "type", label: "Slide type" },
-    { key: "scans", label: "Scans of the same patients", note: "In the dataset, but not shown in this catalog." },
+    { key: "scans", label: "Scans of the same patients", note: hasOwn() ? "Many CT and MRI scans can go in a project of yours with the slides. PET and scans of the head or neck are not offered here." : "In the dataset, but not shown in this catalog." },
     { key: "marks", label: "Annotations", note: DRAWN },
     { key: "stain", label: "Stain" },
     { key: "organ", label: "Organ" },
-  ];
-  const SLIDE_GROUPS = [
+  ]);
+  /// Scans can be added to one's own project; a visitor can do nothing with them.
+  const withScans = $derived(hasOwn() && !!dataset?.scans?.length);
+  const SLIDE_GROUPS = $derived([
+    ...(withScans ? [{ key: "scans", label: "Scans of the same patient" }] : []),
     { key: "marks", label: "Annotations" },
     { key: "stain", label: "Stain" },
     { key: "organ", label: "Organ" },
-  ];
+  ]);
+  const said = (kinds) => kinds.map((k) => SCANS[k] ?? k);
   const groups = $derived(route.dataset ? SLIDE_GROUPS : DATASET_GROUPS);
   const keys = $derived(groups.map((g) => g.key));
   const picked = $derived.by(() => {
@@ -97,7 +100,7 @@
     const d = route.dataset;
     everything = null;
     values = {};
-    if (d) list(`${d}/facets.json`).then((f) => { if (route.dataset === d) values = f; }).catch(() => {});
+    if (d) list(`${d}/facets.json`).then((f) => { if (route.dataset === d) values = { ...f, scans: (f.scans ?? []).map(([k, count]) => [said([k])[0], count]) }; }).catch(() => {});
   });
   // The whole list is read only once something filters it.
   $effect(() => {
@@ -112,7 +115,11 @@
           page: Math.floor(i / data.page) + 1,
           text: `${s.case} ${s.slide} ${s.stain} ${s.organ}`,
           note: [s.organ, s.stain].filter(Boolean).join(", "),
-          has: Object.fromEntries(SLIDE_GROUPS.map(({ key }) => [key, s[key] ? [s[key]] : []])),
+          scans: said(s.scans?.split(",").filter(Boolean) ?? []),
+          has: {
+            ...Object.fromEntries(["marks", "stain", "organ"].map((key) => [key, s[key] ? [s[key]] : []])),
+            scans: said(s.scans?.split(",").filter(Boolean) ?? []),
+          },
         }));
       })
       .catch((e) => (error = e.message));
@@ -121,14 +128,15 @@
 
   // ---- slides ticked for one's own project ----
   let ticked = $state([]);
-  let adding = $state(false);
+  /// The dialog about where they go, and their patients' scans: { to }.
+  let adding = $state(null);
   $effect(() => { route.dataset; ticked = []; });
   const isTicked = (image) => ticked.some((t) => t.image === image);
-  const tick = ({ image, name }) => (ticked = isTicked(image) ? ticked.filter((t) => t.image !== image) : [...ticked, { image, name }]);
+  const tick = ({ image, name, scans }) => (ticked = isTicked(image) ? ticked.filter((t) => t.image !== image) : [...ticked, { image, name, scans }]);
   // The project they came here from, or put slides in last.
   const into = $derived(hasOwn() ? filling() : null);
   function put() {
-    if (!into) return (adding = true);
+    if (!into || ticked.some((t) => t.scans.length)) return (adding = { to: into?.id });
     add(into.id, ticked);
     ticked = [];
   }
@@ -136,7 +144,7 @@
   const shown = $derived(
     found
       ? found.slice(0, most)
-      : (slides ?? []).map((s) => ({ image: s.image, name: s.name, page: route.page, note: [s.fields.Organ, s.fields.Stain].filter(Boolean).join(", ") })),
+      : (slides ?? []).map((s) => ({ image: s.image, name: s.name, page: route.page, scans: said(s.scans ?? []), note: [s.fields.Organ, s.fields.Stain].filter(Boolean).join(", ") })),
   );
 
   const options = $derived(
@@ -190,6 +198,7 @@
     <h1>{dataset.title}</h1>
     <p class="muted">{dataset.description}</p>
     <p class="credit muted">{dataset.licence} · {dataset.citation}{#if dataset.homepage}{" · "}<a href={dataset.homepage} target="_blank" rel="noopener">Dataset page</a>{/if}</p>
+    {#if withScans}<p>{dataset.scanned === 1 ? "1 patient has" : `${n(dataset.scanned)} patients have`} {said(dataset.scans).join(" or ")} that can go in your project with their slides.</p>{/if}
     <div class="with-filters">
       <Filters groups={offered} {picked} {result} onpick={pick} onclear={clear} />
       <div class="bar">
@@ -209,7 +218,7 @@
               <span class="grow" role="status">{ticked.length ? `${count(ticked.length, "slide")} ticked` : `Tick slides to add them to ${into ? into.name : "a project of yours"}`}{ticked.length === AT_ONCE ? ", the most at once" : ""}</span>
               {#if ticked.length}
                 <button class="ghost" type="button" onclick={() => (ticked = [])}>Untick all</button>
-                {#if into}<button type="button" onclick={() => (adding = true)}>Another project</button>{/if}
+                {#if into}<button type="button" onclick={() => (adding = {})}>Another project</button>{/if}
                 <button class="primary" type="button" onclick={put}><span>Add to {into ? into.name : "my project"}</span></button>
               {/if}
             </div>
@@ -220,6 +229,7 @@
                 <img src={cover(s.image)} alt="" loading="lazy" onerror={(e) => e.currentTarget.classList.add("none")} />
                 <span class="name">{s.name}</span>
                 {#if s.note}<span class="muted small">{s.note}</span>{/if}
+                {#if withScans && s.scans.length}<span class="small scans">Patient has {s.scans.join(" and ")}</span>{/if}
               </a>
               {#if hasOwn()}<label class="tick"><input type="checkbox" aria-label="Tick {s.name}" checked={isTicked(s.image)} disabled={ticked.length >= AT_ONCE && !isTicked(s.image)} onchange={() => tick(s)} /></label>{/if}</li>
             {/each}
@@ -238,7 +248,7 @@
     </div>
   {/if}
 </main>
-{#if adding}<AddTo slides={ticked} onclose={() => (adding = false)} onadded={() => (ticked = [])} />{/if}
+{#if adding}<AddTo slides={ticked} to={adding.to} onclose={() => (adding = null)} onadded={() => (ticked = [])} />{/if}
 
 <style>
   .sets { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); }
@@ -261,6 +271,7 @@
   /* No picture yet: the card is its text, not an empty box. */
   img:global(.none) { display: none; }
   .grid .small { padding: 0 10px 8px; }
+  .scans { color: #6ea8fe; font-weight: 600; }
   @media (min-width: 900px) {
     .with-filters { display: grid; grid-template-columns: 240px minmax(0, 1fr); column-gap: 28px; align-content: start; }
     .with-filters > :global(*) { grid-column: 2; }

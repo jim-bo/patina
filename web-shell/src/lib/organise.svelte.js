@@ -4,7 +4,7 @@
 // are removed go to the project's trash.
 import { api } from "./api.js";
 import { loadImages } from "./images.svelte.js";
-import { loadProjects } from "./projects.svelte.js";
+import { changeScans, loadProjects } from "./projects.svelte.js";
 import { forget } from "./router.svelte.js";
 import { publicSite, session } from "./session.svelte.js";
 
@@ -154,6 +154,28 @@ export function removeSlides(slides) {
     const back = await remove(() => post("/slides/remove", { slides: ids }));
     for (const id of ids) forget(project, id);
     return back;
+  });
+}
+
+/// Remove slides, and scans of public studies, in one go. A scan has no entry
+/// in the trash: it is only listed here, and undoing lists it again.
+export function removeImages(slides, scans) {
+  if (!scans.length) return removeSlides(slides);
+  const [ids, project] = [slides.map((s) => s.id), org.project];
+  const what = [slides.length && slidesOf(slides.length), `${scans.length} scan${scans.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+  const each = async (out) => {
+    for (const dataset of new Set(scans.map((s) => s.of))) {
+      await changeScans(project, dataset, scans.filter((s) => s.of === dataset).map((s) => s.key.replace(/^idc:/, "")), out);
+    }
+  };
+  return change(`Remove ${what}`, `Removed ${what}`, async () => {
+    const back = ids.length ? await remove(() => post("/slides/remove", { slides: ids })) : async () => {};
+    await each(true);
+    for (const id of ids) forget(project, id);
+    return async () => {
+      await each(false);
+      await back();
+    };
   });
 }
 

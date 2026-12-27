@@ -16,13 +16,14 @@
   });
 
   const what = (n) => `${n} slide${n === 1 ? "" : "s"}`;
+  const scansOf = (n) => `${n} scan${n === 1 ? "" : "s"}`;
   function outcome(job) {
-    const [added, had] = [only(job, "added").length, only(job, "existing").length];
-    if (!added && !had) return "";
-    if (!added) return `Already in ${job.name}.`;
-    return `Added ${what(added)} to ${job.name}.${had ? ` ${what(had)} already there.` : ""}`;
+    const [added, had, scans] = [only(job, "added").length, only(job, "existing").length, job.scans?.added ?? 0];
+    if (!added && !had && !scans) return "";
+    if (!added && !scans) return `Already in ${job.name}.`;
+    return `Added ${[added && what(added), scans && scansOf(scans)].filter(Boolean).join(" and ")} to ${job.name}.${had ? ` ${what(had)} already there.` : ""}`;
   }
-  const lone = (job) => job.slides.length === 1 && job.slides[0].id;
+  const lone = (job) => !job.scans && job.slides.length === 1 && job.slides[0].id;
 </script>
 
 {#if jobs.length}
@@ -31,7 +32,10 @@
       {@const failed = only(job, "failed")}
       {@const left = only(job, "waiting", "adding").length}
       <div class="job">
-        {#if left}
+        {#if !left && running(job)}
+          <p role="status">Adding {scansOf(job.scans.series.length)} to {job.name}…</p>
+          <progress aria-label="Scans added to {job.name}"></progress>
+        {:else if left}
           <p role="status">
             {job.since ? `Adding slide ${job.slides.length - left + 1} of ${job.slides.length} to ${job.name}…` : `${what(left)} for ${job.name} next`}
           </p>
@@ -42,11 +46,12 @@
           {#if outcome(job)}<p role="status">{outcome(job)}</p>{/if}
           {#if job.slides.some((s) => s.bare)}<p class="muted small">The outlines published with {job.slides.length === 1 ? "it" : what(job.slides.filter((s) => s.bare).length)} could not be read just now. Add {job.slides.length === 1 ? "it" : "them"} again later to bring the outlines.</p>{/if}
           {#if failed.length}<p class="error" role="alert">{what(failed.length)} could not be added: {failed[0].error}</p>{/if}
+          {#if job.scans?.state === "failed"}<p class="error" role="alert">The scans could not be added: {job.scans.error}</p>{/if}
           <p class="acts">
             {#if outcome(job)}
               <a class="button primary" href={lone(job) ? href.slide(job.project, lone(job)) : href.project(job.project)} onclick={() => dismiss(job)}>{lone(job) ? "Open it there" : "Open the project"}</a>
             {/if}
-            {#if failed.length}<button onclick={() => retry(job)}>Try again</button>{/if}
+            {#if failed.length || job.scans?.state === "failed"}<button onclick={() => retry(job)}>Try again</button>{/if}
             <button class="ghost" onclick={() => dismiss(job)}>Close</button>
           </p>
         {/if}

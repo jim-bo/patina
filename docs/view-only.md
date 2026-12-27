@@ -304,8 +304,10 @@ server image as the site's tile server.
 Besides its own examples, the site shows the slides of every dataset in the
 [data catalog](datasets.md) under CC0 or CC BY: 78,976 slides in 74 datasets
 (December 2026). Datasets for non-commercial use only and those that state no
-licence are left out, and so are scans, since a head scan can show a face and
-a third of them name no body part. `/app/#/catalog` lists the datasets, and a
+licence are left out. Scans are not shown either, since a head scan can show a
+face and a third of them name no body part; someone signed in can add
+[some of them](#scans-of-the-catalogs-patients) to a project of their own.
+`/app/#/catalog` lists the datasets, and a
 dataset's page its slides, with its licence and citation. Both have filters
 (slide type, scans of the same patients, annotations, stain, organ), kept in
 the address so a filtered list can be shared.
@@ -328,6 +330,26 @@ next deploy. An `s3` dataset needs its lock in `catalog/locks/`.
 A catalog slide's tiles come from its tile pack, else from single tiles kept
 in R2, else from the tile server, within the limits below. A slide that has
 no pack yet still opens, but its first view waits for the tile server.
+
+### Scans of the catalog's patients
+
+A head scan can show a face, so the site offers only CT and MRI of the body
+below the neck, and only to someone signed in, for a project of their own.
+`deploy/cloudflare/scans.tsv` lists the 11,614 series (December 2026) of 1,429
+patients; a series that is not in it can't be added.
+`scripts/make-scan-list.py` writes the list and holds its rules. A series is
+listed if its body part is stated and below the neck, nothing in its study is a
+PET, is of the head or neck or is named for them, the browser can read its
+files, and a CT is axial and no longer than 78 cm. PET is left out because many
+whole-body scans are filed under one organ.
+
+The labels are the publishers', so look at a sample after changing the rules. In
+December 2026 the topmost slice of 120 random CT series and one slice of 60
+random MR series were looked at: a few chest CTs begin at the chin, and none
+showed more of a face.
+
+Nothing is copied. A project keeps the series id, name and patient, and the
+browser reads the images from the public archive.
 
 ### Tile packs
 
@@ -627,6 +649,10 @@ requests and no others:
   slide come along (`src/outlines.js`): locked, credited to their maker, and
   thinned if one has more points than the server takes. Adding the slide again
   brings only those that are missing;
+- `POST /projects/{p}/scans/from-catalog` and `/scans/remove` with
+  `{"dataset": "...", "scans": [...]}` (series ids), which add scans of the
+  catalog's patients to a project and take them out. Only those the site
+  offers can be added (below);
 - `/analysis/detectors`, and `/jobs/{id}` with its `/cancel`, for the cell
   detection they started;
 - `/server`, which without a session answers as published, plus
@@ -648,7 +674,9 @@ In the page, a visitor gets a **Sign in** button. Someone signed in has **My
 projects** on Home, where they make one. They tick slides in the data catalog,
 which remembers the project they came from, or pick *Add to my project* on an
 open one. They organise their projects as on any server: names, datasets, tags,
-and removing slides, with a trash. Slides are added one by one while they go on
+and removing slides, with a trash. Where a slide's patient has scans, the slide
+says so, a filter finds such slides, and adding them asks which of the scans to
+add too; the project shows them together, patient by patient. Slides are added one by one while they go on
 with something else: a card says how far it is, and the project shows them
 before they are in. In their own projects they draw and write notes, and save a
 slide's annotations as GeoJSON, which QuPath reads. If the server allows it,

@@ -11,12 +11,17 @@ static files the Worker (src/catalog.js), the web shell and the warm-up
     OUT/<dataset>/<page>.json  the slides of one page, with what is known
     OUT/<dataset>/all.tsv      every slide in short, for the page's filters
     OUT/<dataset>/facets.json  the filters' values: [value, slides], most first
+    OUT/<dataset>/scans.json   the scans of the slides' patients that may be
+                               offered: patient -> [[series, kind, name, body
+                               part, images], ...]
     OUT/images/<xx>.json       image id -> [dataset, page, address], by the
                                id's first two digits
 
 Only slides under CC0 or CC BY that are kept in a public bucket are listed
-(docs/view-only.md, "The catalog"). Scans are not: a head scan can show a face. An image id is
-missing here exactly when the site must not serve it.
+(docs/view-only.md, "The catalog"). A head scan can show a face, so only the
+scans in ../scans.tsv are offered (scripts/make-scan-list.py at the top of the
+repository). An image id is missing here exactly when the site must not serve
+it.
 
 Needs Python 3.11 and nothing else.
 """
@@ -30,6 +35,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3] / "catalog"
+SCANS = Path(__file__).resolve().parents[1] / "scans.tsv"
 # Slides per page; a page is also what the viewer's strip shows.
 PAGE = 60
 # Licences that let anyone show the slides with credit.
@@ -72,6 +78,17 @@ def slides(entry):
         if r["role"] == "slide" and r["action"] == "stream":
             outlines = drawn.get((r["case"], r["slide"]))
             yield r | {"uri": r["url"], "marks": "Tumour outlines" if outlines else "", "outlines": outlines}
+
+
+def scans(entry, cases, offered):
+    """The offered scans of the patients in `cases`, by patient, in the
+    table's order: by study date, then as they were taken."""
+    out = {}
+    if entry["source"]["adapter"] == "idc" and offered:
+        for r in read_tsv(ROOT / "tables" / entry["source"]["table"]):
+            if r["series"] in offered and r["case"] in cases:
+                out.setdefault(r["case"], []).append([r["series"], r["modality"], r["slide"], r["organ"], int(r["images"] or 0)])
+    return out
 
 
 def outline_layer(entry):
@@ -145,6 +162,9 @@ def main():
     args = ap.parse_args()
 
     datasets, images, uris = [], {}, []
+    offered = collections.defaultdict(set)
+    for r in read_tsv(SCANS):
+        offered[r["dataset"]].add(r["series"])
     for path in sorted(ROOT.glob("*.toml")):
         entry = tomllib.loads(path.read_text())
         if not entry.get("slides") or not OPEN.fullmatch(entry["licence"]):
@@ -167,25 +187,33 @@ def main():
         layer = outline_layer(entry)
         if layer:
             write(base / "outlines.json", layer)
-        short = ["image\tcase\tslide\tstain\torgan\tmarks"]
+        scanned = scans(entry, {s["case"] for _, s in rows}, offered[entry["id"]])
+        if scanned:
+            write(base / "scans.json", scanned)
+        # The kinds of scan each patient has, CT first.
+        kinds = {case: sorted({x[1] for x in found}) for case, found in scanned.items()}
+        short = ["image\tcase\tslide\tstain\torgan\tmarks\tscans"]
         counts = {f: collections.Counter() for f in ("stain", "organ", "marks")}
+        with_scans = collections.Counter()
         for at in range(0, len(rows), PAGE):
             page = []
             for image, s in rows[at : at + PAGE]:
                 # A slide shared by two datasets belongs to the first.
                 images.setdefault(image, [entry["id"], at // PAGE, s["uri"]])
-                page.append(({"outlines": https(s["outlines"])} if layer and s.get("outlines") else {}) | {
+                has = kinds.get(s["case"], [])
+                with_scans.update(has)
+                page.append(({"outlines": https(s["outlines"])} if layer and s.get("outlines") else {}) | ({"scans": has} if has else {}) | {
                     "image": image,
                     "name": s["slide"] or s["case"] or image,
                     "case": s["case"],
                     "fields": {label: s[f] for f, label in FIELDS.items() if s.get(f)},
                 })
                 uris.append(s["uri"])
-                short.append("\t".join([image, s["case"], s["slide"], s["stain"], s.get("organ", ""), s.get("marks", "")]))
+                short.append("\t".join([image, s["case"], s["slide"], s["stain"], s.get("organ", ""), s.get("marks", ""), ",".join(has)]))
                 for f, c in counts.items():
                     c.update([s[f]] if s.get(f) else [])
             write(base / f"{at // PAGE}.json", page)
-        write(base / "facets.json", {f: c.most_common() for f, c in counts.items()})
+        write(base / "facets.json", {f: c.most_common() for f, c in (counts | {"scans": with_scans}).items()})
         (base / "all.tsv").write_text("\n".join(short) + "\n")
         datasets.append({
             "id": entry["id"],
@@ -199,6 +227,9 @@ def main():
             # What the slides are, and the scans the same patients have.
             "modalities": entry.get("modalities", []),
             "contents": entry.get("contents", []),
+            # Of those scans, the kinds this site offers, and who for.
+            "scans": sorted(with_scans),
+            "scanned": len(scanned),
             "slides": len(rows),
             "pages": (len(rows) + PAGE - 1) // PAGE,
         })

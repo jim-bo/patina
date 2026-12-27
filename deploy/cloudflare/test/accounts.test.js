@@ -21,6 +21,7 @@ const LISTS = {
   "/catalog-data/datasets.json": { datasets: [dataset("one"), dataset("two")] },
   "/catalog-data/images/ab.json": { [SLIDE]: ["one", 0, "s3://open/a.svs"], [OTHER]: ["two", 0, "s3://open/b.svs"] },
   "/catalog-data/one/0.json": [{ image: SLIDE, name: "A", case: "C1", fields: { Stain: "H&E" } }],
+  "/catalog-data/one/scans.json": { C1: [["1".repeat(8) + "-1111-4111-8111-" + "1".repeat(12), "CT", "CHEST", "chest", 90], ["2".repeat(8) + "-1111-4111-8111-" + "1".repeat(12), "MR", "T2", "pelvis", 20]] },
   "/catalog-data/two/0.json": [{ image: OTHER, name: "B", case: "", fields: {} }],
 };
 
@@ -251,6 +252,47 @@ test("a catalog slide is added by its image id, with who to credit", async () =>
     assert.equal((await add(images)).status, status, JSON.stringify(images));
   }
   assert.deepEqual(asked, []);
+});
+
+test("a project takes the scans this site offers, and no others, and lets them go", async () => {
+  const [ct, mr] = LISTS["/catalog-data/one/scans.json"].C1.map(([series]) => series);
+  const other = "3".repeat(8) + "-1111-4111-8111-" + "1".repeat(12);
+  let kept = [];
+  answer = (url, init) => {
+    if (init.method === "GET") return Response.json(kept);
+    kept = init.method === "PUT" ? [JSON.parse(init.body)] : [];
+    return init.method === "PUT" ? Response.json(kept[0]) : new Response(null, { status: 204 });
+  };
+  const change = (what, body) => ask(`/api/v1/projects/mine/scans/${what}`, { cookie: COOKIE, method: "POST", body: JSON.stringify(body) });
+  const keys = () => kept.flatMap((s) => s.scans.map((x) => x.key));
+
+  assert.deepEqual(await (await change("from-catalog", { dataset: "one", scans: [ct, ct] })).json(), { changed: 1, scans: 1 });
+  assert.deepEqual(kept, [{ catalog: "one", title: "ONE", licence: "CC0-1.0", citation: "Someone 2020", scans: [{ key: `idc:${ct}`, case: "C1", name: "CHEST", modality: "CT", images: 90 }] }]);
+  // Beside what is there; again changes nothing.
+  await change("from-catalog", { dataset: "one", scans: [mr] });
+  assert.deepEqual(keys(), [`idc:${ct}`, `idc:${mr}`]);
+  asked = [];
+  assert.equal((await (await change("from-catalog", { dataset: "one", scans: [ct] })).json()).changed, 0);
+  assert.deepEqual(asked.map((a) => a.method), ["GET"]);
+
+  for (const [body, status] of [
+    [{ dataset: "one", scans: [ct, other] }, 404],
+    [{ dataset: "two", scans: [ct] }, 404],
+    [{ dataset: "../one", scans: [ct] }, 404],
+    [{ dataset: "one", scans: [] }, 400],
+    [{ dataset: "one", scans: ["idc:x"] }, 400],
+    [{ scans: [ct] }, 400],
+  ]) assert.equal((await change("from-catalog", body)).status, status, JSON.stringify(body));
+  assert.equal(keys().length, 2);
+  // Nor by the server's own way, which takes any public series.
+  asked = [];
+  assert.equal((await ask("/api/v1/projects/mine/scans/one", { cookie: COOKIE, method: "PUT", body: "{}" })).status, 403);
+  assert.deepEqual(asked, []);
+
+  await change("remove", { dataset: "one", scans: [ct] });
+  assert.deepEqual(keys(), [`idc:${mr}`]);
+  await change("remove", { dataset: "one", scans: [mr] });
+  assert.deepEqual(kept, []);
 });
 
 const XML = `<ASAP_Annotations><Annotations>${[0, 1].map((n) => `<Annotation Name="Annotation ${n}" Type="Polygon" PartOfGroup="Tumor"><Coordinates>${[[0, 0], [9, 0], [9, 9]].map(([x, y], i) => `<Coordinate Order="${i}" X="${x + n}" Y="${y}" />`).join("")}</Coordinates></Annotation>`).join("")}</Annotations></ASAP_Annotations>`;

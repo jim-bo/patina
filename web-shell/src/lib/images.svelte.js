@@ -1,9 +1,9 @@
 // Everything a project holds, scans and slides alike: the lists behind the
 // project page, the viewer's strip, and the button that flips between a
 // patient's CT and H&E. Slides come from the slides API; scans from the
-// project's DICOM archive and from the public studies it was given or, on a
-// view-only site, from the list of public
-// scans it keeps (/radiology/studies.json).
+// project's DICOM archive and from the public studies it was given or, for
+// the examples of a view-only site, from the list of public scans it keeps
+// (/radiology/studies.json).
 //
 // Images are grouped by patient. A slide's patient is its `Case`; a scan's
 // is its Patient ID. A scan also goes with a case-less slide whose name
@@ -11,7 +11,7 @@
 // images share one unnamed group.
 import { api, thumbnail } from "./api.js";
 import { href } from "./router.svelte.js";
-import { publicSite } from "./session.svelte.js";
+import { publicSite, session } from "./session.svelte.js";
 import { ui } from "./shell.svelte.js";
 
 /// What a slide dragged from the strip is called while it is dragged.
@@ -98,6 +98,8 @@ async function publicScansOf(project) {
     set.scans.map((s) => ({
       kind: "scan",
       key: s.key,
+      /// The dataset it is of.
+      of: set.catalog,
       project,
       label: MODALITY[s.modality] ?? (s.modality || "Scan"),
       name: s.name || "Series",
@@ -164,7 +166,9 @@ export async function loadImages(project) {
     const [found, scans] = await Promise.all([
       // The full records: the plain list has only ids and names.
       api(`/projects/${encodeURIComponent(project)}/slides/query`),
-      publicSite()
+      publicSite() && session.own.includes(project)
+        ? publicScansOf(project)
+        : publicSite()
         ? siteStudies().then((all) => all.filter((s) => s.project === project).flatMap(siteScans))
         : Promise.all([archiveScans(project).catch(() => []), publicScansOf(project)]).then((all) => all.flat()),
     ]);

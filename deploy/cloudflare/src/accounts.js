@@ -48,6 +48,14 @@ const NOT_READ = /\/notes\/changes$|\/tiles\/|\/associated\//;
 const FROM_CATALOG = "/slides/from-catalog";
 /** Slides added at once: the server opens each. */
 const AT_ONCE = 20;
+/** Scans of the same patients: `scans/from-catalog` adds, `scans/remove`
+ * takes out. The server's own way to set a project's scans takes any public
+ * series, so it is not in CHANGES: this site offers only some
+ * (docs/view-only.md, "Scans of the catalog's patients"). */
+const SCANS = /^\/scans\/(from-catalog|remove)$/;
+/** Scans in one request, and of one dataset in one project. */
+const SCANS_AT_ONCE = 500;
+const MOST_SCANS = 2000;
 const SIGNING_IN = /^\/api\/v1\/auth\/oidc\/(callback|[A-Za-z0-9_-]+\/authorize)$/;
 const ABOUT_ME = /^\/api\/v1\/(me|home|my-work|terms|terms\/accept)$/;
 /** Which cell detectors there are and how much the person may run them, and
@@ -185,10 +193,48 @@ async function fromCatalog(request, env, project, site) {
   return Response.json(done, { headers: { "cache-control": "no-store" } });
 }
 
+/** `POST /projects/ID/scans/from-catalog {dataset, scans: [series]}` and
+ * `POST /projects/ID/scans/remove {dataset, scans: [series]}`: change which
+ * scans of a catalog dataset a project has. They stay where they are
+ * published. Answers how many came or went. */
+async function changeScans(request, env, project, what, site) {
+  const { dataset, scans } = await request.json().catch(() => ({}));
+  if (typeof dataset !== "string" || !Array.isArray(scans) || !scans.length || scans.length > SCANS_AT_ONCE || !scans.every((s) => /^[0-9a-f-]{36}$/.test(s))) {
+    return problem(400, "bad_request", `takes a dataset and 1 to ${SCANS_AT_ONCE} scans of it`);
+  }
+  const at = `/api/v1/projects/${project}/scans`;
+  const now = await pass(request, env, at, { method: "GET" });
+  if (!now.ok) return now;
+  const old = (await now.json()).find((s) => s.catalog === dataset);
+  const had = old?.scans ?? [];
+  let set = old;
+  let all;
+  if (what === "remove") {
+    const gone = new Set(scans.map((s) => `idc:${s}`));
+    all = had.filter((s) => !gone.has(s.key));
+  } else {
+    const source = await site.catalogScans(dataset);
+    const found = scans.map((s) => source?.scans.get(s));
+    if (!found.every(Boolean)) return problem(404, "not_found", "Only scans that this site offers can be added to a project");
+    const there = new Set(had.map((s) => s.key));
+    all = [...had, ...new Set(found.filter((s) => !there.has(s.key)))];
+    if (all.length > MOST_SCANS) return problem(400, "too_many", `A project takes at most ${MOST_SCANS.toLocaleString("en")} scans of one dataset`);
+    set = source.set;
+  }
+  const changed = Math.abs(all.length - had.length);
+  if (changed) {
+    const to = `${at}/${encodeURIComponent(dataset)}`;
+    const res = await pass(request, env, to, all.length ? { method: "PUT", body: JSON.stringify({ ...set, scans: all }) } : { method: "DELETE", body: "" });
+    if (!res.ok) return res;
+  }
+  return Response.json({ changed, scans: all.length }, { headers: { "cache-control": "no-store" } });
+}
+
 /** The answer to an API request that is about accounts, or null when it is
  * the site's own to answer. `site.published(path)` reads a published JSON
  * answer; `site.isPublic(id)` says whether a project is the site's own;
- * `site.catalogSlide(image)` is what the catalog says of a slide, or null. */
+ * `site.catalogSlide(image)` is what the catalog says of a slide, or null, and
+ * `site.catalogScans(dataset)` which scans of a dataset it offers. */
 export async function accounts(request, env, path, site) {
   if (!accountsOn(env)) return null;
   if (SIGNING_IN.test(path) && request.method === "GET") return pass(request, env);
@@ -201,6 +247,8 @@ export async function accounts(request, env, path, site) {
   const [, id, rest = ""] = path.match(PROJECT) ?? [];
   if (!id || (await site.isPublic(decodeURIComponent(id)))) return null;
   if (rest === FROM_CATALOG && request.method === "POST") return fromCatalog(request, env, id, site);
+  const scans = request.method === "POST" && rest.match(SCANS);
+  if (scans) return changeScans(request, env, id, scans[1], site);
   const allowed = read ? !NOT_READ.test(rest) : CHANGES.some(([methods, what]) => methods.split(" ").includes(request.method) && what.test(rest));
   return allowed ? pass(request, env) : problem(403, "forbidden", "This can't be done on this site");
 }

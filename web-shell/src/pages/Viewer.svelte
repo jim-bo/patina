@@ -98,7 +98,7 @@
     if (key.startsWith("study:")) return { key, series, slice, link, window: wl, open: { project, study: key.slice(6), ...(series ? { series } : {}), ...(slice != null ? { slice } : {}) } };
     const site = await siteScan(key);
     slice ??= site?.slice ?? null;
-    const index = publicSite() ? { index: `/radiology/${key.replace(/^idc:/, "")}.json` } : {};
+    const index = site ? { index: `/radiology/${key.replace(/^idc:/, "")}.json` } : {};
     return { key, slice, link, window: wl ?? (site?.window ? [...site.window] : null), open: { source: key, ...index, ...(slice != null ? { slice } : {}) } };
   }
 

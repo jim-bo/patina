@@ -50,3 +50,16 @@ export const AT_ONCE = 20;
 /// Resolves to the server's account of it, with each slide's new id.
 export const addSlides = (project, images) =>
   api(`/projects/${encodeURIComponent(project)}/slides/from-catalog`, { method: "POST", body: { images } });
+
+/// Scans the site takes in one request.
+const SCANS_AT_ONCE = 500;
+/// Put scans of a catalog dataset (by series id) in a person's project, or
+/// with `out` take them out again. Resolves to how many came or went.
+export async function changeScans(project, dataset, series, out = false) {
+  let n = 0;
+  for (let i = 0; i < series.length; i += SCANS_AT_ONCE) {
+    const r = await api(`/projects/${encodeURIComponent(project)}/scans/${out ? "remove" : "from-catalog"}`, { method: "POST", body: { dataset, scans: series.slice(i, i + SCANS_AT_ONCE) } });
+    n += r.changed;
+  }
+  return n;
+}

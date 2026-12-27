@@ -137,6 +137,8 @@ const list = (path, value) => {
 list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: "Made-up tissue", description: "One generated slide.", homepage: "https://example.org", citation: "doi:10.0/none", licence: "CC-BY-4.0", organs: ["skin"], stains: ["H&E", "IHC"], modalities: ["brightfield", "CT"], contents: ["slides", "scans", "region-annotations"], slides: 1, pages: 1 }] });
 list("made-up/0.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: { Stain: "H&E", Organ: "skin" }, outlines: "https://made-up.s3.amazonaws.com/outlines.xml" }]);
 list("made-up/outlines.json", { prefix: "catalog-made-up-l", classes: { Tumor: { name: "Tumor", color: [200, 0, 0], cell: false, stamp: { published: "Tumor" } } }, properties: { objectType: "annotation", isLocked: true, catalogLayer: "made-up/l", catalogInfo: { title: "Outlines of the publisher", maker: "Someone" }, patina: { author: "Someone", description: "Outlines" } } });
+// Its patient's scans; the lists say so only where they are tried.
+list("made-up/scans.json", { "CASE-1": [["1".repeat(8) + "-1111-4111-8111-111111111111", "CT", "CHEST", "chest", 90], ["2".repeat(8) + "-1111-4111-8111-111111111111", "MR", "AX T2", "pelvis", 24]] });
 // The dataset's bucket, which can be away.
 let bucketAway = false;
 const realFetch = globalThis.fetch;
@@ -849,7 +851,7 @@ try {
       await shot(page, `accounts-empty${tag}`);
 
       // A slide of the catalog, ticked.
-      await page.getByRole("link", { name: "Add slides from the data catalog" }).click();
+      await page.getByRole("link", { name: "Add slides and scans from the data catalog" }).click();
       // The catalog knows which project they came from.
       await page.getByText(`Adding slides to ${mine}.`).waitFor({ timeout: 10000 });
       await page.getByRole("link", { name: /Made-up tissue/ }).click();
@@ -1061,7 +1063,7 @@ try {
       await page.getByLabel("Name of the new project").fill(second);
       await page.getByRole("button", { name: "New project" }).click();
       await page.getByText(/No slides yet/).waitFor({ timeout: 10000 });
-      await page.getByRole("link", { name: "Add slides from the data catalog" }).click();
+      await page.getByRole("link", { name: "Add slides and scans from the data catalog" }).click();
       await page.getByRole("link", { name: /Made-up tissue/ }).click();
       await page.getByRole("checkbox", { name: "Tick MADE-UP-1" }).check();
       // The dataset is away: the slide comes, and the card says what is missing.
@@ -1083,6 +1085,53 @@ try {
       await list.continue();
       await page.unroute(lists);
       await page.locator("a.tile").getByText("MADE-UP-1").waitFor({ timeout: 10000 });
+
+      // Scans of the slide's patient: marked in the list, offered with the
+      // slide, shown beside it, taken out, and put back.
+      const say = (pattern, change) => page.route(pattern, async (route) => {
+        const was = await (await route.fetch()).json().catch(() => null);
+        await route.fulfill({ json: change(was) });
+      });
+      await say("**/catalog-data/datasets.json", (d) => ({ ...d, datasets: d.datasets.map((x) => ({ ...x, scans: ["CT", "MR"], scanned: 1 })) }));
+      await say("**/catalog-data/made-up/0.json", (l) => l.map((x) => ({ ...x, scans: ["CT", "MR"] })));
+      await say("**/catalog-data/made-up/facets.json", (f) => ({ ...f, scans: [["CT", 1], ["MR", 1]] }));
+      await page.evaluate((id) => sessionStorage.setItem("patina.filling", id), secondId);
+      await page.goto(`${siteOrigin}/app/#/catalog/made-up`);
+      await page.reload();
+      await page.getByText("Patient has CT and MRI").waitFor({ timeout: 10000 });
+      if (phone) await page.getByRole("button", { name: "Filters" }).click();
+      await page.getByRole("button", { name: /^MRI/ }).first().waitFor({ timeout: 10000 });
+      if (phone) await page.getByRole("dialog", { name: "Filters" }).getByRole("button", { name: /^Show/ }).click();
+      await page.getByRole("checkbox", { name: "Tick MADE-UP-1" }).check();
+      await page.getByRole("button", { name: `Add to ${second}` }).click();
+      const asks = page.getByRole("dialog", { name: "Add scans of the same patient?" });
+      await asks.getByRole("button", { name: "Add 1 slide", exact: true }).waitFor({ timeout: 10000 });
+      await asks.getByRole("checkbox", { name: /CHEST/ }).check();
+      await asks.getByRole("button", { name: "Add 1 slide and 1 scan" }).waitFor();
+      check(await asks.getByRole("checkbox", { name: "All scans of CASE-1" }).evaluate((e) => e.indeterminate), "a patient with one of two scans ticked looks all or none");
+      await asks.getByRole("button", { name: "Tick all 2" }).click();
+      await fits("the question about scans");
+      await shot(page, `accounts-scans-ask${tag}`);
+      await asks.getByRole("button", { name: "Add 1 slide and 2 scans" }).click();
+      await page.getByText(`Added 2 scans to ${second}. 1 slide already there.`).waitFor({ timeout: 30000 });
+      await page.getByRole("link", { name: "Open the project" }).click();
+      const patient = page.getByRole("region", { name: "CASE-1" });
+      await patient.getByText("CHEST").waitFor({ timeout: 10000 });
+      check(await patient.locator("a.tile").count() === 3, "the slide and its patient's scans are not together");
+      check(/\/scans\//.test(await patient.locator("a.tile.scan").first().getAttribute("href")), "a scan does not lead to the viewer");
+      await patient.getByRole("link", { name: "Open side by side" }).waitFor();
+      await fits("a project with scans");
+      await shot(page, `accounts-scans${tag}`);
+      await patient.getByRole("checkbox", { name: "Tick CHEST" }).check();
+      await page.getByText("1 scan ticked").waitFor();
+      await page.getByRole("button", { name: "Remove from project" }).click();
+      await patient.getByText("CHEST").waitFor({ state: "detached", timeout: 10000 });
+      check(await patient.locator("a.tile").count() === 2, "more than the ticked scan went");
+      await page.locator(".said").getByRole("button", { name: "Undo" }).click();
+      await patient.getByText("CHEST").waitFor({ timeout: 10000 });
+      await page.unroute("**/catalog-data/datasets.json");
+      await page.unroute("**/catalog-data/made-up/0.json");
+      await page.unroute("**/catalog-data/made-up/facets.json");
 
       // Home shows it first; then it is deleted.
       await page.goto(`${siteOrigin}/app/#/`);
