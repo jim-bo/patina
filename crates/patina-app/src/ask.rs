@@ -369,6 +369,7 @@ mod tests {
         let undone = [
             "channels.delete-view",
             "channels.save-view",
+            "clinical.remove",
             "edit.delete",
             "multiplex.remove-gate",
             "multiplex.remove-phenotype",

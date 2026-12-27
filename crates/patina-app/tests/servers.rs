@@ -1376,15 +1376,37 @@ fn project_changes_on_a_server_can_be_undone() {
                 of.map(|x| json!([x["name"], x["slide_count"]])).collect()
             };
             let tags = count(run(h, "project.tags", json!({})));
-            json!([slides, tags, count(run(h, "project.datasets", json!({})))])
+            let clinical = run(h, "clinical.tables", json!({}));
+            let clinical: Vec<_> = clinical
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| t["columns"].clone())
+                .collect();
+            json!([
+                slides,
+                tags,
+                count(run(h, "project.datasets", json!({}))),
+                clinical
+            ])
         };
         let one = json!(["Demo slide"]);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("clinical.csv");
+        std::fs::write(&file, "id,Age\nP1,61\n").unwrap();
+        let age = json!([{ "source": "Age", "field": "age" }]);
         let steps = [
             ("project.tag", json!({ "slides": one, "add": ["Rescan"] })),
             (
                 "project.set-metadata",
-                json!({ "slides": one, "pairs": { "stain": "H&E" } }),
+                json!({ "slides": one, "pairs": { "Case": "P1" } }),
             ),
+            ("clinical.import", json!({ "path": file })),
+            (
+                "clinical.map",
+                json!({ "table": "clinical.csv", "columns": age }),
+            ),
+            ("clinical.remove", json!({ "table": "clinical.csv" })),
             (
                 "project.create-dataset",
                 json!({ "name": "Batch 1", "slides": one }),

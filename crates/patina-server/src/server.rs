@@ -20,6 +20,7 @@ use axum::response::{AppendHeaders, IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use base64::Engine as _;
+use patina_core::clinical::Table;
 use patina_core::project::{
     AnnotationSet, Dataset, DisplaySettings, NewSlide, ProjectInfo, ProjectStore, Restored, Slide,
     SlideQuery, SlideRef, SlideUpdate, Tag, TrashEntry,
@@ -3398,6 +3399,79 @@ pub(crate) async fn replace_metadata_source(
     Ok(StatusCode::NO_CONTENT)
 }
 
+// ---- patient and sample data ----
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/clinical",
+    tag = "clinical",
+    summary = "A project's tables of patients and samples",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 200, body = Vec<Table>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn list_clinical(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+) -> ApiResult<Json<Vec<Table>>> {
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    Ok(Json(h.store.list_clinical(&p_id(&h)).await?))
+}
+
+/// A table holds many people's records at once, so it needs the Organise
+/// right.
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{p}/clinical/{id}",
+    tag = "clinical",
+    summary = "Add a table of patients or samples, or replace the one with this id",
+    params(("p" = String, Path, description = "Project id"), ("id" = String, Path, description = "Table id")),
+    request_body = Table,
+    responses((status = 200, body = Table), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn save_clinical(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, id)): UrlPath<(String, String)>,
+    Json(t): Json<Table>,
+) -> ApiResult<Json<Table>> {
+    if t.id != id {
+        return Err(ApiError::bad("the table has another id"));
+    }
+    t.check().map_err(ApiError::bad)?;
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let stored = h.store.save_clinical(&p_id(&h), &t).await?;
+    st.audit(
+        &c.user,
+        "clinical_save",
+        Some(&p),
+        Some(&id),
+        json!({ "rows": stored.rows.len(), "columns": stored.columns.len() }),
+    )
+    .await;
+    Ok(Json(stored))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/projects/{p}/clinical/{id}",
+    tag = "clinical",
+    summary = "Remove a table of patients or samples",
+    params(("p" = String, Path, description = "Project id"), ("id" = String, Path, description = "Table id")),
+    responses((status = 204, description = "Done"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn delete_clinical(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, id)): UrlPath<(String, String)>,
+) -> ApiResult<StatusCode> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    h.store.delete_clinical(&p_id(&h), &id).await?;
+    st.audit(&c.user, "clinical_remove", Some(&p), Some(&id), Value::Null)
+        .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 // ---- display settings, thumbnails, trash, relink ----
 
 #[utoipa::path(
@@ -4753,6 +4827,28 @@ pub fn api(server: Arc<Server>) -> Router {
         .route(
             &format!("{project}/metadata/sources/{{source}}"),
             put(replace_metadata_source),
+        )
+        .route(&format!("{project}/clinical"), get(list_clinical))
+        .route(
+            &format!("{project}/clinical/{{id}}"),
+            put(save_clinical).delete(delete_clinical),
+        )
+        .route("/api/v1/patient-fields", get(crate::clinical::fields))
+        .route(
+            &format!("{project}/patient-data"),
+            get(crate::clinical::overview),
+        )
+        .route(
+            &format!("{project}/patient-data/find"),
+            post(crate::clinical::find),
+        )
+        .route(
+            &format!("{project}/patient-data/import"),
+            post(crate::clinical::import),
+        )
+        .route(
+            &format!("{project}/patient-data/published"),
+            post(crate::clinical::add_published),
         )
         .route(&format!("{project}/display"), put(save_display))
         .route(&format!("{project}/trash"), get(list_trash))

@@ -1,6 +1,7 @@
 //! The trash: what [`LocalStore`] keeps of what is removed, and putting it
 //! back.
 
+use patina_core::clinical::Table;
 use patina_core::project::{
     AnnotationSet, CheckPoints, Dataset, Details, DisplaySettings, ProjectId, ProjectInfo,
     RegistrationRecord, Restored, Slide, SlideFiles, Tag, TrashedPhi, TrashedSlide,
@@ -11,7 +12,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::{
-    LocalStore, Within, count_classes, dataset_row, db, now, parse_id, set_pairs, tally_of,
+    LocalStore, Within, count_classes, dataset_row, db, now, parse_id, put_clinical, set_pairs,
+    tally_of,
 };
 
 /// The larger parts of a removed slide, beside its entry in the trash.
@@ -390,6 +392,10 @@ impl LocalStore {
                     link(c, id, s, &d.details)?;
                 }
             }
+        }
+        // Entries of older versions have none.
+        for t in part::<Vec<Table>>(&e.payload, "clinical").unwrap_or_default() {
+            put_clinical(c, p, &t).map_err(db)?;
         }
         out.id = info.id;
         Ok(())

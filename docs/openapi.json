@@ -13618,6 +13618,559 @@
         }
       }
     },
+    "/api/v1/projects/{p}/clinical": {
+      "get": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "A project's tables of patients and samples",
+        "operationId": "list_clinical",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Table"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/clinical/{id}": {
+      "put": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Add a table of patients or samples, or replace the one with this id",
+        "operationId": "save_clinical",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Table id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Table"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Table"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Remove a table of patients or samples",
+        "operationId": "delete_clinical",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Table id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/patient-fields": {
+      "get": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "The shared fields of patients and samples, with their units, values and codes",
+        "operationId": "fields",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/patient-data": {
+      "get": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "What patient data a project has, and which studies lack it",
+        "operationId": "overview",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/patient-data/find": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Find patients by the shared fields",
+        "operationId": "find",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Find"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/patient-data/import": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Import a table of patients or samples given as text",
+        "operationId": "import",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Import"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/patient-data/published": {
+      "post": {
+        "tags": [
+          "clinical"
+        ],
+        "summary": "Add the tables that the project's public studies published",
+        "operationId": "add_published",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPublished"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/display": {
       "put": {
         "tags": [
@@ -15991,6 +16544,23 @@
           }
         }
       },
+      "AddPublished": {
+        "type": "object",
+        "description": "Which published tables to add.",
+        "properties": {
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Table ids; all there are for the project when left out."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Only say what each would add."
+          }
+        }
+      },
       "AiConnection": {
         "type": "object",
         "description": "An approved AI connection.",
@@ -17010,6 +17580,47 @@
           "identified"
         ]
       },
+      "Column": {
+        "type": "object",
+        "description": "Which shared field a published column gives, and what its values mean.",
+        "required": [
+          "source",
+          "field"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The column's name, exactly as published."
+          },
+          "field": {
+            "type": "string",
+            "description": "The id of the shared field."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What has to be known to compare the value: `pathologic`,\n`at diagnosis`, the grading system."
+          },
+          "values": {
+            "type": "object",
+            "description": "Published values and what they mean: a choice's id, or empty for \"not\nstated\". `*` is every value not named.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "scale": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "What to multiply a number by to get the field's unit."
+          }
+        },
+        "additionalProperties": false
+      },
       "Contrast": {
         "type": "string",
         "description": "How multichannel intensities become brightness.",
@@ -17385,6 +17996,31 @@
           },
           "dir": {
             "type": "boolean"
+          }
+        }
+      },
+      "Find": {
+        "type": "object",
+        "description": "Which patients to find.",
+        "properties": {
+          "where": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Conditions on shared fields (`key`, `op`, `value`); all must hold."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many to return (default 50).",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -17909,6 +18545,69 @@
           }
         }
       },
+      "Import": {
+        "type": "object",
+        "description": "A table to import.",
+        "required": [
+          "text",
+          "name"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The table as text, with one row for each patient or sample: CSV, TSV\nor a cBioPortal clinical file."
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call it. The same name again replaces it."
+          },
+          "patient": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The column that names the patient; by default the one with the most\ncases of the project."
+          },
+          "sample": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The column that names the sample, in a table of samples."
+          },
+          "study": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Catalog datasets: the table is only about slides loaded from these."
+          },
+          "columns": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object"
+            },
+            "description": "Which columns give a shared field."
+          },
+          "page": {
+            "type": "string",
+            "description": "Where it was published, on what terms, and what to cite."
+          },
+          "licence": {
+            "type": "string"
+          },
+          "citation": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Only say what would be imported."
+          }
+        }
+      },
       "ImportBody": {
         "type": "object",
         "description": "What to pull from IDC: whole studies, single series, or both.",
@@ -18184,6 +18883,14 @@
             "type": "string"
           }
         }
+      },
+      "Level": {
+        "type": "string",
+        "description": "What a table's rows are about.",
+        "enum": [
+          "patient",
+          "sample"
+        ]
       },
       "LevelInfo": {
         "type": "object",
@@ -18884,6 +19591,29 @@
           }
         }
       },
+      "Origin": {
+        "type": "object",
+        "description": "Where a table comes from and on what terms.",
+        "required": [
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The file or service it was read from."
+          },
+          "page": {
+            "type": "string",
+            "description": "The publisher's page about it."
+          },
+          "licence": {
+            "type": "string"
+          },
+          "citation": {
+            "type": "string"
+          }
+        }
+      },
       "PartDone": {
         "type": "object",
         "required": [
@@ -19296,6 +20026,19 @@
           }
         ],
         "description": "What a question asks for."
+      },
+      "Reach": {
+        "type": "object",
+        "description": "Which slides a table is about. Without a dataset, every slide.",
+        "properties": {
+          "catalog": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slides loaded from these catalog datasets."
+          }
+        }
       },
       "Read": {
         "type": "object",
@@ -19935,6 +20678,29 @@
           "review",
           "second_check"
         ]
+      },
+      "Row": {
+        "type": "object",
+        "required": [
+          "patient",
+          "values"
+        ],
+        "properties": {
+          "patient": {
+            "type": "string"
+          },
+          "sample": {
+            "type": "string",
+            "description": "Empty in a table of patients."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One for each of the table's headers."
+          }
+        }
       },
       "RunBody": {
         "type": "object",
@@ -21050,6 +21816,63 @@
           }
         }
       },
+      "Table": {
+        "type": "object",
+        "description": "A table of patients or samples in a project.",
+        "required": [
+          "id",
+          "name",
+          "headers",
+          "rows"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The same table imported again has the same id and replaces it."
+          },
+          "name": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "reach": {
+            "$ref": "#/components/schemas/Reach"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The published columns, without those that name the patient and sample."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Row"
+            }
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Column"
+            },
+            "description": "The columns that give a shared field. A copy: a newer mapping in a\nnewer Patina changes nothing until the table is imported again."
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
       "Tag": {
         "type": "object",
         "description": "A project-wide label.",
@@ -21732,6 +22555,10 @@
     {
       "name": "metadata",
       "description": "Key-values on slides"
+    },
+    {
+      "name": "clinical",
+      "description": "Tables of patients and samples"
     },
     {
       "name": "phi",

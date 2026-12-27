@@ -1155,6 +1155,46 @@ async fn a_removed_slide_comes_back_whole(all: Contents) {
     }
 }
 
+/// A table of `rows` patients, each with a value.
+fn patients(id: &str, rows: usize) -> patina_core::clinical::Table {
+    serde_json::from_value(serde_json::json!({
+        "id": id, "name": id, "headers": ["Age", "Note"],
+        "rows": (0..rows)
+            .map(|i| serde_json::json!({ "patient": format!("P{i}"), "values": [i.to_string(), "x".repeat(60)] }))
+            .collect::<Vec<_>>(),
+        "columns": [{ "source": "Age", "field": "age" }],
+    }))
+    .unwrap()
+}
+
+async fn patient_tables_are_kept_whole(all: Contents) {
+    let (p, alice, bob) = shared(&all).await;
+    // Larger than one document may be.
+    let large = alice
+        .save_clinical(&p, &patients("file:a", 6000))
+        .await
+        .unwrap();
+    alice.save_clinical(&p, &patients("b", 2)).await.unwrap();
+    assert_eq!(large.created_by, "alice");
+    let seen = bob.list_clinical(&p).await.unwrap();
+    assert_eq!(seen[0], large);
+    assert_eq!(seen[1].id, "b");
+
+    // Replaced: it stays Alice's, and in its place.
+    let less = bob.save_clinical(&p, &patients("file:a", 3)).await.unwrap();
+    assert_eq!((&*less.created_by, less.rows.len()), ("alice", 3));
+    assert_eq!(less.created_at, large.created_at);
+    assert_eq!(alice.list_clinical(&p).await.unwrap()[0], less);
+
+    let mut wrong = patients("c", 1);
+    wrong.rows[0].values.pop();
+    assert!(alice.save_clinical(&p, &wrong).await.is_err());
+
+    bob.delete_clinical(&p, "file:a").await.unwrap();
+    assert!(bob.delete_clinical(&p, "file:a").await.is_err());
+    assert_eq!(alice.list_clinical(&p).await.unwrap().len(), 1);
+}
+
 async fn a_deleted_dataset_or_tag_comes_back(all: Contents) {
     let (p, alice, bob) = shared(&all).await;
     let a = alice.add_slide(&p, slide("a")).await.unwrap();
@@ -2156,6 +2196,7 @@ macro_rules! every_projects_contents_must {
             a_removed_slide_goes_to_the_trash_with_its_annotations,
             a_removed_slide_comes_back_whole,
             a_deleted_dataset_or_tag_comes_back,
+            patient_tables_are_kept_whole,
             a_slide_added_again_loses_nothing_to_the_trash,
             a_file_is_one_slide_wherever_it_moves,
             a_slides_own_fields_are_changed,

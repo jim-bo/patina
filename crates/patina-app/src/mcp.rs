@@ -62,6 +62,9 @@ The person's screen is theirs: unless they turned Follow on, a call that opens a
 puts a card on their screen and waits up to 50 seconds for their answer, so tell your user to look at Patina. \
 A reply with moved: false means their slide, view and place stayed as they were, \
 so don't go on as if yours had opened. \
+Slides are worth more with their patients' data (age, stage, grade, follow-up): project_info and catalog_add_to_project \
+list the studies that have none under patient_data_missing, with the next step for each. Offer it to the person once, \
+and do it with clinical_add_published or clinical_import. \
 What can't be undone (writing a file, clearing cells, deleting a registration, a figure's panel or a classifier) \
 asks on the same card every time, Follow on or off; done: false in the reply means the person said no or didn't answer, and nothing was done. \
 Whatever else you change shows on their screen, with Undo where there is one.";
@@ -141,6 +144,8 @@ pub const DESKTOP_ONLY: &[&str] = &[
     "project.open",
     "project.recent",
     "project.import-csv",
+    "clinical.import",
+    "clinical.add-published",
     "project.relink",
     "analysis.download-models",
     "analysis.download-status",

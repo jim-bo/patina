@@ -1,0 +1,137 @@
+# Checked 2026-12-26 against the file.
+schema = 1
+id = "surgen-sr386"
+name = "SurGen SR386: primary colorectal cancer"
+datasets = ["surgen"]
+format = "csv"
+url = "https://ftp.ebi.ac.uk/biostudies/fire/S-BIAD/285/S-BIAD1285/Files/SR386_labels_v02.csv"
+page = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD1285"
+licence = "CC-BY-4.0"
+licence_seen = "The study's licence on the page, which covers its files, 2026-12-26"
+citation = "Myles et al. 2025, https://doi.org/10.1093/gigascience/giaf086"
+patient = "case_id"
+before = "SR386_T"
+notes = [
+    "The staging edition is not stated.",
+    "A stage after treatment (ypT, ypN) is marked as such.",
+    "A dash for treatment before surgery means that it is not stated, not that there was none.",
+    "Days are given only for those who died, so they can't be used alone for survival.",
+]
+
+[[columns]]
+source = "age_at_diagnosis"
+field = "age"
+detail = "at diagnosis"
+
+[[columns]]
+source = "sex"
+field = "sex"
+
+[[columns]]
+source = "tumour_type"
+field = "diagnosis"
+values = { "A/C" = "Adenocarcinoma" }
+
+[[columns]]
+source = "site_of_tumour"
+field = "site"
+
+[[columns]]
+source = "stage_subgroup"
+field = "stage"
+detail = "pathologic"
+
+[[columns]]
+source = "stage"
+field = "stage"
+detail = "pathologic"
+
+[[columns]]
+source = "pT"
+field = "t"
+detail = "pathologic"
+
+[[columns]]
+source = "pN"
+field = "n"
+detail = "pathologic"
+
+[[columns]]
+source = "pM"
+field = "m"
+detail = "pathologic"
+
+[[columns]]
+source = "differentiation"
+field = "grade"
+detail = "differentiation"
+values = { "Well" = "1", "Mod" = "2", "Poor" = "3" }
+
+[[columns]]
+source = "pre-op_radio"
+field = "prior-treatment"
+detail = "radiation therapy"
+values = { "Y" = "yes", "N" = "no", "-" = "", "Not specifed" = "" }
+
+[[columns]]
+source = "pre-op_chemo"
+field = "prior-treatment"
+detail = "chemotherapy"
+values = { "Y" = "yes", "N" = "no", "-" = "", "Not specifed" = "" }
+
+[[columns]]
+source = "died_within_5_years"
+field = "vital-status"
+detail = "at 5 years"
+values = { "0" = "alive", "1" = "dead" }
+
+[[columns]]
+source = "days_till_death"
+field = "survival-days"
+detail = "to death"
+values = { "Alive" = "" }
+
+[[columns]]
+source = "mmr_ihc"
+field = "mmr"
+values = { "NO LOSS" = "proficient", "MLH1, PMS2 LOSS" = "deficient", "PMS2 LOSS" = "deficient" }
+
+[[columns]]
+source = "kras_ex_2"
+field = "kras"
+detail = "exon 2"
+values = { "WT" = "wild-type", "FAIL" = "", "*" = "mutated" }
+
+[[columns]]
+source = "kras_ex_3"
+field = "kras"
+detail = "exon 3"
+values = { "WT" = "wild-type", "FAIL" = "", "*" = "mutated" }
+
+[[columns]]
+source = "kras_codon_117"
+field = "kras"
+detail = "codon 117"
+values = { "WT" = "wild-type", "FAIL" = "", "*" = "mutated" }
+
+[[columns]]
+source = "nras_ex_2"
+field = "nras"
+detail = "exon 2"
+values = { "WT" = "wild-type", "FAIL" = "", "*" = "mutated" }
+
+[[columns]]
+source = "nras_ex_3"
+field = "nras"
+detail = "exon 3"
+values = { "WT" = "wild-type", "FAIL" = "", "*" = "mutated" }
+
+[[columns]]
+source = "braf_mutant_status"
+field = "braf"
+values = { "WT" = "wild-type", "FAIL" = "", "*" = "mutated" }
+
+[[columns]]
+source = "primary_metastatic"
+field = "sample-type"
+values = { "P" = "primary" }

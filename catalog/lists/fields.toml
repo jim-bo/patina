@@ -1,0 +1,321 @@
+# The shared fields of patient and sample data: what a column of a study's own
+# table is compared as, whichever study it comes from.
+#
+# `id` is fixed for good: stored tables point to it. `kind` is `number` (in
+# `unit`, between `min` and `max`), `choice` (one of `choices`) or `text`,
+# which is shown but not made comparable. A choice `within` another is a part
+# of it: a search for Stage III finds IIIA too. Where several columns of one
+# table give the field, such as one for each exon, the value named by `any`
+# wins; otherwise the first column that has a value does. `columns` and `also` are other
+# spellings, in small letters with everything but letters and digits as one
+# space; Patina suggests a field for a column with such a name.
+#
+# Codes are from the NCI Thesaurus, 26.12b, read on 2026-12-26. No pathologist
+# or radiologist has checked this list.
+#
+# The format is described in docs/reference/clinical.md.
+schema = 1
+
+[[fields]]
+id = "age"
+label = "Age"
+kind = "number"
+about = "Age in years. The detail says at which event, such as diagnosis."
+unit = "years"
+min = 0
+max = 120
+code = "C25150"
+columns = ["age", "age at diagnosis", "diagnosis age", "age years", "patient age", "age at index", "age at surgery"]
+
+[[fields]]
+id = "sex"
+label = "Sex"
+kind = "choice"
+about = "Sex as the study recorded it."
+code = "C28421"
+columns = ["sex", "gender", "sex at birth", "patient sex"]
+choices = [
+    { id = "female", label = "Female", code = "C16576", also = ["f", "woman"] },
+    { id = "male", label = "Male", code = "C20197", also = ["m", "man"] },
+    { id = "other", label = "Other", also = ["intersex"] },
+]
+
+[[fields]]
+id = "diagnosis"
+label = "Diagnosis"
+kind = "text"
+about = "The histologic type, in the words of the study."
+code = "C61478"
+columns = ["diagnosis", "histology", "histologic type", "histological type", "primary diagnosis", "cancer type detailed", "tumor type", "tumour type"]
+
+[[fields]]
+id = "site"
+label = "Primary site"
+kind = "text"
+about = "The organ or part of it where the tumor started."
+code = "C158874"
+columns = ["primary site", "tumor site", "tumour site", "site of tumour", "site of tumor", "primary tumor site"]
+
+[[fields]]
+id = "stage"
+label = "Stage group"
+kind = "choice"
+about = "The overall stage. Compare only stages with the same basis and system, which the detail gives where the study says."
+code = "C28108"
+columns = ["stage", "overall stage", "tumor stage", "ajcc stage", "ajcc pathologic tumor stage", "ajcc pathologic stage", "pathologic stage", "clinical stage", "stage group"]
+choices = [
+    { id = "0", label = "Stage 0", code = "C28051", also = ["stage 0"] },
+    { id = "I", label = "Stage I", code = "C27966", also = ["stage i", "1", "stage 1"] },
+    { id = "IA", label = "Stage IA", within = "I", also = ["stage ia", "1a"] },
+    { id = "IB", label = "Stage IB", within = "I", also = ["stage ib", "1b"] },
+    { id = "IC", label = "Stage IC", within = "I", also = ["stage ic", "1c"] },
+    { id = "IS", label = "Stage IS", within = "I", also = ["stage is"] },
+    { id = "II", label = "Stage II", code = "C28054", also = ["stage ii", "2", "stage 2"] },
+    { id = "IIA", label = "Stage IIA", within = "II", also = ["stage iia", "2a"] },
+    { id = "IIB", label = "Stage IIB", within = "II", also = ["stage iib", "2b"] },
+    { id = "IIC", label = "Stage IIC", within = "II", also = ["stage iic", "2c"] },
+    { id = "III", label = "Stage III", code = "C27970", also = ["stage iii", "3", "stage 3"] },
+    { id = "IIIA", label = "Stage IIIA", within = "III", also = ["stage iiia", "3a"] },
+    { id = "IIIB", label = "Stage IIIB", within = "III", also = ["stage iiib", "3b"] },
+    { id = "IIIC", label = "Stage IIIC", within = "III", also = ["stage iiic", "3c"] },
+    { id = "IV", label = "Stage IV", code = "C27971", also = ["stage iv", "4", "stage 4"] },
+    { id = "IVA", label = "Stage IVA", within = "IV", also = ["stage iva", "4a"] },
+    { id = "IVB", label = "Stage IVB", within = "IV", also = ["stage ivb", "4b"] },
+    { id = "IVC", label = "Stage IVC", within = "IV", also = ["stage ivc", "4c"] },
+]
+
+[[fields]]
+id = "t"
+label = "T category"
+kind = "choice"
+about = "Size or extent of the primary tumor. The detail says clinical (c), pathologic (p) or pathologic after treatment (yp)."
+columns = ["t", "t stage", "ajcc pathologic t", "path t stage", "clinical t stage", "pt", "ct", "tumor stage t"]
+choices = [
+    { id = "T0", label = "T0", code = "C48719" },
+    { id = "Tis", label = "Tis", code = "C48738" },
+    { id = "T1", label = "T1", code = "C48720" },
+    { id = "T2", label = "T2", code = "C48724" },
+    { id = "T3", label = "T3", code = "C48728" },
+    { id = "T4", label = "T4", code = "C48732" },
+    { id = "TX", label = "TX", code = "C48737" },
+]
+
+[[fields]]
+id = "n"
+label = "N category"
+kind = "choice"
+about = "Spread to regional lymph nodes. The detail says clinical, pathologic or pathologic after treatment."
+columns = ["n", "n stage", "ajcc pathologic n", "path n stage", "clinical n stage", "pn", "cn"]
+choices = [
+    { id = "N0", label = "N0", code = "C48705" },
+    { id = "N1", label = "N1", code = "C48706" },
+    { id = "N2", label = "N2", code = "C48786" },
+    { id = "N3", label = "N3", code = "C48714" },
+    { id = "NX", label = "NX", code = "C48718" },
+]
+
+[[fields]]
+id = "m"
+label = "M category"
+kind = "choice"
+about = "Distant metastasis. The detail says clinical or pathologic."
+columns = ["m", "m stage", "ajcc pathologic m", "path m stage", "clinical m stage", "pm", "cm"]
+choices = [
+    { id = "M0", label = "M0", code = "C48699" },
+    { id = "M1", label = "M1", code = "C48700" },
+    { id = "MX", label = "MX", code = "C48704" },
+]
+
+[[fields]]
+id = "stage-edition"
+label = "Staging edition"
+kind = "text"
+about = "The edition of the staging system. The same tumor can have another stage in another edition."
+columns = ["ajcc staging edition", "ajcc staging system edition", "staging edition"]
+
+[[fields]]
+id = "grade"
+label = "Grade"
+kind = "choice"
+about = "Histologic grade. The detail names the grading system: grades of different systems do not mean the same."
+columns = ["grade", "tumor grade", "tumour grade", "histologic grade", "neoplasm histologic grade", "nottingham grade", "differentiation"]
+choices = [
+    { id = "1", label = "Grade 1", code = "C28077", also = ["g1", "grade 1", "well differentiated"] },
+    { id = "2", label = "Grade 2", code = "C28078", also = ["g2", "grade 2", "moderately differentiated"] },
+    { id = "3", label = "Grade 3", code = "C28079", also = ["g3", "grade 3", "poorly differentiated"] },
+    { id = "4", label = "Grade 4", code = "C28082", also = ["g4", "grade 4", "undifferentiated"] },
+    { id = "low", label = "Low grade", also = ["low", "low grade"] },
+    { id = "high", label = "High grade", code = "C14158", also = ["high", "high grade"] },
+    { id = "x", label = "Cannot be assessed", also = ["gx"] },
+]
+
+[[fields]]
+id = "prior-treatment"
+any = "yes"
+label = "Treatment before surgery or sampling"
+kind = "choice"
+about = "Treatment given before the tumor was removed or sampled. The detail says which treatment."
+code = "C15665"
+columns = ["prior treatment", "neoadjuvant therapy", "neoadjuvant treatment", "history of neoadjuvant treatment"]
+choices = [
+    { id = "yes", label = "Yes", also = ["y", "true"] },
+    { id = "no", label = "No", also = ["n", "false"] },
+]
+
+[[fields]]
+id = "response"
+label = "Pathologic response"
+kind = "choice"
+about = "What was left of the tumor after treatment before surgery."
+columns = ["pathologic response", "pcr"]
+choices = [
+    { id = "complete", label = "Complete response", code = "C123603", also = ["pcr", "complete response"] },
+    { id = "not-complete", label = "Not a complete response", also = ["non pcr", "residual disease"] },
+]
+
+[[fields]]
+id = "vital-status"
+label = "Vital status"
+kind = "choice"
+about = "Alive or dead at the last contact."
+code = "C25717"
+columns = ["vital status", "os status", "overall survival status", "survival status", "patient s vital status"]
+choices = [
+    { id = "alive", label = "Alive", code = "C37987", also = ["living", "0 living"] },
+    { id = "dead", label = "Dead", code = "C28554", also = ["deceased", "1 deceased"] },
+]
+
+[[fields]]
+id = "survival-days"
+label = "Survival or follow-up time"
+kind = "number"
+about = "Days to death, or to the last contact for those alive. The detail says from which day."
+unit = "days"
+min = 0
+max = 40000
+columns = ["days to death or last contact", "survival days", "overall survival days"]
+
+[[fields]]
+id = "recurrence"
+any = "yes"
+label = "Recurrence or progression"
+kind = "choice"
+about = "Whether the tumor came back or grew."
+columns = ["recurrence", "disease free status", "progression free status", "pfs status", "dfs status"]
+choices = [
+    { id = "yes", label = "Yes", also = ["y", "1 recurred progressed", "recurred progressed", "1 progression", "progression", "recurred"] },
+    { id = "no", label = "No", also = ["n", "0 diseasefree", "diseasefree", "disease free", "0 censored", "censored"] },
+]
+
+[[fields]]
+id = "er"
+label = "Estrogen receptor"
+kind = "choice"
+about = "Estrogen receptor status."
+columns = ["er", "er status", "er status by ihc", "estrogen receptor"]
+choices = [
+    { id = "positive", label = "Positive", code = "C15492", also = ["pos", "p"] },
+    { id = "negative", label = "Negative", code = "C15493", also = ["neg", "n"] },
+]
+
+[[fields]]
+id = "pr"
+label = "Progesterone receptor"
+kind = "choice"
+about = "Progesterone receptor status."
+columns = ["pr", "pr status", "pr status by ihc", "progesterone receptor"]
+choices = [
+    { id = "positive", label = "Positive", code = "C15496", also = ["pos", "p"] },
+    { id = "negative", label = "Negative", code = "C15497", also = ["neg", "n"] },
+]
+
+[[fields]]
+id = "her2"
+label = "HER2"
+kind = "choice"
+about = "HER2 status."
+columns = ["her2", "her2 status", "ihc her2", "her2 ihc status"]
+choices = [
+    { id = "positive", label = "Positive", code = "C68748", also = ["pos", "p"] },
+    { id = "negative", label = "Negative", code = "C68749", also = ["neg", "n"] },
+    { id = "equivocal", label = "Equivocal", also = ["borderline", "indeterminate"] },
+]
+
+[[fields]]
+id = "mmr"
+label = "Mismatch repair"
+kind = "choice"
+about = "Mismatch repair by immunohistochemistry."
+columns = ["mmr", "mmr status", "mismatch repair", "mmr ihc"]
+choices = [
+    { id = "deficient", label = "Deficient", code = "C136712", also = ["dmmr", "loss"] },
+    { id = "proficient", label = "Proficient", code = "C157646", also = ["pmmr", "no loss", "intact"] },
+]
+
+[[fields]]
+id = "msi"
+label = "Microsatellite instability"
+kind = "choice"
+about = "Microsatellite instability by a molecular test."
+columns = ["msi", "msi status"]
+choices = [
+    { id = "high", label = "MSI-high", code = "C36493", also = ["msi h", "msi high", "msih"] },
+    { id = "low", label = "MSI-low", code = "C36494", also = ["msi l", "msi low"] },
+    { id = "stable", label = "Stable", code = "C131459", also = ["mss", "no msi"] },
+]
+
+[[fields]]
+id = "kras"
+any = "mutated"
+label = "KRAS"
+kind = "choice"
+about = "Whether a KRAS mutation was found. The study's own words name the mutation."
+columns = ["kras", "kras status", "kras mutation"]
+choices = [
+    { id = "mutated", label = "Mutated", code = "C41361", also = ["mutant", "mut"] },
+    { id = "wild-type", label = "No mutation found", also = ["wt", "wild type", "no mutation"] },
+]
+
+[[fields]]
+id = "nras"
+any = "mutated"
+label = "NRAS"
+kind = "choice"
+about = "Whether a NRAS mutation was found. The study's own words name the mutation."
+columns = ["nras", "nras status", "nras mutation"]
+choices = [
+    { id = "mutated", label = "Mutated", code = "C41381", also = ["mutant", "mut"] },
+    { id = "wild-type", label = "No mutation found", also = ["wt", "wild type", "no mutation"] },
+]
+
+[[fields]]
+id = "braf"
+any = "mutated"
+label = "BRAF"
+kind = "choice"
+about = "Whether a BRAF mutation was found. The study's own words name the mutation."
+columns = ["braf", "braf status", "braf mutation"]
+choices = [
+    { id = "mutated", label = "Mutated", code = "C40430", also = ["mutant", "mut"] },
+    { id = "wild-type", label = "No mutation found", also = ["wt", "wild type", "no mutation"] },
+]
+
+[[fields]]
+id = "sample-type"
+label = "Sample type"
+kind = "choice"
+about = "What the sample was taken from. A sample of normal tissue has none of the tumor's grade or stage."
+columns = ["sample type", "specimen type", "tissue type"]
+choices = [
+    { id = "primary", label = "Primary tumor", code = "C8509", also = ["primary tumor", "primary tumour", "primary solid tumor"] },
+    { id = "metastasis", label = "Metastasis", code = "C3261", also = ["metastatic", "metastasis"] },
+    { id = "recurrence", label = "Recurrence", code = "C4798", also = ["recurrent tumor", "recurrent solid tumor", "local recurrence"] },
+    { id = "normal", label = "Normal tissue", code = "C162623", also = ["solid tissue normal", "normal", "adjacent normal"] },
+]
+
+[[fields]]
+id = "sample-site"
+label = "Sample site"
+kind = "text"
+about = "The organ or part of it the sample was taken from."
+columns = ["sample site", "specimen site", "metastatic site", "biopsy site"]

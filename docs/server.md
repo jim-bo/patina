@@ -499,6 +499,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET, POST /projects/{p}/datasets`, `PATCH, DELETE .../datasets/{d}`, `POST .../datasets/{d}/link`, `.../unlink` | datasets |
 | `GET /projects/{p}/tags`, `POST .../tags/apply`, `PATCH, DELETE .../tags/{tag}` | tags |
 | `POST /projects/{p}/metadata/set`, `.../remove`, `PUT .../metadata/sources/{source}` | key-value pairs |
+| `GET /projects/{p}/clinical`, `PUT, DELETE .../clinical/{id}` | tables of patients and samples ([format](reference/clinical.md)); changing them needs the right to organise |
 | `GET /projects/{p}/review?tag=`, `POST .../review/start`, `.../review/decide`, `GET .../review/export`, `POST .../review/candidates` | review queues: status, order, decisions, CSV and Redact export, candidate boxes ([review.md](review.md#on-a-patina-server)) |
 | `GET /my-work`, `GET, POST /projects/{p}/workflows`, `GET, PATCH, DELETE .../workflows/{w}`, `POST .../workflows/{w}/assign`, `.../distribute` | review workflows: who reviews which case, and each person's My work ([workflows.md](workflows.md)) |
 | `GET /projects/{p}/trash`, `POST /projects/{p}/trash/{entry}/restore`, `POST /projects/{p}/relink` | trash; put something back; relink moved files (administrators) |

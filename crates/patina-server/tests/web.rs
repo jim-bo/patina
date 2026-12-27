@@ -1463,6 +1463,51 @@ dataset = "{label}"
         "{names}"
     );
 
+    // Its slides have no patient data: the load says so, and what to do.
+    let lacks = &done["result"]["patient_data_missing"][0];
+    assert_eq!(lacks["study"], "demo-set", "{done}");
+    let slides: Vec<String> = list.iter().map(|s| s.id.clone()).collect();
+    for (id, case) in slides.iter().zip(["P1", "P2"]) {
+        let args = json!({"project": p, "slides": [id], "pairs": {"Case": case}});
+        assert!(call(&t, at, "set_metadata", args)["isError"].is_null());
+    }
+    let look = || call(&t, at, "patient_data", json!({"project": p}))["structuredContent"].clone();
+    let next = look()["missing"][0]["next"].as_str().unwrap().to_owned();
+    assert!(next.contains("import_patient_data"), "{next}");
+    let e = call(&t, at, "add_published_patient_data", json!({"project": p}));
+    assert_eq!(e["isError"], true, "{e}");
+    let mut table = json!({
+        "project": p, "name": "Table S1", "study": ["demo-set"],
+        "text": "id,Name,Age\nP1,Ann Smith,61\nP2,Bob Jones,48\nP3,Cy Hill,70\n",
+        "dry_run": true,
+    });
+    let plan = call(&t, at, "import_patient_data", table.clone())["structuredContent"].clone();
+    assert_eq!(plan["matched"], 2, "{plan}");
+    assert_eq!(plan["headers"], json!(["Age"]), "names stay out: {plan}");
+    assert_eq!(plan["suggested"][0]["field"], "age", "{plan}");
+    let warnings = plan["warnings"].to_string();
+    assert!(warnings.contains("licence"), "{warnings}");
+    assert_eq!(look()["tables"], json!([]), "a dry run stores nothing");
+    table["dry_run"] = false.into();
+    table["page"] = "https://example.org/s1".into();
+    table["licence"] = "CC-BY-4.0".into();
+    table["columns"] = json!([{"source": "Age", "field": "age"}]);
+    let r = call(&t, at, "import_patient_data", table);
+    assert!(r["isError"].is_null(), "{r}");
+    let now = look();
+    assert_eq!(now["missing"], json!([]), "{now}");
+    assert_eq!(now["tables"][0]["rows"], 3, "{now}");
+    assert_eq!(now["tables"][0]["origin"]["licence"], "CC-BY-4.0", "{now}");
+    let r = call(
+        &t,
+        at,
+        "find_patients",
+        json!({"project": p, "where": [{"key": "age", "op": ">", "value": "50"}]}),
+    );
+    assert_eq!(r["structuredContent"]["found"], 1, "{r}");
+    let r = call(&t, at, "patient_fields", json!({}));
+    assert!(r["content"].to_string().contains("vital-status"), "{r}");
+
     // Loading again reuses the slides.
     let r = call(
         &t,

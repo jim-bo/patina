@@ -1,0 +1,69 @@
+# Checked 2026-12-26 against the file.
+schema = 1
+id = "surgen-sr1482"
+name = "SurGen SR1482: colorectal biopsies and resections"
+datasets = ["surgen"]
+format = "csv"
+url = "https://ftp.ebi.ac.uk/biostudies/fire/S-BIAD/285/S-BIAD1285/Files/SR1482_labels_v02.csv"
+page = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD1285"
+licence = "CC-BY-4.0"
+licence_seen = "The study's licence on the page, which covers its files, 2026-12-26"
+citation = "Myles et al. 2025, https://doi.org/10.1093/gigascience/giaf086"
+patient = "case_id"
+before = "SR1482_T"
+notes = [
+    "The staging edition is not stated, and most patients have no stage.",
+    "The table does not say at which event the age was taken.",
+]
+
+[[columns]]
+source = "age"
+field = "age"
+
+[[columns]]
+source = "sex"
+field = "sex"
+
+[[columns]]
+source = "tumour_site"
+field = "sample-site"
+
+[[columns]]
+source = "pT"
+field = "t"
+detail = "pathologic"
+
+[[columns]]
+source = "pN"
+field = "n"
+detail = "pathologic"
+
+[[columns]]
+source = "pM"
+field = "m"
+detail = "pathologic"
+
+[[columns]]
+source = "MMR"
+field = "mmr"
+values = { "No Loss" = "proficient", "Not performed" = "", "Loss of MLH1 & PMS2" = "deficient", "Loss of MSH2 & MSH6" = "deficient", "Loss of MLH1 & PMS2. Focal loss of MSH6" = "deficient", "PMS2 Loss" = "deficient" }
+
+[[columns]]
+source = "MSI"
+field = "msi"
+values = { "Not performed" = "", "Insufficient" = "", "Failed" = "" }
+
+[[columns]]
+source = "KRAS"
+field = "kras"
+values = { "No mutation" = "wild-type", "No mutation (codon 117 failed)" = "wild-type", "Not performed" = "", "Insufficient" = "", "Failed" = "", "Fail" = "", "*" = "mutated" }
+
+[[columns]]
+source = "NRAS"
+field = "nras"
+values = { "No mutation" = "wild-type", "Not performed" = "", "Insufficient" = "", "Failed" = "", "Fail" = "", "*" = "mutated" }
+
+[[columns]]
+source = "BRAF"
+field = "braf"
+values = { "No mutation" = "wild-type", "Not performed" = "", "Insufficient" = "", "Failed" = "", "Fail" = "", "*" = "mutated" }
