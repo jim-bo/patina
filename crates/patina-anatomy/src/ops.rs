@@ -51,15 +51,15 @@ pub struct Conv {
 
 /// How a convolution is worked out: `m` voxels at a time in each direction,
 /// from `m + 2`.
-struct Winograd {
-    m: usize,
+pub(crate) struct Winograd {
+    pub m: usize,
     /// Of the map, of the weights and back, one row after another.
-    of_map: &'static [&'static [f32]],
-    of_weight: &'static [[f32; 3]],
-    back: &'static [&'static [f32]],
+    pub of_map: &'static [&'static [f32]],
+    pub of_weight: &'static [[f32; 3]],
+    pub back: &'static [&'static [f32]],
 }
 
-const TWO: Winograd = Winograd {
+pub(crate) const TWO: Winograd = Winograd {
     m: 2,
     of_map: &[
         &[1.0, 0.0, -1.0, 0.0],
@@ -76,7 +76,7 @@ const TWO: Winograd = Winograd {
     back: &[&[1.0, 1.0, 1.0, 0.0], &[0.0, 1.0, -1.0, 1.0]],
 };
 
-const FOUR: Winograd = Winograd {
+pub(crate) const FOUR: Winograd = Winograd {
     m: 4,
     of_map: &[
         &[4.0, 0.0, -5.0, 0.0, 1.0, 0.0],

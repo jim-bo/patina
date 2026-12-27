@@ -22,6 +22,10 @@ rayon = "1"
 pollster.workspace = true
 # New DICOM UIDs.
 getrandom = "0.3"
+# Graphics cards. The app draws with it, so it is there already.
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal"] }
+half = "2"
+log.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

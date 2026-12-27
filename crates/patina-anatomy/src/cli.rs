@@ -10,7 +10,7 @@ use patina_core::analysis::Progress;
 use patina_radiology::{DiskSource, IdcSource, Series, SeriesSource};
 
 use crate::models::{COARSE, FINE, Model};
-use crate::run::{Outlines, STEP, anatomy};
+use crate::run::{Device, Outlines, STEP, anatomy};
 
 const USAGE: &str = "Usage: patina anatomy SCAN --out FILE.dcm [options]
 
@@ -27,11 +27,13 @@ checked them: not for diagnosis.
                 times faster. Small structures come out rough
   --step F      how far each block the network looks at is from the next, as a
                 share of its size (default 0.8). 0.5 takes several times longer
+  --device D    where to work it out: gpu, cpu, or best (the default), which is
+                the graphics card if there is one that can
   --models DIR  where the networks are kept (default: Patina's model folder)
 
 The first run downloads the network from its authors: 205 MB, or 242 MB with
---fast. Outlining runs on this computer's processor, and nothing about the scan
-is sent anywhere. See docs/anatomy.md.";
+--fast. Outlining runs on this computer, and nothing about the scan is sent
+anywhere. See docs/anatomy.md.";
 
 struct Options {
     scan: String,
@@ -39,6 +41,7 @@ struct Options {
     series: Option<String>,
     model: &'static Model,
     step: f64,
+    device: Device,
     models: Option<PathBuf>,
 }
 
@@ -46,13 +49,21 @@ impl Options {
     fn parse(words: &[String]) -> Result<Self, String> {
         let mut words = words.iter().map(String::as_str);
         let (mut scan, mut out, mut series, mut models) = (None, None, None, None);
-        let (mut model, mut step) = (&FINE, STEP);
+        let (mut model, mut step, mut device) = (&FINE, STEP, Device::Best);
         while let Some(word) = words.next() {
             let mut value = || words.next().ok_or(format!("{word} needs a value"));
             match word {
                 "--out" => out = Some(PathBuf::from(value()?)),
                 "--series" => series = Some(value()?.to_owned()),
                 "--models" => models = Some(PathBuf::from(value()?)),
+                "--device" => {
+                    device = match value()? {
+                        "best" => Device::Best,
+                        "cpu" => Device::Processor,
+                        "gpu" => Device::Card,
+                        d => return Err(format!("--device {d}: use best, gpu or cpu")),
+                    }
+                }
                 "--fast" => model = &COARSE,
                 "--step" => {
                     let f = value()?.parse().ok();
@@ -72,6 +83,7 @@ impl Options {
             series,
             model,
             step,
+            device,
             models,
         })
     }
@@ -150,15 +162,18 @@ fn run(o: &Options) -> Result<(), String> {
         crate::scan::Layout::of(&series)?;
         let file = o.model.file(&dir, &default_source(), &progress)?;
         let net = o.model.load(&file)?;
-        anatomy(o.model, &net, &series, &*source, o.step, &progress)
+        anatomy(
+            o.model, &net, &series, &*source, o.step, o.device, &progress,
+        )
     })?;
     let file = outlines.file(o.model, &series, &*source)?;
     std::fs::write(&o.out, file).map_err(|e| format!("{}: {e}", o.out.display()))?;
     print!("{}", listed(&outlines));
     println!(
-        "\n{} structures outlined by {} in {:.0} s, saved as {}. Nobody has checked them.",
+        "\n{} structures outlined by {} on {} in {:.0} s, saved as {}. Nobody has checked them.",
         outlines.found.len(),
         o.model.title,
+        outlines.card.as_deref().unwrap_or("the processor"),
         started.elapsed().as_secs_f64(),
         o.out.display()
     );

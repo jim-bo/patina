@@ -5,6 +5,7 @@ use patina_radiology::label_map::{About, Label, label_map};
 use patina_radiology::{Series, SeriesSource, SlicePixels};
 
 use crate::engine::{Watch, outline};
+use crate::gpu::{Card, OnCard};
 use crate::models::Model;
 use crate::net::Net;
 use crate::scan::Layout;
@@ -25,6 +26,17 @@ pub struct Outlined {
     pub cut_off: bool,
 }
 
+/// What does the arithmetic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Device {
+    /// A graphics card if there is one that can, else the processor.
+    #[default]
+    Best,
+    Processor,
+    /// A graphics card, or an error.
+    Card,
+}
+
 /// The outlines of one series.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Outlines {
@@ -33,6 +45,8 @@ pub struct Outlines {
     /// The number of each pixel's structure, slice after slice of the series
     /// and row after row; 0 for none.
     pub labels: Vec<u8>,
+    /// The name of the graphics card that did it; None for the processor.
+    pub card: Option<String>,
 }
 
 struct Blocks<'a>(&'a Progress);
@@ -57,6 +71,7 @@ pub fn anatomy(
     series: &Series,
     source: &(dyn SeriesSource + Sync),
     step: f64,
+    device: Device,
     progress: &Progress,
 ) -> Result<Outlines, String> {
     let layout = Layout::of(series)?;
@@ -64,8 +79,27 @@ pub fn anatomy(
     let volume = layout.read(series, source, &|n| {
         progress.set_message(format!("Reading: {n} of {slices} slices"));
     })?;
-    let labels = outline(net, &model.plan, volume, step, &Blocks(progress))
-        .ok_or_else(|| CANCELLED.to_owned())?;
+    let watch = Blocks(progress);
+    let on_card = || {
+        let card = Card::open()?;
+        let labels = OnCard::new(&card, net, model.plan.block)?.outline(
+            net,
+            &model.plan,
+            &volume,
+            step,
+            &watch,
+        )?;
+        Ok::<_, String>((labels, Some(card.name.clone())))
+    };
+    let (labels, card) = match device {
+        Device::Processor => None,
+        Device::Card => Some(on_card()?),
+        Device::Best => on_card()
+            .inspect_err(|e| log::info!("outlining on the processor: {e}"))
+            .ok(),
+    }
+    .unwrap_or_else(|| (outline(net, &model.plan, volume, step, &watch), None));
+    let labels = labels.ok_or_else(|| CANCELLED.to_owned())?;
     let labels = layout.back(&labels);
 
     let area = labels.len() / slices;
@@ -94,7 +128,11 @@ pub fn anatomy(
             }
         })
         .collect();
-    Ok(Outlines { found, labels })
+    Ok(Outlines {
+        found,
+        labels,
+        card,
+    })
 }
 
 impl Outlines {
