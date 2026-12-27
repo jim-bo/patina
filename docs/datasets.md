@@ -33,12 +33,12 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [CMB-AML: acute myeloid leukaemia](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_aml) | `cmb-aml` | blood, bone marrow | Giemsa, H&E | 54 | 29 | CT, MRI | 217 GB | CC-BY-4.0 |
 | [CMB-BRCA: breast cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_brca) | `cmb-brca` | breast | H&E | 98 | 937 | CT, MRI, PET | 152 GB | CC-BY-4.0 |
 | [CMB-CRC: colorectal cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_crc) | `cmb-crc` | colon, rectum | H&E | 166 | 2,174 | CT, MRI, PET | 298 GB | CC-BY-4.0 |
-| [CMB-GEC: gastro-oesophageal cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_gec) | `cmb-gec` | esophagus, stomach | H&E, Unstained | 20 | 216 | CT, MRI, PET | 34 GB | CC-BY-4.0 |
-| [CMB-LCA: lung cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_lca) | `cmb-lca` | lung | H&E, IHC | 234 | 2,255 | CT, MRI, PET | 331 GB | CC-BY-4.0 |
+| [CMB-GEC: gastro-oesophageal cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_gec) | `cmb-gec` | esophagus, stomach | H&E | 20 | 216 | CT, MRI, PET | 34 GB | CC-BY-4.0 |
+| [CMB-LCA: lung cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_lca) | `cmb-lca` | lung | H&E | 234 | 2,255 | CT, MRI, PET | 331 GB | CC-BY-4.0 |
 | [CMB-MEL: melanoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_mel) | `cmb-mel` | skin | H&E | 116 | 580 | CT, PET, MRI | 170 GB | CC-BY-4.0 |
-| [CMB-MML: multiple myeloma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_mml) | `cmb-mml` | bone marrow, blood | Giemsa, H&E, Unstained | 529 | 857 | MRI, CT, PET | 2.8 TB | CC-BY-4.0 |
+| [CMB-MML: multiple myeloma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_mml) | `cmb-mml` | bone marrow, blood | Giemsa, H&E | 529 | 857 | MRI, CT, PET | 2.8 TB | CC-BY-4.0 |
 | [CMB-OV: ovarian cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_ov) | `cmb-ov` | ovary | H&E | 53 | 468 | CT, MRI | 119 GB | CC-BY-4.0 |
-| [CMB-PCA: prostate cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_pca) | `cmb-pca` | prostate, lung | H&E, Unstained | 66 | 295 | CT, MRI, PET | 64 GB | CC-BY-4.0 |
+| [CMB-PCA: prostate cancer](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cmb_pca) | `cmb-pca` | prostate, lung | H&E | 66 | 295 | CT, MRI, PET | 64 GB | CC-BY-4.0 |
 | [CPTAC-AML: acute myeloid leukaemia](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_aml) | `cptac-aml` | bone marrow | H&E | 122 | 39 | CT | 425 GB | CC-BY-4.0 |
 | [CPTAC-CCRCC: clear cell renal cell carcinoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_ccrcc) | `cptac-ccrcc` | kidney | H&E | 782 | 787 | CT, MRI | 277 GB | CC-BY-4.0 |
 | [CPTAC-CM: cutaneous melanoma](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=cptac_cm) | `cptac-cm` | skin | H&E | 411 | 230 | CT, MRI, PET | 167 GB | CC-BY-4.0 |

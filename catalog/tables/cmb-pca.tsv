@@ -1,6 +1,6 @@
 # IDC collection cmb_pca, idc-index-data 26.0.0
 series	case	slide	size	modality	dataset	stain	organ	fixative	embedding	objective	mpp	width	height	images
-8556968a-21ce-44ce-85f3-fe24d5a91031	MSB-00030	MSB-00030-01-02	1527726120	Slide		Unstained	prostate	Formalin	Paraffin wax	40	0.25	79679	88541	
+8556968a-21ce-44ce-85f3-fe24d5a91031	MSB-00030	MSB-00030-01-02	1527726120	Slide		H&E	prostate	Formalin	Paraffin wax	40	0.25	79679	88541	
 5e407daa-1063-4960-8d90-3e5517ffe9d3	MSB-00043	MSB-00043-01-02	198663948	Slide		H&E	prostate	Formalin	Paraffin wax	40	0.25	73703	17630	
 4f650853-1727-41a0-91a2-8e1d53176196	MSB-00046	MSB-00046-01-02	194605848	Slide		H&E	prostate	Formalin	Paraffin wax	40	0.25	37848	31079	
 fba679cc-7010-4153-b916-b042b4cc5bdc	MSB-00049	MSB-00049-03-02	344933318	Slide		H&E	prostate	Formalin	Paraffin wax	40	0.25	43823	53866	

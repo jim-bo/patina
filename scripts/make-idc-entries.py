@@ -223,6 +223,17 @@ ORGANS = [
 ]
 SPDX = {"CC BY 3.0": "CC-BY-3.0", "CC BY 4.0": "CC-BY-4.0", "CC BY-NC 3.0": "CC-BY-NC-3.0", "CC BY-NC 4.0": "CC-BY-NC-4.0"}
 CLEAR = ["Ag Immune stain", "Immune stain", "nuclear", "protein", "anti-"]
+# Slides whose published files name a stain the image does not show, by series:
+# each was opened, and shows H&E. One was labelled IHC, four unstained, and one
+# had no stain stated.
+SEEN = {
+    "e51b8425-451c-44bb-9bab-1cfb89b13a55": "H&E",  # cmb_lca MSB-04347-03-03, IHC
+    "48aaeb8a-cbc5-435d-bf1a-da7a64819f8c": "H&E",  # cmb_gec MSB-09006-01-03, unstained
+    "8556968a-21ce-44ce-85f3-fe24d5a91031": "H&E",  # cmb_pca MSB-00030-01-02, unstained
+    "e2bb960b-05b2-4768-8a34-1ad9694bf473": "H&E",  # cmb_mml MSB-00440-01-02, unstained
+    "7699a43c-46f5-4eb8-92bf-ac9b409ecf8e": "H&E",  # cmb_mml MSB-07859-01-02, unstained
+    "e9c7eab8-5a6f-43eb-b7e5-b597592d071f": "H&E",  # cmb_aml MSB-04591-13-02, not stated
+}
 
 
 # Outlines (DICOM SEG) people drew or corrected, on scans the entries hold:
@@ -335,7 +346,7 @@ def stain_of(words, light):
         for c in CLEAR:
             name = name.replace(c, "")
         name = re.sub(r"\s+", " ", name).strip()
-        return f"IHC: {name}" if name and name != "histochemical stain" else "IHC"
+        return f"IHC: {name}" if name and name != "Immunohistochemical stain" else "IHC"
     return words[0]
 
 
@@ -613,7 +624,7 @@ def write(c, name, slides, scans, sizes):
     licence = SPDX[licences.pop()]
     rows, stains, anatomy = [], {}, {}
     for r in slides:
-        stain = stain_of(r[4], r[5])
+        stain = SEEN.get(r[1]) or stain_of(r[4], r[5])
         stains[stain] = stains.get(stain, 0) + 1
         where = clean(r[6]).lower()
         anatomy[where] = anatomy.get(where, 0) + 1

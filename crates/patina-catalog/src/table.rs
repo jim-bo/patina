@@ -243,6 +243,45 @@ mod tests {
         }
     }
 
+    /// Issue 656: the published files give these six slides another stain,
+    /// and the images show H&E.
+    #[test]
+    fn stains_are_what_the_slides_show() {
+        let seen = [
+            ("cmb-lca", "MSB-04347-03-03"),
+            ("cmb-gec", "MSB-09006-01-03"),
+            ("cmb-pca", "MSB-00030-01-02"),
+            ("cmb-mml", "MSB-00440-01-02"),
+            ("cmb-mml", "MSB-07859-01-02"),
+            ("cmb-aml", "MSB-04591-13-02"),
+        ];
+        let entries = crate::builtin();
+        for (id, slide) in seen {
+            let e = entries.iter().find(|e| e.id == id).unwrap();
+            let t = table(e).unwrap().unwrap();
+            let row = t.find("slide", slide).unwrap();
+            assert_eq!(t.get(row, "stain"), "H&E", "{id} {slide}");
+        }
+        for e in entries.iter().filter(|e| e.source.adapter == "idc") {
+            let t = table(e).unwrap().unwrap();
+            let held: Vec<&str> = t.rows.iter().map(|r| t.get(r, "stain")).collect();
+            // "IHC: Immunohistochemical stain" names no marker.
+            assert!(
+                !held.iter().any(|s| s.contains("histochemical stain")),
+                "{}",
+                e.id
+            );
+            // A study is listed under IHC or Unstained only if it has such a slide.
+            for stain in e.stains.iter().filter(|s| *s == "IHC" || *s == "Unstained") {
+                assert!(
+                    held.iter().any(|s| s.split(':').next() == Some(stain)),
+                    "{} has no {stain} slide",
+                    e.id
+                );
+            }
+        }
+    }
+
     #[test]
     fn tables_are_checked() {
         assert!(SlideTable::parse("").is_err());

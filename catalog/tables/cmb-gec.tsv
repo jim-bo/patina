@@ -171,7 +171,7 @@ a500f09b-ec32-499a-8d7d-0b74cebe23f4	MSB-06857	PET MIP	27697320	PET			abdomen			
 af9bd1b7-e3ed-4571-bdd7-ea851ba8e308	MSB-06857	Coronal	57995132	CT			whole body							86
 512312f8-9341-4825-aa8f-140a6e39f8b9	MSB-06857	Sagittal	97015130	CT			whole body							111
 8862f9e8-e24a-410f-98c4-2a546cb4edb4	MSB-08289	MSB-08289-01-02	239116858	Slide		H&E	esophagus	EDTA	Paraffin wax	40	0.25	47807	42934	
-48aaeb8a-cbc5-435d-bf1a-da7a64819f8c	MSB-09006	MSB-09006-01-03	126083292	Slide		Unstained	esophagus	Formalin	Paraffin wax	40	0.25	29879	29147	
+48aaeb8a-cbc5-435d-bf1a-da7a64819f8c	MSB-09006	MSB-09006-01-03	126083292	Slide		H&E	esophagus	Formalin	Paraffin wax	40	0.25	29879	29147	
 398a550d-4864-4fd8-82f7-783eaef09dda	MSB-09006	AX ST	92419748	CT			abdomen							175
 5806942d-ca1f-4c5c-bc1b-0226901a2d6c	MSB-09006	COR	86512314	CT			abdomen							158
 d6c66613-f509-4fbc-a483-53df32434a63	MSB-09006	SAG	107510176	CT			abdomen							183
