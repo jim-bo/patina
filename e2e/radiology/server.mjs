@@ -9,8 +9,10 @@
 // /app/ and pull RAD_STUDY (default below: COVID-19-NY-SBU, 6 CT series,
 // 583 images, 309 MB, CC BY 4.0) from IDC. The first pull downloads IDC's
 // index (78 MB) from Google Cloud Storage; a reused RAD_DATA skips both.
+// RAD_FILES, a folder of .dcm files, is stored instead of pulling (give its
+// Study Instance UID as RAD_STUDY).
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -78,19 +80,36 @@ export async function radiologyServer({ bin = process.env.RAD_SERVER_BIN || "tar
   if (!project) {
     const p = await api("POST", "/projects", { name: "Radiology check", description: "One CT study from the Imaging Data Commons." });
     project = p.id ?? p.info?.id;
-    let job = await api("POST", `/projects/${project}/dicomweb/idc`, { studies: [study] });
-    console.error(`pulling ${study} from IDC: ${job.label}`);
-    while (job.state === "queued" || job.state === "running") {
-      await new Promise((r) => setTimeout(r, 2000));
-      job = await api("GET", `/jobs/${job.id}`);
+    if (process.env.RAD_FILES) await send(url, login.token, project, process.env.RAD_FILES);
+    else {
+      let job = await api("POST", `/projects/${project}/dicomweb/idc`, { studies: [study] });
+      console.error(`pulling ${study} from IDC: ${job.label}`);
+      while (job.state === "queued" || job.state === "running") {
+        await new Promise((r) => setTimeout(r, 2000));
+        job = await api("GET", `/jobs/${job.id}`);
+      }
+      if (job.state !== "done") throw new Error(`IDC pull ${job.state}: ${job.error ?? ""}`);
     }
-    if (job.state !== "done") throw new Error(`IDC pull ${job.state}: ${job.error ?? ""}`);
     // A slide of the same patient, by its name.
     const [found] = await api("GET", `/projects/${project}/dicomweb/studies?StudyInstanceUID=${study}`);
     await api("POST", `/projects/${project}/slides`, { name: `${found["00100020"].Value[0]} H&E`, uri: "patina:demo" });
     writeFileSync(saved, JSON.stringify({ project }));
   }
   return { url, token: login.token, project, study, data, stop: () => server.kill() };
+}
+
+/// Store the DICOM files of a folder in the project's archive.
+async function send(url, token, project, folder) {
+  const parts = [];
+  for (const f of readdirSync(folder).filter((f) => f.endsWith(".dcm"))) {
+    parts.push(Buffer.from("--rad\r\nContent-Type: application/dicom\r\n\r\n"), readFileSync(join(folder, f)), Buffer.from("\r\n"));
+  }
+  const r = await fetch(`${url}/api/v1/projects/${project}/dicomweb/studies`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": 'multipart/related; type="application/dicom"; boundary=rad' },
+    body: Buffer.concat([...parts, Buffer.from("--rad--\r\n")]),
+  });
+  if (!r.ok) throw new Error(`storing ${folder}: ${r.status} ${await r.text()}`);
 }
 
 /// A browser page signed in to the server (with a one-time sign-in link).

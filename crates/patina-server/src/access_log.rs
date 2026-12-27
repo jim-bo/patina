@@ -175,6 +175,8 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         };
     }
     match route {
+        "/api/v1/projects/{p}/anatomy" => log("dicom.search", Nothing),
+        "/api/v1/projects/{p}/anatomy/{study}/{series}" => log("dicom.view", Param("study")),
         "/api/v1/projects/{p}"
         | "/api/v1/projects/{p}/slides"
         | "/api/v1/projects/{p}/slides/query"

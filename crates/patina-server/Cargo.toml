@@ -20,6 +20,9 @@ patina-phi.workspace = true
 patina-catalog.workspace = true
 # Multipanel figures from project slides, built over /mcp.
 patina-figure.workspace = true
+# Outlines of anatomy on the archive's CT series.
+patina-anatomy.workspace = true
+patina-radiology.workspace = true
 # Radiology: the DICOM archive behind /dicomweb, with OpenJPEG so it can
 # decode JPEG 2000 frames for viewers that need it.
 patina-dicom-store = { workspace = true, features = ["c-codecs"] }
@@ -111,7 +114,6 @@ async-trait.workspace = true
 # A fake viewer for the relay tests.
 tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 patina-stats.workspace = true
-patina-radiology.workspace = true
 patina-remote.workspace = true
 pollster.workspace = true
 rcgen = "0.13"

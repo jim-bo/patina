@@ -246,6 +246,10 @@ impl Server {
             log::info!("starting job {} again after the restart", job.id);
             return Some(work);
         }
+        if let Some(work) = self.anatomy_again(job) {
+            log::info!("starting job {} again after the restart", job.id);
+            return Some(work);
+        }
         if spec.kind != "detect" {
             return None;
         }

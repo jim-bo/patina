@@ -229,6 +229,17 @@ fn slide(args: &Value) -> Result<String, String> {
     ))
 }
 
+/// The anatomy on one CT series.
+fn anatomy(args: &Value) -> Result<String, String> {
+    let (study, series) = (text(args, "study")?, text(args, "series")?);
+    Ok(format!(
+        "{}/anatomy/{}/{}",
+        project(args)?,
+        seg(&study),
+        seg(&series)
+    ))
+}
+
 fn strings(args: &Value, key: &str) -> Value {
     match &args[key] {
         Value::Array(a) => Value::Array(a.iter().filter(|v| v.is_string()).cloned().collect()),
@@ -2149,6 +2160,91 @@ const TOOLS: &[Tool] = &[
                 format!("{}/analysis", slide(a)?),
                 body,
             ))
+        },
+    },
+    Tool {
+        name: "outline_anatomy",
+        title: "Outline anatomy on CT",
+        description: "Have a model (TotalSegmentator) outline up to 117 organs, bones, muscles and vessels on CT series of the project's scan archive, in the background: one series, every CT series of a study, or (with neither) of the whole project. Without a series, those outlined before and those under 10 slices are left out. Each series is a job of some minutes: poll job_status, then read anatomy_volumes. The outlines are stored with the scan and replace earlier ones from here. Nobody has checked them: say so whenever you report them. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "study": { "type": "string", "description": "Study Instance UID, from list_anatomy." },
+                    "series": { "type": "string", "description": "Series Instance UID, with its study." },
+                    "fast": { "type": "boolean", "description": "The coarse network: voxels of 3 mm instead of 1.5 mm, much faster, small structures come out rough." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/anatomy", project(a)?),
+                rest(a, &["project"]),
+            ))
+        },
+    },
+    Tool {
+        name: "list_anatomy",
+        title: "List CT series and their anatomy",
+        description: "The CT series in a project's scan archive: study, series, description, slices, whether anatomy is outlined on them (outline_anatomy), and the job if one is under way.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "study": { "type": "string", "description": "Only this Study Instance UID." }
+                }),
+                &["project"],
+            )
+        },
+        read_only: true,
+        to_request: |a| {
+            let mut path = format!("{}/anatomy", project(a)?);
+            if a["study"].is_string() {
+                path += &format!("?study={}", seg(&text(a, "study")?));
+            }
+            Ok(ApiCall::get(path))
+        },
+    },
+    Tool {
+        name: "anatomy_volumes",
+        title: "Volumes of the anatomy on a CT series",
+        description: "The structures a model outlined on a CT series (outline_anatomy), each with its group and volume in mL. The volume is a minimum where reaches_end_of_scan is true. Nobody has checked the outlines: say so when you report a volume, and do not call one normal or abnormal.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "study": { "type": "string", "description": "Study Instance UID." },
+                    "series": { "type": "string", "description": "Series Instance UID of the CT." }
+                }),
+                &["project", "study", "series"],
+            )
+        },
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(anatomy(a)?)),
+    },
+    Tool {
+        name: "remove_anatomy",
+        title: "Remove the anatomy on a CT series",
+        description: "Remove the outlines that outline_anatomy made on a CT series. Outlines that came with the study stay. There is no undo: outline it again to have them back.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "study": { "type": "string", "description": "Study Instance UID." },
+                    "series": { "type": "string", "description": "Series Instance UID of the CT." }
+                }),
+                &["project", "study", "series"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall {
+                method: Method::DELETE,
+                ..ApiCall::get(anatomy(a)?)
+            })
         },
     },
     Tool {

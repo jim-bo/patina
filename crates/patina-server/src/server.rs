@@ -241,6 +241,8 @@ pub struct Server {
     /// Added by code rather than found in the model folders; kept across
     /// rescans.
     pub(crate) extra_detectors: Mutex<Vec<Arc<dyn patina_core::Detector>>>,
+    /// Outlines anatomy in place of the networks, in tests.
+    pub(crate) outliner: std::sync::RwLock<Option<Arc<dyn patina_anatomy::run::Outliner>>>,
     /// Channel statistics of multichannel images, by file, worked out once
     /// (`GET /api/v1/images/{i}/stats`).
     pub(crate) channel_stats: moka::sync::Cache<String, Arc<Vec<patina_core::ChannelStats>>>,
@@ -737,6 +739,7 @@ impl Server {
             },
             detectors: std::sync::RwLock::new(Vec::new()),
             extra_detectors: Mutex::new(Vec::new()),
+            outliner: std::sync::RwLock::new(None),
             db,
             parts: crate::parts::Parts::new(Arc::new(crate::docs::Folder::new(&cfg.data_dir))),
             cfg,
@@ -4911,6 +4914,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route("/api/v1/files", get(list_files))
         .route("/api/v1/audit", get(audit_log))
         .merge(crate::analysis::routes())
+        .merge(crate::anatomy::routes())
         .merge(crate::worker::routes())
         .merge(crate::parts::routes())
         .merge(crate::steps::routes())

@@ -26,8 +26,9 @@ original tool.
    an NVIDIA card first and an Apple one later.
 3. **Done: "Outline anatomy" in the Mac app**, with volumes, undo, and the same for
    agents.
-4. **Next: servers, clusters and the browser**, for one scan and for many.
-5. Measure the features of any outline and put them in the tables of patients.
+4. **Done: servers and the browser**, for one scan or every CT of a project. Not
+   on a cluster yet.
+5. **Next:** measure the features of any outline and put them in the tables of patients.
 6. A workflow over a whole study, in which a person checks the outlines.
 
 Steps 3 to 6 follow the list in [Adding a method](../docs/new-methods.md).
