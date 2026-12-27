@@ -1,6 +1,6 @@
 # Outlining anatomy on CT
 
-Patina outlines organs, bones, muscles and vessels on a CT series: up to 117 structures, each with its volume. It does so in the Mac app, on the open scan, or from the command line.
+Patina outlines organs, bones, muscles and vessels on a CT series: up to 117 structures, each with its volume. It does so in the Mac app, on a server for everyone in a project, or from the command line.
 
 The outlines are drawn by a model and nobody has checked them. They are for research, not for diagnosis or treatment planning.
 
@@ -25,7 +25,23 @@ The structures are then listed beside the scan, with their volumes. They start h
 
 The outlines stay with the series: they are there the next time you open it. Patina keeps them in `outlines` in its settings folder, not beside the scan, and each file names the patient as the scan does.
 
-A scan that is open from a server can't be outlined yet. Agents use `anatomy.outline`, `anatomy.status` and `anatomy.volumes`.
+Agents use `anatomy.outline`, `anatomy.status` and `anatomy.volumes`.
+
+## On a server
+
+For CT studies in a project's [DICOM archive](dicom-server.md), the server does the work, so a laptop or a phone will do.
+
+1. Open the study in the browser. On the **Look** card, find **Outline anatomy**.
+2. Choose the detail and press **Outline anatomy**. You need the right to organise the project.
+3. Wait, or close the page: the job goes on, with **Stop** while it runs.
+
+The structures then appear under **Outlines stored with the scan**, with their volumes, for everyone in the project. They start hidden. **Save volumes** writes the same table as the Mac app, and **Remove…** takes the outlines away for everyone. A new run replaces the last one. There is no Undo here: outline the scan again to have them back.
+
+The outlines are stored in the scan's own study as a DICOM Segmentation, so 3D Slicer and other DICOMweb viewers find them too.
+
+**A whole project at once.** An agent does this with `outline_anatomy` and no series, or a program with `POST /api/v1/projects/{p}/anatomy`. Each CT series is a job of its own. Series outlined before are left out, and so are those with fewer than 10 slices. A series that can't be outlined, such as one with a slice missing, fails with the reason and the others go on. `list_anatomy` says which are done and `anatomy_volumes` gives the volumes of one. Jobs run one after another unless the server has more [analysis workers](server.md), and each needs about 6 GB of memory.
+
+On a server where analysis is for administrators only, so is this. Public scans that are streamed from where they are published can't be outlined on the server yet: copy the study into the project first.
 
 ## From the command line
 

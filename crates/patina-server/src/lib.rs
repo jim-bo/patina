@@ -33,6 +33,7 @@ pub mod access_db;
 pub mod access_log;
 pub mod agents;
 pub mod analysis;
+mod anatomy;
 pub mod annotations;
 pub mod auth;
 pub mod catalog;

@@ -171,19 +171,27 @@ pub trait Outliner: Send + Sync {
     ) -> Result<Vec<u8>, String>;
 }
 
-/// The networks in Patina's model folder.
-pub struct Networks;
+/// The networks, kept in the folder `dir`: Patina's model folder if none is
+/// given.
+#[derive(Default)]
+pub struct Networks {
+    pub dir: Option<std::path::PathBuf>,
+}
 
 impl Networks {
     pub fn model(fast: bool) -> &'static Model {
         if fast { &COARSE } else { &FINE }
+    }
+
+    fn folder(&self) -> Option<std::path::PathBuf> {
+        self.dir.clone().or_else(patina_analysis::user_model_dir)
     }
 }
 
 impl Outliner for Networks {
     fn to_download(&self, fast: bool) -> Option<u64> {
         let model = Self::model(fast);
-        let here = patina_analysis::user_model_dir().is_some_and(|d| model.is_in(&d));
+        let here = self.folder().is_some_and(|d| model.is_in(&d));
         (!here).then(|| model.download_size())
     }
 
@@ -194,7 +202,7 @@ impl Outliner for Networks {
         fast: bool,
         progress: &Progress,
     ) -> Result<Vec<u8>, String> {
-        let dir = patina_analysis::user_model_dir().ok_or("there is no folder for models")?;
+        let dir = self.folder().ok_or("there is no folder for models")?;
         let model = Self::model(fast);
         with_model(model, &dir, series, source, STEP, Device::Best, progress)?
             .file(model, series, source)

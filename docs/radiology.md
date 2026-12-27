@@ -275,6 +275,10 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
 - `node e2e/radiology/stored-outlines.mjs` pulls a real CT study with 12 masks
   and a set of contours into a project, and shows, hides and goes to them, at
   both sizes.
+- `node e2e/radiology/anatomy.mjs` outlines the anatomy on the guided demo's
+  CT with the real model on a server, stops and starts it, reads the volumes
+  and removes the outlines, at both sizes. The server downloads the model
+  (205 MB), unless `ANATOMY_MODEL` is the file.
 - `node e2e/radiology/agent-marks.mjs SNAPSHOT` draws on a scan as an agent
   does and lists, hides and clears the outlines, at both sizes.
 - `node e2e/radiology/findings.mjs` draws, picks, renames and deletes findings and their outlines
