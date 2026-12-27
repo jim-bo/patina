@@ -350,6 +350,24 @@ pub struct Origin {
     pub citation: String,
 }
 
+/// How a table's numbers were measured, where a program did it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Measured {
+    /// The program, and its version.
+    pub by: String,
+    pub version: String,
+    /// The column that names the scan a row was measured on. A patient with
+    /// several scans has a row for each.
+    pub scan_column: String,
+    /// The column that says who or what drew the outline, and the one that
+    /// says whether a person checked it ("yes", "no" or "not stated").
+    pub outlines_column: String,
+    pub checked_column: String,
+    /// The unit of each measured column. Empty where the number has none.
+    pub units: BTreeMap<String, String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Row {
@@ -381,6 +399,9 @@ pub struct Table {
     /// newer Patina changes nothing until the table is imported again.
     #[serde(default)]
     pub columns: Vec<Column>,
+    /// Set on a table of measurements.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured: Option<Measured>,
     #[serde(default)]
     pub created_by: String,
     #[serde(default)]

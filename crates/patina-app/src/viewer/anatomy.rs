@@ -159,7 +159,7 @@ impl ViewerApp {
 impl State {
     /// Where the anatomy outlined on a series is kept. The UID comes from a
     /// file, so it is only used as a name if it is one.
-    fn anatomy_file(&self, series: &str) -> Option<PathBuf> {
+    pub(super) fn anatomy_file(&self, series: &str) -> Option<PathBuf> {
         let uid = !series.is_empty()
             && series.len() <= 64
             && series.bytes().all(|b| b.is_ascii_digit() || b == b'.')

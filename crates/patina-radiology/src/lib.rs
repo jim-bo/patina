@@ -36,6 +36,7 @@ pub mod testing;
 pub use contours::{Contours, Published};
 pub use idc::IdcSource;
 pub use patina_radiomics::Region;
+pub use region::Measured;
 pub use seg::Segmentation;
 #[cfg(not(target_arch = "wasm32"))]
 pub use source::DiskSource;

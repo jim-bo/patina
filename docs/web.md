@@ -233,7 +233,8 @@ working through a review queue `review_status`, `review_start`,
 on the server `list_detectors`, `list_models`, `download_models`
 (administrators), `detect_cells`, `measure_cells`, `job_status`, `list_jobs`,
 `cancel_job` and `detections_summary`; for [anatomy on CT](anatomy.md#on-a-server)
-`outline_anatomy`, `list_anatomy`, `anatomy_volumes` and `remove_anatomy`; and for multipanel figures kept in the
+`outline_anatomy`, `list_anatomy`, `anatomy_volumes` and `remove_anatomy`; for [features of outlines](features.md)
+`measure_features` and `scan_features`; and for multipanel figures kept in the
 project `list_figures`, `create_figure`, `get_figure`, `set_figure`,
 `add_figure_panel`, `update_figure_panel`, `remove_figure_panel`,
 `preview_figure` (an image), `export_figure` and `delete_figure`

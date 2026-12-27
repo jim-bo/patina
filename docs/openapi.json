@@ -3369,6 +3369,166 @@
         }
       }
     },
+    "/api/v1/projects/{p}/features": {
+      "post": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "Measure outlined structures on CT series: size, shape, attenuation and texture",
+        "description": "One background job for each series. Works on any outline stored with the scan as a DICOM Segmentation or RT Structure Set. The numbers go into the project's patient data, a table for each structure with a row for each series, and replace earlier ones of the same series.",
+        "operationId": "start",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Started"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "What is asked can't be measured, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is being measured already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{p}/features/{study}/{series}": {
+      "get": {
+        "tags": [
+          "dicom"
+        ],
+        "summary": "What can be measured on a CT series, and what was",
+        "description": "`outlines`: each file of outlines on the series with its structures; `measured`: the features by structure, with their units; `job`: a run under way; `allowed`: whether you may start one.",
+        "operationId": "of_series",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study",
+            "in": "path",
+            "description": "Study Instance UID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "Series Instance UID of the CT",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workers": {
       "get": {
         "tags": [
@@ -20248,6 +20408,48 @@
           }
         }
       },
+      "Measured": {
+        "type": "object",
+        "description": "How a table's numbers were measured, where a program did it.",
+        "required": [
+          "by",
+          "version",
+          "scan_column",
+          "outlines_column",
+          "checked_column",
+          "units"
+        ],
+        "properties": {
+          "by": {
+            "type": "string",
+            "description": "The program, and its version."
+          },
+          "version": {
+            "type": "string"
+          },
+          "scan_column": {
+            "type": "string",
+            "description": "The column that names the scan a row was measured on. A patient with\nseveral scans has a row for each."
+          },
+          "outlines_column": {
+            "type": "string",
+            "description": "The column that says who or what drew the outline, and the one that\nsays whether a person checked it (\"yes\", \"no\" or \"not stated\")."
+          },
+          "checked_column": {
+            "type": "string"
+          },
+          "units": {
+            "type": "object",
+            "description": "The unit of each measured column. Empty where the number has none.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Member": {
         "type": "object",
         "required": [
@@ -23196,7 +23398,7 @@
           },
           "left_out": {
             "type": "integer",
-            "description": "CT series left alone: outlined already, or with too few slices.",
+            "description": "CT series left alone: outlined already or with too few slices, or\nwithout outlines that can be measured.",
             "minimum": 0
           }
         }
@@ -23505,6 +23707,17 @@
               "$ref": "#/components/schemas/Column"
             },
             "description": "The columns that give a shared field. A copy: a newer mapping in a\nnewer Patina changes nothing until the table is imported again."
+          },
+          "measured": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Measured",
+                "description": "Set on a table of measurements."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_by": {
             "type": "string"

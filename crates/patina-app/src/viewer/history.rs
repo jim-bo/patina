@@ -75,7 +75,8 @@ enum What {
         /// What the file held, or none where there was no file.
         to: Option<String>,
     },
-    /// The anatomy a model outlined on a scan, kept in a file of its own.
+    /// The anatomy a model outlined on a scan, or the features measured on
+    /// it, kept in a file of its own.
     #[cfg(not(target_arch = "wasm32"))]
     Anatomy {
         /// Series Instance UID of the scan.
@@ -560,7 +561,11 @@ impl State {
                 }
                 *to = now;
                 if let Some(v) = &mut self.series {
-                    v.outlines.keep(file, &self.ctx);
+                    if file.extension().is_some_and(|e| e == "json") {
+                        v.features.keep(file);
+                    } else {
+                        v.outlines.keep(file, &self.ctx);
+                    }
                 }
                 self.notify(done_again(&label, verb));
                 Ok(())

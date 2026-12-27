@@ -78,6 +78,8 @@ pub(crate) fn builtin_extensions() -> Vec<&'static dyn Extension> {
     list.push(&crate::series::SeriesCommands);
     #[cfg(not(target_arch = "wasm32"))]
     list.push(&crate::anatomy::AnatomyCommands);
+    #[cfg(not(target_arch = "wasm32"))]
+    list.push(&crate::features::FeatureCommands);
     list.push(&crate::explore::ExploreCommands);
     list.push(&crate::notes::NotesCommands);
     #[cfg(not(target_arch = "wasm32"))]

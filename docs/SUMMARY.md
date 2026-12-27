@@ -29,6 +29,7 @@
 - [Review mode](review-mode.md)
 - [Radiology: the slice viewer](radiology.md)
 - [Outlining anatomy on CT](anatomy.md)
+- [Measuring outlines on CT](features.md)
 - [Cohort studies: tumour features and survival](cohorts.md)
 - [Adding a method](new-methods.md)
 

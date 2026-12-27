@@ -212,7 +212,8 @@ pub fn scope(method: &Method, route: &str) -> Scope {
         // Copying a public study in shows nothing of the others.
         "/api/v1/projects/{p}/dicomweb/idc" => return Scope::Project,
         r if r.starts_with("/api/v1/projects/{p}/dicomweb/")
-            || r.starts_with("/api/v1/projects/{p}/anatomy") =>
+            || r.starts_with("/api/v1/projects/{p}/anatomy")
+            || r.starts_with("/api/v1/projects/{p}/features") =>
         {
             return Scope::Closed;
         }

@@ -35,16 +35,16 @@ const FEWEST: i64 = 10;
 /// What the outlines' series is called, by `patina-anatomy`.
 const CALLED: &str = "Anatomy outlined by a model";
 
-type Archive = Arc<dyn DicomStore>;
+pub(crate) type Archive = Arc<dyn DicomStore>;
 
 /// One series of the archive.
-struct Stored {
+pub(crate) struct Stored {
     archive: Archive,
     row: SeriesRow,
 }
 
 impl Stored {
-    fn read(&self) -> Result<Series, String> {
+    pub(crate) fn read(&self) -> Result<Series, String> {
         let uid = &self.row.series_instance_uid;
         let list = self.archive.instances(uid).map_err(|e| e.to_string())?;
         let mut headers = Vec::with_capacity(list.len());
@@ -163,7 +163,7 @@ impl Server {
 }
 
 /// The series `uid` of `study`, or why there is none.
-fn find(archive: &Archive, study: &str, uid: &str) -> Result<Stored, String> {
+pub(crate) fn find(archive: &Archive, study: &str, uid: &str) -> Result<Stored, String> {
     let all = archive.series(study).map_err(|e| e.to_string())?;
     let row = all.into_iter().find(|s| s.series_instance_uid == uid);
     Ok(Stored {
@@ -226,30 +226,31 @@ pub(crate) struct Ask {
 /// The jobs started.
 #[derive(serde::Serialize, utoipa::ToSchema)]
 pub(crate) struct Started {
-    jobs: Vec<JobStatus>,
-    /// CT series left alone: outlined already, or with too few slices.
-    left_out: usize,
+    pub jobs: Vec<JobStatus>,
+    /// CT series left alone: outlined already or with too few slices, or
+    /// without outlines that can be measured.
+    pub left_out: usize,
 }
 
-fn allowed(st: &Server, c: &Caller) -> ApiResult<()> {
+pub(crate) fn allowed(st: &Server, c: &Caller) -> ApiResult<()> {
     let limits = &st.config().limits;
     if (limits.analysis_admins_only || limits.detection.is_some()) && !c.user.admin {
         return Err(ApiError::forbidden(
-            "Outlining anatomy is not open to everyone on this server",
+            "Working on scans is not open to everyone on this server",
         ));
     }
     Ok(())
 }
 
-/// The series being outlined now or waiting for it.
-async fn under_way(st: &Server) -> Vec<Arc<Job>> {
+/// The jobs of a kind that run now or wait.
+pub(crate) async fn under_way(st: &Server, kind: &str) -> Vec<Arc<Job>> {
     let all = st.jobs.run(|jobs| jobs.list()).await;
     all.into_iter()
-        .filter(|j| j.spec.kind == KIND && !j.is_finished())
+        .filter(|j| j.spec.kind == kind && !j.is_finished())
         .collect()
 }
 
-fn series_of(j: &Job) -> Option<&str> {
+pub(crate) fn series_of(j: &Job) -> Option<&str> {
     j.spec.task.as_ref()?["series"].as_str()
 }
 
@@ -284,7 +285,7 @@ pub(crate) async fn start(
         }
         None => st.db.dicom_studies(&p).await?,
     };
-    let busy = under_way(&st).await;
+    let busy = under_way(&st, KIND).await;
     let is_busy = |uid: &str| busy.iter().any(|j| series_of(j) == Some(uid));
     if ask.series.as_deref().is_some_and(is_busy) {
         return Err(ApiError::new(
@@ -387,7 +388,7 @@ pub(crate) async fn list(
     };
     let mut series = Vec::new();
     if !studies.is_empty() {
-        let busy = under_way(&st).await;
+        let busy = under_way(&st, KIND).await;
         let archive = st.archive()?;
         series = blocking_api(move || {
             let mut out = Vec::new();

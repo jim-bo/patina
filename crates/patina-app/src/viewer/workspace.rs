@@ -1139,7 +1139,10 @@ impl ViewerApp {
                     }
                 }
                 #[cfg(not(target_arch = "wasm32"))]
-                st.anatomy.progress_ui(ui, pending);
+                {
+                    st.anatomy.progress_ui(ui, pending);
+                    st.features.progress_ui(ui, pending);
+                }
                 if st.measurements_loading() {
                     ui.weak("Loading measurements…");
                 }

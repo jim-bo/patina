@@ -184,6 +184,18 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `explore.panel` | Explore panel |  |  |  | Show or hide the Explore panel: the cell selection, populations, linked plots, embeddings and density maps. |
 | `explore.state` | Explore state | yes | yes |  | What the Explore panel shows: selection size, populations, embeddings, open plots and density layers. |
 
+## `features`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `features.dialog` | Measure features… | yes |  |  | Open the dialog that measures a structure outlined on the CT series open. |
+| `features.measure` | Measure features | yes |  |  | Measure structures outlined on the CT series open: size, shape, attenuation (HU) and texture by the IBSI definitions. Works on outlines of any kind: Patina's anatomy, those stored with the scan and published ones. It runs in the background: ask features.status, then read features.list. The numbers are kept with the scan, and edit.undo takes them back. For research: do not call a value normal or abnormal, and say when nobody has checked the outline. |
+| `features.status` | Measuring progress | yes | yes |  | How far features.measure is, or how the last run ended. |
+| `features.cancel` | Cancel measuring features | yes |  |  | Stop features.measure. Numbers from before stay as they were. |
+| `features.list` | Measured features | yes | yes |  | The features measured on the series open, by structure and with units, with who or what drew each outline and whether a person checked it. |
+| `features.export` | Save features… | yes | yes |  | Write the features measured on the series open as CSV. |
+| `features.remove` | Remove measured features | yes |  |  | Remove the features measured on the series open. Undo brings them back. |
+
 ## `figure`
 
 | Command | Label | Args | Read | Notes | What it does |

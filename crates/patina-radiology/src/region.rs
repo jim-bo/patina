@@ -1,7 +1,7 @@
 //! An outline and the scan under it as one block of voxels: what
 //! `patina-radiomics` measures.
 
-use patina_radiomics::Region;
+use patina_radiomics::{Feature, Region, Settings, features};
 
 use crate::seg::{Loop, Placed, pixel_size, places};
 use crate::{Error, Plane, Result, Series};
@@ -14,7 +14,36 @@ fn bad(why: impl std::fmt::Display) -> Error {
     Error::Unsupported(format!("This outline can't be measured: {why}"))
 }
 
+/// What was measured of one structure.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Measured {
+    pub features: Vec<Feature>,
+    /// Slices within the structure that the outline leaves out: more than 0
+    /// means a structure in pieces, or one measured too small.
+    pub slices_skipped: usize,
+}
+
 impl Placed {
+    /// Every feature of structure `number`. `read` gives a slice's values.
+    pub fn measure(
+        &self,
+        series: &Series,
+        number: u16,
+        settings: &Settings,
+        read: impl FnMut(usize) -> Result<Plane>,
+    ) -> Result<Measured> {
+        let reach = settings
+            .filters
+            .iter()
+            .map(|f| f.reach_mm())
+            .fold(settings.voxel_mm, f64::max);
+        let region = self.region(series, number, reach + settings.voxel_mm, read)?;
+        Ok(Measured {
+            features: features(&region, settings).map_err(bad)?,
+            slices_skipped: self.slices_skipped(number),
+        })
+    }
+
     /// Slices between the first and the last with structure `number` that
     /// show none of it. In a tumour of one piece the outline skipped them,
     /// and what is measured from it is too small.

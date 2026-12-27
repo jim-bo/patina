@@ -450,6 +450,9 @@ pub struct SeriesView {
     pub marks: Marks,
     /// Masks stored with this scan, and those others have published for it.
     pub outlines: Outlines,
+    /// What was measured in them.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub features: crate::features::Kept,
     loaded: Arc<Loaded>,
     texture: Option<(usize, Window, bool, egui::TextureHandle)>,
     scroll: f32,
@@ -566,6 +569,8 @@ impl SeriesView {
             insets: [0.0; 4],
             marks: Marks::default(),
             outlines,
+            #[cfg(not(target_arch = "wasm32"))]
+            features: Default::default(),
             loaded,
             texture: None,
             scroll: 0.0,
@@ -1101,11 +1106,11 @@ impl SeriesView {
                     egui::ScrollArea::vertical()
                         .auto_shrink(false)
                         .show(ui, |ui| {
-                            crate::series_outlines::list_ui(
-                                ui,
-                                &self.outlines,
-                                &self.all[self.current],
-                            )
+                            let on = &self.all[self.current];
+                            let asked = crate::series_outlines::list_ui(ui, &self.outlines, on);
+                            #[cfg(not(target_arch = "wasm32"))]
+                            let asked = self.features.ui(ui, &self.outlines, on).or(asked);
+                            asked
                         })
                         .inner
                 })

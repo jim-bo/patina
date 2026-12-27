@@ -25,6 +25,8 @@ The structures are then listed beside the scan, with their volumes. They start h
 
 The outlines stay with the series: they are there the next time you open it. Patina keeps them in `outlines` in its settings folder, not beside the scan, and each file names the patient as the scan does.
 
+To get more than the volume of a structure, see [Measuring outlines on CT](features.md).
+
 Agents use `anatomy.outline`, `anatomy.status` and `anatomy.volumes`.
 
 ## On a server

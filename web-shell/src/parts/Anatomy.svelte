@@ -20,6 +20,11 @@
   async function refresh() {
     const { slice, window: [width, center] } = viewer.page.series;
     await run("series.open", { project: route.project, study: at.study, series: at.series, slice });
+    // Refused while the scan is still being listed.
+    for (let i = 0; i < 40; i++) {
+      if (viewer.page?.series?.shown) break;
+      await pause(250);
+    }
     await run("series.window", { width, center }).catch(() => {});
     await reload();
   }

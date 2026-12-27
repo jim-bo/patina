@@ -4,10 +4,11 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+pub use patina_radiology::Measured;
 use patina_radiology::{
     DiskSource, IdcSource, Published, SeriesSource, SlicePixels, decode_pixels, seg::Placed,
 };
-use patina_radiomics::{Feature, Settings, features};
+use patina_radiomics::Settings;
 
 /// One patient's scan and the outline on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,15 +21,6 @@ pub struct Case {
     /// Which structure, by the name the file gives it. Empty where the
     /// file has only one.
     pub structure: String,
-}
-
-/// What was measured on one patient.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Measured {
-    pub features: Vec<Feature>,
-    /// Slices within the tumour that the outline leaves out: more than 0
-    /// means a tumour in pieces, or one measured too small.
-    pub slices_skipped: usize,
 }
 
 /// Blocks on what the sources do: they fetch on this thread.
@@ -60,21 +52,11 @@ pub fn measure(case: &Case, settings: &Settings) -> Result<Measured, String> {
         .ok_or("the outline was drawn on another scan")?;
     let placed = outline.place(series).map_err(|e| e.to_string())?;
     let number = structure(&placed, &case.structure)?;
-    let reach = settings
-        .filters
-        .iter()
-        .map(|f| f.reach_mm())
-        .fold(settings.voxel_mm, f64::max);
-    let region = placed
-        .region(series, number, reach + settings.voxel_mm, |k| {
-            let pixels: SlicePixels = pollster::block_on(source.pixels(series, k))?;
-            decode_pixels(series, k, pixels)
-        })
-        .map_err(|e| e.to_string())?;
-    Ok(Measured {
-        features: features(&region, settings).map_err(|e| e.to_string())?,
-        slices_skipped: placed.slices_skipped(number),
-    })
+    let measured = placed.measure(series, number, settings, |k| {
+        let pixels: SlicePixels = pollster::block_on(source.pixels(series, k))?;
+        decode_pixels(series, k, pixels)
+    });
+    measured.map_err(|e| e.to_string())
 }
 
 fn structure(placed: &Placed, name: &str) -> Result<u16, String> {

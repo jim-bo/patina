@@ -103,9 +103,9 @@ fn command_shows(id: &str) -> Shows {
     match id.split('.').next().unwrap_or_default() {
         "catalog" => Shows::Nothing,
         "analysis" | "anatomy" | "channels" | "compare" | "density" | "detections" | "edit"
-        | "embedding" | "explore" | "image" | "layers" | "lens" | "multiplex" | "notes"
-        | "objects" | "population" | "select" | "selection" | "series" | "state" | "stats"
-        | "tools" | "view" => Shows::Slides,
+        | "embedding" | "explore" | "features" | "image" | "layers" | "lens" | "multiplex"
+        | "notes" | "objects" | "population" | "select" | "selection" | "series" | "state"
+        | "stats" | "tools" | "view" => Shows::Slides,
         "mapping" | "phi" | "project" | "qc" | "registration" | "review" => Shows::Project,
         // Figures, classifiers, reader studies, work, workflows, the
         // library, servers, and whatever is added later.

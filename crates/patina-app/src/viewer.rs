@@ -43,6 +43,8 @@ mod anatomy;
 mod asks;
 mod compare;
 #[cfg(not(target_arch = "wasm32"))]
+mod features;
+#[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod history;
 mod work_mode;
@@ -1041,6 +1043,9 @@ pub(crate) struct State {
     /// Outlining the anatomy on a scan.
     #[cfg(not(target_arch = "wasm32"))]
     anatomy: anatomy::Anatomy,
+    /// Measuring outlined structures on a scan.
+    #[cfg(not(target_arch = "wasm32"))]
+    features: features::Features,
     /// The cell detection dialog, when open.
     analysis_dialog: Option<DetectDraft>,
     /// A detection file dialog to show (`export-csv`, ...).
@@ -1669,7 +1674,10 @@ impl State {
         view.gestures = self.series_gestures;
         self.series_pending = None;
         #[cfg(not(target_arch = "wasm32"))]
-        self.show_kept_anatomy(&mut view);
+        {
+            self.show_kept_anatomy(&mut view);
+            self.show_kept_features(&mut view);
+        }
         self.series = Some(view);
         self.show_series_as(self.series_show);
     }
@@ -3572,13 +3580,20 @@ impl Viewer for State {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn why_not(&self, id: &str) -> Option<String> {
-        self.why_no_anatomy(id.strip_prefix("anatomy.")?)
+        match id.strip_prefix("features.") {
+            Some(op) => self.why_no_features(op),
+            None => self.why_no_anatomy(id.strip_prefix("anatomy.")?),
+        }
     }
 
     fn series_op(&mut self, op: &str, args: &Value) -> patina_api::CommandResult {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(op) = op.strip_prefix("anatomy-") {
             return self.anatomy_op(op, args);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(op) = op.strip_prefix("features-") {
+            return self.features_op(op, args);
         }
         let text = |k: &str| args.get(k).and_then(Value::as_str);
         let start = args
@@ -6054,6 +6069,8 @@ impl ViewerApp {
                 server_detectors: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 anatomy: Default::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                features: Default::default(),
                 analysis_dialog: None,
                 analysis_file: None,
                 table: TableUi::default(),
@@ -9217,6 +9234,7 @@ impl ViewerApp {
             || self.state.alignments.busy()
             || self.state.local_run.is_some()
             || self.state.anatomy.running()
+            || self.state.features.running()
         {
             return false;
         }
@@ -9399,6 +9417,12 @@ impl ViewerApp {
         if self.state.anatomy.running() {
             egui::Panel::bottom("series-status").show(ui, |ui| {
                 ui.horizontal(|ui| self.state.anatomy.progress_ui(ui, &mut self.pending));
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.state.features.running() {
+            egui::Panel::bottom("series-measuring").show(ui, |ui| {
+                ui.horizontal(|ui| self.state.features.progress_ui(ui, &mut self.pending));
             });
         }
         let asked = self.state.series.as_mut().map(|v| v.ui(ui));
@@ -9947,7 +9971,10 @@ impl ViewerApp {
             self.pending.extend(run);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        self.pending.extend(self.state.anatomy_dialogs(ctx));
+        {
+            self.pending.extend(self.state.anatomy_dialogs(ctx));
+            self.pending.extend(self.state.features_dialogs(ctx));
+        }
         if let Some(d) = self.state.measure_dialog.take() {
             let cells = self.state.slide.as_ref().map_or(0, |s| s.detections.len());
             let channels = self.state.channel_names().len().max(2);
@@ -12433,7 +12460,10 @@ impl eframe::App for ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         self.state.poll_local_run();
         #[cfg(not(target_arch = "wasm32"))]
-        self.state.poll_anatomy();
+        {
+            self.state.poll_anatomy();
+            self.state.poll_features();
+        }
         self.state.poll_embed();
         #[cfg(target_arch = "wasm32")]
         self.state.poll_detections();

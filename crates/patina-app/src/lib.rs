@@ -34,6 +34,8 @@ mod explore;
 mod explore_ui;
 mod extensions;
 #[cfg(not(target_arch = "wasm32"))]
+mod features;
+#[cfg(not(target_arch = "wasm32"))]
 mod figure;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;

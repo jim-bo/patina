@@ -199,6 +199,7 @@ fn changes_work(id: &str) -> bool {
                 | "classify.train"
                 | "detections.import-geojson"
                 | "embedding.import"
+                | "features.measure"
                 | "figure.add"
                 | "figure.inset"
                 | "figure.mark"

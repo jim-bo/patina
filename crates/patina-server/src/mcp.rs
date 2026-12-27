@@ -238,11 +238,11 @@ fn slide(args: &Value) -> Result<String, String> {
     ))
 }
 
-/// The anatomy on one CT series.
-fn anatomy(args: &Value) -> Result<String, String> {
+/// The `anatomy` or `features` of one CT series.
+fn on_series(args: &Value, what: &str) -> Result<String, String> {
     let (study, series) = (text(args, "study")?, text(args, "series")?);
     Ok(format!(
-        "{}/anatomy/{}/{}",
+        "{}/{what}/{}/{}",
         project(args)?,
         seg(&study),
         seg(&series)
@@ -2232,7 +2232,7 @@ const TOOLS: &[Tool] = &[
             )
         },
         read_only: true,
-        to_request: |a| Ok(ApiCall::get(anatomy(a)?)),
+        to_request: |a| Ok(ApiCall::get(on_series(a, "anatomy")?)),
     },
     Tool {
         name: "remove_anatomy",
@@ -2252,9 +2252,52 @@ const TOOLS: &[Tool] = &[
         to_request: |a| {
             Ok(ApiCall {
                 method: Method::DELETE,
-                ..ApiCall::get(anatomy(a)?)
+                ..ApiCall::get(on_series(a, "anatomy")?)
             })
         },
+    },
+    Tool {
+        name: "measure_features",
+        title: "Measure outlined structures on CT",
+        description: "Measure structures outlined on CT series of the project's scan archive, in the background: size, shape, attenuation (HU) and texture by the IBSI definitions. Works on any outline stored with the scan (DICOM Segmentation or RT Structure Set), drawn by a person or by outline_anatomy: one series, every series of a study, or (with neither) of the whole project, leaving out those without the structure. Poll job_status, then read scan_features. The numbers also go into the project's patient data, one table for each structure. For research: do not call a value normal or abnormal, and say when nobody has checked the outline. Needs the right to organise.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "structures": { "type": "array", "items": { "type": "string" }, "description": "1 to 20 structures, by the names the outlines give them (scan_features lists them), such as Liver." },
+                    "study": { "type": "string", "description": "Study Instance UID, from list_anatomy." },
+                    "series": { "type": "string", "description": "Series Instance UID, with its study." },
+                    "outlines": { "type": "string", "description": "Where a structure is in several files: a file's SOP Instance UID from scan_features, or patina for those outline_anatomy made." },
+                    "settings": { "type": "string", "enum": ["ct", "lung-ct"], "description": "ct (the default) for any structure; lung-ct adds the filters of a published lung tumour study, slower." }
+                }),
+                &["project", "structures"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!("{}/features", project(a)?),
+                rest(a, &["project"]),
+            ))
+        },
+    },
+    Tool {
+        name: "scan_features",
+        title: "Features measured on a CT series",
+        description: "What measure_features measured on a CT series, by structure and with units, who or what drew each outline and whether a person checked it; and the outlines on the series with the structures that can be measured.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "study": { "type": "string", "description": "Study Instance UID." },
+                    "series": { "type": "string", "description": "Series Instance UID of the CT." }
+                }),
+                &["project", "study", "series"],
+            )
+        },
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(on_series(a, "features")?)),
     },
     Tool {
         name: "measure_cells",

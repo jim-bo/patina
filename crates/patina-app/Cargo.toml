@@ -59,6 +59,7 @@ patina-phi.workspace = true
 # `patina cohort`: studies of many patients' scans.
 patina-cohort.workspace = true
 # `patina anatomy`: outlines of organs and bones on CT.
+patina-radiomics.workspace = true
 patina-anatomy.workspace = true
 # Guided demos of scans: a zipped series.
 zip = { version = "9", default-features = false, features = ["deflate"] }

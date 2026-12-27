@@ -23,6 +23,7 @@ patina-figure.workspace = true
 # Outlines of anatomy on the archive's CT series.
 patina-anatomy.workspace = true
 patina-radiology.workspace = true
+patina-radiomics.workspace = true
 # Radiology: the DICOM archive behind /dicomweb, with OpenJPEG so it can
 # decode JPEG 2000 frames for viewers that need it.
 patina-dicom-store = { workspace = true, features = ["c-codecs"] }

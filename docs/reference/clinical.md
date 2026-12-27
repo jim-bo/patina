@@ -72,6 +72,22 @@ where the slides' cases have more than the table does. A table of samples has
 `level = "sample"` and names its `sample` column. A spreadsheet has a `sheet`,
 a `header_row` and a `first_row`.
 
+## Tables that Patina measured
+
+[Measuring outlines on CT](../features.md) on a server adds a table for each
+structure. Such a table has a mark, `measured`, that says how to read it:
+
+| Key | Says |
+| --- | --- |
+| `by`, `version` | The program that measured, and its version |
+| `scan_column` | The column that names the scan. A patient with several scans has a row for each |
+| `outlines_column` | The column that says who or what drew the outline |
+| `checked_column` | The column that says whether a person checked the outline: `yes`, `no` or `not stated` |
+| `units` | Every measured column with its unit, empty for a number without one |
+
+Measured columns give no shared field. A table without the mark is one that
+somebody imported.
+
 ## Rules
 
 - **A patient number is not enough.** Plain numbers repeat between studies. A

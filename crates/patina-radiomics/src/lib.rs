@@ -59,7 +59,35 @@ pub struct Settings {
     pub filters: Vec<Filter>,
 }
 
+/// The settings that can be chosen by name ([`Settings::named`]), and what
+/// they are for.
+pub const NAMED: [(&str, &str); 2] = [
+    ("ct", "Any outline on CT"),
+    ("lung-ct", "A lung tumour on CT, with filters"),
+];
+
 impl Settings {
+    /// One of [`NAMED`].
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "ct" => Some(Self::ct()),
+            "lung-ct" => Some(Self::lung_ct()),
+            _ => None,
+        }
+    }
+
+    /// For any organ, bone or lesion on CT: 1 mm voxels, every value from
+    /// air to dense bone, grey levels 25 HU wide and no filters.
+    pub fn ct() -> Self {
+        Self {
+            voxel_mm: 1.0,
+            range: [-1024.0, 3071.0],
+            bin_width: 25.0,
+            merge: Merge::Average,
+            filters: Vec::new(),
+        }
+    }
+
     /// Those of Oh et al. 2025 (doi:10.1016/j.csbj.2025.10.066) for lung CT:
     /// 1 mm voxels, −1000 to 300 HU in steps of 5, and Laplacian of Gaussian,
     /// Laws and Gabor filters. The paper's supplement names two Laws filters
@@ -90,6 +118,30 @@ impl Settings {
                 },
             ],
         }
+    }
+}
+
+/// The unit of a feature measured on CT, by its name from [`features`]. None
+/// for a feature without one: a ratio, a texture, or a filter's result.
+pub fn unit_on_ct(name: &str) -> Option<&'static str> {
+    if let Some(shape) = name.strip_prefix("shape_") {
+        return match shape {
+            "volume" | "mesh_volume" => Some("mm³"),
+            "surface_area" => Some("mm²"),
+            "surface_to_volume" => Some("1/mm"),
+            "maximum_diameter" | "major_axis" | "minor_axis" | "least_axis" => Some("mm"),
+            _ => None,
+        };
+    }
+    match name.strip_prefix("intensity_")? {
+        "variance" | "energy" => Some("HU²"),
+        "skewness"
+        | "kurtosis"
+        | "coefficient_of_variation"
+        | "quartile_dispersion"
+        | "entropy"
+        | "uniformity" => None,
+        _ => Some("HU"),
     }
 }
 
@@ -149,4 +201,27 @@ pub fn features(region: &Region, settings: &Settings) -> Result<Vec<Feature>, Er
         add(&f.name(), intensity(&inside, None));
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn units_follow_the_names() {
+        let n = 9usize;
+        let values: Vec<f32> = (0..n * n * n).map(|i| (i % 41) as f32).collect();
+        let ball = Region::new([n; 3], [1.0; 3], values, vec![true; n * n * n]).unwrap();
+        for (name, _) in NAMED {
+            let settings = Settings::named(name).unwrap();
+            let all = features(&ball, &settings).unwrap();
+            let with = all.iter().filter(|f| unit_on_ct(&f.0).is_some()).count();
+            // 8 of the 14 of the shape and 16 of the 22 of the intensity.
+            assert_eq!(with, 24, "{name}");
+        }
+        assert!(Settings::named("mr").is_none());
+        assert_eq!(unit_on_ct("shape_volume"), Some("mm³"));
+        assert_eq!(unit_on_ct("intensity_mean"), Some("HU"));
+        assert_eq!(unit_on_ct("glcm_contrast"), None);
+    }
 }

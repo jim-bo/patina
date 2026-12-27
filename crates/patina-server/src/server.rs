@@ -4923,6 +4923,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .route("/api/v1/audit", get(audit_log))
         .merge(crate::analysis::routes())
         .merge(crate::anatomy::routes())
+        .merge(crate::features::routes())
         .merge(crate::worker::routes())
         .merge(crate::parts::routes())
         .merge(crate::steps::routes())

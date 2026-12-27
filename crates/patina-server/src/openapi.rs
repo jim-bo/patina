@@ -105,6 +105,8 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::anatomy::list,
         crate::anatomy::volumes,
         crate::anatomy::remove,
+        crate::features::start,
+        crate::features::of_series,
         crate::worker::list_workers,
         crate::worker::claim,
         crate::worker::claimed,

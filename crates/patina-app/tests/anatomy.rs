@@ -359,3 +359,76 @@ fn what_cannot_be_outlined_is_refused_with_the_reason() {
     let e = d.ask("anatomy.outline", json!({})).unwrap_err();
     assert!(e.contains("A slice may be missing"), "{e}");
 }
+
+/// A structure is measured from its dialog, listed, kept with the scan, saved
+/// and taken back.
+#[test]
+fn an_outline_is_measured_kept_and_undone() {
+    let (config, scan) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    write_phantom(scan.path(), &phantom()).unwrap();
+    let mut d = Desk::new(config.path());
+    d.open(scan.path());
+
+    // Greyed until something is outlined, with the reason.
+    let e = d.ask("features.dialog", json!({})).unwrap_err();
+    assert!(e.starts_with("Nothing is outlined on this series"), "{e}");
+    d.run("anatomy.outline", json!({}));
+    d.settle();
+    assert!(d.ask("features.list", json!({})).is_err());
+
+    d.click("Measure features…");
+    d.shot("features-dialog.png");
+    let button = egui::accesskit::Role::Button;
+    d.h.get_by_role_and_label(button, "Measure").click();
+    d.h.run_steps(3);
+    d.settle();
+    let s = d.run("features.status", json!({}));
+    assert_eq!(
+        (&s["state"], &s["measured"]),
+        (&json!("done"), &json!(["Liver"]))
+    );
+    d.h.get_by_label("Mean attenuation");
+    d.shot("features-done.png");
+
+    // The phantom's soft tissue is 0 HU, and its volume is that of the outline.
+    let v = d.run("features.list", json!({}));
+    let of = &v["measured"][0];
+    assert_eq!(
+        (&of["outlined_by"], &of["checked"]),
+        (&json!("A program: Test model"), &json!("no"))
+    );
+    let value = |n: &str| {
+        let all = of["features"].as_array().unwrap();
+        let f = all.iter().find(|f| f["name"] == n).unwrap();
+        (
+            f["value"].as_f64().unwrap(),
+            f["unit"].as_str().unwrap().to_owned(),
+        )
+    };
+    let (mm3, unit) = value("shape_volume");
+    assert_eq!(unit, "mm³");
+    let volumes = d.run("anatomy.volumes", json!({}));
+    let ml = volumes["structures"][0]["volume_ml"].as_f64().unwrap();
+    assert!((mm3 / 1000.0 / ml - 1.0).abs() < 0.05, "{mm3} {ml}");
+    let (mean, unit) = value("intensity_mean");
+    assert!(unit == "HU" && mean.abs() < 100.0, "{mean} {unit}");
+
+    let csv = config.path().join("f.csv");
+    d.run("features.export", json!({ "path": csv.to_string_lossy() }));
+    let text = std::fs::read_to_string(&csv).unwrap();
+    assert!(text.lines().count() > 80 && text.contains(",shape_volume,"));
+
+    // Opened again, the numbers are there. Undo takes them away, and Redo
+    // brings them back.
+    d.open(scan.path());
+    assert_eq!(d.run("features.list", json!({})), v);
+    d.run("features.remove", json!({}));
+    assert!(d.ask("features.list", json!({})).is_err());
+    d.run("edit.undo", json!({}));
+    assert_eq!(d.run("features.list", json!({})), v);
+    d.run("edit.redo", json!({}));
+    assert!(d.ask("features.list", json!({})).is_err());
+
+    let e = d.ask("features.measure", json!({ "structures": ["Spleen"] }));
+    assert_eq!(e.unwrap_err(), "Spleen is not outlined on this series");
+}

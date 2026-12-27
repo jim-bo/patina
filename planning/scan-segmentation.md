@@ -28,8 +28,9 @@ original tool.
    agents.
 4. **Done: servers and the browser**, for one scan or every CT of a project. Not
    on a cluster yet.
-5. **Next:** measure the features of any outline and put them in the tables of patients.
-6. A workflow over a whole study, in which a person checks the outlines.
+5. **Done: features of any outline**, listed beside the scan, and on a server put
+   in the tables of patients.
+6. **Next:** a workflow over a whole study, in which a person checks the outlines.
 
 Steps 3 to 6 follow the list in [Adding a method](../docs/new-methods.md).
 

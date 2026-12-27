@@ -40,6 +40,22 @@ pub struct Structure {
     pub program: String,
 }
 
+impl Structure {
+    /// Who or what drew it, as far as the file says.
+    pub fn drawn_by(&self) -> String {
+        let how = match self.made.as_str() {
+            "MANUAL" => "A person",
+            "SEMIAUTOMATIC" => "A person with a program",
+            "AUTOMATIC" => "A program",
+            _ => "Not stated",
+        };
+        match self.program.as_str() {
+            "" => how.to_owned(),
+            p => format!("{how}: {p}"),
+        }
+    }
+}
+
 /// Where a frame's pixels sit in the patient.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Grid {

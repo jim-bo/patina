@@ -1687,3 +1687,105 @@ fn outlines_anatomy_on_one_series_and_on_a_whole_project() {
     assert_eq!(anatomy(&lab, "alice", "DELETE", &of_a, Value::Null).0, 204);
     assert_eq!(anatomy(&lab, "alice", "GET", &of_a, Value::Null).0, 404);
 }
+
+/// `method` on the project's features as alice.
+fn features(lab: &Lab, login: &str, body: Value) -> (u16, Value) {
+    let to = format!(
+        "{}/api/v1/projects/{}/features",
+        lab.server.url, lab.project
+    );
+    let q = http().post(&to).header("authorization", &bearer(login));
+    let q = q.header("content-type", "application/json");
+    let mut r = q.send(body.to_string()).unwrap();
+    let bytes = r.body_mut().read_to_vec().unwrap();
+    let v = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (r.status().as_u16(), v)
+}
+
+#[test]
+fn measures_an_outline_into_the_patient_data() {
+    let lab = lab_for_agents();
+    store_for_anatomy(&lab);
+    let on = json!({ "study": STUDY, "series": SERIES_A });
+    let ask = |extra: Value| {
+        let mut b = on.clone();
+        for (k, v) in extra.as_object().unwrap() {
+            b[k] = v.clone();
+        }
+        b
+    };
+    let liver = ask(json!({ "structures": ["liver"] }));
+
+    // Nothing is outlined yet, and bob only reads here.
+    let (s, r) = features(&lab, "alice", liver.clone());
+    assert_eq!(s, 400, "{r}");
+    assert!(
+        r["message"].as_str().unwrap().contains("not outlined"),
+        "{r}"
+    );
+    assert_eq!(features(&lab, "bob", liver.clone()).0, 403);
+    let (_, r) = anatomy(&lab, "alice", "POST", "", on.clone());
+    assert_eq!(over(&lab, &r["jobs"][0])["state"], "done");
+    let none = ask(json!({ "structures": [] }));
+    assert_eq!(features(&lab, "alice", none).0, 400);
+    let odd = ask(json!({ "structures": ["Liver"], "settings": "mr" }));
+    assert_eq!(features(&lab, "alice", odd).0, 400);
+
+    // One series, twice: its row is replaced, not doubled. A structure that
+    // is not there does not stop the others.
+    for _ in 0..2 {
+        let two = ask(json!({ "structures": ["Liver", "Spleen"], "outlines": "patina" }));
+        let (s, r) = features(&lab, "alice", two);
+        assert_eq!(s, 200, "{r}");
+        let done = over(&lab, &r["jobs"][0]);
+        assert_eq!(done["state"], "done", "{done}");
+        assert_eq!(done["result"]["failed"][0]["structure"], "Spleen", "{done}");
+    }
+    let tables = format!(
+        "{}/api/v1/projects/{}/clinical",
+        lab.server.url, lab.project
+    );
+    let got = send("GET", &tables, Some(&bearer("bob")), None, None).json();
+    let got = got.as_array().unwrap();
+    assert_eq!(got.len(), 1);
+    let t = &got[0];
+    assert_eq!(t["name"], "Liver on CT: features");
+    assert_eq!(t["measured"]["scan_column"], "Scan");
+    assert_eq!(t["measured"]["units"]["intensity_mean"], "HU");
+    let rows = t["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["values"][0], format!("study:{STUDY}"));
+    assert_eq!(rows[0]["values"][3], "no");
+
+    // The whole project: only A has a liver.
+    let (_, r) = features(&lab, "alice", json!({ "structures": ["Liver"] }));
+    assert_eq!(
+        (r["jobs"].as_array().unwrap().len(), &r["left_out"]),
+        (1, &json!(2)),
+        "{r}"
+    );
+    over(&lab, &r["jobs"][0]);
+
+    // An agent reads the numbers. The volume agrees with the outline's own,
+    // but for the 1 mm voxels it is measured in.
+    let of_a = json!({ "project": lab.project, "study": STUDY, "series": SERIES_A });
+    let r = agent(&lab, "scan_features", of_a.clone());
+    let found = &r["structuredContent"];
+    assert_eq!(found["outlines"][0]["structures"][0], "Liver", "{r}");
+    let all = found["measured"][0]["features"].as_array().unwrap();
+    let value = |n: &str| {
+        all.iter().find(|f| f["name"] == n).unwrap()["value"]
+            .as_f64()
+            .unwrap()
+    };
+    let v = agent(&lab, "anatomy_volumes", of_a);
+    let ml = v["structuredContent"]["structures"][0]["volume_ml"]
+        .as_f64()
+        .unwrap();
+    assert!(
+        (value("shape_volume") / 1000.0 / ml - 1.0).abs() < 0.03,
+        "{ml}"
+    );
+    assert!(value("intensity_minimum") > -1000.0);
+    assert!(value("intensity_minimum") < value("intensity_mean"));
+}
