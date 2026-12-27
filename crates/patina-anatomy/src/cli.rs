@@ -5,12 +5,11 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use patina_analysis::fetch::default_source;
 use patina_core::analysis::Progress;
 use patina_radiology::{DiskSource, IdcSource, Series, SeriesSource};
 
 use crate::models::{COARSE, FINE, Model};
-use crate::run::{Outlines, STEP, anatomy};
+use crate::run::{Outlines, STEP, with_model};
 
 const USAGE: &str = "Usage: patina anatomy SCAN --out FILE.dcm [options]
 
@@ -146,11 +145,7 @@ fn run(o: &Options) -> Result<(), String> {
     };
     let progress = Progress::new();
     let outlines = said(&progress, || {
-        // Says at once that a series can't be outlined, before a download.
-        crate::scan::Layout::of(&series)?;
-        let file = o.model.file(&dir, &default_source(), &progress)?;
-        let net = o.model.load(&file)?;
-        anatomy(o.model, &net, &series, &*source, o.step, &progress)
+        with_model(o.model, &dir, &series, &*source, o.step, &progress)
     })?;
     let file = outlines.file(o.model, &series, &*source)?;
     std::fs::write(&o.out, file).map_err(|e| format!("{}: {e}", o.out.display()))?;

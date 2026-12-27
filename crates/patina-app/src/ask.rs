@@ -135,6 +135,8 @@ impl Ask {
 /// when the agent names the file: without a path the person picks one, or
 /// the text goes back in the reply.
 pub const EXPORTS: &[(&str, &str)] = &[
+    ("anatomy.export", "the anatomy outlines"),
+    ("anatomy.export-volumes", "the anatomy volumes"),
     ("detections.export-csv", "the measurements"),
     ("detections.export-geojson", "the detections"),
     ("figure.export", "the figure"),
@@ -367,6 +369,7 @@ mod tests {
     #[test]
     fn a_new_command_is_undoable_or_asks() {
         let undone = [
+            "anatomy.remove",
             "channels.delete-view",
             "channels.save-view",
             "clinical.remove",

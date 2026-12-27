@@ -107,6 +107,10 @@ impl SeriesSource for DicomWebSource {
         format!("{}/studies/{}", self.root, self.study)
     }
 
+    fn whole_files(&self) -> bool {
+        false
+    }
+
     /// On the desktop this blocks (the command runs on the UI thread, like
     /// a disk scan); in the browser it is a `fetch` and the view shows
     /// "Loading series" until it answers.

@@ -28,6 +28,15 @@ The repository is public. Leave out personal details, employers, private servers
 patient data and test answers. If a bug can't be described without them, tell the
 owner instead of filing it. The same goes for a security hole.
 
+## Finish a method in the app
+
+A new way to work something out from a slide or a scan (a detector, an outline, a
+measurement) is not finished as a command line tool. It is finished when people
+and agents can use it in the app, on one image and on many, with results they can
+check and undo. [Adding a method](docs/new-methods.md) has the list. Go through it
+when you plan the work, and update its table in each pull request that adds to a
+method.
+
 ## Use the words of pathology and radiology
 
 Text about tissue or scans has to read right to a pathologist or a radiologist:

@@ -30,6 +30,7 @@
 - [Radiology: the slice viewer](radiology.md)
 - [Outlining anatomy on CT](anatomy.md)
 - [Cohort studies: tumour features and survival](cohorts.md)
+- [Adding a method](new-methods.md)
 
 # Work and review
 

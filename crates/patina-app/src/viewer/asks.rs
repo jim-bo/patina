@@ -191,7 +191,8 @@ fn changes_work(id: &str) -> bool {
     permanent(id)
         || matches!(
             id,
-            "catalog.add-layer"
+            "anatomy.outline"
+                | "catalog.add-layer"
                 | "catalog.add-to-project"
                 | "classify.approve-drafts"
                 | "classify.pixels"

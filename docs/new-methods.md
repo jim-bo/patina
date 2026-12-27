@@ -1,0 +1,33 @@
+# Adding a method
+
+A method is anything that works out a result from a slide or a scan: finding cells, outlining organs, measuring a tumour. It often starts as a command line tool or a script. **It is not finished until people can use it in the app**, and this page says what that takes.
+
+## What "finished" means
+
+| | A method is finished when |
+| --- | --- |
+| 1. In the app | A button or menu item starts it on the open slide or scan. It shows its progress and can be cancelled. |
+| 2. Results | They are kept with the slide or scan and say that a model or program made them and that nobody has checked them. One Undo takes them back. |
+| 3. Agents | An AI agent can run it with the same choices and read the results, over MCP. |
+| 4. Many at once | It runs on a server or a cluster, for a whole folder or project. |
+| 5. Workflow | It is a step in a [workflow](workflows.md), in which a person checks the results. |
+| 6. Numbers | What it measures can go into the tables of [patients and samples](reference/clinical.md), to compare and export. |
+| 7. Proof | It is tested against a reference, and the manual says how close it comes and where it fails. |
+| 8. Teaching | It has a page in the manual and [guided demos](guided-demos.md): one where it goes well, one where it goes wrong or is refused. |
+
+A method can arrive in several pull requests. The one that adds it also adds a column to the table below, and each later one updates it. Where a row makes no sense for a method, say why instead of leaving it empty.
+
+## Where each method stands
+
+| | Cell detection | Outlining anatomy on CT | Tumour features on CT |
+| --- | --- | --- | --- |
+| 1. In the app | Yes | Mac app; not in the browser | No |
+| 2. Results | Yes | Yes | Written to files |
+| 3. Agents | Yes | Yes, in the Mac app | No |
+| 4. Many at once | Server and cluster | One series at a time | From the command line |
+| 5. Workflow | Yes | No | No |
+| 6. Numbers | Cell measurements; not yet in the patient tables | A CSV file for each scan | A CSV file for each study |
+| 7. Proof | [Tested](analysis.md) | [Against nnU-Net](anatomy.md#how-close-it-is-to-the-original); not yet against outlines people drew | [Against the IBSI reference](cohorts.md) |
+| 8. Teaching | Manual page; no guided demo | Manual page; no guided demo | Manual page; no guided demo |
+
+[Extending Patina](https://github.com/jim-bo/patina/blob/main/EXTENDING.md) shows how to write the command that puts a method in the menus and gives it to agents.

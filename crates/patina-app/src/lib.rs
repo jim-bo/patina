@@ -5,6 +5,8 @@
 pub mod access;
 mod actions;
 mod analysis;
+#[cfg(not(target_arch = "wasm32"))]
+mod anatomy;
 mod annotate;
 mod ask;
 mod automation;
