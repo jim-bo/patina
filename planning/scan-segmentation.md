@@ -20,17 +20,19 @@ original tool.
 ## Steps
 
 1. **Done: the engine, on the processor.** Both networks (1.5 mm and 3 mm), run
-   from the command line.
+   from the command line. On ten public CT series at most 0.004% of voxels differ
+   from the original.
+2. **Next: graphics cards.** Patina's own code and the Burn library, compared on
+   an NVIDIA card first and an Apple one later.
 
 ## Not agreed
 
 Proposed next steps, in this order. Each needs the owner's yes first.
 
-2. Measure the accuracy against the outlines people drew on TotalSegmentator's
+3. Measure the accuracy against the outlines people drew on TotalSegmentator's
    test scans.
-3. "Outline anatomy" in the app: a list of structures with volumes, undo, and
+4. "Outline anatomy" in the app: a list of structures with volumes, undo, and
    the same for agents.
-4. Run it on graphics cards.
 5. Run it on a server and on Slurm clusters.
 6. Use the outlines for tumour and organ features in
    [cohort studies](../docs/cohorts.md).

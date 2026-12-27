@@ -51,11 +51,32 @@ For a computer without internet access, copy the authors' file there under the n
 
 It runs on the processor. No graphics card and no Python are needed, and nothing about the scan leaves the computer.
 
-RESULTS_TIME
+On a cloud machine with 4 cores, ten CT series took 22 to 150 seconds each with the default network, and needed up to 5.4 GB of memory. The time grows with the size of the body region, not with the number of slices.
 
 ## How close it is to the original
 
-RESULTS_TEN
+On 27 December 2026 Patina and nnU-Net, the original Python program, outlined the same ten public CT series with the default network and the same settings. **At most 0.004% of voxels differed in any series.**
+
+| Collection | Slices | Structures | Voxels that differ | Mean Dice | Lowest Dice |
+| --- | --- | --- | --- | --- | --- |
+| C4KC-KiTS | 257 | 66 | 0.0016% | 0.9998 | 0.9945 |
+| CPTAC-PDA | 118 | 61 | 0.0022% | 0.9999 | 0.9979 |
+| CPTAC-SAR, sagittal | 126 | 17 | 0.0004% | 0.9999 | 0.9998 |
+| CPTAC-UCEC | 139 | 48 | 0.0039% | 0.9999 | 0.9979 |
+| CT Colonography | 81 | 70 | 0.0024% | 0.9999 | 0.9997 |
+| HCC-TACE-Seg | 89 | 58 | 0.0021% | 0.9999 | 0.9964 |
+| LIDC-IDRI | 104 | 87 | 0.0025% | 0.9999 | 0.9995 |
+| Pediatric-CT-SEG | 131 | 73 | 0.0024% | 0.9999 | 0.9991 |
+| StageII-Colorectal-CT | 93 | 74 | 0.0018% | 0.9999 | 0.9989 |
+| TCGA-LIHC, sagittal | 145 | 69 | 0.0027% | 0.9999 | 0.9992 |
+
+Dice is 1 where two outlines are the same and 0 where they share nothing. The lowest values are structures of about a hundred voxels, where a single voxel changes the number.
+
+The coarse network, checked on three of the series in the same way, differed in at most 0.01% of voxels, with a mean Dice of 0.9996. There nnU-Net was set to the interpolation Patina uses. TotalSegmentator's own `--fast` prepares the scan slightly differently, so expect small differences at the edges.
+
+This shows that Patina does what the original does. It does not show that the outlines are right: they have not yet been compared with outlines drawn by people.
+
+nnU-Net needed up to 14 GB for the same series. For the comparison its last step was split up to fit into 16 GB, which does not change its numbers.
 
 ## What it refuses, and what it can't do
 
