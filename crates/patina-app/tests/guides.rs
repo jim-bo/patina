@@ -144,6 +144,16 @@ fn phi_review_writing() {
     play("phi-review-writing");
 }
 
+#[test]
+fn anatomy() {
+    play("anatomy");
+}
+
+#[test]
+fn anatomy_refused() {
+    play("anatomy-refused");
+}
+
 /// The ways in: Home, the Compare panel and Help lead to the demos, and
 /// the card folds away and back.
 #[test]

@@ -38,7 +38,7 @@ struct Run {
 }
 
 pub(super) struct Anatomy {
-    outliner: Arc<dyn Outliner>,
+    pub(super) outliner: Arc<dyn Outliner>,
     run: Option<Run>,
     /// How the last run ended.
     last: Value,
@@ -100,6 +100,19 @@ impl Anatomy {
         if total == 0 {
             ui.weak(run.progress.message());
         }
+    }
+
+    pub(super) fn cancel(&self) {
+        if let Some(run) = &self.run {
+            run.progress.cancel();
+        }
+    }
+
+    /// What a guided demo looks at.
+    pub(super) fn guide_state(&self) -> Value {
+        let mut s = self.status();
+        s["dialog"] = self.dialog.is_some().into();
+        s
     }
 
     fn status(&self) -> Value {
@@ -244,9 +257,7 @@ impl State {
             "outline" => self.outline_anatomy(args["fast"] == true),
             "status" => Ok(self.anatomy.status()),
             "cancel" => {
-                if let Some(run) = &self.anatomy.run {
-                    run.progress.cancel();
-                }
+                self.anatomy.cancel();
                 Ok(self.anatomy.status())
             }
             "volumes" => self.anatomy_volumes(),
@@ -291,6 +302,22 @@ impl State {
         let uid = view.series().series_instance_uid.clone();
         let file = self.anatomy_file(&uid).ok_or("no outlines are kept")?;
         Ok((uid, file))
+    }
+
+    /// Take the outlines kept for the series shown away for good: a guided
+    /// demo starts, and ends, without them.
+    pub(super) fn forget_open_anatomy(&mut self) {
+        self.anatomy.last = json!({ "state": "idle" });
+        self.anatomy.dialog = None;
+        let Ok((_, file)) = self.anatomy_open() else {
+            return;
+        };
+        if let Err(e) = put(&file, None) {
+            log::warn!("{}: {e}", file.display());
+        }
+        if let Some(v) = &mut self.series {
+            v.outlines.keep(&file, &self.ctx);
+        }
     }
 
     fn outline_anatomy(&mut self, fast: bool) -> patina_api::CommandResult {
@@ -461,6 +488,8 @@ impl State {
         let view = self.series.as_ref()?;
         let again = view.outlines.anatomy(view.series()).is_some();
         let on = view.series().label();
+        let learn = !self.guides.running();
+        let mut pending = Vec::new();
         let (mut open, mut go, mut cancel) = (!crate::dialog::escape(ctx), false, false);
         crate::dialog::window("Outline anatomy", ctx)
             .open(&mut open)
@@ -504,10 +533,18 @@ impl State {
                         .add(crate::theme::primary_button("Outline anatomy"))
                         .clicked();
                     cancel = ui.button("Cancel").clicked();
+                    if learn {
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            crate::guide::show_me(ui, "Scans", &mut pending);
+                        });
+                    }
                 });
             });
         if go {
             return Some(("anatomy.outline", json!({ "fast": d.fast })));
+        }
+        if let Some(show) = pending.pop() {
+            return Some(show);
         }
         self.anatomy.dialog = (open && !cancel).then_some(d);
         None

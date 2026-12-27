@@ -9386,6 +9386,15 @@ impl ViewerApp {
                 self.state.series_show == crate::series::Show::Beside && self.state.slide.is_some();
             v.insets = if self.options.shell { insets } else { [0.0; 4] };
         }
+        // Keep the scan and its list clear of a guided demo's card.
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.state.guides.reserved() > 0.0 {
+            egui::Panel::bottom("series-guide-room")
+                .exact_size(self.state.guides.reserved() as f32)
+                .resizable(false)
+                .show_separator_line(false)
+                .show(ui, |_| {});
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if self.state.anatomy.running() {
             egui::Panel::bottom("series-status").show(ui, |ui| {

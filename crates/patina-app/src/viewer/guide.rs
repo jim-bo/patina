@@ -6,7 +6,8 @@
 use egui::{
     Modifiers, PointerButton, Pos2, Rect as ERect, RichText, Stroke, StrokeKind, Vec2 as EVec2,
 };
-use patina_core::analysis::Progress;
+use patina_anatomy::run::Outliner;
+use patina_core::analysis::{CANCELLED, Progress};
 use patina_core::project::NewSlide;
 use serde_json::json;
 
@@ -112,6 +113,9 @@ pub(super) struct Guides {
     own_library: Option<Option<crate::project::Library>>,
     /// Whether untested workflows were offered, while a demo shows one.
     were_offered: Option<bool>,
+    /// What outlines anatomy outside a demo, while one shows outlines that
+    /// were made beforehand.
+    own_outliner: Option<Arc<dyn Outliner>>,
     /// The layers and cards that were hidden before the demo, and what
     /// covered a hidden background.
     were_hidden: Option<(HashSet<Layer>, crate::blackout::Fills)>,
@@ -175,6 +179,8 @@ impl State {
         s["place"] = self.current_place().id().into();
         s["alignments_open"] = self.alignments.is_open().into();
         s["qc"] = self.slide_qc.state();
+        s["anatomy"] = self.anatomy.guide_state();
+        s["message"] = self.toasts.last().into();
         s["layers"] = json!({
             "blackout": !self.hidden.contains(&Layer::Blackout),
             "blackout_flagged": !self.hidden.contains(&Layer::BlackoutFlagged),
@@ -275,7 +281,11 @@ impl State {
     }
 
     fn guide_ready_to_start(&self) -> Result<(), String> {
-        if self.compare.busy() || self.slide_qc.running() || self.local_run.is_some() {
+        if self.compare.busy()
+            || self.slide_qc.running()
+            || self.local_run.is_some()
+            || self.anatomy.running()
+        {
             return Err("work is still going on: start the demo when it is done".into());
         }
         Ok(())
@@ -331,7 +341,7 @@ impl State {
         let r = r
             .map_err(|e| {
                 format!(
-                    "Could not get the slides for this demo. It needs the internet the first time. {e}"
+                    "Could not download what this demo opens. It needs the internet the first time. {e}"
                 )
             })
             .and_then(|()| self.guide_ready_to_start())
@@ -403,11 +413,16 @@ impl State {
         self.compare.last_run = Value::Null;
         self.compare.lens = None;
         self.compare_op_inner("link", &json!({ "mode": "off" }))?;
-        self.open_project_slide(&open.ok_or("the demo opens no slide")?)?;
+        match &g.scan {
+            Some(scan) => self.open_guide_scan(&slides.join(&scan.file), scan.leave_out, &own)?,
+            None => self.open_project_slide(&open.ok_or("the demo opens no slide")?)?,
+        }
         self.nav.home = false;
         self.nav.work = false;
         self.catalog.open = false;
-        self.set_mode(crate::nav::Mode::Slide)?;
+        if g.scan.is_none() {
+            self.set_mode(crate::nav::Mode::Slide)?;
+        }
         self.hidden.insert(Layer::AnnotationPanel);
         self.guides.list = false;
         self.guides.folded = false;
@@ -429,12 +444,40 @@ impl State {
         Ok(())
     }
 
+    /// Unpack a demo's scan into `own` and open it. Outlining its anatomy
+    /// then gives what the network drew on it beforehand.
+    fn open_guide_scan(
+        &mut self,
+        zip: &std::path::Path,
+        leave_out: Option<usize>,
+        own: &std::path::Path,
+    ) -> Result<(), String> {
+        unpack(zip, leave_out, own).map_err(|e| format!("{}: {e}", zip.display()))?;
+        self.series_keep = false;
+        self.open_series(&own.join("scan").to_string_lossy())?;
+        self.forget_open_anatomy();
+        let view = self.series.as_ref().ok_or("the demo's scan did not open")?;
+        let prepared = Prepared {
+            series: view.series().series_instance_uid.clone(),
+            file: own.join("outlines.dcm"),
+            own: self.anatomy.outliner.clone(),
+        };
+        let own = std::mem::replace(&mut self.anatomy.outliner, Arc::new(prepared));
+        self.guides.own_outliner = Some(own);
+        Ok(())
+    }
+
     fn close_guide(&mut self) {
         let Some(run) = self.guides.run.take() else {
             return;
         };
         // Only the demo's own project, if the person has not opened another.
         if self.project.as_ref().is_some_and(|p| p.id == run.project) {
+            if run.guide.scan.is_some() {
+                self.anatomy.cancel();
+                self.forget_open_anatomy();
+                self.series = None;
+            }
             self.alignments = Default::default();
             self.close_project();
             self.compare = Default::default();
@@ -444,6 +487,9 @@ impl State {
 
     /// Give the person their own library and layers back.
     fn put_back_after_guide(&mut self) {
+        if let Some(own) = self.guides.own_outliner.take() {
+            self.anatomy.outliner = own;
+        }
         if let Some((hidden, fills)) = self.guides.were_hidden.take() {
             self.hidden = hidden;
             self.fills = fills;
@@ -581,8 +627,14 @@ impl ViewerApp {
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label(format!(
-                            "Downloading the slides for “{}” ({:.0} MB, only this once)",
-                            f.guide.title, f.mb
+                            "Downloading the {} for “{}” ({:.0} MB, only this once)",
+                            if f.guide.scan.is_some() {
+                                "scan"
+                            } else {
+                                "slides"
+                            },
+                            f.guide.title,
+                            f.mb
                         ));
                         cancel = ui.button("Cancel").clicked();
                     });
@@ -608,7 +660,7 @@ impl ViewerApp {
             .show(ctx, |ui| {
                 ui.set_width(480.0);
                 ui.weak(
-                    "Walk through a workflow in the real app, on public slides. Your own \
+                    "Walk through a workflow in the real app, on public images. Your own \
                      project is saved and closed first, and a demo changes nothing in it.",
                 );
                 let mut demos: Vec<&Guide> = crate::guide::all().iter().collect();
@@ -905,6 +957,71 @@ impl ViewerApp {
     /// The step a running demo is at, from 0.
     pub fn guide_step(&self) -> Option<usize> {
         self.state.guides.run.as_ref().map(|r| r.step)
+    }
+}
+
+/// The files of a zipped scan, without slice `leave_out` (from 1).
+fn unpack(
+    zip: &std::path::Path,
+    leave_out: Option<usize>,
+    into: &std::path::Path,
+) -> Result<(), String> {
+    let file = std::fs::File::open(zip).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+    let mut slices = 0;
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).map_err(|e| e.to_string())?;
+        let name = f.enclosed_name().ok_or("a file has no usable name")?;
+        if name.starts_with("scan") {
+            slices += 1;
+            if Some(slices) == leave_out {
+                continue;
+            }
+        }
+        let to = into.join(name);
+        if let Some(folder) = to.parent() {
+            std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+        }
+        let mut out = std::fs::File::create(&to).map_err(|e| e.to_string())?;
+        std::io::copy(&mut f, &mut out).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Gives the outlines made beforehand on a demo's scan, after a moment to
+/// see the progress. Any other scan is outlined as always.
+struct Prepared {
+    series: String,
+    file: std::path::PathBuf,
+    own: Arc<dyn Outliner>,
+}
+
+impl Outliner for Prepared {
+    fn to_download(&self, _: bool) -> Option<u64> {
+        None
+    }
+
+    fn outline(
+        &self,
+        series: &patina_radiology::Series,
+        source: &(dyn patina_radiology::SeriesSource + Sync),
+        fast: bool,
+        progress: &Progress,
+    ) -> Result<Vec<u8>, String> {
+        if series.series_instance_uid != self.series {
+            return self.own.outline(series, source, fast, progress);
+        }
+        const BLOCKS: usize = 8;
+        progress.set_message("Showing the outlines made beforehand");
+        progress.set_total(BLOCKS);
+        for _ in 0..BLOCKS {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            if progress.cancelled() {
+                return Err(CANCELLED.to_owned());
+            }
+            progress.step();
+        }
+        std::fs::read(&self.file).map_err(|e| format!("{}: {e}", self.file.display()))
     }
 }
 

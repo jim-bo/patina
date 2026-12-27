@@ -28,6 +28,6 @@ A method can arrive in several pull requests. The one that adds it also adds a c
 | 5. Workflow | Yes | No | No |
 | 6. Numbers | Cell measurements; not yet in the patient tables | A CSV file for each scan | A CSV file for each study |
 | 7. Proof | [Tested](analysis.md) | [Against nnU-Net](anatomy.md#how-close-it-is-to-the-original); not yet against outlines people drew | [Against the IBSI reference](cohorts.md) |
-| 8. Teaching | Manual page; no guided demo | Manual page; no guided demo | Manual page; no guided demo |
+| 8. Teaching | Manual page; no guided demo | Yes | Manual page; no guided demo |
 
 [Extending Patina](https://github.com/jim-bo/patina/blob/main/EXTENDING.md) shows how to write the command that puts a method in the menus and gives it to agents.

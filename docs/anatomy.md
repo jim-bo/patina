@@ -4,6 +4,9 @@ Patina outlines organs, bones, muscles and vessels on a CT series: up to 117 str
 
 The outlines are drawn by a model and nobody has checked them. They are for research, not for diagnosis or treatment planning.
 
+Two [guided demos](guided-demos.md) show it on a public CT: one that goes well,
+and one that is refused because a slice is missing.
+
 ## In the app
 
 1. Open a CT series and press **Outline anatomy…** above it, or choose **Analyze > Outline anatomy…**

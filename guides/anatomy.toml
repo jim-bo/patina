@@ -1,0 +1,64 @@
+schema = 1
+id = "anatomy"
+title = "Outline the anatomy on a CT"
+area = "Scans"
+about = "Have a model outline organs, bones, muscles and vessels on an abdominal CT, then check its work and read the volumes."
+minutes = 2
+credit = "CT: StageII-Colorectal-CT-001, from the NCI Imaging Data Commons, CC BY 4.0. Half its resolution. Outlines: TotalSegmentator model, CC BY 4.0."
+
+[scan]
+file = "abdomen-ct.zip"
+
+[[steps]]
+title = "An abdominal CT"
+say = """
+One venous phase series, 90 axial slices 5 mm apart. Scroll to move through it.
+
+A model can outline up to 117 structures on a CT like this and give the volume of each."""
+
+[[steps]]
+title = "Open Outline anatomy"
+say = "It works on CT only: the model learnt from CT."
+do = "Press **Outline anatomy…** above the scan."
+click = ["Outline anatomy…"]
+done = { "anatomy.dialog" = true }
+
+[[steps]]
+title = "Start it"
+say = "In this demo the outlines were made beforehand by the same model, so nothing is downloaded and it takes seconds. On your own scan it usually takes 1 to 3 minutes."
+do = "Press **Outline anatomy** and wait."
+click = ["Outline anatomy"]
+done = { "anatomy.state" = "done" }
+expect = { "anatomy.structures" = { min = 60, max = 80 } }
+expect_say = "Patina should list 60 to 80 structures."
+see = "A list of structures on the left, each with its volume. Nothing is drawn yet, so the scan can be read first."
+
+[[steps]]
+title = "Show the organs"
+say = "The model drew these and nobody has checked them. The list says so."
+do = "Tick **Organs** at the top of the list."
+click = ["Show organs"]
+done = { "series.outlines.0.structures.0.on" = true }
+see = "Each organ on this slice has an outline and a name."
+
+[[steps]]
+title = "Go to one organ"
+say = "Pressing a name goes to the slice that shows most of it."
+do = "Press **Liver** in the list."
+click = ["Liver #2"]
+done = { "series.slice" = { changed = true } }
+see = "Follow the edge of the liver, then scroll a few slices each way. Where the outline leaves the edge, the volume is wrong too."
+
+[[steps]]
+title = "Read the volumes"
+say = """
+**≥** marks a structure that reaches the end of the scan, such as the lungs here: part of it may be missing, so its volume is a minimum.
+
+A volume alone does not say whether an organ is normal."""
+
+[[steps]]
+title = "Outlined, not yet checked"
+say = """
+The outlines stay with the scan and are there when you open it again. **Edit > Undo** takes them back. **Save volumes…**, below the list, makes a table.
+
+Next, try **A CT with a slice missing**."""
