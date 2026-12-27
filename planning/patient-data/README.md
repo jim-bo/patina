@@ -3,7 +3,8 @@
 **Goal:** an institution can run Patina on a shared server with patient data,
 with the technical safeguards HIPAA asks for.
 
-**Status, 2026-12-23:** the first three steps are done, nothing in progress.
+**Status, 2026-12-27:** the first three steps are done, nothing in progress.
+Radiology scans can't be de-identified yet.
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/6).
 A second plan covers the PHI check: [PHI testing](phi-testing.md).
 
@@ -26,11 +27,16 @@ have not been tried with a real identity provider or HTTPS proxy.
 | 5. Desktop protections | Signing waits for a certificate; idle lock, disk encryption check and clearing cached slides not agreed | [#284](https://github.com/jim-bo/patina/issues/284) |
 | 6. Storage and recovery | Backup covers scans and de-identified copies; encrypted backups and a tested restore not agreed | [#268](https://github.com/jim-bo/patina/pull/268) |
 | 7. Documents and checks for a security review | Not agreed | |
+| 8. De-identified copies of radiology scans; today only slides have them | Put off by the owner until after the work on segmentation | [#604](https://github.com/jim-bo/patina/issues/604) |
 
 ## Next
 
 - Decide which records of a deleted project to keep, and for how long
   ([#283](https://github.com/jim-bo/patina/issues/283)).
+- Read every DICOM file of a folder in the PHI check, not the first 500
+  ([#605](https://github.com/jim-bo/patina/issues/605)).
+- Settle what signing off a slide claims: whether it "certifies" it as
+  de-identified ([#574](https://github.com/jim-bo/patina/issues/574)).
 - Sign the Mac app ([#284](https://github.com/jim-bo/patina/issues/284)), once
   there is a certificate.
 

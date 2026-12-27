@@ -26,4 +26,5 @@ How it works today: [the slice viewer](../docs/radiology.md).
 ## Not agreed
 
 - Shared findings in the desktop app.
-- Views in other planes, and reading segmentations and structured reports.
+- Views in other planes, and reading structured reports. Published outlines
+  already show on their scans.

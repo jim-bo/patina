@@ -6,9 +6,9 @@ AI agents use the same tools. It is for research use only, not for diagnosis.
 
 **Status, 2026-12-27:** the viewer, analysis, server and browser version are
 built, and [patina.bio](https://patina.bio) is live. The latest
-release is v0.2.1. The work now is less about new features than about showing
-that the results can be trusted, making the app consistent to use, and getting
-ready for patient data.
+release is v0.2.1, and much of what is below is newer than it. The latest work
+added methods for scans, patient and sample data, sharing, and spatial
+transcriptomics. What these need most now is specialists to look at the results.
 
 ## Goals
 
@@ -21,11 +21,12 @@ ready for patient data.
 | [Guided demos](../docs/guided-demos.md) | A new user can learn the main workflows inside the app | Ten demos: alignment, slide QC, PHI review and anatomy on CT; the first also runs in the browser on patina.bio | Choose which workflows get a demo next |
 | [Slide QC and tissue maps](slide-qc-and-tissue.md) | Results have been compared with people's judgement | Built, waiting for reviewers | [Review of 96 slides (#280)](https://github.com/jim-bo/patina/issues/280) |
 | [Scans and slides together](scans-and-slides.md) | You can move between a patient's CT and slide as one case | All three steps done, in the browser | [Decide whether the desktop app gets them too](scans-and-slides.md#not-agreed) |
-| [Outlining anatomy on scans](scan-segmentation.md) | Organs and bones are outlined on a CT inside the app, as well as the original tool does it | It works on the open scan in the Mac app and the browser, and on every CT of a project on a server; a workflow has a person check the outlines before they are measured into the patient data | [Graphics cards](scan-segmentation.md#steps) |
-| [Patient and sample data](../docs/reference/clinical.md) | You can see, compare and search the patients of several studies, with simple statistics | The browser and the Mac app have a summary with survival, a patient list and a patient page, for slides and scans, in one project or across all of them. What was measured on scans, and the cells counted on slides, are charted, compared and exported beside them | Slide QC and tissue areas in the same place |
+| [Outlining anatomy on scans](scan-segmentation.md) | Organs and bones are outlined on a CT inside the app, as well as the original tool does it | It works on the open scan in the Mac app and the browser, and on every CT of a project on a server; a workflow has a person check the outlines before they are measured into the patient data | [Run it on a cluster, and measure its speed on a Mac](scan-segmentation.md#what-is-left-of-these-steps) |
+| [Patient and sample data](clinical-data.md) | You can see, compare and search the patients of several studies, with simple statistics | The browser and the Mac app have a summary with survival, a patient list and a patient page, for slides and scans, in one project or across all of them. What was measured on scans, and the cells counted on slides, are charted, compared and exported beside them | [A clinician looks over the shared fields](clinical-data.md#next) |
+| [Spatial transcriptomics](spatial-transcriptomics.md) | Public spatial data of cancer opens in Patina, with its genes on the tissue | The Mac app opens Xenium runs: cells coloured by a gene, and single transcripts. Tested on a section of 699,110 cells | [Public cancer Xenium datasets in the catalog](spatial-transcriptomics.md#steps), in progress |
 | [Google Cloud](google-cloud.md) | Patina runs on Google Cloud and costs little when idle | Design agreed and the first test passed; a whole server passed trials on Cloud Run with its records in Firestore, as one copy and as three; a script sets up a server for anyone to try, and ran once | [Settle what is left before real use](google-cloud.md#the-database) |
 | [On premise](on-premise.md) | An institution can run all of Patina on its own hardware, GPUs included | One site runs with Docker Compose, signs people in through Keycloak, and can keep its records in PostgreSQL | [A GPU image](on-premise.md#steps) |
-| [Working together](collaboration.md) | People share a project, talk on the slide and see whose work is whose, without an administrator's help | Sharing, replies, mentions, comparing two people's outlines, reading independently and following each other on a slide are built, in the browser | The same in the Mac app: sharing, writing, mentioning and resolving notes, reading independently, and seeing and following who is on a slide are built; what is new is not |
+| [Working together](collaboration.md) | People share a project, talk on the slide and see whose work is whose, without an administrator's help | Sharing, replies, mentions, comparing two people's outlines, reading independently and following each other on a slide are built in the browser, and most of it in the Mac app | [The rest in the Mac app](collaboration.md#next) |
 | [Shared clusters](shared-clusters.md) | A server run by IT submits Slurm jobs that belong to the person who asked | A plan only. From your own computer it works, over SSH | [Ask one site's IT](shared-clusters.md#what-to-ask-it) |
 
 Work that belongs to no goal is in the
@@ -37,6 +38,9 @@ Work that belongs to no goal is in the
   ([#281](https://github.com/jim-bo/patina/issues/281)).
 - **Two or three people who can judge H&E slides**, for slide QC
   ([#280](https://github.com/jim-bo/patina/issues/280)).
+- **A pathologist and a radiologist** to look over the results: the cells found
+  on slides, the anatomy outlined on CT and the shared clinical fields. No
+  specialist has checked them in Patina.
 - **One try of single sign-on from the Mac app**
   ([#299](https://github.com/jim-bo/patina/issues/299)).
 - **An Apple Developer certificate**, to sign the Mac app
