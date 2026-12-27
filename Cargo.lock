@@ -6216,6 +6216,7 @@ dependencies = [
  "hdf5-reader",
  "image",
  "log",
+ "parquet",
  "patina-core",
  "pollster",
  "rayon",

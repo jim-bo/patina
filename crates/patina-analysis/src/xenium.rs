@@ -4,7 +4,8 @@
 //!
 //! Read from `experiment.xenium` (what the run was), `cells.csv.gz`,
 //! `cell_boundaries.csv.gz`, `nucleus_boundaries.csv.gz` and
-//! `cell_feature_matrix.h5`. Positions in them are micrometres from the
+//! `cell_feature_matrix.h5`, and single transcripts from
+//! `transcripts.parquet`. Positions in them are micrometres from the
 //! image's corner. Written after 10x's description of the files and checked
 //! against its public example runs of versions 2 and 3.
 
@@ -14,8 +15,12 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use hdf5_reader::{Hdf5File, SliceInfo, SliceInfoElem};
+use parquet::column::reader::{ColumnReader, ColumnReaderImpl};
+use parquet::data_type::{ByteArray, DataType};
+use parquet::file::reader::{FileReader, RowGroupReader, SerializedFileReader};
 use patina_core::genes::Genes;
 use patina_core::{Detection, Detections};
+use rayon::prelude::*;
 use serde_json::{Value, json};
 
 type Result<T> = std::result::Result<T, String>;
@@ -31,6 +36,13 @@ const AT_ONCE: u64 = 4_000_000;
 pub fn is_run(path: &Path) -> bool {
     path.join(EXPERIMENT).is_file()
 }
+
+const TRANSCRIPTS: &str = "transcripts.parquet";
+/// Transcripts are counted in cells from this quality score up, so these are
+/// the ones shown too. 20 means a chance of 1 in 100 that it is not that gene.
+pub const QUALITY: f32 = 20.0;
+/// How many transcripts are read at once.
+const ROWS: usize = 1 << 16;
 
 /// The folder of a run.
 #[derive(Debug, Clone)]
@@ -51,6 +63,18 @@ pub struct Cells {
     /// Cells in the table that have no outline, which are left out.
     pub without_outline: usize,
     run: Value,
+}
+
+/// Where the transcripts of one gene were found.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Transcripts {
+    pub gene: String,
+    /// In pixels of the image.
+    pub points: Vec<[f32; 2]>,
+    /// How many of them the Xenium software put in a cell.
+    pub in_cells: usize,
+    /// How many more there are of a lower quality than [`QUALITY`].
+    pub left_out: usize,
 }
 
 impl Folder {
@@ -155,10 +179,7 @@ impl Folder {
 
     /// Read the cells and their counts. Takes seconds on a large run.
     pub fn read(&self) -> Result<Cells> {
-        let um = self.about["pixel_size"].as_f64().unwrap_or_default() as f32;
-        if !(um > 0.0 && um.is_finite()) {
-            return Err(format!("{EXPERIMENT} does not say how large a pixel is"));
-        }
+        let um = self.pixel()?;
         let (mut outlines, (mut nuclei, counted)) = {
             let (a, b) = rayon::join(
                 || self.outlines("cell_boundaries.csv.gz", um),
@@ -264,6 +285,52 @@ impl Folder {
         })
     }
 
+    /// The micrometres a pixel of the image is wide.
+    fn pixel(&self) -> Result<f32> {
+        let um = self.about["pixel_size"].as_f64().unwrap_or_default() as f32;
+        if um > 0.0 && um.is_finite() {
+            return Ok(um);
+        }
+        Err(format!("{EXPERIMENT} does not say how large a pixel is"))
+    }
+
+    /// The transcripts of these genes, by their symbols, in that order.
+    /// Goes through all transcripts of the run, which takes a second for a
+    /// few million.
+    pub fn transcripts(&self, genes: &[String]) -> Result<Vec<Transcripts>> {
+        let um = self.pixel()?;
+        let path = self.dir.join(TRANSCRIPTS);
+        let e = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+        let open = || {
+            let file = std::fs::File::open(&path).map_err(|x| e(&x))?;
+            SerializedFileReader::new(file).map_err(|x| e(&x))
+        };
+        let groups = open()?.num_row_groups();
+        let parts: Vec<Vec<Transcripts>> = (0..groups)
+            .into_par_iter()
+            .map(|g| {
+                let file = open()?;
+                let group = file.get_row_group(g).map_err(|x| e(&x))?;
+                of_genes(&*group, genes, um).map_err(|x| e(&x))
+            })
+            .collect::<Result<_>>()?;
+        let mut all: Vec<Transcripts> = genes
+            .iter()
+            .map(|g| Transcripts {
+                gene: g.clone(),
+                ..Default::default()
+            })
+            .collect();
+        for part in parts {
+            for (a, p) in all.iter_mut().zip(part) {
+                a.points.extend(p.points);
+                a.in_cells += p.in_cells;
+                a.left_out += p.left_out;
+            }
+        }
+        Ok(all)
+    }
+
     /// The features, the cells' names, and for each feature the cells (by
     /// their place in the matrix) that have any.
     #[allow(clippy::type_complexity)]
@@ -357,6 +424,111 @@ impl Cells {
         dets.runs.push(run);
         dets.set_genes(Arc::new(genes));
         n
+    }
+}
+
+/// A column of a Parquet file, read some rows at a time.
+struct Column<T: DataType> {
+    reader: ColumnReaderImpl<T>,
+    values: Vec<T::T>,
+    /// For each row, whether it has a value; empty when all have.
+    there: Vec<i16>,
+}
+
+impl<T: DataType> Column<T> {
+    fn new(reader: ColumnReaderImpl<T>) -> Self {
+        Self {
+            reader,
+            values: Vec::with_capacity(ROWS),
+            there: Vec::new(),
+        }
+    }
+
+    /// Read the next rows; how many there are.
+    fn read(&mut self) -> Result<usize> {
+        self.values.clear();
+        self.there.clear();
+        let (mut rows, mut found) = (0, 0);
+        // A call can stop early, at the end of a page.
+        while rows < ROWS {
+            let there = Some(&mut self.there);
+            let some = self
+                .reader
+                .read_records(ROWS - rows, there, None, &mut self.values)
+                .map_err(|e| e.to_string())?;
+            if some.0 == 0 {
+                break;
+            }
+            rows += some.0;
+            found += some.1;
+        }
+        // Places are kept only where a value is missing.
+        if found == rows {
+            self.there.clear();
+        } else if self.there.len() != rows {
+            return Err("a column is not one value for each transcript".into());
+        }
+        Ok(rows)
+    }
+
+    /// The values of the rows last read, with none where one is missing.
+    fn rows(&self) -> impl Iterator<Item = Option<&T::T>> {
+        let mut values = self.values.iter();
+        let n = self.there.len().max(self.values.len());
+        (0..n).map(move |i| match self.there.get(i) {
+            Some(0) => None,
+            _ => values.next(),
+        })
+    }
+}
+
+/// The transcripts of `genes` in a part of the file; the reason why not, if
+/// it can't be read.
+fn of_genes(group: &dyn RowGroupReader, genes: &[String], um: f32) -> Result<Vec<Transcripts>> {
+    let schema = group.metadata().schema_descr();
+    let column = |name: &str| {
+        let at = (0..schema.num_columns()).find(|&c| schema.column(c).name() == name);
+        let at = at.ok_or_else(|| format!("there is no column {name}"))?;
+        group.get_column_reader(at).map_err(|e| e.to_string())
+    };
+    let text = |name: &str| match column(name)? {
+        ColumnReader::ByteArrayColumnReader(r) => Ok(Column::new(r)),
+        _ => Err(format!("{name} is not text")),
+    };
+    let decimal = |name: &str| match column(name)? {
+        ColumnReader::FloatColumnReader(r) => Ok(Column::new(r)),
+        _ => Err(format!("{name} is not a decimal number")),
+    };
+    let (mut gene, mut cell) = (text("feature_name")?, text("cell_id")?);
+    let (mut x, mut y) = (decimal("x_location")?, decimal("y_location")?);
+    let mut quality = decimal("qv")?;
+    let which: HashMap<&[u8], usize> = genes.iter().map(|g| g.as_bytes()).zip(0..).collect();
+    let mut all = vec![Transcripts::default(); genes.len()];
+    loop {
+        let n = gene.read()?;
+        if [cell.read()?, x.read()?, y.read()?, quality.read()?] != [n; 4] {
+            return Err("its columns are not equally long".into());
+        }
+        if n == 0 {
+            return Ok(all);
+        }
+        let places = x.rows().zip(y.rows()).zip(quality.rows());
+        for ((gene, cell), ((x, y), q)) in gene.rows().zip(cell.rows()).zip(places) {
+            let Some(&g) = gene.and_then(|g| which.get(g.data())) else {
+                continue;
+            };
+            let (Some(&x), Some(&y), Some(&q)) = (x, y, q) else {
+                continue;
+            };
+            let to = &mut all[g];
+            if q < QUALITY {
+                to.left_out += 1;
+            } else if x.is_finite() && y.is_finite() {
+                to.points.push([x / um, y / um]);
+                let none = |c: &ByteArray| c.data().is_empty() || c.data() == b"UNASSIGNED";
+                to.in_cells += usize::from(!cell.is_none_or(none));
+            }
+        }
     }
 }
 
@@ -532,6 +704,17 @@ mod tests {
         assert!(d.value(3, area).is_nan());
         // What a person called the run stays out of the project.
         assert!(!d.runs[0].to_string().contains("made up"));
+
+        // Transcripts of the same run, in pixels too: those in a cell are
+        // as many as it was given, and there are more outside of cells.
+        let names = ["PTPRC", "EPCAM", "GAPDH"].map(str::to_owned);
+        let t = Folder::open(&dir).unwrap().transcripts(&names).unwrap();
+        let sums = t.iter().map(|t| (t.points.len(), t.in_cells, t.left_out));
+        assert_eq!(
+            sums.collect::<Vec<_>>(),
+            [(5, 5, 0), (17, 15, 3), (0, 0, 0)]
+        );
+        assert_eq!(t[1].points[16], [200., 201.]);
 
         // Read again, they take the place of the first.
         read().add_to(&mut d, "now");

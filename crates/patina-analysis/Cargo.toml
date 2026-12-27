@@ -36,6 +36,8 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 hdf5-reader = { version = "0.13", default-features = false }
 # The tables of a Xenium run are gzipped CSV.
 flate2 = "1"
+# Its transcripts come as Parquet.
+parquet = { version = "60", default-features = false, features = ["zstd", "snap"] }
 rayon = "1"
 
 # On macOS, candle's matrix products go through Apple's Accelerate

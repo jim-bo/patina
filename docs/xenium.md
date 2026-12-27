@@ -46,6 +46,24 @@ and so does Undo.
 A gene you choose becomes a measurement, `Gene: EPCAM`. [Explore](explore.md) can plot and
 select by it, and it is in the CSV file you export.
 
+## Single transcripts
+
+Under **Transcripts** in the same panel, press **Add a gene…** to see each transcript of that gene
+as a point, at the place where the instrument found it. Up to eight genes can be shown at once,
+each with its own colour and shape. The eye hides a gene and the cross removes it.
+
+![Transcripts of four genes on a human breast section](screenshots/xenium-transcripts.png)
+
+*The same run. EPCAM (orange discs) lies mostly in the epithelium, LUM (pink triangles) in the stroma.*
+
+- **The number beside a gene counts all its transcripts on the slide.** Point at it to see what share lies in
+  a cell. Those in cells add up to the counts that **Colour by** shows.
+- **Transcripts of a quality score under 20 are left out**, as the Xenium software leaves them out of its counts.
+- Zoomed out, points overlap, so an area can look full with few transcripts. Zoom in, or colour the
+  cells, before you compare how much there is.
+- The points are read from the run's folder each time and are not kept with the project. If the folder has moved,
+  they can't be shown.
+
 ## What comes with the cells
 
 | Measurement | From |
@@ -62,11 +80,11 @@ case numbers in it.
 
 ## What it does not do
 
-- It does not show single transcripts, or the clusters that the Xenium software found.
+- It does not show the clusters that the Xenium software found.
 - It opens the image in focus, not the stack of focal planes.
 - On a [server](server.md), the cells and the genes you coloured by are kept, but not the counts of the
   other genes. Read the run again to choose another.
 - It reads Xenium only. Visium, CosMx and MERSCOPE have other files.
 
-Agents do all of this with `file.open-xenium`, `genes.list` and `detections.color-by`
-([commands](commands.md)).
+Agents do all of this with `file.open-xenium`, `genes.list`, `detections.color-by` and
+`genes.transcripts` ([commands](commands.md)).

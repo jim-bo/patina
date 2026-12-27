@@ -1383,6 +1383,8 @@ pub struct LayerList<'a> {
     pub patches: Option<PatchCard>,
     /// What the cells are coloured by, and could be.
     pub coloring: crate::genes::Coloring,
+    /// Single transcripts, where they can be shown.
+    pub transcripts: Option<crate::genes::PointCard>,
 }
 
 /// What the layer list says of Trident's patches on the slide.
@@ -1436,7 +1438,7 @@ fn class_label(name: &str, detections: bool) -> &str {
 }
 
 /// An eye that shows whether something is drawn; true when clicked.
-fn eye(ui: &mut egui::Ui, on: bool, what: &str) -> bool {
+pub(crate) fn eye(ui: &mut egui::Ui, on: bool, what: &str) -> bool {
     let code = if on {
         crate::icons::EYE
     } else {
@@ -1652,6 +1654,18 @@ fn xenium_card(ui: &mut egui::Ui, layers: &LayerList, run: &mut Vec<Edit>) {
     });
 }
 
+/// The genes whose single transcripts are shown as points.
+fn transcript_card(ui: &mut egui::Ui, layers: &LayerList, run: &mut Vec<Edit>) {
+    let (Some(points), Some(genes)) = (&layers.transcripts, &layers.coloring.genes) else {
+        return;
+    };
+    card(ui, |ui| {
+        ui.strong("Transcripts");
+        card_note(ui, "Each point is one transcript, where Xenium found it.");
+        crate::genes::point_rows(ui, points, genes, run);
+    });
+}
+
 /// Classes of `shapes` with their colours and counts, most common first,
 /// unclassified last.
 pub(crate) fn annotation_legend<'a>(
@@ -1864,6 +1878,7 @@ pub fn layers(
         }
         layers.detections = dets;
         xenium_card(ui, layers, &mut run);
+        transcript_card(ui, layers, &mut run);
     }
     if let Some(info) = &layers.info {
         let mut open = true;

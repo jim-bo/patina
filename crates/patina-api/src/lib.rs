@@ -872,6 +872,13 @@ pub trait Viewer {
         Err("Xenium runs are not available here".into())
     }
 
+    /// Show single transcripts of the open Xenium run as points (see
+    /// `genes.transcripts`).
+    fn transcripts(&mut self, args: &Value) -> Result<Value, String> {
+        let _ = args;
+        Err("Xenium runs are not available here".into())
+    }
+
     /// Slurm clusters reached over SSH, and what runs on them (see the
     /// `cluster.*` commands).
     fn clusters(&mut self, op: &str, args: &Value) -> Result<Value, String> {

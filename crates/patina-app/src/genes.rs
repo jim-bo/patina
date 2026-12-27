@@ -29,6 +29,174 @@ pub struct Coloring {
     pub offer: Option<String>,
 }
 
+/// The colours of genes shown as points, bright on a dark image and apart for
+/// people who are colour-blind; the shapes of [`mark`] help too.
+pub const POINT_COLORS: [[u8; 3]; 8] = [
+    [255, 176, 0],
+    [86, 214, 255],
+    [255, 105, 180],
+    [120, 255, 120],
+    [255, 255, 110],
+    [170, 140, 255],
+    [255, 110, 70],
+    [255, 255, 255],
+];
+
+/// A gene shown as points, in the layer list.
+pub struct PointRow {
+    pub gene: String,
+    pub look: usize,
+    pub on: bool,
+    /// None while they are being read.
+    pub count: Option<usize>,
+    pub in_cells: usize,
+    pub left_out: usize,
+}
+
+/// What the layer list shows of single transcripts, on the image of a
+/// Xenium run.
+pub struct PointCard {
+    pub rows: Vec<PointRow>,
+}
+
+/// Add a mark `r` from the middle to the edge: a disc, a square, a triangle
+/// or a diamond, by its look.
+pub fn mark(mesh: &mut egui::Mesh, at: egui::Pos2, r: f32, look: usize, color: egui::Color32) {
+    const DISC: [[f32; 2]; 6] = [
+        [1.0, 0.0],
+        [0.5, 0.87],
+        [-0.5, 0.87],
+        [-1.0, 0.0],
+        [-0.5, -0.87],
+        [0.5, -0.87],
+    ];
+    const SQUARE: [[f32; 2]; 4] = [[-0.85, -0.85], [0.85, -0.85], [0.85, 0.85], [-0.85, 0.85]];
+    const TRIANGLE: [[f32; 2]; 3] = [[0.0, -1.15], [1.05, 0.75], [-1.05, 0.75]];
+    const DIAMOND: [[f32; 2]; 4] = [[0.0, -1.2], [1.2, 0.0], [0.0, 1.2], [-1.2, 0.0]];
+    let corners: &[[f32; 2]] = match look % 4 {
+        0 => &DISC,
+        1 => &SQUARE,
+        2 => &TRIANGLE,
+        _ => &DIAMOND,
+    };
+    let base = mesh.vertices.len() as u32;
+    for [x, y] in corners {
+        mesh.colored_vertex(at + Vec2::new(x * r, y * r), color);
+    }
+    for k in 2..corners.len() as u32 {
+        mesh.add_triangle(base, base + k - 1, base + k);
+    }
+}
+
+/// The rows of the transcripts card: a line for each gene shown, and the
+/// menu to add one.
+pub fn point_rows(ui: &mut egui::Ui, card: &PointCard, genes: &Genes, run: &mut Vec<Edit>) {
+    let names = |without: &str| -> Vec<&str> {
+        let rows = card.rows.iter().map(|r| r.gene.as_str());
+        rows.filter(|g| *g != without).collect()
+    };
+    for r in &card.rows {
+        ui.horizontal(|ui| {
+            if crate::annotate::eye(ui, r.on, &format!("transcripts of {}", r.gene)) {
+                let hidden = card.rows.iter().filter(|o| o.on == (o.gene == r.gene));
+                let hidden: Vec<&str> = hidden.map(|o| o.gene.as_str()).collect();
+                run.push(("genes.transcripts", json!({ "hidden": hidden })));
+            }
+            let (at, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
+            let [red, green, blue] = POINT_COLORS[r.look % POINT_COLORS.len()];
+            let mut mesh = egui::Mesh::default();
+            let color = egui::Color32::from_rgb(red, green, blue);
+            mark(&mut mesh, at.center(), 5.0, r.look, color);
+            ui.painter().add(mesh);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let tip = format!("Remove the transcripts of {}", r.gene);
+                let x = ui.add(egui::Button::new(crate::icons::icon(crate::icons::CLOSE).size(12.0)).frame(false));
+                if x.on_hover_text(&tip).accessible_name(tip).clicked() {
+                    run.push(("genes.transcripts", json!({ "genes": names(&r.gene) })));
+                }
+                let thousands = crate::annotate::thousands;
+                match r.count {
+                    None => {
+                        ui.weak("reading…");
+                    }
+                    Some(n) => {
+                        let share = 100.0 * r.in_cells as f64 / n.max(1) as f64;
+                        ui.weak(thousands(n)).on_hover_text(format!(
+                            "{share:.0}% of them are in a cell. {} more of low quality are not shown.",
+                            thousands(r.left_out)
+                        ));
+                    }
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(&r.gene).truncate());
+                });
+            });
+        });
+    }
+    if card.rows.len() >= POINT_COLORS.len() {
+        ui.weak(format!("{} genes at most", POINT_COLORS.len()));
+        return;
+    }
+    let config = egui::containers::menu::MenuConfig::new()
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    egui::containers::menu::MenuButton::new("Add a gene…")
+        .config(config)
+        .ui(ui, |ui| {
+            ui.set_min_width(200.0);
+            let id = egui::Id::unique("transcripts-of");
+            let hint = "Find a gene";
+            let (mut find, field) = find_field(ui, id, hint);
+            let part = find.trim().to_lowercase();
+            let shown = names("");
+            let found = genes.search(&part, false, LISTED + shown.len());
+            let new = |f: &&usize| !shown.contains(&genes.features()[**f].name.as_str());
+            let found: Vec<usize> = found.iter().filter(new).take(LISTED).copied().collect();
+            if found.is_empty() {
+                ui.weak("No other gene of this panel has that in its name");
+            }
+            let mut chosen = None;
+            for &f in &found {
+                let one = &genes.features()[f];
+                let r = ui.selectable_label(false, &one.name);
+                if r.on_hover_text(&one.id).clicked() {
+                    chosen = Some(f);
+                }
+            }
+            if entered(ui, &field) && !part.is_empty() {
+                chosen = found.first().copied();
+            }
+            if let Some(f) = chosen {
+                let mut all = shown;
+                all.push(&genes.features()[f].name);
+                run.push(("genes.transcripts", json!({ "genes": all })));
+                find.clear();
+                ui.close();
+            }
+            ui.data_mut(|d| d.insert_temp(id, find));
+        });
+}
+
+/// The search field at the top of a menu, with what was typed there before.
+fn find_field(ui: &mut egui::Ui, id: egui::Id, hint: &str) -> (String, egui::Response) {
+    let mut find: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    let field = ui
+        .add(
+            egui::TextEdit::singleline(&mut find)
+                .hint_text(hint)
+                .desired_width(200.0),
+        )
+        .accessible_name(hint);
+    if ui.memory(|m| m.focused().is_none()) {
+        field.request_focus();
+    }
+    (find, field)
+}
+
+/// Enter was pressed in the field.
+fn entered(ui: &egui::Ui, field: &egui::Response) -> bool {
+    field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+}
+
 /// "EPCAM" for "Gene: EPCAM"; other measurements as they are.
 fn short(column: &str) -> &str {
     column.strip_prefix("Gene: ").unwrap_or(column)
@@ -109,22 +277,12 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
 fn menu(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
     ui.set_min_width(200.0);
     let id = egui::Id::unique("color-cells-by");
-    let mut find: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     let hint = if c.genes.is_some() {
         "Find a gene or measurement"
     } else {
         "Find a measurement"
     };
-    let field = ui
-        .add(
-            egui::TextEdit::singleline(&mut find)
-                .hint_text(hint)
-                .desired_width(200.0),
-        )
-        .accessible_name(hint);
-    if ui.memory(|m| m.focused().is_none()) {
-        field.request_focus();
-    }
+    let (mut find, field) = find_field(ui, id, hint);
     let mut chosen: Option<String> = None;
     let mut first: Option<String> = None;
     let part = find.trim().to_lowercase();
@@ -172,7 +330,7 @@ fn menu(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
         let more = columns.len() - LISTED;
         ui.weak(format!("{more} more: type a part of the name"));
     }
-    if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !part.is_empty() {
+    if entered(ui, &field) && !part.is_empty() {
         chosen = first;
     }
     if let Some(by) = chosen {
@@ -292,6 +450,22 @@ impl Extension for GeneCommands {
                 |v, args| v.open_xenium(args),
             )
             .describe("Open the output folder of a Xenium run (10x Genomics): its image with a channel for each stain, and on it the cells that the Xenium software outlined, each with its counts of transcripts of every gene. The cells are read in the background (analysis.status); Undo takes them off. Then detections.color-by colours them by a gene."),
+        );
+        #[cfg(not(target_arch = "wasm32"))]
+        r.add(
+            Command::with_args(
+                "genes.transcripts",
+                "Show transcripts",
+                Menu::Analyze,
+                json!({"type": "object", "properties": {
+                    "genes": {"type": "array", "maxItems": POINT_COLORS.len(), "items": {"type": "string"}, "description": "Symbols or accessions of the genes to show, in place of those shown now; [] shows none"},
+                    "hidden": {"type": "array", "items": {"type": "string"}, "description": "Which of the shown genes to hide for now; [] hides none"}
+                }}),
+                |v, args| v.transcripts(args),
+            )
+            .needs_slide()
+            .hidden()
+            .describe("Show each transcript of up to 8 genes as a point where it was found, on the image of a Xenium run that has its cells on it, in a colour and shape for each gene. They are read in the background: call it again without arguments for the state, the colours, how many transcripts there are and how many of them are in a cell. Transcripts below quality 20 are left out, as they are from the counts of the cells. The points are not kept with the project."),
         );
         r.add(
             Command::with_args(

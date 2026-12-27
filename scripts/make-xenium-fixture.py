@@ -3,7 +3,7 @@
 Genomics' public example runs: a DAPI image in focus and the tables of four
 cells. Nothing in it comes from a real sample.
 
-    pip install numpy tifffile h5py
+    pip install numpy tifffile h5py pyarrow
     python3 scripts/make-xenium-fixture.py
 
 Writes crates/patina-analysis/tests/fixtures/xenium-run.
@@ -16,6 +16,8 @@ from pathlib import Path
 
 import h5py
 import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
 import tifffile
 
 OUT = Path(__file__).parent.parent / "crates/patina-analysis/tests/fixtures/xenium-run"
@@ -75,6 +77,19 @@ def main():
         rows.append((n, x * PIXEL, y * PIXEL, int(c[:2].sum()), int(c[2]), 0, int(c.sum()), area,
                      area / 4 if n != CELLS[3][0] else float("nan")))
     table("cells.csv.gz", rows)
+    # Each transcript that was counted, spread over its cell; then some of
+    # EPCAM outside of cells, and some of a low quality.
+    found = [(n, FEATURES[f][1], x + 3 * k - h // 2, y + 2 * k - h // 2, 40.0)
+             for (n, x, y, h), c in zip(CELLS, COUNTS) for f in range(3) for k in range(c[f])]
+    found += [("UNASSIGNED", "EPCAM", 200, 200 + k, 20.0) for k in range(2)]
+    found += [(CELLS[0][0], "EPCAM", 100, 100, 19.5)] * 3
+    cell, name, x, y, qv = zip(*found)
+    pq.write_table(pa.table({
+        "transcript_id": pa.array(range(len(found)), pa.uint64()), "cell_id": cell, "feature_name": name,
+        "x_location": pa.array([v * PIXEL for v in x], pa.float32()),
+        "y_location": pa.array([v * PIXEL for v in y], pa.float32()),
+        "qv": pa.array(qv, pa.float32()),
+    }), OUT / "transcripts.parquet", compression="zstd", row_group_size=12)
     m = COUNTS[ORDER]
     cell, feature = np.nonzero(m)
     with h5py.File(OUT / "cell_feature_matrix.h5", "w", track_order=False) as f:

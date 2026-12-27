@@ -130,6 +130,62 @@ fn a_xenium_run_opens_with_its_cells_and_a_gene_colours_them() {
 }
 
 #[test]
+fn single_transcripts_show_as_points() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(dir.path());
+    run(&mut h, "file.open-xenium", json!({ "path": fixture() }));
+    run(&mut h, "view.mode", json!({ "mode": "slide" }));
+    // From the card, by a part of the name.
+    h.get_by_label("Add a gene…").click();
+    h.run_steps(4);
+    h.get_by_label("Find a gene").type_text("epc");
+    h.run_steps(4);
+    h.get_by_label("EPCAM").click();
+    settle(&mut h);
+    let r = run(&mut h, "genes.transcripts", json!({}));
+    let g = &r["genes"][0];
+    assert_eq!((&r["state"], &g["gene"]), (&json!("done"), &json!("EPCAM")));
+    // As many in cells as the cells' own counts, and two outside.
+    assert_eq!(
+        [
+            &g["transcripts"],
+            &g["in_cells"],
+            &g["low_quality_left_out"]
+        ],
+        [&json!(17), &json!(15), &json!(3)]
+    );
+    // Pixels in the gene's colour, of the points and of the card.
+    let drawn = |h: &mut App| {
+        let image = h.render().expect("a picture");
+        image.pixels().filter(|p| p.0 == [255, 176, 0, 255]).count()
+    };
+    let shown = drawn(&mut h);
+
+    // Hidden, shown again with another gene, and taken off.
+    h.get_by_label("Hide transcripts of EPCAM").click();
+    settle(&mut h);
+    let left = drawn(&mut h);
+    assert!(left > 0 && shown > left + 17 * 8, "{shown}, then {left}");
+    let two = json!({ "genes": ["epcam", "PTPRC"], "hidden": [] });
+    run(&mut h, "genes.transcripts", two);
+    let r = run(&mut h, "genes.transcripts", json!({}));
+    let shown = |k: &str| json!([r["genes"][0][k], r["genes"][1][k]]);
+    assert_eq!(shown("transcripts"), json!([17, 5]));
+    assert_eq!(shown("visible"), json!([true, true]));
+    assert_ne!(r["genes"][0]["color"], r["genes"][1]["color"]);
+    h.get_by_label("Remove the transcripts of EPCAM").click();
+    settle(&mut h);
+    let r = run(&mut h, "genes.transcripts", json!({}));
+    assert_eq!(r["genes"].as_array().map(Vec::len), Some(1));
+    let none = json!({ "genes": ["GAPDH"] });
+    let e = h
+        .state_mut()
+        .invoke("genes.transcripts", &none, Source::User)
+        .unwrap_err();
+    assert!(e.contains("no gene of this panel is called"), "{e}");
+}
+
+#[test]
 fn what_is_not_there_is_said() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = begin(dir.path());

@@ -238,6 +238,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `genes.transcripts` | Show transcripts | yes |  |  | Show each transcript of up to 8 genes as a point where it was found, on the image of a Xenium run that has its cells on it, in a colour and shape for each gene. They are read in the background: call it again without arguments for the state, the colours, how many transcripts there are and how many of them are in a cell. Transcripts below quality 20 are left out, as they are from the counts of the cells. The points are not kept with the project. |
 | `genes.list` | List genes | yes | yes |  | The genes counted in the slide's cells, most found first: symbol, accession, how many cells have at least one transcript and how many transcripts there are. |
 
 ## `go`

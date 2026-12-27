@@ -100,6 +100,8 @@ mod theme;
 mod toasts;
 mod together;
 #[cfg(not(target_arch = "wasm32"))]
+mod transcripts;
+#[cfg(not(target_arch = "wasm32"))]
 mod trident;
 mod viewer;
 mod wand;
