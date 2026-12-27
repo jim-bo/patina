@@ -4,6 +4,7 @@
 //! the [`ProjectEdit`]s that take the change back. Making one gives the edit
 //! that takes *it* back, so redo needs nothing more.
 
+use patina_core::clinical::Table;
 use patina_core::project::{ProjectId, ProjectStore, SlideId, SlideUpdate};
 use patina_core::{DisplaySettings, PatinaError, Result, TrashEntry};
 
@@ -63,6 +64,8 @@ pub enum ProjectEdit {
     Values(Vec<Values>),
     /// Saved display settings: the slide, those to save, those it has now.
     Displays(Vec<(SlideId, Option<DisplaySettings>, Option<DisplaySettings>)>),
+    /// Tables of patients or samples to store, or with `None` to remove.
+    Clinical(Vec<(String, Option<Table>)>),
     Delete(Thing),
     /// Take entries out of the trash, each with the id its slide or dataset
     /// had.
@@ -112,6 +115,7 @@ impl ProjectEdit {
             Self::Displays(d) => d.iter_mut().for_each(|(i, ..)| swap(i, before, after)),
             Self::Delete(Thing::Slides(ids)) => each(ids),
             Self::Project { .. }
+            | Self::Clinical(_)
             | Self::Tag { .. }
             | Self::Delete(Thing::Tag(_))
             | Self::Restore(_) => {}
@@ -243,6 +247,22 @@ impl ProjectEdit {
                         .map(|(i, to, now)| (i.clone(), now.clone(), to.clone()))
                         .collect(),
                 )
+            }
+            Self::Clinical(tables) => {
+                let now = store.list_clinical(p).await?;
+                let mut back = Vec::new();
+                for (id, to) in tables {
+                    let had = now.iter().find(|t| &t.id == id).cloned();
+                    match to {
+                        Some(t) => {
+                            store.save_clinical(p, t).await?;
+                        }
+                        None if had.is_some() => store.delete_clinical(p, id).await?,
+                        None => {}
+                    }
+                    back.push((id.clone(), had));
+                }
+                Self::Clinical(back)
             }
             Self::Delete(thing) => {
                 match thing {

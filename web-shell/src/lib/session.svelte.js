@@ -45,6 +45,12 @@ export function signInUrl() {
   return url ? `${url}&next=${encodeURIComponent(here())}` : null;
 }
 
+/// Who the person is and which groups they are in, again: an owner may have
+/// added them to one.
+export async function refreshMe() {
+  if (session.me) session.me = await api("/me").catch(() => session.me);
+}
+
 /// Settle the stage from /me. Called at start and after every sign-in.
 async function refresh() {
   if (session.server?.anonymous) {

@@ -340,6 +340,7 @@ fn few_routes_are_open_to_every_agent() {
             "/api/v1/analysis/models/download",
             "/api/v1/groups",
             "/api/v1/me",
+            "/api/v1/patient-fields",
             "/api/v1/projects",
             "/api/v1/projects/{p}/access",
             "/api/v1/server",

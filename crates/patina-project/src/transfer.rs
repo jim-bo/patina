@@ -223,6 +223,9 @@ fn copy_project(
             )
         })?;
     }
+    for t in src.clinical_of(src_pid)? {
+        dst.with(|c| super::put_clinical(c, dst_pid, &t))?;
+    }
     let datasets: Vec<(i64, String, String, i64, Details)> = src.with(|c| {
         let mut st = c.prepare(
             "SELECT id, name, description, sort_order, created_by, created_at, updated_at

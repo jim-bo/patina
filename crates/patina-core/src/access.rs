@@ -19,6 +19,11 @@
 //! A project's owner may do everything in it except edit other people's
 //! annotations, which follows the level. Group owners and server admins may
 //! do everything on every project in the group, at any level.
+//!
+//! A project can also be shared, with one person or with another group, to
+//! view, to annotate or to edit. What someone may do is then the higher of
+//! the group's level (for its members) and the level it is shared at, read
+//! by the same table.
 
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +58,16 @@ impl PermissionLevel {
 
     pub fn parse(s: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|l| l.as_str() == s)
+    }
+
+    /// What a project shared at this level is shared for.
+    pub fn purpose(self) -> &'static str {
+        match self {
+            PermissionLevel::Private => "nothing",
+            PermissionLevel::ReadOnly => "viewing",
+            PermissionLevel::ReadAnnotate => "viewing and annotating",
+            PermissionLevel::ReadWrite => "editing",
+        }
     }
 }
 
@@ -115,6 +130,10 @@ pub struct Access {
     /// Server administrators may do everything.
     #[serde(default)]
     pub admin: bool,
+    /// The highest level the project is shared at with the user, by name or
+    /// through a group of theirs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<PermissionLevel>,
 }
 
 impl Access {
@@ -127,7 +146,19 @@ impl Access {
             level: None,
             role: None,
             admin: false,
+            shared: None,
         }
+    }
+
+    /// The level that holds for the user: the group's, for a member, or the
+    /// one the project is shared at, whichever allows more.
+    pub fn level_here(&self) -> Option<PermissionLevel> {
+        self.group_level().max(self.shared)
+    }
+
+    /// The group's level, for a member of it.
+    fn group_level(&self) -> Option<PermissionLevel> {
+        self.role.and(self.level)
     }
 
     /// True for a project with no group (local): every action is allowed.
@@ -157,15 +188,15 @@ impl Access {
         if self.is_owner() && action != Action::EditOthersAnnotations {
             return Ok(());
         }
-        let Some(level) = self.level else {
-            return Err(self.deny(action, None));
+        let Some(level) = self.level_here() else {
+            return Err(match self.level {
+                Some(_) => format!(
+                    "You are not a member of the group {}.",
+                    self.group.as_deref().unwrap_or("")
+                ),
+                None => self.deny(action, None),
+            });
         };
-        if self.role.is_none() {
-            return Err(format!(
-                "You are not a member of the group {}.",
-                self.group.as_deref().unwrap_or("")
-            ));
-        }
         let ok = match action {
             Action::View => level != PermissionLevel::Private,
             Action::Annotate => level >= PermissionLevel::ReadAnnotate,
@@ -191,9 +222,9 @@ impl Access {
             self.check(Action::Annotate)
         } else {
             self.check(Action::EditOthersAnnotations).map_err(|_| {
-                let why = match self.level {
-                    Some(l) => format!(" in a {} group", l.as_str()),
-                    None => String::new(),
+                let why = match self.group_level() {
+                    Some(l) if self.shared <= Some(l) => format!(" in a {} group", l.as_str()),
+                    _ => String::new(),
                 };
                 format!("This annotation belongs to {owner}; you can edit only your own{why}.")
             })
@@ -207,6 +238,11 @@ impl Access {
                 "Only {} or a group owner can {} {whose}.",
                 self.owner,
                 action.verb()
+            ),
+            (_, Some(l)) if self.shared > self.group_level() => format!(
+                "You cannot {} {whose}: it is shared with you for {}.",
+                action.verb(),
+                l.purpose()
             ),
             (_, Some(l)) => format!(
                 "You cannot {} {whose}: the group {} is {}.",
@@ -231,6 +267,7 @@ mod tests {
             level: Some(level),
             role: Some(GroupRole::Member),
             admin: false,
+            shared: None,
         }
     }
 
@@ -317,5 +354,45 @@ mod tests {
         let mut a = member(PermissionLevel::ReadWrite);
         a.role = None;
         assert!(!a.allows(Action::View));
+    }
+
+    /// Shared with someone outside the group, a level allows what it allows
+    /// a member; for a member the higher of the two holds.
+    #[test]
+    fn a_shared_project_opens_at_the_level_it_is_shared_at() {
+        use Action::*;
+        use PermissionLevel::*;
+        let outsider = |shared| Access {
+            role: None,
+            shared,
+            ..member(Private)
+        };
+        let table = [
+            (None, [false, false, false, false, false]),
+            (Some(ReadOnly), [true, false, false, false, false]),
+            (Some(ReadAnnotate), [true, true, false, false, false]),
+            (Some(ReadWrite), [true, true, true, true, false]),
+        ];
+        for (shared, expected) in table {
+            let a = outsider(shared);
+            let got =
+                [View, Annotate, EditOthersAnnotations, Organise, Manage].map(|x| a.allows(x));
+            assert_eq!(got, expected, "{shared:?}");
+        }
+        let mut a = member(ReadAnnotate);
+        a.shared = Some(ReadOnly);
+        assert_eq!(a.level_here(), Some(ReadAnnotate), "sharing takes nothing");
+        a.shared = Some(ReadWrite);
+        assert!(a.allows(Organise));
+        assert_eq!(
+            outsider(Some(ReadOnly)).check(Annotate).unwrap_err(),
+            "You cannot annotate alice's project: it is shared with you for viewing."
+        );
+        assert_eq!(
+            outsider(Some(ReadAnnotate))
+                .check_annotation(Some("alice"))
+                .unwrap_err(),
+            "This annotation belongs to alice; you can edit only your own."
+        );
     }
 }

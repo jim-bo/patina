@@ -145,6 +145,15 @@ fn one_slide_many_projects() {
     assert!(block_on(store.update_project(&lib(), Some("x".into()), None)).is_err());
 }
 
+fn patients() -> patina_core::clinical::Table {
+    serde_json::from_value(serde_json::json!({
+        "id": "file:a", "name": "a", "headers": ["Age"],
+        "rows": [{ "patient": "P1", "values": ["61"] }],
+        "columns": [{ "source": "Age", "field": "age" }],
+    }))
+    .unwrap()
+}
+
 #[test]
 fn export_and_import_round_trip() {
     let dir = temp_dir("roundtrip");
@@ -168,6 +177,9 @@ fn export_and_import_round_trip() {
     };
     block_on(lib1.save_display(&p, std::slice::from_ref(&s), Some(&display))).unwrap();
     block_on(lib1.set_thumbnail(&p, &s, b"png")).unwrap();
+    let clinical = block_on(lib1.save_clinical(&p, &patients())).unwrap();
+    assert_eq!(clinical.created_by, "tester");
+    assert!(block_on(lib1.save_clinical(&lib(), &patients())).is_err());
 
     // Export next to the slides: the path is stored relative to the file.
     let file = slides.join("study.patina");
@@ -195,6 +207,7 @@ fn export_and_import_round_trip() {
     assert_eq!(slide.tags, vec!["tumour"]);
     assert_eq!(slide.annotation_counts.get("Tumor"), Some(&1));
     assert_eq!(slide.datasets.len(), 1);
+    assert_eq!(block_on(lib2.list_clinical(&p)).unwrap(), [clinical]);
     assert_eq!(
         block_on(lib2.load_display(&p, &slide.id))
             .unwrap()
@@ -484,6 +497,7 @@ fn the_library_puts_back_what_was_removed() {
     assert!(block_on(store.get_slide(&tma, &a)).is_ok());
 
     // A whole project, one of whose slides has gone.
+    let clinical = block_on(store.save_clinical(&lung, &patients())).unwrap();
     block_on(store.delete_dataset(&lib(), &lung)).unwrap();
     block_on(store.remove_slides(&lib(), std::slice::from_ref(&b))).unwrap();
     let c = add(&store, &tma, "/data/c.svs");
@@ -496,6 +510,7 @@ fn the_library_puts_back_what_was_removed() {
     assert_eq!(slides.len(), 1);
     assert_eq!(slides[0].annotation_counts.get("Tumor"), Some(&1));
     assert_eq!(slides[0].datasets, [ds.id]);
+    assert_eq!(block_on(store.list_clinical(&lung)).unwrap(), [clinical]);
     assert!(block_on(store.get_slide(&lung, &c)).is_err());
 }
 

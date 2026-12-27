@@ -17,7 +17,7 @@ use patina_core::work::Workflow;
 use patina_core::{GroupRole, PatinaError, PermissionLevel, ProjectStore};
 use patina_server::access_db::SqliteAccess;
 use patina_server::access_log::{AccessEntry, Filter as AccessFilter};
-use patina_server::db::{Claim, Db, Group, NewAiConnection, User, ViewRow, image_id};
+use patina_server::db::{Claim, Db, Group, NewAiConnection, ShareTo, User, ViewRow, image_id};
 use patina_server::job_db::{JobRow, SqliteJobs};
 use patina_server::jobs::JobSpec;
 use patina_server::project_db::SqliteProjects;
@@ -297,6 +297,82 @@ async fn a_removed_project_takes_what_hangs_on_it(db: Db) {
     assert_eq!(used, 0);
     // The image itself stays: its PHI status must outlive the project.
     assert!(db.image_by_uri("/a.svs").await.unwrap().is_some());
+}
+
+async fn a_project_is_shared_with_people_and_groups(db: Db) {
+    use PermissionLevel::{ReadAnnotate, ReadOnly, ReadWrite};
+    project(&db).await;
+    let (bob, carol) = (person(&db, "bob").await, person(&db, "carol").await);
+    let clinic = group(&db, "clinic").await;
+    db.set_member(clinic.id, bob.id, GroupRole::Member)
+        .await
+        .unwrap();
+    let level = async |u: &User| db.shared_level("p1", u.id).await.unwrap();
+    assert_eq!(level(&bob).await, None);
+
+    let with_bob = ShareTo::User(bob.id);
+    db.set_share("p1", with_bob, ReadAnnotate, "alice")
+        .await
+        .unwrap();
+    db.set_share("p1", ShareTo::Group(clinic.id), ReadOnly, "alice")
+        .await
+        .unwrap();
+    assert_eq!(level(&bob).await, Some(ReadAnnotate), "the higher of two");
+    assert_eq!(level(&carol).await, None);
+    assert_eq!(db.shared_level("p2", bob.id).await.unwrap(), None);
+    // A group shares what it has with whoever joins it.
+    db.set_member(clinic.id, carol.id, GroupRole::Member)
+        .await
+        .unwrap();
+    assert_eq!(level(&carol).await, Some(ReadOnly));
+
+    db.set_share("p1", with_bob, ReadWrite, "carol")
+        .await
+        .unwrap();
+    let mut all = db.shares("p1").await.unwrap();
+    all.sort_by(|a, b| a.name.cmp(&b.name));
+    let said: Vec<_> = all
+        .iter()
+        .map(|s| (s.name.as_str(), s.level, s.by.as_str()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("bob", Some(ReadWrite), "carol"),
+            ("clinic", Some(ReadOnly), "alice")
+        ]
+    );
+    assert!(db.remove_share("p1", with_bob).await.unwrap());
+    assert!(!db.remove_share("p1", with_bob).await.unwrap());
+    assert_eq!(level(&bob).await, Some(ReadOnly), "still through the group");
+
+    db.remove_project("p1").await.unwrap();
+    assert!(db.shares("p1").await.unwrap().is_empty());
+    assert_eq!(level(&bob).await, None);
+}
+
+async fn a_request_for_access_waits_for_an_answer(db: Db) {
+    project(&db).await;
+    let bob = person(&db, "bob").await;
+    assert!(db.ask_access("p1", bob.id).await.unwrap());
+    assert!(!db.ask_access("p1", bob.id).await.unwrap(), "asked once");
+    assert_eq!(db.shared_level("p1", bob.id).await.unwrap(), None);
+    assert_eq!(db.access_requests().await.unwrap()["p1"], 1);
+    let asked = &db.shares("p1").await.unwrap()[0];
+    assert_eq!((asked.name.as_str(), asked.level), ("bob", None));
+
+    let to = ShareTo::User(bob.id);
+    db.set_share("p1", to, PermissionLevel::ReadOnly, "alice")
+        .await
+        .unwrap();
+    assert!(db.access_requests().await.unwrap().is_empty());
+    assert!(!db.ask_access("p1", bob.id).await.unwrap(), "has it");
+    let level = db.shared_level("p1", bob.id).await.unwrap();
+    assert_eq!(
+        level,
+        Some(PermissionLevel::ReadOnly),
+        "asking takes nothing"
+    );
 }
 
 async fn the_newest_opened_slides_are_kept(db: Db) {
@@ -1077,6 +1153,46 @@ async fn a_removed_slide_comes_back_whole(all: Contents) {
         assert_eq!(alice.list_check_points(&p).await.unwrap(), checked);
         assert!(alice.list_trash(&p).await.unwrap().is_empty());
     }
+}
+
+/// A table of `rows` patients, each with a value.
+fn patients(id: &str, rows: usize) -> patina_core::clinical::Table {
+    serde_json::from_value(serde_json::json!({
+        "id": id, "name": id, "headers": ["Age", "Note"],
+        "rows": (0..rows)
+            .map(|i| serde_json::json!({ "patient": format!("P{i}"), "values": [i.to_string(), "x".repeat(60)] }))
+            .collect::<Vec<_>>(),
+        "columns": [{ "source": "Age", "field": "age" }],
+    }))
+    .unwrap()
+}
+
+async fn patient_tables_are_kept_whole(all: Contents) {
+    let (p, alice, bob) = shared(&all).await;
+    // Larger than one document may be.
+    let large = alice
+        .save_clinical(&p, &patients("file:a", 6000))
+        .await
+        .unwrap();
+    alice.save_clinical(&p, &patients("b", 2)).await.unwrap();
+    assert_eq!(large.created_by, "alice");
+    let seen = bob.list_clinical(&p).await.unwrap();
+    assert_eq!(seen[0], large);
+    assert_eq!(seen[1].id, "b");
+
+    // Replaced: it stays Alice's, and in its place.
+    let less = bob.save_clinical(&p, &patients("file:a", 3)).await.unwrap();
+    assert_eq!((&*less.created_by, less.rows.len()), ("alice", 3));
+    assert_eq!(less.created_at, large.created_at);
+    assert_eq!(alice.list_clinical(&p).await.unwrap()[0], less);
+
+    let mut wrong = patients("c", 1);
+    wrong.rows[0].values.pop();
+    assert!(alice.save_clinical(&p, &wrong).await.is_err());
+
+    bob.delete_clinical(&p, "file:a").await.unwrap();
+    assert!(bob.delete_clinical(&p, "file:a").await.is_err());
+    assert_eq!(alice.list_clinical(&p).await.unwrap().len(), 1);
 }
 
 async fn a_deleted_dataset_or_tag_comes_back(all: Contents) {
@@ -2032,6 +2148,8 @@ macro_rules! every_database_must {
             groups_and_who_is_in_them,
             a_provider_manages_only_the_memberships_it_made,
             a_removed_project_takes_what_hangs_on_it,
+            a_project_is_shared_with_people_and_groups,
+            a_request_for_access_waits_for_an_answer,
             the_newest_opened_slides_are_kept,
             terms_keep_the_first_time_they_were_accepted,
             annotation_versions_newest_first,
@@ -2078,6 +2196,7 @@ macro_rules! every_projects_contents_must {
             a_removed_slide_goes_to_the_trash_with_its_annotations,
             a_removed_slide_comes_back_whole,
             a_deleted_dataset_or_tag_comes_back,
+            patient_tables_are_kept_whole,
             a_slide_added_again_loses_nothing_to_the_trash,
             a_file_is_one_slide_wherever_it_moves,
             a_slides_own_fields_are_changed,

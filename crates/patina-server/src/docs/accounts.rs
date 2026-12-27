@@ -955,6 +955,7 @@ impl Accounts for Docs {
                 t.put(&r)?;
             }
             super::imaging::unlink_project(&mut t, uuid).await?;
+            super::shares::unshare_project(&mut t, uuid).await?;
             for u in t.find::<UsageDoc>(Query::of("project", uuid)).await? {
                 t.delete::<UsageDoc>(&u.key());
             }

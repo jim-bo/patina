@@ -20,6 +20,9 @@ mod channels_ui;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod claude_kit;
 mod clean_names;
+mod clinical_cmds;
+#[cfg(not(target_arch = "wasm32"))]
+mod clinical_ui;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod clusters;
 mod compare_cmds;

@@ -24,12 +24,20 @@ export const org = $state({
 /// What the person may do in project `p`: what patina_core::access says,
 /// which the server checks again.
 const full = (a) => !a.group || a.admin || a.role === "owner" || a.user === a.owner;
+const ORDER = ["private", "read-only", "read-annotate", "read-write"];
+/// The level that holds for the person: their group's, or the one the
+/// project is shared at with them, whichever allows more.
+export const levelHere = (a) => ORDER[Math.max(a.role ? ORDER.indexOf(a.level) : -1, ORDER.indexOf(a.shared))];
 export function mayOrganise(p) {
   if (!p) return false;
   if (publicSite()) return session.own.includes(p.id);
-  return !!p.access && (full(p.access) || (p.access.level === "read-write" && !!p.access.role));
+  return !!p.access && (full(p.access) || levelHere(p.access) === "read-write");
 }
 export const mayManage = (p) => !!p && (publicSite() ? session.own.includes(p.id) : !!p.access && full(p.access));
+
+/// A project of one's own needs a group to be in, unless the server gives
+/// administrators one.
+export const mayMake = () => publicSite() || !!session.me?.groups?.length || !!session.me?.user?.admin;
 
 /// The groups the person may put a project in; none to choose from on a
 /// public site.

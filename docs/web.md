@@ -53,7 +53,10 @@ is shown; and, for the slides they tick, putting them in a dataset, tagging,
 renaming and removing them. What is removed goes to the project's **Trash**,
 to put back. Undo and Redo (Ctrl+Z or ⌘Z) take back every one of these
 changes for as long as the page is open; only deleting the whole project
-asks first. New projects are made under **Projects**, in the group you
+asks first. **Share** on the same page shows who can open the project, shares
+it with people and groups, answers requests for access and copies the link; over
+a slide it is in the account menu, and its link leads to the exact view
+([Sharing one project](server.md#sharing-one-project)). New projects are made under **Projects**, in the group you
 choose if you are in several. Adding slides from files, and changing a
 slide's case, values or pixel size, is done in the Mac app.
 

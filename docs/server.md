@@ -109,6 +109,42 @@ members' projects, as in [OMERO](reference/omero/):
   need the project's owner, a group owner or an administrator.
 - A project you may not see answers "not found", as if it did not exist.
 
+### Sharing one project
+
+A project can also be shared, with one person or with a whole group, to
+**view**, to **annotate** or to **edit** (the read-only, read-annotate and
+read-write columns above). Someone it is shared with sees that project and
+nothing else of its group's. A member of the group gets whichever allows more,
+the group's level or the share.
+
+- The project's owner, a group owner or an administrator shares it, in the
+  browser with **Share** on the project's page. An agent can't.
+- People find each other by name or login. You can share with a group you are
+  in, the project's own group among them: in a private group that opens one
+  project to everyone.
+- Someone with a link to a project they can't open can **ask for access**. The
+  answer is the same whether or not there is such a project. Who may share it
+  sees the request on its card and in the Share box.
+- Someone it is shared with may leave it. Sharing goes with the project when it
+  moves to another group, and is deleted with it.
+- Every share, end of one, request and refusal is in the audit log
+  (`project_share`, `project_unshare`, `access_asked`, `access_declined`).
+
+An administrator can keep projects inside their groups:
+
+```toml
+[sharing]
+outside_group = false             # share only with members of the project's group
+```
+
+What was shared outside the group before then stops working, and works again
+when it is turned back on. Not set, it is on, except in
+[PHI mode](phi-mode.md), on a server with guests and on one for public datasets
+only.
+
+A group's owners add and remove its members in the browser too, under **People
+and groups** in the account menu.
+
 The rules live in one place, `patina_core::access`. The server checks every
 request with it, and the desktop app will call the same function to grey out
 what is forbidden and show why, such as "You cannot annotate alice's project:
@@ -449,6 +485,8 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET /auth/oidc/{provider}/authorize`, `GET /auth/oidc/callback`, `POST /auth/token`, `POST /auth/device` | single sign-on and device codes ([sign-in.md](sign-in.md)) |
 | `GET, POST /users`, `PATCH /users/{login}` | accounts (administrators; anyone may change their own password) |
 | `GET, POST /groups`, `PATCH /groups/{id}`, `GET /groups/{id}/members`, `PUT, DELETE /groups/{id}/members/{login}` | groups and membership |
+| `GET /people?q=...` | find people by name, for sharing a project (`project`) or adding to a group (`group`) |
+| `GET, PUT /projects/{p}/shares`, `POST .../shares/remove`, `POST .../access-request` | who can open a project and why; share it, stop, ask for access ([above](#sharing-one-project)) |
 | `GET, POST /projects`, `GET, PATCH, DELETE /projects/{p}`, `GET /projects/{p}/access` | projects, and what you may do in one; an administrator may give a new project its `id` (a lower-case UUID), so one made again keeps its links |
 | `GET, POST /projects/{p}/slides`, `POST .../slides/query`, `POST .../slides/remove`, `GET, PATCH .../slides/{s}` | slides |
 | `POST /projects/{p}/slides/register` | add up to 200 server files (or, for administrators, streamed `s3://` / `gs://` URLs) at once, each with its case (the `Case` key-value) and key-values, into a dataset and under tags; `source` names the key-values' metadata source (`user`, or `catalog:<id>`); files already in the project are reused, failures reported per file; the registration finishes even if the client stops waiting |
@@ -461,6 +499,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET, POST /projects/{p}/datasets`, `PATCH, DELETE .../datasets/{d}`, `POST .../datasets/{d}/link`, `.../unlink` | datasets |
 | `GET /projects/{p}/tags`, `POST .../tags/apply`, `PATCH, DELETE .../tags/{tag}` | tags |
 | `POST /projects/{p}/metadata/set`, `.../remove`, `PUT .../metadata/sources/{source}` | key-value pairs |
+| `GET /projects/{p}/clinical`, `PUT, DELETE .../clinical/{id}` | tables of patients and samples ([format](reference/clinical.md)); changing them needs the right to organise |
 | `GET /projects/{p}/review?tag=`, `POST .../review/start`, `.../review/decide`, `GET .../review/export`, `POST .../review/candidates` | review queues: status, order, decisions, CSV and Redact export, candidate boxes ([review.md](review.md#on-a-patina-server)) |
 | `GET /my-work`, `GET, POST /projects/{p}/workflows`, `GET, PATCH, DELETE .../workflows/{w}`, `POST .../workflows/{w}/assign`, `.../distribute` | review workflows: who reviews which case, and each person's My work ([workflows.md](workflows.md)) |
 | `GET /projects/{p}/trash`, `POST /projects/{p}/trash/{entry}/restore`, `POST /projects/{p}/relink` | trash; put something back; relink moved files (administrators) |

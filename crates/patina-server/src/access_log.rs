@@ -128,6 +128,10 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         return match route {
             "/api/v1/projects/{p}/slides/query" => log("project.browse", Nothing),
             "/api/v1/projects/{p}/slides/{s}/region" => log("slide.view", Param("s")),
+            "/api/v1/projects/{p}/patient-data/find" => log("patients.data", Nothing),
+            // A dry run names the project's cases, and changes nothing.
+            "/api/v1/projects/{p}/patient-data/import"
+            | "/api/v1/projects/{p}/patient-data/published" => log("project.browse", Nothing),
             "/api/v1/viewers/call" => log("viewer.agent", Nothing),
             // Other changes are the audit log's.
             _ => Rule::Skip,
@@ -182,10 +186,14 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/projects/{p}/workflows/{w}"
         | "/api/v1/projects/{p}/findings"
         | "/api/v1/projects/{p}/figures"
+        | "/api/v1/projects/{p}/shares"
         | "/api/v1/projects/{p}/runs/{run}"
         | "/api/v1/projects/{p}/data-tags"
         | "/home/thumbnails/{p}/{s}" => log("project.browse", Nothing),
         "/api/v1/worker/jobs/{id}/slides/{slide}/detections" => log("slide.data", Param("slide")),
+        "/api/v1/projects/{p}/clinical" | "/api/v1/projects/{p}/patient-data" => {
+            log("patients.data", Nothing)
+        }
         "/api/v1/projects/{p}/review/sheet" => log("slide.data", SlideQuery),
         "/api/v1/projects/{p}/review/values" => log("slide.identifiers", SlideQuery),
         "/api/v1/projects/{p}/review/export" | "/api/v1/projects/{p}/phi/certificate" => {
@@ -225,7 +233,9 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/projects"
         | "/api/v1/studies"
         | "/api/v1/users"
+        | "/api/v1/people"
         | "/api/v1/groups"
+        | "/api/v1/patient-fields"
         | "/api/v1/groups/{id}/members"
         | "/api/v1/server"
         | "/api/v1/me"

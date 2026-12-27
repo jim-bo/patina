@@ -1,0 +1,288 @@
+//! Patient and sample data for agents: what a project has and lacks, adding
+//! published tables and tables an agent found, and finding patients.
+//!
+//! The same rules as on the desktop ([`patina_catalog::clinical`]). A column
+//! that may identify a person is always left out here: only a person can
+//! keep one, in the app.
+
+use axum::Json;
+use axum::extract::{Path as UrlPath, State};
+use patina_catalog::clinical::{self as published, Tools};
+use patina_core::Action;
+use patina_core::clinical::{self, Column, Field, Origin, Reach, Table};
+use patina_core::clinical_import::Wish;
+use patina_core::project::{KvCondition, Slide, SlideQuery};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::db::User;
+use crate::dicomweb::blocking_api;
+use crate::error::{ApiError, ApiResult, ErrorBody};
+use crate::server::{Caller, Handle, Server, St, p_id};
+
+const TOOLS: Tools = Tools {
+    add_published: "add_published_patient_data",
+    import: "import_patient_data",
+};
+
+/// Patients in one answer, unless more are asked for.
+const PATIENTS: usize = 50;
+
+async fn slides_of(h: &Handle) -> ApiResult<Vec<Slide>> {
+    Ok(h.store
+        .query_slides(&p_id(h), &SlideQuery::default())
+        .await?)
+}
+
+/// The fields that can be compared between studies.
+#[utoipa::path(
+    get,
+    path = "/api/v1/patient-fields",
+    tag = "clinical",
+    summary = "The shared fields of patients and samples, with their units, values and codes",
+    responses((status = 200, body = Vec<Object>), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn fields(_c: Caller) -> Json<&'static [Field]> {
+    Json(clinical::fields())
+}
+
+/// The project's tables without their rows, and the studies that have none.
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/patient-data",
+    tag = "clinical",
+    summary = "What patient data a project has, and which studies lack it",
+    params(("p" = String, Path, description = "Project id")),
+    responses((status = 200, body = Object), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn overview(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+) -> ApiResult<Json<Value>> {
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let tables = h.store.list_clinical(&p_id(&h)).await?;
+    let slides = slides_of(&h).await?;
+    let about: Vec<Value> = tables
+        .iter()
+        .map(|t| {
+            let mut v = serde_json::to_value(t).unwrap_or_default();
+            v["rows"] = t.rows.len().into();
+            v
+        })
+        .collect();
+    let missing = published::missing(&slides, &tables, &st.catalog_entries(), &TOOLS);
+    Ok(Json(json!({ "tables": about, "missing": missing })))
+}
+
+/// Which patients to find.
+#[derive(Deserialize, Serialize, Default, utoipa::ToSchema)]
+pub(crate) struct Find {
+    /// Conditions on shared fields (`key`, `op`, `value`); all must hold.
+    #[serde(default, rename = "where")]
+    #[schema(value_type = Vec<Object>)]
+    conditions: Vec<KvCondition>,
+    /// How many to return (default 50).
+    limit: Option<usize>,
+    #[serde(default)]
+    offset: usize,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/patient-data/find",
+    tag = "clinical",
+    summary = "Find patients by the shared fields",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = Find,
+    responses((status = 200, body = Object), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn find(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<Find>,
+) -> ApiResult<Json<Value>> {
+    clinical::check_conditions(&b.conditions).map_err(ApiError::bad)?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let tables = h.store.list_clinical(&p_id(&h)).await?;
+    let slides = slides_of(&h).await?;
+    let all = clinical::patients(&tables, &slides);
+    let of = all.len();
+    let found: Vec<_> = all
+        .into_iter()
+        .filter(|p| p.matches(&b.conditions))
+        .collect();
+    let shown: Vec<_> = found
+        .iter()
+        .skip(b.offset)
+        .take(b.limit.unwrap_or(PATIENTS))
+        .collect();
+    Ok(Json(
+        json!({ "patients": of, "found": found.len(), "shown": shown }),
+    ))
+}
+
+/// A table to import.
+#[derive(Deserialize, Serialize, utoipa::ToSchema)]
+pub(crate) struct Import {
+    /// The table as text, with one row for each patient or sample: CSV, TSV
+    /// or a cBioPortal clinical file.
+    text: String,
+    /// What to call it. The same name again replaces it.
+    name: String,
+    /// The column that names the patient; by default the one with the most
+    /// cases of the project.
+    patient: Option<String>,
+    /// The column that names the sample, in a table of samples.
+    sample: Option<String>,
+    /// Catalog datasets: the table is only about slides loaded from these.
+    #[serde(default)]
+    study: Vec<String>,
+    /// Which columns give a shared field.
+    #[schema(value_type = Option<Vec<Object>>)]
+    columns: Option<Vec<Column>>,
+    /// Where it was published, on what terms, and what to cite.
+    #[serde(default)]
+    page: String,
+    #[serde(default)]
+    licence: String,
+    #[serde(default)]
+    citation: String,
+    /// Only say what would be imported.
+    #[serde(default)]
+    dry_run: bool,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/patient-data/import",
+    tag = "clinical",
+    summary = "Import a table of patients or samples given as text",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = Import,
+    responses((status = 200, body = Object), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn import(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<Import>,
+) -> ApiResult<Json<Value>> {
+    let name = b.name.trim().to_owned();
+    if name.is_empty() {
+        return Err(ApiError::bad("the table needs a name"));
+    }
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let slides = slides_of(&h).await?;
+    let old = h.store.list_clinical(&p_id(&h)).await?;
+    let dry_run = b.dry_run;
+    let (out, table) = blocking_api(move || {
+        let csv = published::read(b.text.as_bytes(), "").map_err(ApiError::bad)?;
+        let wish = Wish {
+            patient: b.patient,
+            sample: b.sample,
+            columns: b.columns,
+            keep: Vec::new(),
+            reach: Reach { catalog: b.study },
+            published: false,
+        };
+        let origin = Origin {
+            from: name.clone(),
+            page: b.page,
+            licence: b.licence,
+            citation: b.citation,
+        };
+        let id = format!("file:{name}");
+        published::import(&csv, &slides, &old, (&id, &name), wish, origin).map_err(ApiError::bad)
+    })
+    .await?;
+    if !dry_run {
+        let t = table.ok_or_else(|| {
+            ApiError::bad("no patient of this project is in the table; nothing was imported")
+        })?;
+        store(&st, &c.user, &p, &h, &[t]).await?;
+    }
+    Ok(Json(out))
+}
+
+/// Which published tables to add.
+#[derive(Deserialize, Serialize, Default, utoipa::ToSchema)]
+pub(crate) struct AddPublished {
+    /// Table ids; all there are for the project when left out.
+    #[serde(default)]
+    tables: Vec<String>,
+    /// Only say what each would add.
+    #[serde(default)]
+    dry_run: bool,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/patient-data/published",
+    tag = "clinical",
+    summary = "Add the tables that the project's public studies published",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = AddPublished,
+    responses((status = 200, body = Object), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn add_published(
+    State(st): St,
+    c: Caller,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<AddPublished>,
+) -> ApiResult<Json<Value>> {
+    let slides = {
+        let (_, access, h) = st.visible(&c.user, &p).await?;
+        access
+            .check(Action::Organise)
+            .map_err(ApiError::forbidden)?;
+        slides_of(&h).await?
+    };
+    // The project is not held while the publishers answer.
+    let (out, new) =
+        blocking_api(move || published::add_published(&slides, &b.tables).map_err(ApiError::bad))
+            .await?;
+    if !b.dry_run {
+        if new.is_empty() {
+            let why = out.iter().find_map(|o| o["error"].as_str());
+            return Err(ApiError::bad(why.unwrap_or("nothing was added")));
+        }
+        let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+        store(&st, &c.user, &p, &h, &new).await?;
+    }
+    Ok(Json(json!({ "tables": out })))
+}
+
+async fn store(st: &Server, user: &User, p: &str, h: &Handle, new: &[Table]) -> ApiResult<()> {
+    for t in new {
+        let stored = h.store.save_clinical(&p_id(h), t).await?;
+        st.audit(
+            user,
+            "clinical_save",
+            Some(p),
+            Some(&stored.id),
+            json!({ "rows": stored.rows.len(), "columns": stored.columns.len() }),
+        )
+        .await;
+    }
+    Ok(())
+}
+
+/// The studies among `study` that have no patient data in the project.
+pub(crate) async fn missing_of(st: &Server, user: &User, p: &str, study: &str) -> Vec<Value> {
+    let all = async {
+        let (_, _, h) = st.visible(user, p).await?;
+        let tables = h.store.list_clinical(&p_id(&h)).await?;
+        let slides = slides_of(&h).await?;
+        Ok::<_, ApiError>(published::missing(
+            &slides,
+            &tables,
+            &st.catalog_entries(),
+            &TOOLS,
+        ))
+    };
+    let mut out = all.await.unwrap_or_default();
+    out.retain(|m| m["study"] == study);
+    out
+}

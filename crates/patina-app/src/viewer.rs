@@ -23,6 +23,8 @@ use crate::analysis::{self, AnalysisRun, DetectDraft, TableUi};
 use crate::annotate::{self, Interaction, PropsDraft};
 use crate::automation::{self, Cmd, Toggle};
 use crate::builtin::toggled_layer;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::clinical_ui::ClinicalDialog;
 use crate::decode::Decoded;
 use crate::in_page::InPage;
 use crate::loader::{Job, TileLoader, block_on};
@@ -11196,6 +11198,15 @@ impl ViewerApp {
                     self.preview_csv(path, None);
                 }
             }
+            "import-clinical" => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Table", &["csv", "tsv", "txt", "xlsx"])
+                    .pick_file()
+                {
+                    self.preview_patients(&path);
+                }
+            }
+            "published-clinical" => self.plan_clinical(ClinicalDialog::new(None)),
             "import-qupath" => {
                 if let Some(qp) = rfd::FileDialog::new()
                     .add_filter("QuPath project", &["qpproj"])
@@ -11241,6 +11252,23 @@ impl ViewerApp {
         self.state.notice = Some(Notice::error(
             "Projects are not available in the browser yet",
         ));
+    }
+
+    /// Show what a file of patient data would add, to import it from there.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn preview_patients(&mut self, file: &std::path::Path) {
+        let path = file.to_string_lossy().into_owned();
+        self.plan_clinical(ClinicalDialog::new(Some(path)));
+    }
+
+    /// Work out what an import of patient data would add, and show it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn plan_clinical(&mut self, mut d: ClinicalDialog) {
+        let (id, args) = d.question();
+        d.answer(self.invoke(id, &args, Source::User));
+        if let Some(p) = &mut self.state.project {
+            p.ui.clinical_dialog = Some(d);
+        }
     }
 
     /// Dry-run a CSV import and show the preview.
@@ -12324,10 +12352,18 @@ impl eframe::App for ViewerApp {
         self.analysis_dialogs(&ctx);
         if let Some(p) = &mut self.state.project {
             crate::project_ui::dialogs(&ctx, p, &mut self.pending);
+            #[cfg(not(target_arch = "wasm32"))]
+            crate::clinical_ui::dialogs(&ctx, p, &mut self.pending);
             if let Some(d) = p.ui.csv_dialog.as_ref().filter(|d| d.refresh) {
                 let (path, column) = (d.path.clone(), d.column.clone());
                 self.preview_csv(path, column);
             }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(p) = &mut self.state.project
+            && let Some(d) = p.ui.clinical_dialog.take_if(|d| d.stale())
+        {
+            self.plan_clinical(d);
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.guide_frame(&ctx);

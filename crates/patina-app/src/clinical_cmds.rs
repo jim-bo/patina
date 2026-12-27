@@ -1,0 +1,386 @@
+//! Commands for patient and sample data ([`patina_core::clinical`]): import
+//! a table from a file or from the study that published it, map its columns
+//! to the shared fields, and find patients.
+
+use patina_api::undo::ProjectEdit;
+use patina_api::{Command, Extension, Menu, Registry, Value, Viewer, json};
+use patina_core::Action as Permission;
+use patina_core::clinical::{self, Column, Table};
+use patina_core::project::{KvCondition, SlideQuery};
+
+use crate::loader::block_on;
+use crate::project_cmds::{Ctx, changed, e, obj, opt_str, project, remember};
+
+pub struct ClinicalCommands;
+
+/// Patients in one answer, unless more are asked for.
+const PATIENTS: usize = 50;
+
+fn tables(ctx: &Ctx) -> Result<Vec<Table>, String> {
+    block_on(ctx.0.list_clinical(&ctx.1)).map_err(e)
+}
+
+/// A table by id or name.
+fn table(ctx: &Ctx, args: &Value) -> Result<Table, String> {
+    let want = opt_str(args, "table").ok_or("table is required: an id from clinical.tables")?;
+    tables(ctx)?
+        .into_iter()
+        .find(|t| t.id == want || t.name == want)
+        .ok_or_else(|| format!("no patient data {want} in the project"))
+}
+
+/// Everything about a table but its rows.
+fn about(t: &Table) -> Value {
+    let mut out = serde_json::to_value(t).unwrap_or_default();
+    out["rows"] = t.rows.len().into();
+    out
+}
+
+fn columns_schema() -> Value {
+    let fields: Vec<&str> = clinical::fields().iter().map(|f| f.id.as_str()).collect();
+    json!({
+        "type": "array",
+        "description": "Which columns give a shared field. Fields and their values are in clinical.fields. Check each against the study's own description of its columns: a wrong mapping makes studies look comparable when they are not",
+        "items": {"type": "object", "required": ["source", "field"], "properties": {
+            "source": {"type": "string", "description": "The column, exactly as the table names it"},
+            "field": {"type": "string", "enum": fields},
+            "detail": {"type": "string", "description": "What has to be known to compare it: pathologic, at diagnosis, the grading system"},
+            "values": {"type": "object", "description": "Published values and the field's value each stands for, such as {\"1\": \"male\"}. An empty text means not stated; * is every value not named", "additionalProperties": {"type": "string"}},
+            "scale": {"type": "number", "description": "What to multiply a number by to get the field's unit: 30.4375 for months to days"}
+        }}
+    })
+}
+
+fn columns(args: &Value) -> Result<Option<Vec<Column>>, String> {
+    match &args["columns"] {
+        Value::Null => Ok(None),
+        c => serde_json::from_value(c.clone())
+            .map(Some)
+            .map_err(|err| format!("bad columns: {err}")),
+    }
+}
+
+/// Store tables, with one step of undo for all of them.
+fn store(v: &mut dyn Viewer, ctx: &Ctx, label: String, new: &[Table]) -> Result<(), String> {
+    let old = tables(ctx)?;
+    let mut back = Vec::new();
+    let mut failed = None;
+    for t in new {
+        if let Err(err) = block_on(ctx.0.save_clinical(&ctx.1, t)) {
+            failed = Some(e(err));
+            break;
+        }
+        back.push((t.id.clone(), old.iter().find(|o| o.id == t.id).cloned()));
+    }
+    if !back.is_empty() {
+        remember(v, label, Some(ProjectEdit::Clinical(back)));
+    }
+    failed.map_or(Ok(()), Err)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use import::missing;
+
+#[cfg(not(target_arch = "wasm32"))]
+mod import {
+    use patina_catalog::clinical as published;
+    use patina_core::clinical::{Origin, Reach};
+    use patina_core::clinical_import::{Wish, published_for};
+    use patina_core::project::Slide;
+
+    use super::*;
+    use crate::project_cmds::str_list;
+
+    const TOOLS: published::Tools = published::Tools {
+        add_published: "clinical_add_published",
+        import: "clinical_import",
+    };
+
+    fn slides(ctx: &Ctx) -> Result<Vec<Slide>, String> {
+        block_on(ctx.0.query_slides(&ctx.1, &SlideQuery::default())).map_err(e)
+    }
+
+    /// The studies of the project that have no patient data, and what an
+    /// agent could do about each.
+    pub(crate) fn missing(ctx: &Ctx) -> Result<Vec<Value>, String> {
+        let entries = patina_catalog::builtin();
+        Ok(published::missing(
+            &slides(ctx)?,
+            &tables(ctx)?,
+            &entries,
+            &TOOLS,
+        ))
+    }
+
+    pub fn file(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+        let Some(path) = opt_str(args, "path") else {
+            if !v.by_person() {
+                return Err("path is required: the file with the table".into());
+            }
+            v.request_project_dialog("import-clinical");
+            return Ok(Value::Null);
+        };
+        let keep = str_list(&args["keep"]);
+        if !keep.is_empty() && !v.by_person() {
+            return Err("only a person may import columns that can identify a patient: they tick them in File > Import patient data".into());
+        }
+        let ctx = project(v)?;
+        let bytes = std::fs::read(&path).map_err(|err| format!("{path}: {err}"))?;
+        let sheet = opt_str(args, "sheet").unwrap_or_default();
+        let csv = published::read(&bytes, &sheet).map_err(|err| format!("{path}: {err}"))?;
+        let file = std::path::Path::new(&path)
+            .file_name()
+            .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+        let wish = Wish {
+            patient: opt_str(args, "patient"),
+            sample: opt_str(args, "sample"),
+            columns: columns(args)?,
+            keep,
+            reach: Reach {
+                catalog: str_list(&args["study"]),
+            },
+            published: false,
+        };
+        let text = |k: &str| opt_str(args, k).unwrap_or_default();
+        let origin = Origin {
+            from: file.clone(),
+            page: text("page"),
+            licence: text("licence"),
+            citation: text("citation"),
+        };
+        let id = format!("file:{file}");
+        let name = opt_str(args, "name").unwrap_or(file);
+        let (out, t) = published::import(
+            &csv,
+            &slides(&ctx)?,
+            &tables(&ctx)?,
+            (&id, &name),
+            wish,
+            origin,
+        )?;
+        if args["dry_run"] == true {
+            return Ok(out);
+        }
+        let t = t.ok_or("no patient of this project is in the table; nothing was imported")?;
+        store(v, &ctx, format!("Import {name}"), &[t])?;
+        changed(v, out)
+    }
+
+    pub fn published(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+        let ctx = project(v)?;
+        let slides = slides(&ctx)?;
+        let dry = args["dry_run"] == true;
+        if !dry
+            && v.by_person()
+            && args.get("tables").is_none()
+            && !published_for(&slides).is_empty()
+        {
+            v.request_project_dialog("published-clinical");
+            return Ok(Value::Null);
+        }
+        let (out, new) = published::add_published(&slides, &str_list(&args["tables"]))?;
+        if dry {
+            return Ok(json!({ "tables": out }));
+        }
+        if new.is_empty() {
+            let why = out.iter().find_map(|o| o["error"].as_str());
+            return Err(why.unwrap_or("nothing was added").to_owned());
+        }
+        store(v, &ctx, "Add published patient data".into(), &new)?;
+        changed(v, json!({ "tables": out }))
+    }
+}
+
+fn map(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let mut t = table(&ctx, args)?;
+    t.columns = columns(args)?.ok_or("columns is required")?;
+    t.check()?;
+    store(
+        v,
+        &ctx,
+        format!("Map the columns of {}", t.name),
+        &[t.clone()],
+    )?;
+    changed(v, about(&t))
+}
+
+fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let ctx = project(v)?;
+    let conditions: Vec<KvCondition> = match &args["where"] {
+        Value::Null => Vec::new(),
+        w => serde_json::from_value(w.clone()).map_err(|err| format!("bad where: {err}"))?,
+    };
+    clinical::check_conditions(&conditions)?;
+    let slides = block_on(ctx.0.query_slides(&ctx.1, &SlideQuery::default())).map_err(e)?;
+    let all = clinical::patients(&tables(&ctx)?, &slides);
+    let of = all.len();
+    let found: Vec<_> = all.into_iter().filter(|p| p.matches(&conditions)).collect();
+    let n = |k: &str, or: usize| {
+        args[k]
+            .as_u64()
+            .map_or(or, |n| usize::try_from(n).unwrap_or(usize::MAX))
+    };
+    let shown: Vec<_> = found
+        .iter()
+        .skip(n("offset", 0))
+        .take(n("limit", PATIENTS))
+        .collect();
+    Ok(json!({ "patients": of, "found": found.len(), "shown": shown }))
+}
+
+impl Extension for ClinicalCommands {
+    fn name(&self) -> &'static str {
+        "clinical"
+    }
+
+    fn register(&self, r: &mut Registry) {
+        #[cfg(not(target_arch = "wasm32"))]
+        r.add(
+            Command::with_args(
+                "clinical.import",
+                "Import patient data…",
+                Menu::File,
+                obj(
+                    json!({
+                        "path": {"type": "string", "description": "A table with one row for each patient or sample: CSV, TSV, a cBioPortal clinical file or an .xlsx workbook"},
+                        "sheet": {"type": "string", "description": "The sheet of a workbook (default: the first)"},
+                        "patient": {"type": "string", "description": "The column that names the patient; by default the one with the most cases of this project"},
+                        "sample": {"type": "string", "description": "The column that names the sample, in a table of samples"},
+                        "study": {"type": "array", "items": {"type": "string"}, "description": "Catalog dataset ids: the table is only about slides loaded from these"},
+                        "columns": columns_schema(),
+                        "keep": {"type": "array", "items": {"type": "string"}, "description": "Columns that may identify a patient, to import all the same. Only a person can ask for this"},
+                        "name": {"type": "string", "description": "What to call the table (default: the file's name)"},
+                        "page": {"type": "string", "description": "The web page a published table comes from"},
+                        "licence": {"type": "string", "description": "The licence of the table itself, as its page states it"},
+                        "citation": {"type": "string", "description": "The paper or dataset to cite for it"},
+                        "dry_run": {"type": "boolean", "description": "Only report what would be imported, with suggested columns"}
+                    }),
+                    &[],
+                ),
+                import::file,
+            )
+            .needs_project()
+            .requires(Permission::Organise)
+            .describe("Import a table of patients or samples from a file, joined to slides by their Case value. Every column is kept as published, except those that look as if they identify a person (names, dates, record numbers), which are left out. Call it with dry_run first: suggested lists columns that could give a shared field, how many values fit and which do not. Show the person what you would map, then pass the agreed ones as columns; none are mapped otherwise. The same file again replaces the table and keeps its mapping."),
+        );
+        #[cfg(not(target_arch = "wasm32"))]
+        r.add(
+            Command::with_args(
+                "clinical.add-published",
+                "Add published patient data…",
+                Menu::File,
+                obj(
+                    json!({
+                        "tables": {"type": "array", "items": {"type": "string"}, "description": "Table ids from a dry run (default: all there are for this project)"},
+                        "dry_run": {"type": "boolean", "description": "Only report which tables there are and what each would add"}
+                    }),
+                    &[],
+                ),
+                import::published,
+            )
+            .needs_project()
+            .requires(Permission::Organise)
+            .describe("Add the patient and sample tables that the studies of this project's catalog slides published, read from the publisher now (it takes a few seconds). Their columns are already mapped to the shared fields. Each comes with its licence, citation and notes on what cannot be compared; tell the person about them. Adding one again reads it anew. Patina knows such tables for TCGA and a few other studies."),
+        );
+        r.add(
+            Command::with_args(
+                "clinical.tables",
+                "Patient data tables",
+                Menu::File,
+                json!({"type": "object"}),
+                |v, _| {
+                    let all = tables(&project(v)?)?;
+                    Ok(all.iter().map(about).collect())
+                },
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("The project's tables of patients and samples: where each comes from, its licence, how many rows, every column, and which columns give a shared field."),
+        );
+        r.add(
+            Command::with_args(
+                "clinical.patients",
+                "Find patients",
+                Menu::File,
+                obj(
+                    json!({
+                        "where": {"type": "array", "description": "Conditions on shared fields; all must hold. A patient whose value is not stated, or cannot be compared, passes none", "items": {"type": "object", "required": ["key", "op"], "properties": {
+                            "key": {"type": "string", "description": "A field's id, from clinical.fields"},
+                            "op": {"type": "string", "enum": ["=", "!=", "<", "<=", ">", ">=", "contains", "exists"]},
+                            "value": {"type": "string"}
+                        }}},
+                        "limit": {"type": "integer", "minimum": 1, "description": "Default 50"},
+                        "offset": {"type": "integer", "minimum": 0}
+                    }),
+                    &[],
+                ),
+                patients,
+            )
+            .read_only()
+            .hidden()
+            .needs_project()
+            .describe("The project's patients with their slides, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field."),
+        );
+        r.add(
+            Command::with_args(
+                "clinical.fields",
+                "Shared patient fields",
+                Menu::File,
+                json!({"type": "object"}),
+                |_, _| Ok(serde_json::to_value(clinical::fields()).unwrap_or_default()),
+            )
+            .read_only()
+            .hidden()
+            .describe("The fields that can be compared between studies: id, what each means, its unit or its values, with NCI Thesaurus codes."),
+        );
+        r.add(
+            Command::with_args(
+                "clinical.map",
+                "Map patient data columns",
+                Menu::File,
+                obj(
+                    json!({
+                        "table": {"type": "string", "description": "A table's id or name"},
+                        "columns": columns_schema()
+                    }),
+                    &["table", "columns"],
+                ),
+                map,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Organise)
+            .describe("Set which columns of a table give a shared field, in place of those it has now. The published values do not change. Agree the mapping with the person first."),
+        );
+        r.add(
+            Command::with_args(
+                "clinical.remove",
+                "Remove patient data",
+                Menu::File,
+                obj(
+                    json!({"table": {"type": "string", "description": "A table's id or name"}}),
+                    &["table"],
+                ),
+                |v, args| {
+                    let ctx = project(v)?;
+                    let t = table(&ctx, args)?;
+                    block_on(ctx.0.delete_clinical(&ctx.1, &t.id)).map_err(e)?;
+                    let label = format!("Remove {}", t.name);
+                    let id = t.id.clone();
+                    remember(
+                        v,
+                        label,
+                        Some(ProjectEdit::Clinical(vec![(id.clone(), Some(t))])),
+                    );
+                    changed(v, json!({ "removed": id }))
+                },
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Organise)
+            .describe("Remove a table of patients or samples from the project. Slides stay. It can be undone until Patina is closed; after that it has to be imported again."),
+        );
+    }
+}

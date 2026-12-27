@@ -19,17 +19,17 @@ use crate::project::{expand_slide_paths, slide_json};
 
 pub struct ProjectCommands;
 
-type Ctx = (Arc<dyn ProjectStore>, ProjectId);
+pub(crate) type Ctx = (Arc<dyn ProjectStore>, ProjectId);
 
-fn project(v: &dyn Viewer) -> Result<Ctx, String> {
+pub(crate) fn project(v: &dyn Viewer) -> Result<Ctx, String> {
     v.project().ok_or_else(|| "no project is open".to_owned())
 }
 
-fn e(err: patina_core::PatinaError) -> String {
+pub(crate) fn e(err: patina_core::PatinaError) -> String {
     err.to_string()
 }
 
-fn str_list(v: &Value) -> Vec<String> {
+pub(crate) fn str_list(v: &Value) -> Vec<String> {
     match v {
         Value::Array(a) => a
             .iter()
@@ -119,11 +119,11 @@ fn register_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     changed(v, serde_json::to_value(&result).unwrap_or(Value::Null))
 }
 
-fn opt_str(args: &Value, key: &str) -> Option<String> {
+pub(crate) fn opt_str(args: &Value, key: &str) -> Option<String> {
     args[key].as_str().map(str::to_owned)
 }
 
-fn changed(v: &mut dyn Viewer, result: Value) -> Result<Value, String> {
+pub(crate) fn changed(v: &mut dyn Viewer, result: Value) -> Result<Value, String> {
     v.project_changed();
     Ok(result)
 }
@@ -313,7 +313,7 @@ fn records(ctx: &Ctx, ids: &[String]) -> Result<Vec<patina_core::Slide>, String>
 
 /// Hand Undo the edits that take a change back, `None` when it went to the
 /// trash and is not found there.
-fn remember(v: &mut dyn Viewer, label: String, back: Option<ProjectEdit>) {
+pub(crate) fn remember(v: &mut dyn Viewer, label: String, back: Option<ProjectEdit>) {
     v.remember(label, back.into_iter().collect());
 }
 
@@ -503,7 +503,7 @@ fn restore(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     changed(v, serde_json::to_value(&back).unwrap_or(Value::Null))
 }
 
-fn obj(props: Value, required: &[&str]) -> Value {
+pub(crate) fn obj(props: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": props, "required": required})
 }
 
@@ -546,7 +546,8 @@ fn info_json(ctx: &Ctx) -> Result<Value, String> {
     let slides = block_on(store.query_slides(p, &SlideQuery::default())).map_err(e)?;
     let datasets = block_on(store.list_datasets(p)).map_err(e)?;
     let tags = block_on(store.list_tags(p)).map_err(e)?;
-    Ok(json!({
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+    let mut out = json!({
         "id": info.id,
         "name": info.name,
         "description": info.description,
@@ -556,7 +557,15 @@ fn info_json(ctx: &Ctx) -> Result<Value, String> {
         "unsorted": slides.iter().filter(|s| s.datasets.is_empty()).count(),
         "datasets": datasets,
         "tags": tags,
-    }))
+    });
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let missing = crate::clinical_cmds::missing(ctx)?;
+        if !missing.is_empty() {
+            out["patient_data_missing"] = missing.into();
+        }
+    }
+    Ok(out)
 }
 
 /// Display settings to copy: the open slide's live ones, or a slide's
@@ -854,7 +863,7 @@ impl Extension for ProjectCommands {
             .read_only()
             .hidden()
             .needs_project()
-            .describe("The open project: name, slide count, datasets and tags."),
+            .describe("The open project: name, slide count, datasets and tags. patient_data_missing lists its studies that have no table of patients, with what to do next about each."),
         );
         r.add(
             Command::with_args(

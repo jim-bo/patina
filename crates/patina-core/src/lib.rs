@@ -19,6 +19,8 @@ pub mod args;
 pub mod cache;
 pub mod case_approval;
 pub mod channels;
+pub mod clinical;
+pub mod clinical_import;
 pub mod coverage;
 pub mod detection;
 pub mod display;

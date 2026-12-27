@@ -201,6 +201,7 @@ pub fn scope(method: &Method, route: &str) -> Scope {
         | "/api/v1/projects"
         | "/api/v1/projects/{p}/access"
         | "/api/v1/groups"
+        | "/api/v1/patient-fields"
         | "/api/v1/workflow-templates"
         | "/api/v1/workflow-templates/{t}"
         | "/api/v1/workflow-templates/check" => return Scope::Open,

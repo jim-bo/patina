@@ -714,3 +714,157 @@ fn project_changes_can_be_undone_and_redone() {
     }
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// Patient data from a file: what it would add is told first, a column that
+/// may identify a person stays out, and every change can be undone.
+#[test]
+fn patient_data_is_imported_mapped_and_undone() {
+    let dir = temp_dir("clinical");
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Lung study" }));
+    let paths = json!({ "paths": ["patina:demo", "patina:demo-multiplex"] });
+    run(&mut h, "project.add-slides", paths);
+    for (slide, case) in [("Demo slide", "P1"), ("Demo multiplex", "P2")] {
+        run(
+            &mut h,
+            "project.set-metadata",
+            json!({ "slides": [slide], "pairs": { "Case": case } }),
+        );
+    }
+    let file = dir.join("clinical.csv");
+    let write = |age: u8| {
+        let text = format!(
+            "id,Sex,Age,pStage,Seen on\nP1,F,{age},IIIA,2020-01-02\nP2,M,48,I,2020-01-03\nP3,M,70,II,2020-01-04\n"
+        );
+        std::fs::write(&file, text).unwrap();
+    };
+    write(61);
+    let mut args = json!({ "path": file, "dry_run": true });
+    let plan = run(&mut h, "clinical.import", args.clone());
+    assert_eq!(
+        (&plan["matched"], &plan["patients"]),
+        (&json!(2), &json!(3))
+    );
+    assert_eq!(plan["headers"], json!(["Sex", "Age", "pStage"]));
+    assert_eq!(plan["identifying"][0]["column"], "Seen on");
+    assert_eq!(run(&mut h, "clinical.tables", json!({})), json!([]));
+    // An agent that looks at the project is told that it has none.
+    let info = run(&mut h, "project.info", json!({}));
+    let next = info["patient_data_missing"][0]["next"].as_str().unwrap();
+    assert!(next.contains("clinical_import"), "{info}");
+    let mut refused = |args: &Value, why: &str| {
+        let e = h
+            .state_mut()
+            .invoke("clinical.import", args, Source::Agent)
+            .unwrap_err();
+        assert!(e.contains(why), "{e}");
+    };
+    refused(&json!({}), "path is required");
+    refused(
+        &json!({ "path": file, "keep": ["Seen on"] }),
+        "only a person",
+    );
+
+    let columns = json!([
+        { "source": "Age", "field": "age" },
+        { "source": "pStage", "field": "stage", "detail": "pathologic" },
+    ]);
+    args["dry_run"] = json!(false);
+    args["columns"] = columns.clone();
+    run(&mut h, "clinical.import", args);
+    let info = run(&mut h, "project.info", json!({}));
+    assert!(info["patient_data_missing"].is_null(), "{info}");
+    let late = json!({ "where": [{ "key": "stage", "op": "=", "value": "III" }] });
+    let found = run(&mut h, "clinical.patients", late.clone());
+    assert_eq!(
+        (&found["found"], &found["patients"]),
+        (&json!(1), &json!(2))
+    );
+    let of = &found["shown"][0];
+    assert_eq!(
+        (&of["id"], of["slides"].as_array().unwrap().len()),
+        (&json!("P1"), 1)
+    );
+
+    // The file again, corrected: the mapping stays.
+    write(62);
+    run(&mut h, "clinical.import", json!({ "path": file }));
+    let t = run(&mut h, "clinical.tables", json!({}));
+    assert_eq!(
+        (t.as_array().unwrap().len(), &t[0]["columns"]),
+        (1, &columns)
+    );
+    let age = |h: &mut Harness<'_, ViewerApp>| {
+        let found = run(h, "clinical.patients", late.clone());
+        found["shown"][0]["values"][0]["value"].clone()
+    };
+    assert_eq!(age(&mut h), "62");
+    run(&mut h, "edit.undo", json!({}));
+    assert_eq!(age(&mut h), "61");
+    run(&mut h, "edit.redo", json!({}));
+    assert_eq!(age(&mut h), "62");
+
+    let id = json!("file:clinical.csv");
+    run(
+        &mut h,
+        "clinical.map",
+        json!({ "table": id, "columns": [] }),
+    );
+    assert_eq!(run(&mut h, "clinical.patients", late.clone())["found"], 0);
+    run(&mut h, "edit.undo", json!({}));
+    run(&mut h, "clinical.remove", json!({ "table": id }));
+    assert_eq!(run(&mut h, "clinical.tables", json!({})), json!([]));
+    run(&mut h, "edit.undo", json!({}));
+    assert_eq!(age(&mut h), "62");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// The dialog says what a file would add, and imports what stays ticked.
+#[test]
+fn a_person_chooses_what_patient_data_is_compared() {
+    let dir = temp_dir("clinical-dialog");
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Lung study" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo"] }),
+    );
+    let case = json!({ "slides": ["Demo slide"], "pairs": { "Case": "P1" } });
+    run(&mut h, "project.set-metadata", case);
+    settle(&mut h);
+    let file = dir.join("clinical.tsv");
+    let text = "PATIENT_ID\tSEX\tAGE\tGRADE\tSeen on\nP1\tFemale\t61\tG2\t2020-01-02\nP2\tMale\t48\twell to moderate\t2020-01-03\nP3\tMale\t70\tG1\t2020-01-03\n";
+    std::fs::write(&file, text).unwrap();
+    h.state_mut().preview_patients(&file);
+    h.run_steps(4);
+    h.get_by_label_contains("in the table: 1 of 1. The table has 3.");
+    h.get_by_label_contains("Seen on (looks like a date)");
+    h.get_by_label_contains("of the rows: well to moderate");
+    if let Some(out) = std::env::var_os("PATINA_SHOW") {
+        h.render().unwrap().save(out).unwrap();
+    }
+    h.get_by_label_contains("Sex from SEX").click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "Import").click();
+    settle(&mut h);
+    let t = run(&mut h, "clinical.tables", json!({}));
+    let fields: Vec<_> = t[0]["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| &c["field"])
+        .collect();
+    assert_eq!(fields, ["age", "grade"]);
+    assert_eq!(t[0]["headers"], json!(["SEX", "AGE", "GRADE"]));
+    assert!(h.query_by_label("Import").is_none(), "the dialog is closed");
+    std::fs::remove_dir_all(dir).ok();
+}

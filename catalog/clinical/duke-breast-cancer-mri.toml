@@ -1,0 +1,104 @@
+# Checked 2026-12-26 against the spreadsheet. Its second row names the columns
+# and its third explains the codes, which the values below follow.
+schema = 1
+id = "duke-breast-cancer-mri"
+name = "Duke breast MRI: clinical and other features"
+datasets = ["duke-breast-cancer-mri"]
+format = "xlsx"
+url = "https://www.cancerimagingarchive.net/wp-content/uploads/Clinical_and_Other_Features.xlsx"
+page = "https://www.cancerimagingarchive.net/collection/duke-breast-cancer-mri/"
+licence = "CC-BY-NC-4.0"
+licence_seen = "Listed for this file on the page, 2026-12-26"
+citation = "Saha et al. 2018, https://doi.org/10.1038/s41416-018-0185-8; data: https://doi.org/10.7937/TCIA.e3sv-re93"
+sheet = "Data"
+header_row = 2
+first_row = 4
+patient = "Patient ID"
+notes = [
+    "T, N and M combine clinical and pathologic staging, and the edition is not stated.",
+    "MX is written as -1 for 203 patients.",
+    "Pathologic response 3 and 4 mean that only carcinoma in situ was left. Studies differ on whether that is a complete response, so they are not compared.",
+]
+
+[[columns]]
+source = "Date of Birth (Days)"
+field = "age"
+detail = "at diagnosis"
+scale = -0.0027378507871321013
+
+[[columns]]
+source = "Histologic type"
+field = "diagnosis"
+values = { "0" = "Ductal carcinoma in situ", "1" = "Ductal", "2" = "Lobular", "3" = "Metaplastic", "4" = "Lobular carcinoma in situ", "5" = "Tubular", "6" = "Mixed", "7" = "Micropapillary", "8" = "Colloid", "9" = "Mucinous", "10" = "Medullary" }
+
+[[columns]]
+source = "Staging(Tumor Size)# [T]"
+field = "t"
+detail = "clinical and pathologic combined"
+values = { "1" = "T1", "2" = "T2", "3" = "T3", "4" = "T4" }
+
+[[columns]]
+source = "Staging(Nodes)#(Nx replaced by -1)[N]"
+field = "n"
+detail = "clinical and pathologic combined"
+values = { "-1" = "NX", "0" = "N0", "1" = "N1", "2" = "N2", "3" = "N3" }
+
+[[columns]]
+source = "Staging(Metastasis)#(Mx -replaced by -1)[M]"
+field = "m"
+detail = "clinical and pathologic combined"
+values = { "-1" = "MX", "0" = "M0", "1" = "M1" }
+
+[[columns]]
+source = "Nottingham grade"
+field = "grade"
+detail = "Nottingham"
+
+[[columns]]
+source = "ER"
+field = "er"
+values = { "0" = "negative", "1" = "positive" }
+
+[[columns]]
+source = "PR"
+field = "pr"
+values = { "0" = "negative", "1" = "positive" }
+
+[[columns]]
+source = "HER2"
+field = "her2"
+values = { "0" = "negative", "1" = "positive", "2" = "equivocal" }
+
+[[columns]]
+source = "Received Neoadjuvant Therapy or Not"
+field = "prior-treatment"
+values = { "1" = "yes", "2" = "no" }
+
+[[columns]]
+source = "Pathologic Response to Neoadjuvant Therapy"
+field = "response"
+detail = "after neoadjuvant therapy"
+values = { "1" = "complete", "2" = "not-complete", "5" = "" }
+
+[[columns]]
+source = "Recurrence event(s)"
+field = "recurrence"
+values = { "0" = "no", "1" = "yes" }
+
+[[columns]]
+source = "Days to death (from the date of diagnosis)"
+field = "vital-status"
+detail = "at last contact"
+values = { "NP" = "alive", "*" = "dead" }
+
+[[columns]]
+source = "Days to death (from the date of diagnosis)"
+field = "survival-days"
+detail = "from diagnosis"
+values = { "NP" = "", "NC" = "" }
+
+[[columns]]
+source = "Age at last contact in EMR f/u(days)(from the date of diagnosis) ,last time patient known to be alive, unless age of death is reported(in such case the age of death"
+field = "survival-days"
+detail = "from diagnosis"
+values = { "NP" = "", "NC" = "" }

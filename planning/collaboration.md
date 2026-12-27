@@ -1,0 +1,18 @@
+# Working together
+
+A server has had accounts and groups since the start, but only an administrator
+at a command line could put people in them, and a project was open to a whole
+group or to nobody. Two people looking at the same slide could not answer each
+other either.
+
+## Steps
+
+| Step | What people can do | Status |
+| --- | --- | --- |
+| 1. Share a project | Share with a person or a group to view, annotate or edit; copy a link to a project or an exact view; ask for access; a group's owners manage its people | Built in the browser ([how it works](../docs/server.md#sharing-one-project)). Not in the Mac app |
+| 2. Talk on the slide | Reply to a note, mention someone, resolve it; see what is new since the last visit | Next |
+| 3. Whose work is whose | Colour annotations by person, read independently, show where two people differ | Agreed |
+| 4. Be there together | See who is on the slide and where they point, follow them; agents in the same row, marked as AI | Agreed |
+
+Left out on purpose: links that work without signing in, a general chat,
+sharing on patina.bio, and two people dragging the same shape at once.

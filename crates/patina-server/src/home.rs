@@ -11,6 +11,7 @@ use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use patina_core::Action;
 use patina_core::home::{HomeAdmin, HomeHelp, HomeProject, HomeSummary, HomeUser, RecentSlide};
 
 use crate::db::User;
@@ -26,8 +27,9 @@ pub(crate) async fn summary(st: &Server, user: &User, origin: &str) -> ApiResult
     // Projects the user may see, with their names and slide counts.
     let mut projects = Vec::new();
     let mut names = HashMap::new();
+    let asked = st.db.access_requests().await?;
     for row in st.db.projects().await? {
-        let Ok((row, _, h)) = st.visible(user, &row.uuid).await else {
+        let Ok((row, access, h)) = st.visible(user, &row.uuid).await else {
             continue;
         };
         let info = h
@@ -43,8 +45,17 @@ pub(crate) async fn summary(st: &Server, user: &User, origin: &str) -> ApiResult
             name: info.name,
             description: info.description,
             group: row.group.name.clone(),
-            level: row.group.level.as_str().to_owned(),
+            level: access
+                .level_here()
+                .unwrap_or(row.group.level)
+                .as_str()
+                .to_owned(),
             owner: row.owner.clone(),
+            shared: access.role.is_none() && access.shared.is_some(),
+            requests: asked
+                .get(&row.uuid)
+                .copied()
+                .filter(|_| access.allows(Action::Manage)),
             slides: h.store.count_slides(&h.id).await.unwrap_or(0),
             last_opened: None,
         });

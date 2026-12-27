@@ -146,6 +146,8 @@ pub struct BrowserUi {
     pub add_dialog: Option<AddDialog>,
     /// CSV import preview: path, chosen column, and the dry-run plan.
     pub csv_dialog: Option<CsvDialog>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub clinical_dialog: Option<crate::clinical_ui::ClinicalDialog>,
     /// Relink dialog: from and to prefixes.
     pub relink_dialog: Option<(String, String)>,
     /// Slides waiting for "Remove from project" to be confirmed.
@@ -222,6 +224,8 @@ impl Default for BrowserUi {
             channel_names: String::new(),
             add_dialog: None,
             csv_dialog: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            clinical_dialog: None,
             relink_dialog: None,
             confirm_delete: None,
             confirm_remove: None,

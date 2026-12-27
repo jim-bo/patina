@@ -69,7 +69,7 @@
     <label>Description<textarea bind:value={description} rows="3"></textarea></label>
     {#if movable}
       <label>Group<select bind:value={group}>{#each new Set([project.access.group, ...o.groups()]) as g (g)}<option>{g}</option>{/each}</select></label>
-      {#if group !== project.access.group}<p class="muted">The people in {group} will see this project, and those in {project.access.group} no longer.</p>{/if}
+      {#if group !== project.access.group}<p class="muted">The people in {group} will see this project, and those in {project.access.group} no longer. Whoever it is shared with still will.</p>{/if}
     {/if}
     {@render wrong()}
   </Dialog>

@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 pub mod api;
 pub mod apply;
 mod aspera;
+pub mod clinical;
 pub mod copies;
 pub mod croissant;
 pub(crate) mod fetch;

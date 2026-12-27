@@ -3,6 +3,7 @@
   // is open.
   import { href, go } from "../lib/router.svelte.js";
   import { hasOwn, publicSite } from "../lib/session.svelte.js";
+  import { mayMake } from "../lib/organise.svelte.js";
   import NewProject from "../parts/NewProject.svelte";
   import ProjectCards from "../parts/ProjectCards.svelte";
   let { projects } = $props();
@@ -33,7 +34,7 @@
   <section class="all" aria-labelledby="all-h">
     {#if publicSite()}<h2 id="all-h">Examples</h2>{:else}<h2 id="all-h" class="sr-only">All projects</h2>{/if}
     {#if rest.length}<ProjectCards projects={rest.filter(has)} />
-    {:else}<p class="muted">No projects yet. Make one here, or in the Mac app from slides on your computer. Projects shared with you show here too.</p>{/if}
+    {:else}<p class="muted">No projects yet. {#if mayMake()}Make one here, or in the Mac app from slides on your computer.{/if} Projects shared with you show here.</p>{/if}
   </section>
 </main>
 

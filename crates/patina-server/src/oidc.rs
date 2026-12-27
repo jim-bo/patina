@@ -74,6 +74,9 @@ pub struct ServerFile {
     /// What AI agents may see (`[agents]`, see [`crate::agents`]).
     #[serde(default)]
     pub agents: crate::agents::AgentsConfig,
+    /// Who projects can be shared with (`[sharing]`, see [`crate::shares`]).
+    #[serde(default)]
+    pub sharing: crate::shares::SharingConfig,
     /// Where the records are kept (`[database]`, see [`crate::stores`]).
     #[serde(default)]
     pub database: crate::stores::DatabaseConfig,

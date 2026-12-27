@@ -236,6 +236,7 @@ mod tests {
             level: Some(level),
             role: Some(GroupRole::Member),
             admin: false,
+            shared: None,
         }
     }
 
