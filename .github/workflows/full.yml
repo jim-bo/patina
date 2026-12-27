@@ -396,6 +396,10 @@ jobs:
       - name: Talking on a slide in the browser
         if: matrix.part == 'app and browser'
         run: timeout 300 node e2e/shell/talk.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
+      # Shapes by person, and where two people's outlines differ.
+      - name: Whose shapes are whose in the browser
+        if: matrix.part == 'app and browser'
+        run: timeout 300 node e2e/shell/whose.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
       # Patients: importing a table, the charts and their filter, survival, a
       # patient's page, undo.
       - name: Patient data in the browser

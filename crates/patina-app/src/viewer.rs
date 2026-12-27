@@ -474,6 +474,8 @@ struct OpenSlide {
     /// Explore plots and density layers (view state, not saved).
     explore: patina_core::explore::ExploreState,
     blackout: crate::blackout::Blackout,
+    /// Where two people's outlines differ, as last drawn.
+    differ: annotate::DifferCache,
     /// Agents' notes on this slide (Phase 15).
     notes: crate::notes::Notes,
     /// The mapping that knows this slide's published channel names, and
@@ -531,6 +533,7 @@ impl OpenSlide {
             detections: Detections::new(),
             explore: Default::default(),
             blackout: Default::default(),
+            differ: Default::default(),
             notes: Default::default(),
             generation: 0,
             overview_dirty: false,
@@ -907,6 +910,8 @@ pub(crate) struct State {
     put_away: Vec<Layer>,
     /// Detection sources and classes switched off in the layer list.
     det_filter: analysis::DetectionFilter,
+    /// Annotations coloured by person, and whose are hidden.
+    people: patina_core::people::PeopleView,
     /// Whether slide QC's outlines show, once someone has chosen.
     qc_outlines: Option<bool>,
     /// The layer list's detection counts, by detections generation: a
@@ -1722,7 +1727,31 @@ impl State {
         annotate::Hidden {
             classes: self.det_filter.hidden_classes.clone(),
             layers,
+            people: self.hidden_people(),
         }
+    }
+
+    /// The two people compared, where both drew on this slide.
+    fn compared(&self) -> Option<&patina_core::people::Between> {
+        let between = self.people.between.as_ref()?;
+        let people = annotate::people_of(&self.slide.as_ref()?.annotations);
+        [&between.first, &between.second]
+            .iter()
+            .all(|p| people.contains_key(p.as_str()))
+            .then_some(between)
+    }
+
+    /// Whose shapes are not drawn: everyone's but the two compared, or those
+    /// switched off.
+    fn hidden_people(&self) -> std::collections::BTreeSet<String> {
+        let (Some(b), Some(s)) = (self.compared(), &self.slide) else {
+            return self.people.hidden.clone();
+        };
+        annotate::people_of(&s.annotations)
+            .into_keys()
+            .filter(|p| *p != b.first && *p != b.second)
+            .map(str::to_owned)
+            .collect()
     }
 
     /// The open slide's measurements are still at the server: not asked
@@ -3698,6 +3727,14 @@ impl Viewer for State {
         } else {
             self.det_filter.hidden_classes.insert(class.to_owned());
         }
+    }
+
+    fn people_view(&self) -> patina_core::people::PeopleView {
+        self.people.clone()
+    }
+
+    fn set_people_view(&mut self, view: patina_core::people::PeopleView) {
+        self.people = view;
     }
 
     fn layer_visible(&self, layer: Layer) -> bool {
@@ -5879,6 +5916,7 @@ impl ViewerApp {
                 hidden,
                 put_away: Vec::new(),
                 det_filter: Default::default(),
+                people: Default::default(),
                 qc_outlines: None,
                 det_summary: None,
                 layer_info: None,
@@ -8643,6 +8681,7 @@ impl ViewerApp {
         let (frame, screen, ppp) = (st.frame, st.screen, st.ppp);
         let clear = st.clear();
         let (hidden, read_only) = (st.hidden_shapes(), !st.may_annotate());
+        let compared = st.compared().cloned();
 
         let Some(s) = &mut st.slide else {
             self.idle_frames = self.idle_frames.saturating_add(1);
@@ -9017,11 +9056,16 @@ impl ViewerApp {
         }
         let opts = annotate::PaintOptions {
             show: !st.hidden.contains(&Layer::Annotations),
-            fill: !st.hidden.contains(&Layer::AnnotationFill),
+            // Only the differences are filled while two people are compared.
+            fill: !st.hidden.contains(&Layer::AnnotationFill) && compared.is_none(),
             names: !st.hidden.contains(&Layer::AnnotationNames),
             labels,
             hidden,
             read_only,
+            people: annotate::people_colors(
+                &s.annotations,
+                st.people.by_person || compared.is_some(),
+            ),
         };
         if !st.hidden.contains(&Layer::Detections) {
             analysis::paint(
@@ -9050,6 +9094,11 @@ impl ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         st.trident.paint(&painter, &vp, screen);
         let hover = ctx.input(|i| i.pointer.hover_pos());
+        if let Some(between) = compared.filter(|_| opts.show) {
+            let d = s.differ.of(&s.annotations, &between);
+            let alpha = 0.55 * st.draw.opacity;
+            annotate::paint_differences(&painter, d, &between, &opts, alpha, &vp, screen);
+        }
         annotate::paint(
             &painter,
             &s.annotations,
@@ -9406,6 +9455,13 @@ impl ViewerApp {
                 "size": [sl.info().width(), sl.info().height()],
                 "mpp": sl.info().microns_per_pixel,
                 "hidden_cells": s.det_filter.hidden_classes,
+                // Annotations by person, and whose are hidden.
+                "by_person": s.people.by_person,
+                "hidden_people": s.people.hidden,
+                // The two whose differences are filled in.
+                "differ": s.compared().map(|b| serde_json::json!({
+                    "first": b.first, "second": b.second, "class": b.class,
+                })),
                 "draw_class": s.draw.picked_class,
                 "background_fill": s.background_fill().name(),
                 "scroll": match s.slide_scroll {
@@ -9739,7 +9795,8 @@ impl ViewerApp {
         let st = &mut self.state;
         let qc_shown = st.layer_visible(Layer::QcOutlines);
         let pending_values = st.measurements_pending();
-        let Some(s) = &st.slide else { return };
+        let compared = st.compared().cloned();
+        let Some(s) = &mut st.slide else { return };
         let generation = (s.detections.generation(), s.detections.len());
         if st.det_summary.as_ref().map(|d| d.0) != Some(generation) {
             let layers = analysis::detection_layers(&s.detections, s.annotations.classes());
@@ -9768,10 +9825,17 @@ impl ViewerApp {
             }
             st.layer_info.as_ref().map(|l| l.1.clone())
         });
+        let mpp = s.info().microns_per_pixel;
+        let differ = compared.map(|b| {
+            let d = s.differ.of(&s.annotations, &b);
+            annotate::differences_text(d, &b, mpp)
+        });
         let mut layers = annotate::LayerList {
             qc_shown,
             hidden: &mut st.hidden,
             filter: &mut st.det_filter,
+            people: &mut st.people,
+            differ,
             detections,
             has_measurements: !s.detections.columns().is_empty() || pending_values,
             info,

@@ -652,6 +652,77 @@ fn locked_and_off_slide_changes_say_why() {
     assert_eq!(count(&h), 1);
 }
 
+/// Two people's shapes: coloured by person, one of them switched off and so
+/// not picked either, from the panel as from commands.
+#[test]
+fn shapes_are_told_apart_by_who_drew_them() {
+    let mut h = harness();
+    let square = |x: f64, by: &str| {
+        json!({
+            "type": "Feature", "id": format!("of-{by}"),
+            "geometry": {"type": "Polygon", "coordinates": [[[x, 30000.0], [x + 3000.0, 30000.0], [x + 3000.0, 33000.0], [x, 33000.0], [x, 30000.0]]]},
+            "properties": {"objectType": "annotation", "patina": {"author": by, "owner": by}}
+        })
+    };
+    let run = |h: &mut Harness<'static, ViewerApp>, id: &str, args| {
+        let r = h.state_mut().invoke(id, &args, Source::Agent);
+        settle(h);
+        r
+    };
+    let one = json!({"type": "FeatureCollection", "features": [square(50000.0, "ann")]});
+    run(&mut h, "objects.import", json!({"geojson": one})).unwrap();
+    assert!(h.query_by_label("My annotations").is_some());
+    assert!(h.query_by_label("Colour by").is_none(), "only one person");
+    let two = json!({"type": "FeatureCollection", "features": [square(56000.0, "ben")]});
+    run(&mut h, "objects.import", json!({"geojson": two})).unwrap();
+    assert!(h.query_by_label("Colour by").is_some());
+
+    h.get_by_label("Person").click();
+    settle(&mut h);
+    let who = run(&mut h, "objects.people", json!({})).unwrap();
+    assert_eq!(who["by"], "person");
+    let [ann, ben] = [&who["people"][0], &who["people"][1]];
+    assert_eq!(
+        (&ann["login"], &ben["login"]),
+        (&json!("ann"), &json!("ben"))
+    );
+    assert_ne!(ann["color"], ben["color"]);
+
+    h.get_by_label("Hide ben").click();
+    settle(&mut h);
+    let who = run(&mut h, "objects.people", json!({})).unwrap();
+    assert_eq!(who["people"][1]["shown"], false, "{who}");
+    run(&mut h, "objects.select", json!({"ids": []})).unwrap();
+    run(&mut h, "view.set", json!({"center": [57500.0, 31500.0]})).unwrap();
+    let at = center(&h);
+    click(&mut h, at);
+    let picked =
+        |h: &Harness<'static, ViewerApp>| h.state().annotations().unwrap().selected_ids().to_vec();
+    assert!(picked(&h).is_empty(), "a hidden shape can't be picked");
+    run(&mut h, "view.person", json!({"login": "ben", "on": true})).unwrap();
+    click(&mut h, at);
+    assert_eq!(picked(&h), ["of-ben"]);
+    // Where the two differ: here everywhere, since their squares don't meet.
+    h.get_by_label("Show where they differ").click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("Overlap 0% (Dice)").is_some());
+    let two = json!({"first": "ann", "second": "ben"});
+    let d = run(&mut h, "objects.differences", two).unwrap();
+    assert_eq!(d["dice"], 0.0, "{d}");
+    assert_eq!(d["areas"].as_array().unwrap().len(), 2);
+    assert_eq!(d["first_only"]["area_px"], 9e6);
+    // Showing or hiding someone ends it.
+    h.get_by_label("Hide ben").click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("Overlap").is_none());
+    let who = run(&mut h, "objects.people", json!({})).unwrap();
+    assert_eq!(who["people"][1]["shown"], false, "{who}");
+    let same = json!({"first": "ann", "second": "ann"});
+    assert!(run(&mut h, "view.differences", same).is_err());
+    let err = run(&mut h, "view.person", json!({"login": "eve"})).unwrap_err();
+    assert!(err.contains("nothing"), "{err}");
+}
+
 #[test]
 fn catalog_layers_get_their_own_card_and_shift_digits_pick_a_class() {
     let mut h = harness();

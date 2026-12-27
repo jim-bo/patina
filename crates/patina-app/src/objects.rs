@@ -655,6 +655,8 @@ pub fn register(r: &mut Registry) {
         )
         .describe("Show or hide what slide QC outlined: the tissue, pieces too small to measure, and areas out of focus, folded or marked with pen. Off at first in a project you can only look at. Hiding the background works either way."),
     );
+    people_commands(r);
+    differences_commands(r);
     for (id, label, layer, desc) in [
         (
             "view.qc-blackout",
@@ -1531,6 +1533,208 @@ pub(crate) fn read_file(_: &str) -> Result<String, String> {
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn write_file(_: &str, _: &str) -> Result<(), String> {
     Err("files are not available in the browser".into())
+}
+
+/// Whose shapes are whose: `view.color-by`, `view.person` and
+/// `objects.people`.
+fn people_commands(r: &mut patina_api::Registry) {
+    use crate::annotate::people_of;
+    r.add(
+        Command::with_args(
+            "view.color-by",
+            "Colour annotations by person",
+            Menu::View,
+            json!({"type": "object", "properties": {
+                "by": {"type": "string", "enum": ["class", "person"], "description": "Without it, the other one."}
+            }}),
+            |v, args| {
+                let mut view = v.people_view();
+                view.by_person = match args["by"].as_str() {
+                    None => !view.by_person,
+                    Some("class") => false,
+                    Some("person") => true,
+                    Some(by) => return Err(format!("by is class or person, not {by}")),
+                };
+                let by = if view.by_person { "person" } else { "class" };
+                v.set_people_view(view);
+                Ok(json!({ "by": by }))
+            },
+        )
+        .describe("Colour the shapes drawn on the slide by who drew them, or by class as usual. What a dataset, slide QC or Trident outlined keeps its colours. Only the view changes."),
+    );
+    r.add(
+        Command::with_args(
+            "view.person",
+            "Show one person's annotations",
+            Menu::View,
+            json!({"type": "object", "properties": {
+                "login": {"type": "string", "description": "Who, as objects.people names them."},
+                "on": {"type": "boolean", "description": "Show or hide their shapes. Without it, the other way round."}
+            }, "required": ["login"]}),
+            |v, args| {
+                let login = args["login"].as_str().ok_or("login is required")?;
+                let mut view = v.people_view();
+                let known = v
+                    .annotations()
+                    .is_some_and(|s| people_of(s).contains_key(login));
+                if !known && !view.hidden.contains(login) {
+                    return Err(format!("{login} has drawn nothing on this slide"));
+                }
+                // Someone shown or hidden by hand ends a comparison, which
+                // shows just the two.
+                let two = view.between.take().map(|b| [b.first, b.second]);
+                if let Some(two) = two
+                    && let Some(set) = v.annotations()
+                    && two.iter().all(|p| people_of(set).contains_key(p.as_str()))
+                {
+                    let others = people_of(set).into_keys().map(str::to_owned);
+                    view.hidden = others.filter(|p| !two.contains(p)).collect();
+                }
+                let on = args["on"].as_bool().unwrap_or(view.hidden.contains(login));
+                if on {
+                    view.hidden.remove(login);
+                } else {
+                    view.hidden.insert(login.to_owned());
+                }
+                v.set_people_view(view);
+                Ok(json!({ "login": login, "on": on }))
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Show or hide the shapes one person drew. Stays so for the next slides."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.people",
+            "Who drew on this slide",
+            Menu::Annotate,
+            json!({"type": "object"}),
+            |v, _| {
+                let set = v.annotations().ok_or("no slide open")?;
+                let (people, view) = (people_of(set), v.people_view());
+                let colors = patina_core::people::colors(people.keys().copied());
+                let list: Vec<Value> = people
+                    .iter()
+                    .map(|(p, n)| {
+                        json!({ "login": p, "annotations": n, "color": colors[*p],
+                                "shown": !view.hidden.contains(*p) })
+                    })
+                    .collect();
+                Ok(json!({ "people": list, "by": if view.by_person { "person" } else { "class" } }))
+            },
+        )
+        .hidden()
+        .read_only()
+        .needs_slide()
+        .describe("Who drew shapes on the open slide: each person's login, how many, the colour they have when shapes are coloured by person, and whether theirs are shown. On a server an agent's shapes count as those of the person it worked for."),
+    );
+}
+
+/// The two people in `args`, who must both have drawn on the open slide.
+fn between(v: &dyn Viewer, args: &Value) -> Result<patina_core::people::Between, String> {
+    let set = v.annotations().ok_or("no slide open")?;
+    let people = crate::annotate::people_of(set);
+    let one = |key: &str| {
+        let p = args[key].as_str().ok_or(format!("{key} is required"))?;
+        if people.contains_key(p) {
+            Ok(p.to_owned())
+        } else {
+            Err(format!("{p} has drawn nothing on this slide"))
+        }
+    };
+    let (first, second) = (one("first")?, one("second")?);
+    if first == second {
+        return Err("first and second are the same person".into());
+    }
+    let class = args["class"].as_str().filter(|c| !c.is_empty());
+    Ok(patina_core::people::Between {
+        first,
+        second,
+        class: class.map(str::to_owned),
+    })
+}
+
+const BETWEEN: &str = r#"{
+  "first": {"type": "string", "description": "A login from objects.people."},
+  "second": {"type": "string", "description": "Another one."},
+  "class": {"type": "string", "description": "Only their shapes of this class. Without it, all their areas."}
+}"#;
+
+/// The most areas `objects.differences` lists.
+const MOST_AREAS: usize = 50;
+
+/// Where two people's outlines differ: `view.differences` and
+/// `objects.differences`.
+fn differences_commands(r: &mut patina_api::Registry) {
+    let two: Value = serde_json::from_str(BETWEEN).expect("valid JSON");
+    let mut shown = two.clone();
+    shown["off"] = json!({"type": "boolean", "description": "Stop showing them."});
+    r.add(
+        Command::with_args(
+            "view.differences",
+            "Show where two people differ",
+            Menu::View,
+            json!({"type": "object", "properties": shown}),
+            |v, args| {
+                let next = match args["off"].as_bool() {
+                    Some(true) => None,
+                    _ => Some(between(v, args)?),
+                };
+                let on = next.is_some();
+                let mut view = v.people_view();
+                view.between = next;
+                v.set_people_view(view);
+                Ok(json!({ "on": on }))
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .describe("Show two people's shapes alone, each in their own colour, with what only one of them outlined filled in. Stays on for the next slides both drew on. off: true ends it. Only the view changes."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.differences",
+            "Compare two people's outlines",
+            Menu::Annotate,
+            json!({"type": "object", "properties": two, "required": ["first", "second"]}),
+            |v, args| {
+                let b = between(v, args)?;
+                let mpp = v.slide_info().and_then(|i| i.microns_per_pixel);
+                let set = v.annotations().ok_or("no slide open")?;
+                let d = patina_core::people::Differences::of(
+                    set.all(),
+                    &b,
+                    crate::annotate::drawn_by,
+                );
+                let area = |px: f64| json!({ "area_px": px, "area_um2": mpp.map(|m| px * m * m) });
+                let regions = d.regions();
+                let list: Vec<Value> = regions
+                    .iter()
+                    .take(MOST_AREAS)
+                    .map(|r| {
+                        let mut a = area(r.area);
+                        a["login"] = json!(if r.first { &b.first } else { &b.second });
+                        a["rect"] = json!(r.bounds);
+                        a
+                    })
+                    .collect();
+                Ok(json!({
+                    "dice": d.dice(),
+                    "both": area(d.both),
+                    "first_only": area((d.first - d.both).max(0.0)),
+                    "second_only": area((d.second - d.both).max(0.0)),
+                    "areas": list,
+                    "more_areas": regions.len().saturating_sub(MOST_AREAS),
+                    "without_area": d.left_out,
+                }))
+            },
+        )
+        .hidden()
+        .read_only()
+        .needs_slide()
+        .describe("Compare what two people outlined on the open slide: the area both outlined, what only the first and only the second did, the Dice coefficient (1 is the same area, 0 is none in common), and the areas only one of them outlined, largest first, with where each is as [x0, y0, x1, y1] in slide pixels. Strips along an edge both drew are counted but not listed. Lines and points have no area and are left out (without_area). It says how far they agree, not who is right."),
+    );
 }
 
 /// Refuse until slide QC has outlined tissue on the open slide.

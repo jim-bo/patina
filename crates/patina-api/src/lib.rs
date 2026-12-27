@@ -262,6 +262,11 @@ pub trait Viewer {
         Vec::new()
     }
     fn set_cell_class_shown(&mut self, _class: &str, _shown: bool) {}
+    /// Whether annotations are coloured by person, and whose are hidden.
+    fn people_view(&self) -> patina_core::people::PeopleView {
+        Default::default()
+    }
+    fn set_people_view(&mut self, _view: patina_core::people::PeopleView) {}
 
     /// Open the generated demo slide.
     fn open_demo(&mut self);
