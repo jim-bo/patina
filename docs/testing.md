@@ -422,8 +422,8 @@ weekly runs themselves save none. The repository
 has 10 GB of Actions cache, and when every job saved one they evicted each
 other and PRs built from cold (about 14 min instead of 2). After each CI
 run on main, [cache-tidy.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/cache-tidy.yml)
-deletes the build caches a newer one has replaced, so they do not push out
-the test slides.
+deletes the build caches a newer one has replaced, and reads the test slides:
+GitHub makes room by deleting what was read longest ago.
 
 
 **The benchmarks**, [benchmarks.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/benchmarks.yml), score
