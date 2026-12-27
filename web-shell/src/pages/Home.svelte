@@ -9,6 +9,7 @@
   import { catalog, loadCatalog } from "../lib/catalog.svelte.js";
   import ProjectCards from "../parts/ProjectCards.svelte";
   import Learn from "../parts/Learn.svelte";
+  import { mayMake } from "../lib/organise.svelte.js";
   import NewProject from "../parts/NewProject.svelte";
 
   let { projects } = $props();
@@ -89,7 +90,7 @@
       {/if}
     </div>
     {#if list.length === 0}
-      <p class="muted">No projects yet. <a href={href.projects()}>Make one</a>, or wait for one to be shared with you.</p>
+      <p class="muted">No projects yet. {#if mayMake()}<a href={href.projects()}>Make one</a>, or wait for one to be shared with you.{:else}A project that someone shares with you shows here.{/if}</p>
     {:else}
       <ProjectCards projects={shown} />
     {/if}

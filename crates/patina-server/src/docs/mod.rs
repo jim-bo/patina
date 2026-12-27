@@ -39,6 +39,7 @@ pub mod mongo;
 #[cfg(feature = "postgres")]
 pub mod postgres;
 mod reviews;
+mod shares;
 mod short_term;
 
 use std::collections::{BTreeMap, HashMap};
@@ -226,6 +227,8 @@ pub const INDEXES: &[(&str, &[&str])] = &[
     ("project", &["group"]),
     ("project", &["owner"]),
     ("project", &["seq"]),
+    ("project_share", &["asked"]),
+    ("project_share", &["project"]),
     ("recent", &["projects"]),
     ("registration", &["project", "seq"]),
     ("registration", &["slides"]),

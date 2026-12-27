@@ -18,6 +18,7 @@
 //   #/tours/ID                          a guided demo to click through, on a
 //                                       view-only site; goes to its slide
 //   #/work                              the cases handed to you
+//   #/people[/ID]                       your groups, and who is in one
 //   #radiology=idc:UUID[&slice=N][&window=W,L] the same series, without
 //                                       saying which project it is in
 export const route = $state({
@@ -35,6 +36,8 @@ export const route = $state({
   /// The guided demo asked for.
   tour: null,
   page: 1,
+  /// The group whose people are shown, by its number.
+  group: null,
   /// The catalog's query, as written.
   query: "",
 });
@@ -110,7 +113,9 @@ function parse() {
   route.tour = parts[0] === "tours" ? (parts[1] ?? null) : route.project && !parts[2] ? (route.project.match(/^guide\.(.+)$/)?.[1] ?? null) : null;
   route.series = route.slide ? null : q.get("series");
   sliceOf(q);
-  route.name = route.slide || route.scan ? "viewer" : route.tour ? "tour" : route.project ? "project" : ["projects", "work"].includes(parts[0]) ? parts[0] : "home";
+  const group = parts[0] === "people" ? Number(parts[1]) : NaN;
+  route.group = Number.isInteger(group) ? group : null;
+  route.name = route.slide || route.scan ? "viewer" : route.tour ? "tour" : route.project ? "project" : ["projects", "work", "people"].includes(parts[0]) ? parts[0] : "home";
 }
 
 /// The dataset and page (from 1) behind a catalog project's id, else null.
@@ -123,6 +128,7 @@ export const href = {
   home: () => "#/",
   projects: () => "#/projects",
   work: () => "#/work",
+  group: (id) => (id == null ? "#/people" : `#/people/${id}`),
   tour: (id) => `#/tours/${encodeURIComponent(id)}`,
   catalog: (dataset, page = 1) =>
     dataset ? `#/catalog/${encodeURIComponent(dataset)}${page > 1 ? `?page=${page}` : ""}` : `#/catalog${datasetFilters ? `?${datasetFilters}` : ""}`,

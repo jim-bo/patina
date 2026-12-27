@@ -36,8 +36,9 @@ see; [what is left](#what-is-left-to-you) is below.
 | The [access log](access-log.md) is on, and a read it cannot record is refused | On, but a read goes through when it cannot be recorded |
 | Only [approved AI connections](ai-approval.md) see slides that may hold patient data | Any agent sees what its user may |
 | The automatic PHI check runs on every slide added | On unless turned off |
+| Projects are shared [only inside their group](server.md#sharing-one-project), unless `[sharing] outside_group = true` | Also with other people and groups on the server |
 
-These win over the rest of the file: `[access_log] required = false`, for
+These win over the rest of the file, unless the table names a setting for it: `[access_log] required = false`, for
 example, changes nothing. Where the file asks for the opposite (guests), or
 something is missing, the server does not start and lists all of it.
 

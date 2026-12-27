@@ -70,9 +70,17 @@ pub struct HomeProject {
     #[serde(default)]
     pub description: String,
     pub group: String,
-    /// The group's permission level, such as `read-annotate`.
+    /// The permission level that holds for the caller, such as
+    /// `read-annotate`: the group's, or the one the project is shared at
+    /// with them.
     pub level: String,
     pub owner: String,
+    /// The caller is not in the group: the project is shared with them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared: bool,
+    /// How many people wait for access, for those who may give it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requests: Option<usize>,
     pub slides: usize,
     /// When the caller last opened a slide in it, if ever.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -50,6 +50,9 @@
   import { places } from "../lib/places.svelte.js";
   import Tour from "../parts/Tour.svelte";
   import { tour, isGuide } from "../lib/tour.svelte.js";
+  import AskAccess from "../parts/AskAccess.svelte";
+  import Share from "../parts/Share.svelte";
+  import { sharingOn } from "../lib/sharing.svelte.js";
   import AddTo from "../parts/AddTo.svelte";
   import Findings from "../parts/Findings.svelte";
   import AgentMarks from "../parts/AgentMarks.svelte";
@@ -68,6 +71,7 @@
   let opening = $state(false);
   // What the address asks for that isn't there: "project" or "slide".
   let missing = $state(null);
+  let sharingNow = $state(false);
   let acctOpen = $state(false);
   // The slide name opens a menu: the way out, and the project's other slides.
   let slideMenu = $state(false);
@@ -595,6 +599,7 @@
       <section class="missing" role="alert">
         <h1>{missing === "project" ? "This project isn't here" : "This slide isn't here"}</h1>
         <p>It may have been removed, or it isn't shared with you.</p>
+        {#if missing === "project"}<AskAccess project={route.project} />{/if}
         {#if missing === "slide"}<a class="button primary" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a>{/if}
         <a class={["button", { primary: missing === "project" }]} href={href.home()}>{home}</a>
       </section>
@@ -663,6 +668,7 @@
               {#if signInUrl()}<li role="none"><a role="menuitem" href={signInUrl()}>Sign in</a></li>{/if}
               {#if catalogPage(route.project)}<li role="none"><a role="menuitem" href={href.catalog()}>Data catalog</a></li>{/if}
               {#if route.project && !isGuide(route.project)}<li role="none"><a role="menuitem" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a></li>{/if}
+              {#if project && sharingOn()}<li role="none"><button role="menuitem" onclick={() => { acctOpen = false; sharingNow = true; }}>Share…</button></li>{/if}
               <li role="none"><a role="menuitem" href={classicViewer()}>Classic web viewer</a></li>
               {#if session.me}<li role="none"><button role="menuitem" onclick={signOut}>Sign out</button></li>{/if}
               {#if publicSite()}<li role="none"><a role="menuitem" href="/">About Patina</a></li>{/if}
@@ -748,6 +754,7 @@
     {/if}
     <Tour />
     {#if ui.palette}<Palette />{/if}
+    {#if sharingNow && project}<Share {project} view onclose={() => (sharingNow = false)} />{/if}
     {#if adding}<AddTo slides={[{ image: adding, name: ui.slides.find((s) => s.key === String(route.slide))?.name ?? "Slide" }]} onclose={() => (adding = null)} />{/if}
   </div>
 </div>

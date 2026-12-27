@@ -182,6 +182,7 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/projects/{p}/workflows/{w}"
         | "/api/v1/projects/{p}/findings"
         | "/api/v1/projects/{p}/figures"
+        | "/api/v1/projects/{p}/shares"
         | "/api/v1/projects/{p}/runs/{run}"
         | "/api/v1/projects/{p}/data-tags"
         | "/home/thumbnails/{p}/{s}" => log("project.browse", Nothing),

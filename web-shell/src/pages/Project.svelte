@@ -13,9 +13,13 @@
   import { cover } from "../lib/catalog.svelte.js";
   import { arrived, coming, fill } from "../lib/adding.svelte.js";
   import * as o from "../lib/organise.svelte.js";
+  import { sharing, sharingOn, loadSharing, faces } from "../lib/sharing.svelte.js";
+  import AskAccess from "../parts/AskAccess.svelte";
+  import Face from "../parts/Face.svelte";
   import Icon from "../parts/Icon.svelte";
   import Organise from "../parts/Organise.svelte";
   import Picture from "../parts/Picture.svelte";
+  import Share from "../parts/Share.svelte";
 
   let { id, project } = $props();
   let filter = $state("");
@@ -77,6 +81,10 @@
 
   // One's own project on a public site: slides come from the data catalog.
   const mine = $derived(hasOwn() && session.own.includes(id));
+  let sharingNow = $state(false);
+  $effect(() => {
+    if (project && sharingOn()) untrack(() => loadSharing(id));
+  });
   /// Deleting the project is asked twice.
   let sure = $state(false);
   let error = $state(null);
@@ -136,11 +144,21 @@
 <main class="page">
   <h1>This project isn't here</h1>
   <p role="alert">It may have been removed, or it isn't shared with you.</p>
+  <AskAccess project={id} />
   <p><a class="button primary" href={href.home()}>{publicSite() && !hasOwn() ? "All examples" : "Home"}</a></p>
 </main>
 {:else}
 <main class="page">
-  <h1>{project?.name ?? "Project"}</h1>
+  <div class="title">
+    <h1>{project?.name ?? "Project"}</h1>
+    {#if project && sharingOn()}
+      {@const all = faces(sharing.project === id ? sharing.now : null)}
+      <button class="share" onclick={() => (sharingNow = true)}>
+        <span class="faces">{#each all.slice(0, 4) as p (p.login)}<Face person={p} />{/each}{#if all.length > 4}<span class="more">+{all.length - 4}</span>{/if}</span>
+        <span>Share</span>{#if project.requests}<em aria-label="{project.requests} asked for access">{project.requests}</em>{/if}
+      </button>
+    {/if}
+  </div>
   {#if project?.description}<p class="muted">{project.description}</p>{/if}
 
   {#if canOrganise}
@@ -255,6 +273,7 @@
   </div>
   </div>
 </main>
+{#if sharingNow && project}<Share {project} onclose={() => (sharingNow = false)} />{/if}
 {#if ask}<Organise {ask} onclose={() => (ask = null)} ondone={done} />{/if}
 {#if org.project === id && !ask && (org.error || org.said)}
   <div class="said" role={org.error ? "alert" : "status"}>
@@ -266,6 +285,13 @@
 {/if}
 
 <style>
+  .title { display: flex; align-items: flex-start; gap: 12px; }
+  .title + p { margin-top: 0; } .title { margin-bottom: 10px; } .title h1 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .share { display: flex; align-items: center; gap: 8px; flex: none; min-height: 40px; }
+  .faces { display: flex; align-items: center; } .faces > :global(* + *) { margin-left: -5px; }
+  .more { font-size: 12px; color: var(--muted); padding-left: 12px; }
+  .share em { min-width: 18px; padding: 0 5px; border-radius: 9px; background: #6ea8fe; color: #0b1626; font: 650 12px/18px system-ui; }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .share { min-height: 44px; } .faces > :global(:nth-child(n + 3)) { display: none; } }
   .tick { position: absolute; left: 0; top: 0; padding: 10px; cursor: pointer; }
   .tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
   .grid li { position: relative; }

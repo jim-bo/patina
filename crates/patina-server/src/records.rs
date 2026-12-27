@@ -48,6 +48,7 @@ pub trait Records:
     + FindingRecords
     + GuestRecords
     + ImageRecords
+    + ShareRecords
     + StudyRecords
     + ViewRecords
     + WorkflowRecords
@@ -62,6 +63,7 @@ impl<T> Records for T where
         + FindingRecords
         + GuestRecords
         + ImageRecords
+        + ShareRecords
         + StudyRecords
         + ViewRecords
         + WorkflowRecords
@@ -514,6 +516,38 @@ pub trait GuestRecords: Send + Sync {
     /// `login`'s annotations on the whole server, leaving out one slide.
     async fn annotation_usage_except(&self, login: &str, project: &str, slide: &str)
     -> Result<u64>;
+}
+
+/// Who projects are shared with besides their groups, and who asked to be.
+#[async_trait]
+pub trait ShareRecords: Send + Sync {
+    /// Share `project` with a person or a group at `level`, in place of the
+    /// level they had or the request they made.
+    async fn set_share(
+        &self,
+        project: &str,
+        to: ShareTo,
+        level: PermissionLevel,
+        by: &str,
+    ) -> Result<()>;
+
+    /// Record that `user` asks for access. False when they asked before or
+    /// have it.
+    async fn ask_access(&self, project: &str, user: i64) -> Result<bool>;
+
+    /// Stop sharing, or drop a request; whether there was one.
+    async fn remove_share(&self, project: &str, to: ShareTo) -> Result<bool>;
+
+    /// Everyone a project is shared with and every request, oldest first.
+    async fn shares(&self, project: &str) -> Result<Vec<ShareRow>>;
+
+    /// The highest level `project` is shared at with `user`, by name or
+    /// through a group they are in.
+    async fn shared_level(&self, project: &str, user: i64) -> Result<Option<PermissionLevel>>;
+
+    /// How many requests each project has open; projects with none are left
+    /// out.
+    async fn access_requests(&self) -> Result<HashMap<String, usize>>;
 }
 
 /// Reader studies and their reads.

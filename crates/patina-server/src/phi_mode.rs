@@ -14,7 +14,7 @@ use crate::agents::AgentPhi;
 use crate::server::Config;
 
 /// What PHI mode does, for the start message and `patina-server phi-mode`.
-pub const PROTECTIONS: [&str; 8] = [
+pub const PROTECTIONS: [&str; 9] = [
     "HTTPS only, and browser cookies are marked Secure",
     "Single sign-on; passwords work for administrators alone, as the way in when it is down",
     "Every sign-in ends: after an hour unused ([auth] idle_minutes), and after 7 days at most",
@@ -22,6 +22,7 @@ pub const PROTECTIONS: [&str; 8] = [
     "The access log is kept, and nothing is shown that it cannot record",
     "Only approved AI connections see slides that may hold patient data",
     "The automatic PHI check runs on every slide added",
+    "Projects are shared only inside their group, unless [sharing] outside_group is true",
     "The API and the apps can tell that the server is in PHI mode",
 ];
 

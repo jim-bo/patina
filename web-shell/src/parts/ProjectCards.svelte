@@ -2,6 +2,7 @@
   // Projects as cards, each with a cover from its first slide.
   import { api, thumbnail } from "../lib/api.js";
   import { href } from "../lib/router.svelte.js";
+  import { levelHere } from "../lib/organise.svelte.js";
   import { session } from "../lib/session.svelte.js";
   let { projects, compact = false } = $props();
   let covers = $state({});
@@ -25,9 +26,13 @@
   const me = $derived(session.me?.user?.login);
   function access(p) {
     if (p.owner && p.owner === me) return "Yours";
-    return (
-      { "read-write": "You can edit", "read-annotate": "You can annotate", "read-only": "View only", private: "Private" }[p.level] ?? ""
+    // Home's list says the level that holds; the others hold what it
+    // follows from.
+    const [level, shared] = p.access ? [levelHere(p.access), !p.access.role && !!p.access.shared] : [p.level, p.shared];
+    const can = (
+      { "read-write": "You can edit", "read-annotate": "You can annotate", "read-only": "View only", private: "Private" }[level] ?? ""
     );
+    return shared ? `Shared with you · ${can}` : can;
   }
   const detail = (p) => [p.group && `Group ${p.group?.name ?? p.group}`, p.owner && `owner ${p.owner}`].filter(Boolean).join(", ");
 </script>
@@ -46,6 +51,7 @@
           <span class="muted small">
             {[p.slides !== undefined && count(p.slides, "slide", "slides"), access(p)].filter(Boolean).join(" · ")}
           </span>
+          {#if p.requests}<span class="asked small">{count(p.requests, "person asks", "people ask")} for access</span>{/if}
           {#if p.description}<span class="muted clamp small">{p.description}</span>{/if}
         </span>
       </a>
@@ -54,6 +60,7 @@
 </ul>
 
 <style>
+  .asked { color: #6ea8fe; font-weight: 600; }
   .compact { margin-top: 14px; }
   /* A phone shows several of one's own projects at once. */
   @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) {

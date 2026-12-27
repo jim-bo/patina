@@ -7,6 +7,7 @@
   import { route, href, go, classicViewer, catalogPage } from "./lib/router.svelte.js";
   import { session, begin, signOut, displayName, publicSite, hasOwn, signInUrl, saysViewOnly } from "./lib/session.svelte.js";
   import { projects, loadProjects, loadCatalogPage } from "./lib/projects.svelte.js";
+  import { sharingOn } from "./lib/sharing.svelte.js";
   import logo from "./logo.svg";
   import SignIn from "./pages/SignIn.svelte";
   import Terms from "./pages/Terms.svelte";
@@ -14,6 +15,7 @@
   import Home from "./pages/Home.svelte";
   import Projects from "./pages/Projects.svelte";
   import Work from "./pages/Work.svelte";
+  import People from "./pages/People.svelte";
   import Project from "./pages/Project.svelte";
   import Tour from "./pages/Tour.svelte";
   import Viewer from "./pages/Viewer.svelte";
@@ -94,6 +96,8 @@
     <nav class="crumbs" aria-label="Breadcrumb">
       {#if route.name === "home" || route.name === "work"}
         <span aria-current="page">{route.name === "home" ? "Home" : "Work"}</span>
+      {:else if route.name === "people"}
+        <a href={href.group()} aria-current={route.group == null ? "page" : undefined}>People and groups</a>
       {:else if route.name === "catalog"}
         <a href={href.catalog()} aria-current={route.dataset ? undefined : "page"}>Data catalog</a>
         {#if route.dataset}
@@ -128,6 +132,7 @@
           {#if session.me.terms}
             <li role="none"><a role="menuitem" href="/terms" target="_blank" rel="noopener">{session.me.terms.title}</a></li>
           {/if}
+          {#if sharingOn()}<li role="none"><a role="menuitem" href={href.group()} onclick={() => (menuOpen = false)}>People and groups</a></li>{/if}
           <li role="none"><a role="menuitem" href={classicViewer()}>Classic web viewer</a></li>
           <li role="none"><button role="menuitem" onclick={signOut}>Sign out</button></li>
         </ul>
@@ -156,6 +161,8 @@
   <Projects projects={projects.list.filter((p) => !catalogPage(p.id))} />
 {:else if route.name === "work"}
   <Work />
+{:else if route.name === "people"}
+  <People />
 {:else if route.name === "tour"}
   <Tour />
 {:else if route.name === "project"}

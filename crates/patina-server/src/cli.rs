@@ -1016,6 +1016,7 @@ fn server(args: Vec<String>) -> Result<(), String> {
         dicom: file.dicom,
         access_log: file.access_log,
         agents: file.agents,
+        sharing: file.sharing,
         database: file.database,
         phi_mode: false,
     };

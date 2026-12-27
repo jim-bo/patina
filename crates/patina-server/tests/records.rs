@@ -17,7 +17,7 @@ use patina_core::work::Workflow;
 use patina_core::{GroupRole, PatinaError, PermissionLevel, ProjectStore};
 use patina_server::access_db::SqliteAccess;
 use patina_server::access_log::{AccessEntry, Filter as AccessFilter};
-use patina_server::db::{Claim, Db, Group, NewAiConnection, User, ViewRow, image_id};
+use patina_server::db::{Claim, Db, Group, NewAiConnection, ShareTo, User, ViewRow, image_id};
 use patina_server::job_db::{JobRow, SqliteJobs};
 use patina_server::jobs::JobSpec;
 use patina_server::project_db::SqliteProjects;
@@ -297,6 +297,82 @@ async fn a_removed_project_takes_what_hangs_on_it(db: Db) {
     assert_eq!(used, 0);
     // The image itself stays: its PHI status must outlive the project.
     assert!(db.image_by_uri("/a.svs").await.unwrap().is_some());
+}
+
+async fn a_project_is_shared_with_people_and_groups(db: Db) {
+    use PermissionLevel::{ReadAnnotate, ReadOnly, ReadWrite};
+    project(&db).await;
+    let (bob, carol) = (person(&db, "bob").await, person(&db, "carol").await);
+    let clinic = group(&db, "clinic").await;
+    db.set_member(clinic.id, bob.id, GroupRole::Member)
+        .await
+        .unwrap();
+    let level = async |u: &User| db.shared_level("p1", u.id).await.unwrap();
+    assert_eq!(level(&bob).await, None);
+
+    let with_bob = ShareTo::User(bob.id);
+    db.set_share("p1", with_bob, ReadAnnotate, "alice")
+        .await
+        .unwrap();
+    db.set_share("p1", ShareTo::Group(clinic.id), ReadOnly, "alice")
+        .await
+        .unwrap();
+    assert_eq!(level(&bob).await, Some(ReadAnnotate), "the higher of two");
+    assert_eq!(level(&carol).await, None);
+    assert_eq!(db.shared_level("p2", bob.id).await.unwrap(), None);
+    // A group shares what it has with whoever joins it.
+    db.set_member(clinic.id, carol.id, GroupRole::Member)
+        .await
+        .unwrap();
+    assert_eq!(level(&carol).await, Some(ReadOnly));
+
+    db.set_share("p1", with_bob, ReadWrite, "carol")
+        .await
+        .unwrap();
+    let mut all = db.shares("p1").await.unwrap();
+    all.sort_by(|a, b| a.name.cmp(&b.name));
+    let said: Vec<_> = all
+        .iter()
+        .map(|s| (s.name.as_str(), s.level, s.by.as_str()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("bob", Some(ReadWrite), "carol"),
+            ("clinic", Some(ReadOnly), "alice")
+        ]
+    );
+    assert!(db.remove_share("p1", with_bob).await.unwrap());
+    assert!(!db.remove_share("p1", with_bob).await.unwrap());
+    assert_eq!(level(&bob).await, Some(ReadOnly), "still through the group");
+
+    db.remove_project("p1").await.unwrap();
+    assert!(db.shares("p1").await.unwrap().is_empty());
+    assert_eq!(level(&bob).await, None);
+}
+
+async fn a_request_for_access_waits_for_an_answer(db: Db) {
+    project(&db).await;
+    let bob = person(&db, "bob").await;
+    assert!(db.ask_access("p1", bob.id).await.unwrap());
+    assert!(!db.ask_access("p1", bob.id).await.unwrap(), "asked once");
+    assert_eq!(db.shared_level("p1", bob.id).await.unwrap(), None);
+    assert_eq!(db.access_requests().await.unwrap()["p1"], 1);
+    let asked = &db.shares("p1").await.unwrap()[0];
+    assert_eq!((asked.name.as_str(), asked.level), ("bob", None));
+
+    let to = ShareTo::User(bob.id);
+    db.set_share("p1", to, PermissionLevel::ReadOnly, "alice")
+        .await
+        .unwrap();
+    assert!(db.access_requests().await.unwrap().is_empty());
+    assert!(!db.ask_access("p1", bob.id).await.unwrap(), "has it");
+    let level = db.shared_level("p1", bob.id).await.unwrap();
+    assert_eq!(
+        level,
+        Some(PermissionLevel::ReadOnly),
+        "asking takes nothing"
+    );
 }
 
 async fn the_newest_opened_slides_are_kept(db: Db) {
@@ -2032,6 +2108,8 @@ macro_rules! every_database_must {
             groups_and_who_is_in_them,
             a_provider_manages_only_the_memberships_it_made,
             a_removed_project_takes_what_hangs_on_it,
+            a_project_is_shared_with_people_and_groups,
+            a_request_for_access_waits_for_an_answer,
             the_newest_opened_slides_are_kept,
             terms_keep_the_first_time_they_were_accepted,
             annotation_versions_newest_first,

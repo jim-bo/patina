@@ -4,7 +4,7 @@ Patina is an open cancer imaging platform: pathology slides and radiology
 scans in one place, on the desktop, in the browser and on a server. People and
 AI agents use the same tools. It is for research use only, not for diagnosis.
 
-**Status, 2026-12-26:** the viewer, analysis, server and browser version are
+**Status, 2026-12-27:** the viewer, analysis, server and browser version are
 built, and [patina.bio](https://patina.bio) is live. The latest
 release is v0.2.1. The work now is less about new features than about showing
 that the results can be trusted, making the app consistent to use, and getting
@@ -23,6 +23,7 @@ ready for patient data.
 | [Scans and slides together](scans-and-slides.md) | You can move between a patient's CT and slide as one case | All three steps done, in the browser | [Decide whether the desktop app gets them too](scans-and-slides.md#not-agreed) |
 | [Google Cloud](google-cloud.md) | Patina runs on Google Cloud and costs little when idle | Design agreed and the first test passed; a whole server passed trials on Cloud Run with its records in Firestore, as one copy and as three; a script sets up a server for anyone to try, and ran once | [Settle what is left before real use](google-cloud.md#the-database) |
 | [On premise](on-premise.md) | An institution can run all of Patina on its own hardware, GPUs included | One site runs with Docker Compose, signs people in through Keycloak, and can keep its records in PostgreSQL | [A GPU image](on-premise.md#steps) |
+| [Working together](collaboration.md) | People share a project, talk on the slide and see whose work is whose, without an administrator's help | Sharing is built, in the browser | [Replies and mentions on the slide](collaboration.md#steps) |
 | [Shared clusters](shared-clusters.md) | A server run by IT submits Slurm jobs that belong to the person who asked | A plan only. From your own computer it works, over SSH | [Ask one site's IT](shared-clusters.md#what-to-ask-it) |
 
 Work that belongs to no goal is in the
@@ -52,7 +53,7 @@ Work that belongs to no goal is in the
 | Compare | Linked panes, automatic registration, overlay and lens |
 | Projects and data | Local and server projects, and a catalog of public slides and scans |
 | Review | Reader studies, PHI review, figures, and six more [workflows](../docs/workflows.md#templates), slide QC among them |
-| Server and browser | Accounts, groups, single sign-on, access log, DICOM archive, jobs on Slurm, also straight from the desktop app over SSH |
+| Server and browser | Accounts, groups, sharing, single sign-on, access log, DICOM archive, jobs on Slurm, also straight from the desktop app over SSH |
 | Testing | Checks chosen by what a change touches, full checks before a release, and the alignment and slide QC [benchmarks](../docs/testing.md), all spread over many machines |
 | AI agents | Nearly every action is an MCP tool; notes; approval of AI connections |
 

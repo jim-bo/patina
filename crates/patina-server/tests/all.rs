@@ -49,6 +49,8 @@ mod review_sheet;
 mod roundtrip;
 #[path = "server.rs"]
 mod server;
+#[path = "shares.rs"]
+mod shares;
 #[path = "site.rs"]
 mod site;
 #[path = "sso.rs"]
