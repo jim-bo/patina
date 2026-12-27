@@ -186,6 +186,7 @@ pub fn rule(method: &Method, route: &str) -> Rule {
         | "/api/v1/projects/{p}/data-tags"
         | "/home/thumbnails/{p}/{s}" => log("project.browse", Nothing),
         "/api/v1/worker/jobs/{id}/slides/{slide}/detections" => log("slide.data", Param("slide")),
+        "/api/v1/projects/{p}/clinical" => log("patients.data", Nothing),
         "/api/v1/projects/{p}/review/sheet" => log("slide.data", SlideQuery),
         "/api/v1/projects/{p}/review/values" => log("slide.identifiers", SlideQuery),
         "/api/v1/projects/{p}/review/export" | "/api/v1/projects/{p}/phi/certificate" => {

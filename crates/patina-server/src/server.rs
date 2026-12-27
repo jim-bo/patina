@@ -3378,12 +3378,7 @@ pub(crate) async fn list_clinical(
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<Vec<Table>>> {
     let (_, _, h) = st.visible(&c.user, &p).await?;
-    let tables = h.store.list_clinical(&p_id(&h)).await?;
-    if !tables.is_empty() {
-        st.audit(&c.user, "clinical_read", Some(&p), None, Value::Null)
-            .await;
-    }
-    Ok(Json(tables))
+    Ok(Json(h.store.list_clinical(&p_id(&h)).await?))
 }
 
 /// A table holds many people's records at once, so it needs the Organise

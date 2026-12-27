@@ -108,7 +108,20 @@ fn snapshot(h: &mut Harness<'_, ViewerApp>, name: &str) {
         let opts = SnapshotOptions::new()
             .threshold(2.0)
             .max_failed_pixels((SIZE.x * SIZE.y * 0.002) as usize);
-        h.snapshot_options(name, &opts);
+        let mut image = h.render().unwrap();
+        // Today's date: its digits are not all as wide as each other, and
+        // the words after it move with them.
+        for text in ["Drafted by user", "Checked by Patina"] {
+            for node in h.query_all_by_label_contains(text) {
+                let r = node.rect();
+                for y in r.top() as u32..(r.bottom().ceil() as u32).min(image.height()) {
+                    for x in r.left() as u32..(r.right().ceil() as u32).min(image.width()) {
+                        image.get_pixel_mut(x, y).0 = [0, 0, 0, 255];
+                    }
+                }
+            }
+        }
+        egui_kittest::image_snapshot_options(&image, name, &opts);
     } else {
         let _ = h.render();
     }
