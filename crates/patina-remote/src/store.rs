@@ -169,6 +169,94 @@ pub struct Member {
     pub role: GroupRole,
 }
 
+/// A person, as others see them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub login: String,
+    #[serde(default)]
+    pub display_name: String,
+}
+
+impl Person {
+    /// What to call them: their display name, or the login without one.
+    pub fn name(&self) -> &str {
+        Some(self.display_name.trim())
+            .filter(|n| !n.is_empty())
+            .unwrap_or(&self.login)
+    }
+}
+
+/// Someone a project is shared with, or a group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Share {
+    #[serde(default)]
+    pub user: Option<Person>,
+    #[serde(default)]
+    pub group: Option<String>,
+    pub level: PermissionLevel,
+    /// It has no effect now, by the server's settings.
+    #[serde(default)]
+    pub paused: bool,
+}
+
+/// Who can open a project, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectSharing {
+    pub owner: Person,
+    pub group: Group,
+    /// Who is in the group, for its members; empty for others.
+    pub members: Vec<Member>,
+    pub shares: Vec<Share>,
+}
+
+impl ProjectSharing {
+    /// Everyone who has a name of their own on the project: its owner, who
+    /// it is shared with, then its group where that opens it.
+    pub fn people(&self) -> Vec<Person> {
+        let open = self.group.level != PermissionLevel::Private
+            || self
+                .shares
+                .iter()
+                .any(|s| s.group.as_ref() == Some(&self.group.name));
+        let shared = self.shares.iter().filter(|s| !s.paused);
+        let members = self
+            .members
+            .iter()
+            .filter(|m| open || m.role == GroupRole::Owner)
+            .map(|m| Person {
+                login: m.login.clone(),
+                display_name: m.display_name.clone(),
+            });
+        let mut out: Vec<Person> = Vec::new();
+        for p in std::iter::once(self.owner.clone())
+            .chain(shared.filter_map(|s| s.user.clone()))
+            .chain(members)
+        {
+            if !out.iter().any(|o| o.login == p.login) {
+                out.push(p);
+            }
+        }
+        out
+    }
+}
+
+/// Someone who finished a slide.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Finished {
+    pub user: Person,
+    pub at: String,
+}
+
+/// Whether a project is read independently, and who finished what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reading {
+    pub on: bool,
+    /// The caller reads here, so others' work is hidden from them.
+    pub reads: bool,
+    /// By slide id: who has finished it, the first one first.
+    pub finished: std::collections::BTreeMap<String, Vec<Finished>>,
+}
+
 /// A project as a server lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerProject {
@@ -596,6 +684,30 @@ impl ServerStore {
     /// `GET /projects/{p}/phi`: each slide's PHI state.
     pub fn phi_states(&self, project: &str) -> Result<Value> {
         self.req("GET", &format!("{}/phi", Self::p(project)), None)
+    }
+
+    /// `GET /projects/{p}/shares`: who can open a project, and why.
+    pub fn sharing(&self, project: &str) -> Result<ProjectSharing> {
+        self.req("GET", &format!("{}/shares", Self::p(project)), None)
+    }
+
+    /// `GET /projects/{p}/reading`: whether the project is read
+    /// independently, and who finished which slide.
+    pub fn reading(&self, project: &str) -> Result<Reading> {
+        self.req("GET", &format!("{}/reading", Self::p(project)), None)
+    }
+
+    /// `PUT /projects/{p}/reading`: read the project independently, or stop.
+    pub fn read_independently(&self, project: &str, on: bool) -> Result<Reading> {
+        let url = format!("{}/reading", Self::p(project));
+        self.req("PUT", &url, Some(serde_json::json!({ "on": on })))
+    }
+
+    /// `POST .../slides/{s}/finish`: the caller has finished reading the
+    /// slide. It can't be taken back.
+    pub fn finish_reading(&self, project: &str, slide: &str) -> Result<Reading> {
+        let url = format!("{}/finish", Self::s(project, slide));
+        self.req("POST", &url, Some(serde_json::json!({})))
     }
 
     /// The caller's home page data (`GET /api/v1/home`).

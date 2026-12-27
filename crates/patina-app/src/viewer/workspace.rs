@@ -538,6 +538,9 @@ impl ViewerApp {
 
     fn annotate_body(&mut self, ui: &mut egui::Ui) {
         let st = &mut self.state;
+        if let Some(p) = &st.project {
+            crate::together::reading_row(ui, p, &mut self.pending);
+        }
         let Some(s) = &st.slide else { return };
         let shown = [
             !st.hidden.contains(&Layer::Annotations),
@@ -805,6 +808,10 @@ impl ViewerApp {
     fn notes_card(&mut self, ui: &mut egui::Ui, at: ERect) {
         let st = &mut self.state;
         let (follow, asks) = (st.follow_agent, st.agents_ask);
+        let may_write = match &st.project {
+            Some(p) => p.access.allows(patina_core::Action::Annotate),
+            None => true,
+        };
         let Some(s) = &mut st.slide else { return };
         let mpp = s.info.microns_per_pixel;
         let pending = &mut self.pending;
@@ -818,7 +825,15 @@ impl ViewerApp {
             12,
             |ui| {
                 let row = ui.max_rect();
-                crate::notes::panel(ui, &mut s.notes, mpp, follow, asks, pending);
+                let picked = s.annotations.selected_ids().len();
+                let around = crate::notes::Around {
+                    mpp,
+                    follow,
+                    asks,
+                    project: st.project.as_ref(),
+                    writing: may_write.then_some(picked),
+                };
+                crate::notes::panel(ui, &mut s.notes, &around, pending);
                 let corner = ERect::from_min_size(
                     Pos2::new(row.right() - 28.0, row.top()),
                     EVec2::splat(28.0),

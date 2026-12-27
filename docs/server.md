@@ -201,7 +201,7 @@ turn this on in the browser, under **Share**. From then on:
 - Someone who may annotate sees only their own new outlines and notes, and
   what was there before. The owner is no exception.
 - Once they are done with a slide they press **I've finished this slide**, in
-  **Annotate** or **Review**. They then see the work of everyone else who has
+  **Annotate** or beside the notes. They then see the work of everyone else who has
   finished it, and those people see theirs. This can't be taken back.
 - The project's page shows who has finished which slide.
 - People who can only view see everything, so give someone who will annotate
@@ -212,8 +212,8 @@ The server does the hiding, so no app, script or agent is sent the hidden
 outlines or notes. It leaves them out of counts, history, mentions, exports
 of findings and what is new, too. An agent sees what the person it works for
 sees, and can neither turn this on nor finish a slide. The Mac app follows the
-same rules and says so when a slide opens; turning it on and finishing are
-done in the browser.
+same rules, and slides can be finished there too; turning it on is done in the
+browser.
 
 This is a light form of blinding. Tags, workflow answers and detected cells
 are not hidden, and people can still change their outlines after they have

@@ -2371,6 +2371,9 @@ impl State {
                 _ => {}
             }
         }
+        if let Some(p) = &mut self.project {
+            crate::together::sync(p, &self.ctx, self.ann_pushed || self.notes_pushed);
+        }
         if let Some(job) = &mut self.ann_poll {
             let Some(found) = job.take() else { return };
             self.ann_poll = None;
@@ -4287,14 +4290,14 @@ impl Viewer for State {
         let generation = s.annotations.edits();
         let saved_detections = s.detections.generation();
         s.annotations_unread = unread;
-        // The browser says it beside the button to finish.
+        // The page around the browser build says it beside its own button.
         #[cfg(not(target_arch = "wasm32"))]
         if saved.others_hidden {
             let now = self.ctx.input(|i| i.time);
             self.toasts.push(
                 Notice::news(
                     "This project is read independently: others' annotations and notes on this \
-                     slide are hidden until you finish it. Say that you have in the browser.",
+                     slide are hidden until you finish it. Say that you have under Annotate or in Notes.",
                 ),
                 now,
             );
@@ -4618,6 +4621,20 @@ impl Viewer for State {
 
     fn notes(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         crate::notes::run(self, op, args)
+    }
+
+    fn finish_reading(&mut self, sure: bool) -> Result<Value, String> {
+        if !self.by_person() {
+            return Err("only a person says that they have finished a slide".into());
+        }
+        let p = self.project.as_mut().ok_or("no project is open")?;
+        let done = crate::together::finish(p, sure)?;
+        if done {
+            // What the others did is there to read now.
+            self.ann_pushed = true;
+            self.notes_pushed = true;
+        }
+        Ok(serde_json::json!({ "finished": done }))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -12691,6 +12708,7 @@ impl eframe::App for ViewerApp {
         self.analysis_dialogs(&ctx);
         if let Some(p) = &mut self.state.project {
             crate::project_ui::dialogs(&ctx, p, &mut self.pending);
+            crate::together::dialog(&ctx, p, &mut self.pending);
             #[cfg(not(target_arch = "wasm32"))]
             crate::clinical_ui::dialogs(&ctx, p, &mut self.pending);
             if let Some(d) = p.ui.csv_dialog.as_ref().filter(|d| d.refresh) {

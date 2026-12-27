@@ -9,6 +9,7 @@
 //! the project; elsewhere they last until the slide is closed.
 
 use crate::ask::{Answer, Ask};
+use crate::together::{Draft, NoteBox, Wrote, note_box};
 use patina_api::{Command, Extension, Layer, Menu, Registry, Viewer};
 use patina_core::notes::{
     self, Anchor, AnchorArg, Applied, Author, Confidence, Control, Decision, Kind, NoteSet, Op,
@@ -114,10 +115,23 @@ pub struct Focus {
 /// Seconds a focus box stays before it fades.
 pub const FOCUS_SECS: f64 = 10.0;
 
+enum Sent {
+    Note,
+    Reply,
+}
+
 #[derive(Default)]
 pub struct PanelUi {
     /// Reply text being typed, by question id.
     pub replies: std::collections::HashMap<String, String>,
+    /// The note being written, and the reply, with the note it answers.
+    writing: Draft,
+    replying: Option<(String, Draft)>,
+    /// What was sent and the notes' generation then: the words go once they
+    /// are kept, and stay when they could not be.
+    sent: Option<(Sent, u64)>,
+    /// Resolved notes that were opened again to read.
+    opened: std::collections::HashSet<String>,
     /// The finding being amended and its text so far.
     pub amending: Option<(String, String)>,
 }
@@ -1467,16 +1481,40 @@ pub(crate) fn badge(ui: &mut egui::Ui, text: &str, fill: egui::Color32) {
         });
 }
 
+/// What the panel goes by besides the notes.
+pub struct Around<'a> {
+    pub mpp: Option<f64>,
+    pub follow: bool,
+    /// Whether agents ask in this window: then the switch is always here.
+    pub asks: bool,
+    pub project: Option<&'a crate::project::Session>,
+    /// How many annotations are selected, for someone who may write notes.
+    pub writing: Option<usize>,
+}
+
+impl Around<'_> {
+    /// Who can be mentioned.
+    fn people(&self) -> &[patina_remote::Person] {
+        self.project.map_or(&[], |p| &p.together.people)
+    }
+}
+
 /// The Notes panel's contents. Clicks become commands in `pending`.
 pub fn panel(
     ui: &mut egui::Ui,
     n: &mut Notes,
-    mpp: Option<f64>,
-    follow: bool,
-    // Whether agents ask in this window: then the switch is always here.
-    asks: bool,
+    around: &Around<'_>,
     pending: &mut Vec<(&'static str, Value)>,
 ) {
+    let (follow, asks) = (around.follow, around.asks);
+    if let Some((what, at)) = n.ui.sent.take()
+        && at != n.generation
+    {
+        match what {
+            Sent::Note => n.ui.writing = Draft::default(),
+            Sent::Reply => n.ui.replying = None,
+        }
+    }
     let set = &n.set;
     ui.horizontal(|ui| {
         ui.heading("Notes");
@@ -1513,11 +1551,38 @@ pub fn panel(
             }
         });
     }
+    if let Some(p) = around.project {
+        crate::together::reading_row(ui, p, pending);
+    }
+    if let Some(picked) = around.writing {
+        let about = match picked {
+            0 => "About the part of the slide in view".to_owned(),
+            1 => "About the selected annotation".to_owned(),
+            k => format!("About the {k} selected annotations"),
+        };
+        let say = NoteBox {
+            label: "Write a note",
+            hint: "Write a note",
+            send: "Add note",
+            about: &about,
+            cancel: false,
+        };
+        if let Some(Wrote::Send(text, mentions)) =
+            note_box(ui, "new", &mut n.ui.writing, around.people(), &say)
+        {
+            let anchor = if picked > 0 { "selection" } else { "view" };
+            pending.push((
+                "notes.post",
+                json!({ "text": text, "mentions": mentions, "anchor": anchor }),
+            ));
+            n.ui.sent = Some((Sent::Note, n.generation));
+        }
+    }
     if set.notes.is_empty() {
         ui.add_space(8.0);
         ui.label(
             egui::RichText::new(
-                "No notes on this slide yet. When an agent reads the slide through Patina's MCP tools, what it says and finds appears here and as pins on the slide.",
+                "No notes on this slide yet. What you write here, everyone who can open the project can read. When an agent reads the slide through Patina's MCP tools, what it says and finds shows here too, with numbered pins on the slide.",
             )
             .weak(),
         );
@@ -1540,15 +1605,15 @@ pub fn panel(
                 }
                 ui.separator();
                 ui.horizontal_wrapped(|ui| {
-                    if s.status == SessionStatus::Live {
+                    if s.status == SessionStatus::Live && s.source != "person" {
                         ui.label(egui::RichText::new("●").color(ATTENTION))
                             .on_hover_text("Live");
                     }
                     ui.label(egui::RichText::new(&s.agent).strong());
                     if s.source != "person" {
                         badge(ui, "AI", AI);
+                        ui.label(egui::RichText::new(&s.title).weak());
                     }
-                    ui.label(egui::RichText::new(&s.title).weak());
                     match s.status {
                         SessionStatus::Done => {
                             ui.label(egui::RichText::new("done").small().weak());
@@ -1595,17 +1660,40 @@ pub fn panel(
                     );
                 }
                 for note in in_session {
-                    note_card(ui, set, note, mpp, &mut n.ui, pending);
+                    note_card(ui, set, note, around, n.generation, &mut n.ui, pending);
                 }
             }
         });
+}
+
+/// A note's text, with the names of who it mentions standing out.
+fn words(ui: &egui::Ui, n: &notes::Note) -> egui::text::LayoutJob {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let plain = egui::TextFormat::simple(font.clone(), ui.visuals().text_color());
+    let name = egui::TextFormat::simple(font, ui.visuals().hyperlink_color);
+    let mut job = egui::text::LayoutJob::default();
+    let mut rest = n.text.as_str();
+    while let Some((at, m)) = n
+        .mentions
+        .iter()
+        .map(|m| format!("@{}", m.name))
+        .filter_map(|m| Some((rest.find(&m)?, m)))
+        .min_by_key(|(at, m)| (*at, std::cmp::Reverse(m.len())))
+    {
+        job.append(&rest[..at], 0.0, plain.clone());
+        job.append(&m, 0.0, name.clone());
+        rest = &rest[at + m.len()..];
+    }
+    job.append(rest, 0.0, plain);
+    job
 }
 
 fn note_card(
     ui: &mut egui::Ui,
     set: &NoteSet,
     note: &notes::Note,
-    mpp: Option<f64>,
+    around: &Around<'_>,
+    generation: u64,
     st: &mut PanelUi,
     pending: &mut Vec<(&'static str, Value)>,
 ) {
@@ -1622,6 +1710,29 @@ fn note_card(
         });
         return;
     }
+    let may_write = around.writing.is_some();
+    if let Some(r) = &note.resolved
+        && !st.opened.contains(&note.id)
+    {
+        // Folded away: its first words, and who closed it.
+        egui::Frame::group(ui.style())
+            .corner_radius(6)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.add(egui::Label::new(egui::RichText::new(&note.text).weak()).truncate());
+                ui.horizontal(|ui| {
+                    let by = format!("Resolved by {}", r.by);
+                    ui.label(egui::RichText::new(by).small().weak());
+                    let show = ui
+                        .small_button("Show")
+                        .on_hover_text("Show the resolved note");
+                    if show.clicked() {
+                        st.opened.insert(note.id.clone());
+                    }
+                });
+            });
+        return;
+    }
     let c = colour(note);
     egui::Frame::group(ui.style())
         .stroke(egui::Stroke::new(1.0, c.gamma_multiply(0.6)))
@@ -1636,6 +1747,7 @@ fn note_card(
                     Kind::Finding => "Finding",
                     Kind::Question => "Question for you",
                     Kind::Summary => "Summary",
+                    Kind::Observation if note.by_person => "Note",
                     Kind::Observation => "Observation",
                     Kind::Reply => "Reply",
                     Kind::Narration => "",
@@ -1679,7 +1791,7 @@ fn note_card(
                     st.amending = None;
                 }
             } else {
-                ui.label(&note.text);
+                ui.label(words(ui, note));
             }
             if let Some(o) = note.review.as_ref().and_then(|r| r.original.as_ref()) {
                 ui.label(
@@ -1691,7 +1803,7 @@ fn note_card(
             if let Some(a) = &note.anchor {
                 ui.horizontal(|ui| {
                     if ui
-                        .small_button(format!("Show {}", a.describe(mpp)))
+                        .small_button(format!("Show {}", a.describe(around.mpp)))
                         .on_hover_text("Fit this place in the view")
                         .clicked()
                     {
@@ -1772,21 +1884,17 @@ fn note_card(
                             .small()
                             .strong(),
                     );
-                    ui.label(&r.text);
+                    if !r.by_person {
+                        badge(ui, "AI", AI);
+                    }
+                    ui.label(words(ui, r));
                 });
             }
-            if let Some(r) = &note.resolved {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(format!("Resolved by {}", r.by))
-                            .small()
-                            .weak(),
-                    );
-                    if ui.small_button("Reopen").clicked() {
-                        pending.push(("notes.resolve", json!({"id": note.id, "resolved": false})));
-                    }
-                });
-            } else if note.kind == Kind::Question {
+            let answered = set
+                .notes
+                .iter()
+                .any(|r| r.reply_to.as_deref() == Some(note.id.as_str()) && r.by_person);
+            if note.kind == Kind::Question && !answered && note.resolved.is_none() && may_write {
                 if !note.options.is_empty() {
                     ui.horizontal_wrapped(|ui| {
                         for o in &note.options {
@@ -1816,6 +1924,57 @@ fn note_card(
                             json!({"kind": "reply", "reply_to": note.id, "text": draft.trim()}),
                         ));
                         draft.clear();
+                    }
+                });
+            } else if st.replying.as_ref().is_some_and(|(id, _)| *id == note.id) {
+                let say = NoteBox {
+                    label: "Write a reply",
+                    hint: "Reply",
+                    send: "Reply",
+                    about: "",
+                    cancel: true,
+                };
+                let people = around.people();
+                let wrote = st
+                    .replying
+                    .as_mut()
+                    .and_then(|(_, d)| note_box(ui, &note.id, d, people, &say));
+                match wrote {
+                    Some(Wrote::Send(text, mentions)) => {
+                        pending.push((
+                            "notes.post",
+                            json!({"kind": "reply", "reply_to": note.id, "text": text, "mentions": mentions}),
+                        ));
+                        st.sent = Some((Sent::Reply, generation));
+                    }
+                    Some(Wrote::Cancel) => st.replying = None,
+                    None => {}
+                }
+            } else if may_write {
+                ui.horizontal_wrapped(|ui| {
+                    if let Some(r) = &note.resolved {
+                        let by = format!("Resolved by {}", r.by);
+                        ui.label(egui::RichText::new(by).small().weak());
+                    }
+                    if ui.small_button("Reply").clicked() {
+                        st.replying = Some((note.id.clone(), Draft::default()));
+                    }
+                    let mut resolve = |ui: &mut egui::Ui, label: &str, tip: &str, on: bool| {
+                        if ui.small_button(label).on_hover_text(tip).clicked() {
+                            st.opened.remove(&note.id);
+                            let args = json!({ "id": note.id, "resolved": on });
+                            pending.push(("notes.resolve", args));
+                        }
+                    };
+                    let replied = set
+                        .notes
+                        .iter()
+                        .any(|r| r.reply_to.as_deref() == Some(note.id.as_str()));
+                    if note.resolved.is_some() {
+                        resolve(ui, "Reopen", "Take the note up again", false);
+                    } else if note.kind != Kind::Finding || replied {
+                        let tip = "Close this note: it folds away, and nobody it mentions is waited for";
+                        resolve(ui, "Resolve", tip, true);
                     }
                 });
             }

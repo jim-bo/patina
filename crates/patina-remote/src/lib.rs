@@ -26,7 +26,7 @@ pub mod sso;
 pub mod store;
 pub mod studies;
 
-pub use store::{ConnectOptions, Provider, ServerStore, server_info};
+pub use store::{ConnectOptions, Person, Provider, Reading, ServerStore, server_info};
 
 /// Encoded tiles kept in memory per remote slide.
 pub const CACHE_BYTES: usize = 256 << 20;

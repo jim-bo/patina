@@ -279,6 +279,9 @@ pub struct Session {
     pub open: Option<OpenEntry>,
     pub ui: BrowserUi,
     pub display_clipboard: Option<DisplaySettings>,
+    /// Who else is on a server's project, and whether it is read
+    /// independently.
+    pub together: crate::together::Together,
     thumbs: HashMap<SlideId, egui::TextureHandle>,
     /// Slides that could not be read, with the reason.
     pub unreadable: HashMap<SlideId, String>,
@@ -436,6 +439,7 @@ impl Session {
             server: None,
             refreshing: None,
             thumb_loads: HashMap::new(),
+            together: Default::default(),
         };
         s.refresh();
         Ok(s)

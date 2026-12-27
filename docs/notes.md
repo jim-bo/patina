@@ -5,7 +5,8 @@ agents.
 
 ## Talking about a slide
 
-On a Patina server, in the browser, the notes are under **Review**:
+On a Patina server, the notes are under **Review** in the browser and in the **Notes** panel of the
+Mac app:
 
 - **Add note** keeps what you write with the selected annotations or the part of the slide in view.
   Everyone who can open the project can read it.
@@ -19,8 +20,8 @@ On a Patina server, in the browser, the notes are under **Review**:
   and the slide say whose it is: "New from Ann Archer". Until you have opened a slide of a project,
   nothing in it is marked.
 
-The Mac app shows replies and resolved notes, but can only answer an agent's questions, and shows
-neither mentions nor what is new.
+The Mac app does not show yet what is new, or the notes that mention you: those are under **Work** in
+the browser.
 
 ## Agent notes
 

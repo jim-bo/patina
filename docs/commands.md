@@ -467,6 +467,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `project.paste-display` | Paste display settings | yes |  |  | Apply copied display settings to slides, or to every slide in a dataset. Channel settings apply to slides with the same number of channels. |
 | `project.reset-display` | Reset saved display settings | yes |  |  | Go back to default display settings on slides. |
 | `project.access` | Project access | yes | yes |  | What you may do in the open project (view, annotate, edit others' annotations, organise, manage) and why not. Local projects allow everything. |
+| `project.finish-reading` | I've finished this slide… | yes |  |  | In a project read independently: the person has finished the open slide, so they and everyone else who has see each other's outlines and notes. It can't be taken back. A person only. |
 
 ## `qc`
 

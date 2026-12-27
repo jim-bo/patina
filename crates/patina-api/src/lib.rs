@@ -820,6 +820,13 @@ pub trait Viewer {
         Err("agent notes are not available here".into())
     }
 
+    /// The person has finished reading the open slide of a project read
+    /// independently. Without `sure` the app asks them first.
+    fn finish_reading(&mut self, sure: bool) -> Result<Value, String> {
+        let _ = sure;
+        Err("this project isn't read independently".into())
+    }
+
     // ---- Phase 13: public datasets ----
 
     /// Go to one of the rail's places (`home`, `projects`, `viewer`,
