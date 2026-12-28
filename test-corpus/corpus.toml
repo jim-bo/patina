@@ -1,7 +1,7 @@
 # Public test slides for Patina.
 #
 # Nothing here is committed to git: `scripts/fetch-corpus.py` downloads each
-# slide into `test-data/corpus/` (ignored by git) and CI caches that folder.
+# slide into `test-data/corpus/` (ignored by git) and CI saves that folder.
 # The integration test `crates/patina-slide/tests/corpus.rs` then opens every
 # slide through wsi-rs and writes the format-support matrix.
 #

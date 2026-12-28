@@ -13,6 +13,7 @@ autotests = false
 [dependencies]
 patina-core = { workspace = true, features = ["openapi"] }
 patina-slide.workspace = true
+patina-remote.workspace = true
 patina-project.workspace = true
 patina-analysis.workspace = true
 # Phase 10a: the PHI check on slides added to server projects.
@@ -118,7 +119,6 @@ async-trait.workspace = true
 # A fake viewer for the relay tests.
 tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 patina-stats.workspace = true
-patina-remote.workspace = true
 pollster.workspace = true
 rcgen = "0.13"
 tempfile = "3"

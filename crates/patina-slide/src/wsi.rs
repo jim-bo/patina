@@ -6,9 +6,18 @@ use async_trait::async_trait;
 use patina_core::{LevelInfo, PatinaError, Result, SlideInfo, Tile, TileKey, TileSource};
 use wsi_rs::{CacheConfig, Slide, SlideOpenOptions, TileViewRequest, WsiError};
 
+use crate::share::{Pool, Share};
+
 /// Display-grid tile size. wsi-rs re-tiles to any grid, whatever the file
 /// stores, so the viewer always sees square 512-pixel tiles.
 pub const TILE_SIZE: u32 = 512;
+
+/// Decoded tiles wsi-rs keeps for a slide. It keeps half as much again of
+/// tiles as shown, and as much of what its readers unpack.
+const TILE_CACHE_BYTES: usize = 64 << 20;
+/// For all open slides together. wsi-rs takes its limit when a slide is
+/// opened, so the first ones keep more than the later ones.
+static POOL: Pool = Pool::new(512 << 20, 8 << 20);
 
 /// A slide file opened with wsi-rs. Reads the first scene and series.
 pub struct WsiSlide {
@@ -17,6 +26,7 @@ pub struct WsiSlide {
     /// Gaps in the scan come as zeros and are shown as glass; see
     /// [`glass_in_gaps`].
     gaps: bool,
+    _share: Option<Share>,
 }
 
 fn backend(e: WsiError) -> PatinaError {
@@ -25,7 +35,14 @@ fn backend(e: WsiError) -> PatinaError {
 
 impl WsiSlide {
     pub fn open(path: &Path) -> Result<Self> {
-        Self::from_slide(path, Slide::open(path).map_err(backend)?)
+        let share = POOL.join();
+        let bytes = share.bytes().min(TILE_CACHE_BYTES) as u64;
+        let cache = CacheConfig::deterministic()
+            .with_shared_tile_bytes(bytes)
+            .with_display_tile_bytes(bytes / 2);
+        let options = SlideOpenOptions::default().with_cache_config(cache);
+        let slide = Slide::open_with_options(path, options).map_err(backend)?;
+        Self::from_slide(path, slide, Some(share))
     }
 
     /// Open with wsi-rs's tile caches turned off, so every read decodes
@@ -38,10 +55,11 @@ impl WsiSlide {
         Self::from_slide(
             path,
             Slide::open_with_options(path, options).map_err(backend)?,
+            None,
         )
     }
 
-    fn from_slide(path: &Path, slide: Slide) -> Result<Self> {
+    fn from_slide(path: &Path, slide: Slide, share: Option<Share>) -> Result<Self> {
         let ds = slide.dataset();
         let series = ds
             .scenes
@@ -90,6 +108,7 @@ impl WsiSlide {
             slide,
             info,
             gaps: false,
+            _share: share,
         };
         // A slide on black glass keeps its black.
         this.gaps = this.info.vendor.as_deref() == Some("zeiss") && this.is_bright();

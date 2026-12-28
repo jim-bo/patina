@@ -3670,23 +3670,36 @@ pub(crate) async fn get_detections(
 }
 
 /// Replace a slide's detections; they are analysis results, so anyone
-/// who may annotate may store them.
+/// who may annotate may store them. Programs that don't know the app's own
+/// form send GeoJSON.
 #[utoipa::path(
     put,
     path = "/api/v1/projects/{p}/slides/{s}/detections",
     tag = "annotations",
-    summary = "Replace a slide's detections",
-    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
-    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    summary = "Replace a slide's detections: the app's own form, or GeoJSON as QuPath writes it",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("color_by" = Option<String>, Query, description = "With GeoJSON: the measurement to colour them by"), ("min" = Option<f32>, Query, description = "The value at the dark end of that scale"), ("max" = Option<f32>, Query, description = "The value at its bright end")),
+    request_body(content((Vec<u8> = "application/octet-stream"), (Value = "application/geo+json")), description = "With `application/geo+json`, a FeatureCollection whose features are of `objectType` `cell`, `detection` or `tile`, with their `measurements`"),
     responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
 pub(crate) async fn set_detections(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
+    Query(scale): Query<ScaleQuery>,
+    headers: axum::http::HeaderMap,
     body: axum::body::Bytes,
 ) -> ApiResult<StatusCode> {
+    let kind = headers.get(header::CONTENT_TYPE).map(|v| v.to_str());
+    let geojson = matches!(kind, Some(Ok(k)) if k.starts_with("application/geo+json"));
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let body = if geojson {
+        let _turn = turn_to_decode(body.len()).await;
+        let read = tokio::task::spawn_blocking(move || from_geojson(&body, &scale));
+        let encoded = read.await.map_err(ApiError::internal)?;
+        axum::body::Bytes::from(encoded.map_err(ApiError::bad)?)
+    } else {
+        body
+    };
     h.store
         .save_detections(&p_id(&h), &s, Some(body.to_vec()))
         .await?;
@@ -3697,6 +3710,19 @@ pub(crate) async fn set_detections(
     )
     .await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Detections in the form they are kept in, from GeoJSON.
+fn from_geojson(body: &[u8], scale: &ScaleQuery) -> Result<Vec<u8>, String> {
+    let v: Value = serde_json::from_slice(body).map_err(|e| format!("not GeoJSON: {e}"))?;
+    let (mut found, _) = patina_core::Detections::from_geojson(&v);
+    if found.is_empty() {
+        return Err("no feature has the objectType cell, detection or tile and an outline".into());
+    }
+    if let Some(column) = &scale.color_by {
+        found.color_by(Some(column), scale.min, scale.max)?;
+    }
+    Ok(found.encode())
 }
 
 /// A slide's agent notes and their sessions (see docs/notes.md): the
@@ -4388,6 +4414,14 @@ pub(crate) struct DetectionsQuery {
     /// measurements alone, by id).
     #[serde(default)]
     part: Option<String>,
+}
+
+/// How detections sent as GeoJSON are coloured.
+#[derive(Deserialize)]
+pub(crate) struct ScaleQuery {
+    color_by: Option<String>,
+    min: Option<f32>,
+    max: Option<f32>,
 }
 
 #[derive(Deserialize)]

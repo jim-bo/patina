@@ -39,6 +39,7 @@ use patina_core::{
     TileData, TileKey, TileSource, Weigh,
 };
 
+use crate::share::{Pool, Share};
 use crate::source::ByteSource;
 use crate::tiff::{Image, NdpiImage, SampleKind, Tiff};
 use crate::wsi::TILE_SIZE;
@@ -48,6 +49,9 @@ use crate::wsi::TILE_SIZE;
 const CHUNK_CACHE_BYTES: usize = 256 << 20;
 /// Tiles of the averaged levels.
 const VIRTUAL_CACHE_BYTES: usize = 256 << 20;
+/// Each of the two, for all open slides together: two slides side by side
+/// have all they want.
+static POOL: Pool = Pool::new(512 << 20, 16 << 20);
 /// Most that the averaged levels made by [`OmeTiffSlide::swept`] may hold.
 const SWEPT_BYTES: u64 = 128 << 20;
 
@@ -126,6 +130,7 @@ pub struct OmeTiffSlide {
     /// By file, IFD offset and chunk.
     chunks: Mutex<LruCache<(usize, u64, usize), Bytes>>,
     virtual_tiles: Mutex<LruCache<(TileKey, usize), Bytes>>,
+    share: Share,
     /// For an image in strips and with no levels of its own: the first level
     /// that [`Self::swept`] makes.
     sweep_from: Option<u32>,
@@ -435,6 +440,7 @@ impl OmeTiffSlide {
             associated,
             chunks: Mutex::new(LruCache::new(CHUNK_CACHE_BYTES)),
             virtual_tiles: Mutex::new(LruCache::new(VIRTUAL_CACHE_BYTES)),
+            share: POOL.join(),
         })
     }
 
@@ -612,10 +618,10 @@ impl OmeTiffSlide {
                         Some(d) => d,
                         None => {
                             let d = Bytes(Arc::new(tiff.read_chunk(img, cx, cy, sample)?));
-                            self.chunks
-                                .lock()
-                                .map_err(|_| bad("lock poisoned"))?
-                                .insert(key, d.clone());
+                            let mut held = self.chunks.lock().map_err(|_| bad("lock poisoned"))?;
+                            held.set_budget(self.share.bytes().min(CHUNK_CACHE_BYTES));
+                            held.insert(key, d.clone());
+                            drop(held);
                             d
                         }
                     };
@@ -826,10 +832,13 @@ impl OmeTiffSlide {
             ns,
             self.kind,
         ));
-        self.virtual_tiles
+        let mut held = self
+            .virtual_tiles
             .lock()
-            .map_err(|_| bad("lock poisoned"))?
-            .insert(ck, Bytes(out.clone()));
+            .map_err(|_| bad("lock poisoned"))?;
+        held.set_budget(self.share.bytes().min(VIRTUAL_CACHE_BYTES));
+        held.insert(ck, Bytes(out.clone()));
+        drop(held);
         Ok(out)
     }
 

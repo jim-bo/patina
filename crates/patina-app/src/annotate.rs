@@ -840,19 +840,24 @@ fn to_erect(r: Rect) -> ERect {
 
 /// Paint an outline or a line, without spikes at its sharp corners.
 pub(crate) fn outline(painter: &egui::Painter, pts: &[Pos2], closed: bool, stroke: Stroke) {
-    let runs = runs(pts, closed);
-    if closed && runs.is_empty() {
-        painter.add(egui::Shape::closed_line(pts.to_vec(), stroke));
-    }
+    let (runs, whole) = runs(pts, closed);
     for run in runs {
-        painter.add(egui::Shape::line(run, stroke));
+        painter.add(if let [speck] = run[..] {
+            egui::Shape::circle_filled(speck, stroke.width / 2.0, stroke.color)
+        } else if whole {
+            egui::Shape::closed_line(run, stroke)
+        } else {
+            egui::Shape::line(run, stroke)
+        });
     }
 }
 
 /// The outline cut where it turns back on itself, since the painter carries
 /// the edges of such a corner on to where they meet, far across the scan.
-/// Empty for a closed outline with no such corner.
-fn runs(pts: &[Pos2], closed: bool) -> Vec<Vec<Pos2>> {
+/// Points that fall together at this zoom are taken as one: between them the
+/// line turns back too. A closed outline with no such corner is one run, to be
+/// closed, and the answer says so.
+fn runs(pts: &[Pos2], closed: bool) -> (Vec<Vec<Pos2>>, bool) {
     let mut pts = pts.to_vec();
     pts.dedup_by(|a, b| a.distance(*b) < 0.1);
     // A ring may come with its first point again at the end.
@@ -861,13 +866,13 @@ fn runs(pts: &[Pos2], closed: bool) -> Vec<Vec<Pos2>> {
     }
     let n = pts.len();
     if n == 0 {
-        return Vec::new();
+        return (Vec::new(), false);
     }
     let sharp = |a: Pos2, b: Pos2, c: Pos2| (b - a).normalized().dot((c - b).normalized()) < -0.5;
     if closed {
         let Some(first) = (0..n).find(|&i| sharp(pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]))
         else {
-            return Vec::new();
+            return (vec![pts], true);
         };
         // Start and end there.
         pts.rotate_left(first);
@@ -881,7 +886,7 @@ fn runs(pts: &[Pos2], closed: bool) -> Vec<Vec<Pos2>> {
             out.push(vec![pts[i]]);
         }
     }
-    out
+    (out, false)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2503,12 +2508,27 @@ mod tests {
     fn an_outline_is_cut_where_it_turns_back() {
         let p = |v: &[(f32, f32)]| v.iter().map(|&(x, y)| Pos2::new(x, y)).collect::<Vec<_>>();
         let square = p(&[(0., 0.), (9., 0.), (9., 9.), (0., 9.)]);
-        assert!(runs(&square, true).is_empty());
-        assert_eq!(runs(&square, false), std::slice::from_ref(&square));
+        assert_eq!(runs(&square, true), (vec![square.clone()], true));
+        assert_eq!(runs(&square, false), (vec![square.clone()], false));
+        // Points that fall together are one, also where they turn back (#672).
+        let close = p(&[
+            (0., 0.),
+            (9., 0.),
+            (9.05, 0.),
+            (8.98, 0.),
+            (9., 9.),
+            (0., 9.),
+        ]);
+        assert_eq!(runs(&close, true), (vec![square], true));
+        let speck = p(&[(3., 3.), (3.02, 3.), (3., 3.02)]);
+        assert_eq!(runs(&speck, true), (vec![p(&[(3., 3.)])], true));
         let flat = p(&[(0., 0.), (5., 1.), (9., 0.)]);
         assert_eq!(
             runs(&flat, true),
-            [p(&[(0., 0.), (5., 1.), (9., 0.)]), p(&[(9., 0.), (0., 0.)])]
+            (
+                vec![p(&[(0., 0.), (5., 1.), (9., 0.)]), p(&[(9., 0.), (0., 0.)])],
+                false
+            )
         );
     }
 

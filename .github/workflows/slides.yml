@@ -1,24 +1,31 @@
 name: Test slides
 
-# Keeps the public test slides in the Actions cache, so the checks do not
-# depend on the slide sites being up. A cache saved on main can be read by
-# every pull request and tag; one saved by a pull request cannot, so only
-# this workflow, on main, saves the corpus. Daily, because GitHub deletes a
-# cache nobody has read for 7 days, and so that a slide missed while its site
-# was down is picked up soon after. Nothing is published. See docs/testing.md.
+# Keeps the public test slides as an artifact of this workflow, so the checks
+# do not depend on the slide sites being up. They were in the Actions cache
+# until it lost them three times (#315): it has 10 GB, the build caches alone
+# can fill it, and GitHub then deletes what was read longest ago. Artifacts
+# have their own space and stay for the days given below. Only main's are read
+# (.github/actions/corpus). Daily, so that a slide missed while its site was
+# down is picked up soon after. See docs/testing.md.
 on:
   schedule:
     - cron: "41 5 * * *"
   workflow_dispatch:
+    inputs:
+      from:
+        description: Start from the slides saved on this branch
+        default: main
   push:
     branches: [main]
     paths: &paths
       - "test-corpus/corpus.toml"
       - "scripts/fetch-corpus.py"
       - ".github/workflows/slides.yml"
+      - ".github/actions/corpus/**"
       - ".github/actions/test-slide/**"
   # On a pull request that changes the list or the script: check that the
-  # downloads work, save nothing.
+  # downloads, the saving and the reading work. Nothing but a run started by
+  # hand reads what it saves.
   pull_request:
     paths: *paths
 
@@ -28,22 +35,25 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   core:
     name: core slides
     runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.list.outputs.ids }}
     steps:
       - uses: actions/checkout@v4
       - name: Get the small test slide
         uses: ./.github/actions/test-slide
-      - name: Restore slides
-        id: restore
-        uses: actions/cache/restore@v4
+      - name: Get the saved slides
+        id: saved
+        uses: ./.github/actions/corpus
         with:
-          path: test-data/corpus
-          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml') }}-
-          restore-keys: corpus-core-
+          branch: ${{ inputs.from || 'main' }}
+      - name: List what is saved
+        run: (ls test-data/corpus 2>/dev/null || true) | grep -v '^index.json$' | sort > before.txt || true
       - name: Download what is missing
         run: |
           # The small slide is also a corpus slide; no need to fetch it twice.
@@ -53,20 +63,47 @@ jobs:
             cp "$PATINA_TEST_SLIDE" "$small"
           fi
           python3 scripts/fetch-corpus.py --tier core
-      # The key names the slides present, so a fuller set is saved as a new
-      # cache (they cannot be overwritten) and an unchanged one is not.
+      # Saved again when there is a new slide, and before the last copy expires.
       - name: List slides
         id: list
-        if: always()
+        if: always() && steps.saved.outcome == 'success'
         env:
-          MANIFEST: ${{ hashFiles('test-corpus/corpus.toml') }}
+          SAVED_AT: ${{ steps.saved.outputs.saved-at }}
         run: |
-          jq -r '.slides[] | select(.path != null and .generate == null) | .id' test-data/corpus/index.json | sort | tee ids.txt
-          echo "key=corpus-core-$MANIFEST-$(sha256sum < ids.txt | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          jq -r '.slides[] | select(.path != null and .generate == null) | .id' test-data/corpus/index.json | sort > ids.txt
+          cat ids.txt
           { echo "Core slides available:"; sed 's/^/- /' ids.txt; } >> "$GITHUB_STEP_SUMMARY"
+          echo "ids=$(paste -sd' ' ids.txt)" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ -n "$(comm -13 before.txt ids.txt)" ] ||
+            [ "$(date -d "${SAVED_AT:-1970-01-01}" +%s)" -lt "$(date -d '30 days ago' +%s)" ]; then
+            tar cf corpus.tar -C test-data/corpus -T ids.txt
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Save slides
-        if: always() && github.ref == 'refs/heads/main' && steps.list.outputs.key != '' && steps.list.outputs.key != steps.restore.outputs.cache-matched-key
-        uses: actions/cache/save@v4
+        if: always() && steps.list.outputs.save == 'true'
+        uses: actions/upload-artifact@v4
         with:
-          path: test-data/corpus
-          key: ${{ steps.list.outputs.key }}
+          name: corpus-core
+          path: corpus.tar
+          compression-level: 0
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 7 }}
+
+  # What the other workflows do with them, on a clean machine.
+  read:
+    name: read them back
+    needs: core
+    if: ${{ !cancelled() && needs.core.outputs.ids != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/corpus
+        with:
+          branch: ${{ github.head_ref || github.ref_name }}
+      - name: Compare with what was there to save
+        env:
+          IDS: ${{ needs.core.outputs.ids }}
+        run: |
+          python3 scripts/fetch-corpus.py --tier core --index-only
+          got=$(jq -r '.slides[] | select(.path != null and .generate == null) | .id' test-data/corpus/index.json | sort | paste -sd' ')
+          echo "read: $got"
+          [ "$got" = "$IDS" ]

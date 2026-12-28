@@ -273,6 +273,7 @@ jobs:
           python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install --quiet numpy safetensors tifffile
           PYTHON="$(which python)" PATINA_SERVER_PROGRAM=target/ci/patina-server scripts/training-test.sh
+          PATINA_SERVER_PROGRAM="$PWD/target/ci/patina-server" python training/test_patina_project.py
       # nextest does not run documentation examples. Asked of the same crates
       # as above: a different set changes features, and compiles afresh.
       - name: Documentation examples
