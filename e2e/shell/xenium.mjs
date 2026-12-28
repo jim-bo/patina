@@ -59,12 +59,14 @@ const list = (path, value) => {
   mkdirSync(join(site, "catalog-data", path, ".."), { recursive: true });
   writeFileSync(join(site, "catalog-data", path), typeof value === "string" ? value : JSON.stringify(value));
 };
-const name = (r) => r.uri.match(/([^/]+?)(_outs)?\.zip/)[1];
-list("datasets.json", { page: 60, slides: runs.length, datasets: [{ id: "runs", title: "Xenium runs", description: "Prepared runs.", homepage: "https://example.org", citation: "", licence: "CC-BY-4.0", organs: ["skin"], stains: ["DAPI"], modalities: ["spatial transcriptomics"], contents: ["slides", "cell-outlines", "gene-counts"], slides: runs.length, pages: 1 }] });
-list("runs/0.json", runs.map((r) => ({ image: r.image, name: name(r), case: "", fields: { Stain: "DAPI" } })));
-list("runs/facets.json", { stain: [["DAPI", runs.length]], organ: [], marks: [["Cells and genes", runs.length]], scans: [] });
-list("runs/all.tsv", `image\tcase\tslide\tstain\torgan\tmarks\tscans\n${runs.map((r) => `${r.image}\t\t${name(r)}\tDAPI\tskin\tCells and genes\t\n`).join("")}`);
-for (const r of runs) list(`images/${r.image.slice(0, 2)}.json`, Object.fromEntries(runs.filter((o) => o.image.slice(0, 2) === r.image.slice(0, 2)).map((o) => [o.image, ["runs", 0, o.uri]])));
+// The front page knows the site's runs by dataset and name.
+const DATASET = "xenium-10x";
+const name = (r) => (RUNS ? r.uri.match(/([^/]+?)(_outs)?\.zip/)[1] : "Lung cancer");
+list("datasets.json", { page: 60, slides: runs.length, datasets: [{ id: DATASET, title: "Xenium runs", description: "Prepared runs.", homepage: "https://example.org", citation: "", licence: "CC-BY-4.0", organs: ["skin"], stains: ["DAPI"], modalities: ["spatial transcriptomics"], contents: ["slides", "cell-outlines", "gene-counts"], slides: runs.length, pages: 1 }] });
+list(DATASET + "/0.json", runs.map((r) => ({ image: r.image, name: name(r), case: "", fields: { Stain: "DAPI" } })));
+list(DATASET + "/facets.json", { stain: [["DAPI", runs.length]], organ: [], marks: [["Cells and genes", runs.length]], scans: [] });
+list(DATASET + "/all.tsv", `image\tcase\tslide\tstain\torgan\tmarks\tscans\n${runs.map((r) => `${r.image}\t\t${name(r)}\tDAPI\tskin\tCells and genes\t\n`).join("")}`);
+for (const r of runs) list(`images/${r.image.slice(0, 2)}.json`, Object.fromEntries(runs.filter((o) => o.image.slice(0, 2) === r.image.slice(0, 2)).map((o) => [o.image, [DATASET, 0, o.uri]])));
 
 const files = new Map([
   ["current.json", Buffer.from('{"format":1,"version":"v","manifest":"m"}')],
@@ -154,7 +156,7 @@ async function look(size, r) {
   };
   const shot = (what) => SHOTS && page.screenshot({ path: `${out}/xenium-${name(r)}-${size}-${what}.png` });
   try {
-    await page.goto(`${origin}/app/#/catalog/runs`);
+    await page.goto(`${origin}/app/#/catalog/${DATASET}`);
     await page.getByRole("link", { name: name(r) }).first().waitFor({ timeout: 60_000 });
     await shot("catalog");
     if (MBIT) await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 60, downloadThroughput: (MBIT * 1e6) / 8, uploadThroughput: 1e6 });
@@ -162,7 +164,7 @@ async function look(size, r) {
     const start = Date.now();
     const took = {};
     const mark = (what) => (took[what] = { s: (Date.now() - start) / 1000, mb: bytes / 1e6 });
-    await page.goto(`${origin}/app/#/projects/catalog.runs.0/slides/${r.image}`);
+    await page.goto(`${origin}/app/#/projects/catalog.${DATASET}.0/slides/${r.image}`);
     await until("the viewer", () => !!window.patina?.page?.());
     mark("viewer");
     await until("the slide", (image) => String(window.patina.page()?.place?.slide) === image && !!window.patina.page()?.slide, r.image);
@@ -220,6 +222,43 @@ async function look(size, r) {
     if (!RUNS) {
       const counts = (table.rows ?? []).map((row) => row.measurements["Gene: EPCAM"]);
       check(counts.join() === "12,0,3,0", `${at}: EPCAM is ${counts.join() || JSON.stringify(table)}`);
+    }
+    // The values an area is known by: two of them must not read the same.
+    if (size === "laptop") {
+      await page.getByRole("navigation", { name: "Task" }).getByRole("button", { name: "Cells" }).click();
+      await page.locator("summary", { hasText: /^Table/ }).click();
+      const names = (await page.getByLabel("Column 1", { exact: true }).locator("option").allInnerTexts()).map((n) => n.trim());
+      check(new Set(names).size === names.length, `${at}: two measurements share a name: ${names.join(", ")}`);
+      await page.getByRole("navigation", { name: "Task" }).getByRole("button", { name: "Look" }).click();
+    }
+    // The address keeps the gene, for a link sent to someone.
+    check(page.url().includes(`gene=${GENE}`), `${at}: the address does not say the gene: ${page.url()}`);
+    await page.reload();
+    await until("the gene's colours from the link", (g) => window.patina.page()?.slide?.color_by?.column === `Gene: ${g}`, GENE);
+    // A tapped cell says its numbers.
+    const [first] = (await page.evaluate(() => window.patina.run("detections.table", { limit: 1 }))).rows;
+    const [cx, cy] = first.centroid;
+    await page.evaluate((region) => window.patina.act("view.set", { region }), [cx - 40, cy - 40, cx + 40, cy + 40]);
+    await page.waitForTimeout(1500);
+    const [l, t, right, b] = await page.evaluate(() => window.patina.page().parts.slide);
+    if (size === "phone") await page.touchscreen.tap((l + right) / 2, (t + b) / 2);
+    else await page.mouse.click((l + right) / 2, (t + b) / 2);
+    const card = page.getByRole("region", { name: "Selected cell" });
+    await card.waitFor({ timeout: 10_000 });
+    await card.getByText(GENE, { exact: true }).waitFor({ timeout: 10_000 });
+    await shot("cell");
+    if (!RUNS) check(/EPCAM\s*12 transcripts/.test(await card.innerText()), `${at}: the tapped cell says ${await card.innerText()}`);
+    await card.getByRole("button", { name: "Close" }).click();
+    await card.waitFor({ state: "detached", timeout: 10_000 });
+    // The front page leads here.
+    if (!RUNS) {
+      await page.goto(origin);
+      const link = page.locator("#gene-cards a");
+      await link.waitFor({ timeout: 20_000 });
+      const loaded = await link.locator("img").evaluate((i) => (i.scrollIntoView(), i.decode().then(() => true, () => false)));
+      check(loaded, `${at}: the front page's picture of the run does not load`);
+      await link.click();
+      await until("the gene the front page chose", () => window.patina.page()?.slide?.color_by?.column === "Gene: PTPRC");
     }
     const heap = (await page.evaluate(() => performance.memory?.usedJSHeapSize ?? 0)) / 1e6;
     check(errors.length === 0, `${at}: page errors ${errors.join("; ")}`);

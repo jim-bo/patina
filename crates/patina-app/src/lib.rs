@@ -17,6 +17,7 @@ mod case_view;
 mod catalog;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod catalog_add;
+mod cells_afar;
 mod channel_views;
 mod channels_ui;
 #[cfg(not(target_arch = "wasm32"))]

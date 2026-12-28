@@ -111,6 +111,7 @@ pub fn start() {
         };
         // `<canvas data-shell="html">`: the page draws the menus and panels.
         let shell = canvas.get_attribute("data-shell").as_deref() == Some("html");
+        keep_the_cursor(&canvas);
         let result = eframe::WebRunner::new()
             .start(
                 canvas,
@@ -148,6 +149,28 @@ pub fn start() {
                 show_failure(&format!("{e:?}"));
             }
         }
+    });
+}
+
+/// eframe takes the focus as it starts. Whoever is typing in the page around
+/// the viewer keeps it: nothing beside the canvas can be focused in that
+/// moment. Call it right before the start.
+fn keep_the_cursor(canvas: &web_sys::HtmlCanvasElement) {
+    let focused = canvas
+        .owner_document()
+        .and_then(|d| d.active_element())
+        .filter(|e| e.tag_name() != "BODY" && !e.is_same_node(Some(canvas)));
+    let Some(parent) = canvas.parent_element() else {
+        return;
+    };
+    if focused.is_none_or(|e| parent.contains(Some(&e))) || parent.has_attribute("inert") {
+        return;
+    }
+    let _ = parent.set_attribute("inert", "");
+    // This runs once the start waits for the first time, after it took the
+    // focus.
+    wasm_bindgen_futures::spawn_local(async move {
+        let _ = parent.remove_attribute("inert");
     });
 }
 

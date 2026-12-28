@@ -1,0 +1,46 @@
+<script>
+  // The cell picked on the slide: its class and what was measured in it, the
+  // one the cells are coloured by first.
+  import { viewer, run } from "../lib/viewer.svelte.js";
+  import { act, classColor, columnName, keys } from "../lib/shell.svelte.js";
+  import Icon from "./Icon.svelte";
+  const FEW = 6;
+  const s = $derived(viewer.page?.slide);
+  const cell = $derived(s?.cell ?? null);
+  const by = $derived(s?.color_by?.column ?? null);
+  let row = $state(null);
+  $effect(() => {
+    keys.cells;
+    by;
+    const index = cell;
+    if (index == null) return void (row = null);
+    let gone = false;
+    run("detections.table", { offset: index, limit: 1 })
+      .then((r) => gone || (row = r.rows?.[0] ?? null))
+      .catch(() => gone || (row = null));
+    return () => (gone = true);
+  });
+  const values = $derived.by(() => {
+    const all = Object.entries(row?.measurements ?? {}).filter(([, v]) => v != null);
+    return [...all.filter(([n]) => n === by), ...all.filter(([n]) => n !== by)];
+  });
+  const name = (n) => n.match(/^(?:Gene|Control): (.+)$/)?.[1] ?? columnName(n);
+  const number = (n, v) => {
+    const text = Number.isInteger(v) ? v.toLocaleString() : Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : String(Number(v.toPrecision(3)));
+    return /^(Gene|Control): /.test(n) ? `${text} ${v === 1 ? "transcript" : "transcripts"}` : text;
+  };
+</script>
+{#snippet list(some)}
+  <dl class="cellvalues">{#each some as [n, v] (n)}<div class={{ first: n === by }}><dt>{name(n)}</dt><dd>{number(n, v)}</dd></div>{/each}</dl>
+{/snippet}
+{#if cell != null}
+  <section aria-label="Selected cell">
+    <div class="line"><h3 class="grow">Cell {(cell + 1).toLocaleString()}</h3><button class="icon" aria-label="Close" title="Close" onclick={() => act("selection.clear")}><Icon name="close" /></button></div>
+    {#if row}
+      {#if row.class}<p class="facts"><i class="dot" style:background={classColor(row.class)}></i> {row.class}</p>{/if}
+      {@render list(values.slice(0, FEW))}
+      {#if values.length > FEW}<details class="fold-sec"><summary>All {values.length} measurements</summary>{@render list(values.slice(FEW))}</details>{/if}
+      {#if !values.length}<p class="facts">Nothing was measured in this cell.</p>{/if}
+    {/if}
+  </section>
+{/if}

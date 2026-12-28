@@ -19,6 +19,11 @@
     keys.slide;
     offset = 0;
   });
+  // The row of a cell picked on the slide is on the page shown.
+  const cell = $derived(s?.cell ?? null);
+  $effect(() => {
+    if (cell != null) offset = Math.floor(cell / PAGE) * PAGE;
+  });
   $effect(() => {
     keys.cells;
     const cols = $state.snapshot(columns), off = offset;

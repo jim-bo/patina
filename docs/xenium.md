@@ -77,12 +77,19 @@ the cells have no areas, and cells without a transcript are missing.
 ## What the colours mean
 
 - **They show transcripts per cell**, from dark purple (none) to yellow. The scale ends where
-  only one cell in 200 has more, so a few very rich cells don't darken all the others.
+  only one cell in 200 has more, so a few very rich cells don't darken all the others. It
+  never ends below 3, so a cell with a single transcript of a rare gene is not the brightest.
 - **The counts are the instrument's own.** They are not normalised: a large cell, or one
   with more transcripts in all, tends to have more of each gene.
 - **A dark cell is not proof that a gene is off.** Few of a cell's RNA molecules are found, and
   a gene that isn't on the panel can't be found at all.
-- Zoomed out over more than 10,000 cells, small squares show the mean of the cells in them.
+- A gene is also found by the name of its protein: CD31 finds PECAM1, PD-L1 finds CD274.
+- **Zoomed out over more than 10,000 cells, the colours are averages**: a smooth map of the
+  transcripts per cell in each place. Averages are far below what one cell can hold, so they
+  have a scale of their own, and the key says "average". The scale ends at the average that
+  only one place in 100 is above, places of about 30 cells each, and never below 0.5, so a
+  gene that is almost absent stays dark. It stays the same while you zoom, until the single
+  cells show. Places with few cells are faint.
 - A cell without a value is grey.
 
 **Colour by** works for every other measurement too, such as the cell's area or the mean of

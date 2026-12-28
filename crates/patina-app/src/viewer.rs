@@ -930,6 +930,9 @@ pub(crate) struct State {
     renderer: Option<TileRenderer>,
     /// Cell outlines kept on the GPU (see `outlines`).
     outlines: Option<crate::outlines::OutlineGpu>,
+    /// The average at the bright end of a gene's scale, while the cells are
+    /// drawn as a map ([`crate::cells_afar`]).
+    color_afar: Option<f32>,
     adjust: DisplayAdjust,
     hidden: HashSet<Layer>,
     /// Detection panels the person had open that a slide without
@@ -6491,6 +6494,7 @@ impl ViewerApp {
                 put_away: Vec::new(),
                 det_filter: Default::default(),
                 people: Default::default(),
+                color_afar: None,
                 qc_outlines: None,
                 det_summary: None,
                 layer_info: None,
@@ -9675,7 +9679,7 @@ impl ViewerApp {
             ),
         };
         if !st.hidden.contains(&Layer::Detections) {
-            analysis::paint(
+            st.color_afar = analysis::paint(
                 &painter,
                 &s.detections,
                 s.annotations.classes(),
@@ -9694,7 +9698,7 @@ impl ViewerApp {
         if !st.hidden.contains(&Layer::Detections)
             && let Some((by, _)) = s.detections.colored_by()
         {
-            crate::genes::legend(&painter, by, to_erect(clear), maps);
+            crate::genes::legend(&painter, by, st.color_afar, to_erect(clear), maps);
         }
         if !st.hidden.contains(&Layer::DensityMaps) && !s.explore.densities.is_empty() {
             crate::explore_ui::paint_densities(
@@ -10130,6 +10134,9 @@ impl ViewerApp {
                 // The measurement the cells are coloured by, with the ends
                 // of its scale, and how many genes were counted in them.
                 "color_by": sl.detections.colored_by().map(|b| b.0),
+                // From afar a gene's colours are averages: the one at the
+                // bright end. Null while single cells are drawn.
+                "color_afar": s.color_afar.filter(|_| sl.detections.colored_by().is_some()),
                 "genes": sl.detections.genes().map(|g| {
                     g.features().iter().filter(|f| f.is_gene()).count()
                 }),
