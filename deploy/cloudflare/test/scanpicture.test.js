@@ -2,7 +2,7 @@
 // what is read of a DICOM file, with Node alone.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { greys, readSlice } from "../../../web-shell/src/lib/scanpicture.js";
+import { greys, nearestMiddle, readSlice } from "../../../web-shell/src/lib/scanpicture.js";
 import { dicom } from "./fixtures/dicom.js";
 
 const bytes = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -33,4 +33,12 @@ test("a file's start gives its place, and what can't be read gives nothing", () 
   assert.equal(greys(readSlice(bytes(whole.subarray(0, 200)))), null);
   assert.equal(readSlice(bytes(dicom({ syntax: "1.2.840.10008.1.2.4.70", values: [] }))), null);
   assert.equal(readSlice(new ArrayBuffer(10)), null);
+});
+
+test("the slice shown is from the middle of the scan, wherever most of those read lie", () => {
+  // Nine slices of a whole-body PET/CT's CT: five of them of the head and neck.
+  const at = [-897, -958, -890, -1155, -911, -965, -1315, -1438, -1237].map((along) => ({ along }));
+  assert.equal(nearestMiddle(at).along, -1155);
+  assert.equal(nearestMiddle([{ along: null, name: "a" }]).name, "a");
+  assert.equal(nearestMiddle([]), null);
 });

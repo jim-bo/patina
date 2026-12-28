@@ -8,9 +8,9 @@ const BUCKETS = {
   "idc-nc": "https://storage.googleapis.com/idc-open-cr",
   "idc-2": "https://storage.googleapis.com/idc-open-idc1",
 };
-/// The files' names say nothing of their order, so this many headers are read
-/// and the slice in their middle is shown.
-const SAMPLES = 9;
+/// The files' names say nothing of their order, so this many headers are read,
+/// and of those slices the one nearest the middle of their extent is shown.
+const SAMPLES = 15;
 const HEADER_BYTES = 8 * 1024;
 const SIZE = 320;
 
@@ -125,6 +125,15 @@ async function read(url, first) {
   return r;
 }
 
+/// Of slices with their place `along` the stack, the one nearest the middle.
+export function nearestMiddle(slices) {
+  const placed = slices.filter((s) => s.along != null);
+  if (!placed.length) return slices[slices.length >> 1] ?? null;
+  const places = placed.map((s) => s.along);
+  const middle = (Math.min(...places) + Math.max(...places)) / 2;
+  return placed.reduce((a, b) => (Math.abs(b.along - middle) < Math.abs(a.along - middle) ? b : a));
+}
+
 async function middle(key) {
   const [kind, uuid] = key.split(":");
   const bucket = BUCKETS[kind];
@@ -138,8 +147,7 @@ async function middle(key) {
       return { name, along: at && along(at) };
     }),
   );
-  const placed = heads.filter((h) => h.along != null).sort((a, b) => a.along - b.along);
-  const { name } = placed[placed.length >> 1] ?? heads[heads.length >> 1] ?? {};
+  const name = nearestMiddle(heads)?.name;
   return name ? readSlice(await (await read(`${bucket}/${name}`)).arrayBuffer()) : null;
 }
 
@@ -162,7 +170,7 @@ async function draw(slice) {
   return URL.createObjectURL(await small.convertToBlob({ type: "image/jpeg", quality: 0.8 }));
 }
 
-/// Pictures being made at once: each is about ten requests.
+/// Pictures being made at once: each is about fifteen requests.
 const AT_ONCE = 3;
 let busy = 0;
 const waiting = [];
