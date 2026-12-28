@@ -1,0 +1,49 @@
+name: Get the saved test slides
+description: >
+  Puts the slides that slides.yml saved in test-data/corpus. When none are
+  saved it leaves the folder as it is: scripts/fetch-corpus.py then downloads
+  them. The job needs `actions: read`.
+inputs:
+  branch:
+    description: The branch whose saved slides to read.
+    default: main
+outputs:
+  saved-at:
+    description: When the slides were saved, or empty when there are none.
+    value: ${{ steps.get.outputs.saved-at }}
+runs:
+  using: composite
+  steps:
+    - id: get
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BRANCH: ${{ inputs.branch }}
+        API: repos/${{ github.repository }}/actions/artifacts
+      run: |
+        # A fork can have a branch of the same name, so its runs do not count.
+        gh api "$API?name=corpus-core&per_page=100" > "$RUNNER_TEMP/saved.json"
+        saved=$(jq -r --arg branch "$BRANCH" '
+          [.artifacts[] | select((.expired | not)
+            and .workflow_run.head_branch == $branch
+            and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+          | max_by(.created_at) // empty | "\(.id) \(.created_at)"' "$RUNNER_TEMP/saved.json")
+        if [ -z "$saved" ]; then
+          echo "::warning::no saved test slides on $BRANCH"
+          exit 0
+        fi
+        read -r id at <<< "$saved"
+        # A download that fails must stop the job: slides.yml would otherwise
+        # save the few slides it can fetch over a full set.
+        zip="$RUNNER_TEMP/corpus.zip"
+        for try in 1 2 3; do
+          gh api "$API/$id/zip" > "$zip" && break
+          [ "$try" != 3 ] || { echo "::error::could not download the saved test slides"; exit 1; }
+          sleep 10
+        done
+        mkdir -p test-data/corpus
+        unzip -p "$zip" corpus.tar | tar x -C test-data/corpus
+        rm "$zip"
+        echo "saved-at=$at" >> "$GITHUB_OUTPUT"
+        echo "slides saved $at:"
+        ls test-data/corpus

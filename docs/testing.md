@@ -407,12 +407,16 @@ It needs the repository setting "Allow auto-merge" and a branch rule on main
 that requires the `checks passed` status check.
 
 **Test slides.** [slides.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/slides.yml)
-keeps the core corpus in the Actions cache on main, where every pull request
-and tag run can read it. It runs daily, because GitHub deletes a cache nobody
-has read for 7 days, and downloads only what is missing. When a slide site is
-down and a slide is not in the cache, the run shows a warning ("slides not
-tested, their site is down") and checks the rest; a slide that is gone or has
-changed still fails. The slides are never committed or published.
+keeps the core corpus as an artifact of its run on main, and
+[.github/actions/corpus](https://github.com/jim-bo/patina/blob/main/.github/actions/corpus/action.yml)
+reads it where it is needed. It is not in the Actions cache, which the builds
+fill and which then drops whatever was read longest ago. The workflow runs
+daily, downloads only what is missing, and saves the slides again when there is
+a new one or the copy is 30 days old (GitHub keeps it for 90). When a slide site
+is down and a slide is not saved, the run shows a warning ("slides not tested,
+their site is down") and checks the rest; a slide that is gone or has changed
+still fails. The slides are never committed. Anyone signed in to GitHub can
+download the artifact; all of them are public files that may be passed on.
 
 **Build cache.** Only runs on main save rust-cache caches, and only for
 ci.yml's three Rust jobs, the site's deploy and the full checks. The last come
@@ -422,8 +426,7 @@ weekly runs themselves save none. The repository
 has 10 GB of Actions cache, and when every job saved one they evicted each
 other and PRs built from cold (about 14 min instead of 2). After each CI
 run on main, [cache-tidy.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/cache-tidy.yml)
-deletes the build caches a newer one has replaced, and reads the test slides:
-GitHub makes room by deleting what was read longest ago.
+deletes the build caches a newer one has replaced.
 
 
 **The benchmarks**, [benchmarks.yml](https://github.com/jim-bo/patina/blob/main/.github/workflows/benchmarks.yml), score

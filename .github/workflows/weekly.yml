@@ -47,6 +47,9 @@ jobs:
   corpus-extended:
     name: test corpus (extended)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the saved slides
     env:
       PATINA_CORPUS_REPORT: ${{ github.workspace }}/corpus-report.md
     steps:
@@ -58,17 +61,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Restore slides
-        uses: actions/cache/restore@v4
-        with:
-          path: test-data/corpus
-          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml') }}-
-          restore-keys: corpus-core-
+      - name: Get the saved slides
+        uses: ./.github/actions/corpus
       - name: Download corpus
-        # The core slides are cached (slides.yml); the extended ones are
-        # downloaded each time, to leave the 10 GB cache to the builds. They
-        # are best effort: a dead link is reported in the matrix rather than
-        # failing the run.
+        # The core slides are saved (slides.yml); the extended ones are
+        # downloaded each time. They are best effort: a dead link is reported
+        # in the matrix rather than failing the run.
         run: python3 scripts/fetch-corpus.py --tier extended
       - name: Generate OME-TIFF and OME-Zarr samples
         run: |
@@ -94,6 +92,9 @@ jobs:
   openslide-parity:
     name: pixel comparison with OpenSlide
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the saved slides
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -103,12 +104,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Restore slides
-        uses: actions/cache/restore@v4
-        with:
-          path: test-data/corpus
-          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml') }}-
-          restore-keys: corpus-core-
+      - name: Get the saved slides
+        uses: ./.github/actions/corpus
       - name: Download corpus
         run: |
           python3 scripts/fetch-corpus.py --tier extended
@@ -132,6 +129,9 @@ jobs:
   bench:
     name: tile benchmarks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the saved slides
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -141,12 +141,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Restore slides
-        uses: actions/cache/restore@v4
-        with:
-          path: test-data/corpus
-          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml') }}-
-          restore-keys: corpus-core-
+      - name: Get the saved slides
+        uses: ./.github/actions/corpus
       - name: Download corpus
         run: |
           python3 scripts/fetch-corpus.py --tier core

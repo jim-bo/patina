@@ -2,13 +2,12 @@ name: Tidy caches
 
 # The repository has 10 GB of Actions cache. Every dependency change on main
 # saves about 2 GB of new build caches, and the ones they replace stay until
-# GitHub makes room by deleting whatever was read longest ago: on a busy
-# night that was the test slides (slides.yml), which cannot be downloaded
-# again while their site is down. So after each CI run on main, delete the
-# caches a newer one of the same kind has replaced.
+# GitHub makes room by deleting whatever was read longest ago, and builds then
+# start cold. So after each CI run on main, delete the caches a newer one of the
+# same kind has replaced.
 on:
   workflow_run:
-    workflows: ["CI", "Test slides", "Full-check caches"]
+    workflows: ["CI", "Full-check caches"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -54,12 +53,3 @@ jobs:
             # Already gone is fine: GitHub deletes caches too.
             gh api -X DELETE "$CACHES/$id" --silent || echo "::warning::could not delete $key"
           done
-      # GitHub makes room by deleting what was read longest ago, and slides.yml
-      # reads the slides only once a day. On a night of many merges they went
-      # first (#315). Reading them here keeps the build caches ahead of them.
-      - name: Read the test slides, so that GitHub keeps them
-        uses: actions/cache/restore@v4
-        with:
-          path: test-data/corpus
-          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml') }}-
-          restore-keys: corpus-core-

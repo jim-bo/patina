@@ -194,12 +194,15 @@ jobs:
 
   # Format-support matrix: every core-tier slide in test-corpus/corpus.toml
   # opened through wsi-rs. Linux only. The slides (about 2 GB) are never
-  # committed; they come from the cache slides.yml keeps on main. A slide
-  # that is neither cached nor downloadable is a warning, not a failure.
+  # committed; slides.yml keeps them saved on main. A slide
+  # that is neither saved nor downloadable is a warning, not a failure.
   corpus:
     needs: gate
     name: test corpus (core)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the saved slides
     env:
       PATINA_CORPUS_DIR: ${{ github.workspace }}/test-data/corpus
       PATINA_CORPUS_REPORT: ${{ github.workspace }}/corpus-report.md
@@ -212,12 +215,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Restore slides
-        uses: actions/cache/restore@v4
-        with:
-          path: test-data/corpus
-          key: corpus-core-${{ hashFiles('test-corpus/corpus.toml') }}-
-          restore-keys: corpus-core-
+      - name: Get the saved slides
+        uses: ./.github/actions/corpus
       - name: Download corpus
         run: python3 scripts/fetch-corpus.py --tier core
       - name: Generate OME-TIFF and OME-Zarr samples
