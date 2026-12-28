@@ -123,6 +123,9 @@ function stainOf(s, known) {
   return (s.channel_names?.length ?? 0) > 1 ? "Fluorescence" : "Slide";
 }
 
+const ORDINAL = new Intl.PluralRules("en", { type: "ordinal" });
+const ordinal = (n) => `${n}${{ one: "st", two: "nd", few: "rd" }[ORDINAL.select(n)] ?? "th"}`;
+
 /// Scans and slides, grouped by patient.
 export function byPatient(slides, scans) {
   const groups = new Map();
@@ -144,12 +147,12 @@ export function byPatient(slides, scans) {
     group(known ? x.patient : null).scans.push(x);
   }
   // Scans of one patient that are listed alike are numbered, so that what
-  // speaks of one can say which.
+  // speaks of one can say which. Not "1 of 2": that reads as half a scan.
   for (const { scans: of } of groups.values()) {
     const said = (x) => `${x.patient}|${x.label}|${x.name}`;
     for (const x of of) {
       const alike = of.filter((y) => said(y) === said(x));
-      if (alike.length > 1) x.which = `${alike.indexOf(x) + 1} of ${alike.length}`;
+      if (alike.length > 1) x.which = `${ordinal(alike.indexOf(x) + 1)} with this name`;
     }
   }
   // Scans of patients the slides do not name stay apart from each other.

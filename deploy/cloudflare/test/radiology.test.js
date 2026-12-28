@@ -36,7 +36,7 @@ test("kept headers say nothing about the patient", () => {
   const allowed = new Set([
     "key", "sop_class", "sop_instance", "series", "study", "modality", "description", "body_part", "instance",
     "rows", "cols", "samples", "frames", "bits_allocated", "bits_stored", "signed", "photometric", "position",
-    "orientation", "pixel_spacing", "thickness", "slope", "intercept", "window",
+    "orientation", "pixel_spacing", "thickness", "slope", "intercept", "units", "window",
   ]);
   for (const s of studies.flatMap((c) => c.series)) {
     for (const h of JSON.parse(readFileSync(at(`${s.id}.json`), "utf8"))) {

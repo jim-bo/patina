@@ -102,9 +102,12 @@ for (const [size, options] of [["laptop", { viewport: { width: 1280, height: 800
   const auth = { authorization: `Bearer ${srv.token}`, "content-type": "application/json" };
   const mark = { on: "scan", scan: LUNG[0].key, series: s.series_instance_uid, instance: s.sop_instance_uid, slice: s.slice, closed: false, points: [[200, 200], [260, 200]], spacing: s.pixel_spacing_mm };
   const made = await (await fetch(`${srv.url}/api/v1${base}`, { method: "POST", headers: auth, body: JSON.stringify({ name: "Mass", color: "#ffb224", marks: [mark] }) })).json();
-  for (const [k, said] of [[0, "this scan"], [1, "on LUNG WINDOWS (1 of 2)"]]) {
+  for (const [k, said] of [[0, "this scan"], [1, "on LUNG WINDOWS (1st with this name)"]]) {
     await open(page, LUNG[k], 60);
-    check((await page.title()).startsWith(`LUNG WINDOWS (${k + 1} of 2)`), `${size}: the scan on screen is called LUNG WINDOWS (${k + 1} of 2)`);
+    const name = `LUNG WINDOWS (${["1st", "2nd"][k]} with this name)`;
+    check((await page.title()).startsWith(name), `${size}: the scan on screen is called ${name}`);
+    const line = page.locator(".slidename small");
+    check((await line.innerText()).startsWith(["1st", "2nd"][k]) && (await line.evaluate((o) => { const r = document.createRange(); r.setStart(o.firstChild, 0); r.setEnd(o.firstChild, o.firstChild.length); return r.getBoundingClientRect().right <= o.getBoundingClientRect().right + 1; })), `${size}: and its card says which, in full`);
     await look();
     const spot = page.getByRole("button", { name: "Go to Mass on the CT" });
     await spot.waitFor();

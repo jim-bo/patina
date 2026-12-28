@@ -89,7 +89,9 @@ When a patient has a scan, **Look** starts with their findings.
   the place on the slide. A click on either outline picks both.
 - Where the patient has several scans of one kind, each outline says which it is
   on, or **this scan**. Scans with the same name are numbered, such as
-  **LUNG WINDOWS (2 of 2)**. A size belongs to the scan it was measured on.
+  **LUNG WINDOWS (2nd with this name)**. The number is only the place in the
+  list: it doesn't say which was taken first, or which CT and PET belong to one
+  examination. A size belongs to the scan it was measured on.
 - An annotation already on the slide becomes a finding with **Make it a
   finding**, or joins the open one.
 - Deleting a finding asks first, because it can't be undone. Its outlines on
