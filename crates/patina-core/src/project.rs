@@ -1170,6 +1170,20 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("detection storage")
     }
 
+    /// Replace the slide's stored detections only if what is stored still has
+    /// `expected` as its fingerprint (`None` means no detections are stored).
+    /// Fails with [`PatinaError::Conflict`] when another set is stored, so
+    /// Undo cannot overwrite cells found on another device (#753).
+    async fn save_detections_if_match(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        data: Option<Vec<u8>>,
+        _expected: Option<&str>,
+    ) -> Result<()> {
+        self.save_detections(project, slide, data).await
+    }
+
     /// The slide's detections, read. A store that can reads them bit by
     /// bit: the largest slides' take gigabytes, and
     /// [`Self::load_detections`] holds the stored form as well.

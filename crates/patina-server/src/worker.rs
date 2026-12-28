@@ -355,7 +355,9 @@ pub(crate) async fn detections(
     })
     .await
     .map_err(ApiError::internal)?;
-    let result = stored.map(|(n, total)| json!({ "objects": n, "total": total }));
+    let result = stored.map(|((n, total), before_fp)| {
+        json!({ "objects": n, "total": total, "before_fingerprint": before_fp })
+    });
     let end = st.jobs.run(move |jobs| jobs.complete(&id, &name, result));
     Ok(Json(end.await.map_err(conflict)?.status()))
 }

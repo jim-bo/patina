@@ -35,6 +35,12 @@ pub struct Phantom {
     /// out of the files.
     pub oriented: bool,
     pub modality: String,
+    /// Write PET as scanners do: no window in the files, and each slice with
+    /// a Rescale Slope of its own, this times its number from 1. Air is 0,
+    /// the cylinder 1000 slopes and the rod 2000.
+    pub pet_slope: Option<f64>,
+    /// The code of what the values are in (Units); none leaves it out.
+    pub units: Option<String>,
 }
 
 impl Default for Phantom {
@@ -53,6 +59,8 @@ impl Default for Phantom {
             positions: true,
             oriented: true,
             modality: "CT".into(),
+            pet_slope: None,
+            units: None,
         }
     }
 }
@@ -175,14 +183,25 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
         VR::US,
         PrimitiveValue::from(0u16),
     );
-    put(tags::RESCALE_INTERCEPT, VR::DS, s("-1024"));
-    put(tags::RESCALE_SLOPE, VR::DS, s("1"));
-    put(tags::WINDOW_CENTER, VR::DS, s("40"));
-    put(tags::WINDOW_WIDTH, VR::DS, s("400"));
+    let zero = if let Some(slope) = p.pet_slope {
+        put(tags::RESCALE_INTERCEPT, VR::DS, s("0"));
+        let own = slope * (k + 1) as f64;
+        put(tags::RESCALE_SLOPE, VR::DS, s(&format!("{own:e}")));
+        1000
+    } else {
+        put(tags::RESCALE_INTERCEPT, VR::DS, s("-1024"));
+        put(tags::RESCALE_SLOPE, VR::DS, s("1"));
+        put(tags::WINDOW_CENTER, VR::DS, s("40"));
+        put(tags::WINDOW_WIDTH, VR::DS, s("400"));
+        1024
+    };
+    if let Some(units) = &p.units {
+        put(tags::UNITS, VR::CS, s(units));
+    }
     let mut bytes = Vec::with_capacity((p.size * p.size * 2) as usize);
     for y in 0..p.size {
         for x in 0..p.size {
-            let stored = (i32::from(phantom_hu(p, k, x, y)) + 1024) as u16;
+            let stored = (i32::from(phantom_hu(p, k, x, y)) + zero) as u16;
             bytes.extend_from_slice(&stored.to_le_bytes());
         }
     }

@@ -111,6 +111,16 @@ async function laptop() {
   await list.getByLabel("Finding's name").press("Enter");
   await eventually("it can be renamed", async () => (await kept())[0].name === "Nodule");
   await tidy(page, "a finding on the CT");
+  // The study has more series: on another the size is not of that one.
+  const which = list.getByRole("button", { name: "Go to Nodule on the CT, " });
+  check(/this scan/.test(await which.innerText()), "it says it is on the series shown");
+  const shown = (await seriesState(page)).current;
+  await page.evaluate((k) => window.patina.act("series.choose", { index: k }), shown ? 0 : 1);
+  await until(page, (k) => window.patina.page().series.current !== k, shown, 5000);
+  const label = (await seriesState(page)).series[shown];
+  await eventually(`and on another series names its own, ${label}`, async () => (await which.innerText()).includes(`on ${label}`));
+  await which.click();
+  await until(page, (k) => window.patina.page().series.current === k, shown, 5000);
   await until(page, () => [...document.querySelectorAll(".strip img, .slides img, .dock img, .vw img")].every((i) => i.naturalWidth), null, 15000);
   check(true, "every picture in the strip loads");
   await shot(page, "laptop-ct");

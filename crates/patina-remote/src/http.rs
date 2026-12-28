@@ -22,6 +22,10 @@ const MAX_BODY: u64 = 1 << 30;
 /// consent, which the server requires on cookie-authenticated writes.
 pub const CSRF_HEADER: &str = "x-patina-csrf";
 
+/// Response header carrying the fingerprint of stored detections bytes even
+/// when the response body was re-encoded in compact `format=4` form (#753).
+pub const FINGERPRINT_HEADER: &str = "x-patina-fingerprint";
+
 /// A reply: status, content type and body.
 pub struct Reply {
     pub status: u16,
@@ -406,6 +410,17 @@ pub fn page_origin() -> Option<String> {
 /// bytes.
 #[cfg(target_arch = "wasm32")]
 pub async fn fetch_bytes(url: &str) -> Result<(Option<String>, Vec<u8>)> {
+    let (ctype, _, bytes) = fetch_bytes_with_header(url, None).await?;
+    Ok((ctype, bytes))
+}
+
+/// Fetch `url` asynchronously with the page's cookies: content type, an
+/// optional response header's value, and bytes.
+#[cfg(target_arch = "wasm32")]
+pub async fn fetch_bytes_with_header(
+    url: &str,
+    header: Option<&str>,
+) -> Result<(Option<String>, Option<String>, Vec<u8>)> {
     use wasm_bindgen::JsCast;
     let js = |e: wasm_bindgen::JsValue| http_err(format!("{e:?}"));
     let window = web_sys::window().ok_or_else(|| http_err("no window"))?;
@@ -416,6 +431,7 @@ pub async fn fetch_bytes(url: &str) -> Result<(Option<String>, Vec<u8>)> {
         .map_err(js)?;
     let resp: web_sys::Response = resp.dyn_into().map_err(js)?;
     let ctype = resp.headers().get("content-type").ok().flatten();
+    let extra = header.and_then(|name| resp.headers().get(name).ok().flatten());
     let buf = wasm_bindgen_futures::JsFuture::from(resp.array_buffer().map_err(js)?)
         .await
         .map_err(js)?;
@@ -426,5 +442,5 @@ pub async fn fetch_bytes(url: &str) -> Result<(Option<String>, Vec<u8>)> {
             &String::from_utf8_lossy(&bytes),
         ));
     }
-    Ok((ctype, bytes))
+    Ok((ctype, extra, bytes))
 }

@@ -766,7 +766,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "save_annotations",
         title: "Save annotations",
-        description: "Replace a slide's annotations with a GeoJSON FeatureCollection. base_revision is the revision you read; if the server has a newer one the save is refused as a conflict. New features are stamped with your user as author; changing or deleting another user's feature needs that right in the project's group.",
+        description: "Replace a slide's annotations with a GeoJSON FeatureCollection. base_revision is the revision you read; if the server has a newer one the save is refused as a conflict. New features are stamped with your user as author; changing or deleting another user's feature needs that right in the project's group. Locked annotations cannot be changed or deleted until unlocked first.",
         schema: || {
             props(
                 json!({

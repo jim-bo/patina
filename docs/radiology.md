@@ -19,6 +19,9 @@ only, not for diagnosis.
   sagittal reformats, say) shows as one entry for each in the list. Up to three
   images of another orientation or size, usually scouts, are left out; the
   corner of the view says how many.
+- A scan with a slice missing, or with slices unevenly spaced, says so over the
+  picture for as long as it is open, and names the slices. A slice missing at
+  either end leaves no gap, so nothing can say it.
 - DICOM whole-slide images (pathology) still open as slides.
 
 The Data catalog lists public CT, MRI and PET scans from the Imaging Data
@@ -84,6 +87,11 @@ When a patient has a scan, **Look** starts with their findings.
   an outline there.
 - Each outline is a button that goes to it: the right slice of the scan, or
   the place on the slide. A click on either outline picks both.
+- Where the patient has several scans of one kind, each outline says which it is
+  on, or **this scan**. Scans with the same name are numbered, such as
+  **LUNG WINDOWS (2nd with this name)**. The number is only the place in the
+  list: it doesn't say which was taken first, or which CT and PET belong to one
+  examination. A size belongs to the scan it was measured on.
 - An annotation already on the slide becomes a finding with **Make it a
   finding**, or joins the open one.
 - Deleting a finding asks first, because it can't be undone. Its outlines on
@@ -224,12 +232,16 @@ middle, loading the rest". A link to one slice (`&slice=N`) waits for that slice
 **Window** presets for CT are the OHIF ones: Soft tissue (W 400, L 40), Lung
 (1500, −600), Liver (150, 90), Bone (2500, 480) and Brain (80, 40). **Default**
 is the window stored in the file and **Auto** spans the 1st to 99th percentile
-of the slice. **Invert** turns the greys
+of the whole series, taken from nine slices spread over it, so a series looks the
+same whichever slice it opens on. While those slices load, Auto comes from the
+slice shown. **Invert** turns the greys
 round. **Overlay text** hides or shows the corner text.
 
 The corners show the modality, series description and body part; the slice
 number, its position in mm, the slice thickness and the image size; the
-window and zoom; and, under the pointer, the value in Hounsfield units (CT).
+window and zoom; and, under the pointer, the value in Hounsfield units (CT) or
+in the unit the files give (PET). On PET a corner also says what that unit is, or
+that none is stated.
 Patient names, IDs and dates are never drawn over the image.
 
 ## For agents and scripts
@@ -237,7 +249,7 @@ Patient names, IDs and dates are never drawn over the image.
 Every control is a command, so the same view can be driven over MCP or with
 `--automation` scripts: `series.open`, `series.state`, `series.slice`,
 `series.window`, `series.invert`, `series.zoom`, `series.choose`,
-`series.probe` (the value at a pixel), `series.overlay`,
+`series.probe` (the value at a pixel, with its unit), `series.overlay`,
 `series.marks` (outline things) and `series.agent-marks` (read, hide or
 remove those an agent made),
 `series.show` (beside, over or behind the open slide, in the browser),
@@ -265,6 +277,9 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
 
 - Colour images (ultrasound, screenshots) and multi-frame (enhanced) objects:
   only the first frame of a multi-frame file shows.
+- No SUV. PET values are shown in the files' own unit, most often Bq/mL. Those
+  depend on the dose, the patient's weight and the time since injection, so don't
+  compare them between scans or patients.
 - No MPR or SR yet; those are later steps of the plan. Your own outlines and
   ruler lines are kept as findings, in the browser only, and not exported.
 - On the desktop, a series from a server's archive or IDC opens from
@@ -289,6 +304,9 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
   does and lists, hides and clears the outlines, at both sizes.
 - `node e2e/radiology/findings.mjs` draws, picks, renames and deletes findings and their outlines
   on a real CT and a slide of the same patient, at both sizes.
+- `node e2e/radiology/scan-display.mjs` opens public PET, with and without
+  attenuation correction, at several slices and checks its window, unit and
+  picture, and measures on one of two CT series with the same name, at both sizes.
 - `node e2e/radiology/zoom-in.mjs` puts a slide's box on a real CT, and zooms
   into the slide and back out with the buttons, the wheel and a pinch.
 - `node e2e/radiology/series-perf.mjs [--phone] [--mbps 50]` times opening,

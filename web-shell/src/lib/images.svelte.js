@@ -123,6 +123,9 @@ function stainOf(s, known) {
   return (s.channel_names?.length ?? 0) > 1 ? "Fluorescence" : "Slide";
 }
 
+const ORDINAL = new Intl.PluralRules("en", { type: "ordinal" });
+const ordinal = (n) => `${n}${{ one: "st", two: "nd", few: "rd" }[ORDINAL.select(n)] ?? "th"}`;
+
 /// Scans and slides, grouped by patient.
 export function byPatient(slides, scans) {
   const groups = new Map();
@@ -143,6 +146,15 @@ export function byPatient(slides, scans) {
     const known = x.named || (x.patient && groups.has(x.patient.toLowerCase()));
     group(known ? x.patient : null).scans.push(x);
   }
+  // Scans of one patient that are listed alike are numbered, so that what
+  // speaks of one can say which. Not "1 of 2": that reads as half a scan.
+  for (const { scans: of } of groups.values()) {
+    const said = (x) => `${x.patient}|${x.label}|${x.name}`;
+    for (const x of of) {
+      const alike = of.filter((y) => said(y) === said(x));
+      if (alike.length > 1) x.which = `${ordinal(alike.indexOf(x) + 1)} with this name`;
+    }
+  }
   // Scans of patients the slides do not name stay apart from each other.
   const loose = groups.get("");
   if (loose && new Set(loose.scans.map((x) => x.patient)).size > 1) {
@@ -156,6 +168,9 @@ export function byPatient(slides, scans) {
   }
   return [...groups.values()].sort((a, b) => (a.key === "") - (b.key === "") || (a.name ?? "").localeCompare(b.name ?? "", undefined, { numeric: true }));
 }
+
+/// An image's name, numbered if another scan of the patient has the same.
+export const nameOf = (image) => (image.which ? `${image.name} (${image.which})` : image.name);
 
 let asked = 0;
 /// Read what `project` holds into `images` (and `ui.slides`).

@@ -102,6 +102,25 @@ fn canonical(v: &Value) -> Value {
     v
 }
 
+/// True when a feature is locked (`properties.isLocked` or `properties.locked`).
+pub(crate) fn is_locked(f: &Value) -> bool {
+    f["properties"]["isLocked"].as_bool().unwrap_or(false)
+        || f["properties"]["locked"].as_bool().unwrap_or(false)
+}
+
+/// True when two features differ only in their lock flag.
+fn same_except_lock(new: &Value, old: &Value) -> bool {
+    let strip = |v: &Value| {
+        let mut c = canonical(v);
+        if let Some(props) = c.get_mut("properties").and_then(Value::as_object_mut) {
+            props.remove("isLocked");
+            props.remove("locked");
+        }
+        c
+    };
+    strip(new) == strip(old)
+}
+
 /// True when a save leaves a feature as it was.
 fn same(new: &Value, old: &Value) -> bool {
     new == old || canonical(new) == canonical(old)
@@ -121,8 +140,20 @@ pub struct Changes {
 pub fn check_save(
     access: &Access,
     old: &Value,
+    new: Value,
+    now: &str,
+) -> Result<(Value, Changes), String> {
+    check_save_with(access, old, new, now, false)
+}
+
+/// Like [`check_save`], optionally refusing changes to or deletions of locked
+/// annotations unless they are unlocked first (used for server MCP agent saves).
+pub fn check_save_with(
+    access: &Access,
+    old: &Value,
     mut new: Value,
     now: &str,
+    enforce_locked: bool,
 ) -> Result<(Value, Changes), String> {
     if new["type"] != "FeatureCollection" || !new["features"].is_array() {
         return Err("annotations must be a GeoJSON FeatureCollection".into());
@@ -192,6 +223,15 @@ pub fn check_save(
                     access
                         .check_annotation(old_owner.as_deref())
                         .map_err(|why| format!("Cannot change annotation{}: {why}", name_of(f)))?;
+                    if enforce_locked
+                        && is_locked(old_f)
+                        && !(!is_locked(f) && same_except_lock(f, old_f))
+                    {
+                        return Err(format!(
+                            "Cannot change annotation{}: it is locked; unlock it first",
+                            name_of(old_f)
+                        ));
+                    }
                     changes.changed += 1;
                 }
             }
@@ -202,6 +242,12 @@ pub fn check_save(
             access
                 .check_annotation(owner_of(f))
                 .map_err(|why| format!("Cannot delete annotation{}: {why}", name_of(f)))?;
+            if enforce_locked && is_locked(f) {
+                return Err(format!(
+                    "Cannot delete annotation{}: it is locked; unlock it first",
+                    name_of(f)
+                ));
+            }
             changes.deleted += 1;
         }
     }
@@ -354,5 +400,66 @@ mod tests {
         assert!(check_save(&a, &fc(vec![]), json!({"type": "Feature"}), "t").is_err());
         let dup = fc(vec![feature("1", None, 0.0), feature("1", None, 1.0)]);
         assert!(check_save(&a, &fc(vec![]), dup, "t").is_err());
+    }
+
+    #[test]
+    fn enforce_locked_refuses_changes_and_deletions_until_unlocked() {
+        let a = access("alice", PermissionLevel::Private);
+        let locked = json!({
+            "type": "Feature",
+            "id": "a1",
+            "geometry": {"type": "Point", "coordinates": [1.0, 2.0]},
+            "properties": {
+                "objectType": "annotation",
+                "name": "Margin",
+                "isLocked": true,
+                "classification": {"name": "Tumor"},
+                "patina": {"author": "alice", "owner": "alice"}
+            }
+        });
+        let old = fc(vec![locked.clone()]);
+
+        // Changing class while still locked is refused.
+        let mut reclassed = locked.clone();
+        reclassed["properties"]["classification"] = json!({"name": "Stroma"});
+        let why = check_save_with(&a, &old, fc(vec![reclassed.clone()]), "t", true).unwrap_err();
+        assert!(why.contains("locked"), "{why}");
+        assert!(why.contains("Margin"), "{why}");
+
+        // Dropping isLocked and changing class in the same save is also refused.
+        let mut drop_and_edit = reclassed.clone();
+        drop_and_edit["properties"]
+            .as_object_mut()
+            .unwrap()
+            .remove("isLocked");
+        let why = check_save_with(&a, &old, fc(vec![drop_and_edit]), "t", true).unwrap_err();
+        assert!(why.contains("locked"), "{why}");
+
+        // Deleting a locked feature is refused.
+        let why = check_save_with(&a, &old, fc(vec![]), "t", true).unwrap_err();
+        assert!(why.contains("delete") && why.contains("locked"), "{why}");
+
+        // Non-agent saves (enforce_locked = false) still allow editing/deleting.
+        assert!(check_save(&a, &old, fc(vec![reclassed]), "t").is_ok());
+
+        // Leaving the locked feature untouched while adding another succeeds.
+        let extra = feature("a2", Some("alice"), 5.0);
+        let (_, ch) =
+            check_save_with(&a, &old, fc(vec![locked.clone(), extra]), "t", true).unwrap();
+        assert_eq!(ch.added, 1);
+        assert_eq!(ch.changed, 0);
+
+        // Unlocking it first (changing only isLocked) succeeds.
+        let mut unlocked = locked.clone();
+        unlocked["properties"]["isLocked"] = json!(false);
+        let (after_unlock, ch) =
+            check_save_with(&a, &old, fc(vec![unlocked.clone()]), "t", true).unwrap();
+        assert_eq!(ch.changed, 1);
+
+        // Once unlocked, editing and deleting succeed.
+        let mut edited = unlocked;
+        edited["properties"]["classification"] = json!({"name": "Stroma"});
+        assert!(check_save_with(&a, &after_unlock, fc(vec![edited]), "t", true).is_ok());
+        assert!(check_save_with(&a, &after_unlock, fc(vec![]), "t", true).is_ok());
     }
 }

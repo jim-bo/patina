@@ -4,11 +4,7 @@
 use patina_radiomics::{Feature, Region, Settings, features};
 
 use crate::seg::{Loop, Placed, pixel_size, places};
-use crate::{Error, Plane, Result, Series};
-
-/// Slices whose distances differ by more than this share are not even: a
-/// slice is missing, or the scan was made in parts.
-const UNEVEN: f64 = 0.1;
+use crate::{Error, Plane, Result, Series, UNEVEN};
 
 fn bad(why: impl std::fmt::Display) -> Error {
     Error::Unsupported(format!("This outline can't be measured: {why}"))

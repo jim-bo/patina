@@ -7,9 +7,12 @@
 
   const s = $derived(viewer.page?.series);
   const [w, l] = $derived(s?.window ?? [1, 0]);
+  // Below 1 on a series whose values lie close together.
+  const step = $derived(s?.window_step ?? 1);
   // Sliders reach well past what is set, further for wide windows.
-  const reach = $derived(Math.max(2000, Math.ceil(Math.max(Math.abs(l), w) / 1000) * 1500));
-  const set = (width, center) => act("series.window", { width: Math.max(1, width), center });
+  const reach = $derived(Math.max(2000, Math.ceil(Math.max(Math.abs(l), w) / step / 1000) * 1500) * step);
+  const said = $derived(s?.window_text ?? [Math.round(w), Math.round(l)]);
+  const set = (width, center) => act("series.window", { width: Math.max(step, width), center });
 </script>
 
 {#if s?.opening}
@@ -27,8 +30,8 @@
       {#each s.presets as n (n)}<button aria-pressed={s.preset === n} onclick={() => act("series.window", { preset: n })}>{n}</button>{/each}
     </div>
     <div class="adjust">
-      <label><span title="Window width: how wide a range of values runs from black to white">Window width (W)</span><input type="range" min="1" max={reach} value={w} oninput={(e) => set(Number(e.currentTarget.value), l)} /><output>{Math.round(w)}</output></label>
-      <label><span title="Window level: the value shown as middle grey">Window level (L)</span><input type="range" min={-reach} max={reach} value={l} oninput={(e) => set(w, Number(e.currentTarget.value))} /><output>{Math.round(l)}</output></label>
+      <label><span title="Window width: how wide a range of values runs from black to white">Window width (W)</span><input type="range" min={step} max={reach} {step} value={w} oninput={(e) => set(Number(e.currentTarget.value), l)} /><output>{said[0]}</output></label>
+      <label><span title="Window level: the value shown as middle grey">Window level (L)</span><input type="range" min={-reach} max={reach} {step} value={l} oninput={(e) => set(w, Number(e.currentTarget.value))} /><output>{said[1]}</output></label>
     </div>
     <button class="switch" role="switch" aria-checked={s.invert} title="Show low values bright and high values dark" onclick={() => act("series.invert")}>Invert<i></i></button>
     <button class="switch" role="switch" aria-checked={s.overlay} title="Slice, location and window in the corners of the image" onclick={() => act("series.overlay")}>Overlay text<i></i></button>

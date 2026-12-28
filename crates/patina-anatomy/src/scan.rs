@@ -10,10 +10,6 @@ use rayon::prelude::*;
 
 use crate::engine::Volume;
 
-/// How far the distance between two slices may be from the usual, as a share
-/// of it.
-const UNEVEN: f64 = 0.1;
-
 /// Slices fetched at the same time: most of the wait is for the network or
 /// the disk.
 const AT_ONCE: usize = 8;
@@ -55,16 +51,13 @@ impl Layout {
             return Err(nowhere.into());
         }
         let usual = series.slice_spacing.ok_or(nowhere)?;
-        for (k, pair) in at.windows(2).enumerate() {
-            let gap = pair[1] - pair[0];
-            if (gap - usual).abs() > usual * UNEVEN {
-                return Err(format!(
-                    "slices {} and {} are {gap:.2} mm apart, and the others {usual:.2} mm. A \
-                     slice may be missing, or the series holds more than one scan",
-                    k + 1,
-                    k + 2
-                ));
-            }
+        if let Some((k, gap)) = series.uneven().first() {
+            return Err(format!(
+                "slices {} and {} are {gap:.2} mm apart, and the others {usual:.2} mm. A slice \
+                 may be missing, or the series holds more than one scan",
+                k + 1,
+                k + 2
+            ));
         }
         let slice_mm = (at[at.len() - 1] - at[0]) / (at.len() - 1) as f64;
 

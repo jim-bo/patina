@@ -2,7 +2,7 @@
   // One patient: what can be compared with others, their scans and slides,
   // their samples, and everything the tables say in their own words.
   import { href } from "../lib/router.svelte.js";
-  import { images, linkTo } from "../lib/images.svelte.js";
+  import { nameOf, images, linkTo } from "../lib/images.svelte.js";
   import { pts, loadPatient, filtering, many } from "../lib/patients.svelte.js";
   import Picture from "../parts/Picture.svelte";
   let { project, id, study } = $props();
@@ -38,7 +38,7 @@
   </div>
 {/snippet}
 {#snippet tile(i, note)}
-  <li><a class={["tile", i.kind]} href={linkTo(project, i)}><Picture image={i} /><span class="kind">{i.label}</span><span class="name">{i.name}{#if i.detail || note}<small>{[i.detail, note].filter(Boolean).join(" · ")}</small>{/if}</span></a></li>
+  <li><a class={["tile", i.kind]} href={linkTo(project, i)}><Picture image={i} /><span class="kind">{i.label}</span><span class="name">{nameOf(i)}{#if i.detail || note}<small>{[i.detail, note].filter(Boolean).join(" · ")}</small>{/if}</span></a></li>
 {/snippet}
 
 <nav class="bar" aria-label="Patients">

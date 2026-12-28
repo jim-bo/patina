@@ -1032,3 +1032,34 @@ fn the_notice_reads_over_a_white_scan_with_the_text_off() {
     let widest = (y - 6..y + 6).map(dark).max().unwrap();
     assert!(widest > 60, "no plate under the notice: {widest} px");
 }
+
+#[test]
+fn a_missing_slice_is_said_over_the_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = Phantom {
+        slices: 24,
+        size: 128,
+        ..Phantom::default()
+    };
+    let paths = write_phantom(dir.path(), &p).unwrap();
+    std::fs::remove_file(&paths[9]).unwrap();
+    let mut h = harness();
+    settle(&mut h);
+    let s = run(
+        &mut h,
+        "series.open",
+        json!({ "path": dir.path().to_string_lossy() }),
+    );
+    let note = "Slices 9 and 10 are 5 mm apart, the others 2.5 mm. A slice may be missing.";
+    assert_eq!(s["spacing_note"], note);
+    // It stays with the corner text off and on other slices.
+    run(&mut h, "series.overlay", json!({ "on": false }));
+    run(&mut h, "series.slice", json!({ "index": 20 }));
+    settle(&mut h);
+    if cfg!(target_os = "linux") && std::env::var_os("PATINA_SKIP_SNAPSHOTS").is_none() {
+        let opts = SnapshotOptions::new()
+            .threshold(2.0)
+            .max_failed_pixels((SIZE.x * SIZE.y * 0.002) as usize);
+        h.snapshot_options("series_missing_slice", &opts);
+    }
+}

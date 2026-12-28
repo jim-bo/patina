@@ -699,6 +699,30 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "UNDO-1",
+    title: "Undo takes back cells found after reloading a slide that already has cells",
+    async play(t) {
+      const act = (command, args) => t.page.evaluate(([c, a]) => window.patina.act(c, a), [command, args]);
+      const undoes = (what) => t.until(`Undo is for ${what}`, async () => new RegExp(what).test((await t.look()).undo), 60000);
+      await act("analysis.detect", { rect: [20000, 15000, 1500, 1000] });
+      await undoes("^Find");
+      const { cells } = await t.look();
+      check(cells > 0, "first detection found cells");
+      await t.reload();
+      await t.until("reloaded cells appear", async () => (await t.look()).cells === cells, 20000);
+      await act("analysis.detect", { rect: [30000, 20000, 1500, 1000] });
+      await undoes("^Find");
+      check((await t.look()).cells > cells, "second detection added cells");
+      await t.page.keyboard.press("ControlOrMeta+z");
+      await t.until("back to the first cells", async () => (await t.look()).cells === cells);
+      // Classify and immediately Undo (before autosave) must also work.
+      await act("detections.classify", { measurement: "Nucleus: Area µm^2", threshold: 0, above: "Tumor" });
+      await undoes("^Classify");
+      await t.page.keyboard.press("ControlOrMeta+z");
+      await t.until("classify undone", async () => !/^Classify/.test((await t.look()).undo ?? ""));
+    },
+  },
+  {
     rule: "AI-1",
     title: "a finding is purple until a person has decided",
     async play(t) {

@@ -18,7 +18,7 @@ import { join } from "node:path";
 
 export const DEFAULT_STUDY = "1.3.6.1.4.1.14519.5.2.1.99.1071.83650989815800322384988554552731";
 
-export async function radiologyServer({ bin = process.env.RAD_SERVER_BIN || "target/debug/patina-server", web = "crates/patina-app/dist" } = {}) {
+export async function radiologyServer({ bin = process.env.RAD_SERVER_BIN || "target/debug/patina-server", web = "crates/patina-app/dist", fill = null } = {}) {
   const study = process.env.RAD_STUDY || DEFAULT_STUDY;
   if (process.env.RAD_URL) {
     return {
@@ -77,6 +77,11 @@ export async function radiologyServer({ bin = process.env.RAD_SERVER_BIN || "tar
   // the study pulled from IDC.
   const saved = join(data, "radiology-e2e.json");
   let project = existsSync(saved) ? JSON.parse(readFileSync(saved, "utf8")).project : null;
+  // Or whatever `fill` puts in a project, giving its id.
+  if (!project && fill) {
+    project = await fill(api);
+    writeFileSync(saved, JSON.stringify({ project }));
+  }
   if (!project) {
     const p = await api("POST", "/projects", { name: "Radiology check", description: "One CT study from the Imaging Data Commons." });
     project = p.id ?? p.info?.id;

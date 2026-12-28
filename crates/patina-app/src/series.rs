@@ -33,7 +33,7 @@ use patina_api::{Command, CommandResult, Extension, Menu, Registry, Value, Viewe
 use crate::series_marks::{Marks, Shape};
 use crate::series_outlines::Outlines;
 use patina_radiology::{
-    Early, Found, Plane, Series, SeriesSource, Window, decode_pixels, presets, render,
+    Early, Found, Plane, Series, SeriesSource, Window, auto_window, decode_pixels, presets, render,
 };
 
 /// Over a network, every this many slices load before those between them.
@@ -41,6 +41,13 @@ const SPREAD: usize = 8;
 
 /// The furthest an image is zoomed in, 1 being the whole of it.
 const MOST_ZOOM: f32 = 32.0;
+
+/// The Auto window is worked out from this many slices, spread over the
+/// series, so it is the same whichever slice is on screen.
+const AUTO_SLICES: usize = 9;
+
+/// The most values taken from each of them.
+const AUTO_VALUES: usize = 20_000;
 
 /// Scroll distance, in points, for one slice: about one mouse-wheel notch.
 const SCROLL_PER_SLICE: f32 = 40.0;
@@ -266,6 +273,7 @@ impl PendingSeries {
         say_which(
             &painter,
             clear,
+            clear.min.y,
             "One slice from near the middle, loading the rest",
         );
         not_for_diagnosis(&painter, clear);
@@ -329,14 +337,36 @@ fn not_for_diagnosis(painter: &egui::Painter, view: Rect) {
 }
 
 /// Say over the picture that it is of another slice than the one asked for.
-fn say_which(painter: &egui::Painter, clear: Rect, text: &str) {
+fn say_which(painter: &egui::Painter, clear: Rect, below: f32, text: &str) {
     // Below the corner text, which leaves no room beside it on a phone.
-    let at = clear.center_top() + Vec2::new(0.0, 84.0);
+    let top = (clear.min.y + 84.0).max(below + 14.0);
+    let at = Pos2::new(clear.center().x, top);
     let font = egui::FontId::proportional(14.0);
     let g = painter.layout_no_wrap(text.to_owned(), font, Color32::from_rgb(255, 214, 120));
     let r = Rect::from_center_size(at + Vec2::new(0.0, 6.0), g.size() + Vec2::new(16.0, 8.0));
     painter.rect_filled(r, 6.0, Color32::from_black_alpha(200));
     painter.galley(r.min + Vec2::new(8.0, 4.0), g, Color32::WHITE);
+}
+
+/// Say, for as long as the scan is open, what is wrong with its slices.
+/// Returns how far down it reaches.
+fn warn_of_spacing(painter: &egui::Painter, clear: Rect, text: &str) -> f32 {
+    // Between the texts in the top corners, or below them on a narrow view.
+    let (top, wide) = if clear.width() < 720.0 {
+        (80.0, clear.width() - 32.0)
+    } else {
+        (8.0, (clear.width() - 440.0).min(440.0))
+    };
+    let color = Color32::from_rgb(255, 214, 120);
+    let font = egui::FontId::proportional(13.0);
+    let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, color, wide.max(120.0));
+    job.halign = egui::Align::Center;
+    let g = painter.layout_job(job);
+    let mid = Pos2::new(clear.center().x, clear.min.y + top + 4.0);
+    let r = g.rect.translate(mid.to_vec2()).expand2(Vec2::new(8.0, 4.0));
+    painter.rect_filled(r, 6.0, Color32::from_black_alpha(200));
+    painter.galley(mid, g, color);
+    r.max.y
 }
 
 fn finish_listing(mut f: Listing, slot: Arc<Mutex<Option<Listed>>>, ctx: egui::Context) {
@@ -365,9 +395,37 @@ enum Slot {
     Done(Result<Arc<Plane>, String>),
 }
 
+/// The Auto window of a series, while the slices it comes from arrive.
+#[derive(Default)]
+struct Auto {
+    asked: bool,
+    /// Slices still to come.
+    left: Vec<usize>,
+    values: Vec<f32>,
+    /// None until they are all here, or if none could be read.
+    window: Option<Window>,
+}
+
+impl Auto {
+    fn add(&mut self, k: usize, r: &Result<Arc<Plane>, String>) {
+        let Some(i) = self.left.iter().position(|x| *x == k) else {
+            return;
+        };
+        self.left.remove(i);
+        if let Ok(p) = r {
+            self.values.extend(p.sample(AUTO_VALUES));
+        }
+        if self.left.is_empty() && !self.values.is_empty() {
+            self.window = Some(auto_window(std::mem::take(&mut self.values)));
+        }
+    }
+}
+
 /// Decoded slices, filled in by the loaders.
 struct Loaded {
     slots: Mutex<Vec<Slot>>,
+    /// Locked after `slots`, where both are.
+    auto: Mutex<Auto>,
     /// The slice on screen: loaders take the nearest empty slot to it.
     want: AtomicUsize,
     /// Most slices kept decoded at once.
@@ -392,6 +450,7 @@ impl Loaded {
         let per = (series.rows as usize * series.cols as usize * 2).max(1);
         Self {
             slots: Mutex::new(vec![Slot::Empty; n]),
+            auto: Mutex::default(),
             want: AtomicUsize::new(start),
             cap: (BUDGET_BYTES / per).clamp(16, n.max(16)),
             active: AtomicUsize::new(0),
@@ -403,8 +462,45 @@ impl Loaded {
         }
     }
 
+    /// Have the slices that the Auto window comes from loaded, if they
+    /// weren't.
+    fn ask_auto(&self) {
+        let (Ok(s), Ok(mut a)) = (self.slots.lock(), self.auto.lock()) else {
+            return;
+        };
+        if std::mem::replace(&mut a.asked, true) {
+            return;
+        }
+        let n = s.len();
+        a.left = (0..AUTO_SLICES)
+            .map(|i| (2 * i + 1) * n / (2 * AUTO_SLICES))
+            .filter(|k| *k < n)
+            .collect();
+        a.left.dedup();
+        for k in a.left.clone() {
+            if let Slot::Done(r) = &s[k] {
+                a.add(k, r);
+            }
+        }
+    }
+
+    /// The Auto window, once every slice it comes from was tried; None
+    /// inside if none of them could be read.
+    fn auto_window(&self) -> Option<Option<Window>> {
+        let a = self.auto.lock().ok()?;
+        (a.asked && a.left.is_empty()).then_some(a.window)
+    }
+
+    /// A slice the Auto window waits for that no loader has taken.
+    fn for_auto(&self, slots: &[Slot]) -> Option<usize> {
+        let a = self.auto.lock().ok()?;
+        let mut left = a.left.iter().copied();
+        left.find(|&k| matches!(slots[k], Slot::Empty))
+    }
+
     /// Claim the empty slot nearest the slice on screen, within the budget
-    /// around it. With `spread`, those next to it come first, then every
+    /// around it. Those the Auto window waits for come right after the one on
+    /// screen. With `spread`, those next to it come first, then every
     /// [`SPREAD`]th, then the rest.
     fn next(&self) -> Option<usize> {
         if self.cancel.load(Ordering::Relaxed) || self.paused.load(Ordering::Relaxed) {
@@ -419,7 +515,9 @@ impl Loaded {
                 .take_while(|k| k.abs_diff(want) <= to)
                 .find(|&k| k % every == 0 && matches!(s[k], Slot::Empty))
         };
-        let k = if self.spread {
+        let k = if let Some(k) = nearest(0, 1).or_else(|| self.for_auto(&s)) {
+            Some(k)
+        } else if self.spread {
             nearest(radius.min(2), 1).or_else(|| nearest(radius, SPREAD))
         } else {
             None
@@ -453,6 +551,9 @@ impl Loaded {
     fn put(&self, k: usize, r: Result<Arc<Plane>, String>) {
         self.fetched.fetch_add(1, Ordering::Relaxed);
         let Ok(mut s) = self.slots.lock() else { return };
+        if let Ok(mut a) = self.auto.lock() {
+            a.add(k, &r);
+        }
         s[k] = Slot::Done(r);
         // Over budget: drop the decoded slices farthest from the one shown.
         let want = self.want.load(Ordering::Relaxed);
@@ -495,6 +596,7 @@ impl Loaded {
             let lo = want.saturating_sub(radius);
             let hi = (want + radius + 1).min(s.len());
             s[lo.min(hi)..hi].iter().any(|x| matches!(x, Slot::Empty))
+                || self.for_auto(&s).is_some()
         })
     }
 }
@@ -548,6 +650,26 @@ fn spawn_loader(l: Arc<Loaded>, source: Source, series: Arc<Series>, ctx: egui::
     });
 }
 
+/// How far the Auto window is, while that preset is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AutoState {
+    /// Nothing drawn with it yet.
+    Due,
+    /// Worked out from one slice until the others are here.
+    FromOne,
+    Settled,
+}
+
+/// The smallest step in value worth showing or setting on `s`, whose values
+/// span about `width`: 1, or less where they all lie close together.
+fn step_of(s: &Series, width: f64) -> f64 {
+    if s.fractional() && width > 0.0 && width < 100.0 {
+        10f64.powi(width.log10().floor() as i32 - 2)
+    } else {
+        1.0
+    }
+}
+
 /// An open series and how it is shown.
 pub struct SeriesView {
     /// Where the series came from: a path, or a server's study.
@@ -588,8 +710,9 @@ pub struct SeriesView {
     pub features: crate::features::Kept,
     loaded: Arc<Loaded>,
     texture: Option<(usize, Window, bool, egui::TextureHandle)>,
-    /// The Auto window is still to be worked out from the slice asked for.
-    auto_due: bool,
+    auto: AutoState,
+    /// See [`step_of`].
+    step: f64,
     scroll: f32,
     /// Cursor position in image pixels and its value, while hovering.
     hover: Option<(u32, u32, f32)>,
@@ -708,6 +831,9 @@ impl SeriesView {
         if let Some(early) = early {
             loaded.keep_early(&series, early);
         }
+        if series.default_window().is_none() {
+            loaded.ask_auto();
+        }
         loaded.pump(&source, &series, ctx);
         let outlines = Outlines::stored(&source, found.outlines, ctx);
         let mut v = Self {
@@ -732,7 +858,8 @@ impl SeriesView {
             features: Default::default(),
             loaded,
             texture: None,
-            auto_due: false,
+            auto: AutoState::Settled,
+            step: 1.0,
             scroll: 0.0,
             hover: None,
             canvas: Rect::NOTHING,
@@ -775,6 +902,9 @@ impl SeriesView {
         self.invert = s.inverted;
         self.loaded = Arc::new(Loaded::new(&s, self.index, loaders(&self.source)));
         self.loaded.paused.store(paused, Ordering::Relaxed);
+        if s.default_window().is_none() {
+            self.loaded.ask_auto();
+        }
         self.loaded.pump(&self.source, &s, &self.ctx);
         self.texture = None;
         self.zoom = 1.0;
@@ -792,15 +922,55 @@ impl SeriesView {
                     .find(|(_, p)| *p == w)
                     .map(|(n, _)| (*n).to_owned())
                     .or_else(|| Some("Default".to_owned()));
+                self.step = step_of(self.series(), w.width);
                 self.window = w;
             }
-            None => {
-                // No window in the file and no presets (MR, PET): work one
-                // out from the first slice that decodes.
-                self.preset = Some("Auto".to_owned());
-                self.auto_due = true;
-            }
+            // No window in the file and no presets (MR, PET).
+            None => self.auto_preset(),
         }
+    }
+
+    /// Put the Auto window on: one for the whole series.
+    fn auto_preset(&mut self) {
+        self.preset = Some("Auto".to_owned());
+        self.auto = AutoState::Due;
+        self.loaded.ask_auto();
+        self.follow();
+        let shown = self.plane(self.index).and_then(Result::ok);
+        self.settle_auto(shown.as_deref());
+    }
+
+    /// Set the Auto window if it is on and its slices are here, or until
+    /// then one worked out from `shown`.
+    fn settle_auto(&mut self, shown: Option<&Plane>) {
+        if self.auto == AutoState::Settled {
+            return;
+        }
+        if self.preset.as_deref() != Some("Auto") {
+            self.auto = AutoState::Settled;
+            return;
+        }
+        let ready = self.loaded.auto_window();
+        let window = match ready {
+            Some(Some(w)) => Some(w),
+            // Once: scrolling meanwhile doesn't change it.
+            _ if self.auto == AutoState::Due => shown.map(Plane::auto_window),
+            _ => None,
+        };
+        if let Some(w) = window {
+            self.step = step_of(self.series(), w.width);
+            self.window = w;
+            self.auto = AutoState::FromOne;
+        }
+        if matches!(ready, Some(Some(_))) || (ready.is_some() && self.auto != AutoState::Due) {
+            self.auto = AutoState::Settled;
+        }
+    }
+
+    /// `v` with as many decimals as say something on this series.
+    fn number(&self, v: f64) -> String {
+        let decimals = (-self.step.log10()).round().max(0.0) as usize;
+        format!("{v:.decimals$}")
     }
 
     fn plane(&self, k: usize) -> Option<Result<Arc<Plane>, String>> {
@@ -862,7 +1032,7 @@ impl SeriesView {
     }
 
     pub fn set_window(&mut self, w: Window) {
-        self.window = Window::new(w.width.max(1.0), w.center);
+        self.window = Window::new(w.width.max(self.step), w.center);
         self.preset = presets(&self.series().modality)
             .iter()
             .find(|(_, p)| *p == self.window)
@@ -870,7 +1040,7 @@ impl SeriesView {
     }
 
     /// Apply a named preset: one of [`presets`], `Default` (the file's
-    /// own window) or `Auto` (1st to 99th percentile of this slice).
+    /// own window) or `Auto` (1st to 99th percentile of the series).
     pub fn apply_preset(&mut self, name: &str) -> Result<(), String> {
         let s = self.series();
         if let Some((n, w)) = presets(&s.modality)
@@ -891,14 +1061,8 @@ impl SeriesView {
             return Ok(());
         }
         if name.eq_ignore_ascii_case("auto") {
-            match self.plane(self.index) {
-                Some(Ok(p)) => {
-                    self.window = p.auto_window();
-                    self.preset = Some("Auto".to_owned());
-                    Ok(())
-                }
-                _ => Err("this slice has not loaded yet".into()),
-            }
+            self.auto_preset();
+            Ok(())
         } else {
             let names: Vec<&str> = presets(&s.modality).iter().map(|p| p.0).collect();
             Err(format!(
@@ -949,6 +1113,10 @@ impl SeriesView {
             "pixel_spacing_mm": s.pixel_spacing,
             "slice_spacing_mm": s.slice_spacing,
             "slice_thickness_mm": s.slice_thickness,
+            // Slices missing or unevenly spaced, as said over the picture.
+            "spacing_note": s.spacing_note(),
+            "unit": s.unit(),
+            "unit_note": s.unit_note(),
             "slices": s.slices.len(),
             "skipped": s.skipped,
             "loaded": self.loaded_count(),
@@ -964,6 +1132,8 @@ impl SeriesView {
             "sop_instance_uid": slice.map(|x| x.sop_instance_uid.clone()),
             "window": {"width": self.window.width, "center": self.window.center},
             "preset": self.preset,
+            // The Auto window is not final: slices it comes from are loading.
+            "window_settling": self.settling(),
             "presets": presets(&s.modality).iter().map(|p| p.0).collect::<Vec<_>>(),
             "invert": self.invert,
             "zoom": self.zoom,
@@ -975,6 +1145,11 @@ impl SeriesView {
         })
     }
 
+    /// Whether the window may still change by itself.
+    fn settling(&self) -> bool {
+        self.auto != AutoState::Settled && self.preset.as_deref() == Some("Auto")
+    }
+
     /// The short state a page around the canvas draws its controls from
     /// (in `window.patina.page()`): it changes as you scroll and as slices
     /// load, so the page hears of each change.
@@ -982,6 +1157,7 @@ impl SeriesView {
         let s = self.series();
         json!({
             "series": self.all.iter().map(|x| x.label()).collect::<Vec<_>>(),
+            "uids": self.all.iter().map(|x| &x.series_instance_uid).collect::<Vec<_>>(),
             "current": self.current,
             "modality": s.modality,
             "slice": self.index,
@@ -997,6 +1173,10 @@ impl SeriesView {
             // The slice the picture is of, while another loads.
             "showing": self.texture.as_ref().map(|t| t.0),
             "window": [self.window.width, self.window.center],
+            // As the corner of the picture has it, and the step to set it in.
+            "window_text": [self.number(self.window.width), self.number(self.window.center)],
+            "window_step": self.step,
+            "spacing_note": s.spacing_note(),
             "preset": self.preset,
             "presets": presets(&s.modality).iter().map(|p| p.0).chain(["Default", "Auto"]).collect::<Vec<_>>(),
             "invert": self.invert,
@@ -1227,7 +1407,7 @@ impl SeriesView {
                 return match self.plane(k) {
                     Some(Ok(p)) => match p.get(x, y) {
                         Some(v) => Ok(json!({"slice": k, "x": x, "y": y, "value": v,
-                            "unit": if self.series().modality == "CT" { "HU" } else { "" }})),
+                            "unit": self.unit_text()})),
                         None => Err(format!(
                             "({x}, {y}) is outside the {}×{} image",
                             p.width, p.height
@@ -1241,6 +1421,17 @@ impl SeriesView {
             other => return Err(format!("unknown series command {other}")),
         }
         Ok(self.state_json())
+    }
+
+    /// The unit of a value. PET says so if the files don't state one; MR has
+    /// none to state.
+    fn unit_text(&self) -> &str {
+        let s = self.series();
+        s.unit().unwrap_or(if s.modality == "PT" {
+            "unit not stated"
+        } else {
+            ""
+        })
     }
 
     /// Draw the series: a toolbar above, the image with corner text, and a
@@ -1371,14 +1562,7 @@ impl SeriesView {
             Some(Err(_)) => return None,
             None => self.loaded.nearest_done(self.index)?,
         };
-        // A slice standing in gets a window of its own until the one asked
-        // for sets it.
-        if self.auto_due {
-            if self.preset.as_deref() == Some("Auto") {
-                self.window = plane.auto_window();
-            }
-            self.auto_due = k != self.index;
-        }
+        self.settle_auto(Some(&plane));
         if let Some((shown, w, inv, t)) = &self.texture
             && *shown == k
             && *w == self.window
@@ -1516,7 +1700,7 @@ impl SeriesView {
                     // OHIF scales window/level drags by the current width, so
                     // a narrow brain window moves finely and a bone window
                     // quickly.
-                    let k = (self.window.width / 400.0).clamp(0.25, 8.0);
+                    let k = (self.window.width / 400.0).clamp(0.25 * self.step, 8.0);
                     let w = self.window.width + f64::from(d.x) * 2.0 * k;
                     let c = self.window.center + f64::from(d.y) * k;
                     self.set_window(Window::new(w, c));
@@ -1561,10 +1745,15 @@ impl SeriesView {
             Some((x, y, v))
         });
 
+        // Whether or not the corner text is on: the picture looks complete.
+        let below = match self.series().spacing_note() {
+            Some(text) => warn_of_spacing(&painter, clear, &text),
+            None => clear.min.y,
+        };
         // Whatever the corner text says, another slice's picture is marked.
         if let Some(k) = self.stand_in().filter(|_| tex.is_some()) {
             let text = format!("Loading slice {}, showing {}", self.index + 1, k + 1);
-            say_which(&painter, clear, &text);
+            say_which(&painter, clear, below, &text);
         }
         if self.overlay {
             self.corner_text(&painter, clear, tex.is_none());
@@ -1639,9 +1828,9 @@ impl SeriesView {
         );
 
         let window = format!(
-            "W: {:.0} L: {:.0}{}",
-            self.window.width,
-            self.window.center,
+            "W: {} L: {}{}",
+            self.number(self.window.width),
+            self.number(self.window.center),
             self.preset
                 .as_deref()
                 .map(|p| format!(" ({p})"))
@@ -1656,6 +1845,7 @@ impl SeriesView {
             bl.push(format!("Thick: {t:.1} mm"));
         }
         bl.push(format!("{} × {}", s.cols, s.rows));
+        bl.extend(s.unit_note());
         if s.pixel_spacing.is_none() {
             bl.push("Scan gives no pixel size".to_owned());
         }
@@ -1683,8 +1873,8 @@ impl SeriesView {
         let loaded = self.loaded_count();
         let mut tr = Vec::new();
         if let Some((x, y, v)) = self.hover {
-            let unit = if s.modality == "CT" { " HU" } else { "" };
-            tr.push(format!("{v:.0}{unit}  ({x}, {y})"));
+            let v = format!("{} {}", self.number(v.into()), self.unit_text());
+            tr.push(format!("{}  ({x}, {y})", v.trim_end()));
         }
         if !self.done() {
             tr.push(format!("Loading {loaded} / {}", s.slices.len()));
@@ -1843,7 +2033,7 @@ impl Extension for SeriesCommands {
                 "Series view",
                 "state",
                 obj(json!({}), &[]),
-                "The open series: modality, size, spacing, slice shown, window, loading progress.",
+                "The open series: modality, size, spacing, what is wrong with it (spacing_note: slices missing or unevenly spaced), unit of its values, slice shown, window, loading progress.",
             )
             .read_only(),
         );
@@ -1864,11 +2054,11 @@ impl Extension for SeriesCommands {
             "Set window/level",
             "window",
             obj(
-                json!({"preset": {"type": "string", "description": "CT: Soft tissue, Lung, Liver, Bone, Brain; any series: Default (the file's), Auto (1st to 99th percentile)"},
-                       "width": {"type": "number", "minimum": 1}, "center": {"type": "number"}}),
+                json!({"preset": {"type": "string", "description": "CT: Soft tissue, Lung, Liver, Bone, Brain; any series: Default (the file's), Auto (1st to 99th percentile of the whole series; window_settling in the answer says that slices it needs are still loading)"},
+                       "width": {"type": "number", "exclusiveMinimum": 0, "description": "At least 1, or less on a PET series whose values lie close together"}, "center": {"type": "number"}}),
                 &[],
             ),
-            "Set the display window by preset or by width and centre (level), in modality units (HU for CT).",
+            "Set the display window by preset or by width and centre (level), in the series' own unit (HU for CT; unit in series.state).",
         ));
         r.add(with_args(
             "series.invert",
@@ -2044,7 +2234,7 @@ impl Extension for SeriesCommands {
                            "slice": {"type": "integer", "minimum": 0, "description": "Default: the slice shown"}}),
                     &["x", "y"],
                 ),
-                "The value at a pixel (column x, row y) of a slice: Hounsfield units for CT.",
+                "The value at a pixel (column x, row y) of a slice, with its unit: HU for CT, the files' own for PET, which Patina does not turn into SUV.",
             )
             .read_only(),
         );
@@ -2256,5 +2446,115 @@ mod tests {
         assert_eq!(s["slice"], p.slices - 1);
         assert!(v.op("window", &json!({"preset": "nope"})).is_err());
         assert!(v.op("probe", &json!({"x": 999, "y": 0})).is_err());
+    }
+
+    /// A phantom written as PET, each slice with a scale of its own.
+    fn pet(dir: &std::path::Path, slope: f64, units: Option<&str>) {
+        let p = patina_radiology::testing::Phantom {
+            slices: 40,
+            modality: "PT".into(),
+            pet_slope: Some(slope),
+            units: units.map(Into::into),
+            ..Default::default()
+        };
+        patina_radiology::testing::write_phantom(dir, &p).unwrap();
+    }
+
+    /// The series in `dir` opened at `slice`, once its window is final.
+    fn opened(dir: &std::path::Path, slice: usize) -> SeriesView {
+        let ctx = egui::Context::default();
+        let source: Source = Arc::new(patina_radiology::DiskSource { path: dir.into() });
+        let Ok(Opened::Ready(mut v)) = SeriesView::open_source(source, Some(slice), &ctx) else {
+            panic!("a folder opens at once");
+        };
+        for _ in 0..2000 {
+            let _ = v.texture_for(&ctx);
+            if v.done() && !v.settling() {
+                return *v;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("the window did not settle");
+    }
+
+    #[test]
+    fn a_series_opens_with_one_auto_window_at_any_slice() {
+        let dir = tempfile::tempdir().unwrap();
+        pet(dir.path(), 0.4, Some("BQML"));
+        let first = opened(dir.path(), 0);
+        assert_eq!(first.preset.as_deref(), Some("Auto"));
+        for k in [7, 20, 39] {
+            let mut v = opened(dir.path(), k);
+            assert_eq!(v.window, first.window, "opened at slice {k}");
+            // Nor does asking for it change it.
+            v.op("window", &json!({"width": 50, "center": 20})).unwrap();
+            let s = v.op("window", &json!({"preset": "Auto"})).unwrap();
+            assert_eq!(s["window_settling"], false);
+            assert_eq!(v.window, first.window, "asked for on slice {k}");
+        }
+    }
+
+    #[test]
+    fn the_auto_window_waits_for_slices_past_the_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        pet(dir.path(), 0.4, None);
+        let s = patina_radiology::scan(dir.path()).unwrap().remove(0);
+        let mut l = Loaded::new(&s, 0, (1, false));
+        l.cap = 16;
+        l.ask_auto();
+        let mut got = Vec::new();
+        while let Some(k) = l.next() {
+            got.push(k);
+            l.put(
+                k,
+                patina_radiology::decode_slice(&s, k)
+                    .map(Arc::new)
+                    .map_err(|e| e.to_string()),
+            );
+        }
+        assert_eq!(&got[..10], &[0, 2, 6, 11, 15, 20, 24, 28, 33, 37]);
+        assert!(l.auto_window().unwrap().is_some());
+        assert!(!l.has_work(), "none of them is fetched again");
+    }
+
+    #[test]
+    fn pet_with_tiny_values_opens_readable_and_one_level_is_shown() {
+        // As uncorrected PET is stored: values around 0.0005.
+        let dir = tempfile::tempdir().unwrap();
+        pet(dir.path(), 4e-8, Some("PROPCPS"));
+        let mut v = opened(dir.path(), 20);
+        assert!(v.window.width < 0.01, "{:?}", v.window);
+        let Some(Ok(p)) = v.plane(20) else {
+            panic!("loaded")
+        };
+        let grey = render(&p, v.window, false);
+        let at = |x: usize, y: usize| grey[y * 64 + x];
+        assert_eq!(at(0, 0), 0, "air");
+        assert!((40..215).contains(&at(32, 12)), "body: {}", at(32, 12));
+        let page = v.page_json();
+        let text = page["window_text"][1].as_str().unwrap();
+        assert!(text.parse::<f64>().unwrap() > 0.0, "level {text}");
+        assert!(page["window_step"].as_f64().unwrap() < 1e-4);
+        // It can be set as finely.
+        let s = v
+            .op("window", &json!({"width": 0.002, "center": 0.001}))
+            .unwrap();
+        assert_eq!(s["window"]["width"], 0.002);
+    }
+
+    #[test]
+    fn pet_values_carry_the_files_unit() {
+        for (code, unit, note) in [
+            (Some("BQML"), "Bq/mL", "Values: Bq/mL, not SUV"),
+            (Some("GML"), "g/mL", "Values: SUV, g/mL"),
+            (None, "unit not stated", "Values: unit not stated"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            pet(dir.path(), 0.4, code);
+            let mut v = opened(dir.path(), 3);
+            let r = v.op("probe", &json!({"x": 32, "y": 12})).unwrap();
+            assert_eq!(r["unit"], unit);
+            assert_eq!(v.state_json()["unit_note"], note);
+        }
     }
 }

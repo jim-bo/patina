@@ -48,7 +48,7 @@ For a computer without internet access, copy that folder over and point
 | Scans | What it shows |
 |---|---|
 | Outline the anatomy on a CT | Outlines and volumes of the organs, how to check them, and what "≥" means |
-| A CT with a slice missing | Patina refuses the scan and says where the gap is |
+| A CT with a slice missing | Patina says where the gap is and refuses to outline the scan |
 
 The outlines in the first were made beforehand by the same model on the same
 scan, so the demo does not download the model.

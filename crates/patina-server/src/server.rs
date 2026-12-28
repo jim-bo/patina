@@ -181,6 +181,11 @@ pub const CSRF_HEADER: &str = "x-patina-csrf";
 /// tighten a PHI status). A client that sets it only limits itself.
 pub const AGENT_HEADER: &str = "x-patina-agent";
 
+/// Fingerprint of the stored detections bytes, sent on `GET .../detections`
+/// so browsers that request the compact `format=4` form still know the
+/// stored fingerprint for conditional Undo saves (#753).
+pub const FINGERPRINT_HEADER: &str = "x-patina-fingerprint";
+
 /// A project's contents, open for one person.
 pub(crate) struct Handle {
     /// The project's id.
@@ -3640,6 +3645,7 @@ pub(crate) async fn get_detections(
     let (_, _, h) = st.visible(&c.user, &p).await?;
     match h.store.load_detections(&p_id(&h), &s).await? {
         Some(data) if q.format == Some(4) => {
+            let fingerprint = patina_core::Detections::fingerprint(&data);
             let part = q.part.clone();
             let encode: fn(&patina_core::Detections) -> Vec<u8> = match part.as_deref() {
                 None | Some("") => patina_core::Detections::encode_compact,
@@ -3658,10 +3664,23 @@ pub(crate) async fn get_detections(
             .await
             .map_err(ApiError::internal)?
             .map_err(ApiError::internal)?;
-            Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
+            let mut resp =
+                ([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response();
+            if let Ok(v) = header::HeaderValue::from_str(&fingerprint) {
+                resp.headers_mut()
+                    .insert(header::HeaderName::from_static(FINGERPRINT_HEADER), v);
+            }
+            Ok(resp)
         }
         Some(data) => {
-            Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
+            let fingerprint = patina_core::Detections::fingerprint(&data);
+            let mut resp =
+                ([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response();
+            if let Ok(v) = header::HeaderValue::from_str(&fingerprint) {
+                resp.headers_mut()
+                    .insert(header::HeaderName::from_static(FINGERPRINT_HEADER), v);
+            }
+            Ok(resp)
         }
         // None yet is the usual case, not an error: browsers log every
         // 404 as one.
@@ -3677,9 +3696,9 @@ pub(crate) async fn get_detections(
     path = "/api/v1/projects/{p}/slides/{s}/detections",
     tag = "annotations",
     summary = "Replace a slide's detections: the app's own form, or GeoJSON as QuPath writes it",
-    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("color_by" = Option<String>, Query, description = "With GeoJSON: the measurement to colour them by"), ("min" = Option<f32>, Query, description = "The value at the dark end of that scale"), ("max" = Option<f32>, Query, description = "The value at its bright end")),
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("color_by" = Option<String>, Query, description = "With GeoJSON: the measurement to colour them by"), ("min" = Option<f32>, Query, description = "The value at the dark end of that scale"), ("max" = Option<f32>, Query, description = "The value at its bright end"), ("if_match" = Option<String>, Query, description = "Only replace detections whose fingerprint matches this (empty means none stored yet); returns 409 otherwise")),
     request_body(content((Vec<u8> = "application/octet-stream"), (Value = "application/geo+json")), description = "With `application/geo+json`, a FeatureCollection whose features are of `objectType` `cell`, `detection` or `tile`, with their `measurements`"),
-    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody), (status = 409, description = "The detections have changed since", body = ErrorBody))
 )]
 pub(crate) async fn set_detections(
     State(st): St,
@@ -3692,6 +3711,7 @@ pub(crate) async fn set_detections(
     let kind = headers.get(header::CONTENT_TYPE).map(|v| v.to_str());
     let geojson = matches!(kind, Some(Ok(k)) if k.starts_with("application/geo+json"));
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    check_detections_match(&h, &s, scale.if_match.as_deref()).await?;
     let body = if geojson {
         let _turn = turn_to_decode(body.len()).await;
         let read = tokio::task::spawn_blocking(move || from_geojson(&body, &scale));
@@ -3710,6 +3730,27 @@ pub(crate) async fn set_detections(
     )
     .await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Refuse a conditional detections save when another set is now stored (#753).
+async fn check_detections_match(
+    h: &Handle,
+    slide: &String,
+    expected: Option<&str>,
+) -> ApiResult<()> {
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    let stored = h.store.load_detections(&p_id(h), slide).await?;
+    let actual = stored.as_deref().map(patina_core::Detections::fingerprint);
+    let expected = (!expected.is_empty()).then_some(expected);
+    if actual.as_deref() != expected {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "the detections have changed since",
+        ));
+    }
+    Ok(())
 }
 
 /// Detections in the form they are kept in, from GeoJSON.
@@ -3996,15 +4037,17 @@ pub(crate) fn notes_author(
     path = "/api/v1/projects/{p}/slides/{s}/detections",
     tag = "annotations",
     summary = "Delete a slide's detections",
-    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
-    responses((status = 204, description = "Done"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("if_match" = Option<String>, Query, description = "Only delete detections whose fingerprint matches this (empty means none stored yet); returns 409 otherwise")),
+    responses((status = 204, description = "Done"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody), (status = 409, description = "The detections have changed since", body = ErrorBody))
 )]
 pub(crate) async fn delete_detections(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
+    Query(q): Query<IfMatchQuery>,
 ) -> ApiResult<StatusCode> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    check_detections_match(&h, &s, q.if_match.as_deref()).await?;
     h.store.save_detections(&p_id(&h), &s, None).await?;
     st.notify_changed(&p, &s, json!({ "what": "detections", "fingerprint": null }))
         .await;
@@ -4205,14 +4248,20 @@ pub(crate) async fn save_annotations(
     // What this person can't see stays as it is, whatever they send.
     let (seen, hidden) = sight.split(current.features);
     let sent = sight.sent(&seen, &hidden, b.features);
-    let (mut features, changes) = annotations::check_save(&access, &seen, sent, &db::now())
-        .map_err(|why| {
-            if why.starts_with("Cannot") || why.starts_with("You") {
-                ApiError::forbidden(why)
-            } else {
-                ApiError::bad(why)
-            }
-        })?;
+    let (mut features, changes) = annotations::check_save_with(
+        &access,
+        &seen,
+        sent,
+        &db::now(),
+        headers.contains_key(AGENT_HEADER),
+    )
+    .map_err(|why| {
+        if why.starts_with("Cannot") || why.starts_with("You") {
+            ApiError::forbidden(why)
+        } else {
+            ApiError::bad(why)
+        }
+    })?;
     // The count is of what the saver sees, who is told it in the history.
     let n = features["features"].as_array().map_or(0, Vec::len);
     if let Some(list) = features["features"].as_array_mut() {
@@ -4422,6 +4471,14 @@ pub(crate) struct ScaleQuery {
     color_by: Option<String>,
     min: Option<f32>,
     max: Option<f32>,
+    #[serde(default)]
+    if_match: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct IfMatchQuery {
+    #[serde(default)]
+    if_match: Option<String>,
 }
 
 #[derive(Deserialize)]
