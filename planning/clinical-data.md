@@ -6,6 +6,7 @@ simple statistics, beside their slides and scans.
 **Status, 2026-12-27:** all five steps are done, in the browser and the Mac
 app. No specialist has checked the shared fields.
 How it works today: [Patient and sample data](../docs/reference/clinical.md).
+What the survey of public studies found: [the design](designs/clinical-data.md).
 Protecting patient data is a plan of its own:
 [Ready for patient data](patient-data/README.md).
 

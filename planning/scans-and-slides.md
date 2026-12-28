@@ -6,6 +6,8 @@ sense of switching programs.
 **Status, 2026-12-26:** all three steps are done, in the browser.
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/5).
 How it works today: [the slice viewer](../docs/radiology.md).
+The designs behind it: [radiology](designs/radiology.md) and
+[outlines on scans](designs/scan-outlines.md).
 
 ## Steps
 

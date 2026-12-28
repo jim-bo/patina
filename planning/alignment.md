@@ -6,6 +6,7 @@ on, and pairs it cannot align are handled or refused.
 **Status, 2026-12-25:** partly done, nothing in progress.
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/1).
 How it works today: [Compare mode](../docs/compare.md).
+Why it is built this way: [the design](designs/registration.md).
 
 ## Why
 

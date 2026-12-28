@@ -8,6 +8,8 @@ service account, and nobody's private key on the server.
 **Status, 2026-12-25:** a plan only; nothing here is built. The owner asked for it to be
 written down after the desktop app learned to do this from one's own computer.
 
+The design behind it: [one compute layer](designs/compute.md).
+
 ## What works today
 
 | Where Patina runs | How jobs are submitted | Whose jobs they are |

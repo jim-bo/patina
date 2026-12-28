@@ -37,6 +37,16 @@ check and undo. [Adding a method](docs/new-methods.md) has the list. Go through 
 when you plan the work, and update its table in each pull request that adds to a
 method.
 
+## Finish a design in git
+
+A design, plan or report made for this project (a document, a mock-up, a review)
+is not finished until it is in [planning/designs](planning/designs/README.md): a
+short page with the reasons and decisions, or a row that links to where they are
+in the repository. The pull request that starts the work adds it. One that
+builds, changes or drops a design updates its status, and moves an expired one,
+replaced or no longer true, to `planning/designs/archive/`. Leave private ones out,
+and tell the owner which.
+
 ## Use the words of pathology and radiology
 
 Text about tissue or scans has to read right to a pathologist or a radiologist:
