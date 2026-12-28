@@ -215,6 +215,12 @@ Over a network the slices next to the one shown come first, then every
 eighth, then the rest. Until a slice arrives the nearest loaded one is
 shown, with a note saying which ("Loading slice 60, showing 57").
 
+The files of a public IDC series are in no order, so the start of each has to be
+read before you can move through the slices, which takes seconds for a few
+hundred. In a series of more than 48 images, 15 of them are read first and the
+one nearest the middle is shown at once, with the note "One slice from near the
+middle, loading the rest". A link to one slice (`&slice=N`) waits for that slice.
+
 **Window** presets for CT are the OHIF ones: Soft tissue (W 400, L 40), Lung
 (1500, −600), Liver (150, 90), Bone (2500, 480) and Brain (80, 40). **Default**
 is the window stored in the file and **Auto** spans the 1st to 99th percentile

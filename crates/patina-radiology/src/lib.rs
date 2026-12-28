@@ -41,7 +41,7 @@ pub use seg::Segmentation;
 #[cfg(not(target_arch = "wasm32"))]
 pub use source::DiskSource;
 pub use source::{
-    Found, SeriesSource, Stored, header_from_json, headers_from_json, series_from_json,
+    Early, Found, SeriesSource, Stored, header_from_json, headers_from_json, series_from_json,
 };
 
 /// What can go wrong reading a series.

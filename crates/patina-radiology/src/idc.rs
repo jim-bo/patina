@@ -13,7 +13,10 @@
 //! HTTP/2: a browser fetches many slices at once there, against six at a
 //! time from S3.
 //!
-//! Reading every header takes a few seconds, so a site can keep the
+//! Reading every header of a long series takes seconds, and the files' names
+//! say nothing of their order. [`SeriesSource::find_showing`] therefore reads
+//! a few headers first and gives the slice among them nearest the middle to
+//! show while it reads the rest. A site can also keep the
 //! headers of the series it links to in a small file beside its pages
 //! ([`IdcSource::with_index`], made by `examples/idc_index.rs`). It holds
 //! where slices sit, not images or anything about the patient, and
@@ -25,8 +28,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use crate::{
-    Error, Found, Result, Series, SeriesSource, SliceHeader, SlicePixels, header_from_part10,
-    series_from_headers,
+    Early, Error, Found, Result, Series, SeriesSource, SliceHeader, SlicePixels, decode_pixels,
+    header_from_part10, series_from_headers,
 };
 
 /// IDC's public bucket on Google Cloud Storage.
@@ -45,6 +48,10 @@ const HEADER_BYTES: u64 = 8 * 1024;
 
 /// Requests in flight at once while reading headers.
 const PARALLEL: usize = 48;
+
+/// How many headers, spread over the files, are read to find a slice near the
+/// middle. The files are in no order, so with fewer it is often far from it.
+const SAMPLES: usize = 15;
 
 /// The most images one series may have.
 const MAX_IMAGES: usize = 5_000;
@@ -67,6 +74,9 @@ pub trait Fetch {
 type SharedFetch = Arc<dyn Fetch>;
 #[cfg(not(target_arch = "wasm32"))]
 type SharedFetch = Arc<dyn Fetch + Send + Sync>;
+
+/// Takes the slice to show early.
+type Show<'a> = &'a (dyn Fn(Early) + Send + Sync);
 
 /// One series in IDC's public bucket.
 pub struct IdcSource {
@@ -137,13 +147,47 @@ impl IdcSource {
 
     /// Every image's header, read from the bucket.
     pub async fn headers(&self) -> Result<Vec<SliceHeader>> {
-        let urls: Vec<String> = self
+        self.headers_showing(None).await
+    }
+
+    async fn headers_showing(&self, early: Option<Show<'_>>) -> Result<Vec<SliceHeader>> {
+        let mut urls: Vec<String> = self
             .files()
             .await?
             .into_iter()
             .map(|k| format!("{}/{k}", self.bucket))
             .collect();
-        let heads = self.fetch.heads(&urls, HEADER_BYTES).await;
+        // Fewer are all asked for at once: nothing to show sooner.
+        let Some(show) = early.filter(|_| urls.len() > PARALLEL) else {
+            return self.heads(&urls).await;
+        };
+        let n = urls.len();
+        let mut i = 0;
+        let (sample, rest): (Vec<_>, Vec<_>) = urls.drain(..).partition(|_| {
+            i += 1;
+            // Whether a sample falls on this file.
+            i * SAMPLES / n > (i - 1) * SAMPLES / n
+        });
+        let mut headers = self.heads(&sample).await?;
+        // The slice is asked for first, then the headers beside it.
+        let (_, rest) = futures_util::future::join(
+            async {
+                match self.near_middle(headers.clone()).await {
+                    Ok(slice) => show(slice),
+                    // The series may still open; if not, that says why.
+                    Err(e) => log::warn!("no slice to show early: {e}"),
+                }
+            },
+            self.heads(&rest),
+        )
+        .await;
+        headers.extend(rest?);
+        Ok(headers)
+    }
+
+    /// The headers of the images at `urls`.
+    async fn heads(&self, urls: &[String]) -> Result<Vec<SliceHeader>> {
+        let heads = self.fetch.heads(urls, HEADER_BYTES).await;
         let mut headers = Vec::with_capacity(urls.len());
         for (url, head) in urls.iter().zip(heads) {
             // A missing slice would look like anatomy that is not there,
@@ -151,6 +195,47 @@ impl IdcSource {
             headers.push(self.header(url, head).await?);
         }
         Ok(headers)
+    }
+
+    /// Of the slices with these headers, the one nearest the middle of their
+    /// extent.
+    async fn near_middle(&self, headers: Vec<SliceHeader>) -> Result<Early> {
+        let series = series_from_headers(headers).into_iter().next();
+        let series = series.ok_or_else(|| Error::NoImages(PathBuf::from(&self.folder)))?;
+        let at = |k: usize| series.slices[k].location;
+        let last = series.slices.len() - 1;
+        let index = match (at(0), at(last)) {
+            (Some(a), Some(b)) => {
+                let off = |k: &usize| at(*k).map_or(f64::MAX, |x| (x - (a + b) / 2.0).abs());
+                (0..=last).min_by(|j, k| off(j).total_cmp(&off(k)))
+            }
+            _ => None,
+        }
+        .unwrap_or(last / 2);
+        let plane = decode_pixels(&series, index, self.pixels(&series, index).await?)?;
+        Ok(Early {
+            series,
+            index,
+            plane,
+        })
+    }
+
+    async fn found(&self, early: Option<Show<'_>>) -> Result<Found> {
+        if !is_uuid(&self.folder) {
+            return Err(self.error("not a CRDC series UUID"));
+        }
+        let headers = match self.indexed().await {
+            Some(h) => h,
+            None => self.headers_showing(early).await?,
+        };
+        let series = series_from_headers(headers);
+        if series.is_empty() {
+            return Err(Error::NoImages(PathBuf::from(&self.folder)));
+        }
+        Ok(Found {
+            series,
+            outlines: Vec::new(),
+        })
     }
 
     /// The whole of a series that is one file, as masks are.
@@ -232,21 +317,11 @@ impl SeriesSource for IdcSource {
     }
 
     async fn find(&self) -> Result<Found> {
-        if !is_uuid(&self.folder) {
-            return Err(self.error("not a CRDC series UUID"));
-        }
-        let headers = match self.indexed().await {
-            Some(h) => h,
-            None => self.headers().await?,
-        };
-        let series = series_from_headers(headers);
-        if series.is_empty() {
-            return Err(Error::NoImages(PathBuf::from(&self.folder)));
-        }
-        Ok(Found {
-            series,
-            outlines: Vec::new(),
-        })
+        self.found(None).await
+    }
+
+    async fn find_showing(&self, early: Show<'_>) -> Result<Found> {
+        self.found(Some(early)).await
     }
 
     async fn pixels(&self, series: &Series, index: usize) -> Result<SlicePixels> {

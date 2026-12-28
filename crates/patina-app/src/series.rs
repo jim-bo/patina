@@ -17,7 +17,10 @@
 //! around it. Over a network the slices beside the one shown are followed
 //! by every eighth, before the gaps are filled: a scroll faster than the
 //! connection then shows a slice close to the one it is on, marked as
-//! another slice, until that one arrives. Decoded slices are kept up to a memory budget (smaller in the
+//! another slice, until that one arrives. A source that takes long to list
+//! a series may give one slice before that ([`Early`]): it is shown, marked
+//! as one from near the middle, until there is a series to scroll through.
+//! Decoded slices are kept up to a memory budget (smaller in the
 //! browser); the farthest from the one shown go first. Each command is in
 //! [`SeriesCommands`] so scripts and agents (over MCP) drive the same view.
 
@@ -30,7 +33,7 @@ use patina_api::{Command, CommandResult, Extension, Menu, Registry, Value, Viewe
 use crate::series_marks::{Marks, Shape};
 use crate::series_outlines::Outlines;
 use patina_radiology::{
-    Found, Plane, Series, SeriesSource, Window, decode_pixels, presets, render,
+    Early, Found, Plane, Series, SeriesSource, Window, decode_pixels, presets, render,
 };
 
 /// Over a network, every this many slices load before those between them.
@@ -202,6 +205,8 @@ pub struct PendingSeries {
     source: Source,
     start: Option<usize>,
     result: Arc<Mutex<Option<Listed>>>,
+    early: Arc<Mutex<Option<Early>>>,
+    picture: Option<(Series, egui::TextureHandle)>,
 }
 
 /// What opening a source gives: the view, or a listing on its way.
@@ -214,8 +219,121 @@ impl PendingSeries {
     /// The view, once the listing is here.
     pub fn poll(&self, ctx: &egui::Context) -> Option<Result<SeriesView, String>> {
         let r = self.result.lock().ok()?.take()?;
-        Some(r.and_then(|all| SeriesView::from_listed(self.source.clone(), all, self.start, ctx)))
+        let early = self.early.lock().ok().and_then(|mut e| e.take());
+        let source = self.source.clone();
+        Some(r.and_then(|all| SeriesView::from_listed(source, all, early, self.start, ctx)))
     }
+
+    /// Whether there is a slice to show while the rest is listed.
+    pub fn has_slice(&self) -> bool {
+        self.early.lock().is_ok_and(|e| e.is_some())
+    }
+
+    /// Draw that slice where the series will be, inside `insets` as
+    /// [`SeriesView::insets`] has them. Whether there was one.
+    pub fn ui(&mut self, ui: &egui::Ui, insets: [f32; 4]) -> bool {
+        if self.picture.is_none() {
+            let Some((series, plane)) = self
+                .early
+                .lock()
+                .ok()
+                .and_then(|e| e.as_ref().map(|e| (e.series.clone(), e.plane.clone())))
+            else {
+                return false;
+            };
+            let window = series
+                .default_window()
+                .unwrap_or_else(|| plane.auto_window());
+            let img = grey_image(&plane, window, series.inverted);
+            let t = ui
+                .ctx()
+                .load_texture("series-early", img, egui::TextureOptions::LINEAR);
+            self.picture = Some((series, t));
+        }
+        let Some((series, picture)) = &self.picture else {
+            return false;
+        };
+        let full = ui.available_rect_before_wrap();
+        let (view, clear) = areas(full, insets);
+        let painter = ui.painter_at(full);
+        painter.rect_filled(full, 0.0, Color32::BLACK);
+        painter.with_clip_rect(view).image(
+            picture.id(),
+            fit(series, clear, 1.0, Vec2::ZERO),
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        say_which(
+            &painter,
+            clear,
+            "One slice from near the middle, loading the rest",
+        );
+        not_for_diagnosis(&painter, clear);
+        true
+    }
+}
+
+/// `plane` as it is drawn.
+fn grey_image(plane: &Plane, window: Window, invert: bool) -> egui::ColorImage {
+    let size = [plane.width as usize, plane.height as usize];
+    egui::ColorImage::from_gray(size, &render(plane, window, invert))
+}
+
+/// The width of the scrollbar beside the image.
+const BAR: f32 = 14.0;
+
+/// Of a view's rectangle, the part beside the scrollbar, and the part of
+/// that which no page control covers.
+fn areas(full: Rect, [l, t, r, b]: [f32; 4]) -> (Rect, Rect) {
+    let view = Rect::from_min_max(full.min, Pos2::new(full.max.x - BAR, full.max.y));
+    let clear = Rect::from_min_max(view.min + Vec2::new(l, t), view.max - Vec2::new(r, b));
+    if clear.width() > 50.0 && clear.height() > 50.0 {
+        (view, clear)
+    } else {
+        (view, view)
+    }
+}
+
+/// Where the images of `s` go in `view`.
+fn fit(s: &Series, view: Rect, zoom: f32, pan: Vec2) -> Rect {
+    let w = s.cols as f32 * s.pixel_aspect() as f32;
+    let h = s.rows as f32;
+    let fit = (view.width() / w).min(view.height() / h);
+    Rect::from_center_size(view.center() + pan, Vec2::new(w, h) * fit * zoom)
+}
+
+/// Said on every picture of a scan, inside `view`.
+fn not_for_diagnosis(painter: &egui::Painter, view: Rect) {
+    let pad = 8.0;
+    let (at, align) = if view.width() < 560.0 {
+        (
+            view.center_top() + Vec2::new(0.0, pad + 40.0),
+            egui::Align2::CENTER_TOP,
+        )
+    } else {
+        (
+            view.center_bottom() - Vec2::new(0.0, pad),
+            egui::Align2::CENTER_BOTTOM,
+        )
+    };
+    painter.text(
+        at,
+        align,
+        "Research use only, not for diagnosis",
+        egui::FontId::proportional(11.0),
+        Color32::from_gray(140),
+    );
+}
+
+/// Say over the picture that it is of another slice than the one asked for.
+fn say_which(painter: &egui::Painter, clear: Rect, text: &str) {
+    // Below the corner text, which leaves no room beside it on a phone.
+    let at = clear.center_top() + Vec2::new(0.0, 84.0);
+    let font = egui::FontId::proportional(14.0);
+    let g = painter.layout_no_wrap(text.to_owned(), font, Color32::from_rgb(255, 214, 120));
+    let r = Rect::from_center_size(at + Vec2::new(0.0, 6.0), g.size() + Vec2::new(16.0, 8.0));
+    painter.rect_filled(r, 6.0, Color32::from_black_alpha(200));
+    painter.galley(r.min + Vec2::new(8.0, 4.0), g, Color32::WHITE);
 }
 
 fn finish_listing(mut f: Listing, slot: Arc<Mutex<Option<Listed>>>, ctx: egui::Context) {
@@ -315,6 +433,18 @@ impl Loaded {
             Slot::Done(Ok(p)) => Some((i, p.clone())),
             _ => None,
         })
+    }
+
+    /// Keep a slice that was read before the series was listed, if it is one
+    /// of `series`.
+    fn keep_early(&self, series: &Series, early: Early) {
+        let key = &early.series.slices[early.index].key;
+        let k = (series.slices.iter()).position(|s| s.key == *key);
+        if let Some(k) = k
+            && (early.plane.width, early.plane.height) == (series.cols, series.rows)
+        {
+            self.put(k, Ok(Arc::new(early.plane)));
+        }
     }
 
     fn put(&self, k: usize, r: Result<Arc<Plane>, String>) {
@@ -455,6 +585,8 @@ pub struct SeriesView {
     pub features: crate::features::Kept,
     loaded: Arc<Loaded>,
     texture: Option<(usize, Window, bool, egui::TextureHandle)>,
+    /// The Auto window is still to be worked out from the slice asked for.
+    auto_due: bool,
     scroll: f32,
     /// Cursor position in image pixels and its value, while hovering.
     hover: Option<(u32, u32, f32)>,
@@ -502,7 +634,7 @@ impl SeriesView {
             path: path.to_path_buf(),
         });
         let all = pollster::block_on(source.find()).map_err(|e| e.to_string())?;
-        Self::from_listed(source, all, None, ctx)
+        Self::from_listed(source, all, None, None, ctx)
     }
 
     /// List the series `source` offers and start loading the first. A
@@ -516,12 +648,29 @@ impl SeriesView {
         ctx: &egui::Context,
     ) -> Result<Opened, String> {
         let src = source.clone();
-        let mut f: Listing = Box::pin(async move { src.find().await.map_err(|e| e.to_string()) });
+        let early = Arc::new(Mutex::new(None));
+        let (slot, repaint) = (early.clone(), ctx.clone());
+        let mut f: Listing = Box::pin(async move {
+            let show = move |slice: Early| {
+                if let Ok(mut s) = slot.lock() {
+                    *s = Some(slice);
+                }
+                repaint.request_repaint();
+            };
+            let found = match start {
+                None => src.find_showing(&show).await,
+                // Another slice first would only be in the way.
+                Some(_) => src.find().await,
+            };
+            found.map_err(|e| e.to_string())
+        });
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         match f.as_mut().poll(&mut cx) {
-            std::task::Poll::Ready(r) => Ok(Opened::Ready(Box::new(Self::from_listed(
-                source, r?, start, ctx,
-            )?))),
+            std::task::Poll::Ready(r) => {
+                let early = early.lock().ok().and_then(|mut e| e.take());
+                let view = Self::from_listed(source, r?, early, start, ctx)?;
+                Ok(Opened::Ready(Box::new(view)))
+            }
             std::task::Poll::Pending => {
                 let result = Arc::new(Mutex::new(None));
                 finish_listing(f, result.clone(), ctx.clone());
@@ -530,15 +679,19 @@ impl SeriesView {
                     source,
                     start,
                     result,
+                    early,
+                    picture: None,
                 }))
             }
         }
     }
 
-    /// The view of series already listed, loading the first.
+    /// The view of series already listed, loading the first. `early` is the
+    /// slice shown while they were.
     pub fn from_listed(
         source: Source,
         found: Found,
+        early: Option<Early>,
         start: Option<usize>,
         ctx: &egui::Context,
     ) -> Result<Self, String> {
@@ -549,6 +702,9 @@ impl SeriesView {
         let n = series.slices.len();
         let index = start.map_or(n / 2, |k| k.min(n.saturating_sub(1)));
         let loaded = Arc::new(Loaded::new(&series, index, loaders(&source)));
+        if let Some(early) = early {
+            loaded.keep_early(&series, early);
+        }
         loaded.pump(&source, &series, ctx);
         let outlines = Outlines::stored(&source, found.outlines, ctx);
         let mut v = Self {
@@ -573,6 +729,7 @@ impl SeriesView {
             features: Default::default(),
             loaded,
             texture: None,
+            auto_due: false,
             scroll: 0.0,
             hover: None,
             canvas: Rect::NOTHING,
@@ -638,6 +795,7 @@ impl SeriesView {
                 // No window in the file and no presets (MR, PET): work one
                 // out from the first slice that decodes.
                 self.preset = Some("Auto".to_owned());
+                self.auto_due = true;
             }
         }
     }
@@ -749,12 +907,7 @@ impl SeriesView {
 
     /// The image rectangle on screen inside `view`, with zoom and pan.
     fn image_rect(&self, view: Rect) -> Rect {
-        let s = self.series();
-        let w = s.cols as f32 * s.pixel_aspect() as f32;
-        let h = s.rows as f32;
-        let fit = (view.width() / w).min(view.height() / h);
-        let size = Vec2::new(w, h) * fit * self.zoom;
-        Rect::from_center_size(view.center() + self.pan, size)
+        fit(self.series(), view, self.zoom, self.pan)
     }
 
     fn to_pixel(&self, img: Rect, p: Pos2) -> Option<(u32, u32)> {
@@ -1213,12 +1366,16 @@ impl SeriesView {
         let (k, plane) = match self.plane(self.index) {
             Some(Ok(p)) => (self.index, p),
             Some(Err(_)) => return None,
-            // The first slice sets the Auto window: wait for the one asked for.
-            None if self.texture.is_none() && self.preset.as_deref() == Some("Auto") => {
-                return None;
-            }
             None => self.loaded.nearest_done(self.index)?,
         };
+        // A slice standing in gets a window of its own until the one asked
+        // for sets it.
+        if self.auto_due {
+            if self.preset.as_deref() == Some("Auto") {
+                self.window = plane.auto_window();
+            }
+            self.auto_due = k != self.index;
+        }
         if let Some((shown, w, inv, t)) = &self.texture
             && *shown == k
             && *w == self.window
@@ -1226,11 +1383,7 @@ impl SeriesView {
         {
             return Some(t.id());
         }
-        if self.preset.as_deref() == Some("Auto") && self.texture.is_none() {
-            self.window = plane.auto_window();
-        }
-        let grey = render(&plane, self.window, self.invert);
-        let img = egui::ColorImage::from_gray([plane.width as usize, plane.height as usize], &grey);
+        let img = grey_image(&plane, self.window, self.invert);
         let opts = egui::TextureOptions::LINEAR;
         match &mut self.texture {
             Some((shown, w, inv, t)) => {
@@ -1255,17 +1408,9 @@ impl SeriesView {
 
     fn canvas_ui(&mut self, ui: &mut egui::Ui) {
         let full = ui.available_rect_before_wrap();
-        let bar_w = 14.0;
-        let view = Rect::from_min_max(full.min, Pos2::new(full.max.x - bar_w, full.max.y));
-        // The part no page control covers: the image fits there, and the
-        // corner text and scrollbar stay inside it.
-        let [l, t, r, b] = self.insets;
-        let clear = Rect::from_min_max(view.min + Vec2::new(l, t), view.max - Vec2::new(r, b));
-        let clear = if clear.width() > 50.0 && clear.height() > 50.0 {
-            clear
-        } else {
-            view
-        };
+        // The image fits in `clear`, and the corner text and scrollbar stay
+        // inside it.
+        let (view, clear) = areas(full, self.insets);
         let bar = Rect::from_min_max(
             Pos2::new(view.max.x, clear.min.y),
             Pos2::new(full.max.x, clear.max.y),
@@ -1416,14 +1561,7 @@ impl SeriesView {
         // Whatever the corner text says, another slice's picture is marked.
         if let Some(k) = self.stand_in().filter(|_| tex.is_some()) {
             let text = format!("Loading slice {}, showing {}", self.index + 1, k + 1);
-            // Below the corner text, which leaves no room beside it on a phone.
-            let at = clear.center_top() + Vec2::new(0.0, 84.0);
-            let font = egui::FontId::proportional(14.0);
-            let g = painter.layout_no_wrap(text, font, Color32::from_rgb(255, 214, 120));
-            let r =
-                Rect::from_center_size(at + Vec2::new(0.0, 6.0), g.size() + Vec2::new(16.0, 8.0));
-            painter.rect_filled(r, 6.0, Color32::from_black_alpha(200));
-            painter.galley(r.min + Vec2::new(8.0, 4.0), g, Color32::WHITE);
+            say_which(&painter, clear, &text);
         }
         if self.overlay {
             self.corner_text(&painter, clear, tex.is_none());
@@ -1559,24 +1697,7 @@ impl SeriesView {
 
         // Under the top corner text on a narrow view, where the bottom
         // corners leave no room between them.
-        let (at, align) = if view.width() < 560.0 {
-            (
-                view.center_top() + Vec2::new(0.0, pad + 40.0),
-                egui::Align2::CENTER_TOP,
-            )
-        } else {
-            (
-                view.center_bottom() - Vec2::new(0.0, pad),
-                egui::Align2::CENTER_BOTTOM,
-            )
-        };
-        painter.text(
-            at,
-            align,
-            "Research use only, not for diagnosis",
-            egui::FontId::proportional(11.0),
-            Color32::from_gray(140),
-        );
+        not_for_diagnosis(painter, view);
 
         if waiting {
             let msg = match self.failed() {
@@ -2021,6 +2142,86 @@ mod tests {
             height: s.rows,
             values: patina_radiology::Values::I16(vec![0; (s.cols * s.rows) as usize]),
         }
+    }
+
+    /// Gives slice 7 early, then the whole series the next time it is asked.
+    struct Slow(Series);
+
+    #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+    #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+    impl SeriesSource for Slow {
+        fn name(&self) -> String {
+            "slow".into()
+        }
+        async fn find(&self) -> patina_radiology::Result<Found> {
+            Ok(Found {
+                series: vec![self.0.clone()],
+                outlines: Vec::new(),
+            })
+        }
+        async fn find_showing(
+            &self,
+            early: &(dyn Fn(Early) + Send + Sync),
+        ) -> patina_radiology::Result<Found> {
+            let mut series = self.0.clone();
+            series.slices = series.slices.split_off(6);
+            early(Early {
+                series,
+                index: 1,
+                plane: decode_pixels_for_test(&self.0),
+            });
+            let mut asked = false;
+            std::future::poll_fn(|cx| {
+                cx.waker().wake_by_ref();
+                match std::mem::replace(&mut asked, true) {
+                    true => std::task::Poll::Ready(()),
+                    false => std::task::Poll::Pending,
+                }
+            })
+            .await;
+            self.find().await
+        }
+        async fn pixels(
+            &self,
+            _: &Series,
+            k: usize,
+        ) -> patina_radiology::Result<patina_radiology::SlicePixels> {
+            Err(patina_radiology::Error::Unsupported(format!("slice {k}")))
+        }
+    }
+
+    #[test]
+    fn a_slice_read_early_is_shown_and_then_stands_in() {
+        let ctx = egui::Context::default();
+        let source: Source = Arc::new(Slow(series(10)));
+        let opened = SeriesView::open_source(source.clone(), None, &ctx).unwrap();
+        let Opened::Pending(mut p) = opened else {
+            panic!("the listing takes a while");
+        };
+        assert!(p.has_slice());
+        let mut drawn = false;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            drawn = p.ui(ui, [0.0; 4]);
+        });
+        out.textures_delta.clear();
+        assert!(drawn);
+        let view = (0..500)
+            .find_map(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                p.poll(&ctx)
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!((view.len(), view.index), (10, 5), "opens in the middle");
+        assert_eq!(view.loaded.nearest_done(5).map(|n| n.0), Some(7));
+
+        // A link to a slice waits for that slice.
+        let opened = SeriesView::open_source(source, Some(2), &ctx).unwrap();
+        let Opened::Ready(view) = opened else {
+            panic!("nothing shown first");
+        };
+        assert_eq!(view.index, 2);
+        assert!(view.loaded.nearest_done(2).is_none());
     }
 
     #[test]

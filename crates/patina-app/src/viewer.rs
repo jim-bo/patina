@@ -9800,7 +9800,12 @@ impl ViewerApp {
     /// The radiology slice viewer, in place of the slide canvas or in its
     /// part of it.
     fn series_screen(&mut self, ui: &mut egui::Ui) {
-        if let Some(p) = &self.state.series_pending {
+        let insets = if self.options.shell {
+            self.state.insets.map(|x| x as f32)
+        } else {
+            [0.0; 4]
+        };
+        if let Some(p) = &mut self.state.series_pending {
             match p.poll(ui.ctx()) {
                 Some(Ok(view)) => self.state.show_series(view),
                 Some(Err(e)) => {
@@ -9809,9 +9814,11 @@ impl ViewerApp {
                     self.state.series_pending = None;
                 }
                 None => {
-                    egui::CentralPanel::default().show(ui, |ui| {
-                        ui.centered_and_justified(|ui| ui.label("Loading series…"));
-                    });
+                    if !p.ui(ui, insets) {
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            ui.centered_and_justified(|ui| ui.label("Loading series…"));
+                        });
+                    }
                     self.idle_frames = 0;
                     return;
                 }
@@ -9819,12 +9826,11 @@ impl ViewerApp {
         }
         // In shell mode the page draws the series' controls, floating over
         // the canvas's edges (`view.insets`).
-        let insets = self.state.insets.map(|x| x as f32);
         if let Some(v) = &mut self.state.series {
             v.toolbar = !self.options.shell;
             v.keys_on_hover =
                 self.state.series_show == crate::series::Show::Beside && self.state.slide.is_some();
-            v.insets = if self.options.shell { insets } else { [0.0; 4] };
+            v.insets = insets;
         }
         // Keep the scan and its list clear of a guided demo's card.
         #[cfg(not(target_arch = "wasm32"))]
@@ -9983,7 +9989,11 @@ impl ViewerApp {
                 };
                 Some(j)
             }
-            (None, Some(p)) => Some(serde_json::json!({ "opening": p.name })),
+            (None, Some(p)) => Some(serde_json::json!({
+                "opening": p.name,
+                // One slice of it is on screen already.
+                "one_slice": p.has_slice(),
+            })),
             _ => None,
         };
         let text = serde_json::json!({
