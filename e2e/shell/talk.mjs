@@ -91,7 +91,27 @@ try {
   const notes = (p) => p.locator(".notes");
 
   // ---- a note that mentions someone ----
+  // The viewer comes late, while something is typed: it leaves the cursor.
+  let bring;
+  const late = new Promise((r) => (bring = r));
+  await ann.page.route(/\.wasm/, async (r) => (await late, r.continue()));
   await ann.open(at);
+  const find = ann.page.getByRole("button", { name: "Find anything" });
+  await find.click();
+  const search = ann.page.getByRole("dialog").locator("input").first();
+  await search.waitFor();
+  await ann.page.evaluate(() => {
+    window.left = 0;
+    document.activeElement.addEventListener("blur", () => window.left++);
+  });
+  await search.pressSequentially("kid");
+  bring();
+  await ann.page.waitForFunction(() => window.patina?.page?.()?.slide, null, { timeout: 60000 });
+  await search.pressSequentially("ney");
+  assert.deepEqual([await search.inputValue(), await ann.page.evaluate(() => window.left)], ["kidney", 0]);
+  await ann.page.keyboard.press("Escape");
+  step("the viewer leaves the cursor where someone is typing (#730)");
+
   await ann.page.getByRole("button", { name: "Review", exact: true }).click();
   const write = ann.page.getByRole("textbox", { name: "Write a note" });
   await write.click();
