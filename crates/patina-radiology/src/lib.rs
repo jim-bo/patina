@@ -114,6 +114,16 @@ pub fn presets(modality: &str) -> &'static [(&'static str, Window)] {
     }
 }
 
+/// Slices whose distances differ by more than this share are not even: a
+/// slice is missing, or the scan was made in parts.
+pub(crate) const UNEVEN: f64 = 0.1;
+
+/// A distance in mm without needless zeros: 10, 2.5, 0.63.
+fn mm(v: f64) -> String {
+    let s = format!("{v:.2}");
+    s.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
 /// One slice of a [`Series`]: where its pixels are and where it sits.
 #[derive(Debug, Clone, Serialize)]
 pub struct Slice {
@@ -166,6 +176,9 @@ pub struct Series {
     pub bits_allocated: u16,
     pub bits_stored: u16,
     pub signed: bool,
+    /// The files' code for what PET values are in (Units), such as `BQML`;
+    /// empty if they don't say.
+    pub units: String,
     /// Frames in the first file; above 1 is a multi-frame (enhanced)
     /// object, of which only the first frame decodes yet.
     pub frames: u32,
@@ -191,6 +204,118 @@ impl Series {
     /// square without it.
     pub fn pixel_aspect(&self) -> f64 {
         self.pixel_spacing.map_or(1.0, |[row, col]| col / row)
+    }
+
+    /// Neighbouring slices that are not as far apart as the others: the
+    /// first of the two, from 0, and the distance in mm. Empty where the
+    /// files don't say where the slices are.
+    pub fn uneven(&self) -> Vec<(usize, f64)> {
+        let Some(usual) = self.slice_spacing else {
+            return Vec::new();
+        };
+        let pairs = self.slices.windows(2).enumerate();
+        pairs
+            .filter_map(|(k, s)| Some((k, s[1].location? - s[0].location?)))
+            .filter(|(_, d)| (d - usual).abs() > usual * UNEVEN)
+            .collect()
+    }
+
+    /// What a reader has to know about slices that are missing or unevenly
+    /// spaced, naming them as they are counted on screen, from 1.
+    pub fn spacing_note(&self) -> Option<String> {
+        const NAMED: usize = 3;
+        let uneven = self.uneven();
+        let usual = self.slice_spacing?;
+        let (first, _) = *uneven.first()?;
+        let pair = |k: usize| format!("{} and {}", k + 1, k + 2);
+        if uneven.iter().all(|(_, d)| *d < 0.01) {
+            return Some(format!(
+                "Some slices lie at the same place, the first of them {}. The series may hold \
+                 more than one scan.",
+                pair(first)
+            ));
+        }
+        let wide = uneven.iter().all(|(_, d)| *d > usual);
+        Some(match uneven.as_slice() {
+            [(k, d)] => {
+                let why = if wide { " A slice may be missing." } else { "" };
+                let (d, usual) = (mm(*d), mm(usual));
+                format!(
+                    "Slices {} are {d} mm apart, the others {usual} mm.{why}",
+                    pair(*k)
+                )
+            }
+            some if wide && some.len() <= NAMED => {
+                let all: Vec<String> = some
+                    .iter()
+                    .map(|(k, d)| format!("{} ({} mm)", pair(*k), mm(*d)))
+                    .collect();
+                format!(
+                    "Slices {} are further apart than the others ({} mm). Slices may be missing.",
+                    all.join(", "),
+                    mm(usual)
+                )
+            }
+            many => {
+                let least = many.iter().map(|g| g.1).fold(usual, f64::min);
+                let most = many.iter().map(|g| g.1).fold(usual, f64::max);
+                format!(
+                    "Slices are unevenly spaced, {} to {} mm apart. The first uneven ones are {}.",
+                    mm(least),
+                    mm(most),
+                    pair(first)
+                )
+            }
+        })
+    }
+
+    /// Whether values may lie between whole numbers, as PET's do.
+    pub fn fractional(&self) -> bool {
+        let part = |s: &Slice| s.slope.fract() != 0.0 || s.intercept.fract() != 0.0;
+        self.slices.iter().any(part)
+    }
+
+    /// What a value on it is in: HU on CT, what the files say on PET. None
+    /// if nothing says.
+    pub fn unit(&self) -> Option<&str> {
+        // The codes of DICOM PS3.3 C.8.9.1.1.3.
+        Some(match (self.modality.as_str(), self.units.as_str()) {
+            ("CT", _) => "HU",
+            (_, "") => return None,
+            (_, "BQML") => "Bq/mL",
+            (_, "CNTS") => "counts",
+            (_, "CPS") => "counts/s",
+            (_, "PROPCNTS") => "proportional to counts",
+            (_, "PROPCPS") => "proportional to counts/s",
+            (_, "GML") => "g/mL",
+            (_, "CM2ML") => "cm²/mL",
+            (_, "CM2") => "cm²",
+            (_, "PCNT") => "%",
+            (_, "1CM") => "1/cm",
+            (_, "MLG") => "mL/g",
+            (_, "MLML") => "mL/mL",
+            (_, "MLMING") => "mL/min/g",
+            (_, "MLMINML") => "mL/min/mL",
+            (_, "MGMINML") => "mg/min/mL",
+            (_, "UMOLML") => "µmol/mL",
+            (_, "UMOLMINML") => "µmol/min/mL",
+            (_, "STDDEV") => "standard deviations",
+            (_, "NONE") => "no unit",
+            (_, other) => other,
+        })
+    }
+
+    /// Said over a PET scan, whose values are easily taken for SUVs.
+    pub fn unit_note(&self) -> Option<String> {
+        if self.modality != "PT" {
+            return None;
+        }
+        Some(match (self.units.as_str(), self.unit()) {
+            // An SUV by body weight or by body surface.
+            ("GML" | "CM2ML", Some(u)) => format!("Values: SUV, {u}"),
+            (_, Some(u)) => format!("Values: {u}, not SUV"),
+            (_, None) => "Values: unit not stated".to_owned(),
+        })
     }
 
     /// A short name for lists and the window title.
@@ -249,32 +374,86 @@ impl Plane {
         })
     }
 
+    /// About `most` of its values, spread over the slice; all if it has no
+    /// more than that.
+    pub fn sample(&self, most: usize) -> Vec<f32> {
+        let n = self.width as usize * self.height as usize;
+        let mut step = n.div_ceil(most.max(1)).max(1);
+        // Not the same few columns on every row.
+        while step > 1 && gcd(step, self.width as usize) > 1 {
+            step += 1;
+        }
+        match &self.values {
+            Values::I16(v) => v.iter().step_by(step).map(|&x| f32::from(x)).collect(),
+            Values::F32(v) => v.iter().step_by(step).copied().collect(),
+        }
+    }
+
     /// Values at the `lo` and `hi` fractions of the sorted pixels (such as
     /// 0.01 and 0.99), for a window when the file has none.
     pub fn percentiles(&self, lo: f64, hi: f64) -> (f32, f32) {
-        let mut v: Vec<f32> = match &self.values {
-            Values::I16(v) => v.iter().map(|&x| x as f32).collect(),
-            Values::F32(v) => v.clone(),
-        };
+        let mut v = self.sample(usize::MAX);
         if v.is_empty() {
             return (0.0, 1.0);
         }
         v.sort_by(f32::total_cmp);
-        let at = |f: f64| v[((v.len() - 1) as f64 * f.clamp(0.0, 1.0)).round() as usize];
-        (at(lo), at(hi))
+        (at_share(&v, lo), at_share(&v, hi))
     }
 
     /// A window covering the 1st to 99th percentile.
     pub fn auto_window(&self) -> Window {
-        let (lo, hi) = self.percentiles(0.01, 0.99);
-        let width = f64::from((hi - lo).max(1.0));
-        Window::new(width, f64::from(lo) + width / 2.0)
+        auto_window(self.sample(usize::MAX))
     }
 }
 
-/// 8-bit grey for `plane` through `window`, DICOM's linear VOI function
-/// (PS3.3 C.11.2.1.2.1). `invert` flips it for MONOCHROME1.
+fn gcd(a: usize, b: usize) -> usize {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+/// The value at a share of the way through `sorted`, which is not empty.
+fn at_share(sorted: &[f32], share: f64) -> f32 {
+    sorted[((sorted.len() - 1) as f64 * share.clamp(0.0, 1.0)).round() as usize]
+}
+
+/// A window covering the 1st to 99th percentile of `values`, or all of them
+/// if those are the same. At least 1 wide for whole numbers; some PET has
+/// values far below 1.
+pub fn auto_window(mut values: Vec<f32>) -> Window {
+    values.retain(|v| v.is_finite());
+    if values.is_empty() {
+        return Window::new(1.0, 0.5);
+    }
+    let whole = values.iter().all(|v| v.fract() == 0.0);
+    values.sort_by(f32::total_cmp);
+    let of = |lo, hi| (at_share(&values, lo), at_share(&values, hi));
+    let (lo, hi) = match of(0.01, 0.99) {
+        (lo, hi) if hi > lo => (lo, hi),
+        _ => of(0.0, 1.0),
+    };
+    let width = match f64::from(hi) - f64::from(lo) {
+        w if w <= 0.0 || (whole && w < 1.0) => 1.0,
+        w => w,
+    };
+    Window::new(width, f64::from(lo) + width / 2.0)
+}
+
+/// 8-bit grey for `plane` through `window`: for whole numbers DICOM's linear
+/// VOI function (PS3.3 C.11.2.1.2.1), whose half steps are half a whole
+/// number; for others its exact one (C.11.2.1.3.2), which works at any
+/// scale. `invert` flips it for MONOCHROME1.
 pub fn render(plane: &Plane, window: Window, invert: bool) -> Vec<u8> {
+    let v = match &plane.values {
+        Values::I16(v) => v,
+        Values::F32(v) => {
+            let w = window.width.max(f64::MIN_POSITIVE);
+            let lo = window.center - w / 2.0;
+            let grey = |&x: &f32| {
+                let y = ((f64::from(x) - lo) / w * 255.0).round().clamp(0.0, 255.0) as u8;
+                if invert { 255 - y } else { y }
+            };
+            return v.iter().map(grey).collect();
+        }
+    };
     let w = window.width.max(1.0);
     let c = window.center;
     let lo = c - 0.5 - (w - 1.0) / 2.0;
@@ -290,20 +469,15 @@ pub fn render(plane: &Plane, window: Window, invert: bool) -> Vec<u8> {
         let y = y.round().clamp(0.0, 255.0) as u8;
         if invert { 255 - y } else { y }
     };
-    match &plane.values {
-        Values::I16(v) => {
-            // A table over every i16 is 64 KB; cheaper than a multiply per
-            // pixel once the slice has more than ~64k pixels.
-            if v.len() > 65_536 {
-                let lut: Vec<u8> = (i16::MIN..=i16::MAX).map(|x| map(f64::from(x))).collect();
-                v.iter()
-                    .map(|&x| lut[(i32::from(x) - i32::from(i16::MIN)) as usize])
-                    .collect()
-            } else {
-                v.iter().map(|&x| map(f64::from(x))).collect()
-            }
-        }
-        Values::F32(v) => v.iter().map(|&x| map(f64::from(x))).collect(),
+    // A table over every i16 is 64 KB; cheaper than a multiply per pixel once
+    // the slice has more than ~64k pixels.
+    if v.len() > 65_536 {
+        let lut: Vec<u8> = (i16::MIN..=i16::MAX).map(|x| map(f64::from(x))).collect();
+        v.iter()
+            .map(|&x| lut[(i32::from(x) - i32::from(i16::MIN)) as usize])
+            .collect()
+    } else {
+        v.iter().map(|&x| map(f64::from(x))).collect()
     }
 }
 
@@ -404,6 +578,9 @@ pub struct SliceHeader {
     pub bits_allocated: u16,
     pub bits_stored: u16,
     pub signed: bool,
+    /// See [`Series::units`]. Lists kept from before it was read have none.
+    #[serde(default)]
+    pub units: String,
     pub photometric: String,
     pub position: Option<[f64; 3]>,
     pub orientation: Option<[f64; 6]>,
@@ -525,6 +702,7 @@ pub fn header_from_object(obj: &DefaultDicomObject, key: String) -> SliceHeader 
             .or_else(|| int(obj, tags::BITS_ALLOCATED))
             .unwrap_or(16) as u16,
         signed: int(obj, tags::PIXEL_REPRESENTATION) == Some(1),
+        units: text(obj, tags::UNITS),
         frames: int(obj, tags::NUMBER_OF_FRAMES).unwrap_or(1).max(1) as u32,
         photometric: text(obj, tags::PHOTOMETRIC_INTERPRETATION),
         position: arr(tags::IMAGE_POSITION_PATIENT, 3).map(|v| [v[0], v[1], v[2]]),
@@ -741,6 +919,7 @@ fn build_stack(kept: Vec<Header>) -> Option<Series> {
         bits_allocated: first.bits_allocated,
         bits_stored: first.bits_stored,
         signed: first.signed,
+        units: first.units.clone(),
         frames: first.frames,
         skipped: 0,
         several: false,

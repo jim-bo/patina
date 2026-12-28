@@ -143,6 +143,15 @@ export function byPatient(slides, scans) {
     const known = x.named || (x.patient && groups.has(x.patient.toLowerCase()));
     group(known ? x.patient : null).scans.push(x);
   }
+  // Scans of one patient that are listed alike are numbered, so that what
+  // speaks of one can say which.
+  for (const { scans: of } of groups.values()) {
+    const said = (x) => `${x.patient}|${x.label}|${x.name}`;
+    for (const x of of) {
+      const alike = of.filter((y) => said(y) === said(x));
+      if (alike.length > 1) x.which = `${alike.indexOf(x) + 1} of ${alike.length}`;
+    }
+  }
   // Scans of patients the slides do not name stay apart from each other.
   const loose = groups.get("");
   if (loose && new Set(loose.scans.map((x) => x.patient)).size > 1) {
@@ -156,6 +165,9 @@ export function byPatient(slides, scans) {
   }
   return [...groups.values()].sort((a, b) => (a.key === "") - (b.key === "") || (a.name ?? "").localeCompare(b.name ?? "", undefined, { numeric: true }));
 }
+
+/// An image's name, numbered if another scan of the patient has the same.
+export const nameOf = (image) => (image.which ? `${image.name} (${image.which})` : image.name);
 
 let asked = 0;
 /// Read what `project` holds into `images` (and `ui.slides`).

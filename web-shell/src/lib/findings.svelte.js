@@ -13,7 +13,7 @@
 import { api } from "./api.js";
 import { lengthOf, measured, named } from "./measure.js";
 import { route, go, href } from "./router.svelte.js";
-import { images } from "./images.svelte.js";
+import { images, nameOf } from "./images.svelte.js";
 import { flip } from "./flip.svelte.js";
 import { viewer, run } from "./viewer.svelte.js";
 import { ui, act, say, area } from "./shell.svelte.js";
@@ -90,6 +90,21 @@ export function sizeOf(m) {
 export const sizeSaid = (m) => (m.on === "slide" ? sizeOf(m) : m.spacing ? named(m) : "");
 /// The open scan gives no pixel size, so nothing on it has a size.
 export const unmeasured = () => !!route.scan && viewer.page?.series?.pixel_size === false;
+
+/// Which scan a mark is on, where it could be taken for another: the patient
+/// has several of that kind, or its study holds several series. Its size is
+/// of that scan alone.
+export function scanOf(m) {
+  const image = m.on === "scan" && imageOf(m);
+  if (!image) return "";
+  const open = route.scan === m.scan ? viewer.page?.series : null;
+  const at = open?.uids?.indexOf(m.series) ?? -1;
+  if (flip.patient.scans.filter((s) => s.label === image.label).length < 2 && !(open?.uids?.length > 1)) return "";
+  if (at >= 0 && at === open.current) return "this scan";
+  // Only an open study says what its series are called.
+  if (open && open.uids?.length > 1) return at >= 0 ? open.series[at] : "another series";
+  return nameOf(image);
+}
 
 const markId = (f, i) => `${f.id}/${i}`;
 /// The mark series.marks was given as `id`.

@@ -238,3 +238,33 @@ fn jpeg_ls_slices_decode_to_the_same_hu() {
         assert_eq!(after.get(x, y), before.get(x, y), "at {x},{y}");
     }
 }
+
+/// What is said of a phantom of 12 slices, 2.5 mm apart, without those in
+/// `lost`.
+fn note_without(lost: &[usize]) -> Option<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = write_phantom(dir.path(), &Phantom::default()).unwrap();
+    for k in lost {
+        std::fs::remove_file(&paths[*k]).unwrap();
+    }
+    scan(dir.path()).unwrap()[0].spacing_note()
+}
+
+#[test]
+fn a_missing_slice_is_named() {
+    assert_eq!(note_without(&[]), None);
+    assert_eq!(
+        note_without(&[0, 11]),
+        None,
+        "nothing shows that an end is missing"
+    );
+    assert_eq!(
+        note_without(&[5]).unwrap(),
+        "Slices 5 and 6 are 5 mm apart, the others 2.5 mm. A slice may be missing."
+    );
+    assert_eq!(
+        note_without(&[3, 7, 8]).unwrap(),
+        "Slices 3 and 4 (5 mm), 6 and 7 (7.5 mm) are further apart than the others (2.5 mm). \
+         Slices may be missing."
+    );
+}

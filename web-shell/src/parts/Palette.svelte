@@ -4,7 +4,7 @@
   // project's slides, the slide's annotations and the five tasks.
   // Ctrl/Cmd+K opens it.
   import { viewer, reason } from "../lib/viewer.svelte.js";
-  import { images } from "../lib/images.svelte.js";
+  import { nameOf, images } from "../lib/images.svelte.js";
   import { flip, open, next, sideBySide } from "../lib/flip.svelte.js";
   import { ui, drawn, act, tasks, setTask, pick, featureName } from "../lib/shell.svelte.js";
   import Icon from "./Icon.svelte";
@@ -20,7 +20,7 @@
     ...tasks().map(([id, n]) => ({ group: "Tasks", name: n, run: () => setTask(id) })),
     ...(flip.kinds.length > 1 ? [{ group: "This patient", name: "Next kind of image", run: next }] : []),
     ...(flip.pair ? [{ group: "This patient", name: "Scan and slide side by side", run: sideBySide }] : []),
-    ...images.scans.map((s) => ({ group: "Scans", name: s.name === s.label && s.patient ? `${s.patient} ${s.name}` : s.name, run: () => open(s) })),
+    ...images.scans.map((s) => ({ group: "Scans", name: s.name === s.label && s.patient ? `${s.patient} ${nameOf(s)}` : nameOf(s), run: () => open(s) })),
     ...ui.slides.map((s) => ({ group: "Slides", name: s.name, run: () => open(s) })),
     ...drawn().map((f) => ({ group: "Annotations", name: featureName(f), run: () => pick(f) })),
     ...commands.map((c) => ({ ...c, run: () => act(c.id), off: reason(c.id) })),

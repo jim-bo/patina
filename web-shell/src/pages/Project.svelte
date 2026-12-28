@@ -9,7 +9,7 @@
   import { untrack } from "svelte";
   import { href, go, route } from "../lib/router.svelte.js";
   import { ui } from "../lib/shell.svelte.js";
-  import { images, loadImages, linkTo } from "../lib/images.svelte.js";
+  import { nameOf, images, loadImages, linkTo } from "../lib/images.svelte.js";
   import { hasOwn, publicSite, session } from "../lib/session.svelte.js";
   import { deleteProject } from "../lib/projects.svelte.js";
   import { cover } from "../lib/catalog.svelte.js";
@@ -198,7 +198,7 @@
     <a class={["tile", i.kind]} href={linkTo(id, i)}>
       <Picture image={i} />
       {#if scans}<span class="kind">{i.label}</span>{/if}
-      <span class="name">{i.name}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}{#if i.kind === "slide" && independent(id) && finishedBy(i.id)}<small>Finished: {finishedBy(i.id)}</small>{/if}</span>
+      <span class="name">{nameOf(i)}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}{#if i.kind === "slide" && independent(id) && finishedBy(i.id)}<small>Finished: {finishedBy(i.id)}</small>{/if}</span>
     </a>
     {#if canOrganise && goes(i)}<label class="tick"><input type="checkbox" aria-label="Tick {i.name}" checked={ticked.includes(idOf(i))} onchange={() => tick(i)} /></label>{/if}
   </li>

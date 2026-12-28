@@ -3,7 +3,7 @@
   // image it is marked on. The one picked opens: its name, the images it
   // is not on yet, delete (which asks first: nothing brings a finding back,
   // nor an outline on a scan).
-  import { findings, mine, imageOf, sizeOf, sizeSaid, gone, pick, goTo, draw, drawOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
+  import { findings, mine, imageOf, sizeOf, sizeSaid, scanOf, gone, pick, goTo, draw, drawOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
   import { flip } from "../lib/flip.svelte.js";
   import { route } from "../lib/router.svelte.js";
   import Icon from "./Icon.svelte";
@@ -41,7 +41,7 @@
   function askOff(f, i) {
     const m = f.marks[i];
     if (m.on !== "scan") return removeMark(f, i);
-    asking = { f, i, label: imageOf(m)?.label ?? "scan", size: sizeSaid(m) };
+    asking = { f, i, label: imageOf(m)?.label ?? "scan", which: scanOf(m), size: sizeSaid(m) };
     dialog.showModal();
   }
   function confirmed() {
@@ -61,8 +61,9 @@
         <div class="spots">
           {#each f.marks as m, i (i)}
             {@const image = imageOf(m)}
+            {@const which = scanOf(m)}
             {#if image}
-              <span class="spot"><button class={{ gone: gone(m) }} aria-label="Go to {f.name} on the {image.label}" title={gone(m) ? "Deleted from the slide" : [`Go to it on the ${image.label}`, sizeSaid(m)].filter(Boolean).join(": ")} onclick={() => goTo(f, i)}><b>{image.label}</b>{gone(m) ? " deleted" : ` ${sizeOf(m)}`}</button>{#if on && f.editable && f.marks.length > 1}<button class="drop" aria-label="Take the {image.label} outline off {f.name}" title="Take this outline off the finding" onclick={() => askOff(f, i)}><Icon name="close" size={13} /></button>{/if}</span>
+              <span class="spot"><button class={{ gone: gone(m) }} aria-label="Go to {f.name} on the {image.label}{which && `, ${which}`}" title={gone(m) ? "Deleted from the slide" : [`Go to it on the ${image.label}${which && `, ${which}`}`, sizeSaid(m)].filter(Boolean).join(": ")} onclick={() => goTo(f, i)}><b>{image.label}</b>{gone(m) ? " deleted" : ` ${sizeOf(m)}`}{#if which}<small>{which === "this scan" ? which : `on ${which}`}</small>{/if}</button>{#if on && f.editable && f.marks.length > 1}<button class="drop" aria-label="Take the {image.label} outline off {f.name}" title="Take this outline off the finding" onclick={() => askOff(f, i)}><Icon name="close" size={13} /></button>{/if}</span>
             {/if}
           {/each}
         </div>
@@ -92,9 +93,9 @@
 {/if}
 <dialog class="ask" bind:this={dialog} aria-labelledby="ask-delete" onclose={() => (asking = null)}>
   {#if asking?.label}
-    {@const { f, label, size } = asking}
+    {@const { f, label, which, size } = asking}
     <h2 id="ask-delete">Delete the {label} outline of “{f.name}”?</h2>
-    <p>{#if size}Its size: {size}.{/if} The finding and its other outlines stay. You can't undo this.</p>
+    <p>{#if which}It is on {which}.{/if} {#if size}Its size: {size}.{/if} The finding and its other outlines stay. You can't undo this.</p>
     <div class="line"><button class="cancel" onclick={() => dialog.close()}>Cancel</button><button class="danger" onclick={confirmed}>Delete outline</button></div>
   {:else if asking}
     {@const { f, scan, slide } = asking}

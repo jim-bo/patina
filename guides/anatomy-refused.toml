@@ -2,7 +2,7 @@ schema = 1
 id = "anatomy-refused"
 title = "A CT with a slice missing"
 area = "Scans"
-about = "One slice of this CT was lost on the way. Patina refuses to outline it, and says where the gap is."
+about = "One slice of this CT was lost on the way. Patina says where the gap is, and refuses to outline it."
 minutes = 1
 credit = "CT: StageII-Colorectal-CT-001, from the NCI Imaging Data Commons, CC BY 4.0. Half its resolution, and one slice left out on purpose."
 
@@ -11,9 +11,9 @@ file = "abdomen-ct.zip"
 leave_out = 45
 
 [[steps]]
-title = "It looks complete"
+title = "The picture looks complete"
 say = """
-The same abdominal CT, but one file was lost when it was copied. Scroll through it: the gap is hard to see.
+The same abdominal CT, but one file was lost when it was copied. Scroll through it: the gap is hard to see, so Patina names the two slices at the top for as long as the scan is open.
 
 Every volume below or above the gap would be measured on a scan that is 5 mm too short."""
 
