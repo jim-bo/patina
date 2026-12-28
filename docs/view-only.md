@@ -337,14 +337,12 @@ of their own. The rule is the owner's (December 2026): a scan is offered if
 anyone can get it without an approval step. Having to register would be fine;
 an approval, such as dbGaP's, is not.
 
-`deploy/cloudflare/scans.tsv` lists the series, 14,877 of 1,748 patients in
+`deploy/cloudflare/scans.tsv` lists the series, 15,161 of 1,799 patients in
 December 2026; one that is not in it can't be added. `scripts/make-scan-list.py`
 writes the list and holds its rules. Every series has an open licence of its own
-and lies in the archive's open bucket, from which a file of each collection was
-read without an account. Positioning images, projections, uncorrected PET and
-files the browser can't read are left out. So are the scans of CPTAC-CM and
-CPTAC-LSCC, which are as open but lie in a second bucket that projects can't
-name yet.
+and lies in one of the archive's two open buckets, from which a file of each
+collection was read without an account. Positioning images, projections,
+uncorrected PET and files the browser can't read are left out.
 
 **Some of these scans show a face.** One CT of each of 102 PET visits was looked
 at in December 2026, and 65 showed a whole one, all in TCGA and CPTAC
@@ -354,7 +352,10 @@ forbid trying to find out who a patient is, also from a reconstruction, so don't
 offer a surface view of the head.
 
 Nothing is copied. A project keeps the series id, name and patient, and the
-browser reads the images from the public archive.
+browser reads the images from the public archive. That goes for the small
+pictures in a project too: the browser reads one slice near the middle of each
+scan on screen, about half a megabyte, and draws it small
+(`web-shell/src/lib/scanpicture.js`). The site keeps and serves none.
 
 ### Tile packs
 

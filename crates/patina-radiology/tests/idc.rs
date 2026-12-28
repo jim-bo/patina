@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use patina_radiology::idc::Fetch;
 use patina_radiology::testing::{Phantom, write_phantom};
-use patina_radiology::{DiskSource, IdcSource, SeriesSource, Values, decode_pixels};
+use patina_radiology::{DiskSource, Early, Found, IdcSource, SeriesSource, Values, decode_pixels};
 
 const FOLDER: &str = "f2a9d551-9135-4060-9366-de13a99c6dd2";
 const BUCKET: &str = "https://bucket.example";
@@ -194,4 +194,97 @@ fn an_index_saves_reading_headers_but_only_for_its_own_series() {
         assert_eq!(b.asked.lock().unwrap().len(), asks, "{name}");
         assert_eq!(got[0].slices[0].key, want[0].slices[0].key);
     }
+}
+
+/// A bucket of `n` slices whose files are in no order, as IDC's are.
+fn shuffled(n: usize) -> (tempfile::TempDir, Bucket) {
+    let dir = tempfile::tempdir().unwrap();
+    let p = Phantom {
+        slices: n,
+        size: 128,
+        ..Phantom::default()
+    };
+    let objects = write_phantom(dir.path(), &p)
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let name = (i * 37 + 11) % n;
+            (format!("{FOLDER}/{name:03}.dcm"), std::fs::read(f).unwrap())
+        })
+        .collect();
+    let b = Bucket {
+        objects,
+        page: 1000,
+        ..Bucket::default()
+    };
+    (dir, b)
+}
+
+/// What a source gives early, and what it finds.
+fn showing(source: &IdcSource) -> (Vec<Early>, patina_radiology::Result<Found>) {
+    let early = Mutex::new(Vec::new());
+    let found = pollster::block_on(source.find_showing(&|e| early.lock().unwrap().push(e)));
+    (early.into_inner().unwrap(), found)
+}
+
+#[test]
+fn a_long_series_gives_a_slice_near_the_middle_before_the_rest() {
+    let n = 120;
+    let (_dir, b) = shuffled(n);
+    let b = Arc::new(b);
+    let idc = IdcSource::with_fetch(FOLDER, BUCKET, b.clone());
+    let (early, found) = showing(&idc);
+    let series = found.unwrap().series.remove(0);
+    assert_eq!(series.slices.len(), n);
+
+    let [early] = early.as_slice() else {
+        panic!("one slice early, not {}", early.len());
+    };
+    let uid = &early.series.slices[early.index].sop_instance_uid;
+    let at = (series.slices.iter())
+        .position(|s| s.sop_instance_uid == *uid)
+        .unwrap();
+    assert!(at.abs_diff(n / 2) <= n / 8, "slice {at} of {n}");
+    let whole = pollster::block_on(idc.pixels(&series, at)).unwrap();
+    let whole = decode_pixels(&series, at, whole).unwrap();
+    let (Values::I16(a), Values::I16(b_)) = (&early.plane.values, &whole.values) else {
+        panic!("CT fits i16");
+    };
+    assert_eq!(a, b_);
+
+    // The listing, 15 headers, the slice, then the other headers; no header twice.
+    let asked = b.asked.lock().unwrap();
+    assert_eq!(asked[16], early.series.slices[early.index].key);
+    assert_eq!(asked.len(), 1 + n + 1 + 1, "with the slice read again here");
+}
+
+#[test]
+fn a_short_or_indexed_series_gives_no_slice_early() {
+    let (_dir, b) = shuffled(48);
+    let (early, found) = showing(&IdcSource::with_fetch(FOLDER, BUCKET, Arc::new(b)));
+    assert!(early.is_empty());
+    assert_eq!(found.unwrap().series[0].slices.len(), 48);
+
+    let (_dir, mut b) = shuffled(60);
+    let headers = pollster::block_on(
+        IdcSource::with_fetch(FOLDER, BUCKET, Arc::new(shuffled(60).1)).headers(),
+    )
+    .unwrap();
+    let index = serde_json::to_vec(&headers).unwrap();
+    b.site.insert("kept.json".into(), index);
+    let idc = IdcSource::with_fetch(FOLDER, BUCKET, Arc::new(b)).with_index("/radiology/kept.json");
+    let (early, found) = showing(&idc);
+    assert!(early.is_empty());
+    assert_eq!(found.unwrap().series[0].slices.len(), 60);
+}
+
+#[test]
+fn a_slice_shown_early_does_not_hide_that_one_is_missing() {
+    let (_dir, mut b) = shuffled(120);
+    // Not one of the headers read first.
+    b.broken = Some(format!("{FOLDER}/000.dcm"));
+    let (early, found) = showing(&IdcSource::with_fetch(FOLDER, BUCKET, Arc::new(b)));
+    assert_eq!(early.len(), 1);
+    assert!(found.unwrap_err().to_string().contains("503"));
 }

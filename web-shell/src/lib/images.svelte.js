@@ -11,6 +11,7 @@
 // images share one unnamed group.
 import { api, thumbnail } from "./api.js";
 import { href } from "./router.svelte.js";
+import { scanPicture } from "./scanpicture.js";
 import { publicSite, session } from "./session.svelte.js";
 import { ui } from "./shell.svelte.js";
 
@@ -91,7 +92,7 @@ async function archiveScans(project) {
 }
 
 /// Scans of public studies: which the project has. They are read from where
-/// they are published, and have no small picture here.
+/// they are published, and so are their small pictures (scanpicture.js).
 async function publicScansOf(project) {
   const sets = await api(`/projects/${encodeURIComponent(project)}/scans`);
   return sets.flatMap((set) =>
@@ -197,10 +198,13 @@ export async function loadImages(project) {
 export const linkTo = (project, image) => (image.kind === "scan" ? href.scan(project, image.key) : href.slide(project, image.id));
 
 const pictures = new Map();
-/// The address of a scan's picture: the middle image of its longest series.
+/// The address of a scan's picture: a middle image, of a study's longest series.
 export function pictureOf(scan) {
   if (scan.picture) return Promise.resolve(scan.picture);
-  if (!scan.key.startsWith("study:")) return Promise.resolve(null);
+  if (!scan.key.startsWith("study:")) {
+    if (!pictures.has(scan.key)) pictures.set(scan.key, scanPicture(scan.key).catch(() => (pictures.delete(scan.key), null)));
+    return pictures.get(scan.key);
+  }
   const study = scan.key.replace(/^study:/, "");
   const base = `/projects/${encodeURIComponent(scan.project)}/dicomweb/studies/${study}/series`;
   if (!pictures.has(base)) {

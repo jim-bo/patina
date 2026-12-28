@@ -5,7 +5,7 @@
 mod common;
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{By, Queryable};
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{AutomationCmd as Cmd, Source, StartOptions, ViewerApp};
 use serde_json::{Value, json};
@@ -34,12 +34,31 @@ fn settle(h: &mut Harness<'_, ViewerApp>) {
 
 fn snapshot(h: &mut Harness<'_, ViewerApp>, name: &str) {
     if cfg!(target_os = "linux") && std::env::var_os("PATINA_SKIP_SNAPSHOTS").is_none() {
+        mask_dates(h);
         let opts = SnapshotOptions::new()
             .threshold(2.0)
             .max_failed_pixels((SIZE.x * SIZE.y * 0.002) as usize);
         h.snapshot_options(name, &opts);
     } else {
         let _ = h.render();
+    }
+}
+
+/// Cover "2026-12-27 by agent": it holds the day the test runs.
+fn mask_dates(h: &mut Harness<'_, ViewerApp>) {
+    let dated = |text: Option<String>| {
+        text.is_some_and(|t| {
+            t.split_once(" by ").is_some_and(|(day, _)| {
+                day.len() == 10 && day.chars().all(|c| c == '-' || c.is_ascii_digit())
+            })
+        })
+    };
+    let rects: Vec<_> = h
+        .query_all(By::new().predicate(move |n| dated(n.label()) || dated(n.value())))
+        .map(|n| n.rect())
+        .collect();
+    for rect in rects {
+        h.mask(rect);
     }
 }
 

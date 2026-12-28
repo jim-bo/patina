@@ -304,6 +304,9 @@ test("published outlines become the features the apps make of them", () => {
   assert.deepEqual(new Set(Object.values(found).flat().map(([series]) => series)), listed);
   const kinds = Object.values(read("tcga-lusc/scans.json")).flat().map(([, kind]) => kind);
   assert.deepEqual([...new Set(kinds)].sort(), ["CT", "PET"]);
+  // Two datasets' scans are in the archive's second bucket.
+  assert.ok(Object.values(read("cptac-cm/scans.json")).flat().every((s) => s[5] === "idc-2"));
+  assert.ok(Object.values(found).flat().every((s) => s.length === 5));
   const slides = Array.from({ length: read("datasets.json").datasets.find((d) => d.id === "cmb-lca").pages }, (_, i) => read(`cmb-lca/${i}.json`)).flat();
   assert.ok(slides.every((s) => !!s.scans === s.case in found));
   assert.equal(read("cmb-lca/facets.json").scans[0][0], "CT");

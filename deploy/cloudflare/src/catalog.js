@@ -66,7 +66,7 @@ export async function catalogScans(env, id) {
   const dataset = (await list(env, "datasets.json"))?.datasets.find((d) => d.id === id);
   const cases = dataset && (await list(env, `${id}/scans.json`));
   if (!cases) return null;
-  const scans = Object.entries(cases).flatMap(([of, found]) => found.map(([series, modality, name, , images]) => [series, { key: `idc:${series}`, case: of, name, modality, images }]));
+  const scans = Object.entries(cases).flatMap(([of, found]) => found.map(([series, modality, name, , images, kind = "idc"]) => [series, { key: `${kind}:${series}`, case: of, name, modality, images }]));
   return { set: { catalog: id, title: dataset.title, licence: dataset.licence, citation: dataset.citation || dataset.homepage || "" }, scans: new Map(scans) };
 }
 

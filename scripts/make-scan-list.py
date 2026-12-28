@@ -10,10 +10,10 @@ is listed when all of this holds:
 
 - it is in the catalog's table of a dataset the site shows, and its patient has
   a slide there;
-- its own licence is an open one (OPEN), and its files are in the archive's
-  open bucket, which needs no account;
+- its own licence is an open one (OPEN), and its files are in one of the
+  archive's buckets for those (BUCKETS), which need no account;
 - it is a stack of images, not a positioning image, a projection or a PET
-  without attenuation correction (NOT_A_STACK), and a CT is axial;
+  without attenuation correction (NOT_A_STACK, UNCORRECTED), and a CT is axial;
 - the browser can read how its pixels are stored (PLAIN).
 
 Data that needs an approval, such as dbGaP's, is never in that archive. The
@@ -36,8 +36,11 @@ CACHE = Path("/tmp/idc-tables")
 OUT = ROOT / "deploy/cloudflare/scans.tsv"
 
 OPEN = re.compile(r"CC0-1\.0|CC-BY-\d\.\d")
-# Positioning images, projections and uncorrected PET: not worth adding.
-NOT_A_STACK = re.compile(r"scout|topo|local|survey|\bmip|(?<![a-z])nac(?![a-z])", re.I)
+BUCKETS = ("idc-open-data", "idc-open-data-two")
+# Positioning images and projections: not worth adding.
+NOT_A_STACK = re.compile(r"scout|topo|local|survey|\bmip|(?<!back)projection", re.I)
+# PET without attenuation correction, beside the corrected one.
+UNCORRECTED = re.compile(r"uncorrect|transmission|(?<![a-z])no?_?ac(?![a-z])|^nc$", re.I)
 PLAIN = {"Explicit VR Little Endian", "Implicit VR Little Endian", "Explicit VR Big Endian"}
 
 
@@ -71,7 +74,7 @@ def main():
         home = source.get("bucket") or "idc-open-data"
         offered[source["collection"]] = (e["id"], {
             r["series"] for r in rows
-            if r["modality"] in ("CT", "MR", "PET") and r["case"] in cases and (r.get("bucket") or home) == "idc-open-data"
+            if r["modality"] in ("CT", "MR", "PET") and r["case"] in cases and (r.get("bucket") or home) in BUCKETS
         })
     q = duckdb.connect().execute(
         f"""select i.collection_id collection, i.crdc_series_uuid series, i.Modality modality,
@@ -85,8 +88,9 @@ def main():
         (offered[r["collection"]][0], r["series"]) for r in (dict(zip(names, r)) for r in q.fetchall())
         if r["series"] in offered[r["collection"]][1]
         and OPEN.fullmatch(r["licence"].replace(" ", "-"))
-        and r["bucket"] == "idc-open-data"
+        and r["bucket"] in BUCKETS
         and not NOT_A_STACK.search(r["name"])
+        and not (r["modality"] == "PT" and UNCORRECTED.search(r["name"]))
         and r["stored"] in PLAIN
         and (r["modality"] != "CT" or axial(r["way"]))
     )

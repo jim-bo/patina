@@ -210,8 +210,8 @@ async function changeScans(request, env, project, what, site) {
   let set = old;
   let all;
   if (what === "remove") {
-    const gone = new Set(scans.map((s) => `idc:${s}`));
-    all = had.filter((s) => !gone.has(s.key));
+    const gone = new Set(scans);
+    all = had.filter((s) => !gone.has(s.key.split(":")[1]));
   } else {
     const source = await site.catalogScans(dataset);
     const found = scans.map((s) => source?.scans.get(s));

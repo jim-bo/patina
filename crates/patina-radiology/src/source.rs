@@ -20,7 +20,7 @@
 use async_trait::async_trait;
 use serde_json::Value;
 
-use crate::{Error, Result, Series, SliceHeader, SlicePixels, Window, series_from_headers};
+use crate::{Error, Plane, Result, Series, SliceHeader, SlicePixels, Window, series_from_headers};
 
 /// A file of outlines kept with the scans: a mask (DICOM Segmentation) or
 /// radiotherapy contours (RT Structure Set).
@@ -40,6 +40,17 @@ pub struct Found {
     pub outlines: Vec<Stored>,
 }
 
+/// One slice, read before the rest of its series is known.
+#[derive(Debug, Clone)]
+pub struct Early {
+    /// Its series, of the few slices read so far: how it is drawn, not how
+    /// many slices there are or which of them this is.
+    pub series: Series,
+    /// Which of those slices it is.
+    pub index: usize,
+    pub plane: Plane,
+}
+
 #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
 #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
 pub trait SeriesSource {
@@ -54,6 +65,12 @@ pub trait SeriesSource {
 
     /// The series it offers, and the outlines stored with them.
     async fn find(&self) -> Result<Found>;
+
+    /// The same, giving `early` a slice from near the middle to show in the
+    /// meantime, if listing takes long enough for that to help.
+    async fn find_showing(&self, _early: &(dyn Fn(Early) + Send + Sync)) -> Result<Found> {
+        self.find().await
+    }
 
     /// The series alone.
     async fn series(&self) -> Result<Vec<Series>> {

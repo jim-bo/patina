@@ -21,7 +21,7 @@ const LISTS = {
   "/catalog-data/datasets.json": { datasets: [dataset("one"), dataset("two")] },
   "/catalog-data/images/ab.json": { [SLIDE]: ["one", 0, "s3://open/a.svs"], [OTHER]: ["two", 0, "s3://open/b.svs"] },
   "/catalog-data/one/0.json": [{ image: SLIDE, name: "A", case: "C1", fields: { Stain: "H&E" } }],
-  "/catalog-data/one/scans.json": { C1: [["1".repeat(8) + "-1111-4111-8111-" + "1".repeat(12), "CT", "CHEST", "chest", 90], ["2".repeat(8) + "-1111-4111-8111-" + "1".repeat(12), "MR", "T2", "pelvis", 20]] },
+  "/catalog-data/one/scans.json": { C1: [["1".repeat(8) + "-1111-4111-8111-" + "1".repeat(12), "CT", "CHEST", "chest", 90], ["2".repeat(8) + "-1111-4111-8111-" + "1".repeat(12), "MR", "T2", "pelvis", 20, "idc-2"]] },
   "/catalog-data/two/0.json": [{ image: OTHER, name: "B", case: "", fields: {} }],
 };
 
@@ -270,7 +270,7 @@ test("a project takes the scans this site offers, and no others, and lets them g
   assert.deepEqual(kept, [{ catalog: "one", title: "ONE", licence: "CC0-1.0", citation: "Someone 2020", scans: [{ key: `idc:${ct}`, case: "C1", name: "CHEST", modality: "CT", images: 90 }] }]);
   // Beside what is there; again changes nothing.
   await change("from-catalog", { dataset: "one", scans: [mr] });
-  assert.deepEqual(keys(), [`idc:${ct}`, `idc:${mr}`]);
+  assert.deepEqual(keys(), [`idc:${ct}`, `idc-2:${mr}`]);
   asked = [];
   assert.equal((await (await change("from-catalog", { dataset: "one", scans: [ct] })).json()).changed, 0);
   assert.deepEqual(asked.map((a) => a.method), ["GET"]);
@@ -290,7 +290,7 @@ test("a project takes the scans this site offers, and no others, and lets them g
   assert.deepEqual(asked, []);
 
   await change("remove", { dataset: "one", scans: [ct] });
-  assert.deepEqual(keys(), [`idc:${mr}`]);
+  assert.deepEqual(keys(), [`idc-2:${mr}`]);
   await change("remove", { dataset: "one", scans: [mr] });
   assert.deepEqual(kept, []);
 });
