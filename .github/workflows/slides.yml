@@ -63,18 +63,21 @@ jobs:
             cp "$PATINA_TEST_SLIDE" "$small"
           fi
           python3 scripts/fetch-corpus.py --tier core
-      # Saved again when there is a new slide, and before the last copy expires.
+      # Saved again when there is a new slide, when they come from another
+      # branch, and before the last copy expires.
       - name: List slides
         id: list
         if: always() && steps.saved.outcome == 'success'
         env:
           SAVED_AT: ${{ steps.saved.outputs.saved-at }}
+          FROM: ${{ inputs.from || 'main' }}
         run: |
           jq -r '.slides[] | select(.path != null and .generate == null) | .id' test-data/corpus/index.json | sort > ids.txt
           cat ids.txt
           { echo "Core slides available:"; sed 's/^/- /' ids.txt; } >> "$GITHUB_STEP_SUMMARY"
           echo "ids=$(paste -sd' ' ids.txt)" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_REF" != refs/heads/main ] || [ -n "$(comm -13 before.txt ids.txt)" ] ||
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$FROM" != main ] ||
+            [ -n "$(comm -13 before.txt ids.txt)" ] ||
             [ "$(date -d "${SAVED_AT:-1970-01-01}" +%s)" -lt "$(date -d '30 days ago' +%s)" ]; then
             tar cf corpus.tar -C test-data/corpus -T ids.txt
             echo "save=true" >> "$GITHUB_OUTPUT"
