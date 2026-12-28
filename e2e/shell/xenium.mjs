@@ -194,6 +194,27 @@ async function look(size, r) {
       await page.waitForTimeout(4000);
       await shot("close");
     }
+    // The scale on the image is beside the cards, not behind them. The middle
+    // of its colours is in no cell of the made-up run.
+    if (!RUNS) {
+      const png = (await page.screenshot()).toString("base64");
+      const seen = await page.evaluate(async (png) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const c = new OffscreenCanvas(img.width, img.height).getContext("2d");
+        c.drawImage(img, 0, 0);
+        const { data } = c.getImageData(0, 0, img.width, img.height);
+        const k = img.width / innerWidth;
+        const cards = [...document.querySelectorAll(".card, .dock, .sheet")].map((e) => e.getBoundingClientRect());
+        let n = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (Math.abs(data[i] - 33) + Math.abs(data[i + 1] - 145) + Math.abs(data[i + 2] - 141) > 20) continue;
+          const [x, y] = [((i / 4) % img.width) / k, Math.floor(i / 4 / img.width) / k];
+          if (!cards.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) n++;
+        }
+        return n / k / k;
+      }, png);
+      check(seen > 10, `${at}: the scale on the image cannot be seen (${seen.toFixed(0)} px of its middle)`);
+    }
     const by = await page.evaluate(() => window.patina.page().slide.color_by);
     const table = await page.evaluate(() => window.patina.run("detections.table", { limit: 4 }).catch((e) => ({ error: String(e) })));
     if (!RUNS) {

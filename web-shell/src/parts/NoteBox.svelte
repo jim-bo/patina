@@ -36,6 +36,9 @@
       text = text.slice(0, start) + put + text.slice(cursor);
       asked = null;
     });
+    // Svelte leaves a box alone that is being typed in, if this lands in the
+    // same step as the last letter.
+    box.value = text;
     box.focus();
     box.setSelectionRange(start + put.length, start + put.length);
   }

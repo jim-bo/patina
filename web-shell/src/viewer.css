@@ -293,7 +293,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .touring:not(.phone) .card.left { max-height: calc(100% - 82px); }
   .tour-ring { position: absolute; z-index: 45; pointer-events: none; border: 3px solid #ffc53d; box-shadow: 0 0 0 3px #0008, 0 0 18px 4px #ffc53d80; animation: tour-ring 1.3s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .tour-ring { animation: none; } }
-  .phone .tour { left: 12px; right: 12px; top: 66px; bottom: auto; height: 262px; } .phone .tour.shut { height: auto; right: auto; } .phone .tour .solid, .phone .tour .quiet { min-height: 44px; }
+  .phone .tour { left: 12px; right: 12px; top: 66px; bottom: auto; height: auto; min-height: 262px; } .phone .tour.shut { height: auto; right: auto; } .phone .tour .solid, .phone .tour .quiet { min-height: 44px; }
   .phone .tour .line:last-child { flex-wrap: nowrap; gap: 4px; } .phone .tour .line:last-child > * { padding: 0 10px; white-space: nowrap; }
   .touring.phone .stage { top: 334px; bottom: 74px; }
   /* Low enough to leave the upper slide in view. */
