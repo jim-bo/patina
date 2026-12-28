@@ -799,6 +799,40 @@ try {
     await context.close();
   }
 
+  // ---- a long scan shows a slice from near its middle while the rest of
+  // its headers are read, and then its own middle slice ----
+  for (const phone of [false, true]) {
+    const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    let release;
+    const held = new Promise((ok) => (release = ok));
+    let files = 0;
+    await context.route("https://storage.googleapis.com/idc-open-data**", async (route) => {
+      const url = new URL(route.request().url());
+      const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "range" };
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+      const folder = url.searchParams.get("prefix");
+      if (folder) return route.fulfill({ headers: cors, contentType: "application/xml", body: `<ListBucketResult>${Array.from({ length: 90 }, (_, i) => `<Contents><Key>${folder}${i + 100}.dcm</Key></Contents>`).join("")}</ListBucketResult>` });
+      // 15 headers and one slice come at once; the other headers wait.
+      if (++files > 16) await held;
+      const values = Array.from({ length: 64 * 64 }, (_, i) => (i % 64 > 20 && i % 64 < 44 ? 200 : -900));
+      await route.fulfill({ headers: cors, contentType: "application/octet-stream", body: dicom({ rows: 64, columns: 64, values, z: (Number(url.pathname.slice(-7, -4)) * 37) % 90 }) }).catch(() => {});
+    });
+    await page.goto(`${siteOrigin}/app/#radiology=idc:${"3".repeat(8)}-1111-4111-8111-111111111111`);
+    const early = await page.waitForFunction(() => window.patina?.page?.()?.series?.one_slice, null, { timeout: 60000 }).catch(() => null);
+    check(early, "a long scan shows nothing until every header is read");
+    await page.waitForTimeout(300);
+    await shot(page, `scan-one-slice${phone ? "-phone" : ""}`);
+    release();
+    const own = await page.waitForFunction(() => {
+      const s = window.patina.page().series;
+      return s?.shown && [s.slice, s.slices];
+    }, null, { timeout: 30000 }).catch(() => null);
+    const at = await own?.jsonValue();
+    check(at?.[0] === 45 && at?.[1] === 90, `the scan opens at slice ${at}, not its middle`);
+    await context.close();
+  }
+
   // ---- accounts: sign in, make a project, add a catalog slide, draw on it ----
   {
     await startAccounts();

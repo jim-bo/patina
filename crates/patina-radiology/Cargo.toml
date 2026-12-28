@@ -30,6 +30,8 @@ log.workspace = true
 async-trait.workspace = true
 # What an outline cut out of a scan is measured as.
 patina-radiomics.workspace = true
+# Reading a slice to show early beside the headers of the rest.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # DICOM JSON from DICOMweb servers.
 serde_json.workspace = true
 
@@ -45,7 +47,6 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 
 # The browser build reads the bucket with the page's own fetch.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"

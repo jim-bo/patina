@@ -20,9 +20,11 @@ export function dicom({ syntax = "1.2.840.10008.1.2.1", modality = "CT", values,
   // A sequence and an item of unknown length, with an image size inside that
   // is not the slice's.
   const inside = element(0xfffee000, "", Buffer.concat([element(0x00280010, "US", u16(99)), element(0xfffee00d, "", "")]), { n: open });
+  const uid = (tag, value) => element(tag, "UI", value.length % 2 ? `${value}\0` : value, { le: true, ex: true });
+  const meta = Buffer.concat([uid(0x00020002, "1.2.840.10008.5.1.4.1.1.2"), uid(0x00020003, "1.2.3"), uid(0x00020010, syntax), uid(0x00020012, "1.2.3")]);
   return Buffer.concat([
     Buffer.alloc(128), Buffer.from("DICM"),
-    element(0x00020010, "UI", syntax, { le: true, ex: true }),
+    element(0x00020000, "UL", u32(meta.length, true), { le: true, ex: true }), meta,
     element(0x00080060, "CS", modality),
     element(0x00081140, "SQ", Buffer.concat([inside, element(0xfffee0dd, "", "")]), { n: open }),
     element(0x00200032, "DS", `0\\0\\${z}`),
@@ -31,7 +33,7 @@ export function dicom({ syntax = "1.2.840.10008.1.2.1", modality = "CT", values,
     element(0x00280004, "CS", "MONOCHROME2"),
     element(0x00280010, "US", u16(rows)), element(0x00280011, "US", u16(columns)),
     element(0x00280030, "DS", "1\\1"),
-    element(0x00280100, "US", u16(16)), element(0x00280101, "US", u16(12)), element(0x00280103, "US", u16(0)),
+    element(0x00280100, "US", u16(16)), element(0x00280101, "US", u16(12)), element(0x00280102, "US", u16(11)), element(0x00280103, "US", u16(0)),
     ...(window ? [element(0x00281050, "DS", `${window[0]}`), element(0x00281051, "DS", `${window[1]}`)] : []),
     element(0x00281052, "DS", modality === "CT" ? "-1000" : "0"), element(0x00281053, "DS", "1"),
     element(0x7fe00010, "OW", Buffer.concat(values.map((x) => u16(modality === "CT" ? x + 1000 : x)))),
