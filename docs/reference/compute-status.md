@@ -33,11 +33,10 @@ data governance, whole-slide embedding and training.
 
 ## Decisions so far
 
-- The site's own GPU cluster layer will be built by the owner with their
-  institution's AI, against docs/compute.md and the conformance tests. We
-  have no access to that cluster.
-- GCP is the first cloud: the only one with personal credentials today. The
-  sandbox project is `google-agentic`.
+- A site builds the layer for its own GPU cluster itself, against
+  docs/compute.md and the conformance tests. This project can't reach such a
+  cluster to test it.
+- GCP is the first cloud: the only one with personal credentials today.
 - Access to it is meant to be a service account key saved as the environment
   variable `GCP_SA_KEY_B64`, in base64, in the project's cloud environment settings
   (never pasted into chat, never in a file in the repo). A session started
@@ -80,7 +79,7 @@ broader than needed. Prefer one of these instead:
 
 - **A separate, empty project** just for these tests, with a budget alert.
   Project-wide roles are then harmless, because there is nothing else in it.
-- **Or tighter roles in `google-agentic`.** The owner creates the secret,
+- **Or tighter roles in a project you already have.** The owner creates the secret,
   the bucket and the Artifact Registry repository first, and the test
   account gets only:
   - `roles/run.developer` and `roles/batch.jobsEditor` on the project;
@@ -94,7 +93,7 @@ broader than needed. Prefer one of these instead:
 The broad version, for reference:
 
 ```sh
-P=google-agentic
+P=your-project-id
 SA=patina-tests@$P.iam.gserviceaccount.com
 gcloud config set project $P
 gcloud services enable run.googleapis.com batch.googleapis.com secretmanager.googleapis.com artifactregistry.googleapis.com compute.googleapis.com logging.googleapis.com

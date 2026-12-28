@@ -198,6 +198,8 @@ command and a cell detector.
 
 ## Development
 
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to pick an issue and send a change.
+
 ```sh
 cargo test --workspace
 PATINA_TEST_SLIDE=/path/to/CMU-1-Small-Region.svs cargo test -p patina-slide

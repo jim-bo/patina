@@ -28,6 +28,18 @@ The repository is public. Leave out personal details, employers, private servers
 patient data and test answers. If a bug can't be described without them, tell the
 owner instead of filing it. The same goes for a security hole.
 
+## Public first, private when it has to be
+
+Issues, pull requests and designs are public whenever they can be. What
+collaborators need and the public shouldn't see goes in the private repository
+`jim-bo/patina-private`; its README says what belongs there. So does a question
+for a second opinion that can't be asked in public. Never say in public what is
+kept there, not even in a commit message. Collaborators read it, so it is no
+place for credentials, patient data, personal details or test answers.
+
+Before you start on an issue, check that nobody has it: no assignee and no
+`in progress` label. [CONTRIBUTING.md](CONTRIBUTING.md) says how to take one.
+
 ## Finish a method in the app
 
 A new way to work something out from a slide or a scan (a detector, an outline, a
@@ -45,7 +57,7 @@ short page with the reasons and decisions, or a row that links to where they are
 in the repository. The pull request that starts the work adds it. One that
 builds, changes or drops a design updates its status, and moves an expired one,
 replaced or no longer true, to `planning/designs/archive/`. Leave private ones out,
-and tell the owner which.
+and tell the owner which: they may belong in the private repository.
 
 ## Use the words of pathology and radiology
 
