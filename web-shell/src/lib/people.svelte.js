@@ -7,8 +7,13 @@ import { faces, loadSharing, me, nameOf, sharing, sharingOn } from "./sharing.sv
 import { route } from "./router.svelte.js";
 
 export const drew = $state({ people: [] });
+const open = $derived(!!viewer.page?.slide);
 
 export async function loadPeople() {
+  if (!open) {
+    drew.people = [];
+    return;
+  }
   try {
     drew.people = (await run("objects.people")).people;
   } catch {

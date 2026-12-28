@@ -2,7 +2,7 @@
   // Several people drew here: colour their shapes by class or by person,
   // show or hide each one's, and see where two of them differ, with a note
   // to talk each place over.
-  import { ui, act, areaText } from "../lib/shell.svelte.js";
+  import { ui, act, areaText, keys } from "../lib/shell.svelte.js";
   import { run, viewer } from "../lib/viewer.svelte.js";
   import { byPerson, called, compared, drew, isShown, loadPeople, personColor, several } from "../lib/people.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
@@ -13,6 +13,7 @@
   const theirs = (login) => (called(login) === "You" ? "your shapes" : `${called(login)}'s shapes`);
   $effect(() => {
     void ui.features;
+    void keys.slide;
     loadPeople();
   });
 

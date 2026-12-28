@@ -57,6 +57,7 @@ async function as(login, viewport) {
   const context = await browser.newContext({ viewport, hasTouch: viewport === PHONE });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`${login}: ${e}`));
+  page.on("console", (m) => m.type() === "error" && /objects\.people/.test(m.text()) && errors.push(`${login}: ${m.text()}`));
   const headers = { "x-patina-csrf": "1" };
   const r = await context.request.post(`${origin}/api/v1/auth/session`, { headers, data: { login, password: PASSWORD, client: "e2e" } });
   assert.ok(r.ok(), await r.text());
