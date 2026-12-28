@@ -511,6 +511,25 @@ impl Detections {
         removed
     }
 
+    /// Take away the columns no detection has a value in, except `keep`.
+    pub fn drop_empty_columns(&mut self, keep: &[String]) {
+        let n = self.columns.len();
+        let mut used: Vec<bool> = self.columns.iter().map(|c| keep.contains(c)).collect();
+        for row in self.values.chunks_exact(n.max(1)) {
+            for (u, v) in used.iter_mut().zip(row) {
+                *u |= !v.is_nan();
+            }
+        }
+        if used.iter().all(|u| *u) {
+            return;
+        }
+        let mut at = used.iter().cycle();
+        self.values.retain(|_| *at.next().expect("a column"));
+        let mut at = used.iter();
+        self.columns.retain(|_| *at.next().expect("a column"));
+        self.generation += 1;
+    }
+
     /// Remove everything, keeping no columns.
     pub fn clear(&mut self) {
         let next = self.next_id;
@@ -681,19 +700,19 @@ impl Detections {
     /// Classify every detection by one measurement, as QuPath's single
     /// measurement classifier: `above` when the value is at least
     /// `threshold`, otherwise `below`. Detections with no value keep their
-    /// class. Returns how many got `above`.
+    /// class. Returns how many got `above`, and how many `below`.
     pub fn classify_threshold(
         &mut self,
         column: &str,
         threshold: f32,
         above: Option<&str>,
         below: Option<&str>,
-    ) -> Result<usize, String> {
+    ) -> Result<[usize; 2], String> {
         let c = self
             .column_index(column)
             .ok_or_else(|| format!("no measurement named {column:?}"))?;
         let n = self.columns.len();
-        let mut count = 0;
+        let mut count = [0, 0];
         for (i, d) in self.items.iter_mut().enumerate() {
             let v = self.values[i * n + c];
             if v.is_nan() {
@@ -701,9 +720,10 @@ impl Detections {
             }
             if v >= threshold {
                 d.class = above.map(str::to_owned);
-                count += 1;
+                count[0] += 1;
             } else {
                 d.class = below.map(str::to_owned);
+                count[1] += 1;
             }
         }
         self.generation += 1;
@@ -1712,7 +1732,8 @@ mod tests {
         assert_eq!(
             d.classify_threshold("DAPI mean", 50.0, Some("Pos"), Some("Neg"))
                 .unwrap(),
-            1
+            [1, 0],
+            "the cell without a value is in neither"
         );
         assert_eq!(d.items()[0].class.as_deref(), Some("Pos"));
         // No value: keeps its class.

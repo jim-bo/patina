@@ -507,9 +507,14 @@ fn register(r: &mut Registry) {
                 let above = args["above"].as_str().unwrap_or("Positive").to_owned();
                 let below = args["below"].as_str().unwrap_or("Negative").to_owned();
                 let d = need_detections(v)?;
-                let n = d.classify_threshold(m, t, Some(&above), Some(&below))?;
-                let total = d.len();
-                Ok(json!({ above: n, below: total - n }))
+                let [high, low] = d.classify_threshold(m, t, Some(&above), Some(&below))?;
+                let mut out = json!({ above: high, below: low });
+                // Never counted as below: nobody measured them.
+                let left = d.len() - high - low;
+                if left > 0 {
+                    out["not measured, left as they were"] = json!(left);
+                }
+                Ok(out)
             },
         )
         .needs_slide()

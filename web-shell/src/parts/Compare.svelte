@@ -14,6 +14,8 @@
   $effect(() => {
     keys.mode;
     keys.slide;
+    // Also when a slide is put here from the list or the strip.
+    keys.panes;
     refresh();
   });
   const others = $derived(ui.slides.filter((s) => s.id !== route.slide));

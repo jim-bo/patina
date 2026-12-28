@@ -209,6 +209,9 @@ pub fn merge_detections(dets: &mut Detections, region: &Region, out: DetectorOut
     dets.remove_where(|_, c| region.contains([f64::from(c[0]), f64::from(c[1])]));
     let n = out.rows.len();
     dets.append(&out.columns, out.rows);
+    // What only the replaced cells were measured in is gone with them: an
+    // empty column reads as a measurement of these.
+    dets.drop_empty_columns(&out.columns);
     let mut run = out.run;
     // Which cells are this run's: the next one may find others beside them.
     if let Some(r) = run.as_object_mut() {
@@ -223,10 +226,10 @@ pub fn merge_detections(dets: &mut Detections, region: &Region, out: DetectorOut
 /// The detection runs whose cells are on the slide, newest first, each with
 /// how many of them it found. `mine` says which cells to look at; those no
 /// run found (imported ones) are counted last, without a run.
-pub fn runs_behind<'a>(
-    dets: &'a Detections,
+pub fn runs_behind(
+    dets: &Detections,
     mine: impl Fn(&Detection) -> bool,
-) -> Vec<(Option<&'a Value>, usize)> {
+) -> Vec<(Option<&Value>, usize)> {
     let pair = |v: &Value| Some((v.get(0)?.as_u64()?, v.get(1)?.as_u64()?));
     // A run saved before runs kept their cells' ids goes by its region, and
     // one without that by being the newest.
@@ -242,7 +245,7 @@ pub fn runs_behind<'a>(
             } else if r["ids"].is_array() || r["objects"].as_u64() == Some(0) {
                 Box::new(|_, _| false)
             } else if let Ok(b) = serde_json::from_value::<[f64; 4]>(r["region"].clone()) {
-                let region = Region::rect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+                let region = Region::rect(b[0], b[1], b[2], b[3]);
                 Box::new(move |_, c| region.contains([f64::from(c[0]), f64::from(c[1])]))
             } else {
                 Box::new(|_, _| true)
@@ -497,11 +500,49 @@ mod tests {
             all.map(|(r, n)| (name(r), n)).collect()
         };
         assert_eq!(named(&d), [("Old".to_owned(), 3)]);
+        // One saved with its region only has the cells that lie in it.
+        let mut old = Detections::new();
+        old.append(&[], vec![cell(0.0), cell(10.0), cell(100.0)]);
+        old.runs.push(json!({ "model": "Old" }));
+        old.runs
+            .push(json!({ "model": "Right", "region": [90.0, -5.0, 120.0, 20.0] }));
+        let of = [("Right".to_owned(), 1), ("Old".to_owned(), 2)];
+        assert_eq!(named(&old), of);
         assert_eq!(find(&mut d, "First", -1.0, vec![5.0, 6.0]), 2);
         assert_eq!(named(&d), [("First".to_owned(), 2), ("Old".to_owned(), 1)]);
         // One that finds nothing takes the cells away and has none.
         assert_eq!(find(&mut d, "Second", -1.0, vec![]), 0);
         assert_eq!(named(&d), [("Old".to_owned(), 1)]);
+    }
+
+    #[test]
+    fn a_measurement_goes_with_the_last_cell_that_had_it() {
+        let find = |d: &mut Detections, x: f32, column: &str| {
+            let nucleus = vec![[x, 0.0], [x + 2.0, 0.0], [x + 2.0, 2.0], [x, 2.0]];
+            let cell = Detection {
+                nucleus,
+                ..Default::default()
+            };
+            let out = DetectorOutput {
+                columns: vec!["Area".to_owned(), column.to_owned()],
+                rows: vec![(cell, vec![x, 0.5])],
+                run: json!({}),
+            };
+            merge_detections(
+                d,
+                &Region::rect(f64::from(x) - 1.0, -1.0, f64::from(x) + 4.0, 4.0),
+                out,
+            )
+        };
+        let mut d = Detections::new();
+        find(&mut d, 0.0, "DAB");
+        find(&mut d, 10.0, "DAB");
+        find(&mut d, 0.0, "Circularity");
+        assert_eq!(d.columns(), ["Area", "DAB", "Circularity"]);
+        find(&mut d, 10.0, "Circularity");
+        assert_eq!(d.columns(), ["Area", "Circularity"]);
+        assert_eq!(d.row(0), &[0.0, 0.5]);
+        assert_eq!(d.row(1), &[10.0, 0.5]);
     }
 
     #[test]

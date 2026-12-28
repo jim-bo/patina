@@ -84,7 +84,9 @@ const slideKey = $derived(viewer.page?.place?.slide ?? null);
 const modeKey = $derived(viewer.page?.mode ?? null);
 const cellsKey = $derived(`${slideKey}|${viewer.page?.slide?.detections ?? 0}|${viewer.page?.slide?.cells_rev ?? 0}`);
 const selectionKey = $derived(`${cellsKey}|${viewer.page?.slide?.cells_selected ?? 0}`);
+const panesKey = $derived((viewer.page?.panes ?? []).map((p) => p.name ?? "").join("|"));
 export const keys = {
+  get panes() { return panesKey; },
   get slide() { return slideKey; },
   get mode() { return modeKey; },
   get cells() { return cellsKey; },

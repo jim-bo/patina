@@ -401,7 +401,7 @@ fn an_ihc_slide_is_measured_in_dab() {
     let (alice, _, p, s) = lab(&t, PermissionLevel::Private, "patina:demo");
     let pairs = [("Stain".to_owned(), "IHC: Ki-67".to_owned())];
     let of = patina_core::SOURCE_USER;
-    pollster::block_on(alice.set_metadata(&p, &[s.clone()], of, &pairs)).unwrap();
+    pollster::block_on(alice.set_metadata(&p, std::slice::from_ref(&s), of, &pairs)).unwrap();
     for body in [
         json!({ "detector": "grid", "rect": [0, 0, 256, 256] }),
         json!({ "kind": "measure", "params": { "compartments": ["cell"] } }),
