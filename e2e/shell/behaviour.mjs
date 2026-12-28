@@ -726,6 +726,20 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "MSG-4",
+    title: "a locked annotation keeps its class when another is picked",
+    async play(t) {
+      const { id } = await t.run("objects.add", { rectangle: [20000, 15000, 4000, 3000], class: "Tumor", locked: true });
+      await t.task("Annotate");
+      const group = t.page.getByRole("group", { name: "Class" });
+      await group.waitFor();
+      await group.getByRole("button", { name: "Stroma" }).click();
+      await t.page.getByRole("alert").filter({ hasText: /locked/i }).waitFor();
+      const got = await t.run("objects.get", { ids: [id] });
+      same("Tumor", got.features[0]?.properties?.classification?.name, "the locked annotation's class");
+    },
+  },
+  {
     rule: "WORD-2",
     title: "Find anything shows the keys of this computer",
     async play(t) {

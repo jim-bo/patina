@@ -893,6 +893,9 @@ pub fn register(r: &mut Registry) {
                 }
                 let mut new = old.clone();
                 apply_props(&mut new, args, set.classes())?;
+                if old.locked && new.class != old.class && args["locked"].as_bool() != Some(false) {
+                    return Err(format!("annotation {id} is locked; unlock it first"));
+                }
                 if let Some(s) = shape {
                     new.shape = s;
                 }
@@ -1103,21 +1106,32 @@ pub fn register(r: &mut Registry) {
                 {
                     return Err(format!("no class {c}"));
                 }
-                let n = set.change("Set class", |items, _| {
-                    let mut n = 0;
-                    for a in items.iter_mut().filter(|a| ids.contains(&a.id)) {
-                        a.class = class.clone();
-                        n += 1;
-                    }
-                    n
-                });
-                Ok(json!({ "changed": n }))
+                let (locked, missing) = locked_and_missing(set, &ids);
+                let n = if ids.len() > locked.len() + missing.len() {
+                    set.change("Set class", |items, _| {
+                        let mut n = 0;
+                        for a in items
+                            .iter_mut()
+                            .filter(|a| ids.contains(&a.id) && !a.locked)
+                        {
+                            a.class = class.clone();
+                            n += 1;
+                        }
+                        n
+                    })
+                } else {
+                    0
+                };
+                if !locked.is_empty() && n > 0 {
+                    v.notify(format!("{} locked annotation(s) not changed", locked.len()));
+                }
+                locked_reply("changed", n, locked, missing)
             },
         )
         .hidden()
         .needs_slide()
         .requires(Permission::Annotate)
-        .describe("Set the classification of annotations (the selection by default)."),
+        .describe("Set the classification of annotations (the selection by default). Locked ones stay as they are."),
     );
     for (id, label, lock) in [
         ("objects.lock", "Lock selected", true),

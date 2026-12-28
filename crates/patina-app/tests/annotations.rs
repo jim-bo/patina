@@ -598,19 +598,25 @@ fn locked_and_off_slide_changes_say_why() {
     let a = run(
         &mut h,
         "objects.add",
-        json!({"rectangle": [100, 100, 50, 50]}),
+        json!({"rectangle": [100, 100, 50, 50], "class": "Tumor"}),
     )
     .unwrap();
     let b = run(
         &mut h,
         "objects.add",
-        json!({"rectangle": [300, 100, 50, 50]}),
+        json!({"rectangle": [300, 100, 50, 50], "class": "Tumor"}),
     )
     .unwrap();
     let (a, b) = (
         a["id"].as_str().unwrap().to_owned(),
         b["id"].as_str().unwrap().to_owned(),
     );
+    let class_of = |h: &mut Harness<'_, ViewerApp>, id: &str| {
+        run(h, "objects.get", json!({"ids": [id]}))
+            .unwrap()["features"][0]["properties"]["classification"]["name"]
+            .as_str()
+            .map(str::to_owned)
+    };
     run(&mut h, "objects.lock", json!({"ids": [a]})).unwrap();
 
     // Only locked ones named: an error, as objects.update gives.
@@ -621,6 +627,22 @@ fn locked_and_off_slide_changes_say_why() {
     )
     .unwrap_err();
     assert!(e.contains("locked"), "{e}");
+    let e = run(
+        &mut h,
+        "objects.set-class",
+        json!({"ids": [a], "class": "Stroma"}),
+    )
+    .unwrap_err();
+    assert!(e.contains("locked"), "{e}");
+    assert_eq!(class_of(&mut h, &a).as_deref(), Some("Tumor"));
+    let e = run(
+        &mut h,
+        "objects.update",
+        json!({"id": a, "class": "Stroma"}),
+    )
+    .unwrap_err();
+    assert!(e.contains("locked"), "{e}");
+    assert_eq!(class_of(&mut h, &a).as_deref(), Some("Tumor"));
     let e = run(&mut h, "edit.delete", json!({"ids": [a]})).unwrap_err();
     assert!(e.contains("locked"), "{e}");
     run(&mut h, "edit.select-all", json!({})).unwrap();
@@ -630,6 +652,38 @@ fn locked_and_off_slide_changes_say_why() {
     run(&mut h, "objects.unlock", json!({"ids": [b]})).unwrap();
 
     // Some locked: done for the rest, and the locked ones are named.
+    let r = run(
+        &mut h,
+        "objects.set-class",
+        json!({"ids": [a, b], "class": "Stroma"}),
+    )
+    .unwrap();
+    assert_eq!(r["changed"], 1);
+    assert_eq!(r["locked"], json!([a]));
+    assert_eq!(class_of(&mut h, &a).as_deref(), Some("Tumor"));
+    assert_eq!(class_of(&mut h, &b).as_deref(), Some("Stroma"));
+    let r = run(
+        &mut h,
+        "objects.set-class",
+        json!({"ids": ["nope"], "class": "Stroma"}),
+    );
+    assert!(r.unwrap_err().contains("no annotation nope"));
+    // Unlocking in the same objects.update call is still allowed.
+    run(
+        &mut h,
+        "objects.update",
+        json!({"id": a, "locked": false, "class": "Stroma"}),
+    )
+    .unwrap();
+    assert_eq!(class_of(&mut h, &a).as_deref(), Some("Stroma"));
+    run(
+        &mut h,
+        "objects.update",
+        json!({"id": a, "class": "Tumor", "locked": true}),
+    )
+    .unwrap();
+    assert_eq!(class_of(&mut h, &a).as_deref(), Some("Tumor"));
+
     let r = run(
         &mut h,
         "objects.translate",

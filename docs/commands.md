@@ -395,7 +395,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `objects.select-in` | Select annotations in a shape | yes |  |  | Select the visible annotations whose centre lies inside an area (or that a line crosses), as selection mode does with the drawing tools. An area also selects the cells inside it (Explore); toggle adds them. |
 | `objects.wand` | Wand annotation | yes |  |  | Grow a wand region from a seed point, using the displayed colours, and add it as an annotation (as the wand tool does with one click). Returns its id and geometry. |
 | `objects.properties` | Set properties… |  |  | not an MCP tool | Edit the selected annotation's name, class, colour, lock and description. |
-| `objects.set-class` | Set class of selected | yes |  |  | Set the classification of annotations (the selection by default). |
+| `objects.set-class` | Set class of selected | yes |  |  | Set the classification of annotations (the selection by default). Locked ones stay as they are. |
 | `objects.lock` | Lock selected | yes |  |  | Lock annotations (the selection by default) so tools cannot move or delete them. |
 | `objects.unlock` | Unlock selected | yes |  |  | Unlock annotations (the selection by default). |
 | `objects.translate` | Move annotations | yes |  |  | Move annotations (the selection by default) by dx, dy slide pixels. Locked ones stay put. |

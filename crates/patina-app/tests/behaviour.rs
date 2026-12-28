@@ -707,6 +707,7 @@ behaviours! {
     agent_shows_what_it_did_with_undo
     detection_shows_progress_and_can_be_cancelled
     detection_finds_cells_in_the_region
+    locked_annotation_keeps_its_class
     dialog_detection_cancel_starts_nothing
     pane_linked_panes_move_together
     compare_failed_registration_says_so

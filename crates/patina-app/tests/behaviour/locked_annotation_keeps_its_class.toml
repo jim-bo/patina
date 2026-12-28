@@ -1,0 +1,24 @@
+rule = "MSG-4"
+title = "A locked annotation keeps its class when another is picked"
+issue = 684
+start = "multiplex"
+
+[[steps]]
+click = "Annotate #2"
+
+[[steps]]
+run = { command = "objects.add", args = { rectangle = [20000, 15000, 4000, 3000], class = "Tumor", locked = true } }
+expect = { "annotations" = 1 }
+
+[[steps]]
+run = { command = "edit.select-all" }
+
+[[steps]]
+click = "Set class"
+
+[[steps]]
+click = "Stroma"
+see = ["is locked; unlock first"]
+
+[[steps]]
+run = { command = "objects.set-class", args = { class = "Stroma" }, agent = true, refused = "locked" }
