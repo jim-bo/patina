@@ -857,13 +857,15 @@ const BEHAVIOURS = [
   },
   {
     rule: "WORD-3",
-    title: "the cells say how they were found, and with what settings",
+    title: "the cells say how they were found and classified, and with what settings",
     slide: "Multiplex",
     async play(t) {
       await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000], params: { cell_expansion_um: 3 } });
       await t.task("Cells");
       await t.page.getByText("How the cells were found").click({ timeout: 60000 });
       await t.page.getByText(/nuclei-threshold.*cell expansion: 3 µm/).waitFor({ timeout: 10000 });
+      await t.page.evaluate(() => window.patina.act("detections.classify", { measurement: "Nucleus: Area µm^2", threshold: 40 }));
+      await t.page.getByText(/^Classified by Nucleus: Area µm² at or above 40: \d+ Positive; below: \d+ Negative \(by /).waitFor({ timeout: 10000 });
     },
   },
   {

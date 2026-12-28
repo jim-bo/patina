@@ -328,6 +328,22 @@ fn a_person_clicks_through_the_decision_sheet() {
         sheet["outcome"]["answered"], sheet["outcome"]["total"],
         "{sheet}"
     );
+    // #734: nobody answered or signed anything on the copy, and it says so.
+    assert!(sheet["outcome"]["total"].as_u64().unwrap() > 0, "{sheet}");
+    assert_eq!(
+        sheet["outcome"]["not_by_person"], sheet["outcome"]["total"],
+        "{sheet}"
+    );
+    assert_eq!(sheet["copy"]["signed_itself"], false, "{sheet}");
+    assert!(sheet["copy"]["signed_by"].is_string(), "{sheet}");
+    assert!(sheet["copy"]["signed_at"].is_string(), "{sheet}");
+    assert!(sheet["signed_off"]["by"].is_null(), "{sheet}");
+    assert!(h.query_by_label("Signed off:").is_none());
+    assert!(h.query_by_label_contains(" answered").is_none());
+    assert!(
+        h.query_by_label_contains("Copied from a slide signed off by ")
+            .is_some()
+    );
     if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
         let out = std::path::PathBuf::from(out);
         std::fs::create_dir_all(&out).unwrap();

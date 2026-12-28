@@ -53,6 +53,18 @@ pub const KEY_SECOND: &str = "review.second_check";
 pub const KEY_SECOND_BY: &str = "review.second_by";
 pub const KEY_SECOND_AT: &str = "review.second_at";
 pub const KEY_SECOND_NOTE: &str = "review.second_note";
+/// On a de-identified copy, whose sign-off it shows: [`SIGN_OFF_CARRIED`]
+/// for the one its original had, or [`SIGN_OFF_OWN`] once a person signs the
+/// copy itself off.
+pub const KEY_COPY_SIGN_OFF: &str = "review.copy_sign_off";
+pub const SIGN_OFF_CARRIED: &str = "carried";
+pub const SIGN_OFF_OWN: &str = "own";
+/// On a de-identified copy, who signed its original off, and when.
+pub const KEY_COPY_SIGNED_BY: &str = "review.copy_signed_by";
+pub const KEY_COPY_SIGNED_AT: &str = "review.copy_signed_at";
+/// On a de-identified copy, the answers nobody gave on it: a JSON object
+/// from item key to [`AnswerFrom`]. Answers not named are a person's.
+pub const KEY_ANSWERS_FROM: &str = "review.answers_from";
 /// The status a sent-back slide goes back to.
 pub const SENT_BACK_STATUS: &str = "flagged";
 
@@ -221,6 +233,35 @@ impl Answer {
     }
 }
 
+/// Where an answer on a de-identified copy came from, when no person gave
+/// it there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerFrom {
+    /// The reviewer gave it on the original, and it came with the copy.
+    Original,
+    /// Patina filled it in: the original's check had not flagged the field,
+    /// so nobody was asked about it.
+    Patina,
+    /// The copy was made before copies kept this, so it can't be told.
+    Unrecorded,
+}
+
+impl AnswerFrom {
+    /// In words, under the item.
+    pub fn text(self) -> &'static str {
+        match self {
+            AnswerFrom::Original => "Answered on the original slide, not on this copy",
+            AnswerFrom::Patina => {
+                "Filled in by Patina where the original slide's sheet had not asked"
+            }
+            AnswerFrom::Unrecorded => {
+                "Not recorded whether a person gave this answer or it came with the copy"
+            }
+        }
+    }
+}
+
 /// One question on the sheet.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
@@ -254,6 +295,9 @@ pub struct Item {
     pub choices: Vec<Answer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answer: Option<Answer>,
+    /// Where the answer came from, when no person gave it on this slide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer_from: Option<AnswerFrom>,
     /// An agent's suggested answer, for the person to accept or overrule
     /// ([`suggest`]). Never an answer itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -317,6 +361,74 @@ pub struct Sheet {
     /// How risky an agent's triage found the slide ([`crate::review_triage`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_tier: Option<Tier>,
+    /// For a de-identified copy, how it came to be.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<CopyOrigin>,
+}
+
+/// How a de-identified copy came to be. It names no slide, so that the copy
+/// says nothing about its original.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CopyOrigin {
+    /// Who signed the original off, and when; None for a copy made before
+    /// copies kept this.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signed_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signed_at: Option<String>,
+    /// Who made the copy, and when, until a person signs the copy off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub made_at: Option<String>,
+    /// A person signed the copy itself off since.
+    pub signed_itself: bool,
+}
+
+/// How the slide came to be, when it is a de-identified copy.
+pub fn copy_origin(slide: &Slide) -> Option<CopyOrigin> {
+    if !crate::work::is_copy(slide) {
+        return None;
+    }
+    let own = |k: &str| {
+        review::pair(slide, k)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+    };
+    let signed_itself = review::pair(slide, KEY_COPY_SIGN_OFF) == Some(SIGN_OFF_OWN);
+    Some(CopyOrigin {
+        signed_by: own(KEY_COPY_SIGNED_BY),
+        signed_at: own(KEY_COPY_SIGNED_AT),
+        made_by: own(review::KEY_BY).filter(|_| !signed_itself),
+        made_at: own(review::KEY_AT).filter(|_| !signed_itself),
+        signed_itself,
+    })
+}
+
+impl CopyOrigin {
+    /// "Copied from a slide signed off by ann on 2026-12-28. Copy made by
+    /// bob on 2026-12-28."
+    pub fn text(&self) -> String {
+        let who = |by: &Option<String>, at: &Option<String>| {
+            let mut t = String::new();
+            if let Some(by) = by {
+                t += &format!(" by {by}");
+            }
+            if let Some(day) = at.as_deref().and_then(|a| a.get(..10)) {
+                t += &format!(" on {day}");
+            }
+            t
+        };
+        let mut t = format!(
+            "Copied from a slide signed off{}.",
+            who(&self.signed_by, &self.signed_at)
+        );
+        let made = who(&self.made_by, &self.made_at);
+        if !made.is_empty() {
+            t += &format!(" Copy made{made}.");
+        }
+        t
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -333,6 +445,9 @@ pub struct SignedOff {
 pub struct Outcome {
     pub total: usize,
     pub answered: usize,
+    /// Of those, the ones no person gave on this slide (see [`AnswerFrom`]).
+    #[serde(default)]
+    pub not_by_person: usize,
     pub unsure: usize,
     /// Unanswered items with an agent's suggestion waiting.
     #[serde(default)]
@@ -358,6 +473,22 @@ impl Sheet {
     /// The first item without an answer, in working order.
     pub fn next_open(&self) -> Option<&Item> {
         self.items.iter().find(|i| i.answer.is_none())
+    }
+
+    /// How far the sheet is, for its progress bar and each section's last
+    /// line: answers that came with a copy are not called answered.
+    pub fn progress<'a>(items: impl IntoIterator<Item = &'a Item>) -> String {
+        let (mut total, mut answered, mut came) = (0, 0, 0);
+        for i in items {
+            total += 1;
+            answered += usize::from(i.answer.is_some());
+            came += usize::from(i.answer.is_some() && i.answer_from.is_some());
+        }
+        match came {
+            0 => format!("{answered} of {total} answered"),
+            _ if came == answered => format!("{came} of {total} came with the copy"),
+            _ => format!("{answered} of {total} answered, {came} came with the copy"),
+        }
     }
 
     pub fn outcome(&self) -> Outcome {
@@ -407,6 +538,8 @@ impl Sheet {
                 "Contains PHI. A de-identified copy will {}.",
                 join_and(&parts)
             )
+        } else if answered == total && self.copy.as_ref().is_some_and(|c| !c.signed_itself) {
+            "Nothing left to answer. The copy was checked for PHI when it was made.".to_owned()
         } else if total == 0 && self.agent_tier.is_some_and(|t| t >= Tier::Look) {
             "The check found nothing, but an agent flagged this slide: look at it before you sign off."
                 .to_owned()
@@ -425,9 +558,15 @@ impl Sheet {
             .iter()
             .filter(|i| i.answer.is_none() && i.suggestion.is_some())
             .count();
+        let not_by_person = self
+            .items
+            .iter()
+            .filter(|i| i.answer.is_some() && i.answer_from.is_some())
+            .count();
         Outcome {
             total,
             answered,
+            not_by_person,
             unsure,
             suggested,
             contains_phi,
@@ -547,6 +686,44 @@ pub fn answers(slide: &Slide) -> BTreeMap<String, Answer> {
         .into_iter()
         .filter_map(|(k, v)| Some((k, Answer::parse(&v)?)))
         .collect()
+}
+
+/// The answers on a de-identified copy that no person gave there, by item
+/// key ([`KEY_ANSWERS_FROM`]).
+pub fn answers_from(slide: &Slide) -> BTreeMap<String, AnswerFrom> {
+    if !crate::work::is_copy(slide) {
+        return BTreeMap::new();
+    }
+    match review::pair(slide, KEY_ANSWERS_FROM) {
+        Some(v) => serde_json::from_str(v).unwrap_or_default(),
+        // Made before copies kept this.
+        None => answers(slide)
+            .into_keys()
+            .map(|k| (k, AnswerFrom::Unrecorded))
+            .collect(),
+    }
+}
+
+/// The pair that stores where answers came from.
+pub fn answers_from_pair(from: &BTreeMap<String, AnswerFrom>) -> (String, String) {
+    (
+        KEY_ANSWERS_FROM.to_owned(),
+        serde_json::to_string(from).unwrap_or_default(),
+    )
+}
+
+/// The pairs that store the answers a person gave on `slide`: `new` is all
+/// of them, `given` the items just answered. On a de-identified copy those
+/// are the person's from now on.
+pub fn person_answers(slide: &Slide, new: &BTreeMap<String, Answer>, given: &[&str]) -> Pairs {
+    let mut pairs = vec![answers_pair(new)];
+    if crate::work::is_copy(slide) {
+        let old = answers(slide);
+        let mut from = answers_from(slide);
+        from.retain(|k, _| !given.contains(&k.as_str()) && new.get(k) == old.get(k));
+        pairs.push(answers_from_pair(&from));
+    }
+    pairs
 }
 
 /// The pair holding agents' suggested answers: a JSON object from item
@@ -702,10 +879,18 @@ pub fn build_under(
         .find(|kv| kv.source == SOURCE_PHI && kv.key == KEY_PHI_REPORT)
         .and_then(|kv| serde_json::from_str(&kv.value).ok());
     let given = answers(slide);
+    let from = answers_from(slide);
+    let copy = copy_origin(slide);
+    let carried = copy.as_ref().is_some_and(|c| !c.signed_itself);
     let signed_off = review::pair(slide, KEY_OUTCOME).map(|o| SignedOff {
         outcome: o.to_owned(),
-        by: review::pair(slide, review::KEY_BY).map(str::to_owned),
-        at: review::pair(slide, review::KEY_AT).map(str::to_owned),
+        // On a copy nobody signed off itself, these are who made it and when.
+        by: review::pair(slide, review::KEY_BY)
+            .filter(|_| !carried)
+            .map(str::to_owned),
+        at: review::pair(slide, review::KEY_AT)
+            .filter(|_| !carried)
+            .map(str::to_owned),
     });
     let Some(report) = report else {
         return Sheet {
@@ -715,6 +900,7 @@ pub fn build_under(
             signed_off,
             outdated: None,
             agent_tier: None,
+            copy,
         };
     };
     let mut items = Vec::new();
@@ -771,6 +957,7 @@ pub fn build_under(
             also: Vec::new(),
             annotation: None,
             choices,
+            answer_from: None,
             suggestion: None,
         });
     }
@@ -835,6 +1022,7 @@ pub fn build_under(
             also: Vec::new(),
             annotation: None,
             choices: vec![Answer::Strip, Answer::Keep, Answer::Unsure],
+            answer_from: None,
             suggestion: None,
         });
     }
@@ -865,6 +1053,7 @@ pub fn build_under(
             also: Vec::new(),
             annotation: None,
             choices: vec![Answer::Keep, Answer::Unsure],
+            answer_from: None,
             suggestion: None,
         });
     }
@@ -906,6 +1095,7 @@ pub fn build_under(
             also: Vec::new(),
             annotation: Some(id),
             choices: mark_choices(),
+            answer_from: None,
             suggestion: None,
         });
     }
@@ -932,6 +1122,7 @@ pub fn build_under(
             also: Vec::new(),
             annotation: Some(id),
             choices: mark_choices(),
+            answer_from: None,
             suggestion: None,
         });
     }
@@ -939,6 +1130,15 @@ pub fn build_under(
     let suggested = suggestions(slide);
     for i in &mut items {
         i.suggestion = suggested.get(&i.key).cloned();
+        i.answer_from = from.get(&i.key).copied();
+        // A question over several fields is Patina's answer if any is.
+        if i.locations()
+            .iter()
+            .any(|l| from.get(&format!("field:{l}")) == Some(&AnswerFrom::Patina))
+            && i.answer_from.is_some()
+        {
+            i.answer_from = Some(AnswerFrom::Patina);
+        }
     }
     let outdated = signed_off
         .is_none()
@@ -951,6 +1151,7 @@ pub fn build_under(
         signed_off,
         outdated,
         agent_tier: crate::review_triage::of(slide).map(|t| t.tier),
+        copy,
     }
 }
 
@@ -1178,6 +1379,9 @@ pub fn sign_off(
         KEY_COPY.to_owned(),
         if o.contains_phi { "needed" } else { "" }.to_owned(),
     ));
+    if sheet.copy.is_some() {
+        pairs.push((KEY_COPY_SIGN_OFF.to_owned(), SIGN_OFF_OWN.to_owned()));
+    }
     // A new sign-off starts any second check afresh.
     pairs.push((KEY_SECOND.to_owned(), String::new()));
     pairs.push((crate::case_approval::KEY_APPROVED.to_owned(), String::new()));
@@ -1905,5 +2109,92 @@ mod tests {
         let sheet = build(&signed, &json!({}));
         assert!(!clean(&sheet));
         assert!(suggest(&sheet, &BTreeMap::new(), &[], "bot").is_err());
+    }
+
+    /// #734: a copy's answers and sign-off are told apart from a person's.
+    #[test]
+    fn a_copy_says_which_answers_nobody_gave_on_it() {
+        let (date, rack) = (
+            "field:tiff/ifd[0]/tag 270/aperio/Date",
+            "field:tiff/ifd[0]/tag 270/aperio/Rack",
+        );
+        let put = |s: &mut Slide, pairs: Pairs| {
+            for (key, value) in pairs {
+                s.metadata.retain(|kv| kv.key != key);
+                s.metadata.push(KeyValue {
+                    key,
+                    value,
+                    source: review::SOURCE.into(),
+                });
+            }
+        };
+        let pairs = |p: &[(&str, &str)]| -> Pairs {
+            p.iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect()
+        };
+        let mut s = slide(report(), &[(date, "keep"), (rack, "keep")]);
+        let copied = [
+            (KEY_OUTCOME, "deidentified"),
+            (crate::work::KEY_COPY_PROFILE, "p"),
+            (review::KEY_BY, "bob"),
+            (review::KEY_AT, "2026-12-28T10:00:00Z"),
+        ];
+        put(&mut s, pairs(&copied));
+
+        // A copy made before this was kept claims nothing for a person.
+        let old = build(&s, &features());
+        assert_eq!(
+            old.item(date).unwrap().answer_from,
+            Some(AnswerFrom::Unrecorded)
+        );
+        assert_eq!(old.signed_off.as_ref().unwrap().by, None);
+
+        let from = BTreeMap::from([
+            (date.to_owned(), AnswerFrom::Original),
+            (rack.to_owned(), AnswerFrom::Patina),
+        ]);
+        put(&mut s, vec![answers_from_pair(&from)]);
+        let signer = [
+            (KEY_COPY_SIGN_OFF, SIGN_OFF_CARRIED),
+            (KEY_COPY_SIGNED_BY, "ann"),
+            (KEY_COPY_SIGNED_AT, "2026-12-27T10:00:00Z"),
+        ];
+        put(&mut s, pairs(&signer));
+        let sheet = build(&s, &features());
+        assert_eq!(
+            sheet.item(rack).unwrap().answer_from,
+            Some(AnswerFrom::Patina)
+        );
+        assert_eq!(
+            sheet.copy.as_ref().unwrap().text(),
+            "Copied from a slide signed off by ann on 2026-12-27. Copy made by bob on 2026-12-28."
+        );
+        assert_eq!(sheet.outcome().not_by_person, 2);
+        assert_eq!(
+            Sheet::progress(sheet.section(Section::Metadata)),
+            "2 of 2 came with the copy"
+        );
+
+        // Answered here, even the same way, it is that person's.
+        let given = person_answers(&s, &answers(&s), &[rack]);
+        put(&mut s, given);
+        let sheet = build(&s, &features());
+        assert_eq!(sheet.item(rack).unwrap().answer_from, None);
+        assert_eq!(
+            Sheet::progress(sheet.section(Section::Metadata)),
+            "2 of 2 answered, 1 came with the copy"
+        );
+
+        // And so is the sign-off, once a person signs the copy itself.
+        let mut done = sheet;
+        for i in &mut done.items {
+            i.answer.get_or_insert(Answer::Dismiss);
+        }
+        let (_, signed) = sign_off(&done, "cyd", None, None).unwrap();
+        put(&mut s, signed);
+        let sheet = build(&s, &features());
+        assert_eq!(sheet.signed_off.unwrap().by.as_deref(), Some("cyd"));
+        assert!(sheet.copy.unwrap().signed_itself);
     }
 }

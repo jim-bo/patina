@@ -1999,7 +1999,14 @@ fn layer_details(ctx: &egui::Context, info: &Value, at: egui::Pos2, open: &mut b
                             for (label, key) in crate::layer_info::FIELDS {
                                 let v = &info[*key];
                                 if v.is_null()
-                                    && matches!(*key, "source" | "dataset" | "homepage" | "check")
+                                    && matches!(
+                                        *key,
+                                        "source"
+                                            | "dataset"
+                                            | "homepage"
+                                            | "check"
+                                            | "classified_by"
+                                    )
                                 {
                                     continue;
                                 }

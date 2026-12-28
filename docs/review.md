@@ -225,6 +225,15 @@ leaves the original as it is:
   `review.copy_profile` (`patina-basic-1`); the original names it in
   `review.copy_slide`, and **Open copy** opens it. The copy carries no
   link back.
+- **Nobody signed the copy itself off, and its sheet says so**: who signed the
+  original off and when, and who made the copy and when. Under each answer it
+  says whether the reviewer gave it on the original or Patina filled it in, for
+  a field that the original's sheet had not asked about. These are the pairs
+  `review.copy_sign_off` (`carried`, or `own` once a person signs the copy off),
+  `review.copy_signed_by`, `review.copy_signed_at` and `review.answers_from`. In
+  the certificate, `sign_off_carried` marks such a copy, `signed_by` is the
+  original's signer, and `copy_made_by` made the copy. A copy made before this
+  was kept says that it is not recorded.
 
 Copies go in a `deidentified` folder beside the library (or project file),
 and on a server in `deidentified/<project>` under its data folder (or

@@ -1,5 +1,5 @@
 <script>
-  // How the cells on the slide were found, and with what settings: the same
+  // How the cells on the slide were found and classified, and with what settings: the same
   // record as the desktop app's About this layer.
   import { run } from "../lib/viewer.svelte.js";
   import { keys } from "../lib/shell.svelte.js";
@@ -8,7 +8,7 @@
     keys.cells;
     let gone = false;
     run("layers.list")
-      .then((r) => gone || (layers = (r.layers ?? []).filter((l) => l.kind === "detections" && l.method)))
+      .then((r) => gone || (layers = (r.layers ?? []).filter((l) => l.kind === "detections" && (l.method || l.classified_by))))
       .catch(() => gone || (layers = []));
     return () => (gone = true);
   });
@@ -18,7 +18,8 @@
     <summary>How the cells were found</summary>
     {#each layers as l (l.id)}
       <p class="facts"><strong>{l.title}</strong>, {l.count.toLocaleString()} cells. {l.description ?? ""}</p>
-      <p class="facts">{l.method}</p>
+      {#if l.method}<p class="facts">{l.method}</p>{/if}
+      {#each l.classified_by?.split("\n") ?? [] as line (line)}<p class="facts">Classified by {line}</p>{/each}
       {#if l.citation}<p class="facts">{l.citation}</p>{/if}
     {/each}
   </details>

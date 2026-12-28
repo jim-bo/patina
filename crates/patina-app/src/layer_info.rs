@@ -214,6 +214,30 @@ fn how_found(run: &Value) -> String {
     parts.join(", ")
 }
 
+/// The measurements and cut-offs the cells of a layer got their classes
+/// from, a line each with how many cells it decided, by whom and when.
+fn classified_by(dets: &Detections, layer: &str) -> Value {
+    let lines: Vec<String> = dets
+        .classified()
+        .iter()
+        .filter_map(|r| {
+            let mut line = r.text(layer)?;
+            if let Some(by) = &r.author {
+                line += &format!(" (by {by}");
+                if let Some(at) = r.time.as_deref().and_then(|t| t.get(..10)) {
+                    line += &format!(" on {at}");
+                }
+                line += ")";
+            }
+            Some(line)
+        })
+        .collect();
+    match lines.is_empty() {
+        true => Value::Null,
+        false => json!(lines.join("\n")),
+    }
+}
+
 /// One detection source's record.
 fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
     // Cells found here can come from several runs, one beside the other.
@@ -282,6 +306,7 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
         "description": description,
         "made_by": made_by,
         "method": method,
+        "classified_by": classified_by(dets, &d.tag),
         "check": text(&run["check"]),
         "source": text(&run["source"]),
         "dataset": text(&run["dataset"]),
@@ -467,6 +492,7 @@ pub fn record(
 pub const FIELDS: &[(&str, &str)] = &[
     ("Made by", "made_by"),
     ("Method", "method"),
+    ("Classified by", "classified_by"),
     ("Checked", "check"),
     ("Dataset", "dataset"),
     ("Source", "source"),

@@ -569,7 +569,7 @@ pub(crate) async fn answer(
             &p_id(&h),
             std::slice::from_ref(&s.id),
             SOURCE,
-            &[sheet::answers_pair(&new)],
+            &sheet::person_answers(&s, &new, &[b.key.as_str()]),
         )
         .await?;
     st.audit(

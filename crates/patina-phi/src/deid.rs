@@ -1569,19 +1569,33 @@ pub fn carried_location(key: &str) -> String {
 }
 
 /// The original's answers, plus `keep` for every carried field at its new
-/// location.
+/// location, and where each came from: the reviewer, or Patina for a field
+/// the original's sheet never asked about.
 fn copy_answers(
     given: &BTreeMap<String, patina_core::review_sheet::Answer>,
+    plan: &CopyPlan,
     report: &CopyReport,
-) -> BTreeMap<String, patina_core::review_sheet::Answer> {
+) -> (
+    BTreeMap<String, patina_core::review_sheet::Answer>,
+    BTreeMap<String, patina_core::review_sheet::AnswerFrom>,
+) {
+    use patina_core::review_sheet::{Answer, AnswerFrom};
     let mut out = given.clone();
-    for k in report.carried.keys() {
-        out.insert(
-            format!("field:{}", carried_location(k)),
-            patina_core::review_sheet::Answer::Keep,
-        );
+    let mut from: BTreeMap<_, _> = given
+        .keys()
+        .map(|k| (k.clone(), AnswerFrom::Original))
+        .collect();
+    for (k, original) in &report.carried {
+        let key = format!("field:{}", carried_location(k));
+        out.insert(key.clone(), Answer::Keep);
+        let by = if plan.keep.contains(original) {
+            AnswerFrom::Original
+        } else {
+            AnswerFrom::Patina
+        };
+        from.insert(key, by);
     }
-    out
+    (out, from)
 }
 
 /// A copy made and added to its project.
@@ -1595,9 +1609,10 @@ pub struct Made {
 
 /// Make a de-identified copy of a signed-off slide in `out_dir` and add it
 /// to the same project: the work every store shares. The copy is recorded
-/// as signed off `deidentified` by `by` (the plan it carries out was), with
-/// its own PHI check, and the original names it in `review.copy_slide`;
-/// the copy says nothing about the original. The caller sets the copy's
+/// as `deidentified`, made by `by`, with its own PHI check, who signed the
+/// original off and when, and which answers came from that sheet or were
+/// filled in here: nobody signed the copy itself off. The original names it
+/// in `review.copy_slide`; the copy doesn't name the original. The caller sets the copy's
 /// PHI status to `deidentified`, as each store keeps status its own way.
 pub async fn make_copy(
     store: &dyn patina_core::project::ProjectStore,
@@ -1660,6 +1675,25 @@ pub async fn make_copy(
         0 => String::new(),
         n => n.to_string(),
     };
+    let (answers, from) = copy_answers(&sheet::answers(&s), &plan, &report);
+    let signed = |k: &str| {
+        patina_core::review::pair(&s, k)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    // A copy of a copy names who signed the first original off, unless a
+    // person signed the copy it was made from.
+    let first = sheet::copy_origin(&s).filter(|c| !c.signed_itself);
+    let (signed_by, signed_at) = match first {
+        Some(c) => (
+            c.signed_by.unwrap_or_default(),
+            c.signed_at.unwrap_or_default(),
+        ),
+        None => (
+            signed(patina_core::review::KEY_BY),
+            signed(patina_core::review::KEY_AT),
+        ),
+    };
     store
         .set_metadata(
             project,
@@ -1671,11 +1705,18 @@ pub async fn make_copy(
                 (patina_core::review::KEY_BY.into(), by.into()),
                 (patina_core::review::KEY_AT.into(), now),
                 ("review.copy_profile".into(), report.profile.clone()),
+                (
+                    sheet::KEY_COPY_SIGN_OFF.into(),
+                    sheet::SIGN_OFF_CARRIED.into(),
+                ),
+                (sheet::KEY_COPY_SIGNED_BY.into(), signed_by),
+                (sheet::KEY_COPY_SIGNED_AT.into(), signed_at),
                 // The reviewer's answers stand for what came across, at the
                 // copy's own locations (carried fields are kept fields, or
-                // ones the check passed), so the copy's sheet reads as
-                // answered.
-                sheet::answers_pair(&copy_answers(&sheet::answers(&s), &report)),
+                // ones the check passed), so the copy's sheet has nothing
+                // open. It says whose they are.
+                sheet::answers_pair(&answers),
+                sheet::answers_from_pair(&from),
             ],
         )
         .await?;

@@ -18,6 +18,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::{self, Read, Write};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::annotation::{PathClass, UNCLASSIFIED_COLOR};
@@ -195,6 +196,44 @@ pub struct Detections {
     cells_rev: u64,
 }
 
+/// One "classify by one measurement" that still decides the class of some
+/// cells: what was measured, the cut-off and how many cells it classified
+/// ([`Detections::classified`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThresholdRule {
+    pub measurement: String,
+    /// At or above it a cell is `above`, otherwise `below`.
+    pub threshold: f32,
+    pub above: Option<String>,
+    pub below: Option<String>,
+    /// The last cell there was: cells found later were not classified.
+    up_to: u64,
+    /// How many cells it classified `[above, below]`, by the catalog layer
+    /// they came with ("" for the slide's other cells).
+    pub cells: BTreeMap<String, [usize; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<String>,
+}
+
+impl ThresholdRule {
+    /// In words, for the cells of one layer: "Nucleus: Area µm² at or above
+    /// 40: 149 Positive; below: 12 Negative". None when it classified none
+    /// of them.
+    pub fn text(&self, layer: &str) -> Option<String> {
+        let [high, low] = *self.cells.get(layer)?;
+        let name = |c: &Option<String>| c.as_deref().unwrap_or("unclassified").to_owned();
+        Some(format!(
+            "{} at or above {}: {high} {}; below: {low} {}",
+            self.measurement.replace("^2", "²"),
+            self.threshold,
+            name(&self.above),
+            name(&self.below),
+        ))
+    }
+}
+
 /// The gates, phenotypes, populations and classes of a slide's detections
 /// at one time ([`Detections::marks`]).
 #[derive(Debug, Clone, PartialEq)]
@@ -205,6 +244,8 @@ pub struct Marks {
     pub gating: Option<crate::multiplex::Gating>,
     pub populations: Vec<crate::explore::Population>,
     pub color_by: Option<crate::genes::ColorBy>,
+    /// The measurements the classes came from.
+    classified: Vec<ThresholdRule>,
     /// The classes there are, and which one each cell has.
     classes: (Vec<Option<String>>, Vec<u32>),
 }
@@ -410,6 +451,7 @@ impl Detections {
             gating: self.gating.clone(),
             populations: self.explore.populations.clone(),
             color_by: self.explore.color_by.clone(),
+            classified: self.explore.classified.clone(),
             classes: (names, of),
         }
     }
@@ -430,6 +472,7 @@ impl Detections {
         self.gating.clone_from(&marks.gating);
         self.explore.populations.clone_from(&marks.populations);
         self.explore.color_by.clone_from(&marks.color_by);
+        self.explore.classified.clone_from(&marks.classified);
         self.generation += 1;
         true
     }
@@ -527,6 +570,11 @@ impl Detections {
         self.values.retain(|_| *at.next().expect("a column"));
         let mut at = used.iter();
         self.columns.retain(|_| *at.next().expect("a column"));
+        // The cells such a rule classified went with their measurements.
+        let columns = &self.columns;
+        self.explore
+            .classified
+            .retain(|r| columns.contains(&r.measurement));
         self.generation += 1;
     }
 
@@ -726,8 +774,74 @@ impl Detections {
                 count[1] += 1;
             }
         }
+        self.explore.classified.push(ThresholdRule {
+            measurement: column.to_owned(),
+            threshold,
+            above: above.map(str::to_owned),
+            below: below.map(str::to_owned),
+            up_to: self.items.iter().map(|d| d.id).max().unwrap_or(0),
+            cells: BTreeMap::new(),
+            author: None,
+            time: None,
+        });
+        // Rules this one leaves no cells to are over.
+        self.explore.classified = self.classified();
         self.generation += 1;
         Ok(count)
+    }
+
+    /// Who classified last ([`Self::classify_threshold`]), and when.
+    pub fn sign_classification(&mut self, author: String, time: Option<String>) {
+        if let Some(r) = self.explore.classified.last_mut() {
+            r.author = Some(author);
+            r.time = time;
+        }
+    }
+
+    /// The measurements the cells' classes came from, oldest first, each
+    /// with the cells it still decides: a cell belongs to the last rule that
+    /// had a value for it, unless its class was changed since. A set without
+    /// its measurements ([`Self::encode_compact_outlines`]) says what was
+    /// counted when it was saved.
+    pub fn classified(&self) -> Vec<ThresholdRule> {
+        let mut rules = self.explore.classified.clone();
+        let columns: Option<Vec<usize>> = rules
+            .iter()
+            .map(|r| self.column_index(&r.measurement))
+            .collect();
+        let Some(columns) = columns.filter(|c| !c.is_empty()) else {
+            return rules;
+        };
+        for r in &mut rules {
+            r.cells.clear();
+        }
+        let layers: std::collections::HashSet<&str> = self
+            .runs
+            .iter()
+            .filter_map(|r| r["catalogLayer"].as_str())
+            .collect();
+        for (i, d) in self.items.iter().enumerate() {
+            let last = rules
+                .iter()
+                .zip(&columns)
+                .rposition(|(r, &c)| d.id <= r.up_to && !self.value(i, c).is_nan());
+            let Some(k) = last else { continue };
+            let r = &mut rules[k];
+            let high = self.value(i, columns[k]) >= r.threshold;
+            if d.class != *(if high { &r.above } else { &r.below }) {
+                continue;
+            }
+            let layer = d.parent.as_deref().filter(|p| layers.contains(p));
+            let layer = layer.unwrap_or_default();
+            if !r.cells.contains_key(layer) {
+                r.cells.insert(layer.to_owned(), [0, 0]);
+            }
+            if let Some(n) = r.cells.get_mut(layer) {
+                n[usize::from(!high)] += 1;
+            }
+        }
+        rules.retain(|r| !r.cells.is_empty());
+        rules
     }
 
     // ---- export ----
@@ -1170,8 +1284,11 @@ impl Detections {
             .as_ref()
             .and_then(|g| serde_json::to_string(g).ok());
         put_str(w, gating.as_deref());
-        let explore = (!self.explore.is_empty())
-            .then(|| serde_json::to_string(&self.explore).ok())
+        let mut explore = self.explore.clone();
+        // Counted now: a set read without its measurements can't count.
+        explore.classified = self.classified();
+        let explore = (!explore.is_empty())
+            .then(|| serde_json::to_string(&explore).ok())
             .flatten();
         put_str(w, explore.as_deref());
     }
@@ -1915,6 +2032,70 @@ mod tests {
             )],
         );
         assert_eq!(back.items()[2].id, 2);
+    }
+
+    /// #754: which measurement and cut-off gave the cells their classes, and
+    /// how many cells each decided, also in a set read without the numbers.
+    #[test]
+    fn a_classification_is_recorded_with_its_cells() {
+        let mut d = Detections::new();
+        let cell = Detection {
+            nucleus: square(0.0, 0.0, 2.0),
+            ..Default::default()
+        };
+        let cols = ["DAB".to_owned(), "Area µm^2".to_owned()];
+        // Two cells have no stain measurement: they keep the first rule's.
+        let rows = [[0.5, 50.0], [0.1, 50.0], [f32::NAN, 50.0], [f32::NAN, 10.0]];
+        d.append(
+            &cols,
+            rows.iter().map(|r| (cell.clone(), r.to_vec())).collect(),
+        );
+        let (pos, neg) = (Some("Positive"), Some("Negative"));
+        d.classify_threshold("Area µm^2", 40.0, pos, neg).unwrap();
+        let before = d.marks();
+        d.classify_threshold("DAB", 0.2, pos, neg).unwrap();
+        d.sign_classification("ann".into(), None);
+        let says = |d: &Detections| -> Vec<String> {
+            d.classified().iter().filter_map(|r| r.text("")).collect()
+        };
+        let both = [
+            "Area µm² at or above 40: 1 Positive; below: 1 Negative",
+            "DAB at or above 0.2: 1 Positive; below: 1 Negative",
+        ];
+        assert_eq!(says(&d), both);
+        assert_eq!(d.classified()[1].author.as_deref(), Some("ann"));
+        for bytes in [d.encode(), d.encode_compact(), d.encode_compact_outlines()] {
+            assert_eq!(says(&Detections::decode(&bytes).unwrap()), both);
+        }
+        // Cells found later, and those given another class, are not its.
+        let mut more = d.clone();
+        let positive = Detection {
+            class: Some("Positive".into()),
+            ..cell
+        };
+        more.append(&cols, vec![(positive, vec![0.9, 50.0])]);
+        assert_eq!(says(&more), both);
+        let mut classes: Vec<_> = d.items().iter().map(|c| c.class.clone()).collect();
+        classes[0] = Some("Tumor".into());
+        more = d.clone();
+        more.set_classes(classes);
+        assert_eq!(
+            says(&more)[1],
+            "DAB at or above 0.2: 0 Positive; below: 1 Negative"
+        );
+        // A rule with no cells left is gone, and undo brings it back.
+        more = d.clone();
+        more.classify_threshold("Area µm^2", 20.0, pos, neg)
+            .unwrap();
+        assert_eq!(
+            says(&more),
+            ["Area µm² at or above 20: 3 Positive; below: 1 Negative"]
+        );
+        assert!(d.set_marks(&before));
+        assert_eq!(
+            says(&d),
+            ["Area µm² at or above 40: 3 Positive; below: 1 Negative"]
+        );
     }
 
     /// #449: what was cleared comes back whole, and views see both changes.

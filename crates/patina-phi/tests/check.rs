@@ -307,6 +307,42 @@ fn dicom_uids_and_times_count_once_per_field() {
     assert!(r.findings.len() <= 10, "{:?}", kinds(&r));
 }
 
+/// #605: the check stopped at 500 files without saying so, and which ones
+/// it read was up to the disk.
+#[test]
+fn every_file_of_a_large_dicom_series_is_read() {
+    use dicom_core::VR;
+    use dicom_dictionary_std::{tags, uids};
+    use dicom_object::{FileMetaTableBuilder, InMemDicomObject};
+
+    let d = dir();
+    let folder = d.path().join("series");
+    std::fs::create_dir(&folder).unwrap();
+    let files = 1200;
+    for i in 0..files {
+        let mut o = InMemDicomObject::new_empty();
+        o.put_str(tags::SOP_CLASS_UID, VR::UI, uids::CT_IMAGE_STORAGE);
+        o.put_str(tags::SOP_INSTANCE_UID, VR::UI, format!("2.25.{i}"));
+        o.put_str(tags::MODALITY, VR::CS, "CT");
+        if i == files - 1 {
+            o.put_str(tags::PATIENT_NAME, VR::PN, "Doe^Jane");
+        }
+        let f = o
+            .with_meta(FileMetaTableBuilder::new().transfer_syntax(uids::EXPLICIT_VR_LITTLE_ENDIAN))
+            .unwrap();
+        f.write_to_file(folder.join(format!("{i:04}.dcm"))).unwrap();
+    }
+    let r = check(&folder, &Rules::default_rules());
+    assert_eq!(r.status, patina_phi::Status::Flagged);
+    assert!(has(&r, "(0010,0010)", "patient"), "{:?}", kinds(&r));
+    let uid = r
+        .findings
+        .iter()
+        .find(|f| f.location.ends_with("(0008,0018)"))
+        .unwrap();
+    assert_eq!(uid.repeats, files);
+}
+
 #[test]
 fn mrxs_slidedat_is_read() {
     let d = dir();

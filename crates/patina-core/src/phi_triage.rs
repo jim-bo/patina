@@ -336,7 +336,7 @@ pub fn triage(slides: &[Slide], phi: &BTreeMap<String, String>, examples: usize)
 }
 
 /// Columns of the certificate's CSV, in order.
-pub const CERTIFICATE_COLUMNS: [&str; 25] = [
+pub const CERTIFICATE_COLUMNS: [&str; 28] = [
     "case",
     "slide_id",
     "name",
@@ -362,6 +362,9 @@ pub const CERTIFICATE_COLUMNS: [&str; 25] = [
     "suggestions_accepted",
     "suggestions_overruled",
     "case_approval",
+    "sign_off_carried",
+    "copy_made_by",
+    "copy_made_at",
 ];
 
 /// How the person's answers compare with an agent's suggestions on the
@@ -403,6 +406,16 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
             unchecked += 1;
         }
         let p = |k: &str| review::pair(s, k).unwrap_or_default().to_owned();
+        // Nobody signed such a copy itself off: its original's signer stands.
+        let copied = crate::review_sheet::copy_origin(s).filter(|c| !c.signed_itself);
+        let (signed_by, signed_at) = match &copied {
+            _ if outcome.is_empty() => Default::default(),
+            Some(c) => (
+                c.signed_by.clone().unwrap_or_default(),
+                c.signed_at.clone().unwrap_or_default(),
+            ),
+            None => (p(KEY_BY), p(KEY_AT)),
+        };
         let triage = review_triage::of(s);
         let (accepted, overruled) = suggestions_taken(s);
         let approved = !outcome.is_empty()
@@ -432,8 +445,8 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
             "findings": report.as_ref().map(|(_, f)| f.len()),
             "phi": phi.get(&s.id).cloned().unwrap_or_else(|| "unknown".into()),
             "outcome": outcome,
-            "signed_by": if outcome.is_empty() { String::new() } else { p(KEY_BY) },
-            "signed_at": if outcome.is_empty() { String::new() } else { p(KEY_AT) },
+            "signed_by": signed_by,
+            "signed_at": signed_at,
             "second_check": p(KEY_SECOND),
             "second_by": p(KEY_SECOND_BY),
             "second_at": p(KEY_SECOND_AT),
@@ -449,6 +462,9 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
             "suggestions_accepted": accepted,
             "suggestions_overruled": overruled,
             "case_approval": approved,
+            "sign_off_carried": copied.is_some(),
+            "copy_made_by": copied.as_ref().and_then(|c| c.made_by.clone()),
+            "copy_made_at": copied.as_ref().and_then(|c| c.made_at.clone()),
         });
         rows.push(row);
     }
@@ -737,6 +753,7 @@ mod tests {
             .find(|r| r["slide_id"] == "he4")
             .unwrap();
         assert_eq!(he4["signed_by"], "alex");
+        assert_eq!(he4["sign_off_carried"], false);
         assert_eq!(he4["phi"], "deidentified");
         assert_eq!(he4["file_head_sha256"], "ab12");
         assert_eq!(he4["rules"], "2026-12-15.1+site:submission-2026-12-18.1");
@@ -852,9 +869,12 @@ mod tests {
             csv.lines()
                 .next()
                 .unwrap()
-                .ends_with("suggestions_overruled,case_approval")
+                .contains("suggestions_overruled,case_approval,")
         );
-        assert!(csv.lines().nth(1).unwrap().ends_with(",1,1,true"), "{csv}");
+        assert!(
+            csv.lines().nth(1).unwrap().ends_with(",1,1,true,false,,"),
+            "{csv}"
+        );
     }
 
     #[test]

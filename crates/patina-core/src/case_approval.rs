@@ -173,7 +173,7 @@ fn slide_plan(
     }
     let (status, mut pairs) = sheet::sign_off(&answered, by, at, note)?;
     if accepted > 0 {
-        pairs.push(sheet::answers_pair(&answers));
+        pairs.extend(sheet::person_answers(s, &answers, &[]));
     }
     pairs.retain(|(k, _)| k != KEY_APPROVED);
     pairs.push((KEY_APPROVED.to_owned(), "true".to_owned()));

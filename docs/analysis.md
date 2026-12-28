@@ -240,7 +240,11 @@ Without a pixel size on the slide, lengths and areas are in pixels (`px`,
 
 - **Classify by one measurement** (`detections.classify`): at or above a
   threshold is one class (default Positive), below is another (Negative),
-  as QuPath's single measurement classifier.
+  as QuPath's single measurement classifier. The layer's details, and **How the
+  cells were found** in the browser, name each measurement and cut-off that
+  still decides some cells' classes, with how many cells it put in each class,
+  who ran it and when. A cell with no value for a measurement keeps the class it
+  had, so more than one can be listed.
 - **Export CSV** (`detections.export-csv`): one row per object, with
   QuPath's leading columns (Image, Object ID, Object type, Classification,
   Parent, Centroid X/Y µm) and every measurement.

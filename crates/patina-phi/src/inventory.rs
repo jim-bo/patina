@@ -442,7 +442,6 @@ fn list_dicom(dir: &Path) -> Vec<PathBuf> {
         .flatten()
         .map(|e| e.path())
         .filter(|p| is_dicom(p))
-        .take(500)
         .collect();
     v.sort();
     v

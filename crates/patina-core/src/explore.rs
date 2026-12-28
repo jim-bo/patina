@@ -511,11 +511,18 @@ pub struct ExploreData {
     /// The measurement the cells are coloured by, if not by class.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color_by: Option<crate::genes::ColorBy>,
+    /// The measurements the cells were classified by. Read it through
+    /// [`Detections::classified`], which counts the cells as they are now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) classified: Vec<crate::detection::ThresholdRule>,
 }
 
 impl ExploreData {
     pub fn is_empty(&self) -> bool {
-        self.populations.is_empty() && self.embeddings.is_empty() && self.color_by.is_none()
+        self.populations.is_empty()
+            && self.embeddings.is_empty()
+            && self.color_by.is_none()
+            && self.classified.is_empty()
     }
 
     pub fn population(&self, name: &str) -> Option<&Population> {

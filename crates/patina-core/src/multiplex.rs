@@ -411,6 +411,7 @@ impl Gating {
             *counts.entry(c.clone()).or_insert(0) += 1;
         }
         dets.set_classes(classes.into_iter().map(Some).collect());
+        dets.explore.classified.clear();
         dets.gating = Some(self.clone());
         Ok(counts)
     }

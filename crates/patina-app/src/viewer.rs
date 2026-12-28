@@ -8105,9 +8105,16 @@ impl ViewerApp {
             } else {
                 o.answered as f32 / o.total as f32
             })
-            .text(format!("{} of {} answered", o.answered, o.total)),
+            .text(patina_core::review_sheet::Sheet::progress(&sheet.items)),
         );
-        if let Some(done) = &sheet.signed_off {
+        let copied = sheet.copy.as_ref().filter(|c| !c.signed_itself);
+        if let Some(origin) = copied
+            && sheet.signed_off.is_some()
+        {
+            // Nobody answered or signed anything here: say whose it is.
+            ui.label(origin.text());
+            ui.weak("Nobody has signed off the copy itself.");
+        } else if let Some(done) = &sheet.signed_off {
             let what = if done.outcome == "contains_phi" {
                 "contains PHI, needs a de-identified copy"
             } else {
@@ -8253,7 +8260,6 @@ impl ViewerApp {
         for section in Section::ALL {
             let items: Vec<_> = sheet.section(section).collect();
             let open_n = items.iter().filter(|i| i.answer.is_none()).count();
-            let total = items.len();
             let unsure = items
                 .iter()
                 .filter(|i| i.answer == Some(Answer::Unsure))
@@ -8332,7 +8338,7 @@ impl ViewerApp {
                         ui.label(crate::icons::icon(crate::icons::INFO).color(ACCENT));
                         ui.label(egui::RichText::new(section.guidance()).small().color(ACCENT));
                     });
-                    for item in items {
+                    for item in &items {
                         let current = open_key.as_deref() == Some(item.key.as_str());
                         let frame = egui::Frame::group(ui.style()).stroke(egui::Stroke::new(
                             if current { 1.5 } else { 1.0 },
@@ -8430,6 +8436,9 @@ impl ViewerApp {
                                     ));
                                 }
                             });
+                            if let Some(from) = item.answer.and(item.answer_from) {
+                                ui.weak(from.text());
+                            }
                         });
                         if current && next_moved {
                             // Just far enough to be whole, if it is not.
@@ -8440,8 +8449,7 @@ impl ViewerApp {
                     // clicked: its heading may be scrolled out of sight. One
                     // line, always there, so finishing moves nothing.
                     ui.horizontal(|ui| {
-                        let answered = total - open_n;
-                        let count = format!("{answered} of {total} answered");
+                        let count = patina_core::review_sheet::Sheet::progress(items.iter().copied());
                         if open_n > 0 {
                             ui.weak(count);
                         } else if unsure > 0 {
@@ -8496,7 +8504,11 @@ impl ViewerApp {
             let line = ui.text_style_height(&egui::TextStyle::Body);
             ui.set_min_height(2.0 * line + ui.spacing().item_spacing.y);
             ui.horizontal_wrapped(|ui| {
-                ui.strong("Outcome so far:");
+                ui.strong(if sheet.signed_off.is_some() {
+                    "Outcome:"
+                } else {
+                    "Outcome so far:"
+                });
                 ui.label(&o.summary);
             });
         });
@@ -8522,7 +8534,7 @@ impl ViewerApp {
             if is_copy {
                 ui.add_space(6.0);
                 ui.colored_label(SUCCESS, "This is a de-identified copy");
-                ui.weak("Made from a signed-off slide's answers and checked again; it says nothing about the original.");
+                ui.weak("Made from a signed-off slide's answers and checked again. It doesn't say which slide that was.");
                 if patina_core::review_sheet::blackouts_unchecked(slide) {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));

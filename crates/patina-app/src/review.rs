@@ -466,7 +466,7 @@ fn answer_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         &ctx.1,
         std::slice::from_ref(&s.id),
         SOURCE,
-        &[sheet::answers_pair(&new)],
+        &sheet::person_answers(&s, &new, &[key]),
     ))
     .map_err(e)?;
     v.slides_changed(std::slice::from_ref(&s.id));
@@ -576,7 +576,7 @@ fn accept_suggestions(v: &mut dyn Viewer, args: &Value) -> Result<Value, String>
             &ctx.1,
             std::slice::from_ref(&s.id),
             SOURCE,
-            &[sheet::answers_pair(&new)],
+            &sheet::person_answers(&s, &new, &[]),
         ))
         .map_err(e)?;
         v.slides_changed(std::slice::from_ref(&s.id));

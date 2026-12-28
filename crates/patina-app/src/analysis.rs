@@ -433,6 +433,8 @@ fn register(r: &mut Registry) {
                     "cells": d.len(),
                     "cell_outlines": d.items().iter().filter(|x| x.is_cell()).count(),
                     "classes": d.class_counts(),
+                    // The measurements and cut-offs those classes came from.
+                    "classified_by": d.classified(),
                     "measurements": cols,
                     "runs": d.runs,
                     "selected": d.selected(),
@@ -442,7 +444,7 @@ fn register(r: &mut Registry) {
         .needs_slide()
         .read_only()
         .hidden()
-        .describe("Count, classes and per-measurement mean, std, min and max of the detections."),
+        .describe("Count, classes, the measurements and cut-offs the cells were classified by (with how many cells each decided), and per-measurement mean, std, min and max of the detections."),
     );
     r.add(
         Command::with_args(
@@ -506,8 +508,12 @@ fn register(r: &mut Registry) {
                 let t = args["threshold"].as_f64().ok_or("threshold is required")? as f32;
                 let above = args["above"].as_str().unwrap_or("Positive").to_owned();
                 let below = args["below"].as_str().unwrap_or("Negative").to_owned();
+                let (who, now) = (v.actor(), v.now());
                 let d = need_detections(v)?;
                 let [high, low] = d.classify_threshold(m, t, Some(&above), Some(&below))?;
+                if high + low > 0 {
+                    d.sign_classification(who, now);
+                }
                 let mut out = json!({ above: high, below: low });
                 // Never counted as below: nobody measured them.
                 let left = d.len() - high - low;
