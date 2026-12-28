@@ -48,7 +48,10 @@ function file(name) {
 /// The demos that can be clicked through here: `{ id, title, area, about, minutes }`.
 export const tours = $state({ list: [] });
 export async function loadTours() {
-  if (publicSite() && !tours.list.length) tours.list = (await file("index.json")) ?? [];
+  if (!publicSite() || tours.list.length) return;
+  // Set only when there are some: a card that shows them asks again on each change.
+  const list = await file("index.json");
+  if (list?.length) tours.list = list;
 }
 
 /// Go to a demo's first slide, in place of the link that asked for it.

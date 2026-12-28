@@ -364,8 +364,13 @@ try {
   // ---- Home, then a project, then a slide, with no sign-in ----
   {
     const { page, context, errors } = await freshPage();
+    let demos = 0;
+    page.on("request", (r) => (demos += r.url().endsWith("/guides/tours/index.json")));
     await page.goto(`${siteOrigin}/app/`);
     await page.getByRole("link", { name: /^Examples/ }).waitFor({ timeout: 30000 });
+    // This copy of the site has no demos: it asks for them, but not again and again.
+    await page.waitForTimeout(1500);
+    check(demos >= 1 && demos <= 2, `Home asked for the list of demos ${demos} times`);
     check(!(await page.getByRole("heading", { name: /Sign in/ }).count()), "a view-only site asks to sign in");
     check(await page.getByText(/view only/).isVisible(), "Home does not say the site is view only");
     await shot(page, "home");

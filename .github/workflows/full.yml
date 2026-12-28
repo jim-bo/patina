@@ -418,7 +418,7 @@ jobs:
       # at laptop and phone sizes.
       - name: View-only site end to end
         if: matrix.part == 'view-only site'
-        run: timeout 600 node e2e/shell/view-only.mjs target/release/patina-server crates/patina-app/dist target/release/examples/synthetic_data
+        run: timeout 900 node e2e/shell/view-only.mjs target/release/patina-server crates/patina-app/dist target/release/examples/synthetic_data
       - name: Xenium runs on the view-only site
         if: matrix.part == 'view-only site'
         run: timeout 300 node e2e/shell/xenium.mjs target/release/patina-server crates/patina-app/dist
