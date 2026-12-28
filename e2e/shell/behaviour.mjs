@@ -731,7 +731,7 @@ const BEHAVIOURS = [
     async play(t) {
       const { id } = await t.run("objects.add", { rectangle: [20000, 15000, 4000, 3000], class: "Tumor", locked: true });
       await t.task("Annotate");
-      const group = t.page.getByRole("group", { name: "Class" });
+      const group = t.page.getByRole("group", { name: "Class", exact: true });
       await group.waitFor();
       await group.getByRole("button", { name: "Stroma" }).click();
       await t.page.getByRole("alert").filter({ hasText: /locked/i }).waitFor();
