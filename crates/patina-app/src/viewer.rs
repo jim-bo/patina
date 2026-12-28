@@ -889,10 +889,12 @@ type DetSummary = Vec<analysis::DetLayer>;
 /// Detections being fetched for `slide`; `result` fills in when they
 /// arrive (`None` inside: the slide has none).
 #[cfg(target_arch = "wasm32")]
+type FetchedDetectionsWithPrint = Result<Option<(Vec<u8>, Option<String>)>, String>;
+
+#[cfg(target_arch = "wasm32")]
 struct PendingDetections {
     slide: String,
-    result:
-        std::rc::Rc<std::cell::RefCell<Option<Result<Option<(Vec<u8>, Option<String>)>, String>>>>,
+    result: std::rc::Rc<std::cell::RefCell<Option<FetchedDetectionsWithPrint>>>,
 }
 
 /// The stored bytes, `None` when there are none.
