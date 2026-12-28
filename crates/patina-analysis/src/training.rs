@@ -15,6 +15,7 @@ use std::path::Path;
 use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use geo::MultiPolygon;
 use patina_core::{Channels, TileSource};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,22 @@ const OPEN: usize = 256;
 /// Tiles read together. Two such groups wait for the reader of the stream.
 const TOGETHER: usize = 64;
 
+/// The part of a tile an outline covers is counted at this many points along
+/// each side.
+const POINTS: usize = 16;
+
+/// Which class each tile shows, by the outlines on its slide.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Classes {
+    /// Their names. A tile's label is its class's place in this list.
+    pub names: Vec<String>,
+    /// The part of a tile that outlines of its class have to cover.
+    pub cover: f64,
+    /// Which of them is everything outside of all outlines, where one is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<String>,
+}
+
 /// How a set is cut from its slides.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Cut {
@@ -52,6 +69,9 @@ pub struct Cut {
     /// The channels to train on, of fluorescence slides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fluorescence: Option<Fluorescence>,
+    /// Take only tiles inside outlines of these classes, and label them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub classes: Option<Classes>,
 }
 
 impl Cut {
@@ -65,6 +85,9 @@ impl Cut {
     }
 }
 
+/// An outlined area with its class, in level-0 pixels.
+pub type Outline = (String, MultiPolygon<f64>);
+
 /// One slide to make a set of.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Entry {
@@ -77,6 +100,13 @@ pub struct Entry {
     /// Whether its patient is held out, where that is decided already, such
     /// as by a published test set.
     pub held_out: Option<bool>,
+    /// The areas outlined on it.
+    pub outlines: Option<Vec<Outline>>,
+    /// Some of what the classes name may lie outside of the outlines, so
+    /// nothing is said of the tiles there.
+    pub incomplete: bool,
+    /// Microns per pixel, in place of what the file says.
+    pub pixel_size_um: Option<f64>,
 }
 
 /// A slide of a set, with where its tissue is.
@@ -98,6 +128,9 @@ pub struct SetSlide {
     /// Tiles with tissue, as `[row, first column, how many]` of the grid of
     /// tiles that starts at the slide's corner.
     pub runs: Vec<[u32; 3]>,
+    /// The class of each of `runs`, where the set has classes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<u32>,
     /// Level-0 pixels a pixel of each level covers, where tiles are drawn
     /// from every level.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -172,6 +205,75 @@ fn held_out<'a>(patients: impl Iterator<Item = &'a str>, part: f64) -> Vec<&'a s
     order.into_iter().take(n).map(|(p, _)| p).collect()
 }
 
+/// Each tile, as `(row, column)`, that an outline of any class reaches into:
+/// its class, where outlines of one class cover enough of it. Tiles that two
+/// classes both claim have none.
+fn labelled(
+    outlines: &[Outline],
+    classes: &Classes,
+    side: f64,
+    size: [u64; 2],
+) -> HashMap<(u32, u32), Option<u32>> {
+    let step = side / POINTS as f64;
+    // Points lie in the middle of their squares, and only on the slide.
+    let points = |from: f64, to: f64, most: u64| {
+        let first = (from / step - 0.5).ceil().max(0.0) as usize;
+        let end = (to.min(most as f64) / step - 0.5).ceil().max(0.0) as usize;
+        first..end
+    };
+    // For each class, the points covered in each tile. Kept as points, so that
+    // where two outlines of a class overlap counts once.
+    let mut covered: Vec<HashMap<(u32, u32), [u16; POINTS]>> =
+        vec![HashMap::new(); classes.names.len() + 1];
+    for (class, shape) in outlines {
+        // Classes nobody asked for come last.
+        let c = classes.names.iter().position(|n| n == class);
+        let c = c.unwrap_or(classes.names.len());
+        for polygon in shape {
+            let rings = std::iter::once(polygon.exterior()).chain(polygon.interiors());
+            let mut crossings: BTreeMap<usize, Vec<f64>> = BTreeMap::new();
+            for line in rings.flat_map(geo::LineString::lines) {
+                let (a, b) = if line.start.y < line.end.y {
+                    (line.start, line.end)
+                } else {
+                    (line.end, line.start)
+                };
+                for row in points(a.y, b.y, size[1]) {
+                    let y = (row as f64 + 0.5) * step;
+                    let x = a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y);
+                    crossings.entry(row).or_default().push(x);
+                }
+            }
+            for (row, mut xs) in crossings {
+                xs.sort_by(f64::total_cmp);
+                for [from, to] in xs.as_chunks::<2>().0 {
+                    for col in points(*from, *to, size[0]) {
+                        let tile = ((row / POINTS) as u32, (col / POINTS) as u32);
+                        let rows = covered[c].entry(tile).or_default();
+                        rows[row % POINTS] |= 1 << (col % POINTS);
+                    }
+                }
+            }
+        }
+    }
+    let enough = classes.cover * (POINTS * POINTS) as f64;
+    let mut out: HashMap<(u32, u32), Option<u32>> = HashMap::new();
+    for tile in covered.iter().flat_map(HashMap::keys) {
+        let claims = |tiles: &HashMap<_, [u16; POINTS]>| {
+            let rows = tiles.get(tile).copied().unwrap_or_default();
+            f64::from(rows.iter().map(|r| r.count_ones()).sum::<u32>()) >= enough
+        };
+        let named = &covered[..classes.names.len()];
+        let mut by = (0..).zip(named).filter(|(_, tiles)| claims(tiles));
+        let label = match (by.next(), by.next()) {
+            (Some((c, _)), None) => Some(c),
+            _ => None,
+        };
+        out.insert(*tile, label);
+    }
+    out
+}
+
 /// Opens a slide by its address.
 pub type Open<'a> = dyn Fn(&str) -> Result<Arc<dyn TileSource>> + Sync + 'a;
 
@@ -179,10 +281,23 @@ fn slide_of(entry: &Entry, cut: &Cut, open: &Open) -> Result<SetSlide> {
     let source = open(&entry.uri)?;
     let info = source.info();
     let bands = cut.bands(&info.channels)?;
-    let um = info.microns_per_pixel.filter(|x| *x > 0.0);
+    let um = entry.pixel_size_um.or(info.microns_per_pixel);
+    let um = um.filter(|x| *x > 0.0);
     let um = um.ok_or("its pixel size is not known")?;
     let side = cut.tile as f64 * cut.pixel_size_um / um;
+    let size = [info.width(), info.height()];
+    let classes = match (&cut.classes, &entry.outlines) {
+        (None, _) => None,
+        (Some(_), None) => return Err("it has no outlines".into()),
+        (Some(c), Some(o)) => Some(labelled(o, c, side, size)),
+    };
+    // The class of what no outline reaches into.
+    let rest = cut.classes.as_ref().and_then(|c| {
+        let at = c.names.iter().position(|n| Some(n) == c.rest.as_ref())?;
+        (!entry.incomplete).then_some(at as u32)
+    });
     let mut runs: Vec<[u32; 3]> = Vec::new();
+    let mut labels: Vec<u32> = Vec::new();
     let found = match &cut.fluorescence {
         None => tissue_tiles(source.as_ref(), side, um, cut.min_tissue)?,
         Some(f) => f.tiles(source.as_ref(), side, &bands)?,
@@ -190,13 +305,30 @@ fn slide_of(entry: &Entry, cut: &Cut, open: &Open) -> Result<SetSlide> {
     for [x, y] in found {
         let at = |v: i64| (v as f64 / side).round() as u32;
         let (col, row) = (at(x), at(y));
+        let label = match &classes {
+            None => None,
+            Some(of) => match of.get(&(row, col)).copied().unwrap_or(rest) {
+                None => continue,
+                label => label,
+            },
+        };
         match runs.last_mut() {
-            Some([r, from, n]) if *r == row && *from + *n == col => *n += 1,
-            _ => runs.push([row, col, 1]),
+            Some([r, from, n])
+                if *r == row && *from + *n == col && label == labels.last().copied() =>
+            {
+                *n += 1;
+            }
+            _ => {
+                runs.push([row, col, 1]);
+                labels.extend(label);
+            }
         }
     }
     if runs.is_empty() {
-        return Err("no tissue found".into());
+        return Err(match classes {
+            None => "no tissue found".into(),
+            Some(_) => "no tile of tissue has one of these classes".into(),
+        });
     }
     let mut levels = Vec::new();
     if cut.every_level {
@@ -215,9 +347,10 @@ fn slide_of(entry: &Entry, cut: &Cut, open: &Open) -> Result<SetSlide> {
         patient: entry.patient.clone(),
         group: entry.group.clone(),
         held_out: entry.held_out == Some(true),
-        size: [info.width(), info.height()],
+        size,
         side,
         runs,
+        labels,
         levels,
         bands,
     })
@@ -245,6 +378,25 @@ impl TrainingSet {
             f.check()?;
             if cut.every_level {
                 return Err("tiles of every level are for slides in stained colours".into());
+            }
+        }
+        if let Some(c) = &cut.classes {
+            let mut names = c.names.clone();
+            names.sort_unstable();
+            names.dedup();
+            if names.len() < 2 || names.len() != c.names.len() {
+                return Err("name at least two classes, each once".into());
+            }
+            if let Some(r) = &c.rest
+                && !names.contains(r)
+            {
+                return Err(format!("{r} is not one of the classes"));
+            }
+            if !(c.cover > 0.0 && c.cover <= 1.0) {
+                return Err("the part of a tile to be covered is above 0 and at most 1".into());
+            }
+            if cut.every_level {
+                return Err("tiles of every level can't have classes".into());
             }
         }
         let mut ids: Vec<&str> = entries.iter().map(|e| e.id.as_str()).collect();
@@ -383,6 +535,18 @@ impl TrainingSet {
         std::fs::rename(&part, path).map_err(e)
     }
 
+    /// Tiles of each class, where the set has classes.
+    pub fn tiles_by_class(&self, held_out: bool) -> Vec<(&str, u64)> {
+        let names = self.cut.classes.iter().flat_map(|c| &c.names);
+        let mut out: Vec<(&str, u64)> = names.map(|n| (n.as_str(), 0)).collect();
+        for s in self.slides.iter().filter(|s| s.held_out == held_out) {
+            for (label, run) in s.labels.iter().zip(&s.runs) {
+                out[*label as usize].1 += u64::from(run[2]);
+            }
+        }
+        out
+    }
+
     pub fn tiles(&self, held_out: bool) -> u64 {
         let part = self.slides.iter().filter(|s| s.held_out == held_out);
         part.map(SetSlide::tiles).sum()
@@ -478,6 +642,8 @@ pub struct Order {
     /// Tiles before each slide that is used, for [`Balance::Tiles`].
     before: Vec<(u64, u32)>,
     total: u64,
+    /// Tiles somebody chose, as slide and tile, in their order.
+    listed: Vec<(u32, u32)>,
 }
 
 impl Order {
@@ -506,6 +672,30 @@ impl Order {
             tiles: set.slides.iter().map(SetSlide::tiles).collect(),
             before,
             total,
+            listed: Vec::new(),
+        })
+    }
+
+    /// These tiles, each as its slide's number in the set and its own number
+    /// on the slide. To be streamed in turn.
+    pub fn listed(set: &TrainingSet, tiles: Vec<(u32, u32)>) -> Result<Self> {
+        if set.cut.every_level {
+            return Err("tiles of every level have no numbers to choose them by".into());
+        }
+        for (slide, k) in &tiles {
+            let s = set.slides.get(*slide as usize);
+            if s.is_none_or(|s| u64::from(*k) >= s.tiles()) {
+                return Err(format!("the set has no tile {k} on a slide {slide}"));
+            }
+        }
+        Ok(Self {
+            seed: 0,
+            balance: Balance::Tiles,
+            groups: Vec::new(),
+            tiles: Vec::new(),
+            before: Vec::new(),
+            total: tiles.len() as u64,
+            listed: tiles,
         })
     }
 
@@ -516,6 +706,9 @@ impl Order {
 
     /// The `k`th tile of all, one slide after another.
     fn nth(&self, k: u64) -> (u32, u64) {
+        if let Some((slide, k)) = self.listed.get(k as usize) {
+            return (*slide, u64::from(*k));
+        }
         let at = self.before.partition_point(|(b, _)| *b <= k) - 1;
         let (before, slide) = self.before[at];
         (slide, k - before)
@@ -585,6 +778,7 @@ pub fn stream(
         "tiles": order.total(),
         "fluorescence": set.cut.fluorescence,
         "spread": set.spread,
+        "classes": set.cut.classes.as_ref().map(|c| &c.names),
         "slides": set.slides.iter().map(|s| json!({
             "id": s.id, "group": s.group, "held_out": s.held_out,
         })).collect::<Vec<_>>(),
@@ -757,6 +951,7 @@ mod tests {
             size: [1000, 1000],
             side: 10.0,
             runs: vec![[0, 2, tiles[0]], [3, 0, tiles[1]]],
+            labels: Vec::new(),
             levels: Vec::new(),
             bands: Vec::new(),
         }
@@ -772,6 +967,7 @@ mod tests {
                 min_tissue: 0.25,
                 every_level: false,
                 fluorescence: None,
+                classes: None,
             },
             data: "public".into(),
             slides,
@@ -846,6 +1042,7 @@ mod tests {
             min_tissue: 0.25,
             every_level: false,
             fluorescence: None,
+            classes: None,
         };
         let make = |e: &[Entry]| {
             TrainingSet::freeze(e, cut.clone(), 0.3, "public", &source, &|_| {})
@@ -892,6 +1089,134 @@ mod tests {
         other.write(&path).unwrap();
         assert!(TrainingSet::read(&path).unwrap_err().contains("changed"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn tiles_get_the_class_of_the_outline_they_lie_in() {
+        let open = |_: &str| -> Result<Arc<dyn TileSource>> {
+            let pink = [215, 130, 175].repeat(640 * 512);
+            Ok(Arc::new(crate::memory::MemorySource::rgb(
+                640,
+                512,
+                pink,
+                Some(4.0),
+            )))
+        };
+        let square = |x: f64, y: f64, w: f64, h: f64| {
+            let r = geo::Rect::new((x, y), (x + w, y + h));
+            MultiPolygon::from(r.to_polygon())
+        };
+        let entry = |outlines| Entry {
+            id: "a".into(),
+            uri: "x".into(),
+            outlines,
+            ..Entry::default()
+        };
+        let mut cut = Cut {
+            tile: 64,
+            pixel_size_um: 4.0,
+            min_tissue: 0.0,
+            every_level: false,
+            fluorescence: None,
+            classes: None,
+        };
+        let freeze = |cut: &Cut, e: Entry| {
+            TrainingSet::freeze(&[e], cut.clone(), 0.0, "public", &open, &|_| {}).map(|r| r.0)
+        };
+        let side = freeze(&cut, entry(None)).unwrap().slides[0].side;
+        cut.classes = Some(Classes {
+            names: vec!["Tumor".into(), "Stroma".into()],
+            cover: 0.75,
+            rest: None,
+        });
+        let at =
+            |col: f64, row: f64, w: f64, h: f64| square(col * side, row * side, w * side, h * side);
+        let hole = geo::BooleanOps::difference(&at(1.0, 2.0, 3.0, 1.0), &at(2.0, 2.0, 0.5, 1.0));
+        let outlines = vec![
+            // Two tiles, and three quarters of the next, twice.
+            ("Tumor".to_owned(), at(1.0, 1.0, 2.75, 1.0)),
+            ("Tumor".to_owned(), at(3.0, 1.0, 0.75, 1.0)),
+            // Half of one tile: too little.
+            ("Stroma".to_owned(), at(4.0, 1.0, 0.5, 1.0)),
+            ("Stroma".to_owned(), at(5.0, 1.0, 1.0, 1.0)),
+            // The hole takes half of the middle tile.
+            ("Stroma".to_owned(), hole),
+            // Claimed by both, and by a class nobody asked for.
+            ("Tumor".to_owned(), at(1.0, 3.0, 2.0, 1.0)),
+            ("Stroma".to_owned(), at(2.0, 3.0, 2.0, 1.0)),
+            ("Fat".to_owned(), at(1.0, 3.0, 2.0, 1.0)),
+        ];
+        let set = freeze(&cut, entry(Some(outlines.clone()))).unwrap();
+        let s = &set.slides[0];
+        let got: Vec<_> = s
+            .runs
+            .iter()
+            .copied()
+            .zip(s.labels.iter().copied())
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ([1, 1, 3], 0),
+                ([1, 5, 1], 1),
+                ([2, 1, 1], 1),
+                ([2, 3, 1], 1),
+                ([3, 1, 1], 0),
+                ([3, 3, 1], 1),
+            ]
+        );
+        assert_eq!(set.tiles_by_class(false), [("Tumor", 4), ("Stroma", 4)]);
+        // Another label is another set.
+        let mut mended = outlines.clone();
+        mended[3].0 = "Tumor".into();
+        let mended = freeze(&cut, entry(Some(mended))).unwrap();
+        assert_eq!(mended.slides[0].labels[1], 0);
+        assert_ne!(mended.id, set.id);
+
+        // Everything the outlines do not reach into, unless some of the tumour
+        // was not outlined.
+        cut.classes.as_mut().unwrap().names.push("Rest".into());
+        cut.classes.as_mut().unwrap().rest = Some("Rest".into());
+        let mut e = entry(Some(outlines));
+        let whole = freeze(&cut, e.clone()).unwrap();
+        let rest = whole.tiles_by_class(false)[2].1;
+        let all = freeze(
+            &Cut {
+                classes: None,
+                ..cut.clone()
+            },
+            entry(None),
+        )
+        .unwrap();
+        // Eight have a class, and three are half covered or claimed twice.
+        assert_eq!(rest, all.tiles(false) - 11);
+        e.incomplete = true;
+        let part = freeze(&cut, e).unwrap();
+        assert_eq!(part.tiles_by_class(false)[2].1, 0);
+        assert_eq!(part.slides[0].runs, set.slides[0].runs);
+        // Tiles can be asked for by number.
+        let order = Order::listed(&set, vec![(0, 7), (0, 2)]).unwrap();
+        let steps = Steps {
+            start: 0,
+            end: None,
+            rank: 0,
+            world: 1,
+        };
+        let mut out = Vec::new();
+        stream(&set, &order, true, steps, &open, &mut out).unwrap();
+        let head = out.iter().position(|b| *b == b'\n').unwrap() + 1;
+        let (tiles, more) = out[head..].as_chunks::<{ 24 + 64 * 64 * 3 }>();
+        assert!(more.is_empty() && tiles.len() == 2);
+        assert_eq!([tiles[0][12], tiles[1][12]], [7, 2]);
+        assert!(Order::listed(&set, vec![(0, 8)]).is_err());
+        assert!(Order::listed(&set, vec![(1, 0)]).is_err());
+
+        let why = |r: Result<TrainingSet>| r.unwrap_err();
+        assert!(why(freeze(&cut, entry(None))).contains("it has no outlines"));
+        cut.classes.as_mut().unwrap().rest = None;
+        assert!(why(freeze(&cut, entry(Some(vec![])))).contains("no tile of tissue"));
+        cut.classes.as_mut().unwrap().names.truncate(1);
+        assert!(why(freeze(&cut, entry(None))).contains("two classes"));
     }
 
     #[test]
@@ -945,6 +1270,7 @@ mod tests {
                 channels: vec![channel("cd8", 1000.0), channel("DAPI", 200.0)],
                 subtract: Some("Autofluorescence".into()),
             }),
+            classes: None,
         };
         let freeze = |cut: &Cut, e: &[Entry]| {
             TrainingSet::freeze(e, cut.clone(), 0.0, "public", &source, &|_| {})
@@ -1036,6 +1362,7 @@ mod tests {
             min_tissue: 0.25,
             every_level: true,
             fluorescence: None,
+            classes: None,
         };
         let freeze = |cut| {
             let made = TrainingSet::freeze(&entries, cut, 0.0, "public", &open, &|_| {});
@@ -1103,6 +1430,7 @@ mod tests {
             min_tissue: 0.25,
             every_level: false,
             fluorescence: None,
+            classes: None,
         };
         let (mut set, _) =
             TrainingSet::freeze(&entries, cut, 0.0, "public", &open, &|_| {}).unwrap();

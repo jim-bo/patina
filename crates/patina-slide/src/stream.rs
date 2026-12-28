@@ -23,12 +23,13 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 use patina_core::{LruCache, PatinaError, Result, Weigh};
 
+use crate::share::{Pool, Share};
 use crate::sigv4::Signer;
 use crate::source::{ByteSource, check_range};
 
@@ -44,6 +45,8 @@ const SLIDE_MEMORY_BYTES: usize = 256 << 20;
 /// What a file keeps however many there are: only those being looked at fill
 /// up.
 const LEAST_MEMORY_BYTES: usize = 8 << 20;
+/// For all open files together.
+static POOL: Pool = Pool::new(512 << 20, LEAST_MEMORY_BYTES);
 /// Default size cap of the disk cache.
 const DEFAULT_DISK_GB: u64 = 20;
 /// Attempts per range request on network errors and 5xx answers.
@@ -552,6 +555,9 @@ pub struct HttpSource {
     fetcher: Box<dyn Fetcher>,
     disk: Option<(Arc<DiskCache>, PathBuf)>,
     memory: Mutex<LruCache<u64, Block>>,
+    /// How many files the slide has.
+    files: AtomicUsize,
+    share: Share,
     in_flight: Mutex<HashSet<u64>>,
     landed: Condvar,
     requests: AtomicU64,
@@ -636,6 +642,8 @@ impl HttpSource {
             fetcher,
             disk,
             memory: Mutex::new(LruCache::new(MEMORY_BYTES)),
+            files: AtomicUsize::new(1),
+            share: POOL.join(),
             in_flight: Mutex::new(HashSet::new()),
             landed: Condvar::new(),
             requests: AtomicU64::new(0),
@@ -643,6 +651,14 @@ impl HttpSource {
             memory_hits: AtomicU64::new(0),
             disk_hits: AtomicU64::new(0),
         })
+    }
+
+    /// What this file may keep in memory now.
+    fn memory_budget(&self) -> usize {
+        let of_slide = SLIDE_MEMORY_BYTES / self.files.load(Ordering::Relaxed);
+        of_slide
+            .min(self.share.bytes())
+            .clamp(LEAST_MEMORY_BYTES, MEMORY_BYTES)
     }
 
     /// What this source has fetched and served so far.
@@ -681,10 +697,9 @@ impl HttpSource {
         {
             self.disk_hits.fetch_add(1, Ordering::Relaxed);
             let block = Block(Arc::new(data));
-            self.memory
-                .lock()
-                .map_err(|_| err("lock poisoned"))?
-                .insert(b, block.clone());
+            let mut mem = self.memory.lock().map_err(|_| err("lock poisoned"))?;
+            mem.set_budget(self.memory_budget());
+            mem.insert(b, block.clone());
             return Ok(Some(block));
         }
         Ok(None)
@@ -699,6 +714,7 @@ impl HttpSource {
         self.requests.fetch_add(1, Ordering::Relaxed);
         self.fetched.fetch_add(end - start, Ordering::Relaxed);
         let mut mem = self.memory.lock().map_err(|_| err("lock poisoned"))?;
+        mem.set_budget(self.memory_budget());
         for b in first..=last {
             let s = ((b - first) * BLOCK) as usize;
             let e = s + self.block_len(b) as usize;
@@ -832,8 +848,8 @@ impl ByteSource for HttpSource {
 
     fn one_of(&self, files: usize) {
         if let Ok(mut m) = self.memory.lock() {
-            let share = SLIDE_MEMORY_BYTES / files.max(1);
-            m.set_budget(share.clamp(LEAST_MEMORY_BYTES, MEMORY_BYTES));
+            self.files.store(files.max(1), Ordering::Relaxed);
+            m.set_budget(self.memory_budget());
         }
     }
 
@@ -1133,6 +1149,20 @@ mod tests {
         assert_eq!(s.read_at(0, 12 << 20).unwrap(), d[..12 << 20]);
         assert_eq!(ranges.lock().unwrap().len(), 1);
         assert!(used() <= LEAST_MEMORY_BYTES, "{}", used());
+    }
+
+    #[test]
+    fn many_open_slides_share_the_memory() {
+        let n = 20 << 20;
+        let (s, _, _) = source(n, None);
+        s.read_at(0, 15 << 20).unwrap();
+        let used = || s.memory.lock().unwrap().used_bytes();
+        assert!(used() >= 15 << 20);
+        let others: Vec<_> = (0..64).map(|_| source(10, None)).collect();
+        // Room is made at the next addition.
+        s.read_at(n as u64 - 10, 10).unwrap();
+        assert!(used() <= LEAST_MEMORY_BYTES, "{}", used());
+        drop(others);
     }
 
     #[test]

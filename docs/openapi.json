@@ -12722,7 +12722,7 @@
         "tags": [
           "annotations"
         ],
-        "summary": "Replace a slide's detections",
+        "summary": "Replace a slide's detections: the app's own form, or GeoJSON as QuPath writes it",
         "operationId": "set_detections",
         "parameters": [
           {
@@ -12742,10 +12742,43 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "color_by",
+            "in": "query",
+            "description": "With GeoJSON: the measurement to colour them by",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "min",
+            "in": "query",
+            "description": "The value at the dark end of that scale",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          {
+            "name": "max",
+            "in": "query",
+            "description": "The value at its bright end",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "float"
+            }
           }
         ],
         "requestBody": {
+          "description": "With `application/geo+json`, a FeatureCollection whose features are of `objectType` `cell`, `detection` or `tile`, with their `measurements`",
           "content": {
+            "application/geo+json": {
+              "schema": {}
+            },
             "application/octet-stream": {
               "schema": {
                 "type": "array",

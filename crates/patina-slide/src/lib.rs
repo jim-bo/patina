@@ -36,6 +36,7 @@ pub mod locations;
 pub mod near;
 mod ome_tiff;
 mod ome_zarr;
+mod share;
 pub mod sigv4;
 pub mod source;
 pub mod stream;

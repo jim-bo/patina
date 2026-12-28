@@ -5,8 +5,47 @@ training program, and takes the trained network back as an
 [encoder](compute.md#embedding-slides). The training itself is a Python program
 with PyTorch: yours, a published recipe, or the small one that comes with Patina.
 
+**To try ideas in a notebook, start with [From a notebook](#from-a-notebook).** The numbered steps
+after it are the commands underneath, for longer runs.
+
 It runs on one machine or on several of a Slurm cluster, on brightfield and fluorescence slides, by
 commands. Starting it from the server, or in a cloud, comes later.
+
+## From a notebook
+
+[find_metastases.ipynb](https://github.com/jim-bo/patina/blob/main/training/notebooks/find_metastases.ipynb)
+goes the whole way on public slides: from outlines in Patina to a model, back to Patina to look at
+its mistakes, and round again with better labels. Copy it for your own project.
+
+```python
+from patina_project import Patina      # training/patina_project.py, needs numpy
+
+project = Patina("http://127.0.0.1:7272", token).project("Lymph node metastases")
+v1 = project.training_set("sets/v1", ["Tumor", "Other"], rest="Other", held_out=0.2)
+
+v1.tiles                               # a table: slide, tile, x, y, label, held_out
+v1.dataset(v1.tiles, transform)        # pictures and labels, for a PyTorch DataLoader
+
+project.show_scores(slide, v1, tiles, scores, "Tumour score")      # colours over the slide
+project.ask(slide, v1, tiles[0], "Is there tumour here?")          # a note, pinned to the place
+```
+
+- **The token** of the server that the app starts on your computer is in `server/local-token` in Patina's
+  settings folder. A shared server gives you one when you [sign in](api.md). Keep it out of the notebook.
+- **`patina-server`** has to be on that computer too: it cuts the tiles. The slides stay on the server and are read
+  through it, as far as you may see them.
+- **Labels are the classes of the outlines.** A tile has one if at least three quarters of it (`cover`) lies in outlines of that
+  class. `rest` names the class of tissue that no outline touches. Leave it out unless everything
+  was outlined, or say which slides were with `complete`.
+- **Outlines that are drafts are left out**, until a person approves them.
+- **Patients are kept apart whole**, by the key-value `Case` of each slide (`patient`). A slide without one
+  counts as a patient of its own.
+- **A folder holds one version for good.** When outlines have changed, make the next version in another folder. The set
+  records the version of each slide's outlines.
+- **Scores take the place of the cells** on a slide. If there are any, `show_scores` says so and stops, unless you add
+  `replace=True`.
+- **Slides are taken as identified** unless their [data tag](compute.md#where-data-may-go) says otherwise. The set carries the
+  strictest tag of its slides.
 
 ## 1. Freeze a training set
 
@@ -45,6 +84,9 @@ patina-server training-set --slides list.csv --out set.json --storage storage.to
   [AdvDINO](https://arxiv.org/abs/2508.04955) does: the mean of a tile is above Otsu's threshold for the slide in at least one
   channel, and next to nothing in none. `--min-tissue` has no part in it. The set also holds each
   channel's mean and standard deviation over up to 4,096 of its tiles.
+- **`--classes Tumor,Stroma`** labels the tiles by outlines, from GeoJSON files named in a column `outlines`. `--cover` is how
+  much of a tile has to lie in them (0.75), and `--rest NAME` the class of tissue that no outline touches, except on slides with `no`
+  in a column `complete`. Tiles without a label are left out.
 - **The set has an id** that follows from what is in it. The same slides stored
   elsewhere are the same set. Patina refuses a set that was changed by hand.
 - **Its data tag** is the strictest of its slides'. A plain file whose `data` is
@@ -76,6 +118,9 @@ with Tiles("set.json", balance="groups", seed=1, start=step * batch) as tiles:
   all of them, so a run can go on with another number of GPUs.
 - **A tile that can't be read** comes with the reason instead of ending the run.
 - **`held_out=True`** gives the held-out tiles, each once.
+- **`pick`** gives the tiles you list, in that order. `TrainingSet("set.json").tiles` is a table of all of them to choose from.
+- **Slides on a Patina server** can be in the list, as `https://.../api/v1/images/ID`. Put the server's address in
+  `PATINA_SERVER` and your token in `PATINA_TOKEN`. The token goes to that server only.
 
 It starts `patina-server training-tiles`, which has to be on the `PATH`, or named
 in `PATINA_SERVER_PROGRAM`.

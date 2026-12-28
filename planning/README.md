@@ -60,6 +60,7 @@ Work that belongs to no goal is in the
 | Projects and data | Local and server projects, and a catalog of public slides, scans and [Xenium runs of human cancers](../docs/xenium.md#runs-from-the-data-catalog) |
 | Review | Reader studies, PHI review, figures, and six more [workflows](../docs/workflows.md#templates), slide QC among them |
 | Server and browser | Accounts, groups, sharing, single sign-on, access log, DICOM archive, jobs on Slurm, also straight from the desktop app over SSH |
+| Training networks | [Labelled tiles](../docs/training.md) from outlines, an example notebook in PyTorch, scores back on the slide, runs over several machines, encoders used in Patina |
 | Testing | Checks chosen by what a change touches, full checks before a release, and the alignment and slide QC [benchmarks](../docs/testing.md), all spread over many machines |
 | AI agents | Nearly every action is an MCP tool; notes; approval of AI connections |
 
