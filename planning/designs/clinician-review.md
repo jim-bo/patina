@@ -1,6 +1,7 @@
 # A simulated clinician review
 
-**Report of 2026-12-28; its findings are open.**
+**Report of 2026-12-28. The seven bugs it puts first are fixed; the others and the
+missing features are in the backlog.**
 
 **The reviewers were AI agents, not clinicians.** Twelve agents played eight
 pathologists and four radiologists. They used the website, a phone-sized browser
@@ -24,7 +25,8 @@ teach, to look at public slides, or to show a patient's scan and slide together.
 
 ## Bugs
 
-All 22 are filed, [#681](https://github.com/jim-bo/patina/issues/681) to
+All 22 are filed, the seven below fixed in
+[#742](https://github.com/jim-bo/patina/pull/742), [#681](https://github.com/jim-bo/patina/issues/681) to
 [#702](https://github.com/jim-bo/patina/issues/702). The report puts these first,
 because a reader could trust a wrong result or let a name out:
 [#681](https://github.com/jim-bo/patina/issues/681),
@@ -35,9 +37,11 @@ because a reader could trust a wrong result or let a name out:
 [#693](https://github.com/jim-bo/patina/issues/693),
 [#694](https://github.com/jim-bo/patina/issues/694).
 
-## Missing features, not agreed
+## Missing features
 
-In the report's order. None is agreed or filed as an issue.
+In the report's order. All are filed in the backlog,
+[#706](https://github.com/jim-bo/patina/issues/706) to [#720](https://github.com/jim-bo/patina/issues/720) and [#604](https://github.com/jim-bo/patina/issues/604);
+none has been started.
 
 1. Letters for left, right, front and back on scans.
 2. The patient, date and order of scans.
