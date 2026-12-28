@@ -180,14 +180,16 @@ impl Server {
         project: &str,
         slide: &str,
         f: impl FnOnce(&mut Detections) -> R,
-    ) -> Result<R, String> {
+    ) -> Result<(R, Option<String>), String> {
         self.change_detections(user, project, slide, |had| {
-            let mut dets = match had()? {
+            let raw = had()?;
+            let before_fp = raw.as_deref().map(Detections::fingerprint);
+            let mut dets = match raw {
                 Some(b) => Detections::decode(&b)?,
                 None => Detections::new(),
             };
             let r = f(&mut dets);
-            Ok((r, (!dets.is_empty()).then(|| dets.encode())))
+            Ok(((r, before_fp), (!dets.is_empty()).then(|| dets.encode())))
         })
     }
 
@@ -684,11 +686,15 @@ pub(crate) async fn start_analysis(
                     pr,
                 )?;
                 pr.set_message("Storing measurements");
-                let (cells, cols, gating) =
+                let ((cells, cols, gating), before_fp) =
                     server.update_detections(&user.login, &proj, &slide, |d| {
                         merge_measurements(d, &ids, &columns, rows)
                     })?;
-                let mut r = json!({ "cells": cells, "columns": cols });
+                let mut r = json!({
+                    "cells": cells,
+                    "columns": cols,
+                    "before_fingerprint": before_fp,
+                });
                 if let Some(g) = gating {
                     r["gating_error"] = json!(g);
                 }
@@ -1004,11 +1010,11 @@ fn detect_work(
             return Err(patina_core::analysis::CANCELLED.into());
         }
         pr.set_message("Storing detections");
-        let n = server.update_detections(&user.login, &proj, &slide, |d| {
+        let (n, before_fp) = server.update_detections(&user.login, &proj, &slide, |d| {
             let n = merge_detections(d, &region, out);
             (n, d.len())
         })?;
-        Ok(json!({ "objects": n.0, "total": n.1 }))
+        Ok(json!({ "objects": n.0, "total": n.1, "before_fingerprint": before_fp }))
     })
 }
 

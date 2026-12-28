@@ -18,6 +18,14 @@ use crate::loader::block_on;
 use crate::notes::{Verdict, restore_verdict, verdict, verdict_label};
 use crate::viewer::Viewer;
 
+/// Outcome of saving undone/redone detections to a remote server (#753).
+pub(super) enum UndoDetectionsError {
+    /// Another device saved different detections since.
+    Conflict,
+    /// The server could not be reached or refused for another reason.
+    Other(String),
+}
+
 /// Most steps kept, and most of those with a class for every cell.
 const STEPS: usize = 100;
 const CELL_STEPS: usize = 20;
@@ -488,30 +496,60 @@ impl State {
                 }
                 Ok(())
             }
-            What::Cells { slide: _, to, now } => self.check_may_annotate().and_then(|()| {
-                let d = self.slide.as_mut().map(|s| &mut s.detections);
-                let d = d.ok_or("no slide is open")?;
+            What::Cells { slide: _, to, now } => {
+                self.check_may_annotate()?;
+                let Some(d) = self.slide.as_ref().map(|s| &s.detections) else {
+                    return Err("no slide is open".to_owned());
+                };
                 // Someone else's change, or a new detection, stays.
-                if d.marks() != **now || !d.set_marks(to) {
+                if d.marks() != **now {
                     return Err(changed_since(&label, verb));
                 }
-                std::mem::swap(to, now);
-                Ok(())
-            }),
+                let mut next = d.clone();
+                if !next.set_marks(to) {
+                    return Err(changed_since(&label, verb));
+                }
+                match self.save_detections_undo(&next) {
+                    Ok(()) => {
+                        let d = &mut self.slide.as_mut().expect("checked").detections;
+                        d.set_marks(to);
+                        std::mem::swap(to, now);
+                        self.mark_detections_saved();
+                        Ok(())
+                    }
+                    Err(UndoDetectionsError::Conflict) => Err(changed_since(&label, verb)),
+                    Err(UndoDetectionsError::Other(e)) => {
+                        let h = &mut self.history;
+                        if again { &mut h.undone } else { &mut h.done }.insert(i, s);
+                        return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                    }
+                }
+            }
             // Like clearing them, this needs no right to save: without it
             // neither is saved.
             What::Swapped { slide: _, to, now } => {
-                let d = self.slide.as_mut().map(|s| &mut s.detections);
-                d.ok_or_else(|| "no slide is open".to_owned())
-                    .and_then(|d| {
-                        if d.marks() != **now {
-                            return Err(changed_since(&label, verb));
-                        }
+                let Some(d) = self.slide.as_ref().map(|s| &s.detections) else {
+                    return Err("no slide is open".to_owned());
+                };
+                if d.marks() != **now {
+                    return Err(changed_since(&label, verb));
+                }
+                match self.save_detections_undo(to) {
+                    Ok(()) => {
+                        let d = &mut self.slide.as_mut().expect("checked").detections;
                         let was = d.exchange(std::mem::take(&mut **to));
                         **now = d.marks();
                         **to = was;
+                        self.mark_detections_saved();
                         Ok(())
-                    })
+                    }
+                    Err(UndoDetectionsError::Conflict) => Err(changed_since(&label, verb)),
+                    Err(UndoDetectionsError::Other(e)) => {
+                        let h = &mut self.history;
+                        if again { &mut h.undone } else { &mut h.done }.insert(i, s);
+                        return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                    }
+                }
             }
             What::Finding {
                 id, to, now, shape, ..

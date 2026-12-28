@@ -1871,6 +1871,33 @@ impl ProjectStore for ServerStore {
         Ok(())
     }
 
+    async fn save_detections_if_match(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        data: Option<Vec<u8>>,
+        expected: Option<&str>,
+    ) -> Result<()> {
+        let mut url = format!(
+            "{}/api/v1{}/detections?if_match=",
+            self.base,
+            Self::s(project, slide)
+        );
+        if let Some(fp) = expected {
+            url.push_str(fp);
+        }
+        let method = if data.is_some() { "PUT" } else { "DELETE" };
+        call(
+            &self.agent,
+            method,
+            &url,
+            Some(&self.token),
+            data,
+            "application/octet-stream",
+        )?;
+        Ok(())
+    }
+
     fn detections_limit(&self) -> Option<u64> {
         // What one request may bring there, and one answer back.
         Some(match self.max_request_bytes {

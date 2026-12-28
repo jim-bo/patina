@@ -1108,6 +1108,93 @@ fn detections_from_a_newer_run_elsewhere_replace_these() {
     assert_eq!(h.state().state_json()["detections"], 2);
 }
 
+/// #753: Undo of a cell detection never overwrites cells saved from another
+/// device. It refuses with the reason and loads the newer cells instead.
+#[test]
+fn undo_of_detections_does_not_overwrite_cells_saved_elsewhere() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+
+    // Bob imports a cell, autosaves, then clears it (recording a Swapped Undo step).
+    let one = json!({
+        "type": "FeatureCollection",
+        "features": [{
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [[[100.0, 100.0], [120.0, 100.0], [120.0, 120.0], [100.0, 120.0], [100.0, 100.0]]]},
+            "properties": {"objectType": "cell"}
+        }]
+    });
+    let file = lab.config.path().join("one-cell.geojson");
+    std::fs::write(&file, one.to_string()).unwrap();
+    run(
+        &mut h,
+        "detections.import-geojson",
+        json!({ "path": file.to_string_lossy() }),
+    );
+    assert_eq!(h.state().state_json()["detections"], 1);
+    autosave(&mut h);
+
+    run(&mut h, "detections.clear", json!({}));
+    assert_eq!(h.state().state_json()["detections"], 0);
+    autosave(&mut h);
+    assert_eq!(
+        pollster::block_on(lab.alice.load_detections(&lab.project, &lab.slide)).unwrap(),
+        None
+    );
+
+    // Normal single-client Undo + Redo works and updates the server.
+    run(&mut h, "edit.undo", json!({}));
+    assert_eq!(h.state().state_json()["detections"], 1);
+    assert!(
+        pollster::block_on(lab.alice.load_detections(&lab.project, &lab.slide))
+            .unwrap()
+            .is_some()
+    );
+    run(&mut h, "edit.redo", json!({}));
+    assert_eq!(h.state().state_json()["detections"], 0);
+    assert_eq!(
+        pollster::block_on(lab.alice.load_detections(&lab.project, &lab.slide)).unwrap(),
+        None
+    );
+
+    // Alice saves her own 3 cells to the server; Bob has not seen the push.
+    let mut alice_cells = patina_core::Detections::new();
+    let cell = |id: u64, x: f32| {
+        let nucleus = vec![[x, 10.0], [x + 10.0, 10.0], [x + 10.0, 20.0]];
+        (
+            patina_core::Detection {
+                id,
+                nucleus,
+                ..Default::default()
+            },
+            Vec::new(),
+        )
+    };
+    alice_cells.append(&[], vec![cell(1, 10.0), cell(2, 40.0), cell(3, 70.0)]);
+    let alice_bytes = alice_cells.encode();
+    pollster::block_on(lab.alice.save_detections(
+        &lab.project,
+        &lab.slide,
+        Some(alice_bytes.clone()),
+    ))
+    .unwrap();
+
+    // Bob presses Undo: refused because the server's cells changed since;
+    // Alice's cells stay on the server, and Bob now sees them too.
+    let err = h
+        .state_mut()
+        .invoke("edit.undo", &json!({}), patina_app::Source::User)
+        .unwrap_err();
+    assert!(err.contains("changed since"), "{err}");
+    assert_eq!(
+        pollster::block_on(lab.alice.load_detections(&lab.project, &lab.slide)).unwrap(),
+        Some(alice_bytes)
+    );
+    assert_eq!(h.state().state_json()["detections"], 3);
+}
+
 /// N62: changes an agent makes in a window are saved as the person, but
 /// the server's revision history says an agent made them.
 #[test]

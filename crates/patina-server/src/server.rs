@@ -3677,9 +3677,9 @@ pub(crate) async fn get_detections(
     path = "/api/v1/projects/{p}/slides/{s}/detections",
     tag = "annotations",
     summary = "Replace a slide's detections: the app's own form, or GeoJSON as QuPath writes it",
-    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("color_by" = Option<String>, Query, description = "With GeoJSON: the measurement to colour them by"), ("min" = Option<f32>, Query, description = "The value at the dark end of that scale"), ("max" = Option<f32>, Query, description = "The value at its bright end")),
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("color_by" = Option<String>, Query, description = "With GeoJSON: the measurement to colour them by"), ("min" = Option<f32>, Query, description = "The value at the dark end of that scale"), ("max" = Option<f32>, Query, description = "The value at its bright end"), ("if_match" = Option<String>, Query, description = "Only replace detections whose fingerprint matches this (empty means none stored yet); returns 409 otherwise")),
     request_body(content((Vec<u8> = "application/octet-stream"), (Value = "application/geo+json")), description = "With `application/geo+json`, a FeatureCollection whose features are of `objectType` `cell`, `detection` or `tile`, with their `measurements`"),
-    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+    responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody), (status = 409, description = "The detections have changed since", body = ErrorBody))
 )]
 pub(crate) async fn set_detections(
     State(st): St,
@@ -3692,6 +3692,7 @@ pub(crate) async fn set_detections(
     let kind = headers.get(header::CONTENT_TYPE).map(|v| v.to_str());
     let geojson = matches!(kind, Some(Ok(k)) if k.starts_with("application/geo+json"));
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    check_detections_match(&h, &s, scale.if_match.as_deref()).await?;
     let body = if geojson {
         let _turn = turn_to_decode(body.len()).await;
         let read = tokio::task::spawn_blocking(move || from_geojson(&body, &scale));
@@ -3710,6 +3711,27 @@ pub(crate) async fn set_detections(
     )
     .await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Refuse a conditional detections save when another set is now stored (#753).
+async fn check_detections_match(
+    h: &Handle,
+    slide: &String,
+    expected: Option<&str>,
+) -> ApiResult<()> {
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    let stored = h.store.load_detections(&p_id(h), slide).await?;
+    let actual = stored.as_deref().map(patina_core::Detections::fingerprint);
+    let expected = (!expected.is_empty()).then_some(expected);
+    if actual.as_deref() != expected {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "the detections have changed since",
+        ));
+    }
+    Ok(())
 }
 
 /// Detections in the form they are kept in, from GeoJSON.
@@ -3996,15 +4018,17 @@ pub(crate) fn notes_author(
     path = "/api/v1/projects/{p}/slides/{s}/detections",
     tag = "annotations",
     summary = "Delete a slide's detections",
-    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
-    responses((status = 204, description = "Done"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("if_match" = Option<String>, Query, description = "Only delete detections whose fingerprint matches this (empty means none stored yet); returns 409 otherwise")),
+    responses((status = 204, description = "Done"), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody), (status = 409, description = "The detections have changed since", body = ErrorBody))
 )]
 pub(crate) async fn delete_detections(
     State(st): St,
     c: Caller,
     UrlPath((p, s)): UrlPath<(String, String)>,
+    Query(q): Query<IfMatchQuery>,
 ) -> ApiResult<StatusCode> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    check_detections_match(&h, &s, q.if_match.as_deref()).await?;
     h.store.save_detections(&p_id(&h), &s, None).await?;
     st.notify_changed(&p, &s, json!({ "what": "detections", "fingerprint": null }))
         .await;
@@ -4422,6 +4446,14 @@ pub(crate) struct ScaleQuery {
     color_by: Option<String>,
     min: Option<f32>,
     max: Option<f32>,
+    #[serde(default)]
+    if_match: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct IfMatchQuery {
+    #[serde(default)]
+    if_match: Option<String>,
 }
 
 #[derive(Deserialize)]

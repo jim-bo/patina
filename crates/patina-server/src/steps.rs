@@ -863,7 +863,7 @@ impl Server {
                 self.update_detections(login, project, slide, |d| {
                     merge_measurements(d, &ids, &columns, rows)
                 })
-                .map(|(cells, columns, gating)| {
+                .map(|((cells, columns, gating), _)| {
                     let mut r = json!({ "cells": cells, "columns": columns });
                     if let Some(g) = gating {
                         r["gating_error"] = json!(g);
@@ -895,7 +895,7 @@ impl Server {
         // The whole slide: these replace every cell there was.
         let all = Region::rect(f64::MIN, f64::MIN, f64::MAX, f64::MAX);
         let out = crate::worker::output_of(found);
-        let (n, total) = self.update_detections(login, project, slide, |d| {
+        let ((n, total), _) = self.update_detections(login, project, slide, |d| {
             let n = merge_detections(d, &all, out);
             (n, d.len())
         })?;

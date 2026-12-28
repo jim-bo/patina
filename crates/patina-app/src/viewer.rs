@@ -3270,9 +3270,18 @@ impl State {
         if job.status.state == "done" {
             if same {
                 let before = self.slide.as_ref().map(|s| s.detections.clone());
+                let had_fp = self
+                    .project
+                    .as_ref()
+                    .and_then(|p| p.open.as_ref())
+                    .and_then(|o| o.detections_fingerprint.clone());
                 match self.reload_detections() {
                     Ok(()) => {
-                        if let (Some(before), Some(s)) = (before, &self.slide) {
+                        let same_base = match job.status.result.get("before_fingerprint") {
+                            None => true,
+                            Some(v) => v.as_str() == had_fp.as_deref(),
+                        };
+                        if same_base && let (Some(before), Some(s)) = (before, &self.slide) {
                             let label = if job.status.kind == "detect" {
                                 "Find cells".to_owned()
                             } else {
@@ -3336,6 +3345,59 @@ impl State {
         // This is what the server has: nothing to save back.
         open.saved_detections = s.detections.generation();
         Ok(())
+    }
+
+    /// Save `next` as the open slide's detections for Undo or Redo on a
+    /// server project, refusing when another device saved different
+    /// detections since (#753).
+    fn save_detections_undo(
+        &mut self,
+        next: &patina_core::Detections,
+    ) -> Result<(), history::UndoDetectionsError> {
+        let Some(p) = self.project.as_mut() else {
+            return Ok(());
+        };
+        if !p.is_remote() || !p.access.allows(patina_core::Action::Annotate) {
+            return Ok(());
+        }
+        let Some(open) = p.open.as_mut() else {
+            return Ok(());
+        };
+        let data = (!next.is_empty()).then(|| next.encode());
+        let next_fp = data.as_deref().map(patina_core::Detections::fingerprint);
+        let expected = open.detections_fingerprint.clone();
+        match crate::loader::block_on(p.store.save_detections_if_match(
+            &p.id,
+            &open.slide,
+            data,
+            expected.as_deref(),
+        )) {
+            Ok(()) => {
+                open.detections_fingerprint = next_fp;
+                open.detections_replaced = false;
+                p.stale.push(open.slide.clone());
+                Ok(())
+            }
+            Err(patina_core::PatinaError::Conflict { .. }) => {
+                let _ = self.reload_detections();
+                Err(history::UndoDetectionsError::Conflict)
+            }
+            Err(e) => Err(history::UndoDetectionsError::Other(e.to_string())),
+        }
+    }
+
+    /// Record that the open slide's current detections are already saved on
+    /// the server, so autosave does not upload them again.
+    fn mark_detections_saved(&mut self) {
+        let (Some(p), Some(s)) = (&mut self.project, &self.slide) else {
+            return;
+        };
+        if !p.is_remote() || !p.access.allows(patina_core::Action::Annotate) {
+            return;
+        }
+        if let Some(open) = &mut p.open {
+            open.saved_detections = s.detections.generation();
+        }
     }
 
     /// Start fetching `slide`'s detections from `url`.

@@ -687,6 +687,45 @@ fn detections_are_stored_for_those_who_may_annotate() {
 }
 
 #[test]
+fn stale_detection_save_if_match_is_refused() {
+    let t = start();
+    let (_admin, alice, bob, _g, p, slide) = lab(&t, PermissionLevel::ReadAnnotate);
+    let b_bytes = vec![1, 2, 3];
+    let a_bytes = vec![4, 5, 6, 7];
+    let b_fp = patina_core::Detections::fingerprint(&b_bytes);
+    let a_fp = patina_core::Detections::fingerprint(&a_bytes);
+
+    // Matching an empty slide succeeds; mismatching an empty slide conflicts.
+    assert!(matches!(
+        b!(bob.save_detections_if_match(&p, &slide, Some(b_bytes.clone()), Some(&a_fp))),
+        Err(PatinaError::Conflict { .. })
+    ));
+    b!(bob.save_detections_if_match(&p, &slide, Some(b_bytes.clone()), None)).unwrap();
+
+    // Alice replaces the detections with a newer run.
+    b!(alice.save_detections(&p, &slide, Some(a_bytes.clone()))).unwrap();
+
+    // Bob's conditional save (PUT or DELETE) with his stale fingerprint is
+    // refused, leaving Alice's detections untouched.
+    assert!(matches!(
+        b!(bob.save_detections_if_match(&p, &slide, None, Some(&b_fp))),
+        Err(PatinaError::Conflict { .. })
+    ));
+    assert!(matches!(
+        b!(bob.save_detections_if_match(&p, &slide, Some(vec![9]), Some(&b_fp))),
+        Err(PatinaError::Conflict { .. })
+    ));
+    assert_eq!(
+        b!(alice.load_detections(&p, &slide)).unwrap(),
+        Some(a_bytes)
+    );
+
+    // Deleting with the current fingerprint succeeds.
+    b!(alice.save_detections_if_match(&p, &slide, None, Some(&a_fp))).unwrap();
+    assert_eq!(b!(alice.load_detections(&p, &slide)).unwrap(), None);
+}
+
+#[test]
 fn an_administrator_may_choose_a_new_projects_id() {
     let t = start();
     let (admin, alice, ..) = lab(&t, PermissionLevel::Private);
