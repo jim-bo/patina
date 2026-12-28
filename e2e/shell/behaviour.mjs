@@ -35,7 +35,9 @@ const SIDEWAYS = { width: 844, height: 390 };
 
 /// Every behaviour. `play` gets the page (see `tools` below) and throws when
 /// the rule is not kept. `slide` is the one that is open, `also` more
-/// slides in the project, and `size` the window.
+/// slides in the project, and `size` the window. `wholeSlide` marks one that
+/// starts a whole-slide run: the server starts one run at a time, so another's
+/// would keep it waiting (issue 679).
 const BEHAVIOURS = [
   {
     rule: "NAV-4",
@@ -858,6 +860,7 @@ const BEHAVIOURS = [
   {
     rule: "MSG-3",
     title: "cell detection shows that it runs, and Stop ends it with nothing changed",
+    wholeSlide: true,
     slide: "Multiplex",
     async play(t) {
       await t.task("Cells");
@@ -871,6 +874,7 @@ const BEHAVIOURS = [
   {
     rule: "MSG-3",
     title: "cell detection that waits its turn says so, then shows that it runs",
+    wholeSlide: true,
     slide: "Multiplex",
     async play(t) {
       const other = await t.detectElsewhere();
@@ -887,6 +891,7 @@ const BEHAVIOURS = [
   {
     rule: "MSG-4",
     title: "an error stays until it is closed",
+    wholeSlide: true,
     async play(t) {
       // Asking for a second detection while one runs is refused.
       await t.task("Cells");
@@ -1000,8 +1005,17 @@ let failed = 0;
 try {
   const queue = BEHAVIOURS.filter((b) => new RegExp(wanted).test(b.title));
   // Three at a time: drawing in software keeps a processor busy each.
+  let detecting = false;
+  const next = () => {
+    const i = queue.findIndex((b) => !(b.wholeSlide && detecting));
+    return i < 0 ? undefined : queue.splice(i, 1)[0];
+  };
   await Promise.all([0, 1, 2].map(async () => {
-    for (let b; (b = queue.shift()); ) if (!(await played(b))) failed++;
+    for (let b; (b = next()); ) {
+      if (b.wholeSlide) detecting = true;
+      if (!(await played(b))) failed++;
+      if (b.wholeSlide) detecting = false;
+    }
   }));
 } finally {
   await browser.close();
