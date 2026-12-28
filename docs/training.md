@@ -30,6 +30,11 @@ project.show_scores(slide, v1, tiles, scores, "Tumour score")      # colours ove
 project.ask(slide, v1, tiles[0], "Is there tumour here?")          # a note, pinned to the place
 ```
 
+![Tumour scores of a model over a CAMELYON16 slide, beside the published outlines](screenshots/training-scores.png)
+
+*Scores from the notebook on slide `tumor_020`: yellow is high. The red outlines are the dataset's own, which on this slide are not
+complete. No pathologist has checked the scores.*
+
 - **The token** of the server that the app starts on your computer is in `server/local-token` in Patina's
   settings folder. A shared server gives you one when you [sign in](api.md). Keep it out of the notebook.
 - **`patina-server`** has to be on that computer too: it cuts the tiles. The slides stay on the server and are read
