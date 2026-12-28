@@ -12,6 +12,7 @@
 //   ACCOUNTS_PROVIDER  the sign-in provider's id there (default auth0)
 //   ACCOUNTS_LIMIT     optional binding: a rate limit per visitor
 
+import { isRun } from "./catalog.js";
 import { keepable } from "./outlines.js";
 
 /** The server's session cookie (SECURE_COOKIE in its server.rs). */
@@ -175,6 +176,9 @@ async function fromCatalog(request, env, project, site) {
   }
   const found = await Promise.all(images.map(site.catalogSlide));
   if (found.includes(null)) return problem(404, "not_found", "Only slides of this site's data catalog can be added to a project");
+  // The accounts server reads slides where they are published, and a run is
+  // not one file there.
+  if (found.some((s) => isRun(s.uri))) return problem(400, "bad_request", "Xenium runs can be looked at here but not added to a project yet");
   const [{ dataset }] = found;
   if (found.some((s) => s.dataset !== dataset)) return problem(400, "bad_request", "add one dataset's slides at a time");
   const slides = found.map(({ uri, name, case: of, metadata }) => ({ path: uri, name, ...(of ? { case: of } : {}), metadata }));

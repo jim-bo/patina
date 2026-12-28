@@ -1,0 +1,69 @@
+# Prepare the Xenium runs that the view-only site shows
+# (docs/view-only.md, "Xenium runs"). Runs only when someone starts it from the
+# Actions tab, and by default only says which runs are missing.
+#
+# It writes under packs/ in the site's storage. The site is not redeployed.
+# Needs the same secrets as "Deploy view-only site".
+name: Prepare Xenium runs
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Do it. Otherwise only list what is missing
+        type: boolean
+        default: false
+      redo:
+        description: Make the runs again even if they are there
+        type: boolean
+        default: false
+      bucket:
+        description: R2 bucket holding the snapshot
+        default: patina-public
+
+concurrency:
+  group: view-only-xenium
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        if: inputs.run
+      - uses: Swatinem/rust-cache@v2
+        if: inputs.run
+        with:
+          shared-key: full-release
+          save-if: false
+      - run: cargo build --release -p patina-server
+        if: inputs.run
+      - name: Prepare
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BUCKET: ${{ inputs.bucket }}
+          RUN: ${{ inputs.run && '--run' || '' }}
+          REDO: ${{ inputs.redo && '--redo' || '' }}
+        run: |
+          set -o pipefail
+          # R2's keys come from the token, as in view-only-warm.yml.
+          id=""
+          for path in "accounts/$ACCOUNT/tokens/verify" "user/tokens/verify"; do
+            id="$(curl -fsS -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/$path" | jq -r '.result.id // empty')" || id=""
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::could not read the API token's id"; exit 1; }
+          export AWS_ACCESS_KEY_ID="$id"
+          AWS_SECRET_ACCESS_KEY="$(printf %s "$TOKEN" | sha256sum | cut -d' ' -f1)"
+          export AWS_SECRET_ACCESS_KEY
+          export R2_ENDPOINT="https://$ACCOUNT.r2.cloudflarestorage.com"
+          node deploy/cloudflare/scripts/prepare-xenium.mjs --bucket "$BUCKET" $RUN $REDO | tee -a "$GITHUB_STEP_SUMMARY"

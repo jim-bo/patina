@@ -357,6 +357,41 @@ pictures in a project too: the browser reads one slice near the middle of each
 scan on screen, about half a megabyte, and draws it small
 (`web-shell/src/lib/scanpicture.js`). The site keeps and serves none.
 
+### Xenium runs
+
+The site shows the [Xenium runs](xenium.md) in `deploy/cloudflare/xenium.tsv`: their image, the
+outlines of their cells, and the cells coloured by any gene of the panel. The dataset's page in the
+catalog says how many of its runs open here. The others open in the Mac app.
+
+A run is not read when somebody looks at it, because its publisher offers one archive of up to 40 GB.
+`patina-server pack-tiles` prepares it beforehand and writes two files, which are kept in R2:
+
+- `packs/overview/VERSION/IMAGE.pack`: its tiles, as for any slide, but of every level
+- `packs/cells/1/IMAGE.cells`: the outlines, the measurements, the list of genes and the counts of
+  each gene, each of them compressed on its own (`crates/patina-server/src/cell_packs.rs`
+  describes the file).
+
+The Worker (`src/cells.js`) answers each request with one range of that file, passed on as it is stored.
+The tile server is never asked, so a run costs storage and nothing per look. The browser colours the
+cells itself: choosing a gene fetches that gene's counts only, 2 to 4 KB for a typical one.
+
+To add a run:
+
+1. Put its line in `xenium.tsv`. Its dataset has to be under CC0 or CC BY.
+2. Start the workflow *Prepare Xenium runs* from the Actions tab with **run** ticked, or run
+   `node deploy/cloudflare/scripts/prepare-xenium.mjs --bucket NAME --run` with R2's keys
+   ([Preparing the catalog](#preparing-the-catalog)). Without `run` it lists what is missing.
+3. Deploy the site.
+
+The lung run has 150,365 cells. Its tiles take 118 MB of storage and its cells and genes 15 MB, where the publisher's
+files take 1.1 GB. On a phone-sized screen at 10 Mbit/s, with the viewer already loaded, the image is there
+after 2.5 seconds and the cells after 10 (7.7 MB). A gene takes 0.6 seconds (at most 0.1 MB). These were measured in Chromium
+on a computer with four processor cores, against a local copy of the site (December 2026).
+`e2e/shell/xenium.mjs` measures it and checks the counts of a small made-up run.
+
+The daily clean-up leaves these files alone. A run can't be added to a project of one's own yet,
+and single transcripts are not on the site.
+
 ### Tile packs
 
 `patina-server pack-tiles` writes one file per slide with the slide's info,
@@ -499,7 +534,7 @@ plan's included hours (`tiles/cost.js`), so it should stop early rather than
 late. It covers tile servers only: storage has the limits above, and requests
 have none but the visitor's. Set a budget alert in the Cloudflare dashboard as
 well. The example slides are under the money limit too, but the clean-up never
-deletes their tiles or counts them.
+deletes their tiles or counts them, nor those of the Xenium runs.
 
 ## The tile server
 
@@ -850,4 +885,5 @@ were left out. The files are for the site's owner: don't publish them.
 ## Not built yet
 
 - A read-only `/mcp` on the Worker (V6, optional).
-- Splitting very large detection sets into spatial chunks.
+- Splitting very large detection sets into spatial chunks. Until then all outlines of a slide's cells
+  are downloaded at once, so a Xenium run of 700,000 cells is too much for a phone.

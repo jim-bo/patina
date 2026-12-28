@@ -251,6 +251,15 @@ test("a catalog slide is added by its image id, with who to credit", async () =>
   ]) {
     assert.equal((await add(images)).status, status, JSON.stringify(images));
   }
+  // A Xenium run is not one file that the accounts server can read.
+  const list = LISTS[`/catalog-data/images/${SLIDE.slice(0, 2)}.json`];
+  const was = list[SLIDE];
+  list[SLIDE] = [was[0], was[1], "https://x/run.zip#{cells.parquet}"];
+  reset();
+  const run = await add([SLIDE]);
+  list[SLIDE] = was;
+  assert.equal(run.status, 400);
+  assert.match((await run.json()).message, /Xenium/);
   assert.deepEqual(asked, []);
 });
 

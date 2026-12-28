@@ -199,7 +199,7 @@ impl LocalStore {
             tx.execute("DELETE FROM gene_set WHERE slide_id = ?1", [slide])
                 .map_err(db)?;
         }
-        if let Some(g) = set.genes()
+        if let Some(g) = set.genes().filter(|g| !g.listed_only())
             && kept.as_deref() != Some(g.fingerprint())
         {
             tx.execute(

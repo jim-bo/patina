@@ -343,7 +343,8 @@ fn menu(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
 
 /// What `by` names: a measurement's column, or a gene of the counts, which
 /// becomes one.
-fn column_of(d: &mut patina_core::Detections, by: &str) -> Result<String, String> {
+fn column_of(v: &mut dyn Viewer, by: &str) -> Result<String, String> {
+    let d = v.detections_mut().ok_or("no slide open")?;
     if d.column_index(by).is_some() {
         return Ok(by.to_owned());
     }
@@ -351,7 +352,12 @@ fn column_of(d: &mut patina_core::Detections, by: &str) -> Result<String, String
     if let Some(g) = &genes {
         let named = (0..g.features().len()).find(|&f| g.column(f) == by);
         if let Some(f) = named.or_else(|| g.find(by)) {
-            return d.show_gene(f);
+            if !g.listed_only() || d.column_index(&g.column(f)).is_some() {
+                return d.show_gene(f);
+            }
+            let counts = v.gene_counts(f)?;
+            let d = v.detections_mut().ok_or("no slide open")?;
+            return d.show_gene_from(f, &counts);
         }
     }
     let same = |c: &&String| c.eq_ignore_ascii_case(by);
@@ -390,7 +396,8 @@ fn color_by(v: &mut dyn Viewer, args: &Value) -> CommandResult {
         d.color_by(None, None, None)?;
         return Ok(json!({ "by": "class" }));
     }
-    let column = column_of(d, by)?;
+    let column = column_of(v, by)?;
+    let d = v.detections_mut().ok_or("no slide open")?;
     d.color_by(Some(&column), number("min"), number("max"))?;
     let (scale, c) = d.colored_by().ok_or("the measurement is gone")?;
     let values = || {

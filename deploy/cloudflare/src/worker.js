@@ -32,7 +32,8 @@
 
 import { accounts, accountsOn, theme } from "./accounts.js";
 import { LEASE_SLACK_MS } from "./books.js";
-import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, catalogScans, catalogSource, forgetLists } from "./catalog.js";
+import { cellsAnswer, cellsPart, forgetCells } from "./cells.js";
+import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, catalogScans, catalogSource, forgetLists, isRun } from "./catalog.js";
 import { cleanup } from "./cleanup.js";
 import { GUIDE, assetBucket, guidePack, guideProject, isGuideImage, isGuideProject } from "./guides.js";
 import { forgetPacks, openPack, packKey, packThumbnail, packTile } from "./packs.js";
@@ -59,6 +60,7 @@ export function reset() {
   leased.clear();
   forgetLists();
   forgetPacks();
+  forgetCells();
 }
 
 function json(status, body, headers = {}) {
@@ -184,6 +186,8 @@ async function limited(limiter, request) {
 async function ask(request, env, image, uri, path) {
   // All there is of a demo's slide is in its pack.
   if (uri === GUIDE) return error(404, "not_found", "this slide has no such tile");
+  // Nor does the tile server read Xenium runs: all of one is in its pack.
+  if (isRun(uri)) return error(404, "not_found", "this run has no such tile");
   // The tile server has no database: it is told the image's slide URI.
   const headers = uri ? { "x-patina-uri": uri } : {};
   // dnt: a Patina site asked this way must not count it as a visitor.
@@ -314,6 +318,13 @@ async function catalog(request, env, ctx, path) {
     if (c) return catalogSlide(request, env, ctx, slide[1], c.uri, slide[2]);
   }
   if (!p) return null;
+  // Only of a slide in this very list, as with everything else here.
+  const part = cellsPart(of[2] ?? "", new URL(request.url).searchParams);
+  if (part && p.slides.some((s) => s.image === part.image)) {
+    const res = await cellsAnswer(request, env.TILES, part);
+    if (res) return res;
+    if (res === null || /\/genes/.test(of[2])) return error(404, "not_found", "no such gene counts");
+  }
   const drawn = await catalogOutlines(env, p, of[2] ?? "");
   if (drawn === null) return error(503, "unavailable", "the slide's outlines could not be read from its dataset; try again in a minute", { "cache-control": "no-store" });
   // They change only with a new release of the dataset.

@@ -21,8 +21,8 @@
   const dataset = $derived(data?.datasets.find((d) => d.id === route.dataset));
 
   // ---- the filters, kept in the address ----
-  const TYPES = { brightfield: "Brightfield", multiplex: "Multiplex" };
-  const MARKS = { "region-annotations": "Outlined regions", masks: "Masks", "slide-labels": "Slide-level labels" };
+  const TYPES = { brightfield: "Brightfield", multiplex: "Multiplex", "spatial transcriptomics": "Spatial transcriptomics" };
+  const MARKS = { "region-annotations": "Outlined regions", masks: "Masks", "slide-labels": "Slide-level labels", "gene-counts": "Cells and genes" };
   const DRAWN = "Outlines are drawn on the slides that have them. Masks and slide-level labels are only in the published dataset.";
   const DATASET_GROUPS = $derived([
     { key: "type", label: "Slide type" },

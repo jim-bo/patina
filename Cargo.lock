@@ -6595,6 +6595,7 @@ dependencies = [
  "patina-stats",
  "pollster",
  "pulldown-cmark",
+ "rayon",
  "rcgen",
  "ring",
  "rusqlite",

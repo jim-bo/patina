@@ -878,6 +878,14 @@ pub trait Viewer {
         Err("Xenium runs are not available here".into())
     }
 
+    /// The counts of gene `f` of the open slide's cells, when only the list
+    /// of genes came with them
+    /// ([`patina_core::genes::Genes::listed_only`]).
+    fn gene_counts(&mut self, f: usize) -> Result<Vec<u8>, String> {
+        let _ = f;
+        Err("the counts of this gene are not available here".into())
+    }
+
     /// Show single transcripts of the open Xenium run as points (see
     /// `genes.transcripts`).
     fn transcripts(&mut self, args: &Value) -> Result<Value, String> {

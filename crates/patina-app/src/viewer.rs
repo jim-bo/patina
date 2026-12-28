@@ -261,7 +261,7 @@ fn defers(id: &str) -> bool {
     cfg!(target_arch = "wasm32")
         && matches!(
             id,
-            "server.open-project" | "project.open-slide" | "workflow.tasks"
+            "server.open-project" | "project.open-slide" | "workflow.tasks" | "detections.color-by"
         )
 }
 
@@ -898,6 +898,14 @@ struct PendingDetections {
 #[cfg(target_arch = "wasm32")]
 type FetchedDetections = Result<Option<Vec<u8>>, String>;
 
+/// The list of genes counted in the cells of `slide`, on its way. The counts
+/// themselves are read gene by gene, when somebody chooses one.
+#[cfg(target_arch = "wasm32")]
+struct PendingGenes {
+    slide: String,
+    result: std::rc::Rc<std::cell::RefCell<Option<FetchedDetections>>>,
+}
+
 /// The open slide's measurements, kept back until something needs them
 /// (Explore, gating, the measurement table, a selected cell, or a
 /// command): a read-only project's detections arrive as outlines alone,
@@ -1171,6 +1179,8 @@ pub(crate) struct State {
     /// from the server, so the slide shows without waiting for them.
     #[cfg(target_arch = "wasm32")]
     pending_detections: Option<PendingDetections>,
+    #[cfg(target_arch = "wasm32")]
+    pending_genes: Option<PendingGenes>,
     #[cfg(target_arch = "wasm32")]
     pending_measurements: Option<PendingMeasurements>,
     /// The measure dialog, when open.
@@ -1855,12 +1865,18 @@ impl State {
                 return;
             };
             let Some(p) = &self.project else { return };
+            // The command runs again when they are here.
+            let waits = |r: &FetchedDetections| matches!(r, Err(e) if e.contains(patina_remote::http::WAITING));
             let r = crate::loader::block_on(p.store.load_detection_part(
                 &p.id,
                 &m.slide,
                 patina_core::DetectionPart::Values,
             ))
             .map_err(|e| e.to_string());
+            if waits(&r) {
+                self.pending_measurements = Some(m);
+                return;
+            }
             self.take_measurements(&m.slide, r);
         }
     }
@@ -1930,6 +1946,19 @@ impl State {
                 );
             }
         }
+    }
+
+    /// Whether `by` names a gene of the open slide's cells, or their class,
+    /// so that colouring by it needs none of their measurements.
+    fn is_gene(&self, by: &Value) -> bool {
+        let Some(by) = by.as_str() else { return false };
+        let name = by.strip_prefix("Gene: ").unwrap_or(by);
+        by.eq_ignore_ascii_case("class")
+            || self
+                .slide
+                .as_ref()
+                .and_then(|s| s.detections.genes())
+                .is_some_and(|g| g.find(name).is_some())
     }
 
     fn fit_detection_panels(&mut self, put_away: bool) {
@@ -3119,6 +3148,66 @@ impl State {
         PendingDetections { slide, result }
     }
 
+    /// Start fetching the list of genes that were counted in the open
+    /// slide's cells, if any were.
+    #[cfg(target_arch = "wasm32")]
+    fn fetch_genes(&mut self) {
+        let (Some(p), Some(s)) = (&self.project, &self.slide) else {
+            return;
+        };
+        let Some(open) = &p.open else { return };
+        let counted = s.detections.runs.iter().any(|r| r["genes"].is_string());
+        if !counted || s.detections.genes().is_some() {
+            return;
+        }
+        let (store, id, slide) = (p.store.clone(), p.id.clone(), open.slide.clone());
+        let result = std::rc::Rc::new(std::cell::RefCell::new(None));
+        self.pending_genes = Some(PendingGenes {
+            slide: slide.clone(),
+            result: result.clone(),
+        });
+        let ctx = self.ctx.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let r = store.load_gene_list(&id, &slide).await;
+            *result.borrow_mut() = Some(r.map_err(|e| e.to_string()));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Take in the list of genes once it is here.
+    #[cfg(target_arch = "wasm32")]
+    fn poll_genes(&mut self) {
+        let Some(pending) = &self.pending_genes else {
+            return;
+        };
+        let Some(result) = pending.result.borrow_mut().take() else {
+            return;
+        };
+        let slide = pending.slide.clone();
+        self.pending_genes = None;
+        if self.open_project_slide_id() != Some(slide) {
+            return;
+        }
+        let Some(s) = &mut self.slide else { return };
+        let read = result.and_then(|b| {
+            b.map(|b| patina_core::genes::Genes::decode_list(&b))
+                .transpose()
+        });
+        match read {
+            Ok(Some(genes)) => {
+                s.detections.set_genes(Arc::new(genes));
+            }
+            Ok(None) => {}
+            Err(e) => {
+                let now = self.ctx.input(|i| i.time);
+                self.toasts.push(
+                    Notice::error(format!("Could not read this slide's genes: {e}")),
+                    now,
+                );
+            }
+        }
+    }
+
     /// Take in detections that have arrived for the open slide.
     #[cfg(target_arch = "wasm32")]
     fn poll_detections(&mut self) {
@@ -3170,7 +3259,10 @@ impl State {
             self.pending_measurements = None;
         }
         match outcome {
-            Ok(true) => self.fit_detection_panels(false),
+            Ok(true) => {
+                self.fit_detection_panels(false);
+                self.fetch_genes();
+            }
             Ok(false) => {}
             Err(e) => {
                 let now = self.ctx.input(|i| i.time);
@@ -4868,6 +4960,13 @@ impl Viewer for State {
         }
     }
 
+    fn gene_counts(&mut self, f: usize) -> Result<Vec<u8>, String> {
+        let p = self.project.as_ref().ok_or("no project is open")?;
+        let open = p.open.as_ref().ok_or("no slide open")?;
+        crate::loader::block_on(p.store.load_gene_counts(&p.id, &open.slide, f))
+            .map_err(|e| format!("Could not read the counts of this gene: {e}"))
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn transcripts(&mut self, args: &Value) -> Result<Value, String> {
         let names = |k: &str| -> Option<Vec<String>> {
@@ -6453,6 +6552,8 @@ impl ViewerApp {
                 #[cfg(target_arch = "wasm32")]
                 pending_detections: None,
                 #[cfg(target_arch = "wasm32")]
+                pending_genes: None,
+                #[cfg(target_arch = "wasm32")]
                 pending_measurements: None,
                 measure_dialog: None,
                 gating_ui: Default::default(),
@@ -6727,6 +6828,7 @@ impl ViewerApp {
         // again when they come.
         if reads_measurements(id)
             && !(source == Source::User && (id.ends_with(".panel") || page_reads_again(id)))
+            && !(id == "detections.color-by" && self.state.is_gene(&args["by"]))
         {
             self.state.ensure_measurements();
         }
@@ -9502,7 +9604,7 @@ impl ViewerApp {
         if !st.hidden.contains(&Layer::Detections)
             && let Some((by, _)) = s.detections.colored_by()
         {
-            crate::genes::legend(&painter, by, screen_e, maps);
+            crate::genes::legend(&painter, by, to_erect(clear), maps);
         }
         if !st.hidden.contains(&Layer::DensityMaps) && !s.explore.densities.is_empty() {
             crate::explore_ui::paint_densities(
@@ -9929,6 +10031,12 @@ impl ViewerApp {
                 // Bumped when cells are added, removed or re-classified,
                 // so a cell table or gating panel knows to re-read.
                 "cells_rev": sl.detections.generation(),
+                // The measurement the cells are coloured by, with the ends
+                // of its scale, and how many genes were counted in them.
+                "color_by": sl.detections.colored_by().map(|b| b.0),
+                "genes": sl.detections.genes().map(|g| {
+                    g.features().iter().filter(|f| f.is_gene()).count()
+                }),
                 "cell": sl.detections.selected(),
                 "cells_selected": sl.detections.cell_selection().count(),
                 // Agent notes: bumped on every change, and the count.
@@ -12972,6 +13080,8 @@ impl eframe::App for ViewerApp {
         self.state.poll_embed();
         #[cfg(target_arch = "wasm32")]
         self.state.poll_detections();
+        #[cfg(target_arch = "wasm32")]
+        self.state.poll_genes();
         #[cfg(target_arch = "wasm32")]
         self.state.poll_measurements();
         #[cfg(not(target_arch = "wasm32"))]

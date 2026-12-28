@@ -197,6 +197,8 @@ pub const VISITOR: &[&str] = &[
     "detections.table",
     "detections.select",
     "detections.show-class",
+    "detections.color-by",
+    "genes.list",
     "multiplex.markers",
     "multiplex.gating",
     "multiplex.histogram",

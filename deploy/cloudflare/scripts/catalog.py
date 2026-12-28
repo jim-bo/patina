@@ -18,7 +18,8 @@ static files the Worker (src/catalog.js), the web shell and the warm-up
                                id's first two digits
 
 Only slides under CC0 or CC BY that are kept in a public bucket are listed
-(docs/view-only.md, "The catalog"). A head scan can show a face, so only the
+(docs/view-only.md, "The catalog"), and the Xenium runs in ../xenium.tsv, which
+scripts/prepare-xenium.mjs prepares. A head scan can show a face, so only the
 scans in ../scans.tsv are offered (scripts/make-scan-list.py at the top of the
 repository). An image id is missing here exactly when the site must not serve
 it.
@@ -36,6 +37,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3] / "catalog"
 SCANS = Path(__file__).resolve().parents[1] / "scans.tsv"
+RUNS = Path(__file__).resolve().parents[1] / "xenium.tsv"
 # Slides per page; a page is also what the viewer's strip shows.
 PAGE = 60
 # Licences that let anyone show the slides with credit.
@@ -78,6 +80,14 @@ def slides(entry):
         if r["role"] == "slide" and r["action"] == "stream":
             outlines = drawn.get((r["case"], r["slide"]))
             yield r | {"uri": r["url"], "marks": "Tumour outlines" if outlines else "", "outlines": outlines}
+
+
+def runs(entry, prepared):
+    """The entry's Xenium runs that were prepared for the site, in the shape
+    of `slides`. The others open only where a run can be downloaded whole."""
+    for r in read_tsv(ROOT / "tables" / entry["source"]["table"]):
+        if r["series"] in prepared:
+            yield r | {"uri": r["url"], "marks": "Cells and genes"}
 
 
 def scans(entry, cases, offered):
@@ -160,30 +170,37 @@ def write(path, value):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out", type=Path)
-    ap.add_argument("--uris", type=Path, help="also write every slide's address here, one per line")
+    ap.add_argument("--uris", type=Path, help="also write every slide's address here, one per line, but no Xenium runs")
     args = ap.parse_args()
 
     datasets, images, uris = [], {}, []
     offered = collections.defaultdict(set)
     for r in read_tsv(SCANS):
         offered[r["dataset"]].add(r["series"])
+    prepared = collections.defaultdict(set)
+    for r in read_tsv(RUNS):
+        prepared[r["dataset"]].add(r["series"])
     for path in sorted(ROOT.glob("*.toml")):
         entry = tomllib.loads(path.read_text())
         if not entry.get("slides") or not OPEN.fullmatch(entry["licence"]):
             continue
         # Zenodo and other archives limit how often a file may be read, which
         # a public site would use up; and the server reads only buckets.
-        if entry["source"]["adapter"] not in ("s3", "idc"):
+        # A Xenium run is prepared beforehand, all of it.
+        ready = prepared[entry["id"]] if entry["source"]["adapter"] == "xenium" else None
+        if entry["source"]["adapter"] not in ("s3", "idc") and not ready:
             continue
         stain = (entry.get("stains") or [""])[0]
         rows, seen = [], set()
-        for s in slides(entry):
+        for s in runs(entry, ready) if ready else slides(entry):
             image = image_id(s["uri"])
             if image in seen:
                 continue
             seen.add(image)
             s["stain"] = s.get("stain") or stain
             rows.append((image, s))
+        if ready and len(rows) != len(ready):
+            raise SystemExit(f"{RUNS.name} names runs that {entry['id']} does not have")
         rows.sort(key=lambda r: (r[1]["case"], r[1]["slide"], r[0]))
         base = args.out / entry["id"]
         layer = outline_layer(entry)
@@ -210,7 +227,8 @@ def main():
                     "case": s["case"],
                     "fields": {label: s[f] for f, label in FIELDS.items() if s.get(f)},
                 })
-                uris.append(s["uri"])
+                if not ready:
+                    uris.append(s["uri"])
                 short.append("\t".join([image, s["case"], s["slide"], s["stain"], s.get("organ", ""), s.get("marks", ""), ",".join(has)]))
                 for f, c in counts.items():
                     c.update([s[f]] if s.get(f) else [])
@@ -220,7 +238,7 @@ def main():
         datasets.append({
             "id": entry["id"],
             "title": entry["title"],
-            "description": entry.get("description", ""),
+            "description": (f"{len(rows)} of these {entry['slides']} runs open here. " if ready else "") + entry.get("description", ""),
             "homepage": entry.get("homepage", ""),
             "citation": entry.get("citation", ""),
             "licence": entry["licence"],

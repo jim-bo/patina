@@ -1,0 +1,9 @@
+# The Xenium runs that the view-only site shows (docs/view-only.md, "Xenium
+# runs"): the dataset in ../../catalog and the run in its table. Prepare a run
+# with scripts/prepare-xenium.mjs before the site is deployed with it here: the
+# site has no other way to read one. CC0 or CC BY only.
+dataset	series
+xenium-10x	Xenium_V1_hKidney_cancer_section
+xenium-10x	Xenium_V1_FFPE_Human_Brain_Glioblastoma_With_Addon
+xenium-10x	Xenium_V1_hSkin_Melanoma_Base_FFPE
+xenium-10x	Xenium_V1_hLung_cancer_section

@@ -7,7 +7,7 @@ the transcripts of each gene in each cell. Patina opens the folder it writes, pu
 cells on the image and colours them by a gene.
 
 Patina is a separate project: 10x Genomics doesn't make or endorse it. This works in the
-Mac app and was tested with public example runs of a human lung, two human breast and a
+Mac app, and in part [in the browser](#in-the-browser-and-on-a-phone). It was tested with public example runs of a human lung, two human breast and a
 mouse ileum section, written by versions 2 and 3 of the Xenium software. The largest is a whole
 breast cancer section with 699,110 cells and 109 million transcripts
 ([Xenium_Prime_Breast_Cancer_FFPE](https://www.10xgenomics.com/datasets)). On a computer with
@@ -39,6 +39,23 @@ The [Data catalog](datasets.md#xenium-runs) lists public Xenium runs of human ca
 **File > Data catalog…**, set **Image type** to **Spatial transcriptomics**, open a dataset and press
 **Open** beside a run. Patina downloads the files it needs, from about 100 MB to 40 GB, and opens the
 run with its cells. They stay on your disk, so the second time it opens at once.
+
+## In the browser and on a phone
+
+[patina.bio](https://patina.bio) shows a few of these runs without an account or a download. Open
+**Data catalog**, set **Slide type** to **Spatial transcriptomics**, and choose a run.
+
+1. The image and the outlines of the cells come first.
+2. Open **Look** and then **Cells**, and type a part of a gene's name under **Colour cells by a gene**.
+   The genes with the most transcripts are listed until you type.
+3. Choose the gene. Only its counts are fetched. **Clear** brings the first colours back.
+
+![Cells of a lung cancer section coloured by GPX2 on a phone](screenshots/xenium-phone.png)
+
+*10x Genomics' run Xenium_V1_hLung_cancer_section (CC BY 4.0), 150,365 cells, coloured by GPX2, on a phone-sized screen.*
+
+The colours mean the same as in the app, and the scale is under the gene's name. Single
+transcripts, plots by gene and runs of your own need the Mac app.
 
 ## Which files it needs
 

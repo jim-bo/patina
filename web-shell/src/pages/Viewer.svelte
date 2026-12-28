@@ -30,6 +30,7 @@
   import Annotations from "../parts/Annotations.svelte";
   import SlideQc from "../parts/SlideQc.svelte";
   import CellTypes from "../parts/CellTypes.svelte";
+  import ColorBy from "../parts/ColorBy.svelte";
   import Channels from "../parts/Channels.svelte";
   import Details from "../parts/Details.svelte";
   import Slides from "../parts/Slides.svelte";
@@ -607,7 +608,7 @@
           <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
           {#if id === "agent"}<Eye on={agentMarks.visible} label="what an agent drew" flip={hideAgentMarks} />{:else if toggle}<Eye on={isOn(toggle)} label={id === "qc" ? "slide QC outlines" : name.toLowerCase()} flip={() => act(toggle)} />{/if}
         </div>
-        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "check"}{#each checks as c (c.run.id + c.unit)}<ScanCheck check={c} reload={readAnatomy} />{/each}{:else if id === "stored"}<Outlines done={() => ui.phone && (ui.sheet = false)} />{:else if id === "anatomy"}<Anatomy state={anatomy} reload={readAnatomy} />{:else if id === "features"}<Features state={features} reload={readFeatures} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<CellTypes />{:else}<Channels />{/if}{/if}
+        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "check"}{#each checks as c (c.run.id + c.unit)}<ScanCheck check={c} reload={readAnatomy} />{/each}{:else if id === "stored"}<Outlines done={() => ui.phone && (ui.sheet = false)} />{:else if id === "anatomy"}<Anatomy state={anatomy} reload={readAnatomy} />{:else if id === "features"}<Features state={features} reload={readFeatures} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<ColorBy done={() => ui.phone && (ui.sheet = false)} /><CellTypes />{:else}<Channels />{/if}{/if}
       </div>
     {/each}
   {:else}
@@ -625,6 +626,7 @@
         {#if qcOutlines().length}<div class="sechead drawn"><h3>Slide QC</h3><Eye on={isOn("view.qc-outlines")} label="slide QC outlines" flip={() => act("view.qc-outlines")} /></div><SlideQc />{/if}
       {:else if now === "cells"}
         {#if hasCells()}
+          <ColorBy done={() => ui.phone && (ui.sheet = false)} />
           <CellTypes />
           {#if markers}<Gating />{/if}
           <h3>Plot two measurements</h3>

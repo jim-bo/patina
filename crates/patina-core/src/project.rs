@@ -1138,6 +1138,28 @@ pub trait ProjectStore: MaybeSendSync {
         Ok(None)
     }
 
+    /// The genes counted in the slide's cells, as
+    /// [`crate::genes::Genes::encode_list`] writes them. `None` when this
+    /// store does not give out counts gene by gene.
+    async fn load_gene_list(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+    ) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    /// The counts of gene `f` of that list, as
+    /// [`crate::genes::Genes::encoded_counts`] gives them.
+    async fn load_gene_counts(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _f: usize,
+    ) -> Result<Vec<u8>> {
+        unsupported("gene counts")
+    }
+
     /// Replace the slide's stored detections; `None` deletes them.
     async fn save_detections(
         &self,

@@ -1280,6 +1280,7 @@ try {
       layers_describe: { id: layer },
       objects_select: { ids: [ann] },
       detections_select: { index: 0 },
+      detections_color_by: { by: column },
       detections_show_class: { class: "", shown: true },
       multiplex_histogram: { marker },
       stats_histogram: { measurement: column },
@@ -1299,6 +1300,7 @@ try {
     // These need what this small project lacks, and say so.
     const lacking = {
       channels_view: [{ name: "none" }, /view/i],
+      genes_list: [{ search: "EPCAM" }, /gene counts/i],
       compare_map_point: [{ point_px: [10, 10] }, /regist/i],
       view_qc_blackout: [{ on: true }, /slide QC/i],
       registration_show: [{ registration: "none" }, /regist/i],

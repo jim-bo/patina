@@ -13,6 +13,7 @@ import { RENDERER, versions } from "../src/renderer.js";
 import { IDLE_MS, USD_PER_SECOND } from "../tiles/cost.js";
 import { imageId, missing, version } from "../scripts/warm-catalog.mjs";
 import { sign } from "../scripts/r2.mjs";
+import { isRun } from "../src/catalog.js";
 import { features } from "../src/outlines.js";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -295,6 +296,14 @@ test("published outlines become the features the apps make of them", () => {
   const all = ["camelyon16", "camelyon17"].map((d) => Array.from({ length: read("datasets.json").datasets.find((x) => x.id === d).pages }, (_, i) => read(`${d}/${i}.json`)).flat().filter((s) => s.outlines));
   assert.deepEqual(all.map((s) => s.length), [160, 50]);
   assert.match(all[0][0].outlines, /^https:\/\/camelyon-dataset\.s3\.amazonaws\.com\/CAMELYON16\/annotations\/.*\.xml$/);
+
+  // Of the Xenium runs, only those prepared for the site.
+  const runs = read("xenium-10x/0.json");
+  assert.deepEqual(runs.length, file("../xenium.tsv").split("\n").filter((l) => l.startsWith("xenium-10x\t")).length);
+  const of = read("datasets.json").datasets.find((d) => d.id === "xenium-10x");
+  assert.equal(of.slides, runs.length);
+  assert.match(of.description, new RegExp(`^${runs.length} of these \\d+ runs open here\\.`));
+  assert.ok(runs.every((r) => isRun(read(`images/${r.image.slice(0, 2)}.json`)[r.image][2])));
 
   // The scans of a slide's patient, and only those on the list.
   const found = read("cmb-lca/scans.json");

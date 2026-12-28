@@ -1826,6 +1826,32 @@ impl ProjectStore for ServerStore {
         }
     }
 
+    async fn load_gene_list(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+    ) -> Result<Option<Vec<u8>>> {
+        match self
+            .raw_a("GET", &format!("{}/genes", Self::s(project, slide)), None)
+            .await
+        {
+            Ok(data) => Ok(Some(data)),
+            // Servers keep only the genes someone coloured by.
+            Err(PatinaError::NotFound(_) | PatinaError::Unsupported(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    async fn load_gene_counts(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        f: usize,
+    ) -> Result<Vec<u8>> {
+        let path = format!("{}/genes/{f}", Self::s(project, slide));
+        self.raw_a("GET", &path, None).await
+    }
+
     async fn save_detections(
         &self,
         project: &ProjectId,

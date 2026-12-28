@@ -53,6 +53,7 @@ serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 log.workspace = true
 env_logger.workspace = true
+rayon = "1"
 # Single sign-on: the server is the only OpenID Connect client of the
 # identity provider. openidconnect's own ureq feature is ureq 2; its HTTP
 # trait is implemented over ureq 3 here, so there is one TLS stack. A second

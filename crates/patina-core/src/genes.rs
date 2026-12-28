@@ -9,6 +9,11 @@
 //!
 //! A row is a detection. That is a cell here, and could as well be one spot
 //! of a spot-based assay.
+//!
+//! A viewer far from the counts, such as a phone's browser, reads the list of
+//! genes first ([`Genes::encode_list`]) and then only the genes it shows, each
+//! on its own ([`Genes::encoded_counts`]): a few hundred kilobytes where
+//! all of them together are tens of megabytes.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -18,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::Detections;
 
 const MAGIC: &[u8; 4] = b"PGEN";
+const LIST_MAGIC: &[u8; 4] = b"PGNL";
 const VERSION: u64 = 1;
 
 /// The feature type of a gene, as 10x Genomics writes it. The others are
@@ -67,6 +73,8 @@ pub struct Genes {
     /// before) and their counts, in numbers of 7 bits a byte.
     data: Vec<u8>,
     fingerprint: String,
+    /// Only the genes are listed here; their counts are elsewhere.
+    listed: bool,
 }
 
 fn put(out: &mut Vec<u8>, mut n: u64) {
@@ -228,16 +236,43 @@ impl Genes {
         found.into_iter().map(|f| f.2).collect()
     }
 
-    /// The rows that have feature `f`, with how many.
-    fn counts(&self, f: usize) -> Vec<(usize, u32)> {
-        let mut r = Reader(&self.data[self.starts[f]..self.starts[f + 1]]);
-        let mut row = 0;
-        let mut out = Vec::with_capacity(self.features[f].cells as usize);
-        while let (Ok(d), Ok(n)) = (r.number(), r.number()) {
-            row += d as usize;
+    /// Whether the counts of each gene have to be read on their own
+    /// ([`Self::decode_list`]).
+    pub fn listed_only(&self) -> bool {
+        self.listed
+    }
+
+    /// The counts of feature `f`, as [`Detections::show_gene_from`] reads
+    /// them.
+    pub fn encoded_counts(&self, f: usize) -> Option<&[u8]> {
+        if self.listed {
+            return None;
+        }
+        self.data
+            .get(*self.starts.get(f)?..*self.starts.get(f + 1)?)
+    }
+
+    /// The rows that have feature `f`, with how many, from its counts. They
+    /// have to be all there: a gene that is missing from half of the cells
+    /// would look like one that is off.
+    fn counts(&self, f: usize, bytes: &[u8]) -> Result<Vec<(usize, u32)>, String> {
+        let one = &self.features[f];
+        let mut r = Reader(bytes);
+        let (mut row, mut total) = (0usize, 0u64);
+        let mut out = Vec::new();
+        while !r.0.is_empty() {
+            row = row.saturating_add(r.number()? as usize);
+            let n = r.number()?;
+            total = total.saturating_add(n);
             out.push((row, n as u32));
         }
-        out
+        let fits = out.len() == one.cells as usize
+            && total == one.total
+            && out.last().is_none_or(|(row, _)| *row < self.rows.len());
+        if !fits {
+            return Err(format!("the counts of {} are damaged", one.name));
+        }
+        Ok(out)
     }
 
     /// The form a project keeps.
@@ -265,6 +300,63 @@ impl Genes {
         put(&mut w, self.data.len() as u64);
         w.extend_from_slice(&self.data);
         w
+    }
+
+    /// The genes and which cells were counted, without the counts and
+    /// without what the maker calls the cells.
+    pub fn encode_list(&self) -> Vec<u8> {
+        let mut w = LIST_MAGIC.to_vec();
+        put(&mut w, VERSION);
+        put_text(&mut w, &self.fingerprint);
+        put(&mut w, self.rows.len() as u64);
+        let mut last = 0u64;
+        for id in &self.rows {
+            put(&mut w, id.wrapping_sub(last));
+            last = *id;
+        }
+        put(&mut w, self.features.len() as u64);
+        for f in &self.features {
+            for t in [&f.id, &f.name, &f.kind] {
+                put_text(&mut w, t);
+            }
+            put(&mut w, u64::from(f.cells));
+            put(&mut w, f.total);
+        }
+        w
+    }
+
+    /// Read what [`Self::encode_list`] wrote.
+    pub fn decode_list(bytes: &[u8]) -> Result<Self, String> {
+        let not = "not a list of genes that this version reads";
+        let mut r = Reader(bytes.strip_prefix(LIST_MAGIC).ok_or(not)?);
+        if r.number()? != VERSION {
+            return Err(not.into());
+        }
+        let fingerprint = r.text()?;
+        let n = r.count()?;
+        let mut last = 0u64;
+        let mut rows = Vec::with_capacity(n);
+        for _ in 0..n {
+            last = last.wrapping_add(r.number()?);
+            rows.push(last);
+        }
+        let mut features = Vec::new();
+        for _ in 0..r.count()? {
+            features.push(Feature {
+                id: r.text()?,
+                name: r.text()?,
+                kind: r.text()?,
+                cells: r.number()? as u32,
+                total: r.number()?,
+            });
+        }
+        Ok(Self {
+            features,
+            rows,
+            fingerprint,
+            listed: true,
+            ..Self::default()
+        })
     }
 
     /// Read what [`Self::encode`] wrote.
@@ -314,6 +406,7 @@ impl Genes {
             starts,
             data,
             fingerprint: Detections::fingerprint(bytes),
+            listed: false,
         })
     }
 }
@@ -358,22 +451,28 @@ impl Detections {
     /// unless they have it, and return its name. A cell of which there are
     /// no counts at all gets no value.
     pub fn show_gene(&mut self, f: usize) -> Result<String, String> {
-        let genes = self
-            .genes
-            .clone()
-            .ok_or("these cells have no gene counts")?;
-        if f >= genes.features.len() {
-            return Err("there is no such gene".into());
+        let genes = self.known_genes(f)?;
+        let name = genes.column(f);
+        if self.column_index(&name).is_some() {
+            return Ok(name);
         }
+        let bytes = genes
+            .encoded_counts(f)
+            .ok_or_else(|| format!("the counts of {} are not here yet", genes.features[f].name))?;
+        self.show_gene_from(f, bytes)
+    }
+
+    /// [`Self::show_gene`] with the gene's counts from elsewhere
+    /// ([`Genes::encoded_counts`]).
+    pub fn show_gene_from(&mut self, f: usize, bytes: &[u8]) -> Result<String, String> {
+        let genes = self.known_genes(f)?;
         let name = genes.column(f);
         if self.column_index(&name).is_some() {
             return Ok(name);
         }
         let mut of_row = vec![0f32; genes.len()];
-        for (row, n) in genes.counts(f) {
-            if let Some(v) = of_row.get_mut(row) {
-                *v = n as f32;
-            }
+        for (row, n) in genes.counts(f, bytes)? {
+            of_row[row] = n as f32;
         }
         let row_of: HashMap<u64, usize> = genes.rows.iter().copied().zip(0..).collect();
         let rows: Vec<(usize, Vec<f32>)> = self
@@ -384,6 +483,17 @@ impl Detections {
             .collect();
         self.set_values(std::slice::from_ref(&name), &rows);
         Ok(name)
+    }
+
+    fn known_genes(&self, f: usize) -> Result<Arc<Genes>, String> {
+        let genes = self
+            .genes
+            .clone()
+            .ok_or("these cells have no gene counts")?;
+        if f >= genes.features.len() {
+            return Err("there is no such gene".into());
+        }
+        Ok(genes)
     }
 
     /// Colour the cells by a measurement, or with `None` by their class
@@ -498,6 +608,33 @@ mod tests {
         assert_eq!(d.value(2, c), 300.0);
         d.show_gene(0).unwrap();
         assert_eq!(d.columns().len(), 2);
+    }
+
+    #[test]
+    fn a_gene_can_be_read_on_its_own() {
+        let d = cells();
+        let all = d.genes().unwrap().clone();
+        let bytes = all.encode_list();
+        for n in 0..bytes.len() {
+            assert!(Genes::decode_list(&bytes[..n]).is_err(), "cut at {n}");
+        }
+        let list = Genes::decode_list(&bytes).unwrap();
+        assert!(list.listed_only() && !all.listed_only());
+        assert_eq!(list.features(), all.features());
+        // The cells know them by the same fingerprint.
+        let mut far = Detections::decode(&d.encode_compact_outlines()).unwrap();
+        assert!(far.set_genes(Arc::new(list)));
+        assert!(far.show_gene(0).unwrap_err().contains("not here yet"));
+        let counts = all.encoded_counts(0).unwrap();
+        assert!(far.show_gene_from(0, &counts[..2]).is_err(), "half of them");
+        assert!(far.show_gene_from(1, counts).is_err(), "another gene's");
+        assert_eq!(far.show_gene_from(0, counts).unwrap(), "Gene: EPCAM");
+        let mut near = d.clone();
+        near.show_gene(0).unwrap();
+        for i in 0..d.len() {
+            let v = |d: &Detections| d.value(i, d.column_index("Gene: EPCAM").unwrap());
+            assert_eq!(v(&far).to_bits(), v(&near).to_bits(), "cell {i}");
+        }
     }
 
     #[test]

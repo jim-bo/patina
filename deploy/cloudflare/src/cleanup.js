@@ -50,10 +50,19 @@ async function packs(bucket, kind, calls) {
   return { now: [...now.values()], old };
 }
 
+/** The Xenium runs, which nothing can make again when somebody asks
+ * (cells.js). There are few. */
+async function runs(bucket, calls) {
+  const out = [];
+  for await (const o of listed(bucket, "packs/cells/", calls)) out.push(o.key.match(/([0-9a-f]{20})\.cells$/)?.[1]);
+  return out;
+}
+
 /** `keep`: the example slides' image ids. Returns what was done, for the
  * log. */
 export async function cleanup({ bucket, ledger, keep, overviewGb, closeupGb }) {
   const calls = { left: CALLS };
+  keep = new Set([...keep, ...(await runs(bucket, calls))]);
   const slides = await ledger.slides();
   const views = (image) => slides[image]?.[1] ?? 0;
   const count = (list) => list.filter((p) => !keep.has(p.image)).map((p) => ({ ...p, views: views(p.image) }));

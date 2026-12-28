@@ -37,6 +37,7 @@ mod anatomy;
 pub mod annotations;
 pub mod auth;
 pub mod catalog;
+mod cell_packs;
 pub mod cli;
 mod clinical;
 pub mod cloud_run;

@@ -948,17 +948,25 @@ impl Detections {
     /// Lossless; [`Self::decode`] reads both. Saved sets keep the older
     /// form, which earlier versions of the app can read.
     pub fn encode_compact(&self) -> Vec<u8> {
-        self.encode_compact_parts(true)
+        self.encode_compact_parts(true, None)
     }
 
     /// The compact form without measurements: outlines, classes, runs,
     /// gating and Explore data. A viewer can draw it at once and fetch
     /// [`Detections::encode_values`] only when it needs the numbers.
     pub fn encode_compact_outlines(&self) -> Vec<u8> {
-        self.encode_compact_parts(false)
+        self.encode_compact_parts(false, None)
     }
 
-    fn encode_compact_parts(&self, with_values: bool) -> Vec<u8> {
+    /// [`Self::encode_compact_outlines`] with every corner moved to the
+    /// nearest of `steps` places in a pixel. Not lossless, but the digits
+    /// that nobody can see are most of what gzip can't shrink.
+    pub fn encode_outlines_in_steps(&self, steps: f32) -> Vec<u8> {
+        self.encode_compact_parts(false, Some(steps))
+    }
+
+    fn encode_compact_parts(&self, with_values: bool, steps: Option<f32>) -> Vec<u8> {
+        let place = |v: f32| steps.map_or(v, |s| (v * s).round() / s);
         let n = self.items.len();
         let columns: &[String] = if with_values { &self.columns } else { &[] };
         let mut w = Vec::with_capacity(16 + n * 220);
@@ -1007,7 +1015,7 @@ impl Detections {
                 let v: Vec<u8> = self
                     .items
                     .iter()
-                    .flat_map(|d| ring(d).iter().map(move |p| p[axis]))
+                    .flat_map(|d| ring(d).iter().map(move |p| place(p[axis])))
                     .flat_map(f32::to_le_bytes)
                     .collect();
                 put_section(&mut w, &shuffle(&v, 4));

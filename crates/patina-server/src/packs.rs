@@ -51,11 +51,16 @@ LIST has one slide address per line (s3://... of a public dataset). Each
 slide becomes DIR/<image id>.pack, and one line of JSON on stdout says how it
 went, as soon as it is written.
 
+A Xenium run's address in the catalog (https://...zip#{...}) is fetched whole
+and deleted again. Every level of it is packed, and DIR/<image id>.cells gets
+its cells and gene counts.
+
   --max-mpx N     pack the coarsest levels that hold at most N megapixels
                   together (default 32; each channel counts)
   --all           pack every level, down to full resolution
   --files         each line of LIST is a file on this computer, a tab, and the
-                  public address it is a copy of, which gives the image's id
+                  public address it is a copy of, which gives the image's id.
+                  A Xenium run is its folder
   --slides N      slides made at once (default 4)
   --jobs N        tiles made at once in each slide (default 8)";
 
@@ -313,6 +318,17 @@ fn make_tiles(
     Ok(n)
 }
 
+/// The Xenium run that the catalog has at `uri`, if it is one, to be fetched.
+fn catalog_run(uri: &str) -> Option<patina_catalog::LockRow> {
+    let row = patina_catalog::LockRow {
+        key: "run/".into(),
+        role: "slide".into(),
+        url: uri.to_owned(),
+        ..Default::default()
+    };
+    row.is_run().then_some(row)
+}
+
 struct Options {
     out: PathBuf,
     max: Option<u64>,
@@ -378,18 +394,40 @@ pub fn main(args: &[String]) -> Result<(), String> {
                     let id = crate::db::image_id(uri);
                     let path = o.out.join(format!("{id}.pack"));
                     let start = Instant::now();
+                    let mut report = json!({ "image": id, "uri": uri });
                     let public =
                         crate::publish::publishable(uri, patina_core::setup::PUBLIC_SOURCE, &[]);
+                    let run = if o.files {
+                        let folder = Path::new(from);
+                        patina_analysis::xenium::is_run(folder).then(|| folder.to_owned())
+                    } else {
+                        catalog_run(uri).map(|_| o.out.join(format!("{id}.run")))
+                    };
                     let made = if o.files && from == uri {
                         Err("give a file, a tab and its public address".into())
+                    } else if let Some(folder) = run {
+                        let there = match catalog_run(uri) {
+                            Some(row) if !o.files => patina_catalog::fetch(&row, &folder)
+                                .map(|f| f.path)
+                                .map_err(|e| e.to_string()),
+                            _ => Ok(folder.clone()),
+                        };
+                        let made = there
+                            .and_then(|run| crate::cell_packs::pack_run(&run, uri, &path, o.jobs));
+                        if !o.files {
+                            // Fetched for this alone.
+                            let _ = std::fs::remove_dir_all(&folder);
+                        }
+                        made.map(|(tiles, cells)| {
+                            report["cells"] = json!(cells);
+                            tiles
+                        })
                     } else if o.files || public {
                         pack(from, uri, &path, o.max, o.jobs)
                     } else {
                         Err("not a public dataset's slide".into())
                     };
-                    let mut report = json!({
-                        "image": id, "uri": uri, "ms": start.elapsed().as_millis() as u64,
-                    });
+                    report["ms"] = json!(start.elapsed().as_millis() as u64);
                     match made {
                         Ok(p) => {
                             report["file"] = json!(path);
