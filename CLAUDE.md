@@ -47,6 +47,20 @@ builds, changes or drops a design updates its status, and moves an expired one,
 replaced or no longer true, to `planning/designs/archive/`. Leave private ones out,
 and tell the owner which.
 
+## Let someone who didn't build it try it
+
+A feature that people see is not done until an agent that didn't build it has
+tried it where people will use it, on a phone too if it works there. Green checks
+don't replace this. [Agent reviews](e2e/tryout/README.md) has the brief, the tool
+and the steps:
+
+1. **Give it a role and a task**, never what changed, how it works or what worries
+   you.
+2. **Post its report** as a comment on the pull request, with what became of each
+   finding, marked as an AI playing a role. Bugs become issues that link to it.
+3. **Fix what misleads** before you call the feature done, and tell the owner what
+   is left.
+
 ## Use the words of pathology and radiology
 
 Text about tissue or scans has to read right to a pathologist or a radiologist:

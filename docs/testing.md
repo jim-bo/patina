@@ -251,6 +251,19 @@ The full checks run it on the release build (not yet blocking: see
 full.yml). Frame rates and pan timings on software rendering mean little;
 measure those on real hardware ([multiplex.md](multiplex.md#performance-gate)).
 
+## Agent reviews
+
+Checks tell whether a feature works as meant. An agent that didn't build it, and
+is told only who it is and what it wants, tells whether people can use it and
+trust what they see. Do this before calling a feature that people see done.
+
+```sh
+node e2e/tryout/ui.mjs NAME phone open https://patina.bio   # then click, pinch, type, look, ...
+```
+
+The [guide](https://github.com/jim-bo/patina/blob/main/e2e/tryout/README.md) has
+the brief to start from, what to keep out of it, and where the report goes.
+
 ## 4. Pixel comparison with OpenSlide
 
 [scripts/compare-openslide.py](https://github.com/jim-bo/patina/blob/main/scripts/compare-openslide.py) reads the
