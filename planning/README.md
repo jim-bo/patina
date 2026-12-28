@@ -4,7 +4,7 @@ Patina is an open cancer imaging platform: pathology slides and radiology
 scans in one place, on the desktop, in the browser and on a server. People and
 AI agents use the same tools. It is for research use only, not for diagnosis.
 
-**Status, 2026-12-27:** the viewer, analysis, server and browser version are
+**Status, 2026-12-28:** the viewer, analysis, server and browser version are
 built, and [patina.bio](https://patina.bio) is live. The latest
 release is v0.2.1, and much of what is below is newer than it. The latest work
 added methods for scans, patient and sample data, sharing, and spatial
@@ -40,7 +40,9 @@ Work that belongs to no goal is in the
   ([#280](https://github.com/jim-bo/patina/issues/280)).
 - **A pathologist and a radiologist** to look over the results: the cells found
   on slides, the anatomy outlined on CT and the shared clinical fields. No
-  specialist has checked them in Patina.
+  specialist has checked them in Patina. A
+  [review by AI agents](designs/clinician-review.md) playing twelve of them found
+  22 bugs and lists what to ask real ones.
 - **One try of single sign-on from the Mac app**
   ([#299](https://github.com/jim-bo/patina/issues/299)).
 - **An Apple Developer certificate**, to sign the Mac app
@@ -65,7 +67,8 @@ Work that belongs to no goal is in the
 | AI agents | Nearly every action is an MCP tool; notes; approval of AI connections |
 
 The [README](../README.md) and the [manual](https://jim-bo.github.io/patina/)
-describe these in full.
+describe these in full, and the [designs](designs/README.md) say why they are built
+that way.
 
 ## Later, not scheduled
 
@@ -82,6 +85,9 @@ describe these in full.
 - **A plan** in this folder covers one goal: why, what is done, what is next and
   what is undecided. One file is enough for most. A goal with several plans
   gets a folder whose `README.md` is the overview.
+- **[Designs](designs/README.md)** keep the reasons and decisions behind each part,
+  marked built, still open or archived. A design isn't finished until it is
+  there, and an expired one moves to its archive.
 - **[Issues](https://github.com/jim-bo/patina/issues)** hold the tasks, and
   [milestones](https://github.com/jim-bo/patina/milestones) group them by goal.
   Where a plan and an issue disagree about a task, the issue is right.

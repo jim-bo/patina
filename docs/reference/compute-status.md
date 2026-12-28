@@ -1,8 +1,8 @@
 # Institutional compute: where it stands (paused 2026-12-22)
 
 A handover note for whoever picks up the compute work next. The design is
-in the [common compute interface doc](https://claude.ai/artifact/PdPMXXwWks7fUHxhPUaHaE),
-and the wider plan is in the [institutional integration plan](https://claude.ai/artifact/HP5REJBrdpniKK1LsMRYxj).
+in [One compute layer](https://github.com/jim-bo/patina/blob/main/planning/designs/compute.md),
+and the wider plan is in [Institutional storage and compute](https://github.com/jim-bo/patina/blob/main/planning/designs/storage-and-studies.md).
 The implementer's guide is [docs/compute.md](../compute.md).
 
 ## Built
@@ -28,7 +28,7 @@ The implementer's guide is [docs/compute.md](../compute.md).
 | Fluorescence | Training sets of chosen fluorescence channels, and embedding of fluorescence slides with an encoder trained on them (`patina-analysis/src/fluorescence.rs`). Tried with a tiny network on processors only | |
 
 The plan for what comes next is the
-[compute layer plan](https://claude.ai/artifact/1dkZbujcraDmxAsgYqXvtV): GPUs,
+[compute layer design](https://github.com/jim-bo/patina/blob/main/planning/designs/compute.md): GPUs,
 data governance, whole-slide embedding and training.
 
 ## Decisions so far
