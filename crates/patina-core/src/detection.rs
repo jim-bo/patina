@@ -222,15 +222,35 @@ impl ThresholdRule {
     /// 40: 149 Positive; below: 12 Negative". None when it classified none
     /// of them.
     pub fn text(&self, layer: &str) -> Option<String> {
-        let [high, low] = *self.cells.get(layer)?;
+        Some(self.words(*self.cells.get(layer)?))
+    }
+
+    /// The same for every cell of the slide, and by whom and when.
+    pub fn text_for_all(&self) -> String {
+        let sum = |k: usize| self.cells.values().map(|n| n[k]).sum();
+        self.words([sum(0), sum(1)]) + &self.signature()
+    }
+
+    /// " (by ann on 2026-12-28)", or nothing when no one is recorded.
+    pub fn signature(&self) -> String {
+        let Some(by) = &self.author else {
+            return String::new();
+        };
+        match self.time.as_deref().and_then(|t| t.get(..10)) {
+            Some(day) => format!(" (by {by} on {day})"),
+            None => format!(" (by {by})"),
+        }
+    }
+
+    fn words(&self, [high, low]: [usize; 2]) -> String {
         let name = |c: &Option<String>| c.as_deref().unwrap_or("unclassified").to_owned();
-        Some(format!(
+        format!(
             "{} at or above {}: {high} {}; below: {low} {}",
             self.measurement.replace("^2", "²"),
             self.threshold,
             name(&self.above),
             name(&self.below),
-        ))
+        )
     }
 }
 

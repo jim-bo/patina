@@ -220,17 +220,7 @@ fn classified_by(dets: &Detections, layer: &str) -> Value {
     let lines: Vec<String> = dets
         .classified()
         .iter()
-        .filter_map(|r| {
-            let mut line = r.text(layer)?;
-            if let Some(by) = &r.author {
-                line += &format!(" (by {by}");
-                if let Some(at) = r.time.as_deref().and_then(|t| t.get(..10)) {
-                    line += &format!(" on {at}");
-                }
-                line += ")";
-            }
-            Some(line)
-        })
+        .filter_map(|r| Some(r.text(layer)? + &r.signature()))
         .collect();
     match lines.is_empty() {
         true => Value::Null,

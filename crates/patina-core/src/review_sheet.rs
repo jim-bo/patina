@@ -476,19 +476,46 @@ impl Sheet {
     }
 
     /// How far the sheet is, for its progress bar and each section's last
-    /// line: answers that came with a copy are not called answered.
+    /// line. Answers nobody gave here are not called answered.
     pub fn progress<'a>(items: impl IntoIterator<Item = &'a Item>) -> String {
-        let (mut total, mut answered, mut came) = (0, 0, 0);
+        let (mut total, mut answered, mut here) = (0, 0, 0);
         for i in items {
             total += 1;
             answered += usize::from(i.answer.is_some());
-            came += usize::from(i.answer.is_some() && i.answer_from.is_some());
+            here += usize::from(i.answer.is_some() && i.answer_from.is_none());
         }
-        match came {
-            0 => format!("{answered} of {total} answered"),
-            _ if came == answered => format!("{came} of {total} came with the copy"),
-            _ => format!("{answered} of {total} answered, {came} came with the copy"),
+        let what = if here == answered {
+            "answered"
+        } else {
+            "filled in"
+        };
+        format!("{answered} of {total} {what}")
+    }
+
+    /// Who filled in a copy's answers, in a line under the progress bar.
+    /// None when every answer was given on this slide.
+    pub fn filled_in_by(&self) -> Option<String> {
+        let count = |from: Option<AnswerFrom>| {
+            let of = |i: &&Item| i.answer.is_some() && i.answer_from == from;
+            self.items.iter().filter(of).count()
+        };
+        let parts: Vec<String> = [
+            (count(Some(AnswerFrom::Original)), "from the original slide"),
+            (count(Some(AnswerFrom::Patina)), "by Patina"),
+            (count(Some(AnswerFrom::Unrecorded)), "not recorded by whom"),
+        ]
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, what)| format!("{n} {what}"))
+        .collect();
+        if parts.is_empty() {
+            return None;
         }
+        let here = match count(None) {
+            0 => "none answered here".to_owned(),
+            n => format!("{n} answered here"),
+        };
+        Some(format!("{}, {here}.", parts.join(", ")))
     }
 
     pub fn outcome(&self) -> Outcome {
@@ -2149,6 +2176,10 @@ mod tests {
             Some(AnswerFrom::Unrecorded)
         );
         assert_eq!(old.signed_off.as_ref().unwrap().by, None);
+        assert_eq!(
+            old.filled_in_by().unwrap(),
+            "2 not recorded by whom, none answered here."
+        );
 
         let from = BTreeMap::from([
             (date.to_owned(), AnswerFrom::Original),
@@ -2173,7 +2204,11 @@ mod tests {
         assert_eq!(sheet.outcome().not_by_person, 2);
         assert_eq!(
             Sheet::progress(sheet.section(Section::Metadata)),
-            "2 of 2 came with the copy"
+            "2 of 2 filled in"
+        );
+        assert_eq!(
+            sheet.filled_in_by().unwrap(),
+            "1 from the original slide, 1 by Patina, none answered here."
         );
 
         // Answered here, even the same way, it is that person's.
@@ -2183,7 +2218,11 @@ mod tests {
         assert_eq!(sheet.item(rack).unwrap().answer_from, None);
         assert_eq!(
             Sheet::progress(sheet.section(Section::Metadata)),
-            "2 of 2 answered, 1 came with the copy"
+            "2 of 2 filled in"
+        );
+        assert_eq!(
+            sheet.filled_in_by().unwrap(),
+            "1 from the original slide, 1 answered here."
         );
 
         // And so is the sign-off, once a person signs the copy itself.

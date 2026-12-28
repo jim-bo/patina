@@ -226,7 +226,9 @@ leaves the original as it is:
   `review.copy_slide`, and **Open copy** opens it. The copy carries no
   link back.
 - **Nobody signed the copy itself off, and its sheet says so**: who signed the
-  original off and when, and who made the copy and when. Under each answer it
+  original off and when, and who made the copy and when. Under the progress bar
+  it counts the answers from the original, those Patina filled in and those given
+  on the copy. Under each answer it
   says whether the reviewer gave it on the original or Patina filled it in, for
   a field that the original's sheet had not asked about. These are the pairs
   `review.copy_sign_off` (`carried`, or `own` once a person signs the copy off),

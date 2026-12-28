@@ -339,7 +339,8 @@ fn a_person_clicks_through_the_decision_sheet() {
     assert!(sheet["copy"]["signed_at"].is_string(), "{sheet}");
     assert!(sheet["signed_off"]["by"].is_null(), "{sheet}");
     assert!(h.query_by_label("Signed off:").is_none());
-    assert!(h.query_by_label_contains(" answered").is_none());
+    assert!(h.query_by_label_contains(" answered.").is_none());
+    assert!(h.query_by_label_contains(", none answered here.").is_some());
     assert!(
         h.query_by_label_contains("Copied from a slide signed off by ")
             .is_some()

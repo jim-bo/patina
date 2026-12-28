@@ -1169,11 +1169,14 @@ pub struct TableUi {
     pub filter: String,
     /// Show only the selected cells (Explore).
     pub selected_only: bool,
+    /// What the classes came from, a line each, for a slide's cells at one
+    /// generation.
+    classified: Option<((String, u64), Vec<String>)>,
 }
 
 /// The measurement table, at the bottom of the window. Returns commands to
 /// run.
-pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<Edit> {
+pub fn panel(ui: &mut egui::Ui, slide: &str, dets: &Detections, state: &mut TableUi) -> Vec<Edit> {
     let mut edits = Vec::new();
     ui.horizontal(|ui| {
         ui.strong(format!("{} detections", dets.len()));
@@ -1213,6 +1216,15 @@ pub fn panel(ui: &mut egui::Ui, dets: &Detections, state: &mut TableUi) -> Vec<E
             edits.push(("detections.clear", json!({})));
         }
     });
+    // What "Positive" means, beside its count (#754).
+    let key = (slide.to_owned(), dets.generation());
+    if state.classified.as_ref().is_none_or(|(k, _)| *k != key) {
+        let lines = dets.classified().iter().map(|r| r.text_for_all()).collect();
+        state.classified = Some((key, lines));
+    }
+    for line in state.classified.iter().flat_map(|(_, lines)| lines) {
+        ui.weak(format!("Classified by {line}"));
+    }
     ui.separator();
     if dets.is_empty() {
         ui.weak("No detections yet. Select an area annotation and choose Analyze > Detect cells.");

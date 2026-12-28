@@ -8177,6 +8177,9 @@ impl ViewerApp {
             })
             .text(patina_core::review_sheet::Sheet::progress(&sheet.items)),
         );
+        if let Some(who) = sheet.filled_in_by() {
+            ui.weak(who);
+        }
         let copied = sheet.copy.as_ref().filter(|c| !c.signed_itself);
         if let Some(origin) = copied
             && sheet.signed_off.is_some()
@@ -10688,7 +10691,12 @@ impl ViewerApp {
             .default_size(200.0)
             .min_size(80.0)
             .show(ui, |ui| {
-                let edits = analysis::panel(ui, &s.detections, &mut st.table);
+                let edits = analysis::panel(
+                    ui,
+                    s.uri.as_deref().unwrap_or(&s.info.name),
+                    &s.detections,
+                    &mut st.table,
+                );
                 self.pending.extend(edits);
             });
     }
