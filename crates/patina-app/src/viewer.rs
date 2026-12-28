@@ -966,7 +966,7 @@ pub(crate) struct State {
     want_open_file: bool,
     want_open_folder: bool,
     /// A series source still listing its series (a fetch in the browser).
-    series_pending: Option<crate::series::PendingSeries>,
+    series_pending: Option<Box<crate::series::PendingSeries>>,
     /// How the open series shares the canvas with an open slide, and
     /// whether opening one leaves the other open (`series.open` with
     /// `show`; only in shell mode).

@@ -212,7 +212,7 @@ pub struct PendingSeries {
 /// What opening a source gives: the view, or a listing on its way.
 pub enum Opened {
     Ready(Box<SeriesView>),
-    Pending(PendingSeries),
+    Pending(Box<PendingSeries>),
 }
 
 impl PendingSeries {
@@ -674,14 +674,14 @@ impl SeriesView {
             std::task::Poll::Pending => {
                 let result = Arc::new(Mutex::new(None));
                 finish_listing(f, result.clone(), ctx.clone());
-                Ok(Opened::Pending(PendingSeries {
+                Ok(Opened::Pending(Box::new(PendingSeries {
                     name: source.name(),
                     source,
                     start,
                     result,
                     early,
                     picture: None,
-                }))
+                })))
             }
         }
     }
