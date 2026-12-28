@@ -87,7 +87,9 @@ def scans(entry, cases, offered):
     if entry["source"]["adapter"] == "idc" and offered:
         for r in read_tsv(ROOT / "tables" / entry["source"]["table"]):
             if r["series"] in offered and r["case"] in cases:
-                out.setdefault(r["case"], []).append([r["series"], r["modality"], r["slide"], r["organ"], int(r["images"] or 0)])
+                # Last, where it is not in the archive's first bucket, which one.
+                second = ["idc-2"] if r.get("bucket") == "idc-open-data-two" else []
+                out.setdefault(r["case"], []).append([r["series"], r["modality"], r["slide"], r["organ"], int(r["images"] or 0), *second])
     return out
 
 

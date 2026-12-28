@@ -30,6 +30,7 @@ import { extname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { dicom } from "../../deploy/cloudflare/test/fixtures/dicom.js";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -138,7 +139,7 @@ list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: 
 list("made-up/0.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: { Stain: "H&E", Organ: "skin" }, outlines: "https://made-up.s3.amazonaws.com/outlines.xml" }]);
 list("made-up/outlines.json", { prefix: "catalog-made-up-l", classes: { Tumor: { name: "Tumor", color: [200, 0, 0], cell: false, stamp: { published: "Tumor" } } }, properties: { objectType: "annotation", isLocked: true, catalogLayer: "made-up/l", catalogInfo: { title: "Outlines of the publisher", maker: "Someone" }, patina: { author: "Someone", description: "Outlines" } } });
 // Its patient's scans; the lists say so only where they are tried.
-list("made-up/scans.json", { "CASE-1": [["1".repeat(8) + "-1111-4111-8111-111111111111", "CT", "CHEST", "chest", 90], ["2".repeat(8) + "-1111-4111-8111-111111111111", "MR", "AX T2", "pelvis", 24]] });
+list("made-up/scans.json", { "CASE-1": [["1".repeat(8) + "-1111-4111-8111-111111111111", "CT", "CHEST", "chest", 90], ["2".repeat(8) + "-1111-4111-8111-111111111111", "MR", "AX T2", "pelvis", 24, "idc-2"]] });
 // The dataset's bucket, which can be away.
 let bucketAway = false;
 const realFetch = globalThis.fetch;
@@ -1086,6 +1087,16 @@ try {
       await page.unroute(lists);
       await page.locator("a.tile").getByText("MADE-UP-1").waitFor({ timeout: 10000 });
 
+      // The archive's public buckets, with made-up slices: a bright square.
+      await page.context().route("https://storage.googleapis.com/idc-open-*/**", (route) => {
+        const url = new URL(route.request().url());
+        const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "range" };
+        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+        const folder = url.searchParams.get("prefix");
+        if (folder) return route.fulfill({ headers: cors, contentType: "application/xml", body: `<ListBucketResult>${[0, 1, 2].map((i) => `<Contents><Key>${folder}${i}.dcm</Key></Contents>`).join("")}</ListBucketResult>` });
+        const values = Array.from({ length: 64 * 64 }, (_, i) => (i % 64 > 20 && i % 64 < 44 && i > 20 * 64 && i < 44 * 64 ? 200 : -900));
+        return route.fulfill({ headers: cors, contentType: "application/octet-stream", body: dicom({ rows: 64, columns: 64, values, z: Number(url.pathname.at(-5)) }) });
+      });
       // Scans of the slide's patient: marked in the list, offered with the
       // slide, shown beside it, taken out, and put back.
       const say = (pattern, change) => page.route(pattern, async (route) => {
@@ -1120,6 +1131,13 @@ try {
       check(await patient.locator("a.tile").count() === 3, "the slide and its patient's scans are not together");
       check(/\/scans\//.test(await patient.locator("a.tile.scan").first().getAttribute("href")), "a scan does not lead to the viewer");
       await patient.getByRole("link", { name: "Open side by side" }).waitFor();
+      // Each scan shows a slice of itself, made in the browser.
+      const drawn = await page.waitForFunction(() => {
+        const all = [...document.querySelectorAll("a.tile.scan img")];
+        return all.length === 2 && all.every((i) => i.src.startsWith("blob:") && i.naturalWidth === 64);
+      }, null, { timeout: 15000 }).catch(() => null);
+      check(drawn, "a scan has no picture");
+      check(/idc-2/.test(await patient.locator("a.tile.scan", { hasText: "AX T2" }).getAttribute("href")), "a scan of the second bucket is looked for in the first");
       await fits("a project with scans");
       await shot(page, `accounts-scans${tag}`);
       await patient.getByRole("checkbox", { name: "Tick CHEST" }).check();

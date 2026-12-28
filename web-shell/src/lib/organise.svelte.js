@@ -165,7 +165,7 @@ export function removeImages(slides, scans) {
   const what = [slides.length && slidesOf(slides.length), `${scans.length} scan${scans.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
   const each = async (out) => {
     for (const dataset of new Set(scans.map((s) => s.of))) {
-      await changeScans(project, dataset, scans.filter((s) => s.of === dataset).map((s) => s.key.replace(/^idc:/, "")), out);
+      await changeScans(project, dataset, scans.filter((s) => s.of === dataset).map((s) => s.key.replace(/^idc(-2)?:/, "")), out);
     }
   };
   return change(`Remove ${what}`, `Removed ${what}`, async () => {
