@@ -4205,14 +4205,20 @@ pub(crate) async fn save_annotations(
     // What this person can't see stays as it is, whatever they send.
     let (seen, hidden) = sight.split(current.features);
     let sent = sight.sent(&seen, &hidden, b.features);
-    let (mut features, changes) = annotations::check_save(&access, &seen, sent, &db::now())
-        .map_err(|why| {
-            if why.starts_with("Cannot") || why.starts_with("You") {
-                ApiError::forbidden(why)
-            } else {
-                ApiError::bad(why)
-            }
-        })?;
+    let (mut features, changes) = annotations::check_save_with(
+        &access,
+        &seen,
+        sent,
+        &db::now(),
+        headers.contains_key(AGENT_HEADER),
+    )
+    .map_err(|why| {
+        if why.starts_with("Cannot") || why.starts_with("You") {
+            ApiError::forbidden(why)
+        } else {
+            ApiError::bad(why)
+        }
+    })?;
     // The count is of what the saver sees, who is told it in the history.
     let n = features["features"].as_array().map_or(0, Vec::len);
     if let Some(list) = features["features"].as_array_mut() {

@@ -570,6 +570,136 @@ fn remote_mcp_acts_as_the_user_with_their_permissions() {
     assert_eq!(r.status, 202);
 }
 
+#[test]
+fn remote_mcp_refuses_changing_or_deleting_locked_annotations() {
+    let t = start(plain);
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    admin.create_user("alice", PASSWORD, false).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    admin.set_member(g.id, "alice", GroupRole::Member).unwrap();
+    let alice = ServerStore::login(&t.url, "alice", PASSWORD, &opts).unwrap();
+    let p = alice
+        .create_project("Locked", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+    let s = pollster::block_on(alice.add_slide(
+        &p,
+        NewSlide {
+            name: "demo".into(),
+            uri: "patina:demo".into(),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let locked = json!({
+        "type": "Feature",
+        "id": "a1",
+        "geometry": {"type": "Point", "coordinates": [1.0, 2.0]},
+        "properties": {
+            "objectType": "annotation",
+            "isLocked": true,
+            "classification": {"name": "Tumor"}
+        }
+    });
+    let rev = pollster::block_on(alice.save_annotations(
+        &p,
+        &s,
+        json!({"type": "FeatureCollection", "features": [locked.clone()]}),
+        0,
+    ))
+    .unwrap();
+
+    // Changing class on a locked annotation over MCP is refused.
+    let mut stroma = locked.clone();
+    stroma["properties"]["classification"] = json!({"name": "Stroma"});
+    let r = call(
+        &t,
+        alice.token(),
+        "save_annotations",
+        json!({
+            "project": p,
+            "slide": s,
+            "features": {"type": "FeatureCollection", "features": [stroma.clone()]},
+            "base_revision": rev
+        }),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(
+        r["content"][0]["text"].as_str().unwrap().contains("locked"),
+        "{r}"
+    );
+
+    // Deleting a locked annotation over MCP is refused.
+    let r = call(
+        &t,
+        alice.token(),
+        "save_annotations",
+        json!({
+            "project": p,
+            "slide": s,
+            "features": {"type": "FeatureCollection", "features": []},
+            "base_revision": rev
+        }),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(
+        r["content"][0]["text"].as_str().unwrap().contains("locked"),
+        "{r}"
+    );
+
+    // Stored annotation is still Tumor, locked, at the original revision.
+    let ann = call(
+        &t,
+        alice.token(),
+        "get_annotations",
+        json!({"project": p, "slide": s}),
+    );
+    assert_eq!(ann["structuredContent"]["revision"], rev);
+    assert_eq!(
+        ann["structuredContent"]["features"]["features"][0]["properties"]["classification"]["name"],
+        "Tumor"
+    );
+    assert_eq!(
+        ann["structuredContent"]["features"]["features"][0]["properties"]["isLocked"],
+        true
+    );
+
+    // Unlocking first succeeds, and then changing class succeeds.
+    let mut unlocked = locked;
+    unlocked["properties"]["isLocked"] = json!(false);
+    let r = call(
+        &t,
+        alice.token(),
+        "save_annotations",
+        json!({
+            "project": p,
+            "slide": s,
+            "features": {"type": "FeatureCollection", "features": [unlocked.clone()]},
+            "base_revision": rev
+        }),
+    );
+    assert!(r["isError"].is_null(), "{r}");
+    let rev2 = r["structuredContent"]["revision"].as_u64().unwrap();
+
+    unlocked["properties"]["classification"] = json!({"name": "Stroma"});
+    let r = call(
+        &t,
+        alice.token(),
+        "save_annotations",
+        json!({
+            "project": p,
+            "slide": s,
+            "features": {"type": "FeatureCollection", "features": [unlocked]},
+            "base_revision": rev2
+        }),
+    );
+    assert!(r["isError"].is_null(), "{r}");
+}
+
 /// A one-level, one-channel OME-Zarr slide at `dir/name`.
 fn tiny_zarr(dir: &std::path::Path, name: &str) -> String {
     let root = dir.join(name);
