@@ -181,6 +181,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .usage a { color: var(--acc); } .usage p { flex: 1; } .usage button { flex: none; min-width: 48px; min-height: 40px; padding: 0 12px; border-radius: 8px; background: var(--acc-bg); font-weight: 600; } .phone .usage button { min-height: 44px; }
   .busy { z-index: 6; }
   .card h3:first-child { margin-top: 4px; }
+  .cellvalues { margin: 6px 0 0; } .cellvalues div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; } .cellvalues dt { color: var(--soft); min-width: 0; overflow-wrap: anywhere; } .cellvalues dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; } .cellvalues .first dt { color: inherit; } .cellvalues .first { font-weight: 600; }
   .fold-sec { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 4px; }
   .fold-sec > summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; gap: 8px; list-style: none; }
   .fold-sec > summary::before { content: "›"; display: inline-block; width: 12px; color: var(--soft); transition: transform .15s; } .fold-sec[open] > summary::before { transform: rotate(90deg); }

@@ -157,8 +157,8 @@ Undo takes back finding, measuring and clearing cells, with their classes and
 measurements, until the slide closes; it keeps the last three times.
 Detections are kept apart from annotations, as QuPath does, so drawing a
 million of them stays fast: outlines when
-fewer than 10,000 are on screen, otherwise a density map (6-point squares
-shaded by how many cells fall in each, in their class colour). **D** shows
+fewer than 10,000 are on screen, otherwise a smooth density map (shaded by
+how many cells lie in each place, in their class colour). **D** shows
 or hides them, **G** fills them by class, and **View > Measurement table**
 opens the table.
 

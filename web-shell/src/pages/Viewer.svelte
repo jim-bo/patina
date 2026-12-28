@@ -13,7 +13,7 @@
   // of actions. Panel contents live in ../parts and don't know where they
   // are placed.
   import { untrack } from "svelte";
-  import { route, href, replaceView, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
+  import { route, href, replaceView, replaceGene, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
   import { checksOf } from "../lib/scanruns.svelte.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
@@ -37,6 +37,7 @@
   import Compare from "../parts/Compare.svelte";
   import Explore from "../parts/Explore.svelte";
   import Gating from "../parts/Gating.svelte";
+  import CellCard from "../parts/CellCard.svelte";
   import CellTable from "../parts/CellTable.svelte";
   import Classify from "../parts/Classify.svelte";
   import Here from "../parts/Here.svelte";
@@ -417,6 +418,26 @@
     if (v && route.name === "viewer" && route.slide && !opening) replaceView(v);
   });
 
+  // On a site that keeps no changes, the address holds the gene that the
+  // cells are coloured by, so a reload or a copied link shows it again.
+  // Elsewhere it is saved with the cells.
+  const counted = $derived((s?.genes ?? 0) > 0 ? viewer.page.place?.slide : null);
+  const gene = $derived(s?.color_by?.column.match(/^Gene: (.+)$/)?.[1] ?? null);
+  // The slide whose gene was asked for, and whether it came.
+  let asked = null, came = false;
+  $effect(() => {
+    if (!publicSite() || opening || !counted || String(counted) !== route.slide) return;
+    if (asked !== counted) {
+      asked = counted;
+      came = !route.gene;
+      // Two genes of one name are told apart by their whole column.
+      const by = /[( ]/.test(route.gene ?? "") ? `Gene: ${route.gene}` : route.gene;
+      if (by) untrack(() => act("detections.color-by", { by }));
+    }
+    came ||= !!gene;
+    if (came) replaceGene(gene);
+  });
+
   // Which task the viewer is in: the tabs, and Compare whenever the viewer
   // shows a second pane.
   const now = $derived(scanOnly ? "look" : viewer.page?.mode === "compare" ? "compare" : ui.task);
@@ -424,6 +445,8 @@
   const drawing = $derived(tool !== "move" && !scanOnly);
   const sel = $derived(selectedFeature());
   const details = $derived(!!sel && !scanOnly && now !== "compare");
+  // One cell pressed on the slide: what was measured in it.
+  const cellPicked = $derived(s?.cell != null && (s.cells_selected ?? 0) <= 1 && !scanOnly && !details && now !== "compare");
   const title = $derived(now === "look" && route.scan ? (both ? "On these images" : "On this scan") : TITLE[now]);
 
   // Side by side needs the width: the card folds, and comes back after.
@@ -803,6 +826,7 @@
         <button class="float unfold" onclick={() => (ui.card = true)}><Icon name="layers" />{title} {#if !route.scan}<small>{drawn().length} annotations{hasCells() ? ", cells" : ""}</small>{/if}</button>
       {/if}
       {#if details}<section class="float card right" aria-label="Selected annotation"><div class="scroll pad"><Details close /></div></section>{/if}
+      {#if cellPicked}<section class="float card right" aria-label="Selected"><div class="scroll pad"><CellCard /></div></section>{/if}
       {#if ui.film}
         <div class="float filmstrip" aria-label={images.scans.length ? "Scans and slides in this project" : "Slides in this project"}><Slides strip /><button class="icon" aria-label="Hide the {images.scans.length ? "images" : "slides"}" title="Hide" onclick={() => (ui.film = false)}><Icon name="down" /></button></div>
       {:else}
@@ -827,10 +851,10 @@
     {:else}
       {#if route.scan}<div class="float swipe"><Gestures kind="scan" /></div>{/if}
       {#if flips && !ui.sheet && !drawing && !findings.drawing}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
-      {#if !drawing && !findings.drawing && (ui.sheet || details)}
+      {#if !drawing && !findings.drawing && (ui.sheet || details || cellPicked)}
         <section class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? title : "Selected"}>
-          <button class="grab" aria-label="Close panel" onclick={() => { if (!ui.sheet) act("objects.select", { ids: [] }); ui.sheet = false; }}></button>
-          <div class="scroll">{#if ui.sheet}{@render body()}{:else}<div class="pad"><Details /></div>{/if}</div>
+          <button class="grab" aria-label="Close panel" onclick={() => { if (!ui.sheet) act(details ? "objects.select" : "selection.clear", details ? { ids: [] } : {}); ui.sheet = false; }}></button>
+          <div class="scroll">{#if ui.sheet}{@render body()}{:else}<div class="pad">{#if details}<Details />{:else}<CellCard />{/if}</div>{/if}</div>
         </section>
       {/if}
       <nav class="float dock" aria-label="Task">

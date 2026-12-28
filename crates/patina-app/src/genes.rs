@@ -204,7 +204,7 @@ fn short(column: &str) -> &str {
 
 /// The ends of the scale, as text. Cells over the top have the brightest
 /// colour too, so the top says "or more".
-fn ends(by: &ColorBy) -> [String; 2] {
+fn ends(min: f32, max: f32) -> [String; 2] {
     let text = |v: f32| {
         if v.fract() == 0.0 {
             format!("{v:.0}")
@@ -212,26 +212,38 @@ fn ends(by: &ColorBy) -> [String; 2] {
             fmt_num(f64::from(v))
         }
     };
-    [text(by.min), format!("{} or more", text(by.max))]
+    [text(min), format!("{} or more", text(max))]
 }
 
-/// "Gene: EPCAM (transcripts per cell)".
-fn title(by: &ColorBy) -> String {
-    let unit = if is_counts(&by.column) {
-        " (transcripts per cell)"
-    } else {
-        ""
+/// 0.11, 0.8, 2.4: what a number below 10 says in two digits.
+fn two_digits(v: f32) -> String {
+    let v: f32 = format!("{v:.1e}").parse().unwrap_or(v);
+    v.to_string()
+}
+
+/// "Gene: EPCAM (transcripts per cell)"; from afar, that they are averages.
+fn title(by: &ColorBy, afar: bool) -> String {
+    let unit = match (is_counts(&by.column), afar) {
+        (true, true) => " (average transcripts per cell)",
+        (true, false) => " (transcripts per cell)",
+        _ => "",
     };
     format!("{}{unit}", by.column)
 }
 
 /// The key to the colours, over the image at its bottom left; `up` moves it
-/// over another.
-pub fn legend(painter: &egui::Painter, by: &ColorBy, canvas: Rect, up: bool) {
+/// over another. From afar the colours are averages, with their own bright
+/// end: `afar`.
+pub fn legend(painter: &egui::Painter, by: &ColorBy, afar: Option<f32>, canvas: Rect, up: bool) {
     let y = if up { -154.0 } else { -102.0 };
     let o = canvas.left_bottom() + Vec2::new(12.0, y);
-    let [min, max] = ends(by);
-    color_bar(painter, o, &title(by), [&min, &max]);
+    let [min, max] = match afar {
+        // Two digits are plenty for an average.
+        Some(top) if top < 10.0 => ["0".to_owned(), format!("{} or more", two_digits(top))],
+        Some(top) => ends(0.0, top.round()),
+        None => ends(by.min, by.max),
+    };
+    color_bar(painter, o, &title(by, afar.is_some()), [&min, &max]);
 }
 
 /// The row of a detection card that says what the colours mean, with the
@@ -257,7 +269,7 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
     let width = ui.available_width().min(180.0);
     let (bar, _) = ui.allocate_exact_size(Vec2::new(width, 8.0), Sense::hover());
     ui.painter().add(ramp(bar));
-    let [min, max] = ends(by);
+    let [min, max] = ends(by.min, by.max);
     ui.allocate_ui(Vec2::new(width, 14.0), |ui| {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(min).small().weak());
@@ -267,7 +279,7 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
         });
     });
     let what = if is_counts(&by.column) {
-        "Transcripts per cell. Grey: not counted."
+        "Transcripts per cell; from afar, their average. Grey: not counted."
     } else {
         "Grey: no value."
     };
@@ -534,11 +546,12 @@ mod tests {
     #[test]
     fn the_key_says_what_is_counted() {
         assert_eq!(
-            title(&by("Gene: EPCAM")),
+            title(&by("Gene: EPCAM"), false),
             "Gene: EPCAM (transcripts per cell)"
         );
-        assert_eq!(title(&by("Nucleus: CD8 mean")), "Nucleus: CD8 mean");
-        let [_, top] = ends(&by("Gene: EPCAM"));
+        assert_eq!(title(&by("Nucleus: CD8 mean"), true), "Nucleus: CD8 mean");
+        let [_, top] = ends(0.0, by("Gene: EPCAM").max);
         assert_eq!(top, "7 or more");
+        assert_eq!([0.1134, 0.8, 2.37].map(two_digits), ["0.11", "0.8", "2.4"]);
     }
 }

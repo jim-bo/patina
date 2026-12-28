@@ -5,7 +5,7 @@
 // registry command, as an agent's would.
 import { viewer, run } from "./viewer.svelte.js";
 import { viewOnly } from "./session.svelte.js";
-import { onTask, pushTask, route } from "./router.svelte.js";
+import { go, href, onTask, pushTask, route } from "./router.svelte.js";
 
 export const TASKS = [
   ["look", "Look", "eye"],
@@ -149,6 +149,9 @@ async function enter(id) {
   if (now === want) return;
   // Compare starts when a second slide is picked, or as it was left.
   if (id === "compare" && !viewer.page?.compare_kept) return;
+  // Out of Compare, to the slide that was worked on there.
+  const active = now === "compare" && viewer.page.active?.slide;
+  const other = active && String(active) !== String(route.slide) ? String(active) : null;
   // Leaving Compare puts the second pane away; Annotate falls back to the
   // slide mode on viewers that don't have it.
   if (want === "annotate" && noAnnotateMode) return void (now !== "slide" && run("view.mode", { mode: "slide" }).catch(() => {}));
@@ -156,6 +159,10 @@ async function enter(id) {
     if (want === "annotate") noAnnotateMode = true;
     return want === "slide" ? null : run("view.mode", { mode: "slide" }).catch(() => {});
   });
+  if (other) {
+    go(href.slide(route.project, other));
+    tell(`Comparison closed. This is ${ui.slides.find((s) => String(s.id) === other)?.name ?? "the slide you tapped"}.`);
+  }
 }
 
 /// The colour of a class, as the slide draws it.
@@ -185,9 +192,17 @@ export const QC_WORDS = { Ignored: "Too small to measure" };
 const sizes = (f) => f.properties?.patina?.measurements ?? f.properties?.patina ?? {};
 export const areaUm2 = (f) => sizes(f).area_um2 ?? sizes(f)["area_µm2"];
 export const areaText = (um) => (!um ? "" : um >= 1e6 ? `${(um / 1e6).toFixed(2)} mm²` : `${Math.round(um).toLocaleString()} µm²`);
-/// A measurement's name as people write it: its compartment goes without
-/// saying, and µm² for the µm^2 of the file.
-export const columnName = (c) => c.replace(/^(Cell|Nucleus|Cytoplasm|Membrane): /, "").replace("^2", "²");
+/// A measurement's name as people write it: µm² for the µm^2 of the file,
+/// and its compartment only where another has the same name without it, such
+/// as the areas of the cell and of its nucleus.
+const PART = /^(Cell|Nucleus|Cytoplasm|Membrane): (.)(?=(.?))/;
+export function columnName(c) {
+  const bare = (n) => n.replace(PART, "$2");
+  const twice = (ui.summary?.measurements ?? []).some((m) => m.name !== c && bare(m.name) === bare(c));
+  // "Cell area", but "Nucleus DAPI mean".
+  const whole = (_, part, first, second) => `${part} ${/[a-z]/.test(second) ? first.toLowerCase() : first}`;
+  return (twice ? c.replace(PART, whole) : bare(c)).replace("^2", "²");
+}
 export function area(f) {
   const um = areaUm2(f), m = sizes(f);
   if (um) return areaText(um);

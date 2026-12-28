@@ -858,6 +858,19 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "PANE-1",
+    title: "Cells, pressed while the second slide is the active one, goes to that slide and says so",
+    async play(t) {
+      await t.compare();
+      const { width, height } = t.page.viewportSize();
+      await t.page.mouse.click(width * 0.75, height * 0.5);
+      await t.until("the second pane is active", () => t.page.evaluate(() => window.patina.page().active?.pane === 1));
+      await t.task("Cells");
+      await t.until("the second slide is open", async () => (await t.look()).open === "H&E");
+      await t.page.getByText("Comparison closed. This is H&E.").waitFor({ timeout: 5000 });
+    },
+  },
+  {
     rule: "MSG-3",
     title: "cell detection shows that it runs, and Stop ends it with nothing changed",
     wholeSlide: true,

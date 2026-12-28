@@ -9,6 +9,8 @@
 //                                       the catalog dataset, if there is one
 //   #/projects/P/slides/S[?view=x,y,z]  the viewer
 //          [?note=ID]                 with this note shown
+//          [?gene=NAME]               with its cells coloured by this gene,
+//                                       on a view-only site
 //          [?with=SCAN]               with a scan beside it: study:ST or
 //                                       idc:UUID, as below
 //   #/projects/P/studies/ST[?series=SE] the slice viewer, on a study in the
@@ -34,6 +36,8 @@ export const route = $state({
   view: null,
   /// The note asked for, on the slide.
   note: null,
+  /// The gene to colour the cells by.
+  gene: null,
   /// The scan shown, alone or beside the slide: study:<UID> in the
   /// project's archive, or idc:<CRDC series UUID> (or idc-nc:, idc-2:).
   scan: null,
@@ -131,6 +135,7 @@ function parse() {
   // A demo's slides are a project too, whose page is the demo.
   route.tour = parts[0] === "tours" ? (parts[1] ?? null) : route.project && !parts[2] ? (route.project.match(/^guide\.(.+)$/)?.[1] ?? null) : null;
   route.note = route.slide ? q.get("note") : null;
+  route.gene = route.slide ? q.get("gene") : null;
   route.series = route.slide ? null : q.get("series");
   sliceOf(q);
   const group = parts[0] === "people" ? Number(parts[1]) : NaN;
@@ -188,8 +193,20 @@ export function replaceView(view) {
   if (image() !== shown?.image) return;
   const [base, query] = location.hash.split("?");
   const beside = new URLSearchParams(query || "").get("with");
+  const gene = new URLSearchParams(query || "").get("gene");
   const v = view.map((n, i) => (i < 2 ? Math.round(n) : Number(n.toPrecision(4)))).join(",");
-  history.replaceState(history.state, "", `${location.pathname}${base}?${beside ? `with=${encodeURIComponent(beside)}&` : ""}view=${v}`);
+  history.replaceState(history.state, "", `${location.pathname}${base}?${beside ? `with=${encodeURIComponent(beside)}&` : ""}view=${v}${gene ? `&gene=${encodeURIComponent(gene)}` : ""}`);
+  seen();
+}
+
+/// Keep the gene that the cells are coloured by in the address, or none.
+export function replaceGene(gene) {
+  if (image() !== shown?.image) return;
+  const [base, query] = location.hash.split("?");
+  // The view's commas stay as they are: people read and shorten these.
+  const rest = (query ?? "").split("&").filter((p) => p && !p.startsWith("gene="));
+  if (gene) rest.push(`gene=${encodeURIComponent(gene)}`);
+  history.replaceState(history.state, "", `${location.pathname}${base}${rest.length ? `?${rest.join("&")}` : ""}`);
   seen();
 }
 

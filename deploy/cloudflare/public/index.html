@@ -293,6 +293,11 @@
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
       <div class="slide skeleton"><div class="pic"></div><div class="body"><h3>&nbsp;</h3><p>&nbsp;</p></div></div>
     </div>
+    <div id="genes" hidden>
+      <h3 class="head">Gene expression, cell by cell</h3>
+      <p class="sub">Xenium runs count the transcripts of hundreds of genes in every cell of a tissue section. Open one and colour its cells by any gene, on a phone too, or see <a href="/app/#/catalog/xenium-10x">all the runs</a>.</p>
+      <div class="gallery" id="gene-cards"></div>
+    </div>
     <p class="sub" id="catalog-more" hidden></p>
     </div>
     <div class="phonecard">
@@ -593,6 +598,25 @@ import { track, trackLooks, trackOnce } from "./track.js";
       b.textContent = url;
     }
   });
+
+  // The Xenium runs, when this site has them. Each opens with a gene that
+  // says something about its tissue.
+  const GENES = { "Kidney cancer": "PECAM1", "Lung cancer": "EPCAM", "Skin melanoma": "MLANA" };
+  json("/api/v1/projects/catalog.xenium-10x.0/slides").then((runs) => {
+    const cards = runs.filter((r) => GENES[r.name]).map((r) => {
+      const gene = GENES[r.name];
+      const a = document.createElement("a");
+      a.className = "slide";
+      a.href = `${link("catalog.xenium-10x.0", r.id)}?gene=${enc(gene)}`;
+      a.dataset.slide = r.id;
+      a.innerHTML = `<div class="pic"><img alt="${text(r.name)}: cells coloured by ${text(gene)}" loading="lazy" src="/front/xenium-${enc(gene.toLowerCase())}.jpg"><span class="chip mif">Xenium</span></div>
+        <div class="body"><h3>${text(r.name.replace(/,.*/, ""))}</h3><p>Coloured by ${text(gene)} to start with</p><p class="from">10x Genomics, CC BY 4.0</p></div>`;
+      a.addEventListener("click", () => track("showcase_open", { project: "catalog.xenium-10x.0", slide: r.id, where: "front", detail: "app" }));
+      return a;
+    });
+    $("gene-cards").replaceChildren(...cards);
+    $("genes").hidden = !cards.length;
+  }).catch(() => {});
 
   gallery().then(hero);
   // The rest of the data catalog, when this site has it.

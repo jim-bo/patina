@@ -38,6 +38,10 @@ pub fn is_counts(column: &str) -> bool {
     COUNTS.iter().any(|c| column.starts_with(c))
 }
 
+/// A scale of counts ends here at the least, so that a cell with a single
+/// transcript of a rare gene doesn't look like one that is full of it.
+const LEAST_TOP: f64 = 3.0;
+
 /// One feature of the panel: a gene or a control.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Feature {
@@ -498,7 +502,7 @@ impl Detections {
 
     /// Colour the cells by a measurement, or with `None` by their class
     /// again. Without a range, the scale leaves out the rarest half percent
-    /// at each end; counts begin at 0.
+    /// at each end; counts begin at 0 and end at [`LEAST_TOP`] or more.
     pub fn color_by(
         &mut self,
         column: Option<&str>,
@@ -514,7 +518,7 @@ impl Detections {
                 let all = crate::explore::CellSet::full(self.len());
                 let (lo, hi) = crate::explore::robust_range(self, &all, c);
                 let (lo, hi) = if is_counts(name) {
-                    (0.0, hi.ceil().max(1.0))
+                    (0.0, hi.ceil().max(LEAST_TOP))
                 } else {
                     (lo, hi)
                 };
@@ -672,6 +676,26 @@ mod tests {
         let back = Detections::decode(&d.encode()).unwrap();
         assert_eq!(back.explore.color_by, d.explore.color_by);
         assert!(back.explore.color_by.is_some());
+    }
+
+    /// One transcript, the most there is in any cell, is not the brightest.
+    #[test]
+    fn the_scale_of_a_rare_gene_leaves_room_above_one() {
+        let mut d = Detections::new();
+        let ring = vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0]];
+        let cell = || Detection {
+            nucleus: ring.clone(),
+            ..Default::default()
+        };
+        let rows = (0..300).map(|i| (cell(), vec![f32::from(u8::from(i % 9 == 0))]));
+        d.append(&["Gene: EPCAM".to_owned()], rows.collect());
+        d.color_by(Some("Gene: EPCAM"), None, None).unwrap();
+        let (by, _) = d.colored_by().unwrap();
+        assert_eq!(by.max, 3.0);
+        assert!(by.place(1.0).unwrap() < 0.4);
+        // Someone who wants it otherwise says so.
+        d.color_by(Some("Gene: EPCAM"), None, Some(1.0)).unwrap();
+        assert_eq!(d.colored_by().unwrap().0.max, 1.0);
     }
 
     #[test]
