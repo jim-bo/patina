@@ -30,9 +30,9 @@ scientists.*
   happens in Python, PyTorch, MONAI and containers.
 - The viewer has no general raster or patch-prediction overlay layer:
   `project.show_scores` in [training](../../docs/training.md#from-a-notebook)
-  has to overwrite the cell detections layer to draw patch scores, and
-  [Trident](../../docs/trident.md) folders can be inspected but neither run nor
-  explored by feature.
+  has to overwrite the cell detections layer to draw patch scores, and folders
+  of patches and features made by other tools can be inspected but neither run
+  nor explored by feature.
 - **What is needed:** a manifest-driven external method runner
   (`command` / `container` / `http`, keeping Python out of Patina) paired with
   six standard output primitives—especially **tiled/patch score and attention
@@ -69,8 +69,8 @@ daily trust:
 
 ## 3. For scientists: spatial TME statistics, `AnnData` / `SpatialData` and batch recipes
 
-Patina comes close to replacing QuPath, HALO and Vitessce for translational
-scientists, then stops where spatial biology papers begin:
+Patina covers part of what scientists use QuPath, HALO and Vitessce for, then
+stops where spatial biology papers begin:
 
 - **Spatial microenvironment statistics** ([explore.md](../../docs/explore.md#not-yet),
   [#717](https://github.com/jim-bo/patina/issues/717)): distance-to-boundary
@@ -96,22 +96,30 @@ scientists, then stops where spatial biology papers begin:
 ## 4. For method developers: active-learning error triage and evaluation workbench
 
 Beyond running custom models (#1), method developers spend most of their time
-diagnosing failure modes:
+evaluating models across cohorts and diagnosing failure modes:
 
-- Ranking slides and tiles by highest error, highest disagreement between two
-  models, or worst calibration, inspecting them alongside site/scanner metadata
-  (to spot hospital batch effects), and pushing corrected outlines straight
-  into the next versioned training set
+- **Patient-level splits, held-out testing and model comparison by patient:**
+  training and evaluating slide-level or patient-level models across a cohort
+  requires keeping all slides from one patient in the same split, tracking
+  held-out test sets without leakage, and comparing candidate models per
+  patient and per site (not just per tile or per slide).
+- **Active-learning error triage:** ranking slides and tiles by highest error,
+  highest disagreement between two models, or worst calibration, inspecting
+  them alongside site/scanner metadata (to spot hospital batch effects), and
+  pushing corrected outlines straight into the next versioned training set
   ([training.md](../../docs/training.md#from-a-notebook)).
 
 ## 5. Two adoption blockers underneath all three
 
 1. **Signed Windows and macOS installers (and desktop/web parity):** recent
    releases have no Windows build and macOS builds are unsigned
-   ([README.md](../../README.md#install)), while flagship features (Xenium,
-   Trident, local files, pixel classifiers) are desktop-only. Most hospital
-   pathologists and many industry scientists work on managed Windows machines
-   where building from source is not an option.
+   ([README.md](../../README.md#install)), while several features still need
+   the desktop app (single Xenium transcripts, gene plots and local Xenium
+   runs; local files; and pixel classifiers — Xenium images, cell outlines and
+   colouring cells by a gene already work in the browser and on a phone,
+   [xenium.md](../../docs/xenium.md#in-the-browser-and-on-a-phone)). Most
+   hospital pathologists and many industry scientists work on managed Windows
+   machines where building from source is not an option.
 2. **Specialist validation of one end-to-end workflow:** as
    [planning/README.md](../README.md#waiting-for-a-person) notes, no pathologist
    or radiologist has yet checked Patina's outputs. One specialist-verified,
@@ -121,10 +129,14 @@ diagnosing failure modes:
 
 ## Suggested priority order
 
-1. External/Python/container method runner and first-class prediction layers
-   ([#761](https://github.com/jim-bo/patina/pull/761)).
-2. Cell and patch contact-sheet gallery (serves pathologists, scientists and
-   method developers with one surface).
-3. Spatial TME statistics, `AnnData`/`SpatialData` interop and cohort-level
-   linked plots.
-4. Signed Windows/macOS builds and case-first multi-stain workflow.
+1. **Specialist validation** (runs alongside coding since it mainly depends on
+   people's time) and **signed Windows/macOS installers**
+   ([#284](https://github.com/jim-bo/patina/issues/284)).
+2. **First-class prediction layers and external method runner**
+   ([#761](https://github.com/jim-bo/patina/pull/761)), starting with
+   prediction layers before out-of-process execution.
+3. **Cell and patch contact-sheet gallery** (serves pathologists, scientists
+   and method developers with one surface) and **case-first multi-stain
+   workflow**.
+4. **Spatial TME statistics, `AnnData`/`SpatialData` interop, cohort-level
+   linked plots and patient-level model evaluation**.
