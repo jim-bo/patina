@@ -25,7 +25,7 @@ How it works today: [Xenium runs](../docs/xenium.md).
 | 4. A whole section: 699,110 cells and 109 million transcripts | Done: opens in about 10 seconds, and the counts of four genes match the published files | [#639](https://github.com/jim-bo/patina/pull/639) |
 | 5. No false pen marks from the PHI check on Xenium images | Done, on nine test images: where ink can't be told from tissue, a person is asked to look | [#644](https://github.com/jim-bo/patina/pull/644) |
 | 6. Every openly available cancer Xenium dataset in the [data catalog](../docs/datasets.md) | Done, Mac app only: 80 datasets, 990 runs. [Left out](../docs/reference/catalog.md#xenium-runs-xenium): those that need a sign-in, and those without an image or cells. 31 runs were opened, and their counts match the published files | [#648](https://github.com/jim-bo/patina/pull/648) |
-| 7. A few runs in the browser, also on a phone: image, cells, and colours by any gene | Built for the view-only site. Four small runs are chosen; putting them on patina.bio waits for the owner's go | [#PRNUM](https://github.com/jim-bo/patina/pull/PRNUM) |
+| 7. A few runs in the browser, also on a phone: image, cells, and colours by any gene | Built for the view-only site. Four small runs are chosen; putting them on patina.bio waits for the owner's go | [#673](https://github.com/jim-bo/patina/pull/673) |
 
 ## Not tried yet
 
