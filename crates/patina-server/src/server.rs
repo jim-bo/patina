@@ -181,6 +181,11 @@ pub const CSRF_HEADER: &str = "x-patina-csrf";
 /// tighten a PHI status). A client that sets it only limits itself.
 pub const AGENT_HEADER: &str = "x-patina-agent";
 
+/// Fingerprint of the stored detections bytes, sent on `GET .../detections`
+/// so browsers that request the compact `format=4` form still know the
+/// stored fingerprint for conditional Undo saves (#753).
+pub const FINGERPRINT_HEADER: &str = "x-patina-fingerprint";
+
 /// A project's contents, open for one person.
 pub(crate) struct Handle {
     /// The project's id.
@@ -3640,6 +3645,7 @@ pub(crate) async fn get_detections(
     let (_, _, h) = st.visible(&c.user, &p).await?;
     match h.store.load_detections(&p_id(&h), &s).await? {
         Some(data) if q.format == Some(4) => {
+            let fingerprint = patina_core::Detections::fingerprint(&data);
             let part = q.part.clone();
             let encode: fn(&patina_core::Detections) -> Vec<u8> = match part.as_deref() {
                 None | Some("") => patina_core::Detections::encode_compact,
@@ -3658,10 +3664,23 @@ pub(crate) async fn get_detections(
             .await
             .map_err(ApiError::internal)?
             .map_err(ApiError::internal)?;
-            Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
+            let mut resp =
+                ([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response();
+            if let Ok(v) = header::HeaderValue::from_str(&fingerprint) {
+                resp.headers_mut()
+                    .insert(header::HeaderName::from_static(FINGERPRINT_HEADER), v);
+            }
+            Ok(resp)
         }
         Some(data) => {
-            Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response())
+            let fingerprint = patina_core::Detections::fingerprint(&data);
+            let mut resp =
+                ([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response();
+            if let Ok(v) = header::HeaderValue::from_str(&fingerprint) {
+                resp.headers_mut()
+                    .insert(header::HeaderName::from_static(FINGERPRINT_HEADER), v);
+            }
+            Ok(resp)
         }
         // None yet is the usual case, not an error: browsers log every
         // 404 as one.

@@ -723,6 +723,47 @@ fn stale_detection_save_if_match_is_refused() {
     // Deleting with the current fingerprint succeeds.
     b!(alice.save_detections_if_match(&p, &slide, None, Some(&a_fp))).unwrap();
     assert_eq!(b!(alice.load_detections(&p, &slide)).unwrap(), None);
+
+    // Compact format=4 re-encodes the bytes, so GET must return the stored
+    // bytes' fingerprint in x-patina-fingerprint for browser Undo (#753).
+    let mut dets = patina_core::Detections::new();
+    let cell = patina_core::Detection {
+        id: 1,
+        nucleus: vec![[10.0, 10.0], [20.0, 10.0], [20.0, 20.0]],
+        ..Default::default()
+    };
+    dets.append(&[], vec![(cell, Vec::new())]);
+    let stored_bytes = dets.encode();
+    let stored_fp = patina_core::Detections::fingerprint(&stored_bytes);
+    b!(alice.save_detections(&p, &slide, Some(stored_bytes))).unwrap();
+
+    let agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .new_agent();
+    let r = agent
+        .get(format!(
+            "{}/api/v1/projects/{p}/slides/{slide}/detections?format=4",
+            t.url
+        ))
+        .header("authorization", &format!("Bearer {}", bob.token()))
+        .call()
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+    let header_fp = r
+        .headers()
+        .get(patina_server::server::FINGERPRINT_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let compact_bytes = r.into_body().read_to_vec().unwrap();
+    assert_eq!(header_fp.as_deref(), Some(stored_fp.as_str()));
+    assert_ne!(
+        patina_core::Detections::fingerprint(&compact_bytes),
+        stored_fp,
+        "format=4 should differ from stored bytes"
+    );
+    b!(bob.save_detections_if_match(&p, &slide, None, header_fp.as_deref())).unwrap();
+    assert_eq!(b!(alice.load_detections(&p, &slide)).unwrap(), None);
 }
 
 #[test]

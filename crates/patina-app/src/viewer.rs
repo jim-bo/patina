@@ -891,7 +891,8 @@ type DetSummary = Vec<analysis::DetLayer>;
 #[cfg(target_arch = "wasm32")]
 struct PendingDetections {
     slide: String,
-    result: std::rc::Rc<std::cell::RefCell<Option<FetchedDetections>>>,
+    result:
+        std::rc::Rc<std::cell::RefCell<Option<Result<Option<(Vec<u8>, Option<String>)>, String>>>>,
 }
 
 /// The stored bytes, `None` when there are none.
@@ -3406,9 +3407,14 @@ impl State {
         let result = std::rc::Rc::new(std::cell::RefCell::new(None));
         let (out, ctx) = (result.clone(), self.ctx.clone());
         wasm_bindgen_futures::spawn_local(async move {
-            let r = match patina_remote::http::fetch_bytes(&url).await {
-                Ok((_, bytes)) if bytes.is_empty() => Ok(None),
-                Ok((_, bytes)) => Ok(Some(bytes)),
+            let r = match patina_remote::http::fetch_bytes_with_header(
+                &url,
+                Some(patina_remote::http::FINGERPRINT_HEADER),
+            )
+            .await
+            {
+                Ok((_, _, bytes)) if bytes.is_empty() => Ok(None),
+                Ok((_, fp, bytes)) => Ok(Some((bytes, fp))),
                 // Older servers answer 404 for none.
                 Err(patina_core::PatinaError::NotFound(_)) => Ok(None),
                 Err(e) => Err(e.to_string()),
@@ -3504,12 +3510,12 @@ impl State {
             // to tell apart; hashing every byte would only hold up the page.
             let read_only = !p.access.allows(patina_core::Action::Annotate);
             match result.and_then(|b| {
-                b.map(|b| {
+                b.map(|(b, header_fp)| {
                     patina_core::Detections::decode(&b).map(|d| {
-                        (
-                            d,
-                            (!read_only).then(|| patina_core::Detections::fingerprint(&b)),
-                        )
+                        let fp = (!read_only).then(|| {
+                            header_fp.unwrap_or_else(|| patina_core::Detections::fingerprint(&b))
+                        });
+                        (d, fp)
                     })
                 })
                 .transpose()
