@@ -221,8 +221,11 @@ impl Genes {
     }
 
     /// Up to `limit` features whose symbol or accession has `part` in it:
-    /// the symbols that begin with it first, then those most found.
+    /// the symbols that begin with it first, then those most found. A marker
+    /// can go by its protein's name: CD31 finds PECAM1.
     pub fn search(&self, part: &str, controls: bool, limit: usize) -> Vec<usize> {
+        let coded = crate::mapping::marker_id(part).and_then(crate::mapping::marker);
+        let coded: &[String] = coded.map_or(&[], |m| &m.genes);
         let part = part.trim().to_lowercase();
         let mut found: Vec<(bool, u64, usize)> = self
             .features
@@ -231,8 +234,9 @@ impl Genes {
             .filter(|(_, f)| controls || f.is_gene())
             .filter_map(|(i, f)| {
                 let name = f.name.to_lowercase();
-                let has = name.contains(&part) || f.id.to_lowercase().contains(&part);
-                has.then(|| (!name.starts_with(&part), u64::MAX - f.total, i))
+                let meant = coded.contains(&f.name);
+                let has = meant || name.contains(&part) || f.id.to_lowercase().contains(&part);
+                has.then(|| (!meant && !name.starts_with(&part), u64::MAX - f.total, i))
             })
             .collect();
         found.sort_unstable();
@@ -679,6 +683,19 @@ mod tests {
     }
 
     /// One transcript, the most there is in any cell, is not the brightest.
+    #[test]
+    fn a_gene_is_found_by_its_proteins_name() {
+        let f = |id: &str, name: &str| [id, name, GENE].map(str::to_owned);
+        let names = ["CD274", "PECAM1", "MKI67", "EPCAM"];
+        let features = names.iter().map(|n| f(&format!("ENSG_{n}"), n)).collect();
+        let g = Genes::new(features, vec![], vec![], |_| []);
+        let first = |part: &str| g.search(part, false, 8).first().map(|&i| names[i]);
+        for (typed, gene) in [("CD31", "PECAM1"), ("pd-l1", "CD274"), ("Ki67", "MKI67")] {
+            assert_eq!(first(typed), Some(gene), "{typed}");
+        }
+        assert_eq!(first("CD99"), None);
+    }
+
     #[test]
     fn the_scale_of_a_rare_gene_leaves_room_above_one() {
         let mut d = Detections::new();

@@ -601,7 +601,7 @@ import { track, trackLooks, trackOnce } from "./track.js";
 
   // The Xenium runs, when this site has them. Each opens with a gene that
   // says something about its tissue.
-  const GENES = { "Kidney cancer": "PECAM1", "Lung cancer": "EPCAM", "Skin melanoma": "MLANA" };
+  const GENES = { "Kidney cancer": "PECAM1", "Lung cancer": "PTPRC", "Skin melanoma": "MLANA" };
   json("/api/v1/projects/catalog.xenium-10x.0/slides").then((runs) => {
     const cards = runs.filter((r) => GENES[r.name]).map((r) => {
       const gene = GENES[r.name];

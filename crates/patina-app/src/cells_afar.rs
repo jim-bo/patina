@@ -31,9 +31,12 @@ const KEPT: usize = 4;
 /// wide.
 const SPREAD: [f32; 5] = [1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
 
-/// A gene's scale ends here at the least: one transcript in ten cells. A gene
-/// that is hardly there stays dark.
-const LEAST_TOP: f32 = 0.1;
+/// A gene's scale ends here at the least: one transcript for every two
+/// cells. A gene that is hardly there stays dark.
+const LEAST_TOP: f32 = 0.5;
+/// The neighbourhood that a gene's scale is taken from holds about this many
+/// cells, whatever the zoom, so the scale stays the same while zooming.
+const NEIGHBOURS: usize = 30;
 
 /// What a map was counted from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +112,46 @@ fn quantile(mut values: Vec<f32>, q: f32) -> Option<f32> {
     Some(*values.select_nth_unstable_by(at, f32::total_cmp).1)
 }
 
+/// The square of the slide, side `side`, that a cell lies in.
+fn square_of(dets: &Detections, i: usize, side: f32) -> [i32; 2] {
+    dets.centroid(i).map(|v| (v / side).floor() as i32)
+}
+
+/// Side of the squares that hold [`NEIGHBOURS`] of the cells `shown` on
+/// average, leaving out empty ones. They lie between `lo` and `hi`.
+fn neighbourhood(dets: &Detections, shown: &[usize], lo: [f32; 2], hi: [f32; 2]) -> f32 {
+    let area = (hi[0] - lo[0]).max(1.0) * (hi[1] - lo[1]).max(1.0);
+    // Empty glass counts in this one, so the answer is at most this.
+    let most = (area / shown.len() as f32 * NEIGHBOURS as f32).sqrt();
+    let mut side = (most.log2().ceil() - 3.0).exp2();
+    loop {
+        let filled: std::collections::HashSet<[i32; 2]> =
+            shown.iter().map(|&i| square_of(dets, i, side)).collect();
+        if filled.len() <= 4 || shown.len() >= NEIGHBOURS * filled.len() {
+            return side;
+        }
+        side *= 2.0;
+    }
+}
+
+/// The average at the bright end of a gene's scale: only one neighbourhood
+/// in a hundred has more.
+fn scale_top(dets: &Detections, shown: &[usize], column: usize, side: f32) -> f32 {
+    let mut places: std::collections::HashMap<[i32; 2], [f32; 2]> = Default::default();
+    for &i in shown {
+        let v = dets.value(i, column);
+        if v.is_finite() {
+            let [n, sum] = places.entry(square_of(dets, i, side)).or_default();
+            *n += 1.0;
+            *sum += v;
+        }
+    }
+    let usual = quantile(places.values().map(|p| p[0]).collect(), 0.5).unwrap_or(1.0);
+    let means = places.values().filter(|p| p[0] >= usual * 0.5);
+    let top = quantile(means.map(|[n, sum]| sum / n).collect(), 0.99);
+    top.unwrap_or(0.0).max(LEAST_TOP)
+}
+
 /// The cells shown, counted into squares.
 struct Counted {
     w: usize,
@@ -148,6 +191,16 @@ impl Map {
             return None;
         }
         let mut side = (key.side_log2 as f32).exp2();
+        let gene = dets
+            .colored_by()
+            .filter(|(by, _)| patina_core::genes::is_counts(&by.column));
+        // Never averages over so few cells that chance decides: the bell
+        // curve takes in about as many as set the scale.
+        let scale = gene.map(|(_, column)| {
+            let around = neighbourhood(dets, &shown, lo, hi);
+            side = side.max(around / 4.0);
+            scale_top(dets, &shown, column, around)
+        });
         let cell = |v: f32, side: f32| (v / side).floor() as i32;
         let across =
             |k: usize, side: f32| (cell(hi[k], side) - cell(lo[k], side) + 1 + 2 * MARGIN) as usize;
@@ -189,7 +242,7 @@ impl Map {
                 }
             }
         }
-        let (pixels, top) = c.paint(dets);
+        let pixels = c.paint(dets, scale);
         let mut names: Vec<Option<String>> = colours.keys().map(|c| c.map(str::to_owned)).collect();
         names.sort();
         key.colours = colours_hash(dets, classes, &names);
@@ -198,7 +251,7 @@ impl Map {
             side,
             origin: first.map(|v| v as f32 * side),
             image: Arc::new(egui::ColorImage::new([w, h], pixels)),
-            top,
+            top: scale,
             classes: names,
             texture: Mutex::new(None),
         })
@@ -230,9 +283,8 @@ impl Map {
 }
 
 impl Counted {
-    /// Each square's colour, and the average at the bright end of a gene's
-    /// scale.
-    fn paint(&self, dets: &Detections) -> (Vec<Color32>, Option<f32>) {
+    /// Each square's colour. `top` is the bright end of a gene's scale.
+    fn paint(&self, dets: &Detections, top: Option<f32>) -> Vec<Color32> {
         let n = spread(&self.n, self.w);
         // One cell by itself peaks at this.
         let single = SPREAD[2] * SPREAD[2];
@@ -251,24 +303,20 @@ impl Counted {
                 let a = (0.1 + 0.45 * (n[at] / max).sqrt()) * alone(n[at]);
                 pixel([0, 1, 2].map(|k| (rgb[k][at] / n[at]).round() as u8), a)
             };
-            return ((0..n.len()).map(colour).collect(), None);
+            return (0..n.len()).map(colour).collect();
         }
         let (Some([count, sum]), Some((by, _))) = (&self.values, dets.colored_by()) else {
-            return (vec![Color32::TRANSPARENT; n.len()], None);
+            return vec![Color32::TRANSPARENT; n.len()];
         };
         let (count, sum) = (spread(count, self.w), spread(sum, self.w));
         // A place with far fewer cells than most says little: it is drawn
-        // faint and does not set the scale.
+        // faint, and one rich cell in it doesn't make it bright.
         let peopled = |at: &usize| self.n[*at] > 0.0;
         let usual = quantile((0..n.len()).filter(peopled).map(|at| n[at]).collect(), 0.5);
         let enough = usual.unwrap_or(1.0) * 0.5;
-        let mean = |at: usize| (count[at] > 0.0).then(|| sum[at] / count[at]);
+        let least = if top.is_some() { enough } else { 0.0 };
+        let mean = |at: usize| (count[at] > 0.0).then(|| sum[at] / count[at].max(least));
         let mut by = by.clone();
-        let top = patina_core::genes::is_counts(&by.column).then(|| {
-            let known = |at: usize| (n[at] >= enough).then(|| mean(at)).flatten();
-            let top = quantile((0..n.len()).filter_map(known).collect(), 0.99);
-            top.unwrap_or(0.0).max(LEAST_TOP)
-        });
         if let Some(top) = top {
             (by.min, by.max) = (0.0, top);
         }
@@ -282,7 +330,7 @@ impl Counted {
                 None => pixel(UNTYPED_COLOR, 0.15 * sure),
             }
         };
-        ((0..n.len()).map(colour).collect(), top)
+        (0..n.len()).map(colour).collect()
     }
 }
 
@@ -407,11 +455,33 @@ mod tests {
         let m = map(&dets, &[], &DetectionFilter::default(), 6).unwrap();
         // Its scale is that of the averages, and the one cell doesn't set it.
         let top = m.top.unwrap();
-        assert!((0.2..0.4).contains(&top), "{top}");
+        assert_eq!(top, LEAST_TOP, "one in four is not a lot");
         let [with, without, lone] =
             [500.0, 1500.0, 3000.0].map(|x| at(&m, [x, 1000.0]).to_srgba_unmultiplied());
-        assert!(with[1] > 150 && without[1] < 40, "{with:?} {without:?}");
+        assert!(
+            (100..180).contains(&with[1]) && without[1] < 40,
+            "{with:?} {without:?}"
+        );
         assert!(lone[3] > 0 && lone[3] < with[3] / 3, "{lone:?} {with:?}");
+    }
+
+    /// Zooming, or turning a phone, changes the squares but not what a colour
+    /// means.
+    #[test]
+    fn the_scale_stays_while_zooming() {
+        let place = |i: usize| [(i % 200) as f32 * 10.0, (i / 200) as f32 * 10.0];
+        // Rich at the left, less and less to the right, uneven throughout.
+        let value = |i: usize| ((200 - i % 200) / 20 * (i * 7 % 3)) as f32;
+        let all: Vec<_> = (0..40_000).map(|i| (place(i), None, value(i))).collect();
+        let mut dets = cells(&all);
+        dets.color_by(Some("Gene: EPCAM"), None, None).unwrap();
+        let of = |log2: i32| map(&dets, &[], &DetectionFilter::default(), log2).unwrap();
+        let far = of(7);
+        for log2 in [6, 5, 3, 1] {
+            assert_eq!(of(log2).top, far.top);
+        }
+        // Close by, an average still takes in enough cells.
+        assert!(of(1).side >= 10.0, "{}", of(1).side);
     }
 
     #[test]

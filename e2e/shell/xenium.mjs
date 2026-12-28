@@ -258,7 +258,7 @@ async function look(size, r) {
       const loaded = await link.locator("img").evaluate((i) => (i.scrollIntoView(), i.decode().then(() => true, () => false)));
       check(loaded, `${at}: the front page's picture of the run does not load`);
       await link.click();
-      await until("the gene the front page chose", () => window.patina.page()?.slide?.color_by?.column === "Gene: EPCAM");
+      await until("the gene the front page chose", () => window.patina.page()?.slide?.color_by?.column === "Gene: PTPRC");
     }
     const heap = (await page.evaluate(() => performance.memory?.usedJSHeapSize ?? 0)) / 1e6;
     check(errors.length === 0, `${at}: page errors ${errors.join("; ")}`);

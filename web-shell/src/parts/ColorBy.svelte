@@ -54,10 +54,10 @@
       <p class="facts">{!counts ? "Grey: no value." : afar ? "Average transcripts per cell in each place. Zoom in for single cells." : "Transcripts per cell, not normalised. A dark cell is not proof that the gene is off."}</p>
     {/if}
     <input type="search" bind:value={find} onkeydown={enter} placeholder="Colour cells by a gene" aria-label="Find a gene to colour the cells by" autocomplete="off" autocapitalize="off" spellcheck="false" />
-    <p class="facts" role="status">{reading && reading !== "class" ? "Reading its counts…" : find.trim() ? (found.length ? "" : `None of the ${genes.toLocaleString()} genes of this panel has that in its name.`) : `Most found of ${genes.toLocaleString()} genes:`}</p>
+    <p class="facts" role="status">{reading && reading !== "class" ? "Reading its counts…" : find.trim() ? (found.length ? "" : `None of the ${genes.toLocaleString()} genes of this panel has that in its name. Try the symbol of the gene.`) : `Most found of ${genes.toLocaleString()} genes:`}</p>
     <div class="chips" role="group" aria-label="Genes">
       {#each found as g (g.id)}<button aria-pressed={name === g.name} disabled={!!reading} title="{g.id}: {g.total.toLocaleString()} transcripts in {g.cells.toLocaleString()} cells" onclick={() => choose(g.id)}>{g.name}</button>{/each}
     </div>
-    {#if publicSite()}<p class="facts"><a href="/docs/xenium.html" target="_blank" rel="noopener">What the colours and counts mean</a></p>{/if}
+    {#if publicSite()}<p class="facts"><a href="/docs/xenium.html#what-the-colours-mean" target="_blank" rel="noopener">What the colours and counts mean</a></p>{/if}
   </section>
 {/if}
