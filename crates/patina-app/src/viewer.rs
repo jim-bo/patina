@@ -1337,6 +1337,196 @@ pub struct SignInDraft {
 }
 
 impl State {
+    /// Open a slide of the project in the first pane, whoever the slides
+    /// beside it are of.
+    fn open_in_first_pane(&mut self, slide: &str) -> Result<(), String> {
+        self.sheet_epoch += 1;
+        let p = self.project.as_ref().ok_or("no project is open")?;
+        let (store, id) = (p.store.clone(), p.id.clone());
+        // Where nothing is saved back, measurements can wait until wanted.
+        let read_only = !p.access.allows(patina_core::Action::Annotate);
+        let slide = slide.to_owned();
+        let record =
+            crate::loader::block_on(store.get_slide(&id, &slide)).map_err(|e| e.to_string())?;
+        // Every read before any error counts, and before anything changes:
+        // in the browser this runs again until all their replies are here
+        // (`http::deferring`), so they are started together.
+        let source = p.open_slide(&record.uri);
+        let saved = crate::loader::block_on(store.load_annotations(&id, &slide));
+        let display = crate::loader::block_on(store.load_display(&id, &slide)).unwrap_or(None);
+        let notes = crate::loader::block_on(store.load_notes(&id, &slide));
+        let source = source.map_err(|e| format!("Could not open {}: {e}", record.name))?;
+        let mut unread = false;
+        let saved = match saved {
+            // With no edits to lose, the slide opens without them. A reply
+            // still on its way is not a failure.
+            Err(e) if read_only && !e.to_string().contains(patina_remote::http::WAITING) => {
+                log::warn!("annotations of {}: {e}", record.name);
+                unread = true;
+                patina_core::AnnotationSet::empty()
+            }
+            saved => saved.map_err(|e| e.to_string())?,
+        };
+        // The browser fetches detections after the slide shows: the page
+        // would otherwise wait on them with nothing drawn.
+        #[cfg(target_arch = "wasm32")]
+        let (later, values_url) = {
+            use patina_core::DetectionPart;
+            let part = if read_only {
+                DetectionPart::Outlines
+            } else {
+                DetectionPart::All
+            };
+            let values = read_only
+                .then(|| store.detections_url(&id, &slide, DetectionPart::Values))
+                .flatten();
+            (store.detections_url(&id, &slide, part), values)
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        let later: Option<String> = None;
+        let detections = match later {
+            Some(_) => None,
+            None => crate::loader::block_on(store.read_detections(&id, &slide))
+                .map_err(|e| format!("Could not read detections: {e}"))?,
+        };
+        self.open_source(source);
+        let s = self.slide.as_mut().expect("just opened");
+        s.uri = Some(record.uri.clone());
+        let others = self.project.as_ref().map_or(&[][..], |p| &p.slides);
+        s.apply_record(&record, others);
+        let features = &saved.features;
+        if features["features"]
+            .as_array()
+            .is_some_and(|f| !f.is_empty())
+        {
+            let (anns, classes) = patina_core::geojson::parse(features)?;
+            s.annotations.load(anns, classes);
+        }
+        if let Some(d) = detections {
+            s.detections = d;
+            s.follow_names();
+        }
+        match notes {
+            Ok(Some(json)) => match patina_core::notes::NoteSet::decode(&json) {
+                Ok(set) => s.notes.set = set,
+                Err(e) => s.notes.unsaved = Some(format!("Could not read this slide's notes: {e}")),
+            },
+            Ok(None) | Err(patina_core::PatinaError::Unsupported(_)) => {}
+            Err(e) => s.notes.unsaved = Some(format!("Could not read this slide's notes: {e}")),
+        }
+        let generation = s.annotations.edits();
+        let saved_detections = s.detections.generation();
+        s.annotations_unread = unread;
+        // The page around the browser build says it beside its own button.
+        #[cfg(not(target_arch = "wasm32"))]
+        if saved.others_hidden {
+            let now = self.ctx.input(|i| i.time);
+            self.toasts.push(
+                Notice::news(
+                    "This project is read independently: others' annotations and notes on this \
+                     slide are hidden until you finish it. Say that you have under Annotate or in Notes.",
+                ),
+                now,
+            );
+        }
+        if unread {
+            let now = self.ctx.input(|i| i.time);
+            self.toasts.push(
+                Notice::error(
+                    "This slide's annotations could not be loaded. Open it again to retry.",
+                ),
+                now,
+            );
+        }
+        self.fit_detection_panels(true);
+        let restored = display.is_some();
+        self.apply_display(display);
+        let saved_display = self.display_settings();
+        // A slide opened outside a project comes back as it was left. Say
+        // so when that differs from a fresh open (channels hidden or
+        // recoloured), or the image can look broken.
+        if restored
+            && self.project.as_ref().is_some_and(|p| p.library_view)
+            && let Some(s) = &self.slide
+        {
+            let fresh = ChannelDisplay::defaults(&s.info().channels);
+            let changed = s
+                .displays
+                .iter()
+                .zip(&fresh)
+                .any(|(a, b)| a.visible != b.visible || a.color != b.color);
+            if changed {
+                let now = self.ctx.input(|i| i.time);
+                self.toasts.push(Notice::news("Restored this slide's channel settings from last time. View > Reset channels starts afresh."),
+                    now);
+            }
+        }
+        self.ann_via = None;
+        if let Some(u) = &mut self.unsaved {
+            u.lost = true;
+        }
+        if let Some(p) = &mut self.project {
+            p.open = Some(crate::project::OpenEntry {
+                slide: slide.clone(),
+                revision: saved.revision,
+                saved_generation: generation,
+                saved_features: features_of(&self.slide.as_ref().expect("open").annotations),
+                saved_detections,
+                saved_display,
+                dirty_since: None,
+                retry_at: None,
+                refused_generation: None,
+                detections_fingerprint: {
+                    let d = &self.slide.as_ref().expect("open").detections;
+                    (p.is_remote() && !d.is_empty())
+                        .then(|| patina_core::Detections::fingerprint(&d.encode()))
+                },
+                detections_replaced: false,
+            });
+            p.browser = false;
+            p.selection = vec![slide.clone()];
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.pending_measurements =
+                later
+                    .as_ref()
+                    .and(values_url)
+                    .map(|url| PendingMeasurements {
+                        slide: slide.clone(),
+                        url,
+                        result: None,
+                    });
+            self.pending_detections = later.map(|url| self.fetch_detections(slide, url));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = (later, slide);
+        // For the server's home page ("Continue", "Recent slides"); a
+        // failure here is not the person's problem.
+        // The browser sends it in the background, as nothing waits on it.
+        #[cfg(target_arch = "wasm32")]
+        if let Some(p) = &self.project
+            && let Some(o) = &p.open
+        {
+            let (store, id, slide) = (p.store.clone(), p.id.clone(), o.slide.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                if let Err(e) = store.slide_opened(&id, &slide).await {
+                    log::debug!("could not record the open: {e}");
+                }
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(p) = &self.project
+            && let Some(o) = &p.open
+            && let Err(e) = crate::loader::block_on(p.store.slide_opened(&p.id, &o.slide))
+        {
+            log::debug!("could not record the open: {e}");
+        }
+        self.ann_baseline = None;
+        self.guard_annotations();
+        Ok(())
+    }
+
     /// The open project slide, as the project lists it.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn open_project_slide_ref(&self) -> Option<&patina_core::Slide> {
@@ -2951,6 +3141,22 @@ impl State {
         })
     }
 
+    fn brightfield(&self) -> bool {
+        let s = self.slide.as_ref();
+        s.is_some_and(|s| s.info().channels.is_rgb())
+    }
+
+    /// Put what the open brightfield slide is stained with into analysis
+    /// parameters that don't say. True when nobody said, so that H&E is
+    /// assumed.
+    fn know_stain(&self, params: &mut Value) -> bool {
+        if !self.brightfield() {
+            return false;
+        }
+        patina_core::stain::fill(params, self.slide_stain());
+        params["stain"].is_null()
+    }
+
     /// The view as JSON, for automation clients.
     fn channel_names(&self) -> Vec<String> {
         match self.slide.as_ref().map(|s| &s.info().channels) {
@@ -3895,6 +4101,34 @@ impl crate::figure::FigureHost for State {
             .map(|p| p.id.to_string())
     }
 
+    fn figure_phi_states(&self) -> std::collections::HashMap<String, String> {
+        let Some(p) = &self.project else {
+            return Default::default();
+        };
+        match crate::loader::block_on(p.store.phi_states(&p.id)) {
+            Ok(all) => all.into_iter().map(|s| (s.slide, s.phi)).collect(),
+            // The slides' own pairs say most of it.
+            Err(e) => {
+                log::warn!("PHI states for the figure: {e}");
+                Default::default()
+            }
+        }
+    }
+
+    fn figure_slide_phi(
+        &self,
+        slide: &patina_figure::SlideRef,
+        states: &std::collections::HashMap<String, String>,
+    ) -> Option<patina_core::phi_standing::PhiStanding> {
+        let p = self.project.as_ref()?;
+        let own = match &slide.id {
+            Some(id) => p.slide(id),
+            None => p.slides.iter().find(|s| s.uri == slide.uri),
+        }?;
+        let state = states.get(&own.id).map(String::as_str);
+        Some(patina_core::phi_standing::PhiStanding::of(own, state))
+    }
+
     fn open_slide_source(&self) -> Option<(Option<String>, Arc<dyn TileSource>)> {
         self.slide
             .as_ref()
@@ -4032,6 +4266,26 @@ impl Viewer for State {
 
     fn slide_info(&self) -> Option<&SlideInfo> {
         self.on_canvas(self.target()).map(OpenSlide::info)
+    }
+
+    fn slide_stain(&self) -> Option<patina_core::stain::Stain> {
+        use patina_core::stain::Stain;
+        if !self.brightfield() {
+            return None;
+        }
+        // The slide's own Stain value, else what someone said before its
+        // cells were last measured.
+        let said = self.open_project_slide_ref().and_then(Stain::of_slide);
+        said.or_else(|| {
+            let d = &self.slide.as_ref()?.detections;
+            let dab = |c: &String| c.contains("DAB OD");
+            if d.columns().iter().any(dab) {
+                return Some(Stain::HDab);
+            }
+            let mut runs = d.runs.iter().rev();
+            runs.find(|r| r["stain"].is_string() && r["stain_assumed"] != true)
+                .and_then(|r| Stain::from_params(r).ok()?)
+        })
     }
 
     fn viewport(&self) -> Option<Viewport> {
@@ -4429,190 +4683,8 @@ impl Viewer for State {
     }
 
     fn open_project_slide(&mut self, slide: &str) -> Result<(), String> {
-        self.sheet_epoch += 1;
-        let p = self.project.as_ref().ok_or("no project is open")?;
-        let (store, id) = (p.store.clone(), p.id.clone());
-        // Where nothing is saved back, measurements can wait until wanted.
-        let read_only = !p.access.allows(patina_core::Action::Annotate);
-        let slide = slide.to_owned();
-        let record =
-            crate::loader::block_on(store.get_slide(&id, &slide)).map_err(|e| e.to_string())?;
-        // Every read before any error counts, and before anything changes:
-        // in the browser this runs again until all their replies are here
-        // (`http::deferring`), so they are started together.
-        let source = p.open_slide(&record.uri);
-        let saved = crate::loader::block_on(store.load_annotations(&id, &slide));
-        let display = crate::loader::block_on(store.load_display(&id, &slide)).unwrap_or(None);
-        let notes = crate::loader::block_on(store.load_notes(&id, &slide));
-        let source = source.map_err(|e| format!("Could not open {}: {e}", record.name))?;
-        let mut unread = false;
-        let saved = match saved {
-            // With no edits to lose, the slide opens without them. A reply
-            // still on its way is not a failure.
-            Err(e) if read_only && !e.to_string().contains(patina_remote::http::WAITING) => {
-                log::warn!("annotations of {}: {e}", record.name);
-                unread = true;
-                patina_core::AnnotationSet::empty()
-            }
-            saved => saved.map_err(|e| e.to_string())?,
-        };
-        // The browser fetches detections after the slide shows: the page
-        // would otherwise wait on them with nothing drawn.
-        #[cfg(target_arch = "wasm32")]
-        let (later, values_url) = {
-            use patina_core::DetectionPart;
-            let part = if read_only {
-                DetectionPart::Outlines
-            } else {
-                DetectionPart::All
-            };
-            let values = read_only
-                .then(|| store.detections_url(&id, &slide, DetectionPart::Values))
-                .flatten();
-            (store.detections_url(&id, &slide, part), values)
-        };
-        #[cfg(not(target_arch = "wasm32"))]
-        let later: Option<String> = None;
-        let detections = match later {
-            Some(_) => None,
-            None => crate::loader::block_on(store.read_detections(&id, &slide))
-                .map_err(|e| format!("Could not read detections: {e}"))?,
-        };
-        self.open_source(source);
-        let s = self.slide.as_mut().expect("just opened");
-        s.uri = Some(record.uri.clone());
-        let others = self.project.as_ref().map_or(&[][..], |p| &p.slides);
-        s.apply_record(&record, others);
-        let features = &saved.features;
-        if features["features"]
-            .as_array()
-            .is_some_and(|f| !f.is_empty())
-        {
-            let (anns, classes) = patina_core::geojson::parse(features)?;
-            s.annotations.load(anns, classes);
-        }
-        if let Some(d) = detections {
-            s.detections = d;
-            s.follow_names();
-        }
-        match notes {
-            Ok(Some(json)) => match patina_core::notes::NoteSet::decode(&json) {
-                Ok(set) => s.notes.set = set,
-                Err(e) => s.notes.unsaved = Some(format!("Could not read this slide's notes: {e}")),
-            },
-            Ok(None) | Err(patina_core::PatinaError::Unsupported(_)) => {}
-            Err(e) => s.notes.unsaved = Some(format!("Could not read this slide's notes: {e}")),
-        }
-        let generation = s.annotations.edits();
-        let saved_detections = s.detections.generation();
-        s.annotations_unread = unread;
-        // The page around the browser build says it beside its own button.
-        #[cfg(not(target_arch = "wasm32"))]
-        if saved.others_hidden {
-            let now = self.ctx.input(|i| i.time);
-            self.toasts.push(
-                Notice::news(
-                    "This project is read independently: others' annotations and notes on this \
-                     slide are hidden until you finish it. Say that you have under Annotate or in Notes.",
-                ),
-                now,
-            );
-        }
-        if unread {
-            let now = self.ctx.input(|i| i.time);
-            self.toasts.push(
-                Notice::error(
-                    "This slide's annotations could not be loaded. Open it again to retry.",
-                ),
-                now,
-            );
-        }
-        self.fit_detection_panels(true);
-        let restored = display.is_some();
-        self.apply_display(display);
-        let saved_display = self.display_settings();
-        // A slide opened outside a project comes back as it was left. Say
-        // so when that differs from a fresh open (channels hidden or
-        // recoloured), or the image can look broken.
-        if restored
-            && self.project.as_ref().is_some_and(|p| p.library_view)
-            && let Some(s) = &self.slide
-        {
-            let fresh = ChannelDisplay::defaults(&s.info().channels);
-            let changed = s
-                .displays
-                .iter()
-                .zip(&fresh)
-                .any(|(a, b)| a.visible != b.visible || a.color != b.color);
-            if changed {
-                let now = self.ctx.input(|i| i.time);
-                self.toasts.push(Notice::news("Restored this slide's channel settings from last time. View > Reset channels starts afresh."),
-                    now);
-            }
-        }
-        self.ann_via = None;
-        if let Some(u) = &mut self.unsaved {
-            u.lost = true;
-        }
-        if let Some(p) = &mut self.project {
-            p.open = Some(crate::project::OpenEntry {
-                slide: slide.clone(),
-                revision: saved.revision,
-                saved_generation: generation,
-                saved_features: features_of(&self.slide.as_ref().expect("open").annotations),
-                saved_detections,
-                saved_display,
-                dirty_since: None,
-                retry_at: None,
-                refused_generation: None,
-                detections_fingerprint: {
-                    let d = &self.slide.as_ref().expect("open").detections;
-                    (p.is_remote() && !d.is_empty())
-                        .then(|| patina_core::Detections::fingerprint(&d.encode()))
-                },
-                detections_replaced: false,
-            });
-            p.browser = false;
-            p.selection = vec![slide.clone()];
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            self.pending_measurements =
-                later
-                    .as_ref()
-                    .and(values_url)
-                    .map(|url| PendingMeasurements {
-                        slide: slide.clone(),
-                        url,
-                        result: None,
-                    });
-            self.pending_detections = later.map(|url| self.fetch_detections(slide, url));
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        let _ = (later, slide);
-        // For the server's home page ("Continue", "Recent slides"); a
-        // failure here is not the person's problem.
-        // The browser sends it in the background, as nothing waits on it.
-        #[cfg(target_arch = "wasm32")]
-        if let Some(p) = &self.project
-            && let Some(o) = &p.open
-        {
-            let (store, id, slide) = (p.store.clone(), p.id.clone(), o.slide.clone());
-            wasm_bindgen_futures::spawn_local(async move {
-                if let Err(e) = store.slide_opened(&id, &slide).await {
-                    log::debug!("could not record the open: {e}");
-                }
-            });
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(p) = &self.project
-            && let Some(o) = &p.open
-            && let Err(e) = crate::loader::block_on(p.store.slide_opened(&p.id, &o.slide))
-        {
-            log::debug!("could not record the open: {e}");
-        }
-        self.ann_baseline = None;
-        self.guard_annotations();
+        self.open_in_first_pane(slide)?;
+        self.part_from_other_patients();
         Ok(())
     }
 
@@ -5446,13 +5518,14 @@ impl Viewer for State {
         Some(list)
     }
 
-    fn start_server_analysis(&mut self, body: Value) -> Result<Value, String> {
+    fn start_server_analysis(&mut self, mut body: Value) -> Result<Value, String> {
         if self.server_job.is_some() {
             return Err("analysis is already running on the server; wait or cancel it".into());
         }
         if self.analysis.is_some() || self.measure.is_some() {
             return Err("analysis is running on this computer; wait or cancel it first".into());
         }
+        self.know_stain(&mut body["params"]);
         // Undo has to know all that the slide had before.
         if self.detections_loading() {
             return Err("this slide's cells are still loading; try again in a moment".into());
@@ -5479,7 +5552,7 @@ impl Viewer for State {
         &mut self,
         detector: Arc<dyn Detector>,
         region: Region,
-        params: Value,
+        mut params: Value,
     ) -> Result<Value, String> {
         if let Some(a) = &self.analysis {
             return Err(format!(
@@ -5490,6 +5563,8 @@ impl Viewer for State {
         if self.server_job.is_some() {
             return Err("analysis is running on the server; wait or cancel it first".into());
         }
+        let measures_stains = detector.params()["properties"]["stain"].is_object();
+        let assumed = measures_stains && self.know_stain(&mut params);
         let s = self.slide.as_ref().ok_or("no slide open")?;
         if region.width() <= 0.0 || region.height() <= 0.0 {
             return Err("the region is empty".into());
@@ -5502,7 +5577,10 @@ impl Viewer for State {
             region,
             params,
         );
-        let status = run.status();
+        let mut status = run.status();
+        if assumed {
+            status["stain_assumed"] = "H&E".into();
+        }
         self.notice = Some(Notice::progress(format!("{}: starting", run.label)));
         self.analysis = Some(run);
         Ok(status)
@@ -5618,7 +5696,7 @@ impl Viewer for State {
         Ok(status)
     }
 
-    fn start_measure(&mut self, params: Value) -> Result<Value, String> {
+    fn start_measure(&mut self, mut params: Value) -> Result<Value, String> {
         if self.measure.is_some() {
             return Err("a measurement is still running; cancel it first (analysis.cancel)".into());
         }
@@ -5628,6 +5706,7 @@ impl Viewer for State {
         if self.analysis.is_some() {
             return Err("cell detection is running; wait for it first".into());
         }
+        let assumed = self.know_stain(&mut params);
         let names = self.channel_names();
         let s = self.slide.as_ref().ok_or("no slide open")?;
         let run = crate::multiplex_ui::MeasureRun::start(
@@ -5637,7 +5716,10 @@ impl Viewer for State {
             &s.detections,
             &params,
         )?;
-        let status = run.status();
+        let mut status = run.status();
+        if assumed {
+            status["stain_assumed"] = "H&E".into();
+        }
         self.notice = Some(Notice::progress("Measuring cell compartments…"));
         self.measure = Some(run);
         Ok(status)
@@ -5669,9 +5751,14 @@ impl Viewer for State {
                 .as_ref()
                 .is_some_and(|s| !s.info().channels.is_rgb());
             let names = self.channel_names();
-            self.analysis_dialog = Some(DetectDraft::new(&self.detectors, multi, &names));
+            let mut draft = DetectDraft::new(&self.detectors, multi, &names);
+            draft.stain = self.slide_stain();
+            self.analysis_dialog = Some(draft);
         } else if kind == "measure" {
-            self.measure_dialog = Some(crate::multiplex_ui::MeasureDraft::default());
+            self.measure_dialog = Some(crate::multiplex_ui::MeasureDraft {
+                stain: self.slide_stain(),
+                ..Default::default()
+            });
         } else if kind == "models" {
             #[cfg(not(target_arch = "wasm32"))]
             {
@@ -9063,7 +9150,10 @@ impl ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         st.alignments_window(ctx, &mut self.pending);
         #[cfg(not(target_arch = "wasm32"))]
-        crate::figure::window(ctx, &mut st.figures, &mut self.pending);
+        {
+            let phi = crate::figure::phi_issues(st);
+            crate::figure::window(ctx, &mut st.figures, phi, &mut self.pending);
+        }
         st.tell_sent_back();
         // The open slide's workflow tasks, on a server or in a library
         // project with runs: load them when another slide opens.
@@ -10537,9 +10627,16 @@ impl ViewerApp {
         if let Some(d) = self.state.measure_dialog.take() {
             let cells = self.state.slide.as_ref().map_or(0, |s| s.detections.len());
             let channels = self.state.channel_names().len().max(2);
+            let rgb = self.state.brightfield();
             let server = self.state.server_name();
-            let (keep, run) =
-                crate::multiplex_ui::measure_dialog(ctx, d, cells, channels, server.as_deref());
+            let (keep, run) = crate::multiplex_ui::measure_dialog(
+                ctx,
+                d,
+                cells,
+                channels,
+                rgb,
+                server.as_deref(),
+            );
             self.state.measure_dialog = keep;
             self.pending.extend(run);
         }
@@ -10570,7 +10667,7 @@ impl ViewerApp {
                 &self.state.detectors,
                 server.as_deref().map(|n| (n, &remote[..])),
                 (&clusters, selected),
-                &names,
+                (&names, self.state.brightfield()),
                 region,
             );
             self.state.analysis_dialog = keep;

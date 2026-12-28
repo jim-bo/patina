@@ -655,6 +655,8 @@ behaviours! {
     catalog_slide_opens_by_itself
     catalog_slide_is_added_when_asked
     compare_click_fills_an_empty_pane
+    compare_ends_with_another_patients_slide
+    count_goes_by_the_class_picked
     compare_drag_replaces_the_pane_it_lands_on
     compare_click_on_a_shown_slide_selects_its_pane
     range_slider_moves_the_handle_held
@@ -708,6 +710,7 @@ behaviours! {
     detection_shows_progress_and_can_be_cancelled
     detection_finds_cells_in_the_region
     dialog_detection_cancel_starts_nothing
+    dialog_detection_shows_only_its_own_settings
     pane_linked_panes_move_together
     compare_failed_registration_says_so
     compare_registration_can_be_cancelled

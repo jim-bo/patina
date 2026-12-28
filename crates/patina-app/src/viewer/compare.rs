@@ -1289,6 +1289,60 @@ impl State {
         }
     }
 
+    /// The patient (the case) of the slide in pane `k`, when it is known.
+    fn pane_case(&self, k: usize) -> Option<String> {
+        let id = self.pane_slide_id(k)?;
+        let slide = self.project.as_ref()?.slide(&id)?;
+        let case = slide.value(patina_core::setup::CASE_KEY)?.trim();
+        (!case.is_empty()).then(|| case.to_owned())
+    }
+
+    /// After another slide was opened: take away the panes whose slides are
+    /// of another project or of another patient, so that nobody reads one
+    /// patient's slide as the next one's. A slide whose patient is not known
+    /// stays, as does one put beside another patient's on purpose
+    /// (`compare.open`).
+    pub(super) fn part_from_other_patients(&mut self) {
+        let Some(project) = self.project.as_ref().map(|p| p.id.to_string()) else {
+            return;
+        };
+        let case = self.pane_case(0);
+        let away = |st: &Self, k: usize| {
+            let Some(p) = &st.compare.panes[k - 1] else {
+                return false;
+            };
+            let other = st.pane_case(k).zip(case.clone());
+            p.project != project || other.is_some_and(|(a, b)| a != b)
+        };
+        let gone: Vec<usize> = (1..=self.compare.panes.len())
+            .filter(|&k| away(self, k))
+            .collect();
+        if gone.is_empty() {
+            return;
+        }
+        self.save_pane_displays(f64::INFINITY, true);
+        for k in gone {
+            let pane = self.compare.panes[k - 1].take();
+            let over = self.compare.overlay.as_ref().map(|o| &o.slide_id);
+            if pane.is_some_and(|p| Some(&p.slide_id) == over) {
+                self.compare.overlay = None;
+            }
+        }
+        if self
+            .on_canvas(OnCanvas::Pane(self.compare.active))
+            .is_none()
+        {
+            self.compare.active = 0;
+        }
+        if self.compare.panes.iter().all(Option::is_none) {
+            self.compare.lens = None;
+            let one = json!({ "rows": 1, "cols": 1 });
+            if let Err(e) = self.compare_op_inner("layout", &one) {
+                log::warn!("ending the comparison: {e}");
+            }
+        }
+    }
+
     pub(super) fn pane_slide_id(&self, k: usize) -> Option<String> {
         if k == 0 {
             self.project
@@ -2048,7 +2102,7 @@ impl State {
                 let target = args["slide"].as_str().ok_or("give a slide")?;
                 if k == 0 {
                     let id = self.resolve_slide(target)?;
-                    self.open_project_slide(&id)?;
+                    self.open_in_first_pane(&id)?;
                     self.refresh_registrations();
                     return Ok(self.compare_json());
                 }
@@ -3153,13 +3207,20 @@ fn bent_notice(pair: &str) -> String {
 /// Which slide a pane shows and how it moves, in its top left corner.
 fn paint_header(st: &State, painter: &egui::Painter, rect: ERect, k: usize) {
     // Two lines, so that a long name never hides how far to trust the link.
-    let mut job = egui::text::LayoutJob::simple(
-        pane_header(st, k),
-        egui::FontId::proportional(12.0),
-        Color32::WHITE,
-        (rect.width() - 18.0).max(0.0),
-    );
-    job.wrap.max_rows = 3;
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = (rect.width() - 18.0).max(0.0);
+    job.wrap.max_rows = 4;
+    let plain = egui::TextFormat::simple(egui::FontId::proportional(12.0), Color32::WHITE);
+    // Whose slide it is stands out: two patients' slides look alike.
+    let mut whose = egui::TextFormat::simple(egui::FontId::proportional(15.0), Color32::BLACK);
+    whose.background = crate::theme::tokens::WARNING;
+    for (i, line) in pane_header(st, k).lines().enumerate() {
+        if i > 0 {
+            job.append("\n", 0.0, plain.clone());
+        }
+        let other = line.ends_with(TWO_PATIENTS);
+        job.append(line, 0.0, if other { &whose } else { &plain }.clone());
+    }
     let galley = painter.layout_job(job);
     let bg = ERect::from_min_size(
         rect.min + EVec2::splat(6.0),
@@ -3169,10 +3230,22 @@ fn paint_header(st: &State, painter: &egui::Painter, rect: ERect, k: usize) {
     painter.galley(bg.min + EVec2::splat(3.0), galley, Color32::WHITE);
 }
 
+/// Ends the line that says whose slide a pane shows, when the panes show
+/// slides of more than one patient.
+const TWO_PATIENTS: &str = " (different patients)";
+
 fn pane_header(st: &State, k: usize) -> String {
     let name = st.name_on_canvas(OnCanvas::Pane(k)).unwrap_or_default();
     let c = &st.compare;
-    let name = format!("{}: {name}", c.place(k));
+    let mut name = format!("{}: {name}", c.place(k));
+    // Slides of two patients say whose they are.
+    if let Some(case) = st.pane_case(k)
+        && (0..c.pane_count())
+            .filter_map(|k| st.pane_case(k))
+            .any(|x| x != case)
+    {
+        name = format!("{name}\nPatient {case}{TWO_PATIENTS}");
+    }
     // How they move belongs to the others: they follow the first.
     if k == 0 {
         return name;

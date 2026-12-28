@@ -5,6 +5,7 @@
 //! Every function here works on a [`Figure`] alone. Where a panel comes
 //! from (the viewer, a server slide) is the caller's business.
 
+use crate::Issue;
 use serde_json::{Value, json};
 
 use crate::render::Rendered;
@@ -282,8 +283,9 @@ pub fn simulate_arg(v: &Value) -> Result<Option<Deficiency>, String> {
 /// The figure as an agent or a person reads it: page settings, each panel
 /// with its letter and where it sits on the page, the issues found without
 /// reading pixels, and a draft legend.
-pub fn summary(fig: &Figure) -> Value {
+pub fn summary(fig: &Figure, phi: Vec<Issue>) -> Value {
     let lay = crate::layout(fig);
+    let issues = [phi, check::check(fig)].concat();
     let panels: Vec<Value> = fig
         .panels
         .iter()
@@ -318,7 +320,7 @@ pub fn summary(fig: &Figure) -> Value {
         "letter_pt": fig.letter_pt,
         "letters": fig.letters,
         "panels": panels,
-        "issues": check::check(fig),
+        "issues": issues,
         "legend": legend::legend(fig, None),
     })
 }
@@ -332,8 +334,9 @@ pub fn sidecar(
     format: Format,
     simulate: Option<Deficiency>,
     file: Option<String>,
+    phi: Vec<Issue>,
 ) -> Value {
-    let mut iss = check::check(fig);
+    let mut iss = [phi, check::check(fig)].concat();
     if (r.dpi - fig.dpi).abs() > 1e-6 {
         // Enlargement is judged again at the resolution rendered.
         iss.retain(|i| i.code != "upsampled");
@@ -425,7 +428,7 @@ mod tests {
         assert_eq!(f.panels[0].caption, "H&E");
         assert!(panel_index(&f, &json!({"panel": "z"})).is_err());
         assert_eq!(panel_index(&f, &json!({"panel": "A"})).unwrap(), 0);
-        let s = summary(&f);
+        let s = summary(&f, Vec::new());
         assert_eq!(s["panels"][0]["letter"], "A");
         assert_eq!(parse(json!({"figure": f.clone()})).unwrap(), f);
     }

@@ -417,9 +417,15 @@ impl Detector for ThresholdDetector {
             rows: nuclei.collect(),
             run: json!({
                 "detector": ID,
+                "name": "Nuclei by threshold",
+                "region": region.bounds,
+                "parent": region.parent,
                 "pixel_size_um": p.pixel_um,
                 "slide_pixel_size_um": mpp,
                 "threshold": threshold,
+                "threshold_of": if nuclear.is_some() { "nuclear channel intensity" } else { "haematoxylin optical density" },
+                "min_area_um2": p.min_px as f64 * p.pixel_um * p.pixel_um,
+                "max_area_um2": p.max_px as f64 * p.pixel_um * p.pixel_um,
                 "channel": nuclear,
                 "cell_expansion_um": p.expand_um,
                 "skip_empty": p.skip_empty,
@@ -469,6 +475,7 @@ impl Detector for ThresholdDetector {
             }
         }
         run["tiles"] = json!(tiles);
+        run["objects"] = json!(found.len());
         run["seconds"] = json!(seconds + started.elapsed().as_secs_f64());
         Ok(DetectorOutput {
             columns,

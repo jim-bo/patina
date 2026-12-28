@@ -9,7 +9,8 @@
 use serde::Serialize;
 
 use crate::color::{Family, family};
-use crate::{Display, Figure, preset_of_width};
+use crate::{Display, Figure, SlideRef, preset_of_width};
+use patina_core::phi_standing::PhiStanding;
 
 /// How much an issue matters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -29,10 +30,67 @@ pub struct Issue {
     pub level: Level,
     /// A stable code, such as `no-scale-bar`.
     pub code: &'static str,
-    /// The panel's letter, when the issue is about one panel.
+    /// The panel's letter, when the issue is about one panel, or those of
+    /// the panels that show the slide it is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub panel: Option<String>,
     pub message: String,
+}
+
+/// Slides that may show patient information, one issue for each slide with
+/// the letters of its panels. `standing` is `None` for a slide nothing is
+/// known about.
+pub fn check_phi(fig: &Figure, standing: impl Fn(&SlideRef) -> Option<PhiStanding>) -> Vec<Issue> {
+    let mut slides: Vec<(&SlideRef, Vec<String>)> = Vec::new();
+    for (i, p) in fig.panels.iter().enumerate() {
+        let letter = fig.letter(i);
+        match slides.iter_mut().find(|(s, _)| *s == &p.slide) {
+            Some((_, letters)) => letters.push(letter),
+            None => slides.push((&p.slide, vec![letter])),
+        }
+    }
+    let of = |(slide, letters): (&SlideRef, Vec<String>)| {
+        let (level, code, message) = match standing(slide).unwrap_or(PhiStanding::NotChecked) {
+            PhiStanding::ContainsPhi => (
+                Level::Error,
+                "contains-phi",
+                "This slide contains patient information (PHI). Use its de-identified copy.",
+            ),
+            PhiStanding::Original => (
+                Level::Warning,
+                "phi-original",
+                "This slide has a de-identified copy. Use the copy.",
+            ),
+            PhiStanding::Flagged => (
+                Level::Warning,
+                "phi-flagged",
+                "The PHI check flagged this slide and nobody has signed it off. Review it before you share the figure.",
+            ),
+            PhiStanding::BlackoutsUnchecked => (
+                Level::Warning,
+                "phi-blackouts-unchecked",
+                "The blackouts in this de-identified copy wait for a second person's check.",
+            ),
+            PhiStanding::NotChecked => (
+                Level::Info,
+                "phi-not-checked",
+                "This slide has not been checked for patient information (PHI).",
+            ),
+            PhiStanding::NothingFound => (
+                Level::Info,
+                "phi-not-reviewed",
+                "The PHI check found nothing on this slide, but nobody has signed it off.",
+            ),
+            PhiStanding::PublicSource | PhiStanding::Deidentified => return None,
+        };
+        Some(Issue {
+            level,
+            code,
+            panel: Some(letters.join(", ")),
+            message: message.into(),
+        })
+    };
+    slides.into_iter().filter_map(of).collect()
 }
 
 /// Check `fig`. Issues come out panel by panel, figure-wide ones first.

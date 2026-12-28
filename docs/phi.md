@@ -216,8 +216,11 @@ the overview pass on. The result stays with the slide:
   replaces the check's own boxes and keeps any a reviewer reclassified.
 
 Slide cards show a **PHI?** chip when the check found something and a quiet
-**checked** chip when it found nothing; the list view has a PHI check
-column. The review panel lists the open slide's findings.
+**checked** chip when it found nothing. Once people have decided, the chip says
+that instead: **PHI** on a slide that contains it, **original** on one with a
+de-identified copy, **de-identified** on a slide or copy that was signed off, and
+**check blackouts** on a copy that waits for its second check. The list view has
+a PHI check column. The review panel lists the open slide's findings.
 
 | Command | What it does |
 | --- | --- |

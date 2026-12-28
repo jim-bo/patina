@@ -54,7 +54,7 @@ const PHENOTYPE_COLORS: [[u8; 3]; 10] = [
 fn channel_names(v: &dyn Viewer) -> Vec<String> {
     match v.slide_info().map(|i| &i.channels) {
         Some(Channels::Multi { channels, .. }) => channels.iter().map(|c| c.name.clone()).collect(),
-        Some(Channels::Rgb) => vec!["Hematoxylin OD".into(), "Eosin OD".into()],
+        Some(Channels::Rgb) => v.slide_stain().unwrap_or_default().channels(),
         None => Vec::new(),
     }
 }
@@ -448,6 +448,7 @@ fn register(r: &mut Registry) {
                 "channels": {"type": "array", "items": {"type": ["integer", "string"]}, "description": "Channel indices or names; default all"},
                 "pixel_size_um": {"type": "number", "description": "Measure at this pixel size; default the slide's full resolution"},
                 "membrane_um": {"type": "number", "description": "Membrane thickness in µm (default 1, at least one pixel)"},
+                "stain": {"type": "string", "enum": ["H&E", "H-DAB"], "description": "Brightfield slides: the stains to separate, H-DAB for IHC. Default what the slide's Stain value says, else H&E, which the answer then says was assumed"},
                 "on": {"type": "string", "enum": ["local", "server"], "description": "Where to measure: this computer, or the server the slide is on (which reads the pixels directly and stores the results). Default this computer; the browser always uses the server."}
             }}),
             |v, args| {

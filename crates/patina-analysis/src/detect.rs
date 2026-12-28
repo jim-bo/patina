@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use patina_core::analysis::CANCELLED;
 use patina_core::detection::ring_centroid;
+use patina_core::stain::Stain;
 use patina_core::{
     Channels, Detection, Detector, DetectorOutput, Plan, Progress, Region, Share, TileSource,
 };
@@ -41,6 +42,9 @@ pub struct Params {
     /// 0 for nuclei only.
     pub cell_expansion_um: f64,
     pub measure: bool,
+    /// What a brightfield slide is stained with, and whether nobody said.
+    pub stain: Stain,
+    pub stain_assumed: bool,
     /// Leave out the tiles with nothing in them ([`crate::empty`]).
     pub skip_empty: bool,
     /// Keep less of each object.
@@ -213,6 +217,7 @@ impl StarDistDetector {
         if !(0.0..=100.0).contains(&expand) {
             return Err("cell_expansion_um must be between 0 and 100".into());
         }
+        let stain = Stain::from_params(params)?;
         let threads = params["threads"]
             .as_u64()
             .map(|t| t.max(1) as usize)
@@ -224,6 +229,8 @@ impl StarDistDetector {
             nms_threshold: f("nms_threshold").map_or(card.nms_threshold, |v| v as f32),
             cell_expansion_um: expand,
             measure: params["measure"].as_bool().unwrap_or(true),
+            stain: stain.unwrap_or_default(),
+            stain_assumed: stain.is_none(),
             skip_empty: params["skip_empty"].as_bool().unwrap_or(false),
             compact: params["compact"].as_bool().unwrap_or(false),
             threads,
@@ -434,6 +441,7 @@ impl Detector for StarDistDetector {
                 "measure": {"type": "boolean", "description": "Add shape and intensity measurements (default true)"},
                 "skip_empty": {"type": "boolean", "description": "Leave out glass and dark background, and set the contrast by the rest: for whole slides (default false)"},
                 "compact": {"type": "boolean", "description": "Keep less of each object: outlines with fewer points, and only the mean of each channel (default false)"},
+                "stain": {"type": "string", "enum": ["H&E", "H-DAB"], "description": "Brightfield: what the slide is stained with, for the stain measurements; H-DAB for IHC. Default: what the slide's Stain value says, else H&E"},
                 "threads": {"type": "integer"}
             }
         });
@@ -519,7 +527,7 @@ impl Detector for StarDistDetector {
         let (_, fill) = self.input(&[]);
 
         let channel_names: Vec<String> = match &info.channels {
-            Channels::Rgb => vec!["Hematoxylin OD".into(), "Eosin OD".into()],
+            Channels::Rgb => p.stain.channels(),
             Channels::Multi { channels, .. } => channels.iter().map(|c| c.name.clone()).collect(),
         };
         let columns = Self::columns(&p, unit, &channel_names);
@@ -610,6 +618,8 @@ impl Detector for StarDistDetector {
             "backend": "tract",
             "region": region.bounds,
             "parent": region.parent,
+            "stain": info.channels.is_rgb().then(|| p.stain.id()),
+            "stain_assumed": (info.channels.is_rgb() && p.stain_assumed).then_some(true),
             "channel": p.channel.map(|c| channel_names.get(c).cloned().unwrap_or_default()),
             "pixel_size_um": p.pixel_size_um,
             "slide_pixel_size_known": mpp.is_some(),
@@ -785,11 +795,11 @@ impl TileCtx<'_> {
         } else {
             Vec::new()
         };
-        // Measure in H&E optical density for brightfield, raw values for
+        // Measure the stains' optical density for brightfield, raw values for
         // fluorescence.
         let measured = if self.p.measure {
             Some(if info.channels.is_rgb() {
-                measure::deconvolve_he(&img)
+                measure::deconvolve(&img, self.p.stain)
             } else {
                 img
             })

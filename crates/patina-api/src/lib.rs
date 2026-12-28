@@ -237,6 +237,10 @@ pub trait Viewer {
         None
     }
     fn slide_info(&self) -> Option<&SlideInfo>;
+    /// What the open brightfield slide is stained with, when that is known.
+    fn slide_stain(&self) -> Option<patina_core::stain::Stain> {
+        None
+    }
     fn viewport(&self) -> Option<Viewport>;
     fn set_viewport(&mut self, viewport: Viewport);
 

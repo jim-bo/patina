@@ -8,6 +8,7 @@
 
 use egui::{Color32, RichText, Sense, Ui};
 use patina_api::{Value, json};
+use patina_core::phi_standing::PhiStanding;
 use patina_core::project::{KvCondition, Op, Scope, Slide};
 
 use crate::annotate::Edit;
@@ -917,30 +918,32 @@ const READER_KEYS: [&str; 6] = [
     "Vendor",
 ];
 
+/// The chip that says where a slide stands with PHI: text, fill and text
+/// colour. None while it has not been checked.
+fn phi_badge(slide: &Slide) -> Option<(&'static str, Color32, Color32)> {
+    let text = match PhiStanding::of(slide, None) {
+        PhiStanding::ContainsPhi => "PHI",
+        PhiStanding::Original => "original",
+        PhiStanding::Flagged => "PHI?",
+        PhiStanding::BlackoutsUnchecked => "check blackouts",
+        PhiStanding::Deidentified => "de-identified",
+        PhiStanding::NothingFound => "checked",
+        PhiStanding::NotChecked | PhiStanding::PublicSource => return None,
+    };
+    let quiet = matches!(text, "de-identified" | "checked");
+    Some(if text == "PHI" {
+        // Not the colour of the copy beside it, which waits for a check.
+        (text, crate::theme::tokens::ERROR, Color32::BLACK)
+    } else if quiet {
+        let ink = crate::theme::tokens::TEXT_SECONDARY;
+        (text, Color32::from_black_alpha(140), ink)
+    } else {
+        (text, crate::theme::tokens::WARNING, Color32::BLACK)
+    })
+}
+
 /// The metadata columns of the list view: the reader's keys first, in a
 /// sensible order, then the rest alphabetically, at most eight.
-/// The PHI check's badge for a slide: text, fill and text colour.
-fn phi_badge(slide: &Slide) -> Option<(&'static str, Color32, Color32)> {
-    match phi_status(slide)? {
-        "flagged" => Some(("PHI?", crate::theme::tokens::WARNING, Color32::BLACK)),
-        "no_findings" => Some((
-            "checked",
-            Color32::from_black_alpha(140),
-            crate::theme::tokens::TEXT_SECONDARY,
-        )),
-        _ => None,
-    }
-}
-
-/// The slide's PHI check result, if it was checked.
-fn phi_status(slide: &Slide) -> Option<&str> {
-    slide
-        .metadata
-        .iter()
-        .find(|kv| kv.source == patina_core::SOURCE_PHI && kv.key == patina_core::KEY_PHI_CHECK)
-        .map(|kv| kv.value.as_str())
-}
-
 fn list_keys(p: &Session) -> Vec<String> {
     let all = p.keys();
     let mut keys: Vec<String> = READER_KEYS
@@ -1018,18 +1021,21 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                         .collect();
                     ui.label(ds.join(", "));
                     ui.label(slide.tags.join(", "));
-                    match phi_status(&slide) {
-                        Some("flagged") => {
-                            ui.colored_label(crate::theme::tokens::WARNING, "flagged");
+                    let standing = PhiStanding::of(&slide, None);
+                    match standing {
+                        PhiStanding::ContainsPhi => {
+                            ui.colored_label(crate::theme::tokens::ERROR, standing.label());
                         }
-                        Some("no_findings") => {
-                            ui.label("nothing flagged");
+                        PhiStanding::Original
+                        | PhiStanding::Flagged
+                        | PhiStanding::BlackoutsUnchecked => {
+                            ui.colored_label(crate::theme::tokens::WARNING, standing.label());
                         }
-                        Some(other) => {
-                            ui.label(other);
+                        PhiStanding::NotChecked => {
+                            ui.weak(standing.label());
                         }
-                        None => {
-                            ui.weak("not checked");
+                        _ => {
+                            ui.label(standing.label());
                         }
                     }
                     if notes_col {
@@ -1573,7 +1579,16 @@ fn kv_section(
                         continue;
                     }
                     ui.add(egui::Label::new(&kv.key).truncate());
-                    ui.add(egui::Label::new(&kv.value).truncate());
+                    // What the check found is not where the slide stands
+                    // once someone signed it off: say it as the list does.
+                    let value = if kv.source == patina_core::project::SOURCE_PHI
+                        && kv.key == patina_core::project::KEY_PHI_CHECK
+                    {
+                        PhiStanding::of(s, None).label()
+                    } else {
+                        &kv.value
+                    };
+                    ui.add(egui::Label::new(value).truncate());
                     ui.horizontal(|ui| {
                         ui.weak(RichText::new(&kv.source).small());
                         // What the slide reader found (width, levels...)
@@ -2054,6 +2069,32 @@ mod path_tests {
         );
         assert_eq!(super::server_host("/Users/me/slide.svs"), None);
         assert_eq!(super::server_host("http://host/slides/demo"), None);
+    }
+
+    #[test]
+    fn a_signed_off_copy_is_not_chipped_as_suspect() {
+        let kv = |(source, key, value): (&str, &str, &str)| patina_core::project::KeyValue {
+            key: key.into(),
+            value: value.into(),
+            source: source.into(),
+        };
+        let chip = |pairs: Vec<(&str, &str, &str)>| {
+            let slide = super::Slide {
+                metadata: pairs.into_iter().map(kv).collect(),
+                ..Default::default()
+            };
+            super::phi_badge(&slide).map(|b| b.0)
+        };
+        let flagged = ("phi", "PHI check", "flagged");
+        let clean = ("phi", "PHI check", "no_findings");
+        let signed = ("review", "review.outcome", "deidentified");
+        let copy = ("review", "review.copy_profile", "default");
+        let original = ("review", "review.copy_slide", "9");
+        assert_eq!(chip(vec![flagged]), Some("PHI?"));
+        assert_eq!(chip(vec![flagged, signed, copy]), Some("de-identified"));
+        assert_eq!(chip(vec![clean, original]), Some("original"));
+        assert_eq!(chip(vec![clean]), Some("checked"));
+        assert_eq!(chip(vec![]), None);
     }
 
     #[test]

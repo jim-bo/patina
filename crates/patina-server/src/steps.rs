@@ -37,6 +37,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::analysis::{CANCELLED, merge_detections, merge_measurements};
 use patina_core::project::{KEY_EMBEDDING, SOURCE_EMBEDDING, Slide, SlideQuery};
+use patina_core::stain::Stain;
 use patina_core::{
     Action, Channels, Detections, Detector, JobStatus, Progress, Region, TileSource, WithInfo,
 };
@@ -78,7 +79,8 @@ pub(crate) struct SlideTask {
     #[serde(skip)]
     pub at: String,
     /// Its pixel size and channel names as the project has them, for the
-    /// steps that go by them. Never its metadata.
+    /// steps that go by them, and which of two stains it has. Never the rest
+    /// of its metadata.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record: Option<Slide>,
 }
@@ -250,7 +252,13 @@ pub(crate) fn compute(
     cells: &dyn Fn() -> Result<Vec<u8>, String>,
     progress: &Progress,
 ) -> Result<Outcome, String> {
-    let params = &task["params"];
+    let mut params = task["params"].clone();
+    let stain = slide.record.as_ref().and_then(Stain::of_slide);
+    // Each slide of the task has its own; fluorescence ones have none.
+    if matches!(kind, DETECT | MEASURE) && stain.is_some() {
+        patina_core::stain::fill(&mut params, stain);
+    }
+    let params = &params;
     match kind {
         DETECT => {
             let want = detector.ok_or("the job names no detector")?;
@@ -705,7 +713,15 @@ impl Server {
         {
             for (id, _) in slides {
                 if let Ok(mut s) = h.store.get_slide(&p_id(&h), id).await {
+                    let stain = Stain::of_slide(&s);
                     s.metadata.clear();
+                    if let Some(x) = stain {
+                        s.metadata.push(patina_core::project::KeyValue {
+                            key: patina_core::stain::STAIN_KEY.into(),
+                            value: x.id().into(),
+                            source: patina_core::SOURCE_USER.into(),
+                        });
+                    }
                     s.description.clear();
                     s.tags.clear();
                     records.insert(id.clone(), s);

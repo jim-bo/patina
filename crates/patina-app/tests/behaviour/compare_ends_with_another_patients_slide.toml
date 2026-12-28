@@ -1,0 +1,30 @@
+rule = "PANE-5"
+title = "Opening another patient's slide takes the earlier patient's slides away"
+issue = 685
+start = "compare-both"
+
+[[steps]]
+run = { command = "project.set-metadata", args = { slides = ["Demo multiplex", "Demo slide"], pairs = { Case = "A" } } }
+
+[[steps]]
+run = { command = "project.add-slides", args = { paths = ["loc://demo/demo-slide-1.svs"] } }
+
+[[steps]]
+run = { command = "project.set-metadata", args = { slides = ["demo-slide-1.svs"], pairs = { Case = "B" } } }
+
+# Side by side on purpose, each says whose it is.
+[[steps]]
+run = { command = "compare.open", args = { pane = 0, slide = "demo-slide-1.svs" } }
+expect = { "compare.panes.0.name" = "demo-slide-1.svs", "compare.panes.1.name" = "Demo slide" }
+
+[[steps]]
+run = { command = "compare.open", args = { pane = 0, slide = "Demo multiplex" } }
+
+# Another slide of the same patient leaves the one beside it.
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo multiplex" } }
+expect = { "compare.panes.1.name" = "Demo slide" }
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "demo-slide-1.svs" } }
+expect = { "compare.layout" = [1, 1], "compare.panes.0.name" = "demo-slide-1.svs" }

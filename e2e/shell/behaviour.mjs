@@ -840,6 +840,24 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "PANE-5",
+    title: "opening another patient's slide takes the earlier patient's slide away",
+    async play(t) {
+      const of = (slides, Case) => t.run("project.set-metadata", { slides: slides.map((n) => String(t.project.slides[n])), pairs: { Case } });
+      await of(["Multiplex", "H&E"], "A");
+      await of(["Damaged"], "B");
+      await t.compare();
+      await t.task("Look");
+      await t.strip("H&E").click();
+      await t.until("the same patient's slide is open", async () => (await t.look()).open === "H&E");
+      await t.strip("Damaged").click();
+      await t.until("the other patient's slide is open", async () => (await t.look()).open === "Damaged");
+      await t.task("Compare");
+      await t.page.waitForTimeout(1000);
+      same(["Damaged"], (await t.look()).panes, "a slide of the first patient is still up");
+    },
+  },
+  {
     rule: "PANE-4",
     title: "panes move together only while they are linked",
     async play(t) {

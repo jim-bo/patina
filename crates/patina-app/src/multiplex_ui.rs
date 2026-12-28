@@ -9,6 +9,7 @@ use std::sync::Arc;
 use egui::{Color32, Stroke};
 use patina_api::{Value, json};
 use patina_core::multiplex::{Gating, histogram};
+use patina_core::stain::Stain;
 use patina_core::{Detections, Progress, TileSource};
 
 use crate::annotate::Edit;
@@ -111,6 +112,8 @@ pub struct MeasureDraft {
     pub full_resolution: bool,
     pub pixel_size_um: f64,
     pub membrane_um: f64,
+    /// What a brightfield slide is stained with, once known or chosen.
+    pub stain: Option<Stain>,
     /// Measure on the server the slide is on, not this computer.
     pub on_server: bool,
 }
@@ -123,6 +126,7 @@ impl Default for MeasureDraft {
             full_resolution: true,
             pixel_size_um: 0.5,
             membrane_um: 1.0,
+            stain: None,
             on_server: cfg!(target_arch = "wasm32"),
         }
     }
@@ -133,6 +137,7 @@ pub fn measure_dialog(
     mut d: MeasureDraft,
     cells: usize,
     channels: usize,
+    brightfield: bool,
     server: Option<&str>,
 ) -> (Option<MeasureDraft>, Option<Edit>) {
     let mut open = true;
@@ -149,6 +154,9 @@ pub fn measure_dialog(
                  name are replaced."
             ));
             ui.add_space(4.0);
+            if brightfield {
+                ui.horizontal(|ui| crate::analysis::stain_combo(ui, &mut d.stain));
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.label("Compartments:");
                 for (k, c) in COMPARTMENTS.iter().enumerate() {
@@ -192,7 +200,9 @@ pub fn measure_dialog(
             crate::analysis::run_on_row(ui, &mut d.on_server, server);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                let ok = columns > 0 && cells > 0 && (d.on_server || crate::analysis::LOCAL);
+                let known = !brightfield || d.stain.is_some();
+                let ok =
+                    known && columns > 0 && cells > 0 && (d.on_server || crate::analysis::LOCAL);
                 if ui.add_enabled(ok, egui::Button::new("Measure")).clicked() {
                     let comps: Vec<&str> = COMPARTMENTS
                         .iter()
@@ -213,6 +223,9 @@ pub fn measure_dialog(
                     });
                     if !d.full_resolution {
                         args["pixel_size_um"] = json!(d.pixel_size_um);
+                    }
+                    if let Some(s) = d.stain.filter(|_| brightfield) {
+                        args["stain"] = json!(s.id());
                     }
                     if server.is_some() {
                         args["on"] = json!(if d.on_server { "server" } else { "local" });

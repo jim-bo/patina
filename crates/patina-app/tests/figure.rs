@@ -544,3 +544,78 @@ fn the_figure_window_is_clicked_through() {
         1
     );
 }
+
+/// A slide that may show who the patient is is named by the figure's checks,
+/// on screen and in the file beside the export, until it is signed off.
+#[test]
+fn a_figure_names_a_slide_flagged_for_phi() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = StartOptions {
+        config_dir: Some(dir.path().join("config")),
+        ..Default::default()
+    };
+    let mut h = harness(options);
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Paper" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo"] }),
+    );
+    let tag = |h: &mut Harness<'_, ViewerApp>, source: &str, pairs: Value| {
+        run(
+            h,
+            "project.set-metadata",
+            json!({ "slides": ["Demo slide"], "source": source, "pairs": pairs }),
+        );
+    };
+    tag(&mut h, "phi", json!({ "PHI check": "flagged" }));
+    run(
+        &mut h,
+        "project.open-slide",
+        json!({ "slide": "Demo slide" }),
+    );
+    settle(&mut h);
+    run(&mut h, "figure.new", json!({ "name": "Figure 1" }));
+    let region = json!([1000, 1000, 2000, 2000]);
+    run(&mut h, "figure.add", json!({ "region": region }));
+    let phi = |v: &Value| -> Vec<(String, String)> {
+        let all = v["issues"].as_array().unwrap().iter();
+        let text = |x: &Value| x.as_str().unwrap_or_default().to_owned();
+        all.map(|i| (text(&i["code"]), text(&i["level"])))
+            .filter(|(code, _)| code.contains("phi"))
+            .collect()
+    };
+    let flagged = [("phi-flagged".to_owned(), "warning".to_owned())];
+    let check = run(&mut h, "figure.check", json!({}));
+    assert_eq!(phi(&check), flagged, "{check}");
+
+    run(&mut h, "figure.mode", json!({}));
+    h.run_steps(4);
+    assert!(
+        h.query_by_label_contains("The PHI check flagged this slide")
+            .is_some()
+    );
+    shot(&mut h, "figure-phi.png");
+
+    let out = dir.path().join("figure.png");
+    run(&mut h, "figure.export", json!({ "path": out }));
+    let side = std::fs::read(dir.path().join("figure.png.json")).unwrap();
+    let side: Value = serde_json::from_slice(&side).unwrap();
+    assert_eq!(phi(&side), flagged);
+
+    tag(
+        &mut h,
+        "review",
+        json!({ "review.outcome": "contains_phi" }),
+    );
+    let check = run(&mut h, "figure.check", json!({}));
+    assert_eq!(phi(&check), [("contains-phi".into(), "error".into())]);
+    tag(
+        &mut h,
+        "review",
+        json!({ "review.outcome": "deidentified" }),
+    );
+    let check = run(&mut h, "figure.check", json!({}));
+    assert_eq!(phi(&check), [], "{check}");
+}

@@ -72,6 +72,7 @@ ones.
 | PANE-2 | Clicking a slide in the list fills an empty pane. If the slide is already showing, its pane becomes active. When the panes are full, you drag a slide onto the pane it should replace, and the card says so. A click never replaces a slide. | |
 | PANE-3 | A control for one pane changes that pane only, and says which. | |
 | PANE-4 | Panes move together only in the way the card names. Not linked, each moves alone. | |
+| PANE-5 | Panes side by side are one patient's, unless you put another's there yourself, and then each pane names its patient. Opening another patient's slide takes the earlier patient's slides away. | |
 
 ## Controls
 
@@ -81,6 +82,7 @@ ones.
 | CTRL-2 | A number says what it is: a unit, or words such as "black at". | |
 | CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | |
 | CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279) |
+| CTRL-5 | What you pick counts from the next thing you draw: a point or shape gets the class that is picked, never the one before. | |
 
 ## Messages
 
@@ -102,7 +104,7 @@ The weight of a message matches what it asks of you.
 | UNDO-1 | Any change to your work can be undone with ⌘Z, and Undo names what it will undo. In the browser, Undo and Redo are in the same place in every task; on a phone they show once there is something to undo. | |
 | UNDO-2 | What can't be undone asks first, names the thing and its size, and has a button that says what it does. | |
 | UNDO-3 | "Moved to the trash" means you can open the trash and put it back. | |
-| DLG-1 | A dialog appears only when you asked for it. It has one main button named for the action, and Esc cancels it. | |
+| DLG-1 | A dialog appears only when you asked for it. It has one main button named for the action, only settings that change what that does, and Esc cancels it. | |
 
 ## Words
 

@@ -38,7 +38,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
+use patina_core::phi_standing::PhiStanding;
 use patina_core::{Action, ChannelDisplay, Channels, DisplayAdjust, TileSource};
+use patina_figure::check::Issue;
 use patina_figure::export::Format;
 use patina_figure::render::Options;
 use patina_figure::{Display, Figure, PixelReader, Pixels, SlideRef, edit};
@@ -76,10 +78,31 @@ async fn row_of(st: &Server, p: &str, f: &str) -> ApiResult<FigureRow> {
         .ok_or_else(|| ApiError::not_found(format!("figure {f}")))
 }
 
+/// The figure's slides that may show patient information.
+async fn phi_issues(st: &Server, p: &str, h: &Handle, fig: &Figure) -> Vec<Issue> {
+    let ids = fig.panels.iter().filter_map(|p| p.slide.id.as_deref());
+    let mut slides = HashMap::new();
+    for id in ids {
+        if !slides.contains_key(id)
+            && let Ok(s) = h.store.get_slide(&p_id(h), &id.to_owned()).await
+        {
+            slides.insert(id.to_owned(), s);
+        }
+    }
+    let states = st.db.phi_states(p).await.unwrap_or_else(|e| {
+        log::warn!("PHI states for a figure: {e}");
+        HashMap::new()
+    });
+    patina_figure::check::check_phi(fig, |r| {
+        let s = slides.get(r.id.as_deref()?)?;
+        Some(PhiStanding::of(s, states.get(&s.id).map(|x| x.0.as_str())))
+    })
+}
+
 /// A figure as the API returns it: its row, the figure itself, and the
 /// summary (panels with letters and placement, issues, draft legend).
-fn detail(row: &FigureRow, fig: &Figure) -> Value {
-    let mut v = edit::summary(fig);
+fn detail(row: &FigureRow, fig: &Figure, phi: Vec<Issue>) -> Value {
+    let mut v = edit::summary(fig, phi);
     v["id"] = json!(row.id);
     v["owner"] = json!(row.owner);
     v["revision"] = json!(row.revision);
@@ -254,7 +277,7 @@ async fn change(
     base_revision: Option<u64>,
     apply: impl FnOnce(&mut Figure) -> Result<(), String>,
 ) -> ApiResult<Json<Value>> {
-    let (_h, _guard, access) = st.writable(&c.user, p, Action::Annotate).await?;
+    let (h, _guard, access) = st.writable(&c.user, p, Action::Annotate).await?;
     let row = row_of(st, p, f).await?;
     if row.owner != c.user.login {
         access
@@ -290,7 +313,7 @@ async fn change(
         updated_at: crate::db::now(),
         ..row
     };
-    Ok(Json(detail(&row, &fig)))
+    Ok(Json(detail(&row, &fig, phi_issues(st, p, &h, &fig).await)))
 }
 
 fn base_revision(b: &Value) -> Option<u64> {
@@ -369,7 +392,7 @@ pub(crate) async fn create(
     )
     .await;
     let row = row_of(&st, &p, &id).await?;
-    Ok(Json(detail(&row, &fig)))
+    Ok(Json(detail(&row, &fig, Vec::new())))
 }
 
 #[utoipa::path(
@@ -385,10 +408,10 @@ pub(crate) async fn get_one(
     c: Caller,
     UrlPath((p, f)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<Value>> {
-    st.visible(&c.user, &p).await?;
+    let (_, _, h) = st.visible(&c.user, &p).await?;
     let row = row_of(&st, &p, &f).await?;
     let fig = parse(&row)?;
-    let mut v = detail(&row, &fig);
+    let mut v = detail(&row, &fig, phi_issues(&st, &p, &h, &fig).await);
     v["methods"] = json!(patina_figure::legend::methods(&fig, None));
     Ok(Json(v))
 }
@@ -673,7 +696,9 @@ pub(crate) async fn export(
     }
     let (fig, r, simulate) = rendered(&st, &c, &p, &f, q.dpi, q.simulate.as_deref()).await?;
     let file = format!("{}.{}", fig.file_stem(), format.extension());
-    let mut record = edit::sidecar(&fig, &r, format, simulate, Some(file.clone()));
+    let (_, _, h) = st.visible(&c.user, &p).await?;
+    let phi = phi_issues(&st, &p, &h, &fig).await;
+    let mut record = edit::sidecar(&fig, &r, format, simulate, Some(file.clone()), phi);
     if record_only {
         if let Some(f) = &q.size_of {
             let f = Format::parse(f).map_err(ApiError::bad)?;

@@ -10,7 +10,7 @@
 
 mod common;
 
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{Source, StartOptions, ViewerApp};
 use serde_json::{Value, json};
@@ -709,4 +709,83 @@ fn gates_and_populations_can_be_undone() {
     assert_eq!(now(&mut h), gated);
     run(&mut h, "edit.undo", json!({}));
     assert_eq!(now(&mut h), start);
+}
+
+/// An IHC slide's cells are measured in DAB, not in an eosin it hasn't. The
+/// slide's Stain value decides; without one the window asks, and a command
+/// says that it took the slide for H&E.
+#[test]
+fn an_ihc_slide_is_measured_in_dab() {
+    let dir = temp_dir("ihc");
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "IHC" }));
+    run(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo"] }),
+    );
+    run(
+        &mut h,
+        "project.open-slide",
+        json!({ "slide": "Demo slide" }),
+    );
+    settle(&mut h);
+    run(
+        &mut h,
+        "analysis.detect",
+        json!({ "detector": "nuclei-threshold", "rect": RECT }),
+    );
+    settle(&mut h);
+    let columns = |h: &mut Harness<'_, ViewerApp>| {
+        let all = run(h, "detections.summary", json!({}))["measurements"].to_string();
+        let has = |what: &str| all.contains(what);
+        (has("Eosin OD"), has("DAB OD"))
+    };
+
+    // Nothing says what it is stained with.
+    let said = run(&mut h, "analysis.detectors", json!({}));
+    assert_eq!(said["stain"], Value::Null);
+    assert!(said.as_object().unwrap().contains_key("stain"));
+    run(&mut h, "multiplex.measure-dialog", json!({}));
+    h.run_steps(3);
+    let button = h.get_by_role_and_label(egui::accesskit::Role::Button, "Measure");
+    assert!(button.accesskit_node().is_disabled(), "it has to be asked");
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+
+    let pairs = json!({ "Stain": "IHC: Ki-67" });
+    run(
+        &mut h,
+        "project.set-metadata",
+        json!({ "slides": ["Demo slide"], "pairs": pairs }),
+    );
+    let started = run(&mut h, "multiplex.measure", json!({}));
+    assert!(started["stain_assumed"].is_null(), "{started}");
+    settle(&mut h);
+    assert_eq!(columns(&mut h), (false, true));
+    // What is asked for goes before the slide's own words.
+    run(&mut h, "multiplex.measure", json!({ "stain": "H&E" }));
+    settle(&mut h);
+    assert_eq!(columns(&mut h), (true, true));
+}
+
+#[test]
+fn a_stain_nobody_gave_is_said_to_be_assumed() {
+    let mut h = harness(StartOptions {
+        demo: true,
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(
+        &mut h,
+        "analysis.detect",
+        json!({ "detector": "nuclei-threshold", "rect": RECT }),
+    );
+    settle(&mut h);
+    let started = run(&mut h, "multiplex.measure", json!({}));
+    assert_eq!(started["stain_assumed"], "H&E", "{started}");
 }

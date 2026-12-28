@@ -75,6 +75,9 @@ Nature Methods 2024):
 | `red-green` | warning | Red and green channels in one merge: use magenta and green, or cyan, magenta and yellow |
 | `group-display` | warning | Panels in the same comparison group have different display settings |
 | `inset-parent`, `inset-slide`, `inset-outside` | error or warning | An inset whose overview is missing, on another slide, or does not contain it |
+| `contains-phi` | error | The slide was found to contain patient information (PHI): use its de-identified copy |
+| `phi-flagged`, `phi-original`, `phi-blackouts-unchecked` | warning | The PHI check flagged the slide and nobody has signed it off, the slide has a de-identified copy to use instead, or the copy's blackouts wait for a second check |
+| `phi-not-checked`, `phi-not-reviewed` | note | Nobody has checked the slide for PHI, or the check found nothing and nobody has signed it off. A slide from a public dataset is not named |
 | `no-caption`, `many-channels`, `green-blue`, `gamma`, `custom-width`, `inset-order` | note | Worth a look; often fine |
 
 Put panels that are compared with each other (treated against control, two

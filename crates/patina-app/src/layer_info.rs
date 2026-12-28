@@ -170,13 +170,60 @@ fn fill_from_catalog(tag: &str, mut info: Value) -> Value {
     info
 }
 
+/// How a run in Patina found its cells: the method, its files and settings.
+fn how_found(run: &Value) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for (k, label) in [
+        ("detector", "detector"),
+        ("model_file", "model_file"),
+        ("backend", "backend"),
+        ("channel", "channel"),
+        ("stain", "stain"),
+    ] {
+        if let Some(s) = run[k].as_str().filter(|s| !s.is_empty()) {
+            let assumed = k == "stain" && run["stain_assumed"] == true;
+            let assumed = if assumed { " (assumed)" } else { "" };
+            parts.push(format!("{label}: {s}{assumed}"));
+        }
+    }
+    // The settings that decide what a run finds: the same model finds half as
+    // many cells again at a lower threshold.
+    let of = run["threshold_of"].as_str().unwrap_or("threshold");
+    let diameter = match run["diameter_unit"].as_str() {
+        Some("px") => " px",
+        _ => " µm",
+    };
+    for (k, label, unit) in [
+        ("prob_threshold", "probability threshold", ""),
+        ("nms_threshold", "overlap threshold", ""),
+        ("cellprob_threshold", "cell probability threshold", ""),
+        ("flow_threshold", "flow threshold", ""),
+        ("diameter", "cell diameter", diameter),
+        ("threshold", of, ""),
+        ("pixel_size_um", "pixel size", " µm"),
+        ("min_area_um2", "smallest nucleus", " µm²"),
+        ("max_area_um2", "largest nucleus", " µm²"),
+        ("cell_expansion_um", "cell expansion", " µm"),
+    ] {
+        if let Some(x) = run[k].as_f64() {
+            let above = if k == "threshold" { "above " } else { "" };
+            let x = (x * 1000.0).round() / 1000.0;
+            parts.push(format!("{label}: {above}{x}{unit}"));
+        }
+    }
+    parts.join(", ")
+}
+
 /// One detection source's record.
 fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
+    // Cells found here can come from several runs, one beside the other.
+    let behind = if d.tag.is_empty() {
+        analysis::other_runs(dets)
+    } else {
+        Vec::new()
+    };
     let run = if d.tag.is_empty() {
-        dets.runs
-            .iter()
-            .rev()
-            .find(|r| r["catalogLayer"].is_null() && r["model"].is_string())
+        behind.iter().find_map(|(r, _)| *r)
     } else {
         dets.runs
             .iter()
@@ -189,7 +236,7 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
     let catalog = !d.tag.is_empty();
     let made_by = if catalog {
         text(&run["maker"])
-    } else if run["model"].is_string() {
+    } else if patina_core::analysis::run_name(&run).is_some() {
         json!("Cell detection in Patina")
     } else {
         Value::Null
@@ -197,16 +244,21 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
     let method = if catalog {
         text(&run["method"])
     } else {
-        let mut parts: Vec<String> = Vec::new();
-        for k in ["detector", "model_file", "backend", "channel"] {
-            if let Some(s) = run[k].as_str().filter(|s| !s.is_empty()) {
-                parts.push(format!("{k}: {s}"));
-            }
-        }
-        if parts.is_empty() {
+        let several = behind.len() > 1;
+        let said: Vec<String> = behind
+            .iter()
+            .filter_map(|(r, n)| {
+                let how = r.map_or("not stated".to_owned(), how_found);
+                (!how.is_empty()).then(|| match several {
+                    true => format!("{n} cells: {how}"),
+                    false => how,
+                })
+            })
+            .collect();
+        if said.is_empty() || (!several && run.as_object().is_none_or(|r| r.is_empty())) {
             Value::Null
         } else {
-            json!(parts.join(", "))
+            json!(said.join("\n"))
         }
     };
     let typed = d.classes.iter().any(|c| !c.0.is_empty());
@@ -214,10 +266,11 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
         .as_str()
         .map(str::to_owned)
         .or_else(|| {
-            (!catalog && run["model"].is_string()).then(|| {
+            let name = patina_core::analysis::run_name(&run)?;
+            (!catalog).then(|| {
                 format!(
                     "Cells found by {} in Patina{}.",
-                    run["model"].as_str().unwrap_or("a model"),
+                    if behind.len() > 1 { &d.title } else { name },
                     if typed { ", then classified" } else { "" }
                 )
             })
@@ -493,4 +546,36 @@ pub fn register(r: &mut patina_api::Registry) {
              each object carries.",
         ),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The same model finds more cells at a lower threshold, so a reader
+    /// needs it to say how a count was made.
+    #[test]
+    fn the_settings_of_a_model_are_part_of_how_cells_were_found() {
+        let how = how_found(&json!({
+            "detector": "stardist-he", "model": "StarDist (H&E)",
+            "prob_threshold": 0.35_f32, "nms_threshold": 0.3_f32,
+            "pixel_size_um": 0.5, "cell_expansion_um": 5.0,
+        }));
+        for said in [
+            "probability threshold: 0.35,",
+            "overlap threshold: 0.3,",
+            "pixel size: 0.5 µm",
+            "cell expansion: 5 µm",
+        ] {
+            assert!(how.contains(said), "{said:?} in {how:?}");
+        }
+        let how = how_found(&json!({
+            "detector": "nuclei-threshold", "threshold": 0.2_f32,
+            "threshold_of": "haematoxylin optical density",
+        }));
+        assert!(
+            how.contains("haematoxylin optical density: above 0.2"),
+            "{how}"
+        );
+    }
 }

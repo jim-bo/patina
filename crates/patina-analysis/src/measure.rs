@@ -6,6 +6,7 @@
 //! mean`, `Cytoplasm: CD8 mean` and so on.
 
 use patina_core::detection::{ring_area, ring_centroid, ring_perimeter};
+use patina_core::stain::Stain;
 
 use crate::image::Image;
 
@@ -308,10 +309,6 @@ pub fn channel_stats(img: &Image, pixels: &[(usize, usize)]) -> Vec<[f32; 4]> {
         .collect()
 }
 
-/// QuPath's default H&E stain vectors (`Hematoxylin` 0.651 0.701 0.290,
-/// `Eosin` 0.216 0.801 0.558), with the residual as their cross product.
-pub const HE_STAINS: [[f64; 3]; 2] = [[0.651, 0.701, 0.290], [0.216, 0.801, 0.558]];
-
 /// The inverse of the stain matrix whose rows are the two stains and their
 /// normalised cross product, as QuPath's colour deconvolution builds it.
 pub fn stain_inverse(stains: [[f64; 3]; 2]) -> [[f64; 3]; 3] {
@@ -348,7 +345,13 @@ pub fn stain_inverse(stains: [[f64; 3]; 2]) -> [[f64; 3]; 3] {
 /// Hematoxylin and eosin optical densities of an RGB image (0 to 255
 /// values), as a two-channel image.
 pub fn deconvolve_he(rgb: &Image) -> Image {
-    let inv = stain_inverse(HE_STAINS);
+    deconvolve(rgb, Stain::He)
+}
+
+/// The optical densities of the two stains of an RGB image (0 to 255
+/// values), as a two-channel image, with the residual left out.
+pub fn deconvolve(rgb: &Image, stain: Stain) -> Image {
+    let inv = stain_inverse(stain.vectors());
     let mut out = Image::new(rgb.width, rgb.height, 2, 0.0);
     let od = |v: f32| -> f64 { -((f64::from(v).clamp(1.0, 255.0)) / 255.0).log10() };
     for i in 0..rgb.width * rgb.height {
@@ -436,11 +439,25 @@ mod tests {
         assert!(channel_stats(&img, &[])[0][0].is_nan());
     }
 
+    /// Issue 683: DAB was measured as eosin.
+    #[test]
+    fn brown_is_dab_and_blue_is_not() {
+        let mut img = Image::new(2, 1, 3, 0.0);
+        // Optical densities of 0.5 along each vector.
+        let of = |v: [f64; 3]| v.map(|x| (255.0 * 10f64.powf(-0.5 * x)) as f32);
+        let [blue, brown] = Stain::HDab.vectors().map(of);
+        img.data = [blue, brown].concat();
+        let d = deconvolve(&img, Stain::HDab);
+        for (got, want) in d.data.iter().zip([0.5, 0.0, 0.0, 0.5]) {
+            assert!((got - want).abs() < 0.01, "{:?}", d.data);
+        }
+    }
+
     #[test]
     fn stain_inverse_inverts() {
-        let inv = stain_inverse(HE_STAINS);
+        let inv = stain_inverse(Stain::He.vectors());
         // Pure hematoxylin OD maps to (1, 0, 0) stain.
-        let h = HE_STAINS[0];
+        let h = Stain::He.vectors()[0];
         let l = (h[0] * h[0] + h[1] * h[1] + h[2] * h[2]).sqrt();
         let h = [h[0] / l, h[1] / l, h[2] / l];
         let s: Vec<f64> = (0..3)

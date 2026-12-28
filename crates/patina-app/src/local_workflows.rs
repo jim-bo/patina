@@ -766,7 +766,11 @@ fn run_detect(
         parent: None,
     };
     let progress = patina_core::Progress::new();
-    let out = det.detect(src.as_ref(), &region, &json!({}), &progress)?;
+    let mut params = json!({});
+    if !fluorescence {
+        patina_core::stain::fill(&mut params, patina_core::stain::Stain::of_slide(slide));
+    }
+    let out = det.detect(src.as_ref(), &region, &params, &progress)?;
     let p = project.to_owned();
     let mut dets = load_dets(store, &p, &slide.id)?;
     let n = patina_core::analysis::merge_detections(&mut dets, &region, out);

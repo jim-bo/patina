@@ -1,0 +1,12 @@
+rule = "DLG-1"
+title = "Finding nuclei by threshold offers no probability threshold"
+issue = 731
+start = "multiplex"
+
+[[steps]]
+click = "Cells"
+
+[[steps]]
+click = "Detect cells…"
+see = ["Pixel size (µm)", "Cell expansion (µm)"]
+not_see = ["Probability threshold"]

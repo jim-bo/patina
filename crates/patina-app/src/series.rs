@@ -316,13 +316,16 @@ fn not_for_diagnosis(painter: &egui::Painter, view: Rect) {
             egui::Align2::CENTER_BOTTOM,
         )
     };
-    painter.text(
-        at,
-        align,
-        "Research use only, not for diagnosis",
+    let galley = painter.layout_no_wrap(
+        "Research use only, not for diagnosis".to_owned(),
         egui::FontId::proportional(11.0),
-        Color32::from_gray(140),
+        Color32::from_gray(225),
     );
+    // On a dark plate, so it reads over bone and a white window alike.
+    let at = align.anchor_size(at, galley.size()).min;
+    let plate = Rect::from_min_size(at, galley.size()).expand2(Vec2::new(6.0, 2.0));
+    painter.rect_filled(plate, 3.0, Color32::from_black_alpha(190));
+    painter.galley(at, galley, Color32::from_gray(225));
 }
 
 /// Say over the picture that it is of another slice than the one asked for.
@@ -1578,6 +1581,9 @@ impl SeriesView {
                 Color32::from_gray(225),
             );
         }
+        // Whether or not the corner text is on. Under the top corner text on
+        // a narrow view, where the bottom corners leave no room between them.
+        not_for_diagnosis(&painter, clear);
         self.scrollbar(ui, bar, n);
     }
 
@@ -1694,10 +1700,6 @@ impl SeriesView {
             egui::Align2::RIGHT_TOP,
             tr.join("\n"),
         );
-
-        // Under the top corner text on a narrow view, where the bottom
-        // corners leave no room between them.
-        not_for_diagnosis(painter, view);
 
         if waiting {
             let msg = match self.failed() {

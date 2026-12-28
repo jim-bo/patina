@@ -261,6 +261,20 @@ fn an_agent_builds_and_exports_a_figure_from_project_slides() {
         format!("slide:{he_id}")
     );
     assert_eq!(f["figure"]["panels"][0]["slide"]["microns_per_pixel"], 0.5);
+    // Its issues say when the slide may show who the patient is.
+    let phi = |f: &Value| -> Vec<Value> {
+        let all = f["issues"].as_array().unwrap().iter();
+        let about_phi = |c: &&Value| c.as_str().unwrap().contains("phi");
+        all.map(|i| &i["code"]).filter(about_phi).cloned().collect()
+    };
+    ok(&call(
+        &t,
+        at,
+        "set_phi",
+        json!({"project": p, "slides": [he_id], "state": "contains_phi", "reason": "name on the label"}),
+    ));
+    let g = ok(&call(&t, at, "get_figure", fig(json!({})))).clone();
+    assert_eq!(phi(&g), ["contains-phi"], "{g}");
     // An inset magnifying part of it, framed in yellow.
     let f = ok(&call(
         &t,

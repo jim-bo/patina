@@ -1,0 +1,31 @@
+rule = "CTRL-5"
+title = "Counting with another class starts its own count, and going back goes on with the first"
+issue = 681
+start = "multiplex"
+
+[[steps]]
+run = { command = "tools.points" }
+
+[[steps]]
+run = { command = "tools.class", args = { class = "Tumor" } }
+
+[[steps]]
+click_slide = [0.4, 0.4]
+
+[[steps]]
+click_slide = [0.5, 0.4]
+expect = { annotations = 1 }
+
+[[steps]]
+run = { command = "tools.class", args = { class = "Stroma" } }
+
+[[steps]]
+click_slide = [0.5, 0.6]
+expect = { annotations = 2 }
+
+[[steps]]
+run = { command = "tools.class", args = { class = "Tumor" } }
+
+[[steps]]
+click_slide = [0.6, 0.4]
+expect = { annotations = 2 }

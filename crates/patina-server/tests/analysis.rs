@@ -394,6 +394,27 @@ fn measuring_multiplex_compartments_on_the_server() {
     );
 }
 
+/// The slide's Stain value says which colours are measured.
+#[test]
+fn an_ihc_slide_is_measured_in_dab() {
+    let t = start();
+    let (alice, _, p, s) = lab(&t, PermissionLevel::Private, "patina:demo");
+    let pairs = [("Stain".to_owned(), "IHC: Ki-67".to_owned())];
+    let of = patina_core::SOURCE_USER;
+    pollster::block_on(alice.set_metadata(&p, &[s.clone()], of, &pairs)).unwrap();
+    for body in [
+        json!({ "detector": "grid", "rect": [0, 0, 256, 256] }),
+        json!({ "kind": "measure", "params": { "compartments": ["cell"] } }),
+    ] {
+        let job = alice.start_analysis(&p, &s, body).unwrap();
+        let done = wait(&alice, &job);
+        assert_eq!(done.state, "done", "{done:?}");
+    }
+    let d = stored(&alice, &p, &s);
+    let has = |what: &str| d.columns().iter().any(|c| c.contains(what));
+    assert!(has("DAB OD") && !has("Eosin OD"), "{:?}", d.columns());
+}
+
 fn mcp(t: &T, token: &str, name: &str, args: Value) -> Value {
     let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                       "params": {"name": name, "arguments": args}});

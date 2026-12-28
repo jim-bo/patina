@@ -187,8 +187,13 @@ StarDist:
 - Cells grow from each nucleus along its rays by the expansion distance
   (5 µm by default, QuPath's default) and are clipped halfway between
   neighbouring nuclei, so cells never overlap.
-- H&E images are separated into haematoxylin and eosin optical density with
-  QuPath's default stain vectors before measuring.
+- Brightfield images are separated into two stains before measuring, with
+  QuPath's default stain vectors: haematoxylin and eosin, or haematoxylin and
+  DAB for IHC. The slide's **Stain** value decides (`H&E`, `IHC: Ki-67`). When
+  it has none, the window asks. A command can say `stain`; if it doesn't, H&E is
+  assumed and the answer and the run's record say so (`stain_assumed`). Other
+  stains, such as PAS, are not separated: choose the nearer of the two and don't
+  use the numbers of the second.
 
 Cellpose-SAM, following `CellposeModel.eval` in Cellpose 4 step by step:
 
@@ -219,7 +224,8 @@ For each object, named as QuPath names them:
 - `Nucleus: Area µm^2`, `Perimeter µm`, `Circularity`, `Max caliper µm`,
   `Min caliper µm`, `Solidity`, and the same for `Cell:`
 - `Nucleus/Cell area ratio`
-- per channel (`Hematoxylin OD` and `Eosin OD` for H&E):
+- per channel (`Hematoxylin OD` and `Eosin OD` for H&E, `Hematoxylin OD` and
+  `DAB OD` for IHC):
   `Nucleus: <channel> mean`, `std`, `min`, `max`; `Cytoplasm: <channel>
   mean`, `std`; `Cell: <channel> mean`, `std`, `min`, `max`
 

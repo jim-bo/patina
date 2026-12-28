@@ -13,6 +13,7 @@ use std::sync::Arc;
 use base64::Engine;
 use patina_api::{Command, Extension, Menu, Registry, Viewer};
 use patina_core::TileSource;
+use patina_core::phi_standing::PhiStanding;
 use patina_figure::export::Format;
 use patina_figure::render::Options;
 use patina_figure::{
@@ -40,6 +41,8 @@ pub struct Figures {
     pub simulate: Option<Deficiency>,
     /// The last export or error, for the window.
     pub status: Option<(bool, String)>,
+    /// The PHI state of the project's slides by id, as last asked for.
+    pub phi_states: HashMap<String, String>,
 }
 
 /// A rendered preview, waiting to become a texture.
@@ -59,6 +62,19 @@ pub trait FigureHost: Viewer {
     fn open_slide_source(&self) -> Option<(Option<String>, Arc<dyn TileSource>)>;
     /// The open project's id: a new figure belongs to it.
     fn figure_project(&self) -> Option<String> {
+        None
+    }
+    /// The PHI states the open project keeps, by slide id.
+    fn figure_phi_states(&self) -> HashMap<String, String> {
+        HashMap::new()
+    }
+    /// Where a panel's slide stands with patient information, if the slide
+    /// is in the open project.
+    fn figure_slide_phi(
+        &self,
+        _slide: &SlideRef,
+        _states: &HashMap<String, String>,
+    ) -> Option<PhiStanding> {
         None
     }
 }
@@ -141,12 +157,23 @@ fn figure<H: FigureHost + ?Sized>(h: &mut H) -> Result<&mut Figure, String> {
         .ok_or_else(|| "no figure: start one with figure.new or figure.add".to_owned())
 }
 
-fn issues(fig: &Figure) -> Vec<Issue> {
-    check::check(fig)
+/// Slides that may show patient information, as things stand now.
+pub fn phi_issues<H: FigureHost + ?Sized>(h: &H) -> Vec<Issue> {
+    let f = h.figures_ref();
+    let Some(fig) = &f.figure else {
+        return Vec::new();
+    };
+    check::check_phi(fig, |s| h.figure_slide_phi(s, &f.phi_states))
 }
 
-fn summary(fig: &Figure) -> Value {
-    edit::summary(fig)
+/// The same, once the project was asked what it has on its slides.
+fn read_phi<H: FigureHost + ?Sized>(h: &mut H) -> Vec<Issue> {
+    h.figures().phi_states = h.figure_phi_states();
+    phi_issues(h)
+}
+
+fn summary<H: FigureHost + ?Sized>(h: &mut H, fig: &Figure) -> Value {
+    edit::summary(fig, read_phi(h))
 }
 
 /// Save the figure where the host keeps figures (a no-op without one).
@@ -195,7 +222,7 @@ fn changed<H: FigureHost + ?Sized>(h: &mut H) -> Result<Value, String> {
     autosave(h)?;
     refresh_preview(h);
     let fig = h.figures_ref().figure.clone().ok_or("no figure")?;
-    Ok(summary(&fig))
+    Ok(summary(h, &fig))
 }
 
 /// Render the preview when the window is open.
@@ -440,6 +467,7 @@ fn export<H: FigureHost + ?Sized>(h: &mut H, args: &Value) -> Result<Value, Stri
         format,
         simulate,
         path.file_name().map(|n| n.to_string_lossy().into_owned()),
+        read_phi(h),
     );
     let sidecar = path.with_extension(format!("{}.json", format.extension()));
     std::fs::write(
@@ -566,7 +594,7 @@ pub fn run<H: FigureHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<
             ensure_figure(h);
             refresh_preview(h);
             let fig = h.figures_ref().figure.clone().ok_or("no figure")?;
-            Ok(summary(&fig))
+            Ok(summary(h, &fig))
         }
         "new" => new_figure(h, args),
         "add" => add(h, args),
@@ -578,13 +606,14 @@ pub fn run<H: FigureHost + ?Sized>(h: &mut H, op: &str, args: &Value) -> Result<
         "mark" => mark(h, args),
         "show" => {
             let fig = h.figures_ref().figure.clone().ok_or("no figure")?;
-            let mut s = summary(&fig);
+            let mut s = summary(h, &fig);
             s["methods"] = json!(legend::methods(&fig, None));
             Ok(s)
         }
         "check" => {
             let fig = h.figures_ref().figure.clone().ok_or("no figure")?;
-            Ok(json!({ "issues": issues(&fig) }))
+            let issues = [read_phi(h), check::check(&fig)].concat();
+            Ok(json!({ "issues": issues }))
         }
         "render" => render_cmd(h, args),
         "export" => export(h, args),
@@ -879,7 +908,7 @@ impl Extension for FigureCommands {
 // ---------------------------------------------------------------- window
 
 /// The Figure mode window.
-pub fn window(ctx: &egui::Context, f: &mut Figures, pending: &mut Vec<Edit>) {
+pub fn window(ctx: &egui::Context, f: &mut Figures, phi: Vec<Issue>, pending: &mut Vec<Edit>) {
     if !f.open {
         return;
     }
@@ -1031,7 +1060,7 @@ pub fn window(ctx: &egui::Context, f: &mut Figures, pending: &mut Vec<Edit>) {
                     ui.data_mut(|d| d.remove::<String>(id));
                 }
             }
-            let iss = check::check(fig);
+            let iss = [phi, check::check(fig)].concat();
             if !iss.is_empty() {
                 ui.separator();
                 ui.label("Checks");

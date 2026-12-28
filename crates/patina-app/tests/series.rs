@@ -999,3 +999,36 @@ fn the_desktop_window_keeps_one_at_a_time() {
         .unwrap_err();
     assert!(e.contains("web viewer only"), "{e}");
 }
+
+/// "Not for diagnosis" stays, and reads over a white image: with the other
+/// text off, and on a dark plate of its own.
+#[test]
+fn the_notice_reads_over_a_white_scan_with_the_text_off() {
+    let dir = tempfile::tempdir().unwrap();
+    write_phantom(dir.path(), &Phantom::default()).unwrap();
+    let mut h = harness();
+    settle(&mut h);
+    let path = dir.path().to_string_lossy().into_owned();
+    run(&mut h, "series.open", json!({ "path": path }));
+    settle(&mut h);
+    run(&mut h, "series.overlay", json!({ "on": false }));
+    // Everything is far above this window: the whole image is white.
+    run(
+        &mut h,
+        "series.window",
+        json!({ "center": -3000, "width": 10 }),
+    );
+    h.run_steps(3);
+    let image = h.render().unwrap();
+    // Across the bottom of the image, above its edge: white, but for the
+    // plate, with light letters on it.
+    let row = |y: u32| (0..image.width()).map(move |x| (x, y));
+    let lum = |(x, y): (u32, u32)| image.get_pixel(x, y).0[0];
+    let dark = |y: u32| {
+        let near = row(y).filter(|&p| (40..110).contains(&lum(p)));
+        near.count()
+    };
+    let y = image.height() - 17;
+    let widest = (y - 6..y + 6).map(dark).max().unwrap();
+    assert!(widest > 60, "no plate under the notice: {widest} px");
+}

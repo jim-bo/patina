@@ -13,11 +13,20 @@
   let detector = $state("");
   let status = $state(null);
   let anywhere = $state(true);
+  // Which colours to measure in the cells: asked when the slide doesn't say,
+  // because an IHC slide read as H&E gives numbers for a stain it hasn't.
+  let known = $state(undefined);
+  let stain = $state("");
+  const asksStain = $derived.by(() => {
+    const some = detector ? detectors.filter((d) => d.id === detector) : detectors;
+    return known === null && some.some((d) => d.params?.properties?.stain);
+  });
   $effect(() => {
     viewer.status === "ready" &&
       run("analysis.detectors")
         .then((r) => {
           detectors = [...(r.detectors ?? []), ...(r.server_detectors ?? [])].filter((d) => d.available === true || d.available === undefined);
+          known = r.stain;
           anywhere = detectors.length > 0 || !!r.server_detectors;
         })
         .catch(() => (detectors = []));
@@ -72,6 +81,7 @@
   $effect(() => () => clearTimeout(timer));
   async function start(where) {
     const args = detector ? { detector } : {};
+    if (asksStain) args.params = { stain };
     if (where === "area") args.annotation = area.id;
     else if (where === "slide") args.whole_slide = true;
     else {
@@ -103,11 +113,16 @@
       <select bind:value={detector}><option value="">The one that suits the slide</option>{#each detectors as d (d.id)}<option value={d.id}>{d.label ?? d.id}</option>{/each}</select>
     </label>
   {/if}
+  {#if asksStain}
+    <label>Stain
+      <select bind:value={stain}><option value="">Choose…</option><option value="H&amp;E">H&amp;E</option><option value="H-DAB">IHC: haematoxylin and DAB</option></select>
+    </label>
+  {/if}
   {#if !publicSite()}
     <div class="line wrap">
-      {#if area}<button class="solid" onclick={() => start("area")}>In the selected area</button>{/if}
-      <button class={area ? "quiet" : "solid"} onclick={() => start("view")}>In view</button>
-      <button class="quiet" onclick={() => start("slide")}>Whole slide</button>
+      {#if area}<button class="solid" disabled={asksStain && !stain} onclick={() => start("area")}>In the selected area</button>{/if}
+      <button class={area ? "quiet" : "solid"} disabled={asksStain && !stain} onclick={() => start("view")}>In view</button>
+      <button class="quiet" disabled={asksStain && !stain} onclick={() => start("slide")}>Whole slide</button>
     </div>
   {:else}
     {#if area}

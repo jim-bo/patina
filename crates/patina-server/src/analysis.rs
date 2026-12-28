@@ -513,6 +513,9 @@ pub(crate) async fn start_analysis(
     let tag = Tag::of(&rec);
     let info = rec.apply_to(source.info());
     let mut params = body.get("params").cloned().unwrap_or_else(|| json!({}));
+    if info.channels.is_rgb() {
+        patina_core::stain::fill(&mut params, patina_core::stain::Stain::of_slide(&rec));
+    }
     let mut on_cloud = false;
     // What limits a whole slide that machines share.
     let mut whole: Option<Whole> = None;

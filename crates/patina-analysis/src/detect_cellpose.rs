@@ -13,6 +13,7 @@ use std::time::Instant;
 
 use patina_core::analysis::CANCELLED;
 use patina_core::detection::ring_centroid;
+use patina_core::stain::Stain;
 use patina_core::{Channels, Detection, Detector, DetectorOutput, Progress, Region, TileSource};
 use serde_json::{Value, json};
 
@@ -49,6 +50,9 @@ pub struct CellposeParams {
     /// light background).
     pub invert: bool,
     pub measure: bool,
+    /// What a brightfield slide is stained with, and whether nobody said.
+    pub stain: Stain,
+    pub stain_assumed: bool,
     pub threads: usize,
 }
 
@@ -194,6 +198,7 @@ impl CellposeDetector {
         if diameter.is_nan() || diameter <= 0.0 {
             return Err("diameter_um must be positive".into());
         }
+        let stain = Stain::from_params(params)?;
         let threads = params["threads"]
             .as_u64()
             .map(|t| t.max(1) as usize)
@@ -207,6 +212,8 @@ impl CellposeDetector {
             flow_threshold: f("flow_threshold").map_or(card.flow_threshold, |v| v as f32),
             invert: params["invert"].as_bool().unwrap_or(false),
             measure: params["measure"].as_bool().unwrap_or(true),
+            stain: stain.unwrap_or_default(),
+            stain_assumed: stain.is_none(),
             threads,
         })
     }
@@ -257,6 +264,7 @@ impl Detector for CellposeDetector {
                 "flow_threshold": {"type": "number", "description": format!("Largest flow error a cell may have; higher keeps more cells, 0 keeps all (default {})", self.card.flow_threshold)},
                 "invert": {"type": "boolean", "description": "Invert the image first, for dark cells on a light background (default false)"},
                 "measure": {"type": "boolean", "description": "Add shape and intensity measurements (default true)"},
+                "stain": {"type": "string", "enum": ["H&E", "H-DAB"], "description": "Brightfield: what the slide is stained with, for the stain measurements; H-DAB for IHC. Default: what the slide's Stain value says, else H&E"},
                 "threads": {"type": "integer"}
             }
         })
@@ -333,7 +341,7 @@ impl Detector for CellposeDetector {
         drop(small);
 
         let channel_names: Vec<String> = match &info.channels {
-            Channels::Rgb => vec!["Hematoxylin OD".into(), "Eosin OD".into()],
+            Channels::Rgb => p.stain.channels(),
             Channels::Multi { channels, .. } => channels.iter().map(|c| c.name.clone()).collect(),
         };
         let mask_params = MaskParams {
@@ -419,6 +427,8 @@ impl Detector for CellposeDetector {
             "backend": "tract",
             "region": region.bounds,
             "parent": region.parent,
+            "stain": info.channels.is_rgb().then(|| p.stain.id()),
+            "stain_assumed": (info.channels.is_rgb() && p.stain_assumed).then_some(true),
             "channel": name(p.channel),
             "nuclear_channel": name(p.nuclear_channel),
             "diameter": p.diameter,
@@ -580,7 +590,7 @@ impl BlockCtx<'_> {
         let boxes = cellpose::find_objects(&masks, b.h, b.w, n);
         let measured = if self.p.measure {
             Some(if self.rgb {
-                measure::deconvolve_he(&img)
+                measure::deconvolve(&img, self.p.stain)
             } else {
                 img
             })

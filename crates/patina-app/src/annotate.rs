@@ -67,6 +67,9 @@ pub struct Interaction {
     pub opacity: f32,
     /// The class picked in the class list.
     pub picked_class: Option<String>,
+    /// The class picked when the last point was placed, to see that another
+    /// one was picked since.
+    pub points_class: Option<Option<String>>,
     /// Text of the "new class" field.
     pub new_class: String,
     /// The layer whose details are open (its id in [`crate::layer_info`]).
@@ -105,6 +108,7 @@ impl Default for Interaction {
             wand_sensitivity: patina_core::wand::DEFAULT_SENSITIVITY as f32,
             opacity: 1.0,
             picked_class: None,
+            points_class: None,
             new_class: String::new(),
             info_layer: None,
             read_only: false,
@@ -477,10 +481,9 @@ fn input_inner(
             if resp.clicked_by(Primary)
                 && let Some(h) = here
             {
-                match set
-                    .primary()
-                    .filter(|a| matches!(a.shape, Shape::Points(_)) && !a.locked)
-                {
+                let counting = points_for(set, &it.hidden, it);
+                it.points_class = Some(it.picked_class.clone());
+                match counting {
                     Some(a) => {
                         let mut p = a.shape.vertices();
                         p.push(h);
@@ -488,6 +491,10 @@ fn input_inner(
                                 "objects.update",
                                 json!({ "id": a.id, "geometry": { "type": "MultiPoint", "coordinates": p } }),
                             ));
+                        // Back to an earlier set: the card shows its count.
+                        if set.primary().is_none_or(|x| x.id != a.id) {
+                            out.edits.push(("objects.select", json!({ "ids": [a.id] })));
+                        }
                     }
                     None => out.edits.push((
                         "objects.add",
@@ -502,6 +509,32 @@ fn input_inner(
         }
     }
     out
+}
+
+/// The point set the next point goes into: the selected one, or once another
+/// class is picked the last set of that class. `None` starts a new set.
+fn points_for<'a>(
+    set: &'a Annotations,
+    hidden: &Hidden,
+    it: &Interaction,
+) -> Option<&'a Annotation> {
+    let points = |a: &&Annotation| matches!(a.shape, Shape::Points(_)) && !a.locked;
+    let now = set.primary().filter(points)?;
+    // A set picked by hand goes on whatever its class, until someone says
+    // which class to draw with.
+    let as_before = it.picked_class.is_none()
+        && it
+            .points_class
+            .as_ref()
+            .is_none_or(|c| *c == it.picked_class);
+    if now.class == it.picked_class || as_before {
+        return Some(now);
+    }
+    set.all()
+        .iter()
+        .rev()
+        .filter(points)
+        .find(|a| a.class == it.picked_class && a.author == now.author && hidden.shows(a))
 }
 
 fn with_class(mut args: Value, it: &Interaction) -> Value {

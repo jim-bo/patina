@@ -14,6 +14,7 @@ use patina_api::{
     PathClass, Progress, Region, Registry, Shape, Value, Viewer, json,
 };
 use patina_core::markers;
+use patina_core::stain::Stain;
 use patina_core::{Rect, Vec2, Viewport};
 
 use crate::annotate::Edit;
@@ -239,6 +240,11 @@ fn register(r: &mut Registry) {
                 };
                 let list: Vec<Value> = v.detectors().iter().map(as_json).collect();
                 let mut out = json!({ "detectors": list, "model_folders": model_folders() });
+                // Whether the brightfield slide's stain is known, or has to
+                // be asked before its cells are measured.
+                if v.slide_info().is_some_and(|i| i.channels.is_rgb()) {
+                    out["stain"] = json!(v.slide_stain().map(Stain::id));
+                }
                 if let Some(server) = v.server_detectors() {
                     out["server_detectors"] = Value::Array(server.iter().map(as_json).collect());
                 }
@@ -249,7 +255,7 @@ fn register(r: &mut Registry) {
         .hidden()
         .describe(
             "List the cell detectors (models) this build has, whether each can run, and their \
-             parameters; for a slide on a server, also the server's (server_detectors).",
+             parameters, with the open brightfield slide's stain (null when not known); for a slide on a server, also the server's (server_detectors).",
         ),
     );
     r.add(
@@ -262,7 +268,7 @@ fn register(r: &mut Registry) {
                 "annotation": {"type": "string", "description": "Area annotation to analyse; default the selected one"},
                 "rect": {"type": "array", "items": {"type": "number"}, "description": "Or a rectangle [x, y, width, height] in slide pixels"},
                 "whole_slide": {"type": "boolean", "description": "Or the whole slide (slow on large slides)"},
-                "params": {"type": "object", "description": "Detector parameters, such as channel, prob_threshold, cell_expansion_um"},
+                "params": {"type": "object", "description": "Detector parameters, such as channel, prob_threshold, cell_expansion_um, and stain (H&E or H-DAB) for a brightfield slide without a Stain value"},
                 "on": {"type": "string", "enum": ["local", "server"], "description": "Where to run: this computer, or the server the slide is on (which stores the results with the slide). Default here when this computer has the model, else the server."}
             }}),
             detect,
@@ -881,6 +887,17 @@ pub struct DetLayer {
     pub classes: Vec<(String, [u8; 3], usize)>,
 }
 
+/// The runs behind the cells that belong to no catalog layer
+/// ([`patina_core::analysis::runs_behind`]).
+pub fn other_runs(dets: &Detections) -> Vec<(Option<&Value>, usize)> {
+    let sources = detection_sources(dets);
+    patina_core::analysis::runs_behind(dets, |d| {
+        !d.parent
+            .as_deref()
+            .is_some_and(|p| sources.iter().any(|s| s == p))
+    })
+}
+
 /// The slide's detections by source, for the layer list, each with its
 /// own class counts.
 pub fn detection_layers(dets: &Detections, classes: &[PathClass]) -> Vec<DetLayer> {
@@ -932,23 +949,25 @@ pub fn detection_layers(dets: &Detections, classes: &[PathClass]) -> Vec<DetLaye
     let rest = &counts[sources.len()];
     let n: usize = rest.values().sum();
     if n > 0 {
-        // The newest detection run that is not a catalog layer names them.
-        let model = dets
-            .runs
-            .iter()
-            .rev()
-            .filter(|r| r["catalogLayer"].is_null())
-            .find_map(|r| r["model"].as_str())
-            .map(str::to_owned);
-        let title = match (&model, sources.is_empty()) {
-            (Some(m), _) => m.clone(),
-            (None, true) => "Detections".to_owned(),
-            (None, false) => "Other detections".to_owned(),
+        // The runs whose cells these are name them.
+        let mut names: Vec<&str> = Vec::new();
+        for (run, _) in other_runs(dets) {
+            let name = run.and_then(patina_core::analysis::run_name);
+            let name = name.unwrap_or("cells added another way");
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        let found = names != ["cells added another way"];
+        let title = match (found, sources.is_empty()) {
+            (true, _) => names.join(" and "),
+            (false, true) => "Detections".to_owned(),
+            (false, false) => "Other detections".to_owned(),
         };
         out.push(DetLayer {
             tag: String::new(),
             title,
-            maker: if model.is_some() {
+            maker: if found {
                 "Cell detection".into()
             } else {
                 String::new()
@@ -1737,6 +1756,8 @@ pub struct DetectDraft {
     pub cellprob_threshold: f64,
     pub flow_threshold: f64,
     pub whole_slide: bool,
+    /// What a brightfield slide is stained with, once known or chosen.
+    pub stain: Option<Stain>,
     /// Run on the server the slide is on, not this computer.
     pub on_server: bool,
     /// Or on this cluster.
@@ -1768,6 +1789,7 @@ impl DetectDraft {
             cellprob_threshold: 0.0,
             flow_threshold: 0.4,
             whole_slide: false,
+            stain: None,
             on_server: false,
             cluster: None,
             selected: false,
@@ -1834,7 +1856,7 @@ pub fn dialog(
     local: &[Arc<dyn Detector>],
     server: Option<(&str, &[Arc<dyn Detector>])>,
     (clusters, selected): (&[ClusterChoice], usize),
-    channels: &[String],
+    (channels, brightfield): (&[String], bool),
     region: Result<String, String>,
 ) -> (Option<DetectDraft>, Option<Edit>) {
     let mut open = !crate::dialog::escape(ctx);
@@ -1927,6 +1949,11 @@ pub fn dialog(
                 }
                 return;
             }
+            // The stains are only separated to measure the cells.
+            let asks_stain = |d: &DetectDraft| {
+                let x = detectors.iter().find(|x| x.id() == d.detector);
+                brightfield && x.is_some_and(|x| x.params()["properties"]["stain"].is_object())
+            };
             egui::Grid::new("detect-grid")
                 .num_columns(2)
                 .show(ui, |ui| {
@@ -1960,6 +1987,10 @@ pub fn dialog(
                     } else {
                         stardist_rows(ui, &mut d, current, channels);
                     }
+                    if asks_stain(&d) {
+                        stain_combo(ui, &mut d.stain);
+                        ui.end_row();
+                    }
                 });
             ui.separator();
             let many = there.is_some() && selected > 1;
@@ -1988,6 +2019,7 @@ pub fn dialog(
                     false
                 }
             };
+            let ok = ok && (many || d.stain.is_some() || !asks_stain(&d));
             ui.add_space(4.0);
             let mut go = false;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2026,6 +2058,10 @@ pub fn dialog(
                 if wants_channel && !channels.is_empty() {
                     params["channel"] = json!(d.channel);
                 }
+                // Each of many slides goes by its own Stain value.
+                if let Some(s) = d.stain.filter(|_| asks_stain(&d) && !many) {
+                    params["stain"] = json!(s.id());
+                }
                 let mut args = json!({ "detector": d.detector, "params": params });
                 if d.whole_slide {
                     args["whole_slide"] = json!(true);
@@ -2052,6 +2088,24 @@ pub fn dialog(
     } else {
         (Some(d), None)
     }
+}
+
+/// The stain of a brightfield slide, which decides the colours to separate
+/// when its cells are measured.
+pub fn stain_combo(ui: &mut egui::Ui, value: &mut Option<Stain>) {
+    let label = ui.label("Stain");
+    egui::ComboBox::from_id_salt("stain")
+        .selected_text(value.map_or("Choose…", Stain::label))
+        .show_ui(ui, |ui| {
+            for s in Stain::ALL {
+                ui.selectable_value(value, Some(s), s.label());
+            }
+        })
+        .response
+        .labelled_by(label.id)
+        .on_hover_text(
+            "Which colours to measure in each cell. A Stain value on the slide fills this in",
+        );
 }
 
 fn channel_combo(ui: &mut egui::Ui, id: &str, label: &str, value: &mut usize, channels: &[String]) {
@@ -2087,10 +2141,13 @@ fn stardist_rows(
     )
     .labelled_by(l.id);
     ui.end_row();
-    let l = ui.label("Probability threshold");
-    ui.add(egui::Slider::new(&mut d.prob_threshold, 0.05..=0.95))
-        .labelled_by(l.id);
-    ui.end_row();
+    // Only for a detector that has one: finding by threshold does not.
+    if current.is_some_and(|x| x.params()["properties"]["prob_threshold"].is_object()) {
+        let l = ui.label("Probability threshold");
+        ui.add(egui::Slider::new(&mut d.prob_threshold, 0.05..=0.95))
+            .labelled_by(l.id);
+        ui.end_row();
+    }
     let l = ui.label("Cell expansion (µm)");
     ui.add(
         egui::DragValue::new(&mut d.cell_expansion_um)
@@ -2419,5 +2476,21 @@ mod tests {
         assert_eq!(l[1].count, 3);
         let names: Vec<&str> = l[1].classes.iter().map(|c| c.0.as_str()).collect();
         assert_eq!(names, ["Tumor", ""], "unclassified last");
+        // Cells found in the same place by a threshold later are not the
+        // model's.
+        let run = json!({"detector": "nuclei-threshold", "name": "Nuclei by threshold", "threshold": 0.15, "threshold_of": "haematoxylin optical density", "min_area_um2": 10.0});
+        let again = patina_core::DetectorOutput {
+            columns: Vec::new(),
+            rows: vec![cell(None, None), cell(None, None)],
+            run,
+        };
+        let everywhere = Region::rect(-1.0, -1.0, 2.0, 2.0);
+        patina_core::analysis::merge_detections(&mut d, &everywhere, again);
+        let l = detection_layers(&d, &PathClass::defaults());
+        let last = l.last().unwrap();
+        assert_eq!(last.title, "Nuclei by threshold", "{l:?}");
+        let all = crate::layer_info::records(None, Some(&d), &PathClass::defaults());
+        let how = all.last().unwrap()["method"].as_str().unwrap_or_default();
+        assert!(how.contains("above 0.15"), "{all:?}");
     }
 }

@@ -24,7 +24,8 @@ use patina_core::detection::Ring;
 use patina_core::{Channels, Progress, TileSource};
 
 use crate::image::{Bands, Image, read_region};
-use crate::measure::{deconvolve_he, rasterize};
+use crate::measure::{deconvolve, rasterize};
+use patina_core::stain::Stain;
 
 /// Where in a cell to measure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -117,6 +118,8 @@ pub struct MeasureParams {
     pub channels: Option<Vec<usize>>,
     /// Membrane thickness in µm (at least one pixel).
     pub membrane_um: f64,
+    /// What a brightfield slide is stained with.
+    pub stain: Stain,
     pub threads: usize,
 }
 
@@ -128,6 +131,7 @@ impl Default for MeasureParams {
             stats: vec![Stat::Mean],
             channels: None,
             membrane_um: 1.0,
+            stain: Stain::default(),
             threads: std::thread::available_parallelism().map_or(4, |n| n.get()),
         }
     }
@@ -177,6 +181,7 @@ impl MeasureParams {
             }
             p.membrane_um = v;
         }
+        p.stain = Stain::from_params(args)?.unwrap_or_default();
         Ok(p)
     }
 }
@@ -222,7 +227,7 @@ pub fn measure(
     };
     let rgb = info.channels.is_rgb();
     let all_names: Vec<String> = if rgb {
-        vec!["Hematoxylin OD".into(), "Eosin OD".into()]
+        params.stain.channels()
     } else {
         channel_names.to_vec()
     };
@@ -364,7 +369,7 @@ fn measure_block(
     let img = if rgb {
         let raw =
             read_region(source, x0, y0, w, h, ds, Bands::All, 255.0).map_err(|e| e.to_string())?;
-        deconvolve_he(&raw)
+        deconvolve(&raw, params.stain)
     } else {
         // Bands::Some returns the requested channels in order.
         read_region(source, x0, y0, w, h, ds, Bands::Some(bands), f32::NAN)
