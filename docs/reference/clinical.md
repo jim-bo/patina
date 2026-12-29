@@ -158,6 +158,10 @@ app. A filter set in one stays on in the other and in the project's images
   show only those patients. Green is the patients who fit, grey is all of them.
   A field's own chart leaves out the filter on that field, so its other bars
   keep their counts.
+  **Primary site** and **Sample site** are charted by organ, so "Upper lobe, lung"
+  and "Lung, NOS" are one bar, and two names of one ICD-O-3 diagnosis are one
+  bar too ([shared terms](catalog.md#shared-filter-terms)). The Patients tab and a
+  patient's page have the study's own words.
 - **Overall survival** appears when the project has both **Vital status** and
   **Survival or follow-up time**. It is a Kaplan-Meier estimate, with how many
   patients are still followed under it. Compare the values of a field (at most

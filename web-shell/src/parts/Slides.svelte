@@ -2,7 +2,7 @@
   // The project's images, scans and slides alike, by patient: a strip along
   // the bottom, or a list.
   import { route } from "../lib/router.svelte.js";
-  import { ui, act } from "../lib/shell.svelte.js";
+  import { ui, act, tasks } from "../lib/shell.svelte.js";
   import { images, nameOf, SLIDE } from "../lib/images.svelte.js";
   import { open } from "../lib/flip.svelte.js";
   import { newFrom, newWords } from "../lib/news.svelte.js";
@@ -32,7 +32,7 @@
   <li class={{ now: isNow(i) }} draggable={i.kind === "slide"} ondragstart={(e) => e.dataTransfer.setData(SLIDE, i.key)}>
     <button aria-current={isNow(i) ? "true" : undefined} title={nameOf(i)} onclick={() => { open(i); done(); }}>
       <Picture image={i} /><span><strong>{nameOf(i)}</strong>{#if i.kind === "scan"}<small>{[i.label === i.name ? null : i.label, i.detail].filter(Boolean).join(" · ")}</small>{:else if i.label !== "Slide" || i.tags?.length}<small>{i.label === "Slide" ? i.tags.join(", ") : i.label}</small>{/if}{#if i.kind === "slide" && !isNow(i) && newFrom(route.project, i.id).length}<small class="new">{newWords(newFrom(route.project, i.id))}</small>{/if}</span></button>
-    {#if compare && i.kind === "slide" && i.key !== route.slide && route.slide && !route.scan}<button class="quiet" onclick={() => { act("compare.open", { slide: i.id }); ui.task = "compare"; done(); }}>Compare</button>{/if}
+    {#if compare && tasks().some(([id]) => id === "compare") && i.kind === "slide" && i.key !== route.slide && route.slide && !route.scan}<button class="quiet" onclick={() => { act("compare.open", { slide: i.id }); ui.task = "compare"; done(); }}>Compare</button>{/if}
   </li>
 {/snippet}
 <ul class={strip ? "strip" : "slides"} bind:this={list} bind:clientWidth={width}>

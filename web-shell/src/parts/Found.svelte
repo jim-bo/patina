@@ -18,7 +18,7 @@
     <summary>How the cells were found</summary>
     {#each layers as l (l.id)}
       <p class="facts"><strong>{l.title}</strong>, {l.count.toLocaleString()} cells. {l.description ?? ""}</p>
-      {#if l.method}<p class="facts">{l.method}</p>{/if}
+      {#each l.method?.split("\n") ?? [] as line, i (i)}<p class="facts">{line}</p>{/each}
       {#each l.classified_by?.split("\n") ?? [] as line (line)}<p class="facts">Classified by {line}</p>{/each}
       {#if l.citation}<p class="facts">{l.citation}</p>{/if}
     {/each}

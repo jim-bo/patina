@@ -459,6 +459,11 @@ fn rgba(c: [u8; 3], a: f32) -> [u8; 4] {
     [c[0], c[1], c[2], (a * 255.0) as u8]
 }
 
+fn middle(ring: &[[f32; 2]]) -> [f32; 2] {
+    let n = ring.len().max(1) as f32;
+    [0, 1].map(|k| ring.iter().map(|p| p[k]).sum::<f32>() / n)
+}
+
 /// The segments and fill triangles of the detections whose centroid lies in
 /// square `k` (each detection belongs to one square).
 #[allow(clippy::too_many_arguments)]
@@ -474,6 +479,7 @@ fn chunk_geometry(
     let (x0, y0) = (k.0 as f32 * CHUNK, k.1 as f32 * CHUNK);
     let (x1, y1) = (x0 + CHUNK, y0 + CHUNK);
     let measured = dets.colored_by().is_some();
+    let together = dets.colored_by().is_some_and(|(by, _)| !by.with.is_empty());
     let mut segs = Vec::new();
     let mut fills = Vec::new();
     for i in dets.in_rect([x0, y0, x1, y1]) {
@@ -505,9 +511,25 @@ fn chunk_geometry(
                 }
             }
         };
-        if fill {
-            let col = rgba(rgb, filled);
-            let ring = d.outline();
+        // Several genes at once: the cell in their colour with its nucleus
+        // brighter, so that cells side by side are told apart.
+        let mut coats = [Some((d.outline(), rgba(rgb, filled))), None];
+        if together {
+            let bright = rgb.map(|v| (f32::from(v) * 1.15 + 18.0).min(255.0) as u8);
+            coats[0] = Some((
+                d.outline(),
+                rgba(rgb.map(|v| (f32::from(v) * 0.82) as u8), filled),
+            ));
+            if d.is_cell() && d.nucleus.len() >= 3 {
+                coats[1] = Some((&d.nucleus, rgba(bright, filled)));
+            }
+        }
+        for (ring, col) in coats.into_iter().flatten().filter(|_| fill) {
+            let c = if std::ptr::eq(ring, d.outline()) {
+                c
+            } else {
+                middle(ring)
+            };
             let n = ring.len();
             let bent = bent_fill(ring, c);
             for k in bent.iter().flatten().flatten() {
@@ -544,7 +566,9 @@ fn chunk_geometry(
                 segs.push(Segment { a, b, colour: col });
             }
         };
-        if d.is_cell() {
+        if together && fill {
+            ring(d.outline(), [8, 10, 20, 230]);
+        } else if d.is_cell() {
             ring(&d.cell, rgba(rgb, 0.9));
             ring(&d.nucleus, rgba(rgb, 0.5));
         } else {

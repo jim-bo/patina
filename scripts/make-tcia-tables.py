@@ -170,6 +170,9 @@ def main():
             row = rule(f["path"])
             if row:
                 case, slide, dataset, stain = row
+                # The files name the marker alone.
+                if stain != "H&E":
+                    stain = f"IHC: {stain}"
                 rows.append([f["path"][1:], case, slide, f["size"], f["package"], f["md5"], dataset, stain])
         for r in rows:
             if r[3] in ("", "0"):
