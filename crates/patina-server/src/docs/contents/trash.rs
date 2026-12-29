@@ -1,6 +1,6 @@
 //! Putting things back from a project's trash.
 
-use patina_core::project::Restored;
+use patina_core::project::{Restored, TrashedPrediction};
 use serde::de::DeserializeOwned;
 
 use super::*;
@@ -31,6 +31,10 @@ impl Project {
                 "slide" => self.slide_back(&mut t, &mut e, payload, &mut out).await?,
                 "dataset" => self.dataset_back(&mut t, &e, &payload, &mut out).await?,
                 "tag" => self.tag_back(&mut t, &e, &payload, &mut out).await?,
+                TrashedPrediction::KIND => {
+                    self.prediction_back(&mut t, &mut e, payload, &mut out)
+                        .await?;
+                }
                 other => {
                     return Err(PatinaError::Unsupported(format!(
                         "putting back a {other:?}"
@@ -124,6 +128,65 @@ impl Project {
         self.those_here(t, e, payload, out, |s| add_id(&mut s.tags, &id))
             .await?;
         out.id = id;
+        Ok(())
+    }
+
+    /// Keep a prediction layer that is taken off slide `s`. Sets of cells
+    /// don't come here: they are saved and dropped as they change places with
+    /// the slide's own.
+    pub(super) async fn trash_prediction(
+        &self,
+        t: &mut Tx<'_>,
+        s: &SlideDoc,
+        p: Prediction,
+    ) -> Result<()> {
+        let kept = TrashedPrediction::of(&s.id, &p.summary);
+        let id = kept.entry_id();
+        // Removed before and saved again as it was.
+        if let Some(old) = t.get::<TrashDoc>(&self.key(&id)).await? {
+            t.drop_text(old.payload);
+            for p in old.predictions.into_values() {
+                t.drop_file(p.file);
+            }
+        }
+        let name = format!("{} on {}", p.summary.name, s.name);
+        let payload = serde_json::to_value(&kept).map_err(failed)?;
+        let entry = self
+            .trash_doc(t, TrashedPrediction::KIND, &name, payload)
+            .await?;
+        t.put(&TrashDoc {
+            id,
+            predictions: BTreeMap::from([(kept.layer, p)]),
+            ..entry
+        })
+    }
+
+    async fn prediction_back(
+        &self,
+        t: &mut Tx<'_>,
+        e: &mut TrashDoc,
+        payload: Value,
+        out: &mut Restored,
+    ) -> Result<()> {
+        let kept: TrashedPrediction =
+            serde_json::from_value(payload).map_err(|x| e.unreadable(x))?;
+        let Some(mut s) = t.get::<SlideDoc>(&self.key(&kept.slide)).await? else {
+            return Err(failed(format!(
+                "the slide of \"{}\" is not here any more: put the slide back first",
+                e.name
+            )));
+        };
+        if let Some(now) = s.predictions.get(&kept.layer) {
+            return Err(failed(format!(
+                "the slide has a prediction layer \"{}\" in its place now: remove that one first",
+                now.summary.name
+            )));
+        }
+        let layer = e.predictions.remove(&kept.layer);
+        let layer = layer.ok_or_else(|| e.unreadable("it has no layer"))?;
+        s.predictions.insert(kept.layer, layer);
+        t.put(&s)?;
+        out.id = kept.slide;
         Ok(())
     }
 

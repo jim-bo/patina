@@ -921,15 +921,7 @@ const READER_KEYS: [&str; 6] = [
 /// The chip that says where a slide stands with PHI: text, fill and text
 /// colour. None while it has not been checked.
 fn phi_badge(slide: &Slide) -> Option<(&'static str, Color32, Color32)> {
-    let text = match PhiStanding::of(slide, None) {
-        PhiStanding::ContainsPhi => "PHI",
-        PhiStanding::Original => "original",
-        PhiStanding::Flagged => "PHI?",
-        PhiStanding::BlackoutsUnchecked => "check blackouts",
-        PhiStanding::Deidentified => "de-identified",
-        PhiStanding::NothingFound => "checked",
-        PhiStanding::NotChecked | PhiStanding::PublicSource => return None,
-    };
+    let text = PhiStanding::of(slide, None).chip()?;
     let quiet = matches!(text, "de-identified" | "checked");
     Some(if text == "PHI" {
         // Not the colour of the copy beside it, which waits for a check.

@@ -224,17 +224,20 @@ mod tests {
     fn ends_as_soon_as_the_work_does() {
         // Long enough for the printing thread to have gone to sleep.
         let nap = || std::thread::sleep(Duration::from_millis(100));
-        let started = Instant::now();
-        said(&Progress::new(), nap);
+        // From the end of the work, so that a slow start doesn't count.
+        let soon = |over: Instant| assert!(over.elapsed() < Duration::from_secs(1));
+        soon(said(&Progress::new(), || {
+            nap();
+            Instant::now()
+        }));
         let broken = std::panic::catch_unwind(|| {
             said(&Progress::new(), || {
                 nap();
                 // Unwinds without printing a backtrace, which on a slow
-                // machine takes most of the second allowed below.
-                std::panic::resume_unwind(Box::new("the work broke"))
+                // machine takes most of the second allowed above.
+                std::panic::resume_unwind(Box::new(Instant::now()))
             })
         });
-        assert!(broken.is_err());
-        assert!(started.elapsed() < Duration::from_secs(1));
+        soon(*broken.unwrap_err().downcast().unwrap());
     }
 }

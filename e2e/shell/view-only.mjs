@@ -31,6 +31,7 @@ import { Readable } from "node:stream";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { dicom } from "../../deploy/cloudflare/test/fixtures/dicom.js";
+import { freePort } from "../port.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -55,7 +56,7 @@ writeFileSync(join(data, "server.toml"), "[slides]\npublic_tiles = true\n");
 const PASSWORD = "admin-password";
 const run = (args, env = {}) => execFileSync(bin, ["--data", data, ...args], { env: { ...process.env, ...env }, stdio: "inherit" });
 run(["user", "add", "ada", "--name", "Ada", "--admin"], { PATINA_PASSWORD: PASSWORD });
-const port = 7800 + Math.floor(Math.random() * 400);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(bin, ["--data", data, "--addr", `127.0.0.1:${port}`, "--name", "Examples"], {
   stdio: ["ignore", "pipe", "inherit"],
@@ -230,7 +231,7 @@ const release = () => {
   held.channels.clear();
   held.waiting.splice(0).forEach((go) => go());
 };
-const sitePort = port + 400;
+const sitePort = await freePort();
 const siteOrigin = `http://127.0.0.1:${sitePort}`;
 const http = createServer(async (req, res) => {
   try {
@@ -263,7 +264,7 @@ process.on("exit", () => http.close());
 // with a provider; the test signs in with a password, straight at the
 // server, and hands the browser its cookie.
 const SECRET = "e2e-".padEnd(40, "x");
-const accountsPort = port + 800;
+const accountsPort = await freePort();
 // As of someone who signs in with an e-mail address.
 const LONG_NAME = "jo.withquitealongname@pathologydepartment.example.org";
 async function startAccounts() {

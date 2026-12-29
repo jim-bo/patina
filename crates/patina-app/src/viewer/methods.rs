@@ -471,6 +471,7 @@ impl State {
         let mut layers = Vec::new();
         for l in &out.layers {
             let mut layer = PredictionLayer::from_json(&l.json, None)?;
+            layer.check_new()?;
             layer.provenance.created_by.clone_from(&r.by);
             layer.provenance.created_at.clone_from(&at);
             layers.push(layer);

@@ -167,3 +167,39 @@ fn each_profile_keeps_its_own_port() {
     std::fs::write(open.join(local::PORT_FILE), "7390\n").unwrap();
     assert_eq!(local::addr_for(&open).port(), 7390);
 }
+
+/// Two starts at once: the one that lost the port ends straight away, while
+/// the winner is still opening its data and answers nobody yet.
+#[cfg(unix)]
+#[test]
+fn a_start_that_lost_waits_for_the_winner_to_answer() {
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap();
+    // `false serve` ends at once, as `patina serve` does on a taken port.
+    let start = |addr| {
+        let wait = Duration::from_secs(20);
+        let exe = std::path::Path::new("false");
+        patina_server::local::start_background(exe, dir.path(), addr, &[], wait)
+    };
+    let winner = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = winner.local_addr().unwrap();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(4));
+        for c in winner.incoming().flatten() {
+            let mut c = c;
+            let _ = c.read(&mut [0; 4096]);
+            let _ = c.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}");
+        }
+    });
+    start(addr).unwrap();
+
+    // Nobody has the port: it says so at once.
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = free.local_addr().unwrap();
+    drop(free);
+    let from = Instant::now();
+    assert!(start(addr).is_err());
+    assert!(from.elapsed() < Duration::from_secs(10), "it waited");
+}

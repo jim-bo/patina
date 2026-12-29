@@ -166,15 +166,22 @@ pub fn start_background(
         .spawn()
         .map_err(|e| format!("could not start {}: {e}", exe.display()))?;
     let deadline = Instant::now() + wait;
+    let mut ended = None;
     loop {
         match probe(data, addr) {
             Probe::Running => return Ok(()),
             Probe::Other(m) => return Err(m),
             Probe::Nothing => {}
         }
-        if let Ok(Some(status)) = child.try_wait() {
-            // Lost a race to another start? Then that one answers now.
-            std::thread::sleep(Duration::from_millis(300));
+        if ended.is_none() {
+            ended = child.try_wait().ok().flatten();
+        }
+        // Lost a race to another start? Then that one has the port, and
+        // answers in a moment.
+        if let Some(status) = ended
+            && (!in_use(addr) || Instant::now() > deadline)
+        {
+            // It may have come and answered since the look above.
             if probe(data, addr) == Probe::Running {
                 return Ok(());
             }
@@ -192,6 +199,11 @@ pub fn start_background(
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// Whether a program listens at `addr`, answering or not.
+fn in_use(addr: SocketAddr) -> bool {
+    std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok()
 }
 
 /// Our server at `addr`, started with `exe` if nothing answers there.

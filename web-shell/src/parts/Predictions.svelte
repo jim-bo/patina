@@ -63,6 +63,14 @@
     return [prov.method, prov.version, prov.created_by].filter(Boolean).join(" · ");
   }
 
+  // Most often the coordinates are at another level, or in µm.
+  function outsideWords(p, what) {
+    const n = p.outside_count ?? 0;
+    if (!n) return "";
+    if (p.outside === "wholly") return n === 1 ? `Its ${what} lies outside the slide` : `All ${n.toLocaleString()} ${what}s lie outside the slide`;
+    return n === 1 ? `1 ${what} lies outside the slide` : `${n.toLocaleString()} ${what}s lie outside the slide`;
+  }
+
   function fmtNum(x) {
     if (x == null || Number.isNaN(x)) return "—";
     return Math.abs(x) >= 100 ? Math.round(x).toLocaleString() : Number(x).toFixed(2);
@@ -83,6 +91,9 @@
           <small class="pred-count">{(p.shown ?? p.count) < p.count ? `${p.shown.toLocaleString()} of ` : ""}{(p.count ?? 0).toLocaleString()} {what}{p.count === 1 ? "" : "s"}</small>
         </div>
 
+        {#if p.outside_count}
+          <p class="pred-outside" role="note">{outsideWords(p, what)}. Its coordinates should be pixels at full resolution, counted from the slide's top left corner.</p>
+        {/if}
         {#if !p.provenance?.reviewed}
           <p class="pred-badge" role="note">Unreviewed model output</p>
         {/if}
@@ -241,6 +252,11 @@
   .pred-count {
     color: var(--soft, var(--muted));
     white-space: nowrap;
+  }
+  .pred-outside {
+    margin: 0;
+    font-size: 12px;
+    color: #e6b85c;
   }
   .pred-badge {
     margin: 0;

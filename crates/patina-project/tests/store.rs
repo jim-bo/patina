@@ -760,11 +760,54 @@ fn prediction_layers_roundtrip_and_survive_reopen() {
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].id, "tumour-map");
 
+    // It went to the trash, and comes back from there as it was.
+    let trash = block_on(store.list_trash(&p)).unwrap();
+    assert_eq!(trash.len(), 1);
+    assert_eq!(trash[0].kind, "prediction");
+    assert!(
+        trash[0].name.starts_with("Mitoses on "),
+        "{}",
+        trash[0].name
+    );
+    let back = block_on(store.restore(&p, &trash[0].id)).unwrap();
+    assert_eq!((back.kind.as_str(), &back.id), ("prediction", &s));
+    let list = block_on(store.list_predictions(&p, &s)).unwrap();
+    assert_eq!(list, [pts_layer.summary(), map_layer.summary()]);
+    let raw = block_on(store.load_prediction(&p, &s, "mitoses")).unwrap();
+    assert_eq!(raw, Some(pts_layer.encode()));
+    assert!(block_on(store.list_trash(&p)).unwrap().is_empty());
+
+    // Undo saves it again: the trash lets go of it. Another in its place
+    // stays, and the one in the trash waits.
+    let save = |layer: &PredictionLayer| {
+        block_on(store.save_prediction(&p, &s, "mitoses", Some(layer.encode()))).unwrap();
+    };
+    let remove = || block_on(store.save_prediction(&p, &s, "mitoses", None)).unwrap();
+    remove();
+    save(&pts_layer);
+    assert!(block_on(store.list_trash(&p)).unwrap().is_empty());
+    remove();
+    let mut other = pts_layer.clone();
+    other.name = "Another".into();
+    save(&other);
+    let trash = block_on(store.list_trash(&p)).unwrap();
+    let e = block_on(store.restore(&p, &trash[0].id)).unwrap_err();
+    assert!(e.to_string().contains("Another"), "{e}");
+    remove();
+    for e in block_on(store.list_trash(&p)).unwrap() {
+        if e.name.starts_with("Another") {
+            continue;
+        }
+        block_on(store.restore(&p, &e.id)).unwrap();
+    }
+    remove();
+
     // A removed slide takes its layers along, and brings them back.
     block_on(store.remove_slides(&p, std::slice::from_ref(&s))).unwrap();
     assert!(block_on(store.load_prediction(&p, &s, "tumour-map")).is_err());
     let trash = block_on(store.list_trash(&p)).unwrap();
-    block_on(store.restore(&p, &trash[0].id)).unwrap();
+    let slide = trash.iter().find(|e| e.kind == "slide").unwrap();
+    block_on(store.restore(&p, &slide.id)).unwrap();
     let back = block_on(store.list_slides(&p)).unwrap();
     let list = block_on(store.list_predictions(&p, &back[0].id)).unwrap();
     assert_eq!(list, [map_layer.summary()]);

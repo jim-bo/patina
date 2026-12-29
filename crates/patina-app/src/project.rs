@@ -467,6 +467,7 @@ impl Session {
         let kind = |k: &str| match k {
             "slide" => "Slide",
             "dataset" => "Dataset",
+            "prediction" => "Prediction layer",
             "tag" => "Tag",
             "project" => "Project",
             "annotations" => "Annotations",

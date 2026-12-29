@@ -15,6 +15,7 @@ import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "../port.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const bin = process.argv[2] || "target/debug/patina-server";
@@ -46,7 +47,7 @@ async function start(toml = "") {
   await run("group", "member", "lab", "ben", "--owner");
   await run("group", "member", "clinic", "cleo");
   await run("group", "member", "clinic", "ann");
-  const port = 8300 + Math.floor(Math.random() * 1000);
+  const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const server = spawn(bin, ["--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--name", "E2E Lab"], { stdio: ["ignore", "pipe", "inherit"] });
   servers.push(server);

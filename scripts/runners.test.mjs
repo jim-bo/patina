@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { APP_MACHINES, choose, GITHUB, NAMESPACE } from "./runners.mjs";
+// The browser tests' ports are checked in the same step.
+import "../e2e/port.test.mjs";
 
 const at = (day) => new Date(`${day}T12:00:00Z`);
 

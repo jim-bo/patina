@@ -2,11 +2,15 @@
 //! found, what people decided, and whether it is the original or the
 //! de-identified copy. Slide lists and figures say it in these words.
 
+use serde::{Deserialize, Serialize};
+
 use crate::project::{KEY_PHI_CHECK, SOURCE_PHI, Slide};
 use crate::{review, review_sheet, setup, work};
 
 /// Where a slide stands, from the most to the least worrying.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum PhiStanding {
     /// A person found PHI in it: this one is kept in.
     ContainsPhi,
@@ -71,6 +75,21 @@ impl PhiStanding {
             Self::Deidentified => "de-identified",
         }
     }
+
+    /// As the chip on a slide's picture says it. A slide nobody checked and
+    /// one from a public dataset have none. `web-shell/src/lib/phi.js` has the
+    /// same words for the browser.
+    pub fn chip(self) -> Option<&'static str> {
+        match self {
+            Self::ContainsPhi => Some("PHI"),
+            Self::Original => Some("original"),
+            Self::Flagged => Some("PHI?"),
+            Self::BlackoutsUnchecked => Some("check blackouts"),
+            Self::Deidentified => Some("de-identified"),
+            Self::NothingFound => Some("checked"),
+            Self::NotChecked | Self::PublicSource => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -109,6 +128,32 @@ mod tests {
         assert_eq!(of(&[CLEAN, made]), PhiStanding::Original);
         let found = said(review_sheet::KEY_OUTCOME, "contains_phi");
         assert_eq!(of(&[CLEAN, made, found]), PhiStanding::ContainsPhi);
+    }
+
+    #[test]
+    fn the_browser_has_the_same_chips() {
+        use PhiStanding as S;
+        let js = include_str!("../../../web-shell/src/lib/phi.js");
+        for s in [
+            S::ContainsPhi,
+            S::Original,
+            S::Flagged,
+            S::BlackoutsUnchecked,
+            S::NotChecked,
+            S::NothingFound,
+            S::PublicSource,
+            S::Deidentified,
+        ] {
+            let id = serde_json::to_value(s).unwrap();
+            let id = id.as_str().unwrap();
+            match s.chip() {
+                Some(chip) => {
+                    let line = format!("{id}: {{ chip: \"{chip}\"");
+                    assert!(js.contains(&line), "phi.js should have {line}");
+                }
+                None => assert!(!js.contains(&format!("{id}: {{")), "{id} has no chip"),
+            }
+        }
     }
 
     #[test]

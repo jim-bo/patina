@@ -11,6 +11,7 @@ use patina_core::prediction::{
     PredictionSummary, ScoredPoints, class_rgb, colormap_rgb, fingerprint, slugify_layer_id,
     validate_layer_id,
 };
+use patina_core::prediction_fit::{Outside, check_range};
 use patina_core::{Rect, Vec2, Viewport};
 use serde_json::Value;
 
@@ -34,6 +35,8 @@ pub struct PredictionEntry {
     pub stored: Option<String>,
     /// Worked out once, because a large layer takes a while.
     fingerprint: String,
+    /// What lies outside the slide, and how many tiles or points.
+    outside: Option<(Outside, usize)>,
     /// The lowest and highest value of each channel, or of the points' scores.
     ranges: Vec<[f32; 2]>,
     grid: Option<GridLayout>,
@@ -42,7 +45,8 @@ pub struct PredictionEntry {
 }
 
 impl PredictionEntry {
-    pub fn new(layer: PredictionLayer) -> Self {
+    /// `size` is the slide's, in level-0 pixels.
+    pub fn new(layer: PredictionLayer, size: Option<[f64; 2]>) -> Self {
         let (ranges, grid) = match &layer.data {
             PredictionData::Map(m) => (m.channel_ranges(), m.grid_layout()),
             PredictionData::Points(p) => (vec![p.score_range()], None),
@@ -51,6 +55,7 @@ impl PredictionEntry {
         };
         Self {
             fingerprint: layer.content_fingerprint(),
+            outside: size.and_then(|s| layer.outside(s)),
             ranges,
             grid,
             layer,
@@ -130,6 +135,20 @@ impl PredictionEntry {
             "fingerprint": self.fingerprint,
             "visible": self.visible,
             "top_index": self.top_index,
+            "outside": self.outside.map(|o| o.0),
+            "outside_count": self.outside.map_or(0, |o| o.1),
+        })
+    }
+
+    /// What to say about the part of it that nobody can see.
+    fn outside_words(&self) -> Option<String> {
+        let (how, n) = self.outside?;
+        let what = if self.is_map() { "tile" } else { "point" };
+        Some(match how {
+            Outside::Wholly if n == 1 => format!("Its {what} lies outside the slide"),
+            Outside::Wholly => format!("All {n} {what}s lie outside the slide"),
+            Outside::Partly if n == 1 => format!("1 {what} lies outside the slide"),
+            Outside::Partly => format!("{n} {what}s lie outside the slide"),
         })
     }
 }
@@ -143,6 +162,8 @@ pub struct PredictionState {
     /// The place whose score is shown while no pointer is on the slide: where
     /// a finger tapped, or the last "Top tile". In slide pixels.
     pub pinned: Option<[f32; 2]>,
+    /// The width and height of the slide in level-0 pixels.
+    pub size: Option<[f64; 2]>,
 }
 
 impl PredictionState {
@@ -166,11 +187,11 @@ impl PredictionState {
             let new = PredictionEntry {
                 visible: slot.visible,
                 made_way: slot.made_way,
-                ..PredictionEntry::new(layer)
+                ..PredictionEntry::new(layer, self.size)
             };
             Some(std::mem::replace(slot, new).layer)
         } else {
-            let new = PredictionEntry::new(layer);
+            let new = PredictionEntry::new(layer, self.size);
             // Two maps on top of each other have colours that neither has.
             if new.is_map() {
                 for e in self.entries.iter_mut().filter(|e| e.is_map() && e.visible) {
@@ -885,6 +906,13 @@ pub fn panel_section(
                     }
                 });
 
+                if let Some(words) = entry.outside_words() {
+                    ui.colored_label(tokens::WARNING, words).on_hover_text(
+                        "Coordinates are in pixels of the slide at its full resolution. \
+                         A layer made at another level or in µm lands elsewhere.",
+                    );
+                }
+
                 run_details(ui, id, &layer.provenance.run);
 
                 // Opacity slider.
@@ -1104,7 +1132,9 @@ pub fn apply_set(entry: &mut PredictionEntry, args: &Value) -> Result<(), String
             && arr.len() == 2
             && let (Some(a), Some(b)) = (arr[0].as_f64(), arr[1].as_f64())
         {
-            entry.layer.display.range = Some([a as f32, b as f32]);
+            let range = Some([a as f32, b as f32]);
+            check_range(range)?;
+            entry.layer.display.range = range;
         } else {
             return Err("range must be [min, max] or null".into());
         }
@@ -1220,7 +1250,7 @@ impl Extension for PredictionsCommands {
             .needs_slide()
             .hidden()
             .requires(Permission::Annotate)
-            .describe("Add or replace a prediction layer (PredictionMap or ScoredPoints) on the open slide without overwriting cell detections. Supports Undo and saves to the project."),
+            .describe("Add or replace a prediction layer (PredictionMap or ScoredPoints) on the open slide without overwriting cell detections. Refused when it can't be shown: a tile without a width or height, an opacity outside 0 to 1, a range whose min is more than its max. The answer, like predictions.list, says in outside (partly or wholly) and outside_count what lies outside the slide, which usually means coordinates at another level or in µm. Supports Undo and saves to the project."),
         );
 
         r.add(
@@ -1243,7 +1273,7 @@ impl Extension for PredictionsCommands {
             .needs_slide()
             .hidden()
             .requires(Permission::Annotate)
-            .describe("Remove a prediction layer from the open slide (with Undo)."),
+            .describe("Remove a prediction layer from the open slide. In a project it goes to the trash: Undo puts it back, and so does project.restore later, still saying who saved it."),
         );
 
         r.add(

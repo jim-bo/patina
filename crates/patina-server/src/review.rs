@@ -165,6 +165,7 @@ pub(crate) async fn get_status(
 }
 
 #[derive(Deserialize, Default, utoipa::ToSchema)]
+#[schema(as = ReviewStart)]
 pub(crate) struct StartBody {
     tag: Option<String>,
     #[serde(default)]
@@ -548,7 +549,7 @@ pub(crate) async fn get_values(
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
-pub(crate) struct AnswerBody {
+pub(crate) struct ItemAnswer {
     slide: String,
     /// The item's key, as the sheet lists it.
     key: String,
@@ -563,7 +564,7 @@ pub(crate) struct AnswerBody {
     tag = "review",
     summary = "Answer (or clear) one item on a decision sheet",
     params(("p" = String, Path, description = "Project id")),
-    request_body = AnswerBody,
+    request_body = ItemAnswer,
     responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
 pub(crate) async fn answer(
@@ -571,7 +572,7 @@ pub(crate) async fn answer(
     c: Caller,
     headers: axum::http::HeaderMap,
     UrlPath(p): UrlPath<String>,
-    Json(b): Json<AnswerBody>,
+    Json(b): Json<ItemAnswer>,
 ) -> ApiResult<Json<Value>> {
     person_only(&headers, "answering a PHI review")?;
     let a = match b.answer.as_deref() {
@@ -1120,7 +1121,11 @@ pub(crate) async fn make_copy(
 ) -> ApiResult<Json<Value>> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     let s = any_slide(&h, &b.slide).await?;
-    let dir = st.config().shared_dir().join("deidentified").join(&p);
+    let dir = st
+        .config()
+        .shared_dir()
+        .join(patina_phi::inventory::COPIES)
+        .join(&p);
     let made = patina_phi::deid::make_copy(&*h.store, &p_id(&h), &s.id, &dir, &c.user.login)
         .await
         .map_err(|e| ApiError::bad(e.to_string()))?;

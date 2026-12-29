@@ -326,7 +326,8 @@ fn lone_slides_go_into_the_library_and_projects_live_there() {
     );
     // Adding it again by path is the same slide.
     let added = run(&mut h, "project.add-slides", json!({ "paths": [dir] }));
-    assert_eq!(added["added"], 1, "{added}");
+    assert_eq!(added["added"], 0, "{added}");
+    assert_eq!(added["existing"], 1, "{added}");
     assert!(
         added.get("came_with").is_none(),
         "already in the project: {added}"

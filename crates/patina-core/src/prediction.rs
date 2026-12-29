@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::Detections;
+use crate::prediction_fit::{LayerReach, Outside};
 
 /// Compact binary format header magic (`PPRD`) and version.
 const MAGIC: &[u8; 4] = b"PPRD";
@@ -506,6 +507,14 @@ pub struct PredictionSummary {
     /// or who saved it. See [`PredictionLayer::content_fingerprint`].
     #[serde(default)]
     pub content: String,
+    /// How far its tiles or points reach. Layers saved before 2026-12-29
+    /// don't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<LayerReach>,
+    /// Set when some or all of it lies outside the slide, where nobody can
+    /// see it. The server works it out when it answers; it is not stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outside: Option<Outside>,
 }
 
 /// Validate a prediction layer id: 1..=128 ASCII chars from `[A-Za-z0-9._:-]`,
@@ -619,6 +628,8 @@ struct WireHeader {
     point_class_colors: Vec<(String, [u8; 3])>,
     #[serde(default)]
     score_range: [f32; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reach: Option<LayerReach>,
 }
 
 impl WireHeader {
@@ -629,6 +640,7 @@ impl WireHeader {
         self.display = PredictionDisplay::default();
         self.channel_ranges.clear();
         self.score_range = [0.0, 1.0];
+        self.reach = None;
         let mut h = Fnv::default();
         h.add(&serde_json::to_vec(&self).map_err(io::Error::other)?);
         Ok(h)
@@ -651,6 +663,8 @@ impl WireHeader {
             },
             fingerprint,
             content,
+            reach: self.reach,
+            outside: None,
         }
     }
 }
@@ -768,6 +782,7 @@ impl PredictionLayer {
             point_classes: Vec::new(),
             point_class_colors: Vec::new(),
             score_range: [0.0, 1.0],
+            reach: LayerReach::of(&self.data),
         };
         let mut indices = Vec::new();
         match &self.data {

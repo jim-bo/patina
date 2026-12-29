@@ -1617,13 +1617,7 @@ impl ProjectStore for LocalStore {
         let w = self.within(project)?;
         let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
         match data {
-            None => self.with(|c| {
-                c.execute(
-                    "DELETE FROM prediction_layer WHERE slide_id = ?1 AND layer_id = ?2",
-                    params![id, layer_id],
-                )
-                .map(|_| ())
-            }),
+            None => self.drop_prediction(w, id, layer_id),
             Some(d) => {
                 let summary = patina_core::PredictionLayer::decode_summary(&d)
                     .and_then(|s| serde_json::to_string(&s).map_err(|e| e.to_string()))
@@ -1636,8 +1630,8 @@ impl ProjectStore for LocalStore {
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
                          ON CONFLICT (slide_id, layer_id) DO UPDATE SET summary = excluded.summary, data = excluded.data, updated_at = excluded.updated_at",
                         params![id, layer_id, summary, d, by, ts],
-                    )
-                    .map(|_| ())
+                    )?;
+                    Self::prediction_is_back(c, id, &summary)
                 })
             }
         }
@@ -1708,6 +1702,7 @@ impl ProjectStore for LocalStore {
                     .and_then(|id| flags.remove(&id));
                 match f {
                     Some((phi, by, at)) => PhiStatus {
+                        standing: None,
                         slide: s.id,
                         name: s.name,
                         phi,
@@ -1715,6 +1710,7 @@ impl ProjectStore for LocalStore {
                         set_at: Some(at),
                     },
                     None => PhiStatus {
+                        standing: None,
                         slide: s.id,
                         name: s.name,
                         phi: "unknown".into(),

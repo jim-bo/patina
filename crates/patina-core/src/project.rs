@@ -868,13 +868,61 @@ pub struct DisplaySettings {
 pub struct TrashEntry {
     pub id: String,
     /// `slide`, `dataset` or `tag`; in the library also `project`. Or
-    /// `annotations`: a second set for a slide that has another now.
+    /// `annotations`: a second set for a slide that has another now. Or
+    /// `prediction`: a layer ([`TrashedPrediction`]).
     pub kind: String,
     pub name: String,
     /// What was removed, including a slide's annotations as GeoJSON.
     pub payload: serde_json::Value,
     pub deleted_by: String,
     pub deleted_at: String,
+}
+
+/// What a store's trash keeps of a removed prediction layer, beside the layer
+/// itself ([`TrashEntry::payload`]).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TrashedPrediction {
+    pub slide: SlideId,
+    /// The layer's id.
+    pub layer: String,
+    /// [`crate::PredictionLayer::content_fingerprint`] of it.
+    pub content: String,
+    /// Who saved it, and when.
+    pub created_by: String,
+    pub created_at: String,
+    #[serde(default, skip_serializing_if = "SlideFiles::is_empty")]
+    pub files: SlideFiles,
+}
+
+impl TrashedPrediction {
+    /// The kind of its entry in the trash.
+    pub const KIND: &'static str = "prediction";
+
+    pub fn of(slide: &str, summary: &crate::PredictionSummary) -> Self {
+        TrashedPrediction {
+            slide: slide.to_owned(),
+            layer: summary.id.clone(),
+            content: summary.content.clone(),
+            created_by: summary.provenance.created_by.clone(),
+            created_at: summary.provenance.created_at.clone(),
+            files: SlideFiles::new(),
+        }
+    }
+
+    /// An id for its entry that only this layer has, by the same person and
+    /// from the same time: Undo saves a removed layer again, and a store that
+    /// finds it under this id puts back the one it has.
+    pub fn entry_id(&self) -> String {
+        let all = [
+            &self.slide,
+            &self.layer,
+            &self.content,
+            &self.created_by,
+            &self.created_at,
+        ];
+        let all = serde_json::to_vec(&all).expect("text is always JSON");
+        format!("prediction-{}", crate::prediction::fingerprint(&all))
+    }
 }
 
 /// What a store's trash keeps of a removed slide ([`TrashEntry::payload`]).

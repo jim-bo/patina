@@ -293,6 +293,7 @@ impl Who {
 /// How many patients: all of the project's, and those who fit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = PatientCount))]
 pub struct Count {
     pub all: usize,
     pub fit: usize,

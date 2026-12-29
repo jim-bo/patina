@@ -537,15 +537,19 @@ impl OpenSlide {
             }
             out
         });
+        let info = source.info().clone();
         Self {
             loader: TileLoader::new(source.clone(), displays.clone(), ctx.clone()),
-            info: source.info().clone(),
             source,
             displays,
             views: Vec::new(),
             annotations: Annotations::new(actions::id_seed()),
             detections: Detections::new(),
-            predictions: Default::default(),
+            predictions: crate::predictions::PredictionState {
+                size: Some([info.width() as f64, info.height() as f64]),
+                ..Default::default()
+            },
+            info,
             cell_sets: Default::default(),
             explore: Default::default(),
             blackout: Default::default(),
@@ -5315,6 +5319,11 @@ impl Viewer for State {
         }
     }
 
+    fn reload_predictions(&mut self) {
+        self.sync_predictions();
+        self.ctx.request_repaint();
+    }
+
     fn request_project_dialog(&mut self, kind: &str) {
         self.project_dialog = Some(kind.to_owned());
     }
@@ -5536,6 +5545,7 @@ impl Viewer for State {
                 if matches!(layer.data, PredictionData::Cells(_)) {
                     return Err("add a set of cells with cellsets.add".into());
                 }
+                layer.check_new()?;
                 if self
                     .slide
                     .as_ref()
@@ -7879,23 +7889,27 @@ impl ViewerApp {
             .as_ref()
             .filter(|s| !s.library_view)
             .map_or("the slide library".to_owned(), |s| s.info.name.clone());
+        let said = |v: &Value| {
+            let added = v["added"].as_u64().unwrap_or(n as u64);
+            let existing = v["existing"].as_u64().unwrap_or(0);
+            crate::catalog::added_words(added, existing, &where_)
+        };
         // The layers' files are on their way: the bar shows the job, and its
         // outcome will say this first.
         if let (Ok(v), Some(job)) = (&out, &mut self.state.catalog.browse.job)
             && v["layers"]["background"] == true
         {
-            let added = v["added"].as_u64().unwrap_or(n as u64);
-            job.before = format!("Added {added} slides to {where_}. ");
+            job.before = format!("{}. ", said(v));
             return;
         }
         self.state.catalog.browse.message = Some(out.map(|v| {
-            let added = v["added"].as_u64().unwrap_or(n as u64);
             let layers = v["layers"]
                 .as_array()
                 .map(|a| crate::catalog::layer_message(a))
                 .unwrap_or_default();
             format!(
-                "Added {added} slides to {where_}{layers}. They stream from the source; nothing was copied."
+                "{}{layers}. They stream from the source; nothing was copied.",
+                said(&v)
             )
         }));
     }

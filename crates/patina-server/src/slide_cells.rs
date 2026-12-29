@@ -27,6 +27,7 @@ pub(crate) const KIND: &str = "count_cells";
 /// Which slides, and where on them.
 #[derive(Clone, Default, PartialEq, Deserialize, Serialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields, default)]
+#[schema(as = CellsAsk)]
 pub(crate) struct Ask {
     /// Count only inside the outlines of this annotation class, such as
     /// `Tumor`. Without it, all the cells of a slide.
