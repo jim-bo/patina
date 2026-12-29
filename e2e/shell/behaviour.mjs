@@ -1139,6 +1139,9 @@ const BEHAVIOURS = [
       check(await error.isVisible(), "the error went by itself");
       await t.button("Close message").click();
       await error.waitFor({ state: "detached", timeout: 5000 });
+      // The server takes one run at a time, so the next behaviour would wait for this one.
+      await t.button("Stop").click();
+      await t.page.getByText(/^Finding cells/).waitFor({ state: "detached", timeout: 30000 });
     },
   },
   {
@@ -1213,6 +1216,8 @@ const BEHAVIOURS = [
   {
     rule: "MSG-5",
     title: "the cell plot switches to the measurements the new cells have",
+    // Its cells would wait behind another behaviour's whole slide.
+    wholeSlide: true,
     async play(t) {
       await t.run("analysis.detect", { detector: "tiny-stardist", rect: [20000, 15000, 1500, 1000] });
       await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
