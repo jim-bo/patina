@@ -32,14 +32,52 @@ SHA-256 with every run, so exports say which model made them.
 
 **Nuclei by threshold** (`nuclei-threshold`) needs no model and is
 always offered. On brightfield (H&E, H-DAB) it separates the haematoxylin
-stain by colour deconvolution and takes optical density above 0.2; on
+stain from the slide's other stain (eosin, or DAB for IHC) by colour
+deconvolution and takes optical density above 0.2; on
 fluorescence it reads the nuclear channel (one named DNA, DAPI, Hoechst or
 nuclear, else the first, or `channel`) above Otsu's threshold for the
-region (or `threshold`). Each connected part of 10 to 400 µm² is a
-nucleus, and cells grow 5 µm around them, at 0.5 µm per pixel. Touching
+region (or `threshold`). Each connected part of 10 to 400 µm², by the area
+in the table, is a nucleus, and cells grow 5 µm around them, at 0.5 µm per pixel. Touching
 nuclei are not split, so dense clumps count as one; use StarDist when that
 matters. The H&E tumour and ImmunoProfile workflows use it when StarDist
 is not installed.
+
+### Slides these methods do badly on
+
+The window, and an agent's answer, say so before a run, and the run's record
+keeps it (`cautions`):
+
+- **Coarse pixels.** StarDist needs 1 µm per pixel or finer, Nuclei by
+  threshold 0.6, and KongNet 0.5, the coarsest [it was tried at](#the-types-kongnet-gives).
+- **Immunostains.** The H&E model was trained on H&E only. On Ki-67 it
+  outlined the dark brown nuclei and left out most of the blue, negative ones,
+  so a percentage of positive cells comes out too high. Nuclei by threshold
+  misses many strongly brown nuclei. KongNet doesn't run on immunostains.
+
+Nothing is said for Cellpose-SAM, which was not measured, or when the slide's
+pixel size or stain isn't known.
+
+The limits come from small tests in December 2026 on public slides of the
+CGCI collections (400 × 400 µm fields, scanned at 0.25 µm per pixel and made
+coarser). They compare counts with the count on fine pixels; nobody marked
+the nuclei by hand.
+
+| Nuclei found, two H&E fields | 0.25 µm | 0.5 µm | 0.75 µm | 1 µm | 1.5 µm | 2 µm |
+| --- | --- | --- | --- | --- | --- | --- |
+| StarDist H&E | 792, 708 | 791, 708 | 811, 707 | 764, 678 | 600, 544 | 428, 457 |
+| Nuclei by threshold | 424, 386 | 440, 395 | 229, 263 | 132, 187 | 54, 112 | 25, 76 |
+
+On immunostains, Nuclei by threshold separates haematoxylin from DAB, not from
+eosin. That changes little for a nuclear marker and finds more nuclei in one of
+two fields of a marker that also stains cytoplasm:
+
+| Nuclei by threshold, 0.25 µm | Ki-67 | Ki-67 | p16 | p16 |
+| --- | --- | --- | --- | --- |
+| Separated as H&E | 938 | 600 | 648 | 269 |
+| Separated as haematoxylin and DAB | 961 | 601 | 771 | 266 |
+
+In all four fields many strongly brown nuclei have no outline either way, so a
+percentage of positive cells from it is not reliable.
 
 ### Installing the models
 

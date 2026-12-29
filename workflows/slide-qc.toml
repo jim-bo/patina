@@ -70,7 +70,7 @@ role = "reviewer"
 sign_off = "person"
 basis = "sourced"
 cite = "HistoQC shows masks and metrics to a person who sets acceptable tolerances"
-help = "Look at the masks over the slide. Accept it, ask for a rescan or exclude it, with a reason."
+help = "Look at the outlines over the slide, then accept it, ask for a rescan or exclude it, with a reason. The measurements miss about half of the out-of-focus area and most folds, so look for those too."
 
 [step.sheet]
 items = [

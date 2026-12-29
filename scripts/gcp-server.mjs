@@ -18,6 +18,9 @@
 //   --project ID      without it, the project that gcloud is set to
 //   --name patina-server  --region us-east4  --copies 1   the most at once
 //   --image patina-server:latest
+//   --bundle FOLDER   run this build of the server instead of an image, to try a
+//                     branch: a folder with patina-server (built with the feature
+//                     firestore, on Ubuntu 24.04 or older) and web/ beside it
 //   --account EMAIL   run the server as this service account, which has its roles
 //                     already; without it, the script makes one
 //   --login           use the gcloud sign-in already here even if the key of
@@ -36,17 +39,27 @@
 //     "help": "Write to ... to be let in." }
 // The client's secret is in PATINA_OIDC_SECRET, needed the first time and to
 // change it. It is not printed.
-import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { rootCertificates } from "node:tls";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { LITTLE_MEMORY, keep, places } from "./gcp-accounts.mjs";
 import { address } from "./gcp-firestore-test.mjs";
 import { messages, runJob } from "./gcp-server-trial.mjs";
 import { google, passOn, say, sleep } from "./gcp.mjs";
+
+/** Starts a server from the bucket, on a machine that has only Ubuntu. */
+const START = `set -eu
+mkdir /tmp/patina
+tar -xzf "/bundle/$1" -C /tmp/patina
+export SSL_CERT_FILE=/bundle/roots.pem
+shift
+exec /tmp/patina/patina-server --data /tmp/data "$@"
+`;
 
 const REGION = "us-east4";
 /** The one account of a server without the Google sign-in. */
@@ -160,6 +173,27 @@ async function itsAccount(gcloud, o, bucket, secrets) {
   return account;
 }
 
+/** What the machines run: the published image, or the build in `o.bundle`,
+ * put in the bucket under a name of its own. */
+function program(gcloud, o, bucket, work) {
+  if (!o.bundle) return { image: [`--image=${passOn(gcloud, o.name, o)}`], first: [] };
+  say("Uploading this build");
+  const file = join(work, "bundle.tar.gz");
+  execFileSync("tar", ["-czf", file, "-C", o.bundle, "patina-server", "web"]);
+  const as = `${createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 12)}.tar.gz`;
+  writeFileSync(join(work, "roots.pem"), `${rootCertificates.join("\n")}\n`);
+  writeFileSync(join(work, "start.sh"), START);
+  gcloud.run(["storage", "cp", file, `gs://${bucket}/bundle/${as}`]);
+  gcloud.run(["storage", "cp", join(work, "roots.pem"), join(work, "start.sh"), `gs://${bucket}/bundle/`]);
+  return {
+    image: [
+      "--image=docker.io/library/ubuntu:24.04", "--command=bash",
+      `--add-volume=name=bundle,type=cloud-storage,bucket=${bucket},readonly=true,mount-options=only-dir=bundle`, "--add-volume-mount=volume=bundle,mount-path=/bundle",
+    ],
+    first: ["/bundle/start.sh", as],
+  };
+}
+
 /** The project that is there to look at: public slides, read where they are. */
 export async function firstProject(ask, slides) {
   const group = await ask("/groups", { name: "everyone", level: "read-annotate" });
@@ -224,15 +258,16 @@ async function run(gcloud, o, settings, work) {
   gcloud.run(["storage", "cp", join(work, "README.txt"), `gs://${bucket}/shared/slides/README.txt`]);
   const account = await itsAccount(gcloud, o, bucket, Object.values(secrets));
 
+  const { image, first } = program(gcloud, o, bucket, work);
   const machine = [
-    region, `--image=${passOn(gcloud, name, o)}`, `--cpu=${CPU}`, `--memory=${MEMORY_GB}Gi`, `--service-account=${account}`,
+    region, ...image, `--cpu=${CPU}`, `--memory=${MEMORY_GB}Gi`, `--service-account=${account}`,
     LITTLE_MEMORY,
     `--add-volume=name=shared,type=cloud-storage,bucket=${bucket},mount-options=only-dir=shared;uid=${IMAGE_USER};gid=${IMAGE_USER}`,
     "--add-volume-mount=volume=shared,mount-path=/shared",
   ];
   const reads = `--set-secrets=/secrets/settings/server.toml=${secrets.settings}:latest`;
   const withGoogle = settings ? `,/secrets/oidc/value=${secrets.oidc}:latest` : "";
-  const settingsFile = ["--config", "/secrets/settings/server.toml"];
+  const settingsFile = [...first, "--config", "/secrets/settings/server.toml"];
 
   say("Making the indexes (about five minutes the first time)");
   gcloud.run(["run", "jobs", "delete", name, region], { may_fail: true });
@@ -250,6 +285,9 @@ async function run(gcloud, o, settings, work) {
     `--args=${[...settingsFile, "--addr", "0.0.0.0:8080", "--https-proxy", "--slides", "/shared/slides"].join(",")}`,
     // An hour: a window that hears of changes keeps one request open.
     "--min-instances=0", `--max-instances=${o.copies}`, "--concurrency=200", "--timeout=3600", "--cpu-boost",
+    // PHI checks and slide QC go on between requests; without this they stand
+    // still until the next one.
+    "--no-cpu-throttling",
   ]);
   const ask = async (path, { token, body } = {}) => {
     const r = await fetch(`${service.status.url}/api/v1${path}`, {
@@ -313,7 +351,7 @@ async function main() {
       run: { type: "boolean" }, stop: { type: "boolean" }, remove: { type: "string" }, address: { type: "boolean" }, login: { type: "boolean" },
       settings: { type: "string" }, project: { type: "string" }, account: { type: "string" },
       name: { type: "string", default: "patina-server" }, region: { type: "string", default: REGION },
-      copies: { type: "string", default: "1" }, image: { type: "string", default: "patina-server:latest" },
+      copies: { type: "string", default: "1" }, image: { type: "string", default: "patina-server:latest" }, bundle: { type: "string" },
       // For the script's own test.
       every: { type: "string", default: "10000" },
     },

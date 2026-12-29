@@ -159,7 +159,28 @@ pub fn cell_look(dets: &Detections, classes: &[PathClass], i: usize) -> ([u8; 3]
         let class = dets.items()[i].class.as_deref();
         return (det_color(dets, classes, class), FILL);
     };
+    if !by.with.is_empty() {
+        let (rgb, _) = genes_look(dets, by, i);
+        return (rgb, crate::genes::TOGETHER_FILL);
+    }
     measured_look(by.place(dets.value(i, column)))
+}
+
+/// The colour of a cell in which several genes are shown, and whether it
+/// has a count of any.
+pub fn genes_look(
+    dets: &Detections,
+    by: &patina_core::genes::ColorBy,
+    i: usize,
+) -> ([u8; 3], bool) {
+    let mut counted = false;
+    let places = by.together().filter_map(|(column, max, color)| {
+        let v = dets.value(i, dets.column_index(column)?);
+        counted |= v.is_finite();
+        v.is_finite().then(|| ((v / max).clamp(0.0, 1.0), color))
+    });
+    let (rgb, _) = crate::genes::together(places);
+    (if counted { rgb } else { UNTYPED_COLOR }, counted)
 }
 
 /// The look of a cell at this place of the scale; grey without a value.
@@ -227,10 +248,20 @@ fn register(r: &mut Registry) {
             "analysis.detectors",
             "List detectors",
             Menu::Analyze,
-            json!({"type": "object", "properties": {}}),
-            |v, _| {
+            json!({"type": "object", "properties": {
+                "stain": {"type": "string", "enum": ["H&E", "H-DAB"], "description": "Give the cautions for a slide with this stain; default the open slide's"}
+            }}),
+            |v, args| {
+                let stain = Stain::from_params(args)?.or_else(|| v.slide_stain());
+                let info = v.slide_info();
+                let (mpp, multi) = (
+                    info.and_then(|i| i.microns_per_pixel),
+                    info.is_some_and(|i| !i.channels.is_rgb()),
+                );
+                let stain = stain.filter(|_| !multi);
                 let as_json = |d: &Arc<dyn Detector>| {
                     json!({
+                        "cautions": d.made_for().cautions(mpp, stain, &Value::Null),
                         "id": d.id(),
                         "label": d.label(),
                         "description": d.description(),
@@ -239,14 +270,20 @@ fn register(r: &mut Registry) {
                         "params": d.params(),
                     })
                 };
+                let suits = |list: &[Arc<dyn Detector>]| {
+                    pick_detector(list, multi).map(|d| d.id().to_owned())
+                };
                 let list: Vec<Value> = v.detectors().iter().map(as_json).collect();
-                let mut out = json!({ "detectors": list, "model_folders": model_folders() });
+                let mut out = json!({ "detectors": list, "model_folders": model_folders(), "default": suits(&v.detectors()) });
                 // Whether the brightfield slide's stain is known, or has to
                 // be asked before its cells are measured.
                 if v.slide_info().is_some_and(|i| i.channels.is_rgb()) {
                     out["stain"] = json!(v.slide_stain().map(Stain::id));
                 }
                 if let Some(server) = v.server_detectors() {
+                    if out["default"].is_null() {
+                        out["default"] = json!(suits(&server));
+                    }
                     out["server_detectors"] = Value::Array(server.iter().map(as_json).collect());
                 }
                 Ok(out)
@@ -255,8 +292,9 @@ fn register(r: &mut Registry) {
         .read_only()
         .hidden()
         .describe(
-            "List the cell detectors (models) this build has, whether each can run, and their \
-             parameters, with the open brightfield slide's stain (null when not known); for a slide on a server, also the server's (server_detectors).",
+            "List the cell detectors (models) this build has, whether each can run, their \
+             parameters, and cautions: why each may do badly on the open slide (too coarse, or a \
+             stain it wasn't trained on). default is the one used when none is named. With the open brightfield slide's stain (null when not known); for a slide on a server, also the server's (server_detectors).",
         ),
     );
     r.add(
@@ -762,15 +800,26 @@ fn detect(v: &mut dyn Viewer, args: &Value) -> CommandResult {
     }
     let region = region_arg(v, args)?;
     let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
-    if on_server {
-        return v.start_server_analysis(json!({
+    let stain = Stain::from_params(&params)?.or_else(|| v.slide_stain());
+    let cautions = v.slide_info().map(|i| {
+        let stain = stain.filter(|_| i.channels.is_rgb());
+        det.made_for().cautions(i.microns_per_pixel, stain, &params)
+    });
+    let mut started = if on_server {
+        v.start_server_analysis(json!({
             "kind": "detect",
             "detector": det.id(),
             "region": region,
             "params": params,
-        }));
+        }))
+    } else {
+        v.start_detection(det, region, params)
+    }?;
+    // Said now, and kept in the run's record.
+    if let Some(c) = cautions.filter(|c| !c.is_empty()) {
+        started["cautions"] = json!(c);
     }
-    v.start_detection(det, region, params)
+    Ok(started)
 }
 
 /// The detector to use when none is named: the fast ones first (N63:
@@ -1006,9 +1055,9 @@ pub fn paint(
     opacity: f32,
     filter: &DetectionFilter,
     gpu: Option<&mut crate::outlines::OutlineGpu>,
-) -> Option<f32> {
+) -> Vec<f32> {
     if dets.is_empty() {
-        return None;
+        return Vec::new();
     }
     let vis = vp.visible_slide_rect(screen);
     let rect = [
@@ -1064,7 +1113,7 @@ pub fn paint(
             ring_quads(&mut top, &line(&d.nucleus), 2.0, SELECTED);
         }
         painter.add(top);
-        return None;
+        return Vec::new();
     }
     let mut idx = dets.in_rect(rect);
     if !filter.is_empty() {
@@ -1126,7 +1175,7 @@ pub fn paint(
     painter.add(fills);
     painter.add(lines);
     painter.add(top);
-    None
+    Vec::new()
 }
 
 /// A closed ring as quads `width` points wide, added to `mesh`.
@@ -1528,7 +1577,7 @@ pub fn dialog(
     local: &[Arc<dyn Detector>],
     server: Option<(&str, &[Arc<dyn Detector>])>,
     (clusters, selected): (&[ClusterChoice], usize),
-    (channels, brightfield): (&[String], bool),
+    (channels, brightfield, mpp): (&[String], bool, Option<f64>),
     region: Result<String, String>,
 ) -> (Option<DetectDraft>, Option<Edit>) {
     let mut open = !crate::dialog::escape(ctx);
@@ -1669,6 +1718,19 @@ pub fn dialog(
                         ui.end_row();
                     }
                 });
+            if let Some(x) = detectors.iter().find(|x| x.id() == d.detector) {
+                // Cellpose has a cell diameter and no pixel size.
+                let asked = json!({ "pixel_size_um": d.pixel_size_um });
+                let stain = d.stain.filter(|_| brightfield);
+                for c in x.made_for().cautions(mpp, stain, &asked) {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(c).color(crate::theme::tokens::WARNING),
+                        )
+                        .wrap(),
+                    );
+                }
+            }
             ui.separator();
             let many = there.is_some() && selected > 1;
             if many {

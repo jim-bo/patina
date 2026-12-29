@@ -343,6 +343,11 @@ impl State {
             Some(n) => format!("{label} {n}"),
             None => label.to_owned(),
         };
+        // Each gene added to others is a step of its own.
+        let with = args["with"].as_array().into_iter().flatten();
+        let label = with.filter_map(Value::as_str).fold(label, |l, n| {
+            format!("{l}, {}", n.trim_start_matches("Gene: "))
+        });
         self.add_step(
             label,
             What::Cells {
@@ -527,8 +532,9 @@ impl State {
                 }
                 Ok(())
             }
+            // Colouring the cells by a gene is one of these. It needs no
+            // right to save: without it neither the change nor this is saved.
             What::Cells { slide: _, to, now } => {
-                self.check_may_annotate()?;
                 let Some(d) = self.slide.as_ref().map(|s| &s.detections) else {
                     return Err("no slide is open".to_owned());
                 };
@@ -540,7 +546,7 @@ impl State {
                 if !next.set_marks(to) {
                     return Err(changed_since(&label, verb));
                 }
-                match self.save_detections_undo(&next) {
+                match self.save_detections_over(&next) {
                     Ok(()) => {
                         let d = &mut self.slide.as_mut().expect("checked").detections;
                         d.set_marks(to);
@@ -565,7 +571,7 @@ impl State {
                 if d.marks() != **now {
                     return Err(changed_since(&label, verb));
                 }
-                match self.save_detections_undo(to) {
+                match self.save_detections_over(to) {
                     Ok(()) => {
                         let d = &mut self.slide.as_mut().expect("checked").detections;
                         let was = d.exchange(std::mem::take(&mut **to));

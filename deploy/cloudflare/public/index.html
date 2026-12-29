@@ -103,6 +103,9 @@
   #examples h3.head { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
   .patients .sub, .slides .sub { margin-bottom: 22px; font-size: 16px; }
   .patient:hover { transform: none; box-shadow: none; }
+  .slide .key { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+  .slide .key span { white-space: nowrap; }
+  .slide .key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; box-shadow: 0 0 0 1px #0003; }
   .patient .pic { background: #000; }
   .patient .pic img { object-fit: cover; }
   .patient .opens { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 14px; }
@@ -295,7 +298,7 @@
     </div>
     <div id="genes" hidden>
       <h3 class="head">Gene expression, cell by cell</h3>
-      <p class="sub">Xenium runs count the transcripts of hundreds of genes in every cell of a tissue section. Open one and colour its cells by any gene, on a phone too, or see <a href="/app/#/catalog/xenium-10x">all the runs</a>.</p>
+      <p class="sub">Xenium runs count the transcripts of hundreds of genes in every cell of a tissue section. Each picture shows a few genes at once, each in its own colour. Open one to look around and choose other genes, on a phone too, or see <a href="/app/#/catalog/xenium-10x">all the runs</a>.</p>
       <div class="gallery" id="gene-cards"></div>
     </div>
     <p class="sub" id="catalog-more" hidden></p>
@@ -599,18 +602,28 @@ import { track, trackLooks, trackOnce } from "./track.js";
     }
   });
 
-  // The Xenium runs, when this site has them. Each opens with a gene that
-  // says something about its tissue.
-  const GENES = { "Kidney cancer": "PECAM1", "Lung cancer": "PTPRC", "Skin melanoma": "MLANA" };
+  // The Xenium runs, when this site has them. Each picture shows one place
+  // in the run with a few genes at once, each cell in the colours of the
+  // genes it has most of. The viewer opens there with the same genes, near
+  // enough to see single cells. `at` is the picture's middle and width in
+  // the run's pixels.
+  const GENES = {
+    "Kidney cancer": { picture: "kidney", at: [8959, 3939, 4987], genes: ["ACTA2", "PTPRC", "FBLN1", "PECAM1"] },
+    "Lung cancer": { picture: "lung", at: [43953, 4913, 6133], genes: ["ACTA2", "PTPRC", "GPX2", "PECAM1"] },
+    "Skin melanoma": { picture: "melanoma", at: [22509, 14951, 7503], genes: ["MLANA", "KRT5", "COL6A1", "PLVAP", "KRT16"] },
+  };
+  // The colours the viewer gives them, in this order (GENE_COLORS).
+  const COLORS = ["#ff5fa2", "#ffd23f", "#3aa6ff", "#42e695", "#ff8c2b"];
   json("/api/v1/projects/catalog.xenium-10x.0/slides").then((runs) => {
     const cards = runs.filter((r) => GENES[r.name]).map((r) => {
-      const gene = GENES[r.name];
+      const { picture, at: [x, y, wide], genes } = GENES[r.name];
+      const view = [x, y, Math.max(0.13, Math.min(innerWidth, 1400) / wide).toFixed(4)].join(",");
       const a = document.createElement("a");
       a.className = "slide";
-      a.href = `${link("catalog.xenium-10x.0", r.id)}?gene=${enc(gene)}`;
+      a.href = `${link("catalog.xenium-10x.0", r.id)}?view=${view}&gene=${genes.map(enc).join(",")}`;
       a.dataset.slide = r.id;
-      a.innerHTML = `<div class="pic"><img alt="${text(r.name)}: cells coloured by ${text(gene)}" loading="lazy" src="/front/xenium-${enc(gene.toLowerCase())}.jpg"><span class="chip mif">Xenium</span></div>
-        <div class="body"><h3>${text(r.name.replace(/,.*/, ""))}</h3><p>Coloured by ${text(gene)} to start with</p><p class="from">10x Genomics, CC BY 4.0</p></div>`;
+      a.innerHTML = `<div class="pic"><img alt="${text(r.name)}: single cells in the colours of ${text(genes.join(", "))}" loading="lazy" src="/front/xenium-${picture}.jpg"><span class="chip mif">Xenium</span></div>
+        <div class="body"><h3>${text(r.name.replace(/,.*/, ""))}</h3><p class="key">${genes.map((g, k) => `<span><i style="background:${COLORS[k]}"></i>${text(g)}</span>`).join(" ")}</p><p class="from">10x Genomics, CC BY 4.0</p></div>`;
       a.addEventListener("click", () => track("showcase_open", { project: "catalog.xenium-10x.0", slide: r.id, where: "front", detail: "app" }));
       return a;
     });

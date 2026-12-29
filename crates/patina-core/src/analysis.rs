@@ -8,6 +8,7 @@
 //! `Registry::add_detector` in `patina-api`, and every detector becomes an
 //! `analysis.detect` choice for menus, scripts and agents.
 
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -17,6 +18,7 @@ use serde_json::{Value, json};
 use crate::annotation::Annotation;
 use crate::detection::{Detection, Detections, Ring};
 use crate::source::TileSource;
+use crate::stain::Stain;
 
 /// Where to look: a bounding box in level-0 pixels and, optionally, the
 /// outline of the annotation it came from. Objects whose centroid falls
@@ -402,6 +404,46 @@ impl Share {
     }
 }
 
+/// The slides a detector does well on, so that a person hears before a run,
+/// and reads in its record, that theirs is not one of them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MadeFor {
+    /// The coarsest pixels, in µm, at which it still finds most nuclei.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coarsest_um: Option<f64>,
+    /// What to know before using it on a slide with this stain
+    /// ([`Stain::id`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stains: BTreeMap<String, String>,
+}
+
+impl MadeFor {
+    /// What to know before a run with `params` on a slide of `mpp` µm per
+    /// pixel, stained with `stain` where that is known.
+    pub fn cautions(&self, mpp: Option<f64>, stain: Option<Stain>, params: &Value) -> Vec<String> {
+        let mut out = Vec::new();
+        let asked = params["pixel_size_um"].as_f64().unwrap_or(0.0);
+        // Two decimals, as they are shown: 1.004 is not coarser than 1.
+        let round = |um: f64| (um * 100.0).round() / 100.0;
+        if let (Some(most), Some(mpp)) = (self.coarsest_um, mpp.filter(|m| *m > 0.0)) {
+            let (mpp, asked) = (round(mpp), round(asked));
+            if mpp > most {
+                out.push(format!(
+                    "This slide is too coarse for this method: {mpp} µm per pixel, and it needs \
+                     {most} or finer. Expect it to miss many nuclei."
+                ));
+            } else if asked > most {
+                out.push(format!(
+                    "A pixel size of {asked} µm is too coarse for this method, which needs {most} \
+                     or finer. Expect it to miss many nuclei."
+                ));
+            }
+        }
+        out.extend(stain.and_then(|s| self.stains.get(s.id()).cloned()));
+        out
+    }
+}
+
 /// Work that reads tiles and writes detections.
 ///
 /// Implementations block (they run on a worker thread) and should check
@@ -439,6 +481,10 @@ pub trait Detector: Send + Sync {
     /// refused before a job starts (N48).
     fn fits(&self, _channels: &crate::Channels) -> Result<(), String> {
         Ok(())
+    }
+    /// The slides it does well on.
+    fn made_for(&self) -> MadeFor {
+        MadeFor::default()
     }
     /// Find objects in `region` of `source`.
     fn detect(
@@ -576,6 +622,31 @@ mod tests {
                 .collect();
             assert_eq!(all, (0..n).collect::<Vec<_>>(), "{n} in {of}");
         }
+    }
+
+    /// Issue 736.
+    #[test]
+    fn a_slide_a_method_is_not_made_for_is_told() {
+        let m = MadeFor {
+            coarsest_um: Some(1.0),
+            stains: [("H-DAB".to_owned(), "Trained on H&E.".to_owned())].into(),
+        };
+        let none = json!({});
+        assert!(m.cautions(Some(0.5), Some(Stain::He), &none).is_empty());
+        assert!(m.cautions(Some(1.004), None, &none).is_empty());
+        // Nothing is known, so nothing is claimed.
+        assert!(m.cautions(None, None, &none).is_empty());
+        let said = m.cautions(Some(2.0), Some(Stain::HDab), &none);
+        assert!(said[0].contains("2 µm per pixel"), "{said:?}");
+        assert_eq!(said[1], "Trained on H&E.");
+        // A fine slide, read coarsely on purpose.
+        let said = m.cautions(Some(0.25), None, &json!({ "pixel_size_um": 2.0 }));
+        assert!(said[0].starts_with("A pixel size of 2 µm"), "{said:?}");
+        assert!(
+            MadeFor::default()
+                .cautions(Some(9.0), None, &none)
+                .is_empty()
+        );
     }
 
     #[test]

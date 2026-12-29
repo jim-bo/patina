@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use patina_api::{Detector, DetectorOutput, Progress, Region, Value, json};
 use patina_core::JobStatus;
+use patina_core::analysis::MadeFor;
 use patina_remote::ServerStore;
 
 use crate::toasts::{Kind, Notice};
@@ -23,6 +24,7 @@ pub struct RemoteDetector {
     description: String,
     about: String,
     params: Value,
+    made_for: MadeFor,
     available: Result<(), String>,
 }
 
@@ -38,6 +40,7 @@ impl RemoteDetector {
                 .get("params")
                 .cloned()
                 .unwrap_or_else(|| json!({"type": "object"})),
+            made_for: serde_json::from_value(v["made_for"].clone()).unwrap_or_default(),
             available: match &v["available"] {
                 Value::String(why) => Err(why.clone()),
                 _ => Ok(()),
@@ -65,6 +68,10 @@ impl Detector for RemoteDetector {
 
     fn params(&self) -> Value {
         self.params.clone()
+    }
+
+    fn made_for(&self) -> MadeFor {
+        self.made_for.clone()
     }
 
     fn available(&self) -> Result<(), String> {

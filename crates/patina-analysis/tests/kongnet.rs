@@ -10,6 +10,7 @@ use patina_analysis::net::{Network, Output};
 use patina_analysis::{ModelCard, StarDistDetector};
 use patina_core::analysis::CANCELLED;
 use patina_core::detection::ring_centroid;
+use patina_core::stain::Stain;
 use patina_core::{Detector, Progress, Region, Share};
 use serde_json::{Value, json};
 
@@ -165,6 +166,10 @@ fn it_reads_he_only_and_stops_when_asked() {
         d.fits(&patina_core::TileSource::info(&dapi).channels)
             .is_err()
     );
+    let said = |mpp: f64, stain: Stain| d.made_for().cautions(Some(mpp), Some(stain), &json!({}));
+    assert!(said(0.5, Stain::He).is_empty());
+    assert!(said(1.0, Stain::He)[0].contains("too coarse"));
+    assert!(said(0.25, Stain::HDab)[0].contains("H&E only"));
     let ihc = json!({ "stain": "H-DAB" });
     let e = d.detect(&slide().0, &whole(), &ihc, &Progress::new());
     assert!(e.err().unwrap().contains("H&E only"));

@@ -318,6 +318,7 @@ pub fn detector_json(d: &dyn Detector) -> Value {
         "about": d.about(),
         "available": d.available().err().map_or(Value::Bool(true), Value::String),
         "params": d.params(),
+        "made_for": d.made_for(),
     })
 }
 

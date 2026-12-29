@@ -713,8 +713,10 @@ behaviours! {
     locked_annotation_keeps_its_class
     dialog_detection_cancel_starts_nothing
     dialog_detection_shows_only_its_own_settings
+    dialog_detection_warns_of_a_slide_it_does_badly_on
     pane_linked_panes_move_together
     compare_failed_registration_says_so
+    compare_two_patients_are_said_before_registering
     compare_registration_can_be_cancelled
     compare_card_says_register
     compare_comes_back_as_it_was

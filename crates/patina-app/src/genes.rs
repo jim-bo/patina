@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use egui::{Rect, Sense, Vec2};
 use patina_api::{Command, CommandResult, Extension, Layer, Menu, Registry, Viewer, json};
-use patina_core::genes::{ColorBy, Genes, is_counts};
+use patina_core::genes::{ColorBy, Genes, MOST_TOGETHER, is_counts};
 use serde_json::Value;
 
 use crate::annotate::Edit;
@@ -41,6 +41,44 @@ pub const POINT_COLORS: [[u8; 3]; 8] = [
     [255, 110, 70],
     [255, 255, 255],
 ];
+
+/// The colours of genes shown at once in the cells. The pictures on the
+/// site's front page (deploy/cloudflare/public/index.html) use them too.
+pub const GENE_COLORS: [[u8; 3]; MOST_TOGETHER] = [
+    [255, 95, 162],
+    [255, 210, 63],
+    [58, 166, 255],
+    [66, 230, 149],
+    [255, 140, 43],
+];
+/// The colour of a cell with none of the genes shown.
+const NONE_OF_THEM: [f32; 3] = [34.0, 38.0, 62.0];
+/// How strongly cells are filled when several genes are shown: their
+/// colours would not read true with the image showing through.
+pub const TOGETHER_FILL: f32 = 0.88;
+
+/// The colour of a cell, or of a place, that holds this much of each gene (0
+/// to 1, with the gene's colour), and how strong it is. The gene it has most
+/// of decides; near equals mix.
+pub fn together(places: impl Iterator<Item = (f32, usize)>) -> ([u8; 3], f32) {
+    let (mut sum, mut all, mut most) = ([0.0f32; 3], 0.0f32, 0.0f32);
+    for (t, color) in places {
+        // Little of a gene is faint, so a stray transcript is not taken for
+        // a cell that has the gene.
+        let a = t * t * (3.0 - 2.0 * t);
+        let weight = a.powi(3);
+        most = most.max(a);
+        all += weight;
+        for (s, c) in sum.iter_mut().zip(GENE_COLORS[color % GENE_COLORS.len()]) {
+            *s += weight * f32::from(c);
+        }
+    }
+    let rgb = [0, 1, 2].map(|k| {
+        let of_genes = if all > 0.0 { sum[k] / all } else { 0.0 };
+        (NONE_OF_THEM[k] * (1.0 - most) + of_genes * most).round() as u8
+    });
+    (rgb, most)
+}
 
 /// A gene shown as points, in the layer list.
 pub struct PointRow {
@@ -234,16 +272,74 @@ fn title(by: &ColorBy, afar: bool) -> String {
 /// The key to the colours, over the image at its bottom left; `up` moves it
 /// over another. From afar the colours are averages, with their own bright
 /// end: `afar`.
-pub fn legend(painter: &egui::Painter, by: &ColorBy, afar: Option<f32>, canvas: Rect, up: bool) {
+pub fn legend(painter: &egui::Painter, by: &ColorBy, afar: &[f32], canvas: Rect, up: bool) {
     let y = if up { -154.0 } else { -102.0 };
     let o = canvas.left_bottom() + Vec2::new(12.0, y);
+    if !by.with.is_empty() {
+        return legend_together(painter, by, afar, o + Vec2::new(0.0, 46.0));
+    }
+    let afar = afar.first().copied();
     let [min, max] = match afar {
-        // Two digits are plenty for an average.
-        Some(top) if top < 10.0 => ["0".to_owned(), format!("{} or more", two_digits(top))],
-        Some(top) => ends(0.0, top.round()),
+        Some(top) => ["0".to_owned(), or_more(top)],
         None => ends(by.min, by.max),
     };
     color_bar(painter, o, &title(by, afar.is_some()), [&min, &max]);
+}
+
+/// Each gene's colour and the count that has it in full, above `bottom`.
+fn legend_together(painter: &egui::Painter, by: &ColorBy, afar: &[f32], bottom: egui::Pos2) {
+    use crate::theme::tokens;
+    let font = egui::FontId::proportional(11.0);
+    let text = |t: String, c| painter.layout_no_wrap(t, font.clone(), c);
+    let what = if afar.is_empty() {
+        "Transcripts per cell for full colour"
+    } else {
+        "Average per cell for full colour"
+    };
+    let title = text(what.to_owned(), tokens::TEXT_SECONDARY);
+    let rows: Vec<_> = by
+        .together()
+        .enumerate()
+        .map(|(k, (column, max, color))| {
+            let top = full(afar.get(k).copied().unwrap_or(max));
+            let row = text(format!("{}  {top}", short(column)), tokens::TEXT);
+            (row, GENE_COLORS[color % GENE_COLORS.len()])
+        })
+        .collect();
+    let width = rows
+        .iter()
+        .map(|r| r.0.size().x + 14.0)
+        .fold(title.size().x, f32::max);
+    let size = Vec2::new(width + 16.0, 26.0 + 15.0 * rows.len() as f32);
+    let o = bottom - Vec2::new(0.0, size.y);
+    let bg = Rect::from_min_size(o, size);
+    painter.rect_filled(bg, 4.0, tokens::BG_RAISED.gamma_multiply(0.9));
+    painter.galley(o + Vec2::new(8.0, 5.0), title, tokens::TEXT_SECONDARY);
+    for (k, (row, [r, g, b])) in rows.into_iter().enumerate() {
+        let at = o + Vec2::new(8.0, 21.0 + 15.0 * k as f32);
+        let color = egui::Color32::from_rgb(r, g, b);
+        painter.circle_filled(at + Vec2::new(4.0, 6.5), 4.0, color);
+        painter.galley(at + Vec2::new(14.0, 0.0), row, tokens::TEXT);
+    }
+}
+
+/// The count or average that has a gene's full colour.
+fn full(v: f32) -> String {
+    if v.fract() == 0.0 || v >= 10.0 {
+        format!("{v:.0}")
+    } else {
+        two_digits(v)
+    }
+}
+
+/// The bright end of an average's scale: "0.53 or more".
+fn or_more(top: f32) -> String {
+    if top < 10.0 {
+        // Two digits are plenty for an average.
+        format!("{} or more", two_digits(top))
+    } else {
+        ends(0.0, top.round())[1].clone()
+    }
 }
 
 /// The row of a detection card that says what the colours mean, with the
@@ -266,6 +362,9 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
             .on_hover_text("What the colours of the cells show");
     });
     let Some(by) = &c.by else { return };
+    if !by.with.is_empty() {
+        return gene_rows(ui, by, run);
+    }
     let width = ui.available_width().min(180.0);
     let (bar, _) = ui.allocate_exact_size(Vec2::new(width, 8.0), Sense::hover());
     ui.painter().add(ramp(bar));
@@ -286,6 +385,43 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
     ui.label(egui::RichText::new(what).small().weak());
 }
 
+/// A line for each gene shown at once: its colour, the count that has it in
+/// full, and a button to take it away.
+fn gene_rows(ui: &mut egui::Ui, by: &ColorBy, run: &mut Vec<Edit>) {
+    for (column, max, color) in by.together() {
+        ui.horizontal(|ui| {
+            let (at, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
+            let [r, g, b] = GENE_COLORS[color % GENE_COLORS.len()];
+            let color = egui::Color32::from_rgb(r, g, b);
+            ui.painter().circle_filled(at.center(), 5.0, color);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let tip = format!("Take away {}", short(column));
+                let x = crate::icons::icon(crate::icons::CLOSE).size(12.0);
+                let x = ui.add(egui::Button::new(x).frame(false));
+                if x.on_hover_text(&tip).accessible_name(tip).clicked() {
+                    let left = by.together().map(|g| g.0).filter(|c| *c != column);
+                    run.push(show_together(left));
+                }
+                ui.weak(format!("full at {}", full(max)));
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(short(column)).truncate());
+                });
+            });
+        });
+    }
+    let what =
+        "Transcripts per cell for the full colour. A cell with several genes mixes their colours.";
+    ui.label(egui::RichText::new(what).small().weak());
+}
+
+/// The command that shows these genes, the first of them alone if it is.
+fn show_together<'a>(columns: impl Iterator<Item = &'a str>) -> Edit {
+    let mut all = columns;
+    let by = all.next().unwrap_or("class");
+    let with: Vec<&str> = all.collect();
+    ("detections.color-by", json!({ "by": by, "with": with }))
+}
+
 fn menu(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
     ui.set_min_width(200.0);
     let id = egui::Id::unique("color-cells-by");
@@ -301,7 +437,16 @@ fn menu(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
     if part.is_empty() && ui.selectable_label(c.by.is_none(), "Class").clicked() {
         chosen = Some("class".into());
     }
-    let is = |column: &str| c.by.as_ref().is_some_and(|b| b.column == column);
+    let shown: Vec<&str> = c.by.as_ref().map_or_else(Vec::new, |b| {
+        std::iter::once(b.column.as_str())
+            .chain(b.with.iter().map(|g| g.column.as_str()))
+            .collect()
+    });
+    let is = |column: &str| shown.contains(&column);
+    // A second gene can join the first.
+    let gene = shown.first().is_some_and(|c| is_counts(c));
+    let joins = gene && c.genes.is_some() && shown.len() < MOST_TOGETHER;
+    let mut joining = None;
     if let Some(g) = &c.genes {
         let found = g.search(&part, false, LISTED);
         let heading = match (part.is_empty(), found.is_empty()) {
@@ -313,7 +458,19 @@ fn menu(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
         for f in found {
             let column = g.column(f);
             let one = &g.features()[f];
-            let r = ui.selectable_label(is(&column), short(&column));
+            let r = ui
+                .horizontal(|ui| {
+                    let r = ui.selectable_label(is(&column), short(&column));
+                    if joins && !is(&column) {
+                        let tip = format!("Show {} too, in a colour of its own", short(&column));
+                        let plus = ui.small_button("+").on_hover_text(&tip);
+                        if plus.accessible_name(tip).clicked() {
+                            joining = Some(column.clone());
+                        }
+                    }
+                    r
+                })
+                .inner;
             let tip = format!(
                 "{}: in {} of {} cells",
                 one.id,
@@ -345,7 +502,9 @@ fn menu(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
     if entered(ui, &field) && !part.is_empty() {
         chosen = first;
     }
-    if let Some(by) = chosen {
+    if let Some(more) = joining {
+        run.push(show_together(shown.iter().copied().chain([more.as_str()])));
+    } else if let Some(by) = chosen {
         run.push(("detections.color-by", json!({ "by": by })));
         find.clear();
         ui.close();
@@ -409,6 +568,37 @@ fn color_by(v: &mut dyn Viewer, args: &Value) -> CommandResult {
         return Ok(json!({ "by": "class" }));
     }
     let column = column_of(v, by)?;
+    let colors = args["colors"].as_array().map(|c| {
+        let one = |c: &Value| c.as_u64().map_or(usize::MAX, |c| c as usize);
+        c.iter().map(one).collect::<Vec<usize>>()
+    });
+    let mut all = vec![column.clone()];
+    for more in args["with"].as_array().into_iter().flatten() {
+        let more = more.as_str().ok_or("with is a list of genes")?;
+        let more = column_of(v, more)?;
+        if !all.contains(&more) {
+            all.push(more);
+        }
+    }
+    if all.len() > 1 {
+        let d = v.detections_mut().ok_or("no slide open")?;
+        d.color_by_genes(&all, colors.as_deref())?;
+        let (by, _) = d.colored_by().ok_or("the measurement is gone")?;
+        let hex = |c: usize| {
+            let [r, g, b] = GENE_COLORS[c % GENE_COLORS.len()];
+            format!("#{r:02x}{g:02x}{b:02x}")
+        };
+        let genes: Vec<Value> = by
+            .together()
+            .map(
+                |(c, max, k)| json!({ "gene": short(c), "color": hex(k), "full_colour_from": max }),
+            )
+            .collect();
+        let reply = json!({ "by": by.column, "genes": genes, "cells": d.len() });
+        v.set_layer_visible(Layer::Detections, true);
+        v.set_layer_visible(Layer::DetectionFill, true);
+        return Ok(reply);
+    }
     let d = v.detections_mut().ok_or("no slide open")?;
     d.color_by(Some(&column), number("min"), number("max"))?;
     let (scale, c) = d.colored_by().ok_or("the measurement is gone")?;
@@ -510,6 +700,8 @@ impl Extension for GeneCommands {
                 Menu::Analyze,
                 json!({"type": "object", "required": ["by"], "properties": {
                     "by": {"type": "string", "description": "A gene's symbol or accession, a measurement's column name, or \"class\" for the class colours again"},
+                    "with": {"type": "array", "maxItems": MOST_TOGETHER - 1, "items": {"type": "string"}, "description": "More genes to show on the same cells at once, each in a colour of its own (up to 4 more). The reply says which colour is which"},
+                    "colors": {"type": "array", "maxItems": MOST_TOGETHER, "items": {"type": "integer", "minimum": 0, "maximum": MOST_TOGETHER - 1}, "description": "With several genes: the colour of by and of each one in with, as 0 pink, 1 yellow, 2 blue, 3 green, 4 orange. Without it, genes shown already keep theirs"},
                     "min": {"type": "number", "description": "The value at the dark end of the scale (default: 0 for a gene, else the 0.5th percentile)"},
                     "max": {"type": "number", "description": "The value at the bright end (default: the 99.5th percentile)"}
                 }}),
@@ -540,7 +732,21 @@ mod tests {
             column,
             min: 0.0,
             max: 7.0,
+            color: 0,
+            with: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_cell_has_the_colour_of_the_gene_it_has_most_of() {
+        let look = |a: f32, b: f32| together([(a, 0), (b, 2)].into_iter());
+        assert_eq!(look(1.0, 0.0).0, GENE_COLORS[0]);
+        assert_eq!(look(0.0, 1.0).0, GENE_COLORS[2]);
+        assert_eq!(look(0.0, 0.0), (NONE_OF_THEM.map(|c| c as u8), 0.0));
+        // As much of both: halfway between the two.
+        assert_eq!(look(1.0, 1.0).0, [157, 131, 209]);
+        // Few transcripts are darker than many.
+        assert!(look(0.2, 0.0).0[0] < look(0.8, 0.0).0[0]);
     }
 
     #[test]

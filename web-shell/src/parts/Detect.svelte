@@ -21,12 +21,18 @@
     const some = detector ? detectors.filter((d) => d.id === detector) : detectors;
     return known === null && some.some((d) => d.params?.properties?.stain);
   });
+  // Why this detector may do badly on the slide: it is too coarse, or has a
+  // stain the detector wasn't trained on.
+  let suits = $state("");
+  const cautions = $derived(detectors.find((d) => d.id === (detector || suits))?.cautions ?? []);
   $effect(() => {
+    const said = known === null && stain ? { stain } : {};
     viewer.status === "ready" &&
-      run("analysis.detectors")
+      run("analysis.detectors", said)
         .then((r) => {
           detectors = [...(r.detectors ?? []), ...(r.server_detectors ?? [])].filter((d) => d.available === true || d.available === undefined);
           known = r.stain;
+          suits = r.default ?? "";
           anywhere = detectors.length > 0 || !!r.server_detectors;
         })
         .catch(() => (detectors = []));
@@ -133,6 +139,7 @@
       <select bind:value={stain}><option value="">Choose…</option><option value="H&amp;E">H&amp;E</option><option value="H-DAB">IHC: haematoxylin and DAB</option></select>
     </label>
   {/if}
+  {#each cautions as c (c)}<p class="facts caution" role="note">{c}</p>{/each}
   {#if !publicSite()}
     <div class="line wrap">
       {#if area}<button class="solid" disabled={asksStain && !stain} onclick={() => start("area")}>In the selected area</button>{/if}
@@ -173,3 +180,6 @@
     <p class="facts">{status.error}</p>
   {/if}
 </div>
+<style>
+  .caution { border-left: 3px solid #d28e05; padding-left: 10px; }
+</style>

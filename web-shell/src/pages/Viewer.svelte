@@ -15,6 +15,7 @@
   import { untrack } from "svelte";
   import { route, href, replaceView, replaceGene, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
+  import { checks as slideChecks, loadChecks, waits } from "../lib/checks.svelte.js";
   import { checksOf } from "../lib/scanruns.svelte.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
@@ -54,7 +55,7 @@
   import Flip from "../parts/Flip.svelte";
   import Gestures from "../parts/Gestures.svelte";
   import { images, loadImages, nameOf, siteScan, SLIDE } from "../lib/images.svelte.js";
-  import { flip, remember, readExams, land, next, sideBySide, dropped } from "../lib/flip.svelte.js";
+  import { flip, remember, readExams, land, next, onePatient, sideBySide, dropped } from "../lib/flip.svelte.js";
   import { inCatalog } from "../lib/catalog.svelte.js";
   import ViewOnlyWhy from "../parts/ViewOnlyWhy.svelte";
   import { onScreen, offScreen } from "../lib/news.svelte.js";
@@ -124,7 +125,7 @@
   // Start the wasm on first visit, then follow the address bar.
   $effect(() => {
     if (route.name !== "viewer" || !canvas) return;
-    const at = { project: route.project, slide: route.slide, view: route.view, note: route.note, scan: route.scan, series: route.series, slice: route.slice, window: route.window };
+    const at = { project: route.project, slide: route.slide, view: route.view, note: route.note, check: route.check, scan: route.scan, series: route.series, slice: route.slice, window: route.window };
     let left = false;
     opening = true;
     missing = null;
@@ -144,7 +145,8 @@
       await show({ project: at.project, slide: at.slide, view: at.view, scan });
       if (left) return;
       if (at.slide) onScreen(at.project, at.slide);
-      if (at.note) setTask("review");
+      // From one check to the next the sheet stays as it is.
+      if (at.note || (at.check && !(ui.task === "review" && (!ui.phone || ui.sheet)))) setTask("review");
       opening = false;
     })().catch(async (e) => {
       if (left) return;
@@ -165,6 +167,12 @@
     addEventListener("pagehide", hide);
     return () => (removeEventListener("pagehide", hide), untrack(hide));
   });
+
+  // What workflows ask a person about the slide.
+  $effect(() => {
+    if (route.name === "viewer") void [route.project, route.slide, untrack(() => loadChecks(route.project, route.slide))];
+  });
+  const toAnswer = $derived(slideChecks.list.filter((c) => c.may_answer && waits(c)).length);
 
   // Who else is on the slide, and what they see of me.
   $effect(() => {
@@ -325,7 +333,7 @@
   });
   $effect(() => {
     images.patients, route.slide, route.scan;
-    untrack(() => { remember(); readExams(); });
+    untrack(() => { onePatient(); remember(); readExams(); });
     ui.hint = null;
   });
   // What this browser chose for scrolling and dragging before.
@@ -444,7 +452,26 @@
   // cells are coloured by, so a reload or a copied link shows it again.
   // Elsewhere it is saved with the cells.
   const counted = $derived((s?.genes ?? 0) > 0 ? viewer.page.place?.slide : null);
-  const gene = $derived(s?.color_by?.column.match(/^Gene: (.+)$/)?.[1] ?? null);
+  const gene = $derived.by(() => {
+    const by = s?.color_by;
+    if (!by) return null;
+    const name = (g) => g.column.match(/^Gene: (.+)$/)?.[1] ?? "";
+    if (!by.with?.length) return name(by) || null;
+    // Each at the place of its colour, so a link shows it in the same one:
+    // "MLANA,,COL6A1" leaves the second colour out.
+    const at = [];
+    for (const g of [by, ...by.with]) at[g.color] = name(g);
+    return Array.from(at, (n) => n ?? "").join(",");
+  });
+  async function showGenes(names) {
+    // Of several, one that this panel lacks doesn't take the others with it.
+    const has = async (g) => !!g && (names.length < 2 || g.startsWith("Gene: ") || (await run("genes.list", { search: g, limit: 50 })).found.some((f) => f.name === g || f.id === g));
+    const found = await Promise.all(names.map((g) => has(g).catch(() => true)));
+    let colors = names.map((_, i) => i).filter((i) => found[i]);
+    if (!colors.length) colors = [names.findIndex(Boolean)];
+    const [by, ...rest] = colors.map((i) => names[i]);
+    act("detections.color-by", rest.length ? { by, with: rest, colors } : { by });
+  }
   // The slide whose gene was asked for, and whether it came.
   let asked = null, came = false;
   $effect(() => {
@@ -453,8 +480,8 @@
       asked = counted;
       came = !route.gene;
       // Two genes of one name are told apart by their whole column.
-      const by = /[( ]/.test(route.gene ?? "") ? `Gene: ${route.gene}` : route.gene;
-      if (by) untrack(() => act("detections.color-by", { by }));
+      const names = (route.gene ?? "").split(",").slice(0, 5).map((g) => (/[( ]/.test(g) ? `Gene: ${g}` : g));
+      if (names.some(Boolean)) untrack(() => showGenes(names));
     }
     came ||= !!gene;
     if (came) replaceGene(gene);
@@ -897,7 +924,7 @@
           <button class="wide" onclick={() => act("tools.move")}><Icon name="close" />Stop drawing: {toolName}</button>
         {:else}
           {#each tasks() as [id, n, icon]}
-            <button aria-label={n} aria-pressed={now === id && ui.sheet} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && !scanOnly && drawn().length}<em>{drawn().length}</em>{/if}<span>{n}</span></button>
+            <button aria-label={n} aria-pressed={now === id && ui.sheet} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && !scanOnly && drawn().length}<em>{drawn().length}</em>{:else if id === "review" && toAnswer}<em>{toAnswer}</em>{/if}<span>{n}</span></button>
           {/each}
         {/if}
       </nav>

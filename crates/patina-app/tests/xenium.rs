@@ -115,6 +115,28 @@ fn a_xenium_run_opens_with_its_cells_and_a_gene_colours_them() {
     );
     assert_eq!((&r["by"], &r["max"]), (&json!("Gene: PTPRC"), &json!(3.0)));
 
+    // Two genes at once, each in its own colour, and one of them taken away.
+    let r = run(
+        &mut h,
+        "detections.color-by",
+        json!({ "by": "EPCAM", "with": ["ptprc"] }),
+    );
+    let colours: Vec<&Value> = r["genes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| &g["color"])
+        .collect();
+    assert_eq!(
+        colours,
+        ["#ff5fa2", "#ffd23f"],
+        "PTPRC, shown before, has the first: {r}"
+    );
+    h.step();
+    h.get_by_label("Take away EPCAM").click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("Take away").is_none());
+
     // Everything is there the next time, and nothing is read twice.
     drop(h);
     let mut h = begin(dir.path());

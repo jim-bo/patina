@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use patina_catalog::search::{licence_class, modality_group, stain_group};
+use patina_catalog::search::{licence_class, modality_group};
 use patina_catalog::{Entry, builtin, thousands};
+use patina_core::terms::{Kind, terms};
 
 /// Past this many body sites a row says how many instead of naming them.
 const MAX_ORGANS: usize = 5;
@@ -58,16 +59,14 @@ fn organs(e: &Entry) -> String {
 }
 
 fn stains(e: &Entry) -> String {
-    let name = |s: &String| match stain_group(s).as_str() {
-        "h&e" => "H&E".to_owned(),
-        "ihc" => "IHC".to_owned(),
-        "ish" => "ISH".to_owned(),
-        "pas" => "PAS".to_owned(),
-        "multiplex if" => "Multiplex IF".to_owned(),
-        "multiplex ihc" => "Multiplex IHC".to_owned(),
-        _ => s.clone(),
-    };
-    joined(e.stains.iter().map(name).collect())
+    let mut all: Vec<String> = Vec::new();
+    for t in e.stains.iter().flat_map(|s| terms(Kind::Stain, s)) {
+        // The method; the slides say which antibody.
+        if !t.contains(": ") && !all.contains(&t) {
+            all.push(t);
+        }
+    }
+    joined(all)
 }
 
 fn scan_types(e: &Entry) -> String {

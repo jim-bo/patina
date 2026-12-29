@@ -171,6 +171,16 @@ fn detects_cells_and_shows_the_table() {
         h.query_by_label("Necrosis").is_none(),
         "empty drawing classes stay in the toolbar picker"
     );
+    // How many steps the run took depends on the machine: a quick one still
+    // has its message up ("155 objects in 3.2 s"), over the cells.
+    let saying = |h: &Harness<'_, ViewerApp>| h.query_all_by_label_contains(" objects in ").count();
+    for _ in 0..200 {
+        if saying(&h) == 0 {
+            break;
+        }
+        h.step();
+    }
+    assert_eq!(saying(&h), 0, "the run's message goes by itself");
     snapshot(&mut h, "detections");
     let rec = run(&mut h, "layers.describe", json!({ "id": "detections" }));
     assert_eq!(rec["made_by"], "Cell detection in Patina", "{rec}");

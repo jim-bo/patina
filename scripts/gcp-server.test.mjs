@@ -107,6 +107,17 @@ test("one line starts a server to try, with a login and slides", inFolder(async 
   assert.deepEqual(again.posts, [], "the login and the project are made once");
 }));
 
+test("a build of one's own runs from the bucket, without an image", inFolder(async (dir) => {
+  const bundle = join(dir, "bundle");
+  mkdirSync(join(bundle, "web"), { recursive: true });
+  writeFileSync(join(bundle, "patina-server"), "");
+  const r = await runWith({ dir, google: false, args: ["--run", "--bundle", bundle] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.calls.some((c) => /^storage cp \S+ gs:\/\/test-project-patina-server\/bundle\/[0-9a-f]{12}\.tar\.gz/.test(c)));
+  assert.match(r.calls.find((c) => c.startsWith("run deploy")), /--image=docker\.io\/library\/ubuntu:24\.04 .*--args=\/bundle\/start\.sh,[0-9a-f]{12}\.tar\.gz,--config,/);
+  assert.ok(!r.calls.some((c) => c.startsWith("artifacts repositories create")));
+}));
+
 test("a server without its slides is still a server", inFolder(async (dir) => {
   const r = await runWith({ dir, google: false, fill: false });
   assert.equal(r.status, 0, r.stderr);
@@ -142,7 +153,7 @@ test("with the Google sign-in it is set up once, then brought up to date", inFol
   const first = await runWith({ dir });
   assert.equal(first.status, 0, first.stderr);
   const deploy = first.calls.find((c) => c.startsWith("run deploy patina-server "));
-  for (const flag of ["--max-instances=1", "--min-instances=0", "--no-invoker-iam-check", "--service-account=patina-server@test-project.iam.gserviceaccount.com", "only-dir=shared", "--slides,/shared/slides", "PATINA_STREAM_CACHE_GB=0.25"])
+  for (const flag of ["--max-instances=1", "--min-instances=0", "--no-cpu-throttling", "--no-invoker-iam-check", "--service-account=patina-server@test-project.iam.gserviceaccount.com", "only-dir=shared", "--slides,/shared/slides", "PATINA_STREAM_CACHE_GB=0.25"])
     assert.ok(deploy.includes(flag), deploy);
   assert.ok(first.calls.some((c) => c.startsWith("firestore databases create") && c.includes("--delete-protection")));
   assert.ok(first.calls.some((c) => c.startsWith("storage buckets create") && c.includes("--public-access-prevention")));

@@ -243,6 +243,8 @@ fn data_catalog_search_screen() {
     shot(&mut h, "data-catalog-facet.png");
 
     // Open the dataset: its slides page, with the way back.
+    h.get_by_label("Open dataset").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Open dataset").click();
     h.run_steps(4);
     assert!(h.query_by_label("‹ Data catalog").is_some());
@@ -511,8 +513,9 @@ fn idc_slides_filter_by_their_fields() {
     run(&mut h, "catalog.browse", json!({"id": "cmb-pca"}));
     h.run_steps(6);
     assert!(h.query_by_label("ORGAN").is_some());
-    h.get_by_label("Show all 11").click();
-    h.run_steps(3);
+    // The parts of the spine are one choice, so the list is short.
+    assert!(h.query_by_label_contains("Spine").is_some());
+    assert!(h.query_by_label_contains("Lumbar spine 14").is_none());
     h.get_by_label("Lung 3").scroll_to_me();
     h.run_steps(3);
     h.get_by_label("Lung 3").click();

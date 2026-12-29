@@ -135,7 +135,7 @@ const list = (path, value) => {
   mkdirSync(join(site, "catalog-data", path, ".."), { recursive: true });
   writeFileSync(join(site, "catalog-data", path), typeof value === "string" ? value : JSON.stringify(value));
 };
-list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: "Made-up tissue", description: "One generated slide.", homepage: "https://example.org", citation: "doi:10.0/none", licence: "CC-BY-4.0", organs: ["skin"], stains: ["H&E", "IHC"], modalities: ["brightfield", "CT"], contents: ["slides", "scans", "region-annotations"], slides: 1, pages: 1 }] });
+list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: "Made-up tissue", description: "One generated slide.", homepage: "https://example.org", citation: "doi:10.0/none", licence: "CC-BY-4.0", organs: ["skin"], stains: ["H&E", "IHC: CD20"], methods: ["H&E", "IHC"], modalities: ["brightfield", "CT"], contents: ["slides", "scans", "region-annotations"], slides: 1, pages: 1 }] });
 list("made-up/0.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: { Stain: "H&E", Organ: "skin" }, outlines: "https://made-up.s3.amazonaws.com/outlines.xml" }]);
 list("made-up/outlines.json", { prefix: "catalog-made-up-l", classes: { Tumor: { name: "Tumor", color: [200, 0, 0], cell: false, stamp: { published: "Tumor" } } }, properties: { objectType: "annotation", isLocked: true, catalogLayer: "made-up/l", catalogInfo: { title: "Outlines of the publisher", maker: "Someone" }, patina: { author: "Someone", description: "Outlines" } } });
 // Its patient's scans; the lists say so only where they are tried.
@@ -156,7 +156,7 @@ globalThis.fetch = async (url, init) => {
   const corners = [[5000, 5000], [15000, 5000], [15000, 12000]].map(([x, y], i) => `<Coordinate Order="${i}" X="${x}" Y="${y}" />`).join("");
   return new Response(`<ASAP_Annotations><Annotations><Annotation Name="Annotation 0" Type="Polygon" PartOfGroup="Tumor"><Coordinates>${corners}</Coordinates></Annotation></Annotations></ASAP_Annotations>`);
 };
-list("made-up/all.tsv", `image\tcase\tslide\tstain\torgan\tmarks\n${packed.image}\tCASE-1\tMADE-UP-1\tH&E\tskin\tTumour outlines\n`);
+list("made-up/all.tsv", `image\tcase\tslide\tstain\torgan\tmarks\tscans\tstains\torgans\n${packed.image}\tCASE-1\tMADE-UP-1\tH&E\tskin of trunk\tTumour outlines\t\tH&E\tskin\n`);
 list("made-up/facets.json", { stain: [["H&E", 1]], organ: [["skin", 1]], marks: [["Tumour outlines", 1]] });
 list(`images/${packed.image.slice(0, 2)}.json`, { [packed.image]: ["made-up", 0, PACKED] });
 
@@ -545,7 +545,9 @@ try {
 
   // ---- where people look is counted, said, and can be turned off ----
   {
-    const looks = () => rows.filter((r) => r.blobs[0] === "look");
+    // The parts above can leave a look too: pressing an annotation's row moves the view.
+    const earlier = rows.length;
+    const looks = () => rows.slice(earlier).filter((r) => r.blobs[0] === "look");
     const { page, context, errors } = await freshPage();
     let moved = "";
     const look = async () => {
