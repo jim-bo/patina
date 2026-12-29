@@ -817,6 +817,8 @@ const BEHAVIOURS = [
       await t.run("objects.select", { ids: [] });
       await t.run("view.set", { center: [10000, 10000], zoom: 0.05 });
       await t.task("Review");
+      // The slide makes room for the sheet a frame later.
+      await t.still();
       const box = page.getByRole("textbox", { name: "Write a note", exact: true });
       const begin = async () => {
         await box.fill("Pale here");
@@ -863,28 +865,10 @@ const BEHAVIOURS = [
         const [cx, cy, zoom] = await page.evaluate(() => window.patina.page().place.view);
         // The pin stands just above its point.
         const [x, y] = [box.x + box.width / 2 + (at[0] - cx) * zoom, box.y + box.height / 2 + (at[1] - cy) * zoom - 14];
-        await page.evaluate(() => (window.seen = [[Math.round(performance.now()), "about to press"]]));
         await (size === PHONE ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
-        // Said with a failure: whether the press reached the slide, how slowly
-        // the machine drew, and what the viewer made of it (#856).
-        await opens().catch(async (e) => {
-          const state = await page.evaluate((at) => { const p = window.patina.page(); return { events: window.seen, picked: p.slide.note_picked, view: p.place.view, tool: p.slide.tool, on: document.elementFromPoint(at[0], at[1])?.id }; }, [x, y]).catch((x) => x.message);
-          throw new Error(`${e.message}\npressed ${[x, y]} in the view ${[cx, cy, zoom]}: ${JSON.stringify(state)}`);
-        });
+        await note.getByText("Note 1", { exact: true }).waitFor();
       };
-      const opens = () => note.getByText("Note 1", { exact: true }).waitFor();
       const note = page.locator(".notes .note.shown");
-      await page.evaluate(() => {
-        window.seen = [];
-        const now = () => Math.round(performance.now());
-        for (const e of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel"]) addEventListener(e, (v) => window.seen.push([now(), e, v.target.id || v.target.className]), true);
-        let last = now();
-        (function frame() {
-          if (now() - last > 100) window.seen.push([now(), `${now() - last} ms for a frame`]);
-          last = now();
-          requestAnimationFrame(frame);
-        })();
-      });
       await press();
       await t.until("the note is in view", () => note.evaluate((e) => {
         const [n, s] = [e.getBoundingClientRect(), e.closest(".scroll, .card, section").getBoundingClientRect()];
@@ -895,6 +879,8 @@ const BEHAVIOURS = [
         // And again, once its sheet is closed.
         await page.getByRole("button", { name: "Close panel" }).click();
         await note.waitFor({ state: "detached" });
+        // The slide moves into the room the sheet leaves a frame later.
+        await t.still();
         await press();
       }
     },
