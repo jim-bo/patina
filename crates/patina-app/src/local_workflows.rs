@@ -473,7 +473,7 @@ fn run_multiplex_qc(
         multiplex: Some(patina_core::multiplex_qc::Settings::of_run(t, w)?),
         ..Default::default()
     };
-    let r = patina_phi::qc::check_path(std::path::Path::new(&slide.uri), &options)?;
+    let r = patina_phi::qc::check_slide(slide, &options, &|_| true)?;
     let m = r
         .multiplex
         .as_ref()

@@ -244,6 +244,24 @@ pub(crate) fn open(uri: &str, record: Option<Slide>) -> Result<Arc<dyn TileSourc
     })
 }
 
+/// What a job is told of a slide: how to read its pixels, the names that its
+/// dataset gives the channels (#883) and which stain it has.
+fn for_job(mut s: Slide) -> Slide {
+    let stain = Stain::of_slide(&s);
+    s.metadata
+        .retain(|kv| kv.key == patina_core::mapping::KEY_MAPPING);
+    if let Some(x) = stain {
+        s.metadata.push(patina_core::project::KeyValue {
+            key: patina_core::stain::STAIN_KEY.into(),
+            value: x.id().into(),
+            source: patina_core::SOURCE_USER.into(),
+        });
+    }
+    s.description.clear();
+    s.tags.clear();
+    s
+}
+
 /// Do a step on one slide. `cells` fetches the slide's stored detections,
 /// for the steps that start from them.
 pub(crate) fn compute(
@@ -310,9 +328,18 @@ pub(crate) fn compute(
         SLIDE_QC => {
             readable(&slide.uri)?;
             let options = patina_phi::qc::Options::from_params(params)?;
-            let r = patina_phi::qc::check_path_with(Path::new(&slide.uri), &options, &|_| {
-                !progress.cancelled()
-            })?;
+            let path = Path::new(&slide.uri);
+            let go_on = |_| !progress.cancelled();
+            let r = match &slide.record {
+                Some(rec) => {
+                    let at = Slide {
+                        uri: slide.uri.clone(),
+                        ..rec.clone()
+                    };
+                    patina_phi::qc::check_slide(&at, &options, &go_on)
+                }
+                None => patina_phi::qc::check_path_with(path, &options, &go_on),
+            }?;
             Ok(Outcome::Qc(Box::new(r)))
         }
         PHI_CHECK => {
@@ -713,23 +740,12 @@ impl Server {
         placement: &str,
     ) -> Value {
         let mut records = std::collections::HashMap::new();
-        if matches!(step.kind, DETECT | MEASURE | EMBED)
+        if matches!(step.kind, DETECT | MEASURE | EMBED | SLIDE_QC)
             && let Ok((_, _, h)) = self.visible(user, project).await
         {
             for (id, _) in slides {
-                if let Ok(mut s) = h.store.get_slide(&p_id(&h), id).await {
-                    let stain = Stain::of_slide(&s);
-                    s.metadata.clear();
-                    if let Some(x) = stain {
-                        s.metadata.push(patina_core::project::KeyValue {
-                            key: patina_core::stain::STAIN_KEY.into(),
-                            value: x.id().into(),
-                            source: patina_core::SOURCE_USER.into(),
-                        });
-                    }
-                    s.description.clear();
-                    s.tags.clear();
-                    records.insert(id.clone(), s);
+                if let Ok(s) = h.store.get_slide(&p_id(&h), id).await {
+                    records.insert(id.clone(), for_job(s));
                 }
             }
         }
@@ -1393,6 +1409,30 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #883: the names that a dataset gives the channels were lost.
+    #[test]
+    fn a_job_hears_the_datasets_names_and_nothing_about_the_patient() {
+        use patina_core::project::KeyValue;
+        let pair = |source: &str, key: &str, value: &str| KeyValue {
+            source: source.into(),
+            key: key.into(),
+            value: value.into(),
+        };
+        let mapping = patina_core::mapping::KEY_MAPPING;
+        let s = for_job(Slide {
+            description: "for the tumour board".into(),
+            tags: vec!["urgent".into()],
+            metadata: vec![
+                pair("user", "Patient", "P-1"),
+                pair(patina_core::mapping::SOURCE_MAPPING, mapping, "{}"),
+            ],
+            ..Slide::default()
+        });
+        let keys: Vec<&str> = s.metadata.iter().map(|kv| kv.key.as_str()).collect();
+        assert_eq!(keys, [mapping]);
+        assert!(s.description.is_empty() && s.tags.is_empty());
+    }
 
     #[test]
     fn slides_that_failed_are_not_counted_as_done() {

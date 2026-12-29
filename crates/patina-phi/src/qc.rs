@@ -793,6 +793,21 @@ pub fn check_path_with(
     check_source(src.as_ref(), options, progress)
 }
 
+/// [`check_path_with`], for a slide of a project: a multiplex one is checked
+/// under the channel names and the pixel size that people gave it there.
+pub fn check_slide(
+    slide: &patina_core::Slide,
+    options: &Options,
+    progress: &(dyn Fn(f32) -> bool + Sync),
+) -> Result<QcReport, String> {
+    let src = patina_slide::open(Path::new(&slide.uri)).map_err(|e| e.to_string())?;
+    if src.info().channels.is_rgb() {
+        return check_source(src.as_ref(), options, progress);
+    }
+    let info = slide.apply_to(src.info());
+    check_source(&patina_core::WithInfo::new(src, info), options, progress)
+}
+
 /// A pair's value when a slide has no pixels fine enough to measure it.
 pub const NOT_MEASURED: &str = "not measured";
 /// What an area's pair says on a slide that states no pixel size. A gate on

@@ -212,7 +212,7 @@ pub fn qc_one(
     if !is_local_file(&s.uri) {
         return json!({"slide": s.id, "error": "not a file on this computer; a server runs QC on its own slides (workflow.run)"});
     }
-    let r = match patina_phi::qc::check_path(Path::new(&s.uri), options) {
+    let r = match patina_phi::qc::check_slide(s, options, &|_| true) {
         Ok(r) => r,
         Err(e) => return json!({"slide": s.id, "error": e}),
     };

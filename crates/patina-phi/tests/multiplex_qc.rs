@@ -64,6 +64,24 @@ fn planted_faults_are_found_where_they_are() {
     };
     assert!(on(slide.as_ref(), &strict).summary.flagged >= s.flagged);
 
+    // Under the names that people gave the channels, as the settings say them.
+    let named = patina_core::Slide {
+        uri: path.display().to_string(),
+        channel_names: ["DAPI", "CD3e", "PanCK", "Autofluorescence"]
+            .map(str::to_owned)
+            .to_vec(),
+        ..Default::default()
+    };
+    let cd3e = qc::Options {
+        multiplex: Some(Settings {
+            markers: vec!["CD3e".into()],
+            ..Settings::default()
+        }),
+        ..Default::default()
+    };
+    let r = qc::check_slide(&named, &cd3e, &|_| true).unwrap();
+    assert_eq!(r.multiplex.unwrap().summary.usable["CD3e"], 17);
+
     // Stopped half-way.
     assert_eq!(check(slide.as_ref(), &all, &|p| p < 0.5).unwrap_err(), "stopped");
     // The ordinary slide QC says that it needs these settings.
