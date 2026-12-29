@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Numbers from other people's programs that patina-core/tests/spatial.rs is held to.
 
-Needs squidpy, scipy and shapely. Makes up a field of cells and a ring-shaped
+Needs squidpy, scipy, shapely, and R with spatstat and jsonlite. Makes up a field of cells and a ring-shaped
 outline, and writes both with the results to the fixture:
 
     python3 scripts/spatial-reference.py crates/patina-core/tests/fixtures/spatial.json
@@ -14,7 +14,10 @@ real cells (docs/spatial.md, "Checked against other programs"):
         --test spatial -- distances_agree neighbours_agree
 """
 import json
+import pathlib
+import subprocess
 import sys
+import tempfile
 
 import anndata
 import numpy as np
@@ -74,6 +77,45 @@ sq.gr.spatial_neighbors(data, coord_type="generic", radius=RADIUS)
 sq.gr.nhood_enrichment(data, "class", n_perms=DRAWS, seed=1, n_jobs=1, show_progress_bar=False)
 got = data.uns["class_nhood_enrichment"]
 out["squidpy"] = {"version": sq.__version__, "count": np.asarray(got["count"]).tolist(), "draws": DRAWS, "zscore": np.asarray(got["zscore"]).tolist()}
+
+# Curves over distance: co-occurrence from squidpy; how often a cell has one
+# near when the classes are dealt out anew, and how much the pairs then vary.
+AT = np.arange(1, 21) * 5.0
+occ, _ = sq.gr.co_occurrence(data, cluster_key="class", spatial_key="spatial", interval=np.r_[0, AT], copy=True)
+curves = {"at": AT.tolist(), "co_occurrence": occ.tolist()}
+if not real:
+    pairs = cKDTree(um).query_pairs(AT[-1], output_type="ndarray")
+    step = np.ceil(np.linalg.norm(um[pairs[:, 0]] - um[pairs[:, 1]], axis=1) / 5).astype(int).clip(1) - 1
+    both = np.r_[pairs, pairs[:, ::-1]]
+    g, count, ring = {}, {}, {}
+    draws = [rng.permutation(kind) for _ in range(2000)]
+    for f, t in [(0, 2), (2, 2)]:
+        def shares(k):
+            on = (k[both[:, 0]] == f) & (k[both[:, 1]] == t)
+            first = np.full(len(k), 99)
+            np.minimum.at(first, both[on, 0], np.r_[step, step][on])
+            return np.cumsum(np.bincount(first[k == f], minlength=100)[:20]) / (k == f).sum(), np.bincount(np.r_[step, step][on], minlength=20)
+        dealt = [shares(k) for k in draws]
+        g[f"{f}-{t}"] = np.mean([d[0] for d in dealt], axis=0).tolist()
+        rings = np.array([d[1] for d in dealt])
+        ring[f"{f}-{t}"] = (shares(kind)[1] / rings.mean(axis=0)).tolist(), (rings.std(axis=0) / rings.mean(axis=0)).tolist()
+        n = rings.cumsum(axis=1)
+        count[f"{f}-{t}"] = (n.std(axis=0) / n.mean(axis=0)).tolist()
+    curves |= {"g_chance": g, "chance_sd": count, "ring": ring}
+    # spatstat, in the tissue outline.
+    with tempfile.TemporaryDirectory() as tmp:
+        ask, got = f"{tmp}/ask.json", f"{tmp}/got.json"
+        json.dump({"um": um.tolist(), "class": kind.tolist(), "window": (np.array(tissue) * MPP).tolist(), "at": AT.tolist(), "pairs": ["0-2", "2-2", "1-0"]}, open(ask, "w"))
+        subprocess.run(["Rscript", "--vanilla", pathlib.Path(__file__).with_suffix(".R"), ask, got], check=True)
+        curves["spatstat"] = json.load(open(got))
+def brief(v):
+    """Seven digits, to keep the file small."""
+    if isinstance(v, dict):
+        return {k: brief(x) for k, x in v.items()}
+    return [brief(x) for x in v] if isinstance(v, list) else float(f"{v:.7g}") if isinstance(v, float) else v
+
+
+out["curves"] = brief(curves)
 
 # shapely: the area of each band, and each cell's distance to the border.
 if not real:

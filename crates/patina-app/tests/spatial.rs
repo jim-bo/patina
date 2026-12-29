@@ -223,6 +223,23 @@ fn a_person_measures_a_slide_and_then_the_project() {
         h.snapshot_options("spatial_result", &opts);
     }
 
+    // One plot of the curves at a time.
+    for plot in [
+        "Ripley's L",
+        "Pairs against chance",
+        "Co-occurrence",
+        "G-cross",
+    ] {
+        h.get_by_label(plot).scroll_to_me();
+        settle(&mut h);
+        h.get_by_label(plot).click();
+        settle(&mut h);
+        if cfg!(target_os = "linux") && std::env::var_os("PATINA_SKIP_SNAPSHOTS").is_none() {
+            let name = format!("spatial_{}", plot.replace([' ', '\''], "_").to_lowercase());
+            h.snapshot_options(&name, &opts);
+        }
+    }
+
     h.get_by_label("Measure every slide like this…")
         .scroll_to_me();
     settle(&mut h);

@@ -1125,6 +1125,22 @@ const BEHAVIOURS = [
       await t.page.getByText("No one has checked these cells or their classes.").waitFor();
       await t.until("the page is no wider than the window", () => t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await t.page.getByText(/^Inside the outlines of Tumor, at any depth: \d+% of the Small, \d+% of the Large\.$/).waitFor();
+      // Ripley's K needs the tissue outlined; the other curves don't.
+      await t.page.getByRole("img", { name: /^G-cross up to 100 µm: Small to Large, \d+% at the end; Chance, \d+% at the end$/ }).waitFor();
+      await t.page.getByText(/^No Ripley's K: the tissue is not outlined/).waitFor();
+      check(!(await t.button("Ripley's L").count()), "Ripley's L is offered without a tissue outline");
+      await t.button("Pairs against chance").click();
+      await t.page.getByText(/(first reach it at about \d+ µm|than that at every distance up to 100 µm)\./).waitFor();
+      // A finger's number stays when it is lifted.
+      const plot = t.page.getByRole("img", { name: /^Pairs against chance up to 100 µm/ });
+      await plot.scrollIntoViewIfNeeded();
+      if (size === PHONE) {
+        const box = await plot.boundingBox();
+        await t.page.touchscreen.tap(box.x + 48 + (box.width - 62) / 2, box.y + 60);
+        await t.page.getByText("At 50 µm:", { exact: true }).waitFor();
+      }
+      await t.button("Co-occurrence").click();
+      await t.page.getByRole("img", { name: /^Co-occurrence up to 100 µm/ }).waitFor();
       await t.button("Colour cells by distance").click();
       await t.button("Colour cells by class").click();
       await t.button("Colour cells by distance").waitFor();
@@ -1132,7 +1148,7 @@ const BEHAVIOURS = [
       await t.button("Save as CSV").click();
       const csv = readFileSync(await (await saved).path(), "utf8");
       check((await saved).suggestedFilename() === "Multiplex distances.csv", "the file is named after its slide");
-      check(csv.includes("Small") && csv.includes("at most 30 µm apart"), csv.slice(0, 600));
+      check(csv.includes("Small") && csv.includes("at most 30 µm apart") && csv.includes("G-cross by chance,Small,Large"), csv.slice(0, 600));
       await t.page.screenshot({ path: `${out}/distances-${size.width}.png` });
       await act("detections.classify", { measurement: "Nucleus: Area µm^2", threshold: 60, above: "Large", below: "Small" });
       await t.page.getByText(/^The cells or outlines have changed since/).waitFor();

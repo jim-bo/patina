@@ -458,6 +458,9 @@ impl PathClass {
             PathClass::new("Ignore*", [180, 180, 180]),
             PathClass::new("Positive", [200, 50, 50]),
             PathClass::new("Negative", [112, 112, 225]),
+            // Not one of QuPath's: what slide QC outlines, and what tells
+            // measurements where the tissue ends.
+            PathClass::new("Tissue", [60, 160, 90]),
         ]
     }
 
