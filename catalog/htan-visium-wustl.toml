@@ -15,7 +15,7 @@ stains = ["H&E"]
 slides = 132
 size_bytes = 155462330880
 description = "132 images of tissue sections from 79 patients with cancers of the breast, pancreas, colon and rectum, kidney, uterus or fallopian tube, taken for 10x Visium spatial transcriptomics. Some are of metastases, such as in the liver. The gene counts are not included. Each file is one full-size image with no zoom levels, so Patina downloads it before opening it. You need your own Synapse account, which is free."
-organs = ["abdomen", "breast", "caecum", "colon", "fallopian tube", "kidney", "liver", "pancreas", "rectosigmoid junction", "rectum", "uterus"]
+organs = ["abdomen", "breast", "colon", "fallopian tube", "kidney", "liver", "pancreas", "rectum", "uterus"]
 contents = ["slides"]
 
 [source]

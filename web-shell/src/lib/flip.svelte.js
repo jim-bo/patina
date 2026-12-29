@@ -2,7 +2,7 @@
 // (CT, PET, H&E), and what each button of the switch opens. From one scan to
 // another it stays in the examination; where the files don't say which scan
 // that is, it asks.
-import { route, go, href } from "./router.svelte.js";
+import { route, go, href, readdress } from "./router.svelte.js";
 import { images, linkTo } from "./images.svelte.js";
 import { viewer, run } from "./viewer.svelte.js";
 import { act, tell } from "./shell.svelte.js";
@@ -139,7 +139,21 @@ export function sideBySide() {
   go(href.beside(route.project, (slideNow ?? lastOf(p.slides)).id, (scanNow ?? lastOf(p.scans)).key));
 }
 
-/// Open an image from the strip: side by side, it takes its own side. In
+/// The patient an image is of, as the project groups them.
+const patientOf = (kind, key) => images.patients.find((p) => p[kind].some((i) => i.key === key)) ?? null;
+
+/// Side by side is one patient's. An address can name a scan of another
+/// one: it leaves the slide alone and says so.
+export function onePatient() {
+  if (!route.slide || !route.scan) return;
+  const [ofSlide, ofScan] = [patientOf("slides", route.slide), patientOf("scans", route.scan)];
+  if (!ofSlide || !ofScan || ofSlide === ofScan) return;
+  readdress(href.slide(route.project, route.slide));
+  tell(`The scan in this link is of ${ofScan.name ?? "another patient"}, not of ${ofSlide.name ?? "this slide's patient"}. Only the slide is open.`);
+}
+
+/// Open an image from the strip or the menu: side by side, it takes its own
+/// side, unless it is of another patient, whose image opens alone. In
 /// Compare a click never replaces a slide: it makes the pane of one that is
 /// showing the active one, and any other is dragged onto a pane.
 export async function open(image) {
@@ -149,7 +163,7 @@ export async function open(image) {
     if (pane >= 0) return act("compare.select-pane", { pane });
     return tell("Both sides are full. Drag the slide onto the side it should replace.");
   }
-  if (route.slide && route.scan) {
+  if (route.slide && route.scan && patientOf(`${image.kind}s`, image.key) === patientNow) {
     return go(image.kind === "scan" ? href.beside(route.project, route.slide, image.key) : href.beside(route.project, image.id, route.scan));
   }
   go(linkTo(route.project, image));

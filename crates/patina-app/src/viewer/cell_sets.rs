@@ -247,6 +247,16 @@ impl State {
         Ok(was)
     }
 
+    /// Take away sets that were kept for a run which did not go through.
+    pub(super) fn unkeep(&mut self, kept: &[SetChange]) {
+        self.take_back(kept.iter().filter_map(|c| c.now.as_ref()));
+        if let Some(s) = &mut self.slide {
+            for c in kept {
+                s.cell_sets.remove(&c.id);
+            }
+        }
+    }
+
     fn take_back<'a>(&self, layers: impl Iterator<Item = &'a PredictionLayer>) {
         for l in layers {
             if let Err(e) = self.save_prediction_to_store(&l.id, None) {
@@ -257,7 +267,7 @@ impl State {
 
     /// Store `next` as the current cells now, not with the next autosave.
     fn store_cells(&mut self, next: &Detections) -> Result<(), UndoDetectionsError> {
-        self.save_detections_undo(next)?;
+        self.save_detections_over(next)?;
         let Some(p) = self.project.as_ref().filter(|p| !p.is_remote()) else {
             return Ok(());
         };

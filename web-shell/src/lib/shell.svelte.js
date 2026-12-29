@@ -4,7 +4,7 @@
 // it directly; every change to the slide itself still goes through a
 // registry command, as an agent's would.
 import { viewer, run } from "./viewer.svelte.js";
-import { viewOnly } from "./session.svelte.js";
+import { publicSite, viewOnly } from "./session.svelte.js";
 import { go, href, onTask, pushTask, route } from "./router.svelte.js";
 
 export const TASKS = [
@@ -17,8 +17,15 @@ export const TASKS = [
 /// A scan with no slide beside it.
 export const scanOnly = () => !!route.scan && !route.slide;
 /// The tasks offered here: a view-only site has nothing to annotate or
-/// review, and all but Look work on slides only so far.
-export const tasks = () => (scanOnly() ? TASKS.filter(([id]) => id === "look") : viewOnly() ? TASKS.filter(([id]) => id !== "annotate" && id !== "review") : TASKS);
+/// review, and all but Look work on slides only so far. The public site's
+/// slides with gene counts are sections of different patients, with nothing
+/// to line up: several genes on one of them are compared instead.
+export const tasks = () => {
+  if (scanOnly()) return TASKS.filter(([id]) => id === "look");
+  const alone = publicSite() && viewer.page?.slide?.genes > 0 && viewer.page.mode !== "compare";
+  const not = [...(viewOnly() ? ["annotate", "review"] : []), ...(alone ? ["compare"] : [])];
+  return TASKS.filter(([id]) => !not.includes(id));
+};
 export const TITLE = {
   look: "On this slide",
   annotate: "Annotations",

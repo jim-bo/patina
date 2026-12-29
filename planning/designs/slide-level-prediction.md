@@ -1,6 +1,6 @@
 # Slide-level prediction: learning an outcome from many slides
 
-**Partly built.** Designed 2026-12-29. Steps 1 and 2 are built; the others are not agreed.
+**Partly built.** Designed 2026-12-29. Steps 1 to 3 are done; the others are not agreed.
 How it works today: [Predicting an outcome from slides](../../docs/slide-prediction.md).
 
 Patina can turn a folder of slides into tile embeddings, but it can't learn from them.
@@ -14,7 +14,7 @@ around it.
 | --- | --- | --- |
 | 1. Study and splits | The study file, outcome counts, folds by patient and hospital, a locked test set | Built |
 | 2. Model and testing | An attention model, two baselines, intervals, calibration, a report | Built, on the command line |
-| 3. Proof | A study on public slides, with its result in the manual | Not agreed |
+| 3. Proof | A study on public slides, with its result in the manual | [Done](../../docs/slide-prediction.md#a-study-on-real-slides). The ranking is good; the cut-off is not ([issue 857](https://github.com/jim-bo/patina/issues/857)) |
 | 4. In the app | A page for a study, heatmaps, scores in the patient table, Undo, server and cluster runs, agent commands | Not agreed |
 | 5. New slides and teaching | Applying a model to another project, a workflow step, guided demos | Not agreed |
 | 6. More encoders | H-Optimus-0, then Virchow2 | Not agreed |
@@ -44,7 +44,7 @@ It is finished when all of [the list for new methods](../../docs/new-methods.md)
   trained on their output as a derivative, so Patina must not offer to share one
   whose terms may forbid it.
 
-## Proposed proof
+## The proof
 
 Microsatellite instability in colorectal cancer, trained on TCGA and tested on CPTAC,
 because the benchmark above published AUROCs for that question: 0.89 to 0.90 with

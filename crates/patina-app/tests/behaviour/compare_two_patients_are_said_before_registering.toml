@@ -1,0 +1,22 @@
+rule = "PANE-5"
+title = "Registering two patients' slides says whose they are, before, during and after"
+issue = 738
+start = "compare-both"
+
+[[steps]]
+run = { command = "project.set-metadata", args = { slides = ["Demo multiplex"], pairs = { Case = "A" } } }
+not_see = ["These slides are of two patients"]
+
+[[steps]]
+run = { command = "project.set-metadata", args = { slides = ["Demo slide"], pairs = { Case = "B" } } }
+see = ["These slides are of two patients, A and B."]
+
+[[steps]]
+click = "Register"
+meanwhile = true
+see = ["They are of two patients, A and B.", "Registering: "]
+
+[[steps]]
+wait = 0.1
+see = ["Registration failed", "The slides are of two patients, A and B"]
+expect = { "compare.last_run.different_patients" = ["A", "B"] }

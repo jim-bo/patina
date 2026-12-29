@@ -781,6 +781,9 @@ impl ViewerApp {
         let running = self.state.compare.job.as_ref().map(compare::RegJob::doing);
         #[cfg(target_arch = "wasm32")]
         let running: Option<&str> = None;
+        if let Some(c) = self.state.patients_caution() {
+            ui.colored_label(tokens::WARNING, c);
+        }
         ui.horizontal_wrapped(|ui| {
             for (name, id, tip) in [
                 (

@@ -664,6 +664,63 @@ fn analysis_runs_on_the_server_and_results_come_back() {
     assert!(why.contains("nope"), "{why}");
 }
 
+/// Issue 738: a server's project keeps no registrations, and a registration
+/// there ended without a word and without a result.
+#[test]
+fn a_registration_in_a_servers_project_is_not_lost_in_silence() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let other = NewSlide {
+        name: "Multiplex".into(),
+        uri: "patina:demo-multiplex".into(),
+        ..Default::default()
+    };
+    let other = pollster::block_on(lab.alice.add_slide(&lab.project, other)).unwrap();
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    run(&mut h, "compare.layout", json!({ "rows": 1, "cols": 2 }));
+    run(&mut h, "compare.open", json!({ "pane": 1, "slide": other }));
+    settle(&mut h);
+    run(&mut h, "registration.run", json!({}));
+    settle(&mut h);
+    let status = run(&mut h, "registration.status", json!({}));
+    assert_eq!(status["state"], "done", "{status}");
+    assert_eq!(status["saved"], false, "{status}");
+    h.get_by_label_contains("lasts until you close Patina");
+    let list = run(&mut h, "registration.list", json!({}));
+    assert_eq!(list[0]["id"], status["registration"], "{list}");
+    assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
+}
+
+/// Issue 736: what the server's detectors do badly on is said here too,
+/// before a run and in its answer.
+#[test]
+fn a_servers_detector_says_what_it_does_badly_on() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    let of = |list: &Value| -> Value {
+        let all = list["server_detectors"].as_array().unwrap();
+        let d = all.iter().find(|d| d["id"] == "nuclei-threshold").unwrap();
+        d["cautions"].clone()
+    };
+    let list = run(&mut h, "analysis.detectors", json!({ "stain": "H&E" }));
+    assert_eq!(of(&list), json!([]));
+    let list = run(&mut h, "analysis.detectors", json!({ "stain": "H-DAB" }));
+    assert!(of(&list)[0].as_str().unwrap().contains("immunostain"));
+    let started = run(
+        &mut h,
+        "analysis.detect",
+        json!({ "detector": "nuclei-threshold", "on": "server", "rect": [20000, 15000, 3000, 2000],
+                "params": { "stain": "H-DAB" } }),
+    );
+    assert_eq!(started["on"], "server", "{started}");
+    assert_eq!(started["cautions"], of(&list), "{started}");
+    settle(&mut h);
+    let layers = run(&mut h, "detections.summary", json!({}));
+    assert_eq!(layers["runs"][0]["cautions"], of(&list), "{layers}");
+}
+
 /// The study setup tools work on a server project too, through the
 /// server's own routes and permissions.
 #[test]
@@ -1193,6 +1250,77 @@ fn undo_of_detections_does_not_overwrite_cells_saved_elsewhere() {
         Some(alice_bytes)
     );
     assert_eq!(h.state().state_json()["detections"], 3);
+}
+
+/// #813: a run on this computer takes the place of cells in its own area
+/// only, also of those someone else saved since the slide was opened.
+#[test]
+fn a_run_keeps_cells_someone_else_saved_outside_its_area() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    let started = run(
+        &mut h,
+        "analysis.detect",
+        json!({ "detector": "nuclei-threshold", "on": "local", "rect": [1000, 900, 600, 600] }),
+    );
+    assert_eq!(started["state"], "running", "{started}");
+
+    // Alice's cells arrive while bob's run is going: two far from its area
+    // and one in it.
+    let mut theirs = patina_core::Detections::new();
+    let cell = |id: u64, x: f32, y: f32| {
+        let nucleus = vec![[x, y], [x + 10.0, y], [x + 10.0, y + 10.0]];
+        let cell = patina_core::Detection {
+            id,
+            nucleus,
+            class: Some("alice's".into()),
+            ..Default::default()
+        };
+        (cell, Vec::new())
+    };
+    let cells = vec![
+        cell(1, 10.0, 10.0),
+        cell(2, 40.0, 10.0),
+        cell(3, 1200.0, 1100.0),
+    ];
+    theirs.append(&[], cells);
+    let bytes = theirs.encode();
+    pollster::block_on(
+        lab.alice
+            .save_detections(&lab.project, &lab.slide, Some(bytes)),
+    )
+    .unwrap();
+
+    settle(&mut h);
+    let status = run(&mut h, "analysis.status", json!({}));
+    assert_eq!(status["state"], "done", "{status}");
+    let stored = || {
+        let b = pollster::block_on(lab.alice.load_detections(&lab.project, &lab.slide)).unwrap();
+        patina_core::Detections::decode(&b.expect("cells are stored")).unwrap()
+    };
+    let hers = |d: &patina_core::Detections| {
+        let of = |x: &&patina_core::Detection| x.class.as_deref() == Some("alice's");
+        d.items().iter().filter(of).count()
+    };
+    let after = stored();
+    assert_eq!(hers(&after), 2, "hers outside the area stay");
+    assert!(after.len() > 2, "and bob's are saved with them");
+    assert_eq!(h.state().state_json()["detections"], after.len());
+    // The one his run took the place of is in a set of its own, with the rest.
+    let kept = || {
+        let list = lab.alice.list_predictions(&lab.project, &lab.slide);
+        let list = pollster::block_on(list).unwrap();
+        list.iter().map(|k| k.count).collect::<Vec<_>>()
+    };
+    assert_eq!(kept(), [3]);
+
+    // Undo takes back bob's run and leaves all of hers.
+    run(&mut h, "edit.undo", json!({}));
+    assert_eq!(kept(), [0; 0]);
+    let back = stored();
+    assert_eq!((back.len(), hers(&back)), (3, 3));
 }
 
 /// N62: changes an agent makes in a window are saved as the person, but

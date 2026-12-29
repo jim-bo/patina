@@ -3,7 +3,7 @@
   // commands that need no further input and work in this page), the
   // project's slides, the slide's annotations and the five tasks.
   // Ctrl/Cmd+K opens it.
-  import { viewer, reason } from "../lib/viewer.svelte.js";
+  import { viewer, reason, run } from "../lib/viewer.svelte.js";
   import { nameOf, images } from "../lib/images.svelte.js";
   import { flip, open, next, sideBySide } from "../lib/flip.svelte.js";
   import { ui, drawn, act, tasks, setTask, pick, featureName } from "../lib/shell.svelte.js";
@@ -26,9 +26,20 @@
     ...commands.map((c) => ({ ...c, run: () => act(c.id), off: reason(c.id) })),
     { group: "Go", name: "Home", run: () => (location.hash = "/") },
   ]);
+  // The genes counted in the slide's cells.
+  let genes = $state([]);
+  $effect(() => {
+    const search = q.trim();
+    if (!search || !viewer.page?.slide?.genes) return void (genes = []);
+    let gone = false;
+    run("genes.list", { search, limit: 5 })
+      .then((r) => gone || (genes = r.found.map((g) => ({ group: "Genes", name: `Colour cells by ${g.name}`, hint: g.id, run: () => act("detections.color-by", { by: g.id }) }))))
+      .catch(() => gone || (genes = []));
+    return () => (gone = true);
+  });
   const words = $derived(q.trim().toLowerCase().split(/\s+/).filter(Boolean));
   const hits = $derived(
-    (words.length ? all.filter((c) => words.every((w) => `${c.group} ${c.name} ${c.id ?? ""}`.toLowerCase().includes(w))) : all.filter((c) => c.group !== "Annotations" && c.group !== "Slides")).slice(0, 80),
+    (words.length ? [...genes, ...all].filter((c) => c.group === "Genes" || words.every((w) => `${c.group} ${c.name} ${c.id ?? ""}`.toLowerCase().includes(w))) : all.filter((c) => c.group !== "Annotations" && c.group !== "Slides")).slice(0, 80),
   );
   $effect(() => { opener = document.activeElement; box.focus(); return () => opener?.focus?.({ preventScroll: true }); });
   $effect(() => { q; at = 0; });
@@ -49,7 +60,7 @@
 </script>
 <div class="veil" role="presentation" onclick={(e) => e.target === e.currentTarget && (ui.palette = false)}>
   <div class="palette" role="dialog" aria-label="Find anything">
-    <label><Icon name="search" /><input bind:this={box} bind:value={q} onkeydown={key} placeholder="Search commands, slides and annotations" autocomplete="off" aria-label="Find anything" /><button class="icon" aria-label="Close" onclick={() => (ui.palette = false)}><Icon name="close" /></button></label>
+    <label><Icon name="search" /><input bind:this={box} bind:value={q} onkeydown={key} placeholder={viewer.page?.slide?.genes ? "Search genes, commands and slides" : "Search commands, slides and annotations"} autocomplete="off" aria-label="Find anything" /><button class="icon" aria-label="Close" onclick={() => (ui.palette = false)}><Icon name="close" /></button></label>
     <ul role="listbox" aria-label="Results">
       {#each hits as c, i}
         {#if !i || hits[i - 1].group !== c.group}<li class="group" role="presentation">{c.group}</li>{/if}

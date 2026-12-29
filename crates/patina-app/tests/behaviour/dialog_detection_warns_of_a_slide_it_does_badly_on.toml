@@ -1,0 +1,28 @@
+rule = "DLG-2"
+title = "Before cells are looked for, the window says that the slide is too coarse or not H&E"
+issue = 736
+start = "multiplex"
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" } }
+
+[[steps]]
+run = { command = "project.set-metadata", args = { slides = ["Demo slide"], pairs = { Stain = "H&E" } } }
+
+[[steps]]
+click = "Cells"
+
+[[steps]]
+click = "Detect cells…"
+not_see = ["too coarse", "immunostain"]
+
+[[steps]]
+key = "Escape"
+
+[[steps]]
+run = { command = "project.set-metadata", args = { slides = ["Demo slide"], pairs = { Stain = "IHC: p16" } } }
+
+[[steps]]
+click = "Detect cells…"
+see = ["On an immunostain this method misses many strongly brown nuclei"]
+not_see = ["too coarse"]

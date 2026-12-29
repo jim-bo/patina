@@ -92,6 +92,24 @@ the cells have no areas, and cells without a transcript are missing.
   cells show. Places with few cells are faint.
 - A cell without a value is grey.
 
+### Several genes at once
+
+Up to five genes can be shown on the same cells, each in a colour of its own. In the browser, choose
+**Several in colour** and then the genes; in the Mac app, press **+** beside a gene in **Colour by**.
+
+- **The key says what each colour stands for**, and from how many transcripts a cell has it in full.
+  Fewer are fainter. That number is set for each gene by itself: one cell in ten of those with the gene reaches
+  it, and it is never below 5, as one or two transcripts can be strays from the cell beside it. So a bright cell of one gene can hold far fewer transcripts than a bright cell of another.
+- **A cell takes the colour of the gene it has most of**, measured against those numbers. A cell with
+  about as much of two genes mixes their colours, so blue and pink make purple, which is not in the key. Tap a cell for its counts.
+- A dark cell has few or none of the genes shown.
+- **Zoomed out, each place has the colour of its averages**, with numbers of their own in the key. Few cells with
+  much of a gene and many cells with little look alike there, so zoom in before you say how many cells have it.
+- Blue outside the cells is the DAPI image, not a gene. The eye beside DAPI, under **Channels**, hides it.
+- To compare how much of one gene there is, use **One gene**: its scale from dark to yellow shows amounts better.
+
+On patina.bio this takes the place of Compare, as its runs are sections of different patients.
+
 **Colour by** works for every other measurement too, such as the cell's area or the mean of
 a marker, on any slide with [detected cells](analysis.md). **Class** brings the class colours back,
 and so does Undo.
