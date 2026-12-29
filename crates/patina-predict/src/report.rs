@@ -203,10 +203,10 @@ fn result(scores: &[Score], trained: &Trained) -> String {
     let [found, spared] = at_cut_off(scores, trained.cut_off);
     let _ = write!(
         out,
-        "<h3>With a cut-off</h3><p>Scores of {:.3} or more count as positive. This cut-off finds \
+        "<h3>With a cut-off</h3><p>Scores of {} or more count as positive. This cut-off finds \
          {:.0}% of the positive training patients.</p><div class=\"wide\"><table><tbody>{}{}\
          </tbody></table></div>",
-        trained.cut_off,
+        digits(trained.cut_off),
         trained.sensitivity * 100.0,
         share("Sensitivity: positive patients found", found),
         share("Specificity: negative patients left alone", spared)
@@ -319,6 +319,16 @@ fn licence(encoder: &str) -> Option<String> {
         .into_iter()
         .find(|m| m.name.eq_ignore_ascii_case(encoder))?;
     Some(offer.licence)
+}
+
+/// A score with three decimals, or as many as it takes to tell it from 0.
+fn digits(score: f64) -> String {
+    let more = if score > 0.0 && score < 0.01 {
+        1 - score.log10().floor() as i32
+    } else {
+        3
+    };
+    format!("{score:.*}", more.clamp(3, 12) as usize)
 }
 
 /// `2026-12-29T01:32:28Z` as `2026-12-29 01:32 UTC`.
@@ -498,6 +508,13 @@ mod tests {
         assert_eq!(area(&all, CLINICAL), None);
         let together = all.map(|s| Score { fold: None, ..s });
         assert_eq!(area(&together, NETWORK).unwrap().value, 0.75);
+    }
+
+    #[test]
+    fn a_small_cut_off_is_not_shown_as_0() {
+        assert_eq!(digits(0.000_375_6), "0.00038");
+        assert_eq!(digits(0.989_1), "0.989");
+        assert_eq!(digits(0.0), "0.000");
     }
 
     #[test]

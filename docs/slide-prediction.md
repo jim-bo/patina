@@ -4,8 +4,8 @@
 slides. It counts who has the outcome, divides the patients into a test set and folds for training, locks that division, trains a
 model and tests it.
 
-**No result on real slides has been checked yet**, and it works on the command line only. The
-[plan](https://github.com/jim-bo/patina/blob/main/planning/designs/slide-level-prediction.md) has both. It is for research use only: nothing it says is for the care of a patient.
+It works on the command line only, and [one study on real slides](#a-study-on-real-slides) has been done with it. **Its scores rank
+patients well, but its cut-off did not hold on new patients** ([issue 857](https://github.com/jim-bo/patina/issues/857)). It is for research use only: nothing it says is for the care of a patient.
 
 ## Describe the study
 
@@ -138,6 +138,29 @@ Say whether the encoder was trained on the study's slides. If it was, the result
 The model and its training give PyTorch's numbers, and the simpler models give scikit-learn's. On made-up slides, a signal placed
 in 3 of 30 tiles is found. With the same outcomes dealt out at random 20 times, the mean AUROC was 0.50 on the training patients
 and 0.52 on the test set.
+
+## A study on real slides
+
+Can microsatellite instability be read from H&E slides of colorectal cancer? The models learned from 498 TCGA patients (63 of them
+MSI-H, 505 slides) and were tried once on 105 CPTAC patients (24 MSI-H, 221 slides). The embeddings were
+[published UNI2-h ones](https://huggingface.co/datasets/MahmoodLab/UNI2-h-features). UNI2-h was not trained on either collection. All
+settings were the usual ones, chosen before the run.
+
+| | Training patients, by models that never saw them | CPTAC |
+| --- | --- | --- |
+| AUROC, attention model | 0.92 (0.86 to 0.96) | 0.95 (0.90 to 0.99) |
+| AUROC, average of all tiles | 0.89 (0.84 to 0.93) | 0.85 (0.73 to 0.95) |
+| Sensitivity at the cut-off | 90% (57 of 63) | 100% (24 of 24) |
+| Specificity at the cut-off | 62% (269 of 435) | **19% (15 of 81)** |
+
+- **The order of the scores is good.** A [large benchmark](https://arxiv.org/abs/2408.15823) reports 0.89 to 0.90 for this question
+  with attention pooling over other encoders. With 24 positive patients the interval is wide, so this does not show that Patina does
+  better.
+- **The cut-off and the percentages can't be used.** The models are too sure of themselves, and each puts its scores on its own scale
+  ([issue 857](https://github.com/jim-bo/patina/issues/857)).
+- Training took 2 hours 12 minutes on 4 processors, without a GPU.
+
+A good result for this outcome promises nothing for others: microsatellite instability is known to change how a tumor looks.
 
 ## What it won't do
 
