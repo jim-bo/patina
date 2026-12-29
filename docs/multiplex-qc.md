@@ -78,12 +78,14 @@ The first settings were chosen on five [public whole slides](https://zenodo.org/
 | Specks in one marker | 0 | 3 | 3 |
 | One stain fails | 0 | 1 | 1 |
 
-An area that is out of focus all over is compared with the rest of its slide. That found all 200 of the areas it was tried on, at each strictness, and flagged none of 200 ordinary ones. The blur drawn was strong, so a slight one can be missed.
+An area that is out of focus all over is compared with the rest of its slide. That found all 200 of the areas it was tried on, at each strictness, and flagged none of 200 ordinary ones. That blur was 1.5 to 4 µm wide (the sigma of a Gaussian), so a slighter one can be missed.
+
+Tissue further out of focus loses the fine texture by which tissue is found, so its coarse pattern counts too. With a fifth of the tissue on ten slides blurred by 6 µm, 85 to 99% of it is still found (5 to 67% without this). Areas blurred by 4 to 10 µm were nearly all flagged, 599 of 600, and none of 400 ordinary ones.
 
 **So look for these yourself:**
 
 - **Folds, dim patches, antibody specks and a failed stain are mostly missed.**
-- **Badly out-of-focus tissue can be taken for empty glass.** It is then left out of the tissue outline and not checked, and nothing says so ([issue 894](https://github.com/jim-bo/patina/issues/894)). Compare the outline with the tissue you see.
+- **Tissue extremely out of focus can still be taken for empty glass**, and is then not checked. With a blur of 10 µm, 6 to 50% of the tissue was left out; with 15 µm, 16 to 76%. Compare the outline with the tissue you see.
 - **A fault over the whole slide is never found**, because each area is compared with its own slide. A marker that failed everywhere looks even, and so does a slide that is out of focus throughout.
 - **A dim patch or a weak stain much wider than an area is found at its edge at best**, for the same reason.
 - Areas with less than half tissue are not looked at, so the rim of the tissue and small biopsies can be left out.
