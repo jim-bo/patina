@@ -177,11 +177,19 @@ fn run(o: &Options) -> Result<(), String> {
 
 /// Do `work`, saying on the error stream how far it is.
 fn said<T>(progress: &Progress, work: impl FnOnce() -> T) -> T {
+    /// Tells the thread that prints to stop, however the work ends.
+    struct Over<'a>(&'a AtomicBool, std::thread::Thread);
+    impl Drop for Over<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Release);
+            self.1.unpark();
+        }
+    }
     let over = AtomicBool::new(false);
     std::thread::scope(|s| {
-        s.spawn(|| {
+        let printer = s.spawn(|| {
             let mut last = String::new();
-            while !over.load(Ordering::Relaxed) {
+            while !over.load(Ordering::Acquire) {
                 let now = progress.message();
                 if now != last {
                     eprintln!("{now}");
@@ -190,9 +198,8 @@ fn said<T>(progress: &Progress, work: impl FnOnce() -> T) -> T {
                 std::thread::park_timeout(Duration::from_secs(2));
             }
         });
-        let out = work();
-        over.store(true, Ordering::Relaxed);
-        out
+        let _over = Over(&over, printer.thread().clone());
+        work()
     })
 }
 
@@ -207,4 +214,25 @@ fn listed(outlines: &Outlines) -> String {
         out += &format!("{:<32}{:>9.1} mL{cut}\n", o.structure.name, o.ml);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ends_as_soon_as_the_work_does() {
+        // Long enough for the printing thread to have gone to sleep.
+        let nap = || std::thread::sleep(Duration::from_millis(100));
+        let started = Instant::now();
+        said(&Progress::new(), nap);
+        let broken = std::panic::catch_unwind(|| {
+            said(&Progress::new(), || {
+                nap();
+                panic!("the work broke");
+            })
+        });
+        assert!(broken.is_err());
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
 }
