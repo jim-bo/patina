@@ -7480,8 +7480,11 @@ impl ViewerApp {
             if series_only && self.registry.get(id).is_some_and(|c| c.needs_slide) {
                 if let Some(zoom) = series_zoom_args(id) {
                     self.invoke_ui("series.zoom", &zoom);
+                    continue;
                 }
-                continue;
+                if self.state.slide_covered() {
+                    continue;
+                }
             }
             // Delete is for what you see: shapes on the slide, or the slides
             // picked in the project's list. Elsewhere there is neither.
@@ -7507,7 +7510,8 @@ impl ViewerApp {
         let Some(c) = self.registry.get(id) else {
             return Err(format!("no command {id}"));
         };
-        if self.state.series_only()
+        if self.state.slide.is_none()
+            && self.state.series_open()
             && let Some(zoom) = series_zoom_args(id)
         {
             return self.invoke("series.zoom", &zoom, source);

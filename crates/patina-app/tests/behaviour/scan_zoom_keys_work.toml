@@ -22,3 +22,15 @@ not_see = ["needs an open slide"]
 key = "0"
 expect = { "series.zoom" = 1.0 }
 not_see = ["needs an open slide"]
+
+[[steps]]
+click = "View"
+
+[[steps]]
+click = "Zoom in Plus"
+expect = { "series.zoom" = 1.25 }
+
+[[steps]]
+key = "Cmd+0"
+see = ["needs an open slide"]
+
