@@ -271,9 +271,12 @@ keeps up with the others:
   select them). `state_json` has the same under `sync`.
 - Agent notes are changed one at a time on the server, so they never
   conflict; windows take in the newest notes ([notes.md](notes.md)).
-- Detections are replaced whole: the newest run wins. A window showing an
-  older run takes the newer one in and says so; a window whose own run is
-  not saved yet replaces the other run when it saves, and says that.
+- A detection run, on the server or on this computer, replaces the cells in its
+  own area and keeps the others, also those someone else found since the window
+  opened. Other changes to the cells (importing, classifying, measuring) save
+  the whole set, and the newest wins. A window showing an older set takes the
+  newer one in and says so; a window with a change not saved yet replaces the
+  other set when it saves, and says that.
 
 ## What is stored where
 

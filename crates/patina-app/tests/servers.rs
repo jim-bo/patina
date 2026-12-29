@@ -1195,6 +1195,69 @@ fn undo_of_detections_does_not_overwrite_cells_saved_elsewhere() {
     assert_eq!(h.state().state_json()["detections"], 3);
 }
 
+/// #813: a run on this computer takes the place of cells in its own area
+/// only, also of those someone else saved since the slide was opened.
+#[test]
+fn a_run_keeps_cells_someone_else_saved_outside_its_area() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    let started = run(
+        &mut h,
+        "analysis.detect",
+        json!({ "detector": "nuclei-threshold", "on": "local", "rect": [1000, 900, 600, 600] }),
+    );
+    assert_eq!(started["state"], "running", "{started}");
+
+    // Alice's cells arrive while bob's run is going: two far from its area
+    // and one in it.
+    let mut theirs = patina_core::Detections::new();
+    let cell = |id: u64, x: f32, y: f32| {
+        let nucleus = vec![[x, y], [x + 10.0, y], [x + 10.0, y + 10.0]];
+        let cell = patina_core::Detection {
+            id,
+            nucleus,
+            class: Some("alice's".into()),
+            ..Default::default()
+        };
+        (cell, Vec::new())
+    };
+    let cells = vec![
+        cell(1, 10.0, 10.0),
+        cell(2, 40.0, 10.0),
+        cell(3, 1200.0, 1100.0),
+    ];
+    theirs.append(&[], cells);
+    let bytes = theirs.encode();
+    pollster::block_on(
+        lab.alice
+            .save_detections(&lab.project, &lab.slide, Some(bytes)),
+    )
+    .unwrap();
+
+    settle(&mut h);
+    let status = run(&mut h, "analysis.status", json!({}));
+    assert_eq!(status["state"], "done", "{status}");
+    let stored = || {
+        let b = pollster::block_on(lab.alice.load_detections(&lab.project, &lab.slide)).unwrap();
+        patina_core::Detections::decode(&b.expect("cells are stored")).unwrap()
+    };
+    let hers = |d: &patina_core::Detections| {
+        let of = |x: &&patina_core::Detection| x.class.as_deref() == Some("alice's");
+        d.items().iter().filter(of).count()
+    };
+    let after = stored();
+    assert_eq!(hers(&after), 2, "hers outside the area stay");
+    assert!(after.len() > 2, "and bob's are saved with them");
+    assert_eq!(h.state().state_json()["detections"], after.len());
+
+    // Undo takes back bob's run and leaves all of hers.
+    run(&mut h, "edit.undo", json!({}));
+    let back = stored();
+    assert_eq!((back.len(), hers(&back)), (3, 3));
+}
+
 /// N62: changes an agent makes in a window are saved as the person, but
 /// the server's revision history says an agent made them.
 #[test]

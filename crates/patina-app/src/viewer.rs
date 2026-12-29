@@ -2840,7 +2840,8 @@ impl State {
             // This window's own save, coming back.
             return;
         }
-        if s.detections.generation() != open.saved_detections || self.analysis.is_some() {
+        // A run that ends goes into what is stored then (`merge_run`).
+        if s.detections.generation() != open.saved_detections {
             open.detections_replaced = true;
             return;
         }
@@ -3404,10 +3405,10 @@ impl State {
         Ok(())
     }
 
-    /// Save `next` as the open slide's detections for Undo or Redo on a
-    /// server project, refusing when another device saved different
+    /// Save `next` as the open slide's detections for a finished run, Undo or
+    /// Redo on a server project, refusing when another device saved different
     /// detections since (#753).
-    fn save_detections_undo(
+    fn save_detections_over(
         &mut self,
         next: &patina_core::Detections,
     ) -> Result<(), history::UndoDetectionsError> {
@@ -3435,11 +3436,55 @@ impl State {
                 p.stale.push(open.slide.clone());
                 Ok(())
             }
-            Err(patina_core::PatinaError::Conflict { .. }) => {
-                let _ = self.reload_detections();
-                Err(history::UndoDetectionsError::Conflict)
-            }
+            Err(patina_core::PatinaError::Conflict { .. }) => match self.reload_detections() {
+                Ok(()) => Err(history::UndoDetectionsError::Conflict),
+                Err(e) => Err(history::UndoDetectionsError::Other(e)),
+            },
             Err(e) => Err(history::UndoDetectionsError::Other(e.to_string())),
+        }
+    }
+
+    /// Put a finished run's cells into the open slide's, and on a server
+    /// project save them at once: only over the set this window has. When
+    /// someone else saved cells meanwhile, the run goes into theirs instead,
+    /// so that it takes the place of cells in its own area only (#813).
+    /// Returns how many cells were added, the set they went into, and why
+    /// they were not saved, if so.
+    fn merge_run(
+        &mut self,
+        region: &patina_core::analysis::Region,
+        out: patina_core::analysis::DetectorOutput,
+    ) -> (usize, patina_core::Detections, Option<String>) {
+        let shared = self.project.as_ref().is_some_and(|p| {
+            p.is_remote() && p.open.is_some() && p.access.allows(patina_core::Action::Annotate)
+        });
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            let s = self.slide.as_mut().expect("a slide is open");
+            let before = s.detections.clone();
+            let n = analysis::apply(&mut s.detections, region, out.clone());
+            if !shared {
+                return (n, before, None);
+            }
+            let next = s.detections.clone();
+            match self.save_detections_over(&next) {
+                Ok(()) => {
+                    self.mark_detections_saved();
+                    return (n, before, None);
+                }
+                // The other set is in the window now.
+                Err(history::UndoDetectionsError::Conflict) if tries < 5 => {}
+                Err(history::UndoDetectionsError::Conflict) => {
+                    let s = self.slide.as_ref().expect("a slide is open");
+                    let why = "others keep saving cells on this slide. Run it again".to_owned();
+                    return (0, s.detections.clone(), Some(why));
+                }
+                Err(history::UndoDetectionsError::Other(e)) => {
+                    self.mark_detections_saved();
+                    return (n, before, Some(e));
+                }
+            }
         }
     }
 
@@ -4052,16 +4097,15 @@ impl State {
                     .is_some_and(|s| Arc::ptr_eq(&s.source, &run.source));
                 let summary = out.run.clone();
                 if same {
-                    let s = self.slide.as_mut().expect("checked");
-                    let before = s.detections.clone();
-                    let n = analysis::apply(&mut s.detections, &run.region, out);
-                    if n > 0 || s.detections.len() != before.len() {
+                    let (n, before, unsaved) = self.merge_run(&run.region, out);
+                    let len = self.slide.as_ref().map_or(0, |s| s.detections.len());
+                    if n > 0 || len != before.len() {
                         self.remember_swapped(format!("Find {}", history::cells(n)), before);
                     }
-                    self.notice = Some(Notice::news(format!(
-                        "{}: {n} objects in {secs:.1} s",
-                        run.label
-                    )));
+                    self.notice = Some(match unsaved {
+                        None => Notice::news(format!("{}: {n} objects in {secs:.1} s", run.label)),
+                        Some(e) => Notice::error(format!("Could not save detections: {e}")),
+                    });
                     self.hidden.remove(&Layer::Detections);
                     self.hidden.remove(&Layer::MeasurementPanel);
                     self.log.push(

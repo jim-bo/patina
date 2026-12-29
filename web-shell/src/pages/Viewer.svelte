@@ -54,7 +54,7 @@
   import Flip from "../parts/Flip.svelte";
   import Gestures from "../parts/Gestures.svelte";
   import { images, loadImages, nameOf, siteScan, SLIDE } from "../lib/images.svelte.js";
-  import { flip, remember, readExams, land, next, sideBySide, dropped } from "../lib/flip.svelte.js";
+  import { flip, remember, readExams, land, next, onePatient, sideBySide, dropped } from "../lib/flip.svelte.js";
   import { inCatalog } from "../lib/catalog.svelte.js";
   import ViewOnlyWhy from "../parts/ViewOnlyWhy.svelte";
   import { onScreen, offScreen } from "../lib/news.svelte.js";
@@ -325,7 +325,7 @@
   });
   $effect(() => {
     images.patients, route.slide, route.scan;
-    untrack(() => { remember(); readExams(); });
+    untrack(() => { onePatient(); remember(); readExams(); });
     ui.hint = null;
   });
   // What this browser chose for scrolling and dragging before.

@@ -540,7 +540,7 @@ impl State {
                 if !next.set_marks(to) {
                     return Err(changed_since(&label, verb));
                 }
-                match self.save_detections_undo(&next) {
+                match self.save_detections_over(&next) {
                     Ok(()) => {
                         let d = &mut self.slide.as_mut().expect("checked").detections;
                         d.set_marks(to);
@@ -565,7 +565,7 @@ impl State {
                 if d.marks() != **now {
                     return Err(changed_since(&label, verb));
                 }
-                match self.save_detections_undo(to) {
+                match self.save_detections_over(to) {
                     Ok(()) => {
                         let d = &mut self.slide.as_mut().expect("checked").detections;
                         let was = d.exchange(std::mem::take(&mut **to));
