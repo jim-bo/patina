@@ -36,6 +36,7 @@
 - [Predicting an outcome from slides](slide-prediction.md)
 - [Which processors and graphics cards each method runs on](where-methods-run.md)
 - [Adding a method](new-methods.md)
+    - [Outside methods: method.toml](outside-methods.md)
 
 # Work and review
 

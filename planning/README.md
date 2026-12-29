@@ -4,7 +4,7 @@ Patina is an open cancer imaging platform: pathology slides and radiology
 scans in one place, on the desktop, in the browser and on a server. People and
 AI agents use the same tools. It is for research use only, not for diagnosis.
 
-**Status, 2026-12-28:** the viewer, analysis, server and browser version are
+**Status, 2026-12-29:** the viewer, analysis, server and browser version are
 built, and [patina.bio](https://patina.bio) is live. The latest
 release is v0.2.1, and much of what is below is newer than it. The latest work
 added methods for scans, patient and sample data, sharing, and spatial
@@ -39,7 +39,7 @@ Work that belongs to no goal is in the
 - **Two or three people who can judge H&E slides**, for slide QC
   ([#280](https://github.com/jim-bo/patina/issues/280)).
 - **A pathologist and a radiologist** to look over the results: the cells found
-  on slides, the anatomy outlined on CT and the shared clinical fields. No
+  on slides and the types suggested for them, the anatomy outlined on CT and the shared clinical fields. No
   specialist has checked them in Patina. A
   [review by AI agents](designs/clinician-review.md) playing twelve of them found
   22 bugs and lists what to ask real ones.
@@ -57,7 +57,7 @@ Work that belongs to no goal is in the
 | Area | What there is |
 | --- | --- |
 | Viewer | Slides, multiplex images, and CT, MRI and PET series |
-| Annotation and analysis | QuPath's tools and format, cell detection, tissue classes, gating, linked plots; [cells, gene counts and transcripts of Xenium runs](../docs/xenium.md); [anatomy on CT](../docs/anatomy.md) |
+| Annotation and analysis | QuPath's tools and format, cell detection, [suggested cell types on H&E](../docs/analysis.md#the-types-kongnet-gives), tissue classes, gating, linked plots; [cells, gene counts and transcripts of Xenium runs](../docs/xenium.md); [anatomy on CT](../docs/anatomy.md) |
 | Compare | Linked panes, automatic registration, overlay and lens |
 | Projects and data | Local and server projects, and a catalog of public slides, scans and [Xenium runs of human cancers](../docs/xenium.md#runs-from-the-data-catalog) |
 | Review | Reader studies, PHI review, figures, and six more [workflows](../docs/workflows.md#templates), slide QC among them |

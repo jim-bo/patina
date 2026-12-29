@@ -106,8 +106,8 @@ fn command_shows(id: &str) -> Shows {
     }
     match id.split('.').next().unwrap_or_default() {
         "catalog" => Shows::Nothing,
-        "analysis" | "anatomy" | "channels" | "compare" | "density" | "detections" | "edit"
-        | "embedding" | "explore" | "features" | "genes" | "image" | "layers" | "lens"
+        "analysis" | "anatomy" | "cellsets" | "channels" | "compare" | "density" | "detections"
+        | "edit" | "embedding" | "explore" | "features" | "genes" | "image" | "layers" | "lens"
         | "multiplex" | "notes" | "objects" | "population" | "predictions" | "select"
         | "spatial" | "selection" | "series" | "state" | "stats" | "tools" | "view" => {
             Shows::Slides

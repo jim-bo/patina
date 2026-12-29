@@ -50,6 +50,7 @@ export const RULES = [
   { match: /^(training\/.*\.(py|sbatch)|scripts\/(training-test\.sh|make-training-slides\.py))$/, needs: ["patina-server"] },
   { match: /^workflows\//, needs: ["patina-core", "patina-app"] },
   { match: /^cohorts\//, needs: ["patina-cohort"] },
+  { match: /^methods\//, needs: ["patina-methods"] },
   { match: /^guides\//, needs: ["patina-app", "patina-server", "worker"] },
   { match: /^packaging\/icons\//, needs: ["patina-app"] },
   { match: /^scripts\/make-ome-fixtures\.py$/, needs: ["patina-slide"] },

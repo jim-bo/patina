@@ -474,6 +474,7 @@ mod tests {
             names,
             [
                 "stardist-he",
+                "kongnet-he",
                 "stardist-fluo",
                 "cellpose-sam",
                 "dinov2-small",
@@ -491,7 +492,7 @@ mod tests {
         assert_eq!(gated, ["uni2-h", "conch-v1.5"]);
         // A folder without models.json is a mirror of the catalogue.
         let mirror = temp("mirror");
-        assert_eq!(manifest(mirror.to_str().unwrap()).unwrap().models.len(), 6);
+        assert_eq!(manifest(mirror.to_str().unwrap()).unwrap().models.len(), 7);
         std::fs::remove_dir_all(mirror).ok();
     }
 

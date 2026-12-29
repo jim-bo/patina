@@ -207,6 +207,9 @@ fn a_person_measures_a_slide_and_then_the_project() {
     pick(&mut h, "To the nearest", "Tumor");
     pick(&mut h, "Bands along the border of", "Tumor");
     h.get_by_role_and_label(Role::Button, "Measure distances")
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::Button, "Measure distances")
         .click();
     settle(&mut h);
     let r = run(&mut h, "spatial.get", json!({}));

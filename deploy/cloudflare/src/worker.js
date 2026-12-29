@@ -24,6 +24,8 @@
 //                Without it tile servers start with no limit
 //   RENDER_LIMIT, TILE_LIMIT  optional: rate limits per visitor on tiles to
 //                be made, and on all tiles this data centre has not cached
+//   ASK_LIMIT    optional: a rate limit per visitor on searches of the
+//                catalog and on usage counts
 //   ACCOUNTS_ORIGIN, ACCOUNTS_SECRET  optional: the server that keeps
 //                signed-in people's projects (src/accounts.js); without
 //                them nobody signs in
@@ -47,6 +49,8 @@ const TILE_CACHE = "public, max-age=86400, immutable";
 
 const IMAGE_TILE = /^\/api\/v1\/images\/([0-9a-f]{20})\/tiles\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})$/;
 const CHANNELS = /^\d{1,4}(,\d{1,4}){0,63}$/;
+/** The longest search of the catalog, in characters. */
+const MOST_ASKED = 200;
 
 // The manifest in use, kept between requests on one isolate.
 let loaded = null; // { version, manifest, images: Set, checkedAt }
@@ -124,6 +128,10 @@ async function catalogSearch(env, m, q, request) {
   const entry = m.manifest.routes["/api/v1/catalog"];
   if (!entry) return error(404, "not_found", "this site shows no catalog");
   if (!q.trim()) return blob(env, entry, request);
+  if (q.length > MOST_ASKED) return error(400, "bad_request", `q takes at most ${MOST_ASKED} characters`);
+  // Each search reads the whole catalog.
+  const over = await limited(env.ASK_LIMIT, request);
+  if (over) return over;
   const all = JSON.parse(await (await env.SNAPSHOT.get(entry.blob)).text());
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const datasets = (all.datasets ?? []).filter((d) => {
@@ -214,6 +222,16 @@ async function ask(request, env, image, uri, path) {
 }
 
 const books = (env) => env.LEDGER.getByName("books");
+
+/** A tile's address with nothing but its channels and encoding after it. */
+export function tileAddress(url) {
+  const to = new URL(url.pathname, url);
+  for (const name of ["c", "enc"]) {
+    const value = url.searchParams.get(name);
+    if (value && !(name === "enc" && value === "raw")) to.searchParams.set(name, value);
+  }
+  return to.href;
+}
 
 function pixels(request, bytes, type, from) {
   return new Response(request.method === "HEAD" ? null : bytes, {
@@ -359,7 +377,11 @@ async function api(request, env, ctx) {
     return new Response(null, { status: 204 });
   }
   // Usage events from the front page and the quick look (src/usage.js).
-  if (request.method === "POST" && path === "/api/v1/events") return postEvent(request, env);
+  if (request.method === "POST" && path === "/api/v1/events") {
+    // Past the limit nothing is counted; the page is told the same either way.
+    if (await limited(env.ASK_LIMIT, request)) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+    return postEvent(request, env);
+  }
   // A signed-in person's viewer asks for slides with a filter, as it asks a
   // server. Here the one answer is every slide, and the viewer filters.
   const query = request.method === "POST" && /^\/api\/v1\/projects\/[^/]+\/slides\/query$/.test(path);
@@ -377,7 +399,10 @@ async function api(request, env, ctx) {
     // Tiles go through the data centre's cache first; a hit there costs
     // no R2 read.
     const edge = typeof caches !== "undefined" && request.method === "GET" ? caches.default : null;
-    const cached = edge && (await edge.match(request));
+    // Under the address with only what a tile is made from, so that anything
+    // else added to it finds the same tile.
+    const kept = edge && tileAddress(url);
+    const cached = edge && (await edge.match(kept));
     const full = t[2] === "0" && request.method === "GET";
     if (cached) {
       if (full) record(env, request, "full_res_tile", { detail: "edge" });
@@ -385,7 +410,7 @@ async function api(request, env, ctx) {
     }
     const res = await tile(request, env, ctx, m, t, url);
     if (full && res.status === 200) record(env, request, "full_res_tile", { detail: res.headers.get("x-patina-tile") ?? "" });
-    if (edge && res.status === 200) ctx.waitUntil(edge.put(request, res.clone()));
+    if (edge && res.status === 200) ctx.waitUntil(edge.put(kept, res.clone()));
     return res;
   }
   if (path === "/api/v1/catalog") return catalogSearch(env, m, url.searchParams.get("q") ?? "", request);
@@ -415,19 +440,36 @@ async function api(request, env, ctx) {
   return blob(env, entry, request);
 }
 
+/** What every answer says to the browser, files included
+ * (public/_headers holds the same for those the Worker never sees): take
+ * the content type as given, show the site in no other site's frame, and
+ * come back over HTTPS. */
+export const HEADERS = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "content-security-policy": "frame-ancestors 'none'",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "strict-transport-security": "max-age=31536000",
+};
+
+/** `res` with HEADERS, where it does not set them itself. */
+function withHeaders(res) {
+  const missing = Object.entries(HEADERS).filter(([name]) => !res.headers.has(name));
+  if (!missing.length) return res;
+  try {
+    for (const [name, value] of missing) res.headers.set(name, value);
+    return res;
+  } catch {
+    // From a cache or another server: its headers can't be changed.
+    const copy = new Response(res.body, res);
+    for (const [name, value] of missing) copy.headers.set(name, value);
+    return copy;
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
-    const { pathname } = new URL(request.url);
-    if (pathname.startsWith("/api/")) {
-      try {
-        return await api(request, env, ctx);
-      } catch (e) {
-        return error(500, "internal", String(e?.message ?? e));
-      }
-    }
-    if (accountsOn(env) && pathname.startsWith("/theme/")) return theme(request, env);
-    if (pathname === "/mcp") return error(404, "not_found", "this site has no MCP endpoint yet");
-    return env.ASSETS.fetch(request);
+    return withHeaders(await answer(request, env, ctx));
   },
 
   /** Once a day (`triggers` in wrangler.jsonc): keep R2 within its limits. */
@@ -444,3 +486,20 @@ export default {
     console.log(`clean-up: ${JSON.stringify(done)}`);
   },
 };
+
+/** The answer, before HEADERS. */
+async function answer(request, env, ctx) {
+  const { pathname } = new URL(request.url);
+  if (pathname.startsWith("/api/")) {
+    try {
+      return await api(request, env, ctx);
+    } catch (e) {
+      // What went wrong is for the log (`npx wrangler tail`), not the visitor.
+      console.error(`${request.method} ${pathname}: ${e?.stack ?? e}`);
+      return error(500, "internal", "Something went wrong on this site; try again in a minute");
+    }
+  }
+  if (accountsOn(env) && pathname.startsWith("/theme/")) return theme(request, env);
+  if (pathname === "/mcp") return error(404, "not_found", "this site has no MCP endpoint yet");
+  return env.ASSETS.fetch(request);
+}

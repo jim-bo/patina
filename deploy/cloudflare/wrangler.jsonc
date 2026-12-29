@@ -36,7 +36,9 @@
   "ratelimits": [
     { "name": "TILE_LIMIT", "namespace_id": "7201", "simple": { "limit": 3000, "period": 60 } },
     { "name": "RENDER_LIMIT", "namespace_id": "7202", "simple": { "limit": 600, "period": 60 } },
-    { "name": "ACCOUNTS_LIMIT", "namespace_id": "7203", "simple": { "limit": 1200, "period": 60 } }
+    { "name": "ACCOUNTS_LIMIT", "namespace_id": "7203", "simple": { "limit": 1200, "period": 60 } },
+    // Searches of the catalog and usage counts: a page sends a few a minute.
+    { "name": "ASK_LIMIT", "namespace_id": "7204", "simple": { "limit": 120, "period": 60 } }
   ],
   // The daily clean-up that keeps R2 within the limits below.
   "triggers": { "crons": ["20 9 * * *"] },

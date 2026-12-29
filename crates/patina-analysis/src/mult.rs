@@ -1,4 +1,5 @@
-//! The matrix product every convolution here comes down to.
+//! The matrix product the convolutions Patina does itself come down to: those
+//! of [`crate::kongnet`], and of `patina-anatomy`'s networks.
 
 use pulp::{Arch, Simd, WithSimd};
 

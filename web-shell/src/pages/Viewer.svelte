@@ -31,6 +31,7 @@
   import Annotations from "../parts/Annotations.svelte";
   import Predictions from "../parts/Predictions.svelte";
   import SlideQc from "../parts/SlideQc.svelte";
+  import CellSets from "../parts/CellSets.svelte";
   import CellTypes from "../parts/CellTypes.svelte";
   import Found from "../parts/Found.svelte";
   import ColorBy from "../parts/ColorBy.svelte";
@@ -712,6 +713,7 @@
           <ColorBy done={() => ui.phone && (ui.sheet = false)} />
           <CellTypes />
           <Found />
+          <CellSets />
           {#if markers}<Gating />{/if}
           <h3>Plot two measurements</h3>
           <Explore />
@@ -726,9 +728,11 @@
           <p class="empty" role="status">Loading the cells on this slide…</p>
         {:else if !canDetect()}
           <p class="empty">No cells on this slide.</p>
+          <CellSets />
         {:else}
           <p class="empty">No cells on this slide yet.{publicSite() ? "" : " Find them with a cell detector:"}</p>
           <Detect {stage} />
+          <CellSets />
         {/if}
       {:else if now === "compare"}
         <Compare />

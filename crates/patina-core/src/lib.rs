@@ -18,6 +18,7 @@ pub mod annotation;
 pub mod args;
 pub mod cache;
 pub mod case_approval;
+pub mod cell_sets;
 pub mod channels;
 pub mod clinical;
 pub mod clinical_import;

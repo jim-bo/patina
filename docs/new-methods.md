@@ -21,15 +21,17 @@ A method can arrive in several pull requests. The one that adds it also adds a c
 
 ## Where each method stands
 
-| | Cell detection | Outlining anatomy on CT | Features of an outline on CT | Predicting an outcome from slides | Distances between cells |
-| --- | --- | --- | --- | --- | --- |
-| 1. In the app | Yes | Mac app and browser | Mac app and browser | Not yet: command line only | Yes. No progress or cancel on one slide: a million cells take about 4 seconds |
-| 2. Results | Yes | Yes; no Undo on a server, where a new run or **Remove…** replaces it | Yes; no Undo for a run on a server, whose table can be removed | A report and a table of scores; no Undo | Yes |
-| 3. Agents | Yes | Yes | Yes | Not yet | Yes |
-| 4. Many at once | Server and cluster | A whole project on a server; not yet on a cluster | A whole project on a server; not yet on a cluster | A whole study; not yet on a server or cluster | A whole project, on a server or in the Mac app; not on a cluster, where detection is the slow part |
-| 5. Workflow | Yes | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) | Not yet | Not yet |
-| 6. Numbers | [A row for each slide](reference/clinical.md#cells-on-slides) in the patient tables: cells, share of each class, cells per mm² | A CSV file for each scan | A table for each structure in a project on a server, charted and exported with the patients; a CSV file in the Mac app | A CSV file with a row for each patient | [A row for each slide](spatial.md#every-slide-of-a-project), a table for each set of settings; a CSV file for one slide |
-| 7. Proof | [Tested](analysis.md) | [Against nnU-Net](anatomy.md#how-close-it-is-to-the-original) and [outlines people checked](anatomy.md#how-close-it-is-to-outlines-people-checked) | [Against the IBSI reference](features.md#how-it-is-checked) | [Against PyTorch](slide-prediction.md#how-it-is-checked) and [on real slides](slide-prediction.md#a-study-on-real-slides), where its cut-off did not hold | [Against squidpy, SciPy and shapely](spatial.md#checked-against-other-programs), also on a public slide |
-| 8. Teaching | Manual page; no guided demo | Yes | Manual page; no guided demo | Manual page; no guided demo | Manual page; no guided demo |
+| | Cell detection | Cell types on H&E | Outlining anatomy on CT | Features of an outline on CT | Predicting an outcome from slides | Distances between cells |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1. In the app | Yes | Yes, a model in **Detect cells** | Mac app and browser | Mac app and browser | Not yet: command line only | Yes. No progress or cancel on one slide: a million cells take about 4 seconds |
+| 2. Results | Yes | Yes; each run says that nobody has checked the types. A single cell's type can't be corrected yet | Yes; no Undo on a server, where a new run or **Remove…** replaces it | Yes; no Undo for a run on a server, whose table can be removed | A report and a table of scores; no Undo | Yes |
+| 3. Agents | Yes | Yes | Yes | Yes | Not yet | Yes |
+| 4. Many at once | Server and cluster | Server and cluster | A whole project on a server; not yet on a cluster | A whole project on a server; not yet on a cluster | A whole study; not yet on a server or cluster | A whole project, on a server or in the Mac app; not on a cluster, where detection is the slow part |
+| 5. Workflow | Yes | [Yes](workflows.md): the detector is a setting | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) | Not yet | Not yet |
+| 6. Numbers | [A row for each slide](reference/clinical.md#cells-on-slides) in the patient tables: cells, share of each class, cells per mm² | The same row as cell detection, with the share of each type | A CSV file for each scan | A table for each structure in a project on a server, charted and exported with the patients; a CSV file in the Mac app | A CSV file with a row for each patient | [A row for each slide](spatial.md#every-slide-of-a-project), a table for each set of settings; a CSV file for one slide |
+| 7. Proof | [Tested](analysis.md) | [Against PyTorch and TIAToolbox](analysis.md#does-kongnet-match-the-original), and [nuclei people labelled](analysis.md#the-types-kongnet-gives); not yet by a pathologist on other slides | [Against nnU-Net](anatomy.md#how-close-it-is-to-the-original) and [outlines people checked](anatomy.md#how-close-it-is-to-outlines-people-checked) | [Against the IBSI reference](features.md#how-it-is-checked) | [Against PyTorch](slide-prediction.md#how-it-is-checked) and [on real slides](slide-prediction.md#a-study-on-real-slides), where its cut-off did not hold | [Against squidpy, SciPy and shapely](spatial.md#checked-against-other-programs), also on a public slide |
+| 8. Teaching | Manual page; no guided demo | Manual page; no guided demo | Yes | Manual page; no guided demo | Manual page; no guided demo | Manual page; no guided demo |
 
 [Extending Patina](https://github.com/jim-bo/patina/blob/main/EXTENDING.md) shows how to write the command that puts a method in the menus and gives it to agents.
+
+A method written in Python, or in anything else that runs from a command line, will not have to become part of Patina: see [Outside methods](outside-methods.md). That work has started and can't be used in the app yet, so it has no column in the table above.

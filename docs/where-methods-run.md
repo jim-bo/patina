@@ -14,10 +14,11 @@ Every method in Patina runs on an ordinary processor. This page says which also 
 
 | Method | Processor | NVIDIA GPU | Mac GPU (Metal) | GPU code |
 | --- | --- | --- | --- | --- |
-| [Cell detection](analysis.md), StarDist for H&E | Tested | [Tested 2026-12-25](#the-tests) | Untried | candle |
+| [Cell detection](analysis.md), StarDist for H&E | Tested | [Tested 2026-12-25](#the-tests) | [Tested 2026-12-28](#the-tests), slower than the processor | candle |
+| [Cell types on H&E](analysis.md#the-types-kongnet-gives), KongNet | Tested | [Tested 2026-12-29](#the-tests) | [Tested 2026-12-28](#the-tests), slower than the processor | candle |
 | Cell detection, StarDist for fluorescence | Tested | Untried | Untried | candle |
-| Cell detection, Cellpose-SAM | Tested | [Tested 2026-12-25](#the-tests) | Untried | candle |
-| [Embedding slides](compute.md#embedding-slides), DINOv2 small | Tested | [Tested 2026-12-25](#the-tests) | Untried | candle |
+| Cell detection, Cellpose-SAM | Tested | [Tested 2026-12-25](#the-tests) | [Tested 2026-12-28](#the-tests), slower than the processor | candle |
+| [Embedding slides](compute.md#embedding-slides), DINOv2 small | Tested | [Tested 2026-12-25](#the-tests) | [Tested 2026-12-28](#the-tests) | candle |
 | Embedding slides, UNI2-h and CONCH v1.5 | Tested | Untried | Untried | candle |
 | Embedding slides, [an encoder you trained](training.md#4-use-the-model) | Tested | [Tested 2026-12-25](#the-tests), on H&E only | Untried | candle |
 | [Pixel classifier](pixel-classifier.md) with DINOv2 small | Tested | Untried | Untried | candle |
@@ -60,16 +61,23 @@ Each compares the GPU with Patina on a processor, unless it says otherwise.
 | 2026-12-25 | Training OpenMidnight's full-size network, 200 steps, then embedding with it in Patina | NVIDIA RTX PRO 6000 (CUDA) | Patina's numbers within 0.00006 of PyTorch's. Says nothing about how good the model is | 1.02 s a step | Not run |
 | 2026-12-27 | Anatomy on CT, default network, ten series | NVIDIA L4 (Vulkan); 4 cores of another machine | At most 0.003% of voxels differ | 8 to 14 s a series | 22 to 150 s a series |
 | 2026-12-28 | Anatomy on CT, default network, ten series | Mac with an M4 Pro (Metal) | At most 0.003% of voxels differ | 63 s for all ten | 247 s for all ten |
+| 2026-12-28 | StarDist for H&E, a 1 mm square | Mac with an M4 Pro, 14 cores (Metal) | The same 4,764 cells | 5.1 s | 3.5 s |
+| 2026-12-28 | Cellpose-SAM, a 250 µm square | The same | The same 251 cells | 14.6 s | 10.2 s |
+| 2026-12-28 | KongNet, a 500 µm square | The same | The same 953 cells, each with the same type | 64 s | 23 s |
+| 2026-12-28 | DINOv2 small, 132 tiles | The same | Numbers within 0.00003 | 1.8 s | 2.2 s |
+| 2026-12-29 | KongNet, eight tiles, against PyTorch on a processor | NVIDIA L4 (CUDA) | Numbers within 0.00005 | 2 s a tile, starting up included | Not run |
+| 2026-12-29 | KongNet, a 500 µm square | NVIDIA L4 (CUDA); 8 cores | As many cells, 953 | 9.6 s | 69 s |
+| 2026-12-29 | KongNet, four images of melanoma, 230 µm wide | NVIDIA L4 (CUDA); 4 cores of another machine | The same 1,675 cells, each with the same type | About 9 s | 85 s |
 
 More about them: [cells and embedding](analysis.md#on-a-gpu), [training](training.md), [anatomy](anatomy.md#what-it-needs).
 
-**On processors**, each method's page says what it was compared with, such as the original Python program. The ones we know of were made on Linux. On a Mac, candle does part of its work with Apple's Accelerate library, and we have no record of a comparison with the real models there. Anatomy on CT is the only method compared on a Mac.
+**On processors**, each method's page says what it was compared with, such as the original Python program. The ones we know of were made on Linux. On a Mac, candle does part of its work with Apple's Accelerate library. On the same public slide, its processor found as many cells as Linux did with StarDist (4,764) and Cellpose-SAM (251).
 
 ## Worth testing next
 
 The most useful first:
 
-1. **StarDist, Cellpose-SAM and DINOv2 on a Mac's GPU.** We have no record of a Metal build ever being made. If the results agree, the Mac app could offer it. The same run would compare a Mac's processor with Linux.
+1. **Why candle is slower on a Mac's GPU than on its processor.** The results agree, but until it is faster there is no reason to offer it in the Mac app.
 2. **UNI2-h and CONCH v1.5 on an NVIDIA GPU.** Whole slides need one: on four processor cores a tile takes 2 to 5 seconds.
 3. **Cellpose-SAM on an NVIDIA GPU again**, with several jobs at once, now that the lock is in.
 4. **Outcome prediction on an NVIDIA GPU.** Training takes hours on a processor. It needs a GPU option in the `patina` program first.
@@ -77,7 +85,7 @@ The most useful first:
 
 ## Adding a result
 
-[`device_check`](https://github.com/jim-bo/patina/blob/main/crates/patina-server/examples/device_check.rs) runs StarDist for H&E, Cellpose-SAM and DINOv2 small on one slide, and compares two devices. [`time-anatomy-mac.sh`](https://github.com/jim-bo/patina/blob/main/scripts/time-anatomy-mac.sh) does it for anatomy on any Mac.
+[`device_check`](https://github.com/jim-bo/patina/blob/main/crates/patina-server/examples/device_check.rs) runs StarDist for H&E, Cellpose-SAM, KongNet and DINOv2 small on one slide, and compares two devices; [`check-networks-mac.sh`](https://github.com/jim-bo/patina/blob/main/scripts/check-networks-mac.sh) does all of it on any Mac. [`time-anatomy-mac.sh`](https://github.com/jim-bo/patina/blob/main/scripts/time-anatomy-mac.sh) does it for anatomy on any Mac.
 
 - **A new method** gets a row in the pull request that adds it, with "Untried" where nobody has run it.
 - **Write "Tested"** only after comparing results with the processor or the original program, and add a row to [the tests](#the-tests): date, hardware, what was compared, how far apart, and both times.
